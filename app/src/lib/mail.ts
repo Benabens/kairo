@@ -15,7 +15,7 @@ export const READINGS = ["ack", "rejection", "assessment", "interview", "offer",
 export type MailReading = (typeof READINGS)[number];
 export const FATES = ["applied", "pending", "noted", "dismissed", "undone"] as const;
 export type MailFate = (typeof FATES)[number];
-export const WHYS = ["ambiguous", "sender", "reading", "not_live", "not_sent", "stale", "offer"] as const;
+export const WHYS = ["ambiguous", "sender", "domain", "reading", "not_live", "not_sent", "stale", "offer"] as const;
 export type MailWhy = (typeof WHYS)[number];
 
 export interface MailRow {
@@ -28,8 +28,6 @@ export interface MailRow {
   quote: string | null;
   /** La candidature (rattachement sûr), sinon null : la personne choisit parmi `candidates`. */
   applicationId: string | null;
-  /** L'offre de la candidature rattachée (pour la fiche), quand la base l'a jointe. */
-  opportunityId: string | null;
   candidates: string[];
   step: Step | null;
   stepDay: string | null;
@@ -39,6 +37,9 @@ export interface MailRow {
   durationMin: number | null;
   platform: string | null;
   link: string | null;
+  /** L'effet pose (ou propose) « en process » sur l'entreprise ; `processId` : c'est lui qui l'a posé. */
+  inProcess: boolean;
+  processId: string | null;
   fate: MailFate;
   decidedBy: "kairo" | "person" | null;
   why: MailWhy | null;
@@ -65,7 +66,6 @@ export function parseMailRow(raw: unknown): MailRow | null {
   const id = str(r.id);
   const receivedAt = str(r.received_at);
   if (!reading || !fate || !channel || !id || !receivedAt) return null;
-  const app = r.application && typeof r.application === "object" ? (r.application as Record<string, unknown>) : null;
   const link = str(r.link);
   const duration = typeof r.duration_min === "number" && Number.isFinite(r.duration_min) ? r.duration_min : null;
   return {
@@ -77,7 +77,6 @@ export function parseMailRow(raw: unknown): MailRow | null {
     reading,
     quote: str(r.quote),
     applicationId: str(r.application_id),
-    opportunityId: app ? str(app.opportunity_id) : null,
     candidates: Array.isArray(r.candidates) ? r.candidates.filter((c): c is string => typeof c === "string") : [],
     step: isStep(str(r.step)) ? (r.step as Step) : null,
     stepDay: str(r.step_day),
@@ -88,6 +87,8 @@ export function parseMailRow(raw: unknown): MailRow | null {
     platform: str(r.platform),
     // Un lien n'est jamais rendu s'il n'est pas https (la base le refuse déjà ; on ne s'y fie pas).
     link: link && /^https:\/\/[^\s<>"]+$/.test(link) ? link : null,
+    inProcess: r.in_process === true,
+    processId: str(r.process_id),
     fate,
     decidedBy: oneOf(["kairo", "person"] as const, r.decided_by),
     why: oneOf(WHYS, r.why),
@@ -137,11 +138,12 @@ export const STEP_CHOICE_LABEL: Partial<Record<Step, string>> = {
   replied: "Type à préciser",
 };
 
-const STEPS_OF: Record<MailReading, Step[]> = {
+/** Les étapes qu'une lecture peut poser, la première par défaut : MIROIR de `mail_steps_of` (155). */
+export const STEPS_OF: Record<MailReading, Step[]> = {
   ack: ["sent"],
   rejection: ["rejected"],
   assessment: ["oa"],
-  interview: ["phone_screen", "tech_interview", "final_round", "replied"],
+  interview: ["replied", "phone_screen", "tech_interview", "final_round"],
   offer: ["offer"],
   other: [],
 };
@@ -154,8 +156,15 @@ function stepOf(row: MailRow): Step | null {
   return row.step ?? STEPS_OF[row.reading][0] ?? null;
 }
 
-/** L'effet, posé ou proposé, en une ligne. */
+/** L'effet, posé ou proposé, en une ligne — et « en process » quand il en fait partie. */
 export function effectText(row: MailRow): string {
+  const base = stepEffect(row);
+  if (!row.inProcess) return base;
+  if (row.fate === "applied") return row.processId ? `${base} · en process posé` : base;
+  return row.fate === "pending" ? `${base} · et en process` : base;
+}
+
+function stepEffect(row: MailRow): string {
   const step = stepOf(row);
   switch (step) {
     case "rejected":
@@ -193,8 +202,12 @@ export function whyText(row: MailRow, ctx: { company: string | null; statusLabel
       return `Plusieurs candidatures possibles${ctx.company ? ` chez ${ctx.company}` : ""} : choisis laquelle.`;
     case "sender":
       return `Expéditeur non prouvé : vérifie que l'e-mail vient bien de ${row.senderDomain}.`;
+    case "domain":
+      return `Domaine inconnu${ctx.company ? ` pour ${ctx.company}` : ""} : vérifie que ${row.senderDomain} est bien le sien. Une fois appliqué, Kairo le reconnaîtra.`;
     case "reading":
-      return "Lecture incertaine : la phrase citée ne le dit pas clairement.";
+      return row.quote
+        ? "Lecture incertaine : la phrase citée ne le dit pas clairement."
+        : "Lecture incertaine : Kairo n'a pas retrouvé de phrase qui le dise.";
     case "not_live":
       return `La candidature est déjà en ${ctx.statusLabel ?? "fin de parcours"} : Kairo ne la change pas seul.`;
     case "not_sent":

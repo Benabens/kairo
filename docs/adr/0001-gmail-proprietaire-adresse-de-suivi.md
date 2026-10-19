@@ -5,7 +5,7 @@ Lire une boîte Gmail par l'API demande un scope restreint (`gmail.readonly`, et
 de sécurité CASA à repasser tous les 12 mois. Kairo lit donc Gmail seulement pour le compte de
 Ben, depuis son Mac, avec un projet Google à part (usage personnel, moins de 100 utilisateurs :
 exempté de vérification) et un jeton gardé dans un fichier local ; les autres comptes font suivre
-leurs messages de recruteurs vers une adresse de suivi secrète (réception Resend), sans aucun
+leurs e-mails de recruteurs vers une adresse de suivi secrète (réception Resend), sans aucun
 accès à leur boîte. Décidé par Ben le 07/10/2026 (Q4, Q5 de `docs/COPILOT-SPEC.md`), mis en œuvre
 le 20/10/2026.
 

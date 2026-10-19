@@ -32,7 +32,7 @@ import httpx
 from mail import platforms
 from mail.attach import Candidate
 from mail.message import Message
-from mail.text import compact, plain_text, without_quoted
+from mail.text import compact, links_of, plain_text, without_quoted
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -335,32 +335,31 @@ def _bodies(part: dict, out: dict[str, str]) -> None:
             _bodies(sub, out)
 
 
-_HREF = re.compile(r'href\s*=\s*["\'](https://[^"\'\s<>]+)["\']', re.IGNORECASE)
-_URL = re.compile(r"https://[^\s<>\"')\]]+")
-
-
 def authenticated(results: list[str], sender_domain: str) -> bool | None:
-    """Ce que Google a constaté à la réception (DMARC, ou DKIM aligné) ; None s'il n'a rien dit."""
+    """Ce que Google a constaté à la réception (DMARC, ou DKIM aligné) ; None s'il n'a rien dit.
+
+    Seul le PREMIER en-tête `Authentication-Results` compte, et seulement s'il est de
+    `mx.google.com` : Google pose le sien en tête ; ceux qui suivent viennent du message lui-même
+    et peuvent être forgés (revue de sécurité du 20/10). DMARC doit nommer le domaine de l'adresse.
+    """
+    if not results:
+        return None
+    value = results[0]
+    if value.split(";", 1)[0].strip().lower() != "mx.google.com":
+        return None
     mine = platforms.registrable(sender_domain)
-    for value in results:
-        authserv = value.split(";", 1)[0].strip().lower()
-        if authserv != "mx.google.com":
-            continue  # un en-tête posé par un autre serveur ne prouve rien
-        text = value.lower()
-        dmarc = re.search(r"dmarc=(\w+)(?:[^;]*?header\.from=([a-z0-9.-]+))?", text)
-        if (
-            dmarc
-            and dmarc[1] == "pass"
-            and (not dmarc[2] or platforms.registrable(dmarc[2]) == mine)
-        ):
+    text = value.lower()
+    dmarc = re.search(r"dmarc=(\w+)[^;]*?header\.from=([a-z0-9.-]+)", text)
+    if dmarc and platforms.registrable(dmarc[2]) == mine:
+        if dmarc[1] == "pass":
             return True
-        if dmarc and dmarc[1] == "fail":
+        if dmarc[1] == "fail":
             return False
-        for m in re.finditer(r"dkim=(\w+)[^;]*?header\.(?:i=@?|d=)([a-z0-9.-]+)", text):
-            if m[1] == "pass" and platforms.registrable(m[2]) == mine:
-                return True
-        if re.search(r"dkim=fail", text) and not re.search(r"dkim=pass", text):
-            return False
+    for m in re.finditer(r"dkim=(\w+)[^;]*?header\.(?:i=@?|d=)([a-z0-9.-]+)", text):
+        if m[1] == "pass" and platforms.registrable(m[2]) == mine:
+            return True
+    if re.search(r"dkim=fail", text) and not re.search(r"dkim=pass", text):
+        return False
     return None
 
 
@@ -373,7 +372,7 @@ def message_of(api: dict) -> Message:
     _bodies(payload, bodies)
     html = bodies.get("text/html", "")
     text = bodies.get("text/plain") or plain_text(html)
-    links = tuple(dict.fromkeys([*_HREF.findall(html), *_URL.findall(text)]))
+    links = links_of(html, text)
     received = datetime.fromtimestamp(int(api.get("internalDate") or 0) / 1000, tz=UTC)
     sender = address.strip().lower()
     return Message(

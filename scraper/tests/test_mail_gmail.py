@@ -93,6 +93,8 @@ def test_un_message_de_l_api_devient_un_message_a_lire():
         # DKIM d'un autre domaine (relais) sans DMARC : pas prouvé.
         ("mx.google.com; dkim=pass header.i=@sendgrid.net; spf=pass", None),
         (None, None),
+        # DMARC sans le domaine : pas une preuve.
+        ("mx.google.com; dmarc=pass", None),
     ],
 )
 def test_l_authentification_se_lit_dans_l_en_tete_de_google(auth, expected):
@@ -235,3 +237,17 @@ def test_un_jeton_expire_ou_revoque_le_dit_clairement():
     )
     with pytest.raises(gmail.AuthError, match="mail_sync.py auth"):
         box.list_ids("after:1")
+
+
+def test_un_en_tete_forge_sous_celui_de_google_ne_prouve_rien():
+    """Revue de sécurité du 20/10 : Google pose SON en-tête en tête ; un second, écrit dans le
+    message par l'expéditeur, ne compte pas, même s'il se dit de mx.google.com."""
+    api = api_message(auth="mx.google.com; spf=neutral smtp.mailfrom=janestreet.com")
+    api["payload"]["headers"].insert(
+        1,
+        {
+            "name": "Authentication-Results",
+            "value": "mx.google.com; dmarc=pass header.from=janestreet.com",
+        },
+    )
+    assert gmail.message_of(api).authenticated is None

@@ -4,7 +4,7 @@ Le modèle rend une lecture (accusé, refus, test en ligne, entretien, offre, au
 des mots du message : la phrase qui la justifie, les mots qui donnent une date, une durée, le
 lien du test. Le code :
 - retrouve chaque mot recopié dans le message (aux espaces, guillemets et casse près) — sinon
-  il est jeté ; une citation introuvable jette la lecture entière (« autre ») ;
+  il est jeté ; sans citation retrouvée, la lecture n'est jamais sûre : elle attend la personne ;
 - calcule dates et durées dans ces mots (`dates`), jamais le modèle ;
 - tient la lecture pour sûre seulement si la citation dit bien ce qu'elle prétend (mots
   attendus pour un refus, un test, un entretien…) et si l'expéditeur est authentifié ;
@@ -290,18 +290,19 @@ def verify(data: dict, msg: Message) -> Reading:
     haystack = _norm("\n".join([msg.subject, msg.text]))
     if reading == "other":
         return Reading("other", None, True, None, None)
-    quote = _found(data.get("quote"), haystack)
-    if quote is None:
-        # Citation introuvable : la lecture est jetée (règle du dépôt).
-        return Reading("other", None, True, None, None)
-    quote = quote[:MAX_QUOTE]
+    found = _found(data.get("quote"), haystack)
+    # Citation introuvable : la lecture n'est jamais sûre, elle attend la personne (« à vérifier »,
+    # brief du 20/10) ; rien n'en part en base que la lecture elle-même.
+    quote = found[:MAX_QUOTE] if found else None
 
-    supported = re.search("|".join(_SUPPORT[reading]), _norm(quote)) is not None
+    supported = (
+        quote is not None and re.search("|".join(_SUPPORT[reading]), _norm(quote)) is not None
+    )
     why = None if msg.authenticated is True else "sender"
     if why is None and not supported:
         why = "reading"
     when = _found(data.get("when"), haystack) if reading == "interview" else None
-    step = _interview_step(quote, when) if reading == "interview" else STEP_OF[reading]
+    step = _interview_step(quote or "", when) if reading == "interview" else STEP_OF[reading]
 
     step_day = step_at = due_day = due_at = None
     fixed = step in ("phone_screen", "tech_interview", "final_round")

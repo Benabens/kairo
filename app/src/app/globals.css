@@ -2952,10 +2952,9 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .mail-select { width: auto; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
 .mail-forget { margin-left: auto; color: var(--ink-3); }
 .mail-link { margin-top: 6px; display: inline-flex; }
+/* Badges : ceux des états (« en process », « retirée ») ; seul « appliqué » a son ton, celui du oui. */
 .mail-fate { margin-top: 2px; color: var(--ink-3); }
-.mail-fate.fate-applied { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 36%, var(--line)); background: color-mix(in oklab, var(--ok) 8%, transparent); }
-.mail-fate.fate-pending { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, transparent); }
-.mail-fate.fate-undone, .mail-fate.fate-dismissed { border-style: dashed; border-color: var(--line-strong); }
+.state-badge.mail-ok { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 36%, var(--line)); background: color-mix(in oklab, var(--ok) 8%, transparent); }
 .mail-card-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
 .mail-card-body .btn { align-self: flex-start; }
 .courrier .dim { color: var(--ink-3); }

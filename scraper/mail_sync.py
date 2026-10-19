@@ -64,6 +64,19 @@ def cmd_auth(_args) -> int:
     return 0
 
 
+RECONNECT = "Boîte Gmail à reconnecter depuis le Mac"
+
+
+def _failed(sb, owner: str, error: str, *, dry_run: bool, detail: str) -> int:
+    """Une passe qui n'a pas pu lire : l'erreur, en clair, pour l'écran Courrier (rien en essai)."""
+    if not dry_run:
+        sb.rpc(
+            "mail_seen", {"p_user": owner, "p_channel": CHANNEL, "p_cursor": None, "p_error": error}
+        ).execute()
+    print(detail, file=sys.stderr)
+    return 1
+
+
 def cmd_run(args) -> int:
     sb, owner, owner_email = _owner_or_exit()
     try:
@@ -74,17 +87,7 @@ def cmd_run(args) -> int:
     try:
         box = gmail.Mailbox(gmail.load_token(), gmail.load_client())
     except gmail.AuthError as exc:
-        sb.rpc(
-            "mail_seen",
-            {
-                "p_user": owner,
-                "p_channel": CHANNEL,
-                "p_cursor": None,
-                "p_error": "Boîte Gmail à reconnecter depuis le Mac",
-            },
-        ).execute()
-        print(str(exc), file=sys.stderr)
-        return 1
+        return _failed(sb, owner, RECONNECT, dry_run=args.dry_run, detail=str(exc))
     cursor = source.get("cursor_at") if source else None
     since = (
         (datetime.fromisoformat(cursor) - OVERLAP)
@@ -94,47 +97,27 @@ def cmd_run(args) -> int:
     try:
         model = routing.resolve_for_user(owner_email, failure_mode="none").client
     except (routing.RoutingError, routing.BackendUnavailable):
-        sb.rpc(
-            "mail_seen",
-            {
-                "p_user": owner,
-                "p_channel": CHANNEL,
-                "p_cursor": None,
-                "p_error": "Claude indisponible sur ce Mac : lecture reportée",
-            },
-        ).execute()
-        print("Claude indisponible : passe reportée.", file=sys.stderr)
-        return 1
+        return _failed(
+            sb,
+            owner,
+            "Claude indisponible sur ce Mac : lecture reportée",
+            dry_run=args.dry_run,
+            detail="Claude indisponible : passe reportée.",
+        )
     try:
         report = sync.run(
             sb, box, model, owner, since=since, limit=args.limit, dry_run=args.dry_run
         )
     except gmail.AuthError as exc:
-        sb.rpc(
-            "mail_seen",
-            {
-                "p_user": owner,
-                "p_channel": CHANNEL,
-                "p_cursor": None,
-                "p_error": "Boîte Gmail à reconnecter depuis le Mac",
-            },
-        ).execute()
-        print(str(exc), file=sys.stderr)
-        return 1
+        return _failed(sb, owner, RECONNECT, dry_run=args.dry_run, detail=str(exc))
     except httpx.HTTPError as exc:
-        sb.rpc(
-            "mail_seen",
-            {
-                "p_user": owner,
-                "p_channel": CHANNEL,
-                "p_cursor": None,
-                "p_error": "Gmail injoignable : nouvelle tentative à la prochaine passe",
-            },
-        ).execute()
-        print(f"Gmail injoignable ({type(exc).__name__}).", file=sys.stderr)
-        return 1
-    if not args.dry_run:
-        sb.rpc("mail_purge", {"p_days": 400}).execute()
+        return _failed(
+            sb,
+            owner,
+            "Gmail injoignable : nouvelle tentative à la prochaine passe",
+            dry_run=args.dry_run,
+            detail=f"Gmail injoignable ({type(exc).__name__}).",
+        )
     print(
         f"{report.fetched} message(s) vu(s) depuis {since:%Y-%m-%d %H:%M} UTC : "
         f"{report.read} lu(s), {report.recorded} enregistré(s), {report.already} déjà lu(s), "

@@ -36,6 +36,9 @@ import { applyMailAction, dismissMailAction, forgetMailAction, inboundAddressAct
 import { useAppState, useAppStore } from "@/lib/store";
 import type { Application, Opportunity } from "@/lib/types";
 
+/** Le ton du badge : celui des badges d'état existants (« en process », « retirée »). */
+const FATE_TONE: Record<MailRow["fate"], string> = { applied: "mail-ok", pending: "process", noted: "", dismissed: "retired", undone: "retired" };
+
 const TABS: { id: JournalTab; label: string }[] = [
   { id: "pending", label: "À vérifier" },
   { id: "applied", label: "Appliqués" },
@@ -62,7 +65,7 @@ export function Courrier({ initial }: { initial: MailScreen }) {
       <main className="dash courrier">
         <header className="dash-head">
           <h1>Courrier</h1>
-          <p className="dash-sub">Les réponses des employeurs, lues par Kairo. Il garde l&apos;objet, l&apos;expéditeur et la phrase citée, jamais le reste.</p>
+          <p className="dash-sub">Les e-mails de recruteurs lus par Kairo. Il garde l&apos;objet, le domaine de l&apos;expéditeur et la phrase citée, jamais le reste.</p>
         </header>
 
         {!initial.available ? (
@@ -245,7 +248,7 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
           </div>
         ) : null}
       </div>
-      <span className={`state-badge mail-fate fate-${row.fate}`}>{FATE_BADGE[row.fate]}</span>
+      <span className={`state-badge mail-fate ${FATE_TONE[row.fate]}`}>{FATE_BADGE[row.fate]}</span>
     </article>
   );
 }

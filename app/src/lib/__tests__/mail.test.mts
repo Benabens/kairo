@@ -19,6 +19,7 @@ import {
   whyText,
   type MailRow,
 } from "../mail.ts";
+import { STEPS_OF } from "../mail.ts";
 import { KANBAN_OF_STEP } from "../timeline.ts";
 
 const RAW = {
@@ -43,7 +44,8 @@ const RAW = {
   decided_by: "kairo",
   why: null,
   event_id: "33333333-3333-4333-8333-333333333333",
-  application: { opportunity_id: "opp-1" },
+  in_process: false,
+  process_id: null,
 };
 
 const row = (over: Record<string, unknown> = {}): MailRow => parseMailRow({ ...RAW, ...over })!;
@@ -52,7 +54,6 @@ test("une ligne de la base devient une ligne du journal ; une ligne hors contrat
   const r = row();
   assert.equal(r.reading, "rejection");
   assert.equal(r.fate, "applied");
-  assert.equal(r.opportunityId, "opp-1");
   assert.deepEqual(r.candidates, [RAW.application_id]);
   assert.equal(parseMailRow({ ...RAW, reading: "spam" }), null);
   assert.equal(parseMailRow({ ...RAW, fate: "?" }), null);
@@ -79,6 +80,11 @@ test("ce que l'e-mail a changé, en clair", () => {
   assert.equal(effectText(row({ reading: "interview", step: "replied" })), "Invitation à un entretien · type à préciser");
   assert.equal(effectText(row({ reading: "ack", step: "sent", quote: null })), "Candidature marquée envoyée");
   assert.equal(effectText(row({ reading: "other", step: null, quote: null, fate: "noted" })), "Rien à faire");
+  // « En process » : proposé avec l'effet, puis dit quand c'est l'e-mail qui l'a posé.
+  const oa = { reading: "assessment", step: "oa", in_process: true };
+  assert.equal(effectText(row({ ...oa, fate: "pending" })), "Test en ligne · et en process");
+  assert.equal(effectText(row({ ...oa, process_id: "44444444-4444-4444-8444-444444444444" })), "Test en ligne · en process posé");
+  assert.equal(effectText(row({ ...oa })), "Test en ligne");
 });
 
 test("pourquoi c'est à vérifier, avec ce qu'il faut regarder", () => {
@@ -87,6 +93,11 @@ test("pourquoi c'est à vérifier, avec ce qu'il faut regarder", () => {
   assert.equal(whyText(row({ why: "sender" }), ctx), "Expéditeur non prouvé : vérifie que l'e-mail vient bien de janestreet.com.");
   assert.equal(whyText(row({ why: "not_live" }), ctx), "La candidature est déjà en Offre : Kairo ne la change pas seul.");
   assert.equal(whyText(row({ why: "offer" }), ctx), "Une offre se confirme toi-même.");
+  assert.equal(
+    whyText(row({ why: "domain", sender_domain: "janestreet.careers" }), ctx),
+    "Domaine inconnu pour Jane Street : vérifie que janestreet.careers est bien le sien. Une fois appliqué, Kairo le reconnaîtra.",
+  );
+  assert.equal(whyText(row({ why: "reading", quote: null }), ctx), "Lecture incertaine : Kairo n'a pas retrouvé de phrase qui le dise.");
   assert.equal(whyText(row({ why: null }), ctx), null);
 });
 
@@ -97,7 +108,7 @@ test("ce qu'on peut faire d'une ligne", () => {
   assert.equal(canApply(pending) && canDismiss(pending) && !canUndo(pending), true);
   assert.equal(canApply(row({ fate: "dismissed" })), true);
   assert.equal(canApply(row({ fate: "noted", reading: "other", quote: null })), false);
-  assert.deepEqual(stepChoices("interview"), ["phone_screen", "tech_interview", "final_round", "replied"]);
+  assert.deepEqual(stepChoices("interview"), ["replied", "phone_screen", "tech_interview", "final_round"]);
   assert.deepEqual(stepChoices("rejection"), ["rejected"]);
 });
 
@@ -136,4 +147,13 @@ test("témoin : la colonne du Pipeline d'une étape est la même en SQL (155) et
   const body = sql.slice(sql.indexOf("function public.mail_kanban_of"), sql.indexOf("function public.mail_steps_of"));
   const mirrored = Object.fromEntries([...body.matchAll(/when '([a-z_]+)' then '([a-z_]+)'/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(mirrored, KANBAN_OF_STEP);
+});
+
+test("témoin : les étapes qu'une lecture peut poser sont les mêmes en SQL (155) et dans l'app", () => {
+  const sql = readFileSync(new URL("../../../../supabase/migrations/155_mail_tracking.sql", import.meta.url), "utf8");
+  const body = sql.slice(sql.indexOf("function public.mail_steps_of"), sql.indexOf("function public.mail_effect"));
+  const mirrored = Object.fromEntries(
+    [...body.matchAll(/when '([a-z_]+)' then array\[([^\]]*)\]/g)].map((m) => [m[1], [...m[2].matchAll(/'([a-z_]+)'/g)].map((x) => x[1])]),
+  );
+  assert.deepEqual(mirrored, Object.fromEntries(Object.entries(STEPS_OF).filter(([k]) => k !== "other")));
 });

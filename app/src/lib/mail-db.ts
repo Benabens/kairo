@@ -14,7 +14,7 @@ const JOURNAL_LIMIT = 300;
 
 const COLUMNS =
   "id,channel,received_at,sender_domain,subject,reading,quote,application_id,candidates,step,step_day,step_at," +
-  "due_day,due_at,duration_min,platform,link,fate,decided_by,why,event_id,application(opportunity_id)";
+  "due_day,due_at,duration_min,platform,link,in_process,process_id,fate,decided_by,why,event_id";
 
 function isMissing(error: { code?: string } | null): boolean {
   return !!error && ["PGRST202", "PGRST205", "42P01", "42883"].includes(error.code ?? "");
@@ -69,11 +69,7 @@ export async function readMailForEvents(sb: SupabaseClient, eventIds: string[]):
 async function rowAfter(sb: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<MailRow> {
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw new Error(isMissing(error) ? MAIL_UNAVAILABLE : error.message);
-  const raw = Array.isArray(data) ? data[0] : data;
-  const id = (raw as { id?: unknown } | null)?.id;
-  // La fonction rend la ligne sans la jointure : on la relit avec l'offre de sa candidature.
-  const { data: fresh } = await sb.from("mail_message").select(COLUMNS).eq("id", String(id ?? "")).maybeSingle();
-  const row = parseMailRow(fresh ?? raw);
+  const row = parseMailRow(Array.isArray(data) ? data[0] : data);
   if (!row) throw new Error("Message introuvable.");
   return row;
 }

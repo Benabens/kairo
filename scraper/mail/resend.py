@@ -11,7 +11,6 @@ fait suivre garde la signature DKIM de l'employeur, donc son DMARC.
 from __future__ import annotations
 
 import os
-import re
 from datetime import UTC, datetime
 from email.utils import parseaddr
 
@@ -19,14 +18,12 @@ import httpx
 
 from mail import sync
 from mail.message import Message
-from mail.text import plain_text, without_quoted
+from mail.text import links_of, plain_text, without_quoted
 
 API = "https://api.resend.com/emails/receiving"
 KEY_ENV = "RESEND_API_KEY"
 CHANNEL = "forward"
 TIMEOUT_S = 20.0
-_HREF = re.compile(r'href\s*=\s*["\'](https://[^"\'\s<>]+)["\']', re.IGNORECASE)
-_URL = re.compile(r"https://[^\s<>\"')\]]+")
 
 
 def message_of(api: dict) -> Message:
@@ -50,7 +47,7 @@ def message_of(api: dict) -> Message:
         display_name=name.strip(),
         subject=str(api.get("subject") or "").strip(),
         text=without_quoted(text),
-        links=tuple(dict.fromkeys([*_HREF.findall(html), *_URL.findall(text)])),
+        links=links_of(html, text),
         authenticated=True if dmarc == "pass" else False if dmarc == "fail" else None,
     )
 

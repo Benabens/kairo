@@ -67,7 +67,7 @@ export function TimelineSection({
     };
   }, [mailEventIds]);
 
-  async function undoMail(row: MailRow) {
+  async function undoFromMail(row: MailRow) {
     const r = await undoMailAction(row.id);
     if (!r.ok) {
       toast.error(`Impossible d'annuler : ${r.error}`);
@@ -138,7 +138,7 @@ export function TimelineSection({
               {e.link ? <p><a href={e.link} target="_blank" rel="noreferrer">{e.link}</a></p> : null}
               {mail[e.id]?.quote ? <blockquote className="r-quote">« {mail[e.id].quote} »</blockquote> : null}
               {mail[e.id] && canUndo(mail[e.id]) ? (
-                <button type="button" className="btn btn-subtle btn-sm" onClick={() => void undoMail(mail[e.id])}>
+                <button type="button" className="btn btn-subtle btn-sm" onClick={() => void undoFromMail(mail[e.id])}>
                   Annuler
                 </button>
               ) : null}

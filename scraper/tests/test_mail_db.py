@@ -700,3 +700,96 @@ def test_un_test_en_ligne_devient_une_echeance(db, people):
     cur.execute("select public.mail_undo(%s)", (row["id"],))
     cur.execute("select count(*) from public.echeance")
     assert cur.fetchone() == (0,)
+
+
+# ---------------------------------------------------------------------------------------------
+# Revues du 20/10 : domaine connu, citation introuvable, échéance de la reprise, miroir de la clé
+# ---------------------------------------------------------------------------------------------
+
+
+def test_un_domaine_devient_connu_quand_la_personne_applique_un_de_ses_e_mails(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    app = candidature(cur, alice)
+    other = candidature(cur, alice, title="Quantitative Trader Intern")
+    candidature(cur, bob)
+
+    def domains(user: str) -> dict[str, list[str]]:
+        as_service(cur, user)
+        cur.execute("select application_id::text, domains from public.mail_candidates(%s)", (user,))
+        return dict(cur.fetchall())
+
+    assert domains(alice) == {app: [], other: []}
+    row = record(cur, alice, message(application_id=app, sure=False, why="domain"))
+    assert domains(alice)[app] == []  # proposé seulement : rien n'est appris
+    as_user(cur, alice)
+    cur.execute("select public.mail_apply(%s)", (row["id"],))
+    # Connu pour toute l'entreprise (les deux candidatures Jane Street), et pour Alice seule.
+    assert domains(alice) == {app: ["janestreet.com"], other: ["janestreet.com"]}
+    assert list(domains(bob).values()) == [[]]
+
+
+def test_sans_citation_retrouvee_la_lecture_attend_la_personne(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice)
+    row = record(cur, alice, message(application_id=app, quote=None, sure=True))
+    assert (row["fate"], row["why"], row["quote"]) == ("pending", "reading", None)
+    as_user(cur, alice)
+    cur.execute("select fate, decided_by from public.mail_apply(%s)", (row["id"],))
+    assert cur.fetchone() == ("applied", "person")
+    assert state(cur, app) == ("rejected", "rejected")
+
+
+def test_annuler_retire_aussi_l_echeance_tiree_de_l_etape(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    if not has_echeance(cur):
+        pytest.skip("table echeance (migration 160) absente")
+    app = candidature(cur, alice)
+    row = record(
+        cur,
+        alice,
+        message(
+            reading="assessment",
+            step="oa",
+            application_id=app,
+            quote="Please complete the coding test",
+            due_day=(NOW + timedelta(days=3)).date().isoformat(),
+        ),
+    )
+    # La reprise de la 160 a pu tirer une échéance de l'étape elle-même (clé « event:<étape> »).
+    as_admin(cur)
+    cur.execute(
+        "insert into public.echeance (user_id, kind, title, application_id, timing, precision, "
+        "due_day, source, source_key) values (%s, 'test', 'Test en ligne', %s, 'before', 'day', "
+        "%s, 'manual', %s)",
+        (alice, app, (NOW + timedelta(days=3)).date(), f"event:{row['event_id']}"),
+    )
+    as_user(cur, alice)
+    cur.execute("select public.mail_undo(%s)", (row["id"],))
+    cur.execute("select count(*) from public.echeance")
+    assert cur.fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Jane Street",
+        "Société Générale",
+        "Qube Research & Technologies",
+        "G-Research",
+        "Æon Łódź",
+        "  Hudson   River Trading ",
+        "D. E. Shaw & Co.",
+        "Ørsted",
+        "Two Sigma",
+    ],
+)
+def test_la_cle_du_worker_est_celle_de_la_base(db, name):
+    from mail.text import key_of
+
+    cur = db.cursor()
+    as_admin(cur)
+    cur.execute("select reseau.organization_match_key(%s)", (name,))
+    assert key_of(name) == cur.fetchone()[0]

@@ -49,6 +49,7 @@ def candidates_of(sb, user_id: str) -> list[Candidate]:
                 title=str(r.get("title") or ""),
                 url=r.get("url"),
                 keys=tuple(k for k in r.get("keys") or [] if k),
+                domains=tuple(d for d in r.get("domains") or [] if d),
                 last_event_at=datetime.fromisoformat(last) if isinstance(last, str) else None,
             )
         )

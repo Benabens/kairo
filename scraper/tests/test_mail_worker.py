@@ -126,3 +126,11 @@ def test_un_message_arrive_pendant_la_lecture_relance_le_job(world, monkeypatch)
     row = job(store)
     assert run(db, row, Model(billed=True)) == "waiting"
     assert row["status"] == "queued" and "again" not in row["payload"]
+
+
+def test_le_menage_du_courrier_est_une_passe_de_tous_les_comptes(world):
+    db, _ = world
+    logs: list[str] = []
+    db.rpcs["mail_purge"] = lambda p: 3 if p == {} else pytest.fail("durée : celle de la base")
+    llm_worker.purge_mail(db, log=logs.append)  # mail_inbound_purge absente (156) : rien ne casse
+    assert logs == ["  · ménage du courrier (mail_purge) : 3 ligne(s) effacée(s)"]

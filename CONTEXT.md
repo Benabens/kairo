@@ -122,48 +122,55 @@ Le lien entre une échéance et une candidature, par le nom de l'entreprise ou u
 
 ### Suivi par e-mail
 
-**Message de recruteur** :
+**E-mail de recruteur** :
 Un e-mail qu'un employeur, ou une plateforme de recrutement en son nom, envoie à la personne au
 sujet d'une de ses candidatures.
-_Avoid_: mail, courrier, réponse
+_Avoid_: mail, réponse (« message » seulement dans le code)
 
 **Plateforme de recrutement** :
 Un service qui écrit au nom de l'employeur : outil de candidature (Greenhouse, Lever, Workday…),
 plateforme de test, prise de rendez-vous.
 _Avoid_: ATS (en UI)
 
-**Rattachement** (d'un message) :
-Le lien entre un message de recruteur et UNE candidature : par le domaine de l'employeur, ou par
-son nom (ou un alias déclaré) écrit dans le message. Jamais par ressemblance ; plusieurs
-candidatures possibles, c'est un rattachement ambigu.
+**Rattachement** (d'un e-mail) :
+Le lien entre un e-mail de recruteur et UNE candidature : par le domaine de l'employeur, ou par
+son nom (ou un alias déclaré) écrit dans l'e-mail. Jamais par ressemblance ; plusieurs
+candidatures possibles, c'est un rattachement ambigu. Rattacher n'est pas prouver l'expéditeur.
 _Avoid_: matching, association
 
 **Lecture** :
-Ce que Kairo comprend d'un message : accusé de réception, refus, invitation à un entretien, test
-en ligne, offre, ou autre.
+Ce que Kairo comprend d'un e-mail : accusé de réception, refus, invitation à un entretien, test
+en ligne, offre, ou rien à faire.
 _Avoid_: classification, catégorie (en UI)
 
 **Citation** :
-La phrase du message, recopiée mot pour mot, qui justifie une lecture, une date ou un lien.
-Sans citation retrouvée dans le message, la lecture ne vaut rien.
+La phrase de l'e-mail, recopiée mot pour mot, qui justifie une lecture, une date ou un lien.
+Sans citation retrouvée dans l'e-mail, la lecture n'est jamais appliquée seule.
 _Avoid_: extrait, preuve
 
 **Expéditeur authentifié** :
-Un message dont le domaine d'expédition est prouvé par le serveur qui l'a reçu (DMARC, ou DKIM
+Un e-mail dont le domaine d'expédition est prouvé par le serveur qui l'a reçu (DMARC, ou DKIM
 aligné sur l'adresse affichée).
 _Avoid_: expéditeur vérifié, de confiance
 
+**Domaine connu** :
+Un domaine d'expédition prouvé pour un employeur : celui de son annonce, ou un domaine dont la
+personne a déjà appliqué un e-mail pour cette entreprise. Un domaine qui ressemble seulement au
+nom ne l'est pas.
+_Avoid_: domaine de confiance, domaine officiel
+
 **Effet** :
-Ce qu'une lecture change dans Kairo : une étape ajoutée à la candidature, « en process » posé.
-_Avoid_: action, mise à jour
+Ce qu'une lecture change dans Kairo : une étape ajoutée à la candidature, son échéance,
+« en process » posé.
+_Avoid_: action
 
 **Appliqué seul** / **À vérifier** / **Noté** :
-Le sort d'un message lu : son effet est posé sans attendre (et s'annule), ou il attend l'accord de
+Le sort d'un e-mail lu : son effet est posé sans attendre (et s'annule), ou il attend l'accord de
 la personne, ou il n'a aucun effet et reste seulement au journal.
 _Avoid_: auto, proposé, ignoré (en UI)
 
 **Journal du courrier** :
-La liste des messages de recruteurs lus par Kairo et de ce qu'il en a fait.
+La liste des e-mails de recruteurs lus par Kairo et de ce qu'il en a fait (écran « Courrier »).
 _Avoid_: historique, log
 
 **Boîte connectée** :
@@ -171,5 +178,5 @@ La boîte Gmail du propriétaire, lue en lecture seule depuis son Mac.
 _Avoid_: synchronisation, intégration Gmail
 
 **Adresse de suivi** :
-L'adresse personnelle et secrète à laquelle une personne fait suivre ses messages de recruteurs.
+L'adresse personnelle et secrète à laquelle une personne fait suivre ses e-mails de recruteurs.
 _Avoid_: adresse de transfert, alias

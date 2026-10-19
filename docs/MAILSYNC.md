@@ -27,14 +27,16 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
    s'il est dans le message. Le texte du message est une donnée non fiable : le prompt le dit,
    le modèle n'a pas d'outil, aucun lien n'est suivi.
 3. **Sort** (décidé par la base, `mail_record`, d'après l'état RÉEL de la candidature) :
-   - **appliqué seul** — refus, test en ligne, entretien : rattachement sûr, citation qui dit
-     bien la lecture, **expéditeur authentifié** (DMARC, ou DKIM aligné, constaté par Google ou
-     Resend à la réception), candidature en cours (Candidaté, Relancé, Réponse, Entretien),
-     message pas plus ancien que sa dernière étape ; accusé de réception d'une candidature en
-     Wishlist (elle passe en Candidaté — Q6 « accusé : toujours ») ;
+   - **appliqué seul** — refus, test en ligne, entretien : rattachement sûr, citation retrouvée
+     qui dit bien la lecture, **expéditeur authentifié** (DMARC, ou DKIM aligné, constaté par
+     Google ou Resend à la réception) ET **prouvé pour l'employeur** (une plateforme, le domaine
+     de l'annonce, ou un **domaine connu** : un domaine dont tu as déjà appliqué un e-mail pour
+     cette entreprise), candidature en cours (Candidaté, Relancé, Réponse, Entretien), e-mail pas
+     plus ancien que sa dernière étape ; accusé de réception d'une candidature en Wishlist (elle
+     passe en Candidaté — Q6 « accusé : toujours ») ;
    - **à vérifier** — tout le reste qui aurait un effet, dont toute offre ; la raison est dite
-     (rattachement ambigu, expéditeur non prouvé, lecture incertaine, candidature close ou pas
-     encore envoyée, message plus ancien) ;
+     (rattachement ambigu, expéditeur non prouvé, domaine inconnu, lecture incertaine — dont une
+     citation introuvable —, candidature close ou pas encore envoyée, e-mail plus ancien) ;
    - **noté** — « rien à faire », accusé d'une candidature déjà envoyée, étape déjà notée ce jour-là.
 4. **Effet** : une étape de la timeline (`application_event`, source `email`) — la colonne du
    Pipeline suit —, « en process » (126) posé sur l'entreprise pour un test ou un entretien
@@ -88,6 +90,12 @@ Ce que la passe demande à Gmail : seulement les messages des plateformes de rec
 domaines d'employeurs de tes candidatures, et ceux dont l'objet nomme une de tes entreprises
 (`mail/gmail.py` › `queries`). Le reste de la boîte n'est jamais ouvert. API Gmail : gratuite.
 
+Premières semaines : un employeur qui écrit de SON domaine (`janestreet.com`) sans passer par
+une plateforme arrive « à vérifier » (domaine inconnu) la première fois ; l'appliquer fait du
+domaine un domaine connu pour l'entreprise, et les suivants s'appliquent seuls. Un domaine qui
+ressemble seulement au nom (`janestreet.careers`) n'est jamais une preuve (revue de sécurité
+du 20/10).
+
 ## 3. Comptes publics : la décision Google
 
 `gmail.readonly` — et même `gmail.metadata` (en-têtes seuls) — sont des scopes **restreints**.
@@ -105,8 +113,9 @@ Recommandation : **pas maintenant**. L'adresse de suivi (§ 4) couvre le besoin 
 à la boîte, marche aussi avec Outlook ou une adresse d'école, et ne coûte que le plan Resend.
 À rouvrir si les comptes payants demandent la connexion directe (la marche à suivre : un projet
 Google « Kairo » vérifié, le même code que `mail/gmail.py` côté serveur, jeton chiffré par
-compte). L'autre alternative, coller un e-mail à la main, est couverte par « Coller un texte »
-de la page Échéances (session agenda).
+compte). L'autre alternative, coller un e-mail à la main, n'est pas codée ici : « Coller un
+texte » de la page Échéances (session agenda, brief du 20/10) tire échéances et statuts d'un
+texte collé, après validation — à vérifier sur sa PR qu'un e-mail collé y passe bien.
 
 Sources : <https://developers.google.com/workspace/gmail/api/auth/scopes> (classement des
 scopes), <https://support.google.com/cloud/answer/13464323> (exemptions : usage personnel),
@@ -122,7 +131,9 @@ partagé (jamais la clé service-role sur Vercel) ; seule l'**empreinte Resend**
 le worker (`kairo-llm-worker`, job `mail_classify`) relit le message chez Resend au moment de le
 lire, puis vide la file. Les e-mails non lus quittent la file au bout de 7 jours. 200 messages
 par jour et par compte au plus ; quota de lectures par mois (`scoring/plans.py`,
-`mail_reads_per_month` : 60 gratuit, 600 Pro — **défauts à confirmer par Ben**).
+`mail_reads_per_month` : 60 gratuit, 600 Pro). **Défauts à confirmer par Ben** : ces quotas,
+200 e-mails par jour, 7 jours en file, 400 jours de journal (les deux durées sont dites dans la
+politique de confidentialité).
 
 Pas à pas (Cowork + Ben) :
 
@@ -170,5 +181,10 @@ Pas à pas (Cowork + Ben) :
 - Un recruteur qui écrit d'une adresse personnelle (gmail.com…) n'est pas lu (par construction).
 - Une entreprise dont le domaine ne reprend pas le nom (« QRT » / `qube-rt.com`) : il faut, dans
   le Réseau, un alias qui reprend le domaine (« Qube RT »), ou que le nom soit écrit dans le message.
-- Le temps d'un e-mail chez Resend après lecture suit la rétention de Resend (non réglée ici).
+- Le temps d'un e-mail chez Resend après lecture suit la rétention de Resend (non réglée ici) :
+  à regarder avant d'ouvrir l'adresse de suivi.
+- Une échéance n'est écrite que si la table `echeance` (160) existe : un e-mail appliqué avant
+  la 160 n'a que son étape ; la reprise de la 160 en tire une échéance `event:<étape>` pour un
+  test daté ou un entretien fixé, qu'« Annuler » retire aussi.
+- Ménage (file 7 jours, journal 400 jours) : passe d'entretien du worker Railway, tous comptes.
 - Suite possible : bloc « À vérifier » dans Aujourd'hui (après la fusion de la session agenda).

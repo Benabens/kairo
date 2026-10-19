@@ -14,9 +14,18 @@ import unicodedata
 _NON_ALNUM = re.compile(r"[^0-9a-z]+")
 
 
+# Les lettres que la décomposition Unicode ne sépare pas de leur accent, lues comme `unaccent`
+# les lit en base (vérifié le 20/10 ; témoin : test_la_cle_du_worker_est_celle_de_la_base).
+_UNACCENT = str.maketrans({
+    "Ø": "O", "ø": "o", "Æ": "AE", "æ": "ae", "Œ": "OE", "œ": "oe", "ß": "ss", "Đ": "D", "đ": "d",
+    "Ł": "L", "ł": "l", "Þ": "TH", "þ": "th", "Ð": "D", "ð": "d", "ı": "i", "ŀ": "l", "Ħ": "H",
+    "ħ": "h",
+})  # fmt: skip
+
+
 def fold(text: str) -> str:
-    """Minuscules, sans accents (NFKD, marques combinantes retirées)."""
-    decomposed = unicodedata.normalize("NFKD", text or "")
+    """Minuscules, sans accents (NFKD, marques retirées, lettres liées lues comme `unaccent`)."""
+    decomposed = unicodedata.normalize("NFKD", (text or "").translate(_UNACCENT))
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
 
 
@@ -73,3 +82,12 @@ def squash(text: str) -> str:
         )
     )
     return re.sub(r"\s+", " ", text).strip()
+
+
+_HREF = re.compile(r'href\s*=\s*["\'](https://[^"\'\s<>]+)["\']', re.IGNORECASE)
+_URL = re.compile(r"https://[^\s<>\"')\]]+")
+
+
+def links_of(html_body: str, text: str) -> tuple[str, ...]:
+    """Les liens https d'un e-mail (`href` du HTML, puis adresses du texte), sans doublon."""
+    return tuple(dict.fromkeys([*_HREF.findall(html_body or ""), *_URL.findall(text or "")]))

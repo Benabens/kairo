@@ -1,11 +1,15 @@
-"""Rattacher un message de recruteur à UNE candidature du compte — sans jamais deviner.
+"""Rattacher un e-mail de recruteur à UNE candidature du compte — sans jamais deviner.
 
-Un message vient soit du domaine de l'employeur (janestreet.com, careers.twosigma.com), soit
-d'une plateforme de recrutement qui écrit en son nom (Greenhouse, HackerRank…) : alors le nom
-de l'entreprise, ou un alias que la personne a déclaré dans son Réseau, doit être ÉCRIT dans le
-message. Tout le reste (webmail, newsletters, alertes d'emploi) n'est pas un message de
-recruteur : il n'est ni gardé ni lu par le modèle. Plusieurs candidatures possibles : la
-personne choisit (rattachement ambigu).
+Un e-mail vient soit d'un domaine de l'employeur, soit d'une plateforme de recrutement qui écrit
+en son nom (Greenhouse, HackerRank…) : alors le nom de l'entreprise, ou un alias que la personne
+a déclaré dans son Réseau, doit être ÉCRIT dans l'e-mail. Tout le reste (webmail, newsletters,
+alertes d'emploi) n'est pas un e-mail de recruteur : il n'est ni gardé ni lu par le modèle.
+Plusieurs candidatures possibles : la personne choisit (rattachement ambigu).
+
+Revue de sécurité du 20/10 : un domaine qui reprend seulement le nom (`janestreet.com`, mais
+aussi `janestreet.careers`, enregistrable par n'importe qui) dit de quelle candidature il
+s'agit sans PROUVER l'employeur. Prouvé (`trusted`) : une plateforme, le domaine de l'annonce, ou
+un domaine dont la personne a déjà appliqué un e-mail pour cette entreprise.
 """
 
 from __future__ import annotations
@@ -38,17 +42,18 @@ def cand(
     title: str = "Software Engineer Intern",
     url: str | None = None,
     keys: tuple[str, ...] | None = None,
-    status: str = "applied",
+    domains: tuple[str, ...] = (),
 ) -> Candidate:
     from mail.text import key_of
 
     return Candidate(
         application_id=app,
-        status=status,
+        status="applied",
         company=company,
         title=title,
         url=url,
         keys=keys or (key_of(company),),
+        domains=domains,
     )
 
 
@@ -56,25 +61,43 @@ JANE = cand("a-jane", "Jane Street")
 OPTIVER = cand("a-optiver", "Optiver")
 
 
-def test_le_domaine_de_l_employeur_suffit():
-    got = attach(msg("recruiting@janestreet.com", "Your application"), [JANE, OPTIVER])
-    assert (got.application_id, got.candidates, got.company) == (
-        "a-jane",
-        ("a-jane",),
-        "Jane Street",
-    )
+def test_le_domaine_qui_reprend_le_nom_rattache_sans_prouver():
+    for sender in ("recruiting@janestreet.com", "recruiting@janestreet.careers"):
+        got = attach(msg(sender, "Your application"), [JANE, OPTIVER])
+        assert (got.application_id, got.candidates, got.company) == (
+            "a-jane",
+            ("a-jane",),
+            "Jane Street",
+        )
+        assert got.trusted is False
 
 
-def test_un_sous_domaine_de_l_employeur_aussi():
-    got = attach(msg("no-reply@careers.janestreet.com", "Update"), [JANE])
-    assert got.application_id == "a-jane"
+def test_un_domaine_connu_de_la_personne_est_prouve_lui_seul():
+    known = cand("a-jane", "Jane Street", domains=("janestreet.com",))
+    got = attach(msg("recruiting@janestreet.com", "Your application"), [known])
+    assert (got.application_id, got.trusted) == ("a-jane", True)
+    assert attach(msg("no-reply@careers.janestreet.com", "Update"), [known]).trusted is True
+    assert attach(msg("recruiting@janestreet.careers", "Update"), [known]).trusted is False
 
 
-def test_une_plateforme_rattache_par_le_nom_ecrit_dans_le_message():
+def test_le_domaine_de_l_annonce_est_prouve():
+    ts = cand("a-ts", "Two Sigma", url="https://careers.twosigma.com/careers/JobDetail/1")
+    got = attach(msg("noreply@twosigma.com", "Application"), [ts])
+    assert (got.application_id, got.trusted) == ("a-ts", True)
+    # Un autre domaine qui reprend le nom : rattaché, pas prouvé.
+    gr = cand("a-gr", "G-Research", url="https://www.gresearch.com/join-us/123")
+    got = attach(msg("recruitment@gresearch.co.uk", "Next steps"), [gr])
+    assert (got.application_id, got.trusted) == ("a-gr", False)
+    # Une annonce hébergée par une plateforme ne donne pas de domaine d'employeur.
+    pin = cand("a-pin", "Pinterest", url="https://boards.greenhouse.io/pinterest/jobs/1")
+    assert attach(msg("someone@greenhouse.io", "Hello"), [pin]) is None
+
+
+def test_une_plateforme_rattache_par_le_nom_ecrit_dans_l_e_mail():
     got = attach(
         msg("no-reply@us.greenhouse-mail.io", "Thank you for applying to Optiver"), [JANE, OPTIVER]
     )
-    assert got.application_id == "a-optiver"
+    assert (got.application_id, got.trusted) == ("a-optiver", True)
     got = attach(
         msg(
             "notifications@hackerrank.com",
@@ -83,7 +106,7 @@ def test_une_plateforme_rattache_par_le_nom_ecrit_dans_le_message():
         ),
         [JANE, OPTIVER],
     )
-    assert got.application_id == "a-jane"
+    assert (got.application_id, got.trusted) == ("a-jane", True)
 
 
 def test_une_plateforme_sans_nom_d_entreprise_n_est_rattachee_a_rien():
@@ -104,16 +127,14 @@ def test_linkedin_relaie_la_decision_de_l_employeur():
         ),
         [JANE],
     )
-    assert got.application_id == "a-jane"
+    assert (got.application_id, got.trusted) == ("a-jane", True)
 
 
 def test_le_nom_se_lit_en_mots_entiers():
     meta = cand("a-meta", "Meta")
     assert attach(msg("no-reply@greenhouse.io", "Metadata team update"), [meta]) is None
-    assert (
-        attach(msg("no-reply@greenhouse.io", "Your Meta application"), [meta]).application_id
-        == "a-meta"
-    )
+    got = attach(msg("no-reply@greenhouse.io", "Your Meta application"), [meta])
+    assert got.application_id == "a-meta"
 
 
 def test_un_alias_declare_dans_le_reseau():
@@ -121,6 +142,13 @@ def test_un_alias_declare_dans_le_reseau():
     got = attach(msg("no-reply@ashbyhq.com", "Qube Research & Technologies — next steps"), [qrt])
     assert got.application_id == "a-qrt"
     assert attach(msg("talent@qube-rt.com", "Next steps"), [qrt]) is None
+
+
+def test_un_alias_qui_reprend_le_domaine_le_rattache():
+    """docs/MAILSYNC.md § 6 : « QRT » écrit de qube-rt.com ; l'alias « Qube RT » suffit."""
+    qrt = cand("a-qrt", "QRT", keys=("qrt", "qube rt", "qube research technologies"))
+    got = attach(msg("talent@qube-rt.com", "Next steps"), [qrt])
+    assert (got.application_id, got.trusted) == ("a-qrt", False)
 
 
 def test_deux_candidatures_chez_le_meme_employeur_l_intitule_departage():
@@ -142,25 +170,9 @@ def test_deux_candidatures_sans_intitule_c_est_ambigu():
 
 def test_le_domaine_d_une_entreprise_au_nom_plus_long():
     """« Citadel Securities » écrit de citadel.com : le domaine reprend le début du nom, donc il
-    faut aussi le nom dans le message pour que le rattachement soit sûr."""
+    faut aussi le nom dans l'e-mail pour que le rattachement soit sûr."""
     citadel = cand("a-cit", "Citadel Securities")
     got = attach(msg("campus@citadel.com", "Citadel Securities — Online Assessment"), [citadel])
-    assert got.application_id == "a-cit"
+    assert (got.application_id, got.trusted) == ("a-cit", False)
     got = attach(msg("campus@citadel.com", "Online Assessment"), [citadel])
     assert (got.application_id, got.candidates) == (None, ("a-cit",))
-
-
-def test_le_domaine_de_l_annonce():
-    gr = cand("a-gr", "G-Research", url="https://www.gresearch.com/join-us/123")
-    assert attach(msg("recruitment@gresearch.co.uk", "Next steps"), [gr]).application_id == "a-gr"
-    ts = cand("a-ts", "Two Sigma", url="https://careers.twosigma.com/careers/JobDetail/1")
-    assert attach(msg("noreply@twosigma.com", "Application"), [ts]).application_id == "a-ts"
-    # Une annonce hébergée par une plateforme ne donne pas de domaine d'employeur.
-    pin = cand("a-pin", "Pinterest", url="https://boards.greenhouse.io/pinterest/jobs/1")
-    assert attach(msg("someone@greenhouse.io", "Hello"), [pin]) is None
-
-
-def test_un_alias_qui_reprend_le_domaine_le_rattache():
-    """docs/MAILSYNC.md § 6 : « QRT » écrit de qube-rt.com ; l'alias « Qube RT » suffit."""
-    qrt = cand("a-qrt", "QRT", keys=("qrt", "qube rt", "qube research technologies"))
-    assert attach(msg("talent@qube-rt.com", "Next steps"), [qrt]).application_id == "a-qrt"

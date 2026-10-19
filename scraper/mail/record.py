@@ -36,6 +36,15 @@ def payload(msg: Message, attachment: Attachment, reading: Reading) -> dict:
         "platform": reading.platform,
         "link": reading.link,
         "in_process": reading.in_process,
-        "sure": reading.sure,
-        "why": reading.why,
+        # Sûr seulement si la lecture l'est ET l'expéditeur est prouvé pour cet employeur.
+        "sure": reading.sure and attachment.trusted,
+        "why": _why(reading, attachment),
     }
+
+
+def _why(reading: Reading, attachment: Attachment) -> str | None:
+    if reading.why == "sender":
+        return "sender"  # non authentifié à la réception : le plus grave d'abord
+    if reading.reading != "other" and not attachment.trusted:
+        return "domain"
+    return reading.why

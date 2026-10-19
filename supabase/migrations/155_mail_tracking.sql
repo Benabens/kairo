@@ -98,7 +98,7 @@ create table if not exists public.mail_message (
   -- Pourquoi c'est à vérifier : un code, que l'app dit en clair.
   why            text constraint mail_message_why_check
                  check (why is null or why in
-                   ('ambiguous', 'sender', 'reading', 'not_live', 'not_sent', 'stale', 'offer')),
+                   ('ambiguous', 'sender', 'domain', 'reading', 'not_live', 'not_sent', 'stale', 'offer')),
   event_id       uuid references public.application_event(id) on delete set null,
   process_id     uuid references public.company_process(id) on delete set null,
   -- La candidature avant l'effet (pour l'annuler) et son `updated_at` juste après.
@@ -106,8 +106,9 @@ create table if not exists public.mail_message (
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now(),
   constraint mail_message_once unique (user_id, channel, message_key),
-  -- Une lecture qui changerait le parcours porte sa preuve.
-  constraint mail_message_quoted check (reading in ('ack', 'other') or quote is not null),
+  -- Une lecture que Kairo applique SEUL porte sa preuve ; sans citation retrouvée, elle attend
+  -- la personne (« à vérifier »), qui peut l'appliquer.
+  constraint mail_message_quoted check (reading in ('ack', 'other') or quote is not null or decided_by is distinct from 'kairo'),
   constraint mail_message_applied_has_step check (fate <> 'applied' or step is not null)
 );
 
@@ -154,7 +155,7 @@ grant select on public.mail_message, public.mail_source to service_role;
 
 -- -----------------------------------------------------------------------------
 -- La colonne du Pipeline d'une étape : MIROIR de KANBAN_OF_STEP (app/src/lib/timeline.ts),
--- tenu par app/src/lib/__tests__/mail-sql.test.mts.
+-- tenu par app/src/lib/__tests__/mail.test.mts (témoin).
 -- -----------------------------------------------------------------------------
 create or replace function public.mail_kanban_of(p_step text) returns text
 language sql immutable
@@ -182,7 +183,8 @@ as $$
   end
 $$;
 
--- L'étape qu'une lecture peut poser (la première est celle par défaut).
+-- L'étape qu'une lecture peut poser (la première est celle par défaut) : MIROIR de `STEPS_OF`
+-- (app/src/lib/mail.ts), tenu par le même témoin.
 create or replace function public.mail_steps_of(p_reading text) returns text[]
 language sql immutable
 set search_path = ''
@@ -351,38 +353,54 @@ revoke all on function public.mail_effect(uuid, uuid, text, text) from public, a
 
 -- -----------------------------------------------------------------------------
 -- (worker) Les candidatures du compte et les clés de leur entreprise : son nom normalisé
--- (clé du Réseau) et les alias explicites de son organisation dans le Réseau du compte.
+-- (clé du Réseau) et les alias explicites de son organisation dans le Réseau du compte ; et les
+-- DOMAINES CONNUS de l'entreprise — ceux des e-mails que la personne a elle-même appliqués pour
+-- une candidature de la même entreprise. Un domaine qui ressemble seulement au nom
+-- (`janestreet.careers`) n'est jamais une preuve : l'effet attend la personne (revue du 20/10).
 -- -----------------------------------------------------------------------------
 create or replace function public.mail_candidates(p_user uuid)
 returns table (
   application_id uuid, status text, current_step text, company text, title text, url text,
-  keys text[], last_event_at timestamptz
+  keys text[], domains text[], last_event_at timestamptz
 )
 language sql stable
 security definer
 set search_path = ''
 as $$
-  select a.id, a.status, a.current_step, o.company, o.title, o.url,
+  with mine as (
+    select a.id, a.status, a.current_step, a.updated_at, o.company, o.title, o.url,
+           array(
+             select distinct k from (
+               select reseau.organization_match_key(o.company) as k
+               union
+               select other.match_key
+               from reseau.organization_alias named
+               join reseau.organization_alias other
+                 on other.organization_id = named.organization_id and other.owner_id = named.owner_id
+               where named.owner_id = p_user
+                 and named.match_key = reseau.organization_match_key(o.company)
+             ) ks
+             where k <> ''
+             order by k
+           ) as keys
+    from public.application a
+    join public.opportunity o on o.id = a.opportunity_id
+    where a.user_id = p_user and a.status <> 'ignored'
+  )
+  select m.id, m.status, m.current_step, m.company, m.title, m.url, m.keys,
          array(
-           select distinct k from (
-             select reseau.organization_match_key(o.company) as k
-             union
-             select other.match_key
-             from reseau.organization_alias named
-             join reseau.organization_alias other
-               on other.organization_id = named.organization_id and other.owner_id = named.owner_id
-             where named.owner_id = p_user
-               and named.match_key = reseau.organization_match_key(o.company)
-           ) ks
-           where k <> ''
-           order by k
+           select distinct mm.sender_domain
+           from public.mail_message mm
+           join public.application a2 on a2.id = mm.application_id
+           join public.opportunity o2 on o2.id = a2.opportunity_id
+           where mm.user_id = p_user and mm.fate = 'applied' and mm.decided_by = 'person'
+             and reseau.organization_match_key(o2.company) = any (m.keys)
+           order by 1
          ),
          (select max(e.occurred_at) from public.application_event e
-           where e.application_id = a.id and e.occurred_at <= now())
-  from public.application a
-  join public.opportunity o on o.id = a.opportunity_id
-  where a.user_id = p_user and a.status <> 'ignored'
-  order by a.updated_at desc
+           where e.application_id = m.id and e.occurred_at <= now())
+  from mine m
+  order by m.updated_at desc
   limit 500
 $$;
 
@@ -427,6 +445,11 @@ begin
   end if;
   if v_reading is null or v_reading not in ('ack', 'rejection', 'assessment', 'interview', 'offer', 'other') then
     raise exception using errcode = '22023', message = 'Lecture inconnue.';
+  end if;
+  -- Une lecture qui changerait le parcours sans citation retrouvée n'est jamais sûre.
+  if v_reading not in ('ack', 'other') and nullif(btrim(p_msg->>'quote'), '') is null then
+    v_sure := false;
+    v_why := coalesce(v_why, 'reading');
   end if;
   if v_reading = 'other' then
     v_step := null;
@@ -579,6 +602,12 @@ begin
   if v_msg.fate <> 'applied' then
     raise exception using errcode = 'P0001', message = 'Rien à annuler : ce message n''a pas d''effet posé.';
   end if;
+  -- L'échéance que ce message avait posée (160), si la table existe — la sienne (`email:…`) et
+  -- celle que la reprise de la 160 aurait tirée de son étape (`event:<étape>`).
+  if to_regclass('public.echeance') is not null then
+    execute 'delete from public.echeance where user_id = $1 and source_key in ($2, $3)'
+      using v_msg.user_id, 'email:' || v_msg.message_key, 'event:' || coalesce(v_msg.event_id::text, '-');
+  end if;
   if v_msg.event_id is not null then
     delete from public.application_event e where e.id = v_msg.event_id;
   end if;
@@ -606,11 +635,6 @@ begin
   if v_msg.process_id is not null then
     delete from public.company_process p
      where p.id = v_msg.process_id and p.user_id = v_msg.user_id and p.updated_at = p.created_at;
-  end if;
-  -- L'échéance que ce message avait posée (160), si la table existe.
-  if to_regclass('public.echeance') is not null then
-    execute 'delete from public.echeance where user_id = $1 and source = ''email'' and source_key = $2'
-      using v_msg.user_id, 'email:' || v_msg.message_key;
   end if;
   update public.mail_message m set fate = 'undone', event_id = null, process_id = null,
          before = null, updated_at = now()

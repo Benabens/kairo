@@ -83,11 +83,13 @@ def test_un_refus_cite_mot_pour_mot_est_sur():
     assert got.quote == "we have decided not to move forward with your application"
 
 
-def test_une_citation_introuvable_jette_la_lecture():
+def test_une_citation_introuvable_laisse_la_lecture_a_verifier():
+    """Brief du 20/10 : « avec citation vérifiée — sinon à vérifier »."""
     got = read.read(
         FakeModel(answer(quote="we regret to inform you that you were not selected")), msg(), JANE
     )
-    assert (got.reading, got.quote, got.step) == ("other", None, None)
+    assert (got.reading, got.quote, got.step) == ("rejection", None, "rejected")
+    assert (got.sure, got.why) == (False, "reading")
 
 
 def test_la_citation_se_retrouve_aux_espaces_et_guillemets_pres():

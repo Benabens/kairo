@@ -10,6 +10,13 @@ Deux preuves, et rien d'autre :
 
 Plateforme ou relais : il faut le nom. Domaine qui reprend seulement le DÉBUT du nom
 (`citadel.com` pour « Citadel Securities ») : candidature possible, sûre seulement avec le nom.
+
+Rattacher n'est pas PROUVER (revue de sécurité du 20/10) : un domaine qui reprend le nom
+(`janestreet.com`, mais aussi `janestreet.careers`, que n'importe qui peut enregistrer) dit de
+quelle candidature il s'agit, pas que l'employeur écrit. Prouvé (`trusted`) : une plateforme ou
+un relais (leur domaine est authentifié à la réception), le domaine de l'annonce, ou un domaine
+dont la personne a déjà appliqué un e-mail pour cette entreprise (`domains`, rendu par
+`mail_candidates`). Sinon l'effet attend la personne (« domaine inconnu »).
 Plusieurs candidatures chez l'employeur : l'intitulé du poste écrit dans le message départage ;
 sinon le rattachement est ambigu et la personne choisit. Un message rattaché à rien n'est pas
 un message de recruteur pour ce compte : il n'est ni gardé, ni lu par le modèle.
@@ -40,6 +47,8 @@ class Candidate:
     title: str
     url: str | None
     keys: tuple[str, ...]
+    # Domaines connus de l'entreprise : ceux des e-mails que la personne a appliqués elle-même.
+    domains: tuple[str, ...] = ()
     last_event_at: datetime | None = None
 
 
@@ -48,6 +57,8 @@ class Attachment:
     application_id: str | None  # rattachement sûr ; None = la personne choisit
     candidates: tuple[str, ...]  # les candidatures possibles (au moins une)
     company: str | None
+    # L'expéditeur est-il PROUVÉ pour cet employeur (plateforme, annonce, domaine connu) ?
+    trusted: bool = False
 
 
 def _employer_host(url: str | None) -> str | None:
@@ -70,7 +81,8 @@ def _prefixes(key: str) -> set[str]:
 
 
 def _sender_evidence(msg: Message, c: Candidate) -> str | None:
-    """'domain' (l'employeur), 'prefix' (le début de son nom), 'platform', ou None."""
+    """'proven' (domaine de l'annonce ou connu), 'platform', 'label' (le domaine reprend le nom),
+    'prefix' (il reprend le début du nom), ou None."""
     host = msg.sender_domain
     if not host:
         return None
@@ -79,9 +91,11 @@ def _sender_evidence(msg: Message, c: Candidate) -> str | None:
         return "platform"
     if reg in platforms.NOT_EMPLOYER:
         return None
+    if reg == _employer_host(c.url) or reg in {platforms.registrable(d) for d in c.domains}:
+        return "proven"
     lab = compact(key_of(platforms.label(host)))
-    if reg == _employer_host(c.url) or any(lab == compact(k) for k in c.keys):
-        return "domain"
+    if any(lab == compact(k) for k in c.keys):
+        return "label"
     if any(lab in _prefixes(k) for k in c.keys):
         return "prefix"
     return None
@@ -92,13 +106,16 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     where = key_of(" ".join([msg.display_name, msg.subject, msg.text[:NAME_WINDOW]]))
     sure: list[Candidate] = []
     maybe: list[Candidate] = []
+    proven: set[str] = set()
     for c in candidates:
         evidence = _sender_evidence(msg, c)
         named = any(contains_words(where, k) for k in c.keys)
-        if evidence == "domain" or (evidence in ("prefix", "platform") and named):
+        if evidence in ("proven", "label") or (evidence in ("prefix", "platform") and named):
             sure.append(c)
         elif evidence == "prefix":
             maybe.append(c)
+        if evidence in ("proven", "platform"):
+            proven.add(c.application_id)
     if not sure and not maybe:
         return None
     pool = sure or maybe
@@ -111,4 +128,5 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
         application_id=chosen,
         candidates=tuple(c.application_id for c in pool),
         company=pool[0].company,
+        trusted=all(c.application_id in proven for c in pool),
     )

@@ -725,6 +725,19 @@ def run_no_llm_job(client, job: dict, *, max_attempts: int = MAX_ATTEMPTS, log=p
 MAIL_RETRY_MIN = 30
 
 
+def purge_mail(client, *, log=print) -> None:
+    """Ménage du courrier, TOUS les comptes (passe d'entretien du worker, pas un job de compte) :
+    messages restés en file de l'adresse de suivi (7 jours), journal ancien (400 jours, défaut
+    de `mail_purge`). Migrations absentes ou panne : rien, on repassera."""
+    for rpc in ("mail_inbound_purge", "mail_purge"):
+        try:
+            gone = int(client.rpc(rpc, {}).execute().data or 0)
+        except Exception:  # noqa: BLE001 — 155 / 156 pas encore appliquées : rien à purger
+            continue
+        if gone:
+            log(f"  · ménage du courrier ({rpc}) : {gone} ligne(s) effacée(s)")
+
+
 def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
     """Lit les messages en file d'un compte (`mail/resend.py`). Routage, plafonds et quota du
     plan comme tout job d'IA, vérifiés AVANT l'appel ; jamais un contenu de message ni une
@@ -737,9 +750,6 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
                 last_error=f"routage refusé : compte → {wanted}, worker {backend}")
         log(f"  ✗ {job_id[:8]} courrier refusé (compte → {wanted}, worker {backend})")
         return "failed"
-    with contextlib.suppress(Exception):  # ménage de tous les comptes ; raté, il repassera
-        client.rpc("mail_inbound_purge", {"p_days": 7}).execute()
-        client.rpc("mail_purge", {"p_days": 400}).execute()
     pending = client.rpc("mail_inbound_pending", {"p_user": user_id, "p_limit": 40}).execute().data
     items = max(1, len(pending or []))
     try:
@@ -1171,6 +1181,7 @@ def serve(
                 requeue_stale(client, backend, log=log)
             except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
                 log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
+            purge_mail(client, log=log)
         if (
             backend == routing.SDK
             and today.hour >= DAILY_HOUR_UTC
