@@ -50,6 +50,12 @@ describe("le rapport de couverture d'un scan", () => {
     );
   });
 
+  it("une firme suivie à la main se lit comme telle", () => {
+    const manual = { firm: "Balyasny", category: "hedge_fund", kind: "manual", reason: "suivie à la main", direct: 0, copies: 3, last_ok_at: null, sources: [] };
+    const got = coverageFrom({ coverage: { ...REPORT, gaps: [manual] } });
+    assert.deepEqual(got?.gaps.map((g) => [g.firm, g.kind]), [["Balyasny", "manual"]]);
+  });
+
   it("un run sans rapport (scan d'avant, base muette) n'en a pas", () => {
     assert.equal(coverageFrom({ boards: {} }), null);
     assert.equal(coverageFrom(null), null);

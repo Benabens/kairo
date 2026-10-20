@@ -38,6 +38,7 @@ class Firm:
     category: str
     aliases: tuple[str, ...]
     uncovered: str = ""  # pourquoi sa page carrière n'est pas lue (garde-fou de couverture)
+    manual: str = ""  # suivie à la main, et pourquoi (décision écrite)
 
 
 @lru_cache(maxsize=32)
@@ -107,6 +108,7 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
             category=str(item["category"]),
             aliases=tuple(str(alias) for alias in item.get("aliases") or [item["name"]]),
             uncovered=str(item.get("uncovered") or ""),
+            manual=str(item.get("manual") or ""),
         )
         for item in data.get("firms") or []
     )

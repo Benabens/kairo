@@ -11,8 +11,9 @@
 # Les firmes de tête d'un compte : sa liste (`priority_companies`) s'il en a une, plus les
 # firmes de ce catalogue des catégories que sa liste touche ; sans liste, tout le catalogue.
 #
-# `uncovered` : pourquoi Kairo ne lit pas sa page carrière (conditions, défi, plateforme) —
-# dit par le garde-fou à côté de la firme, tant qu'aucune source ne la couvre.
+# `uncovered` : pourquoi Kairo ne lit pas sa page carrière — dit par le garde-fou à côté de la
+# firme, tant qu'aucune source ne la couvre. `manual` : la firme se suit à la main (décision
+# écrite, avec sa raison) ; le garde-fou la dit « suivie à la main ».
 # `aliases` : les noms EXACTS sous lesquels l'entreprise apparaît au catalogue des offres
 # (LinkedIn, Indeed, registre), comparés sans casse, sans accents ni ponctuation — jamais par
 # ressemblance (« Apple Bank » n'est pas Apple). Ajouter un nom quand une source en écrit un
@@ -62,7 +63,7 @@ firms:
   - name: Balyasny
     category: hedge_fund
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
-    uncovered: "portail Salesforce : annonces servies par le protocole interne du framework, pas d'adresse publique stable"
+    manual: "suivie à la main (décision de Ben du 21/10) : portail Salesforce, annonces servies par le protocole interne du framework, pas d'adresse publique stable"
   - name: Two Sigma
     category: hedge_fund
     aliases: [Two Sigma, Two Sigma Investments]
@@ -106,7 +107,7 @@ firms:
   - name: Goldman Sachs
     category: bank
     aliases: [Goldman Sachs]
-    uncovered: "son site (higher.gs.com) interdit les résultats aux robots (robots.txt)"
+    manual: "suivie à la main : son robots.txt interdit les résultats (higher.gs.com/roles) — la règle du 21/10 ne passe jamais outre un robots.txt"
   - name: JPMorgan
     category: bank
     aliases: [JPMorganChase, JPMorgan Chase, "JPMorgan Chase & Co.", J.P. Morgan, JPMorgan]
@@ -114,4 +115,4 @@ firms:
   - name: Jefferies
     category: bank
     aliases: [Jefferies]
-    uncovered: "tal.net sert un défi anti-robot avant la liste"
+    manual: "suivie à la main : tal.net sert un défi anti-robot avant la liste — jamais contourné"

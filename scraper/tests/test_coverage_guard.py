@@ -73,6 +73,19 @@ class GapTests(unittest.TestCase):
         # La source est en panne depuis 5 jours, mais ses stages ouverts sont au catalogue.
         self.assertNotIn("Optiver", self.gaps)
 
+    def test_a_firm_followed_by_hand_is_said_so(self) -> None:
+        # Décision de Ben du 21/10 : Balyasny se suit à la main (portail Salesforce) ; Goldman
+        # Sachs (robots.txt) et Jefferies (défi anti-robot) aussi.
+        found = by_firm(coverage.gaps(CATALOGUE, [], [], now=NOW, stale_days=3))
+        for firm in ("Balyasny", "Goldman Sachs", "Jefferies"):
+            self.assertEqual(found[firm].kind, "manual", firm)
+            self.assertTrue(found[firm].reason, firm)
+
+    def test_the_gaps_come_unexpected_first_then_unread_then_by_hand(self) -> None:
+        kinds = [gap.kind for gap in coverage.gaps(CATALOGUE, SOURCES, [], now=NOW, stale_days=3)]
+        order = {"stale": 0, "uncovered": 1, "manual": 2}
+        self.assertEqual(kinds, sorted(kinds, key=order.__getitem__))
+
     def test_only_an_aggregator_copy_counts_as_a_copy(self) -> None:
         held = [internship("Citadel", "linkedin"), internship("Citadel", "custom:programs")]
         gap = by_firm(coverage.gaps(CATALOGUE, [], held, now=NOW, stale_days=3))["Citadel"]
