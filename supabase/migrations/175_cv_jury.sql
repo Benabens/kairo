@@ -26,7 +26,7 @@
 -- corrige à la main et compose son PDF quand même (jamais de refus sec, règle du 12/10).
 --
 -- Suppose : tenancy (030-036), 050 (stockage), 071 (limites), 018 (index des jobs ouverts),
--- 165 (cv_line, cv_touch). ADDITIVE : rien d'existant n'est retiré ; `cv_jury` s'AJOUTE aux
+-- 165 (cv_line). ADDITIVE : rien d'existant n'est retiré ; `cv_jury` s'AJOUTE aux
 -- types de `llm_job` déjà permis (lus dans la contrainte en place). Ré-exécutable. Sans elle,
 -- le bouton « Adapter mon CV à cette offre » dit que la fonction n'est pas encore ouverte.
 -- Retour arrière : supabase/rollback/175_cv_jury_down.sql.
@@ -85,9 +85,11 @@ create index if not exists cv_adaptation_waiting on public.cv_adaptation (user_i
 comment on table public.cv_adaptation is
   'Mon CV adapté à une offre : CV de base copié, objections du Jury (worker), décisions et corrections de la personne, PDF adapté.';
 
+-- La fonction commune de la 018 (pas `cv_touch` de la 165 : le retour arrière de la 165 doit
+-- rester possible sans toucher à cette table).
 drop trigger if exists cv_adaptation_touch on public.cv_adaptation;
 create trigger cv_adaptation_touch before update on public.cv_adaptation
-  for each row execute function public.cv_touch();
+  for each row execute function public.touch_updated_at();
 
 alter table public.cv_adaptation enable row level security;
 drop policy if exists cv_adaptation_own on public.cv_adaptation;
