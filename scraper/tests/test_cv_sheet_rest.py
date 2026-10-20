@@ -55,6 +55,11 @@ def admin():
     cur.execute("update public.kairo_config set signup_open = true")
     cur.execute("insert into auth.users (id, email) values (%s, %s)", (ALICE_ID, ALICE_EMAIL))
     cur.execute("update public.kairo_config set signup_open = false")
+    # Alice est abonnée : sans abonnement, plus aucune lecture par l'IA (paywall du 19/10/2026).
+    cur.execute(
+        "insert into public.subscription (user_id, plan, status) values (%s, 'pro', 'active')",
+        (ALICE_ID,),
+    )
     yield cur
     clean()
     conn.close()

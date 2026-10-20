@@ -30,7 +30,7 @@ def world():
     with mock.patch.dict(os.environ, {"ALLOWED_EMAIL": OWNER, "KAIRO_SPEND_CAP_USD": "50"}):
         store = {
             "kairo_users": [{"id": "u1", "email": EXT}, {"id": "u0", "email": OWNER}],
-            "subscription": [],
+            "subscription": [{"user_id": "u1", "plan": plans.PRO, "status": "active"}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [],
@@ -94,7 +94,7 @@ def test_le_quota_du_plan_est_verifie_avant_tout_appel(world, monkeypatch):
             .replace(day=1, hour=0, minute=0, second=1)
             .isoformat(),
         }
-        for _ in range(plans.LIMITS[plans.FREE]["mail_reads_per_month"])
+        for _ in range(plans.LIMITS[plans.PRO]["mail_reads_per_month"])
     ]
     monkeypatch.setattr(
         resend, "run_user", lambda *a, **k: pytest.fail("aucune lecture au-delà du quota")

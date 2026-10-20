@@ -289,7 +289,7 @@ class CvSheetJobTests(unittest.TestCase):
         os.environ.pop(plans.CV_PUBLIC_ENV, None)
         self.store = {
             "kairo_users": [{"id": "u1", "email": EXT}, {"id": "u0", "email": OWNER}],
-            "subscription": [],
+            "subscription": [{"user_id": "u1", "plan": plans.PRO, "status": "active"}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [],
@@ -383,7 +383,7 @@ class CvSheetJobTests(unittest.TestCase):
         today = (
             datetime.now(UTC).replace(day=1, hour=0, minute=0, second=1, microsecond=0).isoformat()
         )
-        limit = plans.LIMITS[plans.FREE]["cv_sheets_per_month"]
+        limit = plans.LIMITS[plans.PRO]["cv_sheets_per_month"]
         self.store["llm_usage"] += [
             {
                 "user_id": "u1",
@@ -484,10 +484,7 @@ class CvSheetJobTests(unittest.TestCase):
 class PlanTests(unittest.TestCase):
     def test_a_sheet_has_its_own_monthly_quota(self) -> None:
         self.assertEqual(plans.QUOTA_BY_KIND["cv_sheet"], ("cv_sheets_per_month", "month"))
-        self.assertGreater(
-            plans.LIMITS[plans.PRO]["cv_sheets_per_month"],
-            plans.LIMITS[plans.FREE]["cv_sheets_per_month"],
-        )
+        self.assertGreater(plans.LIMITS[plans.PRO]["cv_sheets_per_month"], 0)
 
 
 if __name__ == "__main__":
@@ -536,7 +533,7 @@ class ProfileSourceTests(unittest.TestCase):
     def test_the_billed_worker_reads_the_account_profile_from_the_database(self) -> None:
         store = {
             "kairo_users": [{"id": "u1", "email": EXT}],
-            "subscription": [],
+            "subscription": [{"user_id": "u1", "plan": plans.PRO, "status": "active"}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [

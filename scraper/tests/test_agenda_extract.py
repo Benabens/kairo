@@ -85,7 +85,7 @@ class AgendaJobTests(unittest.TestCase):
         os.environ.pop("KAIRO_AGENDA_PUBLIC", None)
         self.store = {
             "kairo_users": [{"id": "u1", "email": EXT}, {"id": "u0", "email": OWNER}],
-            "subscription": [],
+            "subscription": [{"user_id": "u1", "plan": plans.PRO, "status": "active"}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [],
@@ -145,7 +145,7 @@ class AgendaJobTests(unittest.TestCase):
         self.assertEqual((usage["user_id"], usage["kind"]), ("u1", agenda_extract.KIND))
 
     def test_le_quota_du_mois_est_verifie_avant_lappel(self) -> None:
-        self._usage(plans.LIMITS[plans.FREE]["agenda_extractions_per_month"])
+        self._usage(plans.LIMITS[plans.PRO]["agenda_extractions_per_month"])
         job, model = self._job(), FakeModel(billed=True)
 
         self.assertEqual(self._run(job, model), "failed")
