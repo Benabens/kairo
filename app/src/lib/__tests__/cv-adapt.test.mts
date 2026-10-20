@@ -1,0 +1,142 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { adaptedVersion, decide, digestOf, effectiveCorrections, groupsOf, parseAdaptation, readyToKeep, sectionsOf, type BaseLine, type Objection } from "../cv/adapt.ts";
+
+/** Le CV de base copié au moment du jury (fictif). */
+const BASE: BaseLine[] = [
+  { id: "ed", position: 0, kind: "education", section: "Education", parentId: null, text: "Université du Léman · Expected Graduation: 2028" },
+  { id: "xp", position: 1, kind: "experience", section: "Experience", parentId: null, text: "Atelier Rhône, Data Analyst Intern · 2025" },
+  { id: "xp1", position: 2, kind: "bullet", section: "Experience", parentId: "xp", text: "Automated the weekly report with pandas" },
+  { id: "xp2", position: 3, kind: "bullet", section: "Experience", parentId: "xp", text: "Presented results to 12 managers" },
+  { id: "pr", position: 4, kind: "project", section: "Projects", parentId: null, text: "Carnet — order-book simulator in C++" },
+  { id: "pr1", position: 5, kind: "bullet", section: "Projects", parentId: "pr", text: "Matching engine with price-time priority" },
+  { id: "pq", position: 6, kind: "project", section: "Projects", parentId: null, text: "Queue simulator — Python" },
+  { id: "sk", position: 7, kind: "skills", section: "Skills", parentId: null, text: "Languages: Python, SQL" },
+];
+
+const obj = (id: string, line: string | null, correction: Objection["correction"], over: Partial<Objection> = {}): Objection => ({
+  id,
+  line,
+  severity: "important",
+  judges: ["ats"],
+  reasons: [{ judge: "ats", reason: "Une raison." }],
+  correction,
+  ...over,
+});
+const rewrite = (text: string, unsourced: string[] = []) => ({ action: "rewrite" as const, text, unsourced, from: {} });
+const texts = (lines: { id: string; text: string }[]) => lines.map((l) => `${l.id}:${l.text}`);
+
+test("rien n'est appliqué sans décision : une Correction gardée change la ligne, écartée ou sans décision non", () => {
+  const objections = [obj("o1", "xp2", rewrite("Presented weekly results to 12 managers")), obj("o2", "xp1", rewrite("Built a pandas report")), obj("o3", "sk", { action: "remove" })];
+  const version = adaptedVersion(BASE, effectiveCorrections({ objections, requestCorrections: [], decisions: { o1: { choice: "keep" }, o3: { choice: "dismiss" } }, manual: [] }));
+  assert.deepEqual(texts(version).slice(1, 4), ["xp:Atelier Rhône, Data Analyst Intern · 2025", "xp1:Automated the weekly report with pandas", "xp2:Presented weekly results to 12 managers"]);
+  assert.equal(version.find((l) => l.id === "xp2")?.change, "rewrite");
+  assert.ok(version.some((l) => l.id === "sk"));
+});
+
+test("modifier : c'est le texte de la personne qui entre, pas celui du Juge", () => {
+  const objections = [obj("o1", "xp2", rewrite("Presented weekly results to 12 managers"))];
+  const version = adaptedVersion(BASE, effectiveCorrections({ objections, requestCorrections: [], decisions: { o1: { choice: "edit", text: "Presented monthly results to 12 managers" } }, manual: [] }));
+  assert.equal(version.find((l) => l.id === "xp2")?.text, "Presented monthly results to 12 managers");
+});
+
+test("à confirmer : garder demande « Je confirme », sinon la Correction n'entre pas", () => {
+  const unsure = obj("o1", "pr1", rewrite("Matching engine with price-time priority, Kubernetes", ["Kubernetes"]));
+  assert.equal(readyToKeep(unsure, { choice: "keep" }), false);
+  assert.equal(readyToKeep(unsure, { choice: "keep", confirmed: true }), true);
+  const notConfirmed = effectiveCorrections({ objections: [unsure], requestCorrections: [], decisions: { o1: { choice: "keep" } }, manual: [] });
+  assert.deepEqual(notConfirmed, []);
+  const confirmed = effectiveCorrections({ objections: [unsure], requestCorrections: [], decisions: { o1: { choice: "keep", confirmed: true } }, manual: [] });
+  assert.equal(adaptedVersion(BASE, confirmed).find((l) => l.id === "pr1")?.text, "Matching engine with price-time priority, Kubernetes");
+  // Modifiée par la personne : c'est son texte, il n'y a plus rien à confirmer.
+  assert.equal(readyToKeep(unsure, { choice: "edit", text: "Matching engine with price-time priority" }), true);
+});
+
+test("retirer une entrée retire ses puces ; retirer une puce ne touche qu'elle", () => {
+  const version = adaptedVersion(BASE, [{ line: "pr", correction: { action: "remove" } }, { line: "xp1", correction: { action: "remove" } }]);
+  assert.deepEqual(version.map((l) => l.id), ["ed", "xp", "xp2", "pq", "sk"]);
+  assert.deepEqual(version.map((l) => l.position), [0, 1, 2, 3, 4]);
+});
+
+test("déplacer : une puce parmi les siennes, une entrée dans sa rubrique (avec ses puces), une rubrique avant une autre", () => {
+  const bullet = adaptedVersion(BASE, [{ line: "xp2", correction: { action: "move", before: "xp1", after: null, scope: "line" } }]);
+  assert.deepEqual(bullet.map((l) => l.id).slice(1, 4), ["xp", "xp2", "xp1"]);
+  assert.equal(bullet.find((l) => l.id === "xp2")?.change, "move");
+  const entry = adaptedVersion(BASE, [{ line: "pq", correction: { action: "move", before: "pr", after: null, scope: "line" } }]);
+  assert.deepEqual(entry.map((l) => l.id).slice(4, 7), ["pq", "pr", "pr1"]);
+  const section = adaptedVersion(BASE, [{ line: "pr", correction: { action: "move", before: "xp", after: null, scope: "section" } }]);
+  assert.deepEqual(section.map((l) => l.id), ["ed", "pr", "pr1", "pq", "xp", "xp1", "xp2", "sk"]);
+  const after = adaptedVersion(BASE, [{ line: "ed", correction: { action: "move", before: null, after: "sk", scope: "section" } }]);
+  assert.deepEqual(after.map((l) => l.id).at(-1), "ed");
+  // Un déplacement vers une ligne retirée ne fait rien.
+  const gone = adaptedVersion(BASE, [{ line: "xp1", correction: { action: "remove" } }, { line: "xp2", correction: { action: "move", before: "xp1", after: null, scope: "line" } }]);
+  assert.deepEqual(gone.map((l) => l.id).slice(1, 3), ["xp", "xp2"]);
+});
+
+test("une seule Correction de texte gardée par ligne : en garder une écarte l'autre", () => {
+  const objections = [obj("o1", "xp2", rewrite("Presented weekly results to 12 managers")), obj("o2", "xp2", rewrite("Presented results to 12 managers in Lyon"), { judges: ["recruiter"] }), obj("o3", "xp2", { action: "move", before: "xp1", after: null, scope: "line" })];
+  let decisions = decide({}, objections, "o1", { choice: "keep" });
+  decisions = decide(decisions, objections, "o3", { choice: "keep" });
+  decisions = decide(decisions, objections, "o2", { choice: "keep" });
+  assert.deepEqual(decisions, { o1: { choice: "dismiss", replacedBy: "o2" }, o2: { choice: "keep" }, o3: { choice: "keep" } });
+});
+
+test("les Corrections de la Demande en plus et celles de la personne entrent comme les autres", () => {
+  const requestCorrections = [obj("d1", "ed", { action: "rewrite", text: "Université du Léman · Expected Graduation: Jan 2028", unsourced: [], from: { Jan: "request" } }, { severity: null, judges: ["request"] })];
+  const manual = [{ id: "m1", line: "sk", correction: { action: "rewrite" as const, text: "Languages: Python, SQL, C++", unsourced: [], from: {} } }];
+  const version = adaptedVersion(BASE, effectiveCorrections({ objections: [], requestCorrections, decisions: { d1: { choice: "keep" } }, manual }));
+  assert.equal(version[0].text, "Université du Léman · Expected Graduation: Jan 2028");
+  assert.equal(version.at(-1)?.text, "Languages: Python, SQL, C++");
+});
+
+test("la Version adaptée se range par rubriques et entrées, pour l'aperçu et le PDF", () => {
+  const sections = sectionsOf(adaptedVersion(BASE, []));
+  assert.deepEqual(sections.map((s) => s.title), ["Education", "Experience", "Projects", "Skills"]);
+  assert.deepEqual(sections[1].blocks.map((b) => [b.head.id, b.bullets.map((x) => x.id)]), [["xp", ["xp1", "xp2"]]]);
+  assert.deepEqual(sections[3].blocks.map((b) => b.head.id), ["sk"]);
+});
+
+test("les Objections se rangent pour l'écran : la Demande, puis par Gravité ; celles sans Correction à part", () => {
+  const objections = [
+    obj("o1", "xp2", rewrite("x"), { severity: "blocking" }),
+    obj("o2", "sk", null, { severity: "important", dropped: { why: "skill", terms: ["Java"] } }),
+    obj("o3", null, null, { severity: "minor" }),
+    obj("o4", "pr1", { action: "remove" }, { severity: "minor" }),
+  ];
+  const requestCorrections = [obj("d1", "ed", { action: "remove" }, { severity: null, judges: ["request"] })];
+  const groups = groupsOf(objections, requestCorrections);
+  assert.deepEqual(groups.map((g) => [g.key, g.items.map((i) => i.id)]), [["request", ["d1"]], ["blocking", ["o1"]], ["minor", ["o4"]], ["notes", ["o2", "o3"]]]);
+});
+
+test("l'empreinte change avec la Version adaptée et avec l'en-tête du PDF", () => {
+  const plain = adaptedVersion(BASE, []);
+  const moved = adaptedVersion(BASE, [{ line: "xp2", correction: { action: "move", before: "xp1", after: null, scope: "line" } }]);
+  const header = { name: "Camille Martin", contacts: ["camille@example.org"] };
+  assert.equal(digestOf(plain, header), digestOf(adaptedVersion(BASE, []), header));
+  assert.notEqual(digestOf(plain, header), digestOf(moved, header));
+  assert.notEqual(digestOf(plain, header), digestOf(plain, { ...header, contacts: [] }));
+  assert.match(digestOf(plain, header), /^[a-z0-9]{1,64}$/);
+});
+
+test("ce que la base rend est relu prudemment : une forme inconnue est ignorée, jamais appliquée", () => {
+  const parsed = parseAdaptation({
+    id: "a1",
+    opportunity_id: "opp",
+    base: [{ id: "x", position: 0, kind: "project", section: "P", parent_id: null, text: "T" }, { id: 3 }],
+    objections: [{ id: "o1", line: "x", severity: "nope", judges: ["ats"], reasons: [], correction: { action: "add", text: "Kubernetes" } }],
+    request_corrections: "pas un tableau",
+    decisions: { o1: { choice: "keep" }, o2: { choice: "whatever" } },
+    manual: [{ id: "m1", line: "x", correction: { action: "remove" } }, { id: "m2", line: "x", correction: { action: "rewrite" } }],
+    header: { name: "Camille", contacts: ["a", 4] },
+    jury_status: "done",
+    request_status: null,
+    request_count: 0,
+  });
+  assert.deepEqual(parsed.base.map((b) => b.id), ["x"]);
+  assert.equal(parsed.objections[0].correction, null);
+  assert.equal(parsed.objections[0].severity, "minor");
+  assert.deepEqual(parsed.requestCorrections, []);
+  assert.deepEqual(parsed.decisions, { o1: { choice: "keep" } });
+  assert.deepEqual(parsed.manual.map((m) => m.id), ["m1"]);
+  assert.deepEqual(parsed.header, { name: "Camille", contacts: ["a"] });
+});
