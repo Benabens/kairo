@@ -58,6 +58,8 @@ from dotenv import load_dotenv
 import agenda_extract
 import capture_extract
 import db
+from mail import read as mail_read
+from mail import resend as mail_resend
 from scoring import limiter, llm, plans, routing
 from scoring.jobs import EX_PENDING, accumulate_usage, advance_progress
 
@@ -382,6 +384,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return run_no_llm_job(client, job, max_attempts=max_attempts, log=log)
     if job["kind"] in FAST_LANES:
         return run_capture_job(client, job, backend, log=log)
+    if job["kind"] == mail_read.KIND:
+        return run_mail_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -712,6 +716,107 @@ def run_no_llm_job(client, job: dict, *, max_attempts: int = MAX_ATTEMPTS, log=p
         payload=payload,
     )
     log(f"  · {job_id[:8]} profil modifié pendant la passe — relancé")
+    return "waiting"
+
+
+# --------------------------------------------------------------------------- #
+# Adresse de suivi : les messages de recruteurs reçus pour un compte (migration 156)
+# --------------------------------------------------------------------------- #
+MAIL_RETRY_MIN = 30
+
+
+def purge_mail(client, *, log=print) -> None:
+    """Ménage du courrier, TOUS les comptes (passe d'entretien du worker, pas un job de compte) :
+    messages restés en file de l'adresse de suivi (7 jours), journal ancien (400 jours, défaut
+    de `mail_purge`). Migrations absentes ou panne : rien, on repassera."""
+    for rpc in ("mail_inbound_purge", "mail_purge"):
+        try:
+            gone = int(client.rpc(rpc, {}).execute().data or 0)
+        except Exception:  # noqa: BLE001 — 155 / 156 pas encore appliquées : rien à purger
+            continue
+        if gone:
+            log(f"  · ménage du courrier ({rpc}) : {gone} ligne(s) effacée(s)")
+
+
+def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
+    """Lit les messages en file d'un compte (`mail/resend.py`). Routage, plafonds et quota du
+    plan comme tout job d'IA, vérifiés AVANT l'appel ; jamais un contenu de message ni une
+    adresse dans la file ou le journal (des nombres seulement)."""
+    job_id, user_id = job["id"], job["user_id"]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
+        log(f"  ✗ {job_id[:8]} courrier refusé (compte → {wanted}, worker {backend})")
+        return "failed"
+    pending = client.rpc("mail_inbound_pending", {"p_user": user_id, "p_limit": 40}).execute().data
+    items = max(1, len(pending or []))
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+        if route.backend == routing.SDK:
+            routing.check_quota(
+                client,
+                user_id,
+                estimated_usd=plans.estimate_usd(mail_read.KIND, items),
+                kind=mail_read.KIND,
+                items=items,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+            )
+    except routing.BackendUnavailable as e:
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} courrier en attente ({e})")
+        return "waiting"
+    except (routing.GlobalCapReached, routing.QuotaExceeded) as e:
+        retry = e.retry_at or routing.next_period_start("month")
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} courrier : plafond atteint — reprise {retry:%Y-%m-%d}")
+        return "waiting"
+    except routing.RoutingError as e:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=str(e).replace(email, "[compte]"))
+        return "failed"
+    attempts = int(job.get("attempts") or 0) + 1
+    if not _claim(client, job_id, status="running", attempts=attempts,
+                  started_at=now().isoformat(), last_error=None,
+                  worker=f"{socket.gethostname()}:{os.getpid()}"):
+        log(f"  · {job_id[:8]} courrier déjà pris par un autre worker — ignoré")
+        return "skipped"
+    log(f"  ▶ {job_id[:8]} courrier (compte {str(user_id)[:8]}, {backend})")
+    report = None
+    try:
+        report = mail_resend.run_user(client, route.client, user_id)
+    except Exception as exc:  # noqa: BLE001 — réseau, Resend : le job repassera
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
+                last_error=_capture_failure(exc))
+        log(f"  · {job_id[:8]} courrier interrompu ({_capture_failure(exc)}) — nouvel essai")
+        return "waiting"
+    finally:
+        try:
+            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
+                                 kind=mail_read.KIND, items=report.read if report else 0)
+        except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
+            log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+    # Un message arrivé pendant la lecture a marqué le job « à refaire » (payload.again).
+    finished = (
+        client.table("llm_job")
+        .update({"status": "done", "finished_at": now().isoformat(), "last_error": report.error})
+        .eq("id", job_id)
+        .is_("payload->>again", "null")
+        .execute()
+        .data
+    )
+    if finished:
+        log(f"  ✓ {job_id[:8]} courrier : {report.read} lu(s), {report.recorded} enregistré(s)")
+        return "done"
+    rows = client.table("llm_job").select("payload").eq("id", job_id).execute().data
+    payload = {k: v for k, v in ((rows[0].get("payload") if rows else None) or {}).items()}
+    payload.pop("again", None)
+    _update(client, job_id, status="queued", attempts=attempts - 1,
+            run_after=now().isoformat(), payload=payload)
+    log(f"  · {job_id[:8]} courrier : nouveaux messages pendant la lecture — relancé")
     return "waiting"
 
 
@@ -1076,6 +1181,7 @@ def serve(
                 requeue_stale(client, backend, log=log)
             except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
                 log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
+            purge_mail(client, log=log)
         if (
             backend == routing.SDK
             and today.hour >= DAILY_HOUR_UTC

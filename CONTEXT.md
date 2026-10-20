@@ -4,6 +4,20 @@ Le CRM de recherche de stage, d'emploi et de programmes d'une personne : offres 
 
 ## Langage
 
+### Offres
+
+**Signal** :
+Une offre que la personne n'a pas encore triée.
+_Avoid_: lead, nouveauté
+
+**Offre** :
+Un poste, un programme ou un événement du catalogue, tel que Kairo le tient.
+_Avoid_: job, opportunité (en UI)
+
+**Annonce** :
+La page d'origine d'une offre, chez l'employeur ou une plateforme.
+_Avoid_: posting, lien
+
 ### Entreprises
 
 **Entreprise** :
@@ -47,6 +61,14 @@ _Avoid_ : échec
 
 **Double candidature** :
 Une candidature préparée ou envoyée dans une entreprise où une autre candidature est en cours. Elle se signale, elle ne se bloque jamais.
+
+**Test en ligne** :
+Une épreuve à passer seul sur une plateforme (HackerRank, CodeSignal…), souvent avant une date.
+_Avoid_: OA, assessment, test technique
+
+**En process** :
+Le fait, posé par entreprise, que la personne y est déjà engagée dans un recrutement.
+_Avoid_: en cours, actif
 
 ### Recandidature
 
@@ -95,5 +117,66 @@ _Avoid_: import, note (la note est celle de la Capture)
 Ce que Kairo tire d'un bilan — échéances, échéances faites, candidatures en attente ou refusées —, chaque élément avec sa citation ; rien n'est écrit avant que la personne la valide.
 _Avoid_: extraction (dans l'interface)
 
-**Rattachement** :
+**Rattachement** (d'une échéance) :
 Le lien entre une échéance et une candidature, par le nom de l'entreprise ou un alias explicite de son organisation dans le Réseau, jamais par ressemblance.
+
+### Suivi par e-mail
+
+**E-mail de recruteur** :
+Un e-mail qu'un employeur, ou une plateforme de recrutement en son nom, envoie à la personne au
+sujet d'une de ses candidatures.
+_Avoid_: mail, réponse (« message » seulement dans le code)
+
+**Plateforme de recrutement** :
+Un service qui écrit au nom de l'employeur : outil de candidature (Greenhouse, Lever, Workday…),
+plateforme de test, prise de rendez-vous.
+_Avoid_: ATS (en UI)
+
+**Rattachement** (d'un e-mail) :
+Le lien entre un e-mail de recruteur et UNE candidature : par le domaine de l'employeur, ou par
+son nom (ou un alias déclaré) écrit dans l'e-mail. Jamais par ressemblance ; plusieurs
+candidatures possibles, c'est un rattachement ambigu. Rattacher n'est pas prouver l'expéditeur.
+_Avoid_: matching, association
+
+**Lecture** :
+Ce que Kairo comprend d'un e-mail : accusé de réception, refus, invitation à un entretien, test
+en ligne, offre, ou rien à faire.
+_Avoid_: classification, catégorie (en UI)
+
+**Citation** :
+La phrase de l'e-mail, recopiée mot pour mot, qui justifie une lecture, une date ou un lien.
+Sans citation retrouvée dans l'e-mail, la lecture n'est jamais appliquée seule.
+_Avoid_: extrait, preuve
+
+**Expéditeur authentifié** :
+Un e-mail dont le domaine d'expédition est prouvé par le serveur qui l'a reçu (DMARC, ou DKIM
+aligné sur l'adresse affichée).
+_Avoid_: expéditeur vérifié, de confiance
+
+**Domaine connu** :
+Un domaine d'expédition prouvé pour un employeur : celui de son annonce, ou un domaine dont la
+personne a déjà appliqué un e-mail pour cette entreprise. Un domaine qui ressemble seulement au
+nom ne l'est pas.
+_Avoid_: domaine de confiance, domaine officiel
+
+**Effet** :
+Ce qu'une lecture change dans Kairo : une étape ajoutée à la candidature, son échéance,
+« en process » posé.
+_Avoid_: action
+
+**Appliqué seul** / **À vérifier** / **Noté** :
+Le sort d'un e-mail lu : son effet est posé sans attendre (et s'annule), ou il attend l'accord de
+la personne, ou il n'a aucun effet et reste seulement au journal.
+_Avoid_: auto, proposé, ignoré (en UI)
+
+**Journal du courrier** :
+La liste des e-mails de recruteurs lus par Kairo et de ce qu'il en a fait (écran « Courrier »).
+_Avoid_: historique, log
+
+**Boîte connectée** :
+La boîte Gmail du propriétaire, lue en lecture seule depuis son Mac.
+_Avoid_: synchronisation, intégration Gmail
+
+**Adresse de suivi** :
+L'adresse personnelle et secrète à laquelle une personne fait suivre ses e-mails de recruteurs.
+_Avoid_: adresse de transfert, alias

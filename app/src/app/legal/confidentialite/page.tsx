@@ -59,6 +59,15 @@ export default function ConfidentialitePage() {
             <b>Réseau</b> — les contacts et échanges que vous enregistrez (voir l&apos;article 3).
           </li>
           <li>
+            <b>Suivi des e-mails de recruteurs</b> — si vous faites suivre vos e-mails de recruteurs à votre
+            adresse de suivi : pour chaque e-mail qui concerne une de vos candidatures, le domaine de
+            l&apos;expéditeur, l&apos;objet, la date, la phrase qui justifie sa lecture (300 caractères au plus)
+            et ce que Kairo en a fait. Le reste de l&apos;e-mail et l&apos;adresse de l&apos;expéditeur ne sont
+            jamais gardés ; un e-mail qui ne concerne aucune de vos candidatures n&apos;est ni lu ni gardé.
+            L&apos;objet ou la phrase citée peuvent nommer un recruteur. Pour mettre vos candidatures à jour.
+            Base : exécution du contrat, pour une fonction que vous activez et pouvez arrêter à tout moment.
+          </li>
+          <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
             client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
             quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt
@@ -116,12 +125,17 @@ export default function ConfidentialitePage() {
         <h2>4. Intelligence artificielle</h2>
         <p>
           La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
-          lecture des notes de la Capture et celle d&apos;un bilan collé dans la page Échéances passent par le
-          modèle Claude d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan
-          collé n&apos;est gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les
-          échéances que vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires s&apos;engagent contractuellement à ne pas
-          entraîner leurs modèles sur ces données. Aucune décision produisant un effet juridique n&apos;est prise
-          automatiquement : une note classe des offres pour vous, c&apos;est vous qui décidez de postuler.
+          lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances et celle des
+          e-mails de recruteurs passent par le modèle Claude d&apos;Anthropic. Seuls les éléments nécessaires
+          à la tâche sont envoyés. Un bilan collé n&apos;est gardé que le temps de sa lecture, quinze minutes
+          au plus, puis effacé : seules les échéances que vous validez sont enregistrées, avec la phrase du
+          bilan qui les dit. Ces prestataires s&apos;engagent contractuellement à ne pas entraîner leurs
+          modèles sur ces données. Aucune décision produisant un effet juridique n&apos;est prise
+          automatiquement : une note classe des offres pour vous, c&apos;est vous qui décidez de postuler. Un
+          e-mail de recruteur ne change le statut d&apos;une candidature que si sa lecture est sûre (phrase
+          retrouvée mot pour mot, expéditeur authentifié) ; ce changement est affiché dans le Courrier et vous
+          l&apos;annulez d&apos;un clic. Kairo ne répond jamais à un e-mail et ne suit aucun lien qu&apos;il
+          contient.
         </p>
       </section>
       <section>
@@ -157,6 +171,9 @@ export default function ConfidentialitePage() {
           <li>Compte inactif depuis deux ans : effacement après un e-mail d&apos;avertissement resté sans réponse pendant trente jours.</li>
           <li>Factures et pièces comptables : dix ans (obligation légale).</li>
           <li>Journaux techniques : quatre-vingt-dix jours au plus.</li>
+          <li>Journal du courrier (domaine, objet, date, phrase citée) : quatre cents jours au plus, ou
+            jusqu&apos;à ce que vous effaciez la ligne ; e-mails reçus à votre adresse de suivi et pas encore
+            lus : sept jours au plus dans la file de Kairo.</li>
           <li>Offres collectées : tant qu&apos;elles sont utiles au service.</li>
         </ul>
       </section>

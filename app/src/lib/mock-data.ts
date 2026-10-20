@@ -1500,3 +1500,91 @@ export const MOCK_APPLY_STATS: Record<string, unknown>[] = [
   { channel: "cloud", step: "dry_run", platform: "greenhouse", outcome: "blocked", reason: "captcha", n: 2, prepared: 0 },
   { channel: "cloud", step: "send", platform: "greenhouse", outcome: "blocked", reason: "send_closed", n: 1, prepared: 0 },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Courrier (migrations 155-156) : le journal en démonstration          */
+/* ------------------------------------------------------------------ */
+
+const mailRow = (over: Record<string, unknown>) => ({
+  channel: "gmail",
+  subject: null,
+  quote: null,
+  application_id: null,
+  candidates: [],
+  step: null,
+  step_day: null,
+  step_at: null,
+  due_day: null,
+  due_at: null,
+  duration_min: null,
+  platform: null,
+  link: null,
+  decided_by: null,
+  why: null,
+  event_id: null,
+  application: null,
+  ...over,
+});
+
+/** Lignes brutes, comme la base les rend (lues par `parseMailRows`). Domaines et adresses fictifs. */
+export const MOCK_MAIL_ROWS: Record<string, unknown>[] = [
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000001",
+    received_at: isoDateTime(-1, 9, 12),
+    sender_domain: "hackerrank.com",
+    subject: "Stripe — Online Assessment",
+    reading: "assessment",
+    quote: "Please complete the HackerRank assessment within 3 days",
+    application_id: "app-op-019",
+    candidates: ["app-op-019"],
+    step: "oa",
+    due_day: isoDate(1),
+    duration_min: 90,
+    platform: "HackerRank",
+    link: "https://www.hackerrank.com/tests/demo",
+    fate: "applied",
+    decided_by: "kairo",
+    application: { opportunity_id: "op-019" },
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000002",
+    received_at: isoDateTime(0, 8, 40),
+    sender_domain: "ellis.eu",
+    subject: "Your ELLIS application",
+    reading: "rejection",
+    quote: "Unfortunately, we are unable to offer you a place this year",
+    application_id: "app-op-027",
+    candidates: ["app-op-027"],
+    step: "rejected",
+    fate: "pending",
+    why: "sender",
+    application: { opportunity_id: "op-027" },
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000003",
+    received_at: isoDateTime(0, 7, 5),
+    sender_domain: "greenhouse-mail.io",
+    subject: "Next steps for your application",
+    reading: "interview",
+    quote: "We would like to schedule a first interview with you",
+    candidates: ["app-op-023", "app-op-027"],
+    step: "replied",
+    fate: "pending",
+    why: "ambiguous",
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000004",
+    received_at: isoDateTime(-3, 18, 0),
+    sender_domain: "greenhouse.io",
+    subject: "Thank you for applying",
+    reading: "other",
+    application_id: "app-op-023",
+    candidates: ["app-op-023"],
+    fate: "noted",
+    application: { opportunity_id: "op-023" },
+  }),
+];
+
+export const MOCK_MAIL_SOURCES: Record<string, unknown>[] = [
+  { channel: "gmail", seen_at: isoDateTime(0, 7, 18), cursor_at: isoDateTime(0, 8, 40), error: null },
+];

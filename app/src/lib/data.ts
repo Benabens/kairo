@@ -186,7 +186,7 @@ const APPLICATION_COLUMNS =
   "id,opportunity_id,status,applied_at,last_contact_at,next_action,next_action_date,notes," +
   "current_step,next_due_at,apply_status,dossier,dossier_hash,approved_at,submitted_at,apply_error,captures,updated_at";
 
-interface ApplicationEventRow {
+export interface ApplicationEventRow {
   id: string;
   application_id: string;
   step: string;
@@ -554,7 +554,7 @@ function toApplication(row: ApplicationRow): Application {
   };
 }
 
-function toEvent(row: ApplicationEventRow): ApplicationEvent {
+export function toEvent(row: ApplicationEventRow): ApplicationEvent {
   return {
     id: row.id,
     applicationId: row.application_id,

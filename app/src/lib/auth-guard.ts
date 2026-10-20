@@ -11,7 +11,11 @@ import { NextResponse, type NextRequest } from "next/server";
 // /api/client-error : relais des erreurs d'écran (une erreur peut survenir sur /login) —
 // même origine exigée et volume borné dans la route.
 // /robots.txt : lu par les moteurs sans session (app/robots.ts : rien d'indexable hors /login et /legal).
-export const PUBLIC_PREFIXES = ["/login", "/auth", "/legal", "/api/billing/webhook", "/api/client-error", "/robots.txt"] as const;
+// /api/mail/inbound : appelé par Resend sans session (adresse de suivi, migration 156) — sa
+// protection est la signature Svix (RESEND_INBOUND_WEBHOOK_SECRET) vérifiée dans la route.
+export const PUBLIC_PREFIXES = [
+  "/login", "/auth", "/legal", "/api/billing/webhook", "/api/mail/inbound", "/api/client-error", "/robots.txt",
+] as const;
 
 /** Préfixe des cookies de session posés par @supabase/ssr (chunkés `.0`, `.1`…). */
 const SUPABASE_COOKIE_PREFIX = "sb-";

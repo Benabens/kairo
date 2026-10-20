@@ -117,6 +117,11 @@ export function Sidebar() {
         <SideLink href="/entretiens" icon="interview" label="Entretiens" active={isActive("/entretiens")} title="Tes entretiens et tests passés, et t'y entraîner" />
         <SideLink href="/reseau" icon="users" label="Réseau" active={isActive("/reseau")} count={network.available ? network.contacts.length : null} title={network.available ? `${formatCount(network.contacts.length)} contacts dans ton réseau` : undefined} />
         <SideLink href="/capture" icon="pen" label="Capture" active={isActive("/capture")} title="Noter une rencontre (n)" />
+        {/* Courrier (155-156) : la boîte Gmail du propriétaire ; pour les autres comptes, seulement
+            quand l'adresse de suivi est ouverte (NEXT_PUBLIC_KAIRO_MAIL_FORWARD, miroir de KAIRO_MAIL_FORWARD). */}
+        {state.owner || process.env.NEXT_PUBLIC_KAIRO_MAIL_FORWARD === "1" ? (
+          <SideLink href="/courrier" icon="mail" label="Courrier" active={isActive("/courrier")} title="E-mails de recruteurs lus par Kairo" />
+        ) : null}
       </nav>
 
       <nav className="side-sec" aria-label="Analyse">

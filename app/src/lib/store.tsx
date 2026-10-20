@@ -556,6 +556,24 @@ export class AppStore {
   }
 
   /**
+   * Un message de recruteur appliqué ou annulé (Courrier, fiche ; migration 155) : la base a posé
+   * ou retiré l'étape et mis la candidature à jour. On adopte ce qu'elle rend — candidature,
+   * étapes, « en process » — sans rien réécrire, après les écritures locales en attente.
+   */
+  async adoptMailEffect(res: { application: Application | null; events: ApplicationEvent[]; processes: CompanyProcess[] }): Promise<void> {
+    await this.whenPersisted();
+    const patch: Partial<AppState> = { companyProcesses: res.processes };
+    const app = res.application;
+    if (app) {
+      if (app.updatedAt) this.applicationVersions.set(app.id, app.updatedAt);
+      const sorted = [...res.events].sort((a, b) => (b.occurredAt + b.createdAt).localeCompare(a.occurredAt + a.createdAt));
+      patch.applications = { ...this.state.applications, [app.opportunityId]: app };
+      patch.events = { ...this.state.events, [app.id]: sorted };
+    }
+    this.set(patch);
+  }
+
+  /**
    * Édition d'un champ du dossier par Ben (clic sur la réponse, crayon, case d'attestation) : la
    * valeur est marquée comme la sienne (jamais écrasée par une replanification) et le
    * dossier repasse « à valider » — l'ancien hash validé ne correspond plus, l'exécuteur

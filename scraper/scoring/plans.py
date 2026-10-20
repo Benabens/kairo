@@ -16,12 +16,13 @@ FREE = "free"
 PRO = "pro"
 
 # Par plan : offres notées / jour, extractions (échéances, exigences) / jour, dossiers
-# Candidater / mois, notes de la Capture lues par le worker / mois.
-# Ce dernier quota (13/10/2026, migration 115) est un DÉFAUT à confirmer par Ben : il n'est ni
-# dans l'offre affichée ni dans les metadata Stripe, donc pas dans le miroir `plans.ts`. Au
-# pire, 30 lectures gratuites coûtent 0,04 $ et 300 lectures Pro 0,37 $ par mois.
-# Les bilans collés dans la page Échéances (20/10/2026, migration 161) : même règle, même
-# défaut à confirmer (30 / 300 par mois, hors offre affichée).
+# Candidater / mois, notes de la Capture lues par le worker / mois, bilans collés dans la page
+# Échéances / mois, messages de recruteurs lus à l'adresse de suivi / mois.
+# Les trois derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
+# 161 ; adresse de suivi, 20/10/2026, migration 156) sont des DÉFAUTS à confirmer par Ben : ils ne
+# sont ni dans l'offre affichée ni dans les metadata Stripe, donc pas dans le miroir `plans.ts`. Au
+# pire, 30 notes gratuites coûtent 0,04 $ et 300 notes Pro 0,37 $ par mois ; voir `estimate_usd`
+# pour les bilans et les messages.
 LIMITS: dict[str, dict[str, int]] = {
     FREE: {
         "llm_scores_per_day": 10,
@@ -29,6 +30,7 @@ LIMITS: dict[str, dict[str, int]] = {
         "apply_dossiers_per_month": 3,
         "capture_extractions_per_month": 30,
         "agenda_extractions_per_month": 30,
+        "mail_reads_per_month": 60,
     },
     PRO: {
         "llm_scores_per_day": 150,
@@ -36,6 +38,7 @@ LIMITS: dict[str, dict[str, int]] = {
         "apply_dossiers_per_month": 30,
         "capture_extractions_per_month": 300,
         "agenda_extractions_per_month": 300,
+        "mail_reads_per_month": 600,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -86,6 +89,9 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Un bilan : règles + schéma (≈ 1 500 tokens), le bilan (8 000 caractères au plus) ; sortie
     # bornée à 4 000 (≈ 40 éléments). Majorant, non mesuré.
     "agenda_extract": (4000, 2500),
+    # Un message de recruteur lu par le worker (adresse de suivi, migration 156) : consignes
+    # (≈ 900 tokens) + le message borné à 6 000 caractères ; sortie bornée à 600. Majorant.
+    "mail_classify": (2600, 160),
 }
 
 # kind de llm_job → (quota, période)
@@ -97,6 +103,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "apply_plan": ("apply_dossiers_per_month", "month"),
     "capture_extract": ("capture_extractions_per_month", "month"),
     "agenda_extract": ("agenda_extractions_per_month", "month"),
+    "mail_classify": ("mail_reads_per_month", "month"),
 }
 
 
