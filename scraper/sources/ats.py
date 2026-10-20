@@ -183,7 +183,9 @@ class ATSBoardsSource(Source):
                         if dropped:
                             self.dropped[target.source] = dropped
                         board["requests"] = sum(polite.requests.values()) - requests_before
-                        complete = False
+                        # Une liste que le connecteur sait entière (un sitemap) dit qu'une
+                        # annonce absente est partie ; une recherche paginée, non.
+                        complete = bool(getattr(connector, "COMPLETE_LISTING", False))
                     else:
                         raise ValueError(f"fournisseur inconnu: {target.provider}")
                     out.extend(items)

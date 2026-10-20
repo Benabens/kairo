@@ -27,6 +27,8 @@ from .core import BoardTarget, Stub, iso_date, offer
 from .http import PoliteHttp
 
 PROVIDER = "meta"
+# Le sitemap nomme toutes les annonces ouvertes : une annonce qui en sort est retirée.
+COMPLETE_LISTING = True
 _HOST = "www.metacareers.com"
 _SITEMAP = f"https://{_HOST}/jobsearch/sitemap.xml"
 _SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"

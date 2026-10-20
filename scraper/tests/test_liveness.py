@@ -232,3 +232,23 @@ def test_une_reponse_illisible_d_un_connecteur_ne_dit_rien():
     )
     verdict = check_offer(http, WORKDAY_URL, source=NVIDIA.source, target=NVIDIA)
     assert verdict.state == "unknown"
+
+
+CITADEL = BoardTarget(provider="citadel", name="Citadel Securities",
+                      slug="www.citadelsecurities.com",
+                      params={"host": "www.citadelsecurities.com"}, tos_restricted=True)
+
+
+def test_une_annonce_dont_la_page_sert_un_defi_n_est_jamais_lue_ni_dite_retiree():
+    """Citadel (règle du 21/10) : le connecteur ne lit que le sitemap, la page de l'annonce sert
+    un défi Cloudflare. La passe des offres mortes ne la demande pas et ne conclut rien — c'est
+    la liste du board (le sitemap, complet) qui dit qu'une annonce est partie."""
+    url = "https://www.citadelsecurities.com/careers/details/quantitative-trading-intern-europe/"
+    http, seen = replay(lambda request: httpx.Response(403, text="cf-chl Just a moment..."))
+    verdict = check_offer(http, url, source=CITADEL.source, target=CITADEL)
+    assert verdict.state == "unknown"
+    assert seen == []
+    # Sans board du registre (offre ajoutée par un compte), la plateforme se reconnaît à
+    # l'adresse : même verdict, aucune requête.
+    assert check_offer(http, url).state == "unknown"
+    assert seen == []

@@ -522,6 +522,8 @@ def enrich_private_offers(
         try:
             if target is not None:
                 connector = CONNECTORS[target.provider]
+                if not getattr(connector, "READS_POSTINGS", True):
+                    continue  # aucun texte à portée (Citadel : défi) — jamais une relecture
                 stub = Stub(id=str(connector.posting_id(url)), title="", location="", url=url)
                 offer = connector.detail(http, target, stub)
                 if not offer.description:

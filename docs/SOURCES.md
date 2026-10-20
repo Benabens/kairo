@@ -486,8 +486,6 @@ tête, et qu'un trou comme Citadel (aucun stage officiel, douze copies LinkedIn 
   `docs/CATALOGUE-PUBLIC.md`). Première collecte d'un board seul :
   `uv run python run.py --only boards --source ats:greenhouse:<slug>` (répétable).
 - **Non couvertes au 21/10** : Google DeepMind (passe par Google Careers, lu en partie). Suivies à la main : Balyasny, Goldman Sachs, Jefferies. Citadel, Citadel Securities, Meta, Two Sigma, Apple, Amazon : couvertes sous la règle du 21/10 (§ 15).
-  (Salesforce), Two Sigma, Apple, Amazon, Meta (conditions), Goldman Sachs (robots.txt),
-  Jefferies (défi), Google DeepMind (passe par Google Careers, lu en partie).
 - **Garde-fou** (`scraper/coverage_guard.py`, à chaque ingestion, scan comme passe saison) : une
   firme de tête est signalée quand Kairo ne tient AUCUN stage ouvert venu de sa page carrière
   (les copies LinkedIn / Indeed ne comptent pas) et que sa source officielle n'a pas été lue avec
@@ -518,13 +516,17 @@ Appliquée le 21/10 :
 
 | Source | Ce qui est lu | État |
 |---|---|---|
-| Citadel, Citadel Securities | `career-sitemap.xml` (une requête par site et par jour ; Crawl-delay 10 s) | titre reconstruit depuis l'adresse (9 titres officiels sur 10 retrouvés à l'identique, « & » perdu), région en guise de lieu, pas de texte — page d'annonce derrière un défi, jamais demandée |
+| Citadel, Citadel Securities | `career-sitemap.xml` (une requête par site et par jour ; Crawl-delay 10 s ; le robots.txt de citadelsecurities.com sert un défi, lu comme absent — citadel.com, même propriétaire, déclare ce sitemap) ; réserve ÉCRITE (`owner_only`) : usage privé selon leurs CGU | titre reconstruit depuis l'adresse (9 titres officiels sur 10 retrouvés à l'identique, « & » perdu), région en guise de lieu, pas de texte — page d'annonce derrière un défi, jamais demandée |
 | Meta | `/jobsearch/sitemap.xml`, puis le bloc JSON-LD de chaque annonce | texte, lieux, type de contrat ; `needs_memory`, `students_only`, `max_reads: 300` ; ne tourne qu'avec la migration 171 |
 | Two Sigma, Apple, Amazon | leurs connecteurs d'avant (éteints le 13/10) | rallumés ; listes relues sans défi le 21/10 |
 | Goldman Sachs | — | robots.txt interdit : suivie à la main |
 | Jefferies | — | défi anti-robot : suivie à la main |
 | Balyasny | — | barrière technique (protocole Aura) : suivie à la main |
 | Airbus | connecteur Workday écrit | autorisée, gardée éteinte : première lecture ≈ 750 requêtes, hors du budget du scan du lundi |
+
+**Offres mortes** : une page d'annonce derrière un défi n'est jamais demandée, même pour savoir si
+l'annonce vit encore (`READS_POSTINGS = False`, `liveness` rend « inconnu ») ; le sitemap est la
+liste entière du board (`COMPLETE_LISTING`), c'est lui qui dit qu'une annonce est partie.
 
 **Mémoire des annonces lues et écartées** (migration 171, `public.source_seen`, service_role seul).
 Une liste sans titres (Meta) oblige à lire chaque annonce ; celles qu'on écarte sont retenues

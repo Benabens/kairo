@@ -28,6 +28,11 @@ from .core import BoardTarget, Stub, offer
 from .http import PoliteHttp
 
 PROVIDER = "citadel"
+# Le connecteur ne lit jamais l'annonce elle-même (défi) : ni la passe des offres mortes ni
+# l'enrichissement d'une offre privée ne la demandent (`liveness`, `registry_jobs.enrich`).
+READS_POSTINGS = False
+# Le sitemap nomme toutes les annonces ouvertes : une annonce qui en sort est retirée.
+COMPLETE_LISTING = True
 _HOSTS = frozenset({"www.citadel.com", "www.citadelsecurities.com"})
 _SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 _DETAILS_RE = re.compile(r"^/careers/details/([a-z0-9-]+)/?$")

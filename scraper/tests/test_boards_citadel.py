@@ -132,6 +132,20 @@ class DetailTests(unittest.TestCase):
         self.assertEqual((intern.kind, grad.kind), ("internship", "job"))
 
 
+class CollectorTests(unittest.TestCase):
+    def test_le_sitemap_est_la_liste_entiere_du_board(self) -> None:
+        """La passe des offres mortes expire une annonce absente d'une liste COMPLÈTE : pour
+        Citadel, c'est le seul moyen de savoir qu'une annonce est partie."""
+        from sources.ats import ATSBoardsSource
+
+        http, _ = replay(sites, robots=ROBOTS)
+        source = ATSBoardsSource({"ats": {}}, targets=[SECURITIES], http=http)
+        source.fetch()
+        listing = source.listings[SECURITIES.source]
+        self.assertTrue(listing.complete)
+        self.assertEqual(len(listing.urls), 8)
+
+
 class AddressTests(unittest.TestCase):
     def test_identifiant_d_annonce(self) -> None:
         url = "https://www.citadelsecurities.com/careers/details/rates-trading-intern-europe/"

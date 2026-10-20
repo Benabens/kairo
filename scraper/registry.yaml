@@ -109,12 +109,14 @@ sources:
   # interdisent le robot ; seul le sitemap carrière est lu (il répond sans défi), une fois par
   # jour — les pages d'annonce servent un défi Cloudflare et ne sont jamais demandées.
   # Crawl-delay 10 s (robots.txt de citadel.com, qui déclare aussi le sitemap de
-  # citadelsecurities.com).
+  # citadelsecurities.com ; le robots.txt de ce dernier sert un défi, lu comme absent).
+  # `owner_only: true` ÉCRIT : leurs conditions limitent l'usage au privé — le réglage global
+  # qui ouvre les sources `tos_restricted` ne les ouvre pas.
   - {company: Citadel, provider: citadel, slug: www.citadel.com, tos_restricted: true,
-     params: {host: www.citadel.com},
+     owner_only: true, params: {host: www.citadel.com},
      careers_url: "https://www.citadel.com/careers/open-opportunities/"}
   - {company: Citadel Securities, provider: citadel, slug: www.citadelsecurities.com,
-     tos_restricted: true, params: {host: www.citadelsecurities.com},
+     tos_restricted: true, owner_only: true, params: {host: www.citadelsecurities.com},
      careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"}
   # Meta (règle du 21/10, `tos_restricted`) : sitemap des offres (numéros seuls), puis le bloc
   # JSON-LD de chaque page (chemins permis par son robots.txt, aucun défi). Sans titres dans la
@@ -147,6 +149,7 @@ sources:
   # et GARDER `owner_only: true`. Facettes étudiantes : « Trainee / Student (Fixed Term) »,
   # « Apprentice (Fixed Term) » (713 offres le 13/10).
   - {company: Airbus, provider: workday, slug: ag/Airbus, owner_only: true, enabled: false,
+     tos_restricted: true,
      params: {host: ag.wd3.myworkdayjobs.com, tenant: ag, site: Airbus},
      careers_url: "https://ag.wd3.myworkdayjobs.com/Airbus"}
   # Talentsoft : la liste par contrat étudiant de chaque site (Stage, Alternance, VIE…).

@@ -60,9 +60,18 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !anonKey || !serviceKey) stop("Variables manquantes : NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (--env-file .env.local).");
 
-// Une session du compte, sans e-mail (jamais un compte créé).
+// Le compte existe-t-il ? (jamais en créer un : un lien de connexion sur une adresse inconnue
+// serait une inscription.) Puis une session à lui, sans e-mail.
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url, serviceKey, options);
+let found = false;
+for (let page = 1; page <= 50 && !found; page++) {
+  const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+  if (error) stop(`Comptes illisibles : ${error.message}`);
+  found = data.users.some((u) => u.email?.toLowerCase() === email);
+  if (data.users.length < 200) break;
+}
+if (!found) stop(`Aucun compte Kairo pour ${email}.`);
 const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
 const tokenHash = link?.properties?.hashed_token;
 if (linkError || !tokenHash) stop(`Session refusée pour ${email} : ${linkError?.message ?? "réponse vide"}`);
