@@ -14,6 +14,7 @@ import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
 import { ApplyStatsSection } from "./apply-stats-section";
 import { CopilotSection } from "./copilot-section";
+import { CoverageSection } from "./coverage-section";
 import { LlmJobsSection } from "./llm-jobs-section";
 import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
@@ -332,6 +333,9 @@ export function SettingsForm() {
           </div>
         </section>
         ) : null}
+
+        {/* Garde-fou de couverture des firmes de tête (propriétaire : le journal des scans lui est réservé). */}
+        {state.owner ? <CoverageSection /> : null}
       </main>
     </div>
   );

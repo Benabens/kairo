@@ -26,6 +26,7 @@ import {
 } from "./mock-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS, tierOf } from "./constants";
+import { coverageFrom } from "./coverage";
 import { sanitizeDossier } from "./dossier";
 import { parseEligibility, type Eligibility } from "./eligibility";
 import { referenceNowMs } from "./format";
@@ -211,6 +212,8 @@ interface ScrapeRunRow {
   scored_count: number;
   alerts_sent: number;
   errors: unknown;
+  /** Métriques par source et garde-fou de couverture (jsonb) ; absent d'une vieille ligne. */
+  source_metrics?: unknown;
 }
 
 /** Ligne `llm_job` (migrations 016 + 018) — payload/progress/usage en jsonb. */
@@ -578,6 +581,7 @@ function toScrapeRun(row: ScrapeRunRow): ScrapeRun {
     scoredCount: row.scored_count,
     alertsSent: row.alerts_sent,
     errors: Array.isArray(row.errors) ? row.errors.map(String) : [],
+    coverage: coverageFrom(row.source_metrics),
   };
 }
 
@@ -980,7 +984,7 @@ export async function supabaseBootstrapData(
 function lastScanRun(startedAt: unknown): ScrapeRun[] {
   if (typeof startedAt !== "string" || startedAt === "") return [];
   return [
-    { id: "last-scan", startedAt, finishedAt: startedAt, trigger: "cron", newCount: 0, scoredCount: 0, alertsSent: 0, errors: [] },
+    { id: "last-scan", startedAt, finishedAt: startedAt, trigger: "cron", newCount: 0, scoredCount: 0, alertsSent: 0, errors: [], coverage: null },
   ];
 }
 

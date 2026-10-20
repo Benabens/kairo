@@ -1029,6 +1029,7 @@ export class AppStore {
           scoredCount: 34,
           alertsSent: 0,
           errors: [],
+          coverage: null,
         };
         this.set({ scanning: false, runs: [run, ...this.state.runs] });
         resolve("Scan terminé · aucune nouvelle offre (démo)");
