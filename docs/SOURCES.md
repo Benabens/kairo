@@ -534,4 +534,4 @@ le dit dans ses incidents).
 
 **Texte des annonces Citadel** : Kairo ne le lit pas (défi). Il viendra du navigateur de la
 personne qui ouvre l'annonce : capture côté utilisateur par l'extension — pas encore écrite,
-ticket ouvert (voir `docs/couverture/RAPPORT.md` § 10).
+ticket #75.

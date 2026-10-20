@@ -564,3 +564,11 @@ hors de ses firmes de tête (sa liste n'en nomme aucune).
   Pas dans `priority_companies` : cette liste entre dans la version des notes de l'IA
   (`scoring/version.py`), l'éditer aurait périmé les ≈ 27 000 notes de Ben et relancé leur
   notation complète ; `top_firms` n'est lue que par le classement.
+- **Une région à la place d'un lieu** (`signals` v4, fait `region`) : le sitemap de Citadel ne
+  donne que « Europe », « Asia », « United States ». « Europe » (UE / EEE, Royaume-Uni, Suisse)
+  se juge par les pays qu'elle couvre, sans jamais en nommer un : toute dans les pays sans visa du
+  compte = rien ; aucun de ses pays à portée = hors zone (« Asie » pour Ben : × 0,2) ; mixte
+  (sans visa ou avec visa selon le bureau) = « bureau non précisé », × 0,9 — sans effet pour
+  une firme de tête, où le visa ne pèse plus. Avant : « Europe » valait « lieu non précisé »
+  (× 0,9) et passait derrière « United States », gratuit pour une firme de tête depuis rank-v5.
+  Stages Europe de Citadel dans le Pipeline de Ben : 76-88 → 80-93.
