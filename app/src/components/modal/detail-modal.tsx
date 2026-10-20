@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -52,6 +53,9 @@ import type {
 } from "@/lib/types";
 
 /** Le journal d'activité hérité ne montre plus d'empreinte technique (« hash 319e57… »). */
+/** « Préparer l'entretien » (Mon CV) : dès qu'une réponse est arrivée, jusqu'à l'offre. */
+const PREP_STATUSES = new Set<ApplicationStatus>(["replied", "interview", "offer"]);
+
 function activityText(content: string): string {
   return content.replace(/\s*\(hash [0-9a-f]+\)/i, "").replace(/ — prêt pour l'exécuteur local\./, ".");
 }
@@ -579,6 +583,11 @@ export function DetailModal() {
                   <button className="btn btn-ghost" onClick={() => run("open_copilot")}>
                     {ACTION_LABELS.open_copilot}
                   </button>
+                ) : null}
+                {app && PREP_STATUSES.has(app.status) ? (
+                  <Link className="btn btn-ghost" href={`/cv/entretien/${app.id}`} onClick={close}>
+                    Préparer l&apos;entretien
+                  </Link>
                 ) : null}
                 {processAsk ? (
                   <ProcessConfirm

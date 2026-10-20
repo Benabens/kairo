@@ -57,6 +57,7 @@ from dotenv import load_dotenv
 
 import agenda_extract
 import capture_extract
+import cv_sheet
 import db
 from mail import read as mail_read
 from mail import resend as mail_resend
@@ -386,6 +387,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return run_capture_job(client, job, backend, log=log)
     if job["kind"] == mail_read.KIND:
         return run_mail_job(client, job, backend, log=log)
+    if job["kind"] == cv_sheet.KIND:
+        return run_cv_sheet_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -876,20 +879,22 @@ def _capture_failure(exc: BaseException) -> str:
     return f"{type(exc).__name__} {status}" if isinstance(status, int) else type(exc).__name__
 
 
-def _bound_capture_call(llm_client, timeout_s: float = capture_extract.CALL_TIMEOUT_S) -> None:
+def _bound_capture_call(
+    llm_client, *, timeout: float = capture_extract.CALL_TIMEOUT_S, lane: str = "capture"
+) -> None:
     """Un appel court, sans longue série de nouvelles tentatives : l'écran attend une minute.
     Et son propre slot d'appel : le budget global (deux appels à la fois) est tenu par les
     passes de notation, derrière lesquelles la note de quelqu'un qui attend ne fait pas la
-    queue — au plus un appel de plus sur la machine."""
+    queue — au plus un appel de plus sur la machine. « Mon CV » a son slot à lui (`lane`)."""
     llm_client.limiter_config = limiter.LimiterConfig(
-        lock_dir=os.path.join(limiter.LOCK_DIR, "capture"), slots=1
+        lock_dir=os.path.join(limiter.LOCK_DIR, lane), slots=1
     )
     backend = getattr(llm_client, "backend", None)
     if hasattr(backend, "timeout"):  # CLI : durée du sous-processus `claude -p`
-        backend.timeout = timeout_s
+        backend.timeout = timeout
     sdk = getattr(backend, "client", None)
     if hasattr(sdk, "with_options"):  # SDK anthropic : délai et tentatives de CET appel
-        backend.client = sdk.with_options(timeout=timeout_s, max_retries=1)
+        backend.client = sdk.with_options(timeout=timeout, max_retries=1)
 
 
 def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
@@ -960,7 +965,7 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         log(f"  · {job_id[:8]} {lane.label} déjà pris par un autre worker — ignoré")
         return "skipped"
     log(f"  ▶ {job_id[:8]} {lane.label} (compte {str(job['user_id'])[:8]}, {backend})")
-    _bound_capture_call(route.client, lane.call_timeout_s)
+    _bound_capture_call(route.client, timeout=lane.call_timeout_s)
     try:
         answer = lane.read(route.client, {**payload, lane.content_key: content})
     except Exception as exc:  # noqa: BLE001 — quelle que soit la panne, l'écran doit le savoir
@@ -1000,6 +1005,224 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         return "skipped"
     log(f"  ✓ {job_id[:8]} {lane.label} lu")
     return "done"
+
+
+# --- « Mon CV » : job `cv_sheet` (migration 165) -----------------------------------------
+#
+# Un job par compte (index de la 018) vide la file de ses lignes « à proposer » (`requested_at`).
+# Chaque ligne est un appel, compté comme un élément du quota mensuel du compte. Ce qui ne
+# peut pas être proposé (quota, plafond, service coupé, panne) se dit SUR la ligne
+# (`proposal_error`), jamais dans la file avec du contenu. Le worker n'écrit que la proposition.
+
+CV_LANE_LINES = 1  # voie rapide : une ligne par passage, la Capture n'attend pas derrière
+CV_RUN_LINES = 20  # passe ordinaire (Railway en boucle, LaunchAgent du Mac)
+CV_MAX_FAILURES = 3
+_CV_LINE_COLUMNS = "id,user_id,position,kind,section,parent_id,text,retired_at,sheet,requested_at"
+
+
+def _cv_lines(client, user_id: str) -> list[dict]:
+    return client.table("cv_line").select(_CV_LINE_COLUMNS).eq("user_id", user_id).execute().data
+
+
+def _cv_waiting(lines: list[dict]) -> list[dict]:
+    """Les lignes demandées, les plus anciennes demandes d'abord (puis l'ordre du CV)."""
+    waiting = [r for r in lines if r.get("requested_at") and not r.get("retired_at")]
+    return sorted(waiting, key=lambda r: (str(r["requested_at"]), r.get("position") or 0))
+
+
+def _cv_line_failed(
+    client, user_id: str, line_ids: list[str], reason: str, retry_at=None, *, asked=None
+) -> None:
+    """La raison est dite sur chaque ligne ; elle n'est plus « en file ». `asked` : seulement si
+    la demande est celle que l'appel servait (redemandée entre-temps, elle reste en file)."""
+    if not line_ids:
+        return
+    query = client.table("cv_line").update(
+        {
+            "requested_at": None,
+            "proposal_error": reason,
+            "proposal_retry_at": retry_at.isoformat() if retry_at is not None else None,
+        }
+    ).eq("user_id", user_id).in_("id", line_ids)
+    if asked is not None:
+        query = query.eq("requested_at", asked)
+    query.execute()
+
+
+def _cv_fail_waiting(client, user_id: str, reason: str, retry_at=None) -> None:
+    waiting = [r["id"] for r in _cv_waiting(_cv_lines(client, user_id))]
+    _cv_line_failed(client, user_id, waiting, reason, retry_at)
+
+
+def _cv_profile(client, user_id: str, backend: str) -> str:
+    """Le profil candidat du compte comme source (faits de parcours seulement) : le fichier
+    local du propriétaire sur son Mac, la base pour tout autre compte. Absent ou illisible :
+    pas de profil, la fiche se propose depuis le CV seul."""
+    try:
+        if backend == routing.CLI:
+            from apply import profile as prof
+
+            data = prof.closed_profile(prof.load_profile())
+        else:
+            from apply import cloud
+
+            data, _bank, _documents = cloud.load_profile(client, user_id, None, sealed_part=False)
+    except Exception:  # noqa: BLE001 — profil absent, refusé ou illisible : le CV suffit
+        return ""
+    return cv_sheet.profile_text(data)
+
+
+def _cv_close(client, job_id: str, status: str, detail: str | None = None) -> None:
+    client.table("llm_job").update(
+        {"status": status, "finished_at": now().isoformat(), "last_error": detail}
+    ).eq("id", job_id).eq("status", "running").execute()
+
+
+def run_cv_sheet_job(
+    client, job: dict, backend: str, *, log=print, max_lines: int = CV_RUN_LINES
+) -> str:
+    """Propose la fiche des lignes demandées d'un compte, `max_lines` au plus par passage.
+
+    Même routage que tout job d'IA (le propriétaire sur son abonnement, un autre compte sur
+    l'API, jamais l'inverse) ; pour l'API : interrupteur du service, plafond global, plafond et
+    quota mensuel du compte vérifiés AVANT chaque appel. Rend « queued » quand il reste des
+    lignes (le job repasse), « done » sinon. Ni ligne du CV ni adresse dans un journal."""
+    job_id, user_id = job["id"], job["user_id"]
+    rows = (
+        client.table("llm_job")
+        .select("id,user_id,kind,status,attempts")
+        .eq("id", job_id)
+        .execute()
+        .data
+    )
+    job = rows[0] if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} fiches du CV déjà prises — ignoré")
+        return "skipped"
+    who = str(user_id)[:8]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        to = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {to}, worker {backend}"
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
+        _cv_fail_waiting(client, user_id, "error")
+        log(f"  ✗ {job_id[:8]} fiches du CV (compte {who}) : {detail}")
+        return "failed"
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} fiches du CV déjà prises par un autre worker — ignoré")
+        return "skipped"
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+    except (routing.BackendUnavailable, routing.RoutingError) as e:
+        _cv_fail_waiting(client, user_id, "error")
+        _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
+        log(f"  ✗ {job_id[:8]} fiches du CV (compte {who}) : routage indisponible")
+        return "failed"
+    _bound_capture_call(route.client, timeout=cv_sheet.CALL_TIMEOUT_S, lane="cv")
+    profile = _cv_profile(client, user_id, route.backend)
+    done = failures = 0
+    while done < max_lines:
+        lines = _cv_lines(client, user_id)
+        waiting = _cv_waiting(lines)
+        if not waiting:
+            break
+        target = waiting[0]
+        asked = target["requested_at"]  # la demande servie par CET appel
+        if route.backend == routing.SDK:
+            stop = None
+            try:
+                if not plans.cv_public_open():
+                    stop = ("closed", None, f"{plans.CV_PUBLIC_ENV}=0")
+                else:
+                    routing.check_quota(
+                        client,
+                        user_id,
+                        estimated_usd=plans.estimate_usd(cv_sheet.KIND, 1),
+                        kind=cv_sheet.KIND,
+                        items=1,
+                        engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+                    )
+            except routing.GlobalCapReached:
+                stop = ("cap", None, "plafond global atteint")
+            except routing.QuotaExceeded as e:
+                stop = ("quota", e.retry_at, "quota du mois atteint")
+            if stop:
+                reason, retry_at, detail = stop
+                _cv_line_failed(client, user_id, [r["id"] for r in waiting], reason, retry_at)
+                _cv_close(client, job_id, "failed", detail)
+                log(f"  ✗ {job_id[:8]} fiches du CV (compte {who}) : {reason}")
+                return "failed"
+        route.client.stats = llm.Stats()  # l'usage de CET appel, pas celui des précédents
+        try:
+            proposal, rejected = cv_sheet.propose(route.client, lines, target["id"], profile)
+        except Exception as exc:  # noqa: BLE001 — la ligne dit l'échec, les autres continuent
+            failures += 1
+            _cv_line_failed(client, user_id, [target["id"]], "error", asked=asked)
+            why = _capture_failure(exc)
+            log(f"  ✗ {job_id[:8]} fiche {target['id'][:8]} (compte {who}) : {why}")
+            if failures >= CV_MAX_FAILURES:
+                _cv_fail_waiting(client, user_id, "error")
+                break
+            continue
+        finally:
+            try:
+                routing.record_usage(
+                    client, route, user_id=user_id, job_id=job_id, kind=cv_sheet.KIND, items=1
+                )
+            except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la fiche
+                log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+        failures = 0
+        client.table("cv_line").update(
+            {
+                "proposal": proposal,
+                "proposal_at": now().isoformat(),
+                "proposal_model": route.client.model,
+                "proposal_error": None,
+            }
+        ).eq("id", target["id"]).eq("user_id", user_id).execute()
+        # Redemandée pendant l'appel : la demande reste, la ligne repassera.
+        client.table("cv_line").update({"requested_at": None}).eq("id", target["id"]).eq(
+            "user_id", user_id
+        ).eq("requested_at", asked).execute()
+        done += 1
+        log(f"  ✓ {job_id[:8]} fiche {target['id'][:8]} proposée ({rejected} écarté(s))")
+    if _cv_waiting(_cv_lines(client, user_id)):
+        requeue = {"status": "queued", "started_at": None}
+        client.table("llm_job").update(requeue).eq("id", job_id).eq("status", "running").execute()
+        return "queued"
+    _cv_close(client, job_id, "done")
+    # Une ligne demandée juste avant la fermeture n'a vu qu'un job « running » : on en rouvre un.
+    if _cv_waiting(_cv_lines(client, user_id)):
+        with contextlib.suppress(Exception):
+            client.table("llm_job").insert(
+                {"user_id": user_id, "kind": cv_sheet.KIND, "backend": backend, "payload": {}}
+            ).execute()
+    return "done"
+
+
+def pick_cv_jobs(client, backend: str, limit: int = 2) -> list[dict]:
+    """Les jobs « Mon CV » en file pour CE backend, les plus anciens d'abord."""
+    return (
+        client.table("llm_job")
+        .select(_CAPTURE_COLUMNS)
+        .eq("backend", backend)
+        .eq("kind", cv_sheet.KIND)
+        .in_("status", ["queued", "waiting"])
+        # Un job remis en file après une ligne repasse derrière les autres comptes (tour à tour).
+        .order("updated_at")
+        .limit(limit)
+        .execute()
+        .data
+    )
 
 
 def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
@@ -1050,6 +1273,11 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_capture_job(client, job, backend, log=log)
+            # « Mon CV » : une ligne par passage, entre deux regards sur les notes en file.
+            for job in pick_cv_jobs(client, backend):
+                if stop.is_set():
+                    break
+                run_cv_sheet_job(client, job, backend, log=log, max_lines=CV_LANE_LINES)
         except Exception as exc:  # noqa: BLE001
             log(f"  ⚠ voie des captures interrompue ({type(exc).__name__}: {exc})")
         stop.wait(interval)
@@ -1162,7 +1390,7 @@ def serve(
     boucle les lui laisse."""
     lane: tuple[str, ...] = ()
     if capture_client is not None:
-        lane = (capture_extract.KIND,)
+        lane = (capture_extract.KIND, cv_sheet.KIND)
         threading.Thread(
             target=serve_captures,
             args=(capture_client, backend),
