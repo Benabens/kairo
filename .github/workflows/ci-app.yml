@@ -1,0 +1,74 @@
+# CI de l'app — tests (dont inbox-view SQL), tsc, eslint, next build. Aucun secret : une base
+# PostgreSQL jetable, initialisée avec le stub auth puis toutes les migrations.
+# Pas sur une PR en brouillon (le passage « prête » la lance), pas sur un push de main (la PR
+# a déjà testé le résultat de la fusion), jamais pour la seule doc. Lancement à la main
+# possible (`gh workflow run ci-app.yml --ref <branche>`). Mesure et choix : docs/CRONS.md § CI.
+name: CI · App
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "app/**"
+      - "supabase/migrations/**"
+      - "scraper/tests/pg/*.sql"
+      - "scraper/practice_harness.py"
+      - "scraper/scoring/**"
+      - "scraper/tests/fixtures/capture/**"
+      - ".github/workflows/ci-app.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App · tests + tsc + eslint + next build
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KAIRO_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Dépendances
+        run: npm ci
+      - name: Base SQL jetable (stub auth + migrations)
+        working-directory: .
+        run: |
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
+          for migration in supabase/migrations/*.sql; do
+            psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+          done
+      - name: Tests (y compris inbox-view SQL)
+        run: npm test
+      - name: Types
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Build (mode fixtures — aucun secret requis)
+        run: npm run build
