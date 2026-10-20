@@ -36,7 +36,8 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { toast } from "sonner";
-import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { DropMenu, useClickOutside } from "@/components/reseau/ui";
 import {
   APPLICATION_STATUS_LABELS,
@@ -606,14 +607,13 @@ export function Board() {
           <div className="arch-body">
             {archived.map((o) => (
               <div
-                className="arch-row"
+                className="arch-row has-olink"
                 key={o.id}
                 tabIndex={0}
-                onClick={() => store.openDrawer(o.id)}
-                onKeyDown={openOnKey(() => store.openDrawer(o.id))}
+                {...offerRowHandlers(o.id, () => store.openDrawer(o.id))}
               >
                 <Tile company={o.company} size={24} />
-                <span className="t"><TitleLink url={o.url}>{o.title}</TitleLink> — {o.company}</span>
+                <span className="t"><OfferLink id={o.id} stretch focusable={false}>{o.title}</OfferLink> — {o.company}</span>
                 <span className="st-label">
                   <span className="st-dot" style={{ "--st": "var(--st-archived)" } as CSSProperties} />
                   {APPLICATION_STATUS_LABELS[o.application!.status]}
@@ -1026,12 +1026,13 @@ function useCardFacts(opp: OpportunityWithApplication) {
 type CardFacts = ReturnType<typeof useCardFacts>;
 
 /** Le contenu d'une carte — le même sur le tableau, en main et à l'emplacement de dépose. */
-function CardBody({ opp, facts }: { opp: OpportunityWithApplication; facts: CardFacts }) {
+function CardBody({ opp, facts, onOpen }: { opp: OpportunityWithApplication; facts: CardFacts; onOpen?: () => void }) {
   const { age, line, tone, place, expiry, process } = facts;
   return (
     <>
-      {/* Titre = vrai lien vers l'annonce ; le reste de la carte ouvre la fiche (ou se glisse). */}
-      <div className="card-title"><TitleLink url={opp.url}>{opp.title}</TitleLink></div>
+      {/* Titre = vrai lien vers la fiche (Cmd + clic : nouvel onglet) ; le reste de la carte ouvre la
+          fiche aussi, ou se glisse. Pas un arrêt de tabulation : la carte l'est déjà. */}
+      <div className="card-title"><OfferLink id={opp.id} onOpen={onOpen} focusable={false}>{opp.title}</OfferLink></div>
       {/* Société d'abord : le lieu se rogne avant elle (infobulle = lieu complet). */}
       <div className="card-org" title={opp.location}>
         <Tile company={opp.company} size={24} />
@@ -1127,14 +1128,14 @@ function Card({
       data-id={opp.id}
       {...attributes}
       {...listeners}
-      onClick={open}
-      // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui
-      // suit irait au bouton Fermer que la fiche vient de focaliser, et la
-      // refermerait aussitôt). Sur le lien du titre, c'est le lien qui joue.
-      onKeyDown={openOnKey(open)}
+      // Clic : la fiche ; Cmd / Ctrl / molette : la page de l'offre dans un nouvel onglet.
+      // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui suit irait au
+      // bouton Fermer que la fiche vient de focaliser, et la refermerait aussitôt) ;
+      // Cmd / Ctrl + Entrée, la page dans un nouvel onglet.
+      {...offerRowHandlers(opp.id, open)}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${isProvisionalScore(opp) ? " provisoire" : ""}`}`}
     >
-      <CardBody opp={opp} facts={facts} />
+      <CardBody opp={opp} facts={facts} onOpen={open} />
     </article>
   );
 }

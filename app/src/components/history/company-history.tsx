@@ -25,6 +25,7 @@ import { localToday, processDetail } from "@/lib/company-process";
 import { fetchApplyLimits } from "@/lib/data-actions";
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
+import { OfferLink } from "@/components/ui/offer-link";
 
 /** L'historique de l'entreprise vu de cette offre (ses AUTRES candidatures), ou null. */
 export function useOfferStanding(opp: Pick<Opportunity, "id" | "company"> | null): OfferStanding | null {
@@ -112,7 +113,6 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
 
 /** Le panneau : les candidatures de l'entreprise, où chacune s'est arrêtée, et quand retenter. */
 export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: string; standing: OfferStanding; currentId: string | null; today: string }) {
-  const store = useAppStore();
   const state = useAppState();
   const { history } = standing;
   const headingId = useId();
@@ -141,7 +141,7 @@ export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: s
                 {current ? (
                   <span className="hist-title">{p.title}<span className="dim"> · cette offre</span></span>
                 ) : (
-                  <button type="button" className="hist-title tlink-btn" onClick={() => store.openDrawer(p.opportunityId)}>{p.title}</button>
+                  <OfferLink bare id={p.opportunityId} className="hist-title tlink-btn">{p.title}</OfferLink>
                 )}
                 <span className="hist-status">{pastStatus(p)}</span>
               </div>

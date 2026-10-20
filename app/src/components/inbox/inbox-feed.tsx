@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers, openOfferInNewTab } from "@/components/ui/offer-link";
 import {
   HIDDEN_TIERS,
   isProvisionalScore,
@@ -354,11 +355,17 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea")) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       // Entrée sur un lien ou un bouton (titre, barre de filtres, chips, menus) :
       // c'est lui qui joue — on n'ouvre pas la fiche à sa place.
       if (e.key === "Enter" && el.closest("a[href], button, [role='menu']")) return;
       const modalOpen = state.drawerId !== null;
+      // Cmd / Ctrl + Entrée sur la ligne choisie : la page de l'offre dans un nouvel onglet.
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey && !modalOpen && selId) {
+        e.preventDefault();
+        openOfferInNewTab(selId);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const list = ordered;
       const move = (dir: number) => {
         if (list.length === 0) return;
@@ -650,21 +657,24 @@ function FeedRow({
 
   return (
     <article
-      className={`feed-row${entering ? " list-in" : ""}${sel ? " sel" : ""}${leaveClass}`}
+      className={`feed-row has-olink${entering ? " list-in" : ""}${sel ? " sel" : ""}${leaveClass}`}
       style={entering ? { animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))` } : undefined}
       data-id={opp.id}
       tabIndex={0}
-      onClick={onOpen}
+      // Clic : la fiche ; Cmd / Ctrl / molette : la page de l'offre dans un nouvel onglet. Le clavier
+      // (Entrée, Cmd + Entrée) passe par les raccourcis de la liste.
+      onClick={offerRowHandlers(opp.id, onOpen).onClick}
+      onAuxClick={offerRowHandlers(opp.id, onOpen).onAuxClick}
       onFocus={onSelect}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
     >
       <ScoreBadge score={opp.score} provisional={provisional} />
       <Tile company={opp.company} />
       <div className="f-body">
-        {/* Titre = vrai lien vers l'annonce ; le reste de la ligne ouvre la fiche. */}
+        {/* La ligne entière est le lien vers la fiche (étiré) ; l'annonce d'origine : le bouton ↗ ou « o ». */}
         <div className="f-title">
           {fresh ? <span className="f-new" title="Nouveau depuis ton dernier passage" /> : null}
-          <TitleLink url={opp.url}>{opp.title}</TitleLink>
+          <OfferLink id={opp.id} onOpen={onOpen} stretch focusable={false}>{opp.title}</OfferLink>
         </div>
         <div className="f-reason" title={provisional ? `Score provisoire (repli heuristique) — ${reason}` : reason}>
           {HORIZON_GLYPH}

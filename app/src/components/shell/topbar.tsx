@@ -27,6 +27,7 @@ const PAGE_NAMES: [string, string][] = [
   ["/cv", "Mon CV"],
   ["/reglages", "Réglages"],
   ["/aide", "Aide"],
+  ["/offres", "Offre"],
 ];
 
 export function Topbar() {
@@ -39,7 +40,8 @@ export function Topbar() {
   const scanning = state.scanning;
   // Réglages, Réseau, Capture, Entretiens, Courrier et Mon CV sont transversaux aux 3 espaces :
   // Aujourd'hui suit l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
-  const global = ["/reglages", "/reseau", "/capture", "/entretiens", "/courrier", "/cv"].some((p) => pathname.startsWith(p));
+  // La page d'une offre aussi : l'offre a son espace, le sélecteur n'y changerait rien.
+  const global = ["/reglages", "/reseau", "/capture", "/entretiens", "/courrier", "/cv", "/offres"].some((p) => pathname.startsWith(p));
   const { openId } = useNetworkState();
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pageName = PAGE_NAMES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Aujourd'hui";

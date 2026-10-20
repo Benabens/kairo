@@ -649,6 +649,89 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .m-actions { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
 .m-actions .btn { width: 100%; }
 
+/* ============ Fiche d'une offre : fenêtre et page (refonte du 21/10) ============
+   Une grille : en tête le titre et l'entreprise, à droite la note, les propriétés et les actions
+   (collantes pendant la lecture), dessous le contenu. Au téléphone : le titre, puis la note et
+   les actions, puis le contenu. La fiche contact garde `.modal-body` / `.m-main` / `.m-meta` seuls. */
+.fiche {
+  display: grid; grid-template-columns: minmax(0, 1fr) 272px;
+  grid-template-areas: "head meta" "main meta"; align-items: start;
+}
+.fiche > .m-headline { grid-area: head; min-width: 0; padding: 22px 26px 2px; }
+.fiche > .m-main { grid-area: main; padding: 0 26px 28px; border-right: 0; }
+.fiche > .m-meta { grid-area: meta; align-self: stretch; padding: 0; border-left: 1px solid var(--line); }
+.m-meta-in { position: sticky; top: 0; display: flex; flex-direction: column; gap: 4px; padding: 20px 20px 22px; }
+.fiche .m-title { max-width: 40ch; }
+.fiche-page .m-title { font-size: 2.2rem; }
+.m-headline .m-org { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 10px; font-size: 1.3rem; color: var(--ink-3); }
+.m-headline .m-org .tile { flex: none; }
+.m-headline .m-co { color: var(--ink); font-weight: 600; }
+.m-headline .m-org .sep { color: var(--line-strong); }
+.m-headline .process-line { margin-top: 10px; }
+/* Propriétés : une liste de définitions (nom → valeur), la grille bordée d'avant. */
+.m-prop dt { font-size: 1.15rem; color: var(--ink-4); }
+.m-prop dd { margin: 0; }
+.fiche .m-props { margin: 2px 0 0; }
+
+/* Annonce retirée : un état de l'offre sous son titre, pas une section. */
+.offer-retired {
+  margin-top: 14px; padding: 10px 12px; max-width: 72ch;
+  border: 1px dashed var(--line-strong); border-radius: var(--r-2); background: var(--bg-inset);
+  font-size: 1.2rem; line-height: 1.5; color: var(--ink-2);
+}
+.offer-retired .or-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 3px; color: var(--ink); }
+.offer-retired .or-head b { font-weight: 600; }
+.offer-retired p + p { margin-top: 0; }
+.fiche .m-main > .reason:first-child { margin-top: 18px; }
+.fiche .reason { max-width: 72ch; }
+
+/* Texte de l'annonce (lib/annonce-text.ts) : intertitres, paragraphes, listes, gras, liens. */
+.annonce { max-width: 68ch; font-size: 1.25rem; line-height: 1.62; color: var(--ink-2); overflow-wrap: anywhere; }
+.m-sect .annonce p, .annonce li { white-space: pre-line; }
+.m-sect .annonce > * + * { margin-top: 10px; }
+.m-sect .annonce > .an-h { margin-top: 22px; font-size: 1.3rem; font-weight: 600; line-height: 1.4; letter-spacing: -0.005em; color: var(--ink); text-wrap: balance; }
+.m-sect .annonce > .an-h:first-child { margin-top: 0; }
+.m-sect .annonce > .an-h + * { margin-top: 6px; }
+.annonce ul, .annonce ol { padding-left: 20px; }
+.annonce ul { list-style: disc; }
+.annonce ol { list-style: decimal; }
+.annonce li { padding-left: 3px; }
+.annonce li + li { margin-top: 5px; }
+.annonce li::marker { color: var(--ink-4); }
+.annonce strong { font-weight: 600; color: var(--ink); }
+.annonce a { color: var(--accent-bright); text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 2px; }
+.annonce a:hover { text-decoration-color: currentColor; }
+.m-annonce > summary { margin-bottom: 0; }
+.m-annonce[open] > summary { margin-bottom: 12px; }
+
+/* Page de l'offre (/offres/<id>) : la fiche dans un panneau, sous une barre (fil, lien, annonce). */
+.offer-page { max-width: 1180px; padding-top: 18px; }
+.offer-bar { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-bottom: 12px; }
+.offer-bar .grow { flex: 1; }
+.offer-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 1.25rem; color: var(--ink-3); white-space: nowrap; }
+.offer-crumbs a { color: var(--ink-2); }
+.offer-crumbs a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.offer-crumbs .slash { color: var(--line-strong); }
+.offer-crumbs [aria-current] { color: var(--ink); }
+.fiche-page { background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); overflow: clip; }
+.fiche-page > .m-meta { background: color-mix(in oklab, var(--bg-app) 40%, var(--bg-panel)); }
+.fiche-page .m-meta-in { top: 0; }
+.offer-missing { max-width: 60ch; padding: 28px 0; font-size: 1.3rem; line-height: 1.55; color: var(--ink-2); }
+.offer-missing h1 { margin-bottom: 8px; font-size: 2.2rem; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); }
+.offer-missing-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+/* Une offre = un vrai lien vers sa page. Étiré, il couvre sa rangée (qui est `position: relative`) ;
+   les boutons de la rangée restent au-dessus. */
+.olink { color: inherit; text-decoration: none; cursor: pointer; }
+.olink:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
+.olink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
+.olink-stretch { position: static; }
+.olink-stretch::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.has-olink { position: relative; }
+/* Les commandes de la rangée passent au-dessus du lien étiré (aucune n'est positionnée en absolu ;
+   les actions flottantes de l'Inbox, `.acts`, le sont déjà et viennent après lui). */
+.has-olink :is(button, input, select, textarea, a:not(.olink-stretch)) { position: relative; z-index: 1; }
+
 /* ============ Palette ⌘K ============ */
 .cmdk-back { position: fixed; inset: 0; z-index: var(--z-cmdk); background: var(--scrim); backdrop-filter: blur(4px); }
 .cmdk {
@@ -1334,8 +1417,25 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .modal-body { grid-template-columns: 1fr; }
   .m-main { border-right: 0; border-bottom: 1px solid var(--line); }
   .m-meta { order: -1; }
+  /* Fiche d'une offre : le titre d'abord, puis la note, les propriétés (deux colonnes) et les actions. */
+  .fiche { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "meta" "main"; }
+  .fiche > .m-headline { padding: 18px 18px 14px; }
+  .fiche > .m-meta { border-left: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .fiche > .m-main { padding: 0 18px 24px; border-bottom: 0; }
+  .m-meta-in { position: static; padding: 14px 18px 16px; }
+  .fiche .m-props { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+  .fiche .m-prop { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; padding: 7px 0; border-top: 1px solid var(--line-soft); }
+  .fiche .m-prop:nth-child(-n + 2) { border-top: 0; }
+  .fiche .m-prop .val { text-align: left; }
+  .fiche-page .m-title { font-size: 2.1rem; }
+  .offer-page { padding-top: 12px; }
   .set-field { grid-template-columns: 1fr; gap: 10px; }
   .board-head { flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+}
+@media (max-width: 480px) {
+  /* En-tête de la fiche : « Annonce » devient sa seule flèche (le nom reste lu), le fil garde sa place. */
+  .modal-head .ft-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .modal-head { gap: 6px; padding-left: 16px; }
 }
 @media (max-width: 640px) {
   .ag-when .sub { display: none; }

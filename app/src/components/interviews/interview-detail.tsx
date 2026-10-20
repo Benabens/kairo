@@ -26,6 +26,7 @@ import { Icon } from "@/components/ui/icons";
 import { ExerciseForm, ExerciseItem } from "./exercise-item";
 import { InterviewForm } from "./interview-form";
 import { CaptureStrip } from "./capture-strip";
+import { OfferLink } from "@/components/ui/offer-link";
 
 /** Les URL signées vivent 5 minutes : au-delà de 4, on en redemande. */
 const URL_FRESH_MS = 4 * 60_000;
@@ -256,9 +257,9 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
                   <dt>Candidature</dt>
                   <dd>
                     {linked && linkedOpp ? (
-                      <button type="button" className="tlink-btn" onClick={() => store.openDrawer(linked.opportunityId)}>
+                      <OfferLink bare id={linked.opportunityId} className="tlink-btn">
                         {linkedOpp.title}
-                      </button>
+                      </OfferLink>
                     ) : interview.applicationId ? (
                       "Rattachée"
                     ) : (

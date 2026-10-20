@@ -16,9 +16,14 @@ import { confirmQuestion, IN_PROCESS_BADGE, localToday as today, processDetail, 
 import { EXPIRED_BADGE, expiryHeadline, expiryWhy, type OfferExpiry } from "@/lib/offer-health";
 import { useAppState, useAppStore } from "@/lib/store";
 
-/** L'expiration de l'offre, lue à l'ouverture de la fiche ; `undefined` tant qu'elle n'est pas lue. */
-export function useOfferExpiry(opportunityId: string | null): OfferExpiry | null | undefined {
-  const [found, setFound] = useState<{ id: string; expiry: OfferExpiry | null } | null>(null);
+/**
+ * L'expiration de l'offre, lue à l'ouverture de la fiche ; `undefined` tant qu'elle n'est pas lue.
+ * `initial` : déjà lue par le serveur (page de l'offre), affichée sans attendre puis relue.
+ */
+export function useOfferExpiry(opportunityId: string | null, initial?: OfferExpiry | null): OfferExpiry | null | undefined {
+  const [found, setFound] = useState<{ id: string; expiry: OfferExpiry | null } | null>(
+    opportunityId && initial !== undefined ? { id: opportunityId, expiry: initial } : null,
+  );
   useEffect(() => {
     if (!opportunityId) return;
     let live = true;
@@ -33,12 +38,17 @@ export function useOfferExpiry(opportunityId: string | null): OfferExpiry | null
 
 export function RetiredNotice({ expiry }: { expiry: OfferExpiry }) {
   return (
-    <div className="m-sect offer-retired" role="status">
-      <h3>
-        <span className="state-badge retired">{EXPIRED_BADGE}</span> {expiryHeadline(expiry)}
-      </h3>
-      <p>{expiryWhy(expiry)}{expiry.evidence ? <span className="dim"> Vu : {expiry.evidence}.</span> : null}</p>
-      <p className="dim">Kairo l&apos;a sortie de ton Inbox et de la file « À envoyer ». Elle reste ici et au Pipeline.</p>
+    // Un état de l'offre, pas une section : un encadré court sous le titre (refonte du 21/10).
+    <div className="offer-retired" role="status">
+      <p className="or-head">
+        <span className="state-badge retired">{EXPIRED_BADGE}</span>
+        <b>{expiryHeadline(expiry)}</b>
+      </p>
+      <p>
+        {expiryWhy(expiry)}
+        {expiry.evidence ? <> Vu : {expiry.evidence}.</> : null}{" "}
+        <span className="dim">Sortie de ton Inbox et de la file « À envoyer » ; elle reste ici et au Pipeline.</span>
+      </p>
     </div>
   );
 }

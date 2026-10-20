@@ -55,7 +55,6 @@ import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
 import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
-import { htmlToText } from "./html-text";
 import type { Eligibility } from "./eligibility";
 import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { orgNameKey } from "./reseau/capture";
@@ -438,9 +437,9 @@ async function enqueueViaRpc(
 
 /**
  * Texte de l'annonce, lu à l'ouverture de la fiche — le snapshot initial ne
- * l'embarque pas (36 Mo sur 14 000 offres). Les annonces HTML (Greenhouse)
- * sont converties en texte. Chaîne vide si l'offre n'en a pas (ou n'existe
- * plus).
+ * l'embarque pas (36 Mo sur 14 000 offres). Rendu tel que la source l'a donné
+ * (Markdown, HTML, texte) : la fiche le lit en blocs sûrs (`lib/annonce-text.ts`).
+ * Chaîne vide si l'offre n'en a pas (ou n'existe plus).
  */
 export async function fetchDescription(opportunityId: string): Promise<string> {
   const sb = await serverSupabase();
@@ -453,7 +452,7 @@ export async function fetchDescription(opportunityId: string): Promise<string> {
     .eq("id", opportunityId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return htmlToText((data as { description: string | null } | null)?.description ?? "");
+  return (data as { description: string | null } | null)?.description ?? "";
 }
 
 /**
