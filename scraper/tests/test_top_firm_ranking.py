@@ -12,6 +12,7 @@ des annonces (niveau, lieux) dans nos mots : le texte des sites n'est pas recopi
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 from scoring import ranking, top_firms
 
@@ -120,6 +121,52 @@ class TopFirmTests(unittest.TestCase):
         )
         self.assertNotEqual(RANKER.version, WITHOUT.version)
         self.assertNotEqual(RANKER.version, listed.version)
+
+
+class _Rows:
+    def __init__(self, rows: list[dict]) -> None:
+        self.data = rows
+
+    def __getattr__(self, name: str):  # select / eq / limit : la même requête
+        return lambda *args, **kwargs: self if name != "execute" else self
+
+
+class _Client:
+    """Le client d'un compte, tel que `db.get_client(acting_for=…)` le rend."""
+
+    def __init__(self, user_id: str, *, owner: bool) -> None:
+        self.kairo_user_id = user_id
+        self.kairo_is_owner = owner
+
+    def table(self, name: str) -> _Rows:
+        return _Rows([PROFILE] if name == "profile" else [])
+
+
+UBISOFT = {**QT_EUROPE, "company": "Ubisoft"}
+
+
+class LoadTests(unittest.TestCase):
+    """`ranking.load` : les firmes de tête de chaque compte, sans rien de codé pour personne."""
+
+    @mock.patch.object(top_firms, "owner_list", return_value=["Ubisoft", "Jane Street"])
+    def test_the_owner_ranks_with_his_list(self, _list) -> None:
+        mine = ranking.load(_Client("ben", owner=True), "ben")
+        self.assertEqual(mine.top_firm(UBISOFT), "Ubisoft")
+        self.assertEqual(mine.top_firm({**QT_EUROPE, "company": "Optiver"}), "Optiver")
+        self.assertIsNone(mine.top_firm({**QT_EUROPE, "company": "Goldman Sachs"}))
+
+    @mock.patch.object(top_firms, "owner_list", return_value=["Ubisoft"])
+    def test_another_account_ranks_with_the_catalogue(self, owner_list) -> None:
+        theirs = ranking.load(_Client("alice", owner=False), "alice")
+        self.assertIsNone(theirs.top_firm(UBISOFT))  # la liste du propriétaire n'est pas la sienne
+        bank = {**QT_EUROPE, "company": "Goldman Sachs"}
+        self.assertEqual(theirs.top_firm(bank), "Goldman Sachs")
+        owner_list.assert_not_called()
+
+    def test_only_an_internship_counts(self) -> None:
+        theirs = ranking.load(_Client("alice", owner=False), "alice")
+        self.assertIsNone(theirs.top_firm({**QT_EUROPE, "space": "job"}))
+        self.assertEqual(theirs.top_firm(QT_EUROPE), "Citadel Securities")
 
 
 if __name__ == "__main__":

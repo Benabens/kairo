@@ -15,6 +15,8 @@ from pathlib import Path
 import yaml
 
 CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "top_firms.yaml"
+# La liste du propriétaire : `priority_companies` de son profil (le même que lit son prompt).
+OWNER_PROFILE_PATH = Path(__file__).resolve().parents[1] / "profile.yaml"
 _PUNCT_RE = re.compile(r"[^\w]+")
 
 
@@ -91,3 +93,14 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
         for item in data.get("firms") or []
     )
     return Catalogue(firms, dict(data.get("categories") or {}))
+
+
+def owner_list(path: Path = OWNER_PROFILE_PATH) -> list[str]:
+    """Les entreprises prioritaires du propriétaire (`profile.yaml`) ; fichier absent : aucune.
+    Les autres comptes n'ont pas de liste : leurs firmes de tête sont le catalogue."""
+    try:
+        with path.open(encoding="utf-8") as handle:
+            data = yaml.safe_load(handle) or {}
+    except OSError:
+        return []
+    return [str(name) for name in data.get("priority_companies") or []]

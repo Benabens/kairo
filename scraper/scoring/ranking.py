@@ -134,7 +134,13 @@ class Ranker:
 
 
 def load(client, user_id: str) -> Ranker:
-    """Le classement du compte `user_id`, d'après sa ligne `profile` (vide = rien ne bouge)."""
+    """Le classement du compte `user_id`, d'après sa ligne `profile` (vide = rien ne bouge) et
+    ses firmes de tête : la liste du propriétaire (son `profile.yaml`) quand le client agit
+    pour lui, sinon le catalogue commun (`top_firms.yaml`)."""
+    owner = bool(getattr(client, "kairo_is_owner", False)) and (
+        getattr(client, "kairo_user_id", None) == user_id
+    )
+    firms = top_firms.for_account(top_firms.load(), top_firms.owner_list() if owner else [])
     rows = (
         client.table("profile")
         .select(PROFILE_COLUMNS)
@@ -143,4 +149,4 @@ def load(client, user_id: str) -> Ranker:
         .execute()
         .data
     )
-    return Ranker.from_profile(rows[0] if rows else None)
+    return Ranker.from_profile(rows[0] if rows else None, firms)
