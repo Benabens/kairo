@@ -92,7 +92,7 @@ import type { TodoItem } from "./todo";
 import { deleteTodo, insertTodo, readTodos, seeAutoTask, unseeAutoTasks, updateTodoDone, type TodoRead } from "./todo-db";
 import type { CompanyProcess } from "./company-process";
 import { deleteCompanyProcess, readCompanyProcesses, writeCompanyProcess } from "./company-process-db";
-import { deleteEcheance as removeEcheanceRow, readAliasGroups, writeEcheance } from "./agenda/db";
+import { deleteEcheance as removeEcheanceRow, readAliasGroups as readEcheanceAliasGroups, writeEcheance } from "./agenda/db";
 import { ECHEANCE_KINDS, NOTE_MAX, QUOTE_MAX, TITLE_MAX, type Echeance } from "./agenda/echeance";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
@@ -401,7 +401,7 @@ export async function removeEcheance(id: string): Promise<ActionResult> {
 /** Les alias explicites du Réseau, par organisation (rattachement d'un bilan). */
 export async function fetchAliasGroups(): Promise<string[][]> {
   const sb = await serverSupabase();
-  return sb ? readAliasGroups(sb) : [];
+  return sb ? readEcheanceAliasGroups(sb) : [];
 }
 
 /** Relit un job du compte : Réglages suit le recalcul du classement jusqu'à sa fin. */
