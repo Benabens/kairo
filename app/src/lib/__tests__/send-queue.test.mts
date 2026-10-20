@@ -322,3 +322,47 @@ describe("file « À envoyer » : qui aura l'IA ce mois-ci (décision de Ben du 
     assert.deepEqual(p.rows.map((r) => Q.queueRowNote(r)), ["Greenhouse · dossier prêt", "Greenhouse · règles seules, sans IA"]);
   });
 });
+
+const H = await import("../company-history");
+
+describe("file « À envoyer » : l'historique par entreprise (20/10)", () => {
+  const TODAY = "2026-10-20";
+  /** L'historique tel que le store le calcule, à partir des cartes et de leurs étapes. */
+  function historyOf(cards: Card[], events: Record<string, { step: string; day: string }[]>, rules: Record<string, { wait: string | null; quote: string }> = {}) {
+    const ev = Object.fromEntries(
+      Object.entries(events).map(([appId, list]) => [appId, list.map((e, i) => ({ id: `${appId}-${i}`, applicationId: appId, step: e.step, occurredAt: `${e.day}T10:00:00Z`, dueAt: null, note: null, link: null, source: "manual" as const, createdAt: `${e.day}T10:00:00Z` }))]),
+    );
+    const entries = cards.map((c) => ({ opportunityId: c.id, company: c.company, title: c.title, application: c.application!, events: ev[c.application!.id] ?? [] }));
+    return { events: ev, history: { index: H.buildHistoryIndex({ entries, postingRules: rules }), today: TODAY, rules } };
+  }
+
+  it("trop tôt pour repostuler : hors du lot, la fiche demandera ; le délai se dit sur la ligne", () => {
+    const refused = card({ company: "Figma", status: "rejected" });
+    const again = card({ company: "Figma" });
+    const other = card({ company: "Stripe" });
+    const { events, history } = historyOf([refused, again, other], { [refused.application!.id]: [{ step: "rejected", day: "2026-10-01" }] }, { [refused.id]: { wait: "P90D", quote: "within 90 days of receiving a rejection." } });
+    const rows = Q.sendQueue([refused, again, other], events, {}, undefined, [], history);
+    assert.deepEqual(Q.queuePlan(rows).now, [other.application!.id]);
+    const held = Q.heldRows(rows);
+    assert.deepEqual(held.map((r) => r.id), [again.id]);
+    assert.equal(Q.queueRowNote(held[0]), "Hors file · repostuler chez Figma possible le 30 déc. : confirme depuis la fiche");
+  });
+
+  it("une autre candidature en cours dans l'entreprise : signalée, et elle part quand même", () => {
+    const sent = card({ company: "Pinterest", status: "applied" });
+    const next = card({ company: "Pinterest" });
+    const { events, history } = historyOf([sent, next], { [sent.application!.id]: [{ step: "sent", day: "2026-10-06" }] });
+    const rows = Q.sendQueue([sent, next], events, {}, undefined, [], history);
+    assert.deepEqual(Q.queuePlan(rows).now, [next.application!.id]);
+    assert.match(Q.queueRowNote(rows[0]), /candidature en cours chez Pinterest$/);
+  });
+
+  it("un refus sans délai connu : dit sur la ligne, la candidature part", () => {
+    const refused = card({ company: "Jump Trading", status: "rejected" });
+    const next = card({ company: "Jump Trading" });
+    const { events, history } = historyOf([refused, next], { [refused.application!.id]: [{ step: "rejected", day: "2026-03-20" }] });
+    const rows = Q.sendQueue([refused, next], events, {}, undefined, [], history);
+    assert.deepEqual(Q.queuePlan(rows).now, [next.application!.id]);
+    assert.match(Q.queueRowNote(rows[0]), / · déjà postulé · refus en mars$/);
+  });
+});

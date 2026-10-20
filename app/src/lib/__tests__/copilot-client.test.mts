@@ -198,6 +198,16 @@ describe("entreprise en process, offre retirée (test réel du 17/10)", () => {
     assert.equal(d.sent.length, 0);
   });
 
+  it("trop tôt pour repostuler : la fiche le sait, puis rappelle avec la confirmation", async () => {
+    const message = "Trop tôt pour repostuler chez Figma ? Son annonce dit : « … » Confirme pour préparer quand même.";
+    const refused = deps({ fetch: async () => new Response(JSON.stringify({ error: { code: "reapply_too_early", message } }), { status: 409 }) });
+    assert.deepEqual(await openInCopilot("app-1", refused.deps), { ok: false, reapply: true, message });
+    assert.equal(refused.sent.length, 0);
+    const d = deps();
+    await openInCopilot("app-1", d.deps, { confirmInProcess: true, confirmReapply: true });
+    assert.deepEqual(JSON.parse(String(d.requests[0].init.body)), { application_ids: ["app-1"], confirm_in_process: true, confirm_reapply: true });
+  });
+
   it("une offre retirée : le message du serveur, tel quel", async () => {
     const message = "Pinely · offre retirée : l'annonce n'est plus en ligne (vu le 17 oct.). Rien n'a été préparé.";
     const d = deps({ fetch: async () => new Response(JSON.stringify({ error: { code: "offer_expired", message } }), { status: 409 }) });

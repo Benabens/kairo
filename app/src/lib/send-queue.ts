@@ -10,12 +10,18 @@
  * corrigée par la faisabilité (`docs/RANKING.md`) — puis l'échéance. Passent derrière : les
  * agrégateurs (rien n'y est rempli), puis ce qui exige un niveau d'études au-dessus du profil,
  * puis ce que le plafond de candidatures d'un employeur retient hors du lot.
+ *
+ * Historique par entreprise (20/10) : une candidature avant la fin du délai de recandidature
+ * (ou malgré une règle de saison) reste hors du lot — le copilote la demande à la personne, la
+ * fiche la pose ; une candidature dans une entreprise où une autre est en cours est SIGNALÉE et
+ * part quand même (double candidature : on prévient, on ne bloque pas).
  */
 import { ficheActions } from "./actions";
 import { AGGREGATOR_LABELS, aggregatorOf, FILLED_BY_COPILOT, loginFirst, notFilled, PLATFORM_LABELS, platformOfOffer, postingOf, profileStepAfterLogin, type Platform } from "./ats";
 import { MAX_BATCH } from "./copilot";
 import { isGreenhouse } from "./dossier";
 import { heldLine, processOf, type CompanyProcess } from "./company-process";
+import { doubleLine, offerMark, reapplyQuestion, standingOf, tooEarlyLine, type HistoryIndex, type OfferStanding, type PostingRule } from "./company-history";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
 import type { OfferExpiry } from "./offer-health";
 import { currentStepOf } from "./timeline";
@@ -78,6 +84,12 @@ export interface QueueRow {
   limit?: QueueLimit;
   /** La personne est déjà en process dans l'entreprise (126) : la ligne reste hors du lot. */
   inProcess?: CompanyProcess;
+  /** Trop tôt pour repostuler (ou une candidature par saison déjà partie) : hors du lot, la fiche demande. */
+  tooEarly?: OfferStanding;
+  /** Une autre candidature est en cours dans l'entreprise : dit sur la ligne, elle part quand même. */
+  double?: string;
+  /** Ce que l'historique de l'entreprise dit d'autre (« déjà postulé · refus en mars ») : dit sur la ligne. */
+  past?: string;
   dossier: QueueDossier;
   score: number | null;
   deadline: string | null;
@@ -105,8 +117,8 @@ function dossierOf(status: ApplyStatus | null): QueueDossier {
   return status === "drafted" || status === "needs_human" ? "draft" : "none";
 }
 
-/** Retenue hors du lot : le plafond de l'employeur, ou une entreprise où la personne est déjà en process. */
-const isHeld = (r: QueueRow): boolean => Boolean(r.limit?.over || r.inProcess);
+/** Retenue hors du lot : le plafond de l'employeur, une entreprise où la personne est déjà en process, ou trop tôt pour y repostuler. */
+const isHeld = (r: QueueRow): boolean => Boolean(r.limit?.over || r.inProcess || r.tooEarly);
 
 /** Où se range une ligne : ce qui part d'abord, l'agrégateur, le niveau trop haut, puis ce qui est retenu. */
 const groupOf = (r: QueueRow): number => (isHeld(r) ? 3 : r.overLevel ? 2 : r.coverage === "detour" ? 1 : 0);
@@ -129,6 +141,7 @@ function byPriority(a: QueueRow, b: QueueRow): number {
  * `everything` : TOUTES les offres suivies du compte (autres espaces et archivées comprises) —
  * le plafond d'un employeur se compte sur elles, comme le fait le serveur ; défaut : `tracked`.
  * `processes` : les entreprises où le compte est déjà en process (`company_process_list`).
+ * `history` : l'historique par entreprise du compte (`lib/company-history.ts`) et le jour.
  */
 export function sendQueue(
   tracked: OpportunityWithApplication[],
@@ -136,6 +149,7 @@ export function sendQueue(
   facts: QueueFacts = {},
   everything: OpportunityWithApplication[] = tracked,
   processes: readonly CompanyProcess[] = [],
+  history: { index: HistoryIndex; today: string; rules?: Readonly<Record<string, PostingRule>> } | null = null,
 ): QueueRow[] {
   const caps = employerCaps(
     everything.flatMap((opp) =>
@@ -152,6 +166,11 @@ export function sendQueue(
     // L'annonce est retirée (passe de nuit, 125) : plus rien à remplir.
     if (facts[opp.id]?.expired) continue;
     const inProcess = processOf(opp.company, processes);
+    const standing = history ? standingOf(opp.company, opp.id, history.index, history.rules?.[opp.id]) : null;
+    const tooEarly = standing && reapplyQuestion(standing, history!.today) ? standing : null;
+    const double = standing ? doubleLine(standing) : null;
+    const mark = standing && !double && !tooEarly ? offerMark(standing, history!.today) : null;
+    const past = mark ? `${mark.text.charAt(0).toLowerCase()}${mark.text.slice(1)}` : null;
     rows.push({
       id: opp.id,
       applicationId: app.id,
@@ -164,13 +183,16 @@ export function sendQueue(
       score: opp.score,
       deadline: opp.deadline,
       ...(inProcess ? { inProcess } : {}),
+      ...(tooEarly ? { tooEarly } : {}),
+      ...(double ? { double } : {}),
+      ...(past ? { past } : {}),
     });
   }
   rows.sort((a, b) => groupOf(a) - groupOf(b) || byPriority(a, b));
   // Le plafond d'un employeur : ses mieux classées prennent les places qui restent, les autres attendent.
   const taken = new Map<string, number>();
   for (const row of rows) {
-    if (row.inProcess) continue; // déjà retenue : elle ne prend pas de place sous le plafond
+    if (row.inProcess || row.tooEarly) continue; // déjà retenue : elle ne prend pas de place sous le plafond
     const employer = employerKey(row.company);
     const cap = caps.get(employer);
     if (!cap) continue;
@@ -230,6 +252,7 @@ function loginNote(row: QueueRow): string | null {
  */
 export function queueRowNote(row: QueueRow | PlannedRow): string {
   if (row.inProcess) return `Hors file · ${heldLine(row.inProcess)}`;
+  if (row.tooEarly) return `Hors file · ${tooEarlyLine(row.tooEarly)}`;
   if (row.limit?.over) return `Hors file · ${row.company.trim()} accepte ${row.limit.max} candidature${row.limit.max > 1 ? "s" : ""} au plus`;
   const parts: string[] = [row.platform];
   if (row.coverage === "detour") parts.push("passe par le site de l'employeur");
@@ -240,6 +263,8 @@ export function queueRowNote(row: QueueRow | PlannedRow): string {
     if ("ai" in row && row.ai === "rules") parts.push("règles seules, sans IA");
   }
   if (row.overLevel) parts.push("niveau demandé au-dessus du tien");
+  if (row.double) parts.push(row.double);
+  if (row.past) parts.push(row.past);
   // Le plafond d'un employeur se dit une fois, au-dessus de la file (`limitLine`) : une ligne qui part n'a pas à le répéter.
   return parts.join(" · ");
 }

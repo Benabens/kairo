@@ -403,6 +403,8 @@ export type CopilotErrorCode =
   | "offer_expired"
   /** Le compte est déjà en process dans l'entreprise (126) : il faut sa confirmation. */
   | "company_in_process"
+  /** Délai de recandidature pas écoulé, ou une candidature par saison déjà partie (150-151) : il faut sa confirmation. */
+  | "reapply_too_early"
   | "extension_too_old"
   | "brain_unavailable"
   | "unsupported"

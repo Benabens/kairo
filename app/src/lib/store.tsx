@@ -40,6 +40,10 @@ import {
   savePipelinePrefs as savePipelinePrefsAction,
   saveCompanyProcess as saveCompanyProcessAction,
   removeCompanyProcess as removeCompanyProcessAction,
+  saveCompanyReapply as saveCompanyReapplyAction,
+  removeCompanyReapply as removeCompanyReapplyAction,
+  fetchCompanyAliasGroups as fetchCompanyAliasGroupsAction,
+  fetchPostingRules as fetchPostingRulesAction,
   type ActionResult,
   fetchOfferContacts as fetchOfferContactsAction,
   fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
@@ -53,6 +57,7 @@ import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./cons
 import { relevantCount, type InboxCounts } from "./inbox-view";
 import type { PipelinePrefs } from "./pipeline-board";
 import type { CompanyProcess } from "./company-process";
+import { buildHistoryIndex, type CompanyReapply, type HistoryIndex, type PostingRule } from "./company-history";
 import type { OfferExpiry } from "./offer-health";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
@@ -104,7 +109,7 @@ export interface AppState {
   /** Étapes de la timeline par candidature (id de candidature → étapes, plus récente d'abord). */
   events: Record<string, ApplicationEvent[]>;
   /** Fiche ouverte par « Reprendre » : la section à mettre en avant. */
-  resumeFocus: "dossier" | "runner" | null;
+  resumeFocus: "dossier" | "runner" | "history" | null;
   runs: ScrapeRun[];
   /** Jobs LLM récents (file `llm_job`) : état de la re-notation dans Réglages. */
   llmJobs: LlmJob[];
@@ -113,6 +118,15 @@ export interface AppState {
   pipelinePrefs: PipelinePrefs;
   /** Entreprises où le compte est déjà en process (126) : badge de l'Inbox, file, copilote. */
   companyProcesses: CompanyProcess[];
+  /** Organisations du Réseau à plusieurs noms (150) : l'historique par entreprise les réunit. */
+  companyAliasGroups: string[][];
+  /** Délais de recandidature notés par le compte (150). */
+  companyReapplies: CompanyReapply[];
+  /**
+   * Ce que les annonces énoncent sur la recandidature (151), par offre : les offres suivies au
+   * chargement, puis celles que la fiche ouvre. Une offre lue sans rien : absente.
+   */
+  postingRules: Record<string, PostingRule>;
   /** Offres suivies dont l'annonce est retirée (125), lues au chargement : badge du Pipeline. */
   offerExpiries: Record<string, OfferExpiry>;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
@@ -214,6 +228,9 @@ export class AppStore {
       profile: initial.profile,
       pipelinePrefs: initial.pipelinePrefs,
       companyProcesses: initial.companyProcesses ?? [],
+      companyAliasGroups: initial.companyAliasGroups ?? [],
+      companyReapplies: initial.companyReapplies ?? [],
+      postingRules: initial.postingRules ?? {},
       offerExpiries: initial.offerExpiries ?? {},
       user: initial.user,
       owner: initial.owner,
@@ -783,7 +800,7 @@ export class AppStore {
   }
 
   /** « Reprendre » : ouvre la fiche exactement sur l'étape bloquée. */
-  resume(opportunityId: string, focus: "dossier" | "runner" | null): void {
+  resume(opportunityId: string, focus: "dossier" | "runner" | "history" | null): void {
     this.set({ resumeFocus: focus, drawerId: opportunityId });
   }
 
@@ -895,7 +912,7 @@ export class AppStore {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
     const res = await linkCompanyToOrganizationAction(opp.company, organizationId);
-    if (res.ok) await this.loadOfferContacts(opportunityId, true);
+    if (res.ok) await Promise.all([this.loadOfferContacts(opportunityId, true), this.refreshAliasGroups()]);
     return res;
   }
 
@@ -903,7 +920,7 @@ export class AppStore {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
     const res = await removeCompanyAliasAction(opp.company);
-    if (res.ok) await this.loadOfferContacts(opportunityId, true);
+    if (res.ok) await Promise.all([this.loadOfferContacts(opportunityId, true), this.refreshAliasGroups()]);
     return res;
   }
 
@@ -1061,6 +1078,50 @@ export class AppStore {
     if (!res.ok) return res.error;
     this.set({ companyProcesses: res.processes });
     return null;
+  }
+
+  /** Le Réseau réunit autrement les noms d'entreprise (lien posé ou retiré) : l'historique suit. */
+  async refreshAliasGroups(): Promise<void> {
+    try {
+      this.set({ companyAliasGroups: await fetchCompanyAliasGroupsAction() });
+    } catch {
+      // Illisible : l'historique garde les groupes qu'il avait.
+    }
+  }
+
+  /** « Délai entre deux candidatures » noté sur une entreprise (0 = aucun). Rend le message d'erreur, ou null. */
+  async saveCompanyReapply(company: string, months: number, note: string | null): Promise<string | null> {
+    const res = await saveCompanyReapplyAction(company, months, note);
+    if (!res.ok) return res.error;
+    this.set({ companyReapplies: res.reapplies });
+    return null;
+  }
+
+  async removeCompanyReapply(id: string): Promise<string | null> {
+    const before = this.state.companyReapplies;
+    this.set({ companyReapplies: before.filter((r) => r.id !== id) });
+    const res = await removeCompanyReapplyAction(id);
+    if (!res.ok) {
+      this.set({ companyReapplies: before });
+      return res.error;
+    }
+    this.set({ companyReapplies: res.reapplies });
+    return null;
+  }
+
+  /** Les offres dont l'annonce a déjà été lue pour la recandidature (avec ou sans règle). */
+  private postingRulesRead = new Set<string>();
+
+  /** Ce que l'annonce de l'offre ouverte énonce sur la recandidature (151) : lu une fois par offre. */
+  async loadPostingRule(opportunityId: string): Promise<void> {
+    if (this.postingRulesRead.has(opportunityId) || this.state.postingRules[opportunityId]) return;
+    this.postingRulesRead.add(opportunityId);
+    try {
+      const found = await fetchPostingRulesAction([opportunityId]);
+      if (found[opportunityId]) this.set({ postingRules: { ...this.state.postingRules, [opportunityId]: found[opportunityId] } });
+    } catch {
+      this.postingRulesRead.delete(opportunityId);
+    }
   }
 
   async removeCompanyProcess(id: string): Promise<string | null> {
@@ -1225,6 +1286,23 @@ export function withStatus(app: Application, status: ApplicationStatus, today: s
     appliedAt: status === "applied" && app.appliedAt === null ? today : app.appliedAt,
     lastContactAt: today,
   };
+}
+
+/**
+ * L'historique par entreprise du compte (`lib/company-history.ts`) : recalculé quand une
+ * candidature, une étape, un alias du Réseau ou un délai change — pas à chaque rendu.
+ */
+let historyMemo: { key: readonly unknown[]; index: HistoryIndex } | null = null;
+export function selectHistoryIndex(state: AppState): HistoryIndex {
+  const key = [state.applications, state.opportunities, state.events, state.companyAliasGroups, state.companyReapplies, state.postingRules] as const;
+  if (historyMemo && historyMemo.key.every((v, i) => v === key[i])) return historyMemo.index;
+  const entries = Object.values(state.applications).flatMap((application) => {
+    const opp = state.opportunities[application.opportunityId];
+    return opp ? [{ opportunityId: opp.id, company: opp.company, title: opp.title, application, events: state.events[application.id] ?? [] }] : [];
+  });
+  const index = buildHistoryIndex({ entries, aliasGroups: state.companyAliasGroups, reapplies: state.companyReapplies, postingRules: state.postingRules });
+  historyMemo = { key, index };
+  return index;
 }
 
 /** Kanban : avec candidature (tous statuts, l'UI répartit). */
