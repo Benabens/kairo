@@ -155,9 +155,15 @@ def test_le_worker_lit_la_liste_du_compte_pour_lequel_il_agit(db, people):
     as_service(cur)
     cur.execute("select company, tier, names from public.kairo_company_targets(%s)", (alice,))
     assert cur.fetchall() == [("Goldman Sachs", 1, ["Goldman Sachs"]), ("Optiver", 2, ["Optiver"])]
-    # Les noms de toutes les listes, sans dire à qui ils sont (passe des offres mortes).
-    cur.execute("select name from public.kairo_target_names() order by name")
-    assert cur.fetchall() == [("Goldman Sachs",), ("Mistral AI",), ("Optiver",)]
+    # Les noms de chaque entreprise de toutes les listes, sans dire à qui elles sont (passe
+    # des offres mortes) ; la même entreprise dans deux listes : une ligne.
+    as_user(cur, bob)
+    save(cur, ("Mistral AI", 1), ("goldman sachs", 2))
+    as_service(cur)
+    cur.execute("select names from public.kairo_target_names()")
+    assert sorted(cur.fetchall()) == [
+        (["Goldman Sachs"],), (["Mistral AI"],), (["Optiver"],), (["goldman sachs"],)
+    ]
 
 
 def test_un_compte_ne_lit_pas_la_liste_d_un_autre_par_les_fonctions_du_worker(db, people):

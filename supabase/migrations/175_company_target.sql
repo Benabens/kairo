@@ -15,7 +15,8 @@
 --                               que ce nom désigne (alias explicites, migration 024) ;
 --   kairo_company_targets       la même, pour le compte pour lequel le worker agit
 --                               (service_role seul : classement, `scraper/scoring/ranking.py`) ;
---   kairo_target_names          les noms de toutes les listes, sans dire à qui ils sont
+--   kairo_target_names          les noms de chaque entreprise de toutes les listes, sans dire
+--                               à qui elles sont
 --                               (service_role seul : passe des offres mortes, qui ne présume
 --                               jamais retirée par son âge une reprise d'une entreprise cible
 --                               sans page carrière lisible).
@@ -203,16 +204,16 @@ as $$
   order by t.position, t.match_key
 $$;
 
--- Les noms de toutes les listes (dédoublonnés, sans le compte) : une reprise d'agrégateur
--- d'une entreprise cible, quel que soit le compte, n'est jamais présumée retirée par son âge.
+-- Les noms de chaque entreprise de toutes les listes (dédoublonnés, sans le compte) : une
+-- reprise d'agrégateur d'une entreprise cible, quel que soit le compte, n'est jamais présumée
+-- retirée par son âge quand Kairo ne lit aucune page carrière de cette entreprise.
 create or replace function public.kairo_target_names()
-returns table (name text)
+returns table (names text[])
 language sql stable security invoker
 set search_path = pg_catalog, public, reseau, extensions
 as $$
-  select distinct n.name
-  from public.company_target t,
-       unnest(public.company_target_names(t.user_id, t.company, t.match_key)) as n(name)
+  select distinct public.company_target_names(t.user_id, t.company, t.match_key)
+  from public.company_target t
 $$;
 
 revoke all on function public.kairo_company_targets(uuid) from public, anon, authenticated;
