@@ -28,7 +28,8 @@
 -- Effet : le CLASSEMENT seulement (`rank_version`, docs/RANKING.md § 14). Aucune note d'IA
 -- n'est refaite : la liste n'entre dans aucun prompt ni dans `score_version`. Chaque
 -- enregistrement enfile un job `rerank` (app). Suppose : tenancy (030-036), Réseau (024).
--- ADDITIVE : rien d'existant n'est touché. Rejouable. Sans elle, l'app tourne : la section
+-- Paywall : politique restrictive `paywall` (140) ; les RPC sont `security invoker`, elles la
+-- subissent. ADDITIVE : rien d'existant n'est touché. Rejouable. Sans elle, l'app tourne : la section
 -- « Entreprises cibles » dit qu'elle n'est pas encore disponible, le classement ignore les
 -- cibles (`app/src/lib/targets-db.ts`, `scraper/scoring/ranking.py`).
 -- Retour arrière : supabase/rollback/175_company_target_down.sql.
@@ -89,6 +90,18 @@ alter table public.company_target enable row level security;
 drop policy if exists company_target_own on public.company_target;
 create policy company_target_own on public.company_target for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Paywall (140, 170) : la politique RESTRICTIVE de toute table d'un compte. Sans effet tant que
+-- `kairo_config.paywall` est faux ; sautée si la 140 n'est pas là (rejouer la 175 après elle).
+do $$
+begin
+  if to_regprocedure('public.kairo_has_access()') is not null then
+    drop policy if exists paywall on public.company_target;
+    create policy paywall on public.company_target as restrictive for all to authenticated
+      using ((select public.kairo_has_access())) with check ((select public.kairo_has_access()));
+  end if;
+end
+$$;
 
 revoke all on public.company_target from public, anon, authenticated, service_role;
 grant select, insert, update, delete on public.company_target to authenticated;
