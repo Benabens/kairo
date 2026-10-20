@@ -1,0 +1,180 @@
+"""Passes planifiées hors de GitHub Actions (cron.py) : les règles des anciens workflows.
+
+`scrape.yml` et `season.yml` enchaînaient des étapes avec trois règles : une étape en échec
+fait sauter les suivantes, sauf le classement (`!cancelled()`) ; les alertes ne partent que
+si le classement a réussi ; une étape « tolérée » (`continue-on-error`) ne rougit jamais la
+passe. Railway n'a pas ces règles : c'est cron.py qui les porte, et ces tests les tiennent.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+import cron
+
+
+def scripted(results: dict[str, str] | None = None, outputs: dict[str, dict] | None = None):
+    """Exécuteur factice : chaque étape est reconnue par son script et sa sous-commande, son
+    issue est celle demandée, « ok » sinon."""
+    results, outputs = results or {}, outputs or {}
+    calls: list[str] = []
+
+    def run_step(step: cron.Step, timeout: float) -> cron.Outcome:
+        key = step.key
+        calls.append(key)
+        return cron.Outcome(results.get(key, "ok"), outputs.get(key, {}))
+
+    return run_step, calls
+
+
+def test_daily_runs_every_step_in_order_and_exits_zero() -> None:
+    run_step, calls = scripted()
+    assert cron.run("daily", run_step, notify=lambda *_: None) == 0
+    assert calls == [
+        "registry_jobs.py before-scan",
+        "run.py",
+        "score.py",
+        "ingest.py",
+        "offers_health.py boards",
+        "offers_health.py head",
+        "llm_enqueue.py rescore",
+        "rerank.py",
+        "alerts.py",
+    ]
+
+
+def test_a_failed_scan_skips_the_ingestion_but_still_ranks_and_alerts() -> None:
+    # `!cancelled()` : un scan partiel reste à classer, et un profil modifié depuis la veille
+    # doit être rattrapé ; les alertes suivent un classement réussi.
+    run_step, calls = scripted({"run.py": "failed"})
+    assert cron.run("daily", run_step, notify=lambda *_: None) == 1
+    assert calls == ["registry_jobs.py before-scan", "run.py", "rerank.py", "alerts.py"]
+
+
+def test_a_failed_ranking_sends_no_alert() -> None:
+    # Sans classement, les doublons du jour ne sont pas élus : une copie cachée partirait.
+    run_step, calls = scripted({"rerank.py": "failed"})
+    assert cron.run("daily", run_step, notify=lambda *_: None) == 1
+    assert calls[-1] == "rerank.py"
+
+
+def test_tolerated_steps_never_turn_the_daily_scan_red() -> None:
+    # Registre, offres mortes, enfilement : `continue-on-error` dans scrape.yml.
+    tolerated = ["registry_jobs.py before-scan", "offers_health.py boards", "offers_health.py head",
+                 "llm_enqueue.py rescore"]
+    run_step, calls = scripted(dict.fromkeys(tolerated, "failed"))
+    assert cron.run("daily", run_step, notify=lambda *_: None) == 0
+    assert calls[-2:] == ["rerank.py", "alerts.py"]
+    assert "ingest.py" in calls
+
+
+def test_season_with_new_postings_scores_ingests_then_ranks_and_alerts() -> None:
+    run_step, calls = scripted(outputs={"run.py": {"new": "3"}})
+    assert cron.run("season", run_step, notify=lambda *_: None) == 0
+    assert calls == ["run.py", "score.py", "ingest.py", "llm_enqueue.py rescore", "rerank.py",
+                     "alerts.py"]
+
+
+def test_season_with_nothing_new_only_ranks_and_alerts() -> None:
+    # L'alerte part à chaque passe : elle annonce ce qui a été noté depuis la précédente.
+    run_step, calls = scripted(outputs={"run.py": {"new": "0"}})
+    assert cron.run("season", run_step, notify=lambda *_: None) == 0
+    assert calls == ["run.py", "rerank.py", "alerts.py"]
+
+
+def test_a_red_pass_sends_one_failure_alert_naming_the_steps() -> None:
+    # GitHub écrivait à Ben quand un run planifié rougissait ; Railway ne le fait pas.
+    sent: list[tuple[str, str]] = []
+    run_step, _ = scripted({"run.py": "timeout", "rerank.py": "failed"})
+    cron.run("daily", run_step, notify=lambda subject, text: sent.append((subject, text)))
+    assert len(sent) == 1
+    subject, text = sent[0]
+    assert "scan quotidien" in subject
+    assert "run.py : délai dépassé" in text
+    assert "rerank.py : en échec" in text
+    assert "score.py" not in text  # sautée, pas en échec
+
+
+def test_a_green_pass_sends_nothing_even_after_a_tolerated_failure() -> None:
+    sent: list[tuple[str, str]] = []
+    run_step, _ = scripted({"offers_health.py head": "failed"})
+    cron.run("daily", run_step, notify=lambda *a: sent.append(a))
+    assert sent == []
+
+
+
+def test_an_interrupted_pass_still_alerts_then_stops() -> None:
+    # Railway arrête le service (redéploiement pendant le scan) : SIGTERM, la passe s'arrête là.
+    # Sans alerte, la journée serait perdue sans que personne le sache.
+    sent: list[tuple[str, str]] = []
+
+    def run_step(step: cron.Step, timeout: float) -> cron.Outcome:
+        if step.key == "run.py":
+            raise SystemExit(143)
+        return cron.Outcome("ok")
+
+    with pytest.raises(SystemExit):
+        cron.run("daily", run_step, notify=lambda *a: sent.append(a))
+    assert len(sent) == 1
+    assert "run.py : interrompue" in sent[0][1]
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_past_its_deadline_a_pass_starts_nothing_more_and_is_red() -> None:
+    # Railway ne coupe jamais un cron et saute les suivants tant qu'il tourne : la passe doit
+    # finir d'elle-même. Le scan quotidien s'arrête avant la première passe saison (08:23).
+    clock, calls, sent = Clock(), [], []
+
+    def run_step(step: cron.Step, timeout: float) -> cron.Outcome:
+        calls.append(step.key)
+        if step.key == "run.py":
+            clock.now += 121 * 60
+        return cron.Outcome("ok")
+
+    assert cron.run("daily", run_step, notify=lambda *a: sent.append(a), clock=clock) == 1
+    assert calls == ["registry_jobs.py before-scan", "run.py"]
+    assert "rerank.py : pas lancée" in sent[0][1]
+
+
+def test_a_step_never_gets_more_time_than_what_is_left_of_the_pass() -> None:
+    clock, timeouts = Clock(), {}
+
+    def run_step(step: cron.Step, timeout: float) -> cron.Outcome:
+        timeouts[step.key] = timeout
+        if step.key == "run.py":
+            clock.now += 115 * 60  # il reste 5 minutes sur 120
+        return cron.Outcome("ok")
+
+    cron.run("daily", run_step, notify=lambda *_: None, clock=clock)
+    assert timeouts["registry_jobs.py before-scan"] == 5 * 60  # son propre délai
+    assert timeouts["score.py"] == 5 * 60
+
+
+# Le vrai lanceur : un sous-processus Python, comme `uv run python <script>` dans les workflows.
+
+
+def test_the_runner_reads_the_outputs_a_script_writes_for_the_workflow() -> None:
+    # run.py écrit `new=<n>` dans $GITHUB_OUTPUT (tell_workflow) : la passe saison le lit.
+    code = "import os; open(os.environ['GITHUB_OUTPUT'], 'a').write('new=4\\n')"
+    outcome = cron.run_step(cron.Step(("-c", code)), 30)
+    assert outcome == cron.Outcome("ok", {"new": "4"})
+
+
+def test_the_runner_reports_a_non_zero_exit_as_a_failure() -> None:
+    outcome = cron.run_step(cron.Step(("-c", "raise SystemExit(3)")), 30)
+    assert outcome.status == "failed"
+
+
+def test_the_runner_kills_a_step_that_outlives_its_timeout() -> None:
+    started = time.monotonic()
+    outcome = cron.run_step(cron.Step(("-c", "import time; time.sleep(60)")), 1)
+    assert outcome.status == "timeout"
+    assert time.monotonic() - started < 15
