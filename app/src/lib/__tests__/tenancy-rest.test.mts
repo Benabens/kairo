@@ -150,6 +150,13 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     assert.deepEqual(await data.supabaseSearchOpportunities(alice, "Biosynex"), []);
     assert.deepEqual((await data.supabaseSearchOpportunities(ben, "Biosynex")).map((o) => o.score), [60]);
     assert.deepEqual(await data.supabaseOpportunitiesByIds(alice, [offer.benPrivate, offer.reserved]), []);
+    // La page d'une offre (/offres/<id>) se partage par son adresse : jamais au-delà de ce que le compte voit.
+    assert.equal(await data.supabaseOfferPage(alice, offer.benPrivate), null);
+    assert.equal(await data.supabaseOfferPage(alice, offer.reserved), null);
+    const page = await data.supabaseOfferPage(ben, offer.benPrivate);
+    assert.equal(page?.title, "Stage trouvé par Ben");
+    assert.equal(page?.score, 60);
+    assert.equal(typeof page?.description, "string");
     const today = await data.supabaseTodaySlice(alice, "stages");
     assert.deepEqual(today.signals.map((o) => o.score), [41]);
   });

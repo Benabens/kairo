@@ -83,7 +83,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 ## Components
 
 - **Feed row (Inbox)** : rangée dense (pas une carte) dans un `.panel`, `border-top` 1 px ; pill de score mono teintée au palier,
-  tuile initiales, titre 13.5/600 = **vrai lien** vers l'annonce, raison LLM 12 `ink-2` sur une ligne, méta 11.5 `ink-4`
+  tuile initiales, titre 13.5/600 = **vrai lien vers la fiche** (`/offres/<id>`, étiré sur toute la ligne depuis le 21/10 ; l'annonce
+  d'origine : bouton ↗, touche « o », et la fiche), raison LLM 12 `ink-2` sur une ligne, méta 11.5 `ink-4`
   (`ink-2` quand la rangée est sélectionnée), **échéance à droite seulement si une date est connue** (colonne fixe 104 px ;
   sans date : rien — « Rolling » ne se lit que dans la fiche). Sélection clavier = `--accent-soft` + barre accent 2 px (inset).
   Actions (Wishlist / Ignorer / Annonce) au survol ou à la sélection, ≥ 861 px seulement ; ≥ 1100 px elles se posent à gauche
@@ -95,7 +96,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Segment (`.seg`)** : pilule sur `--bg-inset`, bouton actif en accent plein (texte blanc), compteur mono facultatif ; `aria-pressed`.
   Sert à filtrer une carte (Où j'en suis : Tout · Oui · Non · En cours) ou à changer sa vue (Agenda : Semaine · 12 jours).
 - **Rangée agenda** : même grille que l'Inbox, sans panneau propre — `.ag-row-scored` (score puis échéance), `.ag-row-act`
-  (bouton), `.ag-row-sm` (tuile compacte). Clic = la fiche, titre = l'annonce, Entrée / Espace au clavier.
+  (bouton), `.ag-row-sm` (tuile compacte). La rangée d'une offre est un vrai lien vers sa fiche (titre étiré, `.has-olink`) ;
+  Entrée / Espace au clavier = la fiche, Cmd / Ctrl + Entrée = sa page dans un nouvel onglet.
 - **Aujourd'hui (choix de Ben du 17/10 : « pas de bling-bling, pas de théâtre de productivité »)** : titre « Aujourd'hui » + la date
   et l'espace ; aucun chiffre décoratif, aucun graphique. Six cartes, dans l'ordre de lecture : **Meilleures offres** (les signaux les
   mieux notés pas encore triés, jours restants avant la date limite) · **À faire** · **Où j'en suis** (candidatures envoyées, dernières
@@ -126,11 +128,24 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Couloirs** (option « Couloirs » : aucun, par espace, par priorité) : un en-tête repliable par couloir, les cellules à la
   même hauteur d'une colonne à l'autre (subgrid), l'en-tête des colonnes collant. Un couloir de deux cartes ou moins
   s'ouvre replié, sauf celui de l'espace courant.
-- **Fiche (modal centré)** : `--modal-w` 880 px (940 ≥ 1440), voile `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1.
-  En-tête : référence courte (8 hex, UUID en `title`) / société / espace, bouton Annonce, Fermer. Corps : titre, callout accent
-  « Pourquoi ce score », « Ton réseau ici » (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
-  (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
-- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
+- **Une offre = un vrai lien** (21/10, demande de Ben) : partout où une offre se clique (Inbox, Aujourd'hui, Pipeline, Échéances,
+  Courrier, Réseau, Entretiens, historique, ⌘K), c'est un `<a href="/offres/<id>">` (`components/ui/offer-link.tsx`). Clic simple = la
+  fiche en fenêtre, l'adresse devient celle de l'offre (retour arrière = fermer, `lib/offer-nav.tsx`) ; Cmd / Ctrl / Maj + clic, molette,
+  « Ouvrir dans un nouvel onglet » = la page de l'offre. Dans une rangée, le lien est étiré (`.olink-stretch`), les boutons passent
+  au-dessus ; la rangée garde le focus clavier. Carte du Pipeline : le titre est le lien, la carte reste la poignée du glisser-déposer.
+- **Fiche d'une offre** (fenêtre et page `/offres/<id>`, refonte du 21/10, `OfferFiche`) : `--modal-w` 880 px (940 ≥ 1440), voile
+  `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1. En-tête de la fenêtre : espace / « Signal » ou « Candidature »,
+  copier le lien, page complète, Annonce, Fermer. Grille : en tête le titre (21 px, 22 en page) puis tuile + entreprise (600, `ink`) · lieu,
+  puis l'état de l'offre hors d'elle (en process, déjà postulé, **retirée = un encadré court en pointillé sur `--bg-inset`, pas une
+  section**) ; à droite (272 px) la note 26 px mono, les propriétés (`<dl>` : date limite, type, espace, rémunération, lieu, source,
+  publiée), les actions — **collantes pendant la lecture** ; dessous, « Pourquoi ce score » (≤ 72 ch), éligibilité, réseau, dossier,
+  **description rendue** (`lib/annonce-text.ts` : intertitres 13 / 600 `ink`, paragraphes ≤ 68 ch, puces `ink-4`, liens accent ; jamais de
+  HTML de l'annonce inséré), timeline, notes ; une candidature garde le texte de l'annonce replié en bas. ≤ 720 px : le titre d'abord,
+  puis la note, les propriétés sur deux colonnes et les actions, puis le reste. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
+  La page : la même fiche dans un panneau, sous une barre (fil « Inbox ou Pipeline / espace / signal », copier le lien, Annonce).
+- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Contacts / Offres / Annonces retirées, texte ≥ `ink-3`. Une offre =
+  **une ligne** (pastille de note alignée, titre rogné, entreprise · lieu rognés après lui, espace s'il n'est pas celui de l'écran,
+  « Retirée ») ; les annonces retirées toujours sous les ouvertes. Pied : « ↵ ouvrir la fiche · ⌘↵ nouvel onglet ».
 - **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Entretiens, Mon CV, Réglages), à
   droite le sélecteur d'espace (menu verre) et **un seul bouton « Scanner »** (statut + dernier scan). **Ni cloche ni engrenage**
   (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.
