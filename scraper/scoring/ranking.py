@@ -71,32 +71,25 @@ def facts_of(offer: dict) -> dict:
     return stored_facts(offer) or signals_reader.read(offer)
 
 
-# Seul un stage profite d'une firme de tête : un poste salarié n'est pas ce qu'on cherche ici.
-_TOP_FIRM_SPACES = frozenset({"internship"})
-
-
 @dataclass(frozen=True, slots=True)
 class Ranker:
-    """Le classement d'UN compte : ce que son profil déclare, ses firmes de tête, et la
+    """Le classement d'UN compte : ce que son profil déclare, ses entreprises cibles, et la
     version qui en découle."""
 
     seeker: feasibility.Seeker
     version: str
-    firms: top_firms.AccountFirms | None = None
+    targets: top_firms.AccountTargets | None = None
 
     @classmethod
     def from_profile(
-        cls, row: dict | None, firms: top_firms.AccountFirms | None = None
+        cls, row: dict | None, targets: top_firms.AccountTargets | None = None
     ) -> Ranker:
         seeker = feasibility.Seeker.from_profile(row)
-        return cls(seeker, feasibility.version(seeker, firms.key if firms else ""), firms)
+        return cls(seeker, feasibility.version(seeker, targets.key if targets else ""), targets)
 
-    def top_firm(self, offer: dict) -> str | None:
-        """La firme de tête du compte qui publie ce stage, ou None."""
-        if self.firms is None or str(offer.get("space") or "") not in _TOP_FIRM_SPACES:
-            return None
-        firm = self.firms.firm_of(offer.get("company"))
-        return firm.name if firm else None
+    def target(self, offer: dict) -> top_firms.Target | None:
+        """L'entreprise de la liste du compte qui publie cette offre, ou None."""
+        return self.targets.target_of(offer.get("company")) if self.targets else None
 
     def reading(
         self, base_score: int, base_reason: str | None, offer: dict, *, shown: int | None = None
@@ -107,8 +100,14 @@ class Ranker:
         lectures de la même annonce (`rerank.plan_readings`). `base_score` reste celle de
         la ligne."""
         interest = base_score if shown is None else shown
+        target = self.target(offer)
         ranked = feasibility.rerank(
-            interest, base_reason, facts_of(offer), self.seeker, top_firm=self.top_firm(offer)
+            interest,
+            base_reason,
+            facts_of(offer),
+            self.seeker,
+            target=(target.name, target.tier) if target else None,
+            space=str(offer.get("space") or "") or None,
         )
         return {
             "base_score": base_score,
@@ -133,14 +132,28 @@ class Ranker:
         }
 
 
+# Fonction absente (migration 175 pas encore appliquée) : PostgREST, puis Postgres (même
+# lecture que `db._function_missing`).
+_MISSING_FUNCTION = ("PGRST202", "42883", "Could not find the function")
+
+
+def target_rows(client, user_id: str) -> list[dict]:
+    """La liste d'entreprises cibles du compte (`kairo_company_targets`, migration 175). Sans la
+    migration : aucune. Toute autre panne remonte : un classement réécrit sans les cibles du
+    compte le ferait reculer en silence jusqu'au recalcul suivant."""
+    try:
+        return client.rpc("kairo_company_targets", {"p_user": user_id}).execute().data or []
+    except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
+        text = f"{getattr(exc, 'code', '')} {exc}"
+        if any(mark in text for mark in _MISSING_FUNCTION):
+            return []
+        raise
+
+
 def load(client, user_id: str) -> Ranker:
     """Le classement du compte `user_id`, d'après sa ligne `profile` (vide = rien ne bouge) et
-    ses firmes de tête : la liste du propriétaire (son `profile.yaml`) quand le client agit
-    pour lui, sinon le catalogue commun (`top_firms.yaml`)."""
-    owner = bool(getattr(client, "kairo_is_owner", False)) and (
-        getattr(client, "kairo_user_id", None) == user_id
-    )
-    firms = top_firms.for_account(top_firms.load(), top_firms.owner_list() if owner else [])
+    SA liste d'entreprises cibles (vide = aucune : rien n'est posé d'office)."""
+    targets = top_firms.for_account(top_firms.load(), target_rows(client, user_id))
     rows = (
         client.table("profile")
         .select(PROFILE_COLUMNS)
@@ -149,4 +162,4 @@ def load(client, user_id: str) -> Ranker:
         .execute()
         .data
     )
-    return Ranker.from_profile(rows[0] if rows else None, firms)
+    return Ranker.from_profile(rows[0] if rows else None, targets)
