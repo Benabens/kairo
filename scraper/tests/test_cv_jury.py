@@ -403,7 +403,8 @@ class CvJuryJobTests(unittest.TestCase):
         os.environ.pop(plans.CV_PUBLIC_ENV, None)
         self.store = {
             "kairo_users": [{"id": "u1", "email": EXT}, {"id": "u0", "email": OWNER}],
-            "subscription": [],
+            # Kairo payant (paywall, 140) : un compte public a un abonnement en cours.
+            "subscription": [{"user_id": "u1", "plan": plans.PRO, "status": "active"}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [],
@@ -504,7 +505,7 @@ class CvJuryJobTests(unittest.TestCase):
         first = (
             datetime.now(UTC).replace(day=1, hour=0, minute=0, second=1, microsecond=0).isoformat()
         )
-        limit = plans.LIMITS[plans.FREE]["cv_sheets_per_month"]
+        limit = plans.LIMITS[plans.PRO]["cv_sheets_per_month"]
         self.store["llm_usage"] += [
             {
                 "user_id": "u1",
