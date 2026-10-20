@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
+import Link from "next/link";
 import { PairExtension } from "@/components/copilot/pair-extension";
+import { useAdaptedOffers } from "@/components/cv/use-adapted";
 import { Tile } from "@/components/ui/atoms";
 import { OfferLink } from "@/components/ui/offer-link";
 import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
@@ -26,6 +28,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   const [busy, setBusy] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
   const bodyId = useId();
+  const adapted = useAdaptedOffers();
   /** Le quota « candidatures aidées par l'IA » du mois ; null : pas (encore) lu — la file n'en dit rien. */
   const [quota, setQuota] = useState<AiQuota | null>(null);
   useEffect(() => {
@@ -128,7 +131,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
         <ol className="sendq-list">
           {/* Ce qui part maintenant ; le reste se compte, il viendra au tour suivant. */}
           {ai.rows.map((r, i) => (
-            <li key={r.id}>
+            <li key={r.id} className="sendq-cvrow">
               <OfferLink bare id={r.id} className="sendq-row" onOpen={() => openRow(r)} label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
                 <span className="mono rank" aria-hidden="true">{i + 1}</span>
                 <Tile company={r.company} size={24} />
@@ -137,6 +140,10 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
                 <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
                 <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
               </OfferLink>
+              {/* Le CV adapté à cette offre part avec la candidature (Mon CV adapté). */}
+              <Link className="btn btn-ghost btn-sm sendq-cv" href={`/cv/offre/${r.id}`} aria-label={`${adapted.has(r.id) ? "CV adapté" : "Adapter mon CV"} : ${r.title}, ${r.company}`}>
+                {adapted.has(r.id) ? "CV adapté" : "Adapter mon CV"}
+              </Link>
             </li>
           ))}
         </ol>

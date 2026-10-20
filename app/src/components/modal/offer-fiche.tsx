@@ -27,6 +27,7 @@ import { localToday, processOf } from "@/lib/company-process";
 import { reapplyQuestion, standingOf } from "@/lib/company-history";
 import { entreprisesHref } from "@/lib/company-book";
 import { CompanyHistoryLine } from "@/components/history/company-history";
+import { useAdaptedOffers } from "@/components/cv/use-adapted";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { OfficialForm } from "@/components/modal/official-form";
@@ -136,6 +137,8 @@ export function OfferFiche({
   initialExpiry?: OfferExpiry | null;
 }) {
   const store = useAppStore();
+  // Offres au PDF adapté (Mon CV adapté) : le bouton dit « CV adapté à cette offre ».
+  const adapted = useAdaptedOffers();
   const state = useAppState();
   const router = useRouter();
 
@@ -522,6 +525,16 @@ export function OfferFiche({
               {ACTION_LABELS.open_copilot}
             </button>
           ) : null}
+          <Link
+            className="btn btn-ghost btn-pill"
+            href={`/cv/offre/${opp.id}`}
+            replace={leaving}
+            onClick={(e) => {
+              if (!opensElsewhere(e)) leaveFiche();
+            }}
+          >
+            {adapted.has(opp.id) ? "CV adapté à cette offre" : "Adapter mon CV à cette offre"}
+          </Link>
           {app && PREP_STATUSES.has(app.status) ? (
             <Link
               className="btn btn-ghost btn-pill"

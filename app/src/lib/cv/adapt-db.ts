@@ -1,0 +1,143 @@
+/**
+ * « Mon CV » adapté à une offre, en base (migration 175) : l'Adaptation, le jury et la Demande en
+ * plus (par RPC), les décisions et corrections de la personne, l'en-tête et la trace du PDF. Le
+ * client est injecté (session du compte : la RLS ne rend que ses Adaptations ; la base refuse
+ * qu'il écrive une objection ou fournisse son CV de base).
+ *
+ * Table absente — la 175 n'est pas encore appliquée : `available: false`, sans erreur.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { ADAPTED_BUCKET, adaptedPath } from "../copilot-documents";
+import { parseAdaptation, parseHeader, type Adaptation, type Decisions, type Header, type ManualCorrection } from "./adapt";
+import { isUuid } from "./db";
+
+const COLUMNS =
+  "id,opportunity_id,base,base_at,jury_status,jury_at,jury_retry_at,objections,request,request_status,request_count,request_corrections,decisions,manual,header,pdf_at,pdf_digest";
+
+export type AdaptationRead = { available: true; adaptation: Adaptation | null } | { available: false };
+
+const isMissing = (error: { code?: string }): boolean => error.code === "PGRST205" || error.code === "42P01" || error.code === "PGRST202";
+
+export async function readAdaptation(sb: SupabaseClient, opportunityId: string): Promise<AdaptationRead> {
+  if (!isUuid(opportunityId)) return { available: true, adaptation: null };
+  const { data, error } = await sb.from("cv_adaptation").select(COLUMNS).eq("opportunity_id", opportunityId).maybeSingle();
+  if (error) {
+    if (isMissing(error)) return { available: false };
+    throw new Error(error.message);
+  }
+  return { available: true, adaptation: data ? parseAdaptation(data as Record<string, unknown>) : null };
+}
+
+async function readById(sb: SupabaseClient, id: string): Promise<Adaptation> {
+  if (!isUuid(id)) throw new Error("Adaptation inconnue.");
+  const { data, error } = await sb.from("cv_adaptation").select(COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Cette adaptation n'existe plus : recharge la page.");
+  return parseAdaptation(data as Record<string, unknown>);
+}
+export { readById as readAdaptationById };
+
+/** L'intitulé de l'offre, si le compte la voit (politique de lecture du catalogue, 033). */
+export async function readOffer(sb: SupabaseClient, opportunityId: string): Promise<{ title: string; company: string } | null> {
+  if (!isUuid(opportunityId)) return null;
+  const { data, error } = await sb.from("opportunity").select("title,company").eq("id", opportunityId).maybeSingle();
+  if (error || !data) return null;
+  return { title: String(data.title ?? ""), company: String(data.company ?? "") };
+}
+
+/** Les offres du compte qui ont un PDF adapté (pour dire « CV adapté » dans les listes). */
+export async function readAdaptedOffers(sb: SupabaseClient): Promise<string[]> {
+  const { data, error } = await sb.from("cv_adaptation").select("opportunity_id,pdf_at").not("pdf_at", "is", null).limit(500);
+  if (error) return [];
+  return ((data ?? []) as { opportunity_id: string }[]).map((r) => r.opportunity_id);
+}
+
+/** Les Lignes actuelles du CV de base, pour dire si le jury a lu une version plus ancienne. */
+export async function readBaseNow(sb: SupabaseClient): Promise<{ id: string; text: string }[]> {
+  const { data, error } = await sb.from("cv_line").select("id,text,position").is("retired_at", null).order("position").order("created_at").limit(300);
+  if (error) return [];
+  return (data ?? []) as { id: string; text: string }[];
+}
+
+/** Le message d'une RPC du jury, pour l'écran. */
+function rpcMessage(error: { code?: string; message: string }): string {
+  if (error.code === "54000") return "Trop de demandes en une heure : réessaie un peu plus tard.";
+  if (/paywall|abonnement|subscription/i.test(error.message)) return "Le jury demande un abonnement Kairo actif.";
+  if (/CV de base/.test(error.message)) return "Ton CV n'est pas encore découpé : enregistre-le dans Mon CV, puis reviens ici.";
+  if (/offre inconnue/.test(error.message)) return "Cette offre n'est pas visible sur ton compte.";
+  if (/deux demandes par passe/.test(error.message)) return "Deux demandes par passe : relance le jury pour en faire une autre.";
+  if (/demande vide/.test(error.message)) return "Écris ce que tu veux changer.";
+  if (/adaptation inconnue/.test(error.message)) return "Cette adaptation n'existe plus : recharge la page.";
+  return error.message;
+}
+
+export async function requestJury(sb: SupabaseClient, opportunityId: string): Promise<void> {
+  if (!isUuid(opportunityId)) throw new Error("Offre inconnue.");
+  const { error } = await sb.rpc("cv_jury_request", { p_opportunity: opportunityId });
+  if (error) throw new Error(rpcMessage(error));
+}
+
+export async function requestMore(sb: SupabaseClient, adaptationId: string, text: string): Promise<void> {
+  if (!isUuid(adaptationId)) throw new Error("Adaptation inconnue.");
+  const { error } = await sb.rpc("cv_jury_request_more", { p_adaptation: adaptationId, p_text: text.slice(0, 2000) });
+  if (error) throw new Error(rpcMessage(error));
+}
+
+/** Ce que l'écran envoie : seules des formes connues sont écrites (relues comme la base les rend). */
+export function cleanChoices(decisions: unknown, manual: unknown): { decisions: Decisions; manual: ManualCorrection[] } {
+  const parsed = parseAdaptation({ decisions, manual });
+  return {
+    decisions: parsed.decisions,
+    manual: parsed.manual.slice(0, 200).map((m) => ({ ...m, id: m.id.slice(0, 40) })),
+  };
+}
+
+export async function saveChoices(sb: SupabaseClient, adaptationId: string, decisions: unknown, manual: unknown): Promise<void> {
+  if (!isUuid(adaptationId)) throw new Error("Adaptation inconnue.");
+  const clean = cleanChoices(decisions, manual);
+  const { error } = await sb.from("cv_adaptation").update(clean).eq("id", adaptationId);
+  if (error) throw new Error(error.message);
+}
+
+export async function saveHeader(sb: SupabaseClient, adaptationId: string, header: unknown): Promise<Header> {
+  if (!isUuid(adaptationId)) throw new Error("Adaptation inconnue.");
+  const clean = parseHeader(header);
+  const { error } = await sb.from("cv_adaptation").update({ header: clean }).eq("id", adaptationId);
+  if (error) throw new Error(error.message);
+  return clean;
+}
+
+export async function storePdf(sb: SupabaseClient, userId: string, adaptationId: string, pdf: Uint8Array, digest: string): Promise<void> {
+  const { error } = await sb.storage.from(ADAPTED_BUCKET).upload(adaptedPath(userId, adaptationId), pdf, { contentType: "application/pdf", upsert: true });
+  if (error) throw new Error("Le PDF n'a pas pu être enregistré. Réessaie.");
+  const marked = await sb.from("cv_adaptation").update({ pdf_at: new Date().toISOString(), pdf_digest: digest }).eq("id", adaptationId);
+  if (marked.error) throw new Error(marked.error.message);
+}
+
+export async function pdfLink(sb: SupabaseClient, userId: string, adaptationId: string, seconds: number): Promise<string> {
+  const { data, error } = await sb.storage.from(ADAPTED_BUCKET).createSignedUrl(adaptedPath(userId, adaptationId), seconds, { download: true });
+  if (error || !data?.signedUrl) throw new Error("Le PDF n'a pas pu être ouvert. Recompose-le.");
+  return data.signedUrl;
+}
+
+export async function deleteAdaptation(sb: SupabaseClient, userId: string, adaptationId: string): Promise<void> {
+  if (!isUuid(adaptationId)) throw new Error("Adaptation inconnue.");
+  // Le PDF d'abord : sans lui, le copilote reprend le CV de base, même si la suite échoue.
+  await sb.storage.from(ADAPTED_BUCKET).remove([adaptedPath(userId, adaptationId)]);
+  const { error } = await sb.from("cv_adaptation").delete().eq("id", adaptationId);
+  if (error) throw new Error(error.message);
+}
+
+/** L'en-tête du PDF proposé d'après le profil candidat (nom, e-mail, téléphone, liens). */
+export async function headerFromProfile(sb: SupabaseClient, userId: string): Promise<Header> {
+  const { data } = await sb.from("apply_profile").select("data").eq("user_id", userId).maybeSingle();
+  const profile = (data?.data ?? {}) as { identity?: Record<string, string>; links?: Record<string, string> };
+  const id = profile.identity ?? {};
+  const links = profile.links ?? {};
+  const short = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  const name = [id.first_name, id.last_name].filter((s) => typeof s === "string" && s.trim()).join(" ").trim();
+  const contacts = [id.email, id.phone, links.linkedin, links.github, links.website]
+    .filter((s): s is string => typeof s === "string" && Boolean(s.trim()))
+    .map((s) => short(s.trim()));
+  return { name, contacts };
+}

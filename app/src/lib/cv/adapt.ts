@@ -127,7 +127,7 @@ export function parseCorrection(v: unknown): Correction | null {
   }
   if ((v.action === "rewrite" || v.action === "clarify") && str(v.text).trim()) {
     const from = isObj(v.from) ? Object.fromEntries(Object.entries(v.from).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
-    return { action: v.action, text: str(v.text).trim(), unsourced: strings(v.unsourced), from };
+    return { action: v.action, text: str(v.text).trim().slice(0, 2000), unsourced: strings(v.unsourced), from };
   }
   return null;
 }
