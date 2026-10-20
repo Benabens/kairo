@@ -182,6 +182,7 @@ export function CommandMenu() {
     { label: "Aller aux Échéances", href: "/echeances" },
     { label: "Aller aux Entretiens", href: "/entretiens" },
     { label: "Aller au Réseau", href: "/reseau" },
+    { label: "Chercher un chemin vers une entreprise", href: "/reseau/chemins" },
     { label: "Aller à la Capture", href: "/capture" },
     { label: "Aller aux Réglages", href: "/reglages" },
   ];

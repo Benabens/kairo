@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ApplyCloud } from "./apply-cloud";
 import { venueOf } from "@/lib/user";
@@ -78,6 +79,7 @@ function ago(iso: string | null): string {
 export function DetailModal() {
   const store = useAppStore();
   const state = useAppState();
+  const router = useRouter();
   const id = state.drawerId;
   const open = id !== null;
 
@@ -372,6 +374,11 @@ export function DetailModal() {
       }
       case "link_network":
         setLinkOpen(true);
+        return;
+      case "find_contact":
+        // Réseau › Chemins : qui peut t'ouvrir une porte ici ; l'offre donne au brouillon son intitulé et l'étape.
+        close();
+        router.push(`/reseau/chemins?${new URLSearchParams({ entreprise: company, offre: oppId }).toString()}`);
         return;
     }
   }

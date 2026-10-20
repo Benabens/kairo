@@ -12,6 +12,24 @@
 export type RelationKind = "current" | "past" | "intern" | "knows_someone";
 export const RELATION_KINDS: RelationKind[] = ["current", "intern", "past", "knows_someone"];
 
+/** D'où vient une ligne du Réseau : sa preuve (reseau.*.source_kind, migration 145). */
+export type SourceKind = "saisie" | "note_capture" | "import_linkedin" | "import_google" | "import_vcard" | "profil";
+export const SOURCE_KINDS: SourceKind[] = ["saisie", "note_capture", "import_linkedin", "import_google", "import_vcard", "profil"];
+
+/** Ce qu'un contact est pour toi (reseau.person.tie_kind, migration 145) — dit par toi seul, jamais déduit. */
+export type TieKind = "famille" | "ami" | "camarade" | "collegue" | "connaissance" | "de_nom";
+export const TIE_KINDS: TieKind[] = ["famille", "ami", "camarade", "collegue", "connaissance", "de_nom"];
+
+export interface ContactTie {
+  kind: TieKind;
+  /** Tes mots (« sœur », « coloc de L3 ») ; sinon le libellé du type. */
+  label: string | null;
+}
+
+/** Type d'un lien entre deux contacts (reseau.person_link.kind, 145) ; null = à préciser. */
+export type LinkKind = "famille" | "ami" | "camarade" | "collegue" | "connaissance";
+export const LINK_KINDS: LinkKind[] = ["famille", "ami", "camarade", "collegue", "connaissance"];
+
 /** reseau.org_kind */
 export type OrgKind = "entreprise" | "école" | "club" | "event";
 export const ORG_KINDS: OrgKind[] = ["entreprise", "école", "club", "event"];
@@ -45,6 +63,8 @@ export interface Affiliation {
   isPrimary: boolean;
   /** Citation de la note qui justifie le type (capture), sinon null. */
   evidence: string | null;
+  /** D'où vient le lien (migration 145) ; absent avant elle : déduit de la citation. */
+  source?: SourceKind | null;
 }
 
 /** Un contact tel que listé (reseau.person + liens + groupes). */
@@ -144,9 +164,13 @@ export interface Interaction {
 }
 
 export interface RelatedPerson {
+  /** Le lien (reseau.person_link) : à modifier ou retirer depuis la fiche. */
+  linkId: string;
   personId: string;
   name: string;
   how: string | null;
+  /** null : à préciser, ou base d'avant la 145. */
+  kind: LinkKind | null;
 }
 
 /** Détail d'une fiche, chargé à l'ouverture. */
@@ -156,4 +180,8 @@ export interface ContactDetail {
   interactions: Interaction[];
   reminders: StoredReminder[];
   related: RelatedPerson[];
+  /** Ce que ce contact est pour toi ; null : tu ne l'as pas dit. */
+  tie?: ContactTie | null;
+  /** false tant que la migration 145 n'est pas appliquée : le sélecteur se tait. */
+  tieAvailable?: boolean;
 }

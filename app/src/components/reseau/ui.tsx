@@ -5,6 +5,7 @@
  * `.menu`, `.tag`, `.btn`) : avatar d'initiales, menu de filtre accessible,
  * puce de type de lien, fermeture au clic extérieur.
  */
+import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { companyHue } from "@/lib/logo";
 import { initialsOf } from "@/lib/reseau/contacts";
@@ -214,5 +215,19 @@ export function Section({ title, action, children, id }: { title: string; action
       </div>
       {children}
     </section>
+  );
+}
+
+/** Contacts · Chemins : les deux écrans du Réseau. */
+export function ReseauTabs({ current }: { current: "contacts" | "chemins" }) {
+  return (
+    <nav className="c-tabs" aria-label="Réseau">
+      <Link href="/reseau" className={current === "contacts" ? "on" : undefined} aria-current={current === "contacts" ? "page" : undefined}>
+        Contacts
+      </Link>
+      <Link href="/reseau/chemins" className={current === "chemins" ? "on" : undefined} aria-current={current === "chemins" ? "page" : undefined}>
+        Chemins
+      </Link>
+    </nav>
   );
 }
