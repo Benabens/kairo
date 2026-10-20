@@ -101,7 +101,7 @@ firms:
   - name: Goldman Sachs
     category: bank
     aliases: [Goldman Sachs]
-    manual: "son robots.txt interdit les résultats (higher.gs.com/roles) — la règle du 21/10 ne passe jamais outre un robots.txt"
+    manual: "ses conditions d'utilisation interdisent tout robot (« retrieve, index, scrape ») ; son robots.txt ne permet que les pages de poste, pas les listes (higher.gs.com, vérifié le 21/10, docs/cibles/COUVERTURE.md) — la règle du 21/10 ne passe jamais outre un robots.txt"
   - name: JPMorgan
     category: bank
     aliases: [JPMorganChase, JPMorgan Chase, "JPMorgan Chase & Co.", J.P. Morgan, JPMorgan]
