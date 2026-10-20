@@ -10,6 +10,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
@@ -41,7 +42,8 @@ import { useSpace } from "@/lib/space";
 import { firstRead } from "@/lib/first-read";
 import { selectReminders, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import { selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
-import { autoTasks, type AutoTask } from "@/lib/todo";
+import { autoTasks, type AutoTask, type PrepReminder } from "@/lib/todo";
+import { fetchPrepReminders } from "@/lib/prep/actions";
 import type { TodoRead } from "@/lib/todo-db";
 import type { Opportunity, Space } from "@/lib/types";
 import { venueOf } from "@/lib/user";
@@ -68,6 +70,7 @@ const DEADLINES_SHOWN = 7;
 export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | null; todoSeed?: TodoRead | null }) {
   const state = useAppState();
   const store = useAppStore();
+  const router = useRouter();
   const net = useNetworkState();
   const netStore = useNetworkStore();
   const { space } = useSpace();
@@ -133,7 +136,18 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
     () => dueActions(state.applications, state.events, state.opportunities, today, venueOf({ owner })),
     [state.applications, state.events, state.opportunities, today, owner],
   );
-  const autos = useMemo(() => autoTasks({ actions, deadlines, today }), [actions, deadlines, today]);
+  // Rappels de préparation (Entretiens, migration 143) : lus une fois, à l'arrivée sur la page.
+  const [prep, setPrep] = useState<PrepReminder[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchPrepReminders()
+      .then((rows) => !cancelled && setPrep(rows))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const autos = useMemo(() => autoTasks({ actions, deadlines, today, prep }), [actions, deadlines, today, prep]);
   const reminders = useMemo(
     () => (net.available ? selectReminders(net).map((r) => ({ id: r.id, personId: r.personId, title: r.title, detail: r.detail, dueDate: r.dueDate })) : []),
     [net],
@@ -144,7 +158,12 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
   );
 
   const todos = useTodos(todoSeed, state.user.email ?? "local");
-  const openAuto = (t: AutoTask) => (t.open.focus ? store.resume(t.open.opportunityId, t.open.focus) : store.openDrawer(t.open.opportunityId));
+  const openAuto = (t: AutoTask) => {
+    const target = t.open;
+    if ("href" in target) router.push(target.href);
+    else if (target.focus) store.resume(target.opportunityId, target.focus);
+    else store.openDrawer(target.opportunityId);
+  };
 
   return (
     <div className="scroll">

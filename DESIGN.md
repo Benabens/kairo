@@ -191,6 +191,24 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     annoncé aux lecteurs d'écran. Éditeur : zone de saisie native, numéros de ligne, JetBrains Mono **sans ligatures**
     (`->` reste `->`), pas de coloration ; Tab indente, Échap puis Tab sort. « Mes notes et ma réponse (à ouvrir après) » :
     replié par défaut, comme en conditions de test.
+- **Entretiens › Préparation (20/10/2026, migration 143)** — onglets segmentés « Mes entretiens · Préparation » en tête de page :
+  - **Deux niveaux qui ne se confondent jamais** : étiquette `.lv` — « Vérifié · source officielle » (bord vert, coche),
+    « Vérifié · tu l'as passé le … » (accent), « Non officiel · d'après des retours de candidats » (bord **pointillé** ambre,
+    icône personnes). Un tour non officiel = carte `.prep-card.unofficial` : bord pointillé sur fond creusé (`--bg-inset`),
+    texte en `ink-2`. Dans un tour vérifié, les retours de candidats vont dans un encadré à part, titré, jamais mêlés aux faits.
+    Chaque fait porte ses sources (lien + « lu le … ») ; les citations exactes sont repliées (« Voir les citations »).
+  - **Fiche entreprise** : tours numérotés (l'ordre est réel) dans une colonne, à droite (340 px) mon plan, mes exemples,
+    « Bon à savoir », ressources officielles. Zone d'entraînement de chaque tour : mes exercices du tour, « Sur le modèle des
+    tiens » (variantes privées), « Pour t'y préparer » (catalogue) — chaque groupe avec son étiquette d'origine
+    (`.prep-badge` : « Inventés par Kairo » / « Inventés pour toi par l'IA de Kairo »), et « À savoir réexpliquer » (cases).
+  - **Page catégorie** : « Ce qui est commun » dit chez combien de fiches c'est vérifié (étiquette `.lv` en ligne) ; dans
+    « Entreprise par entreprise », un tour non officiel est souligné en pointillé ambre (`.prep-unoff`, légende sous la
+    liste, « (non officiel) » pour les lecteurs d'écran) ; la période passe sous le nom sur téléphone.
+  - **Mes exercices hors d'un tour** (entretien pas encore relié, entreprise sans fiche) : carte « Tes exercices chez … »
+    sous les tours, avec leurs variantes ; jamais cachés faute de rattachement.
+  - **Plan** : choses à travailler cochées par semaine (boîtes), rappel daté ; jamais de score ni de série à tenir.
+  - **S'entraîner** sur un exercice inventé : même écran que pour mes exercices, l'étiquette d'origine sous le titre ; sur
+    téléphone le fil d'Ariane se réduit à « Entretiens / l'exercice ».
 
 ## Motion
 

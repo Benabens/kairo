@@ -97,6 +97,8 @@ export interface InterviewFields {
 export interface Interview extends InterviewFields {
   id: string;
   applicationId: string | null;
+  /** Le tour du catalogue de préparation que cet entretien a passé (« entreprise:tour »), migration 143. */
+  prepRoundKey: string | null;
   takeaways: string | null;
   createdAt: string;
   updatedAt: string;
@@ -129,6 +131,8 @@ export interface Exercise extends ExerciseFields {
   /** Les tests écrits par la personne dans « S'entraîner » (Python). */
   tests: string | null;
   timeLimitMinutes: number | null;
+  /** Quand la personne a dit savoir le réexpliquer (questions « sur ton test »), migration 143. */
+  readyAt: string | null;
 }
 
 export interface Answer {

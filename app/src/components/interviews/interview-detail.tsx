@@ -20,6 +20,7 @@ import {
 } from "@/lib/interviews/actions";
 import { KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type InterviewRecord, type Outcome, type Resource } from "@/lib/interviews/model";
 import { canPractice } from "@/lib/interviews/practice";
+import { roundByKey } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
 import { ExerciseForm, ExerciseItem } from "./exercise-item";
@@ -29,11 +30,13 @@ import { CaptureStrip } from "./capture-strip";
 /** Les URL signées vivent 5 minutes : au-delà de 4, on en redemande. */
 const URL_FRESH_MS = 4 * 60_000;
 
-export function InterviewDetail({ initial }: { initial: InterviewRecord }) {
+export function InterviewDetail({ initial, initialRound = null }: { initial: InterviewRecord; initialRound?: string | null }) {
   const router = useRouter();
   const state = useAppState();
   const store = useAppStore();
   const [rec, setRec] = useState(initial);
+  const [round, setRound] = useState(initialRound);
+  const linkedRound = roundByKey(round);
   const [editing, setEditing] = useState(false);
   const [addingExercise, setAddingExercise] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -104,9 +107,11 @@ export function InterviewDetail({ initial }: { initial: InterviewRecord }) {
           <section className="panel">
             <InterviewForm
               interview={interview}
+              initialRound={round}
               onCancel={() => setEditing(false)}
-              onDone={(saved) => {
+              onDone={(saved, nextRound) => {
                 setEditing(false);
+                setRound(nextRound);
                 setRec((r) => ({ ...r, interview: saved }));
                 router.refresh();
               }}
@@ -234,6 +239,16 @@ export function InterviewDetail({ initial }: { initial: InterviewRecord }) {
                       {OUTCOMES.map((o) => <option key={o} value={o}>{OUTCOME_LABELS[o]}</option>)}
                     </select>
                   </dd>
+                  {linkedRound ? (
+                    <>
+                      <dt>Tour</dt>
+                      <dd>
+                        <Link className="tlink-btn" href={`/entretiens/preparation/${linkedRound.company.key}`}>
+                          {linkedRound.round.title}
+                        </Link>
+                      </dd>
+                    </>
+                  ) : null}
                   <dt>Candidature</dt>
                   <dd>
                     {linked && linkedOpp ? (

@@ -79,3 +79,10 @@ test("une réponse illisible du moteur est une erreur, jamais un succès", () =>
     status: "error", results: [], passed: 0, failed: 0, output: "", error: "Le moteur Python a rendu une réponse illisible.", durationMs: 0,
   });
 });
+
+test("le harnais du scraper (vérification des exercices inventés) est la copie exacte de celui de l'app", async () => {
+  const { readFileSync } = await import("node:fs");
+  const copy = readFileSync(new URL("../../../../scraper/practice_harness.py", import.meta.url), "utf8");
+  const body = copy.slice(copy.indexOf("# fmt: off\n") + "# fmt: off\n".length);
+  assert.equal(body.trim(), HARNESS_PY.trim());
+});

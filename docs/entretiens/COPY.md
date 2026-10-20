@@ -81,3 +81,52 @@ exemples (les placeholders disent ce qu'on attend, pas une entreprise).
 - Hors Python : « S'entraîner lance du Python dans ton navigateur ; cet entretien est en {langage}. »
 - Confidentialité, sous l'éditeur : « Ton code tourne dans ce navigateur. Ton brouillon reste sur cet
   appareil ; tes tests et les essais que tu enregistres vont dans ton compte, visibles de toi seul. »
+
+# Préparation (passe `ux-copy`, 20/10/2026)
+
+## Glossaire
+
+| Mot | Objet |
+|---|---|
+| **préparation** | ce qu'on sait du recrutement d'une entreprise, tour par tour, et ton plan |
+| **tour** | une étape du recrutement (test en ligne, appel RH, entretien technique, tour final, offre) |
+| **catégorie** | des entreprises dont le recrutement se ressemble (fonds multi-gérants, teneurs de marché…) |
+| **plan** | tes choses à travailler, leur rythme par semaine, tes séances cochées, ton rappel |
+| **séance** | une fois où tu as travaillé une chose du plan (une case cochée) |
+| **exercice inventé** | écrit par Kairo à partir de ce qui est public — jamais la copie d'un vrai test |
+
+## Les deux niveaux (jamais la même carte, jamais le même mot)
+
+- **Vérifié · source officielle** — le site de l'entreprise (ou de sa plateforme de test) le dit ; lien et date de lecture.
+- **Vérifié · tu l'as passé** — un de tes entretiens est rattaché à ce tour (« le 19 oct. 2026 ») ; visible de toi seul.
+- **Non officiel · d'après des retours de candidats** — carte à bord pointillé ; sources et dates quand il y en a,
+  sinon « Aucune source publique trouvée ».
+- Dans un tour vérifié, les retours de candidats sont listés à part, sous « D'après des retours de candidats ».
+
+## Écrans
+
+- Onglets d'Entretiens : **Mes entretiens** · **Préparation**.
+- Index : « Ce qu'on sait du recrutement de chaque entreprise, tour par tour, et ton plan pour arriver prêt. »
+  Sections : **Tes entreprises** (celles de tes entretiens) puis une par catégorie. Sans fiche : « Pas encore de
+  fiche : ce que dit la catégorie ».
+- Fiche entreprise : **Calendrier** · **Bon à savoir** · **Le processus, tour par tour** · **Mes exemples** ·
+  **Mon plan** · **Ressources officielles**. Pied : « Sources lues le {date}. »
+- Tour : « Tour {n} » · titre · niveau · « Pas toujours » quand il est optionnel ; **Pour t'y préparer** (exercices
+  inventés par Kairo) ; **Tes exercices de ce tour** ; **À savoir réexpliquer** (tes exercices du test, case « Je
+  sais l'expliquer ») ; tour sans code : « Rien à coder : prépare ton parcours, ta motivation, tes dates. »
+- Rattacher : « Tu as passé ce tour ? » + **Relier ton entretien du {date}** ; détacher : **Ce n'est pas ce tour**.
+- Mes exemples, vide : « Aucun entretien noté chez {entreprise}. Quand tu en passes un, ajoute-le dans Mes
+  entretiens : il apparaîtra ici. »
+- Plan, vide : « Pas encore de plan. Kairo te propose de quoi démarrer ; tu ajustes ensuite. » **Créer mon plan**.
+- Plan : « Cette semaine : {n} séance(s) sur {m} » ; « {n} par semaine » ; « {total} séances depuis le début » ;
+  **Ajouter une chose à travailler** ; **Supprimer le plan** (deux temps : « Ton plan et tes séances seront supprimés. »).
+- Rappel : « Rappel le {date} » + la raison : « deux semaines avant l'ouverture officielle des candidatures
+  ({date}) » · « un an après l'ouverture de l'offre de cette année ({date}), moins deux semaines » · « d'après la
+  date de ton test ({date}) : les candidatures ouvrent en général un mois plus tôt ». **Changer la date**.
+- Catégorie : **Ce qui est commun** (« Une seule fiche pour l'instant : rien de commun à montrer encore. ») ·
+  **Entreprise par entreprise** · **S'entraîner pour cette catégorie**.
+- Exercice inventé : badge « Inventé par Kairo » ; « Écrit à partir de ce qui est public sur ce type de tour, jamais
+  d'après un vrai test. »
+- À faire (Aujourd'hui) : « Préparer les candidatures {entreprise} », à l'échéance du rappel.
+- Formulaire d'entretien : **Tour (préparation)** — « Aucun » ; aide : « Ce tour passe en « Vérifié » pour toi,
+  avec tes exercices. »

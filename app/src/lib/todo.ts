@@ -80,9 +80,19 @@ export interface AutoTask {
   detail: string;
   /** L'échéance (date ISO), quand il y en a une. */
   due: string | null;
-  /** Ce que la ligne ouvre : la fiche, et la section à mettre en avant. */
-  open: { opportunityId: string; focus: "dossier" | "runner" | null };
+  /** Ce que la ligne ouvre : la fiche (et la section à mettre en avant), ou une page. */
+  open: { opportunityId: string; focus: "dossier" | "runner" | null } | { href: string };
 }
+
+/** Un rappel de préparation (migration 143) : l'entreprise et la date choisies dans son plan. */
+export interface PrepReminder {
+  companyKey: string;
+  name: string;
+  remindOn: string;
+}
+
+/** Le rappel d'une préparation entre dans « À faire » une semaine avant sa date. */
+export const PREP_REMINDER_LEAD_DAYS = 7;
 
 const PREP_TEXT: Partial<Record<string, string>> = {
   prep_ready: "Valider le dossier",
@@ -97,7 +107,7 @@ const PREP_TEXT: Partial<Record<string, string>> = {
  * - test en ligne à rendre d'ici demain ; entretien aujourd'hui ou demain (à préparer) ;
  * - date limite de candidature aujourd'hui ou demain (signal ou Wishlist).
  */
-export function autoTasks(input: { actions: DueAction[]; deadlines: DeadlineItem[]; today: string }): AutoTask[] {
+export function autoTasks(input: { actions: DueAction[]; deadlines: DeadlineItem[]; today: string; prep?: PrepReminder[] }): AutoTask[] {
   const { today } = input;
   const out: AutoTask[] = [];
   const soon = (day: string | null) => day !== null && daysBetween(today, day) <= 1;
@@ -129,6 +139,16 @@ export function autoTasks(input: { actions: DueAction[]; deadlines: DeadlineItem
       detail: `${d.o.company} · ${d.o.title}`,
       due: d.day,
       open: { opportunityId: d.o.id, focus: null },
+    });
+  }
+  for (const r of input.prep ?? []) {
+    if (daysBetween(today, r.remindOn) > PREP_REMINDER_LEAD_DAYS) continue;
+    out.push({
+      key: `prepa:${r.companyKey}:${r.remindOn}`,
+      text: "Préparer les candidatures",
+      detail: r.name,
+      due: r.remindOn,
+      open: { href: `/entretiens/preparation/${r.companyKey}` },
     });
   }
   const seen = new Set<string>();
