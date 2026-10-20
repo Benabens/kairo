@@ -219,3 +219,77 @@ section de Réglages.
   déclaré, copies jamais réunies d'un espace à l'autre, index des alias, définition unique d'une
   copie d'agrégateur, `aria-label` sans rôle, rapport.
 - Audit `prelaunch` : `PRELAUNCH-AUDIT-2026-10-20-couverture.md`.
+
+## 10. Lot 2 — décisions de Ben du 21/10 (branche `couverture-2`)
+
+**Décisions appliquées**
+
+1. **Visa non mentionné sans effet chez une firme de tête** (rank-v5). Un refus écrit ferme
+   toujours. Citadel Securities « Software Engineer – Intern (Europe) » (Londres) : 95.
+2. **Banques** dans les firmes de tête de Ben : clé `top_firms` de son profil
+   (`scraper/profile.yaml`) — Goldman Sachs, JPMorgan, Morgan Stanley, Jefferies, toutes au
+   catalogue (catégorie banques). Pas dans `priority_companies` : cette liste entre dans la
+   version des notes de l'IA ; l'éditer aurait périmé ses ≈ 27 000 notes et relancé une
+   notation complète sur son abonnement. `top_firms` n'est lue que par le classement, et
+   n'apparaît jamais dans le profil d'un autre compte.
+3. **Suivies à la main** (`manual` au catalogue, « Suivie à la main » dans le garde-fou et dans
+   Réglages) : Balyasny (portail Aura), Goldman Sachs (robots.txt), Jefferies (défi anti-robot).
+4. **Stages Europe de Citadel dans le Pipeline de Ben** (Repéré) : posés par le chemin de l'ajout à
+   la main (`app/scripts/add-offers.mts`, session de son compte, `persistManualOpportunity`),
+   APRÈS la collecte, pour réutiliser les lignes du catalogue (la réconciliation quotidienne
+   aurait de toute façon rattaché une offre privée à la ligne de même adresse).
+
+| Firme | Titre officiel | Lieux (page officielle) | Note aujourd'hui | Après fusion |
+|---|---|---|---:|---:|
+| Citadel Securities | Quantitative Research Analyst Intern – BS/MS (Europe) | London, Paris, Zurich | 88 | 93 |
+| Citadel Securities | Quantitative Research Analyst Intern – BS/MS (Europe) (`…-europe-2`) | London, Zurich | 88 | 93 |
+| Citadel | Quantitative Research Analyst Intern – BS/MS (Europe) | London, Paris, Zurich | 88 | 93 |
+| Citadel Securities | Software Engineer – Intern (Europe) | London | 86 | 91 |
+| Citadel | Software Engineer – Intern (Europe) | London | 85 | 90 |
+| Citadel Securities | Quantitative Trading – Intern (Europe) | Amsterdam, London, Paris | 84 | 88 |
+| Citadel | Investment & Trading – Intern (Europe) | Amsterdam, London, Paris | 81 | 86 |
+| Citadel Securities | Rates Trading – Intern (Europe) | Amsterdam, London, Paris | 78 | 83 |
+| Citadel | Sector Data Analyst – Intern (Europe) | London | 76 | 80 |
+| Citadel | Operations Analyst – Intern (Europe) | London | 36 | 36 |
+
+Notes de Ben (claude-cli, abonnement). « Aujourd'hui » = écrite par l'ingestion du 21/10 ;
+« après fusion » = calculée en lecture seule par le code de la branche (région « Europe » lue,
+§ ci-dessous) ; le premier `rerank.py --all` du scan l'écrira. Dans Kairo, les cartes portent le
+titre reconstruit depuis l'adresse (« Investment Trading », sans « & ») et la région « Europe »
+jusqu'à la capture du navigateur (#75). Operations Analyst : intérêt 45, rôle hors domaines
+(pas de prime).
+
+**Règle de collecte du 21/10** (`docs/SOURCES.md` § 15, `CLAUDE.md`) : une source que seules
+ses CGU interdisent se lit (pages publiques, sans connexion, une passe par jour, `KairoBot`),
+drapeau `tos_restricted`, réservée au propriétaire tant que `KAIRO_TOS_RESTRICTED_PUBLIC` ne
+l'ouvre pas, jamais en passe saison. Défi, connexion, robots.txt qui interdit : toujours non.
+
+| Source | État au 21/10 |
+|---|---|
+| Citadel, Citadel Securities | **ajoutées** : sitemap carrière seul (2 requêtes par site), 116 annonces dont 55 stages collectées et notées ; page d'annonce jamais demandée |
+| Two Sigma | **rallumée** : 63 annonces, 34 gardées, collectée et notée le 21/10 |
+| Apple, Amazon | **rallumées** (98 et 607 annonces, sans défi) ; première collecte au prochain scan |
+| Meta | **ajoutée** : sitemap + JSON-LD de chaque page ; tourne dès la migration 171 appliquée (300 pages par passe, ≈ 4 jours pour tout lire une fois) |
+| Goldman Sachs, Jefferies, Balyasny | suivies à la main |
+| Airbus | autorisée, gardée éteinte (première lecture ≈ 750 requêtes, hors du budget du scan du lundi) |
+
+**Mémoire des annonces écartées** (migration **171**, `source_seen`, à appliquer par Cowork ;
+retour arrière `supabase/rollback/171_source_seen_down.sql`) : sans elle, Meta n'est pas lu (le
+scan le dit) ; tout le reste tourne.
+
+**Régions** (`signals` v4) : relevé au rattrapage — « Europe » (région seule, « lieu non
+précisé ») passait derrière « United States » (gratuit pour une firme de tête), et les stages
+« Asia » de Citadel restaient à 84-88. Une région se lit maintenant par les pays qu'elle couvre,
+sans jamais en nommer un ; « Asie » est hors de portée pour Ben.
+
+**Capture du texte par le navigateur** : n'existe pas dans l'extension (elle lit les champs de
+formulaire, et 300 caractères à l'envoi) → ticket #75.
+
+**Incident évité, à signaler** : pendant le lot 2, mon test SQL de la 171 et une application à la
+main de la migration sont tombés sur la base de répétition locale d'une AUTRE session (même port).
+Rien de sa base n'a été modifié hormis la table `source_seen` (vide), retirée aussitôt par le
+script de retour arrière ; la CI a ensuite été rejouée sur ma propre base (port à part).
+
+**Rattrapage en prod (21/10, 00:44-00:52)** : `registry_jobs.py sync` (12 lignes ajoutées à
+`source_registry`, drapeaux réservés posés), collecte Citadel ×2 + Two Sigma (47 requêtes), 144
+offres notées par claude-cli, 150 ingérées (run `5afcc1a0`), 10 cartes posées au Pipeline de Ben.
