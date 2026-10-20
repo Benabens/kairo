@@ -137,7 +137,7 @@ tombe jamais à 0 (palier réservé aux offres écartées).
 | Contrat | annonce rangée en stage, sans mention de stage (`role` = `unmarked`) | × 0,5 | `type:à-vérifier` |
 | | … dont le titre nomme un poste confirmé (`senior`) | × 0,3 | `type:poste-confirmé` |
 | Firme de tête (rank-v4, § 13) | stage d'une firme de tête du compte, intérêt ≥ 70, rien ne ferme | écart à 100 réduit de 40 % | `firme:tête` |
-| | … pays « visa », l'annonce n'en dit rien (ou dit sponsoriser) | × 0,90 au lieu de 0,55 (0,85) | `geo:visa` |
+| | … pays « visa », l'annonce n'en dit rien (ou dit sponsoriser) | × 1 au lieu de 0,55 (0,85) — rank-v5 | `geo:visa` |
 | | … annonce sans texte | × 0,95 au lieu de 0,90 | `niveau:à-vérifier` |
 
 Le principe : une pénalité forte demande une preuve lue dans l'annonce ; un indice est signalé et
@@ -552,3 +552,15 @@ Cloudflare (Austin).
 
 À confirmer par Ben : 0,90 pour le visa, le seuil d'intérêt 70, l'écart × 0,6, et les banques
 hors de ses firmes de tête (sa liste n'en nomme aucune).
+
+### Rank-v5 (21/10) : décisions de Ben
+
+- **Visa non dit sans effet chez une firme de tête** (× 1 au lieu de 0,90). Un refus écrit
+  (`visa:refusé`) ferme toujours. Citadel Securities « Software Engineer – Intern (Europe) »
+  (Londres) 90 → 95, comme le stage QT Europe ; la copie LinkedIn « QR Analyst – Intern (US) »
+  sans texte 87 → 92.
+- **Banques** dans les firmes de tête du propriétaire : clé `top_firms` de `scraper/profile.yaml`
+  (Goldman Sachs, JPMorgan, Morgan Stanley, Jefferies ; la catégorie banque entre en entier).
+  Pas dans `priority_companies` : cette liste entre dans la version des notes de l'IA
+  (`scoring/version.py`), l'éditer aurait périmé les ≈ 27 000 notes de Ben et relancé leur
+  notation complète ; `top_firms` n'est lue que par le classement.

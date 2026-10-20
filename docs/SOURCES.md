@@ -371,24 +371,24 @@ Répétition locale du 12/10 (Postgres de test, offres réellement collectées) 
 
 | Entreprise | Connecteur | Offres étudiantes vues à la répétition | Pourquoi | Suite |
 |---|---|---:|---|---|
-| Apple | `apple` | 81 | ses conditions interdisent tout accès automatisé | on n'y touche plus (Ben, 13/10) |
-| Two Sigma | `avature` | 10 | accès automatisé interdit sans accord écrit | on n'y touche plus (Ben, 13/10) |
-| Amazon | `amazon` | 592 | ses conditions interdisent robots et outils d'extraction | reste éteinte |
+| Apple | `apple` | 81 | ses conditions interdisent tout accès automatisé | **rallumée le 21/10** sous la règle `tos_restricted` (§ 15) : 98 annonces relues sans défi |
+| Two Sigma | `avature` | 10 | accès automatisé interdit sans accord écrit | **rallumée le 21/10** (`tos_restricted`, § 15) : 63 annonces, 11 étudiantes, sans défi |
+| Amazon | `amazon` | 592 | ses conditions interdisent robots et outils d'extraction | **rallumée le 21/10** (`tos_restricted`, § 15) : 607 annonces sans défi |
 | Airbus | `workday` (ligne écrite, `owner_only: true`) | 713 | les conditions d'airbus.com interdisent d'extraire et de réutiliser le contenu de « notre Site » ; ses offres sont sur son site Workday, qui n'en affiche pas d'autres | **décision de Ben attendue** : pas de collecte si ces conditions valent pour toutes ses offres, collecte pour le propriétaire seul sinon (§ 9) |
 
 **Non couvertes** :
 
 | Entreprise | Plateforme constatée | Pourquoi |
 |---|---|---|
-| Citadel, Citadel Securities | site maison WordPress (portail étudiant commun, aucune plateforme tierce : ni Greenhouse, ni Lever, ni Ashby) | **conditions d'utilisation** (avril 2026, les mêmes sur les deux sites) : usage « solely for your own private, non-commercial informational purposes », et interdiction d'utiliser le site « to spam, phish, pharm, pretext, spider, crawl, or scrape » ; s'y ajoute le défi anti-robot (403 Cloudflare) sur chaque page d'annonce, sur l'API WordPress, et sur le robots.txt de citadelsecurities.com. Sondé le 20/10 : leurs sitemaps carrières (`career-sitemap.xml`, 63 et 79 annonces) répondent à KairoBot, mais les lire chaque jour serait déjà collecter — pas de connecteur. Alternative : suivi à la main (Pipeline › ajouter une offre, avec l'adresse) ; le garde-fou (§ 14) la dit « non couverte » en permanence. Une recherche LinkedIn ciblée (« Citadel Securities intern », Londres, Amsterdam) ne rend aucune annonce Citadel : pas de copies à espérer de ce côté |
+| Citadel, Citadel Securities | site maison WordPress | **couvertes depuis le 21/10** par leur sitemap carrière (`tos_restricted`, § 15) : titre reconstruit depuis l'adresse, région en guise de lieu ; les pages d'annonce servent un défi Cloudflare et ne sont jamais demandées — leur texte viendra du navigateur de la personne (ticket de capture, § 15) |
 | Morgan Stanley (campus) | tal.net (`morganstanley.tal.net`) | 111 annonces lues le 12/10 ; depuis le 13/10 le site sert un défi anti-robot (« Quick Check Needed », en HTTP 200) à la place de sa liste. Ligne sortie du registre, connecteur `talnet` gardé ; pour reprendre, vérifier à la main que la liste répond et remettre la ligne (elle est en commentaire dans `registry.yaml`). Le site Eightfold (postes confirmés) reste lu. |
-| Goldman Sachs | site maison (`higher.gs.com`) | son robots.txt interdit `/roles` |
-| Jefferies | tal.net (`jefferies.tal.net`) | défi « Quick Check Needed » (ALTCHA) avant la liste |
+| Goldman Sachs | site maison (`higher.gs.com`) | son robots.txt interdit `/roles` : **suivie à la main** (la règle du 21/10 ne passe jamais outre un robots.txt) |
+| Jefferies | tal.net (`jefferies.tal.net`) | défi « Quick Check Needed » (ALTCHA) avant la liste : **suivie à la main** (un défi ne se contourne jamais) |
 | BNP Paribas | site maison | pare-feu applicatif : « Access Denied » (403) pour un robot déclaré |
 | Natixis | application du groupe BPCE (`recrutement.natixis.com`) | son robots.txt interdit les pages d'offres (`/emploi/`, `/emplois/`, la recherche) |
 | UBS | BrassRing (`jobs.ubs.com`, TGnewUI) | la page ne porte que quelques offres mises en avant ; la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres |
-| Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap. Re-sondé le 20/10 : robots.txt permissif des deux côtés, mais le sitemap de bamfunds.com ne nomme que quatre pages carrières génériques et celui du portail renvoie une vue vide (404) ; aucun board Greenhouse / Lever / Ashby. Barrière technique, pas juridique : un connecteur Aura serait à réécrire à chaque version du portail — non écrit, à décider |
-| Meta | site maison (`metacareers.com`) | un sitemap public liste 1 153 annonces, mais les Conditions de service de Meta interdisent de collecter des données sur ses produits par des moyens automatisés sans autorisation préalable : aucun connecteur |
+| Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap. Re-sondé le 20/10 : robots.txt permissif des deux côtés, mais le sitemap de bamfunds.com ne nomme que quatre pages carrières génériques et celui du portail renvoie une vue vide (404) ; aucun board Greenhouse / Lever / Ashby. Barrière technique, pas juridique : un connecteur Aura serait à réécrire à chaque version du portail — non écrit, à décider — **suivie à la main** (décision de Ben du 21/10) |
+| Meta | site maison (`metacareers.com`) | **couverte depuis le 21/10** (`tos_restricted`, § 15) : sitemap des offres (numéros seuls) puis le bloc JSON-LD de chaque page — chemins permis par robots.txt, aucun défi ; lue seulement avec la mémoire des annonces écartées (migration 171) |
 | Dassault Systèmes | site maison (`www.3ds.com/careers`) | ses conditions interdisent « the use of robots, data mining or any other similar data collection and/or extraction tool » : aucun connecteur |
 | EDF | site maison (`www.edf.fr/edf-recrute`) | 403 pour un robot déclaré, et ses mentions interdisent « toute réutilisation, reproduction ou extraction » de ses bases |
 | Safran | site maison (`www.safran-group.com`) | défi anti-robot (403) pour un robot déclaré : non contourné |
@@ -405,7 +405,7 @@ Répétition locale du 12/10 (Postgres de test, offres réellement collectées) 
 - **Alias de sociétés** (« Airbus Aircraft », « Airbus Protect », « Cea - Commissariat à l'Energie Atomique », « … SGCIB ») : écrits puis retirés à la relecture. Un alias ne change que la clé de doublons des lignes lues APRÈS lui : `rerank.py --all` ne recalcule la clé que des annonces jamais lues ou dont les faits sont périmés (`refresh_facts`), pas celle des reprises LinkedIn déjà au catalogue — `docs/RANKING.md` § 7 dit l'inverse. À traiter côté classement (remettre les clés à zéro, ou monter la version des faits), avec les alias.
 - **Le texte des offres de tête, ce que l'étape D ne règle pas** (§ 12) : une annonce fermée sur la page carrière mais encore reprise par LinkedIn, et une annonce à plusieurs lieux (une ligne côté employeur, une par ville côté LinkedIn — `docs/RANKING.md` § 11, point 3). NVIDIA écrit ses lieux « pays, ville » (« Switzerland, Zurich ») : la clé de ville en retient le pays, sa reprise LinkedIn de Zurich ne le rejoint pas. Clé de doublons du classement : pas touchée ici.
 - **Texte libre des offres** : repris tel quel par tous les connecteurs ; une adresse ou un nom écrits dans le corps d'une annonce y restent (seuls les champs de personne sont écartés).
-- **Mémoire des annonces déjà lues** : le collecteur ne retient que les annonces GARDÉES ; une annonce lue puis écartée est relue au passage suivant. Elle ne servirait qu'aux 64 offres étudiantes de Société Générale au nom de page muet (source activée à l'étape D, pour le propriétaire) : il faudrait lire une fois les 1 025 pages du site, ≈ 700 Ko chacune. Pas écrite. Numéros 108 et 109 libres.
+- **Mémoire des annonces déjà lues** : écrite le 21/10 (migration 171, `source_seen`, § 15) — d'abord pour Meta ; Société Générale pourrait s'en servir pour lire une fois ses 1 025 pages (non fait).
 - **Une relecture de liste par passage** (Workday, Eightfold) : si un site annonce durablement un total que sa liste n'atteint pas, ses requêtes de liste doublent à chaque scan. Borné (une relecture), mais à surveiller dans `scrape_run.source_metrics.boards` (`requests`).
 - **Rapprochement d'une offre directe et de sa reprise LinkedIn au titre reformulé** : ni l'empreinte ni la clé de doublons du classement ne les réunissent (§ 6).
 - **Test de bout en bout à travers PostgREST** (`docs/TENANCY.md` § 10) pour l'écran « Entreprises suivies » : les droits sont prouvés en SQL à deux comptes, l'écran contre un faux client ; le binaire PostgREST n'était pas disponible en local.
@@ -485,7 +485,7 @@ tête, et qu'un trou comme Citadel (aucun stage officiel, douze copies LinkedIn 
   Ouverts à tous comme les autres boards de fournisseur (conditions des employeurs non lues,
   `docs/CATALOGUE-PUBLIC.md`). Première collecte d'un board seul :
   `uv run python run.py --only boards --source ats:greenhouse:<slug>` (répétable).
-- **Toujours non couvertes** : Citadel et Citadel Securities (conditions + défi, § 10), Balyasny
+- **Non couvertes au 21/10** : Google DeepMind (passe par Google Careers, lu en partie). Suivies à la main : Balyasny, Goldman Sachs, Jefferies. Citadel, Citadel Securities, Meta, Two Sigma, Apple, Amazon : couvertes sous la règle du 21/10 (§ 15).
   (Salesforce), Two Sigma, Apple, Amazon, Meta (conditions), Goldman Sachs (robots.txt),
   Jefferies (défi), Google DeepMind (passe par Google Careers, lu en partie).
 - **Garde-fou** (`scraper/coverage_guard.py`, à chaque ingestion, scan comme passe saison) : une
@@ -497,3 +497,41 @@ tête, et qu'un trou comme Citadel (aucun stage officiel, douze copies LinkedIn 
   l'ingestion et dans `scrape_run.source_metrics.coverage` ; le propriétaire le voit dans
   Réglages › « Couverture des firmes de tête » (les pannes d'abord). Aucune migration ; il ne
   bloque jamais un scan.
+
+## 15. Règle du 21/10 : les sources que seules leurs CGU interdisent
+
+Décision de Ben (21/10, via Cowork) : collecter les offres de stage publiques est le but de
+Kairo, et c'est lui qui décide du risque lié aux conditions d'utilisation. Elle remplace la
+règle « CGU interdisent l'accès automatisé = pas de collecte ».
+
+- **Autorisé** quand l'employeur l'interdit seulement dans ses CGU : lecture de pages publiques,
+  sans connexion, une passe par jour au plus, débit bas, identité honnête (`KairoBot`). La ligne
+  du registre porte `tos_restricted: true` : jamais en passe saison (`season` ignoré), et ses
+  offres sont réservées au propriétaire tant que le réglage global `KAIRO_TOS_RESTRICTED_PUBLIC=1`
+  ne les ouvre pas aux autres comptes (Kairo est payant : risque commercial). La base ne rouvre
+  jamais seule une source fermée : après avoir posé le réglage, rouvrir les sources concernées
+  reste un acte explicite en base (migration 106).
+- **Toujours interdit**, non négociable : contourner un défi anti-robot / Cloudflare / captcha,
+  se connecter, ignorer un robots.txt qui interdit le chemin.
+
+Appliquée le 21/10 :
+
+| Source | Ce qui est lu | État |
+|---|---|---|
+| Citadel, Citadel Securities | `career-sitemap.xml` (une requête par site et par jour ; Crawl-delay 10 s) | titre reconstruit depuis l'adresse (9 titres officiels sur 10 retrouvés à l'identique, « & » perdu), région en guise de lieu, pas de texte — page d'annonce derrière un défi, jamais demandée |
+| Meta | `/jobsearch/sitemap.xml`, puis le bloc JSON-LD de chaque annonce | texte, lieux, type de contrat ; `needs_memory`, `students_only`, `max_reads: 300` ; ne tourne qu'avec la migration 171 |
+| Two Sigma, Apple, Amazon | leurs connecteurs d'avant (éteints le 13/10) | rallumés ; listes relues sans défi le 21/10 |
+| Goldman Sachs | — | robots.txt interdit : suivie à la main |
+| Jefferies | — | défi anti-robot : suivie à la main |
+| Balyasny | — | barrière technique (protocole Aura) : suivie à la main |
+| Airbus | connecteur Workday écrit | autorisée, gardée éteinte : première lecture ≈ 750 requêtes, hors du budget du scan du lundi |
+
+**Mémoire des annonces lues et écartées** (migration 171, `public.source_seen`, service_role seul).
+Une liste sans titres (Meta) oblige à lire chaque annonce ; celles qu'on écarte sont retenues
+(`registry_jobs.remember`, à l'ingestion) et le scan ne les redemande plus, même le lundi (jour
+où tout le reste est relu). Un board `needs_memory` n'est pas lu tant que la table manque (le scan
+le dit dans ses incidents).
+
+**Texte des annonces Citadel** : Kairo ne le lit pas (défi). Il viendra du navigateur de la
+personne qui ouvre l'annonce : capture côté utilisateur par l'extension — pas encore écrite,
+ticket ouvert (voir `docs/couverture/RAPPORT.md` § 10).
