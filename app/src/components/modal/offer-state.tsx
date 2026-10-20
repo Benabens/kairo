@@ -9,12 +9,25 @@
  *   offres de l'entreprise, la file « À envoyer » les garde hors du lot, et le copilote demande
  *   confirmation avant d'y préparer une nouvelle candidature.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { fetchOfferExpiry } from "@/lib/data-actions";
 import { confirmQuestion, IN_PROCESS_BADGE, localToday as today, processDetail, processOf, type CompanyProcess } from "@/lib/company-process";
-import { EXPIRED_BADGE, expiryHeadline, expiryWhy, type OfferExpiry } from "@/lib/offer-health";
+import { Icon } from "@/components/ui/icons";
+import { referenceNowMs } from "@/lib/format";
+import {
+  EXPIRED_BADGE,
+  UNSURE_BADGE,
+  UNSURE_HEADLINE,
+  agedCopy,
+  agedCopyNotice,
+  expiryHeadline,
+  expiryWhy,
+  type OfferExpiry,
+} from "@/lib/offer-health";
 import { useAppState, useAppStore } from "@/lib/store";
+import { targetIndex, targetOf } from "@/lib/targets";
+import type { Opportunity } from "@/lib/types";
 
 /**
  * L'expiration de l'offre, lue à l'ouverture de la fiche ; `undefined` tant qu'elle n'est pas lue.
@@ -49,6 +62,33 @@ export function RetiredNotice({ expiry }: { expiry: OfferExpiry }) {
         {expiry.evidence ? <> Vu : {expiry.evidence}.</> : null}{" "}
         <span className="dim">Sortie de ton Inbox et de la file « À envoyer » ; elle reste ici et au Pipeline.</span>
       </p>
+    </div>
+  );
+}
+
+/**
+ * Reprise LinkedIn / Indeed de plus de 60 jours d'une entreprise cible du compte (175) : la
+ * passe de nuit ne la présume plus retirée (Kairo ne lit aucune page carrière de l'entreprise),
+ * la fiche dit de la vérifier sur l'annonce.
+ */
+export function AgedCopyNotice({ opp }: { opp: Opportunity }) {
+  const state = useAppState();
+  const index = useMemo(() => targetIndex(state.companyTargets), [state.companyTargets]);
+  const aged = targetOf(index, opp.company) ? agedCopy(opp, referenceNowMs()) : null;
+  if (!aged) return null;
+  return (
+    <div className="m-sect offer-retired" role="status">
+      <h3>
+        <span className="state-badge unsure">{UNSURE_BADGE}</span> {UNSURE_HEADLINE}
+      </h3>
+      <p>{agedCopyNotice(opp.company, aged)}</p>
+      {opp.url ? (
+        <p>
+          <a className="block-link" href={opp.url} target="_blank" rel="noopener noreferrer">
+            Ouvrir l&apos;annonce <Icon name="arrow" size={13} />
+          </a>
+        </p>
+      ) : null}
     </div>
   );
 }

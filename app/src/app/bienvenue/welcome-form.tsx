@@ -2,6 +2,8 @@
 
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
+import { TargetsPicker } from "@/components/ui/targets-picker";
+import type { CompanyTarget } from "@/lib/targets";
 import type { Places } from "@/lib/feasibility";
 import { cleanTags, HEADLINE_MAX, STUDY_LEVEL_LABELS, TAGS_MAX, type OnboardingField } from "@/lib/onboarding";
 import { DEFAULT_ALERT_THRESHOLD, STUDY_LEVELS } from "@/lib/types";
@@ -18,6 +20,8 @@ export function WelcomeForm() {
   // Listes fermées, tenues ici : un pays ajouté d'un côté quitte l'autre (`withPlace`).
   const [places, setPlaces] = useState<Places>({ workCountries: [], visaCountries: [] });
   const [languages, setLanguages] = useState<string[]>([]);
+  // Entreprises cibles (175) : rien de coché d'office ; la liste part en JSON avec le formulaire.
+  const [targets, setTargets] = useState<CompanyTarget[]>([]);
   // Une erreur vaut pour la réponse qui l'a produite : dès que son champ est modifié, elle
   // s'efface (le serveur revalide à l'envoi suivant).
   const [touched, setTouched] = useState<{ after: WelcomeState; fields: Set<string> }>({ after: state, fields: new Set() });
@@ -163,6 +167,23 @@ export function WelcomeForm() {
         )}
       </Field>
 
+      <Field
+        name="targets"
+        label="Entreprises que tu vises"
+        optional
+        help="Leurs stages montent dans ton classement, les rêves plus que les cibles. Tu pourras tout changer dans Réglages."
+      >
+        {(ids) => (
+          <TargetsPicker
+            value={targets}
+            onChange={setTargets}
+            name="targets"
+            inputId={ids.id}
+            describedBy={ids["aria-describedby"]}
+          />
+        )}
+      </Field>
+
       <div className="welcome-pair">
         <Field
           name="earliestStart"
@@ -230,7 +251,7 @@ function Field({
   children,
 }: {
   /** Les listes fermées (pays, langues) ne peuvent pas être refusées : pas d'erreur pour elles. */
-  name: OnboardingField | "workCountries" | "visaCountries" | "languages" | "alertEmail";
+  name: OnboardingField | "workCountries" | "visaCountries" | "languages" | "alertEmail" | "targets";
   label: string;
   help: string;
   error?: string;

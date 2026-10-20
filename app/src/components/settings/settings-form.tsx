@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
+import { TargetsPicker } from "@/components/ui/targets-picker";
+import { TARGETS_UNAVAILABLE } from "@/lib/targets-db";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { rankStatus } from "@/lib/llm-jobs";
 import { useAppState, useAppStore } from "@/lib/store";
@@ -194,6 +196,21 @@ export function SettingsForm() {
               </div>
             </Field>
           ) : null}
+        </section>
+
+        {/* Entreprises cibles (175, docs/RANKING.md § 14) : pour TOUS les comptes. Rien d'office ;
+            un changement de nom ou de niveau enfile le recalcul du classement, sans IA. */}
+        <section className="set-sect" aria-labelledby="set-cibles">
+          <h2 id="set-cibles">Entreprises cibles</h2>
+          <p className="set-intro">
+            Les entreprises que tu vises. Leurs stages et programmes montent dans ton classement, les rêves plus que les cibles.
+            Une offre que tu ne peux pas prendre (doctorat demandé, pays hors de tes listes) ne monte pas : sa raison le dit.
+          </p>
+          {state.targetsAvailable ? (
+            <TargetsPicker value={state.companyTargets} onChange={(list) => store.saveTargets(list)} />
+          ) : (
+            <p className="set-static">{TARGETS_UNAVAILABLE}</p>
+          )}
         </section>
 
         {/* Faisabilité (docs/RANKING.md § 2) : pour TOUS les comptes, propriétaire compris. Le
