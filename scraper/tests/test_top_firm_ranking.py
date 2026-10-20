@@ -101,6 +101,13 @@ class TopFirmTests(unittest.TestCase):
         self.assertLess(got["score"], 25)
         self.assertNotIn("firme:tête", got["rank_flags"])
 
+    def test_without_a_declared_level_a_phd_internship_gets_nothing(self) -> None:
+        # Le compte n'a pas dit son niveau : la règle du niveau se tait, la prime aussi.
+        unknown = ranking.Ranker.from_profile({**PROFILE, "study_level": None}, FIRMS)
+        got = unknown.reading(85, "Stage QR.", QR_PHD)
+        self.assertNotIn("firme:tête", got["rank_flags"])
+        self.assertLessEqual(got["score"], 85)
+
     def test_a_salaried_or_senior_role_gets_nothing(self) -> None:
         job = {**SWE_EUROPE, "title": "Senior Software Engineer", "space": "job",
                "description": "Ten years of experience building low-latency systems."}

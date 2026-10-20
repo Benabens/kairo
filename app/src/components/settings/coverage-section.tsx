@@ -20,7 +20,6 @@ function counts(gap: CoverageGap): string {
 export function CoverageSection() {
   const state = useAppState();
   const report = latestCoverage(state.runs);
-  const stale = report?.gaps.filter((gap) => gap.kind === "stale").length ?? 0;
   return (
     <section className="set-sect" id="couverture">
       <h2>Couverture des firmes de tête</h2>
@@ -35,7 +34,7 @@ export function CoverageSection() {
       ) : report.gaps.length === 0 ? (
         <p className="block-empty">Chaque firme de tête a une source lue et à jour.</p>
       ) : (
-        <div className="runs" aria-label={`${stale} source${stale > 1 ? "s" : ""} en panne`}>
+        <div className="runs">
           {report.gaps.map((gap) => (
             <div
               className="run-row src-row"

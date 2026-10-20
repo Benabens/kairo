@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from dedupe import from_aggregator
 from scoring import top_firms
 from sources import registry
 
@@ -68,7 +69,8 @@ def gaps(
         firm = catalogue.firm_of(offer.get("company"))
         if firm is not None:
             counts = held.setdefault(firm.name, [0, 0])
-            counts[0 if _official(offer.get("source")) else 1] += 1
+            counts[0] += _official(offer.get("source"))
+            counts[1] += from_aggregator(offer.get("source"))
     by_firm: dict[str, list[dict]] = {}
     for row in sources:
         firm = catalogue.firm_of(row.get("company"))

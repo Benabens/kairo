@@ -244,9 +244,14 @@ def cluster_keys(cluster: str | None, location: str | None) -> tuple[str, ...]:
 _FILED_SPACES = ("internship", "job")
 
 
+def from_aggregator(source: str | None) -> bool:
+    """Une copie d'agrégateur (LinkedIn, Indeed, JSearch…) : ni une page carrière (`ats:`), ni
+    une source maison (`custom:`)."""
+    return not str(source or "").startswith(("ats:", "custom:"))
+
+
 def _aggregated(row: dict) -> bool:
-    """Une copie d'agrégateur (LinkedIn, Indeed…) : ni une page carrière, ni une source maison."""
-    return not str(row.get("source") or "").startswith(("ats:", "custom:"))
+    return from_aggregator(row.get("source"))
 
 
 def _space(row: dict) -> str:
@@ -380,8 +385,10 @@ def elect(members: list[dict]) -> dict[str, str | None]:
                 continue
             same_board = source.startswith("ats:") and member.get("source") == source
             exposed = bool(hub.get("owner_only")) and not member.get("owner_only")
-            # Une page carrière d'un autre espace (réunie par une copie) : une autre annonce.
-            other = not _aggregated(member) and _space(member) != _space(hub)
+            # D'un espace à l'autre, seule une copie passe derrière une page carrière : deux
+            # pages carrières, ou deux copies, réunies par ailleurs restent deux annonces.
+            crossing = _aggregated(member) and not _aggregated(hub)
+            other = _space(member) != _space(hub) and not crossing
             if _lists(hub, member) and not same_board and not exposed and not other:
                 verdict[str(member["id"])] = str(hub["id"])
             else:

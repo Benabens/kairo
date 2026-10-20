@@ -73,6 +73,11 @@ class GapTests(unittest.TestCase):
         # La source est en panne depuis 5 jours, mais ses stages ouverts sont au catalogue.
         self.assertNotIn("Optiver", self.gaps)
 
+    def test_only_an_aggregator_copy_counts_as_a_copy(self) -> None:
+        held = [internship("Citadel", "linkedin"), internship("Citadel", "custom:programs")]
+        gap = by_firm(coverage.gaps(CATALOGUE, [], held, now=NOW, stale_days=3))["Citadel"]
+        self.assertEqual((gap.direct, gap.copies), (0, 1))
+
     def test_a_source_never_read_counts_as_not_read(self) -> None:
         fresh = [source("Radix Trading", "radixuniversity", ok=None)]
         gap = by_firm(coverage.gaps(CATALOGUE, fresh, [], now=NOW, stale_days=3))["Radix Trading"]

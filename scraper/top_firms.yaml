@@ -30,7 +30,7 @@ firms:
   - name: Citadel Securities
     category: quant_trading
     aliases: [Citadel Securities]
-    uncovered: "ses conditions d'utilisation (avril 2026) interdisent « spider, crawl, or scrape » et tout usage autre que privé ; ses pages d'annonce servent un défi anti-robot — à suivre à la main (Pipeline › ajouter une offre)"
+    uncovered: &citadel_terms "ses conditions d'utilisation (avril 2026) interdisent « spider, crawl, or scrape » et tout usage autre que privé ; ses pages d'annonce servent un défi anti-robot — à suivre à la main (Pipeline › ajouter une offre)"
   - {name: Hudson River Trading, category: quant_trading, aliases: [Hudson River Trading, HRT]}
   - {name: Jump Trading, category: quant_trading, aliases: [Jump Trading, Jump Crypto]}
   - {name: Optiver, category: quant_trading, aliases: [Optiver]}
@@ -53,7 +53,7 @@ firms:
   - name: Citadel
     category: hedge_fund
     aliases: [Citadel, Citadel LLC]
-    uncovered: "ses conditions d'utilisation (avril 2026) interdisent « spider, crawl, or scrape » et tout usage autre que privé ; ses pages d'annonce servent un défi anti-robot — à suivre à la main (Pipeline › ajouter une offre)"
+    uncovered: *citadel_terms
   - name: Millennium
     category: hedge_fund
     aliases: [Millennium, Millennium Management, Millennium Technology Services]

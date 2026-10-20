@@ -339,6 +339,15 @@ def factor(signals: dict | None, seeker: Seeker) -> float:
     return _assess(signals, seeker)[0]
 
 
+def _top_firm_applies(base_score: int, signals: dict, seeker: Seeker, flags: list[str]) -> bool:
+    """La règle « firme de tête » joue-t-elle ? Intérêt suffisant, aucune règle qui ferme, et
+    un niveau demandé que le compte a (un compte qui n'a pas dit son niveau ne reçoit pas la
+    prime d'une annonce qui demande un master ou un doctorat : rien ne la vérifie)."""
+    if base_score < _TOP_FIRM_MIN_INTEREST or _TOP_FIRM_BLOCKERS & set(flags):
+        return False
+    return not (seeker.level is None and signals.get("level") in _LEVEL_LABEL)
+
+
 def rerank(
     base_score: int,
     base_reason: str | None,
@@ -360,7 +369,7 @@ def rerank(
         return Reading(base_score, base_reason)
     weight, notes, flags = _assess(signals, seeker)
     raw = base_score * weight
-    if top_firm and base_score >= _TOP_FIRM_MIN_INTEREST and not _TOP_FIRM_BLOCKERS & set(flags):
+    if top_firm and _top_firm_applies(base_score, signals or {}, seeker, flags):
         weight, notes, flags = _assess(signals, seeker, top=True)
         raw = 100 - (100 - base_score * weight) * _TOP_FIRM_GAP
         notes.insert(0, f"firme de tête ({top_firm})")

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -21,7 +22,11 @@ _PUNCT_RE = re.compile(r"[^\w]+")
 
 
 def name_key(name: str | None) -> str:
-    """« Amazon.com » → « amazon com » ; « Société Générale » → « societe generale »."""
+    """« Amazon.com » → « amazon com » ; « Société Générale » → « societe generale ».
+
+    Pas `dedupe.company_key` : elle retire la forme juridique et les mots génériques en fin de
+    nom (« Man Group » → « man »), ce qui confondrait Man Group et MAN SE. Ici chaque variante
+    est écrite au catalogue."""
     decomposed = unicodedata.normalize("NFKD", str(name or "").casefold())
     plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return " ".join(_PUNCT_RE.sub(" ", plain).replace("_", " ").split())
@@ -35,18 +40,29 @@ class Firm:
     uncovered: str = ""  # pourquoi sa page carrière n'est pas lue (garde-fou de couverture)
 
 
+@lru_cache(maxsize=32)
+def _index(firms: tuple[Firm, ...]) -> dict[str, Firm]:
+    """Nom normalisé → firme (la première qui l'écrit), calculé une fois par liste de firmes :
+    `rerank --all` le consulte pour chaque offre de chaque compte."""
+    index: dict[str, Firm] = {}
+    for firm in firms:
+        for alias in firm.aliases:
+            index.setdefault(name_key(alias), firm)
+    return index
+
+
+def _firm_of(firms: tuple[Firm, ...], company: str | None) -> Firm | None:
+    key = name_key(company)
+    return _index(firms).get(key) if key else None
+
+
 @dataclass(frozen=True, slots=True)
 class Catalogue:
     firms: tuple[Firm, ...]
     categories: dict[str, str]
 
     def firm_of(self, company: str | None) -> Firm | None:
-        key = name_key(company)
-        if not key:
-            return None
-        return next(
-            (firm for firm in self.firms if key in {name_key(a) for a in firm.aliases}), None
-        )
+        return _firm_of(self.firms, company)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +74,7 @@ class AccountFirms:
     key: str
 
     def firm_of(self, company: str | None) -> Firm | None:
-        return Catalogue(self.firms, {}).firm_of(company)
+        return _firm_of(self.firms, company)
 
 
 def for_account(catalogue: Catalogue, priority: list[str] | tuple[str, ...]) -> AccountFirms:

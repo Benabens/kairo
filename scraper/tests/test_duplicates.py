@@ -382,6 +382,14 @@ class OtherSpaceTests(unittest.TestCase):
         self.assertEqual((got["pro"], got["campus"]), (None, None))
         self.assertIn(got["li"], ("pro", "campus"))
 
+    def test_two_copies_never_join_across_spaces_even_through_a_list_of_cities(self) -> None:
+        rows = [
+            placed("hub", "linkedin", "Quant Researcher", "Acme", "London, Paris", "job"),
+            placed("one", "indeed", "Quant Researcher", "Acme", "London, England, UK",
+                   "internship"),
+        ]
+        self.assertEqual(verdict(rows), {"hub": None, "one": None})
+
     def test_without_a_careers_page_the_space_still_tells_two_copies_apart(self) -> None:
         rows = [
             placed("li", "linkedin", "Software Engineer", "Acme", "London", "internship"),
