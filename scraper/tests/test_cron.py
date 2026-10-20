@@ -9,6 +9,7 @@ passe. Railway n'a pas ces règles : c'est cron.py qui les porte, et ces tests l
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 
@@ -178,3 +179,33 @@ def test_the_runner_kills_a_step_that_outlives_its_timeout() -> None:
     outcome = cron.run_step(cron.Step(("-c", "import time; time.sleep(60)")), 1)
     assert outcome.status == "timeout"
     assert time.monotonic() - started < 15
+
+
+# Les horaires que Cowork règle sur Railway sont ceux de docs/CRONS.md ; les délais de cron.py
+# doivent les séparer (c'était la garde « jamais en même temps que le scan » de season.yml).
+
+CRONS_DOC = Path(__file__).resolve().parents[2] / "docs" / "CRONS.md"
+
+
+def scheduled_minutes(service: str) -> list[int]:
+    """Minutes de la journée (UTC) où le service démarre, lues dans le tableau de CRONS.md
+    (forme « M H[,H…] * * * »)."""
+    row = next(line for line in CRONS_DOC.read_text("utf-8").splitlines()
+               if line.startswith(f"| `{service}` |"))
+    expr = next(cell.strip(" `") for cell in row.split("|") if cell.strip().endswith("* * *`"))
+    minute, hours = expr.split()[:2]
+    return sorted(int(h) * 60 + int(minute) for h in hours.split(","))
+
+
+def test_the_documented_schedules_never_overlap_given_the_pass_deadlines() -> None:
+    day = 24 * 60
+    daily = scheduled_minutes("kairo-scan")
+    season = scheduled_minutes("kairo-season")
+    assert daily == [6 * 60] and season == [8 * 60 + 23 + 180 * i for i in range(5)]
+    # Railway lance « à quelques minutes près » : un quart d'heure de marge entre deux passes.
+    margin = 15
+    daily_end = daily[0] + cron.PASSES["daily"].deadline / 60
+    season_len = cron.PASSES["season"].deadline / 60
+    assert daily_end + margin <= season[0]
+    for start, following in zip(season, season[1:] + [daily[0] + day], strict=True):
+        assert start + season_len + margin <= following

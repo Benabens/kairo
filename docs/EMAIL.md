@@ -48,12 +48,12 @@ Le lien pointe vers `/auth/confirm` de l'app (flux déjà en place), jamais vers
 
 ## Alertes d'offres (`scraper/alerts.py`)
 
-Une étape du scan quotidien, placée **après** le recalcul du classement (`scrape.yml`) : les
+Une étape du scan quotidien, placée **après** le recalcul du classement (`cron.py daily`) : les
 doublons du jour sont élus et les notes corrigées par la faisabilité. Si le classement a
 échoué, l'étape ne tourne pas : les offres du jour partent le lendemain, encore récentes. Un
 `ingest.py` lancé à la main n'envoie plus rien : c'est `alerts.py` qui envoie.
 
-**Dans la journée** (`season.yml`, `alerts.py --scan-account-only`, `docs/SOURCES.md` § 13) : la passe
+**Dans la journée** (`cron.py season`, `alerts.py --scan-account-only`, `docs/SOURCES.md` § 13) : la passe
 « saison » relance l'alerte toutes les 3 h, pour le SEUL compte du scan et s'il a demandé l'e-mail.
 Les autres comptes ont demandé un e-mail par jour : rien ne leur part en dehors du scan quotidien.
 Mêmes règles, même marque `alerted_at` : une annonce n'est jamais annoncée deux fois. Au plus cinq

@@ -13,7 +13,7 @@ Fonctions en **dub1** (Dublin, `app/vercel.json`) : la région de Supabase
 | Brique | Où | Comment ça se déploie |
 |---|---|---|
 | Front Next.js (`app/`) | Vercel, projet `app` | `./deploy.sh` depuis la racine (CLI uniquement — **pas d'intégration Git** : un push sur `main` ne déploie rien) |
-| Scraper / alertes (`scraper/`) | GitHub Actions | `.github/workflows/scrape.yml`, cron 06:00 UTC + `workflow_dispatch` — se met à jour au push |
+| Scraper / alertes, passe saison, sauvegarde, veille des modèles | Railway, projet `kairo`, services cron `kairo-scan`, `kairo-season`, `kairo-backup`, `kairo-models-watch` (créés par Cowork après la fusion de la PR infra-cron) | suivent `main` comme les workers ; services, horaires, variables : `docs/CRONS.md`. Les workflows GitHub du même nom = secours manuel |
 | Workers `kairo-llm-worker` et `kairo-apply` | Railway, projet `kairo` | seuls, à chaque push sur `main` qui touche `scraper/**` (voir « Railway » plus bas) |
 | Base + auth | Supabase `ealoldcwufvzytyhonpi` | migrations `supabase/migrations/`, **appliquées par Cowork seulement**. En prod au 09/10 : 001-028, 030-036, 040, 041, 050, 051, 070, 071, 072, 080, 081, 083, 084, 087 |
 | Landing | Vercel, projet `kairo-stage` | `mockups/landing/v3/publish.sh` sur la branche `landing-v3` (hors de ce guide) |
@@ -125,6 +125,9 @@ Reste à faire au 09/10, côté consoles (`docs/DOMAIN.md`) :
 
 ## Secrets et variables GitHub Actions (scraper)
 
+Avec les services cron Railway, ces secrets ne servent plus qu'au secours manuel (`gh workflow run …`) : les
+tâches planifiées lisent les variables de leurs services Railway (`docs/CRONS.md` § Variables).
+
 ```bash
 gh secret set SUPABASE_URL               # posé
 gh secret set SUPABASE_SERVICE_ROLE_KEY  # posé — le scraper écrit en base avec la service-role
@@ -138,7 +141,7 @@ gh variable set KAIRO_APP_URL --body https://app.kairocareer.app            # li
 gh variable set KAIRO_MAX_NEW_SCORES / KAIRO_MAX_RESCORE_STALE            # plafonds de scoring (optionnel)
 ```
 
-État au 09/10/2026 : secrets `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY`, variable
+État au 09/10/2026 (historique) : secrets `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY`, variable
 `KAIRO_APP_URL`. Rien d'autre. Conséquences : le scan ingère avec les règles seules
 (score vide, la notation suit par la file `llm_job`) ; **`backup.yml` échoue chaque
 nuit depuis le 08/10 : il n'y a pas de sauvegarde** (`docs/BACKUP.md`) ; la veille des

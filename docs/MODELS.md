@@ -18,8 +18,10 @@
   modèle » : sans veille, on reste sur l'ancien indéfiniment. Relevé sourcé des prix et de l'API
   Models : `docs/MODELS-RESEARCH.md` (08/10/2026).
 
-## La veille (`.github/workflows/models-watch.yml`, `scraper/models_watch.py`)
-Chaque lundi à 05:23 UTC, et à la demande (Actions → « Veille des modèles Claude » → Run workflow) :
+## La veille (service cron Railway `kairo-models-watch`, `scripts/cron/models-watch.sh`, `scraper/models_watch.py`)
+Chaque lundi à 05:23 UTC sur Railway (`docs/CRONS.md`), et à la demande
+(`railway cron run --service kairo-models-watch --yes`, ou en secours Actions → « Veille des modèles
+Claude » → Run workflow) :
 
 1. `GET /v1/models` : la liste des modèles, chacun avec sa **ligne** (`haiku`, `sonnet`, `opus`…) et sa
    date de création.
@@ -49,22 +51,26 @@ Chaque lundi à 05:23 UTC, et à la demande (Actions → « Veille des modèles 
 - Si le candidat ne note pas tout l'échantillon (panne, réponses incomplètes), le run finit rouge et
   rien n'est proposé : ni PR, ni changement de `DEFAULT_MODEL`.
 
-### Pourquoi une GitHub Action hebdomadaire et pas une tâche du worker
+### Pourquoi une passe hebdomadaire à part et pas une tâche du worker
+(GitHub Action jusqu'au 20/10/2026, service cron Railway depuis, faute de minutes GitHub : les raisons
+ci-dessous valent pour l'un comme pour l'autre.)
 - Elle doit ouvrir une PR ou une issue : une Action a déjà le jeton du dépôt ; le worker Railway
   devrait en recevoir un de plus, avec droit d'écriture.
 - Elle n'a besoin ni de la base ni de la clé service-role : seulement de la clé Anthropic.
 - Un modèle sort quelques fois par an : une passe par semaine suffit, et un run rouge prévient par e-mail.
 
 ## Ce que Ben doit faire une fois
-1. `gh secret set ANTHROPIC_API_KEY` (dépôt `Benabens/kairo`). Sans ce secret le run de la veille est
-   rouge chaque lundi — volontairement : une veille qui ne tourne pas ne doit pas passer pour « rien de
-   neuf ». Une clé à part, avec une petite limite de dépense, suffit.
-2. GitHub → Settings → Actions → General → cocher « Allow GitHub Actions to create and approve pull
-   requests » (sinon l'évaluation tourne mais la PR n'est pas créée).
+1. Service Railway `kairo-models-watch` (`docs/CRONS.md`) : `ANTHROPIC_API_KEY` (référence à celle de
+   `kairo-llm-worker`) et `GH_TOKEN`, un jeton GitHub à grain fin limité au dépôt (Contents, Issues,
+   Pull requests en écriture). Sans clé Anthropic la veille sort en erreur chaque lundi —
+   volontairement : une veille qui ne tourne pas ne doit pas passer pour « rien de neuf ».
+2. Pour le secours manuel seulement : `gh secret set ANTHROPIC_API_KEY`, et GitHub → Settings →
+   Actions → General → « Allow GitHub Actions to create and approve pull requests ».
 
 ## Quand une PR de bascule arrive
 1. Lire le verdict et le tableau des plus grands écarts.
-2. La CI ne se lance pas seule sur une PR ouverte par une Action : fermer / rouvrir la PR.
+2. Ouverte depuis Railway (jeton à grain fin), la PR lance la CI comme une autre. Ouverte par le
+   workflow de secours, non : fermer / rouvrir la PR.
 3. Après fusion : retirer ou mettre à jour `KAIRO_LLM_MODEL` sur Railway ; recalculer
    `docs/PRICING-DECISIONS.md`. Aucune note n'est refaite : les anciennes restent, les nouvelles
    viennent du nouveau modèle — les deux cohabitent, et ne sont pas strictement comparables.
