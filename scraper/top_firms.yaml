@@ -61,7 +61,7 @@ firms:
   - name: Balyasny
     category: hedge_fund
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
-    manual: "suivie à la main (décision de Ben du 21/10) : portail Salesforce, annonces servies par le protocole interne du framework, pas d'adresse publique stable"
+    manual: "décision de Ben du 21/10 : portail Salesforce, annonces servies par le protocole interne du framework, pas d'adresse publique stable"
   - name: Two Sigma
     category: hedge_fund
     aliases: [Two Sigma, Two Sigma Investments]
@@ -101,7 +101,7 @@ firms:
   - name: Goldman Sachs
     category: bank
     aliases: [Goldman Sachs]
-    manual: "suivie à la main : son robots.txt interdit les résultats (higher.gs.com/roles) — la règle du 21/10 ne passe jamais outre un robots.txt"
+    manual: "son robots.txt interdit les résultats (higher.gs.com/roles) — la règle du 21/10 ne passe jamais outre un robots.txt"
   - name: JPMorgan
     category: bank
     aliases: [JPMorganChase, JPMorgan Chase, "JPMorgan Chase & Co.", J.P. Morgan, JPMorgan]
@@ -109,4 +109,4 @@ firms:
   - name: Jefferies
     category: bank
     aliases: [Jefferies]
-    manual: "suivie à la main : tal.net sert un défi anti-robot avant la liste — jamais contourné"
+    manual: "tal.net sert un défi anti-robot avant la liste — jamais contourné"

@@ -31,7 +31,7 @@ PROVIDER = "citadel"
 _HOSTS = frozenset({"www.citadel.com", "www.citadelsecurities.com"})
 _SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 _DETAILS_RE = re.compile(r"^/careers/details/([a-z0-9-]+)/?$")
-_DUPLICATE_RE = re.compile(r"-\d+$")
+_DUPLICATE_RE = re.compile(r"-\d{1,2}$")  # « -2 », jamais une année
 # Dernier mot de l'adresse → (ce que le titre écrit, le lieu que la région donne).
 _REGIONS = {
     "europe": ("Europe", "Europe"),

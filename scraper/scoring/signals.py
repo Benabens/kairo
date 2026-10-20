@@ -3,6 +3,8 @@
 `read(offer)` rend ce que l'annonce dit d'elle-même et qui décide de sa faisabilité :
 
 - `countries`     pays du poste (ISO-2), lus dans le libellé de lieu (`scoring/geo.py`) ;
+- `region`        à défaut de pays, la région que le libellé de lieu donne seule (« Europe »,
+                  « Asia ») — jamais traduite en un pays ;
 - `lang`          langue dans laquelle l'annonce est écrite (ISO 639-1), avec `lang_sure` :
                   vrai quand l'écriture ou le texte le montrent, faux quand seuls quelques
                   mots du titre le suggèrent (« (m/w/d) », « Stage ») ;
@@ -26,12 +28,12 @@ import re
 import unicodedata
 from collections import Counter
 
-from .geo import countries_of
+from .geo import countries_of, region_of
 
 # À incrémenter quand la lecture change : les annonces sont alors relues (rerank.py).
 # 2 (13/10/2026) : tournures françaises du niveau, stage de six mois en France, type de
-# contrat d'une annonce rangée en stage (`role`).
-VERSION = 3
+# contrat d'une annonce rangée en stage (`role`). 4 (21/10) : une région à la place d'un lieu.
+VERSION = 4
 
 _TEXT_EXPECTED = frozenset({"internship", "job"})  # espaces où une annonce a un texte
 _LEVEL_RANK = {"bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
@@ -816,6 +818,8 @@ def read(offer: dict) -> dict:
     facts: dict = {"v": VERSION}
     if countries:
         facts["countries"] = list(countries)
+    elif region_of(offer.get("location")):
+        facts["region"] = region_of(offer.get("location"))
     language = _language(title, description, countries)
     if language:
         facts["lang"], facts["lang_sure"] = language

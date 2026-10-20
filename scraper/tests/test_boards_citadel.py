@@ -84,6 +84,13 @@ class ListingTests(unittest.TestCase):
         self.assertEqual(stubs["human-resources-mba-intern-us"].title,
                          "Human Resources – MBA Intern (US)")
 
+    def test_une_annee_n_est_pas_un_suffixe_de_doublon(self) -> None:
+        stubs = listed(CITADEL)
+        self.assertEqual(
+            stubs["equities-citadel-associate-program-summer-internship-2028"].title,
+            "Equities Citadel Associate Program Summer Internship 2028",
+        )
+
     def test_deux_annonces_homonymes_restent_deux_annonces(self) -> None:
         stubs = listed(SECURITIES)
         first = stubs["quantitative-research-analyst-intern-bs-ms-europe"]
