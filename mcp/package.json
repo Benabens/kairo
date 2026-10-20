@@ -1,0 +1,23 @@
+{
+  "name": "kairo-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Serveur MCP exposant le compte Kairo d'un utilisateur (lecture seule, v1 stdio).",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "login": "node --env-file=.env --import tsx src/login.ts",
+    "test": "tsx --test 'src/**/*.test.mts'"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@supabase/supabase-js": "^2.110.7",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

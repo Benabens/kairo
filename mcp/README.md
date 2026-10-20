@@ -1,0 +1,129 @@
+# Kairo MCP
+
+Serveur [MCP](https://modelcontextprotocol.io) qui expose le compte Kairo d'un utilisateur à
+un client MCP (Claude Code, Claude Desktop, claude.ai) : ses offres, ses échéances, son suivi
+de candidatures. **v1 : lecture seule, transport stdio, utilisé par Ben en local.**
+
+Le code est déjà celui de la version publique sur un point essentiel : **aucune clé
+service_role**. Tout passe par la session Supabase de l'utilisateur connecté, donc par la RLS
+du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
+(`app/src/lib/supabase.ts`).
+
+## Outils exposés
+
+| Outil | Description | Filtres |
+|---|---|---|
+| `meilleures_offres` | Les offres les mieux notées du compte | `type`, `pays`, `entreprise`, `score_min`, `limite` |
+| `offre` | Détail d'une offre (score, raison, échéance, lien, éligibilité) | `id` |
+| `echeances` | Offres dont la date limite tombe dans les N prochains jours | `jours`, `limite` |
+| `suivi` | Candidatures en cours et dernière réponse (oui/non/en attente) | `limite` |
+| `chercher` | Recherche texte libre (titre, entreprise) | `texte`, `limite` |
+
+Lecture seule en v1. `ajouter_wishlist` (créer une candidature) et `mettre_en_file` (enfiler un
+job de candidature) sont prévus mais pas implémentés — les tables et RPC existent déjà côté
+app (`application`, `application_save`), il manquera juste l'outil MCP qui les appelle.
+
+Toutes les requêtes lisent la vue `my_opportunity` et la table `application` — jamais de
+recalcul de score ou de classement : la note vient telle quelle de `scraper/scoring/ranking.py`.
+
+## Installation
+
+```bash
+cd mcp
+npm install --include=dev   # --include=dev : nécessaire si npm est configuré avec omit=dev
+cp .env.example .env   # renseigner KAIRO_SUPABASE_URL et KAIRO_SUPABASE_ANON_KEY
+npm run build
+```
+
+## Connexion (une fois, par Ben)
+
+Le serveur a besoin d'une session utilisateur (pas d'un mot de passe, pas de clé service_role).
+Le script `login.ts` ouvre le même flux que la page de connexion de l'app :
+
+```bash
+npm run login -- ton-adresse@exemple.com
+```
+
+1. Un lien magique est envoyé à cette adresse (compte Kairo **déjà existant** — l'inscription se
+   fait par l'app, pas ici : `shouldCreateUser: false`).
+2. Ouvrir sa boîte mail, copier le lien reçu (ou juste le code après `token_hash=`), le coller
+   dans le terminal.
+3. La session (access + refresh token) est écrite dans `~/.kairo/mcp-session.json` (permissions
+   `0600`). Le serveur la relit à chaque démarrage et réécrit le refresh token à chaque rotation
+   — pas besoin de se reconnecter tant que le refresh token reste valide.
+
+Connexion Google (alternative, nécessite d'avoir ajouté `http://127.0.0.1:8765/callback` aux
+Redirect URLs du projet Supabase Auth — une fois, dans le tableau de bord Supabase) :
+
+```bash
+npm run login -- --google
+```
+
+**Le test réel sur le compte de Ben (les offres qui remontent, les échéances, le suivi) reste à
+faire par lui** — cette session ne peut pas se connecter à sa place.
+
+## Utilisation dans Claude Code
+
+```bash
+claude mcp add kairo -s user -- node --env-file=/chemin/absolu/vers/kairo/mcp/.env /chemin/absolu/vers/kairo/mcp/dist/server.js
+```
+
+(après `npm run build` ; ou pointer sur `npx tsx mcp/src/server.ts` en développement, sans build).
+
+## Utilisation dans Claude Desktop
+
+Ajouter dans la configuration MCP de Claude Desktop (`claude_desktop_config.json`) :
+
+```json
+{
+  "mcpServers": {
+    "kairo": {
+      "command": "node",
+      "args": ["/chemin/absolu/vers/kairo-mcp/mcp/dist/server.js"],
+      "env": {
+        "KAIRO_SUPABASE_URL": "https://<project-ref>.supabase.co",
+        "KAIRO_SUPABASE_ANON_KEY": "<clé anon>"
+      }
+    }
+  }
+}
+```
+
+Puis redémarrer Claude Desktop. La session reste celle écrite par `npm run login` (pas besoin de
+la repasser en variable d'env).
+
+## Tests
+
+```bash
+npm run build   # tsc
+npm test        # tsx --test 'src/**/*.test.mts'
+```
+
+Les tests ne touchent jamais un vrai Supabase : `src/testing/fake-supabase.ts` simule le
+query-builder PostgREST (filtres, tri, limite, jointure) sur des fixtures en mémoire
+(`src/testing/fixtures.ts`). `src/server.test.mts` connecte un vrai `Client` du SDK MCP au
+serveur via `InMemoryTransport` et vérifie que les 5 outils sont listés et appelables.
+
+## Passage en public
+
+v1 est un outil personnel de Ben, en stdio, avec sa propre session collée à la main. Pour
+l'ouvrir aux autres comptes Kairo :
+
+1. **Transport HTTP streamable** — remplacer `StdioServerTransport` par le transport HTTP du
+   SDK (`StreamableHTTPServerTransport`), une session par connexion. Le code des 5 outils et de
+   `kairo/queries.ts` ne change pas : seule la couche session change (ci-dessous).
+2. **OAuth par compte Kairo** — le serveur devient un client OAuth de son propre projet
+   Supabase Auth (flux autorization code + PKCE, comme `signInWithOAuth` côté app) : chaque
+   connexion MCP obtient SA session, jamais une session partagée. `login.ts` disparaît (son rôle
+   est repris par le flux OAuth standard que les clients MCP (Claude Desktop, claude.ai) savent
+   déjà driver).
+3. **Quota** — même mécanique que l'app (`rate_limit_rule` / `rate_limit_hit()`,
+   `docs/ABUSE-LIMITS.md`) : un appel d'outil MCP compte comme une requête authentifiée.
+4. **Hébergement Railway** — un service de plus dans le projet Railway unique `kairo`
+   (`048a0378-…`, EU West, cf. CLAUDE.md « Stack et infra »), à l'image de `kairo-copilot` :
+   `KAIRO_SUPABASE_URL` / `KAIRO_SUPABASE_ANON_KEY` posées en secret, jamais de service_role sur
+   ce service non plus.
+5. **Écriture** — `ajouter_wishlist` / `mettre_en_file` seulement une fois le transport HTTP et
+   l'OAuth en place : en stdio local à un seul utilisateur, le risque d'un outil d'écriture est
+   faible ; exposé publiquement, il doit passer par les mêmes gardes que l'app (RLS, quota,
+   jamais d'offre écartée pour visa, jamais un verdict IA inventé — CLAUDE.md).
