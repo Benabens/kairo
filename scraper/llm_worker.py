@@ -57,6 +57,7 @@ from dotenv import load_dotenv
 
 import agenda_extract
 import capture_extract
+import cv_jury
 import cv_sheet
 import db
 from mail import connect as mail_connect
@@ -373,6 +374,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return run_mail_gmail_job(client, job, backend, log=log)
     if job["kind"] == cv_sheet.KIND:
         return run_cv_sheet_job(client, job, backend, log=log)
+    if job["kind"] == cv_jury.KIND:
+        return run_cv_jury_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -1006,14 +1009,19 @@ def _capture_failure(exc: BaseException) -> str:
 
 
 def _bound_capture_call(
-    llm_client, *, timeout: float = capture_extract.CALL_TIMEOUT_S, lane: str = "capture"
+    llm_client,
+    *,
+    timeout: float = capture_extract.CALL_TIMEOUT_S,
+    lane: str = "capture",
+    slots: int = 1,
 ) -> None:
     """Un appel court, sans longue série de nouvelles tentatives : l'écran attend une minute.
     Et son propre slot d'appel : le budget global (deux appels à la fois) est tenu par les
     passes de notation, derrière lesquelles la note de quelqu'un qui attend ne fait pas la
-    queue — au plus un appel de plus sur la machine. « Mon CV » a son slot à lui (`lane`)."""
+    queue — au plus un appel de plus sur la machine. « Mon CV » a son slot à lui (`lane`) ; le
+    Jury en a trois, ses Juges lisent en même temps (`slots`)."""
     llm_client.limiter_config = limiter.LimiterConfig(
-        lock_dir=os.path.join(limiter.LOCK_DIR, lane), slots=1
+        lock_dir=os.path.join(limiter.LOCK_DIR, lane), slots=slots
     )
     backend = getattr(llm_client, "backend", None)
     if hasattr(backend, "timeout"):  # CLI : durée du sous-processus `claude -p`
@@ -1337,13 +1345,14 @@ def run_cv_sheet_job(
     return "done"
 
 
-def pick_cv_jobs(client, backend: str, limit: int = 2) -> list[dict]:
-    """Les jobs « Mon CV » en file pour CE backend, les plus anciens d'abord."""
+def pick_cv_jobs(client, backend: str, limit: int = 2, kind: str = cv_sheet.KIND) -> list[dict]:
+    """Les jobs « Mon CV » (`kind` : fiches ou jury) en file pour CE backend, les plus anciens
+    d'abord."""
     return (
         client.table("llm_job")
         .select(_CAPTURE_COLUMNS)
         .eq("backend", backend)
-        .eq("kind", cv_sheet.KIND)
+        .eq("kind", kind)
         .in_("status", ["queued", "waiting"])
         # Un job remis en file après une ligne repasse derrière les autres comptes (tour à tour).
         .order("updated_at")
@@ -1351,6 +1360,313 @@ def pick_cv_jobs(client, backend: str, limit: int = 2) -> list[dict]:
         .execute()
         .data
     )
+
+
+# --- « Mon CV » adapté à une offre : job `cv_jury` (migration 175) --------------------------
+#
+# Un job par compte (index de la 018) passe sur ses Adaptations en attente : le Jury
+# (`jury_status` = queued : trois Juges en même temps, une passe = 1 du quota « fiches de Mon
+# CV ») puis la Demande en plus (`request_status` = queued : un appel, compté dans la dépense
+# mais pas comme un nouveau jury). Ce qui ne peut pas être fait (quota, plafond, service coupé,
+# panne, offre que le compte ne voit pas) se dit SUR l'Adaptation, jamais dans la file avec du
+# contenu. Le worker ne lit jamais l'en-tête du PDF (coordonnées) et n'écrit que le jury et les
+# Corrections de la demande. Relancé pendant l'appel : sa réponse n'est pas écrite (le nouveau CV
+# de base passera au tour suivant).
+
+CV_JURY_LANE = 1  # voie rapide : une Adaptation par passage
+CV_JURY_RUN = 5  # passe ordinaire
+_CV_ADAPT_COLUMNS = (
+    "id,user_id,opportunity_id,base,jury_status,jury_requested_at,request,request_status,"
+    "request_count,request_corrections"
+)
+
+
+def _cv_adaptations_waiting(client, user_id: str) -> list[dict]:
+    rows = (
+        client.table("cv_adaptation")
+        .select(_CV_ADAPT_COLUMNS)
+        .eq("user_id", user_id)
+        .execute()
+        .data
+    )
+    waiting = [r for r in rows if "queued" in (r.get("jury_status"), r.get("request_status"))]
+    return sorted(waiting, key=lambda r: str(r.get("jury_requested_at") or ""))
+
+
+def _cv_adapt_write(client, row: dict, fields: dict, **same) -> None:
+    """Écrit sur l'Adaptation SI elle n'a pas été relancée depuis la lecture (et, pour la
+    demande, si aucune autre demande n'est arrivée : `same`)."""
+    query = (
+        client.table("cv_adaptation")
+        .update(fields)
+        .eq("id", row["id"])
+        .eq("user_id", row["user_id"])
+        .eq("jury_requested_at", row["jury_requested_at"])
+    )
+    for column, value in same.items():
+        query = query.eq(column, value)
+    query.execute()
+
+
+def _cv_offer(client, row: dict, owner: bool) -> dict | None:
+    """L'offre de l'Adaptation, si ce compte la voit (même règle que la 033 : jamais une offre
+    réservée au propriétaire, ni l'offre privée d'un autre compte, lue pour lui)."""
+    rows = (
+        client.table("opportunity")
+        .select("id,title,company,location,description,owner_only,added_by")
+        .eq("id", row["opportunity_id"])
+        .execute()
+        .data
+    )
+    offer = rows[0] if rows else None
+    if not offer:
+        return None
+    added_by = offer.get("added_by")
+    if added_by is not None and added_by != row["user_id"]:
+        return None
+    if added_by is None and offer.get("owner_only") and not owner:
+        return None
+    return offer
+
+
+def _cv_sheets(client, user_id: str, base: list[dict]) -> dict[str, dict]:
+    """Ce que la personne a écrit sur les Lignes copiées (ses notes : une Source)."""
+    ids = [str(r["id"]) for r in base if r.get("id")]
+    if not ids:
+        return {}
+    rows = (
+        client.table("cv_line")
+        .select("id,sheet")
+        .eq("user_id", user_id)
+        .in_("id", ids)
+        .execute()
+        .data
+    )
+    return {r["id"]: r.get("sheet") or {} for r in rows}
+
+
+def _cv_budget(client, route, user_id: str, job_id: str, items: int):
+    """None si l'appel peut partir ; sinon (raison, reprise) — service coupé, plafond, quota."""
+    if route.backend != routing.SDK:
+        return None
+    try:
+        if not plans.cv_public_open():
+            return ("closed", None)
+        routing.check_quota(
+            client,
+            user_id,
+            estimated_usd=plans.estimate_usd(cv_jury.KIND, 1),
+            kind=cv_jury.KIND,
+            items=items,
+            engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+        )
+    except routing.GlobalCapReached:
+        return ("cap", None)
+    except routing.QuotaExceeded as e:
+        return ("quota", e.retry_at)
+    return None
+
+
+def _cv_usage(client, route, user_id: str, job_id: str, items: int, log) -> None:
+    try:
+        routing.record_usage(
+            client, route, user_id=user_id, job_id=job_id, kind=cv_jury.KIND, items=items
+        )
+    except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer le jury
+        log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+
+
+def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> bool:
+    """Le Jury d'une Adaptation. Vrai s'il a pu lire (la demande peut suivre)."""
+    stop = _cv_budget(client, route, row["user_id"], job_id, 1)
+    if stop:
+        reason, retry_at = stop
+        fields = {
+            "jury_status": reason,
+            "jury_retry_at": retry_at.isoformat() if retry_at else None,
+        }
+        if row.get("request_status") == "queued":
+            fields["request_status"] = reason
+        _cv_adapt_write(client, row, fields)
+        log(f"  ✗ {job_id[:8]} jury (compte {who}) : {reason}")
+        return False
+    route.client.stats = llm.Stats()  # l'usage de CETTE passe, pas celui des précédentes
+    try:
+        objections, rejected = cv_jury.run_jury(route.client, src)
+    except Exception as exc:  # noqa: BLE001 — l'Adaptation dit l'échec, les autres continuent
+        fields = {"jury_status": "error"}
+        if row.get("request_status") == "queued":
+            fields["request_status"] = "error"
+        _cv_adapt_write(client, row, fields)
+        log(f"  ✗ {job_id[:8]} jury {row['id'][:8]} (compte {who}) : {_capture_failure(exc)}")
+        return False
+    finally:
+        _cv_usage(client, route, row["user_id"], job_id, 1, log)
+    _cv_adapt_write(
+        client,
+        row,
+        {
+            "objections": objections,
+            "jury_status": "done",
+            "jury_at": now().isoformat(),
+            "jury_model": route.client.model,
+            "jury_retry_at": None,
+        },
+    )
+    log(
+        f"  ✓ {job_id[:8]} jury {row['id'][:8]} : {len(objections)} objection(s), "
+        f"{rejected} écart(s)"
+    )
+    return True
+
+
+def _cv_request_pass(client, route, row: dict, src, job_id: str, who: str, log) -> None:
+    """La Demande en plus : ses Corrections s'AJOUTENT aux précédentes."""
+    count = row.get("request_count")
+    stop = _cv_budget(client, route, row["user_id"], job_id, 0)
+    if stop:
+        _cv_adapt_write(client, row, {"request_status": stop[0]}, request_count=count)
+        log(f"  ✗ {job_id[:8]} demande (compte {who}) : {stop[0]}")
+        return
+    before = list(row.get("request_corrections") or [])
+    route.client.stats = llm.Stats()
+    try:
+        added, rejected = cv_jury.run_request(route.client, src, start=len(before) + 1)
+    except Exception as exc:  # noqa: BLE001
+        _cv_adapt_write(client, row, {"request_status": "error"}, request_count=count)
+        log(f"  ✗ {job_id[:8]} demande {row['id'][:8]} (compte {who}) : {_capture_failure(exc)}")
+        return
+    finally:
+        _cv_usage(client, route, row["user_id"], job_id, 0, log)
+    _cv_adapt_write(client, row, {"request_corrections": before + added})
+    _cv_adapt_write(
+        client,
+        row,
+        {"request_status": "done", "request_at": now().isoformat()},
+        request_count=count,
+    )
+    log(
+        f"  ✓ {job_id[:8]} demande {row['id'][:8]} : {len(added)} correction(s), "
+        f"{rejected} écart(s)"
+    )
+
+
+def run_cv_jury_job(
+    client, job: dict, backend: str, *, log=print, max_adaptations: int = CV_JURY_RUN
+) -> str:
+    """Le Jury et les Demandes en plus des Adaptations d'un compte, `max_adaptations` au plus
+    par passage. Même routage que tout job d'IA (le propriétaire sur son abonnement, un autre
+    compte sur l'API, jamais l'inverse) ; pour l'API, interrupteur `KAIRO_CV_PUBLIC`, plafond
+    global, plafond et quota du compte vérifiés AVANT chaque appel. Rend « queued » quand il
+    reste des Adaptations en attente, « done » sinon. Ni Ligne du CV ni adresse dans un journal."""
+    job_id, user_id = job["id"], job["user_id"]
+    rows = (
+        client.table("llm_job")
+        .select("id,user_id,kind,status,attempts")
+        .eq("id", job_id)
+        .execute()
+        .data
+    )
+    job = rows[0] if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} jury déjà pris — ignoré")
+        return "skipped"
+    who = str(user_id)[:8]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        to = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {to}, worker {backend}"
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
+        for row in _cv_adaptations_waiting(client, user_id):
+            _cv_adapt_write(
+                client,
+                row,
+                {"jury_status": "error"}
+                if row.get("jury_status") == "queued"
+                else {"request_status": "error"},
+            )
+        log(f"  ✗ {job_id[:8]} jury (compte {who}) : {detail}")
+        return "failed"
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} jury déjà pris par un autre worker — ignoré")
+        return "skipped"
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+    except (routing.BackendUnavailable, routing.RoutingError) as e:
+        for row in _cv_adaptations_waiting(client, user_id):
+            _cv_adapt_write(
+                client,
+                row,
+                {"jury_status": "error"}
+                if row.get("jury_status") == "queued"
+                else {"request_status": "error"},
+            )
+        _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
+        log(f"  ✗ {job_id[:8]} jury (compte {who}) : routage indisponible")
+        return "failed"
+    _bound_capture_call(
+        route.client, timeout=cv_jury.CALL_TIMEOUT_S, lane="cv-jury", slots=len(cv_jury.JUDGES)
+    )
+    profile = _cv_profile(client, user_id, route.backend)
+    owner = routing.is_owner(email)
+    done = 0
+    seen: set[str] = set()
+    while done < max_adaptations:
+        waiting = [r for r in _cv_adaptations_waiting(client, user_id) if r["id"] not in seen]
+        if not waiting:
+            break
+        row = waiting[0]
+        seen.add(row["id"])
+        done += 1
+        offer = _cv_offer(client, row, owner)
+        if offer is None:
+            fields = {}
+            if row.get("jury_status") == "queued":
+                fields["jury_status"] = "error"
+            if row.get("request_status") == "queued":
+                fields["request_status"] = "error"
+            _cv_adapt_write(client, row, fields)
+            log(
+                f"  ✗ {job_id[:8]} jury {row['id'][:8]} (compte {who}) : "
+                "offre non lisible pour ce compte"
+            )
+            continue
+        base = row.get("base") or []
+        sheets = _cv_sheets(client, user_id, base)
+        src = cv_jury.Sources.of(base, sheets, profile, offer)
+        if row.get("jury_status") == "queued" and not _cv_jury_pass(
+            client, route, row, src, job_id, who, log
+        ):
+            continue
+        if row.get("request_status") == "queued":
+            if not str(row.get("request") or "").strip():
+                _cv_adapt_write(client, row, {"request_status": "error"})
+                continue
+            asked = cv_jury.Sources.of(base, sheets, profile, offer, request=str(row["request"]))
+            _cv_request_pass(client, route, row, asked, job_id, who, log)
+    # Il en reste (trop pour ce passage, ou relancée pendant l'appel) : le job repasse.
+    if _cv_adaptations_waiting(client, user_id):
+        requeue = {"status": "queued", "started_at": None}
+        client.table("llm_job").update(requeue).eq("id", job_id).eq("status", "running").execute()
+        return "queued"
+    _cv_close(client, job_id, "done")
+    # Une Adaptation demandée juste avant la fermeture n'a vu qu'un job « running » : on en
+    # rouvre un.
+    if _cv_adaptations_waiting(client, user_id):
+        with contextlib.suppress(Exception):
+            client.table("llm_job").insert(
+                {"user_id": user_id, "kind": cv_jury.KIND, "backend": backend, "payload": {}}
+            ).execute()
+    return "done"
 
 
 def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
@@ -1406,6 +1722,11 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_cv_sheet_job(client, job, backend, log=log, max_lines=CV_LANE_LINES)
+            # Le Jury d'une offre : la personne attend devant l'écran de relecture.
+            for job in pick_cv_jobs(client, backend, kind=cv_jury.KIND):
+                if stop.is_set():
+                    break
+                run_cv_jury_job(client, job, backend, log=log, max_adaptations=CV_JURY_LANE)
         except Exception as exc:  # noqa: BLE001
             log(f"  ⚠ voie des captures interrompue ({type(exc).__name__}: {exc})")
         stop.wait(interval)
@@ -1508,7 +1829,7 @@ def serve(
     boucle les lui laisse."""
     lane: tuple[str, ...] = ()
     if capture_client is not None:
-        lane = (capture_extract.KIND, cv_sheet.KIND)
+        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND)
         threading.Thread(
             target=serve_captures,
             args=(capture_client, backend),

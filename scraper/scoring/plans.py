@@ -19,7 +19,7 @@ PRO = "pro"
 # Offres notées / jour, extractions (échéances, exigences) / jour, dossiers Candidater / mois,
 # notes de la Capture lues par le worker / mois, bilans collés dans la page Échéances / mois,
 # messages de recruteurs lus à l'adresse de suivi / mois, fiches de « Mon CV » proposées par le
-# modèle / mois.
+# modèle / mois (une passe du Jury d'une offre y compte pour 1).
 # Les quatre derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
 # 161 ; adresse de suivi, 20/10/2026, migration 156 ; Mon CV, 20/10/2026, migration 165) sont des
 # DÉFAUTS à confirmer par Ben : ils ne sont ni dans l'offre affichée ni dans les metadata Stripe,
@@ -97,6 +97,11 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # de deux pages ≈ 3 000 tokens, borné à 24 000 caractères), les notes de la ligne ; sortie
     # bornée à 3 500. Majorant, non mesuré.
     "cv_sheet": (8000, 2500),
+    # Une passe du Jury de « Mon CV » : trois Juges (consignes ≈ 1 200 tokens, l'offre bornée à
+    # 8 000 caractères, le CV étiqueté, les notes et le profil ≈ 8 000 tokens chacun ; sortie
+    # bornée à 2 500, ≈ 1 500 en pratique) et jusqu'à deux Demandes en plus (≈ 4 500 / 1 000).
+    # Majorant, non mesuré.
+    "cv_jury": (33000, 6500),
 }
 
 # kind de llm_job → (quota, période)
@@ -111,6 +116,9 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "mail_classify": ("mail_reads_per_month", "month"),
     "mail_gmail": ("mail_reads_per_month", "month"),
     "cv_sheet": ("cv_sheets_per_month", "month"),
+    # Le Jury d'une offre compte dans le même quota que les fiches (décision de Ben, 21/10 :
+    # une passe = 1 ; la Demande en plus ne compte pas de nouvelle passe).
+    "cv_jury": ("cv_sheets_per_month", "month"),
 }
 
 

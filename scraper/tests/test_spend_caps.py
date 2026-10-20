@@ -186,7 +186,11 @@ class PlanCapTests(unittest.TestCase):
             + plans.estimate_usd("capture_extract", lim["capture_extractions_per_month"])
             + plans.estimate_usd("agenda_extract", lim["agenda_extractions_per_month"])
             + plans.estimate_usd("mail_classify", lim["mail_reads_per_month"])
-            + plans.estimate_usd("cv_sheet", lim["cv_sheets_per_month"])
+            # Fiches et passes du Jury partagent un quota : le plus cher des deux, au maximum.
+            + max(
+                plans.estimate_usd(kind, lim["cv_sheets_per_month"])
+                for kind in ("cv_sheet", "cv_jury")
+            )
         )
         self.assertLess(worst, plans.spend_cap_usd(plans.PRO))
 
