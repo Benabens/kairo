@@ -91,6 +91,21 @@ Ce sont des documentations d'API, pas des autorisations de reprise : aucune n'in
 
 Les quatre plateformes de l'étape A (Eightfold, Workday, Oracle Recruiting Cloud, Jane Street) : leurs conditions n'avaient pas été lues par la session ; Ben a accepté leur collecte le 12/10.
 
+### Conditions lues le 20/10/2026 — Citadel et Citadel Securities (firmes de tête)
+
+Les deux sites publient les mêmes conditions (« LAST UPDATED: April 2026 »,
+`www.citadel.com/terms-of-use/`, `www.citadelsecurities.com/terms-of-use/`), lues par un outil de
+lecture web (pages fermées à notre robot) :
+
+- « Citadel grants you a limited, non-exclusive license to display and otherwise access and/or
+  use the Site solely for your own private, non-commercial informational purposes only » ;
+- « You are prohibited from using the Site: […] to spam, phish, pharm, pretext, spider, crawl,
+  or scrape ; […] for any commercial purpose ».
+
+Accès automatisé interdit : **pas de collecte**, comme Apple et Two Sigma (pas même son sitemap
+carrière, qui répond pourtant à KairoBot). Suivi à la main seulement (`docs/SOURCES.md` § 10,
+§ 14).
+
 ## Reste à vérifier avant l'ouverture
 
 - `custom:watcher` (9 offres) : pages surveillées une à une ; confirmer que chacune est une page publique d'employeur ou de programme.

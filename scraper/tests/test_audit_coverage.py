@@ -92,6 +92,30 @@ class CoverageTests(unittest.TestCase):
         row = audit.coverage("Acme", source, [], campus=False)
         self.assertEqual(row.at_source, 2)
 
+    def test_les_stages_ouverts_a_la_source_et_dans_kairo(self) -> None:
+        """Le tableau des firmes de tête (20/10) : stages à la source, stages ouverts dans Kairo
+        (toutes sources, ni expirés ni privés), dont ceux venus de la page carrière."""
+        source = [
+            stub("1", "Software Engineer Intern"),
+            stub("2", "2027 Quantitative Researcher Intern, Zug"),
+            stub("3", "Software QA Engineer", student=True),  # premier poste, pas un stage
+        ]
+        catalogue = [
+            {"source": "ats:eightfold:x", "title": "Software Engineer Intern",
+             "space": "internship", "url": source[0].url, "private": False, "expired": False},
+            {"source": "linkedin", "title": "Quant Intern", "space": "internship",
+             "url": "https://www.linkedin.com/jobs/view/9", "private": False, "expired": False},
+            {"source": "linkedin", "title": "Old Intern", "space": "internship",
+             "url": "https://www.linkedin.com/jobs/view/8", "private": False, "expired": True},
+            {"source": "ats:eightfold:x", "title": "Staff Engineer", "space": "job",
+             "url": "https://campusjobs.mlp.com/careers/job/7", "private": False, "expired": False},
+            {"source": "custom:manual", "title": None, "kind": None, "url": None, "private": True},
+        ]
+        row = audit.coverage("Acme", source, catalogue, campus=False)
+        self.assertEqual((row.interns_source, row.interns_open, row.interns_direct), (2, 2, 1))
+        unmeasured = audit.coverage("Citadel", None, catalogue, campus=False)
+        self.assertEqual((unmeasured.interns_source, unmeasured.interns_open), (None, 2))
+
     def test_source_non_mesuree(self) -> None:
         row = audit.coverage("Citadel", None, [], campus=False)
         self.assertIsNone(row.at_source)
@@ -208,6 +232,7 @@ class ReportTests(unittest.TestCase):
         table = audit.render(rows)
         self.assertIn("| Millennium | eightfold | 45 | 45 | 45 | 100 % | 56 |", table)
         self.assertIn("| Citadel | site maison | n/d | 0 | 0 | — | 12 |", table)
+        self.assertIn("| 12 | n/d | 0 (0) |", table)  # stages : à la source, dans Kairo
         self.assertIn("pas d'API", table)
 
 
