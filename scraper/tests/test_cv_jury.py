@@ -282,6 +282,26 @@ class GroundingTests(unittest.TestCase):
         )
         self.assertEqual((kept, rejected), ([], 5))
 
+    def test_an_objection_about_the_grade_marks_is_dropped(self) -> None:
+        # Essai réel du 21/10 : le Recruteur a pris les marques ⟦G1⟧ pour un CV inachevé.
+        kept, rejected = self.ground(
+            objection(
+                None,
+                None,
+                severity="blocking",
+                reason="Les marqueurs ⟦G1⟧ et ⟦G2⟧ font croire à un CV inachevé.",
+            ),
+            objection("L2", "remove", reason="Les notes (⟦G1⟧) ne servent à rien ici."),
+        )
+        self.assertEqual((kept, rejected), ([], 2))
+        self.assertIn("n'en fais jamais une objection", cv_jury.system_prompt("recruiter"))
+
+    def test_a_hyphenated_word_is_known_by_its_parts(self) -> None:
+        kept, _ = self.ground(
+            objection("L7", "rewrite", text="Matching engine with time priority and price fairness")
+        )
+        self.assertEqual(kept[0]["correction"]["unsourced"], ["fairness"])
+
     def test_an_objection_on_the_whole_cv_has_no_correction(self) -> None:
         kept, rejected = self.ground(
             objection(

@@ -140,6 +140,12 @@ def _tokens(text: str) -> list[str]:
     return out
 
 
+def _stems(word: str) -> list[str]:
+    """Le radical d'un mot, et ceux de ses morceaux s'il a des traits d'union (« major-error »)."""
+    parts = [p for p in word.split("-") if len(p) >= 2] if "-" in word else []
+    return [_stem(word), *(_stem(p) for p in parts)]
+
+
 def _stem(word: str) -> str:
     w = _fold(word)
     for suffix in ("ing", "ed", "es", "s", "e"):
@@ -220,7 +226,8 @@ class Sources:
     def _index(self) -> None:
         def add(text: str, where: str) -> None:
             for word in _tokens(text):
-                self._vocab.setdefault(_stem(word), where)
+                for stem in _stems(word):
+                    self._vocab.setdefault(stem, where)
 
         for r in self.lines:
             add(str(r["text"]), r["id"])
@@ -230,7 +237,13 @@ class Sources:
         add(self.request, REQUEST)
 
     def where(self, word: str) -> str | None:
-        return self._vocab.get(_stem(word))
+        """La première source qui dit ce mot (ou chacun de ses morceaux) ; None sinon."""
+        whole, *parts = _stems(word)
+        if whole in self._vocab:
+            return self._vocab[whole]
+        if parts and all(p in self._vocab for p in parts):
+            return self._vocab[parts[0]]
+        return None
 
     def known_texts(self) -> list[str]:
         """Les textes d'où un nombre ou un lien peut venir (jamais l'offre)."""
@@ -293,7 +306,7 @@ def system_prompt(judge: str) -> str:
             "3. La raison tient en UNE phrase, en français.",
             "4. UNE correction par objection, parmi quatre : « rewrite » (le nouveau texte de la ligne), « clarify » (la même ligne, plus précise : le nouveau texte), « move » (« before » ou « after » une autre ligne du même niveau : une puce parmi les puces de son entrée, une entrée parmi celles de sa rubrique ; la première entrée d'une rubrique avant la première d'une autre déplace toute la rubrique), « remove ».",
             "5. Une correction ne fait que reformuler, préciser, réordonner ou retirer ce que disent les sources. N'ajoute aucun fait, aucun nombre, aucun outil, aucun lien, aucun nom qui n'y soit pas. Ne propose jamais d'ajouter une compétence que rien ne prouve : si l'offre demande ce que le CV ne prouve pas, dis-le dans la raison et mets « correction » à null — tu peux en revanche proposer de RETIRER une compétence listée sans preuve.",
-            "6. ⟦G1⟧, ⟦G2⟧… remplacent des notes scolaires : si tu réécris leur ligne, recopie chaque marque telle quelle, à sa place.",
+            "6. ⟦G1⟧, ⟦G2⟧… sont des notes scolaires masquées pour toi seul : le vrai CV les montre en clair, n'en fais jamais une objection ; si tu réécris leur ligne, recopie chaque marque telle quelle, à sa place.",
             "7. Écris le nouveau texte dans la langue de la ligne, au format d'un CV (pas de « je »).",
             f"8. {MAX_OBJECTIONS} objections au plus, les plus graves d'abord ; aucune si rien ne ferait rejeter.",
             "",
@@ -326,7 +339,7 @@ def request_system_prompt() -> str:
             "Règles, sans exception :",
             "1. Chaque correction porte sur UNE ligne (« L4 ») : « rewrite » ou « clarify » (le nouveau texte de la ligne), « move » (« before » ou « after » une ligne du même niveau ; la première entrée d'une rubrique avant la première d'une autre déplace toute la rubrique), « remove ».",
             "2. Fais ce que dit la demande, rien de plus. N'ajoute aucun fait, nombre, outil, lien ou nom absent des sources ; jamais une compétence que rien ne prouve.",
-            "3. ⟦G1⟧, ⟦G2⟧… remplacent des notes scolaires : recopie chaque marque telle quelle si tu réécris sa ligne.",
+            "3. ⟦G1⟧, ⟦G2⟧… sont des notes scolaires masquées pour toi seul (le vrai CV les montre) : recopie chaque marque telle quelle si tu réécris sa ligne.",
             "4. « reason » : ce que tu as compris de la demande, en une phrase, en français.",
             "5. Ce que la demande dit et que tu ne peux pas faire avec ces règles : n'en fais pas de correction.",
             "",
@@ -456,11 +469,13 @@ def _text_correction(src: Sources, line: dict, raw_text: str) -> tuple[dict | No
     links = [u for u in _URL.findall(text) if _fold(u).rstrip(".,;:") not in folded]
     if links:
         return None, {"why": "link", "terms": links}
-    own = {_stem(w) for w in _tokens(str(line["text"]))}
+    own = {stem for w in _tokens(str(line["text"])) for stem in _stems(w)}
     unsourced: list[str] = []
     origin: dict[str, str] = {}
     for word in _tokens(text):
-        if _stem(word) in own or not _counts(word) or word in origin or word in unsourced:
+        whole, *parts = _stems(word)
+        mine = whole in own or (parts and all(p in own for p in parts))
+        if mine or not _counts(word) or word in origin or word in unsourced:
             continue
         where = src.where(word)
         if where is None:
@@ -481,7 +496,9 @@ def ground_one(raw: object, judge: str, src: Sources) -> tuple[dict | None, int]
     if not isinstance(raw, dict):
         return None, 1
     reason = _reason(raw.get("reason"))
-    if not reason:
+    # Une raison qui parle des marques ⟦G…⟧ juge le masquage de Kairo, pas le CV (le vrai CV
+    # montre les notes) : écartée (essai réel du 21/10, le Recruteur y voyait un CV inachevé).
+    if not reason or "⟦" in reason:
         return None, 1
     severity = raw.get("severity") if raw.get("severity") in SEVERITIES else "minor"
     if judge == REQUEST:
