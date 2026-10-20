@@ -8,11 +8,28 @@ import {
   type OpportunityRow,
   type TrackedApplicationRow,
 } from "./columns.js";
+import { resolveCountry, type CountryFilter } from "./pays.js";
 import { ilikePattern, likeContains, searchWords } from "./search-words.js";
 
 function unwrap<T>(result: { data: T | null; error: { message: string } | null }): T | null {
   if (result.error) throw new Error(result.error.message);
   return result.data;
+}
+
+/**
+ * Un pays reconnu (`resolveCountry`) se vérifie après coup sur `location` (frontière de mot) :
+ * le préfiltre `.or()` est volontairement large, donc on lit plus large côté base pour compenser
+ * les faux positifs que la vérification fine écarte, sans perdre de résultats légitimes.
+ */
+const PAYS_OVERFETCH_FACTOR = 5;
+const PAYS_OVERFETCH_MAX = 200;
+
+function paysFetchLimit(limite: number, hasCountry: boolean): number {
+  return hasCountry ? Math.min(limite * PAYS_OVERFETCH_FACTOR, PAYS_OVERFETCH_MAX) : limite;
+}
+
+function filterByCountry<T extends { location: string }>(rows: T[], country: CountryFilter | null, limite: number): T[] {
+  return country ? rows.filter((r) => country.matches(r.location)).slice(0, limite) : rows;
 }
 
 export interface BestOpportunitiesFilters {
@@ -28,16 +45,19 @@ export interface BestOpportunitiesFilters {
  * (score desc), filtrée sans jamais recalculer une note (docs/RANKING.md).
  */
 export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunitiesFilters): Promise<OpportunityRow[]> {
+  const country = f.pays ? resolveCountry(f.pays) : null;
   let q = sb.from(OPPORTUNITY_VIEW).select(LIST_COLUMNS).is("expired_at", null).gte("score", f.scoreMin);
   if (f.kind) q = q.eq("kind", f.kind);
-  if (f.pays) q = q.ilike("location", likeContains(f.pays));
+  if (country) q = q.or(country.orExpr);
+  else if (f.pays) q = q.ilike("location", likeContains(f.pays));
   if (f.entreprise) q = q.ilike("company", likeContains(f.entreprise));
   const { data, error } = await q
     .order("score", { ascending: false, nullsFirst: false })
     .order("scraped_at", { ascending: false })
-    .limit(f.limite);
+    .limit(paysFetchLimit(f.limite, country !== null));
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as OpportunityRow[];
+  const rows = (data ?? []) as unknown as OpportunityRow[];
+  return filterByCountry(rows, country, f.limite);
 }
 
 /** Détail d'une offre — null si absente ou hors de la lecture du compte (RLS). */
@@ -50,23 +70,27 @@ export interface DeadlineFilters {
   jours: number;
   limite: number;
   today: string; // AAAA-MM-JJ
+  pays?: string;
 }
 
 /** Offres dont l'échéance de candidature tombe dans les N prochains jours — jamais une offre retirée. */
 export async function upcomingDeadlines(sb: SupabaseClient, f: DeadlineFilters): Promise<OpportunityRow[]> {
   const until = new Date(`${f.today}T00:00:00Z`);
   until.setUTCDate(until.getUTCDate() + f.jours);
-  const { data, error } = await sb
+  const country = f.pays ? resolveCountry(f.pays) : null;
+  let q = sb
     .from(OPPORTUNITY_VIEW)
     .select(LIST_COLUMNS)
     .is("expired_at", null)
     .not("deadline", "is", null)
     .gte("deadline", f.today)
-    .lte("deadline", until.toISOString().slice(0, 10))
-    .order("deadline", { ascending: true })
-    .limit(f.limite);
+    .lte("deadline", until.toISOString().slice(0, 10));
+  if (country) q = q.or(country.orExpr);
+  else if (f.pays) q = q.ilike("location", likeContains(f.pays));
+  const { data, error } = await q.order("deadline", { ascending: true }).limit(paysFetchLimit(f.limite, country !== null));
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as OpportunityRow[];
+  const rows = (data ?? []) as unknown as OpportunityRow[];
+  return filterByCountry(rows, country, f.limite);
 }
 
 /** Candidatures suivies (hors « ignorées »), avec leur offre jointe — même lecture que le Pipeline. */
@@ -83,18 +107,22 @@ export async function trackedApplications(sb: SupabaseClient, limite: number): P
 }
 
 /** Recherche libre — chaque mot doit apparaître dans le titre ou la société (⌘K de l'app). */
-export async function searchOpportunities(sb: SupabaseClient, query: string, limite: number): Promise<OpportunityRow[]> {
+export async function searchOpportunities(sb: SupabaseClient, query: string, limite: number, pays?: string): Promise<OpportunityRow[]> {
   const words = searchWords(query);
   if (words.length === 0) return [];
+  const country = pays ? resolveCountry(pays) : null;
   let q = sb.from(OPPORTUNITY_VIEW).select(LIST_COLUMNS);
   for (const word of words) {
     const pattern = ilikePattern(word);
     q = q.or(`title.ilike.${pattern},company.ilike.${pattern}`);
   }
+  if (country) q = q.or(country.orExpr);
+  else if (pays) q = q.ilike("location", likeContains(pays));
   const { data, error } = await q
     .order("score", { ascending: false, nullsFirst: false })
     .order("scraped_at", { ascending: false })
-    .limit(limite);
+    .limit(paysFetchLimit(limite, country !== null));
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as OpportunityRow[];
+  const rows = (data ?? []) as unknown as OpportunityRow[];
+  return filterByCountry(rows, country, limite);
 }

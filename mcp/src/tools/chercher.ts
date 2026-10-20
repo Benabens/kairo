@@ -7,6 +7,10 @@ export const name = "chercher";
 
 export const inputShape = {
   texte: z.string().min(2).describe("Texte libre — chaque mot doit apparaître dans le titre ou l'entreprise."),
+  pays: z
+    .string()
+    .optional()
+    .describe("Filtre sur le lieu : pays (FR/EN/code ISO, ex. Suisse, Switzerland, CH) ou ville, insensible à la casse et aux accents."),
   limite: z.number().int().min(1).max(100).optional().describe("Nombre de résultats au plus (défaut 20, max 100)."),
 };
 
@@ -30,6 +34,7 @@ export const outputShape = {
 
 export interface Input {
   texte: string;
+  pays?: string;
   limite?: number;
 }
 
@@ -39,7 +44,7 @@ export interface Output {
 }
 
 export async function run(sb: SupabaseClient, input: Input): Promise<Output> {
-  const rows = await searchOpportunities(sb, input.texte, input.limite ?? 20);
+  const rows = await searchOpportunities(sb, input.texte, input.limite ?? 20, input.pays);
   const resultats = rows.map(summaryOf);
   return { resultats, total_renvoye: resultats.length };
 }

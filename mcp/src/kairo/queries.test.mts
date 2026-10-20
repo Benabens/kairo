@@ -33,8 +33,10 @@ describe("bestOpportunities", () => {
     const byKind = await bestOpportunities(client(), { kind: "job", scoreMin: 1, limite: 20 });
     assert.deepEqual(byKind.map((r) => r.id).sort(), [IDS.acmeJob].sort());
 
+    // « france » est désormais un pays résolu : il trouve aussi le multi-villes qui mentionne Paris
+    // (docs/brief mcp-pays — un ilike brut sur « france » le ratait).
     const byPays = await bestOpportunities(client(), { pays: "france", scoreMin: 1, limite: 20 });
-    assert.deepEqual(byPays.map((r) => r.id), [IDS.acmeJob]);
+    assert.deepEqual(byPays.map((r) => r.id).sort(), [IDS.acmeJob, IDS.multiCityWithZurich].sort());
 
     const byEntreprise = await bestOpportunities(client(), { entreprise: "goo", scoreMin: 1, limite: 20 });
     assert.deepEqual(byEntreprise.map((r) => r.id), [IDS.googleStage]);
@@ -43,6 +45,38 @@ describe("bestOpportunities", () => {
   it("score_min relève la barre", async () => {
     const rows = await bestOpportunities(client(), { scoreMin: 90, limite: 20 });
     assert.deepEqual(rows.map((r) => r.id), [IDS.googleStage]);
+  });
+
+  it("pays « Suisse »/« Switzerland »/« CH » trouvent les 5 formes de Zurich et le multi-villes, jamais Prague ni Clichy", async () => {
+    const expected = [
+      IDS.googleStage, // fixture préexistante, "Zurich, Switzerland" — légitimement suisse
+      IDS.chBaarZug,
+      IDS.chZurichUmlautCanton,
+      IDS.chZurichCode,
+      IDS.chZurichBare,
+      IDS.chSwitzerlandZurich,
+      IDS.multiCityWithZurich,
+    ].sort();
+    for (const pays of ["Suisse", "Switzerland", "CH", "Schweiz"]) {
+      const rows = await bestOpportunities(client(), { pays, scoreMin: 1, limite: 20 });
+      const ids = rows.map((r) => r.id).sort();
+      assert.deepEqual(ids, expected, `pays=${pays}`);
+      assert.ok(!ids.includes(IDS.czechPrague), `pays=${pays} ne doit pas inclure Prague`);
+      assert.ok(!ids.includes(IDS.frClichy), `pays=${pays} ne doit pas inclure Clichy`);
+    }
+  });
+
+  it("pays « Zurich » (ville seule, non reconnue comme pays) continue de marcher par repli ilike", async () => {
+    const rows = await bestOpportunities(client(), { pays: "Zurich", scoreMin: 1, limite: 20 });
+    const ids = rows.map((r) => r.id);
+    assert.ok(ids.includes(IDS.chZurichBare));
+    assert.ok(ids.includes(IDS.chZurichCode));
+    assert.ok(!ids.includes(IDS.czechPrague));
+  });
+
+  it("une entrée pays inconnue retombe sur le texte libre existant (aucun résultat ici)", async () => {
+    const rows = await bestOpportunities(client(), { pays: "Narnia", scoreMin: 1, limite: 20 });
+    assert.deepEqual(rows, []);
   });
 });
 

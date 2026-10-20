@@ -9,6 +9,16 @@ export const IDS = {
   eligibilityCase: "66666666-6666-4666-8666-666666666666",
   noDeadline: "77777777-7777-4777-8777-777777777777",
   orphanRef: "99999999-9999-4999-8999-999999999999",
+  // Formes réelles de lieux suisses (docs/brief mcp-pays) : à retrouver par « Suisse », « Switzerland » ou « CH ».
+  chBaarZug: "10101010-1010-4101-8101-101010101010",
+  chZurichUmlautCanton: "10101010-1010-4101-8101-101010101011",
+  chZurichCode: "10101010-1010-4101-8101-101010101012",
+  chZurichBare: "10101010-1010-4101-8101-101010101013",
+  chSwitzerlandZurich: "10101010-1010-4101-8101-101010101014",
+  multiCityWithZurich: "10101010-1010-4101-8101-101010101015",
+  // Faux positifs d'un `ilike` brut sur « CH » — ne doivent jamais remonter pour le pays Suisse.
+  czechPrague: "20202020-2020-4202-8202-202020202020",
+  frClichy: "20202020-2020-4202-8202-202020202021",
 };
 
 export const APP_IDS = {
@@ -16,6 +26,46 @@ export const APP_IDS = {
   ignored: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   orphan: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
 };
+
+/**
+ * Lieux hétérogènes réels (brief mcp-pays) : sans échéance (`deadline: null`, hors de portée des
+ * tests `echeances`) et avec un score sous googleStage/acmeJob (hors de portée du tri par défaut
+ * de `meilleures_offres`) pour ne jamais perturber les autres suites — seul `location` compte ici.
+ */
+function buildPaysFixtures(plusDays: (n: number) => string): Record<string, unknown>[] {
+  const base = {
+    space: "internship",
+    kind: "internship",
+    remote: false,
+    salary_min: null,
+    salary_max: null,
+    currency: null,
+    source: "custom:pays-fixture",
+    posted_at: plusDays(-1),
+    deadline: null,
+    starts_at: null,
+    ends_at: null,
+    score_reason: "Correspond au profil.",
+    scraped_at: `${plusDays(-1)}T08:00:00Z`,
+    expired_at: null,
+    description: null,
+    expired_reason: null,
+    expired_evidence: null,
+    fit_verdict: null,
+    fit_gaps: null,
+    fit_checked_at: null,
+  };
+  return [
+    { ...base, id: IDS.chBaarZug, title: "Quant Research Intern", company: "Montana Capital", location: "Baar, Zug, Switzerland", score: 60 },
+    { ...base, id: IDS.chZurichUmlautCanton, title: "Cloud Analytics Intern", company: "Helvetia Analytics", location: "Zürich, ZH, CH", score: 55 },
+    { ...base, id: IDS.chZurichCode, title: "Infra Intern", company: "Lakeside Systems", location: "Zurich, CH", score: 50 },
+    { ...base, id: IDS.chZurichBare, title: "ML Intern", company: "Alpine Robotics", location: "Zurich", score: 45 },
+    { ...base, id: IDS.chSwitzerlandZurich, title: "Backend Intern CH", company: "Matterhorn Labs", location: "Switzerland, Zurich", score: 40 },
+    { ...base, id: IDS.multiCityWithZurich, title: "Quant Dev Graduate", company: "QRT", location: "London, Paris, Wrocław, Zurich, Dubai", score: 35 },
+    { ...base, id: IDS.czechPrague, title: "Data Engineer Intern", company: "Keboola", location: "Prague, Czech Republic", score: 30 },
+    { ...base, id: IDS.frClichy, title: "Marketing Intern", company: "L'Oreal", location: "Clichy", score: 25 },
+  ];
+}
 
 /**
  * Jeu de fixtures pour `my_opportunity` + `application`, relatif à `today` (AAAA-MM-JJ) pour que
@@ -237,6 +287,7 @@ export function buildFixtures(today: string): FakeDb {
       fit_gaps: null,
       fit_checked_at: null,
     },
+    ...buildPaysFixtures(plusDays),
   ];
 
   const applications = [

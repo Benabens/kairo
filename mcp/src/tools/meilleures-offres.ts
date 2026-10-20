@@ -11,7 +11,10 @@ export const inputShape = {
     .string()
     .optional()
     .describe(`Filtre par type d'offre (FR ou EN) : ${KIND_VALUES.join(", ")}, ou leurs noms français (stage, emploi, bourse…).`),
-  pays: z.string().optional().describe("Filtre texte sur le lieu (ville ou pays, insensible à la casse)."),
+  pays: z
+    .string()
+    .optional()
+    .describe("Filtre sur le lieu : pays (FR/EN/code ISO, ex. Suisse, Switzerland, CH) ou ville, insensible à la casse et aux accents."),
   entreprise: z.string().optional().describe("Filtre texte sur le nom de l'entreprise (insensible à la casse)."),
   score_min: z
     .number()

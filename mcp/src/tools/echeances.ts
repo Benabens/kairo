@@ -7,6 +7,10 @@ export const name = "echeances";
 
 export const inputShape = {
   jours: z.number().int().min(1).max(365).optional().describe("Fenêtre en jours à partir d'aujourd'hui (défaut 14)."),
+  pays: z
+    .string()
+    .optional()
+    .describe("Filtre sur le lieu : pays (FR/EN/code ISO, ex. Suisse, Switzerland, CH) ou ville, insensible à la casse et aux accents."),
   limite: z.number().int().min(1).max(100).optional().describe("Nombre d'offres au plus (défaut 50, max 100)."),
 };
 
@@ -31,6 +35,7 @@ export const outputShape = {
 
 export interface Input {
   jours?: number;
+  pays?: string;
   limite?: number;
 }
 
@@ -46,7 +51,7 @@ export interface Output {
 
 export async function run(sb: SupabaseClient, input: Input): Promise<Output> {
   const today = todayIso();
-  const rows = await upcomingDeadlines(sb, { jours: input.jours ?? 14, limite: input.limite ?? 50, today });
+  const rows = await upcomingDeadlines(sb, { jours: input.jours ?? 14, limite: input.limite ?? 50, today, pays: input.pays });
   const echeances = rows.map((row) => {
     const s = summaryOf(row);
     // `deadline` n'est jamais null ici (filtré en base) : non-null assertion justifiée.
