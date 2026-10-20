@@ -1,24 +1,26 @@
 # Sauvegardes de la base
 
-Supabase est sur l'offre gratuite : **aucune sauvegarde gérée**, et un projet inactif est mis en pause. Les sauvegardes sont faites par GitHub Actions.
+Supabase est sur l'offre gratuite : **aucune sauvegarde gérée**, et un projet inactif est mis en pause. Les sauvegardes sont faites par un service cron Railway (avant : GitHub Actions, à l'arrêt faute de minutes depuis le 19/10/2026). Mise en place du service : `docs/CRONS.md`.
 
 ## Ce qui tourne chaque nuit
 
-`.github/workflows/backup.yml`, 02:40 UTC (lancement manuel possible) :
+Service `kairo-backup` (projet Railway `kairo`), 02:40 UTC, `scripts/backup/nightly.sh` dans l'image `scripts/backup/Dockerfile` (Postgres 17 officiel) :
 
 1. **Dump** (`scripts/backup/dump.sh`) : les comptes (`auth.users`, `auth.identities`) et les schémas `public` + `reseau`, dans un seul instantané, avec un manifeste du nombre de lignes par table.
-2. **Restauration d'essai** (`scripts/backup/verify.sh`) : le dump est rechargé dans un Postgres jetable du runner et chaque table est comparée au manifeste. Un écart fait échouer le run.
-3. **Chiffrement** avec `age` (clé publique), puis dépôt en artefact du run, **gardé 14 jours**.
+2. **Restauration d'essai** (`scripts/backup/verify.sh`) : le dump est rechargé dans un Postgres jetable lancé dans le conteneur et chaque table est comparée au manifeste. Un écart fait échouer la passe.
+3. **Chiffrement** avec `age` (clé publique), puis dépôt dans le bucket Railway privé **`kairo-backups`** (préfixe `kairo/`), **gardé 14 jours** : la purge suit chaque dépôt réussi, jamais une nuit en échec. Pourquoi ce bucket et pas Supabase Storage : `docs/CRONS.md` § Le bucket.
 
-Le runner ne détient que la clé publique : même avec un accès au dépôt et à ses secrets, une sauvegarde ne se déchiffre pas sans la clé privée de Ben.
+Le service ne détient que la clé publique : même avec un accès à Railway, une sauvegarde ne se déchiffre pas sans la clé privée de Ben.
 
-Un run rouge = e-mail de GitHub, plus une alerte Resend si `RESEND_API_KEY` est posée.
+Une passe rouge = alerte Resend « la sauvegarde de la nuit a échoué » (`RESEND_API_KEY`, `KAIRO_ALERT_TO`). Chaque commande qui passe par le réseau a un délai (`within`) : Railway ne coupe jamais un cron, une connexion pendue bloquerait les nuits suivantes.
+
+Secours manuel : `gh workflow run backup.yml` fait la même sauvegarde sur GitHub Actions et la garde en artefact du run (14 jours), pas dans le bucket.
 
 | | |
 |---|---|
 | Perte maximale de données | 24 h (une sauvegarde par nuit) |
 | Rétention | 14 jours |
-| Taille | base de 72 Mo le 06/10/2026, archive de l'ordre de 15 Mo ; 14 archives tiennent dans les 500 Mo d'artefacts de l'offre gratuite GitHub |
+| Taille | base de 72 Mo le 06/10/2026, archive de l'ordre de 15 Mo ; 14 archives ≈ 210 Mo dans le bucket (0,015 $ / Go / mois) |
 | Non couvert | les fichiers de Supabase Storage (aucun aujourd'hui ; à ajouter avec les captures de Candidater) et la configuration du projet (Auth, SMTP : `docs/DOMAIN.md`, `docs/EMAIL.md`) |
 
 ## Mise en place (Ben, une fois)
@@ -29,19 +31,22 @@ Un run rouge = e-mail de GitHub, plus une alerte Resend si `RESEND_API_KEY` est 
    age-keygen -o ~/kairo-backup.key
    ```
    La commande affiche `Public key: age1…`. Ranger le contenu de `~/kairo-backup.key` dans `Comptes & accès (sensible)` du vault **et** dans un second endroit hors du Mac. Sans ce fichier, aucune sauvegarde n'est lisible.
-2. `gh variable set BACKUP_AGE_RECIPIENT --body "age1…"` (la clé publique).
-3. **URL de la base** : Supabase → Connect → *Session pooler* (port 5432). Le runner GitHub n'a pas d'IPv6, la connexion directe ne répond pas. Forme : `postgresql://postgres.ealoldcwufvzytyhonpi:<mot de passe>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`.
-   `gh secret set SUPABASE_DB_URL` puis coller l'URL.
-4. Lancer le workflow à la main (`gh workflow run backup.yml`) et vérifier qu'il est vert.
+2. La clé publique dans la variable `BACKUP_AGE_RECIPIENT` du service `kairo-backup` (et `gh variable set BACKUP_AGE_RECIPIENT --body "age1…"` pour le secours manuel).
+3. **URL de la base** : Supabase → Connect → *Session pooler* (port 5432). Railway et le runner GitHub n'ont pas d'IPv6 sortant, la connexion directe ne répond pas. Forme : `postgresql://postgres.ealoldcwufvzytyhonpi:<mot de passe>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`.
+   À coller dans la variable `SUPABASE_DB_URL` du service `kairo-backup` (et `gh secret set SUPABASE_DB_URL` pour le secours manuel).
+4. Lancer la passe hors horaire (`railway cron run --service kairo-backup --yes`), puis `railway cron list --service kairo-backup` : `EXITED` attendu, une archive dans le bucket.
 
 ## Restaurer
 
 ### Lire une sauvegarde
 
+Télécharger l'archive : dashboard Railway → projet `kairo` → bucket `kairo-backups` → *Files* →
+`kairo/kairo-backup-<date>.tar.age` (ou, pour une archive du secours manuel :
+`gh run download <id du run> --dir /tmp/kairo-restore`).
+
 ```bash
-gh run download <id du run> --dir /tmp/kairo-restore      # ou depuis la page du run
-mkdir /tmp/kairo-restore/clair
-age -d -i ~/kairo-backup.key /tmp/kairo-restore/*/kairo-backup-*.tar.age | tar -x -C /tmp/kairo-restore/clair
+mkdir -p /tmp/kairo-restore/clair
+age -d -i ~/kairo-backup.key ~/Downloads/kairo-backup-<date>.tar.age | tar -x -C /tmp/kairo-restore/clair
 cat /tmp/kairo-restore/clair/meta.txt /tmp/kairo-restore/clair/manifest.tsv
 ```
 
@@ -67,5 +72,6 @@ VERIFY_DB_URL=postgresql://postgres@127.0.0.1:54329/postgres ../scripts/backup/v
 ## Ce qui a été éprouvé, et ce qui ne l'a pas été
 
 - Éprouvé le 06/10/2026 sur un Postgres 17 local : dump, restauration d'essai (24 tables conformes), détection d'un écart, refus d'une cible Supabase par `verify.sh`, reprise complète par `restore.sh` sur une base construite par les migrations, refus d'un second passage, aller-retour de chiffrement `age`.
-- **Pas encore éprouvé : le premier run réel** contre la base de production (il lui faut le secret de l'étape 3). Deux points ne se vérifient que là : la connexion par le pooler avec un instantané exporté, et le rechargement du vrai `auth.users` de Supabase (plus de colonnes que la table d'essai locale). Tant que ce run n'est pas vert, **il n'y a pas de sauvegarde**.
+- Éprouvé le 20/10/2026 sur le Mac, `nightly.sh` de bout en bout (Postgres local en source, destination rclone locale à la place du bucket) : restauration d'essai conforme, archive déchiffrée, purge des seules archives de plus de 14 jours, échec du dump → sortie 1 et alerte, aucune archive purgée. **Pas encore éprouvé : le premier run du service Railway** (image, bucket, pooler depuis Railway) — c'est l'étape 4 de `docs/CRONS.md`.
+- Éprouvé en prod sur GitHub Actions du 12 au 19/10/2026 (runs verts chaque nuit) : connexion par le pooler avec un instantané exporté, rechargement du vrai `auth.users` de Supabase. Tant que le premier run Railway n'est pas vert, aucune sauvegarde automatique ne tourne (dernière verte sur GitHub : 19/10).
 - Une restauration réelle complète dans un second projet Supabase est à faire une fois avant l'ouverture, puis à chaque changement de structure important.

@@ -166,7 +166,7 @@ uv run python rerank.py --all --dry-run --report 25  # ce qui changerait, tête 
 uv run python rerank.py --all                        # tous les comptes ; relancer n'écrit rien de plus
 ```
 
-Le premier recalcul se lance à la main. Ensuite il tourne après chaque ingestion (`scrape.yml`)
+Le premier recalcul se lance à la main. Ensuite il tourne après chaque ingestion (`cron.py daily`, service Railway `kairo-scan`)
 et chaque nuit (`nightly_update.sh`), avec `--scheduled` : rien tant que ce premier recalcul
 n'a pas eu lieu. Aucune note d'IA n'est refaite : `score_version` ne bouge pas.
 

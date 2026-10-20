@@ -1,36 +1,17 @@
-# Passe « saison » : les pages carrières marquées `season: true` dans scraper/registry.yaml
-# (Jane Street, HRT, Optiver, IMC, Jump, DRW, Millennium campus, Susquehanna) sont relues
-# toutes les 3 h en journée, pour qu'un stage qui s'ouvre soit vu le jour même et non au
-# scan du lendemain (docs/SOURCES.md § 13).
+# Passe « saison » — SECOURS MANUEL. La passe planifiée tourne sur Railway (service cron
+# kairo-season, 08:23 / 11:23 / 14:23 / 17:23 / 20:23 UTC, docs/CRONS.md). Ce workflow joue la même passe (scraper/cron.py season) à la demande :
+# `gh workflow run season.yml`. Jamais pendant un scan quotidien (Railway ou scrape.yml) :
+# ils lisent les mêmes pages carrières.
 #
-# Légère par construction : les listes, puis le détail des seules annonces que le catalogue
-# ne tient pas encore — 19 requêtes par passe (mesure du 13/10), mêmes règles que le scan
-# (client poli : 1 requête/s par hôte, robots.txt, identité KairoBot). Rien de nouveau : ni
-# notation, ni ingestion, ni ligne au journal des scans.
-#
-# L'alerte part à CHAQUE passe, même sans rien de nouveau : c'est elle qui annonce ce qui a
-# été noté depuis la passe d'avant (le propriétaire est noté sur son Mac, par la file). Elle
-# n'écrit qu'au compte du scan, s'il a demandé l'e-mail : les autres comptes ont demandé un
-# e-mail PAR JOUR, il part au scan quotidien avec ce que la journée a apporté.
-#
-# Secrets et variables : ceux du scan quotidien (scrape.yml), rien de plus.
-name: Passe saison
+# Ce que fait la passe : docs/SOURCES.md § 13. Secrets et variables : ceux de scrape.yml.
+name: Passe saison (secours manuel)
 
 on:
-  schedule:
-    # 08:23, 11:23, 14:23, 17:23, 20:23 UTC. Jamais à la minute 0 : c'est là que le cron de
-    # GitHub prend le plus de retard (le scan « 06:00 » part souvent six heures après).
-    - cron: "23 8,11,14,17,20 * * *"
   workflow_dispatch:
 
-# `actions: read` : la garde ci-dessous lit l'état du scan quotidien.
 permissions:
   contents: read
-  actions: read
 
-# Une passe saison à la fois. PAS le groupe du scan quotidien : GitHub ne garde qu'un run en
-# attente par groupe, une passe en attente y ferait annuler un scan en attente. L'exclusion
-# avec le scan se fait par la garde (ici) et par l'attente (dans scrape.yml).
 concurrency:
   group: season
   cancel-in-progress: false
@@ -38,10 +19,10 @@ concurrency:
 jobs:
   season:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # La passe s'arrête d'elle-même à 20 min (cron.py) ; ceci n'est qu'un filet.
+    timeout-minutes: 25
     defaults:
       run:
-        # `shell: bash` explicite ⇒ -o pipefail : sans lui, `… | tee x.log` masquerait un échec.
         shell: bash
         working-directory: scraper
     env:
@@ -54,85 +35,22 @@ jobs:
       KAIRO_ALERT_MAX_MAILS: ${{ vars.KAIRO_ALERT_MAX_MAILS }}
       KAIRO_APP_URL: ${{ vars.KAIRO_APP_URL }}
     steps:
-      # Le scan quotidien lit les mêmes pages : s'il tourne ou attend, la passe se saute
-      # (la suivante vient dans 3 h). Deux passes à la fois doubleraient le débit vers un
-      # site. État illisible : on saute aussi, et on le dit sur la page du run.
-      - name: Le scan quotidien tourne-t-il ?
-        id: gate
-        # Avant le checkout : le dossier `scraper` n'existe pas encore.
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if busy=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scrape.yml --limit 5 \
-                      --json status --jq '[.[] | select(.status != "completed")] | length'); then
-            echo "busy=$busy" >> "$GITHUB_OUTPUT"
-            [ "$busy" = "0" ] || echo "Scan quotidien en cours ou en attente : passe sautée."
-          else
-            echo "busy=inconnu" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Kairo — passe saison::état du scan quotidien illisible, passe sautée"
-          fi
-
       - uses: actions/checkout@v4
-        if: ${{ steps.gate.outputs.busy == '0' }}
 
       - uses: astral-sh/setup-uv@v5
-        if: ${{ steps.gate.outputs.busy == '0' }}
 
       - name: Dépendances
-        if: ${{ steps.gate.outputs.busy == '0' }}
         run: uv sync --frozen
 
-      # Sortie `new` : le nombre d'annonces que le catalogue ne tenait pas. À 0, les trois
-      # étapes suivantes sont sautées.
-      - name: Pages « saison » — listes, détail des seules nouvelles
-        id: collect
-        if: ${{ steps.gate.outputs.busy == '0' }}
-        run: uv run python run.py --only season 2>&1 | tee season.log
-
-      # Règles seules, comme au scan : aucun appel à une IA ici.
-      - name: Notation des nouvelles — règles seules
-        if: ${{ steps.gate.outputs.busy == '0' && steps.collect.outputs.new != '0' }}
-        run: uv run python score.py --backend none 2>&1 | tee score.log
-
-      - name: Ingestion des nouvelles
-        if: ${{ steps.gate.outputs.busy == '0' && steps.collect.outputs.new != '0' }}
-        run: uv run python ingest.py --trigger cron 2>&1 | tee ingest.log
-
-      # Le propriétaire est noté sur son Mac (abonnement) : on enfile, la file fait le reste.
-      # Un enfilement raté ne rougit jamais la passe.
-      - name: Enfiler la notation du propriétaire (file llm_job)
-        if: ${{ steps.gate.outputs.busy == '0' && steps.collect.outputs.new != '0' }}
-        continue-on-error: true
-        run: uv run python llm_enqueue.py rescore --if-unscored --reason scan 2>&1 | tee enqueue.log
-
-      # Le compte du scan seulement, et les seules annonces à relire : les doublons ne sont
-      # réélus que si l'une d'elles l'a été. Une base à jour coûte une requête. Le scan
-      # quotidien recalcule tous les comptes.
-      - name: Classement du compte du scan (sans IA)
-        id: rerank
-        if: ${{ !cancelled() && steps.gate.outputs.busy == '0' }}
-        run: uv run python rerank.py --stale-facts --scheduled 2>&1 | tee rerank.log
-
-      # Après le classement, jamais avant (copies cachées élues, notes corrigées). Si le
-      # classement a échoué, rien ne part : la passe suivante l'annoncera.
-      - name: Alerte e-mail — le compte du scan, les seules annonces pas encore annoncées
-        if: ${{ !cancelled() && steps.gate.outputs.busy == '0' && steps.rerank.outcome == 'success' }}
-        run: uv run python alerts.py --scan-account-only 2>&1 | tee alerts.log
+      - name: Passe saison (cron.py season)
+        run: uv run python cron.py season --trigger manual 2>&1 | tee cron.log
 
       - name: Récapitulatif
-        if: ${{ always() && steps.gate.outputs.busy == '0' }}
+        if: always()
         run: |
           {
-            echo "## Kairo — passe saison (${{ github.event_name }})"
-            echo ""
-            echo "Annonces nouvelles : ${{ steps.collect.outputs.new || 'non mesuré' }}"
+            echo "## Kairo — passe saison (lancée à la main)"
             echo '```'
-            tail -n 25 season.log 2>/dev/null || echo "(non exécutée)"
-            echo '```'
-            echo "### Classement et alerte"
-            echo '```'
-            tail -n 6 rerank.log 2>/dev/null || echo "(non exécuté)"
-            tail -n 8 alerts.log 2>/dev/null || echo "(non exécutée)"
+            grep -E '^(▶|✓|✗|⏱|  ·|Passe saison)' cron.log 2>/dev/null || echo "(non exécutée)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

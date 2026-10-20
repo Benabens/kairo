@@ -1,0 +1,90 @@
+# CI du scraper — ruff, pytest (dont tests SQL sur une base jetable), répétition de la
+# transition « plusieurs comptes ». Aucun secret, aucun accès Supabase.
+# Pas sur une PR en brouillon (le passage « prête » la lance), pas sur un push de main (la PR
+# a déjà testé le résultat de la fusion), jamais pour la seule doc. Lancement à la main
+# possible (`gh workflow run ci-scraper.yml --ref <branche>`). Mesure et choix : docs/CRONS.md § CI.
+name: CI · Scraper
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "scraper/**"
+      - "supabase/**"
+      - "app/src/lib/apply-cloud.ts"
+      - "app/src/lib/copilot.ts"
+      - "app/src/lib/fixtures/**"
+      - "app/src/lib/__tests__/copilot-fixture.mts"
+      - "app/scripts/gen-places.mjs"
+      - ".github/workflows/scrape.yml"
+      - ".github/workflows/season.yml"
+      - ".github/workflows/ci-scraper.yml"
+      - "!**/*.md"
+      # Réinclus après l'exclusion des .md : test_cron.py lit les horaires de ce tableau.
+      - "docs/CRONS.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-scraper-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scraper:
+    name: Scraper · ruff + pytest
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KAIRO_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    defaults:
+      run:
+        shell: bash
+        working-directory: scraper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - name: Dépendances (lock figé)
+        run: uv sync --frozen
+      - name: Base SQL jetable (stub auth + migrations)
+        working-directory: .
+        run: |
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
+          for migration in supabase/migrations/*.sql; do
+            psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+          done
+      - name: Lint
+        run: uv run --frozen ruff check .
+      - name: Tests
+        run: uv run --frozen pytest -q
+      # La base ci-dessus est à l'état FINAL (036). La transition « plusieurs comptes »
+      # (030-034 appliquées, 035-036 pas encore) se répète sur une seconde base : code
+      # d'avant toujours servi, puis 035, 036 et tous les retours arrière, avec données.
+      - name: Répétition de la transition « plusieurs comptes »
+        working-directory: .
+        run: |
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -c "create database kairo_transition"
+          TRANSITION_URL="${KAIRO_TEST_DB_URL%/*}/kairo_transition"
+          psql "$TRANSITION_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          for migration in supabase/migrations/*.sql; do
+            name="$(basename "$migration")"
+            [[ "${name%%_*}" > "034" ]] && continue
+            psql "$TRANSITION_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+          done
+          cd scraper
+          KAIRO_TEST_DB_URL="$TRANSITION_URL" uv run --frozen pytest -q tests/test_tenancy_transition_db.py tests/test_tenancy_db.py

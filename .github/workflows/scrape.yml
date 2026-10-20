@@ -1,25 +1,18 @@
-# Scrape quotidien : sources → règles → Supabase → classement (sans IA) → alertes.
+# Scan quotidien — SECOURS MANUEL. Le scan planifié tourne sur Railway (service cron
+# kairo-scan, 06:00 UTC, docs/CRONS.md) : le quota de minutes GitHub Actions d'un dépôt privé
+# ne suffit plus (épuisé le 19/10/2026). Ce workflow joue la même passe (scraper/cron.py
+# daily) quand Railway ne le peut pas : `gh workflow run scrape.yml`.
+# Avant de le lancer, vérifier qu'aucun scan ne tourne sur Railway : deux scans à la fois
+# doubleraient le débit vers les sites.
 #
-# Secrets requis   : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (déjà posés).
-# Aucun appel LLM ici : le propriétaire est noté sur son Mac (abonnement), les autres
-# comptes par le worker `sdk` sur Railway (docs/LLM-WORKER.md) — la clé Anthropic n'est
-# pas un secret de ce dépôt.
-# Secrets optionnels :
-#   RESEND_API_KEY    — envoi réel des alertes email (sinon : simulation loggée).
-#   KAIRO_ALERT_TO    — destinataire des alertes du propriétaire (défaut : l'adresse de son compte).
-# Variable de repo optionnelle : KAIRO_ALERT_MAX_MAILS — e-mails d'alerte par scan (défaut 50).
-# Variables de repo (plafonds de coût LLM, optionnelles) :
-#   KAIRO_MAX_NEW_SCORES     — nouveautés notées par run (défaut 500)
-#   KAIRO_MAX_RESCORE_STALE  — offres à ancienne stratégie renotées par run (défaut 100)
-# Variable de repo ALLOWED_EMAIL : adresse du propriétaire (routage des jobs
-# enfilés par la CI ; sinon l'enfilement est sauté avec un message, run vert).
-# Input manuel `mass_rescore` : enfile un rescore sans plafond de « stale »
-# (re-scoring massif après changement de profil, consommé sur le Mac).
-name: Scrape quotidien
+# Secrets : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY ; optionnels RESEND_API_KEY (alertes,
+# sinon simulation), KAIRO_ALERT_TO. Variables : KAIRO_ALERT_FROM, KAIRO_APP_URL,
+# KAIRO_RECONCILE_APPLY ; optionnelles ALLOWED_EMAIL, KAIRO_ALERT_MAX_MAILS,
+# KAIRO_MAX_NEW_SCORES, KAIRO_MAX_RESCORE_STALE, KAIRO_AGGREGATOR_MAX_AGE_DAYS.
+# Aucun appel LLM ici (docs/LLM-ROUTING.md).
+name: Scrape quotidien (secours manuel)
 
 on:
-  schedule:
-    - cron: "0 6 * * *" # 06:00 UTC — le retard possible du cron GitHub est sans enjeu
   workflow_dispatch:
     inputs:
       mass_rescore:
@@ -27,10 +20,8 @@ on:
         type: boolean
         default: false
 
-# `actions: read` : l'étape d'attente ci-dessous lit l'état de la passe saison (season.yml).
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: scrape
@@ -39,36 +30,26 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # La passe s'arrête d'elle-même à 120 min (cron.py) ; ceci n'est qu'un filet.
+    timeout-minutes: 130
     defaults:
       run:
-        # `shell: bash` explicite ⇒ GitHub ajoute -o pipefail : sans lui, les
-        # `… | tee x.log` masqueraient TOUT échec du pipeline (steps toujours verts).
+        # `shell: bash` explicite ⇒ -o pipefail : sans lui, `… | tee` masquerait l'échec.
         shell: bash
         working-directory: scraper
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      # Propriétaire (routage LLM, docs/LLM-ROUTING.md) : gh variable set ALLOWED_EMAIL
       ALLOWED_EMAIL: ${{ vars.ALLOWED_EMAIL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       KAIRO_ALERT_TO: ${{ secrets.KAIRO_ALERT_TO }}
-      # Expéditeur des alertes (domaine vérifié dans Resend, docs/EMAIL.md). Sans elle, le
-      # repli `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend lui-même.
       KAIRO_ALERT_FROM: ${{ vars.KAIRO_ALERT_FROM }}
       KAIRO_ALERT_MAX_MAILS: ${{ vars.KAIRO_ALERT_MAX_MAILS }}
       JSEARCH_API_KEY: ${{ secrets.JSEARCH_API_KEY }}
-      # Plafonds de coût LLM ; variables de repo optionnelles (défauts 500 / 100).
       KAIRO_MAX_NEW_SCORES: ${{ vars.KAIRO_MAX_NEW_SCORES }}
       KAIRO_MAX_RESCORE_STALE: ${{ vars.KAIRO_MAX_RESCORE_STALE }}
-      # URL publique de l'app (liens des emails d'alerte) — variable de repo :
-      # gh variable set KAIRO_APP_URL --body https://…
       KAIRO_APP_URL: ${{ vars.KAIRO_APP_URL }}
-      # Offres ajoutées à la main que le catalogue a rejointes (docs/SOURCES.md § 6) : comptées
-      # à chaque scan ; reliées seulement si cette variable de repo vaut 1.
       KAIRO_RECONCILE_APPLY: ${{ vars.KAIRO_RECONCILE_APPLY }}
-      # Offres mortes : âge (jours) au-delà duquel une reprise LinkedIn / Indeed sans annonce
-      # directe est expirée — variable de repo optionnelle (défaut 60, offers_health.py).
       KAIRO_AGGREGATOR_MAX_AGE_DAYS: ${{ vars.KAIRO_AGGREGATOR_MAX_AGE_DAYS }}
     steps:
       - uses: actions/checkout@v4
@@ -78,122 +59,19 @@ jobs:
       - name: Dépendances
         run: uv sync --frozen
 
-      # Une passe « saison » (season.yml) lit les mêmes pages carrières : on attend sa fin
-      # (deux à trois minutes, cinq au plus ici) plutôt que de doubler le débit vers un site.
-      # Jamais bloquant : état illisible ou attente dépassée, le scan continue.
-      - name: Attendre la fin d'une passe saison en cours
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # Toutes les étapes et leurs règles (échec, classement quand même, alertes après lui) :
+      # scraper/cron.py, le même enchaînement que sur Railway.
+      - name: Scan quotidien (cron.py daily)
         run: |
-          for _ in $(seq 1 20); do
-            busy=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow season.yml --limit 5 \
-                     --json status --jq '[.[] | select(.status == "in_progress")] | length') || break
-            [ "$busy" = "0" ] && break
-            echo "Passe saison en cours : attente…"
-            sleep 15
-          done
-
-      # Registre des sources (docs/SOURCES.md) : registry.yaml entre dans la table, les
-      # demandes « suivre une entreprise » sont vérifiées (plateforme reconnue, la source
-      # répond), les offres ajoutées à la main reçoivent leur description. Sans les
-      # migrations 095-097, chaque passe se saute d'elle-même.
-      - name: Registre des sources (fichier, demandes de suivi, ajouts à la main)
-        continue-on-error: true
-        run: uv run python registry_jobs.py before-scan 2>&1 | tee registry.log
-
-      - name: Scrape (toutes les sources — une source qui plante n'arrête pas le run)
-        run: uv run python run.py 2>&1 | tee scrape.log
-
-      # Routage LLM par utilisateur (docs/LLM-ROUTING.md) : le scoring du PROPRIÉTAIRE
-      # tourne sur son Mac (abonnement Claude Code, LaunchAgents com.ben.kairo-nightly /
-      # com.ben.kairo-llm-worker), jamais ici. Le CI ingère avec les règles seules ; les
-      # autres comptes sont notés par le worker sdk de Railway (docs/LLM-WORKER.md).
-      - name: Scoring du scan du jour — règles seules (le LLM du propriétaire tourne en local)
-        run: uv run python score.py --backend none 2>&1 | tee score.log
-
-      - name: Ingestion Supabase + alertes
-        run: |
-          uv run python ingest.py \
-            --trigger "${{ github.event_name == 'workflow_dispatch' && 'manual' || 'cron' }}" \
-            2>&1 | tee ingest.log
-
-      # Offres mortes (migration 125, docs/offers-health/RAPPORT.md) : une annonce absente de la liste
-      # entière de son board à ce scan est expirée ; puis la tête de l'Inbox de chaque compte et
-      # sa file « À envoyer » sont interrogées une par une (PoliteHttp, robots.txt, KairoBot ;
-      # LinkedIn / Indeed jamais lus). Aucune IA. Avant le classement : une offre retirée ne
-      # remonte ni dans l'Inbox ni dans une alerte. Sans la 125, la passe se saute (exit 0).
-      - name: Offres mortes — absentes de leur board, puis tête de l'Inbox (sans IA)
-        continue-on-error: true
-        run: |
-          uv run python offers_health.py boards 2>&1 | tee health.log
-          uv run python offers_health.py head 2>&1 | tee -a health.log
-
-      # Vercel et la CI n'appellent jamais de LLM pour le propriétaire : ils ENFILENT.
-      # Le job (idempotent : un seul ouvert par type) est consommé sur le Mac par
-      # llm_worker.py (LaunchAgent) ou nightly_update.sh, sur l'abonnement.
-      # Sans ALLOWED_EMAIL (variable de repo) ou sans compte, le script SAUTE avec un
-      # message (exit 0) ; continue-on-error : un enfilement raté ne rougit jamais le run.
-      - name: Enfiler le rattrapage du propriétaire (file llm_job)
-        continue-on-error: true
-        run: |
-          uv run python llm_enqueue.py rescore --if-unscored --reason scan \
-            ${{ inputs.mass_rescore == true && '--max-stale 100000' || '' }} \
-            2>&1 | tee enqueue.log
-
-      # Classement de tous les comptes (docs/RANKING.md) : faits des nouvelles annonces,
-      # doublons entre sources, notes corrigées par la faisabilité. Déterministe, aucun
-      # appel à une IA, idempotent. --scheduled : ne fait RIEN tant que le premier recalcul
-      # n'a pas été lancé à la main (il réécrit toutes les lectures : c'est une décision).
-      # Placé après tout ce qui écrit le catalogue : un échec rougit le run sans rien
-      # empêcher de ce qui précède.
-      # `!cancelled()` : c'est LE recalcul planifié de tous les comptes, hors du Mac ; il
-      # tourne même si une étape d'avant a échoué (un scan partiel reste à classer, et un
-      # profil modifié en base depuis la veille doit être rattrapé).
-      - name: Classement — faisabilité et doublons, tous les comptes (sans IA)
-        id: rerank
-        if: ${{ !cancelled() }}
-        run: uv run python rerank.py --all --scheduled 2>&1 | tee rerank.log
-
-      # Alerte e-mail des comptes qui l'ont demandée (`profile.alert_email`, migration 101 ;
-      # avant elle : le compte du scan seul) : leurs offres vues depuis moins de 48 h dont la
-      # note CORRIGÉE atteint leur seuil, 20 lignes au plus et le décompte du reste. Après le
-      # classement, jamais avant : les doublons du jour sont élus (une copie cachée ne part
-      # pas) et les notes sont corrigées par la faisabilité. Si le classement a échoué, rien
-      # ne part : les offres du jour partiront demain, elles seront encore récentes.
-      # Sans RESEND_API_KEY : simulation.
-      - name: Alertes e-mail — offres récentes au-dessus du seuil
-        if: ${{ !cancelled() && steps.rerank.outcome == 'success' }}
-        run: uv run python alerts.py 2>&1 | tee alerts.log
+          uv run python cron.py daily --trigger manual \
+            ${{ inputs.mass_rescore == true && '--mass-rescore' || '' }} 2>&1 | tee cron.log
 
       - name: Récapitulatif
         if: always()
         run: |
           {
-            echo "## Kairo — run du scraper (${{ github.event_name }})"
-            echo ""
-            echo "### Scrape"
+            echo "## Kairo — scan quotidien (lancé à la main)"
             echo '```'
-            tail -n 30 scrape.log 2>/dev/null || echo "(non exécuté)"
-            echo '```'
-            echo "### Rattrapage historique"
-            echo '```'
-            tail -n 20 rescore.log 2>/dev/null || echo "(non exécuté : pas de clé LLM)"
-            echo '```'
-            echo "### Ingestion"
-            echo '```'
-            tail -n 45 ingest.log 2>/dev/null || echo "(non exécutée)"
-            echo '```'
-            echo "### Offres mortes"
-            echo '```'
-            grep -E "^(Offres mortes|Bilan|  ✗)" health.log 2>/dev/null | tail -n 25 || echo "(non exécutée)"
-            echo '```'
-            echo "### Classement (sans IA)"
-            echo '```'
-            tail -n 12 rerank.log 2>/dev/null || echo "(non exécuté)"
-            echo '```'
-            echo "### Alertes e-mail"
-            echo '```'
-            tail -n 20 alerts.log 2>/dev/null || echo "(non exécutées)"
+            grep -E '^(▶|✓|✗|⏱|  ·)' cron.log 2>/dev/null || echo "(non exécuté)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

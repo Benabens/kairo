@@ -448,7 +448,7 @@ Audit de couverture rejoué en répétition le 13/10 (catalogue réel + listes �
 
 ## 13. La passe « saison » : un stage qui s'ouvre, vu le jour même
 
-Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par un workflow à part du scan (`.github/workflows/season.yml`, 08:23 → 20:23 UTC). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Citadel n'y est pas (défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
+Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Citadel n'y est pas (défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
 
 ```bash
 cd scraper && uv run python run.py --only season   # listes, puis le détail des seules nouvelles

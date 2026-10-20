@@ -7,8 +7,8 @@
 
 # Kairo — Career CRM personnel
 
-[![CI](https://github.com/Benabens/kairo/actions/workflows/ci.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/ci.yml)
-[![Scrape quotidien](https://github.com/Benabens/kairo/actions/workflows/scrape.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/scrape.yml)
+[![CI · App](https://github.com/Benabens/kairo/actions/workflows/ci-app.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/ci-app.yml)
+[![CI · Scraper](https://github.com/Benabens/kairo/actions/workflows/ci-scraper.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/ci-scraper.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 CRM de détection d'opportunités de carrière : un scraper quotidien agrège
@@ -42,7 +42,7 @@ scraper/       Python — sources → dédoublonnage → règles → scoring LLM
 apply/         profil candidat local du propriétaire (gitignoré) — voir apply/README.md
 supabase/      migrations SQL (source de vérité du schéma) + retours arrière
 scripts/       exploitation : domaine, sauvegarde, mesures de vitesse, Stripe
-.github/       ci.yml · scrape.yml (06:00 UTC) · backup.yml (02:40 UTC) · models-watch.yml (lundi)
+.github/       CI (ci-app · ci-scraper · ci-rest) ; scrape · season · backup · models-watch = secours manuel (les crons tournent sur Railway, docs/CRONS.md)
 docs/          contrats et guides (TENANCY, DOMAIN, LLM-WORKER, APPLY-CLOUD, COPILOT-SPEC…) ; docs/prompts/ = briefs donnés aux agents
 ```
 
@@ -248,19 +248,22 @@ uv run python deadlines_llm.py --limit 200     # relit 200 annonces (claude-cli,
 nohup ./deadlines_all.sh > /dev/null 2>&1 &    # tout le backlog en fond, survit au terminal — tail -f /tmp/kairo-deadlines-all.log
 ```
 
-## Scan automatique (GitHub Actions)
+## Scan automatique (Railway)
 
-`.github/workflows/scrape.yml` tourne tous les jours à 06:00 UTC et sur
-`workflow_dispatch` (bouton « Scanner maintenant » de l'app, ou
-`gh workflow run scrape.yml`).
+Le scan quotidien (06:00 UTC), la passe saison, la sauvegarde et la veille des modèles tournent en
+services cron Railway : `scraper/cron.py` et `docs/CRONS.md` (services,
+variables, procédure, surveillance). Les workflows `scrape.yml`, `season.yml`, `backup.yml` et
+`models-watch.yml` restent en lancement manuel seulement (`gh workflow run scrape.yml`) ; le scan et la
+passe saison y jouent le même `cron.py`. Le bouton « Scanner maintenant » de l'app (propriétaire seul)
+lance encore `scrape.yml` : il consomme des minutes GitHub et ne part pas quand il n'en reste plus.
 
-Secrets à poser sur le repo (au 09/10 seuls les deux premiers le sont) :
+Secrets du dépôt, pour ce secours manuel :
 
 ```bash
 gh secret set SUPABASE_URL               # déjà posé
 gh secret set SUPABASE_SERVICE_ROLE_KEY  # déjà posé
-gh secret set ANTHROPIC_API_KEY          # veille hebdomadaire des modèles (models-watch.yml)
-gh secret set SUPABASE_DB_URL            # sauvegarde nocturne (backup.yml, + variable BACKUP_AGE_RECIPIENT) — docs/BACKUP.md
+gh secret set ANTHROPIC_API_KEY          # veille des modèles (models-watch.yml)
+gh secret set SUPABASE_DB_URL            # sauvegarde (backup.yml, + variable BACKUP_AGE_RECIPIENT) — docs/BACKUP.md
 gh secret set JSEARCH_API_KEY            # optionnel : pilote JSearch, 4 appels/jour par défaut
 gh secret set RESEND_API_KEY             # optionnel : envoi réel des alertes email
 gh secret set KAIRO_ALERT_TO             # optionnel : destinataire des alertes
@@ -272,7 +275,8 @@ alertes sont **simulées** dans les logs (`alerts_sent = 0`) et une offre n'est
 jamais alertée deux fois (`opportunity.alerted_at`).
 
 Alertes réelles : créer un compte [resend.com](https://resend.com) (gratuit,
-100 mails/jour), copier la clé API → `gh secret set RESEND_API_KEY`. Sans
+100 mails/jour), copier la clé API → variable `RESEND_API_KEY` des services Railway `kairo-scan` et `kairo-season`
+(`docs/CRONS.md`). Sans
 domaine vérifié, l'expéditeur `onboarding@resend.dev` ne peut écrire qu'à
 l'adresse du compte Resend.
 

@@ -264,7 +264,7 @@ L'ancien nettoyage `dedupe_cleanup.py --apply`, qui supprime, n'est plus utile p
     uv run python rerank.py --user-id <uuid> --stale-facts   # ce que lance le job `rerank`
 
 Le **premier** recalcul se lance à la main : il réécrit toutes les lectures (fait en prod le
-12/10). Les lancements planifiés (`scrape.yml` après l'ingestion, `nightly_update.sh` en fin de
+12/10). Les lancements planifiés (scan quotidien `cron.py daily` après l'ingestion, `nightly_update.sh` en fin de
 nuit) passent `--scheduled` : ils ne font rien tant qu'aucune annonce n'a ses faits.
 
 Qui recalcule quoi, et quand :
@@ -273,7 +273,7 @@ Qui recalcule quoi, et quand :
 |---|---|---|
 | changement de profil dans l'app, fin de l'accueil | job `rerank`, worker Railway (en quelques secondes) | le compte |
 | exigences lues pour un compte public (§ 8) | job `rerank` enfilé par le worker | le compte |
-| scan quotidien, 06:00 UTC | `scrape.yml` (GitHub Actions), `rerank.py --all --scheduled`, même si une étape d'avant a échoué | tous les comptes qui ont un profil |
+| scan quotidien, 06:00 UTC | `cron.py daily` (service cron Railway `kairo-scan`), `rerank.py --all --scheduled`, même si une étape d'avant a échoué | tous les comptes qui ont un profil |
 | nuit du Mac | `nightly_update.sh` | tous les comptes (redondant, sans effet si tout est à jour) |
 
 `--stale-facts` (le job d'un compte) : les annonces que la base marque à relire le sont d'abord,

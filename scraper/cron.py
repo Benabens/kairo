@@ -1,0 +1,287 @@
+"""Passes planifiées de Kairo, hors de GitHub Actions (docs/CRONS.md).
+
+    uv run python cron.py daily      # scan quotidien (service Railway kairo-scan, 06:00 UTC)
+    uv run python cron.py season     # passe « saison » (service kairo-season, 5 fois par jour)
+    KAIRO_CRON_PASS=daily python cron.py   # forme de l'image Docker.cron
+
+Les services cron de Railway et les workflows de secours (scrape.yml, season.yml, lancés à
+la main seulement) appellent ce même script : l'enchaînement des étapes n'est écrit qu'ici.
+Il reprend les règles des anciens workflows (`Pass`), y ajoute un délai (Railway ne coupe
+jamais un cron) et une alerte e-mail quand la passe échoue (GitHub écrivait à Ben, Railway
+ne le fait pas).
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import NamedTuple
+
+HERE = Path(__file__).resolve().parent
+MIN = 60
+
+
+@dataclass(frozen=True)
+class Step:
+    """Une étape : un script du dossier scraper et ses arguments."""
+
+    argv: tuple[str, ...]
+
+    @property
+    def key(self) -> str:
+        """Le script et sa sous-commande s'il en a une (« offers_health.py head »), sans les
+        options : le nom de l'étape dans le journal et dans l'alerte."""
+        script, *rest = self.argv
+        return f"{script} {rest[0]}" if rest and not rest[0].startswith("-") else script
+
+
+@dataclass(frozen=True)
+class Outcome:
+    status: str  # "ok" | "failed" | "timeout" | "skipped" | "late" (délai de la passe dépassé)
+    # (et « interrupted » dans le rapport d'une passe arrêtée de l'extérieur)
+    outputs: dict[str, str] = field(default_factory=dict)
+
+
+RunStep = Callable[[Step, float], Outcome]
+
+
+def run_step(step: Step, timeout: float) -> Outcome:
+    """Lance l'étape avec l'interpréteur courant (celui du venv, comme `uv run python`), dans le
+    dossier scraper, sa sortie mêlée au journal. Délai dépassé : son groupe de processus est
+    arrêté (SIGTERM, puis SIGKILL). Ses sorties `nom=valeur` écrites dans $GITHUB_OUTPUT
+    (run.py : `new`) reviennent dans `Outcome.outputs`."""
+    print(f"\n▶ {' '.join(step.argv)}", flush=True)
+    started = time.monotonic()
+    with tempfile.NamedTemporaryFile("r", encoding="utf-8", suffix=".out") as out:
+        env = {**os.environ, "GITHUB_OUTPUT": out.name}
+        proc = subprocess.Popen(
+            [sys.executable, *step.argv], cwd=HERE, env=env, start_new_session=True
+        )
+        try:
+            status = "ok" if proc.wait(timeout=timeout) == 0 else "failed"
+        except subprocess.TimeoutExpired:
+            _stop(proc)
+            status = "timeout"
+        except BaseException:  # Ctrl-C, SIGTERM de la passe : l'étape ne lui survit pas
+            _stop(proc)
+            raise
+        outputs = dict(line.rstrip("\n").split("=", 1) for line in out if "=" in line)
+    mark = {"ok": "✓", "failed": "✗", "timeout": "⏱"}[status]
+    print(f"{mark} {step.key} — {status}, {time.monotonic() - started:.0f} s", flush=True)
+    return Outcome(status, outputs)
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    """SIGTERM au groupe, 10 s pour finir proprement, puis SIGKILL à ce qui reste."""
+    for sig, grace in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            return
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=grace)
+
+
+class Pass:
+    """Les règles des workflows : une étape en échec fait sauter les suivantes, sauf celles
+    marquées `always` (le `!cancelled()` de GitHub) ; une étape `tolerated` (le
+    `continue-on-error`) peut échouer sans rien faire sauter ni rougir la passe.
+
+    Et une règle que GitHub tenait pour nous : la passe a un délai (`deadline`, secondes).
+    Railway ne coupe jamais un cron, et saute les suivants tant qu'il tourne : chaque étape
+    reçoit au plus ce qui reste, et passé le délai plus rien ne démarre (la passe rougit)."""
+
+    def __init__(
+        self, run_step: RunStep, *, deadline: float, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._run_step = run_step
+        self._clock = clock
+        self._end = clock() + deadline
+        self.failures: list[tuple[str, str]] = []  # (étape, issue) qui rougissent la passe
+        self.current: str | None = None  # l'étape en cours, pour dire où la passe s'est arrêtée
+
+    @property
+    def failed(self) -> bool:
+        return bool(self.failures)
+
+    def step(
+        self, *argv: str, timeout: float, always: bool = False, tolerated: bool = False
+    ) -> Outcome:
+        step = Step(argv)
+        if self.failed and not always:
+            return Outcome("skipped")
+        left = self._end - self._clock()
+        if left <= 0:
+            self.failures.append((step.key, "late"))
+            return Outcome("late")
+        self.current = step.key
+        outcome = self._run_step(step, min(timeout, left))
+        self.current = None
+        if outcome.status != "ok" and not tolerated:
+            self.failures.append((step.key, outcome.status))
+        return outcome
+
+
+ENQUEUE = ("llm_enqueue.py", "rescore", "--if-unscored", "--reason", "scan")
+
+
+def daily(p: Pass, *, trigger: str = "cron", mass_rescore: bool = False) -> None:
+    """Scan quotidien : sources → règles → Supabase → offres mortes → classement → alertes.
+    Aucun appel à une IA : le propriétaire est noté sur son Mac (file `llm_job`), les autres
+    comptes par le worker Railway (docs/LLM-ROUTING.md)."""
+    # Registre des sources (docs/SOURCES.md) : fichier, demandes de suivi, ajouts à la main.
+    p.step("registry_jobs.py", "before-scan", timeout=5 * MIN, tolerated=True)
+    p.step("run.py", timeout=85 * MIN)  # 25 à 70 min mesurées en octobre
+    p.step("score.py", "--backend", "none", timeout=10 * MIN)
+    p.step("ingest.py", "--trigger", trigger, timeout=15 * MIN)
+    # Offres mortes (docs/offers-health/RAPPORT.md), avant le classement : une offre retirée ne
+    # remonte ni dans l'Inbox ni dans une alerte. Deux étapes : la tête des comptes est
+    # interrogée même si la lecture des boards a échoué.
+    p.step("offers_health.py", "boards", timeout=10 * MIN, tolerated=True)
+    p.step("offers_health.py", "head", timeout=10 * MIN, tolerated=True)
+    # Sans ALLOWED_EMAIL, l'enfilement se saute de lui-même (exit 0).
+    stale = ("--max-stale", "100000") if mass_rescore else ()
+    p.step(*ENQUEUE, *stale, timeout=2 * MIN, tolerated=True)
+    # Classement de tous les comptes (docs/RANKING.md) : même après un échec, un scan partiel
+    # reste à classer et un profil modifié depuis la veille doit être rattrapé.
+    rerank = p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN, always=True)
+    # Alertes après le classement, jamais avant (copies cachées élues, notes corrigées) ; s'il a
+    # échoué, rien ne part : les offres du jour partiront demain, encore récentes.
+    if rerank.status == "ok":
+        p.step("alerts.py", timeout=5 * MIN, always=True)
+
+
+def season(p: Pass, *, trigger: str = "cron") -> None:
+    """Passe « saison » (docs/SOURCES.md § 13) : les pages `season: true` du registre, pour
+    qu'un stage qui s'ouvre soit vu le jour même. L'alerte part à chaque passe, au seul compte
+    du scan : elle annonce ce qui a été noté depuis la précédente."""
+    # Les listes, puis le détail des seules annonces que le catalogue ne tient pas ; `new`.
+    collect = p.step("run.py", "--only", "season", timeout=10 * MIN)
+    if collect.outputs.get("new") != "0":
+        p.step("score.py", "--backend", "none", timeout=5 * MIN)
+        p.step("ingest.py", "--trigger", trigger, timeout=5 * MIN)
+        p.step(*ENQUEUE, timeout=2 * MIN, tolerated=True)
+    # Le compte du scan seulement ; le scan quotidien recalcule tous les comptes.
+    rerank = p.step("rerank.py", "--stale-facts", "--scheduled", timeout=5 * MIN, always=True)
+    if rerank.status == "ok":
+        p.step("alerts.py", "--scan-account-only", timeout=5 * MIN, always=True)
+
+
+# Délais : le scan quotidien (06:00 UTC) finit à 08:00 au plus tard, avant la première passe
+# saison (08:23) même si Railway démarre avec quelques minutes de retard ; une passe saison
+# (20 min) finit bien avant la suivante, 3 h plus tard. Deux passes à la fois doubleraient le
+# débit vers un site : ce sont ces délais qui les séparent, sans verrou partagé (les horaires
+# sont ceux de docs/CRONS.md, réglés sur Railway ; test_cron.py vérifie qu'ils se tiennent).
+class Plan(NamedTuple):
+    steps: Callable[..., None]
+    title: str
+    deadline: float  # secondes
+
+
+PASSES = {
+    "daily": Plan(daily, "le scan quotidien", 120 * MIN),
+    "season": Plan(season, "la passe saison", 20 * MIN),
+}
+SAID = {
+    "failed": "en échec",
+    "timeout": "délai dépassé",
+    "late": "pas lancée (délai de la passe)",
+    "interrupted": "interrompue (arrêt du service)",
+}
+
+
+def run(
+    name: str,
+    run_step: RunStep,
+    *,
+    notify: Callable[[str, str], None],
+    clock: Callable[[], float] = time.monotonic,
+    **options,
+) -> int:
+    """Joue la passe `name` ; 0 si elle est verte, 1 sinon (et `notify` est appelé une fois)."""
+    plan = PASSES[name]
+    p = Pass(run_step, deadline=plan.deadline, clock=clock)
+    try:
+        plan.steps(p, **options)
+    except BaseException:
+        # Arrêt demandé (SIGTERM d'un redéploiement, Ctrl-C) : la passe s'arrête, mais le dit.
+        p.failures.append((p.current or name, "interrupted"))
+        _report(plan.title, p, notify)
+        raise
+    if not p.failed:
+        print(f"\n✓ {plan.title} : vert", flush=True)
+        return 0
+    _report(plan.title, p, notify)
+    return 1
+
+
+def _report(title: str, p: Pass, notify: Callable[[str, str], None]) -> None:
+    lines = "\n".join(f"  · {key} : {SAID.get(status, status)}" for key, status in p.failures)
+    print(f"\n✗ {title} : rouge\n{lines}", flush=True)
+    notify(
+        f"Kairo : {title} a échoué",
+        f"Étapes en échec :\n{lines}\n\nJournal : Railway, projet kairo (docs/CRONS.md).",
+    )
+
+
+def email_owner(subject: str, text: str) -> None:
+    """Alerte d'échec par Resend (RESEND_API_KEY, KAIRO_ALERT_TO, KAIRO_ALERT_FROM). Sans clé :
+    le journal seul. Ne lève jamais : une alerte ratée ne change pas l'issue de la passe."""
+    import httpx
+
+    from alerts import DEFAULT_FROM, RESEND_API
+
+    key, to = os.environ.get("RESEND_API_KEY"), os.environ.get("KAIRO_ALERT_TO")
+    if not (key and to):
+        print("Pas de RESEND_API_KEY / KAIRO_ALERT_TO : échec dit dans le journal seulement.")
+        return
+    try:
+        httpx.post(
+            RESEND_API,
+            timeout=20,
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "from": os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM,
+                "to": [to],
+                "subject": subject,
+                "text": text,
+            },
+        ).raise_for_status()
+        print("Alerte d'échec envoyée.")
+    except Exception as exc:  # noqa: BLE001
+        print(f"Alerte d'échec non envoyée — {type(exc).__name__}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("name", nargs="?", choices=sorted(PASSES),
+                    default=os.environ.get("KAIRO_CRON_PASS") or None,
+                    help="passe à jouer (défaut : $KAIRO_CRON_PASS)")
+    ap.add_argument("--trigger", choices=["cron", "manual"], default="cron",
+                    help="journal des scans : lancé par le cron ou à la main")
+    ap.add_argument("--mass-rescore", action="store_true",
+                    help="scan quotidien : enfiler un rattrapage sans plafond d'anciennes notes")
+    args = ap.parse_args(argv)
+    if not args.name:
+        ap.error("passe absente : daily ou season (argument, ou KAIRO_CRON_PASS)")
+    # Arrêt demandé (Railway, GitHub, kill) : l'étape en cours est arrêtée avec la passe.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    options = {"trigger": args.trigger}
+    if args.name == "daily":
+        options["mass_rescore"] = args.mass_rescore
+    elif args.mass_rescore:
+        ap.error("--mass-rescore ne vaut que pour le scan quotidien")
+    return run(args.name, run_step, notify=email_owner, **options)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
