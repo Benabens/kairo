@@ -74,6 +74,9 @@ class BoardTarget:
     ses offres ne sont jamais montrées à un autre compte ; c'est la base qui le tient (106).
     `season` : page relue aussi dans la journée (`run.py --only season`), pour qu'un stage
     qui s'ouvre soit vu le jour même.
+    `tos_restricted` : source que seules ses conditions d'utilisation interdisent (règle de Ben
+    du 21/10, docs/SOURCES.md § 15) — lue une fois par jour au plus, jamais en passe saison ;
+    réservée au propriétaire tant que `KAIRO_TOS_RESTRICTED_PUBLIC` ne l'ouvre pas.
     """
 
     provider: str
@@ -84,6 +87,7 @@ class BoardTarget:
     all_titles: bool = False
     owner_only: bool = False
     season: bool = False
+    tos_restricted: bool = False
 
     @property
     def source(self) -> str:

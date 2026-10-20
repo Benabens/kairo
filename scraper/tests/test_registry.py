@@ -3,6 +3,7 @@ collecteur en fait."""
 
 from __future__ import annotations
 
+import os
 import unittest
 
 import httpx
@@ -58,8 +59,9 @@ class RegistryFileTests(unittest.TestCase):
     def test_les_sources_de_l_etape_b_apres_les_decisions_de_ben(self) -> None:
         """13/10 : Google et Susquehanna sont collectées pour tous ; Société Générale,
         G-Research et D. E. Shaw (reprise du contenu interdite) sont collectées pour le
-        propriétaire seul ; Apple, Two Sigma et Amazon restent éteintes (accès automatisé
-        interdit)."""
+        propriétaire seul. 21/10 : Apple, Two Sigma et Amazon, éteintes le 13/10 parce que
+        leurs conditions interdisent l'accès automatisé, sont rallumées sous la règle des
+        sources restreintes par leurs CGU (`tos_restricted`, TosRestrictedTests)."""
         collected = {(t.provider, t.slug): t for t in registry.load_file()}
         rows = {(row["provider"], row["slug"]): row for row in registry.rows()}
         off = {key for key, row in rows.items() if not row.get("enabled", True)}
@@ -76,16 +78,9 @@ class RegistryFileTests(unittest.TestCase):
         # Collectées ET réservées : la base ferme leurs offres aux autres comptes (106).
         self.assertTrue(reserved <= set(collected))
         self.assertTrue(all(collected[key].owner_only for key in reserved))
-        # Éteintes : accès automatisé interdit (les trois premières), décision attendue (Airbus).
-        self.assertEqual(
-            off,
-            {
-                ("apple", "jobs.apple.com"),
-                ("avature", "careers.twosigma.com"),
-                ("amazon", "amazon.jobs"),
-                ("workday", "ag/Airbus"),
-            },
-        )
+        # Éteinte : Airbus (autorisée par la règle du 21/10, gardée éteinte pour le temps du
+        # scan du lundi : ≈ 750 requêtes à la première lecture).
+        self.assertEqual(off, {("workday", "ag/Airbus")})
         self.assertTrue(all(provider in registry.providers() for provider, _ in rows))
         self.assertEqual(rows[("deshaw", "deshaw.com")]["company"], "The D. E. Shaw Group")
         # Le site campus de Morgan Stanley (tal.net) sert un défi anti-robot depuis le 13/10 :
@@ -106,10 +101,11 @@ class RegistryFileTests(unittest.TestCase):
             self.assertEqual((collected[key].name, collected[key].params["host"]), (name, key[1]))
             self.assertTrue(collected[key].owner_only, key)
 
-    def test_airbus_attend_une_decision(self) -> None:
-        """Les conditions d'airbus.com interdisent d'extraire le contenu de « notre Site » ;
-        valent-elles pour son site Workday ? Tant que Ben n'a pas tranché, la ligne est écrite,
-        réservée, et ÉTEINTE : aucune requête ne part."""
+    def test_airbus_reste_eteinte(self) -> None:
+        """Les conditions d'airbus.com interdisent d'extraire le contenu de « notre Site » : la
+        règle du 21/10 l'autoriserait (`tos_restricted`), mais sa première lecture (≈ 750
+        requêtes) ne tient pas dans le scan du lundi. La ligne reste écrite, réservée, ÉTEINTE :
+        aucune requête ne part."""
         rows = {(row["provider"], row["slug"]): row for row in registry.rows()}
         airbus = rows[("workday", "ag/Airbus")]
         self.assertFalse(airbus.get("enabled", True))
@@ -149,6 +145,11 @@ class RegistryFileTests(unittest.TestCase):
                 "ats:talentsoft:www.emploi.cea.fr",
                 "ats:talentsoft:jobs.groupe-psa.com",
                 "ats:talentsoft:framatome-career.talent-soft.com",
+                # Restreintes par leurs CGU (21/10) : réservées tant que le réglage global
+                # (`KAIRO_TOS_RESTRICTED_PUBLIC`) ne les ouvre pas aux autres comptes.
+                "ats:avature:careers.twosigma.com",
+                "ats:apple:jobs.apple.com",
+                "ats:amazon:amazon.jobs",
             },
         )
 
@@ -166,6 +167,46 @@ class RegistryFileTests(unittest.TestCase):
     def test_une_cle_par_board(self) -> None:
         keys = [(t.provider, t.slug) for t in registry.load_file()]
         self.assertEqual(len(keys), len(set(keys)))
+
+
+class TosRestrictedTests(unittest.TestCase):
+    """Règle de Ben du 21/10 : une source que seules ses CGU interdisent se lit (pages publiques,
+    sans connexion, une passe par jour, débit bas, KairoBot) — drapeau `tos_restricted`. Ses
+    offres restent au propriétaire tant que le réglage global ne les ouvre pas aux autres
+    comptes. Défi anti-robot, connexion, robots.txt qui interdit : toujours non."""
+
+    ROW = {"company": "Two Sigma", "provider": "avature", "slug": "careers.twosigma.com",
+           "tos_restricted": True, "season": True}
+
+    def setUp(self) -> None:
+        self._env = os.environ.pop("KAIRO_TOS_RESTRICTED_PUBLIC", None)
+
+    def tearDown(self) -> None:
+        os.environ.pop("KAIRO_TOS_RESTRICTED_PUBLIC", None)
+        if self._env is not None:
+            os.environ["KAIRO_TOS_RESTRICTED_PUBLIC"] = self._env
+
+    def test_reservee_au_proprietaire_par_defaut(self) -> None:
+        target = registry.target_of(self.ROW)
+        self.assertTrue((target.tos_restricted, target.owner_only) == (True, True))
+
+    def test_le_reglage_global_l_ouvre_aux_autres_comptes(self) -> None:
+        os.environ["KAIRO_TOS_RESTRICTED_PUBLIC"] = "1"
+        self.assertFalse(registry.target_of(self.ROW).owner_only)
+        # Une réserve écrite (reprise du contenu interdite) ne s'ouvre jamais par ce réglage.
+        self.assertTrue(registry.target_of({**self.ROW, "owner_only": True}).owner_only)
+
+    def test_jamais_plus_d_une_passe_par_jour(self) -> None:
+        self.assertFalse(registry.target_of(self.ROW).season)
+
+    def test_les_sources_de_la_regle_du_21_10(self) -> None:
+        collected = {(t.provider, t.slug): t for t in registry.load_file()}
+        for key in (("avature", "careers.twosigma.com"), ("apple", "jobs.apple.com"),
+                    ("amazon", "amazon.jobs")):
+            target = collected[key]
+            self.assertTrue(target.tos_restricted and target.owner_only, key)
+            self.assertFalse(target.season, key)
+        self.assertFalse(any(t.season for t in collected.values() if t.tos_restricted))
 
 
 class ReservedSourcesTests(unittest.TestCase):

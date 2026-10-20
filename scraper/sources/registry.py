@@ -12,6 +12,7 @@ injoignable : le fichier suffit, la collecte ne dépend jamais d'une migration.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -32,13 +33,24 @@ def providers() -> set[str]:
     return set(LEGACY_PROVIDERS) | set(CONNECTORS)
 
 
+def tos_restricted_public() -> bool:
+    """Réglage global (`KAIRO_TOS_RESTRICTED_PUBLIC=1`) : les sources restreintes par leurs CGU
+    sont ouvertes aux comptes non propriétaires. Par défaut, non : Kairo est payant, le risque
+    commercial reste au propriétaire (décision de Ben du 21/10). La base ne rouvre jamais
+    seule une source déjà fermée : rouvrir reste un acte explicite (migration 106)."""
+    return os.environ.get("KAIRO_TOS_RESTRICTED_PUBLIC") == "1"
+
+
 def target_of(row: dict[str, Any]) -> BoardTarget | None:
-    """Une ligne du fichier ou de la table -> une cible ; None si elle est incomplète."""
+    """Une ligne du fichier ou de la table -> une cible ; None si elle est incomplète.
+
+    `tos_restricted` : réservée au propriétaire sauf réglage global, jamais en passe saison."""
     provider = str(row.get("provider") or "").strip().lower()
     slug = str(row.get("slug") or "").strip()
     if not provider or not slug:
         return None
     params = dict(row.get("params") or {})
+    restricted = bool(row.get("tos_restricted", False))
     return BoardTarget(
         provider=provider,
         name=str(row.get("company") or row.get("name") or "").strip(),
@@ -46,8 +58,10 @@ def target_of(row: dict[str, Any]) -> BoardTarget | None:
         region=str(row.get("region") or params.get("region") or "global").strip().lower(),
         params=params,
         all_titles=bool(row.get("all_titles", False)),
-        owner_only=bool(row.get("owner_only", False)),
-        season=bool(row.get("season", False)),
+        owner_only=bool(row.get("owner_only", False))
+        or (restricted and not tos_restricted_public()),
+        season=bool(row.get("season", False)) and not restricted,
+        tos_restricted=restricted,
     )
 
 
