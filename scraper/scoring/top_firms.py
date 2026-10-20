@@ -32,6 +32,7 @@ class Firm:
     name: str
     category: str
     aliases: tuple[str, ...]
+    uncovered: str = ""  # pourquoi sa page carrière n'est pas lue (garde-fou de couverture)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +90,7 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
             name=str(item["name"]),
             category=str(item["category"]),
             aliases=tuple(str(alias) for alias in item.get("aliases") or [item["name"]]),
+            uncovered=str(item.get("uncovered") or ""),
         )
         for item in data.get("firms") or []
     )

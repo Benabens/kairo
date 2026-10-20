@@ -11,6 +11,8 @@
 # Les firmes de tête d'un compte : sa liste (`priority_companies`) s'il en a une, plus les
 # firmes de ce catalogue des catégories que sa liste touche ; sans liste, tout le catalogue.
 #
+# `uncovered` : pourquoi Kairo ne lit pas sa page carrière (conditions, défi, plateforme) —
+# dit par le garde-fou à côté de la firme, tant qu'aucune source ne la couvre.
 # `aliases` : les noms EXACTS sous lesquels l'entreprise apparaît au catalogue des offres
 # (LinkedIn, Indeed, registre), comparés sans casse, sans accents ni ponctuation — jamais par
 # ressemblance (« Apple Bank » n'est pas Apple). Ajouter un nom quand une source en écrit un
@@ -25,7 +27,10 @@ categories:
 firms:
   # ── Trading quantitatif et tenue de marché ──────────────────────────────────────
   - {name: Jane Street, category: quant_trading, aliases: [Jane Street, Jane Street Capital]}
-  - {name: Citadel Securities, category: quant_trading, aliases: [Citadel Securities]}
+  - name: Citadel Securities
+    category: quant_trading
+    aliases: [Citadel Securities]
+    uncovered: "ses conditions d'utilisation (avril 2026) interdisent « spider, crawl, or scrape » et tout usage autre que privé ; ses pages d'annonce servent un défi anti-robot — à suivre à la main (Pipeline › ajouter une offre)"
   - {name: Hudson River Trading, category: quant_trading, aliases: [Hudson River Trading, HRT]}
   - {name: Jump Trading, category: quant_trading, aliases: [Jump Trading, Jump Crypto]}
   - {name: Optiver, category: quant_trading, aliases: [Optiver]}
@@ -45,7 +50,10 @@ firms:
   - {name: Akuna Capital, category: quant_trading, aliases: [Akuna Capital]}
   - {name: Old Mission, category: quant_trading, aliases: [Old Mission, Old Mission Capital]}
   # ── Fonds multi-gérants et systématiques ────────────────────────────────────────
-  - {name: Citadel, category: hedge_fund, aliases: [Citadel, Citadel LLC]}
+  - name: Citadel
+    category: hedge_fund
+    aliases: [Citadel, Citadel LLC]
+    uncovered: "ses conditions d'utilisation (avril 2026) interdisent « spider, crawl, or scrape » et tout usage autre que privé ; ses pages d'annonce servent un défi anti-robot — à suivre à la main (Pipeline › ajouter une offre)"
   - name: Millennium
     category: hedge_fund
     aliases: [Millennium, Millennium Management, Millennium Technology Services]
@@ -54,7 +62,11 @@ firms:
   - name: Balyasny
     category: hedge_fund
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
-  - {name: Two Sigma, category: hedge_fund, aliases: [Two Sigma, Two Sigma Investments]}
+    uncovered: "portail Salesforce : annonces servies par le protocole interne du framework, pas d'adresse publique stable"
+  - name: Two Sigma
+    category: hedge_fund
+    aliases: [Two Sigma, Two Sigma Investments]
+    uncovered: "ses conditions interdisent tout accès automatisé sans accord écrit (source éteinte, décision de Ben du 13/10)"
   - name: D. E. Shaw
     category: hedge_fund
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw & Co., D. E. Shaw Research,
@@ -67,23 +79,39 @@ firms:
   - {name: Man Group, category: hedge_fund, aliases: [Man Group, Man Group plc]}
   # ── Grandes entreprises technologiques ─────────────────────────────────────────
   - {name: Google, category: big_tech, aliases: [Google]}
-  - {name: Meta, category: big_tech, aliases: [Meta, Meta Platforms]}
-  - {name: Apple, category: big_tech, aliases: [Apple]}
+  - name: Meta
+    category: big_tech
+    aliases: [Meta, Meta Platforms]
+    uncovered: "ses Conditions de service interdisent la collecte automatisée sans autorisation"
+  - name: Apple
+    category: big_tech
+    aliases: [Apple]
+    uncovered: "ses conditions interdisent tout accès automatisé (source éteinte, décision de Ben du 13/10)"
   - name: Amazon
     category: big_tech
     aliases: [Amazon, Amazon.com, Amazon Web Services, Amazon Web Services (AWS), AWS,
               Amazon Science]
+    uncovered: "ses Conditions of Use interdisent robots et outils d'extraction (source éteinte)"
   - {name: Microsoft, category: big_tech, aliases: [Microsoft]}
   - {name: NVIDIA, category: big_tech, aliases: [NVIDIA, NVIDIA AI]}
   # ── Laboratoires d'IA ──────────────────────────────────────────────────────────
-  - {name: Google DeepMind, category: ai_lab, aliases: [Google DeepMind, DeepMind]}
+  - name: Google DeepMind
+    category: ai_lab
+    aliases: [Google DeepMind, DeepMind]
+    uncovered: "plus de board Greenhouse : ses offres passent par Google Careers, lu en partie (20 stages les plus récents)"
   - {name: OpenAI, category: ai_lab, aliases: [OpenAI]}
   - {name: Anthropic, category: ai_lab, aliases: [Anthropic]}
   - {name: Mistral AI, category: ai_lab, aliases: [Mistral AI]}
   # ── Banques d'investissement ───────────────────────────────────────────────────
-  - {name: Goldman Sachs, category: bank, aliases: [Goldman Sachs]}
+  - name: Goldman Sachs
+    category: bank
+    aliases: [Goldman Sachs]
+    uncovered: "son site (higher.gs.com) interdit les résultats aux robots (robots.txt)"
   - name: JPMorgan
     category: bank
     aliases: [JPMorganChase, JPMorgan Chase, "JPMorgan Chase & Co.", J.P. Morgan, JPMorgan]
   - {name: Morgan Stanley, category: bank, aliases: [Morgan Stanley]}
-  - {name: Jefferies, category: bank, aliases: [Jefferies]}
+  - name: Jefferies
+    category: bank
+    aliases: [Jefferies]
+    uncovered: "tal.net sert un défi anti-robot avant la liste"
