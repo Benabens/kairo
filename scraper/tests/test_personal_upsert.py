@@ -446,7 +446,8 @@ class ProfileBaseTests(unittest.TestCase):
 
     YAML = {
         "headline": "Étudiant EPFL, stage quant", "global_context": "contexte de Ben",
-        "domains": ["quant"], "priority_companies": ["Jane Street"], "core_keywords": ["c++"],
+        "domains": ["quant"], "priority_companies": ["Jane Street"], "top_firms": ["Jefferies"],
+        "core_keywords": ["c++"],
         "keywords": ["python"], "exclude_keywords": ["senior"], "locations": ["Zurich"],
         "exclude_locations": [], "seniority_terms": ["staff", "principal"],
         "drop_explicit_seniority": True, "alert_threshold": 70,
@@ -495,6 +496,7 @@ class ProfileBaseTests(unittest.TestCase):
             "global_context",
             "domains",
             "priority_companies",
+            "top_firms",
             "core_keywords",
             "exclude_keywords",
             "locations",

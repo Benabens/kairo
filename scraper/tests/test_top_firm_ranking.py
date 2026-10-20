@@ -81,9 +81,12 @@ class TopFirmTests(unittest.TestCase):
         self.assertEqual(len(set(scores)), 4)
         self.assertLess(scores[0], 100)
 
-    def test_an_eligible_internship_in_a_visa_country_stays_at_the_top(self) -> None:
+    def test_an_eligible_internship_in_a_visa_country_goes_to_the_very_top_too(self) -> None:
+        # Décision de Ben du 21/10 : pour une firme de tête, un visa dont l'annonce ne dit
+        # rien ne pèse plus rien (le stage SWE Europe de Citadel, à Londres, finit à 95).
         got = RANKER.reading(92, "Stage SWE chez Citadel Securities.", SWE_EUROPE)
-        self.assertGreaterEqual(got["score"], 90)
+        self.assertGreaterEqual(got["score"], 95)
+        self.assertEqual(got["score"], RANKER.reading(92, "", QT_EUROPE)["score"])
         self.assertIn("geo:visa", got["rank_flags"])  # le visa reste dit
         self.assertLess(WITHOUT.reading(92, "", SWE_EUROPE)["score"], 60)  # avant : 51
 
@@ -91,8 +94,12 @@ class TopFirmTests(unittest.TestCase):
         before = WITHOUT.reading(92, "Stage QR chez Citadel Securities.", QR_COPY_US)
         got = RANKER.reading(92, "Stage QR chez Citadel Securities.", QR_COPY_US)
         self.assertEqual(before["score"], 46)  # la note du 20/10 en prod
-        self.assertGreaterEqual(got["score"], 80)
+        self.assertGreaterEqual(got["score"], 85)
         self.assertLess(got["score"], RANKER.reading(92, "", QT_EUROPE)["score"])
+        # Un refus écrit reste un refus, même chez une firme de tête.
+        refused = {**SWE_EUROPE, "description": SWE_EUROPE["description"]
+                   + " We are unable to sponsor visas for this role."}
+        self.assertNotIn("firme:tête", RANKER.reading(92, "", refused)["rank_flags"])
 
     def test_a_phd_internship_stays_at_the_bottom(self) -> None:
         self.assertLess(RANKER.reading(15, "Stage PhD.", QR_PHD)["score"], 10)

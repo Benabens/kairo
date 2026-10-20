@@ -82,6 +82,16 @@ priority_companies:
   - Samsara
   - Modal
 
+# Firmes de tête du CLASSEMENT seulement (rank-v4, docs/RANKING.md § 13), en plus de
+# priority_companies : lues par `scoring/top_firms.owner_list`, jamais par le prompt — y
+# ajouter une firme ne périme aucune note. Une firme du catalogue (`top_firms.yaml`) amène
+# toute sa catégorie. Banques : décision de Ben du 21/10.
+top_firms:
+  - Goldman Sachs
+  - JPMorgan
+  - Morgan Stanley
+  - Jefferies
+
 core_keywords:
   - applied scientist
   - ai engineer

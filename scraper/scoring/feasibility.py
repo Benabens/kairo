@@ -39,8 +39,8 @@ from dataclasses import dataclass
 from .geo import EU_EEA
 
 # À incrémenter quand le barème ci-dessous change. v2 (13/10/2026) : type de contrat.
-# v4 (20/10/2026) : firme de tête.
-RANK_VERSION = "rank-v4"
+# v4 (20/10/2026) : firme de tête. v5 (21/10) : visa non dit sans effet chez une firme de tête.
+RANK_VERSION = "rank-v5"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
@@ -71,9 +71,9 @@ _TOP_FIRM_MIN_INTEREST = 70
 # firmes de tête. Mesure du 20/10 (docs/RANKING.md § 13) : un multiplicateur ×1,10 mettait
 # dix offres à 100 et 116 à 90+ sur le compte du propriétaire.
 _TOP_FIRM_GAP = 0.6
-# Visa à obtenir, l'annonce n'en dit rien : la pénalité d'un pays « visa » devient celle d'une
-# annonce qui dit sponsoriser, un peu moins. Un refus écrit reste un refus.
-_TOP_FIRM_VISA_FACTOR = 0.9
+# Visa à obtenir, l'annonce n'en dit rien : chez une firme de tête, il ne pèse plus (décision de
+# Ben du 21/10 ; 0,90 du 20/10 au 21/10). Un refus écrit reste un refus (`visa:refusé` ferme).
+_TOP_FIRM_VISA_FACTOR = 1.0
 # Annonce sans texte (reprise d'un agrégateur) : le niveau reste « à vérifier », la pénalité
 # devient légère.
 _TOP_FIRM_NO_TEXT_FACTOR = 0.95
