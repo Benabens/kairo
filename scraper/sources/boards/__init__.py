@@ -20,6 +20,7 @@ from . import (
     gresearch,
     janestreet,
     jibe,
+    meta,
     oracle,
     socgen,
     talentsoft,
@@ -46,6 +47,7 @@ CONNECTORS: dict[str, Connector] = {
         apple,
         talentsoft,
         citadel,
+        meta,
     )
 }
 

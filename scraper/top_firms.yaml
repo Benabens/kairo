@@ -80,7 +80,6 @@ firms:
   - name: Meta
     category: big_tech
     aliases: [Meta, Meta Platforms]
-    uncovered: "ses Conditions de service interdisent la collecte automatisée sans autorisation"
   - name: Apple
     category: big_tech
     aliases: [Apple]

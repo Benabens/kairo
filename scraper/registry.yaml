@@ -116,6 +116,15 @@ sources:
   - {company: Citadel Securities, provider: citadel, slug: www.citadelsecurities.com,
      tos_restricted: true, params: {host: www.citadelsecurities.com},
      careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"}
+  # Meta (règle du 21/10, `tos_restricted`) : sitemap des offres (numéros seuls), puis le bloc
+  # JSON-LD de chaque page (chemins permis par son robots.txt, aucun défi). Sans titres dans la
+  # liste, chaque annonce se lit : `needs_memory` (une annonce écartée n'est plus relue,
+  # migration 171 — sans elle le board n'est pas lu), `students_only` (stages et premiers
+  # postes seulement), `max_reads: 300` (≈ 5 min par passe ; le premier passage sur ses ≈ 1 240
+  # annonces s'étale sur quatre à cinq jours).
+  - {company: Meta, provider: meta, slug: www.metacareers.com, tos_restricted: true,
+     params: {needs_memory: true, students_only: true, max_reads: 300},
+     careers_url: "https://www.metacareers.com/jobs"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles, season: true,

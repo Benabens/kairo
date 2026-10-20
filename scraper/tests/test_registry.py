@@ -152,6 +152,7 @@ class RegistryFileTests(unittest.TestCase):
                 "ats:amazon:amazon.jobs",
                 "ats:citadel:www.citadel.com",
                 "ats:citadel:www.citadelsecurities.com",
+                "ats:meta:www.metacareers.com",
             },
         )
 
@@ -205,7 +206,7 @@ class TosRestrictedTests(unittest.TestCase):
         collected = {(t.provider, t.slug): t for t in registry.load_file()}
         for key in (("avature", "careers.twosigma.com"), ("apple", "jobs.apple.com"),
                     ("amazon", "amazon.jobs"), ("citadel", "www.citadel.com"),
-                    ("citadel", "www.citadelsecurities.com")):
+                    ("citadel", "www.citadelsecurities.com"), ("meta", "www.metacareers.com")):
             target = collected[key]
             self.assertTrue(target.tos_restricted and target.owner_only, key)
             self.assertFalse(target.season, key)
