@@ -57,7 +57,7 @@ import { rateLimit, retryDelayLabel } from "./rate-limit";
 import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
 import { htmlToText } from "./html-text";
 import type { Eligibility } from "./eligibility";
-import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
+import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { orgNameKey } from "./reseau/capture";
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
@@ -229,7 +229,7 @@ export async function savePipelinePrefs(prefs: PipelinePrefs): Promise<ActionRes
  */
 export async function fetchOfferExpiry(opportunityId: string): Promise<OfferExpiry | null> {
   const sb = await serverSupabase();
-  if (!sb) return null;
+  if (!sb) return MOCK_OFFER_EXPIRIES[opportunityId] ?? null;
   return (await readOfferExpiries(sb, [opportunityId]))[opportunityId] ?? null;
 }
 
