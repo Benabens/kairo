@@ -133,6 +133,8 @@ def collect(
     known: frozenset[str] | set[str] = frozenset(),
     counts: dict[str, Any] | None = None,
     listed: list[str] | None = None,
+    dropped: list[str] | None = None,
+    max_reads: int | None = None,
 ) -> list[RawOpportunity]:
     """Liste puis détail des annonces voulues d'un board.
 
@@ -142,14 +144,19 @@ def collect(
     noté dans `errors` et n'arrête pas le board ; une liste qui échoue lève : c'est à
     l'appelant de décider (le collecteur le note et passe au board suivant).
 
-    `known` : adresses d'annonces déjà au catalogue — leur détail n'est pas redemandé.
+    `known` : adresses d'annonces déjà au catalogue, ou déjà lues et écartées (mémoire,
+    migration 171) — leur détail n'est pas redemandé.
     `counts` reçoit ce que la liste a rendu (`listed`) et ce qui était connu (`known`) ;
-    `listed`, les adresses de toutes les annonces de la liste (avant tout filtre)."""
+    `listed`, les adresses de toutes les annonces de la liste (avant tout filtre) ;
+    `dropped`, celles dont le détail a été lu puis écarté sur son vrai titre (à retenir) ;
+    `max_reads` : au plus tant de détails lus par passe (une liste sans titres se lit en
+    plusieurs jours, la mémoire faisant avancer)."""
     offers: list[RawOpportunity] = []
     stubs = connector.listing(http, target)
     if listed is not None:
         listed.extend(stub.url for stub in stubs)
     skipped = 0
+    reads = 0
     for stub in stubs:
         if len(offers) >= limit:
             break
@@ -158,6 +165,9 @@ def collect(
             continue
         if not stub.student and stub.title and not wanted(stub.title):
             continue
+        if max_reads is not None and reads >= max_reads:
+            break
+        reads += 1
         try:
             offer = connector.detail(http, target, stub)
         except Exception as exc:  # noqa: BLE001 — une annonce ne bloque jamais les autres
@@ -165,6 +175,8 @@ def collect(
             continue
         if stub.student or stub.title or wanted(offer.title):
             offers.append(offer)
+        elif dropped is not None:
+            dropped.append(stub.url)
     if counts is not None:
         counts.update(listed=len(stubs), known=skipped)
     return offers

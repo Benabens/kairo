@@ -115,6 +115,34 @@ def targets(
     return merged
 
 
+SEEN_TABLE = "source_seen"
+
+
+def seen_urls(client: Any | None) -> set[str] | None:
+    """Les annonces lues puis écartées (migration 171) ; None sans base ou sans la table —
+    les boards qui exigent cette mémoire ne sont alors pas lus."""
+    if client is None:
+        return None
+    found: set[str] = set()
+    try:
+        page = 0
+        while True:
+            batch = (
+                client.table(SEEN_TABLE)
+                .select("url")
+                .order("url")
+                .range(page * 1000, page * 1000 + 999)
+                .execute()
+                .data
+            )
+            found.update(row["url"] for row in batch or [] if row.get("url"))
+            if len(batch or []) < 1000:
+                return found
+            page += 1
+    except Exception:  # noqa: BLE001 — table absente (171 non appliquée), base injoignable
+        return None
+
+
 def known_urls(client: Any | None) -> set[str]:
     """Adresses des annonces déjà collectées par les connecteurs (`sources/boards/`).
 

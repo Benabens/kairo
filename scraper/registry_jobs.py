@@ -590,6 +590,31 @@ def before_scan(client: Any) -> None:
         )
 
 
+def remember(client: Any, dropped: dict[str, list[str]]) -> int:
+    """Retient les annonces que le scan a lues puis écartées (`source_seen`, migration 171) :
+    le collecteur ne les redemandera plus. Table absente : rien n'est retenu, le run continue
+    (les boards qui exigent la mémoire ne sont alors pas lus)."""
+    rows = list(
+        {
+            (source, url): {"source": source, "url": url, "seen_at": now_iso()}
+            for source, urls in dropped.items()
+            for url in urls
+            if url
+        }.values()
+    )
+    if not rows:
+        return 0
+    try:
+        for start in range(0, len(rows), 500):
+            client.table(registry.SEEN_TABLE).upsert(
+                rows[start : start + 500], on_conflict="source,url"
+            ).execute()
+    except Exception as exc:  # noqa: BLE001 — la mémoire ne fait jamais échouer un run
+        print(f"▸ annonces écartées : non retenues ({type(exc).__name__}: {exc})")
+        return 0
+    return len(rows)
+
+
 def after_scan(
     client: Any, boards: dict[str, dict], *, apply_reconcile: bool | None = None
 ) -> None:

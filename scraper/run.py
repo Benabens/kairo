@@ -295,6 +295,8 @@ def main() -> None:
 
     client = catalogue_client()
     targets = registry.targets(client)
+    # Annonces déjà lues puis écartées (migration 171) : jamais redemandées, même le lundi.
+    seen_dropped = registry.seen_urls(client)
     if args.source:
         unknown = set(args.source) - {target.source for target in targets}
         if unknown:
@@ -306,16 +308,21 @@ def main() -> None:
         # Jamais de relecture complète ici, même le lundi : c'est le scan quotidien qui la fait.
         targets = [target for target in targets if target.season]
         seen = registry.known_postings(client, [target.source for target in targets])
-        known = set(seen.urls)
+        known = set(seen.urls) | (seen_dropped or set())
     else:
         known = set() if boards_refresh_due() else registry.known_urls(client)
+        known |= seen_dropped or set()
     print(f"Registre : {len(targets)} boards · {len(known)} annonce(s) déjà collectée(s) "
           "dont le détail n'est pas redemandé")
     # Le registre contient aussi des boards ajoutés par des comptes : les pages carrières
     # sont lues par le relais de sortie (HTTPS, hôtes publics seulement).
     relay = contextlib.ExitStack()
     boards = ATSBoardsSource(
-        config, targets=targets, known_urls=known, http=relay.enter_context(public_client())
+        config,
+        targets=targets,
+        known_urls=known,
+        http=relay.enter_context(public_client()),
+        memory=seen_dropped is not None,
     )
 
     sources: list[Source] = [boards] if args.only else [
@@ -432,6 +439,8 @@ def main() -> None:
         },
         "raw_total": len(raw),
         "kept": len(deduped),
+        # Lues puis écartées, par board : l'ingestion les retient (`source_seen`, 171).
+        "dropped": boards.dropped,
     }
     out_path.with_suffix(".meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
