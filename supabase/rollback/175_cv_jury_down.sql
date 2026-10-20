@@ -12,7 +12,7 @@ delete from public.llm_job where kind = 'cv_jury';
 drop function if exists public.cv_jury_request_more(uuid, text);
 drop function if exists public.cv_jury_request(uuid);
 drop function if exists public.cv_jury_enqueue(uuid);
-delete from public.rate_limit_rule where scope = 'cv_jury';
+delete from public.rate_limit_rule where scope in ('cv_jury', 'cv_pdf');
 
 drop policy if exists cv_adapted_self_select on storage.objects;
 drop policy if exists cv_adapted_self_insert on storage.objects;

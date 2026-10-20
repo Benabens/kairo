@@ -54,6 +54,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
+from postgrest import ReturnMethod
 
 import agenda_extract
 import capture_extract
@@ -1396,9 +1397,10 @@ def _cv_adaptations_waiting(client, user_id: str) -> list[dict]:
 def _cv_adapt_write(client, row: dict, fields: dict, **same) -> None:
     """Écrit sur l'Adaptation SI elle n'a pas été relancée depuis la lecture (et, pour la
     demande, si aucune autre demande n'est arrivée : `same`)."""
+    # `minimal` : PostgREST ne relit pas la ligne (le worker n'a pas le droit de lire `header`).
     query = (
         client.table("cv_adaptation")
-        .update(fields)
+        .update(fields, returning=ReturnMethod.minimal)
         .eq("id", row["id"])
         .eq("user_id", row["user_id"])
         .eq("jury_requested_at", row["jury_requested_at"])
@@ -1406,6 +1408,18 @@ def _cv_adapt_write(client, row: dict, fields: dict, **same) -> None:
     for column, value in same.items():
         query = query.eq(column, value)
     query.execute()
+
+
+def _cv_mark_failed(client, row: dict, reason: str, retry_at=None) -> None:
+    """Ce qui attendait sur l'Adaptation (le jury, la demande, ou les deux) dit l'échec."""
+    fields: dict = {}
+    if row.get("jury_status") == "queued":
+        fields["jury_status"] = reason
+        fields["jury_retry_at"] = retry_at.isoformat() if retry_at else None
+    if row.get("request_status") == "queued":
+        fields["request_status"] = reason
+    if fields:
+        _cv_adapt_write(client, row, fields)
 
 
 def _cv_offer(client, row: dict, owner: bool) -> dict | None:
@@ -1480,24 +1494,14 @@ def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> 
     """Le Jury d'une Adaptation. Vrai s'il a pu lire (la demande peut suivre)."""
     stop = _cv_budget(client, route, row["user_id"], job_id, 1)
     if stop:
-        reason, retry_at = stop
-        fields = {
-            "jury_status": reason,
-            "jury_retry_at": retry_at.isoformat() if retry_at else None,
-        }
-        if row.get("request_status") == "queued":
-            fields["request_status"] = reason
-        _cv_adapt_write(client, row, fields)
-        log(f"  ✗ {job_id[:8]} jury (compte {who}) : {reason}")
+        _cv_mark_failed(client, row, *stop)
+        log(f"  ✗ {job_id[:8]} jury (compte {who}) : {stop[0]}")
         return False
     route.client.stats = llm.Stats()  # l'usage de CETTE passe, pas celui des précédentes
     try:
         objections, rejected = cv_jury.run_jury(route.client, src)
     except Exception as exc:  # noqa: BLE001 — l'Adaptation dit l'échec, les autres continuent
-        fields = {"jury_status": "error"}
-        if row.get("request_status") == "queued":
-            fields["request_status"] = "error"
-        _cv_adapt_write(client, row, fields)
+        _cv_mark_failed(client, row, "error")
         log(f"  ✗ {job_id[:8]} jury {row['id'][:8]} (compte {who}) : {_capture_failure(exc)}")
         return False
     finally:
@@ -1538,11 +1542,16 @@ def _cv_request_pass(client, route, row: dict, src, job_id: str, who: str, log) 
         return
     finally:
         _cv_usage(client, route, row["user_id"], job_id, 0, log)
-    _cv_adapt_write(client, row, {"request_corrections": before + added})
+    # Une seule écriture, gardée : une autre demande arrivée pendant l'appel sera lue au tour
+    # suivant (celle-ci ne la marque pas « lue »).
     _cv_adapt_write(
         client,
         row,
-        {"request_status": "done", "request_at": now().isoformat()},
+        {
+            "request_corrections": before + added,
+            "request_status": "done",
+            "request_at": now().isoformat(),
+        },
         request_count=count,
     )
     log(
@@ -1579,13 +1588,7 @@ def run_cv_jury_job(
         detail = f"routage refusé : {to}, worker {backend}"
         _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
         for row in _cv_adaptations_waiting(client, user_id):
-            _cv_adapt_write(
-                client,
-                row,
-                {"jury_status": "error"}
-                if row.get("jury_status") == "queued"
-                else {"request_status": "error"},
-            )
+            _cv_mark_failed(client, row, "error")
         log(f"  ✗ {job_id[:8]} jury (compte {who}) : {detail}")
         return "failed"
     if not _claim(
@@ -1603,13 +1606,7 @@ def run_cv_jury_job(
         route = routing.resolve_for_user(email, failure_mode="none")
     except (routing.BackendUnavailable, routing.RoutingError) as e:
         for row in _cv_adaptations_waiting(client, user_id):
-            _cv_adapt_write(
-                client,
-                row,
-                {"jury_status": "error"}
-                if row.get("jury_status") == "queued"
-                else {"request_status": "error"},
-            )
+            _cv_mark_failed(client, row, "error")
         _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
         log(f"  ✗ {job_id[:8]} jury (compte {who}) : routage indisponible")
         return "failed"
@@ -1629,12 +1626,7 @@ def run_cv_jury_job(
         done += 1
         offer = _cv_offer(client, row, owner)
         if offer is None:
-            fields = {}
-            if row.get("jury_status") == "queued":
-                fields["jury_status"] = "error"
-            if row.get("request_status") == "queued":
-                fields["request_status"] = "error"
-            _cv_adapt_write(client, row, fields)
+            _cv_mark_failed(client, row, "error")
             log(
                 f"  ✗ {job_id[:8]} jury {row['id'][:8]} (compte {who}) : "
                 "offre non lisible pour ce compte"
@@ -1648,8 +1640,12 @@ def run_cv_jury_job(
         ):
             continue
         if row.get("request_status") == "queued":
-            if not str(row.get("request") or "").strip():
-                _cv_adapt_write(client, row, {"request_status": "error"})
+            # La demande appartient à une passe lue (et comptée) : jamais sans jury, ni vide.
+            jury_read = row.get("jury_status") in ("queued", "done")
+            if not jury_read or not str(row.get("request") or "").strip():
+                stopped = row.get("jury_status") in ("quota", "cap", "closed")
+                reason = row.get("jury_status") if stopped else "error"
+                _cv_adapt_write(client, row, {"request_status": reason})
                 continue
             asked = cv_jury.Sources.of(base, sheets, profile, offer, request=str(row["request"]))
             _cv_request_pass(client, route, row, asked, job_id, who, log)

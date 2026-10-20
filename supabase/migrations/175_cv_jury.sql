@@ -17,7 +17,7 @@
 --                                  trace du dernier PDF composé.
 --   cv_jury_request(offre)            (re)lance le jury : nouvelle copie du CV de base, tout ce
 --                                     qui dépendait de l'ancienne est effacé (l'en-tête reste).
---   cv_jury_request_more(adapt, text) la Demande en plus, deux fois par passe.
+--   cv_jury_request_more(adapt, text) la Demande en plus, deux fois par passe, après un jury lu.
 --   bucket `cv-adapted`               le PDF adapté, `<compte>/<adaptation>.pdf`, privé.
 --
 -- File : job `cv_jury`, un seul ouvert par compte (index de la 018) ; propriétaire →
@@ -130,7 +130,8 @@ begin
 end $$;
 
 insert into public.rate_limit_rule (scope, max_hits, window_seconds, note) values
-  ('cv_jury', 20, 3600, 'Mon CV : jury et demandes en plus sur une offre')
+  ('cv_jury', 20, 3600, 'Mon CV : jury et demandes en plus sur une offre'),
+  ('cv_pdf', 30, 3600, 'Mon CV : composer le PDF adapté à une offre (action serveur)')
 on conflict (scope) do nothing;
 
 -- Ouvre (ou reprend) le job `cv_jury` du compte : il passe sur toutes ses Adaptations en attente.
@@ -179,7 +180,7 @@ begin
      where o.id = p_opportunity
        and (o.added_by = v_uid or (o.added_by is null and (not o.owner_only or public.kairo_is_owner())))
   ) then
-    raise exception 'cv_jury_request : offre inconnue' using errcode = '22023';
+    raise exception 'cv_jury_request : offre inconnue' using errcode = '22023', hint = 'cv_jury:offer_unknown';
   end if;
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', l.id, 'position', l.position, 'kind', l.kind, 'section', l.section,
@@ -188,10 +189,10 @@ begin
     from public.cv_line l
    where l.user_id = v_uid and l.retired_at is null;
   if jsonb_array_length(v_base) = 0 then
-    raise exception 'cv_jury_request : ton CV de base est vide, enregistre-le dans Mon CV' using errcode = '22023';
+    raise exception 'cv_jury_request : ton CV de base est vide, enregistre-le dans Mon CV' using errcode = '22023', hint = 'cv_jury:base_empty';
   end if;
   if not (select allowed from public.rate_limit_hit('cv_jury')) then
-    raise exception 'cv_jury_request : trop de demandes, réessaie plus tard' using errcode = '54000';
+    raise exception 'cv_jury_request : trop de demandes, réessaie plus tard' using errcode = '54000', hint = 'cv_jury:rate';
   end if;
 
   insert into public.cv_adaptation as a (user_id, opportunity_id, base, base_at, jury_status, jury_requested_at)
@@ -218,26 +219,32 @@ declare
   v_uid   uuid := auth.uid();
   v_text  text := btrim(coalesce(p_text, ''));
   v_count integer;
+  v_jury  text;
 begin
   if v_uid is null then
     raise exception 'cv_jury_request_more : session requise' using errcode = '42501';
   end if;
-  select request_count into v_count from public.cv_adaptation
+  select request_count, jury_status into v_count, v_jury from public.cv_adaptation
    where id = p_adaptation and user_id = v_uid;
   if not found then
-    raise exception 'cv_jury_request_more : adaptation inconnue' using errcode = '22023';
+    raise exception 'cv_jury_request_more : adaptation inconnue' using errcode = '22023', hint = 'cv_jury:unknown_adaptation';
   end if;
   if char_length(v_text) = 0 then
-    raise exception 'cv_jury_request_more : demande vide' using errcode = '22023';
+    raise exception 'cv_jury_request_more : demande vide' using errcode = '22023', hint = 'cv_jury:empty_request';
   end if;
   if char_length(v_text) > 2000 then
-    raise exception 'cv_jury_request_more : 2 000 caractères au plus' using errcode = '22023';
+    raise exception 'cv_jury_request_more : 2 000 caractères au plus' using errcode = '22023', hint = 'cv_jury:too_long';
+  end if;
+  -- La demande appartient à une passe du jury déjà lue (et comptée) : hors quota, pas de jury,
+  -- donc pas de demande non plus — la correction à la main et le PDF restent.
+  if v_jury is distinct from 'done' then
+    raise exception 'cv_jury_request_more : la demande suit un jury lu' using errcode = '22023', hint = 'cv_jury:jury_first';
   end if;
   if v_count >= 2 then
-    raise exception 'cv_jury_request_more : deux demandes par passe, relance le jury pour en faire une autre' using errcode = '22023';
+    raise exception 'cv_jury_request_more : deux demandes par passe, relance le jury pour en faire une autre' using errcode = '22023', hint = 'cv_jury:two_per_pass';
   end if;
   if not (select allowed from public.rate_limit_hit('cv_jury')) then
-    raise exception 'cv_jury_request_more : trop de demandes, réessaie plus tard' using errcode = '54000';
+    raise exception 'cv_jury_request_more : trop de demandes, réessaie plus tard' using errcode = '54000', hint = 'cv_jury:rate';
   end if;
   update public.cv_adaptation
      set request = v_text, request_status = 'queued', request_count = v_count + 1

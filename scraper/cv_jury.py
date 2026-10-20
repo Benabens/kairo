@@ -60,39 +60,54 @@ MAX_NOTES_CHARS = 6000
 
 # --- ce qui ne part jamais au modèle ---------------------------------------------------------
 
-# Une note scolaire : « 5.75/6 », « 18/20 », « 3.8/4.0 », « GPA 3.9 ». Dans une formation (et ses
-# puces) toute fraction notée l'est ; ailleurs, seulement derrière un mot de note.
-_GRADE = r"\d{1,2}(?:[.,]\d{1,2})?\s*/\s*(?:4(?:[.,]0)?|5|6|10|20|100)(?![\d.,]*\d)"
-_GRADE_ANYWHERE = re.compile(_GRADE)
-_GRADE_AFTER_WORD = re.compile(
-    rf"(?i)(\b(?:gpa|grade|note|moyenne|mention)\b\s*[:=]?\s*)(?:{_GRADE}|\d(?:[.,]\d{{1,2}})?)"
-)
+# Une note scolaire, où qu'elle soit (une rubrique « Coursework » hors de la formation, une note
+# de la personne) : « 5.75/6 », « 18/20 », « GPA 3.9 », « 5.75 de moyenne », « Top 5% », une
+# mention ou des honneurs (« Mention très bien », « First Class Honours », « cum laude »). Une
+# fraction n'est une note que sur 4, 5, 6, 10, 20 ou 100 (« 42/42 testbenches », « 24/7 » ne le
+# sont pas).
+_NUM = r"\d{1,2}(?:[.,]\d{1,2})?"
+_GRADE = rf"{_NUM}\s*/\s*(?:4(?:[.,]0)?|5|6|10|20|100)(?![\d.,]*\d)"
+_GRADES = [
+    re.compile(_GRADE),
+    re.compile(
+        rf"(?i)\b(?:c?gpa|grades?|notes?|moyenne|average|avg|mention|score)\b\s*[:=]?\s*{_NUM}"
+    ),
+    re.compile(rf"(?i){_NUM}\s+(?:de\s+|of\s+)?(?:moyenne|average|gpa)\b"),
+    re.compile(r"(?i)\btop\s+\d{1,3}(?:[.,]\d+)?\s*%"),
+    re.compile(r"(?i)\b(?:rank(?:ed)?|classement|class rank)\s*[:#]?\s*\d+(?:\s*/\s*\d+)?"),
+    re.compile(r"(?i)\bmention\s+(?:tr[eè]s\s+bien|assez\s+bien|bien|passable)\b"),
+    re.compile(r"(?i)\b(?:(?:summa|magna)\s+)?cum\s+laude\b"),
+    re.compile(r"(?i)\bfirst[- ]class(?:\s+honou?rs)?\b|\bupper\s+second\b|\b2:1\b"),
+    re.compile(r"(?i)\bdean'?s\s+list\b|\bwith\s+(?:high\s+)?(?:distinction|honou?rs)\b"),
+]
 GRADE_MARK = re.compile(r"⟦G(\d+)⟧")
 NOTE_MASK = "[note retirée]"
+# Une place sans chiffre (un chiffre serait relu par les motifs suivants).
+_PLACE = re.compile("\x00([\ue000-\uf8ff])\x00")
 
 
-def _grades_masked(text: str, anywhere: bool) -> tuple[str, list[str]]:
-    """Le texte, chaque note remplacée par une place numérotée (à partir de 1), et les notes."""
+def _grades_masked(text: str) -> tuple[str, list[str]]:
+    """Le texte, chaque note remplacée par une place (dans l'ordre), et les notes."""
     found: list[str] = []
 
     def put(m: re.Match) -> str:
         found.append(m.group(0))
-        return f"\0{len(found)}\0"
+        return f"\x00{chr(0xE000 + len(found))}\x00"
 
-    out = _GRADE_ANYWHERE.sub(put, text) if anywhere else text
-
-    def put_after(m: re.Match) -> str:
-        found.append(m.group(0)[len(m.group(1)) :])
-        return f"{m.group(1)}\0{len(found)}\0"
-
-    out = _GRADE_AFTER_WORD.sub(put_after, out)
-    return out, found
+    out = text
+    for pattern in _GRADES:
+        out = pattern.sub(put, out)
+    # Les places dans l'ordre du texte (les motifs passent l'un après l'autre).
+    order = [ord(m.group(1)) - 0xE000 for m in _PLACE.finditer(out)]
+    grades = [found[k - 1] for k in order]
+    seen = iter(range(1, len(order) + 1))
+    return _PLACE.sub(lambda _m: f"\x00{chr(0xE000 + next(seen))}\x00", out), grades
 
 
 def mask_notes_text(text: str) -> str:
     """Les notes de la personne et son profil : une note scolaire n'y est jamais recopiée."""
-    out, _ = _grades_masked(text, anywhere=True)
-    return re.sub(r"\0\d+\0", NOTE_MASK, cv_sheet.scrub(out))
+    out, _ = _grades_masked(text)
+    return _PLACE.sub(NOTE_MASK, cv_sheet.scrub(out))
 
 
 # --- les termes d'une Correction -------------------------------------------------------------
@@ -115,14 +130,16 @@ _STOP = _words(
     vos je tu il elle on nous vous ils elles se ne pas plus moins très aussi être avoir est sont été
     a ont fait faire comme mais donc car ni"""
 )
-# Les intitulés d'une ligne de compétences (« Languages: », « Tools: ») ne sont pas des compétences.
-_LABELS = _words(
+# Les intitulés d'une ligne de compétences (« Languages: », « Tools: ») ne sont pas des
+# compétences — seulement à cette place (devant « : ») et seulement ces mots-là, ou ceux que la
+# ligne d'origine emploie déjà comme intitulé (« ML & AI: »). Ailleurs, « Cloud » est un terme.
+_LABEL_WORDS = _words(
     """languages language libraries library frameworks framework tools tool skills skill technologies
-    technology databases database cloud other others spoken ml ai web systems system data devops
-    software hardware platforms platform methods soft technical langages langues outils compétences
-    competences logiciels bibliothèques bibliotheques autres"""
+    technology databases database spoken other others platforms platform methods software langages
+    langues outils compétences competences logiciels bibliothèques bibliotheques autres"""
 )
-_URL = cv_sheet._URL
+_LABEL = re.compile(r"(?:^|[;·\n])\s*([^:;·\n]{1,40}):")
+_URL = cv_sheet.URL_RX
 
 
 def _fold(text: str) -> str:
@@ -155,14 +172,24 @@ def _stem(word: str) -> str:
 
 
 def _counts(word: str) -> bool:
-    """Un mot qui peut porter un fait : ni un mot outil, ni un intitulé, ni un nombre."""
+    """Un mot qui peut porter un fait : ni un mot outil, ni un nombre (« go », « C » comptent)."""
     f = _fold(word)
     return (
         f not in _STOP
-        and f not in _LABELS
         and not re.fullmatch(r"[\d.,%+]+", f)
-        and (len(f) >= 3 or bool(re.search(r"[+#\d]", f)) or word[:1].isupper())
+        and (len(f) >= 2 or word.isupper() or bool(re.search(r"[+#]", f)))
     )
+
+
+def _label_words(text: str, allowed: set[str]) -> set[str]:
+    """Les mots d'intitulé d'un texte (devant « : »), s'ils sont des intitulés connus ou ceux de
+    la ligne d'origine (`allowed`)."""
+    out = set()
+    for m in _LABEL.finditer(text or ""):
+        words = [_fold(w) for w in _tokens(m.group(1))]
+        if all(w in _LABEL_WORDS or w in allowed or w in _STOP or w == "&" for w in words):
+            out.update(words)
+    return out
 
 
 # --- les Sources -----------------------------------------------------------------------------
@@ -196,13 +223,11 @@ class Sources:
         lines = sorted(base, key=lambda r: r.get("position") or 0)
         label = {r["id"]: f"L{i + 1}" for i, r in enumerate(lines)}
         by_label = {label[r["id"]]: r for r in lines}
-        education = {r["id"] for r in lines if r["kind"] == "education"}
         masked: dict[str, tuple[str, list[str]]] = {}
         count = 0
         for r in lines:
-            anywhere = r["id"] in education or r.get("parent_id") in education
-            text, grades = _grades_masked(str(r["text"]), anywhere)
-            text = re.sub(r"\0(\d+)\0", lambda m, at=count: f"⟦G{at + int(m.group(1))}⟧", text)
+            text, grades = _grades_masked(str(r["text"]))
+            text = _PLACE.sub(lambda m, at=count: f"⟦G{at + ord(m.group(1)) - 0xE000}⟧", text)
             masked[r["id"]] = (text, grades)
             count += len(grades)
         notes = {}
@@ -456,7 +481,7 @@ def _text_correction(src: Sources, line: dict, raw_text: str) -> tuple[dict | No
         return None, {"why": "grade", "terms": []}
     for mark, grade in marks.items():
         text = text.replace(mark, grade)
-    if cv_sheet.CONTACT_MASK in text or cv_sheet._CONTACT.search(text) or NOTE_MASK in text:
+    if cv_sheet.CONTACT_MASK in text or cv_sheet.CONTACT_RX.search(text) or NOTE_MASK in text:
         return None, {"why": "contact", "terms": []}
     text = re.sub(r"\s+", " ", text).strip()
     if not text or _fold(text) == _fold(re.sub(r"\s+", " ", str(line["text"])).strip()):
@@ -470,12 +495,21 @@ def _text_correction(src: Sources, line: dict, raw_text: str) -> tuple[dict | No
     if links:
         return None, {"why": "link", "terms": links}
     own = {stem for w in _tokens(str(line["text"])) for stem in _stems(w)}
+    labels = _label_words(
+        text, {m for g in _LABEL.findall(str(line["text"])) for m in map(_fold, _tokens(g))}
+    )
     unsourced: list[str] = []
     origin: dict[str, str] = {}
     for word in _tokens(text):
         whole, *parts = _stems(word)
         mine = whole in own or (parts and all(p in own for p in parts))
-        if mine or not _counts(word) or word in origin or word in unsourced:
+        if (
+            mine
+            or _fold(word) in labels
+            or not _counts(word)
+            or word in origin
+            or word in unsourced
+        ):
             continue
         where = src.where(word)
         if where is None:
@@ -555,7 +589,9 @@ def ground(answer: object, judge: str, src: Sources) -> tuple[list[dict], int]:
 def _key(objection: dict) -> tuple:
     corr = objection.get("correction")
     if corr:
-        return (objection["line"], corr["action"], corr.get("before"), corr.get("after"))
+        # Reformuler et préciser sont le même geste : un nouveau texte pour la Ligne.
+        gesture = "text" if corr["action"] in ("rewrite", "clarify") else corr["action"]
+        return (objection["line"], gesture, corr.get("before"), corr.get("after"))
     return (objection["line"], None, _fold(objection["reasons"][0]["reason"]))
 
 

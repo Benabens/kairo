@@ -329,11 +329,67 @@ def test_le_jury_ouvre_un_seul_job_au_bon_backend(cur, people):
     assert cur.fetchone() == ("claude-cli",)
 
 
+def jury_read(cur, adaptation_id: str) -> None:
+    """Le worker a lu le jury de cette passe (comme llm_worker.py)."""
+    as_service(cur)
+    cur.execute(
+        "update public.cv_adaptation set jury_status = 'done' where id = %s", (adaptation_id,)
+    )
+
+
+def hint(db, do) -> str:
+    """L'indice d'une erreur de RPC : ce que l'écran lit (jamais la phrase en français)."""
+    import psycopg
+
+    with pytest.raises(psycopg.Error) as caught, db.transaction():
+        do(db.cursor())
+    return caught.value.diag.message_hint or ""
+
+
+def test_la_demande_en_plus_suit_un_jury_lu(db, cur, people):
+    alice, _ = people
+    opp = offer(cur)
+    base_cv(cur, alice)
+    hers = adaptation(cur, alice, opp)
+    # Jury en file, hors quota ou en échec : pas de demande (pas de jury, pas d'IA).
+    for status in ("queued", "quota", "error"):
+        as_service(cur)
+        cur.execute(
+            "update public.cv_adaptation set jury_status = %s where id = %s", (status, hers)
+        )
+        assert (
+            hint(db, lambda c: (as_user(c, alice), c.execute(MORE, (hers, "Remonte le projet"))))
+            == "cv_jury:jury_first"
+        )
+
+
+def test_les_erreurs_ont_un_indice_stable(db, cur, people):
+    alice, _ = people
+    reserved = offer(cur, owner_only=True)
+    opp = offer(cur)
+    assert hint(db, lambda c: (as_user(c, alice), c.execute(JURY, (opp,)))) == "cv_jury:base_empty"
+    base_cv(cur, alice)
+    assert (
+        hint(db, lambda c: (as_user(c, alice), c.execute(JURY, (reserved,))))
+        == "cv_jury:offer_unknown"
+    )
+    hers = adaptation(cur, alice, opp)
+    jury_read(cur, hers)
+    assert (
+        hint(db, lambda c: (as_user(c, alice), c.execute(MORE, (hers, " "))))
+        == "cv_jury:empty_request"
+    )
+    as_admin(cur)
+    cur.execute("select max_hits from public.rate_limit_rule where scope = 'cv_pdf'")
+    assert cur.fetchone() is not None
+
+
 def test_la_demande_en_plus_deux_fois_par_passe(db, cur, people):
     alice, _ = people
     opp = offer(cur)
     base_cv(cur, alice)
     hers = adaptation(cur, alice, opp)
+    jury_read(cur, hers)
     as_user(cur, alice)
     refused(db, lambda c: (as_user(c, alice), c.execute(MORE, (hers, "   "))), why="demande vide")
     cur.execute(MORE, (hers, "Remonte le simulateur, mets Jan 2028"))
@@ -355,6 +411,8 @@ def test_la_demande_en_plus_deux_fois_par_passe(db, cur, people):
         (hers,),
     )
     assert cur.fetchone() == ("Retire la ligne Skills", None, 0)
+    jury_read(cur, hers)
+    as_user(cur, alice)
     cur.execute(MORE, (hers, "Encore une"))
 
 

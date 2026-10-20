@@ -1,0 +1,87 @@
+{
+ "_": "Témoin partagé worker ↔ app : ce que scraper/cv_jury.merge écrit (tests/test_cv_jury.py), ce que app/src/lib/cv/adapt.ts relit (cv-adapt.test.mts). Régénéré par le test Python s'il change.",
+ "objections": [
+  {
+   "id": "o1",
+   "line": "sk",
+   "severity": "blocking",
+   "judges": [
+    "ats"
+   ],
+   "reasons": [
+    {
+     "judge": "ats",
+     "reason": "Une raison."
+    }
+   ],
+   "correction": {
+    "action": "clarify",
+    "text": "Languages: Python, SQL, C++",
+    "unsourced": [],
+    "from": {
+     "C++": "pr"
+    }
+   }
+  },
+  {
+   "id": "o2",
+   "line": "xp2",
+   "severity": "important",
+   "judges": [
+    "manager"
+   ],
+   "reasons": [
+    {
+     "judge": "manager",
+     "reason": "Une raison."
+    }
+   ],
+   "correction": {
+    "action": "rewrite",
+    "text": "Presented results to 12 managers weekly",
+    "unsourced": [],
+    "from": {
+     "weekly": "xp1"
+    }
+   }
+  },
+  {
+   "id": "o3",
+   "line": "sk",
+   "severity": "important",
+   "judges": [
+    "ats"
+   ],
+   "reasons": [
+    {
+     "judge": "ats",
+     "reason": "Une raison."
+    }
+   ],
+   "correction": null,
+   "dropped": {
+    "why": "skill",
+    "terms": [
+     "Java"
+    ]
+   }
+  },
+  {
+   "id": "o4",
+   "line": "ac",
+   "severity": "minor",
+   "judges": [
+    "recruiter"
+   ],
+   "reasons": [
+    {
+     "judge": "recruiter",
+     "reason": "Une raison."
+    }
+   ],
+   "correction": {
+    "action": "remove"
+   }
+  }
+ ]
+}

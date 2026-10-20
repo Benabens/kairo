@@ -17,6 +17,7 @@ import os
 import threading
 import unittest
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest import mock
 
 import cv_jury
@@ -26,6 +27,7 @@ from scoring.backends import Completion
 from tests.fakes import OWNER, FakeDb
 
 EXT = "client@example.com"
+FIXTURES = Path(__file__).parent / "fixtures/cvjury"
 
 
 def line(lid, position, kind, section, text, *, parent=None):
@@ -97,6 +99,44 @@ def objection(line_label, action, *, severity="important", reason="Une raison.",
         "reason": reason,
         "correction": {"action": action, **correction} if action else None,
     }
+
+
+class GradeTests(unittest.TestCase):
+    """Revue du 21/10 : des notes partaient au modèle hors d'une formation."""
+
+    def test_grades_are_masked_wherever_they_are(self) -> None:
+        lines = [
+            line("cw", 0, "activity", "Coursework", "Analysis (6/6), Probability (18/20), Signals"),
+            line(
+                "ed",
+                1,
+                "education",
+                "Education",
+                "Université du Léman, Average 5.6, Top 5%, Mention très bien",
+            ),
+            line(
+                "hn", 2, "activity", "Awards", "First Class Honours; summa cum laude; Dean's List"
+            ),
+            line(
+                "ok", 3, "project", "Projects", "Verilog library (42/42 testbenches), 24/7 service"
+            ),
+        ]
+        sheets = {"ok": {"notes": "J'avais 5.75 de moyenne ce semestre-là, GPA 3.9."}}
+        prompt = cv_jury.user_prompt(cv_jury.Sources.of(lines, sheets, "", OFFER))
+        for grade in (
+            "6/6",
+            "18/20",
+            "5.6",
+            "5%",
+            "très bien",
+            "First Class",
+            "cum laude",
+            "Dean",
+            "5.75",
+            "3.9",
+        ):
+            self.assertNotIn(grade, prompt, grade)
+        self.assertIn("42/42 testbenches), 24/7 service", prompt)
 
 
 class PromptTests(unittest.TestCase):
@@ -302,6 +342,25 @@ class GroundingTests(unittest.TestCase):
         )
         self.assertEqual(kept[0]["correction"]["unsourced"], ["fairness"])
 
+    def test_a_label_is_neutral_only_as_a_label(self) -> None:
+        # Revue du 21/10 : « Cloud », « DevOps », « AI » passaient comme des intitulés.
+        kept, _ = self.ground(
+            objection("L8", "clarify", text="Languages: Python, SQL; Tools: Git, Cloud, DevOps, AI")
+        )
+        self.assertEqual(
+            kept[0]["dropped"], {"why": "skill", "terms": ["Git", "Cloud", "DevOps", "AI"]}
+        )
+        kept, _ = self.ground(objection("L8", "clarify", text="Languages: Python, SQL, go"))
+        self.assertEqual(kept[0]["dropped"]["terms"], ["go"])
+        kept, _ = self.ground(
+            objection(
+                "L7",
+                "rewrite",
+                text="Matching engine with price-time priority on cloud ML with DevOps",
+            )
+        )
+        self.assertEqual(kept[0]["correction"]["unsourced"], ["cloud", "ML", "DevOps"])
+
     def test_an_objection_on_the_whole_cv_has_no_correction(self) -> None:
         kept, rejected = self.ground(
             objection(
@@ -317,6 +376,38 @@ class GroundingTests(unittest.TestCase):
 
 
 class MergeTests(unittest.TestCase):
+    def test_reformulate_and_clarify_on_one_line_are_one_objection(self) -> None:
+        src = sources()
+        recruiter, _ = cv_jury.ground(
+            {
+                "objections": [
+                    objection(
+                        "L5",
+                        "clarify",
+                        severity="minor",
+                        text="Presented results to 12 managers in a review",
+                    )
+                ]
+            },
+            "recruiter",
+            src,
+        )
+        manager, _ = cv_jury.ground(
+            {
+                "objections": [
+                    objection("L5", "rewrite", text="Presented weekly results to 12 managers")
+                ]
+            },
+            "manager",
+            src,
+        )
+        merged = cv_jury.merge({"recruiter": recruiter, "manager": manager}, src)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(
+            (merged[0]["judges"], merged[0]["severity"]), (["recruiter", "manager"], "important")
+        )
+        self.assertEqual(merged[0]["correction"]["text"], "Presented weekly results to 12 managers")
+
     def test_the_same_correction_from_two_judges_is_one_objection(self) -> None:
         src = sources()
         ats, _ = cv_jury.ground(
@@ -604,6 +695,24 @@ class CvJuryJobTests(unittest.TestCase):
         self.assertEqual(
             [(u["kind"], u["items"]) for u in self.store["llm_usage"]], [("cv_jury", 0)]
         )
+
+    def test_a_request_without_a_read_jury_never_calls_the_model(self) -> None:
+        self._row().update(
+            jury_status="quota", request="Remonte le projet", request_status="queued"
+        )
+        model = FakeModel(billed=True, answer={"corrections": []})
+        self._run(self._job(), model)
+        self.assertEqual(model.seen, [])
+        self.assertEqual(self._row()["request_status"], "quota")
+
+
+class WitnessTests(unittest.TestCase):
+    def test_the_objection_shape_is_the_one_the_app_reads(self) -> None:
+        """Le témoin que l'app relit (cv-adapt.test.mts) est ce que le worker écrit."""
+        src = sources()
+        by_judge = {j: cv_jury.ground(ANSWERS[j], j, src)[0] for j in cv_jury.JUDGES}
+        written = json.loads((FIXTURES / "objections.json").read_text(encoding="utf-8"))
+        self.assertEqual(cv_jury.merge(by_judge, src), written["objections"])
 
 
 class PlanTests(unittest.TestCase):
