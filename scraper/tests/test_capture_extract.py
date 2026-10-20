@@ -89,7 +89,7 @@ class CaptureJobTests(unittest.TestCase):
         os.environ.pop("KAIRO_CAPTURE_PUBLIC", None)
         self.store = {
             "kairo_users": [{"id": "u1", "email": EXT}, {"id": "u0", "email": OWNER}],
-            "subscription": [],
+            "subscription": [{"user_id": "u1", "plan": plans.PRO, "status": "active"}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [],
@@ -166,7 +166,7 @@ class CaptureJobTests(unittest.TestCase):
         self.assertEqual((row["input_tokens"], row["output_tokens"]), (5200, 310))
 
     def test_the_quota_of_the_plan_is_checked_before_the_call(self) -> None:
-        self._usage(plans.LIMITS[plans.FREE]["capture_extractions_per_month"])
+        self._usage(plans.LIMITS[plans.PRO]["capture_extractions_per_month"])
         job, model = self._job(), FakeModel(billed=True)
 
         self.assertEqual(self._run(job, model), "failed")
@@ -181,10 +181,15 @@ class CaptureJobTests(unittest.TestCase):
         self._usage(40, kind="rescore")
         self.assertEqual(self._run(self._job(), FakeModel(billed=True)), "done")
 
-    def test_a_subscriber_has_the_quota_of_its_plan(self) -> None:
-        self.store["subscription"].append({"user_id": "u1", "plan": plans.PRO, "status": "active"})
-        self._usage(plans.LIMITS[plans.FREE]["capture_extractions_per_month"])
-        self.assertEqual(self._run(self._job(), FakeModel(billed=True)), "done")
+    def test_without_a_subscription_the_note_is_not_read(self) -> None:
+        self.store["subscription"].clear()
+        job, model = self._job(), FakeModel(billed=True)
+
+        self.assertEqual(self._run(job, model), "failed")
+
+        self.assertEqual(model.seen, [])
+        # Rien à attendre : l'écran dit que la lecture est réservée aux abonnés.
+        self.assertEqual(job["result"], {"reason": "subscription"})
 
     def test_the_global_cap_stops_every_paid_call(self) -> None:
         os.environ["KAIRO_SPEND_CAP_USD"] = "0"

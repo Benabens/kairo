@@ -1,13 +1,13 @@
 /**
  * Identité de facturation de la session courante (RSC, routes, actions) :
- * id + email des claims JWT, drapeau propriétaire (jamais facturé, jamais sdk),
- * ligne `subscription` (RLS). Aucun appel Stripe ici.
+ * id + email des claims JWT, drapeau propriétaire (demandé à la base, jamais déduit d'une
+ * adresse ; jamais facturé, jamais sdk), ligne `subscription` (RLS). Aucun appel Stripe ici.
  */
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { allowedEmail } from "./auth-guard";
-import { backendFor } from "./llm-routing";
-import { quotaStatus, type Plan, type QuotaStatus } from "./plans";
+import { isOwner } from "./owner";
+import { subscriptionRunning } from "./paywall";
+import { quotaStatus, type QuotaStatus } from "./plans";
 
 export interface BillingIdentity {
   userId: string;
@@ -20,12 +20,12 @@ export async function billingIdentity(sb: SupabaseClient): Promise<BillingIdenti
   if (error || !data?.claims) return null;
   const claims = data.claims as { sub?: string; email?: string };
   if (!claims.sub || !claims.email) return null;
-  const email = claims.email.toLowerCase();
-  return { userId: claims.sub, email, owner: backendFor(email, allowedEmail()) === "claude-cli" };
+  return { userId: claims.sub, email: claims.email.toLowerCase(), owner: await isOwner(sb) };
 }
 
 export interface SubscriptionRow {
-  plan: Plan;
+  /** Abonnement en cours (lib/paywall.ts, même règle que la base) : seul plan de Kairo. */
+  subscribed: boolean;
   status: string;
   stripeCustomerId: string | null;
   currentPeriodEnd: string | null;
@@ -49,14 +49,17 @@ export async function subscriptionOf(
     .eq("user_id", userId)
     .maybeSingle();
   if (error && strict) throw new Error(`abonnement illisible : ${error.message}`);
-  const active = data?.status === "active" || data?.status === "trialing";
+  const running = subscriptionRunning(
+    data ? { plan: data.plan ?? null, status: data.status ?? null, currentPeriodEnd: data.current_period_end ?? null } : null,
+  );
   return {
-    plan: active && data?.plan === "pro" ? "pro" : "free",
+    subscribed: running,
     status: data?.status ?? "none",
     stripeCustomerId: data?.stripe_customer_id ?? null,
     currentPeriodEnd: data?.current_period_end ?? null,
     trialEnd: data?.trial_end ?? null,
-    limits: (data?.limits as Record<string, unknown> | null) ?? null,
+    // Les limites Stripe ne valent que pour un abonnement en cours.
+    limits: running ? ((data?.limits as Record<string, unknown> | null) ?? null) : null,
   };
 }
 
@@ -75,7 +78,6 @@ export async function quotaOf(sb: SupabaseClient, userId: string, sub: Subscript
   const sum = (list: typeof rows, kinds: string[]) =>
     list.filter((r) => kinds.includes(r.kind)).reduce((n, r) => n + (r.items ?? 0), 0);
   return quotaStatus(
-    sub.plan,
     {
       scoresToday: sum(today, ["score", "rescore"]),
       deadlinesToday: sum(today, ["deadlines", "requirements"]),

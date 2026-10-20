@@ -979,7 +979,7 @@ describe("ce que la dernière tâche du cerveau dit à la personne (copilote pou
   });
 
   it("hors budget : le formulaire est rempli par les règles, et la personne sait pourquoi", () => {
-    for (const budget of ["quota", "spend_cap", "global_cap", "unavailable"]) {
+    for (const budget of ["quota", "spend_cap", "global_cap", "unavailable", "subscription"]) {
       assert.equal(notice("done", null, { budget }), budget);
     }
     assert.equal(notice("done", null, { budget: "autre chose" }), null);

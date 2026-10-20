@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MediatorLine } from "@/components/legal/mediator";
 import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "@/lib/legal";
 import { LIMITS, PRICES, SPEND_CAP_USD_PER_MONTH } from "@/lib/plans";
+import { PAYWALL_PATH } from "@/lib/paywall";
 
 export const metadata: Metadata = { title: "Conditions générales de vente" };
 
@@ -11,8 +12,8 @@ export default function CgvPage() {
     <>
       <h1>Conditions générales de vente</h1>
       <p className="legal-lede">
-        Ces conditions régissent la souscription du plan Pro de Kairo. L&apos;usage du service lui-même, gratuit ou
-        payant, relève des <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link>.
+        Ces conditions régissent l&apos;abonnement à Kairo Pro, la seule offre de Kairo. L&apos;usage du service
+        lui-même relève des <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link>.
       </p>
       <section>
         <h2>1. Vendeur</h2>
@@ -22,28 +23,24 @@ export default function CgvPage() {
         </p>
       </section>
       <section>
-        <h2>2. Plans et prix</h2>
-        <ul>
-          <li>
-            <b>Free</b> — gratuit : {LIMITS.free.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
-            {LIMITS.free.apply_dossiers_per_month} dossiers de candidature par mois ; pipeline, relances et
-            réseau sans limite.
-          </li>
-          <li>
-            <b>Pro</b> — {PRICES.monthlyEur} € par mois, ou {PRICES.yearlyEur} € par an :{" "}
-            {LIMITS.pro.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
-            {LIMITS.pro.apply_dossiers_per_month} dossiers de candidature par mois.
-          </li>
-        </ul>
+        <h2>2. Offre et prix</h2>
+        <p>
+          L&apos;accès à Kairo est réservé aux abonnés. <b>Kairo Pro</b> — {PRICES.monthlyEur} € par mois, ou{" "}
+          {PRICES.yearlyEur} € par an : {LIMITS.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
+          {LIMITS.apply_dossiers_per_month} dossiers de candidature par mois ; pipeline, relances et réseau sans
+          limite.
+        </p>
         <p>
           Le prix est le prix total à payer. {EDITOR.vat} : aucune taxe ne s&apos;y ajoute. Les quotas en vigueur
-          sont ceux affichés dans Réglages → Abonnement au moment de la souscription.
+          sont ceux affichés sur la <Link href={PAYWALL_PATH}>page d&apos;abonnement</Link> au moment de la
+          souscription.
         </p>
       </section>
       <section>
         <h2>3. Commande et paiement</h2>
         <p>
-          La souscription se fait depuis Réglages → Abonnement, sur une page de paiement hébergée par Stripe. Elle
+          La souscription se fait depuis la page d&apos;abonnement de l&apos;application, sur une page de paiement
+          hébergée par Stripe. Elle
           récapitule le prix et le montant prélevé le jour même ; la commande est conclue
           quand vous validez cette page après avoir coché la case d&apos;acceptation. Vous recevez ensuite par
           e-mail la confirmation de la commande, avec un lien vers ces conditions ; vos factures restent
@@ -54,12 +51,11 @@ export default function CgvPage() {
       <section>
         <h2>4. Prélèvement et renouvellement</h2>
         <p>
-          Le plan Pro est payant dès la souscription : votre moyen de paiement est débité le jour de la
+          L&apos;abonnement est payant dès la souscription : votre moyen de paiement est débité le jour de la
           commande de {PRICES.monthlyEur} € (formule mensuelle) ou de {PRICES.yearlyEur} € (formule annuelle).
           L&apos;abonnement se renouvelle ensuite chaque mois ou chaque année, à la même date, par tacite
-          reconduction et au prix en vigueur, jusqu&apos;à sa résiliation. Il n&apos;y a
-          pas de période d&apos;essai : le plan Free, gratuit et sans limite de durée, permet d&apos;essayer
-          Kairo avant de s&apos;abonner.
+          reconduction et au prix en vigueur, jusqu&apos;à sa résiliation. Il n&apos;y a pas de période
+          d&apos;essai.
         </p>
       </section>
       <section>
@@ -67,8 +63,10 @@ export default function CgvPage() {
         <p>
           Vous pouvez résilier à tout moment, sans motif ni frais, depuis Réglages → Abonnement → Gérer
           l&apos;abonnement, ou en écrivant à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. La
-          résiliation prend effet à la fin de la période en cours : l&apos;accès Pro reste ouvert jusque-là, puis
-          le compte repasse au plan Free et vos données sont conservées. La période entamée n&apos;est pas
+          résiliation prend effet à la fin de la période en cours : l&apos;accès reste ouvert jusque-là, puis se
+          ferme. Vos données sont conservées : vous pouvez les exporter à tout moment depuis la page
+          d&apos;abonnement, et vous les retrouvez si vous vous réabonnez. Un paiement qui échoue après les
+          relances de Stripe met fin à l&apos;abonnement de la même façon. La période entamée n&apos;est pas
           remboursée, sauf dans les cas prévus par la loi.
         </p>
       </section>
@@ -86,13 +84,12 @@ export default function CgvPage() {
       <section>
         <h2>7. Quotas et plafond d&apos;usage</h2>
         <p>
-          Les quotas du plan s&apos;appliquent par jour ou par mois. Un plafond de sécurité limite en plus le coût
-          d&apos;intelligence artificielle de chaque compte :{" "}
-          {SPEND_CAP_USD_PER_MONTH.free.toLocaleString("fr-FR")} $ par mois en Free,{" "}
-          {SPEND_CAP_USD_PER_MONTH.pro.toLocaleString("fr-FR")} $ par mois en Pro. Au-delà, la notation repasse en
+          Les quotas de l&apos;abonnement s&apos;appliquent par jour ou par mois. Un plafond de sécurité limite en
+          plus le coût d&apos;intelligence artificielle de chaque compte à{" "}
+          {SPEND_CAP_USD_PER_MONTH.toLocaleString("fr-FR")} $ par mois. Au-delà, la notation repasse en
           « règles seules » (sans IA) jusqu&apos;au mois suivant, et l&apos;application le signale. Un plafond
           commun à tous les comptes peut aussi suspendre l&apos;IA quelques heures. Aucun montant n&apos;est
-          jamais facturé au-delà du prix du plan.
+          jamais facturé au-delà du prix de l&apos;abonnement.
         </p>
       </section>
       <section>

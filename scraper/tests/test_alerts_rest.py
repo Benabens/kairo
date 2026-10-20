@@ -93,6 +93,11 @@ def admin():
             "alert_threshold) values (%s, 'Stage en informatique', %s, now(), %s)",
             (uid, ["software"], threshold),
         )
+    # Alice est abonnée : l'e-mail du jour ne part plus qu'aux abonnés (et au propriétaire).
+    cur.execute(
+        "insert into public.subscription (user_id, plan, status) values (%s, 'pro', 'active')",
+        (ALICE_ID,),
+    )
     ids: dict[str, str] = {}
     for n, (title, (hours, ben, version, alice)) in enumerate(OFFERS.items()):
         cur.execute(
@@ -322,8 +327,17 @@ def test_the_scan_writes_only_to_the_accounts_that_asked_each_with_its_own_thres
     assert admin.fetchone()[0] == 1
     assert "Recent Intern" not in alerted(admin, ALICE_ID)
 
-    # Alice le demande à son tour : son seuil à elle (50), son adresse.
+    # Alice le demande à son tour, sans abonnement : plus de plan gratuit, rien ne part.
+    admin.execute("delete from public.subscription where user_id = %s", (ALICE_ID,))
     subscribe(admin, ALICE_ID, True)
+    assert alerts.run(clients["ben"], **quiet) == 0
+    assert len(outbox) == 1
+    # Abonnée : son seuil à elle (50), son adresse.
+    admin.execute(
+        "insert into public.subscription (user_id, plan, status) values (%s, 'pro', 'active') "
+        "on conflict (user_id) do update set plan = 'pro', status = 'active'",
+        (ALICE_ID,),
+    )
     assert alerts.run(clients["ben"], **quiet) == 1
     assert outbox[1]["to"] == [ALICE_EMAIL] and "à 50 ou plus" in outbox[1]["subject"]
     # Le journal du scan : des nombres, jamais une adresse, un compte ou une offre.

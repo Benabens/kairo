@@ -8,12 +8,11 @@
 import { NextResponse } from "next/server";
 import { billingEnabled, checkoutClosedReason, createCheckoutSession } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
+import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/paywall";
 import { isBillingInterval } from "@/lib/plans";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createServerSupabase } from "@/lib/supabase-server";
 import { errorSummary, logEvent } from "@/lib/log";
-
-const SUBSCRIBED = new Set(["active", "trialing", "past_due", "unpaid", "paused", "incomplete"]);
 
 export async function POST(request: Request): Promise<Response> {
   if (!billingEnabled()) {
@@ -43,7 +42,7 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: "Ton abonnement est illisible pour l'instant. Réessaie dans un moment." }, { status: 503 });
   }
   // Un abonnement en cours (même en retard de paiement) se gère dans le portail : pas de second.
-  if (SUBSCRIBED.has(sub.status)) {
+  if (LIVE_SUBSCRIPTION_STATUSES.includes(sub.status)) {
     return NextResponse.json({ error: "Tu as déjà un abonnement Kairo Pro. Gère-le depuis « Gérer l'abonnement »." }, { status: 409 });
   }
   try {

@@ -90,7 +90,6 @@ STALE_RUNNING_MIN: dict[str, int] = {routing.SDK: 20, routing.CLI: 7 * 60}
 STALE_SWEEP_MIN = 10
 # Notation du jour : après le scrape de 06:00 UTC.
 DAILY_HOUR_UTC = 7
-FREE_ACTIVE_DAYS = 30
 
 # kind → commande (les options viennent du payload, liste blanche par kind).
 KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
@@ -302,24 +301,6 @@ def _read_usage(path: Path | None) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def subscribers(client, user_ids: set[str]) -> set[str]:
-    """Parmi ces comptes, ceux qui ont un abonnement Pro en cours."""
-    if not user_ids:
-        return set()
-    rows = (
-        client.table("subscription")
-        .select("user_id,plan,status")
-        .in_("user_id", sorted(user_ids))
-        .execute()
-        .data
-    )
-    return {
-        r["user_id"]
-        for r in rows
-        if r.get("plan") == plans.PRO and r.get("status") in ("active", "trialing")
-    }
-
-
 def backends_of(backend: str) -> list[str]:
     """Les backends dont un worker prend les jobs : le sien, et — pour le worker toujours
     allumé (sdk) — les jobs sans IA de tous les comptes."""
@@ -328,10 +309,10 @@ def backends_of(backend: str) -> list[str]:
 
 def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     """Les jobs dus, les plus anciens d'abord. Pour le backend facturé, ceux des abonnés
-    passent devant (à plan égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
-    pas derrière la file des comptes gratuits. Le worker facturé prend aussi les jobs sans
-    IA de tous les comptes, en premier — lus à part, pour qu'une longue file de jobs d'IA ne
-    les repousse pas hors de la fenêtre relue."""
+    passent devant (à statut égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
+    pas derrière les jobs des comptes sans abonnement, que le worker referme. Le worker
+    facturé prend aussi les jobs sans IA de tous les comptes, en premier — lus à part, pour
+    qu'une longue file de jobs d'IA ne les repousse pas hors de la fenêtre relue."""
 
     def due(job_backend: str, count: int) -> list[dict]:
         return (
@@ -349,7 +330,7 @@ def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     first = due(NO_LLM, limit) if NO_LLM in backends_of(backend) else []
     rows = due(backend, max(limit, PICK_POOL))
     if backend == routing.SDK and len(rows) > 1:
-        pro = subscribers(client, {r["user_id"] for r in rows})
+        pro = routing.subscribed_users(client, {r["user_id"] for r in rows})
         rows = sorted(rows, key=lambda r: r["user_id"] not in pro)  # tri stable
     return [*first, *rows][:limit]
 
@@ -461,6 +442,12 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         )
         log(f"  · {job_id[:8]} attend ({e})")
         return "waiting"
+    except routing.NoSubscription as e:
+        # Rien à attendre : sans abonnement, le job ne reprendra pas tout seul. S'abonner rend
+        # l'IA aux jobs suivants (notation du jour, changement de profil).
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=str(e))
+        log(f"  ✗ {job_id[:8]} sans abonnement — aucun appel payant")
+        return "failed"
     except routing.GlobalCapReached as e:
         # Ben peut relever KAIRO_SPEND_CAP_USD en cours de mois : on revérifie régulièrement.
         nxt = min(e.retry_at or now(), now() + timedelta(hours=GLOBAL_CAP_RETRY_H))
@@ -946,6 +933,8 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
                 items=1,
                 engaged=routing.engaged_usd(client, exclude_job_id=job_id),
             )
+    except routing.NoSubscription as e:
+        return _fail_capture(client, job, "subscription", str(e), log=log)
     except routing.GlobalCapReached as e:
         return _fail_capture(client, job, "cap", str(e), log=log)
     except routing.QuotaExceeded as e:
@@ -1319,30 +1308,20 @@ def _all(build) -> list[dict]:
 
 
 def active_accounts(client, today: datetime) -> list[str]:
-    """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, et abonné Pro (ou
-    en essai) — ou gratuit connecté depuis moins de 30 jours. Un compte gratuit endormi ne
-    coûte plus rien."""
+    """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, abonnement en cours.
+    Sans abonnement, plus aucune notation par l'IA (paywall du 19/10/2026)."""
     owner = routing.owner_email()
     profiles = _all(lambda: client.table("profile").select("user_id,onboarded_at").order("user_id"))
     onboarded = {p["user_id"] for p in profiles if p.get("onboarded_at")}
     if not onboarded:
         return []
-    pro = {
-        r["user_id"]
-        for r in _all(
-            lambda: client.table("subscription").select("user_id,plan,status").order("user_id")
-        )
-        if r.get("plan") == plans.PRO and r.get("status") in ("active", "trialing")
-    }
-    cutoff = (today - timedelta(days=FREE_ACTIVE_DAYS)).isoformat()
+    pro = routing.subscribed_users(client, None, today)
     out: list[str] = []
-    users = _all(
-        lambda: client.table("kairo_user_activity").select("id,email,last_sign_in_at").order("id")
-    )
+    users = _all(lambda: client.table("kairo_user_activity").select("id,email").order("id"))
     for u in users:
         if u["id"] not in onboarded or (u.get("email") or "").lower() == owner:
             continue
-        if u["id"] in pro or str(u.get("last_sign_in_at") or "") >= cutoff:
+        if u["id"] in pro:
             out.append(u["id"])
     return out
 

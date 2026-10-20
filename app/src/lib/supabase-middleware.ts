@@ -27,6 +27,7 @@ import {
   redirectTo,
 } from "./auth-guard";
 import { devAuthEnabled } from "./dev-auth";
+import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, accessFrom, paywallEnabled, paywallVerdict } from "./paywall";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -122,9 +123,34 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return redirectTo(request, "/");
   }
 
+  // Paywall (lib/paywall.ts) : sans abonnement en cours, un compte connecté n'entre que sur la
+  // page de paiement et les quelques adresses qui restent ouvertes. La base dit qui a accès
+  // (`kairo_has_access`, migration 140) ; c'est AUSSI elle qui ferme les données (RLS) : ce
+  // renvoi n'est que l'écran juste. Réponse illisible (panne, migration absente) : on laisse
+  // passer, la RLS reste le verrou.
+  if (isAuthed && paywallEnabled()) {
+    let hasAccess = true;
+    try {
+      hasAccess = accessFrom(await supabase.rpc("kairo_has_access"));
+    } catch {
+      /* injoignable : la base garde le verrou */
+    }
+    const verdict = paywallVerdict({ path, method: request.method, hasAccess });
+    if (verdict === "redirect") return withCookies(redirectTo(request, PAYWALL_PATH), response);
+    if (verdict === "refuse") {
+      return withCookies(NextResponse.json({ error: SUBSCRIPTION_REQUIRED, code: "subscription_required" }, { status: 402 }), response);
+    }
+  }
+
   // Défensif : si l'auth a échoué DÉFINITIVEMENT sur une route publique avec
   // un cookie présent, on nettoie au passage pour éviter des tentatives répétées.
   if (definitiveFailure && isPublic) purgeSupabaseCookies(request, response);
 
   return response;
+}
+
+/** Une réponse de remplacement garde les cookies de session que `getClaims` vient de rafraîchir. */
+function withCookies(target: NextResponse, source: NextResponse): NextResponse {
+  for (const cookie of source.cookies.getAll()) target.cookies.set(cookie);
+  return target;
 }

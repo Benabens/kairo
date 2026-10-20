@@ -122,6 +122,19 @@ describe("GET /config", () => {
   });
 });
 
+describe("paywall : sans abonnement en cours, l'extension est fermée comme le reste", () => {
+  it("402 « abonnement requis » sur une route du copilote ; la déconnexion de l'extension passe toujours", async () => {
+    db.unpaid.add(ALICE);
+    const [status, body] = await call(R.config.GET, "GET", "/config", { token: "tok-alice" });
+    assert.equal(status, 402);
+    assert.equal((body as { error: { code: string } }).error.code, "subscription_required");
+    assert.match((body as { error: { message: string } }).error.message, /abonne-toi/);
+    assert.deepEqual(await call(R.logout.POST, "POST", "/auth/logout", { token: "tok-alice" }), [200, { ok: true }]);
+    // Ben (propriétaire) n'est pas concerné.
+    assert.equal((await call(R.config.GET, "GET", "/config"))[0], 200);
+  });
+});
+
 describe("identité : un jeton d'accès Supabase, ou rien", () => {
   it("sans jeton, jeton inconnu, ou en-tête qui n'est pas un Bearer : 401, et la base n'est pas interrogée", async () => {
     const refused = [401, { error: { code: "unauthenticated", message: "Connecte-toi à Kairo pour continuer." } }];

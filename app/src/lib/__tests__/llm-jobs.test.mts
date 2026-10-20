@@ -71,7 +71,10 @@ describe("texte de Réglages", () => {
   });
   it("compte du cloud : la raison d'une attente en clair, jamais la sortie du worker", () => {
     const wait = (lastError: string) => jobState(job({ backend: "sdk", status: "waiting", lastError })).label;
-    assert.equal(wait("quota free atteint : 10 offre(s) notée(s) aujourd'hui sur 10"), "en attente — quota du jour atteint, reprise demain");
+    assert.equal(wait("quota pro atteint : 150 offre(s) notée(s) aujourd'hui sur 150"), "en attente — quota du jour atteint, reprise demain");
+    // Sans abonnement, le worker referme le job (scoring/routing.py, NO_SUBSCRIPTION) : il le dit.
+    const closed = jobState(job({ backend: "sdk", status: "failed", lastError: "abonnement Kairo requis : l'IA est réservée aux abonnés" }));
+    assert.equal(closed.label, "en échec — l'IA est réservée aux abonnés");
     assert.equal(wait("plafond mensuel atteint : 0.50 $ dépensés + 0.01 $ estimés > 0.50 $ — règles seules jusqu'au mois prochain"), "en attente — plafond du mois atteint, reprise le mois prochain");
     assert.equal(wait("plafond global atteint : 50.00 $ dépensés ou engagés ce mois-ci + 0.01 $ estimés > 50.00 $ (KAIRO_SPEND_CAP_USD)"), "en attente (reprise prévue)");
     assert.equal(wait("exit 1 : Traceback (most recent call last): File \"/app/account_score.py\""), "en attente (reprise prévue)");

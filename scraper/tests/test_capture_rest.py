@@ -47,6 +47,11 @@ def admin():
     cur.execute("update public.kairo_config set signup_open = true")
     cur.execute("insert into auth.users (id, email) values (%s, %s)", (ALICE_ID, ALICE_EMAIL))
     cur.execute("update public.kairo_config set signup_open = false")
+    # Alice est abonnée : sans abonnement, plus aucune lecture par l'IA (paywall du 19/10/2026).
+    cur.execute(
+        "insert into public.subscription (user_id, plan, status) values (%s, 'pro', 'active')",
+        (ALICE_ID,),
+    )
     yield cur
     clean()
     conn.close()
@@ -172,7 +177,7 @@ def test_a_job_closed_during_the_call_receives_nothing(admin, alice, worker):
 def test_the_quota_refusal_reaches_the_screen_with_its_date(admin, alice, worker):
     from scoring import plans, routing
 
-    quota = plans.LIMITS[plans.FREE]["capture_extractions_per_month"]
+    quota = plans.LIMITS[plans.PRO]["capture_extractions_per_month"]
     admin.execute(
         "insert into public.llm_usage (user_id, kind, backend, model, items) "
         "select %s, 'capture_extract', 'sdk', 'claude-haiku-5-5', 1 from generate_series(1, %s)",
@@ -188,6 +193,24 @@ def test_the_quota_refusal_reaches_the_screen_with_its_date(admin, alice, worker
     assert (row["status"], row["result"]["reason"]) == ("failed", "quota")
     assert row["result"]["retry_at"][8:10] == "01"
     admin.execute("delete from public.llm_usage where user_id = %s", (ALICE_ID,))
+
+
+def test_without_a_subscription_the_screen_says_it_is_for_subscribers(admin, alice, worker):
+    from scoring import routing
+
+    admin.execute("delete from public.subscription where user_id = %s", (ALICE_ID,))
+    job_id = enqueue(alice)
+    model = FakeModel(billed=True)
+
+    assert run(worker, routing.SDK, model, ALICE_EMAIL) == ["failed"]
+
+    assert model.seen == []
+    (row,) = read(alice, job_id)
+    assert (row["status"], row["result"]) == ("failed", {"reason": "subscription"})
+    admin.execute(
+        "insert into public.subscription (user_id, plan, status) values (%s, 'pro', 'active')",
+        (ALICE_ID,),
+    )
 
 
 def test_the_sweep_removes_a_note_left_by_a_closed_screen(admin, alice, worker):

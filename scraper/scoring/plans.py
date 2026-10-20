@@ -2,6 +2,8 @@
 côté Python ; miroir app/src/lib/plans.ts. Les metadata du produit Stripe `kairo_pro` (reçues
 par webhook dans subscription.limits) priment sur ces constantes quand elles existent.
 
+Une seule offre : Pro (décision de Ben du 19/10/2026, paywall — plus de plan gratuit). Un
+compte sans abonnement en cours n'a aucun quota : aucun appel payant (`routing.NoSubscription`).
 Le propriétaire (routing.is_owner) n'est jamais soumis aux quotas : abonnement Claude,
 backend claude-cli, jamais sdk.
 """
@@ -12,29 +14,18 @@ import os
 
 from . import models
 
-FREE = "free"
 PRO = "pro"
 
-# Par plan : offres notées / jour, extractions (échéances, exigences) / jour, dossiers
-# Candidater / mois, notes de la Capture lues par le worker / mois, bilans collés dans la page
-# Échéances / mois, messages de recruteurs lus à l'adresse de suivi / mois, fiches de « Mon CV »
-# proposées par le modèle / mois.
+# Offres notées / jour, extractions (échéances, exigences) / jour, dossiers Candidater / mois,
+# notes de la Capture lues par le worker / mois, bilans collés dans la page Échéances / mois,
+# messages de recruteurs lus à l'adresse de suivi / mois, fiches de « Mon CV » proposées par le
+# modèle / mois.
 # Les quatre derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
 # 161 ; adresse de suivi, 20/10/2026, migration 156 ; Mon CV, 20/10/2026, migration 165) sont des
 # DÉFAUTS à confirmer par Ben : ils ne sont ni dans l'offre affichée ni dans les metadata Stripe,
-# donc pas dans le miroir `plans.ts`. Au pire, 30 notes gratuites coûtent 0,04 $ et 300 notes Pro
-# 0,37 $ par mois ; voir `estimate_usd` pour les bilans et les messages ; une fiche ≈ 0,003 $ :
-# 200 fiches Pro ≈ 0,6 $.
+# donc pas dans le miroir `plans.ts`. Au pire, 300 lectures de la Capture coûtent 0,37 $ par mois ;
+# voir `estimate_usd` pour les bilans et les messages ; une fiche ≈ 0,003 $ : 200 fiches ≈ 0,6 $.
 LIMITS: dict[str, dict[str, int]] = {
-    FREE: {
-        "llm_scores_per_day": 10,
-        "deadline_extractions_per_day": 5,
-        "apply_dossiers_per_month": 3,
-        "capture_extractions_per_month": 30,
-        "agenda_extractions_per_month": 30,
-        "mail_reads_per_month": 60,
-        "cv_sheets_per_month": 20,
-    },
     PRO: {
         "llm_scores_per_day": 150,
         "deadline_extractions_per_day": 50,
@@ -47,7 +38,7 @@ LIMITS: dict[str, dict[str, int]] = {
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
 # des règles de son profil, en appel direct pour répondre dans la minute.
-ONBOARDING_SCORES: dict[str, int] = {FREE: 40, PRO: 300}
+ONBOARDING_SCORES: dict[str, int] = {PRO: 300}
 ONBOARDING_KIND = "onboarding"
 # Éligibilité d'un compte public (docs/RANKING.md § 8) : les exigences ne sont lues que pour
 # la tête de SON classement, dans le reste de son quota du jour d'extractions. Réglable sur le
@@ -66,9 +57,9 @@ AGENDA_PUBLIC_ENV = "KAIRO_AGENDA_PUBLIC"
 CV_PUBLIC_ENV = "KAIRO_CV_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
-# (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais
-# coûter plus de 0,50 $ ; un Pro au maximum de tous ses quotas reste sous 4 $.
-SPEND_CAP_USD_PER_MONTH: dict[str, float] = {FREE: 0.5, PRO: 4.0}
+# (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un Pro au maximum de tous ses quotas
+# reste sous 4 $.
+SPEND_CAP_USD_PER_MONTH: dict[str, float] = {PRO: 4.0}
 API_SPEND_CAP_USD_PER_MONTH = SPEND_CAP_USD_PER_MONTH[PRO]
 
 # Plafond GLOBAL (tous comptes facturés confondus, par mois) : `KAIRO_SPEND_CAP_USD`.
@@ -119,9 +110,12 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
 }
 
 
-def limits_for(plan: str, overrides: dict | None = None) -> dict[str, int]:
-    """Limites effectives : constantes du plan, puis metadata Stripe (entiers seulement)."""
-    base = dict(LIMITS.get(plan or FREE, LIMITS[FREE]))
+def limits_for(plan: str | None, overrides: dict | None = None) -> dict[str, int]:
+    """Limites effectives : constantes du plan, puis metadata Stripe (entiers seulement).
+    Sans abonnement (plan None ou inconnu) : zéro partout."""
+    if plan not in LIMITS:
+        return dict.fromkeys(LIMITS[PRO], 0)
+    base = dict(LIMITS[plan])
     for key, val in (overrides or {}).items():
         if key in base:
             try:
@@ -132,8 +126,10 @@ def limits_for(plan: str, overrides: dict | None = None) -> dict[str, int]:
 
 
 def spend_cap_usd(plan: str | None = None, overrides: dict | None = None) -> float:
-    """Plafond mensuel du plan (plan inconnu = gratuit), metadata Stripe prioritaires."""
-    base = SPEND_CAP_USD_PER_MONTH.get(plan or FREE, SPEND_CAP_USD_PER_MONTH[FREE])
+    """Plafond mensuel du plan, metadata Stripe prioritaires. Sans abonnement : 0 $."""
+    if plan not in SPEND_CAP_USD_PER_MONTH:
+        return 0.0
+    base = SPEND_CAP_USD_PER_MONTH[plan]
     try:
         return float((overrides or {}).get("api_spend_cap_usd_per_month", base))
     except (TypeError, ValueError):

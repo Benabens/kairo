@@ -88,6 +88,7 @@ def rows(**more) -> dict:
         source="ats:greenhouse:wehrtyou",
     )
     base["apply_profile"] = [{"user_id": ALICE, "data": copy.deepcopy(BASE_PROFILE), "answers": []}]
+    base["subscription"] = [{"user_id": ALICE, "plan": "pro", "status": "active", "limits": None}]
     base.update(more)
     return base
 
@@ -240,7 +241,7 @@ class BudgetTests(_Cloud):
         self.assertAlmostEqual(sum(u["cost_usd"] for u in usage), 0.002 * len(usage))
 
     def test_over_the_plan_quota_the_form_is_still_filled_by_the_rules(self) -> None:
-        limit = plans.LIMITS[plans.FREE]["apply_dossiers_per_month"]
+        limit = plans.LIMITS[plans.PRO]["apply_dossiers_per_month"]
         others = [f"other-{i}" for i in range(limit)]
         db = NetworkDb(rows(copilot_dossier=self.ledger(*others)))
         (closed,) = self.one_pass(db)
@@ -253,7 +254,7 @@ class BudgetTests(_Cloud):
         self.assertEqual(db.store.get("llm_usage", []), [])
 
     def test_an_application_already_counted_keeps_the_model(self) -> None:
-        limit = plans.LIMITS[plans.FREE]["apply_dossiers_per_month"]
+        limit = plans.LIMITS[plans.PRO]["apply_dossiers_per_month"]
         counted = self.ledger(APP, *[f"other-{i}" for i in range(limit - 1)])
         db = NetworkDb(rows(copilot_dossier=counted))
         (closed,) = self.one_pass(db)
@@ -268,13 +269,13 @@ class BudgetTests(_Cloud):
         (closed,) = self.one_pass(db)
         self.assertEqual(closed["result"]["budget"], "ok")
 
-    def test_a_pro_account_has_the_pro_quota(self) -> None:
-        free = plans.LIMITS[plans.FREE]["apply_dossiers_per_month"]
-        counted = self.ledger(*[f"other-{i}" for i in range(free + 2)])
-        sub = [{"user_id": ALICE, "plan": "pro", "status": "active", "limits": None}]
-        db = NetworkDb(rows(copilot_dossier=counted, subscription=sub))
+    def test_without_a_subscription_the_rules_still_fill_the_form(self) -> None:
+        db = NetworkDb(rows(subscription=[]))
         (closed,) = self.one_pass(db)
-        self.assertEqual(closed["result"]["budget"], "ok")
+        self.assertEqual((closed["status"], closed["result"]["budget"]), ("done", "subscription"))
+        self.assertEqual(self.prompts(), [])
+        self.assertEqual(fields(db)["first_name"]["value"], "Alice")
+        self.assertEqual(db.store.get("llm_usage", []), [])
 
     def test_the_quota_of_another_account_is_not_mine(self) -> None:
         theirs = [
@@ -288,7 +289,7 @@ class BudgetTests(_Cloud):
         spent = [
             {
                 "user_id": ALICE,
-                "cost_usd": plans.SPEND_CAP_USD_PER_MONTH[plans.FREE],
+                "cost_usd": plans.SPEND_CAP_USD_PER_MONTH[plans.PRO],
                 "created_at": "2026-10-03T08:00:00+00:00",
                 "kind": "score",
                 "items": 1,

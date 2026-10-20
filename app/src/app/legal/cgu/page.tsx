@@ -9,8 +9,9 @@ export default function CguPage() {
     <>
       <h1>Conditions d&apos;utilisation</h1>
       <p className="legal-lede">
-        Ces conditions s&apos;appliquent à toute personne qui crée un compte Kairo, gratuit ou payant. Le plan Pro
-        relève en plus des <Link href={LEGAL_PATHS.cgv}>conditions générales de vente</Link>.
+        Ces conditions s&apos;appliquent à toute personne qui crée un compte Kairo. L&apos;accès au service est
+        réservé aux abonnés de Kairo Pro, dont l&apos;abonnement relève en plus des{" "}
+        <Link href={LEGAL_PATHS.cgv}>conditions générales de vente</Link>.
       </p>
       <section>
         <h2>1. Le service</h2>

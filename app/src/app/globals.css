@@ -3075,3 +3075,32 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
   .mail-row .mail-fate { order: -1; justify-self: start; margin-top: 0; }
   .mail-forget { margin-left: 0; }
 }
+
+/* ── Page d'abonnement (paywall, 19/10/2026) : la carte de connexion, un peu plus large ── */
+.paywall { width: min(440px, 100%); }
+.paywall-note { font-size: 1.2rem; color: var(--ink-3); line-height: 1.5; margin-top: 8px; }
+.paywall-plans { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.paywall-plan { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-card); cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
+.paywall-plan:hover { border-color: var(--line-strong); }
+.paywall-plan:has(input:checked) { border-color: var(--accent-line); background: color-mix(in oklab, var(--accent) 7%, var(--bg-card)); }
+.paywall-plan:has(input:focus-visible) { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.paywall-plan input { accent-color: var(--accent-solid); margin: 0; flex: none; }
+.paywall-plan input:focus-visible { outline: none; }   /* l'anneau est sur la ligne entière */
+.paywall-plan .name { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+.paywall-plan .price { margin-left: auto; text-align: right; font-size: 1.3rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.paywall-plan .price small { display: block; font-size: 1.15rem; font-weight: 400; color: var(--ink-3); }
+.paywall-plans:disabled .paywall-plan { cursor: default; opacity: .7; }
+.paywall-cta { width: 100%; height: 38px; font-size: 1.3rem; }
+.paywall-quota { font-size: 1.2rem; color: var(--ink-2); line-height: 1.5; }
+.paywall-wait { display: flex; align-items: center; gap: 9px; }
+.paywall-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: paywall-pulse 1.2s ease-in-out infinite; }
+@keyframes paywall-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .paywall-dot { animation: none; } }
+.paywall-account { border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.paywall-account h2 { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+.paywall-account p { font-size: 1.2rem; color: var(--ink-3); line-height: 1.5; overflow-wrap: anywhere; }
+.paywall-account b { color: var(--ink-2); font-weight: 550; }
+.paywall-account a:not(.btn), .paywall .login-msg a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.paywall-account a:not(.btn):hover { color: var(--ink); }
+.paywall-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (pointer: coarse) { .paywall-actions .btn, .paywall-cta { min-height: 44px; } }

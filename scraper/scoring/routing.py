@@ -37,6 +37,16 @@ class BackendUnavailable(RuntimeError):
     """Le backend imposé à cet utilisateur ne répond pas : le job doit ATTENDRE."""
 
 
+NO_SUBSCRIPTION = "abonnement Kairo requis : l'IA est réservée aux abonnés"
+
+# Un abonnement EN COURS — même règle que la base (`kairo_subscribed`, migration 140) et que
+# l'app (lib/paywall.ts) : plan Pro, statut actif / en essai / en relance de paiement, période
+# finie depuis moins de trois jours (un webhook de renouvellement en retard ne coupe rien, une
+# résiliation perdue n'ouvre pas l'accès indéfiniment).
+ACTIVE_STATUSES = ("active", "trialing", "past_due")
+PERIOD_GRACE = timedelta(days=3)
+
+
 class QuotaExceeded(RuntimeError):
     """Plafond ou quota de l'utilisateur atteint : aucun appel payant. `retry_at` = début
     de la période suivante (demain pour un quota du jour, le 1er pour un quota du mois)."""
@@ -44,6 +54,14 @@ class QuotaExceeded(RuntimeError):
     def __init__(self, message: str, retry_at: datetime | None = None) -> None:
         super().__init__(message)
         self.retry_at = retry_at
+
+
+class NoSubscription(QuotaExceeded):
+    """Compte sans abonnement en cours (paywall du 19/10/2026, plus de plan gratuit) : aucun
+    appel payant, et rien à attendre — le job s'arrête, il ne reprend pas tout seul."""
+
+    def __init__(self, message: str = NO_SUBSCRIPTION) -> None:
+        super().__init__(message, None)
 
 
 class GlobalCapReached(QuotaExceeded):
@@ -189,29 +207,70 @@ def global_monthly_spend_usd(client, now: datetime | None = None) -> float:
     return spend_usd(client, month_start(now), None)
 
 
-def subscription_for(client, user_id: str) -> dict:
-    """Ligne `subscription` de l'utilisateur (plan free par défaut, sans limites Stripe)."""
+def running(row: dict, now: datetime | None = None) -> bool:
+    """Cette ligne `subscription` est-elle un abonnement en cours ?"""
+    if row.get("plan") != plans.PRO or (row.get("status") or "") not in ACTIVE_STATUSES:
+        return False
+    end = row.get("current_period_end")
+    if not end:
+        return True
+    try:
+        ends = datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    return ends > (now or datetime.now(UTC)) - PERIOD_GRACE
+
+
+def subscription_for(client, user_id: str, now: datetime | None = None) -> dict:
+    """Abonnement du compte : `plan` = PRO s'il est en cours, sinon None (aucun quota)."""
     try:
         rows = (
             client.table("subscription")
-            .select("plan,status,limits")
+            .select("plan,status,limits,current_period_end")
             .eq("user_id", user_id)
             .execute()
             .data
         )
-    except Exception:  # noqa: BLE001 — migration 017 absente : plan free
+    except Exception:  # noqa: BLE001 — migration 017 absente : aucun abonnement
         rows = []
     if not rows:
-        return {"plan": plans.FREE, "status": "none", "limits": None}
+        return {"plan": None, "status": "none", "limits": None}
     row = rows[0]
-    active = (row.get("status") or "") in ("active", "trialing")
+    active = running(row, now)
     return {
-        "plan": row.get("plan") if active else plans.FREE,
+        "plan": plans.PRO if active else None,
         "status": row.get("status") or "none",
-        # Les limites Stripe sont celles de l'abonnement ACTIF : résilié, le compte retombe
-        # sur les constantes du plan gratuit, pas sur ses anciens quotas Pro.
+        # Les limites Stripe sont celles de l'abonnement EN COURS : résilié, le compte n'en a
+        # plus aucune, pas ses anciens quotas Pro.
         "limits": (row.get("limits") or None) if active else None,
     }
+
+
+def paying_subscription(client, user_id: str, now: datetime | None = None) -> dict:
+    """L'abonnement en cours du compte (plan, limites) ; sans abonnement → NoSubscription."""
+    sub = subscription_for(client, user_id, now)
+    if sub["plan"] is None:
+        raise NoSubscription()
+    return sub
+
+
+def subscribed_users(
+    client, user_ids: set[str] | None = None, now: datetime | None = None
+) -> set[str]:
+    """Parmi ces comptes (tous si None), ceux qui ont un abonnement en cours."""
+    if user_ids is not None and not user_ids:
+        return set()
+    out: set[str] = set()
+    offset = 0
+    while True:
+        query = client.table("subscription").select("user_id,plan,status,current_period_end")
+        if user_ids is not None:
+            query = query.in_("user_id", sorted(user_ids))
+        page = query.order("user_id").range(offset, offset + 999).execute().data
+        out |= {r["user_id"] for r in page if running(r, now)}
+        if len(page) < 1000:
+            return out
+        offset += 1000
 
 
 def period_start(period: str, now: datetime | None = None) -> str:
@@ -257,9 +316,10 @@ class ScoreBudget:
 
 def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudget:
     """Budget de notation du compte, décidé ICI (jamais par le payload du job, que le compte
-    écrit lui-même). Quota du jour épuisé → QuotaExceeded, reprise demain."""
-    sub = subscription_for(client, user_id)
-    plan = sub["plan"] or plans.FREE
+    écrit lui-même). Sans abonnement → NoSubscription. Quota du jour épuisé → QuotaExceeded,
+    reprise demain."""
+    sub = paying_subscription(client, user_id, now)
+    plan = sub["plan"]
     first = (
         client.table("llm_usage")
         .select("id")
@@ -273,7 +333,7 @@ def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudg
         return ScoreBudget(
             plan,
             plans.ONBOARDING_KIND,
-            plans.ONBOARDING_SCORES.get(plan, plans.ONBOARDING_SCORES[plans.FREE]),
+            plans.ONBOARDING_SCORES[plan],
         )
     limit = plans.limits_for(plan, sub["limits"])["llm_scores_per_day"]
     used = items_used(client, user_id, ("score", "rescore"), "day", now)
@@ -287,17 +347,18 @@ def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudg
 
 def extraction_budget(client, user_id: str, now: datetime | None = None) -> int:
     """Annonces dont les exigences peuvent être lues MAINTENANT pour ce compte : le reste de
-    son quota du jour d'extractions (5 en gratuit, 50 en Pro), au plus la tête de son
-    classement (`plans.eligibility_top`). Décidé ICI, jamais par le payload du job. Quota
-    épuisé, ou chaîne coupée par le réglage → QuotaExceeded, reprise demain."""
+    son quota du jour d'extractions (50), au plus la tête de son classement
+    (`plans.eligibility_top`). Décidé ICI, jamais par le payload du job. Sans abonnement →
+    NoSubscription. Quota épuisé, ou chaîne coupée par le réglage → QuotaExceeded, reprise
+    demain."""
     top = plans.eligibility_top()
     if top <= 0:
         raise QuotaExceeded(
             f"éligibilité des comptes publics coupée ({plans.ELIGIBILITY_TOP_ENV}=0)",
             next_period_start("day", now),
         )
-    sub = subscription_for(client, user_id)
-    plan = sub["plan"] or plans.FREE
+    sub = paying_subscription(client, user_id, now)
+    plan = sub["plan"]
     quota_key, period = plans.QUOTA_BY_KIND["requirements"]
     limit = plans.limits_for(plan, sub["limits"])[quota_key]
     siblings = tuple(k for k, (q, _) in plans.QUOTA_BY_KIND.items() if q == quota_key)
@@ -356,12 +417,12 @@ def check_quota(
     items: int = 0,
     engaged: float = 0.0,
 ) -> None:
-    """Avant un appel `sdk` : (1) plafond GLOBAL (`KAIRO_SPEND_CAP_USD`) ; (2) plafond de
-    dépense du mois de CE compte (0,50 $ gratuit, 4 $ Pro) ; (3) quota du plan pour ce `kind`
-    (offres / jour, dossiers / mois…). Sinon QuotaExceeded. Le propriétaire n'arrive jamais
-    ici (backend claude-cli)."""
+    """Avant un appel `sdk` : (0) un abonnement en cours, sinon NoSubscription ; (1) plafond
+    GLOBAL (`KAIRO_SPEND_CAP_USD`) ; (2) plafond de dépense du mois de CE compte (4 $) ;
+    (3) quota du plan pour ce `kind` (offres / jour, dossiers / mois…). Sinon QuotaExceeded.
+    Le propriétaire n'arrive jamais ici (backend claude-cli)."""
+    sub = paying_subscription(client, user_id, now)
     check_global_cap(client, estimated_usd, now, engaged)
-    sub = subscription_for(client, user_id)
     cap = plans.spend_cap_usd(sub["plan"], sub["limits"])
     # llm_quota (plafond explicite par utilisateur) prime s'il existe.
     rows = client.table("llm_quota").select("monthly_usd").eq("user_id", user_id).execute().data
