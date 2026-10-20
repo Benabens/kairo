@@ -10,6 +10,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { Tile } from "@/components/ui/atoms";
+import { OfferLink } from "@/components/ui/offer-link";
 import { formatDateTime, referenceNowMs } from "@/lib/format";
 import { supabaseConfigured } from "@/lib/supabase";
 import {
@@ -185,16 +186,16 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
   const forget = () =>
     run(() => forgetMailAction(row.id), () => onGone(row.id), "Impossible d'effacer");
 
-  const openFiche = opp ? () => store.openDrawer(opp.id) : undefined;
+
   return (
     <article className={`mail-row fate-${row.fate}`} aria-busy={busy}>
       <Tile company={company} size={24} />
       <div className="ag-body">
         <div className="ag-title">
-          {openFiche ? (
-            <button type="button" className="mail-open" onClick={openFiche} title="Ouvrir la fiche">
+          {opp ? (
+            <OfferLink bare id={opp.id} className="mail-open" title="Ouvrir la fiche">
               {company}
-            </button>
+            </OfferLink>
           ) : (
             company
           )}

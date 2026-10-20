@@ -7,11 +7,12 @@
  * « Coller un bilan » les met à jour d'un coup (rien n'est écrit sans validation) ; « Copier pour
  * un agent IA » et « Exporter (.ics) » les sortent de Kairo. Même source qu'Aujourd'hui.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { Check } from "@/components/today/todo-list";
+import { OfferLink } from "@/components/ui/offer-link";
 import { bucketOf, bucketsOf, daysFrom, longDay, shortWhen, toIcs, toMarkdown, type AgendaEntry } from "@/lib/agenda/agenda";
 import type { Echeance, EcheanceKind } from "@/lib/agenda/echeance";
 import { addDays } from "@/lib/dashboard";
@@ -218,8 +219,26 @@ function ListView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry[]
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/**
+ * Le corps d'une ligne : le lien vers la fiche quand la ligne ouvre une offre (date limite d'une
+ * candidature, de l'annonce), un bouton quand elle ouvre l'échéance elle-même (formulaire).
+ */
+function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: AgendaEntry) => void; children: ReactNode }) {
+  if (!x.echeance && x.open?.type === "offer") {
+    return (
+      <OfferLink bare id={x.open.id} className="ech-main" onOpen={() => onOpen(x)}>
+        {children}
+      </OfferLink>
+    );
+  }
+  return (
+    <button type="button" className="ech-main" onClick={() => onOpen(x)}>
+      {children}
+    </button>
+  );
+}
+
 function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; today: string; dated?: boolean; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
-  const store = useAppStore();
   const lateBy = x.day && !x.done ? -daysFrom(today, x.dueDay ?? x.day) : 0;
   const source = x.origin === "catalogue" ? "Date limite de l'annonce" : x.origin === "reseau" ? "Rappel du Réseau" : x.echeance?.source === "email" ? "Lue dans un e-mail" : null;
   return (
@@ -235,7 +254,7 @@ function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; to
         {dated ? <span className="ech-day-short">{x.day ? formatDateShort(`${x.day}T12:00:00Z`) : "sans date"}</span> : null}
         <b>{shortWhen(x)}</b>
       </span>
-      <button type="button" className="ech-main" onClick={() => onOpen(x)}>
+      <MainTarget x={x} onOpen={onOpen}>
         <span className="ech-title">{x.title}</span>
         <span className="ech-meta">
           {metaParts(x).map((p, i) => (
@@ -251,13 +270,13 @@ function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; to
           ) : null}
         </span>
         {x.note ? <span className="ech-note">{x.note}</span> : null}
-      </button>
+      </MainTarget>
       <span className="ech-side">
         {source ? <span className="ech-src">{source}</span> : null}
         {x.origin === "echeance" && x.open?.type === "offer" ? (
-          <button type="button" className="btn btn-subtle btn-sm" onClick={() => store.openDrawer((x.open as { id: string }).id)} aria-label={`Ouvrir la fiche de la candidature : ${x.company ?? x.title}`}>
+          <OfferLink bare id={x.open.id} className="btn btn-subtle btn-sm" label={`Fiche de la candidature : ${x.company ?? x.title}`}>
             Fiche
-          </button>
+          </OfferLink>
         ) : null}
         {x.link ? (
           <a className="iconbtn" href={x.link} target="_blank" rel="noreferrer" aria-label={`Ouvrir le lien : ${x.title}`} title="Ouvrir le lien">
