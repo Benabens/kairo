@@ -7,14 +7,12 @@
  * écriture répond « indisponible ». Jamais une panne de l'écran.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseTargets, savePayload, type CompanyTarget } from "./targets";
+import { parseTargets, savePayload, TARGETS_UNAVAILABLE, type CompanyTarget } from "./targets";
 
 function isMissing(error: { code?: string }): boolean {
   // Table ou fonction absente (PostgREST, Postgres).
   return ["PGRST202", "PGRST205", "42P01", "42883"].includes(error.code ?? "");
 }
-
-export const TARGETS_UNAVAILABLE = "Les entreprises cibles ne s'enregistrent pas encore. Réessaie plus tard.";
 
 export interface TargetsRead {
   /** false : la migration 175 n'est pas là. */

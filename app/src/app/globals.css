@@ -1561,7 +1561,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .tgt-list { display: grid; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card); }
 .tgt-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px 4px 10px; }
 .tgt-row + .tgt-row { border-top: 1px solid var(--line-soft); }
-.tgt-rank { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+.tgt-rank { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .tgt-name { font-size: 1.25rem; font-weight: 500; color: var(--ink); min-width: 0; overflow-wrap: break-word; }
 .tgt-aka { font-weight: 400; color: var(--ink-3); }
 .tgt-ctl, .tgt-levels { display: flex; align-items: center; gap: 8px; }

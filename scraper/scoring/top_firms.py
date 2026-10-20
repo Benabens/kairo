@@ -45,6 +45,9 @@ class Firm:
     aliases: tuple[str, ...]
     uncovered: str = ""  # pourquoi sa page carrière n'est pas lue (garde-fou de couverture)
     manual: str = ""  # suivie à la main, et pourquoi (décision écrite)
+    # Ce que sa source lue ne porte pas (« programmes campus ») : une reprise d'agrégateur sans
+    # annonce directe est alors tenue pour non vérifiable (`offers_health.Unread`).
+    partial: str = ""
 
 
 @lru_cache(maxsize=32)
@@ -94,6 +97,15 @@ class AccountTargets:
         return self.index.get(key) if key else None
 
 
+def keys_of(catalogue: Catalogue, names: list[str]) -> set[str]:
+    """Les clés qui désignent une entreprise : ses noms, et ceux que le catalogue écrit pour la
+    même firme (noms exacts seulement)."""
+    keys = {name_key(n) for n in names} - {""}
+    for firm in {catalogue.firm_of(n) for n in names} - {None}:
+        keys |= {name_key(alias) for alias in firm.aliases}
+    return keys
+
+
 def for_account(catalogue: Catalogue, rows: list[dict] | tuple[dict, ...]) -> AccountTargets:
     """La liste du compte (`kairo_company_targets`, migration 175 : `company`, `tier`, `names`
     — son nom et les alias de son Réseau), plus les noms exacts que le catalogue écrit pour une
@@ -105,12 +117,8 @@ def for_account(catalogue: Catalogue, rows: list[dict] | tuple[dict, ...]) -> Ac
         name = str(row.get("company") or "").strip()
         if tier not in TIERS or not name_key(name):
             continue
-        names = [name, *(str(n) for n in row.get("names") or [])]
-        keys = {name_key(n) for n in names} - {""}
-        for firm in {catalogue.firm_of(n) for n in names} - {None}:
-            keys |= {name_key(alias) for alias in firm.aliases}
         target = Target(name, int(tier))
-        for key in keys:
+        for key in keys_of(catalogue, [name, *(str(n) for n in row.get("names") or [])]):
             held = index.get(key)
             if held is None or target.tier < held.tier:
                 index[key] = target
@@ -129,6 +137,7 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
             aliases=tuple(str(alias) for alias in item.get("aliases") or [item["name"]]),
             uncovered=str(item.get("uncovered") or ""),
             manual=str(item.get("manual") or ""),
+            partial=str(item.get("partial") or ""),
         )
         for item in data.get("firms") or []
     )

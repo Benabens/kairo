@@ -17,6 +17,7 @@ import {
 } from "@/lib/constants";
 import type { InboxSeed } from "@/lib/data-server";
 import { daysUntil, formatCount, formatDateShort, referenceNowMs } from "@/lib/format";
+import { UNSURE_BADGE, agedCopy, agedCopyNotice } from "@/lib/offer-health";
 import {
   countOfScoreFilter,
   DEFAULT_COLLAPSED,
@@ -655,6 +656,8 @@ function FeedRow({
   const provisional = isProvisionalScore(opp);
   const reason = scoreReasonText(opp.scoreReason);
   const rowClick = offerRowHandlers(opp.id, onOpen);
+  // Reprise LinkedIn / Indeed de plus de 60 jours restée ouverte : à vérifier sur l'annonce.
+  const aged = agedCopy(opp, referenceNowMs());
 
   return (
     <article
@@ -667,7 +670,7 @@ function FeedRow({
       onClick={rowClick.onClick}
       onAuxClick={rowClick.onAuxClick}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
     >
       <ScoreBadge score={opp.score} provisional={provisional} />
       <Tile company={opp.company} />
@@ -685,6 +688,7 @@ function FeedRow({
         <div className="f-meta">
           {opp.company}
           {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
+          {aged ? <span className="state-badge unsure" title={agedCopyNotice(opp.company, aged)}>{UNSURE_BADGE}</span> : null}
           {mark ? <HistoryMark mark={mark} opportunityId={opp.id} /> : null}
           <span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
         </div>

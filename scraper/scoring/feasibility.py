@@ -15,10 +15,11 @@ peut réellement y aller. `rerank` la corrige avec ce que l'annonce dit d'elle-m
 - contrat   annonce rangée en stage dont ni le titre ni le texte ne parlent de stage (la
             recherche « internship » de LinkedIn rend aussi des postes salariés) : la moitié ;
             titre de poste confirmé : moins encore. La seule règle qui ne lit pas le profil ;
-- entreprise cible (rank-v5)  un stage ou un programme chez une entreprise que le compte a
-            mise dans SA liste (migration 175, `scoring/top_firms.py`), au niveau 1 « rêve »
-            ou 2 « cible », que l'IA juge dans ses domaines et que rien ne ferme (niveau trop
-            haut, poste salarié, langue, visa refusé, pays hors de portée) : une prime, et les
+- entreprise cible (rank-v5)  une offre d'une entreprise que le compte a mise dans SA liste
+            (migration 175, `scoring/top_firms.py`), au niveau 1 « rêve » ou 2 « cible », que
+            l'IA juge dans ses domaines (intérêt ≥ 70 : son barème plafonne un poste salarié à
+            49) et que rien ne ferme (niveau trop haut ou ambigu, poste salarié, langue, visa
+            refusé, pays hors de portée) : une prime, et les
             pénalités d'incertitude allégées — visa dont l'annonce ne dit rien, annonce sans
             texte —, le rêve plus que la cible. Ce qu'une autre règle ferme reste fermé, et la
             raison dit « sans bonus ». Elle ne lit que le nom de l'employeur.
@@ -39,6 +40,7 @@ import re
 from dataclasses import dataclass
 
 from .geo import EU_EEA, REGIONS
+from .top_firms import Target
 
 # À incrémenter quand le barème ci-dessous change. v2 (13/10/2026) : type de contrat.
 # v4 (20/10/2026) : firme de tête. v5 (21/10/2026) : entreprises cibles du compte, deux niveaux ;
@@ -93,8 +95,6 @@ _TARGET_TIERS: dict[int, _TierRule] = {
     1: _TierRule("entreprise de rêve", "entreprise:rêve", visa=1.0, no_text=0.95, gap=0.6),
     2: _TierRule("entreprise cible", "entreprise:cible", visa=0.75, no_text=0.92, gap=0.8),
 }
-# Un poste salarié n'est pas ce que cherche ce public : stages et programmes seulement.
-_TARGET_SPACES = frozenset({"internship", "program"})
 _TARGET_BLOCKERS = frozenset(
     {
         "niveau:trop-haut",
@@ -225,7 +225,7 @@ def version(seeker: Seeker, targets: str = "") -> str:
         "visa": sorted(seeker.visa),
         "languages": sorted(seeker.languages),
         "level": seeker.level,
-        "firms": hashlib.sha256(targets.encode("utf-8")).hexdigest()[:12] if targets else "",
+        "targets": hashlib.sha256(targets.encode("utf-8")).hexdigest()[:12] if targets else "",
     }
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return f"{RANK_VERSION}-{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:12]}"
@@ -380,18 +380,20 @@ def factor(signals: dict | None, seeker: Seeker) -> float:
     return _assess(signals, seeker)[0]
 
 
-def _target_applies(
-    base_score: int, signals: dict, seeker: Seeker, flags: list[str], space: str | None
-) -> bool:
-    """La règle « entreprise cible » joue-t-elle ? Un stage ou un programme, un intérêt
-    suffisant, aucune règle qui ferme, et un niveau demandé que le compte a (un compte qui n'a
-    pas dit son niveau ne reçoit pas la prime d'une annonce qui demande un master ou un
-    doctorat : rien ne la vérifie)."""
-    if space not in _TARGET_SPACES:
-        return False
+def _target_applies(base_score: int, signals: dict, seeker: Seeker, flags: list[str]) -> bool:
+    """La règle « entreprise cible » joue-t-elle ? Un intérêt suffisant, aucune règle qui ferme,
+    et un niveau demandé que le compte a : un compte qui n'a pas dit son niveau ne reçoit pas la
+    prime d'une annonce qui demande un master ou un doctorat (rien ne la vérifie), ni personne
+    celle d'une annonce qui laisse penser à un niveau au-dessus du sien sans le dire sûrement
+    (« Student Researcher ») : elle reste « à vérifier », sans bonus."""
     if base_score < _TARGET_MIN_INTEREST or _TARGET_BLOCKERS & set(flags):
         return False
-    return not (seeker.level is None and signals.get("level") in _LEVEL_LABEL)
+    asked = signals.get("level")
+    if asked not in _LEVEL_LABEL:
+        return True
+    if seeker.level is None:
+        return False
+    return not (signals.get("level_sure") is False and LEVELS[asked] > LEVELS[seeker.level])
 
 
 def rerank(
@@ -400,15 +402,13 @@ def rerank(
     signals: dict | None,
     seeker: Seeker,
     *,
-    target: tuple[str, int] | None = None,
-    space: str | None = None,
+    target: Target | None = None,
 ) -> Reading:
     """Note d'intérêt + faits de l'annonce + profil → la lecture du compte.
 
-    `target` : (nom, niveau) quand l'employeur est dans la liste du compte (`ranking.Ranker`) ;
-    `space` : l'espace de l'offre. La prime ne joue que pour un stage ou un programme que l'IA
-    voit dans les domaines du compte et dont aucune autre règle ne ferme la porte ; sinon la
-    raison dit que l'entreprise est dans la liste, « sans bonus ».
+    `target` : l'entreprise de la liste du compte qui publie l'offre (`ranking.Ranker`). La
+    prime ne joue que si l'IA voit l'offre dans les domaines du compte et qu'aucune autre règle
+    ne ferme la porte ; sinon la raison dit que l'entreprise est dans la liste, « sans bonus ».
 
     Une note à 0 (offre écartée par les règles) reste telle quelle ; une offre notée ne tombe
     jamais à 0, palier réservé aux offres écartées."""
@@ -417,15 +417,15 @@ def rerank(
         return Reading(base_score, base_reason)
     weight, notes, flags = _assess(signals, seeker)
     raw = base_score * weight
-    rule = _TARGET_TIERS.get(target[1]) if target else None
+    rule = _TARGET_TIERS.get(target.tier) if target else None
     if target and rule:
-        if _target_applies(base_score, signals or {}, seeker, flags, space):
-            weight, notes, flags = _assess(signals, seeker, target[1])
+        if _target_applies(base_score, signals or {}, seeker, flags):
+            weight, notes, flags = _assess(signals, seeker, target.tier)
             raw = 100 - (100 - base_score * weight) * rule.gap
-            notes.insert(0, f"{rule.label} ({target[0]})")
+            notes.insert(0, f"{rule.label} ({target.name})")
             flags.append(rule.flag)
         else:
-            notes.insert(0, f"{rule.label} ({target[0]}), sans bonus")
+            notes.insert(0, f"{rule.label} ({target.name}), sans bonus")
     score = max(1, min(100, int(raw + 0.5)))
     if score != base_score:
         notes.append(f"intérêt {base_score}")

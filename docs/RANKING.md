@@ -600,9 +600,11 @@ les alias de son organisation dans le Réseau — jamais par ressemblance. Le ca
 autres rôles (noms exacts, garde-fou de couverture du propriétaire, § 13).
 
 **La règle** (`scoring/feasibility.py`). Celle du § 13 (avec ses décisions du 21/10 : visa non
-dit sans effet au niveau « rêve », régions jugées par leurs pays), par niveau, pour un stage ou un programme
-(espace `internship` ou `program`), une note d'intérêt d'au moins 70 et aucune règle qui ferme
-(niveau trop haut ou non vérifiable, `type:*`, langue non parlée, visa refusé, hors zone) :
+dit sans effet au niveau « rêve », régions jugées par leurs pays), par niveau, pour toute offre (le barème
+de l'IA plafonne un poste salarié à 49 : le seuil d'intérêt de 70 ne laisse passer qu'un stage,
+un programme, ou un vrai stage rangé en poste) et aucune règle qui ferme (niveau trop haut, non
+vérifiable ou ambigu au-dessus du sien — « Student Researcher » —, `type:*`, langue non parlée,
+visa refusé, hors zone) :
 
 | Niveau | Visa non dit | Sans texte | Écart à 100 qui reste | Exemple : 83 → |
 |---|---:|---:|---:|---:|
@@ -618,18 +620,21 @@ ferait entrer chaque modification dans `score_version`, donc renoter par l'IA to
 du compte. Le bonus « firmes prioritaires » du prompt du propriétaire (`profile.yaml`) reste tel
 quel ; c'est la liste qui décide du classement.
 
-**Offres mortes.** Une reprise LinkedIn / Indeed d'une entreprise cible (d'un compte au moins)
-dont Kairo ne lit aucune page carrière n'est plus présumée retirée par son âge : verdict
-« inconnu », la fiche dit « À vérifier » avec le lien de l'annonce ; une copie directe retirée
-reste une preuve. Les offres fermées pour ce seul motif (`aggregator_age`) sont rouvertes à la
-passe de tête (`offers_health.py`, `Unread`).
+**Offres mortes.** Une reprise LinkedIn / Indeed d'une entreprise cible (d'un compte au moins :
+l'expiration est un fait du catalogue) dont Kairo ne lit aucune page carrière — ou que le
+catalogue dit lue en partie (`partial` : Morgan Stanley, dont le campus n'est pas lu) — n'est plus
+présumée retirée par son âge : verdict « inconnu » ; une copie directe retirée reste une preuve.
+Les offres fermées pour ce seul motif (`aggregator_age`) sont rouvertes à la passe de tête
+(`offers_health.py`, `Unread`). Toute reprise de plus de 60 jours restée ouverte porte « À
+vérifier » dans l'Inbox et la fiche (lien de l'annonce), quel que soit le compte qui regarde.
 
 **Mesure** (faite avec le visa non dit à 0,90 au niveau rêve, avant la fusion avec les
 décisions du § 13 ; depuis, une offre « visa » d'un rêve finit plus haut — Goldman Sachs
 Londres 89 → 95, la copie Citadel Securities (US) 87 → 92 — rangs à remesurer avec la vraie
 liste de Ben) (compte du propriétaire, 21/10, extraits SQL en lecture seule de ses lectures en prod,
-recalculés avec le code de la branche ; la reconstruction retrouve les 506 notes actuelles, sans
-écart). Avant = prod au 21/10 (rank-v4, primes d'office). Rang dans l'Inbox Stages, ex aequo
+recalculés avec le code de la branche ; avec la règle de rank-v4, la reconstruction retrouve les
+506 notes actuelles, sans écart ; avec rank-v5, 14 offres au niveau ambigu perdent la prime qu'elles
+avaient d'office). Avant = prod au 21/10 (rank-v4, primes d'office). Rang dans l'Inbox Stages, ex aequo
 compris :
 
 | Offre | Avant | S1 : tout en rêve | S2 : rêve / cible choisis |
@@ -650,4 +655,8 @@ où tout est « rêve » ne distingue plus rien : le niveau 2 sert à garder la 
 Aucune offre de Morgan Stanley n'est éligible (Tokyo, hors zone, reste à 16). À refaire avec la
 vraie liste de Ben : `rerank.py --user-id <id> --dry-run --report 50` avant le recalcul.
 
-À confirmer par Ben : les valeurs du niveau 2 (0,75 / 0,92 / × 0,8) et l'entrée des programmes.
+Catalogue (21/10) : onze banques ajoutées à la famille « Banques d'investissement » (Société
+Générale, BNP Paribas, Natixis, Crédit Agricole CIB, Barclays, Deutsche Bank, UBS, Citi, Bank of
+America, Nomura, HSBC), sous les noms relevés au catalogue des offres.
+
+À confirmer par Ben : les valeurs du niveau 2 (0,75 / 0,92 / × 0,8).

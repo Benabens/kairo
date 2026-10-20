@@ -152,6 +152,16 @@ def test_une_cible_dont_kairo_lit_la_page_carriere_garde_la_regle_de_l_age():
     assert verdict.reason == "aggregator_age"
 
 
+def test_une_cible_lue_en_partie_seulement_garde_ses_reprises():
+    """Morgan Stanley : l'Eightfold (postes confirmés) est lu, pas ses programmes campus
+    (tal.net) — une reprise sans annonce directe est probablement un programme campus."""
+    ms = BoardTarget("eightfold", "Morgan Stanley", "morganstanley.eightfold.ai")
+    targets = unread(["Morgan Stanley"], boards=(ms,))
+    assert targets.covers("Morgan Stanley")
+    old_copy = head_row(company="Morgan Stanley", posted_at="2026-07-10")
+    assert aggregator_verdict(old_copy, [], today=SCAN, unread=targets).state == "unknown"
+
+
 def test_les_noms_exacts_du_catalogue_et_du_reseau_comptent_jamais_la_ressemblance():
     targets = unread(["JPMorgan"], ["Ma QRT", "Qube Research & Technologies"], boards=())
     assert targets.covers("JPMorganChase")  # nom écrit au catalogue pour JPMorgan
@@ -291,3 +301,21 @@ def test_le_journal_ne_nomme_jamais_une_offre_ajoutee_par_un_compte(capsys):
     out = capsys.readouterr().out
     assert "offre privée 5e1f0000" in out
     assert "Startup secrète" not in out and "Stage confidentiel" not in out
+
+
+def test_l_app_lit_le_meme_seuil_et_les_memes_agregateurs():
+    """La fiche et l'Inbox disent « À vérifier » d'après la même règle
+    (`app/src/lib/offer-health.ts`, copie tenue par ce témoin)."""
+    import re
+    from pathlib import Path
+
+    import liveness
+    from offers_health import AGGREGATOR_MAX_AGE_DAYS
+
+    text = (Path(__file__).resolve().parents[2] / "app/src/lib/offer-health.ts").read_text()
+    assert re.search(r"AGGREGATOR_MAX_AGE_DAYS = (\d+);", text).group(1) == str(
+        AGGREGATOR_MAX_AGE_DAYS
+    )
+    block = text[text.index("export const AGGREGATOR_SOURCES") :]
+    block = block[: block.index("};")]
+    assert set(re.findall(r"^\s+(\w+): \"", block, re.M)) == set(liveness.AGGREGATOR_SOURCES)

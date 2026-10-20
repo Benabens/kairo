@@ -9,7 +9,7 @@
  *   offres de l'entreprise, la file « À envoyer » les garde hors du lot, et le copilote demande
  *   confirmation avant d'y préparer une nouvelle candidature.
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { fetchOfferExpiry } from "@/lib/data-actions";
 import { confirmQuestion, IN_PROCESS_BADGE, localToday as today, processDetail, processOf, type CompanyProcess } from "@/lib/company-process";
@@ -26,7 +26,6 @@ import {
   type OfferExpiry,
 } from "@/lib/offer-health";
 import { useAppState, useAppStore } from "@/lib/store";
-import { targetIndex, targetOf } from "@/lib/targets";
 import type { Opportunity } from "@/lib/types";
 
 /**
@@ -67,20 +66,21 @@ export function RetiredNotice({ expiry }: { expiry: OfferExpiry }) {
 }
 
 /**
- * Reprise LinkedIn / Indeed de plus de 60 jours d'une entreprise cible du compte (175) : la
- * passe de nuit ne la présume plus retirée (Kairo ne lit aucune page carrière de l'entreprise),
- * la fiche dit de la vérifier sur l'annonce.
+ * Reprise LinkedIn / Indeed de plus de 60 jours encore ouverte (`agedCopy`) : la passe de nuit
+ * ne l'a pas fermée — pour une entreprise cible sans page carrière lue (175), elle ne le fera
+ * pas. La fiche dit de la vérifier sur l'annonce. Une copie cachée derrière l'annonce d'une
+ * autre source (« [doublon] ») n'en dit rien : c'est l'annonce gardée qui compte.
  */
 export function AgedCopyNotice({ opp }: { opp: Opportunity }) {
-  const state = useAppState();
-  const index = useMemo(() => targetIndex(state.companyTargets), [state.companyTargets]);
-  const aged = targetOf(index, opp.company) ? agedCopy(opp, referenceNowMs()) : null;
+  const aged = opp.scoreReason.startsWith("[doublon]") ? null : agedCopy(opp, referenceNowMs());
   if (!aged) return null;
   return (
-    <div className="m-sect offer-retired" role="status">
-      <h3>
-        <span className="state-badge unsure">{UNSURE_BADGE}</span> {UNSURE_HEADLINE}
-      </h3>
+    // Comme « Retirée » : un encadré court sous le titre, pas une section (refonte du 21/10).
+    <div className="offer-retired" role="status">
+      <p className="or-head">
+        <span className="state-badge unsure">{UNSURE_BADGE}</span>
+        <b>{UNSURE_HEADLINE}</b>
+      </p>
       <p>{agedCopyNotice(opp.company, aged)}</p>
       {opp.url ? (
         <p>

@@ -15,13 +15,16 @@ comptes, rien de codé pour Ben.
 2. **Classement rank-v5** (`scraper/scoring/feasibility.py`) : la règle « firme de tête » de rank-v4
    (PR #73) devient celle du niveau 1 et ne joue plus que pour la liste du compte — plus de
    catalogue posé d'office aux autres comptes, plus de liste YAML pour Ben. Niveau 2 : prime plus
-   faible. Stages et programmes ; doctorat, poste salarié, langue, visa refusé, hors zone : rien ne
-   monte, la raison dit « sans bonus ». Aucune note d'IA refaite (`rank_version` seulement).
+   faible. Toute offre que l'IA note 70 ou plus (son barème plafonne un poste salarié à 49) ;
+   doctorat (même ambigu), poste confirmé, langue, visa refusé, hors zone : rien ne monte, la
+   raison dit « sans bonus ». Aucune note d'IA refaite (`rank_version` seulement).
    Détail et tableau : `docs/RANKING.md` § 14.
 3. **Offres mortes** (`scraper/offers_health.py`) : une reprise LinkedIn / Indeed d'une entreprise
-   cible dont Kairo ne lit aucune page carrière n'est plus présumée retirée par son âge (verdict
-   « inconnu ») ; la fiche dit « À vérifier » avec « Ouvrir l'annonce ». Les offres fermées pour ce
-   seul motif reviennent à la passe de tête suivante — dont l'offre Goldman Sachs Paris notée 84.
+   cible dont Kairo ne lit aucune page carrière (ou seulement une partie : Morgan Stanley, campus
+   non lu) n'est plus présumée retirée par son âge (verdict « inconnu »). Les offres fermées pour
+   ce seul motif reviennent à la passe de tête qui suit le moment où un compte coche l'entreprise
+   — dont l'offre Goldman Sachs Paris notée 84. Toute reprise de plus de 60 jours restée ouverte
+   porte « À vérifier » dans l'Inbox et la fiche (« Ouvrir l'annonce »).
 4. **Couverture** (`docs/cibles/COUVERTURE.md`, revérifié le 21/10) : Goldman Sachs — ses
    conditions interdisent tout robot ; ses annonces passent par une API Oracle publique, lisible
    par le provider `oracle`, mais couverte ou non par ces conditions : à Ben. Morgan Stanley
@@ -78,7 +81,23 @@ aujourd'hui (Tokyo, hors zone). Détail : `docs/RANKING.md` § 14.
    « À vérifier », puis « Ouvrir l'annonce ».
 3. Décider : Goldman Sachs par l'API Oracle (non / `owner_only`) ; Morgan Stanley campus
    `tal.net` en `owner_only` (et l'Eightfold ouvert à tous : le fermer ?) ; les valeurs du
-   niveau 2 (0,75 / 0,92 / × 0,8) ; les programmes inclus.
+   niveau 2 (0,75 / 0,92 / × 0,8).
+
+## Revue (mp-code-review, deux axes)
+
+Corrigé : niveau ambigu au-dessus du compte bloqué (un « doctorat ? » montait de 40 à 79) ; prime
+ouverte à tous les espaces (le seuil d'intérêt suffit) ; Morgan Stanley lue en partie ; « À
+vérifier » rattaché à l'offre et non à la liste de qui regarde (Inbox + fiche) ;
+`company_target_names` ne lit que le Réseau du compte connecté (test à deux comptes) ; contraste
+`ink-3` sur `bg-card` ; libellés d'agrégateurs et détection de fonction absente partagés ;
+`Target` au lieu d'un tuple ; témoins des constantes copiées dans l'app ; banques ajoutées.
+Gardé, et pourquoi : le prompt ne lit pas la liste (sinon renotation par l'IA à chaque
+changement) ; `profile.yaml` garde ses firmes prioritaires pour le prompt seulement ; la
+réouverture vaut pour tous les comptes (l'expiration est un fait du catalogue, et l'absence de
+preuve vaut pour tous) ; normalisation des noms en Python (NFKD) et en TS (NFD) : même résultat
+sur tout le catalogue (témoin), écart possible sur ß, œ, ø, ligatures — sans cas réel. Une
+requête de test a été faite sur l'API Oracle de Goldman Sachs pendant la vérification (aucune
+annonce gardée) ; plus aucune tant que Ben n'a pas décidé.
 
 ## Vérifications
 

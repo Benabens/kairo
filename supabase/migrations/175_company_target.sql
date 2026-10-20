@@ -109,7 +109,8 @@ grant select on public.company_target to service_role;
 
 -- -----------------------------------------------------------------------------
 -- Les noms d'une entreprise du compte : le sien, puis les alias de l'organisation du Réseau
--- que ce nom désigne (alias explicites seulement), un par clé.
+-- que ce nom désigne (alias explicites seulement), un par clé. Un compte connecté ne lit que
+-- SON Réseau, quel que soit `p_owner` (qui ne sert qu'au worker, sans jeton de compte).
 -- -----------------------------------------------------------------------------
 create or replace function public.company_target_names(p_owner uuid, p_company text, p_key text)
 returns text[]
@@ -123,7 +124,7 @@ as $$
       join reseau.organization_alias other
         on other.organization_id = named.organization_id
        and other.owner_id = named.owner_id
-      where named.owner_id = p_owner
+      where named.owner_id = coalesce((select auth.uid()), p_owner)
         and named.match_key = p_key
         and other.match_key <> p_key
       order by other.match_key, other.alias

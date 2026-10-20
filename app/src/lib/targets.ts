@@ -41,6 +41,9 @@ export const TARGET_NAME_MAX = 120;
 
 export const TIER_LABEL: Record<TargetTier, string> = { 1: "Rêve", 2: "Cible" };
 
+/** Ce que dit Réglages, et une écriture refusée, tant que la migration 175 n'est pas là. */
+export const TARGETS_UNAVAILABLE = "Les entreprises cibles ne s'enregistrent pas encore. Réessaie plus tard.";
+
 export const FAMILIES: readonly Family[] = (catalogue as { families: Family[] }).families;
 
 const FIRMS = FAMILIES.flatMap((f) => f.firms);
@@ -155,7 +158,8 @@ export function savePayload(list: readonly CompanyTarget[]): { company: string; 
 
 /**
  * Le changement déplace-t-il des offres ? Un nom (dit dans la raison de chaque offre) ou un
- * niveau ; pas l'ordre dans un niveau — même empreinte que `top_firms.AccountTargets.key`.
+ * niveau ; pas l'ordre dans un niveau. `top_firms.AccountTargets.key` lit en plus les alias du
+ * Réseau : un alias ajouté là-bas est pris par le recalcul planifié du lendemain.
  */
 export function targetsChanged(prev: readonly CompanyTarget[], next: readonly CompanyTarget[]): boolean {
   const sign = (list: readonly CompanyTarget[]) => list.map((t) => `${t.tier}:${t.company}`).sort().join("\n");

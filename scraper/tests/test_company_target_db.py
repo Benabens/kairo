@@ -143,6 +143,9 @@ def test_les_alias_explicites_du_reseau_et_rien_d_autre(db, people):
     as_user(cur, bob)
     save(cur, ("QRT", 1))
     assert listed(cur)[0][3] == ["QRT"]
+    # Bob qui demande les noms du Réseau d'Alice par son identifiant : rien d'elle.
+    cur.execute("select public.company_target_names(%s, 'QRT', 'qrt')", (alice,))
+    assert cur.fetchone()[0] == ["QRT"]
 
 
 def test_le_worker_lit_la_liste_du_compte_pour_lequel_il_agit(db, people):

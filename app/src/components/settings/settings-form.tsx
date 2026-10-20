@@ -9,7 +9,7 @@ import {
 } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
 import { TargetsPicker } from "@/components/ui/targets-picker";
-import { TARGETS_UNAVAILABLE } from "@/lib/targets-db";
+import { TARGETS_UNAVAILABLE } from "@/lib/targets";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { rankStatus } from "@/lib/llm-jobs";
 import { useAppState, useAppStore } from "@/lib/store";

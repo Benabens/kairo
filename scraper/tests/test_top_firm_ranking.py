@@ -151,9 +151,26 @@ class TargetTests(unittest.TestCase):
         )
         unmarked = {**QR_COPY_US, "title": "Machine Learning Researcher", "location": "London"}
         self.assertNotIn("entreprise:rêve", RANKER.reading(81, "", unmarked)["rank_flags"])
-        # Un stage noté au-dessus de 70 mais rangé en poste salarié : pas de bonus non plus.
+
+    def test_any_space_counts_when_the_model_sees_a_match(self) -> None:
+        # Un vrai stage rangé en poste salarié (l'IA le note au-dessus de 70, son barème plafonne
+        # un poste salarié à 49) : la prime joue, quel que soit l'espace.
         full_time = {**QT_EUROPE, "space": "job"}
-        self.assertEqual(RANKER.reading(80, "", full_time)["score"], 80)
+        self.assertGreater(RANKER.reading(80, "", full_time)["score"], 80)
+        program = {**QT_EUROPE, "space": "program"}
+        self.assertIn("entreprise:rêve", RANKER.reading(80, "", program)["rank_flags"])
+
+    def test_an_ambiguous_level_above_the_account_gets_nothing(self) -> None:
+        # « Student Researcher » : l'annonce laisse penser à un doctorat sans le dire sûrement.
+        unsure = {**SWE_EUROPE, "title": "Student Researcher – Intern (Europe)",
+                  "description": "Join our research group as a student researcher."}
+        facts = ranking.facts_of(unsure)
+        if facts.get("level_sure") is not False:  # le lecteur d'annonces a dit autre chose
+            facts = {**facts, "level": "phd", "level_sure": False}
+            unsure = {**unsure, "signals": {**facts}}
+        got = RANKER.reading(85, "", unsure)
+        self.assertNotIn("entreprise:rêve", got["rank_flags"])
+        self.assertEqual(got["score"], WITHOUT.reading(85, "", unsure)["score"])
 
     def test_a_role_the_model_finds_off_topic_gets_nothing(self) -> None:
         hr = {**QT_EUROPE, "title": "Human Resources – Intern (Europe)"}

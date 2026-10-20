@@ -1,15 +1,15 @@
-# Firmes de tête — le catalogue commun à tous les comptes (docs/RANKING.md § 13,
-# docs/couverture/RAPPORT.md).
+# Le catalogue des firmes — commun à tous les comptes (docs/RANKING.md § 13 et § 14,
+# docs/couverture/RAPPORT.md, docs/cibles/RAPPORT.md).
 #
 # À quoi il sert :
-# - le classement : un stage éligible chez une firme de tête du compte monte en tête
-#   (`scoring/feasibility.py`, règle « firme de tête ») ;
+# - proposer : Réglages › Entreprises cibles montre ces familles, que la personne coche
+#   (copie de l'app : app/src/lib/fixtures/top-firms.json, régénérée par
+#   `uv run python -m scoring.top_firms`) — rien n'est posé d'office ;
+# - reconnaître : une entreprise de la liste d'un compte (migration 175) est reconnue sous
+#   tous les noms que ce catalogue lui écrit (`scoring/top_firms.keys_of`) ;
 # - le garde-fou de couverture : une firme d'ici dont Kairo ne tient aucun stage de sa page
 #   carrière, et dont la source officielle n'a pas été lue depuis plusieurs jours, est
-#   signalée au propriétaire (`coverage.py`).
-#
-# Les firmes de tête d'un compte : sa liste (`priority_companies`) s'il en a une, plus les
-# firmes de ce catalogue des catégories que sa liste touche ; sans liste, tout le catalogue.
+#   signalée au propriétaire (`coverage_guard.py`).
 #
 # `uncovered` : pourquoi Kairo ne lit pas sa page carrière — dit par le garde-fou à côté de la
 # firme, tant qu'aucune source ne la couvre. `manual` : la firme se suit à la main (décision
@@ -17,7 +17,9 @@
 # `aliases` : les noms EXACTS sous lesquels l'entreprise apparaît au catalogue des offres
 # (LinkedIn, Indeed, registre), comparés sans casse, sans accents ni ponctuation — jamais par
 # ressemblance (« Apple Bank » n'est pas Apple). Ajouter un nom quand une source en écrit un
-# nouveau ; relevé des noms du catalogue le 20/10/2026.
+# nouveau ; relevé des noms du catalogue le 20/10/2026 (banques : 21/10).
+# `partial` : ce que la source lue ne porte pas — une reprise sans annonce directe d'une
+# entreprise cible n'est alors jamais présumée retirée par son âge (`offers_health.Unread`).
 categories:
   quant_trading: Trading quantitatif et tenue de marché
   hedge_fund: Fonds multi-gérants et systématiques
@@ -105,8 +107,37 @@ firms:
   - name: JPMorgan
     category: bank
     aliases: [JPMorganChase, JPMorgan Chase, "JPMorgan Chase & Co.", J.P. Morgan, JPMorgan]
-  - {name: Morgan Stanley, category: bank, aliases: [Morgan Stanley]}
+  - name: Morgan Stanley
+    category: bank
+    aliases: [Morgan Stanley]
+    partial: "l'Eightfold lu ne porte que les postes confirmés ; les programmes campus (morganstanley.tal.net) ne sont pas lus — docs/cibles/COUVERTURE.md"
   - name: Jefferies
     category: bank
     aliases: [Jefferies]
     manual: "tal.net sert un défi anti-robot avant la liste — jamais contourné"
+  # Ajoutées le 21/10 (entreprises cibles : « Goldman Sachs et tous les trucs similaires ») ;
+  # noms relevés au catalogue des offres le 21/10. La banque de financement seulement : ni la
+  # banque de détail (« Crédit Agricole »), ni la gestion d'actifs (« BNP Paribas Asset
+  # Management »).
+  - name: Société Générale
+    category: bank
+    aliases: [Société Générale, Societe Generale, Societe Generale Corporate and Investment Banking - SGCIB]
+  - name: BNP Paribas
+    category: bank
+    aliases: [BNP Paribas, BNP Paribas CIB]
+    uncovered: "pare-feu applicatif : « Access Denied » (403) pour un robot déclaré"
+  - name: Natixis
+    category: bank
+    aliases: [Natixis, Natixis Corporate & Investment Banking, Natixis CIB Hong Kong]
+    uncovered: "son robots.txt interdit les pages d'offres"
+  - {name: Crédit Agricole CIB, category: bank, aliases: [Crédit Agricole CIB]}
+  - {name: Barclays, category: bank, aliases: [Barclays]}
+  - {name: Deutsche Bank, category: bank, aliases: [Deutsche Bank]}
+  - name: UBS
+    category: bank
+    aliases: [UBS]
+    uncovered: "BrassRing : la recherche demande une session et un jeton anti-falsification"
+  - {name: Citi, category: bank, aliases: [Citi]}
+  - {name: Bank of America, category: bank, aliases: [Bank of America]}
+  - {name: Nomura, category: bank, aliases: [Nomura]}
+  - {name: HSBC, category: bank, aliases: [HSBC]}

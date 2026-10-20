@@ -100,14 +100,8 @@ class Ranker:
         lectures de la même annonce (`rerank.plan_readings`). `base_score` reste celle de
         la ligne."""
         interest = base_score if shown is None else shown
-        target = self.target(offer)
         ranked = feasibility.rerank(
-            interest,
-            base_reason,
-            facts_of(offer),
-            self.seeker,
-            target=(target.name, target.tier) if target else None,
-            space=str(offer.get("space") or "") or None,
+            interest, base_reason, facts_of(offer), self.seeker, target=self.target(offer)
         )
         return {
             "base_score": base_score,
@@ -132,9 +126,14 @@ class Ranker:
         }
 
 
-# Fonction absente (migration 175 pas encore appliquée) : PostgREST, puis Postgres (même
-# lecture que `db._function_missing`).
+# Fonction absente (migration pas encore appliquée) : PostgREST, puis Postgres.
 _MISSING_FUNCTION = ("PGRST202", "42883", "Could not find the function")
+
+
+def function_missing(exc: Exception) -> bool:
+    """La base ne connaît pas la fonction appelée : sa migration n'est pas là."""
+    text = f"{getattr(exc, 'code', '')} {exc}"
+    return any(mark in text for mark in _MISSING_FUNCTION)
 
 
 def target_rows(client, user_id: str) -> list[dict]:
@@ -144,8 +143,7 @@ def target_rows(client, user_id: str) -> list[dict]:
     try:
         return client.rpc("kairo_company_targets", {"p_user": user_id}).execute().data or []
     except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
-        text = f"{getattr(exc, 'code', '')} {exc}"
-        if any(mark in text for mark in _MISSING_FUNCTION):
+        if function_missing(exc):
             return []
         raise
 

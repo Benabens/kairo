@@ -41,7 +41,7 @@ from typing import Any
 
 from dedupe import direct_posting
 from liveness import Verdict, check_offer, is_aggregator
-from scoring import top_firms
+from scoring import ranking, top_firms
 from sources.ats import Listing
 from sources.boards import posting_id_of
 from sources.boards.core import BoardTarget
@@ -132,19 +132,15 @@ class Unread:
         cls, catalogue: top_firms.Catalogue, targets: list[dict], boards: Any
     ) -> Unread:
         """`targets` : `kairo_target_names` (une liste de noms par entreprise) ; `boards` :
-        les sources directes actives du registre."""
-
-        def keys_of(names: list[str]) -> set[str]:
-            keys = {top_firms.name_key(n) for n in names} - {""}
-            for firm in {catalogue.firm_of(n) for n in names} - {None}:
-                keys |= {top_firms.name_key(alias) for alias in firm.aliases}
-            return keys
-
-        read = keys_of([board.name for board in boards])
+        les sources directes actives du registre. Une firme que le catalogue dit lue en partie
+        (`partial` : Morgan Stanley, dont le campus n'est pas lu) compte comme non lue."""
+        read = top_firms.keys_of(catalogue, [board.name for board in boards])
         out: set[str] = set()
         for row in targets:
-            keys = keys_of([str(n) for n in row.get("names") or []])
-            if not keys & read:
+            names = [str(n) for n in row.get("names") or []]
+            keys = top_firms.keys_of(catalogue, names)
+            partial = any(firm.partial for firm in {catalogue.firm_of(n) for n in names} - {None})
+            if partial or not keys & read:
                 out |= keys
         return cls(frozenset(out))
 
@@ -158,8 +154,7 @@ def load_unread(client: Any, boards: Any) -> Unread:
     try:
         rows = client.rpc("kairo_target_names", {}).execute().data or []
     except Exception as exc:  # noqa: BLE001 — APIError de postgrest
-        text = f"{getattr(exc, 'code', '')} {exc}"
-        if "PGRST202" in text or "Could not find the function" in text:
+        if ranking.function_missing(exc):
             return Unread()
         raise
     return Unread.of(top_firms.load(), rows, boards)

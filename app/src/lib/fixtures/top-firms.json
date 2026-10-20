@@ -48,6 +48,115 @@
           "keys": [
             "jefferies"
           ]
+        },
+        {
+          "name": "Société Générale",
+          "aliases": [
+            "Société Générale",
+            "Societe Generale",
+            "Societe Generale Corporate and Investment Banking - SGCIB"
+          ],
+          "keys": [
+            "societe generale",
+            "societe generale",
+            "societe generale corporate and investment banking sgcib"
+          ]
+        },
+        {
+          "name": "BNP Paribas",
+          "aliases": [
+            "BNP Paribas",
+            "BNP Paribas CIB"
+          ],
+          "keys": [
+            "bnp paribas",
+            "bnp paribas cib"
+          ]
+        },
+        {
+          "name": "Natixis",
+          "aliases": [
+            "Natixis",
+            "Natixis Corporate & Investment Banking",
+            "Natixis CIB Hong Kong"
+          ],
+          "keys": [
+            "natixis",
+            "natixis corporate investment banking",
+            "natixis cib hong kong"
+          ]
+        },
+        {
+          "name": "Crédit Agricole CIB",
+          "aliases": [
+            "Crédit Agricole CIB"
+          ],
+          "keys": [
+            "credit agricole cib"
+          ]
+        },
+        {
+          "name": "Barclays",
+          "aliases": [
+            "Barclays"
+          ],
+          "keys": [
+            "barclays"
+          ]
+        },
+        {
+          "name": "Deutsche Bank",
+          "aliases": [
+            "Deutsche Bank"
+          ],
+          "keys": [
+            "deutsche bank"
+          ]
+        },
+        {
+          "name": "UBS",
+          "aliases": [
+            "UBS"
+          ],
+          "keys": [
+            "ubs"
+          ]
+        },
+        {
+          "name": "Citi",
+          "aliases": [
+            "Citi"
+          ],
+          "keys": [
+            "citi"
+          ]
+        },
+        {
+          "name": "Bank of America",
+          "aliases": [
+            "Bank of America"
+          ],
+          "keys": [
+            "bank of america"
+          ]
+        },
+        {
+          "name": "Nomura",
+          "aliases": [
+            "Nomura"
+          ],
+          "keys": [
+            "nomura"
+          ]
+        },
+        {
+          "name": "HSBC",
+          "aliases": [
+            "HSBC"
+          ],
+          "keys": [
+            "hsbc"
+          ]
         }
       ]
     },

@@ -7,7 +7,7 @@
  * n'est jamais supprimée : elle sort de l'Inbox et de la file « À envoyer », la fiche dit
  * quand et pourquoi, le copilote ne la prépare plus.
  */
-import { aggregatorOf } from "./ats";
+import { AGGREGATOR_LABELS, aggregatorOf } from "./ats";
 import { formatDateShort } from "./format";
 
 export const EXPIRED_REASONS = [
@@ -69,18 +69,26 @@ export function expiredRefusal(company: string, e: OfferExpiry): string {
 /* Reprise d'agrégateur âgée : à vérifier (entreprises cibles, 175)    */
 /* ------------------------------------------------------------------ */
 
-/** Même seuil que la passe de nuit (`offers_health.AGGREGATOR_MAX_AGE_DAYS`). */
+/** Même seuil que la passe de nuit (`offers_health.AGGREGATOR_MAX_AGE_DAYS`, même témoin). */
 export const AGGREGATOR_MAX_AGE_DAYS = 60;
 
-/** Mêmes agrégateurs que `liveness.is_aggregator` : par la source, sinon par l'hôte de l'annonce. */
-const AGGREGATOR_SOURCES: Record<string, string> = { linkedin: "LinkedIn", indeed: "Indeed", glassdoor: "Glassdoor", zip_recruiter: "ZipRecruiter", google: "Google" };
-const AGGREGATOR_HOSTS = { linkedin: "LinkedIn", indeed: "Indeed" } as const;
+/**
+ * Les sources d'agrégateur de `liveness.AGGREGATOR_SOURCES` (témoin : scraper/tests/test_offers_health.py) ;
+ * à défaut, l'hôte de l'annonce, LinkedIn ou Indeed (`ats.aggregatorOf`).
+ */
+export const AGGREGATOR_SOURCES: Readonly<Record<string, string>> = {
+  linkedin: "LinkedIn",
+  indeed: "Indeed",
+  glassdoor: "Glassdoor",
+  zip_recruiter: "ZipRecruiter",
+  google: "Google",
+};
 
 function aggregatorName(source: string, url: string): string | null {
   const bySource = AGGREGATOR_SOURCES[source.split(":", 1)[0]];
   if (bySource) return bySource;
   const byHost = aggregatorOf(url);
-  return byHost ? AGGREGATOR_HOSTS[byHost] : null;
+  return byHost ? AGGREGATOR_LABELS[byHost] : null;
 }
 
 const DAY_MS = 86_400_000;
@@ -92,10 +100,11 @@ function dayMs(value: string | null | undefined): number | null {
 }
 
 /**
- * Une reprise LinkedIn / Indeed dont la date la plus récente (publication, première vue) a plus
- * de 60 jours — celle que la passe de nuit fermerait, sauf pour une entreprise cible dont Kairo
- * ne lit aucune page carrière (`offers_health.Unread`) : rien ne dit qu'elle est close, rien ne
- * dit qu'elle est ouverte. null : pas une reprise, ou récente.
+ * Une reprise LinkedIn / Indeed encore ouverte dont la date la plus récente (publication,
+ * première vue) a plus de 60 jours : la passe de nuit ne l'a pas fermée (elle ne lit que la tête
+ * des comptes, et laisse ouverte la reprise d'une entreprise cible dont Kairo ne lit aucune page
+ * carrière, `offers_health.Unread`) — rien ne dit qu'elle est close, rien ne dit qu'elle est
+ * ouverte. null : pas une reprise, ou récente.
  */
 export function agedCopy(
   offer: { source: string; url: string; postedAt: string | null; scrapedAt: string | null },
