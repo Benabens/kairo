@@ -754,6 +754,33 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .cmdk-item[data-selected="true"] { background: var(--bg-card); color: var(--ink); }
 .cmdk-item[data-selected="true"] svg { color: var(--accent); }
 .cmdk-empty { padding: 26px; text-align: center; font-size: 1.3rem; color: var(--ink-3); }
+/* Une offre trouvée (refonte du 21/10) : UNE ligne — la note alignée, le titre rogné, l'entreprise
+   et le lieu (rognés avant le titre), l'espace s'il n'est pas celui de l'écran, « Retirée ». C'est
+   un vrai lien vers la page de l'offre. */
+.cmdk-offer { gap: 10px; text-decoration: none; }
+.cmdk-offer .score { flex: none; }
+.cmdk-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
+.cmdk-meta { flex: 0 0 auto; min-width: 0; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.2rem; color: var(--ink-3); }
+.cmdk-space {
+  flex: none; height: 18px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  font-size: 1.1rem; line-height: 16px; color: var(--ink-3);
+}
+.cmdk-offer .state-badge { height: 18px; }
+.cmdk-offer.retired .cmdk-title { color: var(--ink-2); font-weight: 450; }
+.cmdk-foot {
+  display: flex; justify-content: flex-end; gap: 16px; margin: 0; padding: 8px 14px;
+  border-top: 1px solid var(--line); font-size: 1.1rem; color: var(--ink-3);
+}
+.cmdk-foot kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-right: 3px; padding: 0 4px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-0); background: var(--bg-card);
+  font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-2);
+}
+@media (max-width: 640px) {
+  .cmdk-foot { display: none; }
+  .cmdk-place { display: none; }
+}
+@media (max-width: 480px) { .cmdk-space { display: none; } .cmdk-meta { max-width: 36%; } }
 
 /* ============ Toast (sonner, non stylé → nos tokens) ============ */
 .toast {

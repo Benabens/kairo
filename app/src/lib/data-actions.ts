@@ -556,16 +556,26 @@ export async function unseeAutoTasksAction(keys: string[]): Promise<ActionResult
   return attempt((sb) => unseeAutoTasks(sb, Array.isArray(keys) ? keys : []));
 }
 
+/** Résultats de ⌘K : les offres, et celles dont l'annonce est retirée (125), à ranger dessous. */
+export interface SearchResult {
+  rows: Opportunity[];
+  expired: Record<string, OfferExpiry>;
+}
+
 /**
  * Recherche ⌘K sur l'ensemble du catalogue (titre ou société, chaque mot),
  * pas seulement les offres du snapshot : écartées et non scorées comprises,
  * quel que soit l'espace. Lancée à la frappe, jamais au chargement initial.
- * Fixtures : même filtre, en mémoire.
+ * Les annonces retirées sont dites (sans la 125 : aucune). Fixtures : même filtre, en mémoire.
  */
-export async function searchOpportunities(query: string): Promise<Opportunity[]> {
+export async function searchOpportunities(query: string): Promise<SearchResult> {
   const sb = await serverSupabase();
-  if (!sb) return mockSearchOpportunities(query);
-  return supabaseSearchOpportunities(sb, query);
+  if (!sb) {
+    const rows = mockSearchOpportunities(query);
+    return { rows, expired: Object.fromEntries(rows.flatMap((r) => (MOCK_OFFER_EXPIRIES[r.id] ? [[r.id, MOCK_OFFER_EXPIRIES[r.id]]] : []))) };
+  }
+  const rows = await supabaseSearchOpportunities(sb, query);
+  return { rows, expired: await readOfferExpiries(sb, rows.map((r) => r.id)) };
 }
 
 export type ManualAddActionResult =

@@ -38,3 +38,14 @@ export function matchesWords(
 export function foldText(s: string): string {
   return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
 }
+
+/**
+ * Résultats de ⌘K : une offre dont l'annonce est retirée (125) ne passe jamais devant une offre
+ * ouverte — elle descend dans son propre groupe, marquée. Chaque groupe garde son ordre.
+ */
+export function splitRetired<T extends { id: string }>(results: T[], retiredIds: ReadonlySet<string>): { open: T[]; retired: T[] } {
+  const open: T[] = [];
+  const retired: T[] = [];
+  for (const r of results) (retiredIds.has(r.id) ? retired : open).push(r);
+  return { open, retired };
+}
