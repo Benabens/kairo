@@ -75,6 +75,12 @@ class TopFirmTests(unittest.TestCase):
         self.assertIn("firme:tête", got["rank_flags"])
         self.assertIn("firme de tête (Citadel Securities)", got["score_reason"])
 
+    def test_the_bonus_keeps_the_order_and_never_saturates(self) -> None:
+        scores = [RANKER.reading(i, "", QT_EUROPE)["score"] for i in (99, 95, 92, 80)]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual(len(set(scores)), 4)
+        self.assertLess(scores[0], 100)
+
     def test_an_eligible_internship_in_a_visa_country_stays_at_the_top(self) -> None:
         got = RANKER.reading(92, "Stage SWE chez Citadel Securities.", SWE_EUROPE)
         self.assertGreaterEqual(got["score"], 90)

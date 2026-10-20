@@ -66,7 +66,11 @@ _SENIOR_ROLE_FACTOR = 0.3
 # domaines du compte (barème de l'IA : 80-100 = stage dans ses domaines, 50-79 = adéquation
 # imparfaite) ; jamais sur ce qu'une autre règle ferme.
 _TOP_FIRM_MIN_INTEREST = 70
-_TOP_FIRM_BONUS = 1.10
+# La prime réduit de 40 % l'écart à 100 (92 → 95, 83 → 90) : elle place la firme de tête
+# devant une offre de même intérêt, sans jamais saturer à 100 ni changer l'ordre entre deux
+# firmes de tête. Mesure du 20/10 (docs/RANKING.md § 13) : un multiplicateur ×1,10 mettait
+# dix offres à 100 et 116 à 90+ sur le compte du propriétaire.
+_TOP_FIRM_GAP = 0.6
 # Visa à obtenir, l'annonce n'en dit rien : la pénalité d'un pays « visa » devient celle d'une
 # annonce qui dit sponsoriser, un peu moins. Un refus écrit reste un refus.
 _TOP_FIRM_VISA_FACTOR = 0.9
@@ -355,12 +359,13 @@ def rerank(
     if base_score <= 0:
         return Reading(base_score, base_reason)
     weight, notes, flags = _assess(signals, seeker)
+    raw = base_score * weight
     if top_firm and base_score >= _TOP_FIRM_MIN_INTEREST and not _TOP_FIRM_BLOCKERS & set(flags):
         weight, notes, flags = _assess(signals, seeker, top=True)
-        weight *= _TOP_FIRM_BONUS
+        raw = 100 - (100 - base_score * weight) * _TOP_FIRM_GAP
         notes.insert(0, f"firme de tête ({top_firm})")
         flags.append(TOP_FIRM_FLAG)
-    score = max(1, min(100, int(base_score * weight + 0.5)))
+    score = max(1, min(100, int(raw + 0.5)))
     if score != base_score:
         notes.append(f"intérêt {base_score}")
     tag = _TAG_RE.match(base_reason)
