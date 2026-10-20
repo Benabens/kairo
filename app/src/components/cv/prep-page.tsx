@@ -17,6 +17,7 @@ import { useAppState, useAppStore } from "@/lib/store";
 import { Practice } from "./practice";
 import { KIND_LABEL } from "./split-editor";
 import { useCv } from "./use-cv";
+import { annonceText } from "@/lib/annonce-text";
 import "@/styles/cv.css";
 
 const FAMILIES = Object.keys(FAMILY_LABEL) as Family[];
@@ -77,7 +78,8 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
     };
   }, [applicationId]);
 
-  const offer = useMemo(() => (opp ? { title: opp.title, company: opp.company, description: opp.description ?? "" } : null), [opp]);
+  // Le texte de l'annonce sans balise ni marque (il arrive tel que la source l'a donné : Markdown, HTML).
+  const offer = useMemo(() => (opp ? { title: opp.title, company: opp.company, description: annonceText(opp.description) } : null), [opp]);
   const fam = family ?? (offer ? roleFamily(offer.title, offer.description) : "other");
   const lines = cv.state.lines;
   const live = useMemo(() => lines.filter((l) => !l.retiredAt), [lines]);

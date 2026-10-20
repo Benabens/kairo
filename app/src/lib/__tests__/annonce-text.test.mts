@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { annonceBlocks } = await import("../annonce-text");
+const { annonceBlocks, annonceText } = await import("../annonce-text");
 
 describe("Markdown des reprises Indeed (JobSpy)", () => {
   it("défait les échappements et lit paragraphes et puces", () => {
@@ -148,5 +148,16 @@ describe("texte brut et garde-fous", () => {
     assert.deepEqual(annonceBlocks(null), []);
     assert.deepEqual(annonceBlocks("  \n   "), []);
     assert.deepEqual(annonceBlocks("<p> </p><div></div>"), []);
+  });
+});
+
+describe("texte simple (Mon CV : mots-clés, famille de poste)", () => {
+  it("HTML et Markdown deviennent du texte sans balise, sans entité ni marque", () => {
+    assert.equal(
+      annonceText("<h2>Who we are</h2><p>Payments&nbsp;at <strong>Stripe</strong> &amp; more.</p><ul><li>Ship code</li><li>Learn <a href=\"https://x.y\">Rust</a></li></ul><script>x()</script>"),
+      "Who we are\n\nPayments at Stripe & more.\n\n• Ship code\n• Learn Rust",
+    );
+    assert.equal(annonceText("**About**Our day\\-to\\-day.\n\n* C\\+\\+"), "About\n\nOur day-to-day.\n\n• C++");
+    assert.equal(annonceText(null), "");
   });
 });

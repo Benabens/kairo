@@ -15,6 +15,7 @@ import { useAppState } from "@/lib/store";
 import { MermaidView } from "./mermaid";
 import { QUESTION_LABEL } from "./sheet-panel";
 import { useCv } from "./use-cv";
+import { annonceText } from "@/lib/annonce-text";
 import "@/styles/cv.css";
 
 const DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
@@ -109,7 +110,8 @@ export function CvPrint() {
   const live = useMemo(() => lines.filter((l) => !l.retiredAt), [lines]);
   const application = applicationId ? Object.values(app.applications).find((a) => a.id === applicationId) : undefined;
   const opp = application ? app.opportunities[application.opportunityId] : undefined;
-  const offer = opp ? { title: opp.title, company: opp.company, description: opp.description ?? "" } : null;
+  // Le texte de l'annonce sans balise ni marque (il arrive tel que la source l'a donné : Markdown, HTML).
+  const offer = opp ? { title: opp.title, company: opp.company, description: annonceText(opp.description) } : null;
   const family = offer ? roleFamily(offer.title, offer.description) : "other";
   const chosen = offer ? rankLines(live, offer, prep).map((r) => live.find((l) => l.id === r.lineId)).filter((l) => l !== undefined) : live;
   const deck = offer ? practiceDeck({ lines: chosen, proposals: new Map(lines.map((l) => [l.id, l.proposal])), all: lines, family, answers, mine: prep.questions }) : [];

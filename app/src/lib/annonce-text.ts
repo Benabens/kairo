@@ -27,7 +27,7 @@ type Style = Omit<Inline, "text">;
 /* ---------------- Liens ---------------- */
 
 /** L'adresse si c'est un lien web ou un e-mail, sinon null (javascript:, data:, relatif…). */
-export function safeHref(url: string): string | null {
+function safeHref(url: string): string | null {
   const href = url.trim();
   try {
     const { protocol } = new URL(href);
@@ -387,4 +387,16 @@ export function annonceBlocks(raw: string | null | undefined): Block[] {
   // Du HTML échappé une fois (« &lt;p&gt; ») : décodé, puis lu comme du HTML.
   if (!HTML_TAG.test(text) && ESCAPED_TAG.test(text)) text = decodeEntities(text);
   return promoteHeadings(HTML_TAG.test(text) ? htmlBlocks(text) : markdownBlocks(text));
+}
+
+/**
+ * Le texte de l'annonce sans balise, entité ni marque : intertitres et paragraphes séparés par
+ * une ligne vide, puces « • ». Pour ce qui LIT l'annonce (Mon CV : mots-clés, famille de poste),
+ * jamais pour l'afficher.
+ */
+export function annonceText(raw: string | null | undefined): string {
+  const line = (inlines: Inline[]): string => inlines.map((i) => i.text).join("");
+  return annonceBlocks(raw)
+    .map((b) => (b.kind === "list" ? b.items.map((item) => `• ${line(item)}`).join("\n") : line(b.inlines)))
+    .join("\n\n");
 }
