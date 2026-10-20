@@ -12,7 +12,9 @@ dans son Réseau — comparé sans casse, sans accents ni ponctuation ; jamais p
 
 from __future__ import annotations
 
+import json
 import re
+import sys
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
@@ -131,3 +133,43 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
         for item in data.get("firms") or []
     )
     return Catalogue(firms, dict(data.get("categories") or {}))
+
+
+# La copie de l'app (Réglages › Entreprises cibles : familles à cocher, noms exacts) : tenue
+# par le témoin `tests/test_top_firms.py`, régénérée par `uv run python -m scoring.top_firms`.
+APP_COPY_PATH = Path(__file__).resolve().parents[2] / "app/src/lib/fixtures/top-firms.json"
+# Ordre des familles proposées (le brief de Ben du 21/10) : banques, trading, fonds, tech, IA.
+_FAMILY_ORDER = ("bank", "quant_trading", "hedge_fund", "big_tech", "ai_lab")
+
+
+def app_copy(catalogue: Catalogue) -> str:
+    """Le catalogue tel que l'app le lit : familles dans l'ordre proposé, chaque firme avec
+    ses noms exacts et leur clé (`name_key` : l'app vérifie qu'elle calcule la même)."""
+    order = [*_FAMILY_ORDER, *(c for c in catalogue.categories if c not in _FAMILY_ORDER)]
+    families = [
+        {
+            "key": category,
+            "label": catalogue.categories[category],
+            "firms": [
+                {
+                    "name": firm.name,
+                    "aliases": list(firm.aliases),
+                    "keys": [name_key(alias) for alias in firm.aliases],
+                }
+                for firm in catalogue.firms
+                if firm.category == category
+            ],
+        }
+        for category in order
+        if category in catalogue.categories
+    ]
+    doc = {
+        "_source": "scraper/top_firms.yaml — régénérer : cd scraper && uv run python -m "
+        "scoring.top_firms > ../app/src/lib/fixtures/top-firms.json",
+        "families": families,
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+
+
+if __name__ == "__main__":
+    sys.stdout.write(app_copy(load()))

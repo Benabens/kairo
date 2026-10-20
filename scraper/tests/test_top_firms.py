@@ -81,5 +81,14 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(top_firms.for_account(CATALOGUE, []).key, "")
 
 
+class AppCopyTests(unittest.TestCase):
+    def test_the_app_reads_the_same_catalogue(self) -> None:
+        # Échoue quand `top_firms.yaml` change sans sa copie : `uv run python -m scoring.top_firms
+        # > ../app/src/lib/fixtures/top-firms.json`.
+        self.assertEqual(
+            top_firms.APP_COPY_PATH.read_text(encoding="utf-8"), top_firms.app_copy(CATALOGUE)
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -74,6 +74,8 @@ import { readAliasGroups, readCompanyReapplies, readPostingRules } from "./compa
 import { readEcheances } from "./agenda/db";
 import { DEMO_ECHEANCES } from "./agenda/demo";
 import type { Echeance } from "./agenda/echeance";
+import { readCompanyTargets } from "./targets-db";
+import type { CompanyTarget } from "./targets";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 
@@ -665,6 +667,10 @@ export interface BootstrapData {
   companyAliasGroups: string[][];
   /** Délais de recandidature notés par le compte (150) ; vide sans elle. */
   companyReapplies: CompanyReapply[];
+  /** Entreprises cibles du compte (175), rêves d'abord ; vide sans elle. */
+  companyTargets: CompanyTarget[];
+  /** false : la migration 175 n'est pas là (la section le dit). */
+  targetsAvailable: boolean;
   /** Offres suivies dont l'annonce énonce un délai de recandidature (151) : identifiant → règle. */
   postingRules: Record<string, PostingRule>;
   /** Échéances du compte (`echeance`, 160) ; null sans elle (l'agenda lit alors la timeline). */
@@ -710,6 +716,8 @@ export function mockBootstrapData(): BootstrapData {
     companyProcesses: [],
     companyAliasGroups: [],
     companyReapplies: [],
+    companyTargets: [],
+    targetsAvailable: true,
     postingRules: {},
     echeances: DEMO_ECHEANCES,
     offerExpiries: {},
@@ -916,7 +924,7 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances] = await Promise.all([
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -951,6 +959,8 @@ export async function supabaseBootstrapData(
     readCompanyReapplies(sb),
     // Échéances (160) : jamais bloquant — table absente → null, l'agenda lit la timeline.
     readEcheances(sb),
+    // Entreprises cibles (175) : Réglages et la fiche. Jamais bloquant.
+    readCompanyTargets(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -984,6 +994,8 @@ export async function supabaseBootstrapData(
     companyProcesses,
     companyAliasGroups,
     companyReapplies,
+    companyTargets: targets.targets,
+    targetsAvailable: targets.available,
     postingRules,
     echeances,
     offerExpiries,

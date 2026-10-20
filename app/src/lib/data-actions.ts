@@ -90,6 +90,8 @@ import { writePipelinePrefs } from "./pipeline-prefs";
 import type { TodoItem } from "./todo";
 import { deleteTodo, insertTodo, readTodos, seeAutoTask, unseeAutoTasks, updateTodoDone, type TodoRead } from "./todo-db";
 import type { CompanyProcess } from "./company-process";
+import { TARGET_NAME_MAX, TARGETS_MAX, targetsChanged, targetsFromPayload, type CompanyTarget } from "./targets";
+import { readCompanyTargets, writeCompanyTargets } from "./targets-db";
 import { deleteCompanyProcess, readCompanyProcesses, writeCompanyProcess } from "./company-process-db";
 import { deleteEcheance as removeEcheanceRow, readAliasGroups as readEcheanceAliasGroups, writeEcheance } from "./agenda/db";
 import { ECHEANCE_KINDS, NOTE_MAX, QUOTE_MAX, TITLE_MAX, type Echeance } from "./agenda/echeance";
@@ -258,6 +260,40 @@ export async function removeCompanyReapply(id: string): Promise<ReapplyActionRes
     if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Entrée introuvable." };
     await deleteCompanyReapply(sb, id);
     return { ok: true, reapplies: await readCompanyReapplies(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** La liste d'entreprises cibles du compte (175), relue après l'écriture, et le recalcul enfilé. */
+export type TargetsActionResult = { ok: true; targets: CompanyTarget[]; job: LlmJob | null } | { ok: false; error: string };
+
+/** Ce qui ne passerait pas en base (mêmes bornes que la 175) : la liste entière est refusée. */
+function targetsProblem(list: unknown): string | null {
+  if (!Array.isArray(list) || list.length > TARGETS_MAX) return `Ta liste compte ${TARGETS_MAX} entreprises au plus.`;
+  for (const t of list as Partial<CompanyTarget>[]) {
+    const name = typeof t?.company === "string" ? t.company.trim() : "";
+    if (!name || name.length > TARGET_NAME_MAX) return "Un nom d'entreprise est vide ou trop long.";
+    if (t.tier !== 1 && t.tier !== 2) return "Chaque entreprise est un rêve ou une cible.";
+  }
+  return null;
+}
+
+/**
+ * Réglages et accueil : remplace la liste d'entreprises cibles du compte, puis enfile le
+ * recalcul du classement (`rerank`, sans IA) quand un nom ou un niveau change — l'ordre dans
+ * un niveau ne déplace aucune offre. Un enfilement qui échoue n'annule pas l'enregistrement.
+ */
+export async function saveCompanyTargets(list: CompanyTarget[]): Promise<TargetsActionResult> {
+  const problem = targetsProblem(list);
+  if (problem) return { ok: false, error: problem };
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, targets: list, job: null };
+    const before = await readCompanyTargets(sb);
+    const targets = await writeCompanyTargets(sb, list);
+    const job = targetsChanged(before.targets, targets) ? await enqueueOrLog(sb, "rerank", { reason: "targets_changed" }) : null;
+    return { ok: true, targets, job };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
@@ -599,6 +635,14 @@ export async function finishOnboarding(input: OnboardingInput): Promise<Onboardi
     const sb = await serverSupabase();
     if (!sb) return { ok: true }; // démo : rien à enregistrer
     await persistProfile(sb, parsed.profile, { onboarding: true });
+    // Les entreprises cibles cochées à l'accueil (175) : facultatives, jamais bloquantes — le
+    // `rerank` ci-dessous les prend en compte.
+    const targets = targetsFromPayload(input.targets);
+    if (targets.length > 0) {
+      await writeCompanyTargets(sb, targets).catch((err) =>
+        console.warn("[kairo/bienvenue] entreprises cibles non enregistrées :", err instanceof Error ? err.message : err),
+      );
+    }
     // `rerank` : les copies d'une même annonce se rangent derrière une seule ligne, sans IA.
     // `rescore` : la notation des offres POUR CE COMPTE (`score` note le scan du jour, à Ben
     // seul) ; elle écrit chaque note déjà corrigée par le profil qui vient d'être enregistré.
