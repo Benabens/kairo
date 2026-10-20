@@ -4,7 +4,7 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-10-13";
+export const LEGAL_UPDATED = "2026-10-20";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
 
@@ -104,8 +104,8 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
   },
   {
     name: "Anthropic, PBC",
-    role: "modèle d'IA Claude : notation des offres, extraction des échéances et des exigences, préparation des dossiers, lecture d'une note de la Capture du Réseau",
-    data: "texte des offres, questions des formulaires de candidature, éléments du profil de recherche, du profil candidat et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier ; pour la Capture : le texte que vous y collez (peut contenir des données de tiers) et le nom, le poste et les organisations de vos contacts existants",
+    role: "modèle d'IA Claude : notation des offres, extraction des échéances et des exigences, préparation des dossiers, lecture d'une note de la Capture du Réseau, lecture d'un bilan collé dans les Échéances",
+    data: "texte des offres, questions des formulaires de candidature, éléments du profil de recherche, du profil candidat et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier ; pour la Capture : le texte que vous y collez (peut contenir des données de tiers) et le nom, le poste et les organisations de vos contacts existants ; pour les Échéances : le bilan que vous y collez (entreprises, entretiens, tests, dates), sans rien d'autre de votre compte",
     location: "États-Unis (clauses contractuelles types) ; d'après ses conditions commerciales, pas d'entraînement des modèles sur ces données",
     address: "548 Market Street, PMB 90375, San Francisco, CA 94104, États-Unis",
     url: "https://www.anthropic.com",

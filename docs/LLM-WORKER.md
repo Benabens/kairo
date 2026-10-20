@@ -73,6 +73,9 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
    `scraper/com.ben.kairo-capture-worker.plist` sur son Mac (`llm_worker.py --backend claude-cli
    --captures`, en continu, ce type de job seulement). Installation : en tête du fichier. Mac
    endormi : passé une minute l'écran le dit et propose de relancer la lecture.
+5 quinquies. **Bilan des Échéances** (job `agenda_extract`, migration 161, `docs/LLM-ROUTING.md`
+   § Bilan) : même voie rapide, mêmes règles que la Capture (`FAST_LANES`) ; le modèle cite, l'app
+   date et rattache. Interrupteur `KAIRO_AGENDA_PUBLIC`, quota `agenda_extractions_per_month`.
 6. Redéploiement ou arrêt : la passe en cours est interrompue, son job remis en file aussitôt ; un
    job resté « running » plus de 20 minutes (worker tué net) est remis en file, balayage toutes les
    10 minutes. Un lot déjà soumis est repris, pas repayé, et pèse dans le plafond global dès sa

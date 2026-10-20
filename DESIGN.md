@@ -248,6 +248,10 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
 - **entretien** : un entretien OU un test passé (test en ligne, entretien technique, superday…) ; **exercice** : une question
   d'un entretien ; **capture** : une image gardée ; **réponse** : le code rendu ; **essai** : un passage enregistré dans
   « S'entraîner » ; **mes tests** : les tests Python que la personne écrit (`docs/entretiens/COPY.md`).
+- **échéance** : ce que la personne doit faire, ou à quoi elle doit être, et quand (entretien, test en ligne, date
+  limite, relance qu'elle a programmée) — page Échéances, blocs d'Aujourd'hui ; jamais « deadline » à l'écran.
+  **bilan** : le texte libre qu'elle colle pour les mettre à jour (« Coller un bilan ») ; Kairo en montre la
+  lecture, à valider, avant d'écrire (glossaire complet : `CONTEXT.md`).
 - **rappel** : une chose à faire pour un contact (anniversaire, relance, événement) ; **rencontre** : ce que la Capture
   enregistre (« Noter une rencontre ») ; **dernier échange** : la date du dernier contact réel (une simple note ne la bouge pas).
 Motion : le stagger d'entrée des listes ne joue qu'au premier montage d'une page (`useEntrance`), jamais au changement d'espace ou de filtre.

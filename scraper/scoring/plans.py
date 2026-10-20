@@ -20,18 +20,22 @@ PRO = "pro"
 # Ce dernier quota (13/10/2026, migration 115) est un DÉFAUT à confirmer par Ben : il n'est ni
 # dans l'offre affichée ni dans les metadata Stripe, donc pas dans le miroir `plans.ts`. Au
 # pire, 30 lectures gratuites coûtent 0,04 $ et 300 lectures Pro 0,37 $ par mois.
+# Les bilans collés dans la page Échéances (20/10/2026, migration 161) : même règle, même
+# défaut à confirmer (30 / 300 par mois, hors offre affichée).
 LIMITS: dict[str, dict[str, int]] = {
     FREE: {
         "llm_scores_per_day": 10,
         "deadline_extractions_per_day": 5,
         "apply_dossiers_per_month": 3,
         "capture_extractions_per_month": 30,
+        "agenda_extractions_per_month": 30,
     },
     PRO: {
         "llm_scores_per_day": 150,
         "deadline_extractions_per_day": 50,
         "apply_dossiers_per_month": 30,
         "capture_extractions_per_month": 300,
+        "agenda_extractions_per_month": 300,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -47,6 +51,9 @@ ELIGIBILITY_TOP_ENV = "KAIRO_ELIGIBILITY_TOP"
 # ouverte par défaut ; `KAIRO_CAPTURE_PUBLIC=0` sur le service la coupe (plus aucun appel de ce
 # type, l'écran dit de compléter la fiche à la main). Le propriétaire n'est pas concerné.
 CAPTURE_PUBLIC_ENV = "KAIRO_CAPTURE_PUBLIC"
+# Bilans des Échéances lus pour les comptes publics (job `agenda_extract`) : ouverts par défaut ;
+# `KAIRO_AGENDA_PUBLIC=0` sur le service les coupe (l'écran dit « lecture fermée »).
+AGENDA_PUBLIC_ENV = "KAIRO_AGENDA_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais
@@ -76,6 +83,9 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Une note de la Capture : règles + schéma (≈ 1 800 tokens), jusqu'à 150 contacts connus,
     # la note (6 000 caractères au plus) ; sortie bornée à 2 000. Majorant, non mesuré.
     "capture_extract": (6000, 700),
+    # Un bilan : règles + schéma (≈ 1 500 tokens), le bilan (8 000 caractères au plus) ; sortie
+    # bornée à 4 000 (≈ 40 éléments). Majorant, non mesuré.
+    "agenda_extract": (4000, 2500),
 }
 
 # kind de llm_job → (quota, période)
@@ -86,6 +96,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "requirements": ("deadline_extractions_per_day", "day"),
     "apply_plan": ("apply_dossiers_per_month", "month"),
     "capture_extract": ("capture_extractions_per_month", "month"),
+    "agenda_extract": ("agenda_extractions_per_month", "month"),
 }
 
 
@@ -135,11 +146,21 @@ def eligibility_top(env: dict[str, str] | os._Environ | None = None) -> int:
     return value if value >= 0 else ELIGIBILITY_TOP
 
 
-def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
-    """`KAIRO_CAPTURE_PUBLIC` : faux seulement si le service dit explicitement « 0 » (ou
-    false / off / no). Absent ou autre : la Capture des comptes publics est lue par le worker."""
-    raw = ((env if env is not None else os.environ).get(CAPTURE_PUBLIC_ENV) or "").strip().lower()
+def _switch_open(name: str, env: dict[str, str] | os._Environ | None) -> bool:
+    """Un interrupteur du service : faux seulement s'il dit explicitement « 0 » (ou false / off /
+    no). Absent ou autre : ouvert."""
+    raw = ((env if env is not None else os.environ).get(name) or "").strip().lower()
     return raw not in ("0", "false", "off", "no")
+
+
+def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_CAPTURE_PUBLIC` : la Capture des comptes publics est-elle lue par le worker ?"""
+    return _switch_open(CAPTURE_PUBLIC_ENV, env)
+
+
+def agenda_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_AGENDA_PUBLIC` : les bilans des comptes publics sont-ils lus par le worker ?"""
+    return _switch_open(AGENDA_PUBLIC_ENV, env)
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

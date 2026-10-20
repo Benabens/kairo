@@ -49,7 +49,12 @@ import {
   fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
   linkCompanyToOrganization as linkCompanyToOrganizationAction,
   removeCompanyAlias as removeCompanyAliasAction,
+  saveEcheance as saveEcheanceAction,
+  removeEcheance as removeEcheanceAction,
 } from "./data-actions";
+import { echeanceOfStep } from "./agenda/timeline";
+import { DEFAULT_TIME_ZONE, todayIn } from "./agenda/when";
+import type { Echeance, EcheanceDraft } from "./agenda/echeance";
 import { applyCloudEnabled as applyCloudEnabledAction, requestApplyJob as requestApplyJobAction } from "./apply-cloud-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
@@ -127,6 +132,11 @@ export interface AppState {
    * chargement, puis celles que la fiche ouvre. Une offre lue sans rien : absente.
    */
   postingRules: Record<string, PostingRule>;
+  /**
+   * Échéances du compte (160) : page Échéances et agenda d'Aujourd'hui (docs/adr/0001).
+   * null = la table n'existe pas encore : l'agenda lit alors les étapes datées de la timeline.
+   */
+  echeances: Echeance[] | null;
   /** Offres suivies dont l'annonce est retirée (125), lues au chargement : badge du Pipeline. */
   offerExpiries: Record<string, OfferExpiry>;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
@@ -231,6 +241,7 @@ export class AppStore {
       companyAliasGroups: initial.companyAliasGroups ?? [],
       companyReapplies: initial.companyReapplies ?? [],
       postingRules: initial.postingRules ?? {},
+      echeances: initial.echeances ?? null,
       offerExpiries: initial.offerExpiries ?? {},
       user: initial.user,
       owner: initial.owner,
@@ -263,6 +274,8 @@ export class AppStore {
   private persistQueue: Promise<void> = Promise.resolve();
   /** Id optimiste → id canonique choisi par la première session. */
   private applicationAliases = new Map<string, string>();
+  /** Étape de la fiche → l'échéance écrite avec elle (retirée si l'étape est refusée). */
+  private eventEcheances = new Map<string, string>();
 
   private canonicalApplicationId(id: string): string {
     return this.applicationAliases.get(id) ?? id;
@@ -731,10 +744,20 @@ export class AppStore {
     const persistedEvent = () => ({ ...event, applicationId: this.canonicalApplicationId(event.applicationId) });
     this.persist(() => run(saveEventAction(persistedEvent())), {
       label: "Étape",
-      undo: () => this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } }),
+      undo: () => {
+        this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } });
+        const linked = this.eventEcheances.get(event.id);
+        if (linked) this.removeEcheance(linked);
+      },
       retry: () => run(saveEventAction(persistedEvent())),
     });
     this.syncDerived(opportunityId, list, opts.currentStep ?? step);
+    // Un rendez-vous à venir (test à rendre, entretien fixé) : son échéance, écrite avec l'étape
+    // (clé `event:<étape>`, docs/adr/0001) ; l'étape refusée par la base, l'échéance part avec elle.
+    // Sans la 160, l'agenda lit l'étape elle-même.
+    const draft = this.state.echeances ? echeanceOfStep(event, this.state.opportunities[opportunityId]?.company ?? null, todayIn(DEFAULT_TIME_ZONE, new Date(nowIso()))) : null;
+    const echeance = draft ? this.addEcheance({ ...draft, applicationId: this.canonicalApplicationId(app.id) }) : null;
+    if (echeance) this.eventEcheances.set(event.id, echeance.id);
     return event;
   }
 
@@ -1068,6 +1091,60 @@ export class AppStore {
         },
       );
     write();
+  }
+
+  /* ---------------- Échéances (migration 160) ---------------- */
+
+  /** Une échéance écrite dans la page Échéances, retenue d'un bilan ou née d'une étape datée. */
+  addEcheance(draft: EcheanceDraft): Echeance | null {
+    if (!this.state.echeances) return null;
+    const e: Echeance = { ...draft, id: newId(), doneAt: null, createdAt: nowIso() };
+    this.set({ echeances: [...this.state.echeances, e] });
+    const write = () => run(saveEcheanceAction({ ...e, applicationId: e.applicationId ? this.canonicalApplicationId(e.applicationId) : null }));
+    this.persist(write, {
+      label: "Échéance",
+      undo: () => this.set({ echeances: (this.state.echeances ?? []).filter((x) => x.id !== e.id) }),
+      retry: () => {
+        this.set({ echeances: [...(this.state.echeances ?? []).filter((x) => x.id !== e.id), e] });
+        void write();
+      },
+    });
+    return e;
+  }
+
+  /** Modifie une échéance (fiche de la page, mise à jour d'un bilan, « fait »). */
+  updateEcheance(id: string, patch: Partial<Omit<Echeance, "id" | "createdAt">>): void {
+    const list = this.state.echeances;
+    const before = list?.find((x) => x.id === id);
+    if (!list || !before) return;
+    const after: Echeance = { ...before, ...patch };
+    const swap = (next: Echeance) => this.set({ echeances: (this.state.echeances ?? []).map((x) => (x.id === id ? next : x)) });
+    swap(after);
+    const write = () => run(saveEcheanceAction({ ...after, applicationId: after.applicationId ? this.canonicalApplicationId(after.applicationId) : null }));
+    this.persist(write, {
+      label: "Échéance",
+      undo: () => swap(before),
+      retry: () => {
+        swap(after);
+        void write();
+      },
+    });
+  }
+
+  setEcheanceDone(id: string, done: boolean): void {
+    this.updateEcheance(id, { doneAt: done ? nowIso() : null });
+  }
+
+  removeEcheance(id: string): void {
+    const list = this.state.echeances;
+    const before = list?.find((x) => x.id === id);
+    if (!list || !before) return;
+    this.set({ echeances: list.filter((x) => x.id !== id) });
+    this.persist(() => run(removeEcheanceAction(id)), {
+      label: "Suppression de l'échéance",
+      undo: () => this.set({ echeances: [...(this.state.echeances ?? []), before] }),
+      retry: () => void run(removeEcheanceAction(id)),
+    });
   }
 
   /**

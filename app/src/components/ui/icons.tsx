@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from "react";
 
-const PATHS: Record<string, ReactNode> = {
+const PATHS = {
   today: <path d="M3 18h18M7.5 18a4.5 4.5 0 0 1 9 0M12 3.5v2.5M4.6 8.6l1.6 1.6M19.4 8.6l-1.6 1.6" />,
   inbox: <path d="M4 13h4l2 3h4l2-3h4M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" />,
   pipeline: (
@@ -160,7 +160,7 @@ const PATHS: Record<string, ReactNode> = {
   check: <path d="M20 6 9 17l-5-5" />,
   arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
   x: <path d="M18 6 6 18M6 6l12 12" />,
-};
+} satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;
 

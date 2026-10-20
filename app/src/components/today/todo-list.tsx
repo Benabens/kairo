@@ -192,7 +192,7 @@ function removeWithUndo(todos: Todos, id: string) {
 }
 
 /** La case : un vrai <input type="checkbox"> (clavier, lecteurs d'écran), dessiné à côté ; la coche se trace. */
-function Check({ checked, label, onChange }: { checked: boolean; label: string; onChange: (on: boolean) => void }) {
+export function Check({ checked, label, onChange }: { checked: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
     <span className="todo-check">
       <input type="checkbox" checked={checked} aria-label={checked ? `Rouvrir : ${label}` : `Fait : ${label}`} onChange={(e) => onChange(e.currentTarget.checked)} />

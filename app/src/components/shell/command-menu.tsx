@@ -179,6 +179,7 @@ export function CommandMenu() {
     { label: "Aller à Aujourd'hui", href: "/" },
     { label: "Aller à l'Inbox", href: "/inbox" },
     { label: "Aller au Pipeline", href: "/pipeline" },
+    { label: "Aller aux Échéances", href: "/echeances" },
     { label: "Aller aux Entretiens", href: "/entretiens" },
     { label: "Aller au Réseau", href: "/reseau" },
     { label: "Aller à la Capture", href: "/capture" },

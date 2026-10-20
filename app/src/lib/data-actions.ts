@@ -92,6 +92,8 @@ import type { TodoItem } from "./todo";
 import { deleteTodo, insertTodo, readTodos, seeAutoTask, unseeAutoTasks, updateTodoDone, type TodoRead } from "./todo-db";
 import type { CompanyProcess } from "./company-process";
 import { deleteCompanyProcess, readCompanyProcesses, writeCompanyProcess } from "./company-process-db";
+import { deleteEcheance as removeEcheanceRow, readAliasGroups as readEcheanceAliasGroups, writeEcheance } from "./agenda/db";
+import { ECHEANCE_KINDS, NOTE_MAX, QUOTE_MAX, TITLE_MAX, type Echeance } from "./agenda/echeance";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 import type { CompanyReapply, PostingRule } from "./company-history";
@@ -357,6 +359,49 @@ export async function removeCompanyProcess(id: string): Promise<ProcessActionRes
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Échéances (migration 160)                                                  */
+/* ------------------------------------------------------------------------- */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Ce que la base refuserait, dit avant l'écriture (le message de la contrainte n'est pas lisible). */
+function echeanceProblem(e: Echeance): string | null {
+  if (!UUID_RE.test(e.id)) return "Échéance introuvable.";
+  if (!ECHEANCE_KINDS.includes(e.kind)) return "Type d'échéance inconnu.";
+  const title = e.title.trim();
+  if (!title || title.length > TITLE_MAX) return `Le titre fait de 1 à ${TITLE_MAX} caractères.`;
+  if (e.company && e.company.trim().length > TITLE_MAX) return `Le nom de l'entreprise fait ${TITLE_MAX} caractères au plus.`;
+  if (e.applicationId !== null && !UUID_RE.test(e.applicationId)) return "Candidature introuvable.";
+  for (const d of [e.dueDay, e.planDay]) if (d !== null && !DAY_RE.test(d)) return "Date invalide.";
+  if (e.precision !== "none" && !e.dueDay) return "Il manque le jour.";
+  if (e.precision === "time" && !e.dueAt) return "Il manque l'heure.";
+  if (e.durationMin !== null && !(Number.isInteger(e.durationMin) && e.durationMin >= 1 && e.durationMin <= 1440)) return "Durée invalide (1 à 1 440 minutes).";
+  if (e.link && !/^https?:\/\/\S+$/i.test(e.link)) return "Le lien commence par https://.";
+  if (e.note && e.note.length > NOTE_MAX) return `La note fait ${NOTE_MAX} caractères au plus.`;
+  if (e.quote && e.quote.length > QUOTE_MAX) return `La citation fait ${QUOTE_MAX} caractères au plus.`;
+  return null;
+}
+
+/** Écrit une échéance (créée avec son identifiant par l'app, ou modifiée, ou cochée « fait »). */
+export async function saveEcheance(e: Echeance): Promise<ActionResult> {
+  const problem = echeanceProblem(e);
+  if (problem) return { ok: false, error: problem };
+  return attempt((sb) => writeEcheance(sb, e));
+}
+
+export async function removeEcheance(id: string): Promise<ActionResult> {
+  if (!UUID_RE.test(id)) return { ok: false, error: "Échéance introuvable." };
+  return attempt((sb) => removeEcheanceRow(sb, id));
+}
+
+/** Les alias explicites du Réseau, par organisation (rattachement d'un bilan). */
+export async function fetchAliasGroups(): Promise<string[][]> {
+  const sb = await serverSupabase();
+  return sb ? readEcheanceAliasGroups(sb) : [];
 }
 
 /** Relit un job du compte : Réglages suit le recalcul du classement jusqu'à sa fin. */

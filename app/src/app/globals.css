@@ -2822,3 +2822,107 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
   .plan-box, .prep-ready input { width: 24px; height: 24px; }
   .seg a { min-height: 44px; }
 }
+
+/* ============================================================
+   PAGE — Échéances (20/10/2026) : jour par jour ou en liste, même source qu'Aujourd'hui.
+   Une ligne = case « fait » (ou l'icône de son type quand elle vient d'ailleurs), le moment,
+   ce que c'est, et à droite d'où elle vient. Rien d'animé hors la case (celle d'À faire).
+   ============================================================ */
+.ech-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.ech-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ech-late { color: var(--danger); }
+.ech-notice { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
+.ech-bar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 4px; }
+.ech-empty { margin-top: 14px; }
+.ech-group { margin-top: 18px; }
+.ech-group > h2 { display: flex; align-items: baseline; gap: 8px; padding: 0 4px 8px; font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+.ech-group > h2 .ech-date { font-size: 1.2rem; font-weight: 400; color: var(--ink-3); }
+.ech-group.ech-retard > h2 { color: var(--danger); }
+.ech-day + .ech-day { margin-top: 10px; }
+.ech-dayhead { padding: 0 4px 6px; font-size: 1.15rem; font-weight: 600; color: var(--ink-2); }
+.ech-rows { padding: 4px; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); }
+.ech-row {
+  display: grid; grid-template-columns: 28px 96px minmax(0, 1fr) auto;
+  grid-template-areas: "check when main side";
+  align-items: start; gap: 2px 10px; padding: 4px 8px;
+  border-top: 1px solid var(--line-soft); border-radius: var(--r-2);
+  transition: background-color var(--t-fast);
+}
+.ech-row:first-child { border-top: 0; }
+.ech-row:hover { background: var(--hover); border-top-color: transparent; }
+.ech-row:hover + .ech-row { border-top-color: transparent; }
+.ech-row > .todo-check, .ech-row > .ech-kind { grid-area: check; margin-top: 4px; }
+.ech-kind { display: grid; place-items: center; width: 28px; height: 28px; color: var(--kc, var(--ink-3)); }
+.ech-when { grid-area: when; display: flex; flex-direction: column; padding-top: 9px; min-width: 0; }
+.ech-when b { font-size: 1.25rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ech-day-short { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); white-space: nowrap; }
+.ech-main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 7px 0; text-align: left; color: inherit; border-radius: var(--r-1); }
+.ech-main:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.ech-title { font-size: 1.35rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.ech-meta { font-size: 1.2rem; color: var(--ink-3); overflow-wrap: anywhere; }
+.ech-meta .sep { margin: 0 6px; color: var(--line-strong); }
+.ech-note { font-size: 1.2rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.ech-side { grid-area: side; display: flex; align-items: center; gap: 6px; padding-top: 5px; }
+.ech-src { font-size: 1.1rem; color: var(--ink-3); white-space: nowrap; }
+.ech-row.done .ech-title { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.k-candidature { --kc: var(--danger); }
+.k-relance { --kc: var(--st-wishlist); }
+.k-autre { --kc: var(--st-applied); }
+@media (max-width: 640px) {
+  .ech-row { grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "check when side" "check main main"; }
+  .ech-when { flex-direction: row; gap: 8px; padding-top: 9px; }
+  .ech-main { padding-top: 0; }
+  .ech-src { display: none; }
+}
+
+/* Boîtes de la page : nouvelle échéance, coller un bilan. */
+.ech-modal { --modal-w: 640px; }
+.ech-paste { --modal-w: 760px; }
+.ech-modal-title { font-size: 1.4rem; font-weight: 600; color: var(--ink); }
+.ech-form { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 16px; overflow-y: auto; }
+.ech-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.ech-wide { grid-column: 1 / -1; }
+.ech-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; border: 0; padding: 0; margin: 0; }
+.ech-field > span, .ech-field > legend { font-size: 1.15rem; font-weight: 600; color: var(--ink-2); padding: 0; }
+.ech-radios { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 5px; font-size: 1.25rem; color: var(--ink-2); }
+.ech-radios label { display: inline-flex; align-items: center; gap: 7px; }
+.ech-radios input { accent-color: var(--accent-solid); }
+.ech-help { font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.ech-text { height: auto; min-height: 240px; padding: 10px 12px; line-height: 1.55; resize: vertical; }
+.ech-quote { font-size: 1.2rem; color: var(--ink-3); overflow-wrap: anywhere; }
+.ech-quote .dim { color: var(--ink-3); font-weight: 600; }
+.ech-error { font-size: 1.25rem; line-height: 1.45; color: var(--danger); }
+.ech-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ech-foot .grow { flex: 1; }
+.ech-count { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); }
+.ech-wait { font-size: 1.2rem; color: var(--ink-3); }
+.ech-confirm { display: inline-flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-2); }
+.ech-danger { color: var(--danger); }
+@media (max-width: 640px) {
+  .ech-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Ce que Kairo a lu : une ligne par élément, cochée seulement si l'écriture est sûre. */
+.bl-lines { display: flex; flex-direction: column; max-height: 54vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-panel); }
+.bl-line { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--line-soft); }
+.bl-line:first-child { border-top: 0; }
+.bl-pick { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent-solid); }
+.bl-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.bl-quote { font-size: 1.25rem; color: var(--ink); overflow-wrap: anywhere; }
+.bl-action { font-size: 1.2rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.bl-line.inert .bl-action { color: var(--ink-3); }
+.bl-issue { font-size: 1.2rem; color: var(--warn); }
+.bl-choose, .bl-title { margin-top: 4px; max-width: 440px; height: 30px; }
+.bl-status {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-top: 1px;
+  border: 1px solid var(--line); border-radius: var(--r-1);
+  font-size: 1.1rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap;
+}
+.bl-status.s-refus { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 36%, var(--line)); }
+.bl-status.s-fait { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 40%, var(--line)); }
+/* Fiche › Parcours : les échéances ouvertes de la candidature (160). */
+.tl-ech { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); }
+.tl-ech > .dim { font-size: 1.15rem; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+.tl-ech ul { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.tl-ech li { font-size: 1.25rem; color: var(--ink); overflow-wrap: anywhere; }
+.tl-ech-when { margin-right: 8px; font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 600; }

@@ -71,6 +71,9 @@ import type { CompanyProcess } from "./company-process";
 import { readCompanyProcesses } from "./company-process-db";
 import type { CompanyReapply, PostingRule } from "./company-history";
 import { readAliasGroups, readCompanyReapplies, readPostingRules } from "./company-history-db";
+import { readEcheances } from "./agenda/db";
+import { DEMO_ECHEANCES } from "./agenda/demo";
+import type { Echeance } from "./agenda/echeance";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 
@@ -664,6 +667,8 @@ export interface BootstrapData {
   companyReapplies: CompanyReapply[];
   /** Offres suivies dont l'annonce énonce un délai de recandidature (151) : identifiant → règle. */
   postingRules: Record<string, PostingRule>;
+  /** Échéances du compte (`echeance`, 160) ; null sans elle (l'agenda lit alors la timeline). */
+  echeances: Echeance[] | null;
   /** Offres suivies dont l'annonce est retirée (125) : identifiant → expiration ; vide sans elle. */
   offerExpiries: Record<string, OfferExpiry>;
   /**
@@ -706,6 +711,7 @@ export function mockBootstrapData(): BootstrapData {
     companyAliasGroups: [],
     companyReapplies: [],
     postingRules: {},
+    echeances: DEMO_ECHEANCES,
     offerExpiries: {},
     inboxCounts: mockInboxCounts(),
   };
@@ -910,7 +916,7 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies] = await Promise.all([
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -925,9 +931,9 @@ export async function supabaseBootstrapData(
     sb.from("scrape_run").select(SCRAPE_RUN_COLUMNS).order("started_at", { ascending: false }).limit(30),
     sb.from("profile").select("*").limit(1),
     // File llm_job (016 + 018) : jamais bloquant — table ou colonnes absentes → liste vide.
-    // Sans les notes de la Capture en file (115) : ce ne sont pas des jobs de Réglages, et leur
-    // payload porte une note — elle n'a rien à faire dans le chargement du shell.
-    sb.from("llm_job").select(LLM_JOB_COLUMNS).neq("kind", "capture_extract").order("created_at", { ascending: false }).limit(6),
+    // Sans les notes de la Capture (115) ni les bilans des Échéances (161) en file : ce ne sont
+    // pas des jobs de Réglages, et leur payload porte un texte — rien à faire dans le shell.
+    sb.from("llm_job").select(LLM_JOB_COLUMNS).not("kind", "in", "(capture_extract,agenda_extract)").order("created_at", { ascending: false }).limit(6),
     // Timeline des candidatures (022) : table absente → liste vide, jamais bloquant.
     sb.from("application_event").select("*").order("occurred_at", { ascending: false }).limit(2000),
     // Effectifs de la boîte (025) : RPC absente → comptages de repli, plus bas.
@@ -943,6 +949,8 @@ export async function supabaseBootstrapData(
     // Historique par entreprise (150) : noms réunis par le Réseau, délais notés. Jamais bloquant.
     readAliasGroups(sb),
     readCompanyReapplies(sb),
+    // Échéances (160) : jamais bloquant — table absente → null, l'agenda lit la timeline.
+    readEcheances(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -977,6 +985,7 @@ export async function supabaseBootstrapData(
     companyAliasGroups,
     companyReapplies,
     postingRules,
+    echeances,
     offerExpiries,
     inboxCounts,
   };

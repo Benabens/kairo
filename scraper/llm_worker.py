@@ -32,7 +32,9 @@ Prend les jobs `queued` / `waiting` de SON backend dont `run_after` est passé, 
   (`serve_captures`, un fil à part : une longue passe de notation ne le fait pas patienter),
   s'exécute dans le processus (un appel, `capture_extract.py`), et ne « retente plus tard »
   jamais : lu tout de suite, ou échec dit à l'écran. `--captures` ne sert que cette voie
-  (LaunchAgent `com.ben.kairo-capture-worker` sur le Mac du propriétaire).
+  (LaunchAgent `com.ben.kairo-capture-worker` sur le Mac du propriétaire) ;
+- Échéances (migration 161) : un job `agenda_extract` est le bilan qu'une personne a collé
+  dans la page Échéances. Même voie rapide, mêmes règles (`FAST_LANES`, `agenda_extract.py`).
 """
 
 from __future__ import annotations
@@ -46,11 +48,14 @@ import socket
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+import agenda_extract
 import capture_extract
 import db
 from scoring import limiter, llm, plans, routing
@@ -124,6 +129,54 @@ CAPTURE_PURGE_EVERY_MIN = 5
 # effacée passé 10 minutes, par un ménage qui repasse toutes les 5.
 CAPTURE_KEEP_MIN = 10
 _CAPTURE_COLUMNS = "id,user_id,kind,payload,backend,status,attempts,created_at"
+
+
+@dataclass(frozen=True)
+class FastLane:
+    """Une voie rapide : quelqu'un attend la réponse devant son écran — une note de la Capture
+    (115), un bilan des Échéances (161). Un appel, tout de suite ou pas du tout."""
+
+    kind: str
+    # Dans le journal : « capture », « bilan » (jamais le contenu).
+    label: str
+    # Le champ du payload que le modèle lit, et celui du résultat que l'écran attend.
+    content_key: str
+    result_key: str
+    stale_after_s: int
+    call_timeout_s: float
+    read: Callable[[object, dict], dict]
+    public_open: Callable[[], bool]
+    public_env: str
+
+
+FAST_LANES: dict[str, FastLane] = {
+    capture_extract.KIND: FastLane(
+        kind=capture_extract.KIND,
+        label="capture",
+        content_key="note",
+        result_key="extraction",
+        stale_after_s=capture_extract.STALE_AFTER_S,
+        call_timeout_s=capture_extract.CALL_TIMEOUT_S,
+        read=capture_extract.extract,
+        public_open=plans.capture_public_open,
+        public_env=plans.CAPTURE_PUBLIC_ENV,
+    ),
+    agenda_extract.KIND: FastLane(
+        kind=agenda_extract.KIND,
+        label="bilan",
+        content_key="text",
+        result_key="reading",
+        stale_after_s=agenda_extract.STALE_AFTER_S,
+        call_timeout_s=agenda_extract.CALL_TIMEOUT_S,
+        read=agenda_extract.extract,
+        public_open=plans.agenda_public_open,
+        public_env=plans.AGENDA_PUBLIC_ENV,
+    ),
+}
+# Le ménage des voies rapides (RPC) : celui de la Capture (115) toujours là ; ceux qu'une
+# migration plus récente apporte (161) peuvent manquer — leur absence n'arrête rien.
+CAPTURE_PURGE = "capture_job_purge"
+LATER_PURGES: tuple[str, ...] = ("agenda_job_purge",)
 
 
 # Arrêt demandé (SIGTERM d'un redéploiement) : la passe en cours est interrompue et son job
@@ -327,7 +380,7 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     job_id = job["id"]
     if job["kind"] in NO_LLM_KINDS:
         return run_no_llm_job(client, job, max_attempts=max_attempts, log=log)
-    if job["kind"] == capture_extract.KIND:
+    if job["kind"] in FAST_LANES:
         return run_capture_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
@@ -705,7 +758,8 @@ def _fail_capture(
     query = query.eq("status", "running") if running else query.in_("status", ["queued", "waiting"])
     query.execute()
     who = str(job["user_id"])[:8]
-    log(f"  ✗ {job['id'][:8]} capture (compte {who}) : {reason} — {detail[:120]}")
+    label = FAST_LANES[job["kind"]].label if job.get("kind") in FAST_LANES else "capture"
+    log(f"  ✗ {job['id'][:8]} {label} (compte {who}) : {reason} — {detail[:120]}")
     return "failed"
 
 
@@ -717,7 +771,7 @@ def _capture_failure(exc: BaseException) -> str:
     return f"{type(exc).__name__} {status}" if isinstance(status, int) else type(exc).__name__
 
 
-def _bound_capture_call(llm_client) -> None:
+def _bound_capture_call(llm_client, timeout_s: float = capture_extract.CALL_TIMEOUT_S) -> None:
     """Un appel court, sans longue série de nouvelles tentatives : l'écran attend une minute.
     Et son propre slot d'appel : le budget global (deux appels à la fois) est tenu par les
     passes de notation, derrière lesquelles la note de quelqu'un qui attend ne fait pas la
@@ -727,28 +781,30 @@ def _bound_capture_call(llm_client) -> None:
     )
     backend = getattr(llm_client, "backend", None)
     if hasattr(backend, "timeout"):  # CLI : durée du sous-processus `claude -p`
-        backend.timeout = capture_extract.CALL_TIMEOUT_S
+        backend.timeout = timeout_s
     sdk = getattr(backend, "client", None)
     if hasattr(sdk, "with_options"):  # SDK anthropic : délai et tentatives de CET appel
-        backend.client = sdk.with_options(timeout=capture_extract.CALL_TIMEOUT_S, max_retries=1)
+        backend.client = sdk.with_options(timeout=timeout_s, max_retries=1)
 
 
 def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
-    """Lit la note d'un job `capture_extract` — tout de suite ou pas du tout.
+    """Lit le contenu d'un job d'une voie rapide (`FAST_LANES` : la note d'un job
+    `capture_extract`, le bilan d'un job `agenda_extract`) — tout de suite ou pas du tout.
 
     Même règle de routage que tout job d'IA (le propriétaire sur son abonnement, un autre
     compte sur l'API, jamais l'inverse) ; pour l'API : interrupteur du service, plafond global,
     plafond du compte et quota du jour vérifiés AVANT l'appel. Aucune attente « on réessaiera
     dans 30 minutes » : backend indisponible, quota atteint ou erreur du modèle ferment le job
     avec leur raison, que l'écran dit à la personne. Ni la note ni une adresse dans un journal."""
+    lane = FAST_LANES[job["kind"]]
     job_id = job["id"]
     rows = client.table("llm_job").select(_CAPTURE_COLUMNS).eq("id", job_id).execute().data
     job = rows[0] if rows else job
     if job.get("status") not in ("queued", "waiting"):
-        log(f"  · {job_id[:8]} capture déjà prise ou fermée — ignorée")
+        log(f"  · {job_id[:8]} {lane.label} déjà pris ou fermé — ignoré")
         return "skipped"
     payload = job.get("payload") or {}
-    if _capture_age_s(job) > capture_extract.STALE_AFTER_S:
+    if _capture_age_s(job) > lane.stale_after_s:
         return _fail_capture(
             client, job, "expired", "expirée : personne ne l'attend plus", log=log, strip=True
         )
@@ -758,25 +814,25 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         who = "compte inconnu" if not email else f"compte → {wanted}"
         detail = f"routage refusé : {who}, worker {backend}"
         return _fail_capture(client, job, "error", detail, log=log)
-    note = str(payload.get("note") or "").strip()
-    if not note:
-        return _fail_capture(client, job, "error", "job sans note", log=log, strip=True)
+    content = str(payload.get(lane.content_key) or "").strip()
+    if not content:
+        return _fail_capture(client, job, "error", "job vide", log=log, strip=True)
     try:
         route = routing.resolve_for_user(email, failure_mode="none")
         if route.backend == routing.SDK:
-            if not plans.capture_public_open():
+            if not lane.public_open():
                 return _fail_capture(
                     client,
                     job,
                     "closed",
-                    f"Capture des comptes publics coupée ({plans.CAPTURE_PUBLIC_ENV}=0)",
+                    f"{lane.label} : comptes publics coupés ({lane.public_env}=0)",
                     log=log,
                 )
             routing.check_quota(
                 client,
                 job["user_id"],
-                estimated_usd=plans.estimate_usd(capture_extract.KIND, 1),
-                kind=capture_extract.KIND,
+                estimated_usd=plans.estimate_usd(lane.kind, 1),
+                kind=lane.kind,
                 items=1,
                 engaged=routing.engaged_usd(client, exclude_job_id=job_id),
             )
@@ -796,12 +852,12 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         last_error=None,
         worker=f"{socket.gethostname()}:{os.getpid()}",
     ):
-        log(f"  · {job_id[:8]} capture déjà prise par un autre worker — ignorée")
+        log(f"  · {job_id[:8]} {lane.label} déjà pris par un autre worker — ignoré")
         return "skipped"
-    log(f"  ▶ {job_id[:8]} capture (compte {str(job['user_id'])[:8]}, {backend})")
-    _bound_capture_call(route.client)
+    log(f"  ▶ {job_id[:8]} {lane.label} (compte {str(job['user_id'])[:8]}, {backend})")
+    _bound_capture_call(route.client, lane.call_timeout_s)
     try:
-        extraction = capture_extract.extract(route.client, {**payload, "note": note})
+        answer = lane.read(route.client, {**payload, lane.content_key: content})
     except Exception as exc:  # noqa: BLE001 — quelle que soit la panne, l'écran doit le savoir
         return _fail_capture(client, job, "error", _capture_failure(exc), log=log, running=True)
     finally:
@@ -812,7 +868,7 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
                 route,
                 user_id=job["user_id"],
                 job_id=job_id,
-                kind=capture_extract.KIND,
+                kind=lane.kind,
                 items=1,
             )
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
@@ -826,7 +882,7 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
                 "status": "done",
                 "finished_at": now().isoformat(),
                 "last_error": None,
-                "result": {"extraction": extraction, "model": route.client.model},
+                "result": {lane.result_key: answer, "model": route.client.model},
             }
         )
         .eq("id", job_id)
@@ -835,19 +891,20 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         .data
     )
     if not written:
-        log(f"  · {job_id[:8]} capture fermée pendant la lecture — rien n'est rendu")
+        log(f"  · {job_id[:8]} {lane.label} fermé pendant la lecture — rien n'est rendu")
         return "skipped"
-    log(f"  ✓ {job_id[:8]} capture lue")
+    log(f"  ✓ {job_id[:8]} {lane.label} lu")
     return "done"
 
 
 def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
-    """Les notes en file pour CE backend, les plus anciennes d'abord."""
+    """Les jobs des voies rapides (notes, bilans) en file pour CE backend, les plus anciens
+    d'abord."""
     return (
         client.table("llm_job")
         .select(_CAPTURE_COLUMNS)
         .eq("backend", backend)
-        .eq("kind", capture_extract.KIND)
+        .in_("kind", list(FAST_LANES))
         .in_("status", ["queued", "waiting"])
         .order("created_at")
         .limit(limit)
@@ -857,12 +914,19 @@ def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
 
 
 def purge_captures(client, *, log=print) -> int:
-    """Ménage (RPC `capture_job_purge`, migration 115) : une note ne reste pas en file — celle
-    d'un écran fermé sans prévenir est effacée, son job annulé. Tous les comptes."""
-    swept = client.rpc("capture_job_purge", {"p_minutes": CAPTURE_KEEP_MIN}).execute().data
+    """Ménage des voies rapides (RPC `capture_job_purge` 115, `agenda_job_purge` 161) : une note
+    ou un bilan ne reste pas en file — celui d'un écran fermé sans prévenir est effacé, son job
+    annulé. Tous les comptes. La note de la Capture d'abord ; une RPC de bilan absente (161 pas
+    encore appliquée) est dite au journal et n'arrête rien."""
+    swept = client.rpc(CAPTURE_PURGE, {"p_minutes": CAPTURE_KEEP_MIN}).execute().data
     count = int(swept or 0)
+    for name in LATER_PURGES:
+        try:
+            count += int(client.rpc(name, {"p_minutes": CAPTURE_KEEP_MIN}).execute().data or 0)
+        except Exception as exc:  # noqa: BLE001 — migration pas encore appliquée
+            log(f"  · ménage {name} indisponible ({type(exc).__name__})")
     if count:
-        log(f"  · ménage : {count} note(s) de Capture effacée(s) de la file")
+        log(f"  · ménage : {count} note(s) ou bilan(s) effacé(s) de la file")
     return count
 
 

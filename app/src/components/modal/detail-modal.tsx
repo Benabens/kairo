@@ -525,7 +525,7 @@ export function DetailModal() {
                   </div>
                 )}
                 <div className="m-prop">
-                  <label>{!opp.deadline && opp.startsAt ? "Événement" : "Échéance"}</label>
+                  <label>{!opp.deadline && opp.startsAt ? "Événement" : "Date limite"}</label>
                   <span className={`val mono${dl && dl.urgent ? (dl.overdue ? " danger" : " warn") : ""}`} style={dl && dl.urgent ? { color: dl.overdue ? "var(--danger)" : "var(--warn)" } : undefined}>
                     {opp.deadline
                       ? `${formatDateShort(opp.deadline)} · ${dl!.label}`
