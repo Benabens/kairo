@@ -168,6 +168,22 @@ sources:
      careers_url: "https://tower-research.com/open-positions/"}
   - {company: Virtu Financial, provider: greenhouse, slug: virtu,
      careers_url: "https://www.virtu.com/careers/"}
+  # Firmes de tête sans source jusqu'au 20/10/2026 (docs/couverture/RAPPORT.md) : board trouvé
+  # par l'API du fournisseur, nom du board vérifié (« Five Rings LLC - Careers », « Radix
+  # Trading University Job Board »…). Radix tient deux boards : le premier n'a que des postes
+  # étudiants (stages et premiers postes), le second les postes confirmés.
+  - {company: Five Rings, provider: greenhouse, slug: fiveringsllc, season: true,
+     careers_url: "https://fiverings.com/careers/"}
+  - {company: Akuna Capital, provider: greenhouse, slug: akunacapital, season: true,
+     careers_url: "https://akunacapital.com/careers"}
+  - {company: Radix Trading, provider: greenhouse, slug: radixuniversity, all_titles: true,
+     season: true, careers_url: "https://www.radixtrading.com/"}
+  - {company: Radix Trading, provider: greenhouse, slug: radixexperienced,
+     careers_url: "https://www.radixtrading.com/"}
+  - {company: Old Mission, provider: greenhouse, slug: oldmissioncapital,
+     careers_url: "https://www.oldmissioncapital.com/careers"}
+  - {company: Man Group, provider: greenhouse, slug: mangroup,
+     careers_url: "https://www.man.com/careers"}
   # Fintech / crypto
   - {company: Robinhood, provider: greenhouse, slug: robinhood}
   - {company: Coinbase, provider: greenhouse, slug: coinbase}

@@ -1,0 +1,93 @@
+"""Firmes de tête : le catalogue commun (`top_firms.yaml`) et celles d'un compte.
+
+Une entreprise est une firme de tête par un de ses noms écrits au catalogue, comparé sans
+casse, sans accents ni ponctuation — jamais par ressemblance (même règle que le Réseau et les
+doublons : alias explicites seulement).
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "top_firms.yaml"
+_PUNCT_RE = re.compile(r"[^\w]+")
+
+
+def name_key(name: str | None) -> str:
+    """« Amazon.com » → « amazon com » ; « Société Générale » → « societe generale »."""
+    decomposed = unicodedata.normalize("NFKD", str(name or "").casefold())
+    plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(_PUNCT_RE.sub(" ", plain).replace("_", " ").split())
+
+
+@dataclass(frozen=True, slots=True)
+class Firm:
+    name: str
+    category: str
+    aliases: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Catalogue:
+    firms: tuple[Firm, ...]
+    categories: dict[str, str]
+
+    def firm_of(self, company: str | None) -> Firm | None:
+        key = name_key(company)
+        if not key:
+            return None
+        return next(
+            (firm for firm in self.firms if key in {name_key(a) for a in firm.aliases}), None
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AccountFirms:
+    """Les firmes de tête d'UN compte. `key` : ce qui les décide (sa liste, le catalogue) —
+    il entre dans la version du classement, qui se rejoue quand il change."""
+
+    firms: tuple[Firm, ...]
+    key: str
+
+    def firm_of(self, company: str | None) -> Firm | None:
+        return Catalogue(self.firms, {}).firm_of(company)
+
+
+def for_account(catalogue: Catalogue, priority: list[str] | tuple[str, ...]) -> AccountFirms:
+    """Sans liste : tout le catalogue. Avec une liste : ses firmes (celles du catalogue avec
+    tous leurs noms, les autres sous le nom écrit), plus les firmes du catalogue des
+    catégories que la liste touche — une liste qui nomme Jane Street et Citadel vise le
+    trading et les fonds, pas les banques."""
+    names = [str(name) for name in priority if name_key(name)]
+    if not names:
+        firms = catalogue.firms
+    else:
+        own = [catalogue.firm_of(name) or Firm(name, "", (name,)) for name in names]
+        touched = {firm.category for firm in own if firm.category}
+        firms = tuple(
+            dict.fromkeys(
+                [*own, *(firm for firm in catalogue.firms if firm.category in touched)]
+            )
+        )
+    listed = ",".join(sorted({name_key(name) for name in names}))
+    catalogued = ";".join(f"{f.name}:{f.category}:{'|'.join(f.aliases)}" for f in catalogue.firms)
+    return AccountFirms(firms, f"{listed}#{catalogued}")
+
+
+def load(path: Path = CATALOGUE_PATH) -> Catalogue:
+    with path.open(encoding="utf-8") as handle:
+        data = yaml.safe_load(handle) or {}
+    firms = tuple(
+        Firm(
+            name=str(item["name"]),
+            category=str(item["category"]),
+            aliases=tuple(str(alias) for alias in item.get("aliases") or [item["name"]]),
+        )
+        for item in data.get("firms") or []
+    )
+    return Catalogue(firms, dict(data.get("categories") or {}))

@@ -14,7 +14,12 @@ peut réellement y aller. `rerank` la corrige avec ce que l'annonce dit d'elle-m
             seulement suggérée par le titre : signalée, presque sans effet ;
 - contrat   annonce rangée en stage dont ni le titre ni le texte ne parlent de stage (la
             recherche « internship » de LinkedIn rend aussi des postes salariés) : la moitié ;
-            titre de poste confirmé : moins encore. La seule règle qui ne lit pas le profil.
+            titre de poste confirmé : moins encore. La seule règle qui ne lit pas le profil ;
+- firme de tête (rank-v4)  un stage chez une firme de tête du compte (`scoring/top_firms.py`),
+            que l'IA juge dans ses domaines et que rien ne ferme (niveau trop haut, poste
+            salarié, langue, visa refusé, pays hors de portée) : une petite prime, et les
+            pénalités d'incertitude allégées — visa dont l'annonce ne dit rien, annonce sans
+            texte. Elle ne lit que le nom de l'employeur, jamais un texte du compte.
 
 Un champ non déclaré éteint SA règle : profil vide = seule la règle du contrat joue. Les
 pénalités se multiplient, et la raison les nomme avant celle de l'IA. Rien ici ne lit un
@@ -34,7 +39,8 @@ from dataclasses import dataclass
 from .geo import EU_EEA
 
 # À incrémenter quand le barème ci-dessous change. v2 (13/10/2026) : type de contrat.
-RANK_VERSION = "rank-v3"
+# v4 (20/10/2026) : firme de tête.
+RANK_VERSION = "rank-v4"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
@@ -55,6 +61,29 @@ _LANGUAGE_UNSURE_FACTOR = 0.85
 # pour la meilleure note. Titre de poste confirmé (« Senior », « Lead ») : plus bas encore.
 _UNMARKED_ROLE_FACTOR = 0.5
 _SENIOR_ROLE_FACTOR = 0.3
+# Firme de tête (rank-v4, demande de Ben du 20/10 : un stage éligible chez Citadel doit sortir
+# en tête). Seulement au-dessus d'une note d'intérêt qui dit que l'IA voit le rôle dans les
+# domaines du compte (barème de l'IA : 80-100 = stage dans ses domaines, 50-79 = adéquation
+# imparfaite) ; jamais sur ce qu'une autre règle ferme.
+_TOP_FIRM_MIN_INTEREST = 70
+_TOP_FIRM_BONUS = 1.10
+# Visa à obtenir, l'annonce n'en dit rien : la pénalité d'un pays « visa » devient celle d'une
+# annonce qui dit sponsoriser, un peu moins. Un refus écrit reste un refus.
+_TOP_FIRM_VISA_FACTOR = 0.9
+# Annonce sans texte (reprise d'un agrégateur) : le niveau reste « à vérifier », la pénalité
+# devient légère.
+_TOP_FIRM_NO_TEXT_FACTOR = 0.95
+_TOP_FIRM_BLOCKERS = frozenset(
+    {
+        "niveau:trop-haut",
+        "type:poste-confirmé",
+        "type:à-vérifier",
+        "langue:non-parlée",
+        "visa:refusé",
+        "geo:hors-zone",
+    }
+)
+TOP_FIRM_FLAG = "firme:tête"
 
 # Groupes acceptés dans `work_countries` / `visa_countries`.
 _GROUPS: dict[str, frozenset[str]] = {"EU": EU_EEA, "UE": EU_EEA, "EEA": EU_EEA, "EEE": EU_EEA}
@@ -165,14 +194,16 @@ class Seeker:
         )
 
 
-def version(seeker: Seeker) -> str:
-    """Empreinte du barème et des champs du profil lus par les règles."""
+def version(seeker: Seeker, firms: str = "") -> str:
+    """Empreinte du barème, des champs du profil lus par les règles, et de ce qui décide des
+    firmes de tête du compte (`top_firms.AccountFirms.key`)."""
     payload = {
         "rank": RANK_VERSION,
         "work": sorted(seeker.work),
         "visa": sorted(seeker.visa),
         "languages": sorted(seeker.languages),
         "level": seeker.level,
+        "firms": hashlib.sha256(firms.encode("utf-8")).hexdigest()[:12] if firms else "",
     }
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return f"{RANK_VERSION}-{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:12]}"
@@ -187,8 +218,11 @@ class Reading:
     flags: tuple[str, ...] = ()
 
 
-def _place(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]:
-    """(facteur, phrase, drapeaux) du lieu : le meilleur des pays de l'annonce."""
+def _place(
+    signals: dict, seeker: Seeker, top: bool = False
+) -> tuple[float, str | None, list[str]]:
+    """(facteur, phrase, drapeaux) du lieu : le meilleur des pays de l'annonce. `top` : firme
+    de tête, un pays « visa » dont l'annonce ne refuse pas le visa pèse moins."""
     countries = [c for c in signals.get("countries") or [] if isinstance(c, str)]
     if not seeker.work:
         return 1.0, None, []
@@ -203,6 +237,8 @@ def _place(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]
     country = with_visa or countries[0]
     label = _COUNTRY_LABEL.get(country, country)
     factor = (_VISA_FACTORS if with_visa else _OUT_FACTORS)[sponsor]
+    if top and with_visa and sponsor != "refused":
+        factor = max(factor, _TOP_FIRM_VISA_FACTOR)
     flags = ["geo:visa" if with_visa else "geo:hors-zone"]
     note = f"{label} : visa à obtenir" if with_visa else f"{label} : hors de tes pays"
     if sponsor == "offered":
@@ -214,7 +250,9 @@ def _place(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]
     return factor, note, flags
 
 
-def _level(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]:
+def _level(
+    signals: dict, seeker: Seeker, top: bool = False
+) -> tuple[float, str | None, list[str]]:
     asked = signals.get("level")
     if seeker.level is None:
         return 1.0, None, []
@@ -222,7 +260,8 @@ def _level(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]
     if asked is None and unread and LEVELS[seeker.level] < LEVELS["phd"]:
         # Ni le titre ni un texte ne disent le niveau : l'annonce passe derrière celles
         # qu'on a pu lire, sans être écartée.
-        return _NO_TEXT_FACTOR, "annonce sans texte : niveau non vérifié", ["niveau:à-vérifier"]
+        note = "annonce sans texte : niveau non vérifié"
+        return _TOP_FIRM_NO_TEXT_FACTOR if top else _NO_TEXT_FACTOR, note, ["niveau:à-vérifier"]
     if asked not in _LEVEL_LABEL:
         return 1.0, None, []
     gap = LEVELS[asked] - LEVELS[seeker.level]
@@ -237,7 +276,9 @@ def _level(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]
     return _LEVEL_GAP_FACTORS[min(gap, 3)], note, ["niveau:trop-haut"]
 
 
-def _language(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]:
+def _language(
+    signals: dict, seeker: Seeker, top: bool = False
+) -> tuple[float, str | None, list[str]]:
     lang = signals.get("lang")
     if not seeker.languages or not isinstance(lang, str) or lang in seeker.languages:
         return 1.0, None, []
@@ -248,7 +289,9 @@ def _language(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[st
     return _FOREIGN_LANGUAGE_FACTOR, f"annonce en {label}", ["langue:non-parlée"]
 
 
-def _contract(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]:
+def _contract(
+    signals: dict, seeker: Seeker, top: bool = False
+) -> tuple[float, str | None, list[str]]:
     """Annonce rangée en stage qui n'en est pas un (`signals.role`). Ne lit pas le profil :
     c'est l'annonce qui est mal rangée, pour tous les comptes."""
     role = signals.get("role")
@@ -260,13 +303,16 @@ def _contract(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[st
     return 1.0, None, []
 
 
-def _assess(signals: dict | None, seeker: Seeker) -> tuple[float, list[str], list[str]]:
-    """(facteur, phrases, drapeaux) : les règles, dans l'ordre lieu, niveau, langue, contrat."""
+def _assess(
+    signals: dict | None, seeker: Seeker, top: bool = False
+) -> tuple[float, list[str], list[str]]:
+    """(facteur, phrases, drapeaux) : les règles, dans l'ordre lieu, niveau, langue, contrat.
+    `top` : l'offre est un stage éligible d'une firme de tête (`rerank`)."""
     factor = 1.0
     notes: list[str] = []
     flags: list[str] = []
     for rule in (_place, _level, _language, _contract):
-        rule_factor, note, rule_flags = rule(signals or {}, seeker)
+        rule_factor, note, rule_flags = rule(signals or {}, seeker, top)
         factor *= rule_factor
         if note:
             notes.append(note)
@@ -276,7 +322,10 @@ def _assess(signals: dict | None, seeker: Seeker) -> tuple[float, list[str], lis
     # facteurs, le plus sévère reste : la règle de la langue ne s'en trouve jamais adoucie.
     unread = {"niveau:à-vérifier", "langue:à-vérifier"} <= set(flags)
     if unread and (signals or {}).get("no_text") and (signals or {}).get("level") is None:
-        factor /= max(_NO_TEXT_FACTOR, _LANGUAGE_UNSURE_FACTOR)
+        if top:  # le même manque, pour une firme de tête : la seule pénalité légère du niveau
+            factor /= _LANGUAGE_UNSURE_FACTOR
+        else:
+            factor /= max(_NO_TEXT_FACTOR, _LANGUAGE_UNSURE_FACTOR)
     return factor, notes, flags
 
 
@@ -287,9 +336,18 @@ def factor(signals: dict | None, seeker: Seeker) -> float:
 
 
 def rerank(
-    base_score: int, base_reason: str | None, signals: dict | None, seeker: Seeker
+    base_score: int,
+    base_reason: str | None,
+    signals: dict | None,
+    seeker: Seeker,
+    *,
+    top_firm: str | None = None,
 ) -> Reading:
     """Note d'intérêt + faits de l'annonce + profil → la lecture du compte.
+
+    `top_firm` : la firme de tête du compte qui publie ce STAGE (l'appelant ne la donne que
+    pour un stage, `ranking.Ranker`) ; la règle ne joue que si l'IA voit le rôle dans les
+    domaines du compte et qu'aucune autre règle ne ferme la porte.
 
     Une note à 0 (offre écartée par les règles) reste telle quelle ; une offre notée ne tombe
     jamais à 0, palier réservé aux offres écartées."""
@@ -297,6 +355,11 @@ def rerank(
     if base_score <= 0:
         return Reading(base_score, base_reason)
     weight, notes, flags = _assess(signals, seeker)
+    if top_firm and base_score >= _TOP_FIRM_MIN_INTEREST and not _TOP_FIRM_BLOCKERS & set(flags):
+        weight, notes, flags = _assess(signals, seeker, top=True)
+        weight *= _TOP_FIRM_BONUS
+        notes.insert(0, f"firme de tête ({top_firm})")
+        flags.append(TOP_FIRM_FLAG)
     score = max(1, min(100, int(base_score * weight + 0.5)))
     if score != base_score:
         notes.append(f"intérêt {base_score}")
