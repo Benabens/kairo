@@ -92,49 +92,51 @@ export function TargetsPicker({
                       {t.names.length > 1 ? <span className="tgt-aka"> · aussi {t.names.slice(1).join(", ")}</span> : null}
                     </span>
                     <span className="tgt-ctl">
-                      <span className="seg tgt-seg" role="group" aria-label={`Niveau de ${t.company}`}>
-                        {TIERS.map((level) => (
+                      <span className="tgt-levels">
+                        <span className="seg tgt-seg" role="group" aria-label={`Niveau de ${t.company}`}>
+                          {TIERS.map((level) => (
+                            <button
+                              key={level}
+                              type="button"
+                              className={t.tier === level ? "on" : undefined}
+                              aria-pressed={t.tier === level}
+                              disabled={disabled}
+                              onClick={() => onChange(setTier(value, t.company, level))}
+                            >
+                              {TIER_LABEL[level]}
+                            </button>
+                          ))}
+                        </span>
+                        <span className="tgt-tools">
                           <button
-                            key={level}
                             type="button"
-                            className={t.tier === level ? "on" : undefined}
-                            aria-pressed={t.tier === level}
-                            disabled={disabled}
-                            onClick={() => onChange(setTier(value, t.company, level))}
+                            className="iconbtn tgt-up"
+                            aria-label={`Monter ${t.company}`}
+                            disabled={disabled || i === 0}
+                            onClick={() => onChange(moveTarget(value, t.company, -1))}
                           >
-                            {TIER_LABEL[level]}
+                            <Icon name="chevron" size={15} />
                           </button>
-                        ))}
+                          <button
+                            type="button"
+                            className="iconbtn"
+                            aria-label={`Descendre ${t.company}`}
+                            disabled={disabled || i === rows.length - 1}
+                            onClick={() => onChange(moveTarget(value, t.company, 1))}
+                          >
+                            <Icon name="chevron" size={15} />
+                          </button>
+                        </span>
                       </span>
-                      <span className="tgt-tools">
-                        <button
-                          type="button"
-                          className="iconbtn tgt-up"
-                          aria-label={`Monter ${t.company}`}
-                          disabled={disabled || i === 0}
-                          onClick={() => onChange(moveTarget(value, t.company, -1))}
-                        >
-                          <Icon name="chevron" size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="iconbtn"
-                          aria-label={`Descendre ${t.company}`}
-                          disabled={disabled || i === rows.length - 1}
-                          onClick={() => onChange(moveTarget(value, t.company, 1))}
-                        >
-                          <Icon name="chevron" size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="iconbtn tgt-remove"
-                          aria-label={`Retirer ${t.company}`}
-                          disabled={disabled}
-                          onClick={() => onChange(removeTarget(value, t.company))}
-                        >
-                          <Icon name="x" size={14} />
-                        </button>
-                      </span>
+                      <button
+                        type="button"
+                        className="iconbtn tgt-remove"
+                        aria-label={`Retirer ${t.company}`}
+                        disabled={disabled}
+                        onClick={() => onChange(removeTarget(value, t.company))}
+                      >
+                        <Icon name="x" size={14} />
+                      </button>
                     </span>
                   </li>
                 ))}

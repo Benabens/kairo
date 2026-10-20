@@ -1562,12 +1562,12 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .tgt-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px 4px 10px; }
 .tgt-row + .tgt-row { border-top: 1px solid var(--line-soft); }
 .tgt-rank { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); font-variant-numeric: tabular-nums; }
-.tgt-name { font-size: 1.25rem; font-weight: 500; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.tgt-name { font-size: 1.25rem; font-weight: 500; color: var(--ink); min-width: 0; overflow-wrap: break-word; }
 .tgt-aka { font-weight: 400; color: var(--ink-3); }
-.tgt-ctl { display: flex; align-items: center; gap: 8px; }
+.tgt-ctl, .tgt-levels { display: flex; align-items: center; gap: 8px; }
 .tgt-tools { display: flex; gap: 2px; }
-.tgt-tools .iconbtn { width: 28px; height: 28px; }
-.tgt-tools .iconbtn:disabled { opacity: 0.35; pointer-events: none; }
+.tgt-ctl .iconbtn { width: 28px; height: 28px; }
+.tgt-ctl .iconbtn:disabled { opacity: 0.35; pointer-events: none; }
 .tgt-up svg { transform: rotate(180deg); }
 .tgt-remove:hover { color: var(--danger); }
 .tgt-family { display: grid; gap: 6px; margin-top: 10px; }
@@ -1578,11 +1578,14 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .tgt-chip.on { color: var(--accent-bright); border-color: var(--accent-line); background: var(--accent-soft); }
 .tgt-chip:disabled { opacity: 0.45; }
 @media (max-width: 640px) {
-  .tgt-row { grid-template-columns: 22px minmax(0, 1fr); row-gap: 2px; padding-top: 8px; }
-  .tgt-ctl { grid-column: 2; justify-content: space-between; }
+  /* Étroit : les outils à droite du nom, le niveau dessous (rien ne déborde, même à 44 px). */
+  .tgt-row { row-gap: 2px; padding-top: 6px; padding-bottom: 8px; }
+  .tgt-ctl { display: contents; }
+  .tgt-remove { grid-column: 3; grid-row: 1; }
+  .tgt-levels { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
 }
 @media (pointer: coarse) {
-  .tgt-tools .iconbtn { width: 44px; height: 44px; }
+  .tgt-ctl .iconbtn { width: 44px; height: 44px; }
   .tgt-chip { min-height: 44px; }
 }
 .welcome-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 16px; }
