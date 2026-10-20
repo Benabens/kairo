@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unittest
 
-from dedupe import cluster_key, company_key, elect, title_key
+from dedupe import cluster_key, company_key, elect, gather, title_key
 from scoring.geo import city_key
 
 AMAZON = "2027 Software Dev Engineer Intern - Germany"
@@ -311,6 +311,83 @@ class ElectTests(unittest.TestCase):
             row("gh", "ats:lever:x", description=True),
         ]
         self.assertEqual(elect(members), elect(list(reversed(members))))
+
+
+def placed(
+    id_: str, source: str, title: str, company: str, location: str, space: str, **more
+) -> dict:
+    """Une ligne du catalogue telle que la passe des doublons la lit (`rerank`)."""
+    return {
+        **row(id_, source, location=location, **more),
+        "cluster_key": cluster_key(title, company, location, space),
+    }
+
+
+def verdict(rows: list[dict]) -> dict[str, str | None]:
+    """Ce que `rerank.plan_duplicates` décide : chaque groupe d'annonce, puis son élection."""
+    out: dict[str, str | None] = {r["id"]: None for r in rows}
+    for members in gather(rows):
+        out.update(elect(members))
+    return out
+
+
+class OtherSpaceTests(unittest.TestCase):
+    """Une copie d'agrégateur rangée « stage » par la recherche qui l'a trouvée, et l'annonce de
+    la page carrière qui dit « emploi » : la même annonce (cas du catalogue au 20/10/2026 —
+    48 copies, dont 35 sans texte). C'est la page carrière qui dit ce qu'est l'annonce."""
+
+    def test_a_copy_joins_the_careers_page_whatever_space_it_was_filed_in(self) -> None:
+        rows = [
+            placed("gh", "ats:greenhouse:drweng", "Quantitative Researcher Equities", "DRW",
+                   "London, Singapore", "job", description=True),
+            placed("li", "linkedin", "Quantitative Researcher Equities", "DRW",
+                   "London, England, UK", "internship"),
+        ]
+        self.assertEqual(verdict(rows), {"gh": None, "li": "gh"})
+
+    def test_same_with_a_single_city(self) -> None:
+        rows = [
+            placed("gh", "ats:greenhouse:imc", "Machine Learning Engineer", "IMC Trading",
+                   "London, United Kingdom", "job", description=True),
+            placed("li", "linkedin", "Machine Learning Engineer", "IMC Trading",
+                   "London, England, UK", "internship"),
+        ]
+        self.assertEqual(verdict(rows), {"gh": None, "li": "gh"})
+
+    def test_two_careers_pages_in_two_spaces_stay_two_postings(self) -> None:
+        rows = [
+            placed("campus", "ats:eightfold:campusjobs.mlp.com", "Quant Researcher", "Millennium",
+                   "London", "internship", description=True),
+            placed("pro", "ats:eightfold:mlp.eightfold.ai", "Quant Researcher", "Millennium",
+                   "London", "job", description=True),
+            placed("li", "linkedin", "Quant Researcher", "Millennium", "London, England, UK",
+                   "internship"),
+        ]
+        got = verdict(rows)
+        self.assertEqual((got["campus"], got["pro"]), (None, None))
+        self.assertEqual(got["li"], "campus")  # la copie rejoint celle de son espace
+
+    def test_a_copy_never_bridges_two_careers_pages_of_different_spaces(self) -> None:
+        # Une annonce « emploi » à deux villes et un stage d'un autre board, même titre, à
+        # Londres : la copie qui les relie ne fait pas passer le stage derrière l'emploi.
+        rows = [
+            placed("pro", "ats:eightfold:mlp.eightfold.ai", "Quant Researcher", "Millennium",
+                   "London, Singapore", "job", description=True),
+            placed("campus", "ats:eightfold:campusjobs.mlp.com", "Quant Researcher", "Millennium",
+                   "London", "internship", description=True),
+            placed("li", "linkedin", "Quant Researcher", "Millennium", "London, England, UK",
+                   "internship"),
+        ]
+        got = verdict(rows)
+        self.assertEqual((got["pro"], got["campus"]), (None, None))
+        self.assertIn(got["li"], ("pro", "campus"))
+
+    def test_without_a_careers_page_the_space_still_tells_two_copies_apart(self) -> None:
+        rows = [
+            placed("li", "linkedin", "Software Engineer", "Acme", "London", "internship"),
+            placed("in", "indeed", "Software Engineer", "Acme", "London", "job"),
+        ]
+        self.assertEqual(verdict(rows), {"li": None, "in": None})
 
 
 if __name__ == "__main__":
