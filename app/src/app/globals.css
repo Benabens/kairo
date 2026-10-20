@@ -343,8 +343,8 @@ html:has(.app), body:has(.app) { overflow: hidden; }
    sans lui, ce texte prend pour repère la rangée, échappe au rognage du titre et, au bout d'un titre long, élargit
    la page (défilement horizontal vu en prod le 17/10). */
 .tlink { position: relative; color: inherit; cursor: pointer; }
-.tlink:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
-.tlink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
+.tlink:hover, .olink:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
+.tlink:focus-visible, .olink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
 /* Bouton-lien inline (« Réessayer », « Recharger la page ») : même voix que .tlink, cible ≥ 24 px. */
 .tlink-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 0 2px; color: var(--accent-bright); font-weight: 550; text-decoration: underline; text-underline-offset: 2px; }
 .tlink-btn:hover { color: var(--ink); }
@@ -705,7 +705,8 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .m-annonce[open] > summary { margin-bottom: 12px; }
 
 /* Page de l'offre (/offres/<id>) : la fiche dans un panneau, sous une barre (fil, lien, annonce). */
-.offer-page { max-width: 1180px; padding-top: 18px; }
+/* Plus étroite que --content-max : une colonne de lecture (≤ 72 ch) et la méta, sans vide entre les deux. */
+.offer-page { max-width: min(var(--content-max), 118rem); padding-top: 18px; }
 .offer-bar { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-bottom: 12px; }
 .offer-bar .grow { flex: 1; }
 .offer-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 1.25rem; color: var(--ink-3); white-space: nowrap; }
@@ -722,9 +723,7 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 
 /* Une offre = un vrai lien vers sa page. Étiré, il couvre sa rangée (qui est `position: relative`) ;
    les boutons de la rangée restent au-dessus. */
-.olink { color: inherit; text-decoration: none; cursor: pointer; }
-.olink:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
-.olink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
+.olink { color: inherit; text-decoration: none; cursor: pointer; }   /* survol et focus : ceux de .tlink */
 .olink-stretch { position: static; }
 .olink-stretch::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .has-olink { position: relative; }
@@ -766,7 +765,7 @@ html:has(.app), body:has(.app) { overflow: hidden; }
   font-size: 1.1rem; line-height: 16px; color: var(--ink-3);
 }
 .cmdk-offer .state-badge { height: 18px; }
-.cmdk-offer.retired .cmdk-title { color: var(--ink-2); font-weight: 450; }
+.cmdk-offer.retired .cmdk-title { color: var(--ink-2); font-weight: 500; }
 .cmdk-foot {
   display: flex; justify-content: flex-end; gap: 16px; margin: 0; padding: 8px 14px;
   border-top: 1px solid var(--line); font-size: 1.1rem; color: var(--ink-3);
@@ -1463,6 +1462,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   /* En-tête de la fiche : « Annonce » devient sa seule flèche (le nom reste lu), le fil garde sa place. */
   .modal-head .ft-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .modal-head { gap: 6px; padding-left: 16px; }
+  .offer-crumbs .oc-space { display: none; }
+  .offer-bar { gap: 10px; }
 }
 @media (max-width: 640px) {
   .ag-when .sub { display: none; }
@@ -1481,6 +1482,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 @media (pointer: coarse) {
   .btn, .filter, .tier, .iconbtn, .side-link, .side-me, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
   .tiers-reset, .tag-more, .col-add, .block-link, .field-in, .net-select, .side-search, .side-sub, .side-menu-item, .kpi, .upd-btn, .th-btn, .seg button { min-height: 44px; }
+  .offer-crumbs a { display: inline-flex; align-items: center; min-height: 44px; }
   /* Pipeline : boutons d'en-tête de colonne et de couloir à 44 px, sans grandir l'en-tête (marges négatives). */
   .col-tool { width: 44px; height: 44px; }
   .col-tools { margin: -13px -12px -13px auto; gap: 0; }
@@ -2579,8 +2581,8 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .todo-check input:active + .todo-box { transform: scale(0.88); }
 .todo-check input:focus-visible + .todo-box { outline: 2px solid color-mix(in oklab, var(--accent) 75%, transparent); outline-offset: 2px; }
 .todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 0; text-align: left; color: inherit; }
-button.todo-body { cursor: pointer; }
-button.todo-body:hover .todo-text { text-decoration-color: var(--accent-bright); }
+:is(button, a).todo-body { cursor: pointer; }
+:is(button, a).todo-body:hover .todo-text { text-decoration-color: var(--accent-bright); }
 .todo-text {
   font-size: 1.3rem; font-weight: 500; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere;
   text-decoration: line-through; text-decoration-color: transparent; text-decoration-thickness: 1.5px;

@@ -44,7 +44,7 @@ import {
   scoreColorVar,
   scoreReasonText,
   sourceLabel,
-  SPACES,
+  SPACE_LABELS,
 } from "@/lib/constants";
 import { cityOf } from "@/lib/inbox";
 import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf } from "@/lib/timeline";
@@ -79,8 +79,6 @@ const HORIZON_GLYPH = (
     <circle cx="12" cy="9" r="3.2" fill="currentColor" />
   </svg>
 );
-
-export const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<OpportunityWithApplication["space"], string>;
 
 function ago(iso: string | null): string {
   if (!iso) return "—";
@@ -224,7 +222,6 @@ export function OfferFiche({
   const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
   const Title = variant === "page" ? "h1" : "h2";
 
-  const close = onClose;
   /**
    * Quitter la fiche pour un autre écran (Chemins, Mon CV). Dans la fenêtre, l'adresse de l'offre
    * est remplacée par celle de l'écran (pas de retour arrière qui courrait contre la navigation) ;
@@ -234,13 +231,13 @@ export function OfferFiche({
   function leaveFiche(): void {
     if (!leaving) return;
     leaveOverlay();
-    close();
+    onClose();
   }
 
   function like() {
     const oppId = opp.id;
     const company = opp.company;
-    close();
+    onClose();
     store.follow(oppId);
     toast(`${company} ajouté à la Wishlist`, {
       action: { label: "Annuler", onClick: () => store.restoreToInbox(oppId, "saved") },
@@ -248,7 +245,7 @@ export function OfferFiche({
   }
   function skip() {
     const oppId = opp.id;
-    close();
+    onClose();
     store.ignore(oppId);
     toast("Signal ignoré", {
       action: { label: "Annuler", onClick: () => store.restoreToInbox(oppId, "ignored") },
@@ -259,7 +256,7 @@ export function OfferFiche({
     const oppId = opp.id;
     const prev: ApplicationStatus = app.status;
     store.setStatus(oppId, "rejected");
-    close();
+    onClose();
     toast(`${opp.company} archivé`, {
       action: { label: "Annuler", onClick: () => store.setStatus(oppId, prev) },
     });
@@ -442,7 +439,7 @@ export function OfferFiche({
         )}
       </p>
     ) : (
-      <AnnonceText text={opp.description} headingLevel={variant === "page" ? 3 : 4} />
+      <AnnonceText text={opp.description} />
     );
 
   return (
@@ -508,7 +505,7 @@ export function OfferFiche({
             </div>
             <div className="m-prop">
               <dt>Espace</dt>
-              <dd className="val">{SPACE_LABEL[opp.space]}</dd>
+              <dd className="val">{SPACE_LABELS[opp.space]}</dd>
             </div>
             {salary ? (
               <div className="m-prop">

@@ -10,6 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
+import { OfferLink } from "@/components/ui/offer-link";
 import { remainingLabel } from "@/lib/dashboard";
 import { openAutoTasks, splitItems, staleAcks, TODO_TEXT_MAX, type AutoTask } from "@/lib/todo";
 import type { Todos } from "./use-todos";
@@ -126,10 +127,18 @@ export function TodoList({ todos, autos, today, nowIso, onOpen }: { todos: Todos
                     toast(`${t.text} : fait.`, { action: { label: "Annuler", onClick: () => todos.unsee(t.key) } });
                   }}
                 />
-                <button type="button" className="todo-body" onClick={() => onOpen(t)}>
-                  <span className="todo-text">{t.text}</span>
-                  <span className="todo-detail">{t.detail}</span>
-                </button>
+                {/* Une tâche sur une offre est un lien vers sa fiche (Cmd + clic : sa page dans un nouvel onglet). */}
+                {"opportunityId" in t.open ? (
+                  <OfferLink bare id={t.open.opportunityId} className="todo-body" onOpen={() => onOpen(t)}>
+                    <span className="todo-text">{t.text}</span>
+                    <span className="todo-detail">{t.detail}</span>
+                  </OfferLink>
+                ) : (
+                  <button type="button" className="todo-body" onClick={() => onOpen(t)}>
+                    <span className="todo-text">{t.text}</span>
+                    <span className="todo-detail">{t.detail}</span>
+                  </button>
+                )}
                 <span className="todo-auto" title="Ajoutée par Kairo : elle disparaît d'elle-même quand c'est fait.">
                   <Icon name="zap" size={12} />
                   <span className="sr-only">Tâche ajoutée par Kairo</span>

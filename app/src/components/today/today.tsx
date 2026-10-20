@@ -13,7 +13,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { openOnKey, ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
 import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
-import { offerHref, opensElsewhere } from "@/lib/offer-route";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
@@ -467,18 +466,9 @@ function AgendaTarget({ it, className, title, onOpen, children }: { it: AgendaIt
   const offerId = it.open.type === "offer" ? it.open.id : it.open.type === "echeance" ? it.open.offer : null;
   if (offerId) {
     return (
-      <a
-        className={className}
-        href={offerHref(offerId)}
-        title={title}
-        onClick={(e) => {
-          if (opensElsewhere(e)) return;
-          e.preventDefault();
-          onOpen(it);
-        }}
-      >
+      <OfferLink bare id={offerId} className={className} title={title} onOpen={() => onOpen(it)}>
         {children}
-      </a>
+      </OfferLink>
     );
   }
   return (

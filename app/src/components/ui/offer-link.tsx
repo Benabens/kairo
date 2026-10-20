@@ -8,12 +8,13 @@
  *
  * Dans une rangée (Inbox, Aujourd'hui, Réseau…), le lien est ÉTIRÉ sur toute la rangée
  * (`stretch`, CSS `.olink-stretch::after`) : la rangée entière est le lien, ses boutons restent
- * au-dessus. La rangée garde le focus clavier (`useOfferRow`) : Entrée ouvre la fiche,
+ * au-dessus. La rangée garde le focus clavier (`offerRowHandlers`) : Entrée ouvre la fiche,
  * Cmd / Ctrl + Entrée la page complète dans un nouvel onglet.
  */
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { offerHref, opensElsewhere } from "@/lib/offer-route";
 import { isOwnOfferPage } from "@/lib/offer-nav";
+import { openOnKey } from "@/components/ui/atoms";
 import { useAppStore } from "@/lib/store";
 
 /** La page complète de l'offre, dans un nouvel onglet (clavier : Cmd / Ctrl + Entrée). */
@@ -42,7 +43,7 @@ export function OfferLink({
   label?: string;
   /** Faux quand la rangée porte déjà le focus clavier : un seul arrêt par offre. */
   focusable?: boolean;
-  /** La rangée ENTIÈRE est ce lien (file « À envoyer ») : son propre habillage, pas celui d'un titre. */
+  /** Sans l'habillage d'un titre de rangée : la classe donnée fait tout (rangée de la file, bouton « Fiche »…). */
   bare?: boolean;
   title?: string;
   children: ReactNode;
@@ -93,15 +94,12 @@ export function offerRowHandlers(id: string, open: () => void) {
       openOfferInNewTab(id);
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      if (e.target !== e.currentTarget) return;
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      if (e.target === e.currentTarget && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         openOfferInNewTab(id);
-      } else if (e.key === "Enter" || e.key === " ") {
-        // preventDefault : le keypress qui suit irait au bouton Fermer que la fiche focalise.
-        e.preventDefault();
-        open();
+        return;
       }
+      openOnKey(open)(e);
     },
   };
 }

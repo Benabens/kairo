@@ -45,7 +45,7 @@ import {
   KANBAN_ARCHIVED_STATUSES,
   KANBAN_COLUMNS,
   SPACE_IDS,
-  SPACES,
+  SPACE_LABELS,
   type KanbanColumn,
 } from "@/lib/constants";
 import { daysSince, formatDateShort, daysUntil, referenceNowMs } from "@/lib/format";
@@ -74,7 +74,6 @@ import { ProcessMenu } from "./process-menu";
 import { IN_PROCESS_BADGE, processLine, processOf } from "@/lib/company-process";
 import { EXPIRED_BADGE, expiryHeadline } from "@/lib/offer-health";
 
-const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
 
 // Glyphe « horloge » de l'âge dans l'étape.
 const CLOCK = (
@@ -265,7 +264,7 @@ export function Board() {
   const today = new Date(referenceNowMs()).toISOString().slice(0, 10);
   // Espace vide mais candidatures ailleurs : on le dit et on bascule en un clic.
   const elsewhere = mode !== "space" && shown.length === 0
-    ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABEL[s.id] }))
+    ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABELS[s.id] }))
     : [];
   const dragged = drag ? active.find((o) => o.id === drag.id) ?? null : null;
 
@@ -455,7 +454,7 @@ export function Board() {
         <div className="board-head">
           <h1>Pipeline</h1>
           <p className="board-note">
-            <b>{plural(active.length)}</b> active{active.length > 1 ? "s" : ""} — {mode === "space" ? "tous les espaces" : SPACE_LABEL[space]}
+            <b>{plural(active.length)}</b> active{active.length > 1 ? "s" : ""} — {mode === "space" ? "tous les espaces" : SPACE_LABELS[space]}
             {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
           </p>
           <div className="board-tools">
@@ -473,7 +472,7 @@ export function Board() {
 
         {elsewhere.length > 0 ? (
           <div className="board-empty panel">
-            <span>Aucune candidature dans {SPACE_LABEL[space]}.</span>
+            <span>Aucune candidature dans {SPACE_LABELS[space]}.</span>
             {elsewhere.map((s) => (
               <button key={s.id} className="btn btn-ghost btn-sm" onClick={() => setSpace(s.id)}>
                 {plural(s.count)} dans {s.label} — y aller
@@ -992,7 +991,7 @@ function AddCardForm({
       <input className="field-in" aria-label="Lien de l'annonce" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
       <input className="field-in" aria-label="Lieu (ou Remote)" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
       {error ? <p className="err" role="alert" id="col-add-err">{error}</p> : null}
-      <p className="hint">Dans {SPACE_LABEL[space]}. Offre pas encore notée : elle le sera au prochain rattrapage.</p>
+      <p className="hint">Dans {SPACE_LABELS[space]}. Offre pas encore notée : elle le sera au prochain rattrapage.</p>
       <div className="row">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={pending}>Annuler</button>
         <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Ajout…" : "Ajouter la candidature"}</button>

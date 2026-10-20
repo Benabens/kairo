@@ -23,14 +23,14 @@ function renderInline(inline: Inline, key: number): ReactNode {
   return <span key={key}>{node}</span>;
 }
 
-export function AnnonceText({ text, headingLevel = 4 }: { text: string; headingLevel?: 3 | 4 }) {
+/** Intertitres de l'annonce en `h4` : sous la section « Description » (`h3`), dans la fenêtre comme sur la page. */
+export function AnnonceText({ text }: { text: string }) {
   const blocks = useMemo(() => annonceBlocks(text), [text]);
   if (blocks.length === 0) return <p className="block-empty">Pas de description dans l&apos;annonce.</p>;
-  const Heading = headingLevel === 3 ? "h3" : "h4";
   return (
     <div className="annonce">
       {blocks.map((b, i) => {
-        if (b.kind === "heading") return <Heading key={i} className="an-h">{b.inlines.map(renderInline)}</Heading>;
+        if (b.kind === "heading") return <h4 key={i} className="an-h">{b.inlines.map(renderInline)}</h4>;
         if (b.kind === "paragraph") return <p key={i}>{b.inlines.map(renderInline)}</p>;
         const List = b.ordered ? "ol" : "ul";
         return (

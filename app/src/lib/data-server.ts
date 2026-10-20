@@ -268,8 +268,7 @@ export type OfferPageRead =
  * par requête (`cache` : le titre de l'onglet et la page partagent la lecture).
  */
 export const getServerOfferPage = cache(async (id: string): Promise<OfferPageRead> => {
-  try {
-    const sb = await serverReadClient();
+  const read = await pageRead("offre", async (sb): Promise<OfferPageRead> => {
     if (!sb) {
       const opp = MOCK_OPPORTUNITIES.find((o) => o.id === id);
       return opp ? { status: "ok", opp, expiry: MOCK_OFFER_EXPIRIES[id] ?? null } : { status: "missing" };
@@ -278,8 +277,6 @@ export const getServerOfferPage = cache(async (id: string): Promise<OfferPageRea
     if (!opp) return { status: "missing" };
     const expiry = (await readOfferExpiries(sb, [id]))[id] ?? null;
     return { status: "ok", opp, expiry };
-  } catch (err) {
-    console.warn("[kairo/offre] lecture de page échouée :", err instanceof Error ? err.message : err);
-    return { status: "error" };
-  }
+  });
+  return read ?? { status: "error" };
 });

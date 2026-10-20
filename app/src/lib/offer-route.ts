@@ -5,10 +5,8 @@
  * avec Cmd / Ctrl / Maj / Alt ou la molette laisse le navigateur ouvrir la page complète.
  */
 
-export const OFFER_BASE = "/offres";
-
 export function offerHref(id: string): string {
-  return `${OFFER_BASE}/${encodeURIComponent(id)}`;
+  return `/offres/${encodeURIComponent(id)}`;
 }
 
 /** L'offre d'une adresse `/offres/<id>`, sinon null. */

@@ -50,20 +50,18 @@ export function useMarkOf(today: string = localToday()): (opp: Pick<Opportunity,
  */
 export function HistoryMark({ mark, opportunityId }: { mark: OfferMark; opportunityId: string }) {
   const store = useAppStore();
+  // Un lien vers la fiche, ouverte sur l'historique (Cmd + clic : la page de l'offre).
   return (
-    <button
-      type="button"
+    <OfferLink
+      bare
+      id={opportunityId}
       className={`hist-mark ${mark.tone}`}
       title={mark.detail}
-      aria-label={`${mark.text}. ${mark.detail} Ouvrir l'historique.`}
-      onClick={(e) => {
-        e.stopPropagation();
-        store.resume(opportunityId, "history");
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
+      label={`${mark.text}. ${mark.detail} Ouvrir l'historique.`}
+      onOpen={() => store.resume(opportunityId, "history")}
     >
       {mark.text}
-    </button>
+    </OfferLink>
   );
 }
 

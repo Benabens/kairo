@@ -12,7 +12,8 @@ import { selectOpportunity, useAppState, useAppStore } from "@/lib/store";
 import { leaveOverlay } from "@/lib/offer-nav";
 import { offerHref, opensElsewhere } from "@/lib/offer-route";
 import type { OpportunityWithApplication } from "@/lib/types";
-import { FicheTools, ficheContext, OfferFiche, SPACE_LABEL } from "./offer-fiche";
+import { SPACE_LABELS } from "@/lib/constants";
+import { FicheTools, ficheContext, OfferFiche } from "./offer-fiche";
 import { useModalAccessibility } from "./use-modal-accessibility";
 
 export function DetailModal() {
@@ -64,7 +65,7 @@ export function DetailModal() {
         <div ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
           <div className="modal-head">
             <p className="crumb">
-              <span>{SPACE_LABEL[opp.space]}</span>
+              <span>{SPACE_LABELS[opp.space]}</span>
               <span className="slash" aria-hidden="true">/</span>
               <span className="co">{ficheContext(opp)}</span>
             </p>

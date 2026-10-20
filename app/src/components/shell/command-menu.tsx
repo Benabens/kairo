@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { compareByScore, isProvisionalScore, SPACES } from "@/lib/constants";
+import { compareByScore, isProvisionalScore, SPACE_LABELS, SPACES } from "@/lib/constants";
 import { searchOpportunities } from "@/lib/data-actions";
 import { runScan } from "@/lib/scan";
 import { foldText, matchesWords, SEARCH_LIMIT, SEARCH_MIN_CHARS, searchWords, splitRetired } from "@/lib/search";
@@ -18,11 +18,6 @@ import { useSpace } from "@/lib/space";
 import { matchesQuery } from "@/lib/reseau/contacts";
 import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import type { Opportunity } from "@/lib/types";
-
-const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<
-  Opportunity["space"],
-  string
->;
 
 /** Délai après la dernière frappe avant d'interroger le serveur. */
 const REMOTE_DEBOUNCE_MS = 180;
@@ -368,7 +363,7 @@ function OfferItem({ opp, space, retired = false, onOpen }: { opp: Opportunity; 
     opp.company,
     place,
     opp.score === null ? "pas encore noté" : `score ${opp.score}`,
-    otherSpace ? `espace ${SPACE_LABEL[opp.space]}` : "",
+    otherSpace ? `espace ${SPACE_LABELS[opp.space]}` : "",
     retired ? "annonce retirée" : "",
   ].filter(Boolean).join(", ");
   return (
@@ -392,7 +387,7 @@ function OfferItem({ opp, space, retired = false, onOpen }: { opp: Opportunity; 
           {opp.company}
           {place ? <span className="cmdk-place"> · {place}</span> : null}
         </span>
-        {otherSpace ? <span className="cmdk-space">{SPACE_LABEL[opp.space]}</span> : null}
+        {otherSpace ? <span className="cmdk-space">{SPACE_LABELS[opp.space]}</span> : null}
         {retired ? <span className="state-badge retired">{EXPIRED_BADGE}</span> : null}
       </a>
     </Command.Item>

@@ -654,6 +654,7 @@ function FeedRow({
     leaving?.id === opp.id ? ` leaving ${leaving.mode === "like" ? "like" : "skip"}` : "";
   const provisional = isProvisionalScore(opp);
   const reason = scoreReasonText(opp.scoreReason);
+  const rowClick = offerRowHandlers(opp.id, onOpen);
 
   return (
     <article
@@ -663,8 +664,8 @@ function FeedRow({
       tabIndex={0}
       // Clic : la fiche ; Cmd / Ctrl / molette : la page de l'offre dans un nouvel onglet. Le clavier
       // (Entrée, Cmd + Entrée) passe par les raccourcis de la liste.
-      onClick={offerRowHandlers(opp.id, onOpen).onClick}
-      onAuxClick={offerRowHandlers(opp.id, onOpen).onAuxClick}
+      onClick={rowClick.onClick}
+      onAuxClick={rowClick.onAuxClick}
       onFocus={onSelect}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
     >

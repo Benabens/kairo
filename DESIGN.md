@@ -73,11 +73,13 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - Rayons : `--r-0` 4 · `--r-1` 6 · `--r-2` 8 (boutons, inputs, rangées) · `--r-3` 10 (cartes kanban, notes) · `--r-4` 12 (cartes d'écran, panneaux, modal, ⌘K ; 14 → 12 le 17/10).
 - Z-index sémantique : `--z-sticky` 2 · `--z-nav` 10 · `--z-dropdown` 30 · `--z-drag` 40 · `--z-overlay` 50 · `--z-modal` 60 · `--z-cmdk` 70 · `--z-toast` 80.
 - Responsive structurel : ≤ 1080 recherche en icône ; ≤ 920 sidebar en rail d'icônes (libellés `.sr-only`, jamais `display:none`) ;
-  ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche en une colonne (méta d'abord), Réglages en une colonne,
+  ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche d'offre en une colonne (le titre d'abord, puis la note, les propriétés sur deux colonnes et les actions), Réglages en une colonne,
   en-tête Pipeline qui s'enroule ; ≤ 640 le sélecteur d'espace (GlassMenu) quitte la topbar et devient un dock fixe bas-centré
   (les pages réservent 92 px en bas). Le kanban ne défile jamais horizontalement : il se range selon la largeur de SA page
   (requête de conteneur, pas la fenêtre) — colonnes côte à côte dès 952 px (≥ 170 px chacune, repliables en étiquette de
   44 px), bandes empilées en dessous (une bande repliée = une ligne ; cartes en une colonne sous 560 px, en grille au-dessus).
+  ≤ 480 : « Annonce » de l'en-tête de la fiche ne garde que sa flèche (le nom reste lu), ⌘K tait l'espace, la page d'une offre
+  tait l'espace dans son fil.
 - Écrans tactiles (`pointer: coarse`) : cibles ≥ 44 px (boutons, filtres, chips, liens de navigation), sans changer le rendu souris.
 
 ## Components
@@ -180,8 +182,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   - **Fiche contact** : le cadre `.modal` de la fiche d'offre ; crumb « Réseau / organisation actuelle » ; callout accent
     « Ce que tu sais » (résumé) ; sections Organisations, Offres ouvertes chez ses organisations, À garder en tête,
     Interactions (timeline `.tl-event`), Rappels, Personnes liées ; méta : jours depuis le dernier échange (mono 26 px teinté
-    à la fraîcheur), rencontre, cadence, coordonnées, groupes, tags. **≤ 720 px : le nom d'abord** (exception assumée à
-    « méta d'abord » : la méta d'un contact est longue, celle d'une offre tient en un score).
+    à la fraîcheur), rencontre, cadence, coordonnées, groupes, tags. **≤ 720 px : le nom d'abord**, comme le titre de la
+    fiche d'offre depuis le 21/10.
   - **Capture** : entrée de sidebar (`square-pen`), page du shell `/capture` — note dans un `.panel` à gauche,
     « Dernières captures » en rangées agenda à droite (≥ 1100 px, empilées en dessous) ; au téléphone, `/capture` sert
     la page légère hors shell (réécriture selon l'appareil) ; `n` y mène depuis tout écran ; saisie → lecture → validation

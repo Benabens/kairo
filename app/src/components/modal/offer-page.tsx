@@ -10,7 +10,8 @@ import Link from "next/link";
 import type { OfferExpiry } from "@/lib/offer-health";
 import { selectOpportunity, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity, OpportunityWithApplication } from "@/lib/types";
-import { FicheTools, ficheContext, OfferFiche, SPACE_LABEL } from "./offer-fiche";
+import { SPACE_LABELS } from "@/lib/constants";
+import { FicheTools, ficheContext, OfferFiche } from "./offer-fiche";
 
 export function OfferPage({ initial, initialExpiry }: { initial: Opportunity; initialExpiry: OfferExpiry | null }) {
   const store = useAppStore();
@@ -33,8 +34,8 @@ export function OfferPage({ initial, initialExpiry }: { initial: Opportunity; in
         <div className="offer-bar">
           <nav className="offer-crumbs" aria-label="Fil d'Ariane">
             <Link href={tracked ? "/pipeline" : "/inbox"}>{tracked ? "Pipeline" : "Inbox"}</Link>
-            <span className="slash" aria-hidden="true">/</span>
-            <span>{SPACE_LABEL[opp.space]}</span>
+            <span className="slash oc-space" aria-hidden="true">/</span>
+            <span className="oc-space">{SPACE_LABELS[opp.space]}</span>
             <span className="slash" aria-hidden="true">/</span>
             <span aria-current="page">{ficheContext(opp)}</span>
           </nav>
