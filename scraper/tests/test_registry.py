@@ -150,6 +150,8 @@ class RegistryFileTests(unittest.TestCase):
                 "ats:avature:careers.twosigma.com",
                 "ats:apple:jobs.apple.com",
                 "ats:amazon:amazon.jobs",
+                "ats:citadel:www.citadel.com",
+                "ats:citadel:www.citadelsecurities.com",
             },
         )
 
@@ -202,7 +204,8 @@ class TosRestrictedTests(unittest.TestCase):
     def test_les_sources_de_la_regle_du_21_10(self) -> None:
         collected = {(t.provider, t.slug): t for t in registry.load_file()}
         for key in (("avature", "careers.twosigma.com"), ("apple", "jobs.apple.com"),
-                    ("amazon", "amazon.jobs")):
+                    ("amazon", "amazon.jobs"), ("citadel", "www.citadel.com"),
+                    ("citadel", "www.citadelsecurities.com")):
             target = collected[key]
             self.assertTrue(target.tos_restricted and target.owner_only, key)
             self.assertFalse(target.season, key)

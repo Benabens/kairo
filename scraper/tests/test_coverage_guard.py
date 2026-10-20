@@ -53,9 +53,10 @@ class GapTests(unittest.TestCase):
         )
 
     def test_a_firm_without_any_official_source_is_signalled_with_its_reason(self) -> None:
-        gap = self.gaps["Citadel Securities"]
+        held = [internship("Google DeepMind", "linkedin")]
+        gap = by_firm(coverage.gaps(CATALOGUE, [], held, now=NOW, stale_days=3))["Google DeepMind"]
         self.assertEqual(gap.kind, "uncovered")
-        self.assertIn("conditions", gap.reason)  # la raison écrite au catalogue
+        self.assertIn("Google Careers", gap.reason)  # la raison écrite au catalogue
         self.assertEqual((gap.direct, gap.copies), (0, 1))
 
     def test_a_source_not_read_for_days_with_no_internship_held_is_signalled(self) -> None:
@@ -187,7 +188,9 @@ class CheckTests(unittest.TestCase):
         found = {g["firm"]: g for g in coverage.check(_Base(BASE), now=NOW)["gaps"]}
         self.assertEqual(found["Akuna Capital"]["kind"], "stale")
         self.assertIn("HTTP 404", found["Akuna Capital"]["reason"])
-        self.assertEqual((found["Citadel"]["kind"], found["Citadel"]["copies"]), ("uncovered", 1))
+        # Citadel est au registre (connecteur du 21/10) mais sa source n'a jamais été lue.
+        self.assertEqual((found["Citadel"]["kind"], found["Citadel"]["copies"]), ("stale", 1))
+        self.assertIn("jamais lue", found["Citadel"]["reason"])
         self.assertNotIn("Optiver", found)
 
     def test_a_base_that_does_not_answer_never_stops_the_run(self) -> None:

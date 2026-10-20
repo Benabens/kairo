@@ -105,6 +105,17 @@ sources:
   # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
   - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, owner_only: true,
      careers_url: "https://careers.societegenerale.com/rechercher"}
+  # Citadel et Citadel Securities (règle du 21/10, `tos_restricted`) : leurs conditions
+  # interdisent le robot ; seul le sitemap carrière est lu (il répond sans défi), une fois par
+  # jour — les pages d'annonce servent un défi Cloudflare et ne sont jamais demandées.
+  # Crawl-delay 10 s (robots.txt de citadel.com, qui déclare aussi le sitemap de
+  # citadelsecurities.com).
+  - {company: Citadel, provider: citadel, slug: www.citadel.com, tos_restricted: true,
+     params: {host: www.citadel.com},
+     careers_url: "https://www.citadel.com/careers/open-opportunities/"}
+  - {company: Citadel Securities, provider: citadel, slug: www.citadelsecurities.com,
+     tos_restricted: true, params: {host: www.citadelsecurities.com},
+     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles, season: true,
