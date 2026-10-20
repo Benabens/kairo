@@ -1,4 +1,4 @@
-# Notes de version — de la 0.3.0 (en ligne sur le Web Store) à la 0.4.4
+# Notes de version — de la 0.3.0 (en ligne sur le Web Store) à la 0.4.5
 
 À coller, au besoin, dans la description de la fiche ou dans un message aux personnes qui
 l'utilisent. **Aucune autorisation nouvelle depuis la 0.3.0** (`git diff e91b779 HEAD --
@@ -23,10 +23,14 @@ avertissement dans Chrome. Elle repasse quand même par la revue de Google.
 - **Plus d'attente sans fin** : sur Workday, le panneau dit tout de suite que ce site n'est pas
   encore pris en charge et que la connexion est à toi ; ailleurs, un formulaire qui ne se présente
   pas au bout d'une minute dit quoi faire (0.4.4).
+- **Ton CV adapté à l'offre part avec la candidature** : quand tu as composé, dans « Mon CV »,
+  le PDF adapté à cette offre, c'est lui que le copilote joint au formulaire, à la place de ton
+  CV habituel (0.4.5).
 
 ## In short (English, for the listing)
 
 - Your resume and transcript saved in Kairo are attached to the form that asks for them.
+- The resume you tailored to an offer in Kairo goes with that application.
 - Review marks sit next to each field and never cover the page's text.
 - Section titles are read, so a "video" or "link" section never receives written text.
 - When one of your answers decides another (the office you pick decides the visa question), the

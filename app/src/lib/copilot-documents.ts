@@ -45,6 +45,14 @@ export function documentKind(value: unknown): DocumentKind | null {
   return typeof value === "string" && (DOCUMENT_KINDS as readonly string[]).includes(value) ? (value as DocumentKind) : null;
 }
 
+/**
+ * Le PDF adapté à une offre (« Mon CV » adapté, migration 175) : stockage privé à part, un
+ * fichier par Adaptation, dans le dossier du compte. Le copilote le dépose à la place du CV pour
+ * la candidature à cette offre.
+ */
+export const ADAPTED_BUCKET = "cv-adapted";
+export const adaptedPath = (userId: string, adaptationId: string): string => `${userId}/${adaptationId}.pdf`;
+
 /** Chemin d'un document dans le stockage : toujours dans le dossier du compte. */
 export const documentPath = (userId: string, kind: DocumentKind): string => `${userId}/${DOCUMENTS[kind].stored}`;
 

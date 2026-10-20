@@ -758,6 +758,46 @@ describe("GET /documents : le CV et le relevé du compte, pour que l'extension l
   });
 });
 
+describe("GET /documents/cv?run= : le PDF adapté à l'offre de CE remplissage passe devant le CV (Mon CV adapté, 175)", () => {
+  const ADAPT = "cada0000-0000-4000-8000-000000000001";
+  const cvFor = (run: string, token = "tok-ben") => call(R.document.GET, "GET", `/documents/cv?run=${run}`, { params: { kind: "cv" }, token });
+  beforeEach(() => {
+    db.files.add(`apply-documents/${BEN}/cv.pdf`);
+    db.files.add(`apply-documents/${ALICE}/cv.pdf`);
+    db.files.add(`cv-adapted/${BEN}/${ADAPT}.pdf`);
+    db.tables.cv_adaptation.push({ id: ADAPT, user_id: BEN, opportunity_id: OPP, pdf_at: "2026-10-07T09:00:00.000Z" });
+  });
+
+  it("le remplissage d'une offre au CV adapté reçoit le PDF adapté ; sans PDF composé, le CV", async () => {
+    const [run] = await start([APP]);
+    const [status, body] = await cvFor(run);
+    assert.equal(status, 200);
+    assert.deepEqual(Object.keys(body).sort(), ["adapted", "url"]);
+    assert.equal(new URL(String(body.url)).pathname, `/storage/v1/object/sign/cv-adapted/${BEN}/${ADAPT}.pdf`);
+    db.tables.cv_adaptation[0].pdf_at = null;
+    assert.equal(new URL(String((await cvFor(run))[1].url)).pathname, `/storage/v1/object/sign/apply-documents/${BEN}/cv.pdf`);
+  });
+
+  it("une autre offre, un remplissage inconnu ou d'un autre compte : le CV, jamais un PDF adapté d'ailleurs", async () => {
+    const [other] = await start([APP_NO_FORM]);
+    assert.match(String((await cvFor(other))[1].url), /apply-documents/);
+    assert.match(String((await cvFor("pas-un-uuid"))[1].url), /apply-documents/);
+    const [aliceRun] = await start([APP_ALICE], "tok-alice");
+    assert.match(String((await cvFor(aliceRun))[1].url), new RegExp(`apply-documents/${BEN}/cv\\.pdf`));
+    // Le relevé de notes n'a pas de version adaptée.
+    db.files.add(`apply-documents/${BEN}/transcript.pdf`);
+    const [run] = await start([APP]);
+    const [, transcript] = await call(R.document.GET, "GET", `/documents/transcript?run=${run}`, { params: { kind: "transcript" } });
+    assert.match(String(transcript.url), /transcript\.pdf/);
+  });
+
+  it("le PDF adapté retiré du stockage : le CV, pas une erreur", async () => {
+    db.files.delete(`cv-adapted/${BEN}/${ADAPT}.pdf`);
+    const [run] = await start([APP]);
+    assert.match(String((await cvFor(run))[1].url), /apply-documents/);
+  });
+});
+
 describe("GET /runs?live=1 : les remplissages à reprendre", () => {
   it("les remplissages vivants du compte, pas ceux d'un autre, pas les terminés", async () => {
     const [first, second] = await start([APP, APP_NO_FORM]);

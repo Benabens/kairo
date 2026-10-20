@@ -71,7 +71,7 @@ import { readCompanyProcesses } from "./company-process-db";
 import { expiredRefusal } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 import { officialTargets } from "./official-form-db";
-import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
+import { ADAPTED_BUCKET, adaptedPath, DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
 import { fetchAllRows, fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";
@@ -574,12 +574,41 @@ export function getDocument(request: Request, kind: string): Promise<Response> {
   return respond("GET /documents/:kind", async () => {
     const { sb, userId } = await accountOf(request);
     const known = documentKind(kind) ?? refuse(404, "not_found", "Ce document n'existe pas.");
+    // Le CV adapté à l'offre de CE remplissage (Mon CV, 175) passe devant le CV du compte.
+    const run = new URL(request.url).searchParams.get("run");
+    if (known === "cv" && run) {
+      const adapted = await adaptedCvLink(sb, userId, run);
+      if (adapted) return json({ url: adapted, adapted: true });
+    }
     const spec = DOCUMENTS[known];
     if (!documentsIn(await storedNames(sb, userId))[known]) refuse(404, "not_found", spec.missing);
     const { data, error } = await sb.storage.from(DOCUMENT_BUCKET).createSignedUrl(documentPath(userId, known), DOCUMENT_LINK_SECONDS);
     if (error || !data?.signedUrl) refuse(503, "server", UNREACHABLE);
     return json({ url: data.signedUrl });
   });
+}
+
+/**
+ * Le lien court vers le PDF adapté à l'offre d'un remplissage du compte (« Mon CV » adapté,
+ * migration 175), s'il a été composé ; null sinon — le CV du compte sert alors, comme avant.
+ * Tout passe par la session du compte : jamais le remplissage, l'Adaptation ni le PDF d'un autre.
+ */
+async function adaptedCvLink(sb: SupabaseClient, userId: string, runId: string): Promise<string | null> {
+  if (!UUID.test(runId)) return null;
+  try {
+    const runs = await rows<{ application_id: string }>(sb.from("copilot_run").select("application_id").eq("id", runId).limit(1));
+    if (!runs[0]) return null;
+    const apps = await rows<{ opportunity_id: string }>(sb.from("application").select("opportunity_id").eq("id", runs[0].application_id).limit(1));
+    if (!apps[0]) return null;
+    const adaptations = await rows<{ id: string; pdf_at: string | null }>(sb.from("cv_adaptation").select("id,pdf_at").eq("opportunity_id", apps[0].opportunity_id).limit(1));
+    const adaptation = adaptations[0];
+    if (!adaptation?.pdf_at) return null;
+    const { data, error } = await sb.storage.from(ADAPTED_BUCKET).createSignedUrl(adaptedPath(userId, adaptation.id), DOCUMENT_LINK_SECONDS);
+    return error || !data?.signedUrl ? null : data.signedUrl;
+  } catch {
+    // Table absente (175 pas encore appliquée), réseau : le CV du compte, comme avant.
+    return null;
+  }
 }
 
 /**

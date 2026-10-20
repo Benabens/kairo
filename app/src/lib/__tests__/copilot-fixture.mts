@@ -85,7 +85,7 @@ type Result = { data: unknown; error: PgError | null };
 const pgError = (code: string, message: string): PgError => ({ code, message, details: null, hint: null });
 const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
-const OWNED = ["application", "application_official_form", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice", "copilot_answer"];
+const OWNED = ["application", "application_official_form", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice", "copilot_answer", "cv_adaptation"];
 /** Ce que la table des réponses retenues refuse dans un libellé (garde de la migration 116). */
 const NEVER_KEPT = /(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|entitled) to work|legally (able|eligible|entitled|permitted|allowed)|work (permit|visa|status)|sponsor|\bvisa\b|citizen|nationalit|immigra|asylum|refugee|green card|residen(ce|cy|t) (permit|status)|permanent resident|passport|national id|social security|\bgender\b|\bsexe?\b|pronoun|\b(fe)?male\b|\b(wo)?m[ae]n\b|non[- ]binary|transgender|lgbt|orientation|\brace\b|ethnic|hispanic|latin[oax]\b|person of colou?r|minorit|underrepresent|\bidentify as\b|veteran|military|disabilit|handicap|religio|marital|date of birth|birth ?date|\bage\b|pregnan|criminal|convict|felon|\beeo\b)/i;
 const ATTESTATION_TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"];
@@ -107,12 +107,15 @@ const GRANTS: Record<string, string[]> = {
   copilot_pairing: ["select"],
   attestation_choice: ["select", "insert", "update", "delete"],
   copilot_answer: ["select", "insert", "update", "delete"],
+  // Mon CV adapté à une offre (175) : le copilote ne fait que la lire.
+  cv_adaptation: ["select", "delete"],
 };
 
 export class FakeDb {
   tables: Record<string, Row[]> = {
     application: [], application_official_form: [], my_opportunity: [], opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
     copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [], attestation_choice: [], copilot_answer: [],
+    cv_adaptation: [],
   };
   /** Base d'avant la migration 116 : la table des réponses retenues n'existe pas. */
   without116 = false;
