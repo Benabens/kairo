@@ -182,8 +182,8 @@ class ATSBoardsSource(Source):
         return out
 
     def _wanted(self, target: BoardTarget, title: str) -> bool:
-        """Une annonce d'un connecteur est gardée si son board est réservé aux étudiants ou
-        si son titre passe le filtre commun (`_matches`)."""
+        """Une annonce est gardée si son board est réservé aux étudiants (`all_titles`, quel que
+        soit le fournisseur) ou si son titre passe le filtre commun (`_matches`)."""
         return target.all_titles or self._matches(title)
 
     def _matches(self, title: str) -> bool:
@@ -239,7 +239,7 @@ class ATSBoardsSource(Source):
         self._listed = [str(job.get("absolute_url") or "").strip() for job in data.get("jobs", [])]
         for job in data.get("jobs", []):
             title = str(job.get("title") or "").strip()
-            if not title or not self._matches(title):
+            if not title or not self._wanted(target, title):
                 continue
             location = _location_name(job.get("location")) or "Non précisé"
             items.append(
@@ -267,7 +267,7 @@ class ATSBoardsSource(Source):
         self._listed = [str(job.get("hostedUrl") or "").strip() for job in data]
         for job in data:
             title = str(job.get("text") or "").strip()
-            if not title or not self._matches(title):
+            if not title or not self._wanted(target, title):
                 continue
             categories = job.get("categories") or {}
             all_locations = job.get("allLocations") or []
@@ -304,7 +304,7 @@ class ATSBoardsSource(Source):
         ]
         for job in data.get("jobs", []):
             title = str(job.get("title") or "").strip()
-            if not title or not job.get("isListed", True) or not self._matches(title):
+            if not title or not job.get("isListed", True) or not self._wanted(target, title):
                 continue
             location = _location_name(job.get("location")) or "Non précisé"
             workplace_type = str(job.get("workplaceType") or "")

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import feasibility
+from . import feasibility, top_firms
 from . import signals as signals_reader
 
 # Colonnes de `profile` lues par le classement (migrations 030 et 090).
@@ -71,17 +71,32 @@ def facts_of(offer: dict) -> dict:
     return stored_facts(offer) or signals_reader.read(offer)
 
 
+# Seul un stage profite d'une firme de tête : un poste salarié n'est pas ce qu'on cherche ici.
+_TOP_FIRM_SPACES = frozenset({"internship"})
+
+
 @dataclass(frozen=True, slots=True)
 class Ranker:
-    """Le classement d'UN compte : ce que son profil déclare, et la version qui en découle."""
+    """Le classement d'UN compte : ce que son profil déclare, ses firmes de tête, et la
+    version qui en découle."""
 
     seeker: feasibility.Seeker
     version: str
+    firms: top_firms.AccountFirms | None = None
 
     @classmethod
-    def from_profile(cls, row: dict | None) -> Ranker:
+    def from_profile(
+        cls, row: dict | None, firms: top_firms.AccountFirms | None = None
+    ) -> Ranker:
         seeker = feasibility.Seeker.from_profile(row)
-        return cls(seeker, feasibility.version(seeker))
+        return cls(seeker, feasibility.version(seeker, firms.key if firms else ""), firms)
+
+    def top_firm(self, offer: dict) -> str | None:
+        """La firme de tête du compte qui publie ce stage, ou None."""
+        if self.firms is None or str(offer.get("space") or "") not in _TOP_FIRM_SPACES:
+            return None
+        firm = self.firms.firm_of(offer.get("company"))
+        return firm.name if firm else None
 
     def reading(
         self, base_score: int, base_reason: str | None, offer: dict, *, shown: int | None = None
@@ -92,7 +107,9 @@ class Ranker:
         lectures de la même annonce (`rerank.plan_readings`). `base_score` reste celle de
         la ligne."""
         interest = base_score if shown is None else shown
-        ranked = feasibility.rerank(interest, base_reason, facts_of(offer), self.seeker)
+        ranked = feasibility.rerank(
+            interest, base_reason, facts_of(offer), self.seeker, top_firm=self.top_firm(offer)
+        )
         return {
             "base_score": base_score,
             "base_reason": base_reason,
@@ -117,7 +134,13 @@ class Ranker:
 
 
 def load(client, user_id: str) -> Ranker:
-    """Le classement du compte `user_id`, d'après sa ligne `profile` (vide = rien ne bouge)."""
+    """Le classement du compte `user_id`, d'après sa ligne `profile` (vide = rien ne bouge) et
+    ses firmes de tête : la liste du propriétaire (son `profile.yaml`) quand le client agit
+    pour lui, sinon le catalogue commun (`top_firms.yaml`)."""
+    owner = bool(getattr(client, "kairo_is_owner", False)) and (
+        getattr(client, "kairo_user_id", None) == user_id
+    )
+    firms = top_firms.for_account(top_firms.load(), top_firms.owner_list() if owner else [])
     rows = (
         client.table("profile")
         .select(PROFILE_COLUMNS)
@@ -126,4 +149,4 @@ def load(client, user_id: str) -> Ranker:
         .execute()
         .data
     )
-    return Ranker.from_profile(rows[0] if rows else None)
+    return Ranker.from_profile(rows[0] if rows else None, firms)

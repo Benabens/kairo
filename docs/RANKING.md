@@ -136,6 +136,9 @@ tombe jamais à 0 (palier réservé aux offres écartées).
 | | langue seulement suggérée par le titre | × 0,85 | `langue:à-vérifier` |
 | Contrat | annonce rangée en stage, sans mention de stage (`role` = `unmarked`) | × 0,5 | `type:à-vérifier` |
 | | … dont le titre nomme un poste confirmé (`senior`) | × 0,3 | `type:poste-confirmé` |
+| Firme de tête (rank-v4, § 13) | stage d'une firme de tête du compte, intérêt ≥ 70, rien ne ferme | écart à 100 réduit de 40 % | `firme:tête` |
+| | … pays « visa », l'annonce n'en dit rien (ou dit sponsoriser) | × 0,90 au lieu de 0,55 (0,85) | `geo:visa` |
+| | … annonce sans texte | × 0,95 au lieu de 0,90 | `niveau:à-vérifier` |
 
 Le principe : une pénalité forte demande une preuve lue dans l'annonce ; un indice est signalé et
 ne retire presque rien.
@@ -188,7 +191,8 @@ Par-dessus, `scraper/dedupe.py` calcule une clé de rapprochement, `opportunity.
 - **ville** : la ville du premier lieu sous un nom unique (`geo.city_key` : Zürich = Zurich,
   Warszawa = Warsaw, « Paris 1er » = Paris, « 上海市 » = Shanghai ; « Switzerland, Zurich », le
   pays d'abord comme l'écrit Workday, donne Zurich) ;
-- **espace** : un stage et un poste salarié de même titre restent deux offres.
+- **espace** : un stage et un poste salarié de même titre restent deux offres — sauf une copie
+  d'agrégateur et la page carrière (20/10, plus bas).
 
 Par clé, `dedupe.elect` garde une ligne : une ligne ouverte à tous les comptes d'abord (le
 drapeau `owner_only` de la base fait foi, pas le nom de la source), puis celle qui a son texte,
@@ -206,6 +210,16 @@ pays (« Cambridge, MA » n'est pas le Cambridge d'une liste anglaise). Jamais u
 ouverte à tous derrière une annonce réservée au propriétaire, ni une autre annonce de la
 même page carrières. Tout le reste s'élit comme avant, clé par clé : sans page carrière deux
 villes restent deux offres, et une ville que la liste ne nomme pas reste visible.
+
+**Copie rangée dans un autre espace** (20/10). La recherche « internship » de LinkedIn rend aussi
+des postes salariés : une copie peut être rangée « stage » quand la page carrière de la même
+annonce (même société, titre, ville) dit « emploi ». Au 20/10, 48 copies (dont 35 sans texte)
+restaient ainsi visibles à côté de leur annonce officielle (DRW « Quantitative Researcher
+Equities » à Londres, IMC « Machine Learning Engineer »…). Une copie d'agrégateur rejoint
+désormais la page carrière d'un autre espace (`dedupe.gather`, puis `elect`) : c'est la page
+carrière qui dit ce qu'est l'annonce. Deux pages carrières ne se rejoignent jamais d'un espace à
+l'autre (une copie qui les relie ne fait pas passer l'une derrière l'autre), ni deux copies sans
+page carrière (`tests/test_duplicates.py`, `OtherSpaceTests`).
 
 Rien n'est supprimé. La ligne cachée garde son URL. Ce que voit chaque compte se décide dans sa
 lecture (`rerank.plan_readings`) :
@@ -483,3 +497,58 @@ même export, pour les stages :
 
 Décision de Ben du 13/10 : 0,90. Presque la même tête qu'à 0,85, en retirant deux fois moins
 d'offres du palier 70.
+
+## 13. Firmes de tête (rank-v4, 20/10)
+
+Demande de Ben (20/10, via Cowork) : une offre éligible chez une firme de ce rang — Citadel,
+Jane Street, Optiver… — doit sortir en tête, même reprise d'un agrégateur sans texte. Constat
+du jour : la copie LinkedIn « Quantitative Research Analyst – Intern (US) » de Citadel
+Securities avait 92 d'intérêt et tombait à 46 (visa américain × 0,55, sans texte × 0,90).
+
+**Qui est une firme de tête.** `scraper/top_firms.yaml` : 42 firmes en cinq catégories
+(trading quantitatif, fonds, grandes entreprises tech, laboratoires d'IA, banques), chacune avec
+les noms EXACTS sous lesquels le catalogue l'écrit (comparés sans casse ni ponctuation, jamais
+par ressemblance : « Apple Bank » n'est pas Apple, « MAN SE » n'est pas Man Group). Pour un
+compte (`scoring/top_firms.for_account`) : sa liste (`priority_companies`, aujourd'hui celle du
+propriétaire dans `profile.yaml`) plus les firmes du catalogue des catégories qu'elle touche ;
+sans liste, tout le catalogue. Ben nomme Jane Street, Citadel, Google, OpenAI… : trading,
+fonds, tech et IA entrent ; les banques non. Le catalogue et la liste entrent dans la version
+du classement : changer l'un rejoue `rerank.py`, sans IA.
+
+**La règle.** Seulement pour un STAGE (espace `internship`), une note d'intérêt d'au moins 70
+(l'IA voit le rôle dans les domaines du compte), et aucune règle qui ferme : niveau trop haut,
+poste salarié ou confirmé (`type:*`), langue non parlée, visa refusé, pays hors de portée.
+Alors : la pénalité d'un pays « visa » dont l'annonce ne dit rien devient 0,90 (un refus écrit
+reste un refus), celle d'une annonce sans texte 0,95, et la note se rapproche de 100 :
+`100 − (100 − note corrigée) × 0,6`. La raison commence par « firme de tête (Citadel
+Securities) » ; le visa et le texte manquant restent dits.
+
+**Cas réels** (`tests/test_top_firm_ranking.py`, compte UE + Suisse, visa US / Canada / R.-U.,
+bachelor) :
+
+| Offre | Avant | Après |
+|---|---:|---:|
+| Citadel Securities, Quantitative Trading – Intern (Europe), Amsterdam / Londres / Paris, texte lu | 92 | 95 |
+| Citadel Securities, Software Engineer – Intern (Europe), Londres, texte lu | 51 | 90 |
+| Citadel Securities, Quantitative Research Analyst – Intern (US), copie LinkedIn sans texte | 46 | 87 |
+| Citadel, Quantitative Researcher – PhD Intern (Europe) | 9 | 9 |
+| un poste confirmé, un métier hors sujet (intérêt < 70), un autre employeur | — | inchangés |
+
+**Mesure** (compte du propriétaire, 20/10, simulation SQL en lecture seule sur ses lectures en
+prod, espace Stages) : 392 stages éligibles. Un multiplicateur × 1,10 a d'abord été essayé :
+dix offres à 100 (plus d'ordre entre elles) et 116 à 90+. Retenu, l'écart réduit :
+
+| Variante | 90 et plus | 95 et plus | à 100 | Firmes de tête dans les 50 premières | dont visa |
+|---|---:|---:|---:|---:|---:|
+| avant (rank-v3) | 14 | 0 | 0 | 38 | 0 |
+| × 1,10, visa 0,90 | 116 | — | 10 | 50 | 7 |
+| **écart × 0,6, visa 0,90 (retenu)** | 83 | 10 | 0 | 50 | 7 |
+| écart × 0,6, visa 0,85 | 51 | 10 | 0 | 49 | 0 |
+
+Avec 0,85, « Software Engineer – Intern (Europe) » (Londres) finit à 87, sous la tête que le
+brief demande : 0,90 est retenu, à confirmer par Ben. Les sept stages « visa » des 50 premiers
+sont chez Jane Street (New York, Londres), HRT (Londres), IMC (New York), Meta (New York),
+Cloudflare (Austin).
+
+À confirmer par Ben : 0,90 pour le visa, le seuil d'intérêt 70, l'écart × 0,6, et les banques
+hors de ses firmes de tête (sa liste n'en nomme aucune).

@@ -380,14 +380,14 @@ Répétition locale du 12/10 (Postgres de test, offres réellement collectées) 
 
 | Entreprise | Plateforme constatée | Pourquoi |
 |---|---|---|
-| Citadel, Citadel Securities | site maison (annonces dans le HTML) | défi anti-robot : 403 pour un robot déclaré, dès la première requête et en respectant leur `Crawl-delay: 10` |
+| Citadel, Citadel Securities | site maison WordPress (portail étudiant commun, aucune plateforme tierce : ni Greenhouse, ni Lever, ni Ashby) | **conditions d'utilisation** (avril 2026, les mêmes sur les deux sites) : usage « solely for your own private, non-commercial informational purposes », et interdiction d'utiliser le site « to spam, phish, pharm, pretext, spider, crawl, or scrape » ; s'y ajoute le défi anti-robot (403 Cloudflare) sur chaque page d'annonce, sur l'API WordPress, et sur le robots.txt de citadelsecurities.com. Sondé le 20/10 : leurs sitemaps carrières (`career-sitemap.xml`, 63 et 79 annonces) répondent à KairoBot, mais les lire chaque jour serait déjà collecter — pas de connecteur. Alternative : suivi à la main (Pipeline › ajouter une offre, avec l'adresse) ; le garde-fou (§ 14) la dit « non couverte » en permanence. Une recherche LinkedIn ciblée (« Citadel Securities intern », Londres, Amsterdam) ne rend aucune annonce Citadel : pas de copies à espérer de ce côté |
 | Morgan Stanley (campus) | tal.net (`morganstanley.tal.net`) | 111 annonces lues le 12/10 ; depuis le 13/10 le site sert un défi anti-robot (« Quick Check Needed », en HTTP 200) à la place de sa liste. Ligne sortie du registre, connecteur `talnet` gardé ; pour reprendre, vérifier à la main que la liste répond et remettre la ligne (elle est en commentaire dans `registry.yaml`). Le site Eightfold (postes confirmés) reste lu. |
 | Goldman Sachs | site maison (`higher.gs.com`) | son robots.txt interdit `/roles` |
 | Jefferies | tal.net (`jefferies.tal.net`) | défi « Quick Check Needed » (ALTCHA) avant la liste |
 | BNP Paribas | site maison | pare-feu applicatif : « Access Denied » (403) pour un robot déclaré |
 | Natixis | application du groupe BPCE (`recrutement.natixis.com`) | son robots.txt interdit les pages d'offres (`/emploi/`, `/emplois/`, la recherche) |
 | UBS | BrassRing (`jobs.ubs.com`, TGnewUI) | la page ne porte que quelques offres mises en avant ; la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres |
-| Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap |
+| Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap. Re-sondé le 20/10 : robots.txt permissif des deux côtés, mais le sitemap de bamfunds.com ne nomme que quatre pages carrières génériques et celui du portail renvoie une vue vide (404) ; aucun board Greenhouse / Lever / Ashby. Barrière technique, pas juridique : un connecteur Aura serait à réécrire à chaque version du portail — non écrit, à décider |
 | Meta | site maison (`metacareers.com`) | un sitemap public liste 1 153 annonces, mais les Conditions de service de Meta interdisent de collecter des données sur ses produits par des moyens automatisés sans autorisation préalable : aucun connecteur |
 | Dassault Systèmes | site maison (`www.3ds.com/careers`) | ses conditions interdisent « the use of robots, data mining or any other similar data collection and/or extraction tool » : aucun connecteur |
 | EDF | site maison (`www.edf.fr/edf-recrute`) | 403 pour un robot déclaré, et ses mentions interdisent « toute réutilisation, reproduction ou extraction » de ses bases |
@@ -448,7 +448,7 @@ Audit de couverture rejoué en répétition le 13/10 (catalogue réel + listes �
 
 ## 13. La passe « saison » : un stage qui s'ouvre, vu le jour même
 
-Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Citadel n'y est pas (défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
+Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Ajoutées le 20/10 (§ 14) : Five Rings, Akuna Capital, Radix Trading (board « University »), une requête Greenhouse chacune. Citadel n'y est pas (conditions d'utilisation et défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
 
 ```bash
 cd scraper && uv run python run.py --only season   # listes, puis le détail des seules nouvelles
@@ -469,3 +469,31 @@ Ce que fait une passe :
 **Qui reçoit l'e-mail de la journée** : le seul compte du scan, s'il a demandé l'e-mail. Les autres comptes ont coché « E-mail du jour » — un par jour : il part au scan quotidien, avec ce que la journée a apporté. Leur ouvrir l'alerte de la journée demanderait une adhésion à part (une case de Réglages, une colonne) : pas faite.
 
 **Limite connue : le cron de GitHub.** Le scan dit « 06:00 UTC » est parti entre 11:56 et 14:28 UTC du 8 au 13/10 : le retard des lancements planifiés atteint six à huit heures sur ce dépôt. Les passes sont planifiées hors de la minute 0 (la plus chargée), mais rien ne garantit leur heure, ni même qu'aucune ne saute. Si la mesure des premiers jours le confirme, la passe doit être déclenchée d'ailleurs (un cron Railway sur le projet existant, qui appelle `workflow_dispatch`, ou qui lance la passe lui-même).
+
+## 14. Firmes de tête : couverture et garde-fou (20/10)
+
+Demande de Ben (20/10) : savoir, firme par firme, si Kairo lit la source officielle des firmes de
+tête, et qu'un trou comme Citadel (aucun stage officiel, douze copies LinkedIn notées au plus
+46) ne passe plus inaperçu. Rapport, tableau et rattrapage : `docs/couverture/RAPPORT.md`.
+
+- **Catalogue des firmes de tête** : `scraper/top_firms.yaml` (42 firmes, cinq catégories, noms
+  exacts, raison de chaque firme non couverte). Il sert au classement (`docs/RANKING.md` § 13) et
+  au garde-fou.
+- **Boards ajoutés** (API Greenhouse, nom du board vérifié) : Five Rings (`fiveringsllc`), Akuna
+  Capital (`akunacapital`), Radix Trading (`radixuniversity`, étudiants seulement, et
+  `radixexperienced`), Old Mission (`oldmissioncapital`, vide le 20/10), Man Group (`mangroup`).
+  Ouverts à tous comme les autres boards de fournisseur (conditions des employeurs non lues,
+  `docs/CATALOGUE-PUBLIC.md`). Première collecte d'un board seul :
+  `uv run python run.py --only boards --source ats:greenhouse:<slug>` (répétable).
+- **Toujours non couvertes** : Citadel et Citadel Securities (conditions + défi, § 10), Balyasny
+  (Salesforce), Two Sigma, Apple, Amazon, Meta (conditions), Goldman Sachs (robots.txt),
+  Jefferies (défi), Google DeepMind (passe par Google Careers, lu en partie).
+- **Garde-fou** (`scraper/coverage_guard.py`, à chaque ingestion, scan comme passe saison) : une
+  firme de tête est signalée quand Kairo ne tient AUCUN stage ouvert venu de sa page carrière
+  (les copies LinkedIn / Indeed ne comptent pas) et que sa source officielle n'a pas été lue avec
+  succès depuis 3 jours (`KAIRO_COVERAGE_STALE_DAYS` ; d'après `source_registry.last_ok_at`) — «
+  en panne » — ou n'existe pas — « non couverte », avec la raison du catalogue. Une source lue
+  récemment et sans stage ouvert n'est pas un trou. Le relevé part dans le journal de
+  l'ingestion et dans `scrape_run.source_metrics.coverage` ; le propriétaire le voit dans
+  Réglages › « Couverture des firmes de tête » (les pannes d'abord). Aucune migration ; il ne
+  bloque jamais un scan.

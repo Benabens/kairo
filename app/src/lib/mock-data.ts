@@ -1255,6 +1255,29 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 52,
     alertsSent: 2,
     errors: [],
+    // Démonstration du garde-fou de couverture (`lib/coverage.ts`).
+    coverage: {
+      checkedAt: isoDateTime(0, 6, 8),
+      staleDays: 3,
+      gaps: [
+        {
+          firm: "Akuna Capital",
+          kind: "stale",
+          reason: "source non lue avec succès depuis plus de 3 jours — HTTP 404",
+          direct: 0,
+          copies: 1,
+          lastOkAt: isoDateTime(-5, 6, 9),
+        },
+        {
+          firm: "Citadel",
+          kind: "uncovered",
+          reason: "ses conditions d'utilisation interdisent « spider, crawl, or scrape » ; ses pages d'annonce servent un défi anti-robot — à suivre à la main (Pipeline › ajouter une offre)",
+          direct: 0,
+          copies: 2,
+          lastOkAt: null,
+        },
+      ],
+    },
   },
   {
     id: "run-002",
@@ -1265,6 +1288,7 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 140,
     alertsSent: 3,
     errors: [],
+    coverage: null,
   },
   {
     id: "run-003",
@@ -1275,6 +1299,7 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 96,
     alertsSent: 1,
     errors: ["glassdoor: rate limited (429), source ignorée ce run"],
+    coverage: null,
   },
   {
     id: "run-004",
@@ -1285,6 +1310,7 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 130,
     alertsSent: 4,
     errors: [],
+    coverage: null,
   },
 ];
 

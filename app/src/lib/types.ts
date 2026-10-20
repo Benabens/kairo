@@ -8,6 +8,7 @@
 
 import type { FieldClass, Widget, WriteReason, WriteStatus } from "./copilot";
 import type { Eligibility } from "./eligibility";
+import type { CoverageReport } from "./coverage";
 import type { OrgKind, RelationKind } from "./reseau/types";
 
 /** Espace global (switch en tête d'app). Filtre inbox / kanban / stats. */
@@ -328,6 +329,8 @@ export interface ScrapeRun {
   scoredCount: number;
   alertsSent: number;
   errors: string[];
+  /** Garde-fou de couverture des firmes de tête joint par l'ingestion (`lib/coverage.ts`). */
+  coverage: CoverageReport | null;
 }
 
 /** Niveau d'études — l'échelle de `scraper/fit.py` (éligibilité). */

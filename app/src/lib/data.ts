@@ -26,6 +26,7 @@ import {
 } from "./mock-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS, tierOf } from "./constants";
+import { coverageFrom } from "./coverage";
 import { sanitizeDossier } from "./dossier";
 import { parseEligibility, type Eligibility } from "./eligibility";
 import { referenceNowMs } from "./format";
@@ -211,7 +212,13 @@ interface ScrapeRunRow {
   scored_count: number;
   alerts_sent: number;
   errors: unknown;
+  /** `source_metrics->coverage` : le garde-fou de couverture ; absent d'une vieille ligne. */
+  coverage?: unknown;
 }
+
+/** Colonnes du journal des scans lues par Réglages (le reste de `source_metrics` n'y sert pas). */
+const SCRAPE_RUN_COLUMNS =
+  "id,started_at,finished_at,trigger,new_count,scored_count,alerts_sent,errors,coverage:source_metrics->coverage";
 
 /** Ligne `llm_job` (migrations 016 + 018) — payload/progress/usage en jsonb. */
 interface LlmJobRow {
@@ -578,6 +585,7 @@ function toScrapeRun(row: ScrapeRunRow): ScrapeRun {
     scoredCount: row.scored_count,
     alertsSent: row.alerts_sent,
     errors: Array.isArray(row.errors) ? row.errors.map(String) : [],
+    coverage: coverageFrom({ coverage: row.coverage }),
   };
 }
 
@@ -913,7 +921,8 @@ export async function supabaseBootstrapData(
         .range(from, to),
     ),
     // Journal des scans : réservé au propriétaire par la RLS (liste vide pour un autre compte).
-    sb.from("scrape_run").select("*").order("started_at", { ascending: false }).limit(30),
+    // Sans les métriques par board (≈ 80 Ko pour 30 runs) : seul le relevé de couverture sert ici.
+    sb.from("scrape_run").select(SCRAPE_RUN_COLUMNS).order("started_at", { ascending: false }).limit(30),
     sb.from("profile").select("*").limit(1),
     // File llm_job (016 + 018) : jamais bloquant — table ou colonnes absentes → liste vide.
     // Sans les notes de la Capture en file (115) : ce ne sont pas des jobs de Réglages, et leur
@@ -980,7 +989,7 @@ export async function supabaseBootstrapData(
 function lastScanRun(startedAt: unknown): ScrapeRun[] {
   if (typeof startedAt !== "string" || startedAt === "") return [];
   return [
-    { id: "last-scan", startedAt, finishedAt: startedAt, trigger: "cron", newCount: 0, scoredCount: 0, alertsSent: 0, errors: [] },
+    { id: "last-scan", startedAt, finishedAt: startedAt, trigger: "cron", newCount: 0, scoredCount: 0, alertsSent: 0, errors: [], coverage: null },
   ];
 }
 

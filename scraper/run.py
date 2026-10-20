@@ -267,7 +267,14 @@ def main() -> None:
              "journée — les pages marquées `season`, leurs listes et le détail des seules "
              "annonces nouvelles, rien d'écrit quand rien n'est nouveau",
     )
+    ap.add_argument(
+        "--source", action="append", metavar="ats:<fournisseur>:<slug>",
+        help="avec --only boards : ces seules sources du registre (répétable) — la première "
+             "collecte d'un board ajouté, sans relire les autres",
+    )
     args = ap.parse_args()
+    if args.source and args.only != "boards":
+        ap.error("--source ne s'emploie qu'avec --only boards")
 
     started = datetime.now()
     load_dotenv(ROOT / ".env")
@@ -288,6 +295,11 @@ def main() -> None:
 
     client = catalogue_client()
     targets = registry.targets(client)
+    if args.source:
+        unknown = set(args.source) - {target.source for target in targets}
+        if unknown:
+            raise SystemExit(f"Sources absentes du registre : {', '.join(sorted(unknown))}")
+        targets = [target for target in targets if target.source in args.source]
     season = args.only == "season"
     seen = registry.Known()
     if season:

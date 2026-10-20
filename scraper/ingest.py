@@ -25,6 +25,7 @@ from pathlib import Path
 import yaml
 
 import apply_limits
+import coverage_guard
 import db
 import personal
 import reapply_delays
@@ -264,6 +265,19 @@ def main() -> None:
         registry_jobs.after_scan(
             client, (run_meta.get("source_metrics") or {}).get("boards") or {}
         )
+        # Garde-fou : une firme de tête sans aucun stage de sa page carrière et dont la source
+        # n'est plus lue (ou n'existe pas) se dit ici et dans Réglages (propriétaire).
+        found = coverage_guard.check(client)
+        if found is not None:
+            try:
+                coverage_guard.record(client, run_id, run_meta.get("source_metrics") or {}, found)
+            except Exception as exc:  # noqa: BLE001 — le rapport n'arrête jamais le run
+                print(f"▸ couverture : rapport non écrit ({type(exc).__name__}: {exc})")
+            stale = sum(gap["kind"] == "stale" for gap in found["gaps"])
+            print(f"▸ couverture des firmes de tête : {stale} source(s) en panne, "
+                  f"{len(found['gaps']) - stale} firme(s) non couverte(s)")
+            for line in coverage_guard.describe(found):
+                print(line)
         print("\n" + "-" * 64)
         print(f"Insérées   : {report.inserted}")
         print(f"Mises à jour : {report.updated}")

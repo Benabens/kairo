@@ -41,7 +41,7 @@ import yaml
 
 from sources import registry
 from sources.boards import CONNECTORS, posting_id_of
-from sources.boards.core import BoardTarget, Stub, is_student
+from sources.boards.core import BoardTarget, Stub, classify, is_student
 from sources.boards.http import Blocked, PoliteHttp
 
 ROOT = Path(__file__).resolve().parent
@@ -83,6 +83,9 @@ class Row:
     copies: int = 0  # reprises LinkedIn / Indeed au catalogue
     private: int = 0  # ajouts à la main (offres privées de comptes)
     note: str = ""
+    interns_source: int | None = None  # stages ouverts à la source ; None = non mesuré
+    interns_open: int = 0  # stages ouverts dans Kairo, toutes sources (ni expirés, ni privés)
+    interns_direct: int = 0  # dont venus de la page carrière
 
     @property
     def percent(self) -> int | None:
@@ -110,11 +113,14 @@ def coverage(
     `campus` : la source est un board réservé aux étudiants (tout y est compté). Sinon,
     seules comptent les annonces que la source ou leur titre rangent chez les étudiants."""
     direct = [row for row in catalogue if _is_direct(row)]
+    interns = [row for row in catalogue if _open_internship(row)]
     row = Row(
         name,
         direct=len(direct),
         copies=sum(str(r.get("source")) in ("linkedin", "indeed") for r in catalogue),
         private=sum(bool(r.get("private")) for r in catalogue),
+        interns_open=len(interns),
+        interns_direct=sum(_is_direct(r) for r in interns),
     )
     if stubs is None:
         return row
@@ -122,14 +128,22 @@ def coverage(
     known = {posting_key(str(r.get("url") or "")) for r in direct}
     row.at_source = len(students)
     row.matched = sum(posting_key(s.url) in known for s in students)
+    row.interns_source = sum(classify(s.title) == "internship" for s in students if s.title)
     return row
+
+
+def _open_internship(row: dict[str, Any]) -> bool:
+    """Un stage ouvert du catalogue partagé : ni privé, ni expiré (`expired_at`, 125)."""
+    space = row.get("space") or ("internship" if row.get("kind") == "internship" else None)
+    return space == "internship" and not row.get("private") and not row.get("expired")
 
 
 def render(rows: list[Row]) -> str:
     lines = [
         "| Entreprise | Plateforme | Offres étudiantes à la source | En base (hors LinkedIn / "
-        "Indeed) | dont étudiantes retrouvées | Couverture | LinkedIn / Indeed | Note |",
-        "|---|---|---:|---:|---:|---:|---:|---|",
+        "Indeed) | dont étudiantes retrouvées | Couverture | LinkedIn / Indeed | Stages à la "
+        "source | Stages ouverts dans Kairo (dont page carrière) | Note |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for row in rows:
         percent = "—" if row.percent is None else f"{row.percent} %"
@@ -137,9 +151,11 @@ def render(rows: list[Row]) -> str:
         note = row.note + (
             f"{' ; ' if row.note else ''}{row.private} ajout(s) à la main" if row.private else ""
         )
+        interns = "n/d" if row.interns_source is None else str(row.interns_source)
         lines.append(
             f"| {row.name} | {row.platform} | {at_source} | {row.direct} | {row.matched} | "
-            f"{percent} | {row.copies} | {note} |"
+            f"{percent} | {row.copies} | {interns} | {row.interns_open} ({row.interns_direct}) | "
+            f"{note} |"
         )
     return "\n".join(lines)
 
@@ -224,6 +240,8 @@ def catalogue_sql(companies: list[dict[str, Any]]) -> str:
         "       case when o.added_by is null then o.source else 'custom:manual' end as source,\n"
         "       case when o.added_by is null then o.title end as title,\n"
         "       case when o.added_by is null then o.kind end as kind,\n"
+        "       case when o.added_by is null then o.space end as space,\n"
+        "       (o.expired_at is not null) as expired,\n"
         "       case when o.added_by is null then o.url end as url,\n"
         "       (o.added_by is not null) as private\n"
         "from ref r join public.opportunity o on lower(o.company) = r.alias\n"
@@ -253,7 +271,7 @@ def catalogue_from_db(companies: list[dict[str, Any]]) -> dict[str, list[dict[st
             while True:
                 batch = (
                     client.table("opportunity")
-                    .select("company,source,title,kind,url,added_by")
+                    .select("company,source,title,kind,space,url,added_by,expired_at")
                     .ilike("company", alias.replace("%", r"\%").replace("_", r"\_"))
                     .order("id")
                     .range(page * 1000, page * 1000 + 999)
@@ -267,7 +285,7 @@ def catalogue_from_db(companies: list[dict[str, Any]]) -> dict[str, list[dict[st
         grouped[company["name"]] = [
             {"source": "custom:manual", "title": None, "kind": None, "url": None, "private": True}
             if row.get("added_by") is not None  # offre privée : seul le fait qu'elle existe
-            else {**row, "private": False}
+            else {**row, "private": False, "expired": row.get("expired_at") is not None}
             for row in rows
             if str(row.get("company") or "").lower() in wanted
         ]

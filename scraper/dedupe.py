@@ -239,9 +239,40 @@ def cluster_keys(cluster: str | None, location: str | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys([cluster, *(f"{stem}|{city}|{space}" for city in cities)]))
 
 
+# Espaces entre lesquels une copie d'agrégateur peut avoir été mal rangée : la recherche
+# « internship » de LinkedIn rend aussi des postes salariés, et l'inverse.
+_FILED_SPACES = ("internship", "job")
+
+
+def from_aggregator(source: str | None) -> bool:
+    """Une copie d'agrégateur (LinkedIn, Indeed, JSearch…) : ni une page carrière (`ats:`), ni
+    une source maison (`custom:`)."""
+    return not str(source or "").startswith(("ats:", "custom:"))
+
+
+def _aggregated(row: dict) -> bool:
+    return from_aggregator(row.get("source"))
+
+
+def _space(row: dict) -> str:
+    """L'espace d'une ligne, dernier champ de sa clé (`cluster_key`)."""
+    return str(row.get("cluster_key") or "").rpartition("|")[2]
+
+
+def _in_other_spaces(keys: tuple[str, ...]) -> tuple[str, ...]:
+    """Les mêmes clés, rangées dans les autres espaces où une copie peut avoir été mise."""
+    out: list[str] = []
+    for key in keys:
+        stem, _, space = key.rpartition("|")
+        out += [f"{stem}|{other}" for other in _FILED_SPACES if other != space]
+    return tuple(out)
+
+
 def gather(rows: list[dict]) -> list[list[dict]]:
     """Les lignes du catalogue regroupées par annonce (`cluster_key`, `location`) : même clé,
-    ou la clé d'une des villes d'une annonce à plusieurs lieux. Une ligne sans clé n'est dans
+    ou la clé d'une des villes d'une annonce à plusieurs lieux. Une copie d'agrégateur rejoint
+    aussi l'annonce de même société, titre et ville rangée dans un autre espace : c'est la page
+    carrière qui dit si c'est un stage ou un emploi (`elect`). Une ligne sans clé n'est dans
     aucun groupe."""
     root: dict[str, str] = {}
 
@@ -256,6 +287,8 @@ def gather(rows: list[dict]) -> list[list[dict]]:
         keys = cluster_keys(row.get("cluster_key"), row.get("location"))
         if not keys:
             continue
+        if _aggregated(row):
+            keys += _in_other_spaces(keys)
         for key in keys:
             root.setdefault(key, key)
             root[find(key)] = find(keys[0])
@@ -332,7 +365,10 @@ def elect(members: list[dict]) -> dict[str, str | None]:
 
     Une annonce à plusieurs lieux reste, et une ligne ne passe derrière elle que si elle en
     nomme tous les lieux — jamais une ligne ouverte à tous derrière une annonce réservée, ni
-    une autre annonce de la même page carrières. Le reste s'élit clé par clé (`_same_key`).
+    une autre annonce de la même page carrières. Le reste s'élit clé par clé (`_same_key`) ;
+    une copie d'agrégateur dont la clé ne diffère de celle d'une page carrière que par
+    l'espace s'élit avec elle. Deux pages carrières ne se rejoignent jamais d'un espace à
+    l'autre, ni deux copies sans page carrière.
     """
     verdict: dict[str, str | None] = {}
     rest = list(members)
@@ -349,14 +385,24 @@ def elect(members: list[dict]) -> dict[str, str | None]:
                 continue
             same_board = source.startswith("ats:") and member.get("source") == source
             exposed = bool(hub.get("owner_only")) and not member.get("owner_only")
-            if _lists(hub, member) and not same_board and not exposed:
+            # D'un espace à l'autre, seule une copie passe derrière une page carrière : deux
+            # pages carrières, ou deux copies, réunies par ailleurs restent deux annonces.
+            crossing = _aggregated(member) and not _aggregated(hub)
+            other = _space(member) != _space(hub) and not crossing
+            if _lists(hub, member) and not same_board and not exposed and not other:
                 verdict[str(member["id"])] = str(hub["id"])
             else:
                 left.append(member)
         rest = left
     by_key: dict[str, list[dict]] = {}
+    official = {str(m.get("cluster_key") or "") for m in rest if not _aggregated(m)}
     for member in rest:
-        by_key.setdefault(str(member.get("cluster_key") or ""), []).append(member)
+        key = str(member.get("cluster_key") or "")
+        if _aggregated(member) and key not in official:
+            # Une copie rangée dans un autre espace que la page carrière de la même annonce :
+            # elle s'élit avec elle (la page carrière dit ce qu'est l'annonce).
+            key = next((k for k in _in_other_spaces((key,)) if k in official), key)
+        by_key.setdefault(key, []).append(member)
     for group in by_key.values():
         verdict.update(_same_key(group))
     return verdict

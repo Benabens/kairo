@@ -311,6 +311,30 @@ class CollectorTests(unittest.TestCase):
         # Deux boards, un seul hôte : la seconde requête a attendu son tour.
         self.assertEqual(http.requests["boards-api.greenhouse.io"], 3)  # robots.txt + 2 boards
 
+    def test_un_board_campus_greenhouse_est_collecte_sans_filtre_de_titres(self) -> None:
+        """`all_titles` vaut pour Greenhouse, Lever et Ashby comme pour les connecteurs : le
+        board « University » de Radix publie « Quantitative Technologist (Full-Time - C++
+        Developer) », qu'aucun terme du filtre ne dit étudiant."""
+        payload = {"jobs": [
+            {"id": 1, "title": "Quantitative Technologist (Full-Time - C++ Developer)",
+             "location": {"name": "Chicago"},
+             "absolute_url": "https://job-boards.greenhouse.io/radixuniversity/jobs/1"},
+            {"id": 2, "title": "Quantitative Technologist (C++ Intern)",
+             "location": {"name": "Chicago"},
+             "absolute_url": "https://job-boards.greenhouse.io/radixuniversity/jobs/2"},
+        ]}
+        http, _ = replay(lambda request: httpx.Response(200, json=payload))
+        config = {"ats": {"include_title_terms": ["quantitative researcher"]}}
+        campus = BoardTarget("greenhouse", "Radix Trading", "radixuniversity", all_titles=True)
+        general = BoardTarget("greenhouse", "Radix Trading", "radixexperienced")
+        offers = ATSBoardsSource(config, targets=[campus, general], http=http).fetch()
+        by_board = {}
+        for offer in offers:
+            by_board.setdefault(offer.source, []).append(offer.title)
+        self.assertEqual(len(by_board["ats:greenhouse:radixuniversity"]), 2)
+        self.assertEqual(by_board["ats:greenhouse:radixexperienced"],
+                         ["Quantitative Technologist (C++ Intern)"])
+
     def test_un_board_refuse_par_le_robots_txt_de_son_api_est_note_pas_force(self) -> None:
         http, seen = replay(
             lambda request: httpx.Response(200, json={"jobs": []}),

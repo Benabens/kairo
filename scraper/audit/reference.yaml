@@ -24,15 +24,15 @@ companies:
     aliases: [Optiver]
     careers_url: "https://www.optiver.com/join-us/jobs/"
   - name: Citadel
-    aliases: [Citadel]
+    aliases: [Citadel, Citadel LLC]
     careers_url: "https://www.citadel.com/careers/open-opportunities/"
     probe: false
-    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
+    uncovered: "ses conditions d'utilisation (avril 2026) interdisent « spider, crawl, or scrape » et tout usage autre que privé ; ses pages d'annonce servent un défi anti-robot (son sitemap carrière répond, mais le lire serait déjà collecter) — à suivre à la main"
   - name: Citadel Securities
     aliases: [Citadel Securities]
     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"
     probe: false
-    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
+    uncovered: "mêmes conditions que citadel.com (avril 2026) : robot interdit ; robots.txt et pages d'annonce derrière un défi anti-robot — à suivre à la main"
   - name: IMC
     aliases: [IMC Trading, IMC Financial Markets, IMC]
     careers_url: "https://www.imc.com/eu/search-careers"
@@ -57,7 +57,7 @@ companies:
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
     careers_url: "https://www.deshaw.com/careers/choose-your-path"
   - name: Point72
-    aliases: [Point72]
+    aliases: [Point72, Cubist, Cubist Systematic Strategies]
     careers_url: "https://careers.point72.com/"
   - name: Balyasny
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
@@ -90,6 +90,22 @@ companies:
   - name: Virtu
     aliases: [Virtu Financial, Virtu]
     careers_url: "https://www.virtu.com/careers/"
+  # Firmes de tête ajoutées le 20/10/2026 (docs/couverture/RAPPORT.md) : boards Greenhouse.
+  - name: Five Rings
+    aliases: [Five Rings, Five Rings LLC]
+    careers_url: "https://fiverings.com/careers/"
+  - name: Radix Trading
+    aliases: [Radix Trading, Radix Trading LLC]
+    careers_url: "https://www.radixtrading.com/"
+  - name: Akuna Capital
+    aliases: [Akuna Capital]
+    careers_url: "https://akunacapital.com/careers"
+  - name: Old Mission
+    aliases: [Old Mission, Old Mission Capital]
+    careers_url: "https://www.oldmissioncapital.com/careers"
+  - name: Man Group
+    aliases: [Man Group, Man Group plc]
+    careers_url: "https://www.man.com/careers"
   # ── Big tech ───────────────────────────────────────────────────────────────────
   - name: Google
     aliases: [Google, Google DeepMind]

@@ -59,6 +59,10 @@ class SeasonBoardsTests(unittest.TestCase):
                 ("greenhouse", "drweng"),
                 ("eightfold", "campusjobs.mlp.com"),  # Millennium, site campus
                 ("jibe", "careers.sig.com"),  # Susquehanna
+                # 20/10 : firmes de tête ajoutées au registre (docs/couverture/RAPPORT.md).
+                ("greenhouse", "fiveringsllc"),
+                ("greenhouse", "akunacapital"),
+                ("greenhouse", "radixuniversity"),
             },
         )
 
