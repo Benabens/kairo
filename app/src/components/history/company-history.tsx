@@ -7,6 +7,7 @@
  *
  * Le panneau ne dépend que d'un historique : la future page Entreprises le réutilise tel quel.
  */
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -19,27 +20,38 @@ import {
   ruleLine,
   standingOf,
   type OfferMark,
+  type OfferPost,
   type OfferStanding,
 } from "@/lib/company-history";
+import { entreprisesHref } from "@/lib/company-book";
 import { localToday, processDetail } from "@/lib/company-process";
 import { fetchApplyLimits } from "@/lib/data-actions";
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 import { OfferLink } from "@/components/ui/offer-link";
 
+/** Ce qu'il faut d'une offre pour son historique : l'entreprise, et de quoi reconnaître le même poste. */
+type MarkedOffer = Pick<Opportunity, "id" | "company"> & Partial<Pick<Opportunity, "title" | "kind">>;
+
+/** L'intitulé et le type de l'offre — lus dans le store quand la ligne ne les porte pas (agenda). */
+function postOf(opp: MarkedOffer, known: Opportunity | undefined): OfferPost | null {
+  const title = opp.title ?? known?.title;
+  return title ? { title, kind: opp.kind ?? known?.kind ?? null } : null;
+}
+
 /** L'historique de l'entreprise vu de cette offre (ses AUTRES candidatures), ou null. */
-export function useOfferStanding(opp: Pick<Opportunity, "id" | "company"> | null): OfferStanding | null {
+export function useOfferStanding(opp: MarkedOffer | null): OfferStanding | null {
   const state = useAppState();
   if (!opp) return null;
-  return standingOf(opp.company, opp.id, selectHistoryIndex(state), state.postingRules[opp.id]);
+  return standingOf(opp.company, opp.id, selectHistoryIndex(state), state.postingRules[opp.id], postOf(opp, state.opportunities[opp.id]));
 }
 
 /** Pour une liste : la marque de chaque offre, l'historique calculé une fois pour toutes les lignes. */
-export function useMarkOf(today: string = localToday()): (opp: Pick<Opportunity, "id" | "company">) => OfferMark | null {
+export function useMarkOf(today: string = localToday()): (opp: MarkedOffer) => OfferMark | null {
   const state = useAppState();
   const index = selectHistoryIndex(state);
   return (opp) => {
-    const standing = standingOf(opp.company, opp.id, index, state.postingRules[opp.id]);
+    const standing = standingOf(opp.company, opp.id, index, state.postingRules[opp.id], postOf(opp, state.opportunities[opp.id]));
     return standing ? offerMark(standing, today) : null;
   };
 }
@@ -94,8 +106,8 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
   const label = mark
     ? mark.text
     : others > 0
-      ? `${others} autre${others > 1 ? "s" : ""} offre${others > 1 ? "s" : ""} suivie${others > 1 ? "s" : ""} chez ${standing.history.name}`
-      : `Historique chez ${standing.history.name}`;
+      ? `${others} autre${others > 1 ? "s" : ""} offre${others > 1 ? "s" : ""} suivie${others > 1 ? "s" : ""} chez ${standing.name}`
+      : `Historique chez ${standing.name}`;
   return (
     <>
       <div className="hist-line">
@@ -128,7 +140,14 @@ export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: s
   const cap = caps?.for === offerIds ? capLine(history, caps.caps) : null;
   return (
     <section id={id} className="m-sect hist-panel" aria-labelledby={headingId}>
-      <h3 id={headingId}>Tes candidatures chez {history.name}</h3>
+      <div className="hist-panel-head">
+        <h3 id={headingId}>Tes candidatures chez {standing.name}</h3>
+        {/* La fiche se ferme d'elle-même quand l'écran change (`lib/offer-nav.tsx`) : la fermer ici
+            ferait partir un retour arrière contre la navigation. */}
+        <Link className="tlink-btn" href={entreprisesHref(standing.name)}>
+          Voir dans Entreprises
+        </Link>
+      </div>
       <ol className="hist-list">
         {history.applications.map((p) => {
           const current = p.opportunityId === currentId;

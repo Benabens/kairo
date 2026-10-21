@@ -363,6 +363,15 @@ describe("file « À envoyer » : l'historique par entreprise (20/10)", () => {
     const { events, history } = historyOf([refused, next], { [refused.application!.id]: [{ step: "rejected", day: "2026-03-20" }] });
     const rows = Q.sendQueue([refused, next], events, {}, undefined, [], history);
     assert.deepEqual(Q.queuePlan(rows).now, [next.application!.id]);
-    assert.match(Q.queueRowNote(rows[0]), / · déjà postulé · refus en mars$/);
+    assert.match(Q.queueRowNote(rows[0]), / · refus le 20\/03 pour Poste \d+$/);
+  });
+
+  it("le même poste qu'un refus : hors du lot, à confirmer depuis la fiche (21/10)", () => {
+    const refused = card({ company: "Jump Trading", title: "Quant Intern 2026", status: "rejected", url: "https://job-boards.greenhouse.io/jump/jobs/1" });
+    const next = card({ company: "Jump Trading", title: "Quant Intern 2027", url: "https://job-boards.greenhouse.io/jump/jobs/2" });
+    const { events, history } = historyOf([refused, next], { [refused.application!.id]: [{ step: "rejected", day: "2026-03-20" }] });
+    const rows = Q.sendQueue([refused, next], events, {}, undefined, [], history);
+    assert.deepEqual(Q.queuePlan(rows).now, []);
+    assert.match(Q.queueRowNote(rows[0]), /même poste que le refus du 20 mars chez Jump Trading : confirme depuis la fiche/);
   });
 });
