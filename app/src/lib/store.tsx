@@ -64,7 +64,7 @@ import { relevantCount, type InboxCounts } from "./inbox-view";
 import type { PipelinePrefs } from "./pipeline-board";
 import type { CompanyProcess } from "./company-process";
 import type { CompanyTarget } from "./targets";
-import { buildHistoryIndex, type CompanyReapply, type HistoryIndex, type PostingRule } from "./company-history";
+import { buildHistoryIndex, type CompanyReapply, type HistoryEntry, type HistoryIndex, type InterviewTrace, type PostingRule } from "./company-history";
 import type { OfferExpiry } from "./offer-health";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
@@ -133,6 +133,8 @@ export interface AppState {
   companyTargets: CompanyTarget[];
   /** false : la migration 175 n'est pas là. */
   targetsAvailable: boolean;
+  /** Entretiens notés (142), sans contenu : l'historique par entreprise les lit. */
+  interviewTraces: InterviewTrace[];
   /**
    * Ce que les annonces énoncent sur la recandidature (151), par offre : les offres suivies au
    * chargement, puis celles que la fiche ouvre. Une offre lue sans rien : absente.
@@ -248,6 +250,7 @@ export class AppStore {
       companyReapplies: initial.companyReapplies ?? [],
       companyTargets: initial.companyTargets ?? [],
       targetsAvailable: initial.targetsAvailable ?? true,
+      interviewTraces: initial.interviewTraces ?? [],
       postingRules: initial.postingRules ?? {},
       echeances: initial.echeances ?? null,
       offerExpiries: initial.offerExpiries ?? {},
@@ -1436,15 +1439,27 @@ export function withStatus(app: Application, status: ApplicationStatus, today: s
  */
 let historyMemo: { key: readonly unknown[]; index: HistoryIndex } | null = null;
 export function selectHistoryIndex(state: AppState): HistoryIndex {
-  const key = [state.applications, state.opportunities, state.events, state.companyAliasGroups, state.companyReapplies, state.postingRules] as const;
+  const key = [state.applications, state.opportunities, state.events, state.companyAliasGroups, state.companyReapplies, state.postingRules, state.interviewTraces] as const;
   if (historyMemo && historyMemo.key.every((v, i) => v === key[i])) return historyMemo.index;
-  const entries = Object.values(state.applications).flatMap((application) => {
-    const opp = state.opportunities[application.opportunityId];
-    return opp ? [{ opportunityId: opp.id, company: opp.company, title: opp.title, application, events: state.events[application.id] ?? [] }] : [];
-  });
-  const index = buildHistoryIndex({ entries, aliasGroups: state.companyAliasGroups, reapplies: state.companyReapplies, postingRules: state.postingRules });
+  const index = historyIndexWith(state, state.interviewTraces);
   historyMemo = { key, index };
   return index;
+}
+
+/**
+ * L'historique calculé avec ces entretiens-là — la page Entreprises relit les siens à chaque
+ * visite (une fiche d'Entretiens ajoutée depuis le chargement du shell y compte tout de suite).
+ */
+export type HistorySlices = Pick<AppState, "applications" | "opportunities" | "events" | "companyAliasGroups" | "companyReapplies" | "postingRules">;
+
+export function historyIndexWith(state: HistorySlices, interviews: readonly InterviewTrace[]): HistoryIndex {
+  const byApplication = new Map<string, InterviewTrace[]>();
+  for (const t of interviews) if (t.applicationId) byApplication.set(t.applicationId, [...(byApplication.get(t.applicationId) ?? []), t]);
+  const entries: HistoryEntry[] = Object.values(state.applications).flatMap((application) => {
+    const opp = state.opportunities[application.opportunityId];
+    return opp ? [{ opportunityId: opp.id, company: opp.company, title: opp.title, application, events: state.events[application.id] ?? [], interviews: byApplication.get(application.id) ?? [] }] : [];
+  });
+  return buildHistoryIndex({ entries, aliasGroups: state.companyAliasGroups, reapplies: state.companyReapplies, postingRules: state.postingRules });
 }
 
 /** Kanban : avec candidature (tous statuts, l'UI répartit). */

@@ -9,7 +9,7 @@
  * (152) se lit dans `data-actions.ts` (`fetchRepostulerOffers`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseAliasGroups, parseCompanyReapplies, parsePostingRule, type CompanyReapply, type PostingRule } from "./company-history";
+import { parseAliasGroups, parseCompanyReapplies, parseInterviewTraces, parsePostingRule, type CompanyReapply, type InterviewTrace, type PostingRule } from "./company-history";
 
 function isMissing(error: { code?: string }): boolean {
   // Table, colonne ou fonction absente (PostgREST, Postgres).
@@ -79,4 +79,54 @@ export async function readPostingRules(sb: SupabaseClient, ids: readonly string[
     }),
   );
   return found;
+}
+
+/**
+ * Les entretiens et tests notés dans la page Entretiens (142), sans leur contenu (ni notes, ni
+ * exercices) : ils disent jusqu'où une candidature est allée (« refus après le test HackerRank »),
+ * et ceux sans candidature dans Kairo ont leur ligne sur la page Entreprises. Jamais bloquant :
+ * table absente ou illisible → aucun.
+ */
+export async function readInterviewTraces(sb: SupabaseClient): Promise<InterviewTrace[]> {
+  try {
+    const { data, error } = await sb
+      .from("interview")
+      .select("id,application_id,company,role,title,kind,held_on,platform,outcome")
+      .order("held_on", { ascending: false })
+      .limit(500);
+    if (error) {
+      if (!isMissing(error)) console.warn("[kairo/historique] interview illisible :", error.message);
+      return [];
+    }
+    return parseInterviewTraces(data);
+  } catch (err) {
+    console.warn("[kairo/historique] interview illisible :", err instanceof Error ? err.message : err);
+    return [];
+  }
+}
+
+/**
+ * Les noms en clair de chaque organisation du Réseau (024) : son nom, puis ses alias — pour que la
+ * page Entreprises écrive « Amazon · Amazon Web Services (AWS) » et qu'un Ctrl+F les trouve tous.
+ * Seules les organisations à plusieurs noms servent. Illisibles : aucun (les noms des offres restent).
+ */
+export async function readOrganizationNames(sb: SupabaseClient): Promise<string[][]> {
+  try {
+    const reseau = sb.schema("reseau");
+    const [orgs, aliases] = await Promise.all([
+      reseau.from("organization").select("id, name").limit(5000),
+      reseau.from("organization_alias").select("organization_id, alias").limit(5000),
+    ]);
+    if (orgs.error || aliases.error || !orgs.data || !aliases.data) return [];
+    const byOrg = new Map<string, string[]>();
+    for (const o of orgs.data as { id: string; name: string | null }[]) if (o.name?.trim()) byOrg.set(o.id, [o.name.trim()]);
+    for (const a of aliases.data as { organization_id: string; alias: string | null }[]) {
+      const list = byOrg.get(a.organization_id);
+      const alias = a.alias?.trim();
+      if (list && alias && !list.includes(alias)) list.push(alias);
+    }
+    return [...byOrg.values()].filter((names) => names.length > 1);
+  } catch {
+    return [];
+  }
 }

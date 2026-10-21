@@ -962,6 +962,63 @@ const RAW: RawOpportunity[] = [
     scoreReason:
       "Stage d'ingénierie logicielle dans une équipe infra paiements, ouvert aux diplômés 2028 : colle au profil et au calendrier.",
   },
+  // ---- Historique par entreprise (page Entreprises, 21/10) : op-043 .. op-045 ----------
+  // Amazon : refus en mars après un test HackerRank (op-043), le même stage revient dans l'Inbox
+  // (op-044) ; une candidature en cours chez AWS, alias explicite d'Amazon (op-045).
+  {
+    kind: "internship",
+    title: "Software Development Engineer Intern (m/f/d) – 2026",
+    company: "Amazon",
+    companyDomain: null,
+    location: "Luxembourg",
+    remote: false,
+    url: "https://www.linkedin.com/jobs/view/4100000041",
+    description: "Summer 2026 internship in the Luxembourg development centre: build and ship services used across Amazon retail.",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "linkedin",
+    postedDaysAgo: 140,
+    deadlineInDays: null,
+    score: 82,
+    scoreReason: "Stage SWE dans une grande entreprise tech, en Europe ; niveau bachelor accepté.",
+  },
+  {
+    kind: "internship",
+    title: "Software Development Engineer Intern 2027",
+    company: "Amazon",
+    companyDomain: null,
+    location: "Luxembourg",
+    remote: false,
+    url: "https://www.linkedin.com/jobs/view/4100000042",
+    description: "Summer 2027 internship in the Luxembourg development centre: build and ship services used across Amazon retail.",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "linkedin",
+    postedDaysAgo: 2,
+    deadlineInDays: 40,
+    score: 84,
+    scoreReason: "Le même stage SWE que l'an dernier, saison 2027 ; Europe, niveau bachelor accepté.",
+  },
+  {
+    kind: "internship",
+    title: "Cloud Support Associate Intern",
+    company: "Amazon Web Services (AWS)",
+    companyDomain: null,
+    location: "Dublin, Ireland",
+    remote: false,
+    url: "https://www.linkedin.com/jobs/view/4100000043",
+    description: "Help AWS customers design and troubleshoot cloud architectures.",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "linkedin",
+    postedDaysAgo: 30,
+    deadlineInDays: null,
+    score: 71,
+    scoreReason: "Stage cloud chez AWS, moins central pour le profil mais en Europe.",
+  },
 ];
 
 /** Offres de démonstration dont l'annonce est retirée (migration 125, `offers_health.py`). */
@@ -1199,6 +1256,26 @@ const RAW_APPLICATIONS: RawApplication[] = [
     ...NO_APPLY,
   },
   {
+    opportunityId: "op-043", // Amazon — refusé en mars après le test HackerRank
+    status: "rejected",
+    appliedAt: isoDate(-150),
+    lastContactAt: isoDate(-123),
+    nextAction: null,
+    nextActionDate: null,
+    notes: null,
+    ...NO_APPLY,
+  },
+  {
+    opportunityId: "op-045", // AWS — en cours (alias explicite d'Amazon dans le Réseau)
+    status: "applied",
+    appliedAt: isoDate(-20),
+    lastContactAt: isoDate(-20),
+    nextAction: null,
+    nextActionDate: null,
+    notes: null,
+    ...NO_APPLY,
+  },
+  {
     opportunityId: "op-025", // Eiffel — ignoré (hors périmètre)
     status: "ignored",
     appliedAt: null,
@@ -1220,6 +1297,17 @@ export const MOCK_APPLICATIONS: Application[] = RAW_APPLICATIONS.map((raw) => ({
 /* ------------------------------------------------------------------ */
 
 export const MOCK_EVENTS: ApplicationEvent[] = [
+  {
+    id: "ev-amazon-refus",
+    applicationId: "app-op-043", // Amazon — refus après le test en ligne
+    step: "rejected",
+    occurredAt: isoDateTime(-123, 9, 0),
+    dueAt: null,
+    note: "Score du test en dessous du seuil",
+    link: null,
+    source: "manual",
+    createdAt: isoDateTime(-123, 9, 5),
+  },
   {
     id: "ev-001",
     applicationId: "app-op-001", // Mistral — entretien technique dans 2 jours
@@ -1665,3 +1753,16 @@ export const MOCK_MAIL_ROWS: Record<string, unknown>[] = [
 export const MOCK_MAIL_SOURCES: Record<string, unknown>[] = [
   { channel: "gmail", seen_at: isoDateTime(0, 7, 18), cursor_at: isoDateTime(0, 8, 40), error: null },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Historique par entreprise (page Entreprises, 21/10)                 */
+/* ------------------------------------------------------------------ */
+
+/** Démo : Amazon et AWS sont la même organisation dans le Réseau (alias explicite). */
+export const MOCK_ALIAS_GROUPS: string[][] = [["amazon", "amazon web services aws", "aws"]];
+export const MOCK_ORGANIZATION_NAMES: string[][] = [["Amazon", "Amazon Web Services (AWS)", "AWS"]];
+/** Démo : le test HackerRank d'Amazon, noté dans Entretiens et rattaché à sa candidature. */
+export const MOCK_AMAZON_TEST = {
+  id: "7d1f2a10-0000-4000-8000-0000000000a1", applicationId: "app-op-043", company: "Amazon", role: "SDE Intern", title: null,
+  kind: "online_test", heldOn: isoDate(-140), platform: "HackerRank", outcome: "rejected",
+};

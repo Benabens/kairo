@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Command } from "cmdk";
+import { useMarkOf } from "@/components/history/company-history";
+import { offerMark, standingOf, type OfferMark } from "@/lib/company-history";
+import { entreprisesHref } from "@/lib/company-book";
+import { localToday } from "@/lib/company-process";
 import { compareByScore, isProvisionalScore, SPACE_LABELS, SPACES } from "@/lib/constants";
 import { searchOpportunities } from "@/lib/data-actions";
 import { runScan } from "@/lib/scan";
@@ -13,7 +17,7 @@ import { cityOf } from "@/lib/inbox";
 import { EXPIRED_BADGE } from "@/lib/offer-health";
 import { ScoreBadge } from "@/components/ui/atoms";
 import { openOfferInNewTab } from "@/components/ui/offer-link";
-import { useAppState, useAppStore } from "@/lib/store";
+import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { matchesQuery } from "@/lib/reseau/contacts";
 import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
@@ -43,6 +47,7 @@ export function CommandMenu() {
   const { space, setSpace } = useSpace();
   const network = useNetworkState();
   const networkStore = useNetworkStore();
+  const markOf = useMarkOf();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -206,6 +211,7 @@ export function CommandMenu() {
     { label: "Aller à Aujourd'hui", href: "/" },
     { label: "Aller à l'Inbox", href: "/inbox" },
     { label: "Aller au Pipeline", href: "/pipeline" },
+    { label: "Aller aux Entreprises", href: "/entreprises" },
     { label: "Aller aux Échéances", href: "/echeances" },
     { label: "Aller aux Entretiens", href: "/entretiens" },
     { label: "Aller au Réseau", href: "/reseau" },
@@ -220,6 +226,8 @@ export function CommandMenu() {
     network.available && ["Noter une rencontre", "capture contact réseau"].some((l) => showsStatic(l));
   const contacts = network.available && active ? network.contacts.filter((c) => matchesQuery(c, query)).slice(0, 8) : [];
   const spacesShown = SPACES.filter((s) => showsStatic(`Espace : ${s.label}`));
+  // Les entreprises où une candidature est partie, par leur nom ou un alias explicite : vers la page Entreprises.
+  const companies = active ? companiesMatching(selectHistoryIndex(state), words) : [];
   const pendingRemote = searching && remote?.key !== key;
 
   return (
@@ -299,17 +307,32 @@ export function CommandMenu() {
             </Command.Group>
           ) : null}
 
+          {companies.length > 0 ? (
+            <Command.Group heading="Entreprises">
+              {companies.map((c) => (
+                <CmdItem
+                  key={c.key}
+                  label={c.name}
+                  value={`entreprise ${c.key}`}
+                  mark={c.mark}
+                  go
+                  onSelect={() => run(() => go(entreprisesHref(c.name)))}
+                />
+              ))}
+            </Command.Group>
+          ) : null}
+
           {openResults.length > 0 ? (
             <Command.Group heading={pendingRemote ? "Offres · recherche dans tout le catalogue…" : "Offres"}>
               {openResults.map((opp) => (
-                <OfferItem key={opp.id} opp={opp} space={space} onOpen={() => run(() => openOpportunity(opp))} />
+                <OfferItem key={opp.id} opp={opp} space={space} mark={markOf(opp)} onOpen={() => run(() => openOpportunity(opp))} />
               ))}
             </Command.Group>
           ) : null}
           {retiredResults.length > 0 ? (
             <Command.Group heading="Annonces retirées">
               {retiredResults.map((opp) => (
-                <OfferItem key={opp.id} opp={opp} space={space} retired onOpen={() => run(() => openOpportunity(opp))} />
+                <OfferItem key={opp.id} opp={opp} space={space} mark={markOf(opp)} retired onOpen={() => run(() => openOpportunity(opp))} />
               ))}
             </Command.Group>
           ) : null}
@@ -325,16 +348,36 @@ export function CommandMenu() {
   );
 }
 
+/** Les entreprises de l'historique dont le nom (ou un alias explicite) contient tous les mots ; cinq au plus. */
+function companiesMatching(index: ReturnType<typeof selectHistoryIndex>, words: string[]): { key: string; name: string; mark: OfferMark | null }[] {
+  const today = localToday();
+  const out: { key: string; name: string; mark: OfferMark | null }[] = [];
+  for (const history of new Set(index.byKey.values())) {
+    if (out.length >= 5) break;
+    const names = [foldText(history.name), ...history.keys];
+    if (!words.every((w) => names.some((n) => n.includes(w)))) continue;
+    // Le nom sous lequel on la cherche (« amazon » → Amazon, pas AWS), sinon le plus récent.
+    const spelled = [...new Set(history.applications.map((p) => p.company))].find((n) => words.every((w) => foldText(n).includes(w))) ?? history.name;
+    const standing = standingOf(spelled, null, index);
+    if (!standing || standing.sent.length === 0) continue;
+    out.push({ key: history.keys[0], name: spelled, mark: offerMark(standing, today) });
+  }
+  return out;
+}
+
 function CmdItem({
   label,
   value,
   hint,
+  mark,
   go,
   onSelect,
 }: {
   label: string;
   value?: string;
   hint?: string;
+  /** L'historique de l'entreprise (« Refus le 12/03 pour … ») : dit, jamais cliquable à part. */
+  mark?: OfferMark | null;
   go?: boolean;
   onSelect: () => void;
 }) {
@@ -343,7 +386,8 @@ function CmdItem({
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         {go ? <path d="M5 12h14m-6-6 6 6-6 6" /> : <path d="m13 2-9 13h7l-1 7 9-13h-7z" />}
       </svg>
-      {label}
+      <span className="cmdk-label">{label}</span>
+      {mark ? <span className={`hist-mark cmdk-mark ${mark.tone}`} title={mark.detail}>{mark.text}</span> : null}
       {hint ? <span className="hint">{hint}</span> : null}
     </Command.Item>
   );
@@ -351,11 +395,24 @@ function CmdItem({
 
 /**
  * Une offre trouvée : une ligne, dans cet ordre — la note (alignée), le titre (rogné), l'entreprise
- * et le lieu, l'espace quand ce n'est pas celui de l'écran, « Retirée » quand l'annonce l'est.
+ * et le lieu, l'historique de l'entreprise (« Refus le 12/03 pour … »), l'espace quand ce n'est
+ * pas celui de l'écran, « Retirée » quand l'annonce l'est.
  * L'élément est un vrai lien vers la page de l'offre : clic = la fiche, Cmd / Ctrl / Maj + clic,
  * molette ou « Ouvrir dans un nouvel onglet » = la page complète, comme tout lien.
  */
-function OfferItem({ opp, space, retired = false, onOpen }: { opp: Opportunity; space: Opportunity["space"]; retired?: boolean; onOpen: () => void }) {
+function OfferItem({
+  opp,
+  space,
+  mark = null,
+  retired = false,
+  onOpen,
+}: {
+  opp: Opportunity;
+  space: Opportunity["space"];
+  mark?: OfferMark | null;
+  retired?: boolean;
+  onOpen: () => void;
+}) {
   const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
   const otherSpace = opp.space !== space;
   const label = [
@@ -363,6 +420,7 @@ function OfferItem({ opp, space, retired = false, onOpen }: { opp: Opportunity; 
     opp.company,
     place,
     opp.score === null ? "pas encore noté" : `score ${opp.score}`,
+    mark ? mark.text.toLowerCase() : "",
     otherSpace ? `espace ${SPACE_LABELS[opp.space]}` : "",
     retired ? "annonce retirée" : "",
   ].filter(Boolean).join(", ");
@@ -387,6 +445,7 @@ function OfferItem({ opp, space, retired = false, onOpen }: { opp: Opportunity; 
           {opp.company}
           {place ? <span className="cmdk-place"> · {place}</span> : null}
         </span>
+        {mark ? <span className={`hist-mark cmdk-mark ${mark.tone}`} title={mark.detail}>{mark.text}</span> : null}
         {otherSpace ? <span className="cmdk-space">{SPACE_LABELS[opp.space]}</span> : null}
         {retired ? <span className="state-badge retired">{EXPIRED_BADGE}</span> : null}
       </a>

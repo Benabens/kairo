@@ -19,6 +19,7 @@ import { GlassMenu } from "./glass-menu";
 const PAGE_NAMES: [string, string][] = [
   ["/inbox", "Inbox"],
   ["/pipeline", "Pipeline"],
+  ["/entreprises", "Entreprises"],
   ["/entretiens", "Entretiens"],
   ["/reseau/chemins", "Chemins"],
   ["/reseau", "Réseau"],
@@ -38,10 +39,10 @@ export function Topbar() {
 
   const lastRun = selectLastRun(state);
   const scanning = state.scanning;
-  // Réglages, Réseau, Capture, Entretiens, Courrier et Mon CV sont transversaux aux 3 espaces :
+  // Réglages, Réseau, Capture, Entretiens, Courrier, Mon CV et Entreprises sont transversaux aux 3 espaces :
   // Aujourd'hui suit l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
   // La page d'une offre aussi : l'offre a son espace, le sélecteur n'y changerait rien.
-  const global = ["/reglages", "/reseau", "/capture", "/entretiens", "/courrier", "/cv", "/offres"].some((p) => pathname.startsWith(p));
+  const global = ["/reglages", "/reseau", "/capture", "/entretiens", "/courrier", "/cv", "/offres", "/entreprises"].some((p) => pathname.startsWith(p));
   const { openId } = useNetworkState();
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pageName = PAGE_NAMES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Aujourd'hui";
