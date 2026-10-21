@@ -215,12 +215,15 @@ export interface OfferStanding {
 /* ------------------------------------------------------------------ */
 
 /** Ordre des étapes franchies après l'envoi : l'étape atteinte est la plus haute. */
-const REACH: Partial<Record<Step, number>> = {
+export const REACH: Partial<Record<Step, number>> = {
   sent: 1, followed_up: 2, replied: 3, oa: 4, phone_screen: 5, tech_interview: 6, final_round: 7, offer: 8,
 };
 const OUTCOMES: readonly Step[] = ["rejected", "ghosted", "offer"];
-/** L'étape qu'un entretien noté dans Entretiens prouve franchie (`interview.kind`, 142). */
-const STEP_OF_INTERVIEW: Record<string, Step> = {
+/**
+ * L'étape qu'un entretien noté dans Entretiens prouve franchie (`interview.kind`, 142). Un entretien
+ * comportemental ou une étude de cas sont au rang d'un entretien, sans être « techniques ».
+ */
+export const STEP_OF_INTERVIEW: Record<string, Step> = {
   online_test: "oa", phone_screen: "phone_screen", technical: "tech_interview", behavioral: "tech_interview", case_study: "tech_interview", final_round: "final_round",
 };
 
@@ -235,11 +238,15 @@ function pastOf(entry: HistoryEntry): PastApplication | null {
   const stepsSeen = events.map((e) => e.step).filter(isStep);
   const traces = entry.interviews ?? [];
   const tracedSteps = traces.flatMap((t) => (STEP_OF_INTERVIEW[t.kind] ? [STEP_OF_INTERVIEW[t.kind]] : []));
-  const reachedRank = Math.max(0, ...[step, ...stepsSeen, ...tracedSteps].map((s) => REACH[s] ?? 0));
+  const stepRank = Math.max(0, ...[step, ...stepsSeen].map((s) => REACH[s] ?? 0));
   const outcome = (OUTCOMES as Step[]).includes(step) ? (step as Outcome) : null;
-  const sent = reachedRank > 0 || outcome !== null || Boolean(app.appliedAt || app.submittedAt);
+  // « Envoyée » ne se lit que dans la candidature (même règle que le serveur du copilote) : un
+  // entretien noté dans Entretiens ne fait jamais partir une carte de la Wishlist.
+  const sent = stepRank > 0 || outcome !== null || Boolean(app.appliedAt || app.submittedAt);
   // Une offre ignorée dans l'Inbox n'est pas une candidature.
   if (step === "ignored" && !sent) return null;
+  // Jusqu'où elle est allée : ses étapes, et ses entretiens notés — seulement pour une candidature partie.
+  const reachedRank = Math.max(stepRank, ...tracedSteps.map((s) => REACH[s] ?? 0));
   const reached = sent ? ((Object.entries(REACH).find(([, r]) => r === Math.max(1, reachedRank))?.[0] as Step | undefined) ?? "sent") : null;
   const dayOf = (s: Step) => latest(events.filter((e) => e.step === s).map((e) => day(e.occurredAt)));
   // L'issue datée par son étape, sinon par le dernier contact (posé quand la carte change de colonne) —
@@ -256,8 +263,9 @@ function pastOf(entry: HistoryEntry): PastApplication | null {
     active: sent && outcome === null,
     step,
     reached,
-    // Un entretien peut être à la fois une étape et une fiche d'Entretiens : le plus grand des deux comptes, jamais leur somme.
-    interviews: Math.max(events.filter((e) => e.step === "tech_interview").length, tracedSteps.filter((s) => s === "tech_interview").length),
+    // Un entretien peut être à la fois une étape et une fiche d'Entretiens : le plus grand des deux comptes,
+    // jamais leur somme ; seuls les entretiens techniques comptent (un comportemental n'en est pas un).
+    interviews: Math.max(events.filter((e) => e.step === "tech_interview").length, traces.filter((t) => t.kind === "technical").length),
     testPlatform: [...traces].filter((t) => t.kind === "online_test" && t.platform?.trim()).sort((a, b) => b.heldOn.localeCompare(a.heldOn))[0]?.platform?.trim() ?? null,
     outcome,
     sentOn: sent ? earliest([...events.filter((e) => e.step === "sent").map((e) => day(e.occurredAt)), day(app.appliedAt), day(app.submittedAt)]) : null,
@@ -496,7 +504,7 @@ const REACH_PHRASE: Partial<Record<Step, string>> = {
 export function blockLabel(p: PastApplication): string {
   const head = p.outcome === "ghosted" ? "Sans nouvelles" : "Refus";
   if (!p.reached || (REACH[p.reached] ?? 0) <= REACH.replied!) return `${head} ${p.outcome === "ghosted" ? "après l'envoi" : "sur dossier"}`;
-  if (p.reached === "tech_interview") return `${head} ${p.interviews > 1 ? `après ${p.interviews} entretiens techniques` : "après l'entretien technique"}`;
+  if (p.reached === "tech_interview") return `${head} ${p.interviews > 1 ? `après ${p.interviews} entretiens techniques` : p.interviews === 1 ? "après l'entretien technique" : "après l'entretien"}`;
   if (p.reached === "oa" && p.testPlatform) return `${head} après le test ${p.testPlatform}`;
   return `${head} ${REACH_PHRASE[p.reached] ?? `après « ${STEP_LABELS[p.reached]} »`}`;
 }
@@ -580,7 +588,10 @@ export function offerMark(s: OfferStanding, today: string): OfferMark | null {
   if (same) return { text: `${sameHead(s, same, today)}${same.active ? "" : tail}`, tone: "same", detail };
   if (s.active.length > 0) {
     const n = s.active.length;
-    return { text: n > 1 ? `${n} candidatures en cours` : `Candidature en cours pour ${shortTitle(s.active[0].title)}`, tone: "active", detail };
+    // La dernière issue se dit aussi : « Candidature en cours · refus le 12/03 ».
+    const last = s.ended[0];
+    const issue = last ? ` · ${lowerFirst(issueWords(last, today))}` : "";
+    return { text: n > 1 ? `${n} candidatures en cours${issue}` : last ? `Candidature en cours${issue}` : `Candidature en cours pour ${shortTitle(s.active[0].title)}`, tone: "active", detail };
   }
   const last = s.ended[0];
   const head = endedHead(last, today);
@@ -588,6 +599,14 @@ export function offerMark(s: OfferStanding, today: string): OfferMark | null {
   if (s.reapplyOn) return { text: `${head} · tu peux repostuler`, tone: "ready", detail };
   if (s.rule?.from === "season") return { text: `${head} · une candidature par saison`, tone: "past", detail };
   return { text: head, tone: "past", detail };
+}
+
+/** La dernière issue, sans le poste : « Refus le 12/03 », « Offre reçue le 10/06 », « Sans nouvelles depuis le 01/02 ». */
+function issueWords(p: PastApplication, today: string): string {
+  const on = p.endedOn ?? p.lastOn;
+  if (p.outcome === "ghosted") return `Sans nouvelles${p.sentOn ? ` depuis le ${numericDay(p.sentOn, today)}` : ""}`;
+  const date = on ? ` le ${numericDay(on, today)}` : "";
+  return p.outcome === "offer" ? `Offre reçue${date}` : `Refus${date}`;
 }
 
 /** « Refus le 12/03 pour SDE Intern », « Postulé le 01/02 pour SDE Intern · sans nouvelles », « Offre reçue le 10/06 pour … ». */
@@ -656,8 +675,10 @@ export function reapplyRefusal(s: OfferStanding, today: string): string | null {
  */
 function tooEarlyFacts(s: OfferStanding, today: string): string | null {
   const name = s.name;
-  const same = s.same[0];
-  const sameFact = same ? `Tu as déjà postulé à ce même ${s.noun} chez ${name} : ${end(`${lastFact(same)}${same.active ? ", toujours en cours" : ""}`)}` : null;
+  // Le même poste qu'un REFUS : la question, même sans délai connu. Encore en cours, c'est une
+  // double candidature — la marque le dit, rien n'est retenu (règle du 20/10).
+  const same = s.same.find((p) => p.outcome === "rejected");
+  const sameFact = same ? `Tu as déjà postulé à ce même ${s.noun} chez ${name} : ${end(lastFact(same))}` : null;
   const last = s.ended[0];
   if (!last || !s.rule) return sameFact;
   const lastLine = end(`Ta dernière candidature : ${lastFact(last)}`);
@@ -670,23 +691,27 @@ function tooEarlyFacts(s: OfferStanding, today: string): string | null {
   return sameFact ? `${sameFact} ${name} limite les candidatures par saison. ${source(s.rule)}` : `${name} limite les candidatures par saison. ${source(s.rule)} ${lastLine}`;
 }
 
-/** Ce que la file « À envoyer » dit d'une ligne retenue (même poste, délai pas écoulé, règle de saison). */
+/** Ce que la file « À envoyer » dit d'une ligne retenue (même poste refusé, délai pas écoulé, règle de saison). */
 export function tooEarlyLine(s: OfferStanding): string {
-  const same = s.same[0];
+  const same = s.same.find((p) => p.outcome === "rejected");
   if (same) {
     const on = same.endedOn ?? same.lastOn;
-    return same.outcome === "rejected"
-      ? `même ${s.noun} que le refus${on ? ` du ${shortDay(on)}` : ""} chez ${s.name} : confirme depuis la fiche`
-      : `déjà postulé à ce même ${s.noun} chez ${s.name} : confirme depuis la fiche`;
+    return `même ${s.noun} que le refus${on ? ` du ${shortDay(on)}` : ""} chez ${s.name} : confirme depuis la fiche`;
   }
-  return s.reapplyOn ? `repostuler chez ${s.name} possible le ${shortDay(s.reapplyOn)} : confirme depuis la fiche` : `${s.name} limite les candidatures par saison : confirme depuis la fiche`;
+  const last = s.ended[0];
+  const fact = last ? `${lastFact(last)} chez ${s.name} · ` : "";
+  return s.reapplyOn
+    ? `${fact}repostuler${fact ? "" : ` chez ${s.name}`} possible le ${shortDay(s.reapplyOn)} : confirme depuis la fiche`
+    : `${fact}${s.name} limite les candidatures par saison : confirme depuis la fiche`;
 }
 
 /** Ce que la file dit d'une double candidature (elle reste dans le lot). */
 export function doubleLine(s: OfferStanding): string | null {
   const n = s.active.length;
   if (n === 0) return null;
-  return n > 1 ? `${n} candidatures en cours chez ${s.name}` : `candidature en cours chez ${s.name}`;
+  const last = s.ended[0];
+  const fact = last ? ` · ${lastFact(last)}` : "";
+  return `${n > 1 ? `${n} candidatures en cours` : "candidature en cours"} chez ${s.name}${fact}`;
 }
 
 /**

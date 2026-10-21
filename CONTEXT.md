@@ -60,7 +60,7 @@ L'étape atteinte d'une candidature refusée ou restée sans nouvelles — où e
 _Avoid_ : échec
 
 **Même poste** :
-Une candidature envoyée dans la même entreprise sur un poste au même intitulé comparable (sans casse, accents, ponctuation, mention de genre ni année : le stage d'été 2027 est le même que celui de 2026). Égalité seulement : une autre ville ou une autre saison dans l'intitulé, c'est un autre poste. Il se dit plus fort que le reste de l'historique, et le copilote demande avant de préparer.
+Une candidature envoyée dans la même entreprise sur un poste au même intitulé comparable (sans casse, accents, ponctuation, mention de genre ni année : le stage d'été 2027 est le même que celui de 2026). Égalité seulement : une autre ville ou une autre saison dans l'intitulé, c'est un autre poste. Il se dit plus fort que le reste de l'historique ; après un refus, le copilote demande avant de préparer (encore en cours, c'est une double candidature : dite, jamais retenue).
 _Avoid_ : même offre (une offre est une ligne du catalogue), doublon
 
 **Page Entreprises** :

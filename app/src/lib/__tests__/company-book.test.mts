@@ -10,10 +10,9 @@ import { describe, it } from "node:test";
 import type { Application, ApplicationEvent, ApplicationStatus, Opportunity } from "../types";
 
 const { buildHistoryIndex } = await import("../company-history");
-const { buildBook, bookCsv, filterBook, sortBook } = await import("../company-book");
+const { buildBook, bookCsv, filterBook, onlyCompany, sortBook } = await import("../company-book");
 const { employerDomain } = await import("../company-logo");
 
-const TODAY = "2026-10-21";
 let n = 0;
 
 function app(status: ApplicationStatus, extra: Partial<Application> = {}): Application {
@@ -48,7 +47,7 @@ describe("le tableau : une ligne par candidature envoyée, groupée par entrepri
       [{ company: "Amazon", title: "SDE Intern", a, events: [ev(a, "rejected", "2026-03-12")] }, { company: "AWS", title: "Cloud Intern", a: b }],
       { aliasGroups: [["amazon", "amazon web services aws", "aws"]] },
     );
-    const [amazon] = buildBook({ index, offers, names: [["Amazon", "Amazon Web Services (AWS)", "AWS"]] }, { today: TODAY });
+    const [amazon] = buildBook({ index, offers, names: [["Amazon", "Amazon Web Services (AWS)", "AWS"]] }, {});
     // Le nom de l'organisation du Réseau d'abord ; ses autres noms, puis ceux des candidatures, en clair.
     assert.equal(amazon.name, "Amazon");
     assert.deepEqual(amazon.aliases, ["Amazon Web Services (AWS)", "AWS"]);
@@ -65,8 +64,8 @@ describe("le tableau : une ligne par candidature envoyée, groupée par entrepri
     const ignored = app("ignored");
     const sent = app("applied", { appliedAt: "2026-10-01" });
     const { index, offers } = setup([{ company: "Optiver", title: "Wish", a: wish }, { company: "Optiver", title: "Ignored", a: ignored }, { company: "IMC", title: "Sent", a: sent }]);
-    assert.deepEqual(buildBook({ index, offers }, { today: TODAY }).map((g) => g.name), ["IMC"]);
-    const all = buildBook({ index, offers }, { today: TODAY, wishlist: true });
+    assert.deepEqual(buildBook({ index, offers }, {}).map((g) => g.name), ["IMC"]);
+    const all = buildBook({ index, offers }, { wishlist: true });
     assert.deepEqual(all.map((g) => [g.name, g.rows.map((r) => r.outcomeLabel)]), [["IMC", ["En attente"]], ["Optiver", ["Wishlist"]]]);
   });
 
@@ -77,16 +76,16 @@ describe("le tableau : une ligne par candidature envoyée, groupée par entrepri
       entries: [{ opportunityId: a.opportunityId, company: "Figma", title: "Intern", application: a, events: [ev(a, "sent", "2026-09-01"), ev(a, "oa", "2026-09-10"), ev(a, "rejected", "2026-10-01")] }],
       postingRules: { [a.opportunityId]: { wait: "P90D", quote: "within 90 days of receiving a rejection." } },
     });
-    const [figma] = buildBook({ index: withRule, offers }, { today: TODAY });
+    const [figma] = buildBook({ index: withRule, offers }, {});
     assert.deepEqual([figma.last?.title, figma.ruleShort, figma.reapplyOn], ["Intern", "90 jours · annonce", "2026-12-30"]);
     assert.deepEqual([figma.rows[0].reached, figma.rows[0].blocked, figma.rows[0].sentOn], ["Test en ligne", "Refus après le test en ligne", "2026-09-01"]);
-    assert.equal(buildBook({ index, offers }, { today: TODAY })[0].ruleShort, null);
+    assert.equal(buildBook({ index, offers }, {})[0].ruleShort, null);
   });
 
   it("en process (126) se lit sur l'entreprise, par ses clés", () => {
     const a = app("applied", { appliedAt: "2026-10-01" });
     const { index, offers } = setup([{ company: "Jane Street", title: "Trader", a }]);
-    const [js] = buildBook({ index, offers, processes: [{ id: "p", company: "jane street", since: "2026-10-05", note: null, keys: ["jane street"] }] }, { today: TODAY });
+    const [js] = buildBook({ index, offers, processes: [{ id: "p", company: "jane street", since: "2026-10-05", note: null, keys: ["jane street"] }] }, {});
     assert.equal(js.process?.since, "2026-10-05");
   });
 
@@ -100,7 +99,7 @@ describe("le tableau : une ligne par candidature envoyée, groupée par entrepri
         { id: "i2", applicationId: null, company: "Citadel", role: null, title: "Superday", kind: "final_round", heldOn: "2025-11-02", platform: null, outcome: "no_news" },
         { id: "i3", applicationId: a.id, company: "Amazon", role: null, title: null, kind: "technical", heldOn: "2026-10-10", platform: null, outcome: "pending" },
       ],
-    }, { today: TODAY });
+    }, {});
     assert.deepEqual(book.map((g) => g.name), ["Amazon", "Citadel"]);
     const old = book[0].rows.find((r) => r.from === "interview")!;
     assert.deepEqual([old.title, old.reached, old.outcomeLabel, old.refusedOn, old.blocked], ["SDE Intern 2025", "Test en ligne · HackerRank", "Refus", "2025-02-10", "Refus après le test HackerRank"]);
@@ -111,7 +110,7 @@ describe("le tableau : une ligne par candidature envoyée, groupée par entrepri
   it("l'annonce retirée (125) se dit sur la ligne d'une candidature en attente", () => {
     const a = app("applied", { appliedAt: "2026-10-01" });
     const { index, offers } = setup([{ company: "Stripe", title: "Intern", a }]);
-    const [stripe] = buildBook({ index, offers, expiries: { [a.opportunityId]: { at: "2026-10-18T06:00:00Z", reason: "http_gone", evidence: null } } }, { today: TODAY });
+    const [stripe] = buildBook({ index, offers, expiries: { [a.opportunityId]: { at: "2026-10-18T06:00:00Z", reason: "http_gone", evidence: null } } }, {});
     assert.equal(stripe.rows[0].expired, true);
     assert.equal(stripe.rows[0].outcomeLabel, "En attente · annonce retirée");
   });
@@ -132,7 +131,7 @@ describe("filtrer, trier", () => {
       ],
       { aliasGroups: [["amazon", "amazon web services aws"]] },
     );
-    return buildBook({ index, offers }, { today: TODAY });
+    return buildBook({ index, offers }, {});
   }
 
   it("le filtre : le nom ou un autre nom de l'entreprise garde toutes ses lignes ; sinon les lignes qui correspondent ; sans accents ni casse", () => {
@@ -140,6 +139,8 @@ describe("filtrer, trier", () => {
     assert.deepEqual(filterBook(book(), "aws sde").flatMap((g) => g.rows.map((r) => r.title)), ["SDE Intern"]);
     assert.deepEqual(filterBook(book(), "quant").flatMap((g) => g.rows.map((r) => r.title)), ["Quant Trader", "Quant Analyst"]);
     assert.deepEqual(filterBook(book(), "societe").map((g) => g.name), ["Société Générale"]);
+    // Le mot tapé avec ses accents trouve aussi (le lien depuis la fiche « Société Générale »).
+    assert.deepEqual(filterBook(book(), "Société Générale").map((g) => g.name), ["Société Générale"]);
     assert.deepEqual(filterBook(book(), "refus").flatMap((g) => g.rows.map((r) => r.title)), ["SDE Intern"]);
     assert.equal(filterBook(book(), "   ").length, 3);
     assert.deepEqual(filterBook(book(), "citadel"), []);
@@ -163,11 +164,26 @@ describe("filtrer, trier", () => {
   });
 });
 
+describe("depuis une offre : la page filtrée sur SON entreprise, exactement", () => {
+  it("par son nom et les alias explicites du Réseau — « Meta » n'est pas Metaculus", () => {
+    const a = app("applied", { appliedAt: "2026-10-01" });
+    const b = app("applied", { appliedAt: "2026-10-02" });
+    const c = app("rejected", { appliedAt: "2026-09-01" });
+    const { index, offers } = setup(
+      [{ company: "Meta", title: "SWE Intern", a }, { company: "Metaculus", title: "Forecasting Intern", a: b }, { company: "Facebook", title: "ML Intern", a: c }],
+      { aliasGroups: [["facebook", "meta"]] },
+    );
+    const book = buildBook({ index, offers }, {});
+    assert.deepEqual(onlyCompany(book, "Meta", index.groups).flatMap((g) => g.rows.map((r) => r.title)), ["SWE Intern", "ML Intern"]);
+    assert.deepEqual(onlyCompany(book, "Citadel", index.groups), []);
+  });
+});
+
 describe("export CSV", () => {
   it("une ligne par candidature, séparateur « ; » (Excel en français), dates AAAA-MM-JJ ; une formule n'est jamais exécutée", () => {
     const a = app("rejected", { appliedAt: "2026-02-01" });
     const { index, offers } = setup([{ company: "Acme; Inc", title: "=HYPERLINK(\"http://x\")", a, events: [ev(a, "rejected", "2026-03-12")] }]);
-    const csv = bookCsv(buildBook({ index, offers }, { today: TODAY }));
+    const csv = bookCsv(buildBook({ index, offers }, {}));
     assert.ok(csv.startsWith("﻿Entreprise;Autres noms;Poste;"));
     const lines = csv.trim().split("\r\n");
     assert.equal(lines.length, 2);

@@ -3299,6 +3299,7 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .ent-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .ent-head kbd, .ent-kbd { font-family: var(--font-mono); font-size: 1.1rem; line-height: 1; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-0); padding: 2px 4px 1px; background: var(--bg-panel); }
 .ent-toolbar { margin-bottom: 10px; gap: 8px 16px; }
+.ent-chips { margin: 0 0 10px; }
 .ent-search { max-width: 420px; }
 .ent-kbd { position: absolute; right: 9px; pointer-events: none; }
 .ent-search:has(input:focus, input:not(:placeholder-shown)) .ent-kbd { display: none; }
@@ -3341,11 +3342,11 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .ent-co-text .ent-sub { margin-top: 3px; }
 .ent-co-text .state-badge { height: 16px; margin-right: 2px; }
 .ent-co-child .ent-name { font-weight: 500; color: var(--ink-3); }
-.ent-co-child .ent-aliases { color: var(--ink-4); }
+.ent-co-child .ent-aliases { color: var(--ink-3); }
 
 /* Le logo : la tuile d'initiales, et l'icône publique du site de l'employeur posée dessus une fois chargée. */
 .ent-logo { position: relative; flex: none; width: var(--tile-sm); height: var(--tile-sm); }
-.ent-logo img { position: absolute; inset: 0; width: 100%; height: 100%; padding: 4px; border-radius: var(--r-1); background: oklch(97% 0.002 264); box-shadow: inset 0 0 0 1px var(--line); object-fit: contain; opacity: 0; transition: opacity var(--t-fast); }
+.ent-logo img { position: absolute; inset: 0; width: 100%; height: 100%; padding: 4px; border-radius: var(--r-1); background: var(--logo-plate); box-shadow: inset 0 0 0 1px var(--line); object-fit: contain; opacity: 0; transition: opacity var(--t-fast); }
 .ent-logo img.on { opacity: 1; }
 
 /* La ligne de synthèse d'une entreprise, puis ses candidatures. */
@@ -3357,8 +3358,9 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .ent-title-btn { display: inline; padding: 0; color: var(--ink); font-weight: 550; text-align: left; overflow-wrap: anywhere; text-decoration: none; }
 .ent-title-btn:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
 .ent-title-btn:focus-visible, .ent-link:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
-.ent-sub { display: block; margin-top: 1px; font-size: 1.15rem; font-weight: 400; color: var(--ink-4); overflow-wrap: anywhere; }
-.ent-row.traced .ent-title .ent-sub { color: var(--ink-3); }
+/* Texte secondaire du tableau en ink-3 : les lignes de synthèse sont sur bg-card, et le survol mêle card et panel
+   (ink-4 ne se pose que sur app / side / panel, DESIGN.md). */
+.ent-sub { display: block; margin-top: 1px; font-size: 1.15rem; font-weight: 400; color: var(--ink-3); overflow-wrap: anywhere; }
 .ent-outcome { display: inline-flex; align-items: baseline; gap: 7px; }
 .ent-outcome .st-dot { align-self: center; }
 .ent-wait { color: var(--warn); }

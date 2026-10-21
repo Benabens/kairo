@@ -13,14 +13,14 @@
  * Vocabulaire : CONTEXT.md (entreprise, historique, étape atteinte, blocage, délai et date de
  * recandidature, en process).
  */
-import { blockLabel, keysOf, standingOf, waitWords, type CompanyHistory, type HistoryIndex, type InterviewTrace, type PastApplication, type ReapplyRule } from "./company-history";
+import { blockLabel, keysOf, REACH, standingOf, STEP_OF_INTERVIEW, waitWords, type CompanyHistory, type HistoryIndex, type InterviewTrace, type PastApplication, type ReapplyRule } from "./company-history";
 import { employerDomain } from "./company-logo";
 import { processOf, type CompanyProcess } from "./company-process";
 import { KIND_TAG_LABELS } from "./constants";
 import { KIND_LABELS, OUTCOME_LABELS, type InterviewKind, type Outcome as InterviewOutcome } from "./interviews/model";
 import type { OfferExpiry } from "./offer-health";
 import { orgNameKey } from "./reseau/capture";
-import { foldText, searchWords } from "./search";
+import { foldText } from "./search";
 import { STEP_LABELS } from "./timeline";
 import type { Kind, Opportunity, Space } from "./types";
 
@@ -45,7 +45,6 @@ export interface BookSources {
 }
 
 export interface BookOptions {
-  today: string;
   /** Aussi la Wishlist et les dossiers en préparation (pas encore partis). */
   wishlist?: boolean;
 }
@@ -111,15 +110,11 @@ export interface BookGroup {
 /* Construction                                                        */
 /* ------------------------------------------------------------------ */
 
-const REACH_RANK: Partial<Record<string, number>> = {
-  sent: 1, followed_up: 2, replied: 3, oa: 4, phone_screen: 5, tech_interview: 6, final_round: 7, offer: 8,
-};
-
 /** L'étape atteinte d'une candidature, en mots. */
 function reachedWords(p: PastApplication): string {
   if (!p.sent || !p.reached) return STEP_LABELS[p.step];
   if (p.reached === "oa") return p.testPlatform ? `Test en ligne · ${p.testPlatform}` : "Test en ligne";
-  if (p.reached === "tech_interview") return p.interviews > 1 ? `${p.interviews} entretiens techniques` : "Entretien technique";
+  if (p.reached === "tech_interview") return p.interviews > 1 ? `${p.interviews} entretiens techniques` : p.interviews === 1 ? "Entretien technique" : "Entretien";
   return STEP_LABELS[p.reached];
 }
 
@@ -143,7 +138,7 @@ function applicationRow(p: PastApplication, offer: BookOffer | undefined, expiry
     url: offer?.url ?? null,
     sentOn: p.sentOn,
     reached: reachedWords(p),
-    reachedRank: p.reached ? REACH_RANK[p.reached] ?? 0 : 0,
+    reachedRank: p.reached ? REACH[p.reached] ?? 0 : 0,
     outcome,
     outcomeLabel: !p.sent ? STEP_LABELS[p.step] : expired ? "En attente · annonce retirée" : OUTCOME_WORDS[outcome],
     endedOn: p.endedOn,
@@ -153,10 +148,6 @@ function applicationRow(p: PastApplication, offer: BookOffer | undefined, expiry
     expired,
   };
 }
-
-const STEP_OF_KIND: Partial<Record<string, string>> = {
-  online_test: "oa", phone_screen: "phone_screen", technical: "tech_interview", behavioral: "tech_interview", case_study: "tech_interview", final_round: "final_round",
-};
 
 /** « le test HackerRank », « l'appel de présélection », « le dernier tour », « l'entretien ». */
 function afterWhat(t: InterviewTrace): string {
@@ -183,7 +174,7 @@ function interviewRow(t: InterviewTrace): BookRow {
     url: null,
     sentOn: null,
     reached: platform ? `${kindLabel} · ${platform}` : kindLabel,
-    reachedRank: REACH_RANK[STEP_OF_KIND[t.kind] ?? ""] ?? 0,
+    reachedRank: STEP_OF_INTERVIEW[t.kind] ? REACH[STEP_OF_INTERVIEW[t.kind]] ?? 0 : 0,
     outcome,
     outcomeLabel: outcome === "pending" ? OUTCOME_LABELS[t.outcome as InterviewOutcome] ?? OUTCOME_WORDS.pending : OUTCOME_WORDS[outcome],
     endedOn: outcome === "pending" ? null : t.heldOn,
@@ -280,13 +271,18 @@ function rowText(r: BookRow): string {
   return foldText([r.title, r.location, r.reached, r.outcomeLabel, r.blocked, r.refusalNote, r.kind ? KIND_TAG_LABELS[r.kind] : null].filter(Boolean).join(" "));
 }
 
+/** Les mots d'un filtre, comme le texte qu'ils cherchent : sans casse ni accents (« Société » trouve « societe »). */
+function filterWords(query: string): string[] {
+  return foldText(query).split(/\s+/).filter(Boolean).slice(0, 8);
+}
+
 /**
  * Le champ « Filtrer » : chaque mot doit se lire dans l'entreprise (son nom, ses autres noms) ou
  * dans la ligne (poste, lieu, étape, issue, blocage). Le nom d'une entreprise garde donc toutes ses
  * lignes ; un mot du poste ne garde que les siennes. Vide : tout.
  */
 export function filterBook(groups: readonly BookGroup[], query: string): BookGroup[] {
-  const words = searchWords(query);
+  const words = filterWords(query);
   if (words.length === 0) return [...groups];
   return groups.flatMap((g) => {
     const company = foldText([g.name, ...g.aliases].join(" "));
@@ -298,7 +294,17 @@ export function filterBook(groups: readonly BookGroup[], query: string): BookGro
   });
 }
 
-export type BookColumn = "company" | "title" | "kind" | "sentOn" | "reached" | "outcome" | "refusedOn" | "blocked" | "rule" | "reapplyOn" | "process";
+/**
+ * L'entreprise d'une offre, exactement : son nom normalisé et les alias explicites de son
+ * organisation du Réseau (`keysOf`) — jamais une sous-chaîne (« Meta » n'est pas Metaculus).
+ * C'est le lien « Voir dans Entreprises » d'une offre.
+ */
+export function onlyCompany(groups: readonly BookGroup[], company: string, aliasGroups: HistoryIndex["groups"]): BookGroup[] {
+  const keys = new Set(keysOf(company, aliasGroups));
+  return groups.filter((g) => g.keys.some((k) => keys.has(k)));
+}
+
+export type BookColumn = "company" | "title" | "sentOn" | "reached" | "outcome" | "refusedOn" | "blocked" | "reapplyOn";
 export interface BookSort {
   by: BookColumn;
   dir: "asc" | "desc";
@@ -312,15 +318,12 @@ function valueOf(g: BookGroup, r: BookRow, by: BookColumn): string | number | nu
   switch (by) {
     case "company": return g.name;
     case "title": return r.title;
-    case "kind": return r.kind ? KIND_TAG_LABELS[r.kind] : null;
     case "sentOn": return r.sentOn;
     case "reached": return r.reachedRank || null;
     case "outcome": return OUTCOME_ORDER[r.outcome];
     case "refusedOn": return r.refusedOn;
     case "blocked": return r.blocked;
-    case "rule": return g.ruleShort;
     case "reapplyOn": return g.reapplyOn;
-    case "process": return g.process?.since ?? null;
   }
 }
 
@@ -391,10 +394,10 @@ export function bookCsv(groups: readonly BookGroup[]): string {
       );
     }
   }
-  return `﻿${lines.join("\r\n")}\r\n`;
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
 /** La page Entreprises filtrée sur une entreprise (lien depuis une offre, ⌘K). */
 export function entreprisesHref(company: string): string {
-  return `/entreprises?q=${encodeURIComponent(company.trim())}`;
+  return `/entreprises?entreprise=${encodeURIComponent(company.trim())}`;
 }

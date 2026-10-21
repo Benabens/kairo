@@ -349,8 +349,10 @@ export function CommandMenu() {
 }
 
 /** Les entreprises de l'historique dont le nom (ou un alias explicite) contient tous les mots ; cinq au plus. */
-function companiesMatching(index: ReturnType<typeof selectHistoryIndex>, words: string[]): { key: string; name: string; mark: OfferMark | null }[] {
+function companiesMatching(index: ReturnType<typeof selectHistoryIndex>, typed: string[]): { key: string; name: string; mark: OfferMark | null }[] {
   const today = localToday();
+  // Sans casse ni accents, comme les noms comparés (« générale » trouve Société Générale).
+  const words = typed.map(foldText);
   const out: { key: string; name: string; mark: OfferMark | null }[] = [];
   for (const history of new Set(index.byKey.values())) {
     if (out.length >= 5) break;

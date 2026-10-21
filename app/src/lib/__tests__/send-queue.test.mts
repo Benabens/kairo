@@ -345,7 +345,7 @@ describe("file « À envoyer » : l'historique par entreprise (20/10)", () => {
     assert.deepEqual(Q.queuePlan(rows).now, [other.application!.id]);
     const held = Q.heldRows(rows);
     assert.deepEqual(held.map((r) => r.id), [again.id]);
-    assert.equal(Q.queueRowNote(held[0]), "Hors file · repostuler chez Figma possible le 30 déc. : confirme depuis la fiche");
+    assert.equal(Q.queueRowNote(held[0]), "Hors file · refus le 1 oct. chez Figma · repostuler possible le 30 déc. : confirme depuis la fiche");
   });
 
   it("une autre candidature en cours dans l'entreprise : signalée, et elle part quand même", () => {
@@ -364,6 +364,15 @@ describe("file « À envoyer » : l'historique par entreprise (20/10)", () => {
     const rows = Q.sendQueue([refused, next], events, {}, undefined, [], history);
     assert.deepEqual(Q.queuePlan(rows).now, [next.application!.id]);
     assert.match(Q.queueRowNote(rows[0]), / · refus le 20\/03 pour Poste \d+$/);
+  });
+
+  it("le même poste encore en cours : dit sur la ligne, jamais retenu (double candidature)", () => {
+    const sent = card({ company: "Pinterest", title: "Data Intern", status: "applied", url: "https://job-boards.greenhouse.io/pinterest/jobs/1" });
+    const next = card({ company: "Pinterest", title: "Data Intern (m/f/d)", url: "https://job-boards.greenhouse.io/pinterest/jobs/2" });
+    const { events, history } = historyOf([sent, next], { [sent.application!.id]: [{ step: "sent", day: "2026-10-06" }] });
+    const rows = Q.sendQueue([sent, next], events, {}, undefined, [], history);
+    assert.deepEqual(Q.queuePlan(rows).now, [next.application!.id]);
+    assert.match(Q.queueRowNote(rows[0]), /candidature en cours chez Pinterest$/);
   });
 
   it("le même poste qu'un refus : hors du lot, à confirmer depuis la fiche (21/10)", () => {

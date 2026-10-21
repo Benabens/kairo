@@ -19,6 +19,7 @@ const {
   offerMark,
   reapplyQuestion,
   reapplyRefusal,
+  doubleLine,
   repostulerCompanies,
   standingOf,
   tooEarlyLine,
@@ -278,12 +279,25 @@ describe("les entretiens rattachés à une candidature (page Entretiens, 142) di
     assert.match(offerMark(standingOf("Amazon", "neuve", index)!, TODAY)!.detail, /refus après le test HackerRank, le 20 mars/);
   });
 
+  it("un entretien noté ne fait jamais partir une carte de la Wishlist ; un comportemental n'est pas « technique »", () => {
+    const wish = app("saved");
+    const refused = app("rejected");
+    const index = buildHistoryIndex({
+      entries: [
+        { ...entry("Citadel", "Quant Intern", wish), interviews: [trace(wish, "online_test", "2026-10-01")] },
+        { ...entry("Jane Street", "Trader", refused, [ev(refused, "rejected", "2026-03-20")]), interviews: [trace(refused, "behavioral", "2026-03-01")] },
+      ],
+    });
+    assert.deepEqual([historyOf("Citadel", index)!.applications[0].sent, historyOf("Citadel", index)!.applications[0].reached], [false, null]);
+    assert.equal(blockLabel(historyOf("Jane Street", index)!.applications[0]), "Refus après l'entretien");
+  });
+
   it("deux entretiens techniques notés : « Refus après 2 entretiens techniques » ; le plus avancé l'emporte", () => {
     const refused = app("rejected");
     const index = buildHistoryIndex({
       entries: [{
         ...entry("Jane Street", "Trader", refused, [ev(refused, "tech_interview", "2026-03-01"), ev(refused, "rejected", "2026-03-20")]),
-        interviews: [trace(refused, "online_test", "2026-02-10"), trace(refused, "technical", "2026-03-01"), trace(refused, "behavioral", "2026-03-05")],
+        interviews: [trace(refused, "online_test", "2026-02-10"), trace(refused, "technical", "2026-03-01"), trace(refused, "technical", "2026-03-05"), trace(refused, "behavioral", "2026-03-06")],
       }],
     });
     assert.equal(blockLabel(historyOf("Jane Street", index)!.applications[0]), "Refus après 2 entretiens techniques");
@@ -358,12 +372,20 @@ describe("le même poste que celui d'un refus se dit plus fort (demande de Ben d
     );
   });
 
-  it("encore en cours sur le même poste : la question le dit", () => {
+  it("encore en cours sur le même poste : la marque le dit plus fort, rien n'est retenu (double candidature)", () => {
     const sent = app("applied", { appliedAt: "2026-10-03" });
     const index = buildHistoryIndex({ entries: [entry("Pinterest", "Software Engineer Intern", sent, [ev(sent, "sent", "2026-10-03")])] });
     const standing = standingOf("Pinterest", "neuve", index, null, { title: "Software Engineer Intern", kind: "internship" })!;
-    assert.equal(reapplyQuestion(standing, TODAY), "Tu as déjà postulé à ce même stage chez Pinterest : envoyée le 3 oct., toujours en cours. Préparer quand même ?");
-    assert.equal(tooEarlyLine(standing), "déjà postulé à ce même stage chez Pinterest : confirme depuis la fiche");
+    assert.equal(offerMark(standing, TODAY)?.tone, "same");
+    assert.equal(reapplyQuestion(standing, TODAY), null);
+  });
+
+  it("une candidature en cours n'efface pas la dernière issue : « Candidature en cours · refus le 12/03 »", () => {
+    const refused = app("rejected");
+    const sent = app("applied", { appliedAt: "2026-10-03" });
+    const index = buildHistoryIndex({ entries: [entry("Amazon", "SDE Intern", refused, [ev(refused, "rejected", "2026-03-12")]), entry("AWS", "Cloud Intern", sent)], aliasGroups: [["amazon", "aws"]] });
+    assert.equal(offerMark(standingOf("Amazon", "neuve", index, null, { title: "Data Intern" })!, TODAY)?.text, "Candidature en cours · refus le 12/03");
+    assert.equal(doubleLine(standingOf("Amazon", "neuve", index)!), "candidature en cours chez Amazon · refus le 12 mars");
   });
 });
 

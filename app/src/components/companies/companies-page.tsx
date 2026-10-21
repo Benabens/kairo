@@ -16,7 +16,7 @@ import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSS
 import { Icon } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { Tile } from "@/components/ui/atoms";
-import { bookCsv, buildBook, DEFAULT_SORT, filterBook, flatBook, sortBook, type BookColumn, type BookGroup, type BookRow, type BookSort } from "@/lib/company-book";
+import { bookCsv, buildBook, DEFAULT_SORT, filterBook, flatBook, onlyCompany, sortBook, type BookColumn, type BookGroup, type BookRow, type BookSort } from "@/lib/company-book";
 import type { InterviewTrace } from "@/lib/company-history";
 import { iconUrl } from "@/lib/company-logo";
 import { localToday, processLine } from "@/lib/company-process";
@@ -26,8 +26,11 @@ import { historyIndexWith, useAppState, useAppStore } from "@/lib/store";
 
 interface Props {
   interviews: InterviewTrace[];
+  /** Les noms de chaque organisation du Réseau à plusieurs noms : son nom, puis ses alias. */
   names: string[][];
   initialQuery: string;
+  /** L'entreprise d'une offre (« Voir dans Entreprises », ⌘K) : montrée exactement, par ses clés. */
+  initialCompany: string;
 }
 
 interface Column {
@@ -62,10 +65,11 @@ function fullDay(d: string | null): string {
 
 const TONE: Record<BookRow["outcome"], string> = { pending: "applied", rejected: "archived", ghosted: "archived", offer: "offer", wishlist: "wishlist" };
 
-export function CompaniesPage({ interviews, names, initialQuery }: Props) {
+export function CompaniesPage({ interviews, names, initialQuery, initialCompany }: Props) {
   const state = useAppState();
   const today = localToday();
   const [query, setQuery] = useState(initialQuery);
+  const [company, setCompany] = useState(initialCompany);
   const deferred = useDeferredValue(query);
   const [sort, setSort] = useState<BookSort>(DEFAULT_SORT);
   const [grouped, setGrouped] = useState(true);
@@ -73,8 +77,9 @@ export function CompaniesPage({ interviews, names, initialQuery }: Props) {
   const filterRef = useRef<HTMLInputElement>(null);
   const captionId = useId();
 
-  // Le filtre suit l'adresse quand on arrive depuis une offre (« Voir dans Entreprises »).
+  // Le filtre suit l'adresse quand on arrive depuis une offre (« Voir dans Entreprises », ⌘K).
   useEffect(() => setQuery(initialQuery), [initialQuery]);
+  useEffect(() => setCompany(initialCompany), [initialCompany]);
 
   // « / » : le filtre, hors saisie et hors fenêtre ouverte (comme le Réseau).
   useEffect(() => {
@@ -95,16 +100,17 @@ export function CompaniesPage({ interviews, names, initialQuery }: Props) {
     [applications, opportunities, events, companyAliasGroups, companyReapplies, postingRules, interviews],
   );
   const book = useMemo(
-    () => buildBook({ index, offers: opportunities, interviews, processes: companyProcesses, names, expiries: offerExpiries }, { today, wishlist }),
-    [index, opportunities, interviews, companyProcesses, names, offerExpiries, today, wishlist],
+    () => buildBook({ index, offers: opportunities, interviews, processes: companyProcesses, names, expiries: offerExpiries }, { wishlist }),
+    [index, opportunities, interviews, companyProcesses, names, offerExpiries, wishlist],
   );
-  const shown = useMemo(() => sortBook(filterBook(book, deferred), sort), [book, deferred, sort]);
+  const scoped = useMemo(() => (company.trim() ? onlyCompany(book, company, index.groups) : book), [book, company, index]);
+  const shown = useMemo(() => sortBook(filterBook(scoped, deferred), sort), [scoped, deferred, sort]);
   const flat = useMemo(() => (grouped ? [] : flatBook(shown, sort)), [grouped, shown, sort]);
 
   const total = book.reduce((n, g) => n + g.rows.length, 0);
   const sent = book.reduce((n, g) => n + g.sent, 0);
   const visible = shown.reduce((n, g) => n + g.rows.length, 0);
-  const filtering = deferred.trim() !== "";
+  const filtering = deferred.trim() !== "" || company.trim() !== "";
 
   function toggleSort(col: Column) {
     const by = col.key;
@@ -179,12 +185,28 @@ export function CompaniesPage({ interviews, names, initialQuery }: Props) {
           </button>
         </div>
       </div>
+      {company.trim() ? (
+        <div className="fchips ent-chips" role="group" aria-label="Filtres actifs">
+          <span className="fchip">
+            Entreprise <b>{company.trim()}</b>
+            <button type="button" className="x" aria-label={`Retirer le filtre Entreprise ${company.trim()}`} onClick={() => setCompany("")}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
+          </span>
+        </div>
+      ) : null}
 
       {total === 0 ? (
         <div className="panel ent-empty">
           <p><b>Aucune candidature envoyée pour l&apos;instant.</b></p>
           <p>Quand une carte du Pipeline passe en « Candidaté », elle arrive ici avec son entreprise, son étape et son issue.{wishlist ? "" : " La Wishlist s'affiche avec l'interrupteur au-dessus."}</p>
           <Link className="tlink-btn" href="/pipeline">Ouvrir le Pipeline</Link>
+        </div>
+      ) : scoped.length === 0 ? (
+        <div className="panel ent-empty">
+          <p><b>Aucune candidature chez {company.trim()} pour l&apos;instant.</b></p>
+          <p>Ni dans le Pipeline, ni notée dans Entretiens. Un autre nom de la même entreprise ? Relie-les dans le Réseau (alias de son organisation).</p>
+          <button type="button" className="tlink-btn" onClick={() => setCompany("")}>Voir toutes les entreprises</button>
         </div>
       ) : visible === 0 ? (
         <div className="panel ent-empty">
@@ -288,16 +310,16 @@ function Names({ g }: { g: BookGroup }) {
 }
 
 /**
- * Sous la ligne de synthèse, chaque candidature redit son entreprise (Ctrl+F « amazon » s'arrête sur
- * chacune) : le nom de l'entreprise, et celui de l'offre quand il est autre (« AWS »).
+ * Sous la ligne de synthèse, chaque candidature redit TOUS les noms de son entreprise (Ctrl+F
+ * « amazon » comme « aws » s'arrête sur chacune) — celui de son offre d'abord quand il est autre.
  */
 function ChildNames({ g, r }: { g: BookGroup; r: BookRow }) {
   const own = r.company.trim();
-  const other = own && own.toLowerCase() !== g.name.toLowerCase() ? own : null;
+  const others = [...g.aliases].sort((a, b) => Number(b === own) - Number(a === own));
   return (
     <span className="ent-co-child">
       <span className="ent-name">{g.name}</span>
-      {other ? <span className="ent-aliases"> · {other}</span> : null}
+      {others.length ? <span className="ent-aliases"> · {others.join(" · ")}</span> : null}
     </span>
   );
 }
@@ -319,7 +341,6 @@ function ReapplyCell({ g, today }: { g: BookGroup; today: string }) {
 
 function SummaryRow({ g, today }: { g: BookGroup; today: string }) {
   const traced = g.rows.filter((r) => r.from === "interview").length;
-  const lastRefusal = g.rows.map((r) => r.refusedOn).filter(Boolean).sort().at(-1) ?? null;
   const parts = [
     g.sent ? `${g.sent} candidature${g.sent > 1 ? "s" : ""}` : null,
     g.active ? `${g.active} en cours` : null,
@@ -339,7 +360,7 @@ function SummaryRow({ g, today }: { g: BookGroup; today: string }) {
       <td />
       <td />
       <td>{g.lastEnded ? <Outcome r={g.lastEnded} /> : null}</td>
-      <td className="mono">{fullDay(lastRefusal)}</td>
+      <td className="mono">{fullDay(g.lastEnded?.refusedOn ?? null)}</td>
       <td className="ent-blocked">{g.lastEnded?.blocked}</td>
       <td><ReapplyCell g={g} today={today} /></td>
     </tr>
