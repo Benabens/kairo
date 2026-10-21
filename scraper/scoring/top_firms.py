@@ -38,6 +38,7 @@ class Firm:
     category: str
     aliases: tuple[str, ...]
     uncovered: str = ""  # pourquoi sa page carrière n'est pas lue (garde-fou de couverture)
+    manual: str = ""  # suivie à la main, et pourquoi (décision écrite)
 
 
 @lru_cache(maxsize=32)
@@ -107,6 +108,7 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
             category=str(item["category"]),
             aliases=tuple(str(alias) for alias in item.get("aliases") or [item["name"]]),
             uncovered=str(item.get("uncovered") or ""),
+            manual=str(item.get("manual") or ""),
         )
         for item in data.get("firms") or []
     )
@@ -114,11 +116,15 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
 
 
 def owner_list(path: Path = OWNER_PROFILE_PATH) -> list[str]:
-    """Les entreprises prioritaires du propriétaire (`profile.yaml`) ; fichier absent : aucune.
-    Les autres comptes n'ont pas de liste : leurs firmes de tête sont le catalogue."""
+    """Les firmes de tête que le propriétaire nomme dans `profile.yaml` ; fichier absent :
+    aucune. Deux clés : `priority_companies` (lue aussi par son prompt — la changer périme ses
+    notes, `scoring/version.py`) et `top_firms` (lue par le seul classement : y ajouter une
+    firme ne fait renoter aucune offre). Les autres comptes n'ont pas de liste : leurs firmes de
+    tête sont le catalogue."""
     try:
         with path.open(encoding="utf-8") as handle:
             data = yaml.safe_load(handle) or {}
     except OSError:
         return []
-    return [str(name) for name in data.get("priority_companies") or []]
+    names = [*(data.get("priority_companies") or []), *(data.get("top_firms") or [])]
+    return list(dict.fromkeys(str(name) for name in names))

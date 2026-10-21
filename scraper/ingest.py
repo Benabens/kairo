@@ -265,6 +265,9 @@ def main() -> None:
         registry_jobs.after_scan(
             client, (run_meta.get("source_metrics") or {}).get("boards") or {}
         )
+        remembered = registry_jobs.remember(client, run_meta.get("dropped") or {})
+        if remembered:
+            print(f"▸ annonces lues puis écartées, retenues : {remembered}")
         # Garde-fou : une firme de tête sans aucun stage de sa page carrière et dont la source
         # n'est plus lue (ou n'existe pas) se dit ici et dans Réglages (propriétaire).
         found = coverage_guard.check(client)

@@ -13,12 +13,14 @@ from . import (
     amazon,
     apple,
     avature,
+    citadel,
     deshaw,
     eightfold,
     google,
     gresearch,
     janestreet,
     jibe,
+    meta,
     oracle,
     socgen,
     talentsoft,
@@ -44,6 +46,8 @@ CONNECTORS: dict[str, Connector] = {
         google,
         apple,
         talentsoft,
+        citadel,
+        meta,
     )
 }
 

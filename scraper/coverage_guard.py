@@ -27,6 +27,8 @@ from sources import registry
 
 # Le scan est quotidien : trois jours sans lecture réussie, ce n'est plus un incident d'un jour.
 STALE_DAYS = 3
+# Les pannes d'abord (l'alarme), puis ce que Kairo ne lit pas, puis ce qui se suit à la main.
+_ORDER = {"stale": 0, "uncovered": 1, "manual": 2}
 _PAGE = 1000
 
 
@@ -34,7 +36,7 @@ _PAGE = 1000
 class Gap:
     firm: str
     category: str
-    kind: str  # "stale" (source en panne) ou "uncovered" (aucune source)
+    kind: str  # "stale" (source en panne), "uncovered" (aucune source), "manual" (à la main)
     reason: str
     direct: int  # stages ouverts venus de sa page carrière
     copies: int  # stages ouverts repris d'un agrégateur
@@ -84,8 +86,9 @@ def gaps(
             continue
         rows = by_firm.get(firm.name, [])
         if not rows:
-            reason = firm.uncovered or "aucune source officielle au registre"
-            out.append(Gap(firm.name, firm.category, "uncovered", reason, direct, copies))
+            kind = "manual" if firm.manual else "uncovered"
+            reason = firm.manual or firm.uncovered or "aucune source officielle au registre"
+            out.append(Gap(firm.name, firm.category, kind, reason, direct, copies))
             continue
         read = [when for when in (_when(r.get("last_ok_at")) for r in rows) if when]
         last = max(read) if read else None
@@ -109,7 +112,7 @@ def gaps(
                 tuple(sorted(str(r.get("source")) for r in rows)),
             )
         )
-    return sorted(out, key=lambda gap: gap.kind != "stale")
+    return sorted(out, key=lambda gap: _ORDER[gap.kind])
 
 
 def report(found: list[Gap], *, now: datetime, stale_days: int = STALE_DAYS) -> dict:
@@ -207,7 +210,7 @@ def describe(found: dict) -> list[str]:
     """Les lignes du journal de l'ingestion."""
     lines = []
     for gap in found.get("gaps") or []:
-        label = "EN PANNE" if gap["kind"] == "stale" else "non couverte"
+        label = {"stale": "EN PANNE", "manual": "suivie à la main"}.get(gap["kind"], "non couverte")
         lines.append(
             f"    · {gap['firm']} — {label} : {gap['reason']} "
             f"({gap['direct']} stage(s) de page carrière, {gap['copies']} copie(s))"

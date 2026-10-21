@@ -4,9 +4,11 @@ ressemblance (« Apple Bank » n'est pas Apple, « MAN SE » n'est pas Man Group
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from scoring import top_firms
+from scoring import top_firms, version
 
 CATALOGUE = top_firms.load()
 
@@ -55,6 +57,36 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(same.key, top_firms.for_account(CATALOGUE, ["jane street", "Citadel"]).key)
         self.assertNotEqual(same.key, top_firms.for_account(CATALOGUE, ["Citadel"]).key)
         self.assertNotEqual(same.key, top_firms.for_account(CATALOGUE, []).key)
+
+
+class OwnerListTests(unittest.TestCase):
+    """La liste du propriétaire : `priority_companies` (lue aussi par son prompt) et
+    `top_firms` (lue par le seul classement : y ajouter une firme ne périme aucune note)."""
+
+    def profile(self, text: str) -> Path:
+        folder = Path(tempfile.mkdtemp())
+        path = folder / "profile.yaml"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_both_lists_count_for_the_ranking(self) -> None:
+        path = self.profile("priority_companies: [Jane Street]\ntop_firms: [Goldman Sachs]\n")
+        self.assertEqual(top_firms.owner_list(path), ["Jane Street", "Goldman Sachs"])
+        mine = top_firms.for_account(CATALOGUE, top_firms.owner_list(path))
+        for bank in ("Goldman Sachs", "JPMorganChase", "Morgan Stanley", "Jefferies"):
+            self.assertIsNotNone(mine.firm_of(bank), bank)
+
+    def test_the_ranking_list_never_reaches_the_model_notes(self) -> None:
+        base = {"priority_companies": ["Jane Street"]}
+        self.assertEqual(
+            version.build_score_version(base, "claude-haiku-5-5"),
+            version.build_score_version(
+                {**base, "top_firms": ["Goldman Sachs"]}, "claude-haiku-5-5"
+            ),
+        )
+
+    def test_no_file_no_list(self) -> None:
+        self.assertEqual(top_firms.owner_list(Path("/nonexistent/profile.yaml")), [])
 
 
 if __name__ == "__main__":

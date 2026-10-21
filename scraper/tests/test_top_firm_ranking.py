@@ -81,9 +81,12 @@ class TopFirmTests(unittest.TestCase):
         self.assertEqual(len(set(scores)), 4)
         self.assertLess(scores[0], 100)
 
-    def test_an_eligible_internship_in_a_visa_country_stays_at_the_top(self) -> None:
+    def test_an_eligible_internship_in_a_visa_country_goes_to_the_very_top_too(self) -> None:
+        # Décision de Ben du 21/10 : pour une firme de tête, un visa dont l'annonce ne dit
+        # rien ne pèse plus rien (le stage SWE Europe de Citadel, à Londres, finit à 95).
         got = RANKER.reading(92, "Stage SWE chez Citadel Securities.", SWE_EUROPE)
-        self.assertGreaterEqual(got["score"], 90)
+        self.assertGreaterEqual(got["score"], 95)
+        self.assertEqual(got["score"], RANKER.reading(92, "", QT_EUROPE)["score"])
         self.assertIn("geo:visa", got["rank_flags"])  # le visa reste dit
         self.assertLess(WITHOUT.reading(92, "", SWE_EUROPE)["score"], 60)  # avant : 51
 
@@ -91,8 +94,12 @@ class TopFirmTests(unittest.TestCase):
         before = WITHOUT.reading(92, "Stage QR chez Citadel Securities.", QR_COPY_US)
         got = RANKER.reading(92, "Stage QR chez Citadel Securities.", QR_COPY_US)
         self.assertEqual(before["score"], 46)  # la note du 20/10 en prod
-        self.assertGreaterEqual(got["score"], 80)
+        self.assertGreaterEqual(got["score"], 85)
         self.assertLess(got["score"], RANKER.reading(92, "", QT_EUROPE)["score"])
+        # Un refus écrit reste un refus, même chez une firme de tête.
+        refused = {**SWE_EUROPE, "description": SWE_EUROPE["description"]
+                   + " We are unable to sponsor visas for this role."}
+        self.assertNotIn("firme:tête", RANKER.reading(92, "", refused)["rank_flags"])
 
     def test_a_phd_internship_stays_at_the_bottom(self) -> None:
         self.assertLess(RANKER.reading(15, "Stage PhD.", QR_PHD)["score"], 10)
@@ -134,6 +141,49 @@ class TopFirmTests(unittest.TestCase):
         )
         self.assertNotEqual(RANKER.version, WITHOUT.version)
         self.assertNotEqual(RANKER.version, listed.version)
+
+
+REGION_EUROPE = {  # ce que le sitemap de Citadel donne : la région, pas les villes
+    "title": "Quantitative Research Analyst Intern – BS/MS (Europe)",
+    "company": "Citadel Securities",
+    "location": "Europe",
+    "space": "internship",
+    "description": "",
+}
+
+
+class RegionTests(unittest.TestCase):
+    """Une région (« Europe », « Asia ») tient lieu de lieu : elle se lit par les pays qu'elle
+    couvre, sans jamais nommer un pays que l'annonce ne dit pas."""
+
+    def test_l_europe_d_une_firme_de_tete_ne_passe_pas_derriere_les_etats_unis(self) -> None:
+        europe = RANKER.reading(88, "", REGION_EUROPE)
+        us = RANKER.reading(88, "", {**REGION_EUROPE, "title": "Quantitative Research Analyst "
+                                     "Intern – BS/MS (US)", "location": "United States"})
+        self.assertGreaterEqual(europe["score"], us["score"])
+        self.assertGreaterEqual(europe["score"], 90)
+        self.assertIn("Europe", europe["score_reason"])
+        self.assertNotIn("France", europe["score_reason"])  # aucun pays inventé
+
+    def test_l_asie_est_hors_de_portee_pour_ce_compte(self) -> None:
+        asia = RANKER.reading(88, "", {**REGION_EUROPE, "location": "Asia",
+                                        "title": "Software Engineer – Intern (Asia)"})
+        self.assertLess(asia["score"], 25)
+        self.assertIn("geo:hors-zone", asia["rank_flags"])
+        self.assertNotIn("firme:tête", asia["rank_flags"])
+
+    def test_hors_firme_de_tete_une_region_mixte_reste_un_lieu_a_preciser(self) -> None:
+        other = WITHOUT.reading(88, "", {**REGION_EUROPE, "company": "Dataiku"})
+        self.assertIn("geo:inconnu", other["rank_flags"])
+        self.assertLess(other["score"], 88)
+
+    def test_une_region_entierement_dans_les_pays_du_compte_est_sans_visa(self) -> None:
+        everywhere = ranking.Ranker.from_profile(
+            {**PROFILE, "work_countries": ["EU", "CH", "GB"], "visa_countries": []}
+        )
+        got = everywhere.reading(88, "", {**REGION_EUROPE, "company": "Dataiku"})
+        self.assertNotIn("geo:inconnu", got["rank_flags"])
+        self.assertIn("Europe : sans visa", got["score_reason"])
 
 
 class _Rows:

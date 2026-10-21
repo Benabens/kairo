@@ -53,9 +53,10 @@ class GapTests(unittest.TestCase):
         )
 
     def test_a_firm_without_any_official_source_is_signalled_with_its_reason(self) -> None:
-        gap = self.gaps["Citadel Securities"]
+        held = [internship("Google DeepMind", "linkedin")]
+        gap = by_firm(coverage.gaps(CATALOGUE, [], held, now=NOW, stale_days=3))["Google DeepMind"]
         self.assertEqual(gap.kind, "uncovered")
-        self.assertIn("conditions", gap.reason)  # la raison écrite au catalogue
+        self.assertIn("Google Careers", gap.reason)  # la raison écrite au catalogue
         self.assertEqual((gap.direct, gap.copies), (0, 1))
 
     def test_a_source_not_read_for_days_with_no_internship_held_is_signalled(self) -> None:
@@ -72,6 +73,19 @@ class GapTests(unittest.TestCase):
     def test_internships_held_from_the_careers_page_silence_the_alarm(self) -> None:
         # La source est en panne depuis 5 jours, mais ses stages ouverts sont au catalogue.
         self.assertNotIn("Optiver", self.gaps)
+
+    def test_a_firm_followed_by_hand_is_said_so(self) -> None:
+        # Décision de Ben du 21/10 : Balyasny se suit à la main (portail Salesforce) ; Goldman
+        # Sachs (robots.txt) et Jefferies (défi anti-robot) aussi.
+        found = by_firm(coverage.gaps(CATALOGUE, [], [], now=NOW, stale_days=3))
+        for firm in ("Balyasny", "Goldman Sachs", "Jefferies"):
+            self.assertEqual(found[firm].kind, "manual", firm)
+            self.assertTrue(found[firm].reason, firm)
+
+    def test_the_gaps_come_unexpected_first_then_unread_then_by_hand(self) -> None:
+        kinds = [gap.kind for gap in coverage.gaps(CATALOGUE, SOURCES, [], now=NOW, stale_days=3)]
+        order = {"stale": 0, "uncovered": 1, "manual": 2}
+        self.assertEqual(kinds, sorted(kinds, key=order.__getitem__))
 
     def test_only_an_aggregator_copy_counts_as_a_copy(self) -> None:
         held = [internship("Citadel", "linkedin"), internship("Citadel", "custom:programs")]
@@ -174,7 +188,9 @@ class CheckTests(unittest.TestCase):
         found = {g["firm"]: g for g in coverage.check(_Base(BASE), now=NOW)["gaps"]}
         self.assertEqual(found["Akuna Capital"]["kind"], "stale")
         self.assertIn("HTTP 404", found["Akuna Capital"]["reason"])
-        self.assertEqual((found["Citadel"]["kind"], found["Citadel"]["copies"]), ("uncovered", 1))
+        # Citadel est au registre (connecteur du 21/10) mais sa source n'a jamais été lue.
+        self.assertEqual((found["Citadel"]["kind"], found["Citadel"]["copies"]), ("stale", 1))
+        self.assertIn("jamais lue", found["Citadel"]["reason"])
         self.assertNotIn("Optiver", found)
 
     def test_a_base_that_does_not_answer_never_stops_the_run(self) -> None:

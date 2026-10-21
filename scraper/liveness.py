@@ -128,6 +128,10 @@ def _check(http: PoliteHttp, url: str, target: BoardTarget | None) -> Verdict:
         api = f"https://api.{'eu.' if eu else ''}lever.co/v0/postings/{slug}/{posting}"
         return _api_verdict(http.get(api), "Lever")
     connector = CONNECTORS.get(target.provider) if target is not None else None
+    if connector is not None and not getattr(connector, "READS_POSTINGS", True):
+        # Page d'annonce derrière un défi (Citadel) : jamais demandée ; la liste du board, qui
+        # est complète, dit seule qu'une annonce est partie (`offers_health` boards).
+        return Verdict("unknown", evidence="page jamais lue (défi) : jugée par la liste du board")
     if connector is not None and target is not None:
         posting = connector.posting_id(url) or url
         site = target.name or "de l'employeur"

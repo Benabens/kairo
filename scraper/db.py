@@ -518,7 +518,7 @@ def upsert_opportunities(
 # Ce qui, dans scraper/profile.yaml, décrit BEN (sa recherche, ses entreprises, ses lieux) —
 # le reste du fichier est du vocabulaire de règles, valable pour tout le monde.
 _OWNER_PROFILE_KEYS = (
-    "headline", "global_context", "domains", "priority_companies", "core_keywords",
+    "headline", "global_context", "domains", "priority_companies", "top_firms", "core_keywords",
     "keywords", "exclude_keywords", "locations", "exclude_locations",
 )
 

@@ -1,8 +1,14 @@
 "use client";
 
-import { latestCoverage, type CoverageGap } from "@/lib/coverage";
+import { latestCoverage, type CoverageGap, type CoverageGapKind } from "@/lib/coverage";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState } from "@/lib/store";
+
+const KIND_LABELS: Record<CoverageGapKind, string> = {
+  stale: "En panne : ",
+  uncovered: "Non couverte : ",
+  manual: "Suivie à la main : ",
+};
 
 function counts(gap: CoverageGap): string {
   const copies = `${gap.copies} copie${gap.copies > 1 ? "s" : ""} LinkedIn / Indeed`;
@@ -26,7 +32,8 @@ export function CoverageSection() {
       <p className="set-intro">
         Les firmes de tête dont Kairo ne tient aucun stage venu de leur page carrière, quand cette
         page n&apos;est plus lue
-        {report ? ` depuis ${report.staleDays} jours` : ""} ou ne peut pas l&apos;être.
+        {report ? ` depuis ${report.staleDays} jours` : ""}, ne peut pas l&apos;être, ou se suit à
+        la main.
         {report ? ` Relevé ${formatRelative(report.checkedAt)}.` : ""}
       </p>
       {!report ? (
@@ -43,7 +50,7 @@ export function CoverageSection() {
             >
               <span className="when" title={gap.firm}>{gap.firm}</span>
               <span className="what">
-                {gap.kind === "stale" ? "En panne : " : "Non couverte : "}
+                {KIND_LABELS[gap.kind]}
                 {gap.reason}
               </span>
               <span className="trig">{counts(gap)}</span>

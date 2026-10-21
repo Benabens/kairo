@@ -102,9 +102,13 @@ lecture web (pages fermées à notre robot) :
 - « You are prohibited from using the Site: […] to spam, phish, pharm, pretext, spider, crawl,
   or scrape ; […] for any commercial purpose ».
 
-Accès automatisé interdit : **pas de collecte**, comme Apple et Two Sigma (pas même son sitemap
-carrière, qui répond pourtant à KairoBot). Suivi à la main seulement (`docs/SOURCES.md` § 10,
-§ 14).
+Accès automatisé interdit par les CGU : pas de collecte jusqu'au 21/10. **Depuis la règle de Ben du
+21/10** (`docs/SOURCES.md` § 15), une source que seules ses CGU interdisent se lit — pages
+publiques, sans connexion, une passe par jour, `KairoBot` — avec `tos_restricted: true` : ses
+offres restent au propriétaire tant que `KAIRO_TOS_RESTRICTED_PUBLIC` ne les ouvre pas. Citadel et
+Citadel Securities (sitemap carrière seul), Meta, Two Sigma, Apple et Amazon sont lus sous cette
+règle ; un défi anti-robot, une connexion ou un robots.txt qui interdit ferment toujours une
+source (Goldman Sachs, Jefferies : suivies à la main).
 
 ## Reste à vérifier avant l'ouverture
 

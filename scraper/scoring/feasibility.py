@@ -36,11 +36,12 @@ import json
 import re
 from dataclasses import dataclass
 
-from .geo import EU_EEA
+from .geo import EU_EEA, REGIONS
 
 # À incrémenter quand le barème ci-dessous change. v2 (13/10/2026) : type de contrat.
-# v4 (20/10/2026) : firme de tête.
-RANK_VERSION = "rank-v4"
+# v4 (20/10/2026) : firme de tête. v5 (21/10) : visa non dit sans effet chez une firme de tête,
+# une région (« Europe ») jugée par les pays qu'elle couvre.
+RANK_VERSION = "rank-v5"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
@@ -71,9 +72,9 @@ _TOP_FIRM_MIN_INTEREST = 70
 # firmes de tête. Mesure du 20/10 (docs/RANKING.md § 13) : un multiplicateur ×1,10 mettait
 # dix offres à 100 et 116 à 90+ sur le compte du propriétaire.
 _TOP_FIRM_GAP = 0.6
-# Visa à obtenir, l'annonce n'en dit rien : la pénalité d'un pays « visa » devient celle d'une
-# annonce qui dit sponsoriser, un peu moins. Un refus écrit reste un refus.
-_TOP_FIRM_VISA_FACTOR = 0.9
+# Visa à obtenir, l'annonce n'en dit rien : chez une firme de tête, il ne pèse plus (décision de
+# Ben du 21/10 ; 0,90 du 20/10 au 21/10). Un refus écrit reste un refus (`visa:refusé` ferme).
+_TOP_FIRM_VISA_FACTOR = 1.0
 # Annonce sans texte (reprise d'un agrégateur) : le niveau reste « à vérifier », la pénalité
 # devient légère.
 _TOP_FIRM_NO_TEXT_FACTOR = 0.95
@@ -230,6 +231,8 @@ def _place(
     countries = [c for c in signals.get("countries") or [] if isinstance(c, str)]
     if not seeker.work:
         return 1.0, None, []
+    if not countries and signals.get("region") in REGIONS:
+        return _region(REGIONS[signals["region"]], seeker, top)
     if not countries:
         # « In-Office », « Hybrid », « Remote » : on ne sait pas où. Signalé, presque sans effet.
         return _PLACE_UNKNOWN_FACTOR, "lieu non précisé", ["geo:inconnu"]
@@ -252,6 +255,25 @@ def _place(
         note += ", que l'annonce dit ne pas sponsoriser"
         flags.append("visa:refusé")
     return factor, note, flags
+
+
+def _region(
+    region: tuple[str, frozenset[str]], seeker: Seeker, top: bool
+) -> tuple[float, str | None, list[str]]:
+    """Une région à la place d'un lieu (« Europe ») : jugée par les pays qu'elle couvre, sans
+    jamais en nommer un. Toute dans les pays sans visa : rien ; aucun de ses pays à portée :
+    hors zone ; dans les pays du compte, avec ou sans visa selon le bureau : le bureau reste à
+    préciser — sans effet pour une firme de tête, où le visa ne pèse plus (rank-v5)."""
+    label, countries = region
+    reach = seeker.work | seeker.visa
+    if countries <= seeker.work:
+        return 1.0, f"{label} : sans visa", []
+    if not countries & reach:
+        return _OUT_FACTORS[None], f"{label} : hors de tes pays", ["geo:hors-zone"]
+    note = f"{label} : bureau non précisé"
+    if top and countries <= reach:
+        return max(_PLACE_UNKNOWN_FACTOR, _TOP_FIRM_VISA_FACTOR), note, ["geo:inconnu"]
+    return _PLACE_UNKNOWN_FACTOR, note, ["geo:inconnu"]
 
 
 def _level(

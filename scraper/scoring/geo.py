@@ -703,3 +703,22 @@ def city_key(location: str | None) -> str:
     """Ville du premier lieu du libellé, sous un nom unique ; « remote » ; vide si rien."""
     places = _places(location)
     return places[0][0] if places else ""
+
+
+# Régions qu'une annonce donne à la place d'une ville (sitemap de Citadel : « Europe », « Asia »).
+# Ce qu'une annonce d'employeur appelle « Europe » : l'UE / EEE, le Royaume-Uni et la Suisse.
+# Une région ne nomme jamais un pays : elle dit seulement où le poste PEUT être.
+REGIONS: dict[str, tuple[str, frozenset[str]]] = {
+    "europe": ("Europe", EU_EEA | {"GB", "CH"}),
+    "asia": ("Asie", frozenset({"CN", "HK", "SG", "JP", "KR", "TW", "IN", "MY", "TH", "ID",
+                                 "PH", "VN"})),
+    "apac": ("Asie-Pacifique", frozenset({"CN", "HK", "SG", "JP", "KR", "TW", "IN", "MY", "TH",
+                                           "ID", "PH", "VN", "AU", "NZ"})),
+}
+_REGION_NAMES = {"europe": "europe", "asia": "asia", "apac": "apac", "asia pacific": "apac",
+                 "asia-pacific": "apac"}
+
+
+def region_of(location: str | None) -> str | None:
+    """« Europe » → « europe » ; une région seule, rien d'autre (« Paris, Europe » est Paris)."""
+    return _REGION_NAMES.get(_fold(str(location or "")).strip(" ,.()"))

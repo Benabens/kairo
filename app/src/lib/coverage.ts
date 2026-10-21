@@ -4,11 +4,11 @@
  * Réglages pour le seul propriétaire (le journal est fermé aux autres comptes par la RLS).
  *
  * Une firme y figure quand Kairo ne tient aucun stage de sa page carrière et que sa source
- * officielle est en panne depuis plusieurs jours (`stale`) ou n'existe pas (`uncovered`,
- * avec la raison : conditions d'utilisation, défi anti-robot…).
+ * officielle est en panne depuis plusieurs jours (`stale`), n'existe pas (`uncovered`, avec la
+ * raison), ou se suit à la main par décision écrite (`manual` : robots.txt, défi anti-robot…).
  */
 
-export type CoverageGapKind = "stale" | "uncovered";
+export type CoverageGapKind = "stale" | "uncovered" | "manual";
 
 export interface CoverageGap {
   firm: string;
@@ -27,7 +27,7 @@ export interface CoverageReport {
   gaps: CoverageGap[];
 }
 
-const KINDS: readonly string[] = ["stale", "uncovered"];
+const KINDS: readonly string[] = ["stale", "uncovered", "manual"];
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
