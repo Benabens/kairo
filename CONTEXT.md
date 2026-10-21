@@ -59,6 +59,13 @@ L'étape la plus avancée qu'une candidature a franchie (envoyée, relancée, r�
 L'étape atteinte d'une candidature refusée ou restée sans nouvelles — où elle s'est arrêtée (« refus après le test en ligne », « refus sur dossier »).
 _Avoid_ : échec
 
+**Même poste** :
+Une candidature envoyée dans la même entreprise sur un poste au même intitulé comparable (sans casse, accents, ponctuation, mention de genre ni année : le stage d'été 2027 est le même que celui de 2026). Égalité seulement : une autre ville ou une autre saison dans l'intitulé, c'est un autre poste. Il se dit plus fort que le reste de l'historique, et le copilote demande avant de préparer.
+_Avoid_ : même offre (une offre est une ligne du catalogue), doublon
+
+**Page Entreprises** :
+Le tableau de toutes les candidatures du compte, une ligne chacune, groupées par entreprise sous une ligne de synthèse (la dernière issue, le délai, repostuler dès le…). Un entretien noté dans Entretiens sans candidature dans Kairo y a sa ligne.
+
 **Double candidature** :
 Une candidature préparée ou envoyée dans une entreprise où une autre candidature est en cours. Elle se signale, elle ne se bloque jamais.
 
