@@ -59,6 +59,7 @@ import agenda_extract
 import capture_extract
 import cv_sheet
 import db
+from mail import connect as mail_connect
 from mail import read as mail_read
 from mail import resend as mail_resend
 from scoring import limiter, llm, plans, routing
@@ -368,6 +369,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return run_capture_job(client, job, backend, log=log)
     if job["kind"] == mail_read.KIND:
         return run_mail_job(client, job, backend, log=log)
+    if job["kind"] == mail_connect.KIND:
+        return run_mail_gmail_job(client, job, backend, log=log)
     if job["kind"] == cv_sheet.KIND:
         return run_cv_sheet_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
@@ -808,6 +811,103 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
             run_after=now().isoformat(), payload=payload)
     log(f"  · {job_id[:8]} courrier : nouveaux messages pendant la lecture — relancé")
     return "waiting"
+
+
+# --------------------------------------------------------------------------- #
+# Boîte Gmail connectée (migration 177) : une lecture par job, toutes les 15 minutes
+# --------------------------------------------------------------------------- #
+GMAIL_EVERY_MIN = 15
+# Rattrapage pas fini : le job suivant part presque tout de suite.
+GMAIL_BACKFILL_NEXT_S = 60
+
+
+def enqueue_gmail(client, *, log=print) -> int:
+    """Une lecture (`mail_gmail`) par boîte connectée d'un compte qui a accès, sauf si une attend
+    déjà (`mail_gmail_enqueue`, 177). Sans la 177 : rien."""
+    try:
+        data = client.rpc("mail_gmail_enqueue", {}).execute().data
+    except Exception:  # noqa: BLE001 — 177 pas encore appliquée, ou panne : on repassera
+        return 0
+    n = data if isinstance(data, int) else 0
+    if n:
+        log(f"  · boîtes Gmail : {n} lecture(s) enfilée(s)")
+    return n
+
+
+def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
+    """Lit la boîte Gmail connectée d'un compte (`mail/connect.py`). Routage, plafonds et quota
+    du plan comme tout job d'IA, vérifiés AVANT l'appel ; jamais un contenu ni une adresse dans
+    la file ou le journal (des nombres seulement)."""
+    job_id, user_id = job["id"], job["user_id"]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
+        log(f"  ✗ {job_id[:8]} Gmail refusé (compte → {wanted}, worker {backend})")
+        return "failed"
+    account = mail_connect.account_of(client, user_id)
+    if account is None:
+        # Déconnectée, ou plus d'accès (paywall) : rien à lire, rien à appeler.
+        _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
+        return "done"
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+        if route.backend == routing.SDK:
+            routing.check_quota(
+                client,
+                user_id,
+                estimated_usd=plans.estimate_usd(mail_connect.KIND, mail_connect.LIMIT),
+                kind=mail_connect.KIND,
+                items=1,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+            )
+    except routing.BackendUnavailable as e:
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} Gmail en attente ({e})")
+        return "waiting"
+    except (routing.GlobalCapReached, routing.QuotaExceeded) as e:
+        retry = e.retry_at or routing.next_period_start("month")
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} Gmail : plafond atteint — reprise {retry:%Y-%m-%d}")
+        return "waiting"
+    except routing.RoutingError as e:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=str(e).replace(email, "[compte]"))
+        return "failed"
+    attempts = int(job.get("attempts") or 0) + 1
+    if not _claim(client, job_id, status="running", attempts=attempts,
+                  started_at=now().isoformat(), last_error=None,
+                  worker=f"{socket.gethostname()}:{os.getpid()}"):
+        log(f"  · {job_id[:8]} Gmail déjà pris par un autre worker — ignoré")
+        return "skipped"
+    log(f"  ▶ {job_id[:8]} Gmail (compte {str(user_id)[:8]}, {backend})")
+    outcome = None
+    try:
+        outcome = mail_connect.run_account(client, route.client, account, now=now())
+    except Exception as exc:  # noqa: BLE001 — réseau, Gmail : le job repassera
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
+                last_error=_capture_failure(exc))
+        log(f"  · {job_id[:8]} Gmail interrompu ({_capture_failure(exc)}) — nouvel essai")
+        return "waiting"
+    finally:
+        try:
+            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
+                                 kind=mail_connect.KIND, items=outcome.read if outcome else 0)
+        except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
+            log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+    if outcome.more:
+        _update(client, job_id, status="waiting", attempts=0,
+                run_after=(now() + timedelta(seconds=GMAIL_BACKFILL_NEXT_S)).isoformat(),
+                last_error=None)
+        log(f"  ↻ {job_id[:8]} Gmail : {outcome.read} lu(s), rattrapage à suivre")
+        return "waiting"
+    _update(client, job_id, status="done", finished_at=now().isoformat(),
+            last_error=outcome.error)
+    log(f"  ✓ {job_id[:8]} Gmail : {outcome.read} lu(s)")
+    return "done"
 
 
 # --------------------------------------------------------------------------- #
@@ -1380,6 +1480,7 @@ def serve(
     daily_done: str | None = None
     daily_retry = now()
     next_sweep = now()
+    next_gmail = now()
     while not stop.is_set():
         today = now()
         if today >= next_sweep:
@@ -1389,6 +1490,11 @@ def serve(
             except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
                 log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
             purge_mail(client, log=log)
+        # Les boîtes Gmail connectées (177) : le worker Railway enfile pour TOUS les comptes ; le
+        # Mac du propriétaire lit les siennes (backend claude-cli), le worker Railway les autres.
+        if backend == routing.SDK and today >= next_gmail:
+            next_gmail = today + timedelta(minutes=GMAIL_EVERY_MIN)
+            enqueue_gmail(client, log=log)
         if (
             backend == routing.SDK
             and today.hour >= DAILY_HOUR_UTC

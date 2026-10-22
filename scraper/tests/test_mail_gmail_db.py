@@ -103,7 +103,9 @@ def test_le_proprietaire_est_lu_par_son_abonnement_claude(db, people):
     cur = db.cursor()
     as_admin(cur)
     cur.execute("delete from public.mail_gmail where user_id = %s", (OWNER_ID,))
-    cur.execute("delete from public.llm_job where user_id = %s and kind = 'mail_gmail'", (OWNER_ID,))
+    cur.execute(
+        "delete from public.llm_job where user_id = %s and kind = 'mail_gmail'", (OWNER_ID,)
+    )
     save(cur, OWNER_ID, address="ben@gmail.com")
     assert jobs(cur, OWNER_ID) == [("claude-cli", "queued")]
 
@@ -142,14 +144,17 @@ def test_personne_ne_relit_le_jeton_pas_meme_le_sien(db, people):
     ):
         refused(db, lambda c, q=call: (as_user(c, bob), c.execute(q)), why="permission denied")
     refused(
-        db, lambda c: (as_anon(c), c.execute("select * from public.mail_gmail_slots()")),
+        db,
+        lambda c: (as_anon(c), c.execute("select * from public.mail_gmail_slots()")),
         why="permission denied",
     )
 
 
 def test_un_jeton_qui_n_est_pas_scelle_est_refuse(db, people):
     alice, _ = people
-    refused(db, lambda c: save(c, alice, "1//0refresh-token-en-clair"), why="mail_gmail_token_check")
+    refused(
+        db, lambda c: save(c, alice, "1//0refresh-token-en-clair"), why="mail_gmail_token_check"
+    )
 
 
 def test_le_plafond_de_boites_et_la_reconnexion(db, people):

@@ -112,8 +112,8 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
   },
   {
     name: "Google Ireland Limited",
-    role: "modèle d'IA Gemini pour la Capture du Réseau et lecture seule de la boîte Gmail de l'éditeur pour son suivi des e-mails (compte de l'éditeur uniquement) ; connexion « Continuer avec Google »",
-    data: "pour la connexion : adresse e-mail et identifiant Google ; le texte que vous collez dans la Capture ne lui est pas transmis",
+    role: "modèle d'IA Gemini pour la Capture du Réseau ; lecture seule de la boîte Gmail des comptes qui la connectent (API Gmail) ; connexion « Continuer avec Google »",
+    data: "pour la connexion : adresse e-mail et identifiant Google ; si vous connectez Gmail : l'autorisation de lecture et les e-mails de recrutement que Kairo y lit ; le texte que vous collez dans la Capture ne lui est pas transmis",
     location: "Union européenne et États-Unis (clauses contractuelles types, Data Privacy Framework)",
     address: "Gordon House, Barrow Street, Dublin 4, Irlande",
     url: "https://ai.google.dev",

@@ -3244,6 +3244,19 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .mail-found-line { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
 .mail-found .dcard-ico { flex: none; align-self: center; color: var(--ink-3); }
 .mail-title { width: 220px; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
+/* « Connecter Gmail » (177) : l'avis au retour de Google, la boîte, ce que Google va montrer. */
+.mail-notice { margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
+.mail-notice.ok { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 36%, var(--line)); }
+.gmail-box { display: flex; flex-direction: column; gap: 8px; }
+.gmail-box b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.gmail-steps { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
+.gmail-steps ol { margin: 0; padding-left: 20px; list-style: decimal; }
+.gmail-steps li { display: list-item; margin-top: 4px; }
+.gmail-steps li::marker { color: var(--ink-3); }
+.mail-fallback summary, .mail-howto summary { cursor: pointer; font-size: 1.25rem; color: var(--ink-2); }
+.mail-fallback[open] summary, .mail-howto[open] summary { margin-bottom: 6px; }
+.mail-howto { border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.mail-ok-text { color: var(--ok); font-size: 1.2rem; }
 .mail-forget { margin-left: auto; color: var(--ink-3); }
 .mail-link { margin-top: 6px; display: inline-flex; }
 /* Badges : ceux des états (« en process », « retirée ») ; seul « appliqué » a son ton, celui du oui. */

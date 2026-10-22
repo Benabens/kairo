@@ -10,6 +10,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseFoundMarks, parseMailRow, parseMailRows, parseMailSource, type FoundMark, type MailRow, type MailSource } from "./mail";
+import { GMAIL_OFF, parseGmailBox, type GmailState } from "./mail-gmail";
 
 export const MAIL_UNAVAILABLE = "Le suivi des e-mails n'est pas encore disponible.";
 const JOURNAL_LIMIT = 300;
@@ -146,4 +147,42 @@ export async function inboundAddress(sb: SupabaseClient, rotate: boolean): Promi
   const { data, error } = await sb.rpc(rotate ? "mail_inbound_rotate" : "mail_inbound_address");
   if (error) throw new Error(isMissing(error) ? "L'adresse de suivi n'est pas encore ouverte." : error.message);
   return String(data ?? "");
+}
+
+/* ------------------------------------------------------------------ */
+/* « Connecter Gmail » (177)                                            */
+/* ------------------------------------------------------------------ */
+
+const GMAIL_COLUMNS =
+  "address,connected_at,backfill_since,backfill_until,backfill_done_at,backfill_read,backfill_found,error";
+
+/** La boîte connectée du compte (jamais le jeton) et les places ; sans la 177, `available` est faux. */
+export async function readGmail(sb: SupabaseClient, configured: boolean): Promise<GmailState> {
+  const [box, slots] = await Promise.all([
+    sb.from("mail_gmail").select(GMAIL_COLUMNS).maybeSingle(),
+    sb.rpc("mail_gmail_slots"),
+  ]);
+  if (box.error || slots.error) return { ...GMAIL_OFF, configured };
+  const row = (Array.isArray(slots.data) ? slots.data[0] : slots.data) as { cap?: unknown; used?: unknown } | null;
+  return {
+    available: true,
+    configured,
+    box: parseGmailBox(box.data),
+    slots: row && typeof row.cap === "number" && typeof row.used === "number" ? { cap: row.cap, used: row.used } : null,
+  };
+}
+
+/** Déconnecter : la base rend le jeton scellé une fois et l'efface (null : rien n'était connecté). */
+export async function forgetGmail(sb: SupabaseClient): Promise<string | null> {
+  const { data, error } = await sb.rpc("mail_gmail_forget");
+  if (error) throw new Error(isMissing(error) ? "La connexion Gmail n'est pas encore ouverte." : error.message);
+  return typeof data === "string" && data ? data : null;
+}
+
+/** L'adresse de suivi a-t-elle reçu des e-mails aujourd'hui (le compteur de la 156, jamais un contenu) ? */
+export async function inboundToday(sb: SupabaseClient, todayIso: string): Promise<number | null> {
+  const { data, error } = await sb.from("mail_inbound").select("day,day_count").maybeSingle();
+  if (error) return null;
+  const row = data as { day?: unknown; day_count?: unknown } | null;
+  return row && row.day === todayIso && typeof row.day_count === "number" ? row.day_count : 0;
 }

@@ -90,6 +90,9 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Un message de recruteur lu par le worker (adresse de suivi, migration 156) : consignes
     # (≈ 900 tokens) + le message borné à 6 000 caractères ; sortie bornée à 600. Majorant.
     "mail_classify": (2600, 160),
+    # Un message de la boîte Gmail connectée (migration 177) : le même contrat, avec l'employeur
+    # et l'intitulé quand il faut trouver la candidature (176). Majorant.
+    "mail_gmail": (2700, 200),
     # Une fiche de « Mon CV » : règles + forme attendue (≈ 1 500 tokens), le CV étiqueté (un CV
     # de deux pages ≈ 3 000 tokens, borné à 24 000 caractères), les notes de la ligne ; sortie
     # bornée à 3 500. Majorant, non mesuré.
@@ -106,6 +109,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "capture_extract": ("capture_extractions_per_month", "month"),
     "agenda_extract": ("agenda_extractions_per_month", "month"),
     "mail_classify": ("mail_reads_per_month", "month"),
+    "mail_gmail": ("mail_reads_per_month", "month"),
     "cv_sheet": ("cv_sheets_per_month", "month"),
 }
 

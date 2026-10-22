@@ -16,12 +16,14 @@ export const KEY_ENV = "KAIRO_APPLY_PROFILE_KEY";
 /** Clé absente ou mal formée, chiffré illisible. Le message ne cite jamais de contenu. */
 export class SealError extends Error {}
 
-export function loadKey(raw: string | undefined = process.env[KEY_ENV]): Buffer {
+/** La clé de 32 octets en base64 ; `env` : la variable qui la porte (une clé par usage — réponses
+ * sensibles du profil, jetons Gmail : `mail-gmail-server.ts`). */
+export function loadKey(raw: string | undefined = process.env[KEY_ENV], env: string = KEY_ENV): Buffer {
   const text = (raw ?? "").trim();
-  if (!text) throw new SealError(`${KEY_ENV} absente`);
-  if (!/^[A-Za-z0-9+/_-]+=*$/.test(text)) throw new SealError(`${KEY_ENV} n'est pas du base64`);
+  if (!text) throw new SealError(`${env} absente`);
+  if (!/^[A-Za-z0-9+/_-]+=*$/.test(text)) throw new SealError(`${env} n'est pas du base64`);
   const key = Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/"), "base64");
-  if (key.length !== 32) throw new SealError(`${KEY_ENV} doit faire 32 octets (openssl rand -base64 32)`);
+  if (key.length !== 32) throw new SealError(`${env} doit faire 32 octets (openssl rand -base64 32)`);
   return key;
 }
 

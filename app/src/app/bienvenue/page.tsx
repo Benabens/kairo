@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { KairoLockup } from "@/components/shell/brand";
 import { serverHasAccess, serverOnboarded } from "@/lib/data-server";
+import { gmailConfig } from "@/lib/mail-gmail-server";
 import { PAYWALL_PATH } from "@/lib/paywall";
 import { WelcomeForm } from "./welcome-form";
 
@@ -29,7 +30,7 @@ export default async function WelcomePage() {
             dans Réglages.
           </p>
         </header>
-        <WelcomeForm />
+        <WelcomeForm gmailOffered={gmailConfig() !== null} />
       </div>
     </main>
   );

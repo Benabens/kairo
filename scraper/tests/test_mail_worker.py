@@ -134,3 +134,56 @@ def test_le_menage_du_courrier_est_une_passe_de_tous_les_comptes(world):
     db.rpcs["mail_purge"] = lambda p: 3 if p == {} else pytest.fail("durée : celle de la base")
     llm_worker.purge_mail(db, log=logs.append)  # mail_inbound_purge absente (156) : rien ne casse
     assert logs == ["  · ménage du courrier (mail_purge) : 3 ligne(s) effacée(s)"]
+
+
+# ---------------------------------------------------------------------------------------------
+# La boîte Gmail connectée (migration 177) : job `mail_gmail`
+# ---------------------------------------------------------------------------------------------
+
+
+def gmail_job(store, user="u1", backend=routing.SDK) -> dict:
+    return job(store, user=user, backend=backend, kind="mail_gmail", payload={})
+
+
+def test_une_boite_deconnectee_ou_sans_acces_ne_lit_rien(world, monkeypatch):
+    from mail import connect
+
+    db, store = world
+    monkeypatch.setattr(connect, "account_of", lambda sb, user: None)
+    monkeypatch.setattr(
+        connect, "run_account", lambda *a, **k: pytest.fail("aucune lecture sans boîte")
+    )
+    row = gmail_job(store)
+    assert run(db, row, Model(billed=True)) == "done"
+    assert store["llm_usage"] == []
+
+
+def test_un_rattrapage_pas_fini_relance_le_job_et_compte_les_lectures(world, monkeypatch):
+    from mail import connect
+
+    db, store = world
+    acct = object()
+    monkeypatch.setattr(connect, "account_of", lambda sb, user: acct)
+
+    def fake_run(sb, model, account, **_k):
+        assert account is acct
+        model.stats.calls, model.stats.input_tokens, model.stats.output_tokens = 3, 6000, 300
+        return connect.Outcome(report=Report(read=3), more=True)
+
+    monkeypatch.setattr(connect, "run_account", fake_run)
+    row = gmail_job(store)
+    assert run(db, row, Model(billed=True)) == "waiting"
+    assert row["status"] == "waiting" and row["run_after"]
+    (usage,) = store["llm_usage"]
+    assert usage["kind"] == "mail_gmail"
+
+
+def test_le_compte_du_proprietaire_n_est_jamais_lu_par_le_worker_de_l_api(world, monkeypatch):
+    from mail import connect
+
+    db, store = world
+    monkeypatch.setattr(
+        connect, "run_account", lambda *a, **k: pytest.fail("jamais sur l'API pour Ben")
+    )
+    row = gmail_job(store, user="u0", backend=routing.CLI)
+    assert run(db, row, Model(billed=True), backend=routing.SDK) == "failed"

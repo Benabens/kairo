@@ -23,7 +23,7 @@
 --   mail_gmail_enqueue    (worker) une lecture (job `mail_gmail`) par boîte, toutes les 15 min ;
 --   mail_gmail_progress   (worker) où en est le rattrapage, la dernière erreur.
 --
--- Suppose : 140 (paywall), 155 (courrier). ADDITIVE : une table, une colonne de `kairo_config`,
+-- Suppose : 140 (paywall), 155 (courrier), 176 (`mail_has_access`). ADDITIVE : une table, une colonne de `kairo_config`,
 -- un type de job de plus admis par `llm_job_kind_check`, des fonctions. Rejouable. Sans elle,
 -- l'app dit que la connexion n'est pas encore ouverte ; le Mac du propriétaire continue
 -- (`mail_sync.py`, gardé en secours).
@@ -52,6 +52,10 @@ create table if not exists public.mail_gmail (
   -- Ce que le rattrapage a lu et trouvé (des nombres), pour sa progression dans Courrier.
   backfill_read    integer not null default 0 constraint mail_gmail_read_check check (backfill_read >= 0),
   backfill_found   integer not null default 0 constraint mail_gmail_found_check check (backfill_found >= 0),
+  -- Les empreintes (sha-256 d'identifiants de messages) déjà lues de la semaine interrompue : à
+  -- la reprise, un message lu sans rien garder ne repart pas au modèle. Rien d'autre.
+  backfill_seen    text[] not null default '{}' constraint mail_gmail_seen_check
+                   check (cardinality(backfill_seen) <= 2000),
   -- La dernière erreur en clair (« autorisation retirée chez Google »…), jamais un contenu.
   error            text constraint mail_gmail_error_check check (error is null or char_length(error) <= 200),
   updated_at       timestamptz not null default now()
@@ -74,6 +78,11 @@ revoke all on public.mail_gmail from public, anon, authenticated, service_role;
 grant select (user_id, address, connected_at, backfill_since, backfill_until, backfill_done_at,
               backfill_read, backfill_found, error, updated_at) on public.mail_gmail to authenticated;
 grant select on public.mail_gmail to service_role;
+
+-- Connexions à Google : 10 par heure et par compte au plus (route /api/mail/google/start).
+insert into public.rate_limit_rule (scope, max_hits, window_seconds, note) values
+  ('gmail_connect', 10, 3600, 'Connecter Gmail : autorisations Google demandées (177)')
+on conflict (scope) do nothing;
 
 -- -----------------------------------------------------------------------------
 -- Le type de job `mail_gmail`, en gardant tous ceux déjà admis (même règle que la 156).
@@ -104,18 +113,6 @@ begin
                    (select string_agg(quote_literal(k), ', ' order by k) from unnest(v_kinds) k));
   end if;
 end $$;
-
--- Un compte a-t-il accès (140) ? La même règle que `kairo_has_access()`, pour un compte donné
--- (le worker n'a pas de session).
-create or replace function public.mail_gmail_access(p_user uuid) returns boolean
-language sql stable
-security definer
-set search_path = ''
-as $$
-  select not public.kairo_paywall_on()
-      or p_user = public.kairo_owner_id()
-      or public.kairo_subscribed(p_user)
-$$;
 
 -- Le 1er juillet de la saison en cours (avant juillet : celui de l'année passée), à Zurich.
 create or replace function public.mail_gmail_season_start() returns date
@@ -228,15 +225,16 @@ end $$;
 -- qu'avec la clé du worker.
 -- -----------------------------------------------------------------------------
 create or replace function public.mail_gmail_accounts()
-returns table (user_id uuid, token_sealed text, backfill_since date, backfill_until timestamptz,
-               backfill_done_at timestamptz)
+returns table (user_id uuid, token_sealed text, connected_at timestamptz, backfill_since date,
+               backfill_until timestamptz, backfill_done_at timestamptz, backfill_seen text[])
 language sql stable
 security definer
 set search_path = ''
 as $$
-  select g.user_id, g.token_sealed, g.backfill_since, g.backfill_until, g.backfill_done_at
+  select g.user_id, g.token_sealed, g.connected_at, g.backfill_since, g.backfill_until,
+         g.backfill_done_at, g.backfill_seen
   from public.mail_gmail g
-  where public.mail_gmail_access(g.user_id)
+  where public.mail_has_access(g.user_id)
   order by g.connected_at
 $$;
 
@@ -252,7 +250,7 @@ declare
 begin
   -- Une boucle, pas un `where … and …` : l'accès se vérifie AVANT d'enfiler, toujours.
   for r in select g.user_id from public.mail_gmail g order by g.connected_at loop
-    if public.mail_gmail_access(r.user_id) then
+    if public.mail_has_access(r.user_id) then
       if public.mail_gmail_job(r.user_id) then
         n := n + 1;
       end if;
@@ -264,7 +262,8 @@ end $$;
 -- (worker) Où en est le rattrapage d'une boîte, et la dernière erreur (null : effacée).
 create or replace function public.mail_gmail_progress(
   p_user uuid, p_until timestamptz default null, p_done boolean default false,
-  p_read integer default 0, p_found integer default 0, p_error text default null
+  p_read integer default 0, p_found integer default 0, p_error text default null,
+  p_seen text[] default '{}'
 ) returns void
 language sql volatile
 security definer
@@ -276,11 +275,13 @@ as $$
     backfill_read = g.backfill_read + greatest(coalesce(p_read, 0), 0),
     backfill_found = g.backfill_found + greatest(coalesce(p_found, 0), 0),
     error = left(nullif(btrim(p_error), ''), 200),
+    backfill_seen = (select coalesce(array_agg(k), '{}') from (
+                       select k from unnest(coalesce(p_seen, '{}'::text[])) k
+                        where k ~ '^[0-9a-f]{64}$' limit 2000) x),
     updated_at = now()
   where g.user_id = p_user
 $$;
 
-revoke all on function public.mail_gmail_access(uuid) from public, anon, authenticated;
 revoke all on function public.mail_gmail_season_start() from public, anon;
 revoke all on function public.mail_gmail_job(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.mail_gmail_slots() from public, anon, service_role;
@@ -288,12 +289,12 @@ revoke all on function public.mail_gmail_save(text, text) from public, anon, ser
 revoke all on function public.mail_gmail_forget() from public, anon, service_role;
 revoke all on function public.mail_gmail_accounts() from public, anon, authenticated;
 revoke all on function public.mail_gmail_enqueue() from public, anon, authenticated;
-revoke all on function public.mail_gmail_progress(uuid, timestamptz, boolean, integer, integer, text)
+revoke all on function public.mail_gmail_progress(uuid, timestamptz, boolean, integer, integer, text, text[])
   from public, anon, authenticated;
 grant execute on function public.mail_gmail_slots(), public.mail_gmail_save(text, text),
   public.mail_gmail_forget(), public.mail_gmail_season_start() to authenticated;
-grant execute on function public.mail_gmail_access(uuid), public.mail_gmail_accounts(),
+grant execute on function public.mail_gmail_accounts(),
   public.mail_gmail_enqueue(), public.mail_gmail_season_start(),
-  public.mail_gmail_progress(uuid, timestamptz, boolean, integer, integer, text) to service_role;
+  public.mail_gmail_progress(uuid, timestamptz, boolean, integer, integer, text, text[]) to service_role;
 
 notify pgrst, 'reload schema';

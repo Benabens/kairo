@@ -23,13 +23,18 @@ import {
   addFoundMail,
   applyMail,
   dismissMail,
+  forgetGmail,
   forgetMail,
   inboundAddress,
+  inboundToday,
+  readGmail,
   readMail,
   readMailForEvents,
   undoMail,
   type MailState,
 } from "./mail-db";
+import { GMAIL_OFF, type GmailState } from "./mail-gmail";
+import { gmailConfig, revokeToken, unsealToken } from "./mail-gmail-server";
 import { mailForwardDomain, mailForwardEnabled } from "./mail-inbound";
 import { supabaseConfigured } from "./supabase";
 import { createDevOwnerSupabase } from "./supabase-dev";
@@ -52,6 +57,8 @@ const failure = (err: unknown) => ({ ok: false as const, error: err instanceof E
 export interface MailScreen extends MailState {
   /** Réception ouverte (Vercel) et domaine de l'adresse de suivi. */
   forward: { open: boolean; domain: string | null };
+  /** « Connecter Gmail » (177) : la boîte du compte et les places. */
+  gmail: GmailState;
 }
 
 /** L'écran « Courrier » : journal, état des boîtes, adresse de suivi. */
@@ -66,14 +73,62 @@ export async function fetchMailScreen(): Promise<MailScreen> {
       inbound: { token: "0123456789abcdef0123456789abcdef", confirmCode: "123456789", confirmAt: new Date().toISOString() },
       inboundAvailable: true,
       forward: { open: true, domain: "suivi.kairocareer.app" },
+      gmail: { available: true, configured: true, box: null, slots: { cap: 100, used: 37 } },
     };
   }
+  const configured = gmailConfig() !== null;
   try {
     const sb = await session();
-    return { ...(sb ? await readMail(sb) : EMPTY_MAIL), forward };
+    if (!sb) return { ...EMPTY_MAIL, forward, gmail: { ...GMAIL_OFF, configured } };
+    const [mail, gmail] = await Promise.all([readMail(sb), readGmail(sb, configured)]);
+    return { ...mail, forward, gmail };
   } catch (err) {
     console.warn("[kairo/mail] écran illisible :", err instanceof Error ? err.message : err);
-    return { ...EMPTY_MAIL, forward };
+    return { ...EMPTY_MAIL, forward, gmail: { ...GMAIL_OFF, configured } };
+  }
+}
+
+/** La boîte Gmail du compte (Réglages, accueil). */
+export async function fetchGmailState(): Promise<GmailState> {
+  if (!supabaseConfigured) return { available: true, configured: true, box: null, slots: { cap: 100, used: 37 } };
+  const configured = gmailConfig() !== null;
+  try {
+    const sb = await session();
+    return sb ? await readGmail(sb, configured) : { ...GMAIL_OFF, configured };
+  } catch {
+    return { ...GMAIL_OFF, configured };
+  }
+}
+
+/**
+ * Déconnecter Gmail : la base rend le jeton scellé et l'efface ; l'app le révoque chez Google (au
+ * mieux — la personne peut aussi le faire depuis son compte Google). Jamais refusé, abonnement ou non.
+ */
+export async function disconnectGmailAction(): Promise<{ ok: true; revoked: boolean } | { ok: false; error: string }> {
+  try {
+    const sb = await session();
+    if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
+    const { data } = await sb.auth.getUser();
+    const sealed = await forgetGmail(sb);
+    const cfg = gmailConfig();
+    const token = sealed && cfg && data.user ? unsealToken(sealed, data.user.id, cfg.key) : null;
+    return { ok: true, revoked: token ? await revokeToken(token) : false };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** « Vérifier la réception » de l'adresse de suivi : combien d'e-mails reçus aujourd'hui (jour UTC,
+ * celui du compteur de la 156 : `current_date` de la base). */
+export async function inboundCheckAction(): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  try {
+    if (!supabaseConfigured) return { ok: true, count: 1 };
+    const sb = await session();
+    if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
+    const count = await inboundToday(sb, new Date().toISOString().slice(0, 10));
+    return count === null ? { ok: false, error: "L'adresse de suivi n'est pas encore ouverte." } : { ok: true, count };
+  } catch (err) {
+    return failure(err);
   }
 }
 

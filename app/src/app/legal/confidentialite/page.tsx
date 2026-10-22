@@ -72,6 +72,18 @@ export default function ConfidentialitePage() {
             Pour mettre vos candidatures à jour et retrouver celles que vous n&apos;avez pas saisies.
             Base : exécution du contrat, pour une fonction que vous activez et pouvez arrêter à tout moment.
           </li>
+          <li id="gmail">
+            <b>Boîte Gmail connectée</b> — si vous connectez Gmail : un accès en <b>lecture seule</b> à votre
+            boîte (autorisation Google « gmail.readonly », rien d&apos;autre), par un jeton chiffré
+            (AES-256-GCM) avec une clé gardée hors de la base, jamais transmis à votre navigateur ;
+            l&apos;adresse de la boîte ; où en est la relecture des mois passés (des dates et des nombres).
+            Kairo n&apos;ouvre que les e-mails qui peuvent concerner une candidature (plateformes de
+            recrutement, domaines de vos employeurs, objets qui parlent d&apos;une candidature) et n&apos;en
+            garde que ce que dit le point précédent, jamais le corps ; il n&apos;écrit, n&apos;envoie ni ne
+            supprime rien dans votre boîte. « Déconnecter » retire l&apos;accès chez Google et efface le
+            jeton ; vous pouvez aussi le retirer depuis votre compte Google. Base : exécution du contrat,
+            pour une fonction que vous activez et pouvez arrêter à tout moment.
+          </li>
           <li>
             <b>Mon CV</b> — les lignes de votre CV (jamais l&apos;en-tête ni vos coordonnées), ce que vous écrivez
             pour les préparer, les propositions du modèle et vos préparations d&apos;entretien. Pour vous préparer
@@ -172,6 +184,18 @@ export default function ConfidentialitePage() {
           affiché dans le Courrier et vous l&apos;annulez d&apos;un clic. Kairo ne répond jamais
           à un e-mail et ne suit aucun lien qu&apos;il contient.
         </p>
+        <p id="google-limited-use">
+          L&apos;utilisation et le transfert à toute autre application des informations reçues des API
+          Google par Kairo respectent la{" "}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
+            Politique relative aux données utilisateur des services d&apos;API Google
+          </a>
+          , y compris les exigences d&apos;utilisation limitée (Limited Use). Les données de votre boîte
+          Gmail ne servent qu&apos;à mettre à jour et retrouver vos candidatures dans Kairo ; elles ne sont
+          transmises qu&apos;au modèle qui lit un e-mail pour cette tâche ; elles ne sont ni vendues, ni
+          utilisées pour de la publicité, ni pour entraîner un modèle d&apos;IA ; personne ne les lit, sauf
+          avec votre accord explicite, pour la sécurité ou si la loi l&apos;exige.
+        </p>
       </section>
       <section>
         <h2>5. Destinataires et sous-traitants</h2>
@@ -209,6 +233,8 @@ export default function ConfidentialitePage() {
           <li>Journal du courrier (domaine, objet, date, phrase citée) : quatre cents jours au plus, ou
             jusqu&apos;à ce que vous effaciez la ligne ; e-mails reçus à votre adresse de suivi et pas encore
             lus : sept jours au plus dans la file de Kairo.</li>
+          <li>Accès à votre boîte Gmail (jeton chiffré, adresse de la boîte) : jusqu&apos;à ce que vous
+            déconnectiez Gmail ou supprimiez votre compte.</li>
           <li>Offres collectées : tant qu&apos;elles sont utiles au service.</li>
         </ul>
       </section>
