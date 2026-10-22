@@ -89,8 +89,8 @@ create index if not exists mail_message_created_idx on public.mail_message (crea
   where created_application is not null;
 
 -- -----------------------------------------------------------------------------
--- L'intitulé comparable d'un poste : même règle que `postKey` de la page Entreprises (PR #79,
--- app/src/lib/company-history.ts ; valeurs attendues tenues par test_mail_discovery_db.py) — nom
+-- L'intitulé comparable d'un poste : même règle que `postKey` de la page Entreprises
+-- (app/src/lib/company-history.ts ; témoin app/src/lib/__tests__/mail-post-key-sql.test.mts) — nom
 -- normalisé comme une entreprise (`company_key`), sans mention de genre (« (H/F) », « m/w/d »,
 -- « all genders ») ni année. Égalité seulement, jamais ressemblance : « Software Engineer
 -- Intern, London » n'est pas celui de Paris ; le stage d'été 2027 est celui de 2026.

@@ -275,5 +275,7 @@ de la personne, retire la carte qu'un e-mail a créée si rien ne l'a touchée.
 - Suite possible : bloc « À vérifier » dans Aujourd'hui (après la fusion de la session agenda).
 - Candidatures trouvées (176) : un employeur qui écrit d'un domaine de service grand public
   (`google.com` est dans `NOT_EMPLOYER`) n'est trouvé que par sa plateforme de recrutement ;
-  Indeed n'est pas un relais reconnu (format de ses accusés non vérifié) ; l'export du compte
+  Indeed n'est pas un relais reconnu (format de ses accusés non vérifié) ; l'intitulé comparable
+  de la base (`mail_post_key`, `unaccent`) et celui de l'app (`postKey` › `orgNameKey` du Réseau)
+  diffèrent pour ø, æ, ß, ł (témoin `mail-post-key-sql.test.mts` sur le reste) ; l'export du compte
   (141) ne contient pas encore le journal du courrier (manque d'avant la 176).
