@@ -109,6 +109,11 @@ du 20/10).
 
 ## 3. Comptes publics : la décision Google
 
+**Décision de Ben du 22/10 : « Connecter Gmail » pour tous les comptes** — `docs/MAIL-CONNECT.md`
+(migration 177, projet Google à part, plafond de 100 comptes tant que l'application n'est pas
+vérifiée, dossier de vérification `docs/mail-connect/VERIFICATION.md`). Le montage du § 2 reste
+le secours du propriétaire. Ce qui suit est l'analyse du 20/10, gardée pour ses chiffres.
+
 `gmail.readonly` — et même `gmail.metadata` (en-têtes seuls) — sont des scopes **restreints**.
 Pour les proposer à tous les comptes, Google exige :
 

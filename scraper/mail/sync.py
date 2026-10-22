@@ -13,7 +13,7 @@ journalisé : seulement des nombres.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from mail import found, gmail, read
 from mail.attach import Attachment, Candidate, attach
@@ -261,6 +261,69 @@ def read_all(
         report.cursor = m.received_at
         report.done.append(m)
     return report
+
+
+# Le rattrapage avance par semaines : une semaine finie est un point de reprise.
+WEEK = timedelta(days=7)
+
+
+@dataclass(slots=True)
+class Backfill:
+    """Où en est un rattrapage : la semaine à reprendre, les empreintes déjà lues de cette
+    semaine (un message lu sans rien garder ne repart pas au modèle), et s'il est fini."""
+
+    until: datetime
+    seen: set[str] = field(default_factory=set)
+    done: bool = False
+
+
+def backfill_weeks(
+    sb,
+    box,
+    model,
+    user_id: str,
+    report: Report,
+    state: Backfill,
+    *,
+    now: datetime,
+    channel: str,
+    limit: int,
+    dry_run: bool = False,
+    unavailable: str = "Claude indisponible : rattrapage interrompu",
+    on_week=None,
+) -> Backfill:
+    """Relit la boîte semaine par semaine depuis `state.until`, du plus ancien au plus récent,
+    avec les règles d'une passe (candidatures trouvées comprises). Ne touche pas au curseur des
+    passes régulières. `on_week(state)` est appelé après chaque semaine finie (point de reprise).
+    Rend où il s'est arrêté : la limite de lectures atteinte ou Claude indisponible."""
+    discover = discovery_on(sb, user_id)
+    a, seen = state.until, set(state.seen)
+    while a < now:
+        b = min(a + WEEK, now)
+        cands = candidates_of(sb, user_id)
+        messages = fetch(box, cands, a, b, found=discover)
+        before = len(report.done)
+        read_all(
+            sb,
+            model,
+            user_id,
+            cands,
+            messages,
+            report,
+            channel=channel,
+            limit=limit,
+            dry_run=dry_run,
+            discover=discover,
+            seen=seen,
+            unavailable=unavailable,
+        )
+        read_now = {m.key for m in report.done[before:]}
+        if report.stopped or len(read_now) < len(messages):
+            return Backfill(until=a, seen=seen | read_now)
+        a, seen = b, set()
+        if on_week is not None:
+            on_week(Backfill(until=a))
+    return Backfill(until=a, done=True)
 
 
 def finish(sb, user_id: str, channel: str, report: Report, *, dry_run: bool = False) -> Report:

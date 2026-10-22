@@ -181,7 +181,8 @@ La liste des e-mails de recruteurs lus par Kairo et de ce qu'il en a fait (écra
 _Avoid_: historique, log
 
 **Boîte connectée** :
-La boîte Gmail du propriétaire, lue en lecture seule depuis son Mac.
+La boîte Gmail d'un compte, connectée en un clic (« Connecter Gmail », 177) et lue en lecture
+seule par le worker ; celle du propriétaire par son Mac. Le jeton est scellé hors de la base.
 _Avoid_: synchronisation, intégration Gmail
 
 **Adresse de suivi** :

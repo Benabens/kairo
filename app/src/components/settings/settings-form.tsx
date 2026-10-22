@@ -18,6 +18,7 @@ import { ApplyStatsSection } from "./apply-stats-section";
 import { CopilotSection } from "./copilot-section";
 import { CoverageSection } from "./coverage-section";
 import { LlmJobsSection } from "./llm-jobs-section";
+import { MailSection } from "./mail-section";
 import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
@@ -318,6 +319,9 @@ export function SettingsForm() {
 
         {/* Copilote : pour tous les comptes (décision de Ben du 12/10) — extension, règles de cases. */}
         <CopilotSection />
+
+        {/* Courrier : « Connecter Gmail » pour tous les comptes (177). */}
+        <MailSection />
 
         <LlmJobsSection />
 

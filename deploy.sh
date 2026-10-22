@@ -95,6 +95,10 @@ OPTIONAL_VARS=(
   RESEND_INBOUND_WEBHOOK_SECRET # signature Svix du webhook de réception Resend (whsec_…)
   MAIL_INBOUND_RPC_SECRET       # jeton interne webhook → RPC mail_inbound_accept (table mail_inbound_secret) — pas une clé Resend
 )
+# « Connecter Gmail » (177) : GOOGLE_MAIL_CLIENT_ID, GOOGLE_MAIL_CLIENT_SECRET, KAIRO_MAIL_TOKEN_KEY et
+# NEXT_PUBLIC_KAIRO_MAIL_GMAIL sont posés par scripts/setup-mail-oauth.sh (Vercel, Railway, Mac,
+# même clé partout) et ne sont VOLONTAIREMENT pas listés ici : une valeur de .env.local ne doit
+# jamais remplacer la clé de prod (aucun jeton ne se lirait plus). Un déploiement les laisse en place.
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
 SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY RESEND_INBOUND_WEBHOOK_SECRET MAIL_INBOUND_RPC_SECRET)
 # Stripe LIVE : les clés live sont posées dans Vercel par scripts/setup-stripe-live.sh,

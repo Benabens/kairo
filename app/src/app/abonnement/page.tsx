@@ -1,3 +1,4 @@
+import { GmailRevoke } from "@/components/mail/gmail-connect";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -110,6 +111,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
             <AccountExportButton />
             <a className="btn btn-ghost" href="/auth/signout">Se déconnecter</a>
           </div>
+          <GmailRevoke />
           <p>
             Une question, ou supprimer ton compte et ses données&nbsp;: écris à <a href={CONTACT_MAIL}>{CONTACT_EMAIL}</a>.
           </p>

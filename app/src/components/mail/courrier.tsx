@@ -48,10 +48,13 @@ import {
   dismissMailAction,
   forgetMailAction,
   inboundAddressAction,
+  inboundCheckAction,
   undoMailAction,
   type MailScreen,
 } from "@/lib/mail-actions";
 import { useAppState, useAppStore } from "@/lib/store";
+import { CONNECT_RESULT, type ConnectResult } from "@/lib/mail-gmail";
+import { GmailConnect } from "./gmail-connect";
 import type { Application, Opportunity } from "@/lib/types";
 
 /** Le ton du badge : celui des badges d'état existants (« en process », « retirée »). */
@@ -64,7 +67,7 @@ const TABS: { id: JournalTab; label: string }[] = [
   { id: "all", label: "Tout" },
 ];
 
-export function Courrier({ initial }: { initial: MailScreen }) {
+export function Courrier({ initial, result = null }: { initial: MailScreen; result?: ConnectResult | null }) {
   const state = useAppState();
   const store = useAppStore();
   const [rows, setRows] = useState<MailRow[]>(initial.messages);
@@ -110,6 +113,11 @@ export function Courrier({ initial }: { initial: MailScreen }) {
         <header className="dash-head">
           <h1>Courrier</h1>
           <p className="dash-sub">Les e-mails de recruteurs lus par Kairo. Il garde l&apos;objet, le domaine de l&apos;expéditeur et la phrase citée, jamais le reste.</p>
+          {result ? (
+            <p className={`mail-notice${result === "connected" ? " ok" : ""}`} role="status">
+              {CONNECT_RESULT[result]}
+            </p>
+          ) : null}
           {found ? (
             <div className="mail-found">
               <span className="mail-found-line">
@@ -153,7 +161,7 @@ export function Courrier({ initial }: { initial: MailScreen }) {
             </section>
 
             <aside className="mail-side">
-              {state.owner ? <GmailCard line={sourceLine(gmail, nowIso)} /> : null}
+              <GmailCard gmail={initial.gmail} line={sourceLine(gmail, nowIso)} owner={state.owner} />
               {initial.forward.open && initial.inboundAvailable ? (
                 <ForwardCard initial={initial} domain={initial.forward.domain} line={sourceLine(forward, nowIso)} nowIso={nowIso} />
               ) : !state.owner ? (
@@ -371,30 +379,29 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
 
 /* ---------------------------------------------------------------- */
 
-function GmailCard({ line }: { line: string | null }) {
+function GmailCard({ gmail, line, owner }: { gmail: MailScreen["gmail"]; line: string | null; owner: boolean }) {
   const id = useId();
+  const connected = !!gmail.box;
   return (
     <section className="dcard" aria-labelledby={id}>
       <div className="dcard-head">
         <Icon name="inbox" size={15} className="dcard-ico" />
         <h2 id={id}>Boîte Gmail</h2>
-        <span className="dcard-hint">{line ? "Connectée" : "Pas encore connectée"}</span>
+        <span className="dcard-hint">{connected ? "Connectée" : "Pas encore connectée"}</span>
       </div>
       <div className="mail-card-body">
-        <p>{line ?? "Kairo ne l'a encore jamais lue."}</p>
-        <p className="dim">
-          Lue en lecture seule depuis ton Mac, toutes les 15 minutes, par ton abonnement Claude. Seuls les e-mails des plateformes de recrutement et de tes
-          employeurs sont ouverts.
-        </p>
-        {!line ? (
-          <p className="dim">
-            Pour la connecter, dans <code>scraper/</code> : <code>uv run python mail_sync.py auth</code>, puis installe le LaunchAgent (docs/MAILSYNC.md).
-          </p>
+        <GmailConnect state={gmail} line={connected ? line : null} />
+        {owner && !connected ? (
+          // Le propriétaire passe par le même chemin ; la lecture depuis son Mac reste en secours.
+          <details className="mail-fallback">
+            <summary>Secours : la lecture depuis ton Mac</summary>
+            <p className="dim">{line ?? "Le Mac ne l'a encore jamais lue."}</p>
+            <p className="dim">
+              Dans <code>scraper/</code> : <code>uv run python mail_sync.py auth</code>, le LaunchAgent, puis <code>uv run python mail_sync.py backfill</code>{" "}
+              pour les mois passés (docs/MAILSYNC.md).
+            </p>
+          </details>
         ) : null}
-        <p className="dim">
-          Pour retrouver les candidatures des mois passés : <code>uv run python mail_sync.py backfill</code> (depuis le 1er juillet ; relance-la si elle
-          s&apos;arrête, elle reprend où elle en était).
-        </p>
       </div>
     </section>
   );
@@ -407,6 +414,19 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
   const [busy, setBusy] = useState(false);
   const address = forwardAddress(token, domain);
   const code = initial.inbound && confirmCodeShown(initial.inbound.confirmAt, nowIso) ? initial.inbound.confirmCode : null;
+  const [received, setReceived] = useState<number | null>(null);
+
+  /** « Vérifier la réception » : combien d'e-mails l'adresse a reçus aujourd'hui (un compteur, jamais un contenu). */
+  async function check() {
+    setBusy(true);
+    try {
+      const r = await inboundCheckAction();
+      if (r.ok) setReceived(r.count);
+      else toast.error(r.error);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function ask(rotate: boolean) {
     setBusy(true);
@@ -466,15 +486,44 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
             ) : null}
             {line ? <p className="dim">{line}</p> : null}
             <NoBackfill />
-            <ol className="mail-steps">
-              <li>Gmail › Paramètres › Transfert et POP/IMAP › « Ajouter une adresse de transfert » : colle ton adresse.</li>
-              <li>Gmail envoie un code à cette adresse : il s&apos;affiche ici, colle-le dans Gmail.</li>
-              <li>
-                Crée un filtre : dans « De », colle ceci, puis choisis « Transférer à » ton adresse. Ajoute les domaines de tes employeurs.
-                <code className="mail-filter">{gmailFilter()}</code>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => copy(gmailFilter(), "Filtre")}>Copier le filtre</button>
-              </li>
-            </ol>
+            <details className="mail-howto" open>
+              <summary>Avec Gmail</summary>
+              <ol className="mail-steps">
+                <li>Gmail › Paramètres › Transfert et POP/IMAP › « Ajouter une adresse de transfert » : colle ton adresse.</li>
+                <li>Gmail envoie un code à cette adresse : il s&apos;affiche ici, colle-le dans Gmail.</li>
+                <li>
+                  Crée un filtre : dans « De », colle ceci, puis choisis « Transférer à » ton adresse. Ajoute les domaines de tes employeurs.
+                  <code className="mail-filter">{gmailFilter()}</code>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => copy(gmailFilter(), "Filtre")}>Copier le filtre</button>
+                </li>
+              </ol>
+            </details>
+            <details className="mail-howto">
+              <summary>Avec Outlook</summary>
+              <ol className="mail-steps">
+                <li>Outlook › Paramètres › Courrier › Règles › « Ajouter une nouvelle règle ».</li>
+                <li>Condition « De » : les domaines du filtre ci-dessus (greenhouse.io, lever.co…) et ceux de tes employeurs.</li>
+                <li>Action « Transférer à » : colle ton adresse de suivi, puis enregistre.</li>
+              </ol>
+              <p className="dim">Une adresse d&apos;école ou d&apos;entreprise peut interdire le transfert automatique : c&apos;est un réglage de son administrateur.</p>
+            </details>
+            <details className="mail-howto">
+              <summary>Avec une autre messagerie</summary>
+              <p className="dim">
+                Il suffit d&apos;une règle qui transfère automatiquement selon l&apos;expéditeur (Apple Mail : Réglages › Règles ; Proton Mail : Filtres).
+                Un e-mail transféré à la main vient de toi : Kairo ne peut pas prouver l&apos;employeur.
+              </p>
+            </details>
+            <div className="mail-acts">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void check()}>Vérifier la réception</button>
+              {received !== null ? (
+                <span className={received > 0 ? "mail-ok-text" : "dim"} role="status">
+                  {received > 0
+                    ? `Reçu aujourd'hui : ${received} e-mail${received > 1 ? "s" : ""}`
+                    : "Rien reçu aujourd'hui : transfère-toi un e-mail à cette adresse depuis ta boîte, puis vérifie."}
+                </span>
+              ) : null}
+            </div>
           </>
         )}
       </div>

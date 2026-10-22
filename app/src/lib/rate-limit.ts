@@ -29,7 +29,9 @@ export type RateScope =
   /** Import d'un export dans le carnet du Réseau (migration 147). */
   | "carnet_import"
   /** Recherche de chemins vers une entreprise (migration 148). */
-  | "chemins";
+  | "chemins"
+  /** « Connecter Gmail » : autorisation Google demandée (migration 177). */
+  | "gmail_connect";
 
 export interface RateDecision {
   allowed: boolean;

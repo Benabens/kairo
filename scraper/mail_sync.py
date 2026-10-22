@@ -152,7 +152,6 @@ def _counts(report: sync.Report, *, dry_run: bool) -> str:
 
 # Rattrapage des mois passés : une semaine à la fois, la dernière finie notée hors du dépôt.
 BACKFILL_FILE = gmail.CONFIG_DIR / "gmail-backfill.json"
-BACKFILL_WEEK = timedelta(days=7)
 BACKFILL_LIMIT = 200
 
 
@@ -198,42 +197,33 @@ def backfill(
     dry_run: bool = False,
     checkpoint: Path = BACKFILL_FILE,
 ) -> tuple[sync.Report, datetime, bool]:
-    """Relit la boîte depuis `since`, semaine par semaine. Rend le bilan, jusqu'où, et si tout
-    est fait. Ne touche pas au curseur des passes régulières (`mail_source`)."""
-    discover = sync.discovery_on(sb, user_id)
+    """Relit la boîte depuis `since`, semaine par semaine (`sync.backfill_weeks`). Rend le bilan,
+    jusqu'où, et si tout est fait. Le point de reprise est un fichier local (rien en essai)."""
     start = datetime.combine(since, time.min, tzinfo=UTC)
     resumed, seen = (None, set()) if dry_run else _checkpoint(checkpoint, since)
-    a = max(start, resumed) if resumed else start
     report = sync.Report()
-    while a < now:
-        b = min(a + BACKFILL_WEEK, now)
-        cands = sync.candidates_of(sb, user_id)
-        messages = sync.fetch(box, cands, a, b, found=discover)
-        before = len(report.done)
-        sync.read_all(
-            sb,
-            model,
-            user_id,
-            cands,
-            messages,
-            report,
-            channel=CHANNEL,
-            limit=limit,
-            dry_run=dry_run,
-            discover=discover,
-            seen=seen,
-            unavailable="Claude indisponible sur ce Mac : rattrapage interrompu",
-        )
-        read_now = {m.key for m in report.done[before:]}
-        if report.stopped or len(read_now) < len(messages):
-            if not dry_run:
-                _save_checkpoint(checkpoint, since, a, seen | read_now)
-            return report, a, False
+
+    def saved(state: sync.Backfill) -> None:
         if not dry_run:
-            _save_checkpoint(checkpoint, since, b, set())
-        seen = set()
-        a = b
-    return report, a, True
+            _save_checkpoint(checkpoint, since, state.until, state.seen)
+
+    state = sync.backfill_weeks(
+        sb,
+        box,
+        model,
+        user_id,
+        report,
+        sync.Backfill(until=max(start, resumed) if resumed else start, seen=seen),
+        now=now,
+        channel=CHANNEL,
+        limit=limit,
+        dry_run=dry_run,
+        unavailable="Claude indisponible sur ce Mac : rattrapage interrompu",
+        on_week=saved,
+    )
+    if not state.done:
+        saved(state)
+    return report, state.until, state.done
 
 
 def cmd_backfill(args) -> int:
