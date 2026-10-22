@@ -730,3 +730,25 @@ def test_une_offre_copie_d_une_autre_rejoint_la_carte_de_l_offre_gardee(db, peop
     row = discover(cur, alice, found(found_offer=copy))
     assert row["application_id"] == app
     assert len(cards(cur, alice)) == 1
+
+
+def test_une_offre_retiree_ne_se_retrouve_que_par_un_lien_du_message(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    as_admin(cur)
+    gone = add_offer(
+        cur,
+        title="Quant Research Intern",
+        company="Nordlys Capital",
+        url="https://boards.greenhouse.io/nordlys/jobs/4099999",
+        expired_at=NOW,
+        expired_reason="api_gone",
+    )
+    as_service(cur, alice)
+    cur.execute("select count(*) from public.mail_offers_of(%s, 'Nordlys Capital')", (alice,))
+    assert cur.fetchone() == (0,)
+    cur.execute(
+        "select id::text, by_link from public.mail_offers_of(%s, 'Nordlys Capital', %s)",
+        (alice, ["https://boards.greenhouse.io/nordlys/jobs/4099999"]),
+    )
+    assert cur.fetchall() == [(gone, True)]

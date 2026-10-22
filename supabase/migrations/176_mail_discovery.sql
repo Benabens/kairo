@@ -178,16 +178,23 @@ as $$
            where l ~ '^https://[^\s<>"]+$' and char_length(l) <= 2000
            limit 30) x
   ), hits as (
-    select coalesce(o.duplicate_of, o.id) as kept,
-           coalesce(bool_or(o.url_key = any (links.ls)), false) as by_link
-    from public.opportunity o, keys, links
-    where cardinality(keys.ks) > 0
+    -- Par le nom : les offres vivantes (index `opportunity_company_key_idx`, 152 ; 4 ms au lieu
+    -- de 400 sur le catalogue du 22/10). Par un lien du message : toutes, même retirées (index
+    -- `opportunity_url_key_idx`, 096), toujours de cet employeur.
+    select coalesce(o.duplicate_of, o.id) as kept, false as by_link
+    from public.opportunity o, keys
+    where cardinality(keys.ks) > 0 and o.expired_at is null
       and public.company_key(o.company) = any (keys.ks)
-      and public.mail_offer_visible(p_user, o.id)
-    group by 1
+    union all
+    select coalesce(o.duplicate_of, o.id), true
+    from public.opportunity o, keys, links
+    where cardinality(keys.ks) > 0 and cardinality(links.ls) > 0
+      and o.url_key = any (links.ls) and public.company_key(o.company) = any (keys.ks)
+  ), kept as (
+    select h.kept, bool_or(h.by_link) as by_link from hits h group by h.kept
   )
   select o.id, o.title, o.url, h.by_link
-  from hits h
+  from kept h
   join public.opportunity o on o.id = h.kept
   where public.mail_offer_visible(p_user, o.id)
   order by h.by_link desc, o.scraped_at desc, o.id
