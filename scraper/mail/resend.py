@@ -94,8 +94,19 @@ def run_user(
         by_message.setdefault(m.key, []).append(rid)  # le même message suivi deux fois
     messages.sort(key=lambda m: m.received_at)
     cands = sync.candidates_of(sb, user_id)
-    if cands and messages:
-        sync.read_all(sb, model, user_id, cands, messages, report, channel=CHANNEL, limit=limit)
+    discover = bool(messages) and sync.discovery_on(sb, user_id)
+    if messages and (cands or discover):
+        sync.read_all(
+            sb,
+            model,
+            user_id,
+            cands,
+            messages,
+            report,
+            channel=CHANNEL,
+            limit=limit,
+            discover=discover,
+        )
     elif messages:
         report.skipped += len(messages)
         report.done += messages

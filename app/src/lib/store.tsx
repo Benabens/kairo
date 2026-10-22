@@ -66,6 +66,8 @@ import type { CompanyProcess } from "./company-process";
 import type { CompanyTarget } from "./targets";
 import { buildHistoryIndex, type CompanyReapply, type HistoryEntry, type HistoryIndex, type InterviewTrace, type PostingRule } from "./company-history";
 import type { OfferExpiry } from "./offer-health";
+import { FOUND_SOURCE, type FoundMark } from "./mail";
+import type { MailEffect } from "./mail-actions";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import { linkEffect, stepAfterLink } from "./interviews/link";
@@ -147,6 +149,8 @@ export interface AppState {
   echeances: Echeance[] | null;
   /** Offres suivies dont l'annonce est retirée (125), lues au chargement : badge du Pipeline. */
   offerExpiries: Record<string, OfferExpiry>;
+  /** Candidatures trouvées dans les e-mails (176), par candidature : marque de la carte et de la fiche. */
+  foundMail: Record<string, FoundMark>;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
   user: SessionUser;
   /**
@@ -254,6 +258,7 @@ export class AppStore {
       postingRules: initial.postingRules ?? {},
       echeances: initial.echeances ?? null,
       offerExpiries: initial.offerExpiries ?? {},
+      foundMail: initial.foundMail ?? {},
       user: initial.user,
       owner: initial.owner,
       lastVisitAt: initial.lastVisitAt,
@@ -571,17 +576,53 @@ export class AppStore {
    * ou retiré l'étape et mis la candidature à jour. On adopte ce qu'elle rend — candidature,
    * étapes, « en process » — sans rien réécrire, après les écritures locales en attente.
    */
-  async adoptMailEffect(res: { application: Application | null; events: ApplicationEvent[]; processes: CompanyProcess[] }): Promise<void> {
+  async adoptMailEffect(res: MailEffect): Promise<void> {
+    await this.adoptMailEffects([res]);
+  }
+
+  /**
+   * Ce qu'un ou plusieurs e-mails ont changé, relu en base (Courrier, fiche) : la candidature et
+   * ses étapes ; pour une candidature trouvée (176), son offre — née à l'instant, elle n'a jamais
+   * compté dans la boîte — et sa marque ; après Annuler, la carte retirée (`removed`) quitte le
+   * Pipeline et la fiche ouverte se ferme.
+   */
+  async adoptMailEffects(list: MailEffect[]): Promise<void> {
+    if (list.length === 0) return;
     await this.whenPersisted();
-    const patch: Partial<AppState> = { companyProcesses: res.processes };
-    const app = res.application;
-    if (app) {
-      if (app.updatedAt) this.applicationVersions.set(app.id, app.updatedAt);
-      const sorted = [...res.events].sort((a, b) => (b.occurredAt + b.createdAt).localeCompare(a.occurredAt + a.createdAt));
-      patch.applications = { ...this.state.applications, [app.opportunityId]: app };
-      patch.events = { ...this.state.events, [app.id]: sorted };
+    let { applications, events, opportunities, foundMail, inbox, drawerId } = this.state;
+    for (const res of list) {
+      const app = res.application;
+      if (app) {
+        if (app.updatedAt) this.applicationVersions.set(app.id, app.updatedAt);
+        const sorted = [...res.events].sort((a, b) => (b.occurredAt + b.createdAt).localeCompare(a.occurredAt + a.createdAt));
+        applications = { ...applications, [app.opportunityId]: app };
+        events = { ...events, [app.id]: sorted };
+        const opp = res.opportunity;
+        if (opp && !opportunities[opp.id]) {
+          opportunities = { ...opportunities, [opp.id]: opp };
+          const base = inbox[opp.space];
+          if (base && opp.source === FOUND_SOURCE) {
+            inbox = { ...inbox, [opp.space]: { ...base, tracked: { ...base.tracked, [opp.id]: true } } };
+          }
+        }
+      }
+      // La marque « trouvée dans tes e-mails » suit le message : posée quand il a créé la carte, retirée sinon.
+      const row = res.row;
+      foundMail = Object.fromEntries(Object.entries(foundMail).filter(([, m]) => m.mailId !== row.id));
+      if (row.createdApplication && row.fate === "applied") {
+        foundMail = { ...foundMail, [row.createdApplication]: { mailId: row.id, receivedAt: row.receivedAt, senderDomain: row.senderDomain } };
+      }
+      const gone = res.removed ? Object.values(applications).find((a) => a.id === res.removed) : undefined;
+      if (gone) {
+        applications = Object.fromEntries(Object.entries(applications).filter(([key]) => key !== gone.opportunityId));
+        events = Object.fromEntries(Object.entries(events).filter(([key]) => key !== gone.id));
+        if (opportunities[gone.opportunityId]?.source === FOUND_SOURCE) {
+          opportunities = Object.fromEntries(Object.entries(opportunities).filter(([key]) => key !== gone.opportunityId));
+        }
+        if (drawerId === gone.opportunityId) drawerId = null;
+      }
     }
-    this.set(patch);
+    this.set({ applications, events, opportunities, foundMail, inbox, drawerId, companyProcesses: list[list.length - 1].processes });
   }
 
   /**

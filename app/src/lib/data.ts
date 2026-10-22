@@ -23,6 +23,7 @@ import {
   MOCK_EVENTS,
   MOCK_OPPORTUNITIES,
   MOCK_LLM_JOBS,
+  MOCK_MAIL_ROWS,
   MOCK_PROFILE,
   MOCK_SCRAPE_RUNS,
 } from "./mock-data";
@@ -81,6 +82,8 @@ import { readCompanyTargets } from "./targets-db";
 import type { CompanyTarget } from "./targets";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
+import { parseFoundMarks, type FoundMark } from "./mail";
+import { readFoundMarks } from "./mail-db";
 
 /* ------------------------------------------------------------------ */
 /* Correspondance colonnes Postgres (snake_case) → domaine (camelCase) */
@@ -682,6 +685,8 @@ export interface BootstrapData {
   echeances: Echeance[] | null;
   /** Offres suivies dont l'annonce est retirée (125) : identifiant → expiration ; vide sans elle. */
   offerExpiries: Record<string, OfferExpiry>;
+  /** Candidatures trouvées dans les e-mails (176) : candidature → le message qui l'a créée ; vide sans elle. */
+  foundMail: Record<string, FoundMark>;
   /**
    * Effectifs de la boîte par espace (signaux sans candidature, par palier, et
    * nouveaux pertinents) : badge de la sidebar, chapeau d'Aujourd'hui, paliers de
@@ -735,6 +740,7 @@ export function mockBootstrapData(): BootstrapData {
     interviewTraces: demoTraces(),
     echeances: DEMO_ECHEANCES,
     offerExpiries: {},
+    foundMail: parseFoundMarks(MOCK_MAIL_ROWS),
     inboxCounts: mockInboxCounts(),
   };
 }
@@ -938,7 +944,7 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets, interviewTraces] = await Promise.all([
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets, interviewTraces, foundMail] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -977,6 +983,8 @@ export async function supabaseBootstrapData(
     readCompanyTargets(sb),
     // Entretiens notés (142), sans leur contenu : jusqu'où une candidature est allée. Jamais bloquant.
     readInterviewTraces(sb),
+    // Candidatures trouvées dans les e-mails (176) : leur marque. Jamais bloquant.
+    readFoundMarks(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -1016,6 +1024,7 @@ export async function supabaseBootstrapData(
     interviewTraces,
     echeances,
     offerExpiries,
+    foundMail,
     inboxCounts,
   };
 }

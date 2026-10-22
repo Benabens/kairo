@@ -50,6 +50,12 @@ NOT_EMPLOYER = {
     "epfl.ch", "kairocareer.app",
 }  # fmt: skip
 
+# Les plateformes d'offres d'emploi : jamais l'employeur d'une candidature trouvée (176).
+JOB_BOARDS = {
+    "linkedin", "indeed", "glassdoor", "welcometothejungle", "jobteaser", "efinancialcareers",
+    "otta", "wellfound", "handshake", "joinhandshake", "jobup", "monster", "stepstone",
+}  # fmt: skip
+
 # Suffixes publics à deux niveaux les plus courants (gresearch.co.uk → gresearch).
 _TWO_LEVEL = {
     "co.uk", "ac.uk", "org.uk", "com.au", "co.jp", "co.in", "com.br", "co.kr", "com.sg", "com.hk",
@@ -74,6 +80,13 @@ def label(host: str) -> str:
 def is_platform(host: str) -> bool:
     reg = registrable(host)
     return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS or reg in SCHEDULING
+
+
+def is_recruiting(host: str) -> bool:
+    """Une plateforme de recrutement ou de test : elle écrit au nom de l'employeur (pas un
+    outil d'agenda, que n'importe qui utilise)."""
+    reg = registrable(host)
+    return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS
 
 
 def relays_for(host: str, local: str) -> bool:

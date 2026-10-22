@@ -1,20 +1,24 @@
 """Une passe de lecture d'une boîte pour UN compte : ses candidatures, les messages de recruteurs
 reçus depuis la dernière passe, la lecture de chacun, et `mail_record`.
 
-Un message qui ne se rattache à aucune candidature n'est ni lu par le modèle ni gardé : il est
-oublié dès la passe finie. Un message déjà en base (même empreinte) ne repart pas au modèle.
-Rien du contenu d'un message n'est imprimé ni journalisé : seulement des nombres.
+Un message qui ne se rattache à aucune candidature est TROUVÉ quand il peut en parler
+(migration 176, `found.candidate`) : le modèle recopie employeur et intitulé, le code les
+vérifie, `mail_discover` rattache, crée ou laisse « à vérifier ». Sinon — ou sans la 176 — il
+n'est ni lu par le modèle ni gardé : il est oublié dès la passe finie. Le même chemin sert toutes
+les sources (boîte Gmail lue depuis le Mac, adresse de suivi lue par le worker). Un message déjà
+en base (même empreinte) ne repart pas au modèle. Rien du contenu d'un message n'est imprimé ni
+journalisé : seulement des nombres.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from mail import gmail, read
-from mail.attach import Candidate, attach
+from mail import found, gmail, read
+from mail.attach import Attachment, Candidate, attach
 from mail.message import Message
-from mail.record import payload
+from mail.record import found_payload, payload
 from scoring.routing import BackendUnavailable, RoutingError
 
 # Lectures par le modèle au plus par passe : le reste attend la suivante (le curseur s'arrête
@@ -30,6 +34,11 @@ class Report:
     read: int = 0
     recorded: int = 0
     failed: int = 0
+    # Candidatures trouvées (176) : lues comme telles, dont sûres (créées seules sauf si la même
+    # est déjà là), dont créées par la base ; les autres attendent la personne dans Courrier.
+    found: int = 0
+    found_sure: int = 0
+    created: int = 0
     stopped: bool = False
     cursor: datetime | None = None
     error: str | None = None
@@ -74,11 +83,105 @@ def _already(sb, user_id: str, channel: str, keys: list[str]) -> set[str]:
     return seen
 
 
-def _fetch(box, cands: list[Candidate], since: datetime) -> list[Message]:
+# Une fonction absente de la base (migration pas appliquée) : PostgREST le dit par ces codes.
+_MISSING = ("PGRST202", "42883")
+
+
+def discovery_on(sb, user_id: str) -> bool:
+    """La 176 est-elle appliquée ? Sans elle, un message rattaché à rien reste oublié. Toute
+    autre erreur (réseau, base) remonte : la passe échoue en le disant, la découverte ne
+    s'éteint pas en silence."""
+    try:
+        sb.rpc("mail_offers_of", {"p_user": user_id, "p_company": "", "p_links": []}).execute()
+    except Exception as exc:
+        if getattr(exc, "code", None) in _MISSING or any(c in str(exc) for c in _MISSING):
+            return False
+        raise
+    return True
+
+
+def fetch(
+    box, cands: list[Candidate], since: datetime, until: datetime | None = None, *, found: bool
+) -> list[Message]:
     ids: list[str] = []
-    for q in gmail.queries(cands, since):
+    for q in gmail.queries(cands, since, until, found=found):
         ids += [i for i in box.list_ids(q) if i not in ids]
     return sorted((box.get(i) for i in ids), key=lambda m: m.received_at)
+
+
+def _first(data) -> dict:
+    row = data[0] if isinstance(data, list) and data else data
+    return row if isinstance(row, dict) else {}
+
+
+def _discover(
+    sb,
+    user_id: str,
+    m: Message,
+    hit: read.Found,
+    report: Report,
+    *,
+    dry_run: bool,
+    trusted: bool = False,
+) -> bool:
+    """Remet une candidature trouvée à la base. Vrai si une carte a été créée ou rejointe (les
+    candidatures du compte sont alors à relire). `trusted` : l'expéditeur est déjà prouvé pour
+    cet employeur par le rattachement (domaine connu de la personne)."""
+    offers = (
+        sb.rpc(
+            "mail_offers_of",
+            {"p_user": user_id, "p_company": hit.company, "p_links": list(m.links)[:30]},
+        )
+        .execute()
+        .data
+        or []
+    )
+    proof = found.proof_of(m, offers) or ("domain" if trusted else None)
+    offer = found.offer_of(hit.title, offers)
+    report.found += 1
+    if hit.reading.sure and proof and hit.title and hit.reading.reading != "offer":
+        report.found_sure += 1
+    if dry_run:
+        return False
+    row = _first(
+        sb.rpc(
+            "mail_discover",
+            {"p_user": user_id, "p_msg": found_payload(m, hit, offer=offer, proof=proof)},
+        )
+        .execute()
+        .data
+    )
+    report.recorded += 1
+    if row.get("created_application"):
+        report.created += 1
+    return bool(row.get("application_id"))
+
+
+def _record(
+    sb, user_id: str, m: Message, attachment: Attachment, reading, report: Report, *, dry_run: bool
+) -> None:
+    if not dry_run:
+        sb.rpc(
+            "mail_record", {"p_user": user_id, "p_msg": payload(m, attachment, reading)}
+        ).execute()
+        report.recorded += 1
+
+
+def _on_card(attachment: Attachment, cands: list[Candidate], title: str) -> Attachment | None:
+    """Le message parle-t-il d'une des candidatures possibles ? Celle(s) dont l'intitulé est le
+    poste cité ; None : d'aucune — un autre poste chez cet employeur."""
+    by_id = {c.application_id: c for c in cands}
+    same = [
+        i for i in attachment.candidates if i in by_id and found.same_post(title, by_id[i].title)
+    ]
+    if not same:
+        return None
+    return replace(
+        attachment,
+        application_id=same[0] if len(same) == 1 else None,
+        candidates=tuple(same),
+        titled=len(same) == 1,
+    )
 
 
 def read_all(
@@ -93,12 +196,25 @@ def read_all(
     limit: int = LIMIT,
     dry_run: bool = False,
     unavailable: str = "Claude indisponible : lecture reportée à la prochaine passe",
+    discover: bool = False,
+    seen: set[str] | None = None,
 ) -> Report:
     """Lit des messages déjà récupérés, du plus ancien au plus récent. `report.done` : ceux
     dont on a fini (lus, déjà lus, hors candidatures, illisibles) — pas ceux laissés pour la
-    passe suivante (limite atteinte, Claude indisponible)."""
+    passe suivante (limite atteinte, Claude indisponible). `seen` : des empreintes déjà lues par
+    un rattrapage interrompu, qui ne repartent pas au modèle.
+
+    Avec `discover` (176), trois chemins :
+    - rattaché à une candidature dont l'intitulé est écrit dans le message : lu pour elle (155) ;
+    - rattaché sans que l'intitulé le confirme (une seule carte chez l'employeur, ou plusieurs) :
+      lu avec l'intitulé cité ; le poste d'une des cartes → elle ; un autre poste → trouvé
+      (`mail_discover` : la même candidature, sinon « à vérifier », jamais créée seule) ; pas
+      d'intitulé écrit → comme avant ;
+    - rattaché à rien mais il peut parler d'une candidature : trouvé.
+    `cands` est relu quand une carte naît ou est rejointe, pour que le message suivant s'y
+    rattache."""
     report.fetched += len(messages)
-    known = _already(sb, user_id, channel, [m.key for m in messages])
+    known = _already(sb, user_id, channel, [m.key for m in messages]) | (seen or set())
     for m in messages:
         if m.key in known:
             report.already += 1
@@ -106,15 +222,16 @@ def read_all(
             report.done.append(m)
             continue
         attachment = attach(m, cands)
-        if attachment is None:
+        if attachment is None and not (discover and found.candidate(m)):
             report.skipped += 1
             report.cursor = m.received_at
             report.done.append(m)
             continue
         if report.read >= limit:
             break
+        by_title = attachment is None or (discover and not attachment.titled)
         try:
-            reading = read.read(model, m, attachment)
+            hit = read.find(model, m) if by_title else read.read(model, m, attachment)
         except (BackendUnavailable, RoutingError):
             report.stopped = True
             report.error = unavailable
@@ -126,11 +243,21 @@ def read_all(
             report.done.append(m)
             continue
         report.read += 1
-        if not dry_run:
-            sb.rpc(
-                "mail_record", {"p_user": user_id, "p_msg": payload(m, attachment, reading)}
-            ).execute()
-            report.recorded += 1
+        try:
+            if not by_title:
+                _record(sb, user_id, m, attachment, hit, report, dry_run=dry_run)
+            elif attachment is not None and (hit.reading.reading == "other" or not hit.title):
+                _record(sb, user_id, m, attachment, hit.reading, report, dry_run=dry_run)
+            elif attachment is not None and (mine := _on_card(attachment, cands, hit.title)):
+                _record(sb, user_id, m, mine, hit.reading, report, dry_run=dry_run)
+            elif hit.company and hit.reading.reading != "other":
+                trusted = attachment is not None and attachment.trusted
+                if _discover(sb, user_id, m, hit, report, dry_run=dry_run, trusted=trusted):
+                    cands[:] = candidates_of(sb, user_id)
+            elif attachment is not None:
+                _record(sb, user_id, m, attachment, hit.reading, report, dry_run=dry_run)
+        except Exception:  # noqa: BLE001 — la base refuse ce message : compté, la passe continue
+            report.failed += 1
         report.cursor = m.received_at
         report.done.append(m)
     return report
@@ -168,17 +295,19 @@ def run(
     """Une passe sur la boîte Gmail du propriétaire."""
     report = Report()
     cands = candidates_of(sb, user_id)
-    if cands:
+    discover = discovery_on(sb, user_id)
+    if cands or discover:
         read_all(
             sb,
             model,
             user_id,
             cands,
-            _fetch(box, cands, since),
+            fetch(box, cands, since, found=discover),
             report,
             channel=channel,
             limit=limit,
             dry_run=dry_run,
             unavailable="Claude indisponible sur ce Mac : lecture reportée à la prochaine passe",
+            discover=discover,
         )
     return finish(sb, user_id, channel, report, dry_run=dry_run)

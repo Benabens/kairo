@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * Courrier (migrations 155-156) : le journal des messages de recruteurs lus par Kairo, et d'où
- * ils viennent — la boîte Gmail du propriétaire, lue depuis son Mac, ou l'adresse de suivi.
+ * Courrier (migrations 155-156, 176) : le journal des messages de recruteurs lus par Kairo, et
+ * d'où ils viennent — la boîte Gmail du propriétaire, lue depuis son Mac, ou l'adresse de suivi.
  * Un effet appliqué seul s'annule ici ; un message à vérifier s'applique (candidature, type
- * d'entretien) ou s'écarte. Le corps d'un message n'est jamais là : objet, domaine, citation.
+ * d'entretien) ou s'écarte. Une candidature TROUVÉE dans un e-mail (176) s'ajoute d'un clic, ou
+ * toutes d'un coup ; créée seule, elle s'annule. Le corps d'un message n'est jamais là : objet,
+ * domaine, citation.
  */
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -17,6 +19,8 @@ import {
   FATE_BADGE,
   READING_LABEL,
   STEP_CHOICE_LABEL,
+  addableInBulk,
+  canAdd,
   canApply,
   canDismiss,
   canUndo,
@@ -24,8 +28,12 @@ import {
   effectText,
   filterJournal,
   forwardAddress,
+  foundLine,
   gmailFilter,
+  isFound,
+  isFoundToAdd,
   journalCounts,
+  needsTitle,
   sourceLine,
   statusLabel,
   stepChoices,
@@ -33,7 +41,16 @@ import {
   type JournalTab,
   type MailRow,
 } from "@/lib/mail";
-import { applyMailAction, dismissMailAction, forgetMailAction, inboundAddressAction, undoMailAction, type MailScreen } from "@/lib/mail-actions";
+import {
+  addAllFoundMailAction,
+  addFoundMailAction,
+  applyMailAction,
+  dismissMailAction,
+  forgetMailAction,
+  inboundAddressAction,
+  undoMailAction,
+  type MailScreen,
+} from "@/lib/mail-actions";
 import { useAppState, useAppStore } from "@/lib/store";
 import type { Application, Opportunity } from "@/lib/types";
 
@@ -42,14 +59,19 @@ const FATE_TONE: Record<MailRow["fate"], string> = { applied: "mail-ok", pending
 
 const TABS: { id: JournalTab; label: string }[] = [
   { id: "pending", label: "À vérifier" },
+  { id: "found", label: "Trouvées" },
   { id: "applied", label: "Appliqués" },
   { id: "all", label: "Tout" },
 ];
 
 export function Courrier({ initial }: { initial: MailScreen }) {
   const state = useAppState();
+  const store = useAppStore();
   const [rows, setRows] = useState<MailRow[]>(initial.messages);
+  const [adding, setAdding] = useState(false);
   const counts = journalCounts(rows);
+  const found = foundLine(rows);
+  const bulk = rows.filter(addableInBulk).length;
   const [tab, setTab] = useState<JournalTab>(counts.pending > 0 ? "pending" : "all");
   const shown = filterJournal(rows, tab);
   // L'heure réelle ; en démonstration, celle des fixtures (sinon « il y a 99 j »).
@@ -61,12 +83,46 @@ export function Courrier({ initial }: { initial: MailScreen }) {
   const replace = (row: MailRow) => setRows((list) => list.map((r) => (r.id === row.id ? row : r)));
   const remove = (id: string) => setRows((list) => list.filter((r) => r.id !== id));
 
+  /** « Tout ajouter » : les candidatures trouvées qui ont leur intitulé, de la plus ancienne à la plus récente. */
+  async function addAll() {
+    setAdding(true);
+    try {
+      const r = await addAllFoundMailAction();
+      if (!r.ok) {
+        toast.error(`Impossible d'ajouter : ${r.error}`);
+        return;
+      }
+      const changed = new Map(r.effects.map((e) => [e.row.id, e.row]));
+      setRows((list) => list.map((x) => changed.get(x.id) ?? x));
+      await store.adoptMailEffects(r.effects);
+      const n = r.effects.filter((e) => e.row.createdApplication).length;
+      toast.success(n > 0 ? `${n} candidature${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""} au Pipeline` : "Rattachées à tes candidatures déjà dans Kairo");
+    } catch {
+      toast.error("Impossible d'ajouter : recharge la page puis réessaie.");
+    } finally {
+      setAdding(false);
+    }
+  }
+
   return (
     <div className="scroll">
       <main className="dash courrier">
         <header className="dash-head">
           <h1>Courrier</h1>
           <p className="dash-sub">Les e-mails de recruteurs lus par Kairo. Il garde l&apos;objet, le domaine de l&apos;expéditeur et la phrase citée, jamais le reste.</p>
+          {found ? (
+            <div className="mail-found">
+              <span className="mail-found-line">
+                <Icon name="mail" size={14} className="dcard-ico" />
+                <span>{found}</span>
+              </span>
+              {bulk > 0 ? (
+                <button type="button" className="btn btn-primary btn-sm" disabled={adding} onClick={() => void addAll()}>
+                  Tout ajouter ({bulk})
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </header>
 
         {!initial.available ? (
@@ -114,6 +170,9 @@ export function Courrier({ initial }: { initial: MailScreen }) {
 }
 
 function emptyText(tab: JournalTab, owner: boolean, screen: MailScreen): string {
+  if (tab === "found") {
+    return "Aucune candidature trouvée pour l'instant. Dès qu'un accusé, un refus, un test ou un entretien parle d'une candidature absente de ton Pipeline, elle apparaît ici.";
+  }
   if (tab === "pending") return "Rien à vérifier. Les e-mails sûrs s'appliquent seuls : ils sont dans « Appliqués ».";
   if (tab === "applied") return "Aucun e-mail n'a encore changé une candidature.";
   if (owner && !screen.sources.some((s) => s.channel === "gmail")) return "Aucun e-mail lu : ta boîte Gmail n'est pas encore connectée.";
@@ -137,12 +196,18 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState<string>(row.applicationId ?? row.candidates[0] ?? "");
   const [step, setStep] = useState<string>(row.step ?? stepChoices(row.reading)[0] ?? "");
-  const company = opp?.company ?? row.senderDomain;
+  const [title, setTitle] = useState("");
+  const titleId = useId();
+  // Une candidature trouvée pas encore dans le Pipeline parle d'ELLE, pas d'une carte possible.
+  const shown = isFoundToAdd(row) ? null : opp;
+  const company = shown?.company ?? row.foundCompany ?? row.senderDomain;
+  // Une candidature trouvée : son intitulé cité (celui de la carte une fois ajoutée).
+  const post = isFound(row) ? (shown?.title ?? row.foundTitle) : null;
   const why = row.fate === "pending" || row.fate === "dismissed" ? whyText(row, { company: opp?.company ?? null, statusLabel: statusLabel(app?.status) }) : null;
   const choices = row.candidates.map((id) => {
     const a = Object.values(state.applications).find((x) => x.id === id) ?? null;
     const o = a ? state.opportunities[a.opportunityId] : null;
-    return { id, label: o ? `${o.company} · ${o.title}${a ? ` · ${statusLabel(a.status)}` : ""}` : "Candidature" };
+    return { id, title: o?.title ?? null, label: o ? `${o.company} · ${o.title}${a ? ` · ${statusLabel(a.status)}` : ""}` : "Candidature" };
   });
   const steps = stepChoices(row.reading);
 
@@ -172,14 +237,29 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
     );
   const undo = () =>
     run(
-      () => undoMailAction(row.id),
+      () => undoMailAction(row.id, row.createdApplication),
       (r) => {
         if (!r.ok) return;
         onRow(r.row);
         void store.adoptMailEffect(r);
-        toast.success(`${READING_LABEL[row.reading]} annulé · ${company}`);
+        if (r.removed) toast.success(`Candidature retirée du Pipeline · ${company}`);
+        else if (row.createdApplication) toast.success(`Étape annulée · ${company} : la carte reste, tu l'avais modifiée`);
+        else toast.success(`${READING_LABEL[row.reading]} annulé · ${company}`);
       },
       "Impossible d'annuler",
+    );
+  const add = () =>
+    run(
+      () => addFoundMailAction(row.id, needsTitle(row) ? title : null, steps.length > 1 ? step : null),
+      (r) => {
+        if (!r.ok) return;
+        onRow(r.row);
+        void store.adoptMailEffect(r);
+        if (r.row.createdApplication) toast.success(`Ajoutée au Pipeline · ${company}`);
+        else if (r.row.fate === "pending") toast(`Plusieurs candidatures possibles chez ${company} : choisis laquelle.`);
+        else toast.success(`Rattachée à ta candidature déjà dans Kairo · ${company}`);
+      },
+      "Impossible d'ajouter",
     );
   const dismiss = () =>
     run(() => dismissMailAction(row.id), (r) => r.ok && onRow(r.row), "Impossible d'écarter");
@@ -192,13 +272,19 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
       <Tile company={company} size={24} />
       <div className="ag-body">
         <div className="ag-title">
-          {opp ? (
-            <OfferLink bare id={opp.id} className="mail-open" title="Ouvrir la fiche">
+          {shown ? (
+            <OfferLink bare id={shown.id} className="mail-open" title="Ouvrir la fiche">
               {company}
             </OfferLink>
           ) : (
             company
           )}
+          {post ? (
+            <>
+              <span className="sep" aria-hidden="true">·</span>
+              {post}
+            </>
+          ) : null}
           <span className="sep" aria-hidden="true">·</span>
           {READING_LABEL[row.reading]}
         </div>
@@ -218,8 +304,24 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
             <Icon name="arrow" size={13} strokeWidth={2} />
           </a>
         ) : null}
-        {canApply(row) || canDismiss(row) || canUndo(row) ? (
+        {canApply(row) || canAdd(row) || canDismiss(row) || canUndo(row) ? (
           <div className="mail-acts">
+            {needsTitle(row) ? (
+              <>
+                <label className="sr-only" htmlFor={titleId}>Intitulé du poste (l&apos;e-mail ne l&apos;écrit pas)</label>
+                <input
+                  id={titleId}
+                  className="field-in mail-title"
+                  placeholder="Intitulé du poste"
+                  maxLength={300}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && title.trim() && !busy) add();
+                  }}
+                />
+              </>
+            ) : null}
             {canApply(row) && !row.applicationId && choices.length > 1 ? (
               <select className="field-in mail-select" aria-label="Candidature de cet e-mail" value={pick} onChange={(e) => setPick(e.target.value)}>
                 {choices.map((c) => (
@@ -227,7 +329,7 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
                 ))}
               </select>
             ) : null}
-            {canApply(row) && steps.length > 1 ? (
+            {(canApply(row) || canAdd(row)) && steps.length > 1 ? (
               <select className="field-in mail-select" aria-label="Type d'entretien" value={step} onChange={(e) => setStep(e.target.value)}>
                 {steps.map((s) => (
                   <option key={s} value={s}>{STEP_CHOICE_LABEL[s] ?? s}</option>
@@ -235,7 +337,14 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
               </select>
             ) : null}
             {canApply(row) ? (
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={apply}>Appliquer</button>
+              <button type="button" className={`btn btn-sm ${canAdd(row) ? "btn-ghost" : "btn-primary"}`} disabled={busy} onClick={apply}>
+                {canAdd(row) ? (choices.length > 1 ? "Rattacher à celle-ci" : choices[0]?.title ? `Rattacher à «\u00a0${choices[0].title}\u00a0»` : "Rattacher à ta candidature") : "Appliquer"}
+              </button>
+            ) : null}
+            {canAdd(row) ? (
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy || (needsTitle(row) && !title.trim())} onClick={add}>
+                {row.candidates.length > 0 ? "Ajouter comme nouvelle candidature" : "Ajouter au Pipeline"}
+              </button>
             ) : null}
             {canDismiss(row) ? (
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={dismiss}>Écarter</button>
@@ -243,7 +352,13 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
             {canUndo(row) ? (
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={undo}>Annuler</button>
             ) : null}
-            <button type="button" className="btn btn-subtle btn-sm mail-forget" disabled={busy} onClick={forget} title="L'étape posée reste dans la candidature">
+            <button
+              type="button"
+              className="btn btn-subtle btn-sm mail-forget"
+              disabled={busy}
+              onClick={forget}
+              title={row.createdApplication ? "La candidature ajoutée reste dans le Pipeline" : "L'étape posée reste dans la candidature"}
+            >
               Effacer du journal
             </button>
           </div>
@@ -276,6 +391,10 @@ function GmailCard({ line }: { line: string | null }) {
             Pour la connecter, dans <code>scraper/</code> : <code>uv run python mail_sync.py auth</code>, puis installe le LaunchAgent (docs/MAILSYNC.md).
           </p>
         ) : null}
+        <p className="dim">
+          Pour retrouver les candidatures des mois passés : <code>uv run python mail_sync.py backfill</code> (depuis le 1er juillet ; relance-la si elle
+          s&apos;arrête, elle reprend où elle en était).
+        </p>
       </div>
     </section>
   );
@@ -319,6 +438,7 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
           <>
             <p>Fais suivre tes e-mails de recruteurs à une adresse rien qu&apos;à toi : Kairo les lit et met tes candidatures à jour.</p>
             <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => ask(false)}>Créer mon adresse de suivi</button>
+            <NoBackfill />
           </>
         ) : (
           <>
@@ -345,6 +465,7 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
               <p>Code de confirmation Gmail : <code>{code}</code> — colle-le dans Gmail pour valider le transfert.</p>
             ) : null}
             {line ? <p className="dim">{line}</p> : null}
+            <NoBackfill />
             <ol className="mail-steps">
               <li>Gmail › Paramètres › Transfert et POP/IMAP › « Ajouter une adresse de transfert » : colle ton adresse.</li>
               <li>Gmail envoie un code à cette adresse : il s&apos;affiche ici, colle-le dans Gmail.</li>
@@ -358,5 +479,15 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
         )}
       </div>
     </section>
+  );
+}
+
+/** L'adresse de suivi n'a pas de rattrapage des mois passés : dit en clair, adresse créée ou non. */
+function NoBackfill() {
+  return (
+    <p className="dim">
+      Pas de rattrapage des mois passés : Kairo ne lit que les e-mails que ton filtre transfère à partir de sa mise en place. Un ancien e-mail
+      transféré à la main vient de toi, pas de l&apos;employeur : Kairo ne peut pas le prouver.
+    </p>
   );
 }

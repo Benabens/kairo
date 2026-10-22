@@ -59,9 +59,13 @@ class Attachment:
     company: str | None
     # L'expéditeur est-il PROUVÉ pour cet employeur (plateforme, annonce, domaine connu) ?
     trusted: bool = False
+    # L'intitulé de la candidature choisie est-il écrit dans le message ? Sinon, une seule
+    # candidature chez l'employeur ne prouve pas que le message parle d'ELLE (un autre poste ?).
+    titled: bool = False
 
 
-def _employer_host(url: str | None) -> str | None:
+def employer_host(url: str | None) -> str | None:
+    """Le domaine de l'employeur d'une annonce, quand elle est sur SON site (pas une plateforme)."""
     if not url:
         return None
     try:
@@ -91,7 +95,7 @@ def _sender_evidence(msg: Message, c: Candidate) -> str | None:
         return "platform"
     if reg in platforms.NOT_EMPLOYER:
         return None
-    if reg == _employer_host(c.url) or reg in {platforms.registrable(d) for d in c.domains}:
+    if reg == employer_host(c.url) or reg in {platforms.registrable(d) for d in c.domains}:
         return "proven"
     lab = compact(key_of(platforms.label(host)))
     if any(lab == compact(k) for k in c.keys):
@@ -119,14 +123,14 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     if not sure and not maybe:
         return None
     pool = sure or maybe
-    if sure and len(sure) > 1:
-        titled = [c for c in sure if c.title and contains_words(where, key_of(c.title))]
-        if len(titled) == 1:
-            pool = titled
+    titled = [c for c in pool if c.title and contains_words(where, key_of(c.title))]
+    if sure and len(sure) > 1 and len(titled) == 1:
+        pool = titled
     chosen = pool[0].application_id if sure and len(pool) == 1 else None
     return Attachment(
         application_id=chosen,
         candidates=tuple(c.application_id for c in pool),
         company=pool[0].company,
         trusted=all(c.application_id in proven for c in pool),
+        titled=chosen is not None and any(c.application_id == chosen for c in titled),
     )

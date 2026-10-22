@@ -4,7 +4,7 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-10-21";
+export const LEGAL_UPDATED = "2026-10-22";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
 
@@ -105,7 +105,7 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
   {
     name: "Anthropic, PBC",
     role: "modèle d'IA Claude : notation des offres, extraction des échéances et des exigences, préparation des dossiers, lecture d'une note de la Capture du Réseau, lecture d'un bilan collé dans les Échéances, lecture des e-mails de recruteurs, propositions de préparation aux entretiens (« Mon CV »)",
-    data: "texte des offres, questions des formulaires de candidature, éléments du profil de recherche, du profil candidat et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier ; pour la Capture : le texte que vous y collez (peut contenir des données de tiers) et le nom, le poste et les organisations de vos contacts existants ; pour les Échéances : le bilan que vous y collez (entreprises, entretiens, tests, dates), sans rien d'autre de votre compte ; pour le suivi des e-mails : le texte d'un e-mail de recruteur rattaché à une de vos candidatures (6 000 caractères au plus), son objet, le domaine de l'expéditeur et le nom de l'entreprise ; pour « Mon CV » : les lignes de votre CV, ce que vous avez écrit pour la ligne à préparer et les faits de parcours de votre profil candidat (études, emplois, compétences, langues), jamais l'en-tête, vos coordonnées, vos notes ni le PDF",
+    data: "texte des offres, questions des formulaires de candidature, éléments du profil de recherche, du profil candidat et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier ; pour la Capture : le texte que vous y collez (peut contenir des données de tiers) et le nom, le poste et les organisations de vos contacts existants ; pour les Échéances : le bilan que vous y collez (entreprises, entretiens, tests, dates), sans rien d'autre de votre compte ; pour le suivi des e-mails : le texte d'un e-mail de recruteur rattaché à une de vos candidatures, ou qui peut annoncer une candidature absente de Kairo (6 000 caractères au plus), son objet, le domaine et le nom affiché de l'expéditeur, et le nom de l'entreprise quand il est connu ; pour « Mon CV » : les lignes de votre CV, ce que vous avez écrit pour la ligne à préparer et les faits de parcours de votre profil candidat (études, emplois, compétences, langues), jamais l'en-tête, vos coordonnées, vos notes ni le PDF",
     location: "États-Unis (clauses contractuelles types) ; d'après ses conditions commerciales, pas d'entraînement des modèles sur ces données",
     address: "548 Market Street, PMB 90375, San Francisco, CA 94104, États-Unis",
     url: "https://www.anthropic.com",

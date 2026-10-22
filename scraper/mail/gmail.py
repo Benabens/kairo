@@ -5,8 +5,10 @@
   127.0.0.1 (port choisi par le système). Le jeton de rafraîchissement est écrit dans un fichier
   local lisible par Ben seul (0600), JAMAIS dans le dépôt, jamais en base, jamais dans un journal.
 - Lecture : l'API Gmail (`gmail.googleapis.com`), en GET seulement. La requête ne demande que
-  les messages des plateformes de recrutement, des domaines des employeurs de ses candidatures
-  et ceux dont l'objet nomme une de ses entreprises ; le reste de la boîte n'est jamais lu.
+  les messages des plateformes de recrutement, des domaines des employeurs de ses candidatures,
+  ceux dont l'objet nomme une de ses entreprises et — pour trouver les candidatures que Kairo
+  ne connaît pas (176) — ceux dont l'objet parle d'une candidature ; le reste de la boîte n'est
+  jamais lu.
 - Authentification de l'expéditeur : l'en-tête `Authentication-Results` posé par Google
   (`mx.google.com`) seulement — DMARC, ou DKIM aligné sur le domaine de l'adresse.
 """
@@ -268,8 +270,40 @@ class Mailbox:
         return message_of(self._get(f"/messages/{message_id}", {"format": "full"}))
 
 
-def queries(candidates: list[Candidate], since: datetime) -> list[str]:
-    """Les requêtes Gmail qui ne ramènent que des messages de recruteurs possibles."""
+# Les objets qui parlent d'une candidature (migration 176) : la seule façon de trouver l'accusé
+# d'un employeur qui écrit de SON domaine, que Kairo ne connaît pas encore. Promotions, réseaux
+# sociaux et forums sont exclus de cette requête-là ; le code relit ensuite chaque objet
+# (`found.candidate`) avant tout appel au modèle.
+FOUND_SUBJECTS = (
+    "application", "applications", "applying", "applied", "candidature", "postulation",
+    "bewerbung", "interview", "entretien", "assessment", '"coding challenge"', '"online test"',
+    '"test en ligne"', '"next steps"',
+)  # fmt: skip
+
+
+def _chunks(base: str, atoms: list[str]) -> list[str]:
+    out: list[str] = []
+    chunk: list[str] = []
+    for atom in atoms:
+        if chunk and len(base) + len(" ".join([*chunk, atom])) + 2 > MAX_QUERY:
+            out.append(base + "{" + " ".join(chunk) + "}")
+            chunk = []
+        chunk.append(atom)
+    if chunk:
+        out.append(base + "{" + " ".join(chunk) + "}")
+    return out
+
+
+def queries(
+    candidates: list[Candidate],
+    since: datetime,
+    until: datetime | None = None,
+    *,
+    found: bool = False,
+) -> list[str]:
+    """Les requêtes Gmail qui ne ramènent que des messages de recruteurs possibles — et, pour
+    trouver les candidatures que Kairo ne connaît pas (`found`), ceux dont l'objet parle d'une
+    candidature. `until` borne la fenêtre (rattrapage des mois passés)."""
     atoms: list[str] = [
         f"from:{d}"
         for d in sorted(
@@ -294,16 +328,14 @@ def queries(candidates: list[Candidate], since: datetime) -> list[str]:
     atoms += [f"from:{compact(k)}" for k in sorted(names)]
     atoms += [f"from:{d}" for d in sorted(domains)]
     atoms += [f'subject:"{k}"' for k in sorted(names) if " " in k]
-    base = f"after:{int(since.timestamp())} -in:sent -in:drafts -in:chats -in:spam -in:trash "
-    out: list[str] = []
-    chunk: list[str] = []
-    for atom in atoms:
-        if chunk and len(base) + len(" ".join([*chunk, atom])) + 2 > MAX_QUERY:
-            out.append(base + "{" + " ".join(chunk) + "}")
-            chunk = []
-        chunk.append(atom)
-    if chunk:
-        out.append(base + "{" + " ".join(chunk) + "}")
+    window = f"after:{int(since.timestamp())} " + (
+        f"before:{int(until.timestamp())} " if until else ""
+    )
+    base = window + "-in:sent -in:drafts -in:chats -in:spam -in:trash "
+    out = _chunks(base, atoms)
+    if found:
+        extra = "-category:promotions -category:social -category:forums "
+        out += _chunks(base + extra, [f"subject:{w}" for w in FOUND_SUBJECTS])
     return out
 
 
