@@ -155,6 +155,20 @@ def test_la_requete_ne_demande_que_les_recruteurs():
     assert all(len(q) <= gmail.MAX_QUERY for q in queries)
 
 
+def test_trouver_une_candidature_demande_aussi_les_objets_qui_en_parlent_dans_la_fenetre():
+    since, until = datetime(2026, 7, 1, tzinfo=UTC), datetime(2026, 7, 8, tzinfo=UTC)
+    plain = gmail.queries([], since, until)
+    queries = gmail.queries([], since, until, found=True)
+    assert len(queries) > len(plain)
+    window = f"after:{int(since.timestamp())} before:{int(until.timestamp())} "
+    assert all(q.startswith(window) for q in queries)
+    extra = [q for q in queries if q not in plain]
+    assert all("subject:application" in q or "subject:entretien" in q for q in extra[:1])
+    # Promotions, réseaux sociaux et forums ne sont pas demandés pour ces objets-là.
+    assert all("-category:promotions" in q and "-category:social" in q for q in extra)
+    assert all(len(q) <= gmail.MAX_QUERY for q in queries)
+
+
 def test_l_autorisation_ne_demande_que_la_lecture_avec_pkce():
     flow = gmail.AuthFlow(client_id="cid.apps.googleusercontent.com", client_secret="s", port=53111)
     url = urlsplit(flow.url())

@@ -61,7 +61,8 @@ class Attachment:
     trusted: bool = False
 
 
-def _employer_host(url: str | None) -> str | None:
+def employer_host(url: str | None) -> str | None:
+    """Le domaine de l'employeur d'une annonce, quand elle est sur SON site (pas une plateforme)."""
     if not url:
         return None
     try:
@@ -91,7 +92,7 @@ def _sender_evidence(msg: Message, c: Candidate) -> str | None:
         return "platform"
     if reg in platforms.NOT_EMPLOYER:
         return None
-    if reg == _employer_host(c.url) or reg in {platforms.registrable(d) for d in c.domains}:
+    if reg == employer_host(c.url) or reg in {platforms.registrable(d) for d in c.domains}:
         return "proven"
     lab = compact(key_of(platforms.label(host)))
     if any(lab == compact(k) for k in c.keys):

@@ -144,7 +144,8 @@ def test_un_refus_sur_s_applique_seul(db, people):
     assert row["decided_by"] == "kairo"
     assert state(cur, app) == ("rejected", "rejected")
     assert events(cur, app) == [("sent", "manual"), ("rejected", "email")]
-    # Rien du corps : les seules colonnes texte sont l'objet, le domaine, la citation, la raison.
+    # Rien du corps : les seules colonnes texte sont l'objet, le domaine, la citation, la raison
+    # — et, depuis la 176, l'employeur et l'intitulé CITÉS d'une candidature trouvée, sa preuve.
     cur.execute(
         "select column_name from information_schema.columns where table_schema = 'public' "
         "and table_name = 'mail_message' and data_type = 'text' order by 1"
@@ -162,6 +163,9 @@ def test_un_refus_sur_s_applique_seul(db, people):
         "fate",
         "decided_by",
         "why",
+        "found_company",
+        "found_title",
+        "found_proof",
     }
 
 

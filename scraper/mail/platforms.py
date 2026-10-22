@@ -76,6 +76,13 @@ def is_platform(host: str) -> bool:
     return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS or reg in SCHEDULING
 
 
+def is_recruiting(host: str) -> bool:
+    """Une plateforme de recrutement ou de test : elle écrit au nom de l'employeur (pas un
+    outil d'agenda, que n'importe qui utilise)."""
+    reg = registrable(host)
+    return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS
+
+
 def relays_for(host: str, local: str) -> bool:
     """Un relais qui écrit pour l'employeur (LinkedIn, « jobs-noreply » seulement)."""
     return local in RELAYS.get(registrable(host), set())

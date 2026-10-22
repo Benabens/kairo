@@ -3,8 +3,15 @@ docs/MAILSYNC.md, docs/adr/0001). Réservé au propriétaire : son abonnement (c
 
   uv run python mail_sync.py auth                 # une fois : autoriser la lecture (navigateur)
   uv run python mail_sync.py run [--days 14] [--limit 40] [--dry-run]
+  uv run python mail_sync.py backfill [--since 2026-07-01] [--limit 200] [--dry-run]
   uv run python mail_sync.py status               # autorisation, dernière lecture, erreur
   uv run python mail_sync.py forget               # retirer l'autorisation (Google + jeton local)
+
+`backfill` relit les mois passés (par défaut depuis le 1er juillet de l'année en cours) avec les
+mêmes règles qu'une passe — candidatures trouvées comprises (migration 176) —, semaine par
+semaine, du plus ancien au plus récent. Reprenable : la dernière semaine finie est notée dans
+~/.config/kairo/gmail-backfill.json (des dates, rien d'autre) ; relancer la même commande
+reprend là. Idempotent : un message déjà en base n'est ni relu ni rejoué.
 
 Le client OAuth (« application de bureau », projet Google à part) est lu dans
 ~/.config/kairo/gmail-client.json, le jeton écrit dans ~/.config/kairo/gmail-token.json (0600) —
@@ -15,8 +22,11 @@ imprimé : seulement des nombres.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 
 import httpx
 
@@ -120,11 +130,153 @@ def cmd_run(args) -> int:
         )
     print(
         f"{report.fetched} message(s) vu(s) depuis {since:%Y-%m-%d %H:%M} UTC : "
+        + _counts(report, dry_run=args.dry_run)
+    )
+    return 0
+
+
+def _counts(report: sync.Report, *, dry_run: bool) -> str:
+    """Le bilan d'une passe, en nombres seulement."""
+    trouvees = f", {report.found} candidature(s) trouvée(s) dont {report.found_sure} sûre(s)" + (
+        "" if dry_run else f" et {report.created} créée(s)"
+    )
+    return (
         f"{report.read} lu(s), {report.recorded} enregistré(s), {report.already} déjà lu(s), "
         f"{report.skipped} hors candidatures, {report.failed} illisible(s)"
+        + (trouvees if report.found else "")
         + (" — arrêt : Claude indisponible" if report.stopped else "")
-        + (" (essai à blanc : rien écrit)" if args.dry_run else "")
+        + (" (essai à blanc : rien écrit)" if dry_run else "")
     )
+
+
+# Rattrapage des mois passés : une semaine à la fois, la dernière finie notée hors du dépôt.
+BACKFILL_FILE = gmail.CONFIG_DIR / "gmail-backfill.json"
+BACKFILL_WEEK = timedelta(days=7)
+BACKFILL_LIMIT = 200
+
+
+def default_since(today: date | None = None) -> date:
+    """Le 1er juillet de l'année en cours (le début de la saison des stages d'été)."""
+    return date((today or datetime.now(UTC).date()).year, 7, 1)
+
+
+def _checkpoint(path: Path, since: date) -> datetime | None:
+    try:
+        done = json.loads(path.read_text(encoding="utf-8")).get(since.isoformat())
+        return datetime.fromisoformat(done) if done else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _save_checkpoint(path: Path, since: date, done: datetime) -> None:
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(state, dict):
+            state = {}
+    except (OSError, ValueError):
+        state = {}
+    state[since.isoformat()] = done.isoformat()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+
+
+def backfill(
+    sb,
+    box,
+    model,
+    user_id: str,
+    *,
+    since: date,
+    now: datetime,
+    limit: int = BACKFILL_LIMIT,
+    dry_run: bool = False,
+    checkpoint: Path = BACKFILL_FILE,
+) -> tuple[sync.Report, datetime, bool]:
+    """Relit la boîte depuis `since`, semaine par semaine. Rend le bilan, jusqu'où, et si tout
+    est fait. Ne touche pas au curseur des passes régulières (`mail_source`)."""
+    discover = sync.discovery_on(sb, user_id)
+    start = datetime.combine(since, time.min, tzinfo=UTC)
+    resumed = None if dry_run else _checkpoint(checkpoint, since)
+    a = max(start, resumed) if resumed else start
+    report = sync.Report()
+    while a < now:
+        b = min(a + BACKFILL_WEEK, now)
+        cands = sync.candidates_of(sb, user_id)
+        messages = sync.fetch(box, cands, a, b, found=discover)
+        before = len(report.done)
+        sync.read_all(
+            sb,
+            model,
+            user_id,
+            cands,
+            messages,
+            report,
+            channel=CHANNEL,
+            limit=limit,
+            dry_run=dry_run,
+            discover=discover,
+            unavailable="Claude indisponible sur ce Mac : rattrapage interrompu",
+        )
+        if report.stopped or len(report.done) - before < len(messages):
+            return report, a, False
+        if not dry_run:
+            _save_checkpoint(checkpoint, since, b)
+        a = b
+    return report, a, True
+
+
+def cmd_backfill(args) -> int:
+    sb, owner, owner_email = _owner_or_exit()
+    try:
+        _source(sb, owner)
+    except Exception:  # noqa: BLE001 — table absente : la 155 n'est pas appliquée
+        print("Migration 155 absente : rien à lire.")
+        return 0
+    if not sync.discovery_on(sb, owner):
+        print(
+            "Migration 176 absente : seuls les e-mails de tes candidatures déjà dans Kairo "
+            "seront relus (aucune candidature trouvée)."
+        )
+    try:
+        box = gmail.Mailbox(gmail.load_token(), gmail.load_client())
+        model = routing.resolve_for_user(owner_email, failure_mode="none").client
+    except gmail.AuthError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (routing.RoutingError, routing.BackendUnavailable):
+        print("Claude indisponible sur ce Mac : rattrapage reporté.", file=sys.stderr)
+        return 1
+    since = args.since or default_since()
+    try:
+        report, until, finished = backfill(
+            sb,
+            box,
+            model,
+            owner,
+            since=since,
+            now=datetime.now(UTC),
+            limit=args.limit,
+            dry_run=args.dry_run,
+        )
+    except gmail.AuthError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except httpx.HTTPError as exc:
+        print(
+            f"Gmail injoignable ({type(exc).__name__}) : relance la même commande.", file=sys.stderr
+        )
+        return 1
+    print(
+        f"Rattrapage depuis le {since:%Y-%m-%d} : {report.fetched} message(s) vu(s), "
+        + _counts(report, dry_run=args.dry_run)
+    )
+    if not finished:
+        print(
+            f"Arrêté au {until:%Y-%m-%d} (limite de {args.limit} lectures ou Claude "
+            "indisponible) : relance la même commande pour continuer."
+        )
     return 0
 
 
@@ -170,6 +322,18 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--limit", type=int, default=sync.LIMIT, help="lectures par le modèle au plus")
     run.add_argument("--dry-run", action="store_true", help="lire sans rien écrire en base")
     run.set_defaults(fn=cmd_run)
+    back = sub.add_parser("backfill")
+    back.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        default=None,
+        help="relire depuis ce jour (AAAA-MM-JJ ; défaut : 1er juillet de l'année en cours)",
+    )
+    back.add_argument(
+        "--limit", type=int, default=BACKFILL_LIMIT, help="lectures par le modèle au plus (200)"
+    )
+    back.add_argument("--dry-run", action="store_true", help="lire sans rien écrire en base")
+    back.set_defaults(fn=cmd_backfill)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser("forget").set_defaults(fn=cmd_forget)
     args = parser.parse_args(argv)
