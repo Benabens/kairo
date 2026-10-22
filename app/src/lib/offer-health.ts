@@ -7,6 +7,7 @@
  * n'est jamais supprimée : elle sort de l'Inbox et de la file « À envoyer », la fiche dit
  * quand et pourquoi, le copilote ne la prépare plus.
  */
+import { AGGREGATOR_LABELS, aggregatorOf } from "./ats";
 import { formatDateShort } from "./format";
 
 export const EXPIRED_REASONS = [
@@ -62,4 +63,71 @@ export function expiryWhy(e: OfferExpiry): string {
 /** Le refus du copilote (409 `offer_expired`) : ce qui s'est passé, et que rien n'a été préparé. */
 export function expiredRefusal(company: string, e: OfferExpiry): string {
   return `${company} · offre retirée : l'annonce n'est plus en ligne (vu le ${formatDateShort(e.at)}). Rien n'a été préparé.`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reprise d'agrégateur âgée : à vérifier (entreprises cibles, 175)    */
+/* ------------------------------------------------------------------ */
+
+/** Même seuil que la passe de nuit (`offers_health.AGGREGATOR_MAX_AGE_DAYS`, même témoin). */
+export const AGGREGATOR_MAX_AGE_DAYS = 60;
+
+/**
+ * Les sources d'agrégateur de `liveness.AGGREGATOR_SOURCES` (témoin : scraper/tests/test_offers_health.py) ;
+ * à défaut, l'hôte de l'annonce, LinkedIn ou Indeed (`ats.aggregatorOf`).
+ */
+export const AGGREGATOR_SOURCES: Readonly<Record<string, string>> = {
+  linkedin: "LinkedIn",
+  indeed: "Indeed",
+  glassdoor: "Glassdoor",
+  zip_recruiter: "ZipRecruiter",
+  google: "Google",
+};
+
+function aggregatorName(source: string, url: string): string | null {
+  const bySource = AGGREGATOR_SOURCES[source.split(":", 1)[0]];
+  if (bySource) return bySource;
+  const byHost = aggregatorOf(url);
+  return byHost ? AGGREGATOR_LABELS[byHost] : null;
+}
+
+const DAY_MS = 86_400_000;
+
+function dayMs(value: string | null | undefined): number | null {
+  const day = String(value ?? "").slice(0, 10);
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Une reprise LinkedIn / Indeed encore ouverte dont la date la plus récente (publication,
+ * première vue) a plus de 60 jours : la passe de nuit ne l'a pas fermée (elle ne lit que la tête
+ * des comptes, et laisse ouverte la reprise d'une entreprise cible dont Kairo ne lit aucune page
+ * carrière, `offers_health.Unread`) — rien ne dit qu'elle est close, rien ne dit qu'elle est
+ * ouverte. null : pas une reprise, ou récente.
+ */
+export function agedCopy(
+  offer: { source: string; url: string; postedAt: string | null; scrapedAt: string | null },
+  nowMs: number,
+): { platform: string; days: number } | null {
+  const platform = aggregatorName(offer.source ?? "", offer.url ?? "");
+  if (!platform) return null;
+  const seen = [dayMs(offer.postedAt), dayMs(offer.scrapedAt)].filter((d): d is number => d !== null);
+  if (seen.length === 0) return null;
+  const today = dayMs(new Date(nowMs).toISOString());
+  if (today === null) return null;
+  const days = Math.floor((today - Math.max(...seen)) / DAY_MS);
+  return days > AGGREGATOR_MAX_AGE_DAYS ? { platform, days } : null;
+}
+
+/** Badge et titre de l'avis de la fiche (capitales réservées aux badges, par le style). */
+export const UNSURE_BADGE = "À vérifier";
+export const UNSURE_HEADLINE = "Annonce peut-être close";
+
+/** Ce que la fiche en dit. */
+export function agedCopyNotice(company: string, aged: { platform: string; days: number }): string {
+  return (
+    `Reprise ${aged.platform} d'il y a ${aged.days} jours, sans annonce de ${company} dans Kairo. ` +
+    "Vérifie sur l'annonce qu'elle est encore ouverte avant de préparer ta candidature."
+  );
 }

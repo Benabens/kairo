@@ -31,8 +31,9 @@ export default function ConfidentialitePage() {
             consentement, retirable à tout moment dans Réglages).
           </li>
           <li>
-            <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, niveau d&apos;études, dates,
-            réglages d&apos;alerte. Pour trier et noter les offres. Base : exécution du contrat.
+            <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, entreprises visées (rêve ou
+            cible), niveau d&apos;études, dates, réglages d&apos;alerte. Pour trier et noter les offres.
+            Base : exécution du contrat.
           </li>
           <li>
             <b>Candidatures et suivi</b> — offres suivies, statuts, notes personnelles, relances, événements.

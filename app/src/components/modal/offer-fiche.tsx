@@ -21,7 +21,7 @@ import { EligibilitySection } from "./eligibility-section";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
-import { CompanyProcessLine, ProcessConfirm, RetiredNotice, useOfferExpiry } from "./offer-state";
+import { AgedCopyNotice, CompanyProcessLine, ProcessConfirm, RetiredNotice, useOfferExpiry } from "./offer-state";
 import { localToday, processOf } from "@/lib/company-process";
 import { reapplyQuestion, standingOf } from "@/lib/company-history";
 import { CompanyHistoryLine } from "@/components/history/company-history";
@@ -459,7 +459,7 @@ export function OfferFiche({
         </p>
         <CompanyProcessLine company={opp.company} editRequest={processEdit} />
         <CompanyHistoryLine opp={opp} />
-        {expiry ? <RetiredNotice expiry={expiry} /> : null}
+        {expiry ? <RetiredNotice expiry={expiry} /> : expiry === null ? <AgedCopyNotice opp={opp} /> : null}
       </header>
 
       <aside className="m-meta" aria-label="Note, propriétés et actions">

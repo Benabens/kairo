@@ -13,6 +13,7 @@ on:
       - "supabase/**"
       - "app/src/lib/apply-cloud.ts"
       - "app/src/lib/copilot.ts"
+      - "app/src/lib/offer-health.ts"
       - "app/src/lib/fixtures/**"
       - "app/src/lib/__tests__/copilot-fixture.mts"
       - "app/scripts/gen-places.mjs"

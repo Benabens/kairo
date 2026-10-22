@@ -14,6 +14,16 @@ export interface WelcomeState {
 const list = (formData: FormData, name: string): string[] =>
   formData.getAll(name).flatMap((v) => String(v).split(","));
 
+/** Un champ caché en JSON ; illisible : rien. */
+function parseJson(value: FormDataEntryValue | null): unknown {
+  if (typeof value !== "string" || value === "") return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
 /** Enregistre le profil de recherche du nouveau compte, puis ouvre l'app. */
 export async function completeOnboarding(_prev: WelcomeState, formData: FormData): Promise<WelcomeState> {
   const input: OnboardingInput = {
@@ -28,6 +38,7 @@ export async function completeOnboarding(_prev: WelcomeState, formData: FormData
     languages: formData.getAll("languages").map(String),
     // Une case non cochée n'est pas envoyée par le navigateur : absente = non.
     alertEmail: formData.get("alertEmail") === "on",
+    targets: parseJson(formData.get("targets")),
   };
   const result = await finishOnboarding(input);
   if (!result.ok) return "errors" in result ? { errors: result.errors } : { failure: result.error };

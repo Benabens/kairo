@@ -1,13 +1,20 @@
-"""Firmes de tête : le catalogue commun (`top_firms.yaml`) et celles d'un compte.
+"""Le catalogue des firmes (`top_firms.yaml`) et les entreprises cibles d'un compte.
 
-Une entreprise est une firme de tête par un de ses noms écrits au catalogue, comparé sans
-casse, sans accents ni ponctuation — jamais par ressemblance (même règle que le Réseau et les
-doublons : alias explicites seulement).
+Le catalogue propose (Réglages › Entreprises cibles : familles à cocher), écrit les noms EXACTS
+sous lesquels chaque firme apparaît dans les offres, et nourrit le garde-fou de couverture du
+propriétaire. Il ne pose rien d'office : une entreprise n'est cible d'un compte que si SA liste
+la nomme (migration 175), au niveau 1 « rêve » ou 2 « cible ».
+
+Une entreprise se reconnaît par un de ses noms écrits — dans la liste du compte, au catalogue,
+dans son Réseau — comparé sans casse, sans accents ni ponctuation ; jamais par ressemblance
+(même règle que le Réseau et les doublons : alias explicites seulement).
 """
 
 from __future__ import annotations
 
+import json
 import re
+import sys
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
@@ -16,8 +23,7 @@ from pathlib import Path
 import yaml
 
 CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "top_firms.yaml"
-# La liste du propriétaire : `priority_companies` de son profil (le même que lit son prompt).
-OWNER_PROFILE_PATH = Path(__file__).resolve().parents[1] / "profile.yaml"
+TIERS = (1, 2)  # 1 : rêve ; 2 : cible
 _PUNCT_RE = re.compile(r"[^\w]+")
 
 
@@ -39,6 +45,9 @@ class Firm:
     aliases: tuple[str, ...]
     uncovered: str = ""  # pourquoi sa page carrière n'est pas lue (garde-fou de couverture)
     manual: str = ""  # suivie à la main, et pourquoi (décision écrite)
+    # Ce que sa source lue ne porte pas (« programmes campus ») : une reprise d'agrégateur sans
+    # annonce directe est alors tenue pour non vérifiable (`offers_health.Unread`).
+    partial: str = ""
 
 
 @lru_cache(maxsize=32)
@@ -67,36 +76,55 @@ class Catalogue:
 
 
 @dataclass(frozen=True, slots=True)
-class AccountFirms:
-    """Les firmes de tête d'UN compte. `key` : ce qui les décide (sa liste, le catalogue) —
-    il entre dans la version du classement, qui se rejoue quand il change."""
+class Target:
+    """Une entreprise de la liste d'un compte : le nom qu'il a écrit, et son niveau."""
 
-    firms: tuple[Firm, ...]
+    name: str
+    tier: int
+
+
+@dataclass(frozen=True, slots=True)
+class AccountTargets:
+    """Les entreprises cibles d'UN compte. `key` : ce qui décide du classement et de sa raison
+    (noms reconnus, niveaux, nom écrit ; pas l'ordre dans un niveau) — il entre dans la version
+    du classement, qui se rejoue quand il change. Vide : aucune cible."""
+
+    index: dict[str, Target]
     key: str
 
-    def firm_of(self, company: str | None) -> Firm | None:
-        return _firm_of(self.firms, company)
+    def target_of(self, company: str | None) -> Target | None:
+        key = name_key(company)
+        return self.index.get(key) if key else None
 
 
-def for_account(catalogue: Catalogue, priority: list[str] | tuple[str, ...]) -> AccountFirms:
-    """Sans liste : tout le catalogue. Avec une liste : ses firmes (celles du catalogue avec
-    tous leurs noms, les autres sous le nom écrit), plus les firmes du catalogue des
-    catégories que la liste touche — une liste qui nomme Jane Street et Citadel vise le
-    trading et les fonds, pas les banques."""
-    names = [str(name) for name in priority if name_key(name)]
-    if not names:
-        firms = catalogue.firms
-    else:
-        own = [catalogue.firm_of(name) or Firm(name, "", (name,)) for name in names]
-        touched = {firm.category for firm in own if firm.category}
-        firms = tuple(
-            dict.fromkeys(
-                [*own, *(firm for firm in catalogue.firms if firm.category in touched)]
-            )
-        )
-    listed = ",".join(sorted({name_key(name) for name in names}))
-    catalogued = ";".join(f"{f.name}:{f.category}:{'|'.join(f.aliases)}" for f in catalogue.firms)
-    return AccountFirms(firms, f"{listed}#{catalogued}")
+def keys_of(catalogue: Catalogue, names: list[str]) -> set[str]:
+    """Les clés qui désignent une entreprise : ses noms, et ceux que le catalogue écrit pour la
+    même firme (noms exacts seulement)."""
+    keys = {name_key(n) for n in names} - {""}
+    for firm in {catalogue.firm_of(n) for n in names} - {None}:
+        keys |= {name_key(alias) for alias in firm.aliases}
+    return keys
+
+
+def for_account(catalogue: Catalogue, rows: list[dict] | tuple[dict, ...]) -> AccountTargets:
+    """La liste du compte (`kairo_company_targets`, migration 175 : `company`, `tier`, `names`
+    — son nom et les alias de son Réseau), plus les noms exacts que le catalogue écrit pour une
+    firme qu'elle nomme. Une entreprise nommée deux fois prend le meilleur niveau, puis la
+    première de la liste."""
+    index: dict[str, Target] = {}
+    for row in rows:
+        tier = row.get("tier")
+        name = str(row.get("company") or "").strip()
+        if tier not in TIERS or not name_key(name):
+            continue
+        target = Target(name, int(tier))
+        for key in keys_of(catalogue, [name, *(str(n) for n in row.get("names") or [])]):
+            held = index.get(key)
+            if held is None or target.tier < held.tier:
+                index[key] = target
+    # Le nom écrit entre dans la signature : il est dit dans la raison de chaque offre.
+    signature = ",".join(sorted(f"{t.tier}:{key}:{t.name}" for key, t in index.items()))
+    return AccountTargets(index, signature)
 
 
 def load(path: Path = CATALOGUE_PATH) -> Catalogue:
@@ -109,22 +137,48 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
             aliases=tuple(str(alias) for alias in item.get("aliases") or [item["name"]]),
             uncovered=str(item.get("uncovered") or ""),
             manual=str(item.get("manual") or ""),
+            partial=str(item.get("partial") or ""),
         )
         for item in data.get("firms") or []
     )
     return Catalogue(firms, dict(data.get("categories") or {}))
 
 
-def owner_list(path: Path = OWNER_PROFILE_PATH) -> list[str]:
-    """Les firmes de tête que le propriétaire nomme dans `profile.yaml` ; fichier absent :
-    aucune. Deux clés : `priority_companies` (lue aussi par son prompt — la changer périme ses
-    notes, `scoring/version.py`) et `top_firms` (lue par le seul classement : y ajouter une
-    firme ne fait renoter aucune offre). Les autres comptes n'ont pas de liste : leurs firmes de
-    tête sont le catalogue."""
-    try:
-        with path.open(encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
-    except OSError:
-        return []
-    names = [*(data.get("priority_companies") or []), *(data.get("top_firms") or [])]
-    return list(dict.fromkeys(str(name) for name in names))
+# La copie de l'app (Réglages › Entreprises cibles : familles à cocher, noms exacts) : tenue
+# par le témoin `tests/test_top_firms.py`, régénérée par `uv run python -m scoring.top_firms`.
+APP_COPY_PATH = Path(__file__).resolve().parents[2] / "app/src/lib/fixtures/top-firms.json"
+# Ordre des familles proposées (le brief de Ben du 21/10) : banques, trading, fonds, tech, IA.
+_FAMILY_ORDER = ("bank", "quant_trading", "hedge_fund", "big_tech", "ai_lab")
+
+
+def app_copy(catalogue: Catalogue) -> str:
+    """Le catalogue tel que l'app le lit : familles dans l'ordre proposé, chaque firme avec
+    ses noms exacts et leur clé (`name_key` : l'app vérifie qu'elle calcule la même)."""
+    order = [*_FAMILY_ORDER, *(c for c in catalogue.categories if c not in _FAMILY_ORDER)]
+    families = [
+        {
+            "key": category,
+            "label": catalogue.categories[category],
+            "firms": [
+                {
+                    "name": firm.name,
+                    "aliases": list(firm.aliases),
+                    "keys": [name_key(alias) for alias in firm.aliases],
+                }
+                for firm in catalogue.firms
+                if firm.category == category
+            ],
+        }
+        for category in order
+        if category in catalogue.categories
+    ]
+    doc = {
+        "_source": "scraper/top_firms.yaml — régénérer : cd scraper && uv run python -m "
+        "scoring.top_firms > ../app/src/lib/fixtures/top-firms.json",
+        "families": families,
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+
+
+if __name__ == "__main__":
+    sys.stdout.write(app_copy(load()))

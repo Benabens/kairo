@@ -37,6 +37,8 @@ export interface OnboardingInput {
   languages: string[];
   /** La personne a coché « Recevoir l'e-mail du jour » (décochée par défaut). */
   alertEmail: boolean;
+  /** Entreprises cibles (175), telles que le formulaire les envoie (JSON lu) ; facultatif. */
+  targets?: unknown;
 }
 
 export type OnboardingField = "headline" | "keywords" | "locations" | "studyLevel" | "earliestStart" | "maxFullTimeMonths";

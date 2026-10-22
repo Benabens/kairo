@@ -474,6 +474,7 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 }
 .state-badge.process { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, transparent); }
 .state-badge.retired { color: var(--ink-3); border-style: dashed; border-color: var(--line-strong); }
+.state-badge.unsure { color: var(--warn); border-style: dashed; border-color: color-mix(in oklab, var(--warn) 40%, var(--line)); }
 .process-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: 1.2rem; color: var(--ink-3); }
 .process-line .process-text { min-width: 0; overflow-wrap: anywhere; }
 .process-form .process-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; font-size: 1.2rem; color: var(--ink-3); }
@@ -1548,6 +1549,45 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .choice-add .field-in { flex: 1; min-width: 0; }
 .choice-add .btn { flex: none; height: 34px; }
 @media (pointer: coarse) { .choice-add .btn { height: auto; } }
+
+/* Entreprises cibles (175, components/ui/targets-picker) : deux listes ordonnées, l'ajout, les
+   familles proposées. Mêmes rangées, chips et segments que le reste de Réglages. */
+.tgt { display: grid; gap: 16px; }
+.tgt-title { display: flex; align-items: baseline; gap: 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); margin: 0 0 6px; }
+.tgt-title .set-count { margin-left: 0; }
+.tgt-empty, .tgt-help { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); margin: 0; }
+.tgt-help { margin-top: 6px; max-width: 64ch; }
+.tgt-err { font-size: 1.15rem; color: var(--danger); margin: 6px 0 0; }
+.tgt-list { display: grid; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card); }
+.tgt-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px 4px 10px; }
+.tgt-row + .tgt-row { border-top: 1px solid var(--line-soft); }
+.tgt-rank { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tgt-name { font-size: 1.25rem; font-weight: 500; color: var(--ink); min-width: 0; overflow-wrap: break-word; }
+.tgt-aka { font-weight: 400; color: var(--ink-3); }
+.tgt-ctl, .tgt-levels { display: flex; align-items: center; gap: 8px; }
+.tgt-tools { display: flex; gap: 2px; }
+.tgt-ctl .iconbtn { width: 28px; height: 28px; }
+.tgt-ctl .iconbtn:disabled { opacity: 0.35; pointer-events: none; }
+.tgt-up svg { transform: rotate(180deg); }
+.tgt-remove:hover { color: var(--danger); }
+.tgt-family { display: grid; gap: 6px; margin-top: 10px; }
+.tgt-family-label { font-size: 1.15rem; font-weight: 500; color: var(--ink-3); }
+.tgt-family .taglist { margin-bottom: 0; }
+.tgt-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: var(--r-1); font-size: 1.15rem; font-weight: 500; border: 1px solid var(--line); background: var(--bg-card); color: var(--ink-2); transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast); }
+.tgt-chip:hover { color: var(--ink); border-color: var(--line-strong); }
+.tgt-chip.on { color: var(--accent-bright); border-color: var(--accent-line); background: var(--accent-soft); }
+.tgt-chip:disabled { opacity: 0.45; }
+@media (max-width: 640px) {
+  /* Étroit : les outils à droite du nom, le niveau dessous (rien ne déborde, même à 44 px). */
+  .tgt-row { row-gap: 2px; padding-top: 6px; padding-bottom: 8px; }
+  .tgt-ctl { display: contents; }
+  .tgt-remove { grid-column: 3; grid-row: 1; }
+  .tgt-levels { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
+}
+@media (pointer: coarse) {
+  .tgt-ctl .iconbtn { width: 44px; height: 44px; }
+  .tgt-chip { min-height: 44px; }
+}
 .welcome-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 16px; }
 .welcome-go { height: 38px; margin-top: 6px; }
 @media (max-width: 640px) {

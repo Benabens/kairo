@@ -42,6 +42,7 @@ import {
   removeCompanyProcess as removeCompanyProcessAction,
   saveCompanyReapply as saveCompanyReapplyAction,
   removeCompanyReapply as removeCompanyReapplyAction,
+  saveCompanyTargets as saveCompanyTargetsAction,
   fetchCompanyAliasGroups as fetchCompanyAliasGroupsAction,
   fetchPostingRules as fetchPostingRulesAction,
   type ActionResult,
@@ -62,6 +63,7 @@ import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./cons
 import { relevantCount, type InboxCounts } from "./inbox-view";
 import type { PipelinePrefs } from "./pipeline-board";
 import type { CompanyProcess } from "./company-process";
+import type { CompanyTarget } from "./targets";
 import { buildHistoryIndex, type CompanyReapply, type HistoryIndex, type PostingRule } from "./company-history";
 import type { OfferExpiry } from "./offer-health";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
@@ -127,6 +129,10 @@ export interface AppState {
   companyAliasGroups: string[][];
   /** Délais de recandidature notés par le compte (150). */
   companyReapplies: CompanyReapply[];
+  /** Entreprises cibles du compte (175), rêves d'abord : Réglages, la fiche. */
+  companyTargets: CompanyTarget[];
+  /** false : la migration 175 n'est pas là. */
+  targetsAvailable: boolean;
   /**
    * Ce que les annonces énoncent sur la recandidature (151), par offre : les offres suivies au
    * chargement, puis celles que la fiche ouvre. Une offre lue sans rien : absente.
@@ -240,6 +246,8 @@ export class AppStore {
       companyProcesses: initial.companyProcesses ?? [],
       companyAliasGroups: initial.companyAliasGroups ?? [],
       companyReapplies: initial.companyReapplies ?? [],
+      companyTargets: initial.companyTargets ?? [],
+      targetsAvailable: initial.targetsAvailable ?? true,
       postingRules: initial.postingRules ?? {},
       echeances: initial.echeances ?? null,
       offerExpiries: initial.offerExpiries ?? {},
@@ -1230,6 +1238,44 @@ export class AppStore {
     }
     this.set({ companyProcesses: res.processes });
     return null;
+  }
+
+  /**
+   * Réglages › Entreprises cibles : la liste change tout de suite à l'écran, l'écriture part
+   * après une courte pause (plusieurs clics = une écriture), puis le recalcul du classement
+   * qu'elle enfile est suivi jusqu'à sa fin. Échec : la liste d'avant revient, avec « Réessayer ».
+   */
+  saveTargets(list: CompanyTarget[]): void {
+    const prev = this.state.companyTargets;
+    const apply = () => this.set({ companyTargets: list });
+    const undo = () => {
+      if (this.state.companyTargets === list) this.set({ companyTargets: prev });
+    };
+    apply();
+    const write = (): void =>
+      this.persistDebounced(
+        "targets",
+        async () => {
+          const sent = this.state.companyTargets;
+          const r = await saveCompanyTargetsAction(sent);
+          if (!r.ok) throw new Error(r.error);
+          // Les noms du Réseau reviennent de la base ; une liste changée entre-temps garde la main.
+          if (this.state.companyTargets === sent) this.set({ companyTargets: r.targets });
+          if (r.job) {
+            this.upsertLlmJob(r.job);
+            this.followJob(r.job.id);
+          }
+        },
+        {
+          label: "Entreprises cibles",
+          undo,
+          retry: () => {
+            if (this.state.companyTargets === prev) apply();
+            write();
+          },
+        },
+      );
+    write();
   }
 
   saveProfile(profile: Profile): void {
