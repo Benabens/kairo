@@ -30,7 +30,10 @@ comptes, rien de codé pour Ben.
    par le provider `oracle`, mais couverte ou non par ces conditions : à Ben. Morgan Stanley
    campus — `morganstanley.tal.net` répond, robots.txt le permet, les conditions interdisent la
    reprise publique : au mieux `owner_only`, sur décision de Ben. Citadel et Citadel Securities —
-   conditions « spider, crawl, or scrape » interdits + défi Cloudflare : jamais.
+   conditions « spider, crawl, or scrape » interdits + défi Cloudflare : jamais. *Dépassé le
+   même jour par la PR #77 (fusionnée avant celle-ci) : règle de Ben `tos_restricted` — des CGU
+   seules n'empêchent plus une lecture réservée au propriétaire ; Citadel ×2 lues par leur
+   sitemap, pages d'annonce jamais demandées (`docs/SOURCES.md` § 15).*
 
 Le prompt de notation ne lit pas la liste : chaque modification renoterait toutes les offres du
 compte par l'IA (`score_version`). Les « firmes prioritaires » du prompt de Ben (`profile.yaml`)

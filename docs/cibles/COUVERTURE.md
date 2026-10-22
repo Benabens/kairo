@@ -1,5 +1,9 @@
 # Couverture : Goldman Sachs, Morgan Stanley campus, Citadel (vérifié le 21/10/2026)
 
+> Citadel (§ 3-4) : relevé exact au 21/10, mais la conclusion « pas de connecteur » est dépassée
+> par la règle `tos_restricted` de la PR #77 (sitemap lu pour le propriétaire seul, pages d'annonce
+> jamais demandées, `docs/SOURCES.md` § 15).
+
 Question : ces firmes offrent-elles une source publique autorisée pour lire leurs stages, et que
 disent leurs conditions d'utilisation sur l'accès automatisé ?
 
