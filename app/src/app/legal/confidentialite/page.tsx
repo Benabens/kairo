@@ -64,8 +64,12 @@ export default function ConfidentialitePage() {
             adresse de suivi : pour chaque e-mail qui concerne une de vos candidatures, le domaine de
             l&apos;expéditeur, l&apos;objet, la date, la phrase qui justifie sa lecture (300 caractères au plus)
             et ce que Kairo en a fait. Le reste de l&apos;e-mail et l&apos;adresse de l&apos;expéditeur ne sont
-            jamais gardés ; un e-mail qui ne concerne aucune de vos candidatures n&apos;est ni lu ni gardé.
-            L&apos;objet ou la phrase citée peuvent nommer un recruteur. Pour mettre vos candidatures à jour.
+            jamais gardés. Un e-mail qui peut annoncer une candidature absente de Kairo (accusé de
+            réception, refus, test, entretien) est lu pour la retrouver : Kairo garde alors aussi le nom de
+            l&apos;employeur et l&apos;intitulé du poste tels qu&apos;écrits dans l&apos;e-mail, et ajoute la
+            candidature à votre Pipeline, ou vous la propose. Un e-mail qui ne parle d&apos;aucune
+            candidature n&apos;est pas gardé. L&apos;objet ou la phrase citée peuvent nommer un recruteur.
+            Pour mettre vos candidatures à jour et retrouver celles que vous n&apos;avez pas saisies.
             Base : exécution du contrat, pour une fonction que vous activez et pouvez arrêter à tout moment.
           </li>
           <li>
@@ -163,8 +167,9 @@ export default function ConfidentialitePage() {
           s&apos;engagent contractuellement à ne pas entraîner leurs modèles sur ces données. Aucune décision
           produisant un effet juridique n&apos;est prise automatiquement : une note classe des offres pour
           vous, c&apos;est vous qui décidez de postuler. Un e-mail de recruteur ne change le statut d&apos;une
-          candidature que si sa lecture est sûre (phrase retrouvée mot pour mot, expéditeur authentifié) ; ce
-          changement est affiché dans le Courrier et vous l&apos;annulez d&apos;un clic. Kairo ne répond jamais
+          candidature, ou n&apos;en ajoute une à votre Pipeline, que si sa lecture est sûre (phrase, employeur
+          et intitulé retrouvés mot pour mot, expéditeur authentifié, employeur prouvé) ; ce changement est
+          affiché dans le Courrier et vous l&apos;annulez d&apos;un clic. Kairo ne répond jamais
           à un e-mail et ne suit aucun lien qu&apos;il contient.
         </p>
       </section>

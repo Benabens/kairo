@@ -188,6 +188,24 @@ _Avoid_: synchronisation, intégration Gmail
 L'adresse personnelle et secrète à laquelle une personne fait suivre ses e-mails de recruteurs.
 _Avoid_: adresse de transfert, alias
 
+**Candidature trouvée** :
+Une candidature que Kairo retrouve dans un e-mail de recruteur qui ne se rattache à aucune
+candidature du compte : employeur et intitulé cités mot pour mot, datée de l'e-mail. Ajoutée seule
+au Pipeline quand tout est prouvé (expéditeur authentifié, employeur prouvé, citation), sinon
+« à vérifier » ; la même déjà dans Kairo reçoit l'e-mail, jamais une seconde carte.
+_Avoid_: candidature importée, détectée, découverte (en UI)
+
+**Employeur prouvé** :
+L'e-mail vient d'une plateforme de recrutement (ou d'un relais connu, LinkedIn « jobs-noreply »),
+ou d'un domaine d'une annonce de cet employeur. Un domaine qui reprend seulement le nom ne prouve
+rien.
+_Avoid_: employeur vérifié
+
+**Rattrapage** :
+La relecture des mois passés de la boîte Gmail (`mail_sync.py backfill`), semaine par semaine,
+reprenable. N'existe pas pour l'adresse de suivi.
+_Avoid_: import, backfill (en UI)
+
 ### Réseau : chemins vers une entreprise
 
 **Toi** :

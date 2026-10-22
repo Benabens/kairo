@@ -14,6 +14,7 @@ import { POST_SEND_STEPS, STEP_LABELS, currentStepOf, fmtDay, nextActionFor, ste
 import type { Application, Opportunity } from "@/lib/types";
 import { formatRelative } from "@/lib/format";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { KIND_LABEL } from "@/lib/agenda/echeance";
 import { ACCOUNT_TIME_ZONE } from "@/components/agenda/use-agenda";
 
@@ -67,14 +68,26 @@ export function TimelineSection({
     };
   }, [mailEventIds]);
 
+  const pathname = usePathname();
+  const router = useRouter();
   async function undoFromMail(row: MailRow) {
-    const r = await undoMailAction(row.id);
+    const r = await undoMailAction(row.id, row.createdApplication);
     if (!r.ok) {
       toast.error(`Impossible d'annuler : ${r.error}`);
       return;
     }
     await store.adoptMailEffect(r);
-    toast.success(`${READING_LABEL[row.reading]} annulé · ${opp.company}`);
+    if (r.removed) {
+      // La candidature trouvée dans les e-mails (176) quitte le Pipeline : la fiche n'a plus d'objet.
+      toast.success(`Candidature retirée du Pipeline · ${opp.company}`);
+      if (pathname?.startsWith("/offres/")) router.push("/pipeline");
+      return;
+    }
+    toast.success(
+      row.createdApplication
+        ? `Étape annulée · ${opp.company} : la carte reste, tu l'avais modifiée`
+        : `${READING_LABEL[row.reading]} annulé · ${opp.company}`,
+    );
   }
   const choices: Step[] = step === "wishlist" || step.startsWith("prep_") ? ["sent"] : POST_SEND_STEPS;
 
@@ -136,6 +149,9 @@ export function TimelineSection({
               {e.dueAt ? <p>Échéance : {fmtDay(e.dueAt)}</p> : null}
               {e.note ? <p>{e.note}</p> : null}
               {e.link ? <p><a href={e.link} target="_blank" rel="noreferrer">{e.link}</a></p> : null}
+              {mail[e.id]?.createdApplication ? (
+                <p className="dim">Candidature trouvée dans tes e-mails le {fmtDay(mail[e.id].receivedAt)} ({mail[e.id].senderDomain}).</p>
+              ) : null}
               {mail[e.id]?.quote ? <blockquote className="r-quote">« {mail[e.id].quote} »</blockquote> : null}
               {mail[e.id] && canUndo(mail[e.id]) ? (
                 <button type="button" className="btn btn-subtle btn-sm" onClick={() => void undoFromMail(mail[e.id])}>

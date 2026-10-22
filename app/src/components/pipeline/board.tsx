@@ -49,7 +49,7 @@ import {
   type KanbanColumn,
 } from "@/lib/constants";
 import { daysSince, formatDateShort, daysUntil, referenceNowMs } from "@/lib/format";
-import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf, nextActionFor } from "@/lib/timeline";
+import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf, fmtDay, nextActionFor } from "@/lib/timeline";
 import { selectTracked, useAppState, useAppStore, withStatus } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { otherSpacesWithApplications } from "@/lib/pipeline-spaces";
@@ -73,6 +73,7 @@ import { SendQueue } from "./send-queue";
 import { ProcessMenu } from "./process-menu";
 import { IN_PROCESS_BADGE, processLine, processOf } from "@/lib/company-process";
 import { EXPIRED_BADGE, expiryHeadline } from "@/lib/offer-health";
+import { Icon } from "@/components/ui/icons";
 
 
 // Glyphe « horloge » de l'âge dans l'étape.
@@ -1019,14 +1020,16 @@ function useCardFacts(opp: OpportunityWithApplication) {
   // Hors d'elle : l'annonce retirée (125) et le process en cours dans l'entreprise (126).
   const expiry = state.offerExpiries[opp.id] ?? null;
   const process = processOf(opp.company, state.companyProcesses);
-  return { age, line, tone, next, place: shortLoc(opp), expiry, process };
+  // Trouvée dans les e-mails (176) : le message qui l'a créée.
+  const found = state.foundMail[app.id] ?? null;
+  return { age, line, tone, next, place: shortLoc(opp), expiry, process, found };
 }
 
 type CardFacts = ReturnType<typeof useCardFacts>;
 
 /** Le contenu d'une carte — le même sur le tableau, en main et à l'emplacement de dépose. */
 function CardBody({ opp, facts, onOpen }: { opp: OpportunityWithApplication; facts: CardFacts; onOpen?: () => void }) {
-  const { age, line, tone, place, expiry, process } = facts;
+  const { age, line, tone, place, expiry, process, found } = facts;
   return (
     <>
       {/* Titre = vrai lien vers la fiche (Cmd + clic : nouvel onglet) ; le reste de la carte ouvre la
@@ -1038,6 +1041,11 @@ function CardBody({ opp, facts, onOpen }: { opp: OpportunityWithApplication; fac
         <span className="co">{opp.company}</span>
         {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
         {expiry ? <span className="state-badge retired" title={expiryHeadline(expiry)}>{EXPIRED_BADGE}</span> : null}
+        {found ? (
+          <span className="card-found" role="img" aria-label="Trouvée dans tes e-mails" title={`Trouvée dans tes e-mails le ${fmtDay(found.receivedAt)} (${found.senderDomain})`}>
+            <Icon name="mail" size={12} />
+          </span>
+        ) : null}
         {place ? (
           <>
             <span className="sep" aria-hidden="true">·</span>

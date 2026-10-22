@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Courrier (migrations 155-156) — actions serveur de l'écran « Courrier » et de la fiche.
+ * Courrier (migrations 155-156, 176) — actions serveur de l'écran « Courrier » et de la fiche.
  * Le client est celui de la session (cookies) ; en bypass dev local, celui du propriétaire
  * (`supabase-dev.ts`, jamais en prod). Une action qui pose ou retire un effet rend aussi la
  * candidature, ses étapes et « en process » relus en base : le store les adopte.
@@ -12,13 +12,15 @@ import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readCompanyProcesses } from "./company-process-db";
 import type { CompanyProcess } from "./company-process";
-import { readApplication, toEvent, type ApplicationEventRow } from "./data";
+import { readApplication, supabaseOpportunitiesByIds, toEvent, type ApplicationEventRow } from "./data";
 import { devAuthEnabled } from "./dev-auth";
 import { parseMailRows, parseMailSource, type MailRow, type MailSource } from "./mail";
 import { MOCK_MAIL_ROWS, MOCK_MAIL_SOURCES } from "./mock-data";
 import {
   EMPTY_MAIL,
   MAIL_UNAVAILABLE,
+  addAllFoundMail,
+  addFoundMail,
   applyMail,
   dismissMail,
   forgetMail,
@@ -32,7 +34,7 @@ import { mailForwardDomain, mailForwardEnabled } from "./mail-inbound";
 import { supabaseConfigured } from "./supabase";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
-import type { Application, ApplicationEvent } from "./types";
+import type { Application, ApplicationEvent, Opportunity } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -82,20 +84,36 @@ export async function fetchMailForEvents(eventIds: string[]): Promise<MailRow[]>
   return sb ? readMailForEvents(sb, ids) : [];
 }
 
-export type MailEffectResult =
-  | { ok: true; row: MailRow; application: Application | null; events: ApplicationEvent[]; processes: CompanyProcess[] }
-  | { ok: false; error: string };
+/**
+ * Ce qu'un effet a changé, relu en base : la candidature, ses étapes, « en process » — et, pour
+ * une candidature trouvée (176), son offre (souvent née à l'instant) ou, après Annuler, la carte
+ * retirée (`removed` : son identifiant, que le store efface).
+ */
+export interface MailEffect {
+  row: MailRow;
+  application: Application | null;
+  opportunity: Opportunity | null;
+  events: ApplicationEvent[];
+  processes: CompanyProcess[];
+  removed: string | null;
+}
 
-async function afterEffect(sb: SupabaseClient, row: MailRow): Promise<MailEffectResult> {
+export type MailEffectResult = ({ ok: true } & MailEffect) | { ok: false; error: string };
+
+async function effectOf(sb: SupabaseClient, row: MailRow, processes: CompanyProcess[], removed: string | null = null): Promise<MailEffect> {
   const appId = row.applicationId;
-  const [application, events, processes] = await Promise.all([
+  const [application, events] = await Promise.all([
     appId ? readApplication(sb, appId) : Promise.resolve(null),
     appId
       ? sb.from("application_event").select("*").eq("application_id", appId).then(({ data }) => ((data ?? []) as ApplicationEventRow[]).map(toEvent))
       : Promise.resolve([] as ApplicationEvent[]),
-    readCompanyProcesses(sb),
   ]);
-  return { ok: true, row, application, events, processes };
+  const opportunity = application ? ((await supabaseOpportunitiesByIds(sb, [application.opportunityId]))[0] ?? null) : null;
+  return { row, application, opportunity, events, processes, removed };
+}
+
+async function afterEffect(sb: SupabaseClient, row: MailRow, removed: string | null = null): Promise<MailEffectResult> {
+  return { ok: true, ...(await effectOf(sb, row, await readCompanyProcesses(sb), removed)) };
 }
 
 /** Appliquer un message à vérifier — la candidature (parmi les possibles) et l'étape (le type d'entretien). */
@@ -113,12 +131,46 @@ export async function applyMailAction(id: string, applicationId: string | null, 
   }
 }
 
-export async function undoMailAction(id: string): Promise<MailEffectResult> {
+/** Annuler. Une candidature créée par ce message (176) part avec lui si rien ne l'a touchée : `removed`. */
+export async function undoMailAction(id: string, createdApplication: string | null = null): Promise<MailEffectResult> {
   try {
-    if (!UUID.test(id)) return { ok: false, error: "Message introuvable." };
+    if (!UUID.test(id) || (createdApplication !== null && !UUID.test(createdApplication))) return { ok: false, error: "Message introuvable." };
     const sb = await session();
     if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
-    return afterEffect(sb, await undoMail(sb, id));
+    const row = await undoMail(sb, id);
+    const gone = createdApplication && !(await readApplication(sb, createdApplication)) ? createdApplication : null;
+    return afterEffect(sb, row, gone);
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Ajouter une candidature trouvée (176) : l'intitulé tapé quand l'e-mail ne l'écrit pas, le type d'un entretien. */
+export async function addFoundMailAction(id: string, title: string | null, step: string | null): Promise<MailEffectResult> {
+  try {
+    if (!UUID.test(id)) return { ok: false, error: "Message introuvable." };
+    const typed = typeof title === "string" ? title.trim().slice(0, 300) : "";
+    if (step !== null && !["sent", "rejected", "oa", "phone_screen", "tech_interview", "final_round", "replied", "offer"].includes(step)) {
+      return { ok: false, error: "Étape inconnue." };
+    }
+    const sb = await session();
+    if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
+    return afterEffect(sb, await addFoundMail(sb, id, typed || null, step));
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export type MailBulkResult = { ok: true; effects: MailEffect[] } | { ok: false; error: string };
+
+/** « Tout ajouter » (176) : chaque ligne changée, avec sa candidature relue. */
+export async function addAllFoundMailAction(): Promise<MailBulkResult> {
+  try {
+    const sb = await session();
+    if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
+    const rows = await addAllFoundMail(sb);
+    const processes = await readCompanyProcesses(sb);
+    return { ok: true, effects: await Promise.all(rows.map((row) => effectOf(sb, row, processes))) };
   } catch (err) {
     return failure(err);
   }

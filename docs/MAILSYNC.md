@@ -2,8 +2,8 @@
 
 Idée #29 de Ben (16/10/2026), brief du 20/10 ; décisions Q4-Q6 du 07/10 (`docs/COPILOT-SPEC.md`
 § 11.2). Glossaire : `CONTEXT.md` § Suivi par e-mail. Décisions : `docs/adr/0001`, `docs/adr/0002`.
-Migrations : **155** (journal, effet, annulation) et **156** (adresse de suivi), écrites et
-testées en local, **non appliquées**.
+Migrations : **155** (journal, effet, annulation) et **156** (adresse de suivi), en prod depuis le
+20/10 ; **176** (candidatures trouvées, § 7), écrite et testée en local, **non appliquée**.
 
 ## 1. Ce que ça fait
 
@@ -16,8 +16,9 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
    d'une plateforme de recrutement (Greenhouse, Lever, HackerRank… liste fermée,
    `mail/platforms.py`) et alors le nom de l'entreprise ou un alias déclaré dans le Réseau doit
    être écrit dans le message. Jamais par ressemblance. Plusieurs candidatures chez l'employeur :
-   l'intitulé écrit dans le message départage, sinon la personne choisit. **Un message rattaché à
-   rien n'est ni lu par le modèle ni gardé.**
+   l'intitulé écrit dans le message départage, sinon la personne choisit. Un message rattaché à
+   rien qui peut parler d'une candidature (accusé, refus, test, entretien) la **trouve** (§ 7) ;
+   les autres ne sont ni lus par le modèle ni gardés.
 2. **Lecture** (`mail/read.py`) : le modèle (claude-cli pour Ben, l'API avec quota pour les
    autres) dit ce que dit le message et recopie des mots ; le code retrouve chaque mot dans le
    message (sinon jeté : citation introuvable = « rien à faire »), calcule dates et durées
@@ -72,9 +73,15 @@ du checkout principal à jour, `claude` (CLI) connecté sur le Mac.
    « Afficher vos e-mails et vos paramètres » → Continuer. Le terminal dit « Boîte connectée en
    lecture seule » ; le jeton est dans `~/.config/kairo/gmail-token.json` (0600, toi seul).
 6. **Essai à blanc** : `uv run python mail_sync.py run --dry-run --days 30` — lit, n'écrit rien,
-   n'imprime que des nombres (vus, lus, hors candidatures).
+   n'imprime que des nombres (vus, lus, hors candidatures, candidatures trouvées et sûres).
 7. **Première vraie passe** : `uv run python mail_sync.py run --days 30` → regarde l'écran
-   Courrier (onglets À vérifier, Appliqués, Tout).
+   Courrier (onglets À vérifier, Trouvées, Appliqués, Tout).
+7 bis. **Rattrapage des mois passés** (après la 176) : `uv run python mail_sync.py backfill
+   --dry-run` d'abord (nombres seulement), puis `uv run python mail_sync.py backfill` — depuis le
+   1er juillet de l'année en cours (`--since AAAA-MM-JJ` pour un autre jour), semaine par semaine,
+   200 lectures par le modèle au plus par lancement (`--limit`). Arrêté avant la fin : relancer
+   la même commande, il reprend à la dernière semaine finie (`~/.config/kairo/gmail-backfill.json`,
+   des dates seulement). Idempotent ; il ne touche pas au curseur des passes régulières.
 8. **Toutes les 15 minutes** (LaunchAgent) :
    ```sh
    sed "s/__ALLOWED_EMAIL__/<ton adresse Kairo>/" scraper/com.ben.kairo-mail-sync.plist \
@@ -88,8 +95,11 @@ du checkout principal à jour, `claude` (CLI) connecté sur le Mac.
    <https://myaccount.google.com/permissions>.
 
 Ce que la passe demande à Gmail : seulement les messages des plateformes de recrutement, des
-domaines d'employeurs de tes candidatures, et ceux dont l'objet nomme une de tes entreprises
-(`mail/gmail.py` › `queries`). Le reste de la boîte n'est jamais ouvert. API Gmail : gratuite.
+domaines d'employeurs de tes candidatures, ceux dont l'objet nomme une de tes entreprises et —
+depuis la 176 — ceux dont l'objet parle d'une candidature (`FOUND_SUBJECTS` : application,
+candidature, interview, entretien, assessment…, hors Promotions, Réseaux sociaux et Forums)
+(`mail/gmail.py` › `queries`). Le reste de la boîte n'est jamais ouvert ; un message ouvert qui
+ne passe pas la présélection (`found.candidate`) ne part pas au modèle. API Gmail : gratuite.
 
 Premières semaines : un employeur qui écrit de SON domaine (`janestreet.com`) sans passer par
 une plateforme arrive « à vérifier » (domaine inconnu) la première fois ; l'appliquer fait du
@@ -177,6 +187,63 @@ Pas à pas (Cowork + Ben) :
   fonctions `security definer` qui vérifient que chaque candidature est au compte du message ;
   tests SQL à deux comptes (`scraper/tests/test_mail_db.py`, `test_mail_inbound_db.py`).
 
+## 7. Candidatures trouvées (migration 176, 22/10)
+
+Demande de Ben (22/10) : « que ça capte tout ce à quoi j'ai postulé ». Pour tous les comptes, par
+le même chemin quelle que soit la source (`sync.read_all` : boîte Gmail lue du Mac, adresse de
+suivi lue par le worker Railway) ; rien de codé pour une personne ou un employeur.
+
+1. **Présélection** (`mail/found.py` › `candidate`, sans modèle) : un message rattaché à aucune
+   candidature part au modèle seulement s'il vient d'une plateforme de recrutement ou d'un relais
+   connu, ou d'un domaine qui n'est pas un service grand public et dont l'objet parle d'une
+   candidature. Sinon il est oublié, comme avant.
+2. **Lecture** (`read.find`, prompt `FOUND_SYSTEM`) : le contrat de la § 1 plus l'employeur et
+   l'intitulé du poste, recopiés mot pour mot. Le code les retrouve en mots entiers dans le
+   message (nom affiché, objet, texte), sinon ils sont jetés ; jamais la plateforme qui envoie à
+   la place de l'employeur ; un suffixe « Recruiting », « Careers »… est retiré (ce qui reste est
+   toujours écrit). Sans employeur écrit ou sans candidature (« autre ») : rien n'est gardé.
+3. **Preuve et offre** (`found.proof_of`, `found.offer_of`, RPC `mail_offers_of`) : employeur
+   prouvé = plateforme de recrutement ou de test (pas un agenda : n'importe qui s'en sert), relais
+   connu, ou domaine d'une annonce de cet employeur que le compte voit. Offre du catalogue
+   seulement si l'annonce est prouvée et unique : un lien https du message qui a sa clé d'annonce
+   (`kairo_url_key`, et l'intitulé cité y est écrit), ou employeur + intitulé exacts ; sinon une
+   offre PRIVÉE du compte (source `custom:email`, rangée en stage si l'intitulé le dit, sinon en
+   emploi), comme l'ajout à la main du kanban.
+4. **La base décide** (`mail_discover`) :
+   - **même candidature** (même employeur par nom normalisé + alias explicites du Réseau, même
+     intitulé l'année et la mention de genre mises à part — `mail_post_key`, miroir de `postKey` de
+     l'app —, en Wishlist ou envoyée à un mois près du message ; pour une réponse, refus, test,
+     entretien ou offre, envoyée jusqu'à six mois avant ; ou la même annonce) : le message s'y
+     rattache selon les règles de la § 1, **jamais une seconde carte** ;
+   - **créée seule** : expéditeur authentifié ET employeur prouvé ET citation retrouvée ET
+     intitulé écrit ET pas une offre → la candidature naît à l'étape que le message prouve
+     (Candidaté, Refusé, test en ligne, entretien), **datée du message**, marque « trouvée dans
+     tes e-mails » (carte du Pipeline, fiche) et Annuler ;
+   - **à vérifier** sinon, avec sa raison (expéditeur non prouvé, employeur non prouvé, lecture
+     incertaine, offre, intitulé non écrit) : Courrier › « Ajouter au Pipeline » (intitulé à écrire
+     s'il manque, type d'entretien), « Tout ajouter » (celles qui ont leur intitulé, de la plus
+     ancienne à la plus récente ; une offre se confirme une par une), ou « Écarter ».
+5. **Annuler** (`mail_found_undo`) : la carte créée part avec son offre privée si rien ne l'a
+   touchée depuis (aucune autre étape, note, autre e-mail ni modification) ; sinon seule l'étape
+   de ce message part, la carte reste. Rien d'autre n'est jamais supprimé ; effacer la ligne du
+   journal laisse la carte.
+6. **Affichage** : ce sont des candidatures comme les autres (Pipeline, Entreprises, historique par
+   entreprise, Aujourd'hui) ; Courrier dit « N candidatures trouvées dans tes e-mails · M à
+   ajouter ».
+7. **Rattrapage** : `mail_sync.py backfill` (§ 2, étape 7 bis) pour la boîte Gmail. Pour
+   l'adresse de suivi, il n'existe pas et Courrier le dit : un ancien e-mail transféré à la main
+   vient de la personne, pas de l'employeur (rien ne le prouve).
+8. **Gardé en plus** : l'employeur et l'intitulé cités, l'offre prouvée, la preuve, la candidature
+   et l'offre créées. Jamais le corps. Les fonctions de la personne passent le paywall
+   (`mail_found_guard` : abonnement en cours ou propriétaire) ; le worker n'est pas concerné.
+
+Décisions prises par la session, à confirmer par Ben : « même mois » lu comme **à 31 jours
+près** (pas le mois du calendrier : un accusé du 30/08 et un autre du 02/09 sont la même
+candidature) ; une réponse rejoint une candidature envoyée **jusqu'à six mois** avant elle ;
+une carte en **Wishlist** au même intitulé est toujours la même candidature ; « date de
+candidature = date du message » vaut aussi pour un refus trouvé sans accusé (la vraie date est
+plus tôt, inconnue).
+
 ## 6. Limites connues, suite
 
 - Un recruteur qui écrit d'une adresse personnelle (gmail.com…) n'est pas lu (par construction).
@@ -190,3 +257,8 @@ Pas à pas (Cowork + Ben) :
   e-mail appliqué avant elle n'a que son étape.
 - Ménage (file 7 jours, journal 400 jours) : passe d'entretien du worker Railway, tous comptes.
 - Suite possible : bloc « À vérifier » dans Aujourd'hui (après la fusion de la session agenda).
+- Candidatures trouvées (176) : un employeur qui écrit d'un domaine de service grand public
+  (`google.com` est dans `NOT_EMPLOYER`) n'est trouvé que par sa plateforme de recrutement ;
+  Indeed n'est pas un relais reconnu (format de ses accusés non vérifié) ; un accusé rattaché par
+  son entreprise à une carte d'un AUTRE poste du même employeur reste rattaché à elle (règle de la
+  155, sans intitulé) — à revoir si Ben le voit en vrai.

@@ -514,6 +514,8 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .f-meta .state-badge { height: 16px; margin-left: 6px; }
 /* Carte du Pipeline : le badge ne se rogne jamais ; la société se rogne avant lui, le lieu d'abord. */
 .card-org .state-badge { height: 16px; flex: none; }
+/* Candidature trouvée dans les e-mails (176) : une marque discrète, le détail en infobulle. */
+.card-found { display: inline-flex; flex: none; color: var(--ink-3); }
 .card-org:has(.state-badge) .co { flex: 0 1 auto; }
 .card-org:has(.state-badge) :is(.sep, .where) { display: none; }   /* le lieu reste dans l'infobulle */
 @media (max-width: 560px) { .process-form .process-fields { grid-template-columns: minmax(0, 1fr); } }
@@ -3237,6 +3239,11 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .mail-why { margin-top: 6px; font-size: 1.2rem; line-height: 1.45; color: var(--warn); text-wrap: pretty; }
 .mail-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .mail-select { width: auto; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
+/* Candidatures trouvées (176) : le compte sous le titre, et l'intitulé à écrire quand l'e-mail ne le dit pas. */
+.mail-found { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 1.3rem; color: var(--ink-2); }
+.mail-found-line { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.mail-found .dcard-ico { flex: none; align-self: center; color: var(--ink-3); }
+.mail-title { width: 220px; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
 .mail-forget { margin-left: auto; color: var(--ink-3); }
 .mail-link { margin-top: 6px; display: inline-flex; }
 /* Badges : ceux des états (« en process », « retirée ») ; seul « appliqué » a son ton, celui du oui. */
@@ -3259,6 +3266,8 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
   .mail-row .tile { display: none; }
   .mail-row .mail-fate { order: -1; justify-self: start; margin-top: 0; }
   .mail-forget { margin-left: 0; }
+  /* Quatre onglets (À vérifier, Trouvées, Appliqués, Tout) : deux par ligne plutôt que rognés. */
+  .mail-journal .dcard-head .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ── Page d'abonnement (paywall, 19/10/2026) : la carte de connexion, un peu plus large ── */

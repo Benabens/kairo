@@ -1,7 +1,7 @@
 /**
- * Courrier (migrations 155-156) — module PUR : le journal des messages de recruteurs lus par
- * Kairo, et ce qu'on en dit à l'écran. Glossaire : CONTEXT.md (message de recruteur, lecture,
- * citation, appliqué seul / à vérifier / noté, adresse de suivi).
+ * Courrier (migrations 155-156, 176) — module PUR : le journal des messages de recruteurs lus
+ * par Kairo, et ce qu'on en dit à l'écran. Glossaire : CONTEXT.md (message de recruteur, lecture,
+ * citation, appliqué seul / à vérifier / noté, adresse de suivi, candidature trouvée).
  *
  * Ce que la base garde d'un message : domaine de l'expéditeur, objet, date, la citation vérifiée,
  * l'effet. Jamais le corps : rien ici ne le suppose.
@@ -15,7 +15,7 @@ export const READINGS = ["ack", "rejection", "assessment", "interview", "offer",
 export type MailReading = (typeof READINGS)[number];
 export const FATES = ["applied", "pending", "noted", "dismissed", "undone"] as const;
 export type MailFate = (typeof FATES)[number];
-export const WHYS = ["ambiguous", "sender", "domain", "reading", "not_live", "not_sent", "stale", "offer"] as const;
+export const WHYS = ["ambiguous", "sender", "domain", "reading", "not_live", "not_sent", "stale", "offer", "no_title"] as const;
 export type MailWhy = (typeof WHYS)[number];
 
 export interface MailRow {
@@ -44,6 +44,14 @@ export interface MailRow {
   decidedBy: "kairo" | "person" | null;
   why: MailWhy | null;
   eventId: string | null;
+  /**
+   * Candidature TROUVÉE (176) : un message qui ne se rattachait à aucune. L'employeur et
+   * l'intitulé sont CITÉS mot pour mot (`foundTitle` null : l'e-mail ne l'écrit pas) ;
+   * `createdApplication` : la candidature que ce message a créée (Annuler la retire).
+   */
+  foundCompany: string | null;
+  foundTitle: string | null;
+  createdApplication: string | null;
 }
 
 export interface MailSource {
@@ -93,6 +101,9 @@ export function parseMailRow(raw: unknown): MailRow | null {
     decidedBy: oneOf(["kairo", "person"] as const, r.decided_by),
     why: oneOf(WHYS, r.why),
     eventId: str(r.event_id),
+    foundCompany: str(r.found_company),
+    foundTitle: str(r.found_title),
+    createdApplication: str(r.created_application),
   };
 }
 
@@ -158,7 +169,7 @@ function stepOf(row: MailRow): Step | null {
 
 /** L'effet, posé ou proposé, en une ligne — et « en process » quand il en fait partie. */
 export function effectText(row: MailRow): string {
-  const base = stepEffect(row);
+  const base = isFound(row) ? foundEffect(row) : stepEffect(row);
   if (!row.inProcess) return base;
   if (row.fate === "applied") return row.processId ? `${base} · en process posé` : base;
   return row.fate === "pending" ? `${base} · et en process` : base;
@@ -195,8 +206,22 @@ function stepEffect(row: MailRow): string {
   }
 }
 
+/** Une candidature trouvée : « Ajoutée au Pipeline en Candidaté », « À ajouter · Test en ligne… ». */
+function foundEffect(row: MailRow): string {
+  const step = stepOf(row);
+  const what =
+    step === "sent" || step === "rejected"
+      ? `en ${APPLICATION_STATUS_LABELS[step === "sent" ? "applied" : "rejected"]}`
+      : `· ${step === "offer" ? "Offre reçue" : stepEffect(row)}`;
+  if (row.fate === "applied") return `Ajoutée au Pipeline ${what}`;
+  return `${row.fate === "pending" ? "À ajouter" : "Pas ajoutée"} ${what}`;
+}
+
 /** Pourquoi Kairo attend la personne, et quoi regarder. */
 export function whyText(row: MailRow, ctx: { company: string | null; statusLabel: string | null }): string | null {
+  if (isFoundToAdd(row) && row.why === "domain") {
+    return `Employeur non prouvé : rien ne montre que ${row.senderDomain} écrit pour ${row.foundCompany}. Vérifie avant d'ajouter.`;
+  }
   switch (row.why) {
     case "ambiguous":
       return `Plusieurs candidatures possibles${ctx.company ? ` chez ${ctx.company}` : ""} : choisis laquelle.`;
@@ -216,6 +241,8 @@ export function whyText(row: MailRow, ctx: { company: string | null; statusLabel
       return "E-mail plus ancien que la dernière étape notée.";
     case "offer":
       return "Une offre se confirme toi-même.";
+    case "no_title":
+      return "L'e-mail n'écrit pas l'intitulé du poste : écris-le pour l'ajouter.";
     default:
       return null;
   }
@@ -225,19 +252,56 @@ export function statusLabel(status: ApplicationStatus | null | undefined): strin
   return status ? APPLICATION_STATUS_LABELS[status] : null;
 }
 
+/** Une candidature trouvée dans les e-mails (176), ajoutée ou non. */
+export const isFound = (row: MailRow): boolean => row.foundCompany !== null;
+
+/** Une candidature trouvée qui n'est pas (ou plus) dans le Pipeline : elle s'ajoute d'un clic. */
+export const isFoundToAdd = (row: MailRow): boolean =>
+  isFound(row) &&
+  row.applicationId === null &&
+  row.candidates.length === 0 &&
+  row.reading !== "other" &&
+  (row.fate === "pending" || row.fate === "dismissed" || row.fate === "undone");
+
 export const canUndo = (row: MailRow): boolean => row.fate === "applied";
 export const canDismiss = (row: MailRow): boolean => row.fate === "pending";
+export const canAdd = isFoundToAdd;
+/** « Ajouter » demande l'intitulé quand l'e-mail ne l'écrit pas. */
+export const needsTitle = (row: MailRow): boolean => isFoundToAdd(row) && row.foundTitle === null;
 export const canApply = (row: MailRow): boolean =>
-  row.reading !== "other" && (row.fate === "pending" || row.fate === "dismissed" || row.fate === "undone");
+  !isFoundToAdd(row) && row.reading !== "other" && (row.fate === "pending" || row.fate === "dismissed" || row.fate === "undone");
+
+/** « Tout ajouter » : les candidatures trouvées à vérifier qui ont leur intitulé — une offre se confirme une par une (même règle que `mail_found_add_all`). */
+export const addableInBulk = (row: MailRow): boolean =>
+  isFoundToAdd(row) && row.fate === "pending" && row.foundTitle !== null && row.reading !== "offer";
+
+/** Les candidatures trouvées : ajoutées au Pipeline, et à ajouter (dont combien en un clic). */
+export function foundSummary(rows: MailRow[]): { added: number; toAdd: number; bulk: number } {
+  return {
+    added: rows.filter((r) => isFound(r) && r.fate === "applied").length,
+    toAdd: rows.filter((r) => isFoundToAdd(r) && r.fate === "pending").length,
+    bulk: rows.filter(addableInBulk).length,
+  };
+}
+
+/** « 12 candidatures trouvées dans tes e-mails · 3 à ajouter » ; null tant qu'il n'y en a aucune. */
+export function foundLine(rows: MailRow[]): string | null {
+  const { added, toAdd } = foundSummary(rows);
+  const total = added + toAdd;
+  if (total === 0) return null;
+  const head = `${total} candidature${total > 1 ? "s" : ""} trouvée${total > 1 ? "s" : ""} dans tes e-mails`;
+  return toAdd > 0 ? `${head} · ${toAdd} à ajouter` : head;
+}
 
 /* ------------------------------------------------------------------ */
 /* Journal                                                             */
 /* ------------------------------------------------------------------ */
 
-export type JournalTab = "pending" | "applied" | "all";
+export type JournalTab = "pending" | "found" | "applied" | "all";
 
 export function filterJournal(rows: MailRow[], tab: JournalTab): MailRow[] {
   if (tab === "pending") return rows.filter((r) => r.fate === "pending");
+  if (tab === "found") return rows.filter(isFound);
   if (tab === "applied") return rows.filter((r) => r.fate === "applied");
   return rows;
 }
@@ -245,9 +309,30 @@ export function filterJournal(rows: MailRow[], tab: JournalTab): MailRow[] {
 export function journalCounts(rows: MailRow[]): Record<JournalTab, number> {
   return {
     pending: rows.filter((r) => r.fate === "pending").length,
+    found: rows.filter(isFound).length,
     applied: rows.filter((r) => r.fate === "applied").length,
     all: rows.length,
   };
+}
+
+/** La marque d'une candidature trouvée dans les e-mails (carte du Pipeline, fiche) : le message qui l'a créée. */
+export interface FoundMark {
+  mailId: string;
+  receivedAt: string;
+  senderDomain: string;
+}
+
+/** Les marques du compte, par candidature : celles que la base dit créées par un message (176). */
+export function parseFoundMarks(raw: unknown): Record<string, FoundMark> {
+  const out: Record<string, FoundMark> = {};
+  if (!Array.isArray(raw)) return out;
+  for (const r of raw as Record<string, unknown>[]) {
+    const app = str(r?.created_application);
+    const id = str(r?.id);
+    const at = str(r?.received_at);
+    if (app && id && at) out[app] = { mailId: id, receivedAt: at, senderDomain: str(r.sender_domain) ?? "" };
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
