@@ -25,6 +25,7 @@ import { localToday, processDetail } from "@/lib/company-process";
 import { fetchApplyLimits } from "@/lib/data-actions";
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
+import { OfferLink } from "@/components/ui/offer-link";
 
 /** L'historique de l'entreprise vu de cette offre (ses AUTRES candidatures), ou null. */
 export function useOfferStanding(opp: Pick<Opportunity, "id" | "company"> | null): OfferStanding | null {
@@ -49,20 +50,18 @@ export function useMarkOf(today: string = localToday()): (opp: Pick<Opportunity,
  */
 export function HistoryMark({ mark, opportunityId }: { mark: OfferMark; opportunityId: string }) {
   const store = useAppStore();
+  // Un lien vers la fiche, ouverte sur l'historique (Cmd + clic : la page de l'offre).
   return (
-    <button
-      type="button"
+    <OfferLink
+      bare
+      id={opportunityId}
       className={`hist-mark ${mark.tone}`}
       title={mark.detail}
-      aria-label={`${mark.text}. ${mark.detail} Ouvrir l'historique.`}
-      onClick={(e) => {
-        e.stopPropagation();
-        store.resume(opportunityId, "history");
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
+      label={`${mark.text}. ${mark.detail} Ouvrir l'historique.`}
+      onOpen={() => store.resume(opportunityId, "history")}
     >
       {mark.text}
-    </button>
+    </OfferLink>
   );
 }
 
@@ -112,7 +111,6 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
 
 /** Le panneau : les candidatures de l'entreprise, où chacune s'est arrêtée, et quand retenter. */
 export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: string; standing: OfferStanding; currentId: string | null; today: string }) {
-  const store = useAppStore();
   const state = useAppState();
   const { history } = standing;
   const headingId = useId();
@@ -141,7 +139,7 @@ export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: s
                 {current ? (
                   <span className="hist-title">{p.title}<span className="dim"> · cette offre</span></span>
                 ) : (
-                  <button type="button" className="hist-title tlink-btn" onClick={() => store.openDrawer(p.opportunityId)}>{p.title}</button>
+                  <OfferLink bare id={p.opportunityId} className="hist-title tlink-btn">{p.title}</OfferLink>
                 )}
                 <span className="hist-status">{pastStatus(p)}</span>
               </div>

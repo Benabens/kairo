@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
+import { ScoreBadge, Tile } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { isProvisionalScore } from "@/lib/constants";
 import { daysSinceContact, freshnessOf, FRESHNESS_LABELS, orderedAffiliations } from "@/lib/reseau/contacts";
 import { dayMonth, periodToISO, shortDate } from "@/lib/reseau/dates";
@@ -504,11 +505,11 @@ function OpenOffers({ c, today }: { c: Contact; today: string }) {
               app.openDrawer(o.id);
             };
             return (
-              <div key={o.id} className="ag-row ag-row-sm r-offer" tabIndex={0} onClick={open} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), open())}>
+              <div key={o.id} className="ag-row ag-row-sm r-offer has-olink" tabIndex={0} {...offerRowHandlers(o.id, open)}>
                 <Tile company={o.company} size={24} />
                 <div className="ag-body">
                   <div className="ag-title">
-                    <TitleLink url={o.url}>{o.title}</TitleLink>
+                    <OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink>
                   </div>
                   <div className="ag-meta">
                     {organizationName}

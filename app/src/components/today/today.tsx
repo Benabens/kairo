@@ -11,7 +11,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { openOnKey, ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
@@ -249,10 +250,10 @@ function BestOffers({ best, today, loading, failed, empty, rowClass, entering, o
           const open = () => onOpen(o.id);
           const mark = markOf(o);
           return (
-            <div key={o.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+            <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
               <Tile company={o.company} />
               <div className="ag-body">
-                <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
+                <div className="ag-title"><OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
                 <div className="ag-meta">
                   {o.company}
                   {mark ? <HistoryMark mark={mark} opportunityId={o.id} /> : null}
@@ -322,10 +323,10 @@ function Repostuler({ space, rowClass, entering, onOpen }: { space: Space; rowCl
           const c = companyOf(o.company);
           const open = () => onOpen(o.id);
           return (
-            <div key={o.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+            <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
               <Tile company={o.company} />
               <div className="ag-body">
-                <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
+                <div className="ag-title"><OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
                 <div className="ag-meta">
                   {o.company}
                   {c ? <><span className="sep">·</span>{`refus ${c.refusal.endedOn ? `le ${shortDay(c.refusal.endedOn)}` : "noté"}, délai écoulé depuis le ${shortDay(c.reapplyOn)}`}</> : null}
@@ -376,10 +377,10 @@ function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]
         {shown.map((p, i) => {
           const open = () => onOpen(p.o.id);
           return (
-            <div key={p.a.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+            <div key={p.a.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(p.o.id, open)}>
               <Tile company={p.o.company} />
               <div className="ag-body">
-                <div className="ag-title">{p.o.company}</div>
+                <div className="ag-title"><OfferLink id={p.o.id} onOpen={open} stretch focusable={false} label={`${p.o.company}, ${p.o.title}`}>{p.o.company}</OfferLink></div>
                 <div className="ag-meta">{p.o.title}</div>
               </div>
               <span className={`outcome o-${p.outcome}`}>
@@ -431,10 +432,10 @@ function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }
           const offerId = x.open?.type === "offer" ? x.open.id : null;
           const mark = offerId && x.company ? markOf({ id: offerId, company: x.company }) : null;
           return (
-            <div key={x.id} className={`ag-row ag-row-sm${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+            <div key={x.id} className={`ag-row ag-row-sm${offerId ? " has-olink" : ""}${rowClass}`} style={delay(i, entering)} tabIndex={0} {...(offerId ? offerRowHandlers(offerId, open) : { onClick: open, onKeyDown: openOnKey(open) })}>
               <Tile company={x.company ?? x.title} size={24} />
               <div className="ag-body">
-                <div className="ag-title">{x.title}</div>
+                <div className="ag-title">{offerId ? <OfferLink id={offerId} onOpen={open} stretch focusable={false}>{x.title}</OfferLink> : x.title}</div>
                 <div className="ag-meta">
                   {x.label}
                   {x.company ? <><span className="sep">·</span>{x.company}</> : null}
@@ -457,6 +458,23 @@ function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }
         </Link>
       </div>
     </section>
+  );
+}
+
+/** Une entrée de l'agenda : un lien vers la fiche quand elle ouvre une offre, un bouton sinon (rappel, échéance seule). */
+function AgendaTarget({ it, className, title, onOpen, children }: { it: AgendaItem; className: string; title?: string; onOpen: (it: AgendaItem) => void; children: ReactNode }) {
+  const offerId = it.open.type === "offer" ? it.open.id : it.open.type === "echeance" ? it.open.offer : null;
+  if (offerId) {
+    return (
+      <OfferLink bare id={offerId} className={className} title={title} onOpen={() => onOpen(it)}>
+        {children}
+      </OfferLink>
+    );
+  }
+  return (
+    <button type="button" className={className} title={title} onClick={() => onOpen(it)}>
+      {children}
+    </button>
   );
 }
 
@@ -494,13 +512,13 @@ function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today:
                     <ul>
                       {list.map((it) => (
                         <li key={it.id}>
-                          <button type="button" className={`wk-item k-${it.kind}`} onClick={() => onOpen(it)} title={[it.title, it.detail, it.time].filter(Boolean).join(" · ")}>
+                          <AgendaTarget it={it} className={`wk-item k-${it.kind}`} onOpen={onOpen} title={[it.title, it.detail, it.time].filter(Boolean).join(" · ")}>
                             <Icon name={AGENDA_ICON[it.kind]} size={12} strokeWidth={2} />
                             <span className="wk-text">
                               <b>{it.title}</b>
                               {it.detail || it.time ? <span>{[it.time, it.detail].filter(Boolean).join(" · ")}</span> : null}
                             </span>
-                          </button>
+                          </AgendaTarget>
                         </li>
                       ))}
                     </ul>
@@ -518,7 +536,7 @@ function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today:
             <div key={g.day} className="ag-daygroup" role="group" aria-label={dayLabel(g.day, today)}>
               <p className="ag-day" aria-hidden="true">{dayLabel(g.day, today)}</p>
               {g.items.map((it) => (
-                <button key={it.id} type="button" className={`ag-row ag-line k-${it.kind}`} onClick={() => onOpen(it)}>
+                <AgendaTarget key={it.id} it={it} className={`ag-row ag-line k-${it.kind}`} onOpen={onOpen}>
                   <span className="ag-kind" aria-hidden="true">
                     <Icon name={AGENDA_ICON[it.kind]} size={13} strokeWidth={2} />
                   </span>
@@ -527,7 +545,7 @@ function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today:
                     {it.detail ? <span className="ag-meta">{it.detail}</span> : null}
                   </span>
                   <span className="ag-when">{it.time ? <b>{it.time}</b> : null}</span>
-                </button>
+                </AgendaTarget>
               ))}
             </div>
           ))}

@@ -22,6 +22,7 @@ import type {
 } from "./types";
 import { NO_APPLY } from "./types";
 import type { Eligibility } from "./eligibility";
+import type { OfferExpiry } from "./offer-health";
 import { KIND_TO_SPACE } from "./constants";
 
 /* ------------------------------------------------------------------ */
@@ -890,7 +891,83 @@ const RAW: RawOpportunity[] = [
     scoreReason:
       "Idéal pour héberger une démo ML/NLP de portfolio gratuitement avec candidature légère, mais deadline courte à ne pas rater.",
   },
+  // ---- Textes d'annonce tels que la base les garde : op-041 .. op-042 -------
+  // op-041 : reprise Indeed, Markdown de JobSpy (échappements « \- », gras collé, puces « * »),
+  // annonce retirée (MOCK_OFFER_EXPIRIES). Texte de l'annonce réelle, coquille « H ave » comprise.
+  {
+    kind: "job",
+    title: "2027 | EMEA | Paris | The Core Quantitative Strats | Seasonal/Off Cycle Internship",
+    company: "Goldman Sachs",
+    companyDomain: "goldmansachs.com",
+    location: "Paris, Île-de-France, France",
+    remote: false,
+    url: "https://fr.indeed.com/viewjob?jk=demo-goldman-core-strats",
+    description: [
+      "**About the program**Our Off\\-Cycle Internship Program offers internships of varying length based on program/university for undergraduate students. You will be fully immersed in our day\\-to\\-day activities.",
+      "",
+      "",
+      "As a participant, you will:",
+      "",
+      "",
+      "* Receive training designed to help you succeed",
+      "* H ave the opportunity to work on real responsibilities alongside fellow interns and our people",
+      "",
+      "**Submitting Your Application*** Each applicant has the opportunity to apply to up to 4 separate business / location combinations in any given recruiting year. Any additional application will be auto withdrawn. In order to apply to an additional opportunity, you must withdraw a current application that has not been turned down.",
+      "* A single applicant should not create multiple email addresses to apply to additional opportunities",
+      "",
+      "  ",
+      "**About the division**",
+      "",
+      "Our quantitative strategists are at the cutting edge of our business, solving real\\-world problems through a variety of analytical methods. As a member of our team, you will use your advanced training in mathematics, programming and logical thinking to construct quantitative models that drive our success in global financial markets.",
+      "",
+      "### **Basic Qualifications**",
+      "",
+      "* Currently pursuing a Bachelor's, Master's or PhD in a quantitative field (mathematics, physics, engineering, computer science)",
+      "* Strong programming skills in Python, C\\+\\+ or Java",
+      "* Fluency in English; *French is a plus*",
+      "",
+      "Goldman Sachs is an equal employment/affirmative action employer \\- see [our policy](https://www.goldmansachs.com/careers/footer/disability-statement.html).",
+    ].join("\n"),
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "indeed",
+    postedDaysAgo: 41,
+    deadlineInDays: null,
+    score: 43,
+    scoreReason:
+      "Stage quant à Paris dans une banque cible, mais calibré pour les étudiants en fin de cursus ; sans date de début compatible.",
+  },
+  // op-042 : page carrière Greenhouse, HTML de l'API (titres, gras, listes, entités).
+  {
+    kind: "internship",
+    title: "Software Engineering Intern, Payments Infrastructure (Summer 2027)",
+    company: "Stripe",
+    companyDomain: "stripe.com",
+    location: "Dublin, Ireland",
+    remote: false,
+    url: "https://stripe.com/jobs/listing/software-engineering-intern-payments/demo",
+    description:
+      "<h2>Who we are</h2> <h3>About Stripe</h3> <p>Stripe is a financial infrastructure platform for businesses. Millions of companies&nbsp;&mdash; from the world&rsquo;s largest enterprises to the most ambitious startups &mdash; use Stripe to accept payments.</p>" +
+      "<h3>What you&rsquo;ll do</h3><ul><li>Design, build and ship <strong>production code</strong> on the systems that move money</li><li>Work with a mentor and a team of engineers on a scoped project</li><li>Present your work at the end of the internship</li></ul>" +
+      "<h3>Who you are</h3><p>We&rsquo;re looking for someone who meets the minimum requirements to be considered for the role.</p><ol><li>Pursuing a degree in <em>computer science</em> or a related field</li><li>Graduating in 2028 or later</li></ol>" +
+      "<p><a href=\"https://stripe.com/jobs/university\">Learn more about university recruiting</a>.</p><script>alert('jamais exécuté')</script>",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "ats:greenhouse:stripe",
+    postedDaysAgo: 4,
+    deadlineInDays: 18,
+    score: 84,
+    scoreReason:
+      "Stage d'ingénierie logicielle dans une équipe infra paiements, ouvert aux diplômés 2028 : colle au profil et au calendrier.",
+  },
 ];
+
+/** Offres de démonstration dont l'annonce est retirée (migration 125, `offers_health.py`). */
+export const MOCK_OFFER_EXPIRIES: Record<string, OfferExpiry> = {
+  "op-041": { at: isoDateTime(-2, 6, 0), reason: "aggregator_age", evidence: null },
+};
 
 /** Transforme les enregistrements bruts en `Opportunity[]` typés et datés. */
 export const MOCK_OPPORTUNITIES: Opportunity[] = RAW.map((raw, index) => {

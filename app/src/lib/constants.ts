@@ -46,6 +46,9 @@ export function isSpace(value: string): value is Space {
 }
 
 /** kind -> espace parent. */
+/** Le nom d'un espace (« Stages », « Jobs », « Programmes »). */
+export const SPACE_LABELS = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
+
 export const KIND_TO_SPACE: Record<Kind, Space> = SPACES.reduce(
   (acc, space) => {
     for (const kind of space.kinds) acc[kind] = space.id;

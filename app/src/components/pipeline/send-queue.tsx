@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { Tile } from "@/components/ui/atoms";
+import { OfferLink } from "@/components/ui/offer-link";
 import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import { formatDateShort } from "@/lib/format";
 import { fetchCopilotQuota, fetchQueueFacts } from "@/lib/data-actions";
@@ -128,14 +129,14 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           {/* Ce qui part maintenant ; le reste se compte, il viendra au tour suivant. */}
           {ai.rows.map((r, i) => (
             <li key={r.id}>
-              <button type="button" className="sendq-row" onClick={() => openRow(r)} aria-label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
+              <OfferLink bare id={r.id} className="sendq-row" onOpen={() => openRow(r)} label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
                 <span className="mono rank" aria-hidden="true">{i + 1}</span>
                 <Tile company={r.company} size={24} />
                 <span className="t">{r.title} — {r.company}</span>
                 <span className="note" data-coverage={r.coverage} data-ai={r.ai}>{queueRowNote(r)}</span>
                 <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
                 <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
-              </button>
+              </OfferLink>
             </li>
           ))}
         </ol>
@@ -144,14 +145,14 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur, entreprise où tu es déjà en process, ou trop tôt pour y repostuler">
             {held.map((r) => (
               <li key={r.id}>
-                <button type="button" className="sendq-row" onClick={() => openRow(r)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
+                <OfferLink bare id={r.id} className="sendq-row" onOpen={() => openRow(r)} label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
                   <span className="mono rank" aria-hidden="true">—</span>
                   <Tile company={r.company} size={24} />
                   <span className="t">{r.title} — {r.company}</span>
                   <span className="note" data-coverage={r.coverage}>{queueRowNote(r)}</span>
                   <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
                   <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
-                </button>
+                </OfferLink>
               </li>
             ))}
           </ul>

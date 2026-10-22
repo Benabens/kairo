@@ -55,9 +55,8 @@ import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
 import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
-import { htmlToText } from "./html-text";
 import type { Eligibility } from "./eligibility";
-import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
+import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { orgNameKey } from "./reseau/capture";
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
@@ -229,7 +228,7 @@ export async function savePipelinePrefs(prefs: PipelinePrefs): Promise<ActionRes
  */
 export async function fetchOfferExpiry(opportunityId: string): Promise<OfferExpiry | null> {
   const sb = await serverSupabase();
-  if (!sb) return null;
+  if (!sb) return MOCK_OFFER_EXPIRIES[opportunityId] ?? null;
   return (await readOfferExpiries(sb, [opportunityId]))[opportunityId] ?? null;
 }
 
@@ -438,9 +437,9 @@ async function enqueueViaRpc(
 
 /**
  * Texte de l'annonce, lu à l'ouverture de la fiche — le snapshot initial ne
- * l'embarque pas (36 Mo sur 14 000 offres). Les annonces HTML (Greenhouse)
- * sont converties en texte. Chaîne vide si l'offre n'en a pas (ou n'existe
- * plus).
+ * l'embarque pas (36 Mo sur 14 000 offres). Rendu tel que la source l'a donné
+ * (Markdown, HTML, texte) : la fiche le lit en blocs sûrs (`lib/annonce-text.ts`).
+ * Chaîne vide si l'offre n'en a pas (ou n'existe plus).
  */
 export async function fetchDescription(opportunityId: string): Promise<string> {
   const sb = await serverSupabase();
@@ -453,7 +452,7 @@ export async function fetchDescription(opportunityId: string): Promise<string> {
     .eq("id", opportunityId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return htmlToText((data as { description: string | null } | null)?.description ?? "");
+  return (data as { description: string | null } | null)?.description ?? "";
 }
 
 /**
@@ -557,16 +556,26 @@ export async function unseeAutoTasksAction(keys: string[]): Promise<ActionResult
   return attempt((sb) => unseeAutoTasks(sb, Array.isArray(keys) ? keys : []));
 }
 
+/** Résultats de ⌘K : les offres, et celles dont l'annonce est retirée (125), à ranger dessous. */
+export interface SearchResult {
+  rows: Opportunity[];
+  expired: Record<string, OfferExpiry>;
+}
+
 /**
  * Recherche ⌘K sur l'ensemble du catalogue (titre ou société, chaque mot),
  * pas seulement les offres du snapshot : écartées et non scorées comprises,
  * quel que soit l'espace. Lancée à la frappe, jamais au chargement initial.
- * Fixtures : même filtre, en mémoire.
+ * Les annonces retirées sont dites (sans la 125 : aucune). Fixtures : même filtre, en mémoire.
  */
-export async function searchOpportunities(query: string): Promise<Opportunity[]> {
+export async function searchOpportunities(query: string): Promise<SearchResult> {
   const sb = await serverSupabase();
-  if (!sb) return mockSearchOpportunities(query);
-  return supabaseSearchOpportunities(sb, query);
+  if (!sb) {
+    const rows = mockSearchOpportunities(query);
+    return { rows, expired: Object.fromEntries(rows.flatMap((r) => (MOCK_OFFER_EXPIRIES[r.id] ? [[r.id, MOCK_OFFER_EXPIRIES[r.id]]] : []))) };
+  }
+  const rows = await supabaseSearchOpportunities(sb, query);
+  return { rows, expired: await readOfferExpiries(sb, rows.map((r) => r.id)) };
 }
 
 export type ManualAddActionResult =

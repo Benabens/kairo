@@ -1180,6 +1180,19 @@ export async function supabaseSearchOpportunities(
   return ((data ?? []) as OpportunityRow[]).map(toOpportunity);
 }
 
+/**
+ * Page d'une offre (`/offres/<id>`) : la ligne telle que le compte la voit (RLS de
+ * `my_opportunity` : une offre réservée ou ajoutée par un autre compte n'y est pas), avec son
+ * texte. null : introuvable pour ce compte.
+ */
+export async function supabaseOfferPage(sb: SupabaseClient, id: string): Promise<Opportunity | null> {
+  const { data, error } = await sb.from(OPPORTUNITY_VIEW).select(`${OPPORTUNITY_COLUMNS},description`).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row = data as OpportunityRow & { description: string | null };
+  return { ...toOpportunity(row), description: row.description ?? "" };
+}
+
 /** Mode fixtures : même règle, en mémoire. */
 export function mockSearchOpportunities(query: string, limit = SEARCH_LIMIT): Opportunity[] {
   const words = searchWords(query);

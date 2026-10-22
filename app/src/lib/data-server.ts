@@ -14,6 +14,7 @@
  *      /auth/signout, qui purge et renvoie sur /login.
  */
 import "server-only";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -27,6 +28,7 @@ import {
   mockTodaySlice,
   supabaseBootstrapData,
   supabaseInboxView,
+  supabaseOfferPage,
   supabaseTodaySlice,
   viewClock,
   type BootstrapData,
@@ -35,7 +37,10 @@ import {
 import { readTodos, type TodoRead } from "./todo-db";
 import { INBOX_PREFS_COOKIE, parseInboxPrefs, type InboxPrefs } from "./inbox";
 import { INBOX_BUFFER, INBOX_PAGE, initialInboxQuery, type InboxQuery, type InboxView } from "./inbox-view";
-import type { Space } from "./types";
+import type { Opportunity, Space } from "./types";
+import { MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES } from "./mock-data";
+import { readOfferExpiries } from "./offer-health-db";
+import type { OfferExpiry } from "./offer-health";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { withApplyCloudDemo } from "./apply-cloud-demo";
 import { supabaseConfigured } from "./supabase";
@@ -250,3 +255,28 @@ export function getServerTodaySlice(space: Space): Promise<TodaySlice | null> {
 export function getServerTodos(): Promise<TodoRead | null> {
   return pageRead("todo", (sb): Promise<TodoRead> | TodoRead => (sb ? readTodos(sb) : { available: false }));
 }
+
+/** Ce que la page d'une offre (`/offres/<id>`) lit avec elle. */
+export type OfferPageRead =
+  | { status: "ok"; opp: Opportunity; expiry: OfferExpiry | null }
+  | { status: "missing" }
+  | { status: "error" };
+
+/**
+ * Page d'une offre : la ligne telle que le compte la voit (RLS), son texte et son état
+ * « retirée » (125, lu à part : sans la migration, aucune offre n'est retirée). Lue une fois
+ * par requête (`cache` : le titre de l'onglet et la page partagent la lecture).
+ */
+export const getServerOfferPage = cache(async (id: string): Promise<OfferPageRead> => {
+  const read = await pageRead("offre", async (sb): Promise<OfferPageRead> => {
+    if (!sb) {
+      const opp = MOCK_OPPORTUNITIES.find((o) => o.id === id);
+      return opp ? { status: "ok", opp, expiry: MOCK_OFFER_EXPIRIES[id] ?? null } : { status: "missing" };
+    }
+    const opp = await supabaseOfferPage(sb, id);
+    if (!opp) return { status: "missing" };
+    const expiry = (await readOfferExpiries(sb, [id]))[id] ?? null;
+    return { status: "ok", opp, expiry };
+  });
+  return read ?? { status: "error" };
+});
