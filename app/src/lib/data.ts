@@ -17,6 +17,8 @@
 import {
   LAST_VISIT_AT,
   MOCK_ACTIVITIES,
+  MOCK_ALIAS_GROUPS,
+  MOCK_AMAZON_TEST,
   MOCK_APPLICATIONS,
   MOCK_EVENTS,
   MOCK_OPPORTUNITIES,
@@ -69,8 +71,9 @@ import { DEFAULT_PIPELINE_PREFS, type PipelinePrefs } from "./pipeline-board";
 import { readPipelinePrefs } from "./pipeline-prefs";
 import type { CompanyProcess } from "./company-process";
 import { readCompanyProcesses } from "./company-process-db";
-import type { CompanyReapply, PostingRule } from "./company-history";
-import { readAliasGroups, readCompanyReapplies, readPostingRules } from "./company-history-db";
+import type { CompanyReapply, InterviewTrace, PostingRule } from "./company-history";
+import { readAliasGroups, readCompanyReapplies, readInterviewTraces, readPostingRules } from "./company-history-db";
+import { demoInterviews } from "./interviews/demo";
 import { readEcheances } from "./agenda/db";
 import { DEMO_ECHEANCES } from "./agenda/demo";
 import type { Echeance } from "./agenda/echeance";
@@ -673,6 +676,8 @@ export interface BootstrapData {
   targetsAvailable: boolean;
   /** Offres suivies dont l'annonce énonce un délai de recandidature (151) : identifiant → règle. */
   postingRules: Record<string, PostingRule>;
+  /** Entretiens notés dans la page Entretiens (142), sans leur contenu : l'historique par entreprise. Vide sans elle. */
+  interviewTraces: InterviewTrace[];
   /** Échéances du compte (`echeance`, 160) ; null sans elle (l'agenda lit alors la timeline). */
   echeances: Echeance[] | null;
   /** Offres suivies dont l'annonce est retirée (125) : identifiant → expiration ; vide sans elle. */
@@ -698,6 +703,14 @@ function mockInboxCounts(): Record<Space, InboxCounts> {
 /** Session des fixtures (mode sans Supabase). */
 const MOCK_USER: SessionUser = { email: "demo@kairo.local", name: null };
 
+/** Démo : les entretiens de la page Entretiens, plus le test HackerRank rattaché à la candidature Amazon. */
+export function demoTraces(): InterviewTrace[] {
+  return [
+    ...demoInterviews().map((i) => ({ id: i.id, applicationId: i.applicationId, company: i.company, role: i.role, title: i.title, kind: i.kind, heldOn: i.heldOn, platform: i.platform, outcome: i.outcome })),
+    MOCK_AMAZON_TEST,
+  ];
+}
+
 export function mockBootstrapData(): BootstrapData {
   return {
     opportunities: MOCK_OPPORTUNITIES,
@@ -714,11 +727,12 @@ export function mockBootstrapData(): BootstrapData {
     lastVisitAt: LAST_VISIT_AT,
     pipelinePrefs: DEFAULT_PIPELINE_PREFS,
     companyProcesses: [],
-    companyAliasGroups: [],
-    companyReapplies: [],
+    companyAliasGroups: MOCK_ALIAS_GROUPS,
+    companyReapplies: [{ id: "demo-reapply-amazon", company: "Amazon", months: 9, note: null, keys: MOCK_ALIAS_GROUPS[0] }],
     companyTargets: [],
     targetsAvailable: true,
     postingRules: {},
+    interviewTraces: demoTraces(),
     echeances: DEMO_ECHEANCES,
     offerExpiries: {},
     inboxCounts: mockInboxCounts(),
@@ -924,7 +938,7 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets] = await Promise.all([
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets, interviewTraces] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -961,6 +975,8 @@ export async function supabaseBootstrapData(
     readEcheances(sb),
     // Entreprises cibles (175) : Réglages et la fiche. Jamais bloquant.
     readCompanyTargets(sb),
+    // Entretiens notés (142), sans leur contenu : jusqu'où une candidature est allée. Jamais bloquant.
+    readInterviewTraces(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -997,6 +1013,7 @@ export async function supabaseBootstrapData(
     companyTargets: targets.targets,
     targetsAvailable: targets.available,
     postingRules,
+    interviewTraces,
     echeances,
     offerExpiries,
     inboxCounts,

@@ -66,7 +66,7 @@ import { inProcessRefusal, processOf } from "./company-process";
 import { buildHistoryIndex, reapplyRefusal, standingOf, type HistoryEntry } from "./company-history";
 import { readAliasGroups, readCompanyReapplies, readPostingRules } from "./company-history-db";
 import { parisDay } from "./dashboard";
-import type { Application, ApplicationEvent, ApplicationStatus, ApplyStatus } from "./types";
+import type { Application, ApplicationEvent, ApplicationStatus, ApplyStatus, Kind } from "./types";
 import { readCompanyProcesses } from "./company-process-db";
 import { expiredRefusal } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
@@ -707,7 +707,8 @@ async function refuseRetiredOrInProcess(sb: SupabaseClient, apps: JobRow[], conf
 /**
  * Historique par entreprise (150-151) : une candidature dans une entreprise dont le délai de
  * recandidature n'est pas écoulé — celui que la personne a noté, sinon celui d'une annonce, cité
- * — ou qui limite les candidatures par saison alors qu'une est déjà partie, ne se prépare pas
+ * — ou qui limite les candidatures par saison alors qu'une est déjà partie —, ou au MÊME poste
+ * qu'une candidature déjà partie (même intitulé comparable, 21/10), ne se prépare pas
  * sans sa confirmation explicite (`confirm_reapply: true`). La MÊME règle que la fiche et la file
  * (`lib/company-history.ts`). Jamais un blocage : une question. Illisible : rien n'est demandé.
  */
@@ -728,7 +729,7 @@ async function refuseTooEarly(sb: SupabaseClient, apps: JobRow[], confirmed: boo
   }
   const offerIds = [...new Set([...mine.map((a) => a.opportunity_id), ...apps.map((a) => a.opportunity_id)])];
   const [offers, rules, aliasGroups, reapplies] = await Promise.all([
-    byIds<{ id: string; company: string | null; title: string | null }>(offerIds, (chunk) => sb.from(OPPORTUNITY_VIEW).select("id,company,title").in("id", chunk)),
+    byIds<{ id: string; company: string | null; title: string | null; kind: string | null }>(offerIds, (chunk) => sb.from(OPPORTUNITY_VIEW).select("id,company,title,kind").in("id", chunk)),
     readPostingRules(sb, offerIds),
     readAliasGroups(sb),
     readCompanyReapplies(sb),
@@ -754,8 +755,11 @@ async function refuseTooEarly(sb: SupabaseClient, apps: JobRow[], confirmed: boo
   const index = buildHistoryIndex({ entries, aliasGroups, reapplies, postingRules: rules });
   const today = parisDay(deps.now().toISOString());
   for (const app of apps) {
-    const company = text(offerOf.get(app.opportunity_id)?.company) ?? text(app.job?.company);
-    const standing = standingOf(company, app.opportunity_id, index, rules[app.opportunity_id]);
+    const offer = offerOf.get(app.opportunity_id);
+    const company = text(offer?.company) ?? text(app.job?.company);
+    const title = text(offer?.title) ?? text(app.job?.title);
+    const post = title ? { title, kind: (offer?.kind ?? null) as Kind | null } : null;
+    const standing = standingOf(company, app.opportunity_id, index, rules[app.opportunity_id], post);
     const refusal = standing ? reapplyRefusal(standing, today) : null;
     if (refusal) refuse(409, "reapply_too_early", refusal);
   }

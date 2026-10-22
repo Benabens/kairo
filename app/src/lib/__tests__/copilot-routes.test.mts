@@ -649,6 +649,16 @@ describe("POST /batches : trop tôt pour repostuler (historique par entreprise, 
     assert.equal(optiver, 201);
   });
 
+  it("le même poste qu'un refus, même sans délai connu : la question d'abord (21/10)", async () => {
+    refusedAtPinterest(null);
+    db.tables.my_opportunity.find((o) => o.id === OLD_OPP)!.title = "Software Engineering Intern (m/f/d)";
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, body], [409, { error: { code: "reapply_too_early", message: "Tu as déjà postulé à ce même poste chez Pinterest : refus le 1 oct. Confirme pour préparer quand même." } }]);
+    assert.equal(db.tables.copilot_run.length, 0);
+    const [confirmed] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP], confirm_reapply: true } });
+    assert.equal(confirmed, 201);
+  });
+
   it("l'historique d'un compte ne touche pas les autres", async () => {
     refusedAtPinterest();
     const [alice] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" });

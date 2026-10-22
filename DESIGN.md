@@ -44,7 +44,10 @@ c'est la bordure `--line-strong` qui porte le bord —, jamais en décoration ni
 - **Score 0-100, couleur = palier, le chiffre est toujours donné** : `--score-hi` vert (≥ 90) · `--score-mid` bleu (75-89) ·
   `--score-low` ambre (55-74) · `--score-min` rouge (< 55). Un score de repli (heuristique) est **provisoire** : bord pointillé + tilde.
 - **Statuts pipeline** : Wishlist violet · Candidaté bleu · Réponse ambre · Entretien turquoise · Offre vert · archivés `--ink-4`.
-- **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante.
+- **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante — **une exception, demandée par Ben le
+  21/10 : la page Entreprises** pose sur la tuile l'icône publique du site de l'employeur (`/favicon.ico`), seulement quand
+  l'annonce prouve ce site (page carrière du registre servie par son domaine, `lib/company-logo.ts`), chargée sans référent ; elle
+  ne s'affiche qu'une fois chargée, la tuile reste dessous.
 - **Logo Kairo** : lockup « maison v9 » (13/10/2026) — stèle inchangée + mot dessiné sans police ; composants `KairoLockup` / `KairoWordmark` / `KairoMark` (`components/shell/brand.tsx`), sidebar = stèle 32 → écart 8 → mot 23 centré (proportions du lockup : mot à 74 %). Construction, tailles minimales, couleurs, fichiers : `docs/brand/LOGO.md`. Jamais le mot tapé dans une police.
 - **Groupes (Réseau)** : `--grp-cyan` · `--grp-green` · `--grp-amber` · `--grp-coral` · `--grp-violet` — les hues des statuts,
   tempérées (texte ≥ 4.5:1 sur panel). Seul usage : le point d'un groupe et la teinte des types de fait.
@@ -137,7 +140,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   au-dessus ; la rangée garde le focus clavier. Carte du Pipeline : le titre est le lien, la carte reste la poignée du glisser-déposer.
 - **Fiche d'une offre** (fenêtre et page `/offres/<id>`, refonte du 21/10, `OfferFiche`) : `--modal-w` 880 px (940 ≥ 1440), voile
   `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1. En-tête de la fenêtre : espace / « Signal » ou « Candidature »,
-  copier le lien, page complète, Annonce, Fermer. Grille : en tête le titre (21 px, 22 en page) puis tuile + entreprise (600, `ink`) · lieu,
+  copier le lien, page complète, Annonce, Fermer. Grille : en tête le titre (21 px, 22 en page) puis tuile + entreprise (600, `ink`, soulignée : lien vers la page Entreprises filtrée sur elle) · lieu,
   puis l'état de l'offre hors d'elle (en process, déjà postulé, **retirée = un encadré court en pointillé sur `--bg-inset`, pas une
   section**) ; à droite (272 px) la note 26 px mono, les propriétés (`<dl>` : date limite, type, espace, rémunération, lieu, source,
   publiée), les actions — **collantes pendant la lecture** ; dessous, « Pourquoi ce score » (≤ 72 ch), éligibilité, réseau, dossier,
@@ -145,9 +148,23 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   HTML de l'annonce inséré), timeline, notes ; une candidature garde le texte de l'annonce replié en bas. ≤ 720 px : le titre d'abord,
   puis la note, les propriétés sur deux colonnes et les actions, puis le reste. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
   La page : la même fiche dans un panneau, sous une barre (fil « Inbox ou Pipeline / espace / signal », copier le lien, Annonce).
-- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Contacts / Offres / Annonces retirées, texte ≥ `ink-3`. Une offre =
-  **une ligne** (pastille de note alignée, titre rogné, entreprise · lieu rognés après lui, espace s'il n'est pas celui de l'écran,
-  « Retirée ») ; les annonces retirées toujours sous les ouvertes. Pied : « ↵ ouvrir la fiche · ⌘↵ nouvel onglet ».
+- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Contacts / Entreprises / Offres / Annonces retirées, texte
+  ≥ `ink-3`. Une offre = **une ligne** (pastille de note alignée, titre rogné, entreprise · lieu rognés après lui, marque
+  d'historique de l'entreprise, espace s'il n'est pas celui de l'écran, « Retirée ») ; les annonces retirées toujours sous les
+  ouvertes. Une entreprise où une candidature est partie porte la marque d'historique à droite (non cliquable à part) et mène à
+  la page Entreprises filtrée sur elle. Pied : « ↵ ouvrir la fiche · ⌘↵ nouvel onglet ».
+- **Page Entreprises (21/10, demande de Ben : « un grand tableau Excel… surtout Ctrl+F »)** : un vrai `<table>`, TOUTES les lignes
+  dans la page (ni virtualisation, ni groupe replié, ni texte au seul survol — les cellules s'enroulent, rien n'est rogné), une
+  ligne par candidature envoyée (Wishlist sur interrupteur), groupée par entreprise sous une ligne de synthèse (`--bg-card`) ;
+  chaque ligne redit le nom de l'entreprise (et celui de l'offre s'il est autre), la synthèse tous ses noms : Ctrl+F « amazon »
+  trouve aussi la ligne AWS. En-tête (`--bg-inset`) et colonne Entreprise collants, fonds opaques ; la zone défile dans les deux
+  sens (région focalisable), jamais la page ; colonnes : Entreprise · Poste (type, lieu, lien d'annonce dessous) · Envoyée le ·
+  Étape atteinte · Issue (pastille de statut) · Refus le · Où ça a bloqué · Repostuler (délai dessous) — tout tient en 1440.
+  Tri par en-tête (`aria-sort`), filtre (« / »), export CSV (« ; », dates AAAA-MM-JJ, formules neutralisées). Logique pure :
+  `lib/company-book.ts`.
+- **Marque d'historique** (`hist-mark`) : la dernière issue et sa date en clair (« Refus le 12/03 pour SDE Intern · repostuler dès le
+  12/09 ») ; le même poste qu'une candidature partie se dit plus fort, ton `same` (fond `--warn` 13 %, texte mêlé d'`--ink`, 650) —
+  jamais rouge : aucun effet sur la note.
 - **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Entretiens, Mon CV, Réglages), à
   droite le sélecteur d'espace (menu verre) et **un seul bouton « Scanner »** (statut + dernier scan). **Ni cloche ni engrenage**
   (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.

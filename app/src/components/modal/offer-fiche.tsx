@@ -24,6 +24,7 @@ import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { AgedCopyNotice, CompanyProcessLine, ProcessConfirm, RetiredNotice, useOfferExpiry } from "./offer-state";
 import { localToday, processOf } from "@/lib/company-process";
 import { reapplyQuestion, standingOf } from "@/lib/company-history";
+import { entreprisesHref } from "@/lib/company-book";
 import { CompanyHistoryLine } from "@/components/history/company-history";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
@@ -306,7 +307,7 @@ export function OfferFiche({
         }
         // Trop tôt pour repostuler (délai de l'annonce ou le sien), ou une candidature par saison : la question d'abord.
         const day = localToday();
-        const standing = standingOf(company, oppId, selectHistoryIndex(state), state.postingRules[oppId]);
+        const standing = standingOf(company, oppId, selectHistoryIndex(state), state.postingRules[oppId], { title: opp.title, kind: opp.kind });
         const tooEarly = standing ? reapplyQuestion(standing, day) : null;
         if (tooEarly && !reapplyConfirmed.current) {
           setReapplyAsk({ message: tooEarly });
@@ -449,7 +450,17 @@ export function OfferFiche({
         {/* L'entreprise vit sous le titre (choix de Ben, labo épure) ; le lieu à côté, en retrait. */}
         <p className="m-org">
           <Tile company={opp.company} size={24} />
-          <span className="m-co">{opp.company}</span>
+          <Link
+            className="m-co m-org-link"
+            href={entreprisesHref(opp.company)}
+            replace={leaving}
+            onClick={(e) => {
+              if (!opensElsewhere(e)) leaveFiche();
+            }}
+            title={`Toutes tes candidatures chez ${opp.company}`}
+          >
+            {opp.company}
+          </Link>
           {place ? (
             <>
               <span className="sep" aria-hidden="true">·</span>

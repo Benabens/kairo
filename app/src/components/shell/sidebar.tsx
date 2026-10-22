@@ -113,6 +113,7 @@ export function Sidebar() {
             </li>
           ))}
         </ul>
+        <SideLink href="/entreprises" icon="table" label="Entreprises" active={isActive("/entreprises")} title="Chaque entreprise où tu as postulé : jusqu'où c'est allé, quand repostuler" />
         <SideLink href="/echeances" icon="flag" label="Échéances" active={isActive("/echeances")} title="Entretiens, tests et dates limites, jour par jour" />
         <SideLink href="/entretiens" icon="interview" label="Entretiens" active={isActive("/entretiens")} title="Tes entretiens et tests passés, et t'y entraîner" />
         <SideLink href="/cv" icon="cv" label="Mon CV" active={isActive("/cv")} title="Chaque ligne de ton CV, prête pour l'entretien" />

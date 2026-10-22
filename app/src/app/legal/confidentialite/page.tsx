@@ -92,6 +92,12 @@ export default function ConfidentialitePage() {
           peuvent mentionner le nom d&apos;un recruteur, repris tel que publié. Kairo ne procède à aucune
           prospection, ne vend aucune donnée et n&apos;établit aucun profil publicitaire.
         </p>
+        <p>
+          La page Entreprises affiche l&apos;icône publique du site d&apos;un employeur quand Kairo connaît ce
+          site par son annonce : votre navigateur la demande directement à ce site, sans lui dire d&apos;où vient
+          la demande ; ce site voit alors votre adresse IP, comme lorsque vous ouvrez l&apos;annonce. Rien
+          n&apos;est copié ni gardé par Kairo.
+        </p>
       </section>
       <section>
         <h2>3. Les contacts que vous enregistrez dans le Réseau</h2>

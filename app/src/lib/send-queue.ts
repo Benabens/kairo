@@ -88,7 +88,7 @@ export interface QueueRow {
   tooEarly?: OfferStanding;
   /** Une autre candidature est en cours dans l'entreprise : dit sur la ligne, elle part quand même. */
   double?: string;
-  /** Ce que l'historique de l'entreprise dit d'autre (« déjà postulé · refus en mars ») : dit sur la ligne. */
+  /** Ce que l'historique de l'entreprise dit d'autre (« refus le 12/03 pour SDE Intern ») : dit sur la ligne. */
   past?: string;
   dossier: QueueDossier;
   score: number | null;
@@ -166,7 +166,7 @@ export function sendQueue(
     // L'annonce est retirée (passe de nuit, 125) : plus rien à remplir.
     if (facts[opp.id]?.expired) continue;
     const inProcess = processOf(opp.company, processes);
-    const standing = history ? standingOf(opp.company, opp.id, history.index, history.rules?.[opp.id]) : null;
+    const standing = history ? standingOf(opp.company, opp.id, history.index, history.rules?.[opp.id], { title: opp.title, kind: opp.kind }) : null;
     const tooEarly = standing && reapplyQuestion(standing, history!.today) ? standing : null;
     const double = standing ? doubleLine(standing) : null;
     const mark = standing && !double && !tooEarly ? offerMark(standing, history!.today) : null;

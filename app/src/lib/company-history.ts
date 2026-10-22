@@ -15,11 +15,27 @@
  */
 import { orgNameKey } from "./reseau/capture";
 import { currentStepOf, isStep, STEP_LABELS, type Step } from "./timeline";
-import type { Application, ApplicationEvent } from "./types";
+import type { Application, ApplicationEvent, Kind } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Entrées                                                             */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Un entretien ou un test noté dans la page Entretiens (142), tel que l'historique le lit : son
+ * type, sa date, sa plateforme, son résultat. Rattaché à une candidature du compte, ou pas.
+ */
+export interface InterviewTrace {
+  id: string;
+  applicationId: string | null;
+  company: string;
+  role: string | null;
+  title: string | null;
+  kind: string;
+  heldOn: string;
+  platform: string | null;
+  outcome: string;
+}
 
 /** Une candidature du compte, avec ce qu'il faut de son offre. */
 export interface HistoryEntry {
@@ -28,6 +44,8 @@ export interface HistoryEntry {
   title: string;
   application: Application;
   events: readonly ApplicationEvent[];
+  /** Ses entretiens notés dans la page Entretiens : ils disent jusqu'où elle est allée. */
+  interviews?: readonly InterviewTrace[];
 }
 
 /** Ce qu'une annonce énonce (151) : un délai en durée ISO 8601, ou, sans délai, une règle de saison. */
@@ -78,6 +96,25 @@ export function parseCompanyReapplies(raw: unknown): CompanyReapply[] {
   });
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Les entretiens lus dans la table `interview` (142) ; une ligne illisible est laissée de côté. */
+export function parseInterviewTraces(raw: unknown): InterviewTrace[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return raw.flatMap((r) => {
+    const row = (r ?? {}) as Record<string, unknown>;
+    const id = str(row.id);
+    const company = str(row.company);
+    const heldOn = str(row.held_on)?.slice(0, 10) ?? null;
+    if (!id || !company || !heldOn || !DAY.test(heldOn)) return [];
+    return [{
+      id, applicationId: str(row.application_id), company, role: str(row.role), title: str(row.title),
+      kind: str(row.kind) ?? "other", heldOn, platform: str(row.platform), outcome: str(row.outcome) ?? "pending",
+    }];
+  });
+}
+
 /** `company_alias_groups` (150) : les clés de chaque organisation à plusieurs noms. */
 export function parseAliasGroups(raw: unknown): string[][] {
   if (!Array.isArray(raw)) return [];
@@ -100,6 +137,8 @@ export interface PastApplication {
   applicationId: string;
   title: string;
   company: string;
+  /** L'intitulé comparable (`postKey`) : de quoi reconnaître le même poste. */
+  postKey: string;
   /** Partie chez l'employeur (étape « Envoyée » ou au-delà, ou une issue). */
   sent: boolean;
   /** Envoyée et sans issue. */
@@ -110,6 +149,8 @@ export interface PastApplication {
   reached: Step | null;
   /** Entretiens techniques passés. */
   interviews: number;
+  /** La plateforme du dernier test en ligne noté dans Entretiens (« HackerRank ») ; null : inconnue. */
+  testPlatform: string | null;
   outcome: Outcome | null;
   sentOn: string | null;
   /** Dernière trace datée (étape, envoi, contact). */
@@ -150,6 +191,8 @@ export type ReapplyRule =
 /** L'historique vu d'une offre : ses AUTRES candidatures dans l'entreprise, et quand retenter. */
 export interface OfferStanding {
   history: CompanyHistory;
+  /** Le nom à dire : celui de l'offre regardée (« Amazon »), sinon celui de l'historique. */
+  name: string;
   /** Les candidatures de l'entreprise, sans celle de cette offre. */
   others: PastApplication[];
   /** Parmi elles, les envoyées (la plus récente d'abord). */
@@ -161,6 +204,10 @@ export interface OfferStanding {
   rule: ReapplyRule | null;
   /** Jour où le délai est écoulé (délai connu et une candidature terminée) ; sinon null. */
   reapplyOn: string | null;
+  /** Parmi les envoyées, celles au MÊME poste que l'offre (la plus récente d'abord) ; vide sans l'offre. */
+  same: PastApplication[];
+  /** Le nom du poste de l'offre dans une phrase : « stage », « poste », « programme ». */
+  noun: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -168,10 +215,17 @@ export interface OfferStanding {
 /* ------------------------------------------------------------------ */
 
 /** Ordre des étapes franchies après l'envoi : l'étape atteinte est la plus haute. */
-const REACH: Partial<Record<Step, number>> = {
+export const REACH: Partial<Record<Step, number>> = {
   sent: 1, followed_up: 2, replied: 3, oa: 4, phone_screen: 5, tech_interview: 6, final_round: 7, offer: 8,
 };
 const OUTCOMES: readonly Step[] = ["rejected", "ghosted", "offer"];
+/**
+ * L'étape qu'un entretien noté dans Entretiens prouve franchie (`interview.kind`, 142). Un entretien
+ * comportemental ou une étude de cas sont au rang d'un entretien, sans être « techniques ».
+ */
+export const STEP_OF_INTERVIEW: Record<string, Step> = {
+  online_test: "oa", phone_screen: "phone_screen", technical: "tech_interview", behavioral: "tech_interview", case_study: "tech_interview", final_round: "final_round",
+};
 
 const day = (iso: string | null | undefined): string | null => (typeof iso === "string" && iso.length >= 10 ? iso.slice(0, 10) : null);
 const latest = (days: (string | null)[]): string | null => days.reduce<string | null>((a, b) => (b && (!a || b > a) ? b : a), null);
@@ -182,11 +236,17 @@ function pastOf(entry: HistoryEntry): PastApplication | null {
   const events = [...entry.events];
   const step = currentStepOf(app, events);
   const stepsSeen = events.map((e) => e.step).filter(isStep);
-  const reachedRank = Math.max(0, ...[step, ...stepsSeen].map((s) => REACH[s] ?? 0));
+  const traces = entry.interviews ?? [];
+  const tracedSteps = traces.flatMap((t) => (STEP_OF_INTERVIEW[t.kind] ? [STEP_OF_INTERVIEW[t.kind]] : []));
+  const stepRank = Math.max(0, ...[step, ...stepsSeen].map((s) => REACH[s] ?? 0));
   const outcome = (OUTCOMES as Step[]).includes(step) ? (step as Outcome) : null;
-  const sent = reachedRank > 0 || outcome !== null || Boolean(app.appliedAt || app.submittedAt);
+  // « Envoyée » ne se lit que dans la candidature (même règle que le serveur du copilote) : un
+  // entretien noté dans Entretiens ne fait jamais partir une carte de la Wishlist.
+  const sent = stepRank > 0 || outcome !== null || Boolean(app.appliedAt || app.submittedAt);
   // Une offre ignorée dans l'Inbox n'est pas une candidature.
   if (step === "ignored" && !sent) return null;
+  // Jusqu'où elle est allée : ses étapes, et ses entretiens notés — seulement pour une candidature partie.
+  const reachedRank = Math.max(stepRank, ...tracedSteps.map((s) => REACH[s] ?? 0));
   const reached = sent ? ((Object.entries(REACH).find(([, r]) => r === Math.max(1, reachedRank))?.[0] as Step | undefined) ?? "sent") : null;
   const dayOf = (s: Step) => latest(events.filter((e) => e.step === s).map((e) => day(e.occurredAt)));
   // L'issue datée par son étape, sinon par le dernier contact (posé quand la carte change de colonne) —
@@ -198,11 +258,15 @@ function pastOf(entry: HistoryEntry): PastApplication | null {
     applicationId: app.id,
     title: entry.title,
     company: entry.company.trim(),
+    postKey: postKey(entry.title),
     sent,
     active: sent && outcome === null,
     step,
     reached,
-    interviews: events.filter((e) => e.step === "tech_interview").length,
+    // Un entretien peut être à la fois une étape et une fiche d'Entretiens : le plus grand des deux comptes,
+    // jamais leur somme ; seuls les entretiens techniques comptent (un comportemental n'en est pas un).
+    interviews: Math.max(events.filter((e) => e.step === "tech_interview").length, traces.filter((t) => t.kind === "technical").length),
+    testPlatform: [...traces].filter((t) => t.kind === "online_test" && t.platform?.trim()).sort((a, b) => b.heldOn.localeCompare(a.heldOn))[0]?.platform?.trim() ?? null,
     outcome,
     sentOn: sent ? earliest([...events.filter((e) => e.step === "sent").map((e) => day(e.occurredAt)), day(app.appliedAt), day(app.submittedAt)]) : null,
     lastOn: latest([...events.map((e) => day(e.occurredAt)), day(app.appliedAt), day(app.submittedAt), day(app.lastContactAt), endedOn]),
@@ -258,6 +322,48 @@ export function buildHistoryIndex(src: HistorySources): HistoryIndex {
     history.personRule = reapplies.find((r) => r.keys.some((k) => history.keys.includes(k))) ?? null;
   }
   return { byKey, groups, reapplies };
+}
+
+/* ------------------------------------------------------------------ */
+/* Le même poste                                                       */
+/* ------------------------------------------------------------------ */
+
+/** La mention de genre d'un intitulé (« (m/f/d) », « H/F », « all genders ») — celle de `dedupe.title_key`. */
+const GENDER = /\(?\b(?:[hfmwdxn](?:\/[hfmwdxn]){1,2}|all genders?)\b\)?/giu;
+const YEAR = /^(?:19|20)\d\d$/;
+
+/**
+ * L'intitulé comparable d'un poste : celui du catalogue (`scraper/dedupe.py`, `title_key` : sans
+ * casse, accents, ponctuation ni mention de genre), l'année en moins — le stage d'été 2027 est le
+ * même stage que celui de 2026, c'est la date du refus qui dit s'il est loin. Égalité seulement,
+ * jamais ressemblance : « Software Engineer Intern, London » n'est pas celui de Paris. La même
+ * annonce vue sur deux sources a le même intitulé (`cluster_key` l'exige) ; la même adresse est la
+ * même offre, déjà écartée (l'historique vu d'une offre ne parle que des AUTRES).
+ */
+export function postKey(title: string | null | undefined): string {
+  return orgNameKey((title ?? "").replace(GENDER, " "))
+    .split(" ")
+    .filter((w) => w !== "" && !YEAR.test(w))
+    .join(" ");
+}
+
+/** L'offre regardée : son intitulé, pour reconnaître le même poste ; son type, pour le nommer. */
+export interface OfferPost {
+  title: string;
+  kind?: Kind | null;
+}
+
+/** Une candidature au même poste que l'offre : même intitulé comparable. */
+function isSamePost(p: PastApplication, post: OfferPost): boolean {
+  const key = postKey(post.title);
+  return key !== "" && p.postKey === key;
+}
+
+const NOUN: Partial<Record<Kind, string>> = { internship: "stage", job: "poste", scholarship: "programme", excellence_program: "programme" };
+
+/** Le nom du poste dans une phrase : « stage », « poste » (par défaut), « programme ». */
+function nounOf(post: OfferPost | null | undefined): string {
+  return (post?.kind && NOUN[post.kind]) ?? "poste";
 }
 
 export function historyOf(company: string | null | undefined, index: HistoryIndex): CompanyHistory | null {
@@ -319,12 +425,14 @@ function ruleOf(history: CompanyHistory, extra: PostingRule | null | undefined):
  * la dernière trace datée de la dernière candidature TERMINÉE (le refus, s'il est daté : le plus
  * prudent). Une candidature encore en cours ne fait partir aucun délai : c'est une double
  * candidature, elle se dit. `rule` : ce que l'annonce de l'offre ouverte énonce, quand on le sait.
+ * `post` : l'intitulé et le type de l'offre, pour reconnaître le même poste (`same`).
  */
 export function standingOf(
   company: string | null | undefined,
   opportunityId: string | null,
   index: HistoryIndex,
   rule?: PostingRule | null,
+  post?: OfferPost | null,
 ): OfferStanding | null {
   const history = historyOf(company, index);
   if (!history) return null;
@@ -336,18 +444,21 @@ export function standingOf(
   let reapplyOn: string | null = null;
   if (last && effective?.from === "person") reapplyOn = effective.months === 0 ? last : addWait(last, `P${effective.months}M`);
   else if (last && effective?.from === "posting") reapplyOn = addWait(last, effective.wait);
-  return { history, others, sent, active: sent.filter((p) => p.active), ended, rule: effective, reapplyOn };
+  const same = post ? sent.filter((p) => isSamePost(p, post)) : [];
+  const name = company?.trim().replace(/\s+/g, " ") || history.name;
+  return { history, name, others, sent, active: sent.filter((p) => p.active), ended, rule: effective, reapplyOn, same, noun: nounOf(post) };
 }
 
 /* ------------------------------------------------------------------ */
 /* Ce qui se dit                                                       */
 /* ------------------------------------------------------------------ */
 
-const MONTH = new Intl.DateTimeFormat("fr-FR", { month: "long", timeZone: "UTC" });
-const MONTH_YEAR = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 const SHORT = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 const at = (d: string): Date => new Date(`${d}T12:00:00Z`);
 const daysBetween = (from: string, to: string): number => Math.round((at(to).getTime() - at(from).getTime()) / DAY_MS);
+
+/** « Refus après le test HackerRank » → « refus après le test HackerRank » : la casse des noms propres reste. */
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** Fin de phrase : un mois abrégé (« oct. ») porte déjà son point. */
 const end = (text: string): string => (text.endsWith(".") ? text : `${text}.`);
@@ -357,9 +468,21 @@ export function shortDay(d: string): string {
   return SHORT.format(at(d));
 }
 
-/** « en mars », ou « en mars 2026 » quand c'est loin (plus de dix mois). */
-function inMonth(d: string, today: string): string {
-  return `en ${(daysBetween(d, today) > 300 ? MONTH_YEAR : MONTH).format(at(d))}`;
+/** « 12/03 » cette année-ci ; « 12/03/2025 », « 12/03/2027 » une autre année — jamais deux « 12/03 » qui se confondent. */
+export function numericDay(d: string, today: string): string {
+  const [y, m, day] = d.slice(0, 10).split("-");
+  return y === today.slice(0, 4) ? `${day}/${m}` : `${day}/${m}/${y}`;
+}
+
+const TITLE_MAX = 28;
+
+/** Un intitulé assez court pour une marque : coupé au dernier mot qui tient, avec « … ». Le détail le dit en entier. */
+function shortTitle(title: string): string {
+  const t = title.trim().replace(/\s+/g, " ");
+  if (t.length <= TITLE_MAX) return t;
+  const cut = t.slice(0, TITLE_MAX + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 8 ? cut.slice(0, space) : t.slice(0, TITLE_MAX)).replace(/[\s,;:·–-]+$/u, "")}…`;
 }
 
 /** « dans 11 j », « dans 2 mois » */
@@ -381,7 +504,8 @@ const REACH_PHRASE: Partial<Record<Step, string>> = {
 export function blockLabel(p: PastApplication): string {
   const head = p.outcome === "ghosted" ? "Sans nouvelles" : "Refus";
   if (!p.reached || (REACH[p.reached] ?? 0) <= REACH.replied!) return `${head} ${p.outcome === "ghosted" ? "après l'envoi" : "sur dossier"}`;
-  if (p.reached === "tech_interview") return `${head} ${p.interviews > 1 ? `après ${p.interviews} entretiens techniques` : "après l'entretien technique"}`;
+  if (p.reached === "tech_interview") return `${head} ${p.interviews > 1 ? `après ${p.interviews} entretiens techniques` : p.interviews === 1 ? "après l'entretien technique" : "après l'entretien"}`;
+  if (p.reached === "oa" && p.testPlatform) return `${head} après le test ${p.testPlatform}`;
   return `${head} ${REACH_PHRASE[p.reached] ?? `après « ${STEP_LABELS[p.reached]} »`}`;
 }
 
@@ -389,7 +513,7 @@ export function blockLabel(p: PastApplication): string {
 export function pastLine(p: PastApplication): string {
   if (!p.sent) return `${p.title} · ${STEP_LABELS[p.step].toLowerCase()}`;
   if (p.outcome === "offer") return `${p.title} · offre${p.endedOn ? ` le ${shortDay(p.endedOn)}` : ""}`;
-  if (p.outcome) return `${p.title} · ${blockLabel(p).toLowerCase()}${p.endedOn ? `, le ${shortDay(p.endedOn)}` : ""}`;
+  if (p.outcome) return `${p.title} · ${lowerFirst(blockLabel(p))}${p.endedOn ? `, le ${shortDay(p.endedOn)}` : ""}`;
   const where = p.reached && p.reached !== "sent" ? ` · ${STEP_LABELS[p.reached].toLowerCase()}` : "";
   return `${p.title} · envoyée${p.sentOn ? ` le ${shortDay(p.sentOn)}` : ""}${where}`;
 }
@@ -434,7 +558,8 @@ export function reapplyLine(s: OfferStanding, today: string): string | null {
   return s.reapplyOn <= today ? end(`Tu peux repostuler depuis le ${shortDay(s.reapplyOn)}`) : `Repostuler possible à partir du ${shortDay(s.reapplyOn)} (${within(today, s.reapplyOn)}).`;
 }
 
-export type MarkTone = "active" | "past" | "wait" | "ready";
+/** `same` : le même poste qu'une candidature déjà partie — dit plus fort (jamais en rouge : aucun effet sur la note). */
+export type MarkTone = "active" | "past" | "wait" | "ready" | "same";
 
 export interface OfferMark {
   /** La marque, courte (une ligne d'une liste dense). */
@@ -445,8 +570,11 @@ export interface OfferMark {
 }
 
 /**
- * La marque d'une offre : ce que ses AUTRES candidatures dans l'entreprise disent. null : aucune
- * n'est partie (la Wishlist et les dossiers en préparation ne se disent pas ici).
+ * La marque d'une offre : ce que ses AUTRES candidatures dans l'entreprise disent, avec la dernière
+ * issue et sa date en clair (« Refus le 12/03 pour SDE Intern · repostuler dès le 12/09 »). Le même
+ * poste qu'une candidature déjà partie passe devant tout et se dit plus fort (« Même stage que le
+ * refus du 12/03 »). null : aucune n'est partie (la Wishlist et les dossiers en préparation ne se
+ * disent pas ici).
  */
 export function offerMark(s: OfferStanding, today: string): OfferMark | null {
   if (s.sent.length === 0) return null;
@@ -454,21 +582,60 @@ export function offerMark(s: OfferStanding, today: string): OfferMark | null {
   const more = s.sent.length > 3 ? ` (et ${s.sent.length - 3} autre${s.sent.length > 4 ? "s" : ""})` : "";
   const when = reapplyLine(s, today);
   const ruleText = s.rule ? ruleLine(s.rule) : null;
-  const detail = [end(`Chez ${s.history.name} : ${lines.join(" ; ")}${more}`), when, ruleText].filter(Boolean).join(" ");
+  const same = s.same[0];
+  const detail = [same ? sameSentence(s, same) : null, end(`Chez ${s.name} : ${lines.join(" ; ")}${more}`), when, ruleText].filter(Boolean).join(" ");
+  const tail = s.reapplyOn && s.reapplyOn > today ? ` · repostuler dès le ${numericDay(s.reapplyOn, today)}` : "";
+  if (same) return { text: `${sameHead(s, same, today)}${same.active ? "" : tail}`, tone: "same", detail };
   if (s.active.length > 0) {
     const n = s.active.length;
-    return { text: n > 1 ? `${n} candidatures en cours` : "Candidature en cours", tone: "active", detail };
+    // La dernière issue se dit aussi : « Candidature en cours · refus le 12/03 ».
+    const last = s.ended[0];
+    const issue = last ? ` · ${lowerFirst(issueWords(last, today))}` : "";
+    return { text: n > 1 ? `${n} candidatures en cours${issue}` : last ? `Candidature en cours${issue}` : `Candidature en cours pour ${shortTitle(s.active[0].title)}`, tone: "active", detail };
   }
   const last = s.ended[0];
-  const on = last.endedOn ?? last.lastOn;
-  const head =
-    last.outcome === "offer" ? `Offre reçue${on ? ` ${inMonth(on, today)}` : ""}`
-    : last.outcome === "ghosted" ? "Sans nouvelles"
-    : `Refus${on ? ` ${inMonth(on, today)}` : ""}`;
-  if (s.reapplyOn && s.reapplyOn > today) return { text: `${head} · repostuler ${within(today, s.reapplyOn)}`, tone: "wait", detail };
+  const head = endedHead(last, today);
+  if (s.reapplyOn && s.reapplyOn > today) return { text: `${head}${tail}`, tone: "wait", detail };
   if (s.reapplyOn) return { text: `${head} · tu peux repostuler`, tone: "ready", detail };
   if (s.rule?.from === "season") return { text: `${head} · une candidature par saison`, tone: "past", detail };
-  return { text: last.outcome === "offer" ? head : `Déjà postulé · ${head.charAt(0).toLowerCase()}${head.slice(1)}`, tone: "past", detail };
+  return { text: head, tone: "past", detail };
+}
+
+/** La dernière issue, sans le poste : « Refus le 12/03 », « Offre reçue le 10/06 », « Sans nouvelles depuis le 01/02 ». */
+function issueWords(p: PastApplication, today: string): string {
+  const on = p.endedOn ?? p.lastOn;
+  if (p.outcome === "ghosted") return `Sans nouvelles${p.sentOn ? ` depuis le ${numericDay(p.sentOn, today)}` : ""}`;
+  const date = on ? ` le ${numericDay(on, today)}` : "";
+  return p.outcome === "offer" ? `Offre reçue${date}` : `Refus${date}`;
+}
+
+/** « Refus le 12/03 pour SDE Intern », « Postulé le 01/02 pour SDE Intern · sans nouvelles », « Offre reçue le 10/06 pour … ». */
+function endedHead(p: PastApplication, today: string): string {
+  const title = shortTitle(p.title);
+  if (p.outcome === "ghosted") return `Postulé${p.sentOn ? ` le ${numericDay(p.sentOn, today)}` : ""} pour ${title} · sans nouvelles`;
+  const on = p.endedOn ?? p.lastOn;
+  const date = on ? ` le ${numericDay(on, today)}` : "";
+  return p.outcome === "offer" ? `Offre reçue${date} pour ${title}` : `Refus${date} pour ${title}`;
+}
+
+/** La marque du même poste : « Même stage que le refus du 12/03 », « Déjà postulé à ce même stage le 03/10 ». */
+function sameHead(s: OfferStanding, p: PastApplication, today: string): string {
+  const on = p.endedOn ?? p.lastOn;
+  if (p.active) return `Déjà postulé à ce même ${s.noun}${p.sentOn ? ` le ${numericDay(p.sentOn, today)}` : ""}`;
+  if (p.outcome === "rejected") return on ? `Même ${s.noun} que le refus du ${numericDay(on, today)}` : `Même ${s.noun}, déjà refusé`;
+  if (p.outcome === "offer") return `Même ${s.noun} : offre reçue${on ? ` le ${numericDay(on, today)}` : ""}`;
+  return `Même ${s.noun}, postulé${p.sentOn ? ` le ${numericDay(p.sentOn, today)}` : ""} · sans nouvelles`;
+}
+
+/** La première phrase du détail : « Même stage que ta candidature refusée le 12 mars. » */
+function sameSentence(s: OfferStanding, p: PastApplication): string {
+  const on = p.endedOn ?? p.lastOn;
+  const state =
+    p.active ? `envoyée${p.sentOn ? ` le ${shortDay(p.sentOn)}` : ""}, toujours en cours`
+    : p.outcome === "rejected" ? `refusée${on ? ` le ${shortDay(on)}` : ""}`
+    : p.outcome === "offer" ? `qui a reçu une offre${on ? ` le ${shortDay(on)}` : ""}`
+    : `restée sans nouvelles${p.sentOn ? ` (envoyée le ${shortDay(p.sentOn)})` : ""}`;
+  return end(`Même ${s.noun} que ta candidature ${state}`);
 }
 
 /** « refus le 1 oct. », « envoyée le 3 oct. » — la dernière candidature, pour une question. */
@@ -502,29 +669,49 @@ export function reapplyRefusal(s: OfferStanding, today: string): string | null {
   return facts ? `${facts} Confirme pour préparer quand même.` : null;
 }
 
-/** Les faits qui précèdent la question : la règle, la dernière candidature terminée, le jour où repostuler. */
+/**
+ * Les faits qui précèdent la question : le même poste déjà tenté (le fait d'abord, même sans délai
+ * connu), puis la règle, la dernière candidature terminée et le jour où repostuler.
+ */
 function tooEarlyFacts(s: OfferStanding, today: string): string | null {
+  const name = s.name;
+  // Le même poste qu'un REFUS : la question, même sans délai connu. Encore en cours, c'est une
+  // double candidature — la marque le dit, rien n'est retenu (règle du 20/10).
+  const same = s.same.find((p) => p.outcome === "rejected");
+  const sameFact = same ? `Tu as déjà postulé à ce même ${s.noun} chez ${name} : ${end(lastFact(same))}` : null;
   const last = s.ended[0];
-  if (!last || !s.rule) return null;
-  const name = s.history.name;
+  if (!last || !s.rule) return sameFact;
   const lastLine = end(`Ta dernière candidature : ${lastFact(last)}`);
   if (s.reapplyOn) {
-    if (s.reapplyOn <= today) return null;
-    return `Trop tôt pour repostuler chez ${name} ? ${source(s.rule)} ${lastLine} ${end(`Repostuler possible à partir du ${shortDay(s.reapplyOn)}`)}`;
+    if (s.reapplyOn <= today) return sameFact;
+    const when = end(`Repostuler possible à partir du ${shortDay(s.reapplyOn)}`);
+    return sameFact ? `${sameFact} ${source(s.rule)} ${when}` : `Trop tôt pour repostuler chez ${name} ? ${source(s.rule)} ${lastLine} ${when}`;
   }
-  return s.rule.from === "season" ? `${name} limite les candidatures par saison. ${source(s.rule)} ${lastLine}` : null;
+  if (s.rule.from !== "season") return sameFact;
+  return sameFact ? `${sameFact} ${name} limite les candidatures par saison. ${source(s.rule)}` : `${name} limite les candidatures par saison. ${source(s.rule)} ${lastLine}`;
 }
 
-/** Ce que la file « À envoyer » dit d'une ligne retenue pour un délai pas écoulé. */
+/** Ce que la file « À envoyer » dit d'une ligne retenue (même poste refusé, délai pas écoulé, règle de saison). */
 export function tooEarlyLine(s: OfferStanding): string {
-  return s.reapplyOn ? `repostuler chez ${s.history.name} possible le ${shortDay(s.reapplyOn)} : confirme depuis la fiche` : `${s.history.name} limite les candidatures par saison : confirme depuis la fiche`;
+  const same = s.same.find((p) => p.outcome === "rejected");
+  if (same) {
+    const on = same.endedOn ?? same.lastOn;
+    return `même ${s.noun} que le refus${on ? ` du ${shortDay(on)}` : ""} chez ${s.name} : confirme depuis la fiche`;
+  }
+  const last = s.ended[0];
+  const fact = last ? `${lastFact(last)} chez ${s.name} · ` : "";
+  return s.reapplyOn
+    ? `${fact}repostuler${fact ? "" : ` chez ${s.name}`} possible le ${shortDay(s.reapplyOn)} : confirme depuis la fiche`
+    : `${fact}${s.name} limite les candidatures par saison : confirme depuis la fiche`;
 }
 
 /** Ce que la file dit d'une double candidature (elle reste dans le lot). */
 export function doubleLine(s: OfferStanding): string | null {
   const n = s.active.length;
   if (n === 0) return null;
-  return n > 1 ? `${n} candidatures en cours chez ${s.history.name}` : `candidature en cours chez ${s.history.name}`;
+  const last = s.ended[0];
+  const fact = last ? ` · ${lastFact(last)}` : "";
+  return `${n > 1 ? `${n} candidatures en cours` : "candidature en cours"} chez ${s.name}${fact}`;
 }
 
 /**
