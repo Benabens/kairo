@@ -16,13 +16,14 @@ import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSS
 import { Icon } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { Tile } from "@/components/ui/atoms";
+import { OfferLink } from "@/components/ui/offer-link";
 import { bookCsv, buildBook, DEFAULT_SORT, filterBook, flatBook, onlyCompany, sortBook, type BookColumn, type BookGroup, type BookRow, type BookSort } from "@/lib/company-book";
 import type { InterviewTrace } from "@/lib/company-history";
 import { iconUrl } from "@/lib/company-logo";
 import { localToday, processLine } from "@/lib/company-process";
 import { KIND_TAG_LABELS } from "@/lib/constants";
 import { formatCount } from "@/lib/format";
-import { historyIndexWith, useAppState, useAppStore } from "@/lib/store";
+import { historyIndexWith, useAppState } from "@/lib/store";
 
 interface Props {
   interviews: InterviewTrace[];
@@ -377,7 +378,6 @@ function Outcome({ r }: { r: BookRow }) {
 }
 
 function Row({ g, r, child = false, today }: { g: BookGroup; r: BookRow; child?: boolean; today: string }) {
-  const store = useAppStore();
   return (
     <tr className={`ent-row${r.outcome === "rejected" ? " refused" : ""}${r.from === "interview" ? " traced" : ""}`}>
       <td className="ent-co">
@@ -392,10 +392,10 @@ function Row({ g, r, child = false, today }: { g: BookGroup; r: BookRow; child?:
       </td>
       <th scope="row" className="ent-title">
         {r.opportunityId ? (
-          <button type="button" className="ent-title-btn" onClick={() => store.openDrawer(r.opportunityId!)}>
+          <OfferLink bare id={r.opportunityId} className="ent-title-btn">
             {r.title}
             <span className="sr-only"> — ouvrir la fiche</span>
-          </button>
+          </OfferLink>
         ) : (
           <Link className="ent-title-btn" href={`/entretiens/${r.interviewId}`}>
             {r.title}
