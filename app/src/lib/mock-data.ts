@@ -1795,6 +1795,20 @@ export const MOCK_MAIL_ROWS: Record<string, unknown>[] = [
     why: "no_title",
     found_company: "Fjell Partners",
   }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000008",
+    received_at: isoDateTime(-1, 9, 40),
+    sender_domain: "greenhouse-mail.io",
+    subject: "Thank you for applying to Datadog",
+    reading: "ack",
+    quote: "We have received your application for Data Engineer Intern",
+    candidates: ["app-op-013"],
+    step: "sent",
+    fate: "pending",
+    why: "other_post",
+    found_company: "Datadog",
+    found_title: "Data Engineer Intern",
+  }),
 ];
 
 export const MOCK_MAIL_SOURCES: Record<string, unknown>[] = [

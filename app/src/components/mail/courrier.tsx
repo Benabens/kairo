@@ -31,6 +31,7 @@ import {
   foundLine,
   gmailFilter,
   isFound,
+  isFoundToAdd,
   journalCounts,
   needsTitle,
   sourceLine,
@@ -197,14 +198,16 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
   const [step, setStep] = useState<string>(row.step ?? stepChoices(row.reading)[0] ?? "");
   const [title, setTitle] = useState("");
   const titleId = useId();
-  const company = opp?.company ?? row.foundCompany ?? row.senderDomain;
+  // Une candidature trouvée pas encore dans le Pipeline parle d'ELLE, pas d'une carte possible.
+  const shown = isFoundToAdd(row) ? null : opp;
+  const company = shown?.company ?? row.foundCompany ?? row.senderDomain;
   // Une candidature trouvée : son intitulé cité (celui de la carte une fois ajoutée).
-  const post = isFound(row) ? (opp?.title ?? row.foundTitle) : null;
+  const post = isFound(row) ? (shown?.title ?? row.foundTitle) : null;
   const why = row.fate === "pending" || row.fate === "dismissed" ? whyText(row, { company: opp?.company ?? null, statusLabel: statusLabel(app?.status) }) : null;
   const choices = row.candidates.map((id) => {
     const a = Object.values(state.applications).find((x) => x.id === id) ?? null;
     const o = a ? state.opportunities[a.opportunityId] : null;
-    return { id, label: o ? `${o.company} · ${o.title}${a ? ` · ${statusLabel(a.status)}` : ""}` : "Candidature" };
+    return { id, title: o?.title ?? null, label: o ? `${o.company} · ${o.title}${a ? ` · ${statusLabel(a.status)}` : ""}` : "Candidature" };
   });
   const steps = stepChoices(row.reading);
 
@@ -269,8 +272,8 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
       <Tile company={company} size={24} />
       <div className="ag-body">
         <div className="ag-title">
-          {opp ? (
-            <OfferLink bare id={opp.id} className="mail-open" title="Ouvrir la fiche">
+          {shown ? (
+            <OfferLink bare id={shown.id} className="mail-open" title="Ouvrir la fiche">
               {company}
             </OfferLink>
           ) : (
@@ -334,11 +337,13 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
               </select>
             ) : null}
             {canApply(row) ? (
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={apply}>Appliquer</button>
+              <button type="button" className={`btn btn-sm ${canAdd(row) ? "btn-ghost" : "btn-primary"}`} disabled={busy} onClick={apply}>
+                {canAdd(row) ? (choices.length > 1 ? "Rattacher à celle-ci" : choices[0]?.title ? `Rattacher à «\u00a0${choices[0].title}\u00a0»` : "Rattacher à ta candidature") : "Appliquer"}
+              </button>
             ) : null}
             {canAdd(row) ? (
               <button type="button" className="btn btn-primary btn-sm" disabled={busy || (needsTitle(row) && !title.trim())} onClick={add}>
-                Ajouter au Pipeline
+                {row.candidates.length > 0 ? "Ajouter comme nouvelle candidature" : "Ajouter au Pipeline"}
               </button>
             ) : null}
             {canDismiss(row) ? (
@@ -433,6 +438,7 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
           <>
             <p>Fais suivre tes e-mails de recruteurs à une adresse rien qu&apos;à toi : Kairo les lit et met tes candidatures à jour.</p>
             <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => ask(false)}>Créer mon adresse de suivi</button>
+            <NoBackfill />
           </>
         ) : (
           <>
@@ -455,14 +461,11 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
             </div>
             {confirming ? <p className="mail-why">L&apos;ancienne adresse ne recevra plus rien : pense à mettre à jour ton filtre.</p> : null}
             <p className="dim">Ne la partage pas : un e-mail reçu à cette adresse peut changer tes candidatures.</p>
-            <p className="dim">
-              Pas de rattrapage des mois passés : Kairo ne lit que les e-mails que ton filtre transfère à partir de sa mise en place. Un ancien e-mail
-              transféré à la main vient de toi, pas de l&apos;employeur : Kairo ne peut pas le prouver.
-            </p>
             {code ? (
               <p>Code de confirmation Gmail : <code>{code}</code> — colle-le dans Gmail pour valider le transfert.</p>
             ) : null}
             {line ? <p className="dim">{line}</p> : null}
+            <NoBackfill />
             <ol className="mail-steps">
               <li>Gmail › Paramètres › Transfert et POP/IMAP › « Ajouter une adresse de transfert » : colle ton adresse.</li>
               <li>Gmail envoie un code à cette adresse : il s&apos;affiche ici, colle-le dans Gmail.</li>
@@ -476,5 +479,15 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
         )}
       </div>
     </section>
+  );
+}
+
+/** L'adresse de suivi n'a pas de rattrapage des mois passés : dit en clair, adresse créée ou non. */
+function NoBackfill() {
+  return (
+    <p className="dim">
+      Pas de rattrapage des mois passés : Kairo ne lit que les e-mails que ton filtre transfère à partir de sa mise en place. Un ancien e-mail
+      transféré à la main vient de toi, pas de l&apos;employeur : Kairo ne peut pas le prouver.
+    </p>
   );
 }

@@ -197,6 +197,12 @@ suivi lue par le worker Railway) ; rien de codé pour une personne ou un employe
    candidature part au modèle seulement s'il vient d'une plateforme de recrutement ou d'un relais
    connu, ou d'un domaine qui n'est pas un service grand public et dont l'objet parle d'une
    candidature. Sinon il est oublié, comme avant.
+   **Rattaché sans preuve du poste** : une seule carte chez l'employeur (ou plusieurs) dont
+   l'intitulé n'est pas écrit dans le message ne prouve pas qu'il parle d'ELLE. Il est lu avec
+   l'intitulé (même appel au modèle) : le poste d'une des cartes (`found.same_post` : même
+   intitulé comparable, ou l'un écrit dans l'autre à partir de deux mots) → elle, règles de la
+   § 1 ; un autre poste → trouvé (ci-dessous), jamais créé seul ; pas d'intitulé écrit → comme
+   avant. Un refus pour le poste B ne s'applique donc plus à la carte A.
 2. **Lecture** (`read.find`, prompt `FOUND_SYSTEM`) : le contrat de la § 1 plus l'employeur et
    l'intitulé du poste, recopiés mot pour mot. Le code les retrouve en mots entiers dans le
    message (nom affiché, objet, texte), sinon ils sont jetés ; jamais la plateforme qui envoie à
@@ -205,8 +211,10 @@ suivi lue par le worker Railway) ; rien de codé pour une personne ou un employe
 3. **Preuve et offre** (`found.proof_of`, `found.offer_of`, RPC `mail_offers_of`) : employeur
    prouvé = plateforme de recrutement ou de test (pas un agenda : n'importe qui s'en sert), relais
    connu, ou domaine d'une annonce de cet employeur que le compte voit. Offre du catalogue
-   seulement si l'annonce est prouvée et unique : un lien https du message qui a sa clé d'annonce
-   (`kairo_url_key`, et l'intitulé cité y est écrit), ou employeur + intitulé exacts ; sinon une
+   seulement si l'annonce est prouvée et unique, et un intitulé cité : un lien https du message
+   qui a sa clé d'annonce (`kairo_url_key`) et dont l'intitulé contient le cité (deux mots au
+   moins ; sans intitulé, un lien de pied de message ne prouve rien), ou employeur + intitulé
+   exacts ; la ligne GARDÉE d'un groupe de doublons ; sinon une
    offre PRIVÉE du compte (source `custom:email`, rangée en stage si l'intitulé le dit, sinon en
    emploi), comme l'ajout à la main du kanban.
 4. **La base décide** (`mail_discover`) :
@@ -220,17 +228,23 @@ suivi lue par le worker Railway) ; rien de codé pour une personne ou un employe
      (Candidaté, Refusé, test en ligne, entretien), **datée du message**, marque « trouvée dans
      tes e-mails » (carte du Pipeline, fiche) et Annuler ;
    - **à vérifier** sinon, avec sa raison (expéditeur non prouvé, employeur non prouvé, lecture
-     incertaine, offre, intitulé non écrit) : Courrier › « Ajouter au Pipeline » (intitulé à écrire
-     s'il manque, type d'entretien), « Tout ajouter » (celles qui ont leur intitulé, de la plus
-     ancienne à la plus récente ; une offre se confirme une par une), ou « Écarter ».
+     incertaine, offre, **autre poste chez un employeur déjà suivi** — « Rattacher » à une de ses
+     cartes ou « Ajouter comme nouvelle candidature » —, intitulé non écrit, plafond d'offres
+     privées atteint) : Courrier › « Ajouter au Pipeline » (intitulé à écrire s'il manque, type
+     d'entretien), « Tout ajouter » (celles qui ont leur intitulé et aucune carte possible, de la
+     plus ancienne à la plus récente ; une offre se confirme une par une), ou « Écarter ».
+   - Un compte **sans accès** (paywall) : rien n'est créé, même par le worker (`mail_has_access`).
 5. **Annuler** (`mail_found_undo`) : la carte créée part avec son offre privée si rien ne l'a
-   touchée depuis (aucune autre étape, note, autre e-mail ni modification) ; sinon seule l'étape
-   de ce message part, la carte reste. Rien d'autre n'est jamais supprimé ; effacer la ligne du
+   touchée depuis (aucune autre étape, note, autre e-mail, modification, entretien noté,
+   préparation « Mon CV », copilote, formulaire officiel, envoi, échéance autre que la sienne) ;
+   sinon seule l'étape de ce message part, la carte reste. Rien d'autre n'est jamais supprimé ; effacer la ligne du
    journal laisse la carte.
 6. **Affichage** : ce sont des candidatures comme les autres (Pipeline, Entreprises, historique par
    entreprise, Aujourd'hui) ; Courrier dit « N candidatures trouvées dans tes e-mails · M à
    ajouter ».
-7. **Rattrapage** : `mail_sync.py backfill` (§ 2, étape 7 bis) pour la boîte Gmail. Pour
+7. **Rattrapage** : `mail_sync.py backfill` (§ 2, étape 7 bis) pour la boîte Gmail ; à la
+   reprise, les messages déjà lus de la semaine interrompue (même sans rien garder) ne repartent
+   pas au modèle. Une erreur de la base sur un message est comptée, la passe continue. Pour
    l'adresse de suivi, il n'existe pas et Courrier le dit : un ancien e-mail transféré à la main
    vient de la personne, pas de l'employeur (rien ne le prouve).
 8. **Gardé en plus** : l'employeur et l'intitulé cités, l'offre prouvée, la preuve, la candidature
@@ -242,7 +256,9 @@ près** (pas le mois du calendrier : un accusé du 30/08 et un autre du 02/09 so
 candidature) ; une réponse rejoint une candidature envoyée **jusqu'à six mois** avant elle ;
 une carte en **Wishlist** au même intitulé est toujours la même candidature ; « date de
 candidature = date du message » vaut aussi pour un refus trouvé sans accusé (la vraie date est
-plus tôt, inconnue).
+plus tôt, inconnue) ; le relais **LinkedIn** (« jobs-noreply », candidature simplifiée) compte
+comme plateforme ; « rien de supprimé » lu comme « rien supprimé par Kairo » — **Annuler**, geste
+de la personne, retire la carte qu'un e-mail a créée si rien ne l'a touchée.
 
 ## 6. Limites connues, suite
 
@@ -259,6 +275,5 @@ plus tôt, inconnue).
 - Suite possible : bloc « À vérifier » dans Aujourd'hui (après la fusion de la session agenda).
 - Candidatures trouvées (176) : un employeur qui écrit d'un domaine de service grand public
   (`google.com` est dans `NOT_EMPLOYER`) n'est trouvé que par sa plateforme de recrutement ;
-  Indeed n'est pas un relais reconnu (format de ses accusés non vérifié) ; un accusé rattaché par
-  son entreprise à une carte d'un AUTRE poste du même employeur reste rattaché à elle (règle de la
-  155, sans intitulé) — à revoir si Ben le voit en vrai.
+  Indeed n'est pas un relais reconnu (format de ses accusés non vérifié) ; l'export du compte
+  (141) ne contient pas encore le journal du courrier (manque d'avant la 176).

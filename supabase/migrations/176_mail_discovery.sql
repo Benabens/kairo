@@ -76,10 +76,12 @@ alter table public.mail_message add constraint mail_message_found_check check (
   and (created_application is null or found_company is not null)
 );
 
--- Élargie : 'no_title' — une candidature trouvée dont l'e-mail n'écrit pas l'intitulé.
+-- Élargie : 'no_title' (l'e-mail n'écrit pas l'intitulé), 'other_post' (un autre poste chez un
+-- employeur où la personne a déjà une candidature), 'limit' (plafond d'offres privées atteint).
 alter table public.mail_message drop constraint if exists mail_message_why_check;
 alter table public.mail_message add constraint mail_message_why_check check (why is null or why in
-  ('ambiguous', 'sender', 'domain', 'reading', 'not_live', 'not_sent', 'stale', 'offer', 'no_title'));
+  ('ambiguous', 'sender', 'domain', 'reading', 'not_live', 'not_sent', 'stale', 'offer', 'no_title',
+   'other_post', 'limit'));
 
 create index if not exists mail_message_found_idx on public.mail_message (user_id, received_at desc)
   where found_company is not null;
@@ -87,7 +89,8 @@ create index if not exists mail_message_created_idx on public.mail_message (crea
   where created_application is not null;
 
 -- -----------------------------------------------------------------------------
--- L'intitulé comparable d'un poste : MIROIR de `postKey` (app/src/lib/company-history.ts) — nom
+-- L'intitulé comparable d'un poste : même règle que `postKey` de la page Entreprises (PR #79,
+-- app/src/lib/company-history.ts ; valeurs attendues tenues par test_mail_discovery_db.py) — nom
 -- normalisé comme une entreprise (`company_key`), sans mention de genre (« (H/F) », « m/w/d »,
 -- « all genders ») ni année. Égalité seulement, jamais ressemblance : « Software Engineer
 -- Intern, London » n'est pas celui de Paris ; le stage d'été 2027 est celui de 2026.
@@ -144,6 +147,18 @@ as $$
             or (o.added_by is null and (not o.owner_only or p_user = public.kairo_owner_id()))))
 $$;
 
+-- Un compte a-t-il accès (paywall, 140) ? La règle de `kairo_has_access()`, pour un compte donné :
+-- le worker n'a pas de session. Sans accès, rien ne se crée pour lui.
+create or replace function public.mail_has_access(p_user uuid) returns boolean
+language sql stable
+security definer
+set search_path = ''
+as $$
+  select not public.kairo_paywall_on()
+      or p_user = public.kairo_owner_id()
+      or public.kairo_subscribed(p_user)
+$$;
+
 -- -----------------------------------------------------------------------------
 -- (worker) Les offres que le compte voit chez cet employeur (clés + alias), la ligne GARDÉE
 -- de chaque groupe de doublons ; `by_link` : un lien https du message porte sa clé d'annonce
@@ -198,7 +213,9 @@ as $$
     join public.opportunity o on o.id = a.opportunity_id
     where a.user_id = p_user
       and (
-        (p_offer is not null and (a.opportunity_id = p_offer or o.duplicate_of = p_offer))
+        (p_offer is not null
+         and (a.opportunity_id = p_offer or o.duplicate_of = p_offer
+              or a.opportunity_id = (select o2.duplicate_of from public.opportunity o2 where o2.id = p_offer)))
         or (a.status <> 'ignored'
             and public.mail_post_key(p_title) <> ''
             and public.company_key(o.company) = any (p_keys)
@@ -242,12 +259,15 @@ begin
   if v_title is null then
     raise exception using errcode = '22023', message = 'Écris l''intitulé du poste.';
   end if;
-  v_opp := v_msg.found_offer;
+  -- L'offre prouvée, par sa ligne GARDÉE quand elle est la copie d'une autre (091).
+  v_opp := coalesce((select o.duplicate_of from public.opportunity o where o.id = v_msg.found_offer),
+                    v_msg.found_offer);
   if v_opp is not null and not public.mail_offer_visible(v_msg.user_id, v_opp) then
     v_opp := null;
   end if;
   if v_opp is not null and exists (select 1 from public.application a
-                                    where a.user_id = v_msg.user_id and a.opportunity_id = v_opp) then
+                                    where a.user_id = v_msg.user_id
+                                      and a.opportunity_id in (v_opp, v_msg.found_offer)) then
     raise exception using errcode = 'P0001', message = 'Cette candidature est déjà dans Kairo.';
   end if;
   if v_opp is null then
@@ -296,9 +316,13 @@ declare
   v_at      timestamptz := (p_msg->>'received_at')::timestamptz;
   v_keys    text[];
   v_apps    uuid[];
+  v_others  uuid[];
 begin
   if p_user is null or not exists (select 1 from auth.users u where u.id = p_user) then
     raise exception using errcode = '22023', message = 'Compte inconnu.';
+  end if;
+  if not public.mail_has_access(p_user) then
+    raise exception using errcode = '42501', message = 'Abonnement Kairo requis : rien ne se crée sans lui.';
   end if;
   if v_reading is null or v_reading not in ('ack', 'rejection', 'assessment', 'interview', 'offer') then
     raise exception using errcode = '22023', message = 'Un message qui ne parle d''aucune candidature n''est pas gardé.';
@@ -346,6 +370,12 @@ begin
         'sure', v_sure and v_proof is not null,
         'why', case when v_why = 'sender' then 'sender' when v_proof is null then 'domain' else v_why end));
   end if;
+  -- Ses AUTRES candidatures chez cet employeur (un autre intitulé) : peut-être la même, mal
+  -- nommée ; la personne choisit — l'y rattacher, ou l'ajouter. Jamais créée seule.
+  v_others := array(
+    select a.id from public.application a join public.opportunity o on o.id = a.opportunity_id
+     where a.user_id = p_user and a.status <> 'ignored' and public.company_key(o.company) = any (v_keys)
+     order by a.updated_at desc limit 10);
 
   insert into public.mail_message (
     user_id, channel, message_key, received_at, sender_domain, subject, reading, quote,
@@ -355,7 +385,7 @@ begin
     p_user, p_msg->>'channel', lower(p_msg->>'message_key'), v_at,
     lower(p_msg->>'sender_domain'), left(nullif(btrim(p_msg->>'subject'), ''), 200), v_reading,
     left(nullif(btrim(p_msg->>'quote'), ''), 300),
-    null, '{}', v_step,
+    null, v_others, v_step,
     (p_msg->>'step_day')::date, (p_msg->>'step_at')::timestamptz,
     (p_msg->>'due_day')::date, (p_msg->>'due_at')::timestamptz,
     (p_msg->>'duration_min')::integer, left(nullif(btrim(p_msg->>'platform'), ''), 120),
@@ -377,15 +407,19 @@ begin
     when v_proof is null then 'domain'
     when not v_sure then coalesce(v_why, 'reading')
     when v_reading = 'offer' then 'offer'
+    when cardinality(v_others) > 0 then 'other_post'
     when v_title is null then 'no_title'
   end;
   if v_why is null then
     begin
       return public.mail_found_create(v_row.id, v_title, v_step, 'kairo');
     exception when raise_exception then
-      -- Plafond d'offres privées du compte atteint : elle attend la personne, qui le lira en
-      -- l'ajoutant ; rien n'est perdu.
-      null;
+      -- Plafond d'offres privées du compte atteint (030) : elle attend la personne, avec sa
+      -- raison ; rien n'est perdu. Toute autre erreur remonte.
+      if sqlerrm not like 'Tu as atteint la limite%' then
+        raise;
+      end if;
+      v_why := 'limit';
     end;
   end if;
   update public.mail_message m set fate = 'pending', why = v_why, updated_at = now()
@@ -436,7 +470,10 @@ begin
   if not found then
     raise exception using errcode = '42501', message = 'Message introuvable.';
   end if;
-  if v_msg.found_company is null or v_msg.application_id is not null or cardinality(v_msg.candidates) > 0 then
+  -- Une candidature trouvée pas encore dans le Pipeline ; avec des candidatures possibles, seulement
+  -- « un autre poste » (l'ajouter en plus est le choix de la personne) — pas une ambiguïté.
+  if v_msg.found_company is null or v_msg.application_id is not null
+     or (cardinality(v_msg.candidates) > 0 and v_msg.why is distinct from 'other_post') then
     raise exception using errcode = 'P0001', message = 'Ce message n''est pas une candidature à ajouter.';
   end if;
   if v_msg.fate not in ('pending', 'dismissed', 'undone') then
@@ -536,7 +573,19 @@ begin
                      where e.application_id = v_app.id and e.id is distinct from v_msg.event_id)
     and not exists (select 1 from public.activity t where t.application_id = v_app.id)
     and not exists (select 1 from public.mail_message o
-                     where o.application_id = v_app.id and o.id <> v_msg.id and o.fate = 'applied');
+                     where o.application_id = v_app.id and o.id <> v_msg.id and o.fate = 'applied')
+    -- Rien de ce qui se rattache à une candidature ailleurs dans Kairo : préparation d'entretien
+    -- (165), entretien noté (142), formulaire officiel (112), copilote (080), envoi (050),
+    -- échéance qui n'est pas celle de ce message (160).
+    and not exists (select 1 from public.cv_interview x where x.application_id = v_app.id)
+    and not exists (select 1 from public.interview x where x.application_id = v_app.id)
+    and not exists (select 1 from public.application_official_form x where x.application_id = v_app.id)
+    and not exists (select 1 from public.copilot_run x where x.application_id = v_app.id)
+    and not exists (select 1 from public.apply_job x where x.application_id = v_app.id)
+    and not exists (select 1 from public.echeance x
+                     where x.application_id = v_app.id
+                       and x.source_key is distinct from 'email:' || v_msg.message_key
+                       and x.source_key is distinct from 'event:' || coalesce(v_msg.event_id::text, '-'));
   if not v_untouched then
     v_msg := public.mail_undo(p_id);
     update public.mail_message m set created_application = null, created_opportunity = null
@@ -571,6 +620,7 @@ revoke all on function public.mail_post_key(text) from public, anon, authenticat
 revoke all on function public.mail_is_internship(text) from public, anon, authenticated, service_role;
 revoke all on function public.mail_keys_of(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.mail_offer_visible(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.mail_has_access(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.mail_same_candidature(uuid, text[], text, uuid, timestamptz, text) from public, anon, authenticated, service_role;
 revoke all on function public.mail_found_create(uuid, text, text, text) from public, anon, authenticated, service_role;
 revoke all on function public.mail_found_guard() from public, anon, authenticated, service_role;

@@ -154,11 +154,13 @@ def test_l_employeur_est_prouve_par_une_plateforme_ou_le_domaine_d_une_annonce(
 def test_l_offre_n_est_prise_que_si_l_annonce_est_prouvee_et_unique():
     linked = [{**OFFERS[0], "by_link": True}, OFFERS[1]]
     assert found.offer_of("Quant Research Intern", linked) == "o-site"
-    assert found.offer_of(None, linked) == "o-site"
-    # Le lien d'un autre poste (pied de message) ne désigne pas la candidature.
+    # Sans intitulé cité, un lien ne suffit pas (pied « autres offres chez X ») : aucune offre.
+    assert found.offer_of(None, linked) is None
+    # Le lien d'un autre poste ne désigne pas la candidature ; un mot seul ne suffit pas.
     assert found.offer_of("Data Engineer", linked) is None
+    assert found.offer_of("Intern", linked) is None
     # Deux annonces liées : aucune.
-    assert found.offer_of(None, [{**o, "by_link": True} for o in OFFERS]) is None
+    assert found.offer_of("Quant Research Intern", [{**o, "by_link": True} for o in OFFERS]) is None
     # Sans lien : employeur + intitulé exacts, une seule offre.
     assert found.offer_of("Trader Intern", OFFERS) == "o-gh"
     assert found.offer_of("Trader Intern (Summer 2027)", OFFERS) is None
@@ -211,10 +213,11 @@ def test_un_accuse_prouve_est_trouve_et_sur():
     assert set(model.schemas[0]["required"]) >= {"employer", "title"}
 
 
-def test_un_e_mail_sans_candidature_ou_sans_employeur_ecrit_n_est_pas_garde():
-    assert read.find(FakeModel(answer(reading="other", quote=None)), msg()) is None
-    assert read.find(FakeModel(answer(employer="Fjell Partners")), msg()) is None
-    assert read.find(FakeModel(answer(employer=None)), msg()) is None
+def test_un_e_mail_sans_candidature_ou_sans_employeur_ecrit_n_a_pas_d_employeur():
+    other = read.find(FakeModel(answer(reading="other", quote=None)), msg())
+    assert (other.reading.reading, other.company, other.title) == ("other", None, None)
+    assert read.find(FakeModel(answer(employer="Fjell Partners")), msg()).company is None
+    assert read.find(FakeModel(answer(employer=None)), msg()).company is None
 
 
 def test_un_intitule_absent_laisse_la_candidature_sans_titre():
@@ -264,3 +267,18 @@ def test_ce_qui_part_en_base_ne_porte_jamais_le_corps():
     flat = json.dumps(sent)
     assert "Powered by Greenhouse" not in flat and "Hi Benjamin" not in flat
     assert "no-reply@" not in flat  # le domaine, jamais l'adresse
+
+
+@pytest.mark.parametrize(
+    ("cited", "card", "same"),
+    [
+        ("Software Engineer Intern", "Software Engineer Intern, London (2027)", True),
+        ("Quant Research Intern (Summer 2027)", "Quant Research Intern", True),
+        ("Stagiaire Data (H/F)", "Stagiaire Data", True),
+        ("Quant Trader Intern", "Software Engineer Intern", False),
+        ("Intern", "Software Engineer Intern", False),  # un mot seul ne dit pas le poste
+        ("", "Software Engineer Intern", False),
+    ],
+)
+def test_le_poste_cite_est_il_celui_de_la_carte(cited, card, same):
+    assert found.same_post(cited, card) is same

@@ -216,6 +216,11 @@ test("pourquoi une candidature trouvée attend la personne", () => {
   );
   assert.equal(whyText(found({ why: "no_title", found_title: null }), ctx), "L'e-mail n'écrit pas l'intitulé du poste : écris-le pour l'ajouter.");
   assert.equal(whyText(found({ why: "sender" }), ctx), "Expéditeur non prouvé : vérifie que l'e-mail vient bien de greenhouse-mail.io.");
+  assert.equal(
+    whyText(found({ why: "other_post", candidates: ["a"] }), ctx),
+    "Un autre poste chez Nordlys Capital ? Rattache l'e-mail à ta candidature s'il en parle, sinon ajoute-le comme nouvelle candidature.",
+  );
+  assert.match(whyText(found({ why: "limit" }), ctx) ?? "", /limite d'offres ajoutées à la main/);
 });
 
 test("une candidature trouvée s'ajoute (avec son intitulé), jamais ne s'applique ; ajoutée, elle s'annule", () => {
@@ -230,6 +235,12 @@ test("une candidature trouvée s'ajoute (avec son intitulé), jamais ne s'appliq
   const ambiguous = found({ why: "ambiguous", candidates: ["a", "b"] });
   assert.equal(canAdd(ambiguous), false);
   assert.equal(canApply(ambiguous), true);
+  // Un autre poste chez un employeur déjà suivi : la rattacher OU l'ajouter, au choix ; jamais en lot.
+  const other = found({ why: "other_post", candidates: ["a"] });
+  assert.equal(canAdd(other) && canApply(other), true);
+  assert.equal(addableInBulk(other), false);
+  // Rattachée par la personne à la carte existante : l'effet de la 155, pas « ajoutée ».
+  assert.equal(effectText(found({ fate: "applied", why: null, application_id: "a", candidates: ["a"] })), "Candidature marquée envoyée");
   // Annulée, elle se rajoute.
   assert.equal(canAdd(found({ fate: "undone" })), true);
 });

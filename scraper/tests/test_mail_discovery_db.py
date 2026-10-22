@@ -336,12 +336,20 @@ def test_un_alias_du_reseau_reconnait_l_employeur(db, people):
     assert len(cards(cur, alice)) == 1
 
 
-def test_un_accuse_d_un_autre_mois_est_une_autre_candidature(db, people):
+def test_un_accuse_d_un_autre_mois_attend_la_personne_sans_nouvelle_carte(db, people):
     alice, _ = people
     cur = db.cursor()
-    candidature(cur, alice, "Nordlys Capital", "Quant Research Intern", days_ago=60)
+    old = candidature(cur, alice, "Nordlys Capital", "Quant Research Intern", days_ago=60)
     row = discover(cur, alice, found())
-    assert row["created_application"] is not None
+    # Plus d'un mois d'écart : pas la même candidature à coup sûr, mais l'employeur a déjà une
+    # carte — la personne choisit (la rattacher, ou l'ajouter en plus), jamais créée seule.
+    assert (row["fate"], row["why"], row["candidates"]) == ("pending", "other_post", [old])
+    assert len(cards(cur, alice)) == 1
+    as_user(cur, alice)
+    cur.execute(
+        "select created_application is not null from public.mail_found_add(%s)", (row["id"],)
+    )
+    assert cur.fetchone() == (True,)
     assert len(cards(cur, alice)) == 2
 
 
@@ -370,13 +378,23 @@ def test_la_carte_en_wishlist_passe_en_candidate(db, people):
     assert cards(cur, alice)[0][2] == "applied"
 
 
-def test_un_autre_poste_chez_le_meme_employeur_est_une_autre_candidature(db, people):
+def test_un_autre_poste_chez_le_meme_employeur_se_choisit_rattacher_ou_ajouter(db, people):
     alice, _ = people
     cur = db.cursor()
-    candidature(cur, alice, "Nordlys Capital", "Software Engineer Intern")
+    swe = candidature(cur, alice, "Nordlys Capital", "Software Engineer Intern")
     row = discover(cur, alice, found())
-    assert row["created_application"] is not None
-    assert len(cards(cur, alice)) == 2
+    assert (row["fate"], row["why"], row["candidates"]) == ("pending", "other_post", [swe])
+    assert len(cards(cur, alice)) == 1
+    # « Tout ajouter » ne la prend pas : c'est un choix.
+    as_user(cur, alice)
+    cur.execute("select count(*) from public.mail_found_add_all()")
+    assert cur.fetchone() == (0,)
+    # La rattacher à la carte existante (règles de la 155) : aucune nouvelle carte.
+    cur.execute(
+        "select fate, application_id::text from public.mail_apply(%s, %s)", (row["id"], swe)
+    )
+    assert cur.fetchone() == ("applied", swe)
+    assert len(cards(cur, alice)) == 1
 
 
 def test_le_meme_message_relu_ne_cree_rien_de_plus(db, people):
@@ -591,14 +609,15 @@ def test_chacun_ne_voit_et_n_ajoute_que_les_siennes(db, people):
     )
 
 
-def test_sans_abonnement_rien_ne_s_ajoute_ni_ne_s_annule_mais_le_worker_trouve(db, people):
+def test_sans_abonnement_rien_ne_se_cree_ni_ne_s_ajoute_ni_ne_s_annule(db, people):
     alice, bob = people
     cur = db.cursor()
-    subscribe(cur, alice)
-    paywall(cur, True)
     pending = discover(cur, bob, found(found_proof=None))
     made = discover(cur, bob, found(found_company="Fjell Partners"))
-    assert made["created_application"] is not None  # le worker n'est pas concerné
+    subscribe(cur, alice)
+    paywall(cur, True)
+    # Le worker non plus ne crée rien pour un compte sans accès.
+    refused(db, lambda c: discover(c, bob, found(found_company="Kvitt AS")), why="Abonnement")
     for call in ("mail_found_add(%s)", "mail_found_undo(%s)"):
         refused(
             db,
@@ -668,6 +687,46 @@ def test_le_plafond_d_offres_privees_laisse_la_candidature_a_verifier(db, people
         (alice, alice),
     )
     row = discover(cur, alice, found())
-    assert row["fate"] == "pending"
-    assert row["why"] is None
+    assert (row["fate"], row["why"]) == ("pending", "limit")
     assert cards(cur, alice) == []
+
+
+def test_annuler_ne_retire_pas_une_carte_ou_la_personne_prepare_un_entretien(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    row = discover(cur, alice, found())
+    as_admin(cur)
+    cur.execute(
+        "select column_name from information_schema.columns where table_schema = 'public' "
+        "and table_name = 'interview' and is_nullable = 'NO' and column_default is null"
+    )
+    required = {c for (c,) in cur.fetchall()}
+    assert required <= {"id", "user_id", "company"}, required
+    cur.execute(
+        "insert into public.interview (user_id, company, application_id) values (%s, %s, %s)",
+        (alice, "Nordlys Capital", row["application_id"]),
+    )
+    as_user(cur, alice)
+    cur.execute("select to_jsonb(m) from public.mail_found_undo(%s) m", (row["id"],))
+    assert cur.fetchone()[0]["fate"] == "undone"
+    assert len(cards(cur, alice)) == 1  # la carte reste, seule l'étape de l'e-mail part
+    as_admin(cur)
+    cur.execute(
+        "select count(*) from public.interview where application_id = %s", (row["application_id"],)
+    )
+    assert cur.fetchone() == (1,)
+
+
+def test_une_offre_copie_d_une_autre_rejoint_la_carte_de_l_offre_gardee(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, "Nordlys Capital", "Quant Research Intern (London)")
+    as_admin(cur)
+    cur.execute("select opportunity_id from public.application where id = %s", (app,))
+    kept = cur.fetchone()[0]
+    copy = add_offer(
+        cur, title="Quant Research Intern", company="Nordlys Capital", duplicate_of=kept
+    )
+    row = discover(cur, alice, found(found_offer=copy))
+    assert row["application_id"] == app
+    assert len(cards(cur, alice)) == 1

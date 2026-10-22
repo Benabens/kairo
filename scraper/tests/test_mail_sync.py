@@ -69,7 +69,18 @@ class FakeModel(llm.LLMClient):
         self.read.append(user)
         if self.fail:
             raise self.fail
-        if "Nordlys" in user:  # une candidature que Kairo ne connaît pas (176)
+        if "Quant Trader Intern" in user or "SWE Intern role" in user:  # lu avec son intitulé
+            data = {
+                "reading": "ack",
+                "quote": "We have received your application",
+                "employer": "Jane Street",
+                "title": "Quant Trader Intern" if "Quant Trader" in user else "SWE Intern",
+                "when": None,
+                "deadline": None,
+                "duration": None,
+                "link": None,
+            }
+        elif "Nordlys" in user:  # une candidature que Kairo ne connaît pas (176)
             rejected = "not be moving forward" in user
             data = {
                 "reading": "rejection" if rejected else "ack",
@@ -381,3 +392,99 @@ def test_le_rattrapage_part_du_1er_juillet_par_defaut():
     import mail_sync
 
     assert mail_sync.default_since(T0.date()).isoformat() == "2026-07-01"
+
+
+# ---------------------------------------------------------------------------------------------
+# Un e-mail chez un employeur où une carte existe, mais pour un AUTRE poste (176)
+# ---------------------------------------------------------------------------------------------
+
+
+def jane(mid: str, role: str, minutes: int) -> Message:
+    return Message(
+        channel="gmail",
+        message_id=f"<{mid}@greenhouse-mail.io>",
+        received_at=T0 + timedelta(minutes=minutes),
+        sender="no-reply@us.greenhouse-mail.io",
+        display_name="Jane Street",
+        subject="Thank you for applying to Jane Street",
+        text=f"Thank you for applying to the {role} role at Jane Street. "
+        "We have received your application.",
+        links=(),
+        authenticated=True,
+    )
+
+
+def test_un_autre_poste_chez_l_employeur_est_trouve_au_lieu_d_etre_colle_a_la_carte():
+    db, model = FakeDb(), FakeModel()
+    sync.run(db, FakeBox([jane("q1", "Quant Trader Intern", 1)]), model, OWNER, since=T0)
+    assert records(db) == []  # pas sur la carte « SWE Intern »
+    [sent] = discovered(db)
+    assert (sent["found_company"], sent["found_title"]) == ("Jane Street", "Quant Trader Intern")
+    assert sent["found_proof"] == "platform"
+
+
+def test_le_meme_poste_ecrit_autrement_reste_sur_sa_carte():
+    class Dated(FakeDb):
+        def rpc(self, name, params=None):
+            q = super().rpc(name, params)
+            if name != "mail_candidates":
+                return q
+            rows = q.execute().data
+            rows[0] = {**rows[0], "title": "SWE Intern 2027"}  # l'année n'est pas dans l'e-mail
+            return type("Q", (), {"execute": lambda self: type("R", (), {"data": rows})()})()
+
+    db, model = Dated(), FakeModel()
+    sync.run(db, FakeBox([jane("s1", "SWE Intern", 1)]), model, OWNER, since=T0)
+    assert discovered(db) == []
+    assert [r["application_id"] for r in records(db)] == ["a-jane"]
+
+
+def test_un_message_que_la_base_refuse_n_arrete_pas_la_passe():
+    class Refuses(FakeDb):
+        def rpc(self, name, params=None):
+            if name == "mail_discover":
+                self.calls.append((name, params or {}))
+                raise RuntimeError("22023 : refusé")
+            return super().rpc(name, params)
+
+    db, model = Refuses(), FakeModel()
+    report = sync.run(db, FakeBox([ACK, OA]), model, OWNER, since=T0)
+    assert report.failed == 1
+    assert [r["reading"] for r in records(db)] == ["assessment"]  # le suivant est lu
+
+
+def test_une_panne_n_eteint_pas_la_decouverte_en_silence():
+    import pytest
+
+    class Down(FakeDb):
+        def rpc(self, name, params=None):
+            if name == "mail_offers_of":
+                raise ConnectionError("base injoignable")
+            return super().rpc(name, params)
+
+    with pytest.raises(ConnectionError):
+        sync.discovery_on(Down(), OWNER)
+    assert sync.discovery_on(FakeDb(discovery=False), OWNER) is False
+
+
+def test_le_rattrapage_ne_relit_pas_ce_qu_il_a_deja_lu_dans_la_semaine(tmp_path):
+    import mail_sync
+
+    point = tmp_path / "gmail-backfill.json"
+    since = (T0 - timedelta(days=1)).date()
+    now = T0 + timedelta(days=3)
+    news = m("x1", "talent@nordlys.com", "Your application", "Our newsletter of the week", 1)
+    box = WindowBox([news, ACK])
+    model = FakeModel()
+    db = Empty()
+    _, _, done = mail_sync.backfill(
+        db, box, model, OWNER, since=since, now=now, limit=1, checkpoint=point
+    )
+    assert not done and len(model.read) == 1  # la lettre d'info lue, rien gardé
+    model2 = FakeModel()
+    _, _, done = mail_sync.backfill(
+        db, box, model2, OWNER, since=since, now=now, limit=5, checkpoint=point
+    )
+    assert done
+    assert all("newsletter" not in u for u in model2.read)  # pas relue à la reprise
+    assert len(discovered(db)) == 1

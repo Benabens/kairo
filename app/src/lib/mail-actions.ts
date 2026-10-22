@@ -14,7 +14,7 @@ import { readCompanyProcesses } from "./company-process-db";
 import type { CompanyProcess } from "./company-process";
 import { readApplication, supabaseOpportunitiesByIds, toEvent, type ApplicationEventRow } from "./data";
 import { devAuthEnabled } from "./dev-auth";
-import { parseMailRows, parseMailSource, type MailRow, type MailSource } from "./mail";
+import { MAIL_STEPS, parseMailRows, parseMailSource, type MailRow, type MailSource } from "./mail";
 import { MOCK_MAIL_ROWS, MOCK_MAIL_SOURCES } from "./mock-data";
 import {
   EMPTY_MAIL,
@@ -120,7 +120,7 @@ async function afterEffect(sb: SupabaseClient, row: MailRow, removed: string | n
 export async function applyMailAction(id: string, applicationId: string | null, step: string | null): Promise<MailEffectResult> {
   try {
     if (!UUID.test(id) || (applicationId !== null && !UUID.test(applicationId))) return { ok: false, error: "Message introuvable." };
-    if (step !== null && !["sent", "rejected", "oa", "phone_screen", "tech_interview", "final_round", "replied", "offer"].includes(step)) {
+    if (step !== null && !(MAIL_STEPS as readonly string[]).includes(step)) {
       return { ok: false, error: "Étape inconnue." };
     }
     const sb = await session();
@@ -150,7 +150,7 @@ export async function addFoundMailAction(id: string, title: string | null, step:
   try {
     if (!UUID.test(id)) return { ok: false, error: "Message introuvable." };
     const typed = typeof title === "string" ? title.trim().slice(0, 300) : "";
-    if (step !== null && !["sent", "rejected", "oa", "phone_screen", "tech_interview", "final_round", "replied", "offer"].includes(step)) {
+    if (step !== null && !(MAIL_STEPS as readonly string[]).includes(step)) {
       return { ok: false, error: "Étape inconnue." };
     }
     const sb = await session();

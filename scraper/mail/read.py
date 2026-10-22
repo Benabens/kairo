@@ -87,9 +87,8 @@ Ne déduis rien et ne reformule rien : ce qui n'est pas écrit dans l'e-mail vau
 _SUPPORT = {
     "ack": [
         "receiv",
-        "submit",
-        "(was|has been) sent",
-        "a ete envoyee",
+        "application (has been |was )?(successfully )?(submitted|sent)",
+        "candidature a (bien )?ete (envoyee|transmise)",
         "thank you for (applying|your application|your interest)",
         "thanks for applying",
         "recu",
@@ -403,10 +402,11 @@ Ne déduis rien et ne reformule rien : ce qui n'est pas écrit dans l'e-mail vau
 
 @dataclass(frozen=True, slots=True)
 class Found:
-    """Une candidature trouvée : la lecture vérifiée, l'employeur et l'intitulé CITÉS."""
+    """Ce que dit un message lu sans candidature indiquée : la lecture vérifiée, l'employeur et
+    l'intitulé CITÉS (None : pas écrits). Une candidature trouvée a son employeur."""
 
     reading: Reading
-    company: str
+    company: str | None
     title: str | None
 
 
@@ -425,19 +425,18 @@ def found_prompt(msg: Message) -> str:
     )
 
 
-def verify_found(data: dict, msg: Message) -> Found | None:
-    """La réponse passée au crible : None si l'e-mail ne parle d'aucune candidature ou si
-    l'employeur n'y est pas écrit. ValueError si la réponse est hors contrat."""
+def verify_found(data: dict, msg: Message) -> Found:
+    """La réponse passée au crible : l'employeur et l'intitulé jetés s'ils ne sont pas écrits
+    dans l'e-mail (ni l'un ni l'autre pour « autre »). ValueError si la réponse est hors contrat."""
     reading = verify(data, msg)
     if reading.reading == "other":
-        return None
+        return Found(reading, None, None)
     company = found.employer_of(data.get("employer"), msg, MAX_TEXT)
-    if company is None:
-        return None
-    return Found(reading, company, found.title_of(data.get("title"), msg, company, MAX_TEXT))
+    title = found.title_of(data.get("title"), msg, company or "", MAX_TEXT)
+    return Found(reading, company, title)
 
 
-def find(client, msg: Message) -> Found | None:
+def find(client, msg: Message) -> Found:
     """UN appel au modèle, puis la vérification. Une erreur du modèle remonte telle quelle."""
     comp = client.complete_structured(
         FOUND_SYSTEM, found_prompt(msg), max_out=MAX_OUTPUT_TOKENS, schema=FOUND_SCHEMA

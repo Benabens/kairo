@@ -12,13 +12,13 @@ drop function if exists public.mail_found_create(uuid, text, text, text);
 drop function if exists public.mail_same_candidature(uuid, text[], text, uuid, timestamptz, text);
 drop function if exists public.mail_offers_of(uuid, text, text[]);
 drop function if exists public.mail_offer_visible(uuid, uuid);
+drop function if exists public.mail_has_access(uuid);
 drop function if exists public.mail_keys_of(uuid, text);
 drop function if exists public.mail_is_internship(text);
 drop function if exists public.mail_post_key(text);
 
-delete from public.mail_message
- where found_company is not null and application_id is null and cardinality(candidates) = 0;
-update public.mail_message set why = null where why = 'no_title';
+delete from public.mail_message where found_company is not null and application_id is null;
+update public.mail_message set why = null where why in ('no_title', 'other_post', 'limit');
 
 drop index if exists public.mail_message_created_idx;
 drop index if exists public.mail_message_found_idx;

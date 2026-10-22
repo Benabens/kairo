@@ -36,12 +36,6 @@ _SUBJECT = re.compile(
     r"|prochaines etapes)"
 )
 
-# Les plateformes d'offres d'emploi : jamais l'employeur d'une candidature.
-_JOB_BOARDS = {
-    "linkedin", "indeed", "glassdoor", "welcometothejungle", "jobteaser", "efinancialcareers",
-    "otta", "wellfound", "handshake", "joinhandshake", "jobup", "monster", "stepstone",
-}  # fmt: skip
-
 # Ce qui suit le nom d'un employeur dans un nom affiché ou une signature, retiré du nom cité
 # (ce qui reste est toujours écrit dans le message).
 _SUFFIX = re.compile(
@@ -100,7 +94,11 @@ def employer_of(raw: object, msg: Message, window: int) -> str | None:
     if len(compact(key)) < 2 or len(name) > 200:
         return None
     first = key.split(" ")[0]
-    if compact(key) in _JOB_BOARDS or first in _JOB_BOARDS or first in _sender_names(msg):
+    if (
+        compact(key) in platforms.JOB_BOARDS
+        or first in platforms.JOB_BOARDS
+        or first in _sender_names(msg)
+    ):
         return None
     return name
 
@@ -131,26 +129,48 @@ def proof_of(msg: Message, offers: list[dict]) -> str | None:
     return None
 
 
+_YEAR = re.compile(r"^(19|20)\d\d$")
+_GENDER = re.compile(r"(?i)\(?\b(?:[hfmwdxn](?:/[hfmwdxn]){1,2}|all genders?)\b\)?")
+
+
+def post_words(title: str) -> str:
+    """L'intitulé comparable : sans casse, accents, ponctuation, mention de genre ni année (la
+    règle de `mail_post_key`, 176)."""
+    return " ".join(w for w in key_of(_GENDER.sub(" ", title or "")).split() if not _YEAR.match(w))
+
+
+def same_post(cited: str, card: str) -> bool:
+    """Le poste cité est-il celui de la carte ? Même intitulé comparable, ou l'un écrit en mots
+    entiers dans l'autre (« Software Engineer Intern » dans « Software Engineer Intern, London »)
+    quand il a au moins deux mots. Sert à garder un message sur SA carte, jamais à en créer une."""
+    a, b = post_words(cited), post_words(card)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    short, long_ = (a, b) if len(a) <= len(b) else (b, a)
+    return len(short.split()) >= 2 and contains_words(long_, short)
+
+
 def offer_of(title: str | None, offers: list[dict]) -> str | None:
     """L'offre du catalogue dont l'annonce est prouvée, s'il n'y en a qu'une ; sinon None.
 
-    Un lien du message qui porte sa clé d'annonce (`by_link`, rendu par `mail_offers_of`) la
-    désigne — pourvu que l'intitulé cité, s'il y en a un, soit écrit dans le sien (ou l'inverse) :
-    un « autres offres qui pourraient te plaire » en pied de message ne la désigne pas. Sinon
-    employeur + intitulé exacts (les offres rendues sont déjà celles de cet employeur).
+    Il faut un intitulé cité. Un lien du message qui porte sa clé d'annonce (`by_link`, rendu par
+    `mail_offers_of`) désigne l'offre si l'intitulé cité est écrit dans le sien : un « autres
+    offres qui pourraient te plaire » en pied de message ne la désigne pas. Sinon employeur +
+    intitulé exacts (les offres rendues sont déjà celles de cet employeur).
     """
+    if not title:
+        return None
+    cited = key_of(title)
     linked = [o for o in offers if o.get("by_link")]
     if len(linked) == 1:
         offer_key = key_of(str(linked[0].get("title") or ""))
-        if (
-            not title
-            or contains_words(offer_key, key_of(title))
-            or contains_words(key_of(title), offer_key)
-        ):
-            return str(linked[0]["id"])
+        enough = offer_key == cited or (
+            len(cited.split()) >= 2 and contains_words(offer_key, cited)
+        )
+        return str(linked[0]["id"]) if enough else None
+    if linked:
         return None
-    if linked or not title:
-        return None
-    key = key_of(title)
-    same = {str(o["id"]) for o in offers if key_of(str(o.get("title") or "")) == key}
+    same = {str(o["id"]) for o in offers if key_of(str(o.get("title") or "")) == cited}
     return same.pop() if len(same) == 1 else None

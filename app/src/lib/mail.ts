@@ -15,7 +15,7 @@ export const READINGS = ["ack", "rejection", "assessment", "interview", "offer",
 export type MailReading = (typeof READINGS)[number];
 export const FATES = ["applied", "pending", "noted", "dismissed", "undone"] as const;
 export type MailFate = (typeof FATES)[number];
-export const WHYS = ["ambiguous", "sender", "domain", "reading", "not_live", "not_sent", "stale", "offer", "no_title"] as const;
+export const WHYS = ["ambiguous", "sender", "domain", "reading", "not_live", "not_sent", "stale", "offer", "no_title", "other_post", "limit"] as const;
 export type MailWhy = (typeof WHYS)[number];
 
 export interface MailRow {
@@ -141,6 +141,12 @@ export const FATE_BADGE: Record<MailFate, string> = {
   undone: "Annulé",
 };
 
+/** Les étapes qu'un message peut poser (contrôle des actions serveur) : celles de `STEPS_OF`. */
+export const MAIL_STEPS: readonly Step[] = ["sent", "rejected", "oa", "phone_screen", "tech_interview", "final_round", "replied", "offer"];
+
+/** La source d'une offre privée née d'un e-mail (176, `mail_found_create`). */
+export const FOUND_SOURCE = "custom:email";
+
 /** Le choix d'étape d'un entretien (« type à préciser » = l'étape « Réponse reçue »). */
 export const STEP_CHOICE_LABEL: Partial<Record<Step, string>> = {
   phone_screen: STEP_LABELS.phone_screen,
@@ -208,6 +214,8 @@ function stepEffect(row: MailRow): string {
 
 /** Une candidature trouvée : « Ajoutée au Pipeline en Candidaté », « À ajouter · Test en ligne… ». */
 function foundEffect(row: MailRow): string {
+  // Rattachée par la personne à une carte qui existait : l'effet de la 155, tel quel.
+  if (row.fate === "applied" && !row.createdApplication) return stepEffect(row);
   const step = stepOf(row);
   const what =
     step === "sent" || step === "rejected"
@@ -243,6 +251,10 @@ export function whyText(row: MailRow, ctx: { company: string | null; statusLabel
       return "Une offre se confirme toi-même.";
     case "no_title":
       return "L'e-mail n'écrit pas l'intitulé du poste : écris-le pour l'ajouter.";
+    case "other_post":
+      return `Un autre poste chez ${row.foundCompany ?? ctx.company ?? "cet employeur"} ? Rattache l'e-mail à ta candidature s'il en parle, sinon ajoute-le comme nouvelle candidature.`;
+    case "limit":
+      return "Tu as atteint la limite d'offres ajoutées à la main : supprimes-en une pour ajouter celle-ci.";
     default:
       return null;
   }
@@ -259,7 +271,9 @@ export const isFound = (row: MailRow): boolean => row.foundCompany !== null;
 export const isFoundToAdd = (row: MailRow): boolean =>
   isFound(row) &&
   row.applicationId === null &&
-  row.candidates.length === 0 &&
+  // Des candidatures possibles : seulement « un autre poste » (l'ajouter en plus est un choix),
+  // jamais une ambiguïté (la même candidature, plusieurs fois : on choisit).
+  (row.candidates.length === 0 || row.why === "other_post") &&
   row.reading !== "other" &&
   (row.fate === "pending" || row.fate === "dismissed" || row.fate === "undone");
 
@@ -268,12 +282,15 @@ export const canDismiss = (row: MailRow): boolean => row.fate === "pending";
 export const canAdd = isFoundToAdd;
 /** « Ajouter » demande l'intitulé quand l'e-mail ne l'écrit pas. */
 export const needsTitle = (row: MailRow): boolean => isFoundToAdd(row) && row.foundTitle === null;
+/** Appliquer à une candidature qui existe : il en faut une (sûre ou parmi les possibles). */
 export const canApply = (row: MailRow): boolean =>
-  !isFoundToAdd(row) && row.reading !== "other" && (row.fate === "pending" || row.fate === "dismissed" || row.fate === "undone");
+  row.reading !== "other" &&
+  (row.applicationId !== null || row.candidates.length > 0) &&
+  (row.fate === "pending" || row.fate === "dismissed" || row.fate === "undone");
 
 /** « Tout ajouter » : les candidatures trouvées à vérifier qui ont leur intitulé — une offre se confirme une par une (même règle que `mail_found_add_all`). */
 export const addableInBulk = (row: MailRow): boolean =>
-  isFoundToAdd(row) && row.fate === "pending" && row.foundTitle !== null && row.reading !== "offer";
+  isFoundToAdd(row) && row.fate === "pending" && row.candidates.length === 0 && row.foundTitle !== null && row.reading !== "offer";
 
 /** Les candidatures trouvées : ajoutées au Pipeline, et à ajouter (dont combien en un clic). */
 export function foundSummary(rows: MailRow[]): { added: number; toAdd: number; bulk: number } {

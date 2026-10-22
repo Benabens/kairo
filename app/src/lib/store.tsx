@@ -66,7 +66,8 @@ import type { CompanyProcess } from "./company-process";
 import type { CompanyTarget } from "./targets";
 import { buildHistoryIndex, type CompanyReapply, type HistoryEntry, type HistoryIndex, type InterviewTrace, type PostingRule } from "./company-history";
 import type { OfferExpiry } from "./offer-health";
-import type { FoundMark, MailRow } from "./mail";
+import { FOUND_SOURCE, type FoundMark } from "./mail";
+import type { MailEffect } from "./mail-actions";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import { linkEffect, stepAfterLink } from "./interviews/link";
@@ -163,16 +164,6 @@ export interface AppState {
   drawerId: string | null;
   /** « Ton réseau ici » : cache par entreprise, chargé à l'ouverture d'une fiche. */
   offerNetwork: OfferNetworkState;
-}
-
-/** Ce qu'une action du courrier rend (`MailEffect`, mail-actions.ts) ; `row` et la suite : 176. */
-interface MailEffectLike {
-  row?: MailRow;
-  application: Application | null;
-  opportunity?: Opportunity | null;
-  events: ApplicationEvent[];
-  processes: CompanyProcess[];
-  removed?: string | null;
 }
 
 export interface OfferNetworkState {
@@ -585,7 +576,7 @@ export class AppStore {
    * ou retiré l'étape et mis la candidature à jour. On adopte ce qu'elle rend — candidature,
    * étapes, « en process » — sans rien réécrire, après les écritures locales en attente.
    */
-  async adoptMailEffect(res: MailEffectLike): Promise<void> {
+  async adoptMailEffect(res: MailEffect): Promise<void> {
     await this.adoptMailEffects([res]);
   }
 
@@ -595,7 +586,7 @@ export class AppStore {
    * compté dans la boîte — et sa marque ; après Annuler, la carte retirée (`removed`) quitte le
    * Pipeline et la fiche ouverte se ferme.
    */
-  async adoptMailEffects(list: MailEffectLike[]): Promise<void> {
+  async adoptMailEffects(list: MailEffect[]): Promise<void> {
     if (list.length === 0) return;
     await this.whenPersisted();
     let { applications, events, opportunities, foundMail, inbox, drawerId } = this.state;
@@ -610,24 +601,22 @@ export class AppStore {
         if (opp && !opportunities[opp.id]) {
           opportunities = { ...opportunities, [opp.id]: opp };
           const base = inbox[opp.space];
-          if (base && opp.source === "custom:email") {
+          if (base && opp.source === FOUND_SOURCE) {
             inbox = { ...inbox, [opp.space]: { ...base, tracked: { ...base.tracked, [opp.id]: true } } };
           }
         }
       }
+      // La marque « trouvée dans tes e-mails » suit le message : posée quand il a créé la carte, retirée sinon.
       const row = res.row;
-      if (row) {
-        const marked = Object.entries(foundMail).filter(([, m]) => m.mailId === row.id).map(([id]) => id);
-        if (marked.length) foundMail = Object.fromEntries(Object.entries(foundMail).filter(([id]) => !marked.includes(id)));
-        if (row.createdApplication && row.fate === "applied") {
-          foundMail = { ...foundMail, [row.createdApplication]: { mailId: row.id, receivedAt: row.receivedAt, senderDomain: row.senderDomain } };
-        }
+      foundMail = Object.fromEntries(Object.entries(foundMail).filter(([, m]) => m.mailId !== row.id));
+      if (row.createdApplication && row.fate === "applied") {
+        foundMail = { ...foundMail, [row.createdApplication]: { mailId: row.id, receivedAt: row.receivedAt, senderDomain: row.senderDomain } };
       }
       const gone = res.removed ? Object.values(applications).find((a) => a.id === res.removed) : undefined;
       if (gone) {
         applications = Object.fromEntries(Object.entries(applications).filter(([key]) => key !== gone.opportunityId));
         events = Object.fromEntries(Object.entries(events).filter(([key]) => key !== gone.id));
-        if (opportunities[gone.opportunityId]?.source === "custom:email") {
+        if (opportunities[gone.opportunityId]?.source === FOUND_SOURCE) {
           opportunities = Object.fromEntries(Object.entries(opportunities).filter(([key]) => key !== gone.opportunityId));
         }
         if (drawerId === gone.opportunityId) drawerId = null;

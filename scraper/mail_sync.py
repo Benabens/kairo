@@ -10,8 +10,9 @@ docs/MAILSYNC.md, docs/adr/0001). Réservé au propriétaire : son abonnement (c
 `backfill` relit les mois passés (par défaut depuis le 1er juillet de l'année en cours) avec les
 mêmes règles qu'une passe — candidatures trouvées comprises (migration 176) —, semaine par
 semaine, du plus ancien au plus récent. Reprenable : la dernière semaine finie est notée dans
-~/.config/kairo/gmail-backfill.json (des dates, rien d'autre) ; relancer la même commande
-reprend là. Idempotent : un message déjà en base n'est ni relu ni rejoué.
+~/.config/kairo/gmail-backfill.json, avec les empreintes (sha-256 d'identifiants de messages)
+déjà lues de la semaine en cours — rien d'autre ; relancer la même commande reprend là.
+Idempotent : un message déjà en base n'est ni relu ni rejoué.
 
 Le client OAuth (« application de bureau », projet Google à part) est lu dans
 ~/.config/kairo/gmail-client.json, le jeton écrit dans ~/.config/kairo/gmail-token.json (0600) —
@@ -160,22 +161,25 @@ def default_since(today: date | None = None) -> date:
     return date((today or datetime.now(UTC).date()).year, 7, 1)
 
 
-def _checkpoint(path: Path, since: date) -> datetime | None:
+def _checkpoint(path: Path, since: date) -> tuple[datetime | None, set[str]]:
+    """Jusqu'où le rattrapage depuis `since` est allé, et les empreintes déjà lues de la semaine
+    en cours (un message lu sans rien garder ne repart pas au modèle à la reprise)."""
     try:
-        done = json.loads(path.read_text(encoding="utf-8")).get(since.isoformat())
-        return datetime.fromisoformat(done) if done else None
-    except (OSError, ValueError, AttributeError):
-        return None
+        state = json.loads(path.read_text(encoding="utf-8")).get(since.isoformat()) or {}
+        until = datetime.fromisoformat(state["until"]) if state.get("until") else None
+        return until, {str(k) for k in state.get("seen") or []}
+    except (OSError, ValueError, AttributeError, TypeError, KeyError):
+        return None, set()
 
 
-def _save_checkpoint(path: Path, since: date, done: datetime) -> None:
+def _save_checkpoint(path: Path, since: date, until: datetime, seen: set[str]) -> None:
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(state, dict):
             state = {}
     except (OSError, ValueError):
         state = {}
-    state[since.isoformat()] = done.isoformat()
+    state[since.isoformat()] = {"until": until.isoformat(), "seen": sorted(seen)}
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -198,7 +202,7 @@ def backfill(
     est fait. Ne touche pas au curseur des passes régulières (`mail_source`)."""
     discover = sync.discovery_on(sb, user_id)
     start = datetime.combine(since, time.min, tzinfo=UTC)
-    resumed = None if dry_run else _checkpoint(checkpoint, since)
+    resumed, seen = (None, set()) if dry_run else _checkpoint(checkpoint, since)
     a = max(start, resumed) if resumed else start
     report = sync.Report()
     while a < now:
@@ -217,12 +221,17 @@ def backfill(
             limit=limit,
             dry_run=dry_run,
             discover=discover,
+            seen=seen,
             unavailable="Claude indisponible sur ce Mac : rattrapage interrompu",
         )
-        if report.stopped or len(report.done) - before < len(messages):
+        read_now = {m.key for m in report.done[before:]}
+        if report.stopped or len(read_now) < len(messages):
+            if not dry_run:
+                _save_checkpoint(checkpoint, since, a, seen | read_now)
             return report, a, False
         if not dry_run:
-            _save_checkpoint(checkpoint, since, b)
+            _save_checkpoint(checkpoint, since, b, set())
+        seen = set()
         a = b
     return report, a, True
 
