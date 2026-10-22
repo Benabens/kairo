@@ -448,6 +448,21 @@ def check_quota(
             )
 
 
+def quota_left(client, user_id: str, kind: str, now: datetime | None = None) -> int:
+    """Ce qui reste du quota du plan pour ce `kind` (et ceux qui le partagent) ; 0 sans
+    abonnement. Sert à borner un job AVANT l'appel (une boîte Gmail : au plus ce reste)."""
+    if kind not in plans.QUOTA_BY_KIND:
+        return 0
+    try:
+        sub = paying_subscription(client, user_id, now)
+    except QuotaExceeded:
+        return 0
+    quota_key, period = plans.QUOTA_BY_KIND[kind]
+    limit = plans.limits_for(sub["plan"], sub["limits"])[quota_key]
+    siblings = tuple(k for k, (q, _) in plans.QUOTA_BY_KIND.items() if q == quota_key)
+    return max(0, limit - items_used(client, user_id, siblings, period, now))
+
+
 def record_usage(
     client,
     route: Route,

@@ -103,6 +103,7 @@ export function scopeIsReadOnly(granted: string): boolean {
 /** Ce que l'autorisation a donné (`/courrier?gmail=…`), dit en clair. */
 export const CONNECT_RESULT = {
   connected: "Gmail connecté : Kairo lit ta boîte en lecture seule, et rattrape les mois passés.",
+  disconnected: "Gmail déconnecté : l'accès est retiré chez Google dans les minutes qui suivent, le jeton est effacé.",
   denied: "Connexion annulée : rien n'a été lu.",
   scope: "Connexion refusée : il faut cocher « Afficher vos e-mails » et rien d'autre. Recommence.",
   full: "La connexion Gmail est complète pour l'instant : utilise l'adresse de suivi.",
@@ -115,5 +116,12 @@ export const CONNECT_RESULT = {
 export type ConnectResult = keyof typeof CONNECT_RESULT;
 
 export function connectResult(raw: string | null | undefined): ConnectResult | null {
-  return raw && raw in CONNECT_RESULT ? (raw as ConnectResult) : null;
+  return raw && Object.hasOwn(CONNECT_RESULT, raw) ? (raw as ConnectResult) : null;
+}
+
+/** Les places rendues par `mail_gmail_slots` (177) ; null si la réponse n'a pas la forme attendue. */
+export function parseSlots(data: unknown): { cap: number; used: number; mine: boolean; connected: boolean } | null {
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined;
+  if (!row || typeof row.cap !== "number" || typeof row.used !== "number") return null;
+  return { cap: row.cap, used: row.used, mine: row.mine === true, connected: row.connected === true };
 }

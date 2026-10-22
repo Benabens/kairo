@@ -94,13 +94,13 @@ OPTIONAL_VARS=(
   KAIRO_MAIL_FORWARD_DOMAIN     # sous-domaine de réception Resend des adresses de suivi (ex. suivi.kairocareer.app)
   RESEND_INBOUND_WEBHOOK_SECRET # signature Svix du webhook de réception Resend (whsec_…)
   MAIL_INBOUND_RPC_SECRET       # jeton interne webhook → RPC mail_inbound_accept (table mail_inbound_secret) — pas une clé Resend
-  GOOGLE_MAIL_CLIENT_ID         # « Connecter Gmail » (177) : client OAuth WEB du projet Google « Kairo Gmail » — posé par scripts/setup-mail-oauth.sh
-  GOOGLE_MAIL_CLIENT_SECRET     # son secret — idem, jamais dans un fichier du dépôt
-  KAIRO_MAIL_TOKEN_KEY          # scelle les jetons Gmail hors de la base (même valeur sur Railway kairo-llm-worker et le Mac) — idem
-  NEXT_PUBLIC_KAIRO_MAIL_GMAIL  # 1 = le lien « Courrier » de la sidebar pour tous les comptes (Connecter Gmail ouvert) — idem
 )
+# « Connecter Gmail » (177) : GOOGLE_MAIL_CLIENT_ID, GOOGLE_MAIL_CLIENT_SECRET, KAIRO_MAIL_TOKEN_KEY et
+# NEXT_PUBLIC_KAIRO_MAIL_GMAIL sont posés par scripts/setup-mail-oauth.sh (Vercel, Railway, Mac,
+# même clé partout) et ne sont VOLONTAIREMENT pas listés ici : une valeur de .env.local ne doit
+# jamais remplacer la clé de prod (aucun jeton ne se lirait plus). Un déploiement les laisse en place.
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
-SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY RESEND_INBOUND_WEBHOOK_SECRET MAIL_INBOUND_RPC_SECRET GOOGLE_MAIL_CLIENT_SECRET KAIRO_MAIL_TOKEN_KEY)
+SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY RESEND_INBOUND_WEBHOOK_SECRET MAIL_INBOUND_RPC_SECRET)
 # Stripe LIVE : les clés live sont posées dans Vercel par scripts/setup-stripe-live.sh,
 # qui y laisse le marqueur KAIRO_STRIPE_LIVE. Dès qu'il existe, un déploiement ne
 # remplace plus ces variables par les clés de TEST de .env.local (il les pousse

@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Worker de la file llm_job, backend claude-cli (abonnement de Ben) : toutes les 30 min.
+  <!-- Worker de la file llm_job, backend claude-cli (abonnement de Ben) : toutes les 15 min (la
+       lecture de sa boîte Gmail connectée, migration 177, suit cette cadence).
        Installer : cp scraper/com.ben.kairo-llm-worker.plist ~/Library/LaunchAgents/ &&
        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-llm-worker.plist -->
   <key>Label</key>
@@ -20,7 +21,7 @@
   <key>WorkingDirectory</key>
   <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
   <key>StartInterval</key>
-  <integer>1800</integer>
+  <integer>900</integer>
   <key>StandardOutPath</key>
   <string>/Users/abensurbenjamin/Library/Logs/kairo/llm-worker.log</string>
   <key>StandardErrorPath</key>

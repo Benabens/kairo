@@ -141,6 +141,7 @@ def test_personne_ne_relit_le_jeton_pas_meme_le_sien(db, people):
         "select * from public.mail_gmail_accounts()",
         "select public.mail_gmail_enqueue()",
         f"select public.mail_gmail_progress('{alice}')",
+        "select * from public.mail_gmail_revoke",
     ):
         refused(db, lambda c, q=call: (as_user(c, bob), c.execute(q)), why="permission denied")
     refused(
@@ -157,19 +158,37 @@ def test_un_jeton_qui_n_est_pas_scelle_est_refuse(db, people):
     )
 
 
-def test_le_plafond_de_boites_et_la_reconnexion(db, people):
+def test_le_plafond_compte_pour_toujours_et_un_compte_compte_se_reconnecte(db, people):
     alice, bob = people
     cur = db.cursor()
     as_admin(cur)
-    cur.execute("select count(*) from public.mail_gmail")
+    cur.execute("select mail_gmail_granted from public.kairo_config")
     used = cur.fetchone()[0]
     cur.execute("update public.kairo_config set mail_gmail_cap = %s", (used + 1,))
     save(cur, alice)
     as_user(cur, bob)
-    cur.execute("select cap, used, mine from public.mail_gmail_slots()")
-    assert cur.fetchone() == (used + 1, used + 1, False)
+    cur.execute("select cap, used, mine, connected from public.mail_gmail_slots()")
+    assert cur.fetchone() == (used + 1, used + 1, False, False)
+    import psycopg
+
+    with pytest.raises(psycopg.Error) as full, db.transaction():
+        save(db.cursor(), bob, address="bob@gmail.com")
+    assert full.value.sqlstate == "KG001"  # un code à lui : l'app le reconnaît sans lire le texte
+    # Alice se déconnecte : sa place reste prise (Google la compte pour toujours) ; elle, elle se
+    # reconnecte ; Bob, non.
+    as_user(cur, alice)
+    cur.execute("select public.mail_gmail_forget()")
     refused(db, lambda c: save(c, bob, address="bob@gmail.com"), why="complète")
-    save(cur, alice, SEALED_2)  # déjà connectée : toujours permis
+    save(cur, alice, SEALED_2)
+    as_admin(cur)
+    cur.execute("select mail_gmail_granted from public.kairo_config")
+    assert cur.fetchone() == (used + 1,)
+    # La table des comptes comptés ne se lit pas par un compte.
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute("select * from public.mail_gmail_ever")),
+        why="permission denied",
+    )
 
 
 def test_sans_abonnement_on_ne_connecte_pas_mais_on_deconnecte_toujours(db, people):
@@ -187,23 +206,33 @@ def test_sans_abonnement_on_ne_connecte_pas_mais_on_deconnecte_toujours(db, peop
     readable = {r[0] for r in cur.fetchall()}
     assert alice in readable and bob not in readable
     as_user(cur, bob)
+    cur.execute("select connected from public.mail_gmail_slots()")
+    assert cur.fetchone() == (True,)  # sans abonnement, il voit qu'elle est connectée
     cur.execute("select public.mail_gmail_forget()")
-    assert cur.fetchone() == (SEALED,)
+    assert cur.fetchone() == (True,)
     as_admin(cur)
     cur.execute("select count(*) from public.mail_gmail where user_id = %s", (bob,))
     assert cur.fetchone() == (0,)
     assert jobs(cur, bob) == []
 
 
-def test_deconnecter_rend_le_jeton_une_fois_et_garde_le_courrier(db, people):
+def test_deconnecter_ne_rend_jamais_le_jeton_et_le_met_en_file_de_revocation(db, people):
     alice, _ = people
     cur = db.cursor()
     save(cur, alice)
     as_user(cur, alice)
     cur.execute("select public.mail_gmail_forget()")
-    assert cur.fetchone() == (SEALED,)
+    assert cur.fetchone() == (True,)
     cur.execute("select public.mail_gmail_forget()")
-    assert cur.fetchone() == (None,)
+    assert cur.fetchone() == (False,)
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute("select * from public.mail_gmail_revoke")),
+        why="permission denied",
+    )
+    as_service(cur)
+    cur.execute("select token_sealed from public.mail_gmail_revoke where user_id = %s", (alice,))
+    assert cur.fetchall() == [(SEALED,)]
 
 
 def test_le_worker_enfile_une_lecture_par_boite_et_suit_le_rattrapage(db, people):
@@ -234,3 +263,65 @@ def test_le_worker_enfile_une_lecture_par_boite_et_suit_le_rattrapage(db, people
     until, done, read, found, error = cur.fetchone()
     assert until.isoformat().startswith("2026-08-01") and done and (read, found) == (17, 4)
     assert error is None
+
+
+def test_une_autre_boite_repart_de_zero(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    save(cur, alice)
+    as_admin(cur)
+    cur.execute(
+        "update public.mail_gmail set backfill_until = now(), backfill_read = 40 "
+        "where user_id = %s",
+        (alice,),
+    )
+    cur.execute(
+        "insert into public.mail_source (user_id, channel, cursor_at) values (%s, 'gmail', now())",
+        (alice,),
+    )
+    save(cur, alice, SEALED_2, address="alice.pro@gmail.com")
+    as_admin(cur)
+    cur.execute(
+        "select address, backfill_until, backfill_read from public.mail_gmail where user_id = %s",
+        (alice,),
+    )
+    assert cur.fetchone() == ("alice.pro@gmail.com", None, 0)
+    cur.execute(
+        "select cursor_at from public.mail_source where user_id = %s and channel = 'gmail'",
+        (alice,),
+    )
+    assert cur.fetchone() == (None,)
+    # Le jeton de l'ancienne boîte part en révocation ; la nouvelle garde le sien.
+    cur.execute("select token_sealed from public.mail_gmail_revoke where user_id = %s", (alice,))
+    assert cur.fetchall() == [(SEALED,)]
+
+
+def test_une_erreur_garde_les_empreintes_et_une_boite_a_reconnecter_n_est_plus_lue(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    save(cur, alice)
+    save(cur, bob, address="bob@gmail.com")
+    key = "a" * 64
+    as_service(cur)
+    cur.execute("select public.mail_gmail_progress(%s, p_seen => %s)", (alice, [key]))
+    cur.execute("select public.mail_gmail_progress(%s, p_error => 'x')", (alice,))
+    cur.execute(
+        "select public.mail_gmail_progress(%s, p_error => 'retirée', p_reconnect => true)", (bob,)
+    )
+    as_admin(cur)
+    cur.execute("select backfill_seen from public.mail_gmail where user_id = %s", (alice,))
+    assert cur.fetchone() == ([key],)
+    cur.execute("update public.llm_job set status = 'done' where kind = 'mail_gmail'")
+    as_service(cur)
+    cur.execute("select user_id::text from public.mail_gmail_accounts()")
+    readable = {r[0] for r in cur.fetchall()}
+    assert alice in readable and bob not in readable
+    cur.execute("select user_id::text from public.mail_gmail_accounts(%s)", (alice,))
+    assert cur.fetchall() == [(alice,)]
+    cur.execute("select public.mail_gmail_enqueue()")
+    assert jobs(cur, bob) == [("sdk", "done")]  # rien de neuf pour Bob
+    # Bob reconnecte : il est relu.
+    save(cur, bob, SEALED_2, "bob@gmail.com")
+    as_admin(cur)
+    cur.execute("select reconnect from public.mail_gmail where user_id = %s", (bob,))
+    assert cur.fetchone() == (False,)

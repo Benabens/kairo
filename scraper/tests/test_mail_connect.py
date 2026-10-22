@@ -19,9 +19,13 @@ KEY = base64.b64encode(bytes(range(32))).decode()
 OTHER_KEY = base64.b64encode(bytes(range(1, 33))).decode()
 
 
-def sealed_token(user: str = OWNER, key: str = KEY, scope: str = gmail.SCOPE) -> str:
+def sealed_token(
+    user: str = OWNER, key: str = KEY, scope: str = gmail.SCOPE, use: str = connect.TOKEN_USE
+) -> str:
     return sealed.seal(
-        {"refresh_token": "1//jeton-de-test", "scope": scope}, user, sealed.load_key(key)
+        {"use": use, "refresh_token": "1//jeton-de-test", "scope": scope},
+        user,
+        sealed.load_key(key),
     )
 
 
@@ -78,6 +82,9 @@ def test_le_jeton_ne_se_descelle_que_pour_son_compte_et_avec_sa_cle():
         connect.token_of(account(user_id="11111111-1111-4111-8111-111111111111"), key)
     with pytest.raises(gmail.AuthError, match="reconnecte"):
         connect.token_of(account(), sealed.load_key(OTHER_KEY))
+    # L'état d'une autorisation (même clé, même compte) ne se lit jamais comme un jeton.
+    with pytest.raises(gmail.AuthError, match="reconnecte"):
+        connect.token_of(account(token_sealed=sealed_token(use="gmail_oauth")), key)
     # Un jeton qui donnerait plus que la lecture est refusé.
     wide = account(token_sealed=sealed_token(scope=gmail.SCOPE + " https://mail.google.com/"))
     with pytest.raises(gmail.AuthError, match="lecture seule"):
@@ -152,14 +159,64 @@ def test_un_compte_sans_rattrapage_ne_lit_que_la_passe():
     assert db.progress == []
 
 
-# Scellé par l'app (app/src/lib/mail-gmail-server.ts › sealToken, nonce fixe) avec la clé
-# 00 01 … 1f : le worker doit le desceller tel quel (témoin du format partagé).
+# Scellés par l'app (app/src/lib/mail-gmail-server.ts, nonce fixe) avec la clé 00 01 … 1f : le
+# jeton se descelle tel quel dans le worker ; l'état d'une autorisation, jamais comme un jeton.
 FROM_APP = (
     "v1.yMnKy8zNzs_Q0dLT.aloTvuC-nlMcY2vRdWOFNtql3YcrW88JmcxWjrP_icXu_0nJ4noIkBCXMNPAZDvP8MZsz6pq"
-    "mH98dCP00Ts0EqWQyWtEOFapo4Y-CY7zn6VhBPFHVswIAWEeSKJcxNQJFvZix8ZEJIsk"
+    "mH98dCP00Ts0EqWQyWtEOFapo4Y-CY7zn6VhBPFHVswIATCN3YmeYhk4UQQMwie41x1oWwmGUrghkL2jYMdNw73dpCK3cUI"
+)
+STATE_FROM_APP = (
+    "v1.yMnKy8zNzs_Q0dLT.aloEo_buwRFYHmzKf3KONtqln4ooSd1XiIsBw738yoCg00XH52tCiB7dMsLCfmeJusM5gqZ7"
+    "1W3USVvwefSqysBiohYqq2tI"
 )
 
 
 def test_temoin_un_jeton_scelle_par_l_app_se_descelle_dans_le_worker():
-    token = connect.token_of(account(token_sealed=FROM_APP), sealed.load_key(KEY))
-    assert token["refresh_token"] == "1//0g-temoin"
+    key = sealed.load_key(KEY)
+    assert connect.token_of(account(token_sealed=FROM_APP), key)["refresh_token"] == "1//0g-temoin"
+    with pytest.raises(gmail.AuthError):
+        connect.token_of(account(token_sealed=STATE_FROM_APP), key)
+
+
+class RevokeDb:
+    """La file `mail_gmail_revoke` (177), en mémoire."""
+
+    def __init__(self, rows: list[dict]):
+        self.rows = rows
+
+    def table(self, name):
+        assert name == "mail_gmail_revoke"
+        db, q = self, type("Q", (), {})()
+        q.select = q.limit = lambda *a, **k: q
+        q.delete = lambda: q
+
+        def eq(col, val):
+            db.rows = [r for r in db.rows if r[col] != val]
+            return q
+
+        q.eq = eq
+        q.execute = lambda: type("R", (), {"data": list(db.rows)})()
+        return q
+
+
+class Http:
+    def __init__(self):
+        self.posts: list[dict] = []
+
+    def post(self, url, data=None):
+        assert url == connect.REVOKE_URL
+        self.posts.append(data or {})
+
+
+def test_les_jetons_des_boites_deconnectees_sont_revoques_puis_effaces():
+    db = RevokeDb(
+        [
+            {"id": "r1", "user_id": OWNER, "token_sealed": sealed_token()},
+            {"id": "r2", "user_id": OWNER, "token_sealed": "v1.illisible.illisible"},
+            {"id": "r3", "user_id": OWNER, "token_sealed": sealed_token(use="gmail_oauth")},
+        ]
+    )
+    http = Http()
+    assert connect.revoke_pending(db, http=http, key=sealed.load_key(KEY)) == 3
+    assert http.posts == [{"token": "1//jeton-de-test"}]  # seul un vrai jeton part chez Google
+    assert db.rows == []  # tout est effacé, rien ne reste

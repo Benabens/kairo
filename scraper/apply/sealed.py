@@ -34,18 +34,18 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def load_key(raw: str | None = None, *, env: str = KEY_ENV) -> bytes:
-    """La clé de 32 octets en base64 ; `env` : la variable qui la porte (une clé par usage :
-    réponses sensibles du profil, jetons Gmail — `mail/connect.py`)."""
-    raw = (raw if raw is not None else os.environ.get(env) or "").strip()
+def load_key(raw: str | None = None, *, name: str = KEY_ENV) -> bytes:
+    """La clé de 32 octets en base64 ; `name` : la variable d'environnement qui la porte (une clé
+    par usage : réponses sensibles du profil, jetons Gmail — `mail/connect.py`)."""
+    raw = (raw if raw is not None else os.environ.get(name) or "").strip()
     if not raw:
-        raise SealError(f"{env} absente")
+        raise SealError(f"{name} absente")
     try:
         key = base64.b64decode(raw + "=" * (-len(raw) % 4), altchars=b"-_", validate=True)
     except ValueError as exc:
-        raise SealError(f"{env} n'est pas du base64") from exc
+        raise SealError(f"{name} n'est pas du base64") from exc
     if len(key) != 32:
-        raise SealError(f"{env} doit faire 32 octets (openssl rand -base64 32)")
+        raise SealError(f"{name} doit faire 32 octets (openssl rand -base64 32)")
     return key
 
 

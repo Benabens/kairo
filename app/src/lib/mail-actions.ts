@@ -25,6 +25,7 @@ import {
   dismissMail,
   forgetGmail,
   forgetMail,
+  gmailStillConnected,
   inboundAddress,
   inboundToday,
   readGmail,
@@ -34,7 +35,7 @@ import {
   type MailState,
 } from "./mail-db";
 import { GMAIL_OFF, type GmailState } from "./mail-gmail";
-import { gmailConfig, revokeToken, unsealToken } from "./mail-gmail-server";
+import { gmailConfig } from "./mail-gmail-server";
 import { mailForwardDomain, mailForwardEnabled } from "./mail-inbound";
 import { supabaseConfigured } from "./supabase";
 import { createDevOwnerSupabase } from "./supabase-dev";
@@ -101,20 +102,26 @@ export async function fetchGmailState(): Promise<GmailState> {
 }
 
 /**
- * Déconnecter Gmail : la base rend le jeton scellé et l'efface ; l'app le révoque chez Google (au
- * mieux — la personne peut aussi le faire depuis son compte Google). Jamais refusé, abonnement ou non.
+ * Déconnecter Gmail : la base efface la boîte et met son jeton en file de révocation, que le worker
+ * révoque chez Google dans les minutes qui suivent. Jamais refusé, abonnement ou non.
  */
-export async function disconnectGmailAction(): Promise<{ ok: true; revoked: boolean } | { ok: false; error: string }> {
+export async function disconnectGmailAction(): Promise<{ ok: true; had: boolean } | { ok: false; error: string }> {
   try {
     const sb = await session();
     if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
-    const { data } = await sb.auth.getUser();
-    const sealed = await forgetGmail(sb);
-    const cfg = gmailConfig();
-    const token = sealed && cfg && data.user ? unsealToken(sealed, data.user.id, cfg.key) : null;
-    return { ok: true, revoked: token ? await revokeToken(token) : false };
+    return { ok: true, had: await forgetGmail(sb) };
   } catch (err) {
     return failure(err);
+  }
+}
+
+/** Une boîte Gmail encore connectée (page d'abonnement, sans abonnement : la déconnecter reste permis). */
+export async function gmailConnectedAction(): Promise<boolean> {
+  try {
+    const sb = await session();
+    return sb ? await gmailStillConnected(sb) : false;
+  } catch {
+    return false;
   }
 }
 

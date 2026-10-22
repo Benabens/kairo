@@ -823,7 +823,14 @@ GMAIL_BACKFILL_NEXT_S = 60
 
 def enqueue_gmail(client, *, log=print) -> int:
     """Une lecture (`mail_gmail`) par boîte connectée d'un compte qui a accès, sauf si une attend
-    déjà (`mail_gmail_enqueue`, 177). Sans la 177 : rien."""
+    déjà (`mail_gmail_enqueue`, 177) ; et les jetons des boîtes déconnectées révoqués chez Google
+    (`mail_connect.revoke_pending`). Sans la 177 ou sans la clé : rien."""
+    try:
+        revoked = mail_connect.revoke_pending(client)
+        if revoked:
+            log(f"  · boîtes Gmail : {revoked} accès retiré(s) chez Google")
+    except Exception:  # noqa: BLE001 — 177 absente, clé absente, panne : on repassera
+        pass
     try:
         data = client.rpc("mail_gmail_enqueue", {}).execute().data
     except Exception:  # noqa: BLE001 — 177 pas encore appliquée, ou panne : on repassera
@@ -851,17 +858,25 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
         # Déconnectée, ou plus d'accès (paywall) : rien à lire, rien à appeler.
         _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
         return "done"
+    limit = mail_connect.LIMIT
     try:
         route = routing.resolve_for_user(email, failure_mode="none")
         if route.backend == routing.SDK:
+            # Au plus ce qui reste du quota du plan : jamais une lecture au-delà.
+            left = routing.quota_left(client, user_id, mail_connect.KIND)
+            limit = max(1, min(mail_connect.LIMIT, left))
             routing.check_quota(
                 client,
                 user_id,
-                estimated_usd=plans.estimate_usd(mail_connect.KIND, mail_connect.LIMIT),
+                estimated_usd=plans.estimate_usd(mail_connect.KIND, limit),
                 kind=mail_connect.KIND,
-                items=1,
+                items=limit,
                 engaged=routing.engaged_usd(client, exclude_job_id=job_id),
             )
+        else:
+            # Le propriétaire est lu par son abonnement (rien à compter) : de plus gros lots, pour
+            # que son rattrapage ne dépende pas de la cadence de son Mac.
+            limit = mail_connect.OWNER_LIMIT
     except routing.BackendUnavailable as e:
         retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
         _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
@@ -885,7 +900,7 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
     log(f"  ▶ {job_id[:8]} Gmail (compte {str(user_id)[:8]}, {backend})")
     outcome = None
     try:
-        outcome = mail_connect.run_account(client, route.client, account, now=now())
+        outcome = mail_connect.run_account(client, route.client, account, now=now(), limit=limit)
     except Exception as exc:  # noqa: BLE001 — réseau, Gmail : le job repassera
         retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
         _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),

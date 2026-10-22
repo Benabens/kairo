@@ -18,6 +18,10 @@ import { SealError, loadKey, seal, unseal } from "./sealed";
 import { siteUrl } from "./site-url";
 
 export const TOKEN_KEY_ENV = "KAIRO_MAIL_TOKEN_KEY";
+// L'usage, scellé avec la valeur : l'état d'une autorisation et un jeton partagent la clé et le
+// compte, jamais l'un ne se lit comme l'autre (scraper/mail/connect.py › TOKEN_USE).
+const STATE_USE = "gmail_oauth";
+const TOKEN_USE = "gmail_token";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 const PROFILE_URL = "https://gmail.googleapis.com/gmail/v1/users/me/profile";
@@ -52,7 +56,7 @@ export function newAttempt(userId: string, key: Buffer, nowMs = Date.now()): { s
   const state = b64url(randomBytes(24));
   const verifier = b64url(randomBytes(48));
   const challenge = b64url(createHash("sha256").update(verifier).digest());
-  const cookie = seal({ state, verifier, exp: Math.floor(nowMs / 1000) + GMAIL_STATE_TTL_S }, userId, key);
+  const cookie = seal({ use: STATE_USE, state, verifier, exp: Math.floor(nowMs / 1000) + GMAIL_STATE_TTL_S }, userId, key);
   return { state, challenge, cookie };
 }
 
@@ -61,6 +65,7 @@ export function readAttempt(cookie: string | undefined, userId: string, key: Buf
   if (!cookie || !state) return null;
   try {
     const value = unseal(cookie, userId, key);
+    if (value.use !== STATE_USE) return null;
     const kept = typeof value.state === "string" ? Buffer.from(value.state) : Buffer.alloc(0);
     const given = Buffer.from(state);
     if (kept.length !== given.length || !timingSafeEqual(kept, given)) return null;
@@ -97,7 +102,11 @@ export async function exchangeCode(cfg: GmailConfig, code: string, verifier: str
   const data = (await res.json()) as Record<string, unknown>;
   const refreshToken = typeof data.refresh_token === "string" ? data.refresh_token : "";
   const accessToken = typeof data.access_token === "string" ? data.access_token : "";
-  if (!refreshToken || !accessToken) return null;
+  if (!refreshToken || !accessToken) {
+    // Un accès sans jeton de rafraîchissement ne sert à rien : retiré tout de suite chez Google.
+    if (accessToken) await revokeToken(accessToken, fetchImpl);
+    return null;
+  }
   return { refreshToken, accessToken, scope: typeof data.scope === "string" ? data.scope : "" };
 }
 
@@ -126,14 +135,14 @@ export async function revokeToken(token: string, fetchImpl: typeof fetch = fetch
 
 /** Le jeton de rafraîchissement scellé pour la base (format de sealed.ts, lu par le worker). */
 export function sealToken(tokens: GoogleTokens, userId: string, key: Buffer): string {
-  return seal({ refresh_token: tokens.refreshToken, scope: tokens.scope }, userId, key);
+  return seal({ use: TOKEN_USE, refresh_token: tokens.refreshToken, scope: tokens.scope }, userId, key);
 }
 
-/** Le jeton descellé (déconnexion : pour le révoquer) ; null s'il est illisible. */
+/** Le jeton descellé (tests ; la révocation d'une boîte déconnectée est faite par le worker) ; null s'il est illisible. */
 export function unsealToken(sealed: string, userId: string, key: Buffer): string | null {
   try {
     const value = unseal(sealed, userId, key);
-    return typeof value.refresh_token === "string" ? value.refresh_token : null;
+    return value.use === TOKEN_USE && typeof value.refresh_token === "string" ? value.refresh_token : null;
   } catch {
     return null;
   }

@@ -32,9 +32,14 @@ CLIENT_SECRET_ENV = "GOOGLE_MAIL_CLIENT_SECRET"
 # Lectures par le modèle au plus par job (passe + rattrapage) ; le rattrapage reprend au job
 # suivant, enfilé tout de suite tant qu'il n'est pas fini.
 LIMIT = 40
+# Le propriétaire (son Mac, son abonnement Claude) : de plus gros lots.
+OWNER_LIMIT = 200
 FIRST_PASS = timedelta(days=14)
 OVERLAP = timedelta(hours=2)
 RECONNECT = "Autorisation Gmail retirée ou expirée : reconnecte Gmail dans Courrier"
+# L'usage marqué dans le scellé d'un jeton (app/src/lib/mail-gmail-server.ts › sealToken).
+TOKEN_USE = "gmail_token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 UNCONFIGURED = "Lecture de Gmail non configurée sur ce worker"
 
 
@@ -69,8 +74,9 @@ def _account(row: dict) -> Account:
 
 
 def account_of(sb, user_id: str) -> Account | None:
-    """La boîte connectée de ce compte, s'il a accès ; sinon None (déconnectée, ou paywall)."""
-    rows = sb.rpc("mail_gmail_accounts", {}).execute().data or []
+    """La boîte connectée de CE compte, s'il a accès ; sinon None (déconnectée, à reconnecter, ou
+    paywall). Seule sa ligne est lue."""
+    rows = sb.rpc("mail_gmail_accounts", {"p_user": user_id}).execute().data or []
     return next((_account(r) for r in rows if str(r.get("user_id")) == str(user_id)), None)
 
 
@@ -89,9 +95,10 @@ def token_of(account: Account, key: bytes) -> dict:
         token = sealed.unseal(account.token_sealed, account.user_id, key)
     except sealed.SealError as exc:
         raise gmail.AuthError(RECONNECT) from exc
-    if not token.get("refresh_token"):
+    # Un scellé de jeton (pas l'état d'une autorisation : même clé, même compte, autre usage).
+    if token.get("use") != TOKEN_USE or not token.get("refresh_token"):
         raise gmail.AuthError(RECONNECT)
-    gmail.check_scope(str(token.get("scope") or gmail.SCOPE))
+    gmail.check_scope(str(token.get("scope") or ""))
     return token
 
 
@@ -144,11 +151,11 @@ def run_account(
     user = account.user_id
     try:
         if box is None:
-            token = token_of(account, key or sealed.load_key(env=TOKEN_KEY_ENV))
+            token = token_of(account, key or sealed.load_key(name=TOKEN_KEY_ENV))
             box = gmail.Mailbox(token, web_client())
     except (gmail.AuthError, sealed.SealError) as exc:
         error = str(exc) if isinstance(exc, gmail.AuthError) else UNCONFIGURED
-        _progress(sb, user, error=error)
+        _progress(sb, user, error=error, reconnect=error == RECONNECT)
         return Outcome(report=sync.Report(error=error), error=error)
 
     report = sync.Report()
@@ -172,7 +179,7 @@ def run_account(
     except gmail.AuthError:
         report.error = RECONNECT
         sync.finish(sb, user, CHANNEL, report)
-        _progress(sb, user, error=RECONNECT)
+        _progress(sb, user, error=RECONNECT, reconnect=True)
         return Outcome(report=report, error=RECONNECT)
     sync.finish(sb, user, CHANNEL, report)
 
@@ -202,7 +209,7 @@ def run_account(
             on_week=lambda s: _progress(sb, user, until=s.until, seen=[]),
         )
     except gmail.AuthError:
-        _progress(sb, user, error=RECONNECT)
+        _progress(sb, user, error=RECONNECT, reconnect=True)
         return Outcome(report=report, backfill=back, error=RECONNECT)
     _progress(
         sb,
@@ -215,3 +222,29 @@ def run_account(
         error=back.error,
     )
     return Outcome(report=report, backfill=back, more=not state.done and not back.stopped)
+
+
+def revoke_pending(sb, *, http=None, key: bytes | None = None, limit: int = 50) -> int:
+    """Révoque chez Google les jetons des boîtes déconnectées, remplacées ou des comptes supprimés
+    (`mail_gmail_revoke`, 177), puis les efface. Un jeton illisible ou déjà révoqué est effacé
+    aussi : rien ne reste. Rend le nombre traité ; rien du jeton dans un journal."""
+    import httpx
+
+    rows = (
+        sb.table("mail_gmail_revoke").select("id,user_id,token_sealed").limit(limit).execute().data
+        or []
+    )
+    if not rows:
+        return 0
+    key = key or sealed.load_key(name=TOKEN_KEY_ENV)
+    client = http or httpx.Client(timeout=gmail.TIMEOUT_S)
+    for row in rows:
+        try:
+            token = sealed.unseal(str(row["token_sealed"]), str(row["user_id"]), key)
+            refresh = token.get("refresh_token") if token.get("use") == TOKEN_USE else None
+            if refresh:
+                client.post(REVOKE_URL, data={"token": refresh})
+        except (sealed.SealError, httpx.HTTPError):
+            pass  # illisible, ou Google injoignable : effacé quand même
+        sb.table("mail_gmail_revoke").delete().eq("id", row["id"]).execute()
+    return len(rows)

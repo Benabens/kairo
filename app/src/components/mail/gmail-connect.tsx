@@ -6,11 +6,11 @@
  * est annoncé AVANT de partir chez Google, avec quoi cliquer. Lecture seule ; Kairo ne garde
  * jamais le corps d'un e-mail ; « Déconnecter » révoque chez Google et efface le jeton.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { backfillLine, gmailFull, type GmailState } from "@/lib/mail-gmail";
-import { disconnectGmailAction } from "@/lib/mail-actions";
+import { disconnectGmailAction, fetchGmailState, gmailConnectedAction } from "@/lib/mail-actions";
 
 export const GMAIL_START = "/api/mail/google/start";
 
@@ -40,6 +40,20 @@ export function GmailConnect({ state, line }: { state: GmailState; line?: string
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Le rattrapage avance pendant qu'on regarde : sa progression est relue chaque minute, tant
+  // qu'il n'est pas fini et que la page est visible.
+  const following = !!box && !box.backfillDoneAt;
+  useEffect(() => {
+    if (!following) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      fetchGmailState().then(
+        (s) => s.box && setBox(s.box),
+        () => undefined,
+      );
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [following]);
 
   if (!state.available || !state.configured) {
     return <p className="dim">La connexion Gmail n&apos;est pas encore ouverte. En attendant, l&apos;adresse de suivi fait le même travail.</p>;
@@ -55,16 +69,29 @@ export function GmailConnect({ state, line }: { state: GmailState; line?: string
       }
       setBox(null);
       setConfirming(false);
-      toast.success(
-        r.revoked
-          ? "Gmail déconnecté : accès retiré chez Google, jeton effacé."
-          : "Gmail déconnecté : jeton effacé. Retire aussi l'accès dans ton compte Google (Sécurité › Applications tierces).",
-      );
+      toast.success("Gmail déconnecté : l'accès est retiré chez Google dans les minutes qui suivent, le jeton est effacé.");
     } catch {
       toast.error("Impossible de déconnecter : recharge la page puis réessaie.");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (box && asking) {
+    // Reconnecter : la même annonce de l'écran Google qu'à la première connexion.
+    return (
+      <div className="gmail-box">
+        <GmailConsentSteps />
+        <div className="mail-acts">
+          <a className="btn btn-primary btn-sm" href={GMAIL_START}>
+            Continuer vers Google
+          </a>
+          <button type="button" className="btn btn-subtle btn-sm" onClick={() => setAsking(false)}>
+            Plus tard
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (box) {
@@ -84,9 +111,9 @@ export function GmailConnect({ state, line }: { state: GmailState; line?: string
         {box.error ? <p className="mail-why">{box.error}</p> : null}
         <div className="mail-acts">
           {box.error ? (
-            <a className="btn btn-primary btn-sm" href={GMAIL_START}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setAsking(true)}>
               Reconnecter Gmail
-            </a>
+            </button>
           ) : null}
           {confirming ? (
             <>
@@ -143,5 +170,45 @@ export function GmailConnect({ state, line }: { state: GmailState; line?: string
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Page d'abonnement : sans abonnement, rien n'est lu, mais une boîte encore connectée se déconnecte
+ * toujours (le paywall cache Courrier, pas ce droit-là).
+ */
+export function GmailRevoke() {
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    gmailConnectedAction().then(
+      (c) => live && setConnected(c),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!connected) return null;
+  async function revoke() {
+    setBusy(true);
+    try {
+      const r = await disconnectGmailAction();
+      if (r.ok) {
+        setConnected(false);
+        toast.success("Gmail déconnecté : l'accès est retiré chez Google dans les minutes qui suivent, le jeton est effacé.");
+      } else toast.error(`Impossible de déconnecter : ${r.error}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <p>
+      Ta boîte Gmail est encore connectée à Kairo (rien n&apos;y est lu sans abonnement).{" "}
+      <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void revoke()}>
+        Déconnecter Gmail
+      </button>
+    </p>
   );
 }

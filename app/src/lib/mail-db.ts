@@ -10,7 +10,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseFoundMarks, parseMailRow, parseMailRows, parseMailSource, type FoundMark, type MailRow, type MailSource } from "./mail";
-import { GMAIL_OFF, parseGmailBox, type GmailState } from "./mail-gmail";
+import { GMAIL_OFF, parseGmailBox, parseSlots, type GmailState } from "./mail-gmail";
 
 export const MAIL_UNAVAILABLE = "Le suivi des e-mails n'est pas encore disponible.";
 const JOURNAL_LIMIT = 300;
@@ -163,20 +163,27 @@ export async function readGmail(sb: SupabaseClient, configured: boolean): Promis
     sb.rpc("mail_gmail_slots"),
   ]);
   if (box.error || slots.error) return { ...GMAIL_OFF, configured };
-  const row = (Array.isArray(slots.data) ? slots.data[0] : slots.data) as { cap?: unknown; used?: unknown } | null;
+  const places = parseSlots(slots.data);
   return {
     available: true,
     configured,
     box: parseGmailBox(box.data),
-    slots: row && typeof row.cap === "number" && typeof row.used === "number" ? { cap: row.cap, used: row.used } : null,
+    slots: places ? { cap: places.cap, used: places.used } : null,
   };
 }
 
-/** Déconnecter : la base rend le jeton scellé une fois et l'efface (null : rien n'était connecté). */
-export async function forgetGmail(sb: SupabaseClient): Promise<string | null> {
+/** Une boîte encore connectée, abonnement ou non (page d'abonnement : la déconnecter reste permis). */
+export async function gmailStillConnected(sb: SupabaseClient): Promise<boolean> {
+  const { data, error } = await sb.rpc("mail_gmail_slots");
+  return !error && parseSlots(data)?.connected === true;
+}
+
+/** Déconnecter : la base efface la boîte et met son jeton en file de révocation (le worker le
+ * révoque chez Google) ; rien ne revient au navigateur. Vrai si une boîte était connectée. */
+export async function forgetGmail(sb: SupabaseClient): Promise<boolean> {
   const { data, error } = await sb.rpc("mail_gmail_forget");
   if (error) throw new Error(isMissing(error) ? "La connexion Gmail n'est pas encore ouverte." : error.message);
-  return typeof data === "string" && data ? data : null;
+  return data === true;
 }
 
 /** L'adresse de suivi a-t-elle reçu des e-mails aujourd'hui (le compteur de la 156, jamais un contenu) ? */

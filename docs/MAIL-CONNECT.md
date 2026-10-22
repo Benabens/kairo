@@ -25,7 +25,7 @@ que tout le monde.
 4. **Lecture par le worker de la file** (job `mail_gmail`, `scraper/mail/connect.py`) : le worker
    Railway enfile une lecture par boîte toutes les **15 minutes** (`mail_gmail_enqueue`) ; le
    compte du propriétaire est lu par **son Mac** (abonnement Claude, LaunchAgent
-   `com.ben.kairo-llm-worker`, toutes les 30 min), les autres par le worker Railway (API, quota
+   `com.ben.kairo-llm-worker`, toutes les 15 min, lots de 200 lectures), les autres par le worker Railway (API, quota
    `mail_reads_per_month` du plan, partagé avec l'adresse de suivi). Requête Gmail filtrée côté
    Google : plateformes de recrutement, domaines des employeurs, objets qui parlent d'une
    candidature. Mêmes règles que `mail_sync.py` : corps jamais gardé, citation vérifiée,
@@ -34,13 +34,22 @@ que tout le monde.
    la même limite de lectures (40 par job, job suivant une minute après tant qu'il n'est pas
    fini), jusqu'à là où la première passe a commencé ; progression dans Courrier (« jusqu'au
    12 sept. pour l'instant · 120 e-mails relus, 9 candidatures trouvées »).
-6. **Plafond** : 100 boîtes (`kairo_config.mail_gmail_cap`) tant que Google n'a pas vérifié
-   l'application ; au-delà, le bouton dit « complète pour l'instant » et propose l'adresse de
-   suivi. Une boîte déjà connectée se reconnecte toujours.
+6. **Plafond** : 100 comptes (`kairo_config.mail_gmail_cap`) tant que Google n'a pas vérifié
+   l'application. Google compte chaque compte qui autorise **pour toute la vie du projet**, sans
+   remise à zéro (<https://support.google.com/cloud/answer/13463817>) : Kairo tient le même
+   compteur (`mail_gmail_granted`, `mail_gmail_ever`), qu'une déconnexion ne fait pas baisser.
+   Au-delà, le bouton dit « complète pour l'instant » et propose l'adresse de suivi ; un compte
+   déjà compté se reconnecte toujours. Le compte d'essai de Cowork compte aussi.
 7. **Paywall** : réservé à l'abonnement (`kairo_has_access`) ; sans lui, rien n'est lu, aucune IA
-   (`mail_gmail_accounts` ne rend que les comptes qui ont accès). **Déconnecter** est toujours
-   permis : révocation chez Google, jeton effacé, lectures en file retirées ; courrier et
-   candidatures restent.
+   (`mail_gmail_accounts` ne rend que les comptes qui ont accès), et une lecture n'est jamais
+   faite au-delà du quota restant du plan. **Déconnecter** est toujours permis — dans Courrier,
+   Réglages, et sur la page d'abonnement pour un compte qui n'en a plus : la boîte est effacée, son
+   jeton part dans la file `mail_gmail_revoke` (déclencheur ; aussi pour une boîte remplacée par
+   une autre ou un compte supprimé) et le worker Railway le révoque chez Google dans les minutes
+   qui suivent ; rien n'est rendu au navigateur ; courrier et candidatures restent.
+8. **Autorisation retirée** (par la personne chez Google, ou expirée) : Courrier le dit
+   (« Reconnecter Gmail », avec la même annonce de l'écran Google) et plus aucune lecture n'est
+   enfilée pour elle jusqu'à la reconnexion.
 
 ## 2. Ce que Cowork fait (dans l'ordre)
 
@@ -49,6 +58,12 @@ que tout le monde.
 3. Ben lance `bash scripts/setup-mail-oauth.sh <fichier JSON>` (§ 4).
 4. Déployer l'app (`./deploy.sh` depuis un worktree propre : les variables posées par le script
    restent sur Vercel) ; le worker Railway suit main (et le script l'a redéployé).
+4 bis. Le Mac (lecture de la boîte de Ben) : mettre à jour le checkout `~/Projects/kairo` qui sert
+   les LaunchAgents (sans le nouveau code, son worker ne connaît pas le job `mail_gmail`), puis
+   réinstaller `com.ben.kairo-llm-worker` (cadence passée à 15 min) :
+   `cp scraper/com.ben.kairo-llm-worker.plist ~/Library/LaunchAgents/ && launchctl bootout
+   gui/$(id -u)/com.ben.kairo-llm-worker; launchctl bootstrap gui/$(id -u)
+   ~/Library/LaunchAgents/com.ben.kairo-llm-worker.plist`.
 5. Ouvrir l'adresse de suivi à tous (§ 5) si ce n'est pas déjà fait.
 6. Essai : Courrier › Connecter Gmail avec le compte de Ben, puis un compte d'essai abonné.
 7. Si le LaunchAgent de secours `com.ben.kairo-mail-sync` avait été installé sur le Mac : le
@@ -109,7 +124,12 @@ rattrapage, et Courrier le dit.
   associée ; colonnes lisibles par un compte sans le jeton (`grant select (…)`) ; RLS
   `(select auth.uid())` + politique RESTRICTIVE `paywall` ; écritures par fonctions `security
   definer` seulement (`mail_gmail_save`, `_forget`, worker : `_accounts`, `_enqueue`, `_progress`).
-- Un échec après l'échange révoque le jeton chez Google ; Déconnecter révoque et efface.
+- Un échec après l'échange révoque le jeton chez Google (un accès rendu sans jeton de
+  rafraîchissement aussi) ; Déconnecter efface et le worker révoque. L'état d'une autorisation et
+  un jeton portent leur usage dans le scellé : l'un ne se lit jamais comme l'autre.
+- Erreurs reconnues par leur code, jamais par leur texte (`KG001` = complet, `42501` = paywall).
+- `deploy.sh` ne liste VOLONTAIREMENT pas les quatre variables : seule `scripts/setup-mail-oauth.sh`
+  les pose (même clé sur Vercel, Railway et le Mac), un `.env.local` ne peut pas les écraser.
 - Journal : des codes et des nombres, jamais un jeton, une adresse ni un contenu.
 - Tests : `scraper/tests/test_mail_gmail_db.py` (deux comptes, paywall, plafond, jeton jamais
   lisible), `test_mail_connect.py`, `test_mail_worker.py`, `app/src/lib/__tests__/mail-gmail.test.mts`.

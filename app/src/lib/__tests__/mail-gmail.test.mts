@@ -8,6 +8,7 @@ import {
   connectResult,
   gmailFull,
   parseGmailBox,
+  parseSlots,
   scopeIsReadOnly,
   type GmailState,
 } from "../mail-gmail.ts";
@@ -44,6 +45,10 @@ test("l'état de l'autorisation n'est valable que pour ce compte, cet état, dix
   assert.equal(readAttempt(a.cookie, ALICE, KEY, a.state, now + 11 * 60_000), null); // expiré
   assert.equal(readAttempt(undefined, ALICE, KEY, a.state, now), null);
   assert.equal(readAttempt("v1.abc.def", ALICE, KEY, a.state, now), null); // illisible
+  // Un jeton scellé (même clé, même compte) ne passe jamais pour l'état d'une autorisation.
+  const token = sealToken({ refreshToken: "1//r", accessToken: "a", scope: GMAIL_SCOPE }, ALICE, KEY);
+  assert.equal(readAttempt(token, ALICE, KEY, a.state, now), null);
+  assert.equal(unsealToken(a.cookie, ALICE, KEY), null);
 });
 
 test("le jeton de rafraîchissement est scellé pour SON compte", () => {
@@ -67,8 +72,13 @@ test("l'échange du code : le vérificateur PKCE part, un refus ou un jeton inco
   assert.equal(sent.get("grant_type"), "authorization_code");
   const refused = (async () => new Response("{}", { status: 400 })) as unknown as typeof fetch;
   assert.equal(await exchangeCode(cfg, "code", "verif", refused), null);
-  const noRefresh = (async () => new Response(JSON.stringify({ access_token: "a", scope: GMAIL_SCOPE }), { status: 200 })) as unknown as typeof fetch;
+  const revoked: string[] = [];
+  const noRefresh = (async (url: string, init: RequestInit) => {
+    if (url.includes("/revoke")) revoked.push(String(new URLSearchParams(String(init.body)).get("token")));
+    return new Response(JSON.stringify({ access_token: "a", scope: GMAIL_SCOPE }), { status: 200 });
+  }) as unknown as typeof fetch;
   assert.equal(await exchangeCode(cfg, "code", "verif", noRefresh), null);
+  assert.deepEqual(revoked, ["a"]); // l'accès inutile est retiré tout de suite
 });
 
 test("sans client ni clé de scellement, la connexion n'est pas ouverte", () => {
@@ -105,6 +115,13 @@ test("complète : plus de place et pas déjà connectée", () => {
 test("le retour de Google se dit en clair, et rien d'autre ne passe", () => {
   assert.equal(connectResult("connected"), "connected");
   assert.equal(connectResult("<script>"), null);
+  assert.equal(connectResult("toString"), null); // pas une clé héritée du prototype
   assert.equal(connectResult(null), null);
   assert.match(CONNECT_RESULT.full, /adresse de suivi/);
+});
+
+test("les places : plafond, prises, la sienne, et si une boîte est encore connectée", () => {
+  assert.deepEqual(parseSlots([{ cap: 100, used: 37, mine: false, connected: true }]), { cap: 100, used: 37, mine: false, connected: true });
+  assert.equal(parseSlots(null), null);
+  assert.equal(parseSlots([{ cap: "100" }]), null);
 });

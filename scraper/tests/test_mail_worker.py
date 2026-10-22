@@ -187,3 +187,31 @@ def test_le_compte_du_proprietaire_n_est_jamais_lu_par_le_worker_de_l_api(world,
     )
     row = gmail_job(store, user="u0", backend=routing.CLI)
     assert run(db, row, Model(billed=True), backend=routing.SDK) == "failed"
+
+
+def test_une_boite_n_est_jamais_lue_au_dela_du_quota_du_plan(world, monkeypatch):
+    from datetime import UTC, datetime
+
+    from mail import connect
+
+    db, store = world
+    limit = plans.limits_for(plans.PRO, None)["mail_reads_per_month"]
+    store["llm_usage"].append(
+        {
+            "user_id": "u1",
+            "kind": "mail_classify",  # l'adresse de suivi partage le même quota
+            "items": limit - 10,
+            "usd": 0.0,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+    )
+    monkeypatch.setattr(connect, "account_of", lambda sb, user: object())
+    seen = {}
+
+    def fake_run(sb, model, account, *, limit, **_k):
+        seen["limit"] = limit
+        return connect.Outcome(report=Report(read=0))
+
+    monkeypatch.setattr(connect, "run_account", fake_run)
+    assert run(db, gmail_job(store), Model(billed=True)) == "done"
+    assert seen["limit"] == 10

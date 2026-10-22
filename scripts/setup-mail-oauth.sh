@@ -52,8 +52,15 @@ if [ -z "$KEY" ]; then
   echo "• Clé de scellement des jetons Gmail générée"
 fi
 
-# 1. Vercel (app)
+# 1. Vercel (app) — un worktree neuf n'est pas lié : le lien du checkout principal, sinon `vercel link`.
 ( cd app
+  if [ ! -f .vercel/project.json ]; then
+    if [ -f "$HOME/Projects/kairo/app/.vercel/project.json" ]; then
+      mkdir -p .vercel && cp "$HOME/Projects/kairo/app/.vercel/project.json" .vercel/project.json
+    else
+      vercel link --yes >/dev/null
+    fi
+  fi
   for name in GOOGLE_MAIL_CLIENT_ID GOOGLE_MAIL_CLIENT_SECRET KAIRO_MAIL_TOKEN_KEY NEXT_PUBLIC_KAIRO_MAIL_GMAIL; do
     vercel env rm "$name" production --yes >/dev/null 2>&1 || true
   done
@@ -93,7 +100,8 @@ PY
 echo "• Mac : $MAC_ENV à jour (lisible par toi seul)"
 
 # 4. La clé dans le vault, pour ne jamais la perdre.
-if [ -f "$VAULT_NOTE" ] && ! grep -qF "$KEY" "$VAULT_NOTE"; then
+# (la clé est cherchée par python, lue dans l'environnement : jamais en argument, donc jamais dans `ps`)
+if [ -f "$VAULT_NOTE" ] && ! KEY="$KEY" python3 -c 'import os,sys; sys.exit(0 if os.environ["KEY"] in open(sys.argv[1]).read() else 1)' "$VAULT_NOTE"; then
   printf '\n## Kairo — clé des jetons Gmail (%s)\n- `KAIRO_MAIL_TOKEN_KEY` = `%s` (Vercel app, Railway kairo-llm-worker, Mac scraper/.env ; la perdre = chaque compte reconnecte Gmail)\n- Client OAuth : projet Google « Kairo Gmail », `GOOGLE_MAIL_CLIENT_ID` = `%s` (le secret se retélécharge depuis la console)\n' \
     "$(date +%d/%m/%Y)" "$KEY" "$CLIENT_ID" >> "$VAULT_NOTE"
   echo "• Clé gardée dans le vault (Comptes & accès (sensible))"

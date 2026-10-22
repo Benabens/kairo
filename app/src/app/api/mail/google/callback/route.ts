@@ -44,9 +44,9 @@ export async function GET(request: NextRequest) {
   const saved = await sb.rpc("mail_gmail_save", { p_address: address, p_token_sealed: sealToken(tokens, user.id, cfg.key) });
   if (saved.error) {
     await revokeToken(tokens.refreshToken);
-    const why = saved.error.message;
     logEvent("warn", "mail.gmail.save_refused", { code: saved.error.code ?? null });
-    return back(request, /complète/.test(why) ? "full" : /Abonnement/.test(why) ? "paywall" : "error");
+    // Les codes de la 177 : KG001 = plus de place ; 42501 = sans abonnement (ou sans session).
+    return back(request, saved.error.code === "KG001" ? "full" : saved.error.code === "42501" ? "paywall" : "error");
   }
   logEvent("info", "mail.gmail.connected", {});
   return back(request, "connected");

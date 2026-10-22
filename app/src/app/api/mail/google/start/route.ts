@@ -5,7 +5,7 @@
  * le vérificateur PKCE dans un cookie httpOnly scellé, dix minutes. docs/MAIL-CONNECT.md.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { GMAIL_STATE_COOKIE, GMAIL_STATE_TTL_S, authUrl, type ConnectResult } from "@/lib/mail-gmail";
+import { GMAIL_STATE_COOKIE, GMAIL_STATE_TTL_S, authUrl, parseSlots, type ConnectResult } from "@/lib/mail-gmail";
 import { gmailConfig, newAttempt } from "@/lib/mail-gmail-server";
 import { rateLimit } from "@/lib/rate-limit";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -28,8 +28,8 @@ export async function GET(request: NextRequest) {
   if (access.error || access.data !== true) return back(request, "paywall");
   const slots = await sb.rpc("mail_gmail_slots");
   if (slots.error) return back(request, "unavailable");
-  const row = (Array.isArray(slots.data) ? slots.data[0] : slots.data) as { cap?: number; used?: number; mine?: boolean } | null;
-  if (row && !row.mine && (row.used ?? 0) >= (row.cap ?? 0)) return back(request, "full");
+  const places = parseSlots(slots.data);
+  if (places && !places.mine && places.used >= places.cap) return back(request, "full");
   const limit = await rateLimit(sb, "gmail_connect");
   if (!limit.allowed) return back(request, "busy");
 
