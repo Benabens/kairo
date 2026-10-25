@@ -13,6 +13,10 @@ seule la façon d'ouvrir la boîte change.
   tant qu'il n'est pas fini, le rattrapage depuis le 1er juillet, semaine par semaine, dans la
   même limite de lectures par le modèle. Sa progression et la dernière erreur (en clair, jamais
   un contenu) vont en base pour Courrier.
+- Gmail limite le débit (bug du 22/10) : la boîte attend et reprend d'elle-même (`gmail.Mailbox`) ;
+  s'il refuse encore, la lecture s'arrête en le disant (passe et job, pas l'erreur de la boîte que
+  Courrier montre avec « Reconnecter »), ce qui est lu reste lu, et le job repart après
+  `THROTTLED_RETRY` — jamais un échec, jamais « reconnecter ».
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ RECONNECT = "Autorisation Gmail retirée ou expirée : reconnecte Gmail dans Cou
 TOKEN_USE = "gmail_token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 UNCONFIGURED = "Lecture de Gmail non configurée sur ce worker"
+THROTTLED_RETRY = timedelta(minutes=15)
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +135,10 @@ class Outcome:
     backfill: sync.Report | None = None
     more: bool = False
     error: str | None = None
+    # Gmail limitait encore le débit : le job repart après ce délai (ni échec, ni reconnexion).
+    retry_after: timedelta | None = None
+    # Ce que la boîte a coûté (`Mailbox.usage`, des nombres) ; None pour une fausse boîte.
+    usage: dict | None = None
 
     @property
     def read(self) -> int:
@@ -158,6 +167,7 @@ def run_account(
         _progress(sb, user, error=error, reconnect=error == RECONNECT)
         return Outcome(report=sync.Report(error=error), error=error)
 
+    usage = box.usage if isinstance(box, gmail.Mailbox) else lambda: None
     report = sync.Report()
     cursor = _cursor(sb, user)
     since = (cursor - OVERLAP) if cursor else now - FIRST_PASS
@@ -175,19 +185,27 @@ def run_account(
                 channel=CHANNEL,
                 limit=limit,
                 discover=discover,
+                load=sync.loader(box),
             )
     except gmail.AuthError:
         report.error = RECONNECT
         sync.finish(sb, user, CHANNEL, report)
         _progress(sb, user, error=RECONNECT, reconnect=True)
-        return Outcome(report=report, error=RECONNECT)
+        return Outcome(report=report, error=RECONNECT, usage=usage())
+    except gmail.RateLimited as exc:
+        sync.throttle(report, exc)
     sync.finish(sb, user, CHANNEL, report)
+    # Pas dans l'erreur de la boîte : Courrier y lit « reconnecte Gmail », ce que ce n'est pas.
+    if report.throttled:
+        return Outcome(
+            report=report, error=report.error, retry_after=THROTTLED_RETRY, usage=usage()
+        )
 
     if account.backfill_done_at or not account.backfill_since or report.stopped:
-        return Outcome(report=report)
+        return Outcome(report=report, usage=usage())
     left = limit - report.read
     if left <= 0:
-        return Outcome(report=report, more=True)
+        return Outcome(report=report, more=True, usage=usage())
     # Jusqu'où la première passe a lu : le rattrapage s'arrête là (rien n'est lu deux fois).
     bound = min(now, account.connected_at - FIRST_PASS)
     start = datetime.combine(account.backfill_since, time.min, tzinfo=UTC)
@@ -195,6 +213,15 @@ def run_account(
         until=max(start, account.backfill_until or start), seen=set(account.backfill_seen)
     )
     back = sync.Report()
+    # Ce que le rattrapage a déjà compté en base : chaque semaine finie y porte ses lectures, pour
+    # qu'un job interrompu plus loin (réseau) ne les perde pas.
+    counted = {"read": 0, "found": 0}
+
+    def tally() -> dict:
+        delta = {"read": back.read - counted["read"], "found": back.found - counted["found"]}
+        counted.update(read=back.read, found=back.found)
+        return delta
+
     try:
         state = sync.backfill_weeks(
             sb,
@@ -206,22 +233,31 @@ def run_account(
             now=bound,
             channel=CHANNEL,
             limit=left,
-            on_week=lambda s: _progress(sb, user, until=s.until, seen=[]),
+            on_week=lambda s: _progress(sb, user, until=s.until, seen=[], **tally()),
         )
     except gmail.AuthError:
-        _progress(sb, user, error=RECONNECT, reconnect=True)
-        return Outcome(report=report, backfill=back, error=RECONNECT)
+        _progress(sb, user, error=RECONNECT, reconnect=True, **tally())
+        return Outcome(report=report, backfill=back, error=RECONNECT, usage=usage())
     _progress(
         sb,
         user,
         until=state.until,
         done=state.done,
-        read=back.read,
-        found=back.found,
         seen=sorted(state.seen),
-        error=back.error,
+        error=None if back.throttled else back.error,
+        **tally(),
     )
-    return Outcome(report=report, backfill=back, more=not state.done and not back.stopped)
+    if back.throttled:
+        return Outcome(
+            report=report,
+            backfill=back,
+            error=back.error,
+            retry_after=THROTTLED_RETRY,
+            usage=usage(),
+        )
+    return Outcome(
+        report=report, backfill=back, more=not state.done and not back.stopped, usage=usage()
+    )
 
 
 def revoke_pending(sb, *, http=None, key: bytes | None = None, limit: int = 50) -> int:

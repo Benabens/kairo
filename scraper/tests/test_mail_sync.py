@@ -6,6 +6,7 @@ fois ; la passe dit jusqu'où elle est allée. Faux Gmail, faux modèle, fausse 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from mail import sync
@@ -47,15 +48,25 @@ OA = m(
 
 
 class FakeBox:
+    """Un faux Gmail : `head` rend les seuls en-têtes (comme `format=metadata`), `get` le message
+    entier ; `got` garde ceux qui ont été demandés en entier."""
+
     def __init__(self, messages: list[Message]) -> None:
-        self.messages = {f"id-{x.message_id}": x for x in messages}
+        self.messages = {
+            f"id-{x.message_id}": replace(x, ref=f"id-{x.message_id}") for x in messages
+        }
         self.queries: list[str] = []
+        self.got: list[str] = []
 
     def list_ids(self, query: str, limit: int = 200) -> list[str]:
         self.queries.append(query)
         return list(self.messages)
 
+    def head(self, message_id: str) -> Message:
+        return replace(self.messages[message_id], text="", links=(), authenticated=None)
+
     def get(self, message_id: str) -> Message:
+        self.got.append(message_id)
         return self.messages[message_id]
 
 

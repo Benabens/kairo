@@ -8,15 +8,21 @@ n'est ni lu par le modèle ni gardé : il est oublié dès la passe finie. Le m�
 les sources (boîte Gmail lue depuis le Mac, adresse de suivi lue par le worker). Un message déjà
 en base (même empreinte) ne repart pas au modèle. Rien du contenu d'un message n'est imprimé ni
 journalisé : seulement des nombres.
+
+Gmail (bug du 22/10) : la boîte rend d'abord les EN-TÊTES de chaque message (20 unités de quota) ;
+le message entier (60) n'est demandé qu'à celui qui peut se rattacher à une candidature ou en
+parler — décision prise sur l'expéditeur et l'objet seuls, la même qu'avec le message entier —,
+et seulement jusqu'à la limite de lectures de la passe.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from mail import found, gmail, read
-from mail.attach import Attachment, Candidate, attach
+from mail.attach import Attachment, Candidate, attach, could_attach
 from mail.message import Message
 from mail.record import found_payload, payload
 from scoring.routing import BackendUnavailable, RoutingError
@@ -40,6 +46,8 @@ class Report:
     found_sure: int = 0
     created: int = 0
     stopped: bool = False
+    # Arrêtée parce que Gmail limitait encore le débit après toutes les attentes.
+    throttled: bool = False
     cursor: datetime | None = None
     error: str | None = None
     done: list[Message] = field(default_factory=list)
@@ -103,10 +111,29 @@ def discovery_on(sb, user_id: str) -> bool:
 def fetch(
     box, cands: list[Candidate], since: datetime, until: datetime | None = None, *, found: bool
 ) -> list[Message]:
+    """Les messages des requêtes, du plus ancien au plus récent, réduits à leurs en-têtes : à
+    passer à `read_all` avec `load=loader(box)`."""
     ids: list[str] = []
     for q in gmail.queries(cands, since, until, found=found):
         ids += [i for i in box.list_ids(q) if i not in ids]
-    return sorted((box.get(i) for i in ids), key=lambda m: m.received_at)
+    return sorted((box.head(i) for i in ids), key=lambda m: m.received_at)
+
+
+def loader(box) -> Callable[[Message], Message]:
+    """Le message entier d'un en-tête rendu par `fetch`."""
+    return lambda head: box.get(head.ref)
+
+
+def throttle(report: Report, exc: gmail.RateLimited) -> None:
+    """Gmail limite encore le débit après toutes les attentes : la passe s'arrête en le disant,
+    ce qui est lu reste lu et le curseur reste où il en est ; jamais « reconnecter »."""
+    report.stopped = report.throttled = True
+    report.error = str(exc)
+
+
+def _done(report: Report, m: Message) -> None:
+    report.cursor = m.received_at
+    report.done.append(m)
 
 
 def _first(data) -> dict:
@@ -198,11 +225,17 @@ def read_all(
     unavailable: str = "Claude indisponible : lecture reportée à la prochaine passe",
     discover: bool = False,
     seen: set[str] | None = None,
+    load: Callable[[Message], Message] | None = None,
 ) -> Report:
     """Lit des messages déjà récupérés, du plus ancien au plus récent. `report.done` : ceux
     dont on a fini (lus, déjà lus, hors candidatures, illisibles) — pas ceux laissés pour la
-    passe suivante (limite atteinte, Claude indisponible). `seen` : des empreintes déjà lues par
-    un rattrapage interrompu, qui ne repartent pas au modèle.
+    passe suivante (limite atteinte, Claude ou Gmail indisponible). `seen` : des empreintes déjà
+    lues par un rattrapage interrompu, qui ne repartent pas au modèle.
+
+    `load` : les messages ne sont que des en-têtes (`fetch`). Celui que rien ne peut rattacher
+    (`could_attach`) et qui ne peut pas parler d'une candidature (`found.candidate`) est écarté
+    sur ses en-têtes : ces deux règles ne lisent que l'expéditeur et l'objet. Les autres sont
+    lus en entier juste avant leur lecture, dans la limite.
 
     Avec `discover` (176), trois chemins :
     - rattaché à une candidature dont l'intitulé est écrit dans le message : lu pour elle (155) ;
@@ -218,14 +251,29 @@ def read_all(
     for m in messages:
         if m.key in known:
             report.already += 1
-            report.cursor = m.received_at
-            report.done.append(m)
+            _done(report, m)
             continue
+        if load is not None:
+            if not (could_attach(m, cands) or (discover and found.candidate(m))):
+                report.skipped += 1
+                _done(report, m)
+                continue
+            if report.read >= limit:
+                break
+            try:
+                head, m = m, load(m)
+            except gmail.RateLimited as exc:
+                throttle(report, exc)
+                break
+            # Le même message, si ses en-têtes entiers donnent une autre empreinte.
+            if m.key != head.key and (m.key in known or _already(sb, user_id, channel, [m.key])):
+                report.already += 1
+                _done(report, m)
+                continue
         attachment = attach(m, cands)
         if attachment is None and not (discover and found.candidate(m)):
             report.skipped += 1
-            report.cursor = m.received_at
-            report.done.append(m)
+            _done(report, m)
             continue
         if report.read >= limit:
             break
@@ -239,8 +287,7 @@ def read_all(
         except Exception:  # noqa: BLE001 — réponse hors contrat : le message est compté, pas relu
             report.read += 1
             report.failed += 1
-            report.cursor = m.received_at
-            report.done.append(m)
+            _done(report, m)
             continue
         report.read += 1
         try:
@@ -258,8 +305,7 @@ def read_all(
                 _record(sb, user_id, m, attachment, hit.reading, report, dry_run=dry_run)
         except Exception:  # noqa: BLE001 — la base refuse ce message : compté, la passe continue
             report.failed += 1
-        report.cursor = m.received_at
-        report.done.append(m)
+        _done(report, m)
     return report
 
 
@@ -301,7 +347,11 @@ def backfill_weeks(
     while a < now:
         b = min(a + WEEK, now)
         cands = candidates_of(sb, user_id)
-        messages = fetch(box, cands, a, b, found=discover)
+        try:
+            messages = fetch(box, cands, a, b, found=discover)
+        except gmail.RateLimited as exc:
+            throttle(report, exc)
+            return Backfill(until=a, seen=seen)
         before = len(report.done)
         read_all(
             sb,
@@ -316,6 +366,7 @@ def backfill_weeks(
             discover=discover,
             seen=seen,
             unavailable=unavailable,
+            load=loader(box),
         )
         read_now = {m.key for m in report.done[before:]}
         if report.stopped or len(read_now) < len(messages):
@@ -360,17 +411,23 @@ def run(
     cands = candidates_of(sb, user_id)
     discover = discovery_on(sb, user_id)
     if cands or discover:
+        try:
+            messages = fetch(box, cands, since, found=discover)
+        except gmail.RateLimited as exc:
+            throttle(report, exc)
+            return finish(sb, user_id, channel, report, dry_run=dry_run)
         read_all(
             sb,
             model,
             user_id,
             cands,
-            fetch(box, cands, since, found=discover),
+            messages,
             report,
             channel=channel,
             limit=limit,
             dry_run=dry_run,
             unavailable="Claude indisponible sur ce Mac : lecture reportée à la prochaine passe",
             discover=discover,
+            load=loader(box),
         )
     return finish(sb, user_id, channel, report, dry_run=dry_run)

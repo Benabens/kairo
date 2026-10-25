@@ -11,6 +11,12 @@
   jamais lu.
 - Authentification de l'expéditeur : l'en-tête `Authentication-Results` posé par Google
   (`mx.google.com`) seulement — DMARC, ou DKIM aligné sur le domaine de l'adresse.
+- Débit (bug du 22/10, docs/MAIL-CONNECT.md § 8) : Google compte des UNITÉS par minute et
+  par compte (6 000 depuis le 16/10/2026 ; `messages.list` 5, `messages.get` 20 en en-têtes, 60
+  en entier). Chaque boîte dépense au plus `UNITS_PER_MINUTE` ; une réponse « débit dépassé »
+  (429, ou 403 de raison `rateLimitExceeded` / `userRateLimitExceeded` / `quotaExceeded`) fait
+  attendre puis reprendre, jamais « reconnecter ». Le message entier n'est demandé qu'après le
+  tri sur ses en-têtes (`sync.read_all`).
 """
 
 from __future__ import annotations
@@ -20,12 +26,15 @@ import hashlib
 import http.server
 import json
 import os
+import random
 import re
 import secrets
 import threading
+import time
 import webbrowser
+from collections import Counter
 from datetime import UTC, datetime
-from email.utils import parseaddr
+from email.utils import parseaddr, parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -49,9 +58,39 @@ TOKEN_FILE = CONFIG_DIR / "gmail-token.json"
 MAX_QUERY = 1500
 TIMEOUT_S = 30.0
 
+# Le coût de chaque appel, en unités de quota (https://developers.google.com/workspace/gmail/api/
+# reference/quota, page du 16/10/2026) : la limite est de 6 000 unités par minute, par compte et
+# par projet Google.
+UNITS = {"list": 5, "metadata": 20, "full": 60}
+# Ce qu'une boîte dépense au plus : 80 % de la limite, et pas plus de `BURST` d'un coup — sur
+# n'importe quelle minute, BURST + UNITS_PER_MINUTE = 5 400 < 6 000.
+UNITS_PER_MINUTE = 4800
+BURST = 600
+# Les en-têtes qui suffisent au tri (`attach.could_attach`, `found.candidate`) et à l'empreinte.
+HEAD = ("From", "Subject", "Message-ID")
+# « Débit dépassé » : on attend puis on reprend. Après RETRIES attentes (1, 2, 4… 64 s, environ
+# deux minutes en tout), la passe s'arrête en le disant et reprend plus tard (`RateLimited`).
+RATE_REASONS = {
+    "rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "RATE_LIMIT_EXCEEDED",
+}  # fmt: skip
+RETRIES = 7
+BACKOFF_MAX_S = 64.0
+RETRY_AFTER_MAX_S = 120.0
+# Une panne passagère de Google : même attente, puis l'erreur comme avant.
+TRANSIENT = {500, 502, 503, 504}
+RATE_LIMITED = "Gmail limite le débit de lecture : reprise à la prochaine passe"
+
 
 class AuthError(RuntimeError):
     """L'autorisation manque, a expiré ou a été retirée : Ben doit la refaire (`auth`)."""
+
+
+class RateLimited(RuntimeError):
+    """Google refuse encore après toutes les attentes : la passe s'arrête là (ce qui est lu est
+    gardé) et reprend plus tard. Jamais « reconnecter »."""
+
+    def __init__(self, message: str = RATE_LIMITED) -> None:
+        super().__init__(message)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -212,13 +251,102 @@ def revoke(token: dict, http: httpx.Client) -> None:
 # ---------------------------------------------------------------------------------------------
 
 
-class Mailbox:
-    """L'API Gmail pour UNE boîte, en lecture seule."""
+class Budget:
+    """Les unités de quota d'UNE boîte : un seau de `burst` unités qui se remplit à
+    `per_minute` par minute ; un appel attend d'avoir les siennes. `clock` et `sleep` se
+    remplacent dans les tests (aucune vraie attente)."""
 
-    def __init__(self, token: dict, client: dict, http: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        per_minute: int = UNITS_PER_MINUTE,
+        burst: int = BURST,
+        *,
+        clock=time.monotonic,
+        sleep=time.sleep,
+    ) -> None:
+        self.rate = per_minute / 60.0
+        self.burst = float(burst)
+        self.level = float(burst)
+        self.clock, self.sleep = clock, sleep
+        self.at = clock()
+        self.waited_s = 0.0
+
+    def pause(self, seconds: float) -> None:
+        if seconds > 0:
+            self.sleep(seconds)
+            self.waited_s += seconds
+
+    def take(self, units: int) -> None:
+        now = self.clock()
+        self.level = min(self.burst, self.level + (now - self.at) * self.rate)
+        self.at = now
+        if self.level < units:
+            wait = (units - self.level) / self.rate
+            self.pause(wait)
+            self.level, self.at = float(units), now + wait
+        self.level -= units
+
+    def drain(self) -> None:
+        """Google vient de dire « débit dépassé » : le seau repart de zéro."""
+        self.level = 0.0
+        self.at = self.clock()
+
+
+def throttled(r: httpx.Response) -> bool:
+    """Une réponse « débit dépassé » : 429, ou 403 dont la raison le dit (format documenté par
+    Google : `error.errors[].reason`, ou `error.details[].reason` d'un ErrorInfo). Un autre 403
+    (`insufficientPermissions`, `dailyLimitExceeded`…) garde son sens."""
+    if r.status_code == 429:
+        return True
+    if r.status_code != 403:
+        return False
+    try:
+        error = r.json().get("error")
+    except (ValueError, AttributeError):
+        return False
+    if not isinstance(error, dict):
+        return False
+    items = [*(error.get("errors") or []), *(error.get("details") or [])]
+    reasons = {str(e.get("reason")) for e in items if isinstance(e, dict)}
+    return bool(reasons & RATE_REASONS)
+
+
+def retry_after(r: httpx.Response) -> float | None:
+    """L'en-tête Retry-After en secondes (nombre, ou date HTTP), borné ; None s'il n'y en a pas."""
+    value = (r.headers.get("retry-after") or "").strip()
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()
+        except (TypeError, ValueError):
+            return None
+    return min(max(seconds, 0.0), RETRY_AFTER_MAX_S)
+
+
+class Mailbox:
+    """L'API Gmail pour UNE boîte, en lecture seule, dans son budget d'unités."""
+
+    def __init__(
+        self,
+        token: dict,
+        client: dict,
+        http: httpx.Client | None = None,
+        *,
+        budget: Budget | None = None,
+        jitter=random.random,
+    ) -> None:
         self.token, self.client = token, client
         self.http = http or httpx.Client(timeout=TIMEOUT_S)
+        self.budget = budget or Budget()
+        self.jitter = jitter
         self._access: str | None = None
+        # La mesure d'une passe (des nombres seulement) : appels par sorte, unités, attentes.
+        self.calls: Counter[str] = Counter()
+        self.units = 0
+        self.throttled = 0
 
     def _bearer(self) -> str:
         if self._access is None:
@@ -239,14 +367,36 @@ class Mailbox:
             self._access = r.json()["access_token"]
         return self._access
 
-    def _get(self, path: str, params: dict) -> dict:
-        r = self.http.get(
-            f"{API}{path}", params=params, headers={"Authorization": f"Bearer {self._bearer()}"}
-        )
-        if r.status_code == 401:
-            raise AuthError(
-                "autorisation Gmail refusée : relance `uv run python mail_sync.py auth`"
+    def _get(self, path: str, params: dict | list, kind: str) -> dict:
+        """Un GET dans le budget. « Débit dépassé » ou panne passagère : attente exponentielle
+        avec gigue (Retry-After s'il est donné), puis reprise ; au bout de RETRIES attentes,
+        `RateLimited` (ou l'erreur de la panne, comme avant)."""
+        for attempt in range(RETRIES + 1):
+            self.budget.take(UNITS[kind])
+            self.calls[kind] += 1
+            self.units += UNITS[kind]
+            r = self.http.get(
+                f"{API}{path}", params=params, headers={"Authorization": f"Bearer {self._bearer()}"}
             )
+            if r.status_code == 401:
+                raise AuthError(
+                    "autorisation Gmail refusée : relance `uv run python mail_sync.py auth`"
+                )
+            limited = throttled(r)
+            if not limited and r.status_code not in TRANSIENT:
+                r.raise_for_status()
+                return r.json()
+            if attempt == RETRIES:
+                break
+            if limited:
+                self.throttled += 1
+                self.budget.drain()
+            wait = retry_after(r)
+            if wait is None:
+                wait = min(BACKOFF_MAX_S, 2.0**attempt)
+            self.budget.pause(wait + self.jitter())
+        if limited:
+            raise RateLimited()
         r.raise_for_status()
         return r.json()
 
@@ -254,10 +404,12 @@ class Mailbox:
         ids: list[str] = []
         page: str | None = None
         while len(ids) < limit:
-            params = {"q": query, "maxResults": min(100, limit - len(ids))}
+            # Jusqu'à 500 par page (maximum de l'API) : une page coûte 5 unités, quelle que soit
+            # sa taille.
+            params = {"q": query, "maxResults": min(500, limit - len(ids))}
             if page:
                 params["pageToken"] = page
-            data = self._get("/messages", params)
+            data = self._get("/messages", params, "list")
             ids += [
                 m["id"] for m in data.get("messages") or [] if isinstance(m, dict) and m.get("id")
             ]
@@ -266,8 +418,23 @@ class Mailbox:
                 break
         return ids
 
+    def head(self, message_id: str) -> Message:
+        """Le message réduit à ses en-têtes (20 unités au lieu de 60) : assez pour le trier et
+        le reconnaître ; `get` le lit en entier ensuite, s'il le faut."""
+        params = [("format", "metadata"), *(("metadataHeaders", h) for h in HEAD)]
+        return message_of(self._get(f"/messages/{message_id}", params, "metadata"))
+
     def get(self, message_id: str) -> Message:
-        return message_of(self._get(f"/messages/{message_id}", {"format": "full"}))
+        return message_of(self._get(f"/messages/{message_id}", {"format": "full"}, "full"))
+
+    def usage(self) -> dict:
+        """La mesure de ce que la boîte a coûté (des nombres, pour le journal du worker)."""
+        return {
+            "calls": dict(self.calls),
+            "units": self.units,
+            "throttled": self.throttled,
+            "waited_s": round(self.budget.waited_s, 1),
+        }
 
 
 # Les objets qui parlent d'une candidature (migration 176) : la seule façon de trouver l'accusé
@@ -396,7 +563,8 @@ def authenticated(results: list[str], sender_domain: str) -> bool | None:
 
 
 def message_of(api: dict) -> Message:
-    """Une réponse `users.messages.get` (format=full) → le message à lire."""
+    """Une réponse `users.messages.get` → le message à lire (format=full), ou ses seuls en-têtes
+    (format=metadata : texte et liens vides, authentification non dite)."""
     payload = api.get("payload") or {}
     headers = [h for h in payload.get("headers") or [] if isinstance(h, dict)]
     name, address = parseaddr(_header(headers, "From"))
@@ -420,4 +588,5 @@ def message_of(api: dict) -> Message:
             _all_headers(headers, "Authentication-Results"),
             sender.rsplit("@", 1)[-1] if "@" in sender else "",
         ),
+        ref=str(api.get("id") or ""),
     )
