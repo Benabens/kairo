@@ -17,7 +17,8 @@ import { toast } from "sonner";
 import { ApplyCloud } from "./apply-cloud";
 import { venueOf } from "@/lib/user";
 import { ApplyDossier } from "./apply-dossier";
-import { EligibilitySection } from "./eligibility-section";
+import { FitQualifications } from "./eligibility-section";
+import { Icon } from "@/components/ui/icons";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
@@ -36,12 +37,14 @@ import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-cl
 import { fetchOfficialForm } from "@/lib/data-actions";
 import { nothingToOpen } from "@/lib/official-form";
 import { leaveOverlay } from "@/lib/offer-nav";
+import { takeFicheAction } from "@/lib/fiche-intent";
 import { offerHref, opensElsewhere } from "@/lib/offer-route";
 import type { OfferExpiry } from "@/lib/offer-health";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
   KIND_LABELS,
+  SCORE_TIERS,
   scoreColorVar,
   scoreReasonText,
   sourceLabel,
@@ -92,7 +95,7 @@ export function ficheContext(opp: OpportunityWithApplication): string {
   return opp.application ? "Candidature" : "Signal";
 }
 
-/** Copier l'adresse de la fiche, et l'annonce d'origine : les deux outils de l'en-tête. */
+/** Copier l'adresse de la fiche : l'outil de l'en-tête (l'annonce d'origine est une puce de la fiche). */
 export function FicheTools({ opp }: { opp: OpportunityWithApplication }) {
   function copyLink(): void {
     const url = `${window.location.origin}${offerHref(opp.id)}`;
@@ -109,12 +112,7 @@ export function FicheTools({ opp }: { opp: OpportunityWithApplication }) {
           <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
         </svg>
       </button>
-      {opp.url ? (
-        <a className="btn btn-ghost btn-sm" href={opp.url} target="_blank" rel="noreferrer">
-          <span className="ft-label">Annonce</span><span className="sr-only"> d&apos;origine (nouvel onglet)</span>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
-        </a>
-      ) : null}
+      {/* L'annonce d'origine : la puce « Voir l'annonce » de la fiche (proposition AIApply, 25/10). */}
     </>
   );
 }
@@ -427,6 +425,19 @@ export function OfferFiche({
     }
   }
 
+  // « Postuler » depuis une liste (lib/fiche-intent.ts) : la fiche qui s'ouvre lance l'action demandée,
+  // avec toutes ses questions d'abord (en process, trop tôt, extension, agrégateur). Une fois par ouverture.
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const asked = takeFicheAction(opp.id);
+    if (!asked || (asked === "open_copilot" && !actions.copilot)) return;
+    runRef.current(asked);
+  }, [open, opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const description =
     opp.description === null ? (
       <p className="block-empty" role="status">
@@ -443,51 +454,166 @@ export function OfferFiche({
       <AnnonceText text={opp.description} />
     );
 
+  // Badge d'adéquation (« 92/100 | Perfect fit » de la référence) : la note et son palier, en mots.
+  const tierLabel = opp.score === null ? "Pas encore notée" : opp.score <= 0 ? "Écartée par les règles" : (SCORE_TIERS.find((t) => opp.score! >= t.min)?.label ?? "Faible");
+  const deadlineChip = opp.deadline ? `${formatDateShort(opp.deadline)} · ${dl!.label}` : opp.startsAt ? `Début ${formatDateShort(opp.startsAt)}` : null;
+
   return (
     <>
-      <header className="m-headline">
-        <Title id={titleId} className="m-title">{opp.title}</Title>
-        {/* L'entreprise vit sous le titre (choix de Ben, labo épure) ; le lieu à côté, en retrait. */}
-        <p className="m-org">
-          <Tile company={opp.company} size={24} />
-          <Link
-            className="m-co m-org-link"
-            href={entreprisesHref(opp.company)}
-            replace={leaving}
-            onClick={(e) => {
-              if (!opensElsewhere(e)) leaveFiche();
-            }}
-            title={`Toutes tes candidatures chez ${opp.company}`}
-          >
-            {opp.company}
-          </Link>
-          {place ? (
-            <>
-              <span className="sep" aria-hidden="true">·</span>
-              <span className="m-place">{place}</span>
-            </>
+      <header className="m-headline fit-head">
+        <div className="fit-id">
+          <Tile company={opp.company} size={38} className="fit-logo" />
+          <div className="fit-name">
+            <Title id={titleId} className="m-title">{opp.title}</Title>
+            {/* L'entreprise vit sous le titre (choix de Ben, labo épure) : lien vers la page Entreprises. */}
+            <p className="m-org">
+              <Link
+                className="m-co m-org-link"
+                href={entreprisesHref(opp.company)}
+                replace={leaving}
+                onClick={(e) => {
+                  if (!opensElsewhere(e)) leaveFiche();
+                }}
+                title={`Toutes tes candidatures chez ${opp.company}`}
+              >
+                {opp.company}
+              </Link>
+            </p>
+          </div>
+        </div>
+
+        {/* Les puces de la référence (salaire, niveau, lieu, « View Job ») : ce que Kairo sait de l'offre. */}
+        <ul className="fit-chips" aria-label="L'offre en bref">
+          {salary ? (
+            <li className="fit-chip"><Icon name="money" size={15} />{salary}</li>
           ) : null}
+          <li className="fit-chip"><Icon name="level" size={15} />{KIND_LABELS[opp.kind]}</li>
+          {place || opp.location ? (
+            <li className="fit-chip"><Icon name="pin" size={15} />{opp.remote ? `${opp.location || place} (Remote)` : opp.location || place}</li>
+          ) : null}
+          {deadlineChip ? (
+            <li className={`fit-chip${dl && dl.urgent ? (dl.overdue ? " danger" : " warn") : ""}`}><Icon name="flag" size={15} />{deadlineChip}</li>
+          ) : null}
+          {opp.url ? (
+            <li>
+              <a className="fit-chip fit-chip-link" href={opp.url} target="_blank" rel="noreferrer">
+                <Icon name="external" size={15} />
+                Voir l&apos;annonce<span className="sr-only"> (nouvel onglet)</span>
+              </a>
+            </li>
+          ) : null}
+        </ul>
+
+        <p className="fit-badge" style={{ "--sc": sc } as CSSProperties}>
+          <Icon name="check-circle" size={16} />
+          <b>{opp.score ?? "—"}/100</b>
+          <span className="fit-bar" aria-hidden="true" />
+          {provisional ? <span title="Repli heuristique (titre et entreprise), pas encore évalué par l'IA">{tierLabel} · provisoire</span> : tierLabel}
         </p>
+
+        <div className="m-actions fit-actions">
+          {actions.primary ? (
+            <button className="btn btn-primary btn-pill" onClick={() => run(actions.primary!)}>
+              {ACTION_LABELS[actions.primary]}
+            </button>
+          ) : null}
+          {actions.copilot ? (
+            <button className="btn btn-go btn-pill" onClick={() => run("open_copilot")}>
+              {ACTION_LABELS.open_copilot}
+            </button>
+          ) : null}
+          {app && PREP_STATUSES.has(app.status) ? (
+            <Link
+              className="btn btn-ghost btn-pill"
+              href={`/cv/entretien/${app.id}`}
+              replace={leaving}
+              onClick={(e) => {
+                if (!opensElsewhere(e)) leaveFiche();
+              }}
+            >
+              Préparer l&apos;entretien
+            </Link>
+          ) : null}
+          {actions.secondary ? (
+            <button className={actions.secondary === "ignore" ? "btn-text danger" : "btn btn-ghost btn-pill"} onClick={() => run(actions.secondary!)}>
+              {ACTION_LABELS[actions.secondary]}
+            </button>
+          ) : null}
+          <MoreMenu
+            items={[
+              ...actions.more.map((id) => ({
+                id,
+                label: ACTION_LABELS[id],
+                danger: id === "abandon_dossier" || id === "archive",
+                onSelect: () => run(id),
+              })),
+              {
+                id: "company_process",
+                label: process ? "Modifier « en process »" : `Je suis en process chez ${opp.company}`,
+                onSelect: () => setProcessEdit((n) => n + 1),
+              },
+            ]}
+          />
+        </div>
+        {processAsk ? (
+          <ProcessConfirm
+            process={process}
+            message={processAsk.message}
+            onConfirm={() => {
+              processConfirmed.current = true;
+              setProcessAsk(null);
+              run("open_copilot");
+            }}
+            onCancel={() => setProcessAsk(null)}
+          />
+        ) : null}
+        {reapplyAsk ? (
+          <ProcessConfirm
+            process={null}
+            message={reapplyAsk.message}
+            onConfirm={() => {
+              // La réponse « en process », s'il y en a eu une, tient toujours : elle n'est lue qu'à l'ouverture.
+              reapplyConfirmed.current = true;
+              setReapplyAsk(null);
+              run("open_copilot");
+            }}
+            onCancel={() => {
+              setReapplyAsk(null);
+              processConfirmed.current = false;
+            }}
+          />
+        ) : null}
+
         <CompanyProcessLine company={opp.company} editRequest={processEdit} />
         <CompanyHistoryLine opp={opp} />
         {expiry ? <RetiredNotice expiry={expiry} /> : expiry === null ? <AgedCopyNotice opp={opp} /> : null}
       </header>
 
-      <aside className="m-meta" aria-label="Note, propriétés et actions">
+      {/* La colonne grise de la référence : pourquoi cette note, puis les exigences de l'annonce
+          comparées à ton profil (« Key Matches » / « Key Gaps »). Collante pendant la lecture. */}
+      <aside className="m-meta fit-aside" aria-label="Pourquoi cette note">
         <div className="m-meta-in">
-          <div className="m-score" style={{ "--sc": sc } as CSSProperties}>
-            <span className="big">
-              {opp.score ?? "—"}
-              <small> / 100</small>
-            </span>
+          <section className="fit-why" aria-labelledby={`${titleId}-why`}>
+            <h3 id={`${titleId}-why`}>
+              {HORIZON_GLYPH}
+              {provisional ? "Pourquoi ce score · provisoire" : "Pourquoi ce score"}
+            </h3>
+            <p>{reason}</p>
             {provisional ? (
-              <span className="prov-tag" title="Repli heuristique (titre et entreprise), pas encore évalué par l'IA">
-                provisoire
-              </span>
-            ) : (
-              <span className="unit">score</span>
-            )}
-          </div>
+              <p className="prov-note">
+                Score de repli calculé sur le titre et l&apos;entreprise (IA indisponible au
+                scan) — pas une évaluation de l&apos;annonce. Renoté au prochain rattrapage.
+              </p>
+            ) : null}
+          </section>
+          <FitQualifications eligibility={opp.eligibility} />
+        </div>
+      </aside>
+
+      <div className="m-main">
+        {/* « Summary » de la référence : les faits de l'offre, une ligne chacun. */}
+        <section className="m-sect fit-summary" aria-labelledby={`${titleId}-sum`}>
+          <h3 id={`${titleId}-sum`}>En bref</h3>
           <dl className="m-props">
             {step && (
               <div className="m-prop">
@@ -502,7 +628,7 @@ export function OfferFiche({
             )}
             <div className="m-prop">
               <dt>{!opp.deadline && opp.startsAt ? "Événement" : "Date limite"}</dt>
-              <dd className={`val mono${dl && dl.urgent ? (dl.overdue ? " danger" : " warn") : ""}`} style={dl && dl.urgent ? { color: dl.overdue ? "var(--danger)" : "var(--warn)" } : undefined}>
+              <dd className={`val${dl && dl.urgent ? (dl.overdue ? " danger" : " warn") : ""}`}>
                 {opp.deadline
                   ? `${formatDateShort(opp.deadline)} · ${dl!.label}`
                   : opp.startsAt
@@ -511,22 +637,8 @@ export function OfferFiche({
               </dd>
             </div>
             <div className="m-prop">
-              <dt>Type</dt>
-              <dd className="val">{KIND_LABELS[opp.kind]}</dd>
-            </div>
-            <div className="m-prop">
               <dt>Espace</dt>
               <dd className="val">{SPACE_LABELS[opp.space]}</dd>
-            </div>
-            {salary ? (
-              <div className="m-prop">
-                <dt>Rémunération</dt>
-                <dd className="val mono">{salary}</dd>
-              </div>
-            ) : null}
-            <div className="m-prop">
-              <dt>Lieu</dt>
-              <dd className="val">{opp.remote ? `${opp.location} · Remote` : opp.location || "—"}</dd>
             </div>
             <div className="m-prop">
               <dt>Source</dt>
@@ -534,111 +646,16 @@ export function OfferFiche({
             </div>
             <div className="m-prop">
               <dt>Publiée</dt>
-              <dd className="val mono" title={formatDateShort(opp.postedAt)}>{formatRelative(opp.postedAt)}</dd>
+              <dd className="val" title={formatDateShort(opp.postedAt)}>{formatRelative(opp.postedAt)}</dd>
             </div>
             {tracked ? (
               <div className="m-prop">
                 <dt>Dans l&apos;étape</dt>
-                <dd className="val mono">{ago(app!.lastContactAt ?? app!.appliedAt ?? opp.scrapedAt)}</dd>
+                <dd className="val">{ago(app!.lastContactAt ?? app!.appliedAt ?? opp.scrapedAt)}</dd>
               </div>
             ) : null}
           </dl>
-
-          <div className="m-actions">
-            {actions.primary ? (
-              <button className="btn btn-primary" onClick={() => run(actions.primary!)}>
-                {ACTION_LABELS[actions.primary]}
-              </button>
-            ) : null}
-            {actions.copilot ? (
-              <button className="btn btn-ghost" onClick={() => run("open_copilot")}>
-                {ACTION_LABELS.open_copilot}
-              </button>
-            ) : null}
-            {app && PREP_STATUSES.has(app.status) ? (
-              <Link
-                className="btn btn-ghost"
-                href={`/cv/entretien/${app.id}`}
-                replace={leaving}
-                onClick={(e) => {
-                  if (!opensElsewhere(e)) leaveFiche();
-                }}
-              >
-                Préparer l&apos;entretien
-              </Link>
-            ) : null}
-            {processAsk ? (
-              <ProcessConfirm
-                process={process}
-                message={processAsk.message}
-                onConfirm={() => {
-                  processConfirmed.current = true;
-                  setProcessAsk(null);
-                  run("open_copilot");
-                }}
-                onCancel={() => setProcessAsk(null)}
-              />
-            ) : null}
-            {reapplyAsk ? (
-              <ProcessConfirm
-                process={null}
-                message={reapplyAsk.message}
-                onConfirm={() => {
-                  // La réponse « en process », s'il y en a eu une, tient toujours : elle n'est lue qu'à l'ouverture.
-                  reapplyConfirmed.current = true;
-                  setReapplyAsk(null);
-                  run("open_copilot");
-                }}
-                onCancel={() => {
-                  setReapplyAsk(null);
-                  processConfirmed.current = false;
-                }}
-              />
-            ) : null}
-            <div className="m-actions-row">
-              {actions.secondary ? (
-                <button className="btn btn-ghost" onClick={() => run(actions.secondary!)}>
-                  {ACTION_LABELS[actions.secondary]}
-                </button>
-              ) : null}
-              <MoreMenu
-                items={[
-                  ...actions.more.map((id) => ({
-                    id,
-                    label: ACTION_LABELS[id],
-                    danger: id === "abandon_dossier" || id === "archive",
-                    onSelect: () => run(id),
-                  })),
-                  {
-                    id: "company_process",
-                    label: process ? "Modifier « en process »" : `Je suis en process chez ${opp.company}`,
-                    onSelect: () => setProcessEdit((n) => n + 1),
-                  },
-                ]}
-              />
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      <div className="m-main">
-        {tracked ? null : (
-          <div className="reason">
-            {HORIZON_GLYPH}
-            <div>
-              <span className="lab">{provisional ? "Pourquoi ce score · provisoire" : "Pourquoi ce score"}</span>
-              {reason}
-              {provisional ? (
-                <p className="prov-note">
-                  Score de repli calculé sur le titre et l&apos;entreprise (IA indisponible au
-                  scan) — pas une évaluation de l&apos;annonce. Renoté au prochain rattrapage.
-                </p>
-              ) : null}
-            </div>
-          </div>
-        )}
-
-        {opp.eligibility ? <EligibilitySection eligibility={opp.eligibility} /> : null}
+        </section>
 
         {pairOpen ? (
           <div className="m-sect" id="copilote-fiche">

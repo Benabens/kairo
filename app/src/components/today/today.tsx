@@ -15,6 +15,7 @@ import { openOnKey, ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms"
 import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
+import { PageTools } from "@/components/shell/topbar";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
 import { useAgendaEntries, useTrackedDeadlines } from "@/components/agenda/use-agenda";
 import { dueSoon, shortWhen, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
@@ -175,13 +176,14 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
   return (
     <div className="scroll">
       <main className="dash">
-        <header className="dash-head">
+        <header className="dash-head has-tools">
           <h1>Aujourd&apos;hui</h1>
           <p className="dash-sub">
             {cap(DATE_HEADER.format(new Date(nowMs)))}
             <span className="sep" aria-hidden="true">·</span>
             {spaceLabel}
           </p>
+          <PageTools />
         </header>
 
         <div className="today-board">

@@ -50,6 +50,13 @@ Le fichier ne contient que des tokens **indépendants de la taille de racine** :
 | Polices | `--font-ui` (Inter, `--font-inter`) · `--font-mono` (JetBrains Mono, `--font-jbmono`) | `next/font` pose `--font-inter`/`--font-jbmono` | `fonts.css` (auto-hébergé) + `--font-inter:"Inter"` et `--font-jbmono:"JetBrains Mono"` posés dans son `:root` |
 | Verre dépoli | `--glass-bg` noir 35 % · `--glass-bg-fallback` opaque 92 % · `--glass-line` blanc 10 % · `--glass-blur` 10 px · `--glass-ink` blanc 78 % · `--glass-ink-strong` · `--glass-hover` 8 % · `--glass-active` 14 % | GlassMenu (§ 4) | GlassMenu (§ 4) |
 
+**Proposition « AIApply » (25/10/2026, branche `ux-aiapply`, non fusionnée — `docs/refonte-aiapply/RAPPORT.md`).** Sur
+la branche : sombre transposé (hue 270, surfaces plates) et clair fidèle à la référence ; tokens ajoutés, présents dans
+les deux thèmes : `--bg-canvas` (fond derrière le rail et la page), `--go` / `--go-solid` / `--go-solid-h` / `--go-ink`
+(« Postuler »), `--badge` / `--badge-ink` (pastilles du rail), `--r-5` 16 ; `--r-4` 12 → 14, `--side-w` 64 ; `--font-ui`
+= Outfit puis Inter. La landing ne reçoit rien tant que `scripts/design/sync-tokens.sh` n'est pas relancé (exprès : elle
+est en ligne, la proposition non) ; `--font-outfit` n'y existe pas, elle retombe sur Inter.
+
 ## 2. Couleur : une seule règle de contraste
 
 4.5:1 mesuré sur le rendu (fonds composés, opacités cumulées), pas sur les tokens. `ink-4` ne se pose que sur

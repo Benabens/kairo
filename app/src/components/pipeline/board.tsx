@@ -74,6 +74,7 @@ import { ProcessMenu } from "./process-menu";
 import { IN_PROCESS_BADGE, processLine, processOf } from "@/lib/company-process";
 import { EXPIRED_BADGE, expiryHeadline } from "@/lib/offer-health";
 import { Icon } from "@/components/ui/icons";
+import { PageTools } from "@/components/shell/topbar";
 
 
 // Glyphe « horloge » de l'âge dans l'étape.
@@ -468,6 +469,7 @@ export function Board() {
               isDefault={mode === "none"}
               align="right"
             />
+            <PageTools scan={false} />
           </div>
         </div>
 

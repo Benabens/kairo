@@ -1,0 +1,16 @@
+light aujourdhui    191 textes · plus faible 4.79:1 (span.outcome.o-yes « Test en ligne ») · sous le seuil : 0
+light inbox         121 textes · plus faible 4.71:1 (b. « dans 4 j ») · sous le seuil : 0
+light fiche          44 textes · plus faible 4.84:1 (b. « 90 ») · sous le seuil : 0
+light courrier       66 textes · plus faible 5.11:1 (span.avatar « DE ») · sous le seuil : 0
+light courrier-lu    43 textes · plus faible 4.68:1 (span.state-badge.mail-fate « À vérifier ») · sous le seuil : 0
+light pipeline       73 textes · plus faible 5.11:1 (span.avatar « DE ») · sous le seuil : 0
+light reglages      295 textes · plus faible 5.11:1 (span.avatar « DE ») · sous le seuil : 0
+dark  aujourdhui    191 textes · plus faible 4.7:1 (div.ag-meta « Meta ») · sous le seuil : 0
+dark  inbox         121 textes · plus faible 4.8:1 (span.avatar « DE ») · sous le seuil : 0
+dark  fiche          44 textes · plus faible 4.8:1 (button.btn.btn-primary « Ajouter à la Wishlist ») · sous le seuil : 0
+dark  courrier       66 textes · plus faible 4.8:1 (span.avatar « DE ») · sous le seuil : 0
+dark  courrier-lu    43 textes · plus faible 4.7:1 (div.ag-meta « Invitation à un entretien · type à préci ») · sous le seuil : 0
+dark  pipeline       73 textes · plus faible 4.7:1 (span.mono « 1 ») · sous le seuil : 0
+dark  reglages      295 textes · plus faible 4.7:1 (span. « Ce que l'IA lit pour noter chaque offre  ») · sous le seuil : 0
+
+Aucun texte sous le seuil
