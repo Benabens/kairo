@@ -12,11 +12,13 @@ import pytest
 import research_programs as rp
 from sources.boards.http import PoliteHttp
 from sources.research import (
+    APP_COPY_PATH,
     KIND,
     SOURCE,
     Registry,
     RegistryError,
     ResearchProgramsSource,
+    app_copy,
     load_registry,
     page_text,
 )
@@ -44,6 +46,7 @@ programmes:
     city: Lausanne
     url: https://summer.epfl.ch/
     domains: [cs]
+    pages: [https://summer.epfl.ch/apply.html]
   - id: off-one
     name: Éteint
     institution: epfl
@@ -54,10 +57,14 @@ programmes:
     off_reason: défi anti-robot
 """
 
-PAGE = """<html><head><title>Summer</title><script>var x = "deadline 2020";</script></head>
+PAGE = (
+    """<html><head><title>Summer</title><script>var x = "deadline 2020";</script></head>
 <body><nav>Home | About</nav><main><h1>CERN Summer Student Programme</h1>
 <p>Applications close on 26 January 2027.</p><p>Open to nationals of CERN Member States.</p>
-<p>""" + "Lorem ipsum. " * 30 + """</p></main><footer>© CERN</footer></body></html>"""
+<p>"""
+    + "Lorem ipsum. " * 30
+    + """</p></main><footer>© CERN</footer></body></html>"""
+)
 
 
 def registry(tmp_path: Path, text: str = REGISTRY) -> Registry:
@@ -137,8 +144,14 @@ class FakeLLM:
 def test_une_lecture_ecrit_les_faits_et_les_dates_lues_par_le_code(tmp_path: Path) -> None:
     reg = registry(tmp_path)
     text = page_text(PAGE)
-    row = {"id": "o1", "title": "CERN Summer", "company": "CERN",
-           "url": "https://careers.cern/summer", "description": text, "requirements": None}  # fmt: skip
+    row = {
+        "id": "o1",
+        "title": "CERN Summer",
+        "company": "CERN",
+        "url": "https://careers.cern/summer",
+        "description": text,
+        "requirements": None,
+    }
     llm = FakeLLM(
         '{"deadline": {"quote": "Applications close on 26 January 2027."},'
         ' "period": {"quote": null}, "funding": {"value": null, "quote": null},'
@@ -165,3 +178,35 @@ def test_une_reponse_illisible_n_ecrit_rien(tmp_path: Path) -> None:
            "description": page_text(PAGE)}  # fmt: skip
     with pytest.raises(ValueError):
         rp.read_row(row, FakeLLM("pas de JSON"), reg, today=date(2026, 10, 26))
+
+
+def test_l_app_propose_les_memes_etablissements() -> None:
+    # Échoue quand le registre change sans sa copie : `uv run python -m sources.research >
+    # ../app/src/lib/fixtures/research-institutions.json`.
+    assert APP_COPY_PATH.read_text(encoding="utf-8") == app_copy(load_registry())
+
+
+def test_les_sous_pages_officielles_sont_jointes_au_texte(tmp_path: Path) -> None:
+    reg = registry(tmp_path)
+    assert reg.programmes[1].pages == ("https://summer.epfl.ch/apply.html",)
+    faq = (
+        "<main><p>"
+        + "FAQ. " * 50
+        + "</p><p>This programme is only for students from other institutions.</p></main>"
+    )
+    routes = {
+        "https://careers.cern/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /"),
+        "https://summer.epfl.ch/robots.txt": httpx.Response(200, text="User-agent: *\nAllow: /"),
+        "https://summer.epfl.ch/": httpx.Response(200, text=PAGE),
+        "https://summer.epfl.ch/apply.html": httpx.Response(200, text=faq),
+    }
+    source = ResearchProgramsSource(reg, http_factory=polite(routes))
+    (offer,) = source.fetch()
+    assert offer.url == "https://summer.epfl.ch/"
+    assert "Applications close on 26 January 2027." in (offer.description or "")
+    assert "— Page : https://summer.epfl.ch/apply.html —" in (offer.description or "")
+    assert "only for students from other institutions" in (offer.description or "")
+    with pytest.raises(RegistryError, match="pages"):
+        registry(
+            tmp_path, REGISTRY.replace("[https://summer.epfl.ch/apply.html]", "[http://x.org]")
+        )

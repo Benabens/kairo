@@ -1,0 +1,706 @@
+{
+  "_source": "scraper/research_programs.yaml — régénérer : cd scraper && uv run python -m sources.research > ../app/src/lib/fixtures/research-institutions.json",
+  "institutions": [
+    {
+      "id": "astar",
+      "name": "A*STAR",
+      "aliases": [
+        "Agency for Science, Technology and Research"
+      ],
+      "country": "SG"
+    },
+    {
+      "id": "amgen-foundation",
+      "name": "Amgen Foundation",
+      "aliases": [],
+      "country": "US"
+    },
+    {
+      "id": "biu",
+      "name": "Bar-Ilan University",
+      "aliases": [],
+      "country": "IL"
+    },
+    {
+      "id": "bsc-cns",
+      "name": "Barcelona Supercomputing Center",
+      "aliases": [
+        "BSC-CNS"
+      ],
+      "country": "ES"
+    },
+    {
+      "id": "bgu",
+      "name": "Ben-Gurion University of the Negev",
+      "aliases": [
+        "Ben-Gurion University",
+        "BGU"
+      ],
+      "country": "IL"
+    },
+    {
+      "id": "caltech",
+      "name": "Caltech",
+      "aliases": [
+        "California Institute of Technology"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "cmu",
+      "name": "Carnegie Mellon University",
+      "aliases": [
+        "CMU"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "centralesupelec",
+      "name": "CentraleSupélec",
+      "aliases": [],
+      "country": "FR"
+    },
+    {
+      "id": "cern",
+      "name": "CERN",
+      "aliases": [
+        "European Organization for Nuclear Research"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "cnio",
+      "name": "CNIO",
+      "aliases": [
+        "Spanish National Cancer Research Centre",
+        "Centro Nacional de Investigaciones Oncológicas"
+      ],
+      "country": "ES"
+    },
+    {
+      "id": "cshl",
+      "name": "Cold Spring Harbor Laboratory",
+      "aliases": [
+        "CSHL"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "cornell",
+      "name": "Cornell University",
+      "aliases": [],
+      "country": "US"
+    },
+    {
+      "id": "daad",
+      "name": "DAAD",
+      "aliases": [
+        "German Academic Exchange Service",
+        "Deutscher Akademischer Austauschdienst"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "desy",
+      "name": "DESY",
+      "aliases": [
+        "Deutsches Elektronen-Synchrotron"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "ens-psl",
+      "name": "École normale supérieure",
+      "aliases": [
+        "ENS",
+        "ENS Paris",
+        "ENS-PSL",
+        "ENS Ulm"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "polytechnique",
+      "name": "École polytechnique",
+      "aliases": [
+        "Ecole Polytechnique Paris"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "ellis-alicante",
+      "name": "ELLIS Alicante",
+      "aliases": [
+        "ELLIS Unit Alicante"
+      ],
+      "country": "ES"
+    },
+    {
+      "id": "embl",
+      "name": "EMBL",
+      "aliases": [
+        "European Molecular Biology Laboratory"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "ens-lyon",
+      "name": "ENS de Lyon",
+      "aliases": [
+        "École normale supérieure de Lyon"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "ens-paris-saclay",
+      "name": "ENS Paris-Saclay",
+      "aliases": [
+        "École normale supérieure Paris-Saclay"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "epfl",
+      "name": "EPFL",
+      "aliases": [
+        "École polytechnique fédérale de Lausanne",
+        "Swiss Federal Institute of Technology in Lausanne",
+        "Swiss Federal Institute of Technology Lausanne"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "ethz",
+      "name": "ETH Zurich",
+      "aliases": [
+        "ETH Zürich",
+        "ETHZ",
+        "Swiss Federal Institute of Technology in Zurich",
+        "Eidgenössische Technische Hochschule Zürich"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "fields",
+      "name": "Fields Institute",
+      "aliases": [
+        "Fields Institute for Research in Mathematical Sciences"
+      ],
+      "country": "CA"
+    },
+    {
+      "id": "fzj",
+      "name": "Forschungszentrum Jülich",
+      "aliases": [
+        "Jülich Supercomputing Centre"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "gsi",
+      "name": "GSI Helmholtzzentrum für Schwerionenforschung",
+      "aliases": [
+        "GSI Helmholtz Centre for Heavy Ion Research"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "harvard",
+      "name": "Harvard University",
+      "aliases": [
+        "Harvard College",
+        "Harvard"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "huji",
+      "name": "Hebrew University of Jerusalem",
+      "aliases": [
+        "The Hebrew University of Jerusalem",
+        "HUJI"
+      ],
+      "country": "IL"
+    },
+    {
+      "id": "hzdr",
+      "name": "Helmholtz-Zentrum Dresden-Rossendorf",
+      "aliases": [
+        "HZDR"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "hkust",
+      "name": "HKUST",
+      "aliases": [
+        "Hong Kong University of Science and Technology",
+        "The Hong Kong University of Science and Technology"
+      ],
+      "country": "HK"
+    },
+    {
+      "id": "imperial",
+      "name": "Imperial College London",
+      "aliases": [
+        "Imperial College"
+      ],
+      "country": "GB"
+    },
+    {
+      "id": "inria",
+      "name": "Inria",
+      "aliases": [],
+      "country": "FR"
+    },
+    {
+      "id": "insa-lyon",
+      "name": "INSA Lyon",
+      "aliases": [],
+      "country": "FR"
+    },
+    {
+      "id": "pasteur",
+      "name": "Institut Pasteur",
+      "aliases": [],
+      "country": "FR"
+    },
+    {
+      "id": "isct",
+      "name": "Institute of Science Tokyo",
+      "aliases": [
+        "Science Tokyo",
+        "Tokyo Institute of Technology"
+      ],
+      "country": "JP"
+    },
+    {
+      "id": "irb-barcelona",
+      "name": "IRB Barcelona",
+      "aliases": [
+        "Institute for Research in Biomedicine"
+      ],
+      "country": "ES"
+    },
+    {
+      "id": "kaist",
+      "name": "KAIST",
+      "aliases": [
+        "Korea Advanced Institute of Science and Technology"
+      ],
+      "country": "KR"
+    },
+    {
+      "id": "karolinska",
+      "name": "Karolinska Institutet",
+      "aliases": [
+        "Karolinska Institute"
+      ],
+      "country": "SE"
+    },
+    {
+      "id": "kaust",
+      "name": "KAUST",
+      "aliases": [
+        "King Abdullah University of Science and Technology"
+      ],
+      "country": "SA"
+    },
+    {
+      "id": "keio",
+      "name": "Keio University",
+      "aliases": [],
+      "country": "JP"
+    },
+    {
+      "id": "kth",
+      "name": "KTH Royal Institute of Technology",
+      "aliases": [
+        "KTH"
+      ],
+      "country": "SE"
+    },
+    {
+      "id": "kuleuven",
+      "name": "KU Leuven",
+      "aliases": [],
+      "country": "BE"
+    },
+    {
+      "id": "kyoto",
+      "name": "Kyoto University",
+      "aliases": [],
+      "country": "JP"
+    },
+    {
+      "id": "lmu",
+      "name": "LMU Munich",
+      "aliases": [
+        "Ludwig-Maximilians-Universität München",
+        "LMU München",
+        "LMU"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "mpia",
+      "name": "Max Planck Institute for Astronomy",
+      "aliases": [
+        "MPIA"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "aei",
+      "name": "Max Planck Institute for Gravitational Physics",
+      "aliases": [
+        "Albert Einstein Institute",
+        "AEI"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "mpi-inf",
+      "name": "Max Planck Institute for Informatics",
+      "aliases": [
+        "MPI-INF",
+        "Max Planck Institute for Software Systems",
+        "MPI-SWS"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "mpi-is",
+      "name": "Max Planck Institute for Intelligent Systems",
+      "aliases": [
+        "MPI-IS"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "mines-paris",
+      "name": "Mines Paris - PSL",
+      "aliases": [
+        "Mines ParisTech",
+        "Mines Paris"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "mit",
+      "name": "MIT",
+      "aliases": [
+        "Massachusetts Institute of Technology"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "mitacs",
+      "name": "Mitacs",
+      "aliases": [],
+      "country": "CA"
+    },
+    {
+      "id": "ntu-sg",
+      "name": "Nanyang Technological University",
+      "aliases": [
+        "NTU Singapore"
+      ],
+      "country": "SG"
+    },
+    {
+      "id": "nstc",
+      "name": "National Science and Technology Council",
+      "aliases": [
+        "NSTC"
+      ],
+      "country": "TW"
+    },
+    {
+      "id": "nus",
+      "name": "National University of Singapore",
+      "aliases": [
+        "NUS"
+      ],
+      "country": "SG"
+    },
+    {
+      "id": "nist",
+      "name": "NIST",
+      "aliases": [
+        "National Institute of Standards and Technology"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "oist",
+      "name": "OIST",
+      "aliases": [
+        "Okinawa Institute of Science and Technology",
+        "Okinawa Institute of Science and Technology Graduate University"
+      ],
+      "country": "JP"
+    },
+    {
+      "id": "psi",
+      "name": "Paul Scherrer Institute",
+      "aliases": [
+        "Paul Scherrer Institut",
+        "PSI"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "perimeter",
+      "name": "Perimeter Institute for Theoretical Physics",
+      "aliases": [
+        "Perimeter Institute"
+      ],
+      "country": "CA"
+    },
+    {
+      "id": "princeton",
+      "name": "Princeton University",
+      "aliases": [],
+      "country": "US"
+    },
+    {
+      "id": "riken",
+      "name": "RIKEN",
+      "aliases": [],
+      "country": "JP"
+    },
+    {
+      "id": "scripps",
+      "name": "Scripps Research",
+      "aliases": [],
+      "country": "US"
+    },
+    {
+      "id": "sorbonne",
+      "name": "Sorbonne Université",
+      "aliases": [
+        "Sorbonne University"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "stanford",
+      "name": "Stanford University",
+      "aliases": [],
+      "country": "US"
+    },
+    {
+      "id": "tum",
+      "name": "Technical University of Munich",
+      "aliases": [
+        "TUM",
+        "Technische Universität München"
+      ],
+      "country": "DE"
+    },
+    {
+      "id": "technion",
+      "name": "Technion – Israel Institute of Technology",
+      "aliases": [
+        "Technion",
+        "Israel Institute of Technology"
+      ],
+      "country": "IL"
+    },
+    {
+      "id": "tau",
+      "name": "Tel Aviv University",
+      "aliases": [
+        "TAU"
+      ],
+      "country": "IL"
+    },
+    {
+      "id": "telecom-paris",
+      "name": "Télécom Paris",
+      "aliases": [],
+      "country": "FR"
+    },
+    {
+      "id": "crick",
+      "name": "The Francis Crick Institute",
+      "aliases": [
+        "Francis Crick Institute"
+      ],
+      "country": "GB"
+    },
+    {
+      "id": "hku",
+      "name": "The University of Hong Kong",
+      "aliases": [
+        "University of Hong Kong",
+        "HKU"
+      ],
+      "country": "HK"
+    },
+    {
+      "id": "osaka",
+      "name": "The University of Osaka",
+      "aliases": [
+        "Osaka University",
+        "University of Osaka"
+      ],
+      "country": "JP"
+    },
+    {
+      "id": "utokyo",
+      "name": "The University of Tokyo",
+      "aliases": [
+        "University of Tokyo",
+        "UTokyo"
+      ],
+      "country": "JP"
+    },
+    {
+      "id": "tu-delft",
+      "name": "TU Delft",
+      "aliases": [
+        "Delft University of Technology"
+      ],
+      "country": "NL"
+    },
+    {
+      "id": "doe",
+      "name": "U.S. Department of Energy",
+      "aliases": [
+        "US Department of Energy"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "berkeley",
+      "name": "UC Berkeley",
+      "aliases": [
+        "University of California, Berkeley",
+        "University of California Berkeley"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "ucl",
+      "name": "UCL",
+      "aliases": [
+        "University College London"
+      ],
+      "country": "GB"
+    },
+    {
+      "id": "unige",
+      "name": "Université de Genève",
+      "aliases": [
+        "UNIGE",
+        "University of Geneva"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "unil",
+      "name": "Université de Lausanne",
+      "aliases": [
+        "UNIL",
+        "University of Lausanne"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "paris-saclay",
+      "name": "Université Paris-Saclay",
+      "aliases": [
+        "Paris-Saclay University"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "psl",
+      "name": "Université PSL",
+      "aliases": [
+        "PSL University",
+        "PSL"
+      ],
+      "country": "FR"
+    },
+    {
+      "id": "unibas",
+      "name": "University of Basel",
+      "aliases": [
+        "Universität Basel"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "unibe",
+      "name": "University of Bern",
+      "aliases": [
+        "Universität Bern"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "cambridge",
+      "name": "University of Cambridge",
+      "aliases": [
+        "Cambridge University"
+      ],
+      "country": "GB"
+    },
+    {
+      "id": "edinburgh",
+      "name": "University of Edinburgh",
+      "aliases": [],
+      "country": "GB"
+    },
+    {
+      "id": "oxford",
+      "name": "University of Oxford",
+      "aliases": [
+        "Oxford University"
+      ],
+      "country": "GB"
+    },
+    {
+      "id": "uzh",
+      "name": "University of Zurich",
+      "aliases": [
+        "Universität Zürich",
+        "UZH"
+      ],
+      "country": "CH"
+    },
+    {
+      "id": "weizmann",
+      "name": "Weizmann Institute of Science",
+      "aliases": [
+        "Weizmann Institute"
+      ],
+      "country": "IL"
+    },
+    {
+      "id": "sanger",
+      "name": "Wellcome Sanger Institute",
+      "aliases": [
+        "Sanger Institute"
+      ],
+      "country": "GB"
+    },
+    {
+      "id": "whoi",
+      "name": "Woods Hole Oceanographic Institution",
+      "aliases": [
+        "WHOI"
+      ],
+      "country": "US"
+    },
+    {
+      "id": "yale",
+      "name": "Yale University",
+      "aliases": [],
+      "country": "US"
+    }
+  ]
+}

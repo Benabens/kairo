@@ -131,6 +131,24 @@ def test_annees_d_etudes() -> None:
     )
     assert years("First-year students are not eligible.") == (2, None, None, True)
     assert years("Students in their final year are welcome.")[3] is False
+    # Citations réelles (registre du 26/10) : « or above » ouvre le haut ; « after completing
+    # the first year » se compte comme « completed », à la candidature ou au début.
+    assert years(
+        "At the time of application, applicants must be enrolled in the 2nd year Bachelor or above."
+    ) == (2, None, None, True)
+    assert years(
+        "You are currently a bachelor or a master's student (not PhD), after completing the first "
+        "year of your studies."
+    ) == (1, 2, None, True)
+    assert years("You will have completed two years of study by start of the programme.") == (
+        2,
+        None,
+        None,
+        True,
+    )
+    assert years(
+        "have completed at least 6 semesters of full-time university studies in these fields."
+    ) == (3, 4, None, True)
 
 
 def test_niveaux_d_etudes() -> None:
@@ -141,6 +159,9 @@ def test_niveaux_d_etudes() -> None:
     assert levels("Open to undergraduate or master's students.") == ("bsc", "msc")
     assert levels("Graduate students are not eligible.") == ("bsc",)
     assert levels("Only PhD students may apply.") == ("phd",)
+    # Citations réelles (CERN, Weizmann) : la parenthèse exclut.
+    assert levels("Bachelor’s or Master’s degree (not a PhD)") == ("bsc", "msc")
+    assert levels("You are currently a bachelor or a master’s student (not PhD)") == ("bsc", "msc")
 
 
 def test_etablissements_cites_rapproches_du_registre_par_egalite() -> None:
@@ -210,3 +231,84 @@ def test_un_sigle_ne_se_lit_qu_en_capitales() -> None:
     page = "Only MIT students may apply."
     (c,) = read({"conditions": [cond("home_institution", page)]}, page).conditions
     assert c.institutions == ("mit",)
+
+
+CALTECH_OPEN = "International students are eligible to participate in SURF on the Caltech campus."
+CALTECH_JPL = (
+    "Only U.S. citizens and U.S. permanent residents are eligible for SURF placements at JPL."
+)
+MIT_ONLY = (
+    "No, the MIT Summer Research Program (MSRP) is only available to undergraduate students "
+    "currently enrolled at U.S. institutions."
+)
+
+
+def test_garde_fous_sur_les_erreurs_du_modele() -> None:
+    """Lecture réelle du 26/10 (Caltech SURF, MIT MSRP) : ce que le modèle range mal, le code le
+    jette ou le laisse « à vérifier » — jamais « non éligible » sur une phrase mal lue."""
+    page = (
+        "Eligibility Requirements for Caltech Students\n"
+        "International students are eligible to participate in SURF on the Caltech campus.\n"
+        "Only U.S. citizens and U.S. permanent residents are eligible for SURF placements at JPL.\n"
+        "Be a continuing undergraduate student.\n"
+        "No, the MIT Summer Research Program (MSRP) is only available to undergraduate students "
+        "currently enrolled at U.S. institutions."
+    )
+    institutions = {**INSTITUTIONS, "caltech": el.Institution("caltech", ("Caltech",), "US")}
+    reading = rr.validate(
+        {
+            "conditions": [
+                cond(
+                    "home_institution", "Eligibility Requirements for Caltech Students", ["Caltech"]
+                ),
+                cond("open", CALTECH_OPEN),
+                cond("citizenship", CALTECH_JPL),
+                cond("study_level", "Be a continuing undergraduate student."),
+                cond("open", MIT_ONLY),
+            ]
+        },
+        page,
+        today=TODAY,
+        institutions=institutions,
+        groups={},
+    )
+    kinds = [(c.kind, c.readable) for c in reading.conditions]
+    # Le titre de section et la phrase restrictive rangée en « ouvert » sont jetés.
+    assert kinds == [("open", True), ("citizenship", False), ("study_level", True)]
+    assert reading.conditions[2].levels == ("bsc",)  # « undergraduate » n'est pas « graduate »
+    assert len(reading.dropped) == 2
+
+
+def test_le_nom_du_programme_n_est_ni_un_pays_ni_un_etablissement() -> None:
+    """Lecture réelle du 26/10 : « RISE Germany vermittelt … für nordamerikanische, britische und
+    irische Bachelorstudierende » ne réserve rien à l'Allemagne ; « the MIT Summer Research
+    Program is only available to … » ne cite pas le MIT comme établissement."""
+    rise = (
+        "RISE Germany vermittelt Forschungspraktika für nordamerikanische, britische und irische "
+        "Bachelorstudierende an Hochschulen in Deutschland."
+    )
+    (c,) = rr.validate(
+        {"conditions": [cond("enrolled_country", rise)]},
+        rise,
+        today=TODAY,
+        institutions=INSTITUTIONS,
+        groups={},
+        programme="RISE Germany",
+    ).conditions
+    assert set(c.countries) == {"US", "CA", "GB", "IE"}
+    page = "the MIT Summer Research Program (MSRP) is only available to undergraduate students."
+    (m,) = rr.validate(
+        {"conditions": [cond("excluded_institution", page, ["MIT"])]},
+        page,
+        today=TODAY,
+        institutions=INSTITUTIONS,
+        groups={},
+        programme="MIT Summer Research Program (MSRP)",
+    ).conditions
+    assert (m.institutions, m.readable) == ((), False)
+
+
+def test_les_dernieres_annees_dependent_de_la_longueur_du_cursus() -> None:
+    text = "If you will be in your final two years of a bachelor's degree by the start."
+    (c,) = read({"conditions": [cond("study_year", text)]}, text).conditions
+    assert c.readable is False

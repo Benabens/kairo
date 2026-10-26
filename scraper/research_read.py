@@ -71,6 +71,16 @@ _COUNTRY_WORDS: dict[str, tuple[str, ...]] = {
     "KR": ("korea", "korean"),
     "SA": ("saudi arabia", "saudi"),
 }
+# Adjectifs déclinés (allemand, français) : un radical suffit (« nordamerikanische »).
+_COUNTRY_STEMS: dict[str, tuple[str, ...]] = {
+    "US": ("amerikanisch", "américain", "americain", "us-amerikanisch"),
+    "CA": ("kanadisch", "canadien"),
+    "GB": ("britisch", "britannique"),
+    "IE": ("irisch", "irlandais"),
+    "DE": ("deutsch", "allemand"),
+    "FR": ("französisch", "franzosisch"),
+    "CH": ("schweizer",),
+}
 _EU_RE = re.compile(r"(?<![A-Za-z])(?:EU|E\.U\.)(?![A-Za-z])|european union", re.I)
 _EEA_RE = re.compile(r"(?<![A-Za-z])EEA(?![A-Za-z])|european economic area", re.I)
 _NORTH_AMERICA_RE = re.compile(r"north americ", re.I)
@@ -105,6 +115,15 @@ def countries_in(quote: str, kind: str, groups: dict[str, list[str]]) -> tuple[s
     for code, words in _COUNTRY_WORDS.items():
         if any(_words_in(folded, w) for w in words):
             found.add(code)
+    for code, stems in _COUNTRY_STEMS.items():
+        # Le radical et ses terminaisons seulement : « deutsche », jamais « Deutschland ».
+        if any(
+            re.search(rf"(?<![a-zà-ÿ]){re.escape(st)}(?:e|en|er|es|s|ne|nes)?(?![a-zà-ÿ])", folded)
+            for st in stems
+        ):
+            found.add(code)
+    if re.search(r"nordamerikan|nord-americain|nord-américain", folded):
+        found |= {"US", "CA"}
     if _EEA_RE.search(quote):
         found |= EU_EEA
     elif _EU_RE.search(quote):
@@ -141,9 +160,13 @@ _ORDINALS = {
 _CLASSES = {"freshman": 1, "freshmen": 1, "sophomore": 2, "junior": 3, "senior": 4}
 _NUM = r"(first|1st|one|second|2nd|two|third|3rd|three|fourth|4th|four|fifth|5th|five|\d)"
 _COMPLETED_RE = re.compile(
-    rf"complet(?:ed|ion of)\s+(?:at\s+least\s+|a\s+minimum\s+of\s+)?{_NUM}\s+"
-    r"(?:full[- ]time\s+|academic\s+|full\s+)?(?:years?|semesters?)",
+    rf"complet(?:ed|ing|ion of)\s+(?:the\s+)?(?:at\s+least\s+|a\s+minimum\s+of\s+)?{_NUM}"
+    r"(?:st|nd|rd|th)?\s+(?:full[- ]time\s+|academic\s+|full\s+)?(?:years?|semesters?)",
     re.I,
+)
+# « 2nd year or above », « at least » : l'année donnée est un plancher, pas une fourchette.
+_OPEN_ENDED_RE = re.compile(
+    r"or (?:above|higher|later|more|beyond)|and (?:above|higher|beyond)|at least|minimum", re.I
 )
 _BY_START_RE = re.compile(
     r"\bby\s+(?:the\s+)?(?:start|beginning|time|summer|june|july|august)|before\s+the\s+"
@@ -185,26 +208,41 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
     ]
     if classes:
         return min(classes), None, max(classes)
-    if re.search(r"final[- ]year|last year", quote, re.I):
+    if re.search(r"\b(final|last)\b[^.]{0,20}\byears?\b", quote, re.I):
         return None
     m = _YEAR_RE.search(quote)
     if m:
         years = [_n(w) for w in re.findall(_NUM, m.group(0), re.I)]
-        return min(years), None, max(years)
+        return min(years), None, None if _OPEN_ENDED_RE.search(quote) else max(years)
     return None
 
 
 _LEVEL_WORDS = (
     ("bsc", re.compile(r"undergrad|bachelor|\bb\.?sc\b|\bb\.?s\.?\b", re.I)),
-    ("msc", re.compile(r"master|\bm\.?sc\b|graduate student|graduate-level", re.I)),
-    ("phd", re.compile(r"ph\.?d|doctoral|graduate student", re.I)),
+    ("msc", re.compile(r"master|\bm\.?sc\b|(?<!under)graduate student|graduate-level", re.I)),
+    ("phd", re.compile(r"ph\.?d|doctoral|(?<!under)graduate student", re.I)),
 )
 _NEGATED_RE = re.compile(r"\bnot\s+(?:eligible|open|accepted)|\bnot\s+be\b|\bineligible\b", re.I)
 _ALL_LEVELS = ("bsc", "msc", "phd")
 
 
+# « (not a PhD) », « not PhD » : le niveau qui suit « not » est exclu, le reste de la phrase dit
+# ceux qui sont admis.
+_NOT_LEVEL_RE = re.compile(
+    r"\bnot\s+(?:an?\s+)?(ph\.?d|doctoral|master'?s?|bachelor'?s?|undergrad\w*)", re.I
+)
+
+
 def levels_of(quote: str) -> tuple[str, ...] | None:
-    named = tuple(level for level, rx in _LEVEL_WORDS if rx.search(quote))
+    excluded = {
+        level
+        for m in _NOT_LEVEL_RE.finditer(quote.replace("’", "'"))
+        for level, rx in _LEVEL_WORDS
+        if rx.search(m.group(1))
+    }
+    if excluded:
+        quote = _NOT_LEVEL_RE.sub(" ", quote.replace("’", "'"))
+    named = tuple(level for level, rx in _LEVEL_WORDS if rx.search(quote) and level not in excluded)
     if not named:
         return None
     if _NEGATED_RE.search(quote):
@@ -384,10 +422,80 @@ def _institutions_in(quote: str, institutions: dict[str, el.Institution]) -> tup
     )
 
 
+# Garde-fous sur ce que le modèle range (lecture réelle du 26/10, Caltech et MIT) :
+# - une condition est une PHRASE : un titre de section (« Eligibility Requirements for Caltech
+#   Students ») n'en est pas une ;
+# - « ouvert » dit qu'on peut postuler, sans rien restreindre (« only available to … » n'est
+#   jamais « ouvert ») ;
+# - une restriction qui ne vaut que pour une partie du programme (« placements at JPL »,
+#   « NSF-funded positions ») reste « à vérifier » : jamais « non éligible » sur elle.
+_SENTENCE_RE = re.compile(
+    r"\b(is|are|be|must|may|can|will|should|only|open|need|needs|have|has|remain|welcome|"
+    r"invite[sd]?|accept\w*|apply|eligible|limited|restricted|reserved)\b",
+    re.I,
+)
+_OPENS_RE = re.compile(
+    r"open to|welcome|\beligible\b|invite|all (universities|institutions|nationalities|students)|"
+    r"international|worldwide|any (university|institution|country|nationality)|around the world|"
+    r"other (institutions|universities)|regardless|from (all|any)",
+    re.I,
+)
+_RESTRICTS_RE = re.compile(
+    r"\bonly\b|limited to|restricted to|reserved for|exclusively|not eligible|ineligible|"
+    r"\bno\b,|\bnot open",
+    re.I,
+)
+_PART_RE = re.compile(
+    r"placements? at|positions? at|\btrack\b|\bstream\b|funded (positions|students|by)|"
+    r"\bnsf\b|\breu\b site",
+    re.I,
+)
+
+
+def is_heading(quote: str) -> bool:
+    """Un titre de section : court, sans ponctuation finale, en majuscules initiales, sans verbe
+    (« Eligibility Requirements for Caltech Students »)."""
+    text = quote.strip()
+    words = [w for w in re.findall(r"[^\W\d_]+", text) if len(w) > 3]
+    if not words or text.endswith((".", "!", "?", ":", ";")) or len(text.split()) > 10:
+        return False
+    capitals = sum(1 for w in words if w[0].isupper())
+    return capitals >= 0.6 * len(words) and not _SENTENCE_RE.search(text)
+
+
+def screened(kind: str, quote: str) -> str | None:
+    """Pourquoi la phrase n'est pas une condition de ce genre — None : elle peut l'être."""
+    # Un niveau ou une année se disent souvent en fragment (« Bachelor's or Master's degree
+    # (not a PhD) ») : seule une restriction ou une ouverture doit être une phrase.
+    if kind not in ("study_level", "study_year") and is_heading(quote):
+        return "un titre, pas une phrase"
+    if kind == "open" and (not _OPENS_RE.search(quote) or _RESTRICTS_RE.search(quote)):
+        return "la phrase n'ouvre pas le programme"
+    return None
+
+
+def without_name(quote: str, programme: str) -> str:
+    """La phrase sans le nom du programme (« RISE Germany », « MIT Summer Research Program ») :
+    un nom propre n'est ni un pays ni un établissement exigé. Avec ou sans sa parenthèse."""
+    for name in {programme, re.sub(r"\s*\([^)]*\)\s*$", "", programme)}:
+        name = " ".join(name.split())
+        if len(name) >= 4:
+            pattern = r"\s+".join(re.escape(w) for w in name.split())
+            quote = re.sub(pattern, " ", quote, flags=re.I)
+    return quote
+
+
 def _condition(
-    raw: dict, quote: str, institutions: dict[str, el.Institution], groups: dict[str, list[str]]
+    raw: dict,
+    quote: str,
+    institutions: dict[str, el.Institution],
+    groups: dict[str, list[str]],
+    programme: str = "",
 ) -> el.Condition:
     kind = raw["kind"]
+    # Les valeurs se lisent dans la phrase privée du nom du programme ; la citation gardée
+    # reste la phrase entière.
+    said = without_name(quote, programme) if programme else quote
     if kind in ("home_institution", "excluded_institution"):
         cited = [" ".join(str(n).split()) for n in raw.get("names") or [] if str(n).strip()]
         # Un nom donné par le modèle doit être écrit dans la phrase (sans casse : il ne fait que
@@ -395,13 +503,13 @@ def _condition(
         padded = f" {el.norm_name(quote)} "
         if any(f" {el.norm_name(n)} " not in padded for n in cited):
             return el.Condition(kind, quote, names=tuple(cited), readable=False)
-        known = _institutions_in(quote, institutions)
+        known = _institutions_in(said, institutions)
+        cited = [n for n in cited if f" {el.norm_name(n)} " in f" {el.norm_name(said)} "]
         unknown = tuple(n for n in cited if el.recognize(n, institutions) is None)
-        return el.Condition(
-            kind, quote, institutions=known, names=unknown, readable=bool(known or unknown)
-        )
+        readable = bool(known or unknown) and not _PART_RE.search(quote)
+        return el.Condition(kind, quote, institutions=known, names=unknown, readable=readable)
     if kind in ("citizenship", "enrolled_country"):
-        countries = countries_in(quote, kind, groups)
+        countries = None if _PART_RE.search(quote) else countries_in(said, kind, groups)
         residents = kind == "citizenship" and bool(re.search(r"resident", quote, re.I))
         return el.Condition(
             kind,
@@ -429,6 +537,7 @@ def validate(
     today: date,
     institutions: dict[str, el.Institution],
     groups: dict[str, list[str]],
+    programme: str = "",
 ) -> Reading:
     """La réponse du modèle (citations rangées) → la lecture gardée. `groups` : les groupes de
     pays que le registre écrit pour CE programme (« CERN Member States »)."""
@@ -487,7 +596,11 @@ def validate(
         if quote is None:
             out.dropped.append(f"condition {kind} : citation introuvable dans la page")
             continue
-        out.conditions.append(_condition(item, quote, institutions, groups))
+        why = screened(kind, quote)
+        if why:
+            out.dropped.append(f"condition {kind} : {why}")
+            continue
+        out.conditions.append(_condition(item, quote, institutions, groups, programme))
 
     for item in obj.get("academic") or []:
         if not isinstance(item, dict) or item.get("kind") not in ACADEMIC_KINDS:

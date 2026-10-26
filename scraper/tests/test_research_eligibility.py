@@ -191,3 +191,14 @@ def test_les_ecarts_sont_ranges_du_plus_bloquant_au_rempli() -> None:
     year = el.Condition("study_year", "Second-year students.", year_min=2, year_max=2)
     verdict = el.judge([OPEN, year, us_only], ben(study_year=None))
     assert [g["niveau"] for g in verdict.gaps] == ["hors_cible", "a_risque", "ok"]
+
+
+def test_annee_de_bachelor_face_a_un_compte_en_master() -> None:
+    """Son « année d'études » est celle de son cursus actuel : en master, ses années de bachelor
+    sont faites. Un plancher d'années est rempli ; un plafond reste à vérifier."""
+    floor = el.Condition("study_year", "Completed 6 semesters.", year_min=3, year_min_sure=4)
+    assert el.judge([OPEN, floor], ben(study_level="msc", study_year=1)).status == el.ELIGIBLE
+    ceiling = el.Condition("study_year", "Second or third year.", year_min=2, year_max=3)
+    verdict = el.judge([OPEN, ceiling], ben(study_level="msc", study_year=1))
+    assert verdict.status == el.A_VERIFIER
+    assert gap(verdict, "annee")["note"] == "toi : master, 1re année — à vérifier"

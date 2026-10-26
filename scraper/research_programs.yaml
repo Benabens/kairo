@@ -13,7 +13,8 @@
 #                 ressemblance. Ajouter une école : une ligne, ses noms officiels.
 #   programmes    id (unique, stable), name, institution, city, url (https, page officielle),
 #                 domains (liste de `sources/research.py` DOMAINS), enabled (false = non collecté)
-#                 et `off_reason` (pourquoi), groups (facultatif : un groupe de pays écrit
+#                 et `off_reason` (pourquoi), pages (facultatif, 3 au plus : sous-pages officielles du
+#                 programme — éligibilité, FAQ — lues et jointes au texte), groups (facultatif : un groupe de pays écrit
 #                 sur la page — « CERN Member States » — et ses pays, avec la source).
 #
 # Vérifier : `uv run python research_programs.py check` (chaque page, par le client poli).
@@ -560,6 +561,8 @@ programmes:
   - ml
   - systems
   enabled: true
+  pages:
+  - https://summer.epfl.ch/apply.html
 - id: epfl-sv-summer-research-program
   name: Summer Research Program (School of Life Sciences)
   institution: epfl
@@ -852,6 +855,8 @@ programmes:
   - robotics
   - chemistry
   enabled: true
+  pages:
+  - https://sfp.caltech.edu/undergraduate-research/programs/surf/eligibility_requirements
 - id: whoi-summer-student-fellowship
   name: Summer Student Fellowship (SSF)
   institution: whoi
@@ -902,6 +907,8 @@ programmes:
   - chemistry
   - neuro
   enabled: true
+  pages:
+  - https://oge.mit.edu/msrp/frequently-asked-questions/
 - id: harvard-prise
   name: Program for Research in Science and Engineering (PRISE)
   institution: harvard

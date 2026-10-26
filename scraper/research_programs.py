@@ -66,7 +66,11 @@ PROMPT = (
     "aux étudiants inscrits dans un pays), citizenship (nationalité ou résidence exigée), "
     "study_year (année d'études), study_level (bachelor, master, doctorat). Une phrase par "
     "condition ; `names` seulement pour les établissements, tels qu'écrits. Le visa ou le "
-    "droit au travail n'est PAS une condition. funding : paid = salaire, stipend = allocation "
+    "droit au travail n'est PAS une condition. Un TITRE de section n'est pas une condition. "
+    "« open » seulement pour une phrase qui ouvre le programme ; une phrase qui restreint "
+    "(« only », « limited to ») n'est jamais « open ». Une restriction qui ne vaut que pour une "
+    "partie du programme (un site, une filière, un financement particulier) n'est pas une "
+    "condition du programme : ne la rends pas. funding : paid = salaire, stipend = allocation "
     "ou bourse, unpaid = non payé. academic = pièces du dossier demandées (lettres de "
     "recommandation, lettre de motivation, relevé de notes, accord d'un encadrant, CV)."
 )
@@ -172,6 +176,7 @@ def read_row(row: dict, complete, registry: Registry, *, today: date) -> researc
         today=today,
         institutions=registry.institutions,
         groups=programme.groups if programme else {},
+        programme=programme.name if programme else str(row.get("title") or ""),
     )
 
 
@@ -220,6 +225,13 @@ def cmd_check(args: argparse.Namespace) -> int:
             bad += mark == "✗"
             off = "" if p.enabled else " (éteint)"
             print(f"  {mark} {p.id:<40} HTTP {response.status_code} · {len(text):>6} car.{off}")
+            for url in p.pages:
+                try:
+                    sub = http.get(url)
+                    size = len(page_text(sub.text)) if sub.status_code < 400 else 0
+                    print(f"      + {url} — HTTP {sub.status_code} · {size} car.")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"      ✗ {url} — {type(exc).__name__}: {str(exc)[:60]}")
     print(f"\n{len(targets) - bad}/{len(targets)} page(s) lisible(s).")
     return 0 if not bad else 1
 

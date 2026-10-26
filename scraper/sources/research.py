@@ -14,7 +14,9 @@ sont lus par le modèle et vérifiés par le code (`research_read.py`), jamais d
 
 from __future__ import annotations
 
+import json
 import re
+import sys
 from dataclasses import dataclass, field
 from html import unescape
 from html.parser import HTMLParser
@@ -55,6 +57,8 @@ class Programme:
     # Les conditions d'utilisation du site interdisent la reprise : lu pour le propriétaire seul.
     tos_restricted: bool = False
     groups: dict[str, list[str]] = field(default_factory=dict)
+    # Sous-pages officielles du même programme (éligibilité, FAQ) : lues et jointes au texte.
+    pages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,11 +95,13 @@ def load_registry(path: Path = REGISTRY_PATH) -> Registry:
         url = str(item.get("url") or "")
         inst = str(item.get("institution") or "")
         domains = tuple(str(d) for d in item.get("domains") or [])
+        pages = tuple(str(u) for u in item.get("pages") or [])
         raw_groups = item.get("groups") or {}
         groups = {str(k): [str(c).upper() for c in v] for k, v in raw_groups.items()}
         problems = [
             "identifiant" if not _ID_RE.match(pid) or pid in seen else "",
             "adresse" if not url.startswith("https://") else "",
+            "pages" if any(not u.startswith("https://") for u in pages) or len(pages) > 3 else "",
             "établissement" if inst not in institutions else "",
             "domaines" if not domains or not set(domains) <= DOMAINS else "",
             "groupes"
@@ -116,6 +122,7 @@ def load_registry(path: Path = REGISTRY_PATH) -> Registry:
                 enabled=bool(item.get("enabled", True)),
                 tos_restricted=bool(item.get("tos_restricted", False)),
                 groups=groups,
+                pages=pages,
             )
         )
     return Registry(institutions, tuple(programmes))
@@ -168,9 +175,46 @@ def page_text(html: str) -> str:
     return text[:MAX_TEXT]
 
 
+# La copie de l'app (Réglages › Études : les noms d'établissements proposés à la saisie) : tenue
+# par le témoin `tests/test_research_source.py`, régénérée par
+# `uv run python -m sources.research > ../app/src/lib/fixtures/research-institutions.json`.
+APP_COPY_PATH = (
+    Path(__file__).resolve().parents[2] / "app/src/lib/fixtures/research-institutions.json"
+)
+
+
+def app_copy(registry: Registry) -> str:
+    """Les établissements tels que l'app les propose : leur nom affiché, leurs autres noms
+    exacts, leur pays — triés par nom, pour une liste de suggestions."""
+    rows = sorted(
+        (
+            {
+                "id": inst.id,
+                "name": inst.label,
+                "aliases": list(inst.names[1:]),
+                "country": inst.country,
+            }
+            for inst in registry.institutions.values()
+        ),
+        key=lambda r: el.norm_name(r["name"]),
+    )
+    doc = {
+        "_source": "scraper/research_programs.yaml — régénérer : cd scraper && uv run python -m "
+        "sources.research > ../app/src/lib/fixtures/research-institutions.json",
+        "institutions": rows,
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+
+
 def location_of(programme: Programme, institutions: dict[str, el.Institution]) -> str:
     country = institutions[programme.institution].country
     return ", ".join(x for x in (programme.city, country_label(country)) if x)
+
+
+def joined(text: str, extra: list[tuple[str, str]]) -> str:
+    """Le texte de la page, puis celui de chaque sous-page sous son adresse — borné."""
+    parts = [text, *(f"— Page : {url} —\n{body}" for url, body in extra)]
+    return "\n\n".join(parts)[:MAX_TEXT]
 
 
 class ResearchProgramsSource(Source):
@@ -208,6 +252,7 @@ class ResearchProgramsSource(Source):
                 if len(text) < 200:
                     self.errors.append(f"research — {programme.id}: page presque vide")
                     continue
+                text = self._with_pages(http, programme, text)
                 self.stats["read"] += 1
                 inst = self.registry.institutions[programme.institution]
                 out.append(
@@ -230,3 +275,25 @@ class ResearchProgramsSource(Source):
                     )
                 )
         return out
+
+    def _with_pages(self, http, programme: Programme, text: str) -> str:
+        """Les sous-pages du programme (éligibilité, FAQ), une requête chacune ; une sous-page
+        illisible est dite au journal, la page principale reste."""
+        extra: list[tuple[str, str]] = []
+        for url in programme.pages:
+            try:
+                response = http.get(url)
+            except Exception as exc:  # noqa: BLE001 — Blocked compris : la page principale suffit
+                self.errors.append(f"research — {programme.id} ({url}): {type(exc).__name__}")
+                continue
+            if response.status_code >= 400:
+                self.errors.append(
+                    f"research — {programme.id} ({url}): HTTP {response.status_code}"
+                )
+                continue
+            extra.append((url, page_text(response.text)))
+        return joined(text, extra)
+
+
+if __name__ == "__main__":
+    sys.stdout.write(app_copy(load_registry()))

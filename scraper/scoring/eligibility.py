@@ -291,6 +291,11 @@ def _years(cond: Condition, who: Applicant) -> tuple[str, str]:
         return _RISK, "ton année d'études n'est pas renseignée (Réglages › Études)"
     year = who.study_year
     note = f"toi : {_ordinal(year)}"
+    if _LEVEL_OF.get(who.study_level or "") in ("msc", "phd"):
+        # Son année est celle de son master ou de son doctorat : ses années de bachelor sont
+        # faites. Un plancher est rempli ; un plafond (« 2e ou 3e année ») reste à vérifier.
+        label = f"toi : {_LEVEL_LABEL[_LEVEL_OF[who.study_level or '']]}, {_ordinal(year)}"
+        return (_RISK, f"{label} — à vérifier") if cond.year_max is not None else (_OK, label)
     if (cond.year_min is not None and year < cond.year_min) or (
         cond.year_max is not None and year > cond.year_max
     ):
