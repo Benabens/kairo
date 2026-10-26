@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Rail d'icônes (proposition « AIApply », 25/10/2026 — docs/refonte-aiapply/RAPPORT.md ; la sidebar
- * « Kravio » du 17/10 est sur main). 64 px : le logo, la recherche ⌘K, une icône par écran, des
- * pastilles de compteur là où quelque chose attend (Aujourd'hui : actions en retard ou du jour ;
- * Inbox : signaux nouveaux depuis ton dernier passage), l'état du scan et l'avatar en pied (menu :
- * thème, Réglages, Aide, déconnexion). Chaque libellé reste dans le lien (lu par les lecteurs
- * d'écran, jamais `display:none`) et s'affiche en bulle au survol et au focus clavier.
- * Rien de nouveau n'est inventé : chaque entrée mène à un écran qui existe.
+ * Sidebar « C » de la DA « AIApply » (choix de Ben du 26/10, capture design-refs/aiapply/choix-ben-26-10/
+ * 3-sidebar-C.jpg ; docs/refonte-aiapply/RAPPORT.md) : un panneau blanc flottant de 216 px, libellés en
+ * ligne — le logo, « Rechercher ⌘K », une entrée par écran, des pastilles violettes là où quelque chose
+ * attend (Aujourd'hui : actions en retard ou du jour ; Inbox : signaux nouveaux depuis ton dernier
+ * passage), l'état du scan et l'avatar en pied (menu : thème, Réglages, Aide, déconnexion).
+ * ≤ 920 px : rail d'icônes de 64 px, le libellé en bulle au survol et au focus (le nom du lien est porté
+ * par `aria-label`, qui commence par le libellé visible). Chaque entrée mène à un écran qui existe.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,13 +31,14 @@ function badgeText(n: number): string {
   return n > 99 ? "99+" : String(n);
 }
 
-function RailLink({ href, icon, label, active, badge, hint }: { href: string; icon: IconName; label: string; active: boolean; badge?: number; hint?: string }) {
-  // Le nom du lien porte le compteur en clair (« Inbox, 3 nouveaux ») : la pastille est décorative.
+function RailLink({ href, icon, label, active, badge, hint, title }: { href: string; icon: IconName; label: string; active: boolean; badge?: number; hint?: string; title?: string }) {
+  // Le nom du lien commence par le libellé visible et porte le compteur en clair (« Inbox, 3 nouveaux ») :
+  // la pastille est décorative.
   const name = badge ? `${label}, ${formatCount(badge)} ${hint ?? ""}`.trim() : label;
   return (
-    <Link className={`side-link${active ? " active" : ""}`} href={href} aria-current={active ? "page" : undefined} aria-label={name}>
-      <Icon name={icon} size={19} />
-      <span className="side-label" aria-hidden="true">{label}{hint && badge ? <i>{formatCount(badge)} {hint}</i> : null}</span>
+    <Link className={`side-link${active ? " active" : ""}`} href={href} aria-current={active ? "page" : undefined} aria-label={name} title={title}>
+      <Icon name={icon} size={18} />
+      <span className="side-label" aria-hidden="true">{label}</span>
       {badge ? <span className="rail-badge" aria-hidden="true">{badgeText(badge)}</span> : null}
     </Link>
   );
@@ -90,14 +91,15 @@ export function Sidebar() {
   const scanText = state.scanning ? "Scan en cours…" : lastRun ? `Dernier scan ${formatRelative(lastRun.startedAt)}` : "Aucun scan pour l'instant";
 
   return (
-    <aside className="sidebar rail" aria-label="Navigation principale">
+    <aside className="sidebar sbar" aria-label="Navigation principale">
       <Link className="brand" href="/" aria-label="Kairo — accueil">
         <KairoMark className="mark" size={32} />
       </Link>
 
       <button className="side-search" type="button" onClick={() => window.dispatchEvent(new Event("kairo:open-cmdk"))} aria-label="Rechercher (Cmd K)">
         <Icon name="search" size={18} />
-        <span className="side-label" aria-hidden="true">Rechercher <kbd>⌘K</kbd></span>
+        <span className="side-label" aria-hidden="true">Rechercher</span>
+        <kbd aria-hidden="true">⌘K</kbd>
       </button>
 
       <nav className="side-sec" aria-label="Navigation">
@@ -121,8 +123,8 @@ export function Sidebar() {
       <span className="rail-sep" aria-hidden="true" />
       <nav className="side-sec" aria-label="Analyse">
         {/* Les deux écrans d'analyse vivent dans Réglages (sections) : on y mène directement. */}
-        <RailLink href="/reglages#candidater-plateformes" icon="chart" label="Candidatures par plateforme" active={false} />
-        <RailLink href="/reglages#sources" icon="sources" label="Sources" active={false} />
+        <RailLink href="/reglages#candidater-plateformes" icon="chart" label="Candidatures" active={false} title="Réussite du copilote par plateforme (Réglages)" />
+        <RailLink href="/reglages#sources" icon="sources" label="Sources" active={false} title="Entreprises suivies et historique des scans (Réglages)" />
       </nav>
 
       <div className="side-foot">
