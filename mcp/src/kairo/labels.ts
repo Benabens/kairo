@@ -4,7 +4,16 @@
  * statut, le reporter ici.
  */
 
-export const KIND_VALUES = ["internship", "job", "scholarship", "hackathon", "excellence_program", "api_credits", "conference", "research_program"] as const;
+export const KIND_VALUES = [
+  "internship",
+  "job",
+  "scholarship",
+  "hackathon",
+  "excellence_program",
+  "api_credits",
+  "conference",
+  "research_program",
+] as const;
 export type KindValue = (typeof KIND_VALUES)[number];
 
 export const KIND_LABELS: Record<KindValue, string> = {
