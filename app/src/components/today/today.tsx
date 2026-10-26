@@ -15,6 +15,7 @@ import { openOnKey, ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms"
 import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
+import { PageTools } from "@/components/shell/topbar";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
 import { useAgendaEntries, useTrackedDeadlines } from "@/components/agenda/use-agenda";
 import { dueSoon, shortWhen, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
@@ -175,13 +176,14 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
   return (
     <div className="scroll">
       <main className="dash">
-        <header className="dash-head">
+        <header className="dash-head has-tools">
           <h1>Aujourd&apos;hui</h1>
           <p className="dash-sub">
             {cap(DATE_HEADER.format(new Date(nowMs)))}
             <span className="sep" aria-hidden="true">·</span>
             {spaceLabel}
           </p>
+          <PageTools />
         </header>
 
         <div className="today-board">
@@ -253,7 +255,7 @@ function BestOffers({ best, today, loading, failed, empty, rowClass, entering, o
             <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
               <Tile company={o.company} />
               <div className="ag-body">
-                <div className="ag-title"><OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
+                <div className="ag-title"><OfferLink id={o.id} url={o.url} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
                 <div className="ag-meta">
                   {o.company}
                   {mark ? <HistoryMark mark={mark} opportunityId={o.id} /> : null}
@@ -326,7 +328,7 @@ function Repostuler({ space, rowClass, entering, onOpen }: { space: Space; rowCl
             <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
               <Tile company={o.company} />
               <div className="ag-body">
-                <div className="ag-title"><OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
+                <div className="ag-title"><OfferLink id={o.id} url={o.url} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
                 <div className="ag-meta">
                   {o.company}
                   {c ? <><span className="sep">·</span>{`refus ${c.refusal.endedOn ? `le ${shortDay(c.refusal.endedOn)}` : "noté"}, délai écoulé depuis le ${shortDay(c.reapplyOn)}`}</> : null}
@@ -380,7 +382,7 @@ function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]
             <div key={p.a.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(p.o.id, open)}>
               <Tile company={p.o.company} />
               <div className="ag-body">
-                <div className="ag-title"><OfferLink id={p.o.id} onOpen={open} stretch focusable={false} label={`${p.o.company}, ${p.o.title}`}>{p.o.company}</OfferLink></div>
+                <div className="ag-title"><OfferLink id={p.o.id} url={p.o.url} onOpen={open} stretch focusable={false} label={`${p.o.company}, ${p.o.title}`}>{p.o.company}</OfferLink></div>
                 <div className="ag-meta">{p.o.title}</div>
               </div>
               <span className={`outcome o-${p.outcome}`}>

@@ -1,13 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono, Outfit } from "next/font/google";
 import { Toaster } from "sonner";
 import { siteUrl } from "@/lib/site-url";
 import { DEFAULT_THEME, THEME_BOOT } from "@/lib/theme";
 import "./globals.css";
+// DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 — docs/refonte-aiapply/RAPPORT.md) : chargée
+// APRÈS globals.css, elle en reprend les composants dans la DA de la référence.
+import "../styles/aiapply.css";
 
-// Décisions actées : Inter (UI) + JetBrains Mono (données), dark uniquement.
-const inter = Inter({
-  variable: "--font-inter",
+// Outfit partout, chiffres compris (choix de Ben du 26/10 : DA « AIApply », la police de la référence) ;
+// JetBrains Mono ne sert plus qu'au code (éditeur des Entretiens, extraits, commandes : `--font-code`).
+const outfit = Outfit({
+  variable: "--font-outfit",
   subsets: ["latin"],
   display: "swap",
 });
@@ -81,7 +85,7 @@ export default function RootLayout({
   return (
     // `data-theme` : sombre par défaut ; le script inline le remplace par le choix du compte avant le
     // premier rendu (lib/theme.ts) — d'où suppressHydrationWarning sur <html> seulement.
-    <html lang="fr" className={`${inter.variable} ${jetbrainsMono.variable}`} data-theme={DEFAULT_THEME} suppressHydrationWarning>
+    <html lang="fr" className={`${outfit.variable} ${jetbrainsMono.variable}`} data-theme={DEFAULT_THEME} suppressHydrationWarning>
       <body>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {children}

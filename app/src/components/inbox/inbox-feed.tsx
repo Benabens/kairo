@@ -47,6 +47,8 @@ import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
 import type { Kind, Opportunity } from "@/lib/types";
 import { useInboxView } from "./use-inbox-view";
+import { requestFicheAction } from "@/lib/fiche-intent";
+import { PageTools } from "@/components/shell/topbar";
 
 const HORIZON_GLYPH = (
   <svg className="glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -412,7 +414,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   return (
     <div className="scroll">
       <main className="inbox">
-        <div className="inbox-head">
+        {/* L'en-tête de main (choix de Ben du 26/10 : « tout le reste comme mon ancienne version ») ;
+            à droite, les outils d'en-tête de la DA : le sélecteur d'espace (capture 1) et « Scanner ». */}
+        <div className="inbox-head has-tools">
           <h1>Inbox</h1>
           {/* Pas de total du catalogue ici : c'est un chiffre de volume, et il est faux à
               l'œil (l'essentiel est « faible »). Le chapeau ne dit que ce qui a bougé. */}
@@ -427,6 +431,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
               "Rien de nouveau depuis ton dernier passage"
             )}
           </p>
+          <PageTools />
         </div>
 
         {/* Une ligne (Linear) : Filtrer · Affichage ; les filtres actifs en chips dessous.
@@ -500,6 +505,14 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
           </div>
         ) : null}
 
+        {/* Le tableau de la capture 2 (choix de Ben du 26/10), la note en première colonne. */}
+        <div className="jobs-thead" aria-hidden="true">
+          <span>Note</span>
+          <span>Entreprise</span>
+          <span>Offre</span>
+          <span>Échéance</span>
+          <span>Action</span>
+        </div>
         <section className="panel feed" ref={feedRef} aria-label="Signaux à trier" aria-busy={loading}>
           {ordered.length === 0 && rendered.length === 0 ? (
             <div className="empty" role="status">
@@ -547,7 +560,10 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                       onSelect={() => setSelId(o.id)}
                       onLike={() => triage(o.id, "like")}
                       onSkip={() => triage(o.id, "skip")}
-                      onAnnonce={() => openAnnonce(o)}
+                      onApply={() => {
+                        requestFicheAction(o.id, "open_copilot");
+                        store.openDrawer(o.id);
+                      }}
                     />
                   ))}
                   {g.key === lastShownKey && moreCount > 0 ? (
@@ -628,7 +644,7 @@ function FeedRow({
   onSelect,
   onLike,
   onSkip,
-  onAnnonce,
+  onApply,
 }: {
   opp: Opportunity;
   index: number;
@@ -644,7 +660,8 @@ function FeedRow({
   onSelect: () => void;
   onLike: () => void;
   onSkip: () => void;
-  onAnnonce: () => void;
+  /** « Postuler » : la fiche s'ouvre et lance le copilote (ses questions d'abord). */
+  onApply: () => void;
 }) {
   const du = opp.deadline ? daysUntil(opp.deadline) : null;
   const tone = du === null ? "" : du <= 3 ? "danger" : du <= 7 ? "warn" : "";
@@ -658,10 +675,19 @@ function FeedRow({
   const rowClick = offerRowHandlers(opp.id, onOpen);
   // Reprise LinkedIn / Indeed de plus de 60 jours restée ouverte : à vérifier sur l'annonce.
   const aged = agedCopy(opp, referenceNowMs());
+  // Statut en couleur à côté de l'entreprise (« Preparing application » / « • Review » de la référence) :
+  // ce qui compte d'abord — en process chez elle, annonce à vérifier, nouveau, sinon à trier.
+  const state = process
+    ? { tone: "warn", text: IN_PROCESS_BADGE, title: processLine(process) }
+    : aged
+      ? { tone: "warn", text: UNSURE_BADGE, title: agedCopyNotice(opp.company, aged) }
+      : fresh
+        ? { tone: "accent", text: "Nouveau", title: "Nouveau depuis ton dernier passage" }
+        : { tone: "", text: "À trier", title: undefined };
 
   return (
     <article
-      className={`feed-row has-olink${entering ? " list-in" : ""}${sel ? " sel" : ""}${leaveClass}`}
+      className={`feed-row jobs-row has-olink${entering ? " list-in" : ""}${sel ? " sel" : ""}${leaveClass}`}
       style={entering ? { animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))` } : undefined}
       data-id={opp.id}
       tabIndex={0}
@@ -672,25 +698,27 @@ function FeedRow({
       onFocus={onSelect}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
     >
+      {/* La note d'abord (choix de Ben du 26/10 : « qu'on voit la note en premier »), comme sur main. */}
       <ScoreBadge score={opp.score} provisional={provisional} />
-      <Tile company={opp.company} />
+      <div className="j-co">
+        <Tile company={opp.company} size={24} />
+        <span className="j-co-name">{opp.company}</span>
+        <span className={`j-state${state.tone ? ` is-${state.tone}` : ""}`} title={state.title}>{state.text}</span>
+      </div>
       <div className="f-body">
-        {/* La ligne entière est le lien vers la fiche (étiré) ; l'annonce d'origine : le bouton ↗ ou « o ». */}
+        {/* La ligne entière est le lien vers la fiche (étiré) ; l'annonce d'origine : « o » ou la fiche. */}
         <div className="f-title">
-          {fresh ? <span className="f-new" title="Nouveau depuis ton dernier passage" /> : null}
-          <OfferLink id={opp.id} onOpen={onOpen} stretch focusable={false}>{opp.title}</OfferLink>
+          <OfferLink id={opp.id} url={opp.url} onOpen={onOpen} stretch focusable={false}>{opp.title}</OfferLink>
         </div>
+        {/* La raison de la note sous le titre (décision 8 du labo, B). */}
         <div className="f-reason" title={provisional ? `Score provisoire (repli heuristique) — ${reason}` : reason}>
           {HORIZON_GLYPH}
           {provisional ? <span className="prov-tag">provisoire</span> : null}
           <span>{reason}</span>
         </div>
         <div className="f-meta">
-          {opp.company}
-          {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
-          {aged ? <span className="state-badge unsure" title={agedCopyNotice(opp.company, aged)}>{UNSURE_BADGE}</span> : null}
+          {opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
           {mark ? <HistoryMark mark={mark} opportunityId={opp.id} /> : null}
-          <span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
         </div>
         {/* Téléphone : la même marque, sur sa ligne (une seule des deux est affichée). */}
         {mark ? <div className="f-hist"><HistoryMark mark={mark} opportunityId={opp.id} /></div> : null}
@@ -705,16 +733,19 @@ function FeedRow({
           <b>{ds < 0 ? "En cours" : ds === 0 ? "Débute auj." : `Début dans ${ds} j`}</b>
           <span className="mono">{formatDateShort(opp.startsAt!)}</span>
         </span>
-      ) : null /* sans date connue : rien — « Rolling » n'est pas une information, il reste dans la fiche */}
+      ) : (
+        // Sans date connue : une case vide (la colonne reste alignée) — « Rolling » ne se lit que dans la fiche.
+        <span className="f-due f-due-none" aria-hidden="true" />
+      )}
       <div className="acts">
-        <button className="btn btn-ghost btn-sm like" title="Wishlist (s)" onClick={(e) => { e.stopPropagation(); onLike(); }}>
-          Wishlist
-        </button>
-        <button className="btn btn-ghost btn-sm skip" title="Ignorer (e)" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
+        <button type="button" className="btn-text danger skip" title="Ignorer (e)" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
           Ignorer
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onAnnonce(); }} aria-label="Ouvrir l'annonce">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>
+        <button type="button" className="btn btn-ghost btn-sm btn-pill like" title="Ajouter à la Wishlist (s)" onClick={(e) => { e.stopPropagation(); onLike(); }}>
+          Wishlist
+        </button>
+        <button type="button" className="btn btn-go btn-sm btn-pill" title="Postuler avec le copilote : la fiche s'ouvre et prépare le formulaire" onClick={(e) => { e.stopPropagation(); onApply(); }}>
+          Postuler
         </button>
       </div>
     </article>
