@@ -163,11 +163,11 @@ REPORT = work(
     kind="report",
     title="Market Impact Estimation",
     authors=["Ada Martin"],
-    venue="LIONS lab, EPFL",
+    venue="Signal Lab, Example University",
     date="2026-01",
     status="",
     link="",
-    supervisor="Prof. V. Cevher",
+    supervisor="Prof. B. Chen",
 )
 POSTER = work(kind="poster", title="Order Flow Toxicity", venue="EPFL Research Day", link="")
 
@@ -195,7 +195,7 @@ class WhichWorksAnswerTests(unittest.TestCase):
         self.assertEqual(
             f["value"],
             PUBLISHED_LINE + "\nResearch project report: Market Impact Estimation — Ada Martin "
-            "— LIONS lab, EPFL, January 2026 — supervised by Prof. V. Cevher",
+            "— Signal Lab, Example University, January 2026 — supervised by Prof. B. Chen",
         )
         self.assertEqual(f["flag"], "a_valider")
 
@@ -449,6 +449,62 @@ class HerOwnWordsTests(unittest.TestCase):
         first["pubs"].update(value="My own list.", edited=True, source="ben")
         again = resolve(researcher(work()), [q], previous={"fields": list(first.values())})
         self.assertEqual(again["pubs"]["value"], "My own list.")
+
+
+class ReleaseReviewTests(unittest.TestCase):
+    """Relecture avant fusion (26/10) : ce que sa liste ne doit pas recevoir."""
+
+    def test_a_link_question_with_a_list_never_gets_a_url_as_its_option(self) -> None:
+        q = question("l", "Do you have a link to your publications?", ["Yes", "No"])
+        f = one(researcher(work()), q)
+        self.assertEqual((f["value"], f["kind"]), ("", "unknown"))
+        self.assertIn("Sparse Attention", f["advice"]["why"])
+
+    def test_publications_with_links_are_never_a_sure_lone_link(self) -> None:
+        # Un champ qui attend un lien ne reçoit pas de texte (règle des liens) : le lien seul,
+        # à vérifier ; sinon sa liste, chaque travail avec son lien.
+        f = one(researcher(work()), text("pubs", "Publications (please include links)"))
+        self.assertEqual((f["value"], f["flag"]), ("https://arxiv.org/abs/2607.01234", "a_valider"))
+        f = one(researcher(work()), text("pubs", "Papers, with arXiv or DOI links"))
+        self.assertEqual((f["value"], f["flag"]), (PUBLISHED_LINE, "a_valider"))
+
+    def test_what_a_thesis_notice_does_not_say_is_hers_to_answer(self) -> None:
+        thesis = work(kind="thesis", title="Learning to Quote", status="published")
+        for label in (
+            "Expected thesis defense date",
+            "Name of your thesis supervisor",
+            "Thesis grade",
+        ):
+            with self.subTest(label=label):
+                f = one(researcher(thesis), question("t", label))
+                self.assertEqual((f["value"], f["kind"]), ("", "unknown"))
+
+    def test_what_is_not_hers_is_not_a_research_question(self) -> None:
+        for label in (
+            "What financial publications do you read regularly?",
+            "Did you visit our poster session at NeurIPS?",
+            "Did you attend the poster session?",
+            "How did you hear about this opportunity? (poster, career fair, friend)",
+        ):
+            with self.subTest(label=label):
+                f = one(researcher(work()), text("x", label))
+                self.assertNotEqual(f["source"], SOURCE)
+                self.assertNotIn("Sparse Attention", str(f["value"]))
+
+    def test_a_follow_up_precision_is_not_answered_with_her_list(self) -> None:
+        q = question("x", "If your publication is not listed above, please specify")
+        f = one(researcher(work()), q)
+        self.assertEqual(f["value"], "")
+        self.assertNotEqual(f["source"], SOURCE)
+
+    def test_a_workshop_paper_is_hers_not_an_employer_event(self) -> None:
+        f = one(researcher(work(kind="workshop")), text("w", "Workshop papers"))
+        self.assertEqual(f["source"], SOURCE)
+        self.assertIn("Sparse Attention", f["value"])
+
+    def test_authors_written_as_one_string_are_not_split_into_letters(self) -> None:
+        mine = research.items(researcher(work(authors="Ada Martin, Bo Chen")))
+        self.assertEqual((mine[0]["authors"], mine[0]["position"]), ([], None))
 
 
 if __name__ == "__main__":

@@ -303,7 +303,8 @@ export function withTable(tables: GradeTable[], to: GradeTable["to"], table: Gra
 
 /** Une adresse web (« arxiv.org/abs/… » est lue en https) ; autre chose : rien. */
 export function webLink(value: unknown): string {
-  const raw = text(value, 300);
+  // (Coupé à 301 : un lien plus long est refusé plus bas, jamais gardé tronqué — comme `_web_link`.)
+  const raw = text(value, 301);
   if (!raw) return "";
   const full = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
   try {

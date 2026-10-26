@@ -40,6 +40,11 @@ _RX_PUBLICATIONS = re.compile(
 )
 # Le libellé demande un LIEN vers une publication (« arXiv link », « link to your paper »).
 _RX_LINK = re.compile(r"\b(links?|urls?|doi)\b|^\W*arxiv( id)?\W*$", re.I)
+# « Publications (please include links) », « … with arXiv or DOI links » : ses travaux, chacun avec
+# son lien (`line`) — pas un lien seul.
+_RX_WITH_LINKS = re.compile(
+    r"\b(includ\w*|with|and|plus)\b[^.?!]{0,25}\b(links?|urls?|doi)\b", re.I
+)
 _RX_SCHOLAR = re.compile(
     r"google scholar|semantic scholar|\borcid\b|researchgate|\bdblp\b|scholar profile", re.I
 )
@@ -54,9 +59,17 @@ _RX_RESEARCH = re.compile(
     re.I,
 )
 _RX_THESIS = re.compile(r"\b(thesis|dissertation|mémoire|thèse)\b", re.I)
+# Ce que la notice d'un mémoire ne dit pas : sa date de soutenance, sa note, son encadrant.
+_RX_THESIS_OTHER = re.compile(
+    r"\b(dates?|when|grades?|marks?|scores?|supervisors?|advis[oe]rs?|defen[cs]e|soutenance|"
+    r"encadr\w*|directeur|directrice)\b",
+    re.I,
+)
 # Ce qui n'est pas d'elle : les publications de l'employeur, la date de l'annonce.
 _RX_NOT_HERS = re.compile(
-    r"\bour\b[^.?!]{0,30}\b(publications?|papers?|research)\b|"
+    r"\bour\b[^.?!]{0,30}\b(publications?|papers?|research|posters?)\b|"
+    r"\b(visit|attend)\w*\b[^.?!]{0,30}\bposters?\b|"
+    r"\byou\b[^.?!]{0,20}\b(read|follow|subscribe)\w*\b|"
     r"\b(job|position|vacancy|offer|ad)\s+(publication|posting)|"
     r"\bpublication (date|of (the|this) (job|position|offer|vacancy|ad))",
     re.I,
@@ -82,7 +95,9 @@ def asked(label: str) -> str | None:
     if _RX_SCHOLAR.search(label):
         return SCHOLAR
     if _RX_PUBLICATIONS.search(label):
-        return LINK if _RX_LINK.search(label) else PUBLICATIONS
+        if _RX_LINK.search(label) and not _RX_WITH_LINKS.search(label):
+            return LINK
+        return PUBLICATIONS
     if _RX_THESIS.search(label):
         return THESIS
     if _RX_RESEARCH.search(label):
@@ -155,7 +170,8 @@ def items(profile: dict) -> list[dict]:
         title = _text(entry.get("title"))
         if not title:
             continue
-        authors = [_text(a) for a in entry.get("authors") or [] if _text(a)]
+        given = entry.get("authors")
+        authors = [_text(a) for a in given if _text(a)] if isinstance(given, list) else []
         position = entry.get("position")
         out.append(
             {
@@ -309,7 +325,7 @@ def answer(topic: str, profile: dict, field: Field) -> dict:
             THESIS: [i for i in mine if i["kind"] == "thesis"],
             RESEARCH: mine,
         }.get(topic, [i for i in mine if i["kind"] in _PUBLISHABLE])
-        return _link(works, mine, field)
+        return _link(works, mine, field, asked_link=topic == LINK)
     if topic == THESIS:
         return _thesis(mine, field)
     if topic == RESEARCH:
@@ -437,6 +453,12 @@ def _thesis(mine: list[dict], field: Field) -> dict:
     if not theses:
         why = "Ta liste ne cite aucun mémoire : réponds ici, ou ajoute-le dans Réglages."
         return _missing(why, field, ADD_WORK)
+    if _RX_THESIS_OTHER.search(field.label):
+        why = (
+            f"Ta liste cite « {_short(theses[0]['title'])} », pas ce que demande la question "
+            "(date, note, encadrant) : réponds ici."
+        )
+        return _to_her(why, field)
     if field.listed:
         status = _STATUS_FR.get(theses[0]["status"], "")
         said = f"« {_short(theses[0]['title'])} »" + (f" ({status})" if status else "")
@@ -449,9 +471,13 @@ def _thesis(mine: list[dict], field: Field) -> dict:
     return _check(_lines(theses, field), _more(_why_listed(theses), f" {why}"), field)
 
 
-def _link(works: list[dict], mine: list[dict], field: Field) -> dict:
+def _link(works: list[dict], mine: list[dict], field: Field, *, asked_link: bool) -> dict:
     """Le lien d'un travail, tel qu'elle l'a écrit. Un champ arXiv ne reçoit qu'un lien arXiv ;
-    plusieurs liens possibles : à elle de choisir (« titre — lien » n'est pas un lien)."""
+    plusieurs liens possibles : à elle de choisir (« titre — lien » n'est pas un lien). Sûr
+    seulement quand la question demande CE lien ; un champ de publications qui attend des liens
+    (« Publications (please include links) ») reçoit le lien seul, à vérifier."""
+    if field.listed:
+        return _choose(works or mine, field)
     if not works:
         why = f"Ta liste cite {_kinds(mine)}, pas ce que demande cette question : réponds ici."
         return _missing(why, field, ADD_PUBLICATION)
@@ -471,7 +497,7 @@ def _link(works: list[dict], mine: list[dict], field: Field) -> dict:
         return _to_her(why, field)
     (only,) = linked
     published = only["kind"] in _ARTICLES and only["status"] == "published"
-    if published and len(works) == 1:
+    if published and len(works) == 1 and asked_link:
         return _sure(only["link"], field)
     why = f"Le lien de « {_short(only['title'])} »"
     why += (

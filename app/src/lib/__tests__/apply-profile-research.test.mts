@@ -53,6 +53,9 @@ describe("profil candidat : recherche et publications", () => {
     // Un lien sans protocole est lu comme https, une année seule est une date.
     const [s] = P.cleanProfile({ research: [{ ...PAPER, link: "arxiv.org/abs/2607.01234", date: "2026" }] }).research;
     assert.equal(s.link, "https://arxiv.org/abs/2607.01234");
+    // Relecture du 26/10 : un lien trop long est refusé, jamais gardé tronqué (comme le worker).
+    const [far] = P.cleanProfile({ research: [{ ...PAPER, link: `https://x.org/${"a".repeat(400)}` }] }).research;
+    assert.equal(far.link, "");
     assert.equal(s.date, "2026");
   });
 

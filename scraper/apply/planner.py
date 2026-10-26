@@ -579,6 +579,8 @@ _RX_EVENT_ASKED = re.compile(
     r"\b(attend\w*|participat\w*|which|did you|have you|name of|meet|met)\b", re.I
 )
 _RX_IN_THE_EVENT = re.compile(r"\bin the event (of|that)\b", re.I)
+# Un article de workshop est un de ses travaux, pas un événement de l'employeur.
+_RX_WORKSHOP_PAPER = re.compile(r"\bworkshop (papers?|articles?|publications?)\b", re.I)
 _RX_REFERRAL = re.compile(
     r"\breferr(ed|al|er|ing)\b|\brecommend(ed|ation|er)\b|"
     r"\bwho (told|sent|introduced) you\b",
@@ -1566,6 +1568,14 @@ class Planner:
             why = f"Un document à joindre dans la page : {what}."
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         topic = research.asked(label)
+        if topic is not None and (
+            _RX["heard"].search(label)
+            or (q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label))
+            or event_or_referral(_RX_WORKSHOP_PAPER.sub(" ", label))
+        ):
+            # Leurs règles d'abord : la provenance (« poster, career fair… » en exemples), la
+            # précision d'une question d'avant, un événement de l'employeur (jamais supposé).
+            topic = None
         shown = expects.wanted(label, q.description, q.section)
         if topic is not None and shown is not None and shown.strong and shown.kind == expects.VIDEO:
             topic = None  # une vidéo ne s'écrit pas : la règle des vidéos, plus bas, la lui laisse

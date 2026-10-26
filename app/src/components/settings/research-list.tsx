@@ -63,6 +63,8 @@ export function ResearchList({ items, onChange }: { items: ResearchItem[]; onCha
     const restore = () => {
       const now = latest.current.items;
       latest.current.onChange([...now.slice(0, index), removed, ...now.slice(index)]);
+      // Un travail ouvert depuis reste le même : son index suit le retour de celui-ci.
+      setEditing((e) => (typeof e === "number" && e >= index ? e + 1 : e));
     };
     toast("Travail retiré.", { action: { label: "Annuler", onClick: restore } });
   }
