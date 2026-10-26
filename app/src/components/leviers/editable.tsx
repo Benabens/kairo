@@ -13,14 +13,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent
 import { Icon } from "@/components/ui/icons";
 
 /** Ferme l'éditeur ; `focusBack` = rendre le focus à la valeur (Entrée, Échap), pas après un clic ailleurs. */
-export type Close = (focusBack: boolean) => void;
-
-const PENCIL = (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
-    <path d="m14 6 4 4" />
-  </svg>
-);
+export type CloseEditor = (focusBack: boolean) => void;
 
 function coarsePointer(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -50,7 +43,7 @@ export function Editable({
   className?: string;
   /** L'aide partagée de la page (« double-clic, Entrée ou F2 pour modifier »). */
   describedBy: string;
-  editor: (close: Close) => ReactNode;
+  editor: (close: CloseEditor) => ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -62,7 +55,7 @@ export function Editable({
     }
   }, [editing]);
 
-  const close: Close = (focusBack) => {
+  const close: CloseEditor = (focusBack) => {
     refocus.current = focusBack;
     setEditing(false);
   };
@@ -92,7 +85,7 @@ export function Editable({
       <span className="sr-only">{label} : </span>
       <span className="lv-value-text">{children}</span>
       <span className="lv-pencil" aria-hidden="true">
-        {PENCIL}
+        <Icon name="note" size={12} strokeWidth={2} />
       </span>
     </button>
   );
@@ -116,7 +109,7 @@ export function TextEditor({
   type?: "text" | "url";
   /** Le problème de la valeur, dit sous le champ ; null = valide. */
   validate?: (value: string) => string | null;
-  close: Close;
+  close: CloseEditor;
   onSave: (value: string) => void;
 }) {
   const [value, setValue] = useState(initial);
@@ -177,7 +170,7 @@ export function TextEditor({
 }
 
 /** Un texte long (la note) : ⌘ / Ctrl + Entrée enregistre, Entrée va à la ligne, Échap annule. */
-export function AreaEditor({ label, initial, max, placeholder, close, onSave }: { label: string; initial: string; max: number; placeholder?: string; close: Close; onSave: (value: string) => void }) {
+export function AreaEditor({ label, initial, max, placeholder, close, onSave }: { label: string; initial: string; max: number; placeholder?: string; close: CloseEditor; onSave: (value: string) => void }) {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
   const hintId = useId();
@@ -218,19 +211,22 @@ export function AreaEditor({ label, initial, max, placeholder, close, onSave }: 
   );
 }
 
-/** Un choix dans une liste : le choix enregistre ; Échap ou clic ailleurs ferme sans rien changer. */
+/**
+ * Un choix dans une liste (`<option>` et `<optgroup>` en enfants) : le choix enregistre ; Échap ou
+ * clic ailleurs ferme sans rien changer.
+ */
 export function SelectEditor<T extends string>({
   label,
   value,
-  options,
   close,
   onSave,
+  children,
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
-  close: Close;
+  close: CloseEditor;
   onSave: (value: T) => void;
+  children: ReactNode;
 }) {
   const ref = useRef<HTMLSelectElement>(null);
   const done = useRef(false);
@@ -267,11 +263,7 @@ export function SelectEditor<T extends string>({
         close(false);
       }}
     >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
+      {children}
     </select>
   );
 }
@@ -281,7 +273,7 @@ export function SelectEditor<T extends string>({
  * Entrée enregistre, Échap annule, quitter le groupe enregistre. `commit` rend true quand
  * l'éditeur peut se fermer.
  */
-export function GroupEditor({ label, className = "", close, commit, children }: { label: string; className?: string; close: Close; commit: () => boolean; children: ReactNode }) {
+export function GroupEditor({ label, className = "", close, commit, children }: { label: string; className?: string; close: CloseEditor; commit: () => boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const done = useRef(false);
   function finish(focusBack: boolean, save: boolean) {

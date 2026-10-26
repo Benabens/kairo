@@ -1,7 +1,7 @@
 /**
  * L'agenda des échéances — module pur, lu à l'identique par la page Échéances et par Aujourd'hui
  * (docs/adr/0001) : les échéances du compte, les dates limites du catalogue, les rappels du
- * Réseau et la prochaine échéance des leviers ouverts (180), rangés dans le temps ; les seaux (en retard, aujourd'hui, demain, cette semaine, plus
+ * Réseau et la prochaine échéance des leviers ouverts (185), rangés dans le temps ; les seaux (en retard, aujourd'hui, demain, cette semaine, plus
  * tard, sans date) ; la liste à puces pour un agent IA et le fichier .ics pour un calendrier.
  */
 import { addDays, daysBetween, type AgendaItem, type AgendaKind, type AgendaReminder, type DeadlineItem } from "../dashboard";

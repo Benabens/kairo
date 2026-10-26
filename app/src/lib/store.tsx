@@ -151,7 +151,7 @@ export interface AppState {
    */
   echeances: Echeance[] | null;
   /**
-   * Leviers du compte (180) : page Leviers, et leurs échéances dans l'agenda (lues là où elles
+   * Leviers du compte (185) : page Leviers, et leurs échéances dans l'agenda (lues là où elles
    * vivent, docs/adr/0001). null = la table n'existe pas encore.
    */
   leviers: Levier[] | null;
@@ -1226,24 +1226,30 @@ export class AppStore {
     });
   }
 
-  /* ---------------- Leviers (migration 180) ---------------- */
+  /* ---------------- Leviers (migration 185) ---------------- */
 
   /** Un levier écrit dans la page, pris d'une suggestion ou de la fiche d'une offre. */
   addLevier(draft: LevierDraft): Levier | null {
     if (!this.state.leviers) return null;
     const at = nowIso();
     const l: Levier = { ...draft, id: newId(), createdAt: at, updatedAt: at };
+    this.insertLevier(l, "Création du levier");
+    return l;
+  }
+
+  /** Pose un levier dans la liste et l'écrit ; l'échec le retire (toast « Réessayer »). */
+  private insertLevier(l: Levier, label: string): void {
+    if (!this.state.leviers) return;
     this.set({ leviers: [...this.state.leviers, l] });
     const write = () => run(saveLevierAction(l));
     this.persist(write, {
-      label: "Levier",
+      label,
       undo: () => this.set({ leviers: (this.state.leviers ?? []).filter((x) => x.id !== l.id) }),
       retry: () => {
         this.set({ leviers: [...(this.state.leviers ?? []).filter((x) => x.id !== l.id), l] });
         void write();
       },
     });
-    return l;
   }
 
   /** Modifie un levier (un champ de la page, son état). */
@@ -1256,7 +1262,7 @@ export class AppStore {
     swap(after);
     const write = () => run(saveLevierAction(after));
     this.persist(write, {
-      label: "Levier",
+      label: "Modification du levier",
       undo: () => swap(before),
       retry: () => {
         swap(after);
@@ -1281,17 +1287,8 @@ export class AppStore {
 
   /** « Annuler » après une suppression : le levier revient avec son identifiant. */
   restoreLevier(l: Levier): void {
-    if (!this.state.leviers || this.state.leviers.some((x) => x.id === l.id)) return;
-    this.set({ leviers: [...this.state.leviers, l] });
-    const write = () => run(saveLevierAction(l));
-    this.persist(write, {
-      label: "Levier",
-      undo: () => this.set({ leviers: (this.state.leviers ?? []).filter((x) => x.id !== l.id) }),
-      retry: () => {
-        this.set({ leviers: [...(this.state.leviers ?? []).filter((x) => x.id !== l.id), l] });
-        void write();
-      },
-    });
+    if (this.state.leviers?.some((x) => x.id === l.id)) return;
+    this.insertLevier(l, "Restauration du levier");
   }
 
   /**

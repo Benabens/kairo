@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Sur la fiche d'une offre qui EST un levier (un hackathon, un programme de recherche) :
+ * Sur la fiche d'une offre qui EST un levier (un hackathon : une compétition) :
  * « Ajouter à mes leviers » en un clic — son titre, son annonce, pas commencé —, ou, s'il y est
- * déjà, « Dans tes leviers », qui mène à lui. Rien sans la migration 180, rien pour une offre
- * qui n'est pas un levier (une bourse, une conférence, un stage).
+ * déjà, « Dans tes leviers », qui mène à lui. Rien sans la migration 185, rien pour une offre
+ * qui n'est pas un levier (une bourse, une conférence, un programme de recherche, un stage).
  */
 import Link from "next/link";
 import type { MouseEvent } from "react";

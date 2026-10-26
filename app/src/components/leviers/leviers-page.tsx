@@ -13,8 +13,8 @@ import { toast } from "sonner";
 import { agendaToday } from "@/components/agenda/use-agenda";
 import { Icon } from "@/components/ui/icons";
 import { levierChoices } from "@/lib/leviers/choices";
-import { GROUP_LABEL, KIND_LABEL, LEVIER_KINDS, TITLE_MAX, groupLeviers, type Levier, type LevierKind, type LevierStatus } from "@/lib/leviers/levier";
-import { draftFromSuggestion, openSuggestions } from "@/lib/leviers/suggestions";
+import { GROUP_LABEL, KIND_LABEL, LEVIER_KINDS, TITLE_MAX, groupLeviers, newDraft, type Levier, type LevierKind, type LevierStatus } from "@/lib/leviers/levier";
+import { draftFromSuggestion, openSuggestions, type LevierSuggestion } from "@/lib/leviers/suggestions";
 import { useAppState, useAppStore } from "@/lib/store";
 import { LevierRow } from "./levier-row";
 
@@ -144,7 +144,7 @@ export function LeviersPage({ focusId }: { focusId: string | null }) {
               requestAnimationFrame(() => addRef.current?.focus());
             }}
             onAdd={(kind, title) => {
-              const l = store.addLevier({ kind, title, status: "todo", nextDay: null, nextWhat: null, opportunityId: null, interviewId: null, link: null, note: null, forCompanies: [], forApplications: [], suggestion: null });
+              const l = store.addLevier(newDraft(kind, title));
               setAdding(false);
               if (l) reveal(l);
             }}
@@ -281,7 +281,7 @@ function Composer({ onAdd, onCancel }: { onAdd: (kind: LevierKind, title: string
   );
 }
 
-function Suggestions({ items, startOpen, onAdd }: { items: ReturnType<typeof openSuggestions>; startOpen: boolean; onAdd: (s: ReturnType<typeof openSuggestions>[number]) => void }) {
+function Suggestions({ items, startOpen, onAdd }: { items: LevierSuggestion[]; startOpen: boolean; onAdd: (s: LevierSuggestion) => void }) {
   const [open, setOpen] = useState(startOpen);
   const headId = useId();
   return (

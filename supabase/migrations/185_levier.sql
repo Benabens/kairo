@@ -1,5 +1,5 @@
 -- =============================================================================
--- 180 — Leviers, par compte (26/10/2026, brief de Cowork « une vue Leviers »).
+-- 185 — Leviers, par compte (26/10/2026, brief de Cowork « une vue Leviers »).
 --
 -- Un levier = ce que la personne fait, en dehors de ses candidatures, pour renforcer son
 -- dossier (glossaire : CONTEXT.md) : une compétition, un projet de recherche en labo, la
@@ -29,7 +29,7 @@
 -- Suppose : tenancy (030-036), paywall (140), entretiens (142). ADDITIVE : une table de plus,
 -- deux fonctions. Rejouable. Sans elle, l'app tourne comme avant : la page Leviers dit qu'elle
 -- n'est pas encore disponible, l'agenda ne lit aucun levier, la fiche ne propose rien.
--- Retour arrière : supabase/rollback/180_levier_down.sql.
+-- Retour arrière : supabase/rollback/185_levier_down.sql.
 -- =============================================================================
 
 -- Les noms d'entreprises du « sert pour » : chacun de 1 à 200 caractères (un CHECK ne peut pas
@@ -87,26 +87,43 @@ create index if not exists levier_opportunity on public.levier (opportunity_id) 
 create index if not exists levier_interview on public.levier (interview_id) where interview_id is not null;
 
 comment on table public.levier is
-  'Leviers du compte : compétitions, recherche, préparation de tests, projets, cours — ce qui renforce son dossier (180).';
+  'Leviers du compte : compétitions, recherche, préparation de tests, projets, cours — ce qui renforce son dossier (185).';
 
 -- Les liens posés par la personne (sous son jeton) : l'offre est une offre qu'elle VOIT (la clé
 -- étrangère seule ne voit pas la RLS : une offre réservée au propriétaire n'est pas liable par
 -- un autre compte) ; les candidatures ajoutées au « sert pour » sont les siennes. Seuls les liens
--- AJOUTÉS sont vérifiés : une candidature supprimée depuis ne bloque pas l'écriture suivante.
+-- AJOUTÉS sont vérifiés : une candidature supprimée depuis, une offre fermée depuis ne bloquent
+-- pas l'écriture suivante. L'app écrit par upsert (`insert … on conflict (id) do update`) : les
+-- déclencheurs BEFORE INSERT voient alors aussi une modification — « avant » est la ligne déjà là.
 create or replace function public.levier_before_write() returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  prev_opportunity  uuid;
+  prev_applications uuid[] := '{}';
+  existed           boolean := false;
 begin
+  if tg_op = 'UPDATE' then
+    existed := true;
+    prev_opportunity := old.opportunity_id;
+    prev_applications := old.for_applications;
+  else
+    select true, l.opportunity_id, l.for_applications
+      into existed, prev_opportunity, prev_applications
+      from public.levier l where l.id = new.id;
+    existed := coalesce(existed, false);
+    prev_applications := coalesce(prev_applications, '{}');
+  end if;
   if new.opportunity_id is not null
-     and (tg_op = 'INSERT' or new.opportunity_id is distinct from old.opportunity_id)
+     and (not existed or new.opportunity_id is distinct from prev_opportunity)
      and not exists (select 1 from public.opportunity o where o.id = new.opportunity_id) then
     raise exception 'levier_before_write : offre introuvable' using errcode = '23503';
   end if;
   if exists (
     select 1
     from unnest(new.for_applications) as added(id)
-    where (tg_op = 'INSERT' or not (added.id = any (old.for_applications)))
+    where not (added.id = any (prev_applications))
       and not exists (select 1 from public.application a where a.id = added.id and a.user_id = new.user_id)
   ) then
     raise exception 'levier_before_write : candidature d''un autre compte ou introuvable'
@@ -120,10 +137,14 @@ drop trigger if exists levier_before_write on public.levier;
 create trigger levier_before_write before insert or update on public.levier
   for each row execute function public.levier_before_write();
 
--- 200 leviers par compte : au-delà, l'écriture est refusée (l'app le dit, rien n'est perdu).
+-- 200 leviers par compte : au-delà, l'AJOUT est refusé (l'app le dit, rien n'est perdu). Un
+-- upsert d'un levier déjà là est une modification : il ne compte pas.
 create or replace function public.levier_cap() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if exists (select 1 from public.levier where id = new.id) then
+    return new;
+  end if;
   if (select count(*) from public.levier where user_id = new.user_id) >= 200 then
     raise exception 'levier_cap: 200 leviers au plus par compte' using errcode = 'check_violation';
   end if;

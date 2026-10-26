@@ -4,7 +4,7 @@
  * La source de l'agenda, la même pour la page Échéances et pour Aujourd'hui (docs/adr/0001) :
  * les échéances du compte (table `echeance`, 160) — ou, tant qu'elle n'existe pas, les
  * rendez-vous à venir de la timeline lus comme des échéances —, les dates limites du
- * catalogue, les rappels du Réseau et la prochaine échéance des leviers ouverts (180), rangés
+ * catalogue, les rappels du Réseau et la prochaine échéance des leviers ouverts (185), rangés
  * par `agendaEntries`.
  */
 import { useMemo } from "react";

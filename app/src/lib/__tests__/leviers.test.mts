@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { agendaEntries, todayAgenda, toIcs, toMarkdown } from "../agenda/agenda.ts";
-import { levierChoices, forLabels } from "../leviers/choices.ts";
+import { levierChoices, forLabels, prepLinks } from "../leviers/choices.ts";
 import {
   companyList,
   deadlineTone,
@@ -123,9 +123,10 @@ test("la ligne écrite : un lien Kairo au plus (l'offre gagne), textes vides en 
 const offer = (over: Partial<Opportunity> = {}) =>
   ({ id: "op-029", space: "programmes", kind: "hackathon", title: "Défi Nordlys", company: "Nordlys", url: "https://example.org/defi", deadline: null, ...over }) as Opportunity;
 
-test("un hackathon devient une compétition en un clic ; une bourse ou un stage, non", () => {
+test("un hackathon devient une compétition en un clic ; une bourse, un programme de recherche ou un stage, non", () => {
   assert.equal(levierKindOfOffer("hackathon"), "competition");
-  assert.equal(levierKindOfOffer("research_program"), "research");
+  // Un programme de recherche d'été est une candidature : un levier s'y LIE, il ne le devient pas.
+  assert.equal(levierKindOfOffer("research_program"), null);
   assert.equal(levierKindOfOffer("scholarship"), null);
   assert.equal(levierKindOfOffer("internship"), null);
   const d = draftFromOffer(offer());
@@ -192,6 +193,15 @@ test("les choix viennent de ce que le compte a déjà : candidatures, programmes
   assert.equal(c.interviews[0].id, "iv-1");
   // Une candidature supprimée depuis n'est plus nommée.
   assert.deepEqual(forLabels({ forCompanies: ["IMC"], forApplications: ["app-op-1", "app-disparue"] }, c), ["IMC", "Fjord Trading — Stage quant"]);
+});
+
+test("sert pour → les fiches de Préparation des entreprises du catalogue, par nom exact, une fois", () => {
+  assert.deepEqual(prepLinks(["Optiver", "optiver", "Nordlys Capital", "IMC"]), [
+    { name: "Optiver", href: "/entretiens/preparation/optiver" },
+    { name: "IMC", href: "/entretiens/preparation/imc" },
+  ]);
+  // Jamais par ressemblance.
+  assert.deepEqual(prepLinks(["Optiverse"]), []);
 });
 
 /* ------------------------------------------------------------------ */

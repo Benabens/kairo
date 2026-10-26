@@ -686,7 +686,7 @@ export interface BootstrapData {
   interviewTraces: InterviewTrace[];
   /** Échéances du compte (`echeance`, 160) ; null sans elle (l'agenda lit alors la timeline). */
   echeances: Echeance[] | null;
-  /** Leviers du compte (`levier`, 180) : page Leviers, agenda ; null sans elle. */
+  /** Leviers du compte (`levier`, 185) : page Leviers, agenda ; null sans elle. */
   leviers: Levier[] | null;
   /** Offres suivies dont l'annonce est retirée (125) : identifiant → expiration ; vide sans elle. */
   offerExpiries: Record<string, OfferExpiry>;
@@ -991,7 +991,7 @@ export async function supabaseBootstrapData(
     readInterviewTraces(sb),
     // Candidatures trouvées dans les e-mails (176) : leur marque. Jamais bloquant.
     readFoundMarks(sb),
-    // Leviers (180) : la page et l'agenda. Jamais bloquant — table absente → null.
+    // Leviers (185) : la page et l'agenda. Jamais bloquant — table absente → null.
     readLeviers(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);

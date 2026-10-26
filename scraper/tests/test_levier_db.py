@@ -1,4 +1,4 @@
-"""Tests SQL des leviers (migration 180) : ce que la personne fait, en dehors de ses candidatures,
+"""Tests SQL des leviers (migration 185) : ce que la personne fait, en dehors de ses candidatures,
 pour renforcer son dossier — compétitions, recherche, préparation de tests, projets, cours.
 
 Une table par compte : chacun n'y lit et n'y écrit que ses lignes ; un visiteur sans session n'y
@@ -27,8 +27,8 @@ DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
-MIGRATION = SQL / "migrations/180_levier.sql"
-ROLLBACK = SQL / "rollback/180_levier_down.sql"
+MIGRATION = SQL / "migrations/185_levier.sql"
+ROLLBACK = SQL / "rollback/185_levier_down.sql"
 
 # Ce que fait l'app (app/src/lib/leviers/db.ts) : l'identifiant vient de l'app.
 ADD = (
@@ -53,7 +53,7 @@ def people(db) -> tuple[str, str]:
     as_admin(cur)
     cur.execute("select to_regclass('public.levier') is not null")
     if not cur.fetchone()[0]:
-        pytest.skip("migration 180 non appliquée à cette base")
+        pytest.skip("migration 185 non appliquée à cette base")
     return make_user(cur, "alice@example.org"), make_user(cur, "bob@example.org")
 
 
@@ -275,6 +275,82 @@ def test_sert_pour_ses_candidatures_seulement(db, people):
     as_user(cur, alice)
     cur.execute("update public.levier set status = 'done' where id = %s", (lev,))
     assert cur.rowcount == 1
+
+
+# --- l'écriture de l'app : upsert -------------------------------------------------------
+
+
+def upsert(cur, lev_id: str, **cols) -> None:
+    """Ce qu'envoie l'app (`writeLevier`, PostgREST) : insert … on conflict (id) do update."""
+    cols = {"id": lev_id, "kind": "competition", "title": "Défi", **cols}
+    names = ", ".join(cols)
+    marks = ", ".join(["%s"] * len(cols))
+    sets = ", ".join(f"{c} = excluded.{c}" for c in cols if c != "id")
+    cur.execute(
+        f"insert into public.levier ({names}) values ({marks}) "
+        f"on conflict (id) do update set {sets}",
+        list(cols.values()),
+    )
+
+
+def test_l_upsert_modifie_un_levier_au_plafond(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    as_user(cur, alice)
+    cur.execute(
+        "insert into public.levier (kind, title) "
+        "select 'project', 'Projet ' || i from generate_series(1, 200) i"
+    )
+    cur.execute("select id from public.levier limit 1")
+    lev = cur.fetchone()[0]
+    upsert(cur, lev, kind="project", title="Projet modifié", status="done")
+    cur.execute("select title, status from public.levier where id = %s", (lev,))
+    assert cur.fetchone() == ("Projet modifié", "done")
+    refused(db, lambda c: upsert(c, "00000000-0000-4000-8000-0000000000ff"), why="levier_cap")
+
+
+def test_l_upsert_garde_une_candidature_supprimee_et_refuse_celle_d_un_autre(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    hers = application_of(cur, alice)
+    his = application_of(cur, bob)
+    as_user(cur, alice)
+    lev = put(cur, kind="test_prep", for_applications=[hers])
+    as_admin(cur)
+    cur.execute("delete from public.application where id = %s", (hers,))
+    as_user(cur, alice)
+    # L'id supprimé reste dans la liste que l'app renvoie : la modification passe.
+    upsert(cur, lev, kind="test_prep", status="done", for_applications=[hers])
+    cur.execute("select status from public.levier where id = %s", (lev,))
+    assert cur.fetchone() == ("done",)
+    refused(
+        db,
+        lambda c: upsert(c, lev, kind="test_prep", for_applications=[hers, his]),
+        why="candidature d'un autre compte",
+    )
+
+
+def test_l_upsert_garde_une_offre_fermee_depuis(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    hackathon = offer(cur)
+    as_user(cur, alice)
+    lev = put(cur, opportunity_id=hackathon)
+    as_admin(cur)
+    cur.execute("update public.opportunity set owner_only = true where id = %s", (hackathon,))
+    as_user(cur, alice)
+    upsert(cur, lev, opportunity_id=hackathon, status="doing")
+    cur.execute("select status from public.levier where id = %s", (lev,))
+    assert cur.fetchone() == ("doing",)
+
+
+def test_on_ne_reecrit_pas_le_levier_d_un_autre_par_upsert(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    as_user(cur, alice)
+    lev = put(cur, title="À Alice")
+    as_user(cur, bob)
+    refused(db, lambda c: upsert(c, lev, title="Volé"), why="row-level security")
 
 
 # --- suggestions, plafond, paywall --------------------------------------------------------

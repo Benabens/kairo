@@ -436,7 +436,7 @@ export async function removeEcheance(id: string): Promise<ActionResult> {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Leviers (migration 180)                                                    */
+/* Leviers (migration 185)                                                    */
 /* ------------------------------------------------------------------------- */
 
 /** Écrit un levier (créé avec son identifiant par l'app, ou modifié). */

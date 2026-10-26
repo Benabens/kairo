@@ -3217,7 +3217,7 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .tl-ech-when { margin-right: 8px; font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 600; }
 
 /* ============================================================
-   PAGE — Leviers (26/10/2026, migration 180) : ce qui renforce le dossier, à côté des
+   PAGE — Leviers (26/10/2026, migration 185) : ce qui renforce le dossier, à côté des
    candidatures. Un panneau de rangées denses par état, comme Échéances ; une valeur = un bouton
    qui a l'air d'un texte, qui s'édite au double-clic (crayon au survol, cadre au focus). Rien
    d'animé hors le chevron et le signal d'arrivée (fond accent qui s'efface, 1,6 s).
@@ -3300,6 +3300,10 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .lv-with-open > .lv-value, .lv-with-open > .lv-editing { flex: 1; min-width: 0; }
 .lv-with-open > .btn { flex: none; margin-top: 1px; }
 .lv-note .lv-value-text { white-space: pre-wrap; max-width: 72ch; }
+.lv-prep { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 28px; padding: 5px 6px; font-size: 1.25rem; }
+/* Des liens qui se lisent comme tels sans survol (soulignés), qui mènent à Entretiens › Préparation. */
+.lv-prep a { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.lv-prep a:hover { color: var(--ink); text-decoration-color: var(--accent-bright); }
 .lv-details-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .lv-added { font-size: 1.15rem; color: var(--ink-3); }
 .lv-delete:hover { color: var(--danger); }
@@ -3338,11 +3342,8 @@ textarea.lv-in { height: auto; }
 .lv-sugg-side { display: flex; align-items: center; gap: 6px; }
 
 @media (max-width: 860px) {
-  .lv-line { grid-template-columns: 28px minmax(0, 1fr) auto 32px; grid-template-areas: "toggle main state side" ". next next next"; }
+  .lv-line, .lv-line:has(> .lv-next > .lv-editing) { grid-template-columns: 28px minmax(0, 1fr) auto 32px; grid-template-areas: "toggle main state side" ". next next next"; }
   .lv-next { padding-top: 0; }
-}
-@media (max-width: 860px) {
-  .lv-line:has(> .lv-next > .lv-editing) { grid-template-areas: "toggle main state side" ". next next next"; }
 }
 @media (max-width: 640px) {
   /* Le titre garde la largeur : l'état passe sous lui, à droite de l'échéance. */

@@ -6,12 +6,14 @@ Pour tous les comptes, rien de codé pour Ben.
 
 ## Ce qui change
 
-- **Migration `180_levier.sql`** (à appliquer par Cowork AVANT le déploiement de l'app ; retour arrière
-  `supabase/rollback/180_levier_down.sql`). Table `public.levier` par compte : type, titre, état (pas commencé · en
+- **Migration `185_levier.sql`** (à appliquer par Cowork AVANT le déploiement de l'app ; retour arrière
+  `supabase/rollback/185_levier_down.sql` ; 179 et 180 sont pris par les branches `cv-jury` et `recherche`). Table `public.levier` par compte : type, titre, état (pas commencé · en
   cours · fait · abandonné), prochaine échéance (jour + quoi), un lien Kairo au plus (l'offre que le levier EST, ou
   l'entretien qu'il prépare), lien externe, note, « sert pour » (noms d'entreprises, candidatures du compte), clé de la
   suggestion d'origine. RLS `(select auth.uid())`, verrou RESTRICTIF du paywall posé dans la migration, 200 leviers par
-  compte. Additive, rejouable. **Sans elle** : la page dit « Les leviers arrivent bientôt », l'agenda et la fiche ne
+  compte. Additive, rejouable. L'app écrit par upsert (comme les échéances) : les déclencheurs comparent à la ligne déjà
+  là — une candidature supprimée ou une offre fermée depuis ne bloquent pas une modification, le plafond ne compte que
+  les ajouts (trouvé par la relecture, couvert par 4 tests qui rejouent l'upsert de PostgREST). **Sans elle** : la page dit « Les leviers arrivent bientôt », l'agenda et la fiche ne
   changent pas.
 - **Page `/leviers`** (sidebar, entre Entretiens et Mon CV ; ⌘K « Aller aux Leviers » ; topbar « Tous les espaces /
   Leviers ») : groupes En cours · Pas commencés · Faits · Abandonnés (les deux derniers repliés à l'arrivée), triés par
@@ -22,9 +24,11 @@ Pour tous les comptes, rien de codé pour Ben.
   recopiée dans `echeance` (comme les dates limites du catalogue et les rappels du Réseau, docs/adr/0001). Une ligne de
   levier mène à sa page (`/leviers?levier=…`, déplié et signalé), dit « Levier » à droite, part dans la liste pour un
   agent IA et le .ics (« Compétition : Rendre le round 2 — IMC Prosperity »).
-- **Fiche d'une offre** : un hackathon (et, dès que la session `recherche` l'aura, un `research_program`) porte
-  « Ajouter à mes leviers » (un clic : son titre, son annonce, pas commencé, sans date) ; déjà ajouté → « Dans tes
-  leviers ». Une bourse, une conférence, un stage : rien.
+- **Fiche d'une offre** : un hackathon porte « Ajouter à mes leviers » (un clic : son titre, son annonce, pas commencé,
+  sans date) ; déjà ajouté → « Dans tes leviers ». Une bourse, une conférence, un programme de recherche, un stage :
+  rien — ce sont des candidatures, qu'un levier peut viser par « Lié à ».
+- **Préparation** : dans les détails d'un levier, chaque entreprise du « sert pour » qui a une fiche dans Entretiens ›
+  Préparation (catalogue du dépôt, nom ou alias exact) y mène (« Optiver », « IMC »…).
 - **Suggestions** (`app/src/lib/leviers/suggestions.ts`) : IMC Prosperity, puzzles de Jane Street, compétitions Kaggle,
   ICPC, Project Euler, Zetamac, Figgie — chacune avec sa page officielle, relue le 26/10, une phrase tirée de cette page,
   **aucune date** (un test vérifie qu'aucune n'est écrite). Une suggestion ajoutée ne revient pas (clé unique par compte
@@ -34,13 +38,13 @@ Pour tous les comptes, rien de codé pour Ben.
 
 | Chantier voisin | État constaté | Ce que la vue Leviers en fait |
 |---|---|---|
-| Entretiens + Préparation (`kairo-entretiens`, `entretiens-prep`) | fusionnés dans main (142, 143) | « Lié à » pointe un entretien de la page Entretiens (clé composée `(interview_id, user_id)` : même compte garanti par la base) ; « Ouvrir » mène à `/entretiens/<id>`. La préparation par entreprise (tours, exercices) reste dans Entretiens › Préparation : un levier « préparation de test » ne la recopie pas. |
-| Échéances (`kairo-agenda`) | fusionné (160, 161) | Aucune ligne écrite dans `echeance` ; la prochaine échéance du levier est une 5ᵉ source de `agendaEntries`, à côté des échéances, des dates limites du catalogue et des rappels du Réseau. Pas de second agenda. |
+| Entretiens + Préparation (`kairo-entretiens`, `entretiens-prep`) | fusionnés dans main (142, 143) | « Lié à » pointe un entretien de la page Entretiens (clé composée `(interview_id, user_id)` : même compte garanti par la base) ; « Ouvrir » mène à `/entretiens/<id>`. La préparation par entreprise (tours, exercices) reste dans Entretiens › Préparation : un levier y mène par les entreprises de son « sert pour » (`prepLinks`), sans rien recopier. |
+| Échéances (`kairo-agenda`) | fusionné (160, 161) | Aucune ligne écrite dans `echeance` ; la prochaine échéance du levier est une source de plus de `agendaEntries`, à côté des échéances, des dates limites du catalogue et des rappels du Réseau. Pas de second agenda. ADR 0001 amendée en ce sens. |
 | Espace Programmes (`constants.ts`) | kinds `hackathon`, `excellence_program`, `scholarship`, `conference`, `api_credits` | Seul `hackathon` est un levier (une compétition) ; les autres sont des candidatures. « Lié à » propose les offres suivies de l'espace Programmes. |
-| Session `recherche` (`kairo-recherche`, rien de commité au 26/10) | ajoute le kind `research_program` (registre de programmes d'été), glossaire « Programme de recherche » | `levierKindOfOffer("research_program") = "research"` : le bouton de la fiche marchera dès que le kind existera, sans retouche. Leur « programme de recherche » (une offre) ≠ le type de levier « projet de recherche » (ce que la personne fait) : les deux se lient, ils ne se confondent pas. Rien de leur worktree n'a été touché. |
+| Session `recherche` (`kairo-recherche`, branche locale `recherche`, commit 6e7d3abe de 13:04 avec sa migration **180**) | ajoute le kind `research_program` (registre de programmes d'été), glossaire « Programme de recherche » | Un programme de recherche est une offre à laquelle on candidate : pas de bouton « levier » sur sa fiche ; un levier « projet de recherche » s'y lie par « Lié à » quand l'offre est suivie (programmes de l'espace Programmes). Numéro de migration pris en conséquence : 185. Rien de leur worktree n'a été touché. |
 | Entreprises / historique | une entreprise = un nom (+ alias explicites) | « Sert pour » garde des noms, sans doublon de casse ni d'accent ; aucune table d'entreprises créée. Le « lien vers une entreprise » du brief est ce « sert pour ». |
 
-Écart existant, non traité ici : l'export de compte (141) ne contient ni les échéances (160) ni les leviers (180).
+Écart existant, non traité ici : l'export de compte (141) ne contient ni les échéances (160) ni les leviers (185).
 
 ## Décisions prises, à confirmer par Ben
 
@@ -71,19 +75,32 @@ par la refonte. Cibles ≥ 44 px au tactile (`pointer: coarse`). Mouvement rédu
 
 ## Mesures et vérifications
 
-- SQL : `scraper/tests/test_levier_db.py` (13 tests à deux comptes : RLS, visiteur et worker refusés, formes, offre
+- SQL : `scraper/tests/test_levier_db.py` (17 tests à deux comptes : RLS, visiteur et worker refusés, formes, offre
   réservée non liable, entretien d'un autre compte refusé, un seul lien, candidatures d'un autre compte refusées,
-  suggestion unique, plafond, paywall, rejouable + retour arrière) ; `test_paywall_db.py` et `test_safeupdate_db.py`
-  verts avec la 180.
-- App : `src/lib/__tests__/leviers.test.mts` (15 tests : groupes et ordre, tons, validation, ligne écrite, depuis une
-  offre, suggestions sans date, choix, agenda / Aujourd'hui / Markdown / .ics, agenda sans leviers) ; suite complète
+  upsert de l'app au plafond / avec une candidature supprimée / une offre fermée / sur le levier d'un autre, suggestion
+  unique, plafond, paywall, rejouable + retour arrière) ; `test_paywall_db.py` et `test_safeupdate_db.py`
+  verts avec la 185.
+- App : `src/lib/__tests__/leviers.test.mts` (16 tests : groupes et ordre, tons, validation, ligne écrite, depuis une
+  offre, suggestions sans date, choix, Préparation, agenda / Aujourd'hui / Markdown / .ics, agenda sans leviers) ; suite complète
   1 139 / 1 139, `tsc`, `eslint` propres.
 - Écran (mode démo, Playwright 1440 et 390, sombre et clair) : simple clic n'ouvre rien, double-clic ouvre, Échap rend
   le focus, Entrée enregistre, F2 ouvre l'état, ajout → levier déplié et focalisé, suppression → toast → « Annuler »
   le rend, suggestion ajoutée disparaît ; Aujourd'hui et Échéances montrent les échéances des leviers ; la fiche d'un
   hackathon propose l'ajout, celle d'un stage non. Aucune erreur de console. Captures : `docs/leviers/captures/`.
 
-## Ce que Ben doit tester (après la 180 et le déploiement)
+## Relecture (`mp-code-review`, deux axes, avant la PR)
+
+Corrigé : l'upsert de l'app déclenchait les BEFORE INSERT (plafond et liens rejoués à chaque modification : un levier
+devenait inmodifiable après la suppression d'une candidature « sert pour » ou au 200ᵉ levier) ; numéro de migration en
+conflit avec `recherche` (180 → 185) ; `research_program` retiré du bouton de la fiche (c'est une candidature) ;
+Préparation reliée par le « sert pour » ; ADR 0001 et règle « Échéances » de CLAUDE.md mises à jour (une source de
+plus lue là où elle vit) ; lien de fiche par `offerHref` ; doublons retirés (brouillon vide `newDraft`, écriture
+d'ajout partagée dans le store, éditeur « Lié à » par `SelectEditor`, `isDay`, crayon par `Icon`).
+Gardé, en connaissance : les branches `origin === "levier"` dans l'agenda (un descripteur par origine serait une
+refonte de l'agenda existant, hors périmètre) ; le point « en cours » teinté `--st-applied` (précédent :
+`.k-autre` des Échéances) ; les compteurs de l'en-tête (mêmes que la page Échéances, aucun chiffre décoratif).
+
+## Ce que Ben doit tester (après la 185 et le déploiement)
 
 1. Ajouter un levier, lui donner une échéance dans 2 jours → il est dans Aujourd'hui (Échéances, Agenda) et Échéances.
 2. Ouvrir la fiche d'un hackathon de l'espace Programmes → « Ajouter à mes leviers », puis « Dans tes leviers ».

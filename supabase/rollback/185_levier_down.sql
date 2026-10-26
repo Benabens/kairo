@@ -1,4 +1,4 @@
--- Retour arrière de la 180 (leviers). Les leviers écrits par les comptes sont perdus ; l'app
+-- Retour arrière de la 185 (leviers). Les leviers écrits par les comptes sont perdus ; l'app
 -- retombe sur ce qu'elle faisait avant : la page Leviers dit qu'elle n'est pas disponible,
 -- l'agenda ne lit plus aucun levier. Rien d'autre n'est touché.
 drop trigger if exists levier_cap on public.levier;

@@ -10,6 +10,7 @@ import type { CompanyTarget } from "../targets";
 import type { Application, Opportunity } from "../types";
 import { fold } from "../agenda/text";
 import { formatDateShort } from "../format";
+import { resolveCompany } from "../prep/catalog";
 import type { Levier } from "./levier";
 
 export interface Choice {
@@ -68,4 +69,18 @@ export function interviewLabel(i: Pick<InterviewTrace, "company" | "title" | "ro
 export function forLabels(l: Pick<Levier, "forCompanies" | "forApplications">, choices: LevierChoices): string[] {
   const apps = new Map(choices.applications.map((c) => [c.id, c.label]));
   return [...l.forCompanies, ...l.forApplications.flatMap((id) => (apps.has(id) ? [apps.get(id)!] : []))];
+}
+
+/**
+ * Les fiches de Préparation (Entretiens › Préparation, catalogue du dépôt) des entreprises que le
+ * levier sert : un lien par fiche, reconnue par le nom ou un alias écrit, jamais par ressemblance.
+ */
+export function prepLinks(companies: readonly string[]): { name: string; href: string }[] {
+  const seen = new Set<string>();
+  return companies.flatMap((c) => {
+    const entry = resolveCompany(c);
+    if (!entry || seen.has(entry.key)) return [];
+    seen.add(entry.key);
+    return [{ name: entry.name, href: `/entretiens/preparation/${entry.key}` }];
+  });
 }

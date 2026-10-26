@@ -1,5 +1,5 @@
 /**
- * Levier (migration 180, glossaire CONTEXT.md) : ce que la personne fait, en dehors de ses
+ * Levier (migration 185, glossaire CONTEXT.md) : ce que la personne fait, en dehors de ses
  * candidatures, pour renforcer son dossier — une compétition, un projet de recherche, la
  * préparation d'un test en ligne, un projet perso, une certification ou un cours. Module pur :
  * le type, sa forme en base, ce qui se dit de lui, et l'ordre de la page.
@@ -65,6 +65,24 @@ export interface Levier {
 
 /** Ce qu'on écrit (l'identifiant et les dates de la ligne viennent de l'app et de la base). */
 export type LevierDraft = Omit<Levier, "id" | "createdAt" | "updatedAt">;
+
+/** Un levier qui commence : pas commencé, sans échéance ni lien. */
+export function newDraft(kind: LevierKind, title: string): LevierDraft {
+  return {
+    kind,
+    title,
+    status: "todo",
+    nextDay: null,
+    nextWhat: null,
+    opportunityId: null,
+    interviewId: null,
+    link: null,
+    note: null,
+    forCompanies: [],
+    forApplications: [],
+    suggestion: null,
+  };
+}
 
 export const TITLE_MAX = 200;
 export const WHAT_MAX = 200;
@@ -153,7 +171,11 @@ export function companyList(names: readonly string[]): string[] {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Un jour AAAA-MM-JJ qui existe. */
+export function isDay(s: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+}
 const SUGGESTION_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
 
 /** Ce que la base refuserait, dit avant l'écriture et dans les mots de la page. */
@@ -164,7 +186,7 @@ export function levierProblem(l: Pick<Levier, "id"> & LevierDraft): string | nul
   const title = l.title.trim();
   if (!title) return "Donne un titre au levier.";
   if (title.length > TITLE_MAX) return `Le titre fait ${TITLE_MAX} caractères au plus.`;
-  if (l.nextDay !== null && !(DAY_RE.test(l.nextDay) && !Number.isNaN(Date.parse(`${l.nextDay}T00:00:00Z`)))) return "Date invalide.";
+  if (l.nextDay !== null && !isDay(l.nextDay)) return "Date invalide.";
   if (l.nextWhat !== null && l.nextWhat.trim().length > WHAT_MAX) return `L'échéance se décrit en ${WHAT_MAX} caractères au plus.`;
   if (l.link && !(isWebLink(l.link) && l.link.length <= LINK_MAX)) return "Lien invalide : l'adresse commence par https://.";
   if (l.note !== null && l.note.trim().length > NOTE_MAX) return `La note fait ${NOTE_MAX} caractères au plus.`;
@@ -220,14 +242,12 @@ export function relativeDay(day: string, today: string): string {
 /* ------------------------------------------------------------------ */
 
 /**
- * Les offres de l'espace Programmes qui SONT un levier : un hackathon est une compétition ; un
- * programme de recherche d'été (`research_program`, session « recherche », à venir) un projet de
- * recherche. Bourses, conférences, programmes d'excellence, crédits : des candidatures, pas des
- * leviers.
+ * Les offres de l'espace Programmes qui SONT un levier : un hackathon est une compétition.
+ * Bourses, conférences, programmes d'excellence, programmes de recherche d'été (session
+ * « recherche ») : des candidatures — un levier peut s'y LIER (« Lié à »), il ne les remplace pas.
  */
 const OFFER_KIND_TO_LEVIER: Readonly<Record<string, LevierKind>> = {
   hackathon: "competition",
-  research_program: "research",
 };
 
 export function levierKindOfOffer(kind: string): LevierKind | null {
@@ -239,18 +259,9 @@ export function draftFromOffer(o: { id: string; title: string; url: string | nul
   const kind = levierKindOfOffer(o.kind);
   if (!kind) return null;
   return {
-    kind,
-    title: o.title.trim().slice(0, TITLE_MAX) || "Sans titre",
-    status: "todo",
-    nextDay: null,
-    nextWhat: null,
+    ...newDraft(kind, o.title.trim().slice(0, TITLE_MAX) || "Sans titre"),
     opportunityId: o.id,
-    interviewId: null,
     link: isWebLink(o.url) && o.url.length <= LINK_MAX ? o.url : null,
-    note: null,
-    forCompanies: [],
-    forApplications: [],
-    suggestion: null,
   };
 }
 

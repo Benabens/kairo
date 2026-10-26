@@ -1,9 +1,9 @@
 /**
- * Leviers en base (`public.levier`, migration 180) — lus avec le chargement du shell (l'agenda
+ * Leviers en base (`public.levier`, migration 185) — lus avec le chargement du shell (l'agenda
  * en a besoin partout), écrits par les actions serveur. Le client est injecté (cookies du
  * compte) : la RLS ne rend que ses lignes.
  *
- * Sans la 180 : `readLeviers` rend null (« pas encore disponible ») et rien d'autre ne change ;
+ * Sans la 185 : `readLeviers` rend null (« pas encore disponible ») et rien d'autre ne change ;
  * une écriture répond « indisponible » — jamais une panne de l'écran.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";

@@ -5,13 +5,14 @@
  * dépliés, le reste (type, sert pour, lié à, lien, note, supprimer). Chaque valeur s'édite en
  * place (`Editable`) ; la rangée ne fait rien d'autre — ni carte, ni chiffre décoratif.
  */
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icons";
 import { OfferLink } from "@/components/ui/offer-link";
 import { fold, isWebLink } from "@/lib/agenda/text";
 import { formatDateShort } from "@/lib/format";
-import { forLabels, programmeLabel, type LevierChoices } from "@/lib/leviers/choices";
+import { forLabels, prepLinks, programmeLabel, type LevierChoices } from "@/lib/leviers/choices";
+import { offerHref } from "@/lib/offer-route";
 import {
   FOR_MAX,
   KIND_LABEL,
@@ -24,6 +25,7 @@ import {
   WHAT_MAX,
   companyList,
   deadlineTone,
+  isDay,
   isOpen,
   relativeDay,
   type Levier,
@@ -32,10 +34,18 @@ import {
   type LevierStatus,
 } from "@/lib/leviers/levier";
 import type { Opportunity } from "@/lib/types";
-import { AreaEditor, Chip, Editable, GroupEditor, SelectEditor, TextEditor } from "./editable";
+import { AreaEditor, Chip, Editable, GroupEditor, SelectEditor, TextEditor, type CloseEditor } from "./editable";
 
-const KIND_OPTIONS = LEVIER_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }));
-const STATUS_OPTIONS = LEVIER_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }));
+const KIND_OPTIONS = LEVIER_KINDS.map((k) => (
+  <option key={k} value={k}>
+    {KIND_LABEL[k]}
+  </option>
+));
+const STATUS_OPTIONS = LEVIER_STATUSES.map((s) => (
+  <option key={s} value={s}>
+    {STATUS_LABEL[s]}
+  </option>
+));
 
 const dayLabel = (day: string) => formatDateShort(`${day}T12:00:00Z`);
 
@@ -68,6 +78,7 @@ export function LevierRow({
   const tone = deadlineTone(l, today);
   const linked = linkedOf(l, choices, opportunities);
   const pour = forLabels(l, choices);
+  const prep = prepLinks(l.forCompanies);
   // Replié : le lien Kairo en deux mots (son nom complet est dans les détails, avec « Ouvrir »).
   const meta = [KIND_LABEL[l.kind], pour.length ? `pour ${pour.join(", ")}` : null, linked ? (linked.kind === "offer" ? "fiche liée" : "entretien lié") : null].filter(
     (p): p is string => !!p,
@@ -128,7 +139,7 @@ export function LevierRow({
             describedBy={hintId}
             editor={(close) => <DeadlineEditor levier={l} close={close} onSave={onSave} />}
           >
-            <DeadlineText levier={l} today={today} />
+            <DeadlineText levier={l} today={today} late={tone === "late"} />
           </Editable>
         </div>
 
@@ -138,7 +149,9 @@ export function LevierRow({
             className="lv-status-value"
             describedBy={hintId}
             editor={(close) => (
-              <SelectEditor<LevierStatus> label="État du levier" value={l.status} options={STATUS_OPTIONS} close={close} onSave={(status) => onSave({ status })} />
+              <SelectEditor<LevierStatus> label="État du levier" value={l.status} close={close} onSave={(status) => onSave({ status })}>
+                {STATUS_OPTIONS}
+              </SelectEditor>
             )}
           >
             <span className={`lv-status st-${l.status}`}>
@@ -167,7 +180,11 @@ export function LevierRow({
                   <Editable
                     label="Type"
                     describedBy={hintId}
-                    editor={(close) => <SelectEditor<LevierKind> label="Type du levier" value={l.kind} options={KIND_OPTIONS} close={close} onSave={(kind) => onSave({ kind })} />}
+                    editor={(close) => (
+                      <SelectEditor<LevierKind> label="Type du levier" value={l.kind} close={close} onSave={(kind) => onSave({ kind })}>
+                        {KIND_OPTIONS}
+                      </SelectEditor>
+                    )}
                   >
                     {KIND_LABEL[l.kind]}
                   </Editable>
@@ -186,6 +203,18 @@ export function LevierRow({
                   </Editable>
                 </dd>
               </div>
+              {prep.length ? (
+                <div className="lv-prop">
+                  <dt>Préparation</dt>
+                  <dd className="lv-prep">
+                    {prep.map((p) => (
+                      <Link key={p.href} className="tlink" href={p.href}>
+                        {p.name}
+                      </Link>
+                    ))}
+                  </dd>
+                </div>
+              ) : null}
               <div className="lv-prop">
                 <dt>Lié à</dt>
                 <dd className="lv-with-open">
@@ -265,9 +294,8 @@ function hostOf(link: string): string {
 }
 
 /** La prochaine échéance en clair : « 12 nov. · dans 4 j · Rendre le round 2 ». */
-function DeadlineText({ levier: l, today }: { levier: Levier; today: string }) {
+function DeadlineText({ levier: l, today, late }: { levier: Levier; today: string; late: boolean }) {
   if (!l.nextDay && !l.nextWhat) return <>{isOpen(l) ? "Ajouter une échéance" : "Aucune échéance"}</>;
-  const late = l.nextDay && isOpen(l) && l.nextDay < today;
   return (
     <span className="lv-due-in">
       {l.nextDay ? (
@@ -283,7 +311,7 @@ function DeadlineText({ levier: l, today }: { levier: Levier; today: string }) {
   );
 }
 
-function DeadlineEditor({ levier: l, close, onSave }: { levier: Levier; close: (focusBack: boolean) => void; onSave: (patch: Partial<LevierDraft>) => void }) {
+function DeadlineEditor({ levier: l, close, onSave }: { levier: Levier; close: CloseEditor; onSave: (patch: Partial<LevierDraft>) => void }) {
   const [day, setDay] = useState(l.nextDay ?? "");
   const [what, setWhat] = useState(l.nextWhat ?? "");
   return (
@@ -292,7 +320,7 @@ function DeadlineEditor({ levier: l, close, onSave }: { levier: Levier; close: (
       className="lv-due-edit"
       close={close}
       commit={() => {
-        const nextDay = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+        const nextDay = isDay(day) ? day : null;
         const nextWhat = what.trim() || null;
         if (nextDay !== l.nextDay || nextWhat !== l.nextWhat) onSave({ nextDay, nextWhat });
         return true;
@@ -316,7 +344,7 @@ function DeadlineEditor({ levier: l, close, onSave }: { levier: Levier; close: (
   );
 }
 
-function ForEditor({ levier: l, choices, close, onSave }: { levier: Levier; choices: LevierChoices; close: (focusBack: boolean) => void; onSave: (patch: Partial<LevierDraft>) => void }) {
+function ForEditor({ levier: l, choices, close, onSave }: { levier: Levier; choices: LevierChoices; close: CloseEditor; onSave: (patch: Partial<LevierDraft>) => void }) {
   const [companies, setCompanies] = useState(l.forCompanies);
   const [apps, setApps] = useState(l.forApplications);
   const [draft, setDraft] = useState("");
@@ -439,7 +467,7 @@ function LinkedOpen({ levier: l, linked }: { levier: Levier; linked: Linked }) {
     );
   }
   return (
-    <Link className="btn btn-subtle btn-sm" href={`/offres/${linked.id}`} aria-label={`Ouvrir la fiche liée à ${l.title}`}>
+    <Link className="btn btn-subtle btn-sm" href={offerHref(linked.id)} aria-label={`Ouvrir la fiche liée à ${l.title}`}>
       Ouvrir
     </Link>
   );
@@ -455,36 +483,18 @@ function LinkedEditor({
   levier: Levier;
   choices: LevierChoices;
   linkedLabel: string | null;
-  close: (focusBack: boolean) => void;
+  close: CloseEditor;
   onSave: (patch: Partial<LevierDraft>) => void;
 }) {
+  // Une seule liste pour deux colonnes : « o:<offre> », « i:<entretien> », ou rien.
   const current = l.opportunityId ? `o:${l.opportunityId}` : l.interviewId ? `i:${l.interviewId}` : "";
   const programmes = choices.programmes.filter((c) => c.id !== l.opportunityId);
-  const done = useRef(false);
   return (
-    <select
-      className="field-in lv-in"
-      autoFocus
-      aria-label="Lier à un programme ou un entretien"
-      defaultValue={current}
-      onChange={(e) => {
-        const v = e.target.value;
-        const patch: Partial<LevierDraft> = { opportunityId: v.startsWith("o:") ? v.slice(2) : null, interviewId: v.startsWith("i:") ? v.slice(2) : null };
-        done.current = true;
-        if (v !== current) onSave(patch);
-        close(true);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          done.current = true;
-          close(true);
-        }
-      }}
-      onBlur={() => {
-        if (!done.current) close(false);
-      }}
+    <SelectEditor<string>
+      label="Lier à un programme ou un entretien"
+      value={current}
+      close={close}
+      onSave={(v) => onSave({ opportunityId: v.startsWith("o:") ? v.slice(2) : null, interviewId: v.startsWith("i:") ? v.slice(2) : null })}
     >
       <option value="">Rien</option>
       {l.opportunityId ? <option value={current}>{linkedLabel ?? "La fiche liée"}</option> : null}
@@ -506,6 +516,6 @@ function LinkedEditor({
           ))}
         </optgroup>
       ) : null}
-    </select>
+    </SelectEditor>
   );
 }

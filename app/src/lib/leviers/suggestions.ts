@@ -9,7 +9,7 @@
  * page, le jour où elle a été lue. Écartée le 26/10/2026 : Codeforces (page officielle illisible
  * par le relecteur, rien n'est affirmé sans l'avoir lue).
  */
-import type { LevierDraft, LevierKind } from "./levier";
+import { newDraft, type LevierDraft, type LevierKind } from "./levier";
 
 export interface LevierSuggestion {
   key: string;
@@ -28,7 +28,7 @@ export const LEVIER_SUGGESTIONS: readonly LevierSuggestion[] = [
     title: "IMC Prosperity",
     kind: "competition",
     url: "https://prosperity.imc.com/",
-    about: "Simulation de trading en équipe organisée par IMC : stratégies algorithmiques et manuelles, en plusieurs rounds. Pensée pour les étudiants, ouverte à tous.",
+    about: "Simulation de trading en équipe organisée par IMC : stratégies algorithmiques et manuelles, en plusieurs rounds. Pensée pour les étudiants ; la plateforme est ouverte à tous pour apprendre.",
     checked: "2026-10-26",
   },
   {
@@ -83,20 +83,7 @@ export const LEVIER_SUGGESTIONS: readonly LevierSuggestion[] = [
 
 /** Le levier d'une suggestion : son nom, sa page officielle, pas commencé, sans échéance. */
 export function draftFromSuggestion(s: LevierSuggestion): LevierDraft {
-  return {
-    kind: s.kind,
-    title: s.title,
-    status: "todo",
-    nextDay: null,
-    nextWhat: null,
-    opportunityId: null,
-    interviewId: null,
-    link: s.url,
-    note: null,
-    forCompanies: [],
-    forApplications: [],
-    suggestion: s.key,
-  };
+  return { ...newDraft(s.kind, s.title), link: s.url, suggestion: s.key };
 }
 
 /** Les suggestions pas encore ajoutées par le compte (une suggestion ajoutée ne revient pas). */
