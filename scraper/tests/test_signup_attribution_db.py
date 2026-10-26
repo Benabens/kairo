@@ -87,6 +87,21 @@ def test_free_text_and_overlong_values_are_dropped(cur):
     assert row_of(cur, carl) is None
 
 
+def test_the_paywall_never_stops_a_signup_from_being_counted(cur):
+    # Paywall actif (140) : à sa première connexion, un compte n'est jamais abonné. Sa source
+    # s'enregistre quand même (sinon aucune inscription ne serait comptée) ; il ne relit pas sa
+    # ligne sans abonnement (verrou restrictif, comme toute table d'un compte).
+    as_admin(cur)
+    cur.execute("update public.kairo_config set paywall = true where true")
+    dana = make_user(cur, "dana@example.org")
+    as_user(cur, dana, "dana@example.org")
+    assert record(cur, source="linkedin") is True
+    as_user(cur, dana, "dana@example.org")
+    cur.execute("select count(*) from public.signup_attribution")
+    assert cur.fetchone()[0] == 0
+    assert row_of(cur, dana) == ("linkedin", None, None, None, None)
+
+
 def test_an_old_account_logging_in_from_a_campaign_is_not_a_signup(cur):
     old = make_user(cur, "old@example.org")
     as_admin(cur)
