@@ -43,7 +43,7 @@ sur chaque ligne de l'aperçu, ni verdict, ni filtre, la demande en plus enterr�
   juste dessous, sous « Ta demande : « … » ».
 - **Fin de parcours** : « N décidées sur M » + barre, puis « Générer le PDF » (pied collant) ;
   ensuite « Télécharger » / « Régénérer », et « Le copilote joindra ce PDF à ta candidature à cette
-  offre ». Rien de changé côté copilote (route `/documents/cv?run=`, extension 0.4.5).
+  offre ». Rien de changé côté copilote (route `/documents/cv?run=`, extension 0.4.6).
 - **États** : avant le jury (explication + les trois juges), jury en file (squelettes, correction à la
   main possible), hors quota / plafond / coupé / erreur (bandeau, jamais de refus sec : main + PDF),
   CV de base changé depuis le jury (bandeau + « Relancer le jury »), rien à redire. En
@@ -122,7 +122,7 @@ cette page (le diff et les fonds teintés les remplacent).
    « Reprendre l'en-tête de mon CV » (lu dans le navigateur) ; jamais lu par le worker.
 8. **Copilote** : `GET /api/copilot/documents/cv?run=<remplissage>` rend le PDF adapté de l'offre
    de CE remplissage s'il a été composé (`adapted: true`), sinon le CV du compte comme avant ;
-   l'extension (**0.4.5**) le fait passer devant le CV de l'appareil et celui du profil.
+   l'extension (**0.4.6**) le fait passer devant le CV de l'appareil et celui du profil.
 
 ## Règles d'honnêteté (vérifiées par le code, testées d'abord)
 
@@ -160,7 +160,7 @@ politiques. Aucune fonction n'a d'UPDATE / DELETE sans WHERE (garde-fou pg-safeu
 
 Ordre : **appliquer la 179** → fusionner (Railway suit main : le worker `kairo-llm-worker` sait le
 job `cv_jury` ; le LaunchAgent du Mac aussi, après mise à jour de son checkout) → `./deploy.sh`
-(app) → l'extension **0.4.5** (dans la branche ; main est en 0.4.4) à reconstruire ET recharger. Sans la 179 : la page dit
+(app) → l'extension **0.4.6** (dans la branche ; main est en 0.4.5, celle de #88) à reconstruire ET recharger. Sans la 179 : la page dit
 « L'adaptation du CV arrive bientôt sur ton compte », le copilote rend le CV comme avant.
 
 ## Décisions prises par défaut — à confirmer par Ben
@@ -234,7 +234,7 @@ Offre d'exemple : « 2027 Technology Developer Summer Internship Programme Londo
 6. Cliquer une ligne du CV : la corriger à la main, monter / descendre une puce, la retirer, la
    remettre. Sur ton téléphone : onglets Jury / CV.
 7. « Générer le PDF » : une page ? lisible ? Ouvrir le PDF, copier son texte (un ATS lit ce texte).
-8. Candidater à cette offre avec le copilote (extension **0.4.5** rechargée) : le champ CV reçoit le
+8. Candidater à cette offre avec le copilote (extension **0.4.6** rechargée) : le champ CV reçoit le
    PDF adapté (nom « Benjamin_Abensur_CV.pdf »), pas le CV général. Une autre offre : le CV général.
 9. Relancer le jury après avoir changé Mon CV : l'écran le disait ; les décisions repartent à zéro.
 
