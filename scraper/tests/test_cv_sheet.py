@@ -401,6 +401,42 @@ class CvSheetJobTests(unittest.TestCase):
             self.assertEqual((row["proposal_error"], row["requested_at"]), ("quota", None))
             self.assertIsNotNone(row["proposal_retry_at"])
 
+    def test_no_subscription_is_told_as_paywall_not_as_a_quota(self) -> None:
+        self._request("b1", "b2")
+        self.store["subscription"] = []
+        model = FakeModel(billed=True)
+        self._run(self._job(), model)
+        self.assertEqual(model.seen, [])
+        for lid in ("b1", "b2"):
+            row = self._line(lid)
+            self.assertEqual(
+                (row["proposal_error"], row["requested_at"], row["proposal_retry_at"]),
+                ("paywall", None, None),
+            )
+
+    def test_a_base_without_190_falls_back_to_closed(self) -> None:
+        self._request("b1")
+        self.store["subscription"] = []
+        table = self.db.table
+
+        def strict(name):
+            builder = table(name)
+            if name != "cv_line":
+                return builder
+            update = builder.update
+
+            def refuse_paywall(values):
+                if values.get("proposal_error") == "paywall":
+                    raise RuntimeError('violates check constraint "cv_line_proposal_error_check"')
+                return update(values)
+
+            builder.update = refuse_paywall
+            return builder
+
+        with mock.patch.object(self.db, "table", side_effect=strict):
+            self._run(self._job(), FakeModel(billed=True))
+        self.assertEqual(self._line("b1")["proposal_error"], "closed")
+
     def test_public_accounts_can_be_switched_off(self) -> None:
         self._request("b1")
         with mock.patch.dict(os.environ, {plans.CV_PUBLIC_ENV: "0"}):

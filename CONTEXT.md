@@ -127,6 +127,24 @@ _Avoid_: extraction (dans l'interface)
 **Rattachement** (d'une échéance) :
 Le lien entre une échéance et une candidature, par le nom de l'entreprise ou un alias explicite de son organisation dans le Réseau, jamais par ressemblance.
 
+### Leviers
+
+**Levier** :
+Ce que la personne fait, en dehors de ses candidatures, pour renforcer son dossier : une compétition, un projet de recherche en labo, la préparation d'un test en ligne, un projet perso, une certification ou un cours. Il est pas commencé, en cours, fait ou abandonné.
+_Avoid_: action, objectif, side project, « booster » (en UI)
+
+**Prochaine échéance** (d'un levier) :
+Le prochain jour qui compte pour un levier, et ce qu'il y a à faire ce jour-là (« fin du round 2 »). Elle vit dans le levier, jamais recopiée en échéance ; elle passe dans Échéances et Aujourd'hui tant que le levier n'est ni fait ni abandonné.
+
+**Sert pour** :
+Les entreprises (par leur nom) et les candidatures qu'un levier doit renforcer, choisies par la personne, jamais déduites.
+
+**Lié à** :
+L'objet de Kairo qu'un levier EST ou PRÉPARE : l'offre d'un hackathon ou d'un programme de recherche (ajoutée depuis sa fiche), ou un entretien de la page Entretiens. Un seul.
+
+**Suggestion** (de levier) :
+Un levier connu (IMC Prosperity, ICPC…) proposé en un clic, tiré d'une liste tenue à la main avec la page officielle de chacun ; elle ne porte jamais de date.
+
 ### Suivi par e-mail
 
 **E-mail de recruteur** :

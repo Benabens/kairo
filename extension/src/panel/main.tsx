@@ -18,7 +18,7 @@ import { PROFILE_KINDS, base64, type DocumentsState, type ProfileKind } from "..
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
 import type { QueueView } from "../background/queue";
-import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, unhandledLine, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, unhandledLine, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed, youOffers } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -245,6 +245,8 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose, o
   // À vérifier, pas encore relu : la raison se lit sans rien déplier, et les solutions avec.
   const pending = field.state === "check" && !relu;
   const solutions = pending && !frozen && canEdit ? (field.choices ?? []) : [];
+  // « À toi » faute de réponse : dire « rien » d'un clic, ou compléter son profil (brief du 26/10).
+  const offers = youOffers(field, frozen);
   const chooseMyself = (): void => {
     setOpen(true);
     requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("select, input, textarea")?.focus());
@@ -300,6 +302,16 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose, o
             <button key={choice.value} className="btn" type="button" onClick={() => onChoose(field, choice)}>{typo(choice.label)}</button>
           ))}
           <button className="link" type="button" aria-label={`Choisir moi-même la réponse à « ${short(field.label)} »`} onClick={chooseMyself}>Choisir moi-même</button>
+        </div>
+      ) : null}
+      {offers.choices.length > 0 || offers.add ? (
+        <div className="choices" role="group" aria-label={`Pour répondre à « ${short(field.label)} »`}>
+          {offers.choices.map((choice) => (
+            <button key={choice.value} className="btn" type="button" onClick={() => onChoose(field, choice)}>{typo(choice.label)}</button>
+          ))}
+          {offers.add ? (
+            <a className="link" href={`${API_BASE}${offers.add.path}`} target="_blank" rel="noreferrer">{offers.add.label}</a>
+          ) : null}
         </div>
       ) : null}
       <div id={bodyId} ref={body} hidden={!open}>

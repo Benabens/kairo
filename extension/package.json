@@ -1,6 +1,6 @@
 {
   "name": "kairo-copilot",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": true,
   "type": "module",
   "description": "Copilote de candidature Kairo : remplit le formulaire, tu relis, tu envoies.",

@@ -5,6 +5,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { connectedClient, fakeDb, testAuth, testEngine } from "./testing/context.js";
 
 const TODAY = "2026-01-10";
+const V1_READ_TOOLS = ["chercher", "echeances", "meilleures_offres", "offre", "suivi"];
 
 /**
  * Même câblage que `server.ts` (registre découvert, moteur, pont SDK), sur une paire de transports
@@ -17,7 +18,11 @@ async function client(): Promise<Client> {
 describe("serveur MCP Kairo (transport stdio en vrai ; in-memory ici pour le test)", () => {
   it("liste les 5 outils de lecture v1", async () => {
     const { tools } = await (await client()).listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ["chercher", "echeances", "meilleures_offres", "offre", "suivi"].sort());
+    for (const v1 of V1_READ_TOOLS)
+      assert.ok(
+        tools.some((t) => t.name === v1),
+        v1,
+      );
   });
 
   it("appelle meilleures_offres de bout en bout et reçoit du texte + du contenu structuré", async () => {
@@ -52,7 +57,9 @@ describe("serveur MCP Kairo (transport stdio en vrai ; in-memory ici pour le tes
   it("publie les annotations, un titre FR et des schémas JSON 2020-12 (le client du SDK les accepte)", async () => {
     const { tools } = await (await client()).listTools();
     for (const t of tools) {
-      assert.equal(t.annotations?.readOnlyHint, true, t.name);
+      // Outils v1 : lecture seule. Outils d'écriture (module B) : annotations explicites, testées dans leurs fichiers.
+      if (V1_READ_TOOLS.includes(t.name)) assert.equal(t.annotations?.readOnlyHint, true, t.name);
+      else assert.equal(typeof t.annotations?.readOnlyHint, "boolean", t.name);
       assert.equal(t.annotations?.openWorldHint, false, t.name);
       assert.ok(t.title, t.name);
       assert.equal((t.inputSchema as { $schema?: string }).$schema, "https://json-schema.org/draft/2020-12/schema");

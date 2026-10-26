@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import { isPrivilegedSupabaseKey } from "./transport/http/config.js";
 
 export interface KairoEnv {
   supabaseUrl: string;
@@ -18,6 +19,10 @@ export function loadEnv(): KairoEnv {
   const supabaseAnonKey = process.env.KAIRO_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error("KAIRO_SUPABASE_URL et KAIRO_SUPABASE_ANON_KEY sont requises (copier mcp/.env.example en mcp/.env).");
+  }
+  // Jamais service_role, même en local (audit S17) : la RLS et le paywall du compte doivent s'appliquer.
+  if (isPrivilegedSupabaseKey(supabaseAnonKey)) {
+    throw new Error("KAIRO_SUPABASE_ANON_KEY est une clé secrète (service_role / sb_secret_) : mets la clé anon (publique).");
   }
   return {
     supabaseUrl,

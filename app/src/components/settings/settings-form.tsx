@@ -15,6 +15,7 @@ import { rankStatus } from "@/lib/llm-jobs";
 import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
 import { ApplyStatsSection } from "./apply-stats-section";
+import { ConnectedAppsSection } from "./connected-apps-section";
 import { CopilotSection } from "./copilot-section";
 import { CoverageSection } from "./coverage-section";
 import { LlmJobsSection } from "./llm-jobs-section";
@@ -322,6 +323,9 @@ export function SettingsForm() {
 
         {/* Courrier : « Connecter Gmail » pour tous les comptes (177). */}
         <MailSection />
+
+        {/* Serveur MCP : les clients OAuth autorisés (page /oauth/consent), révocables. */}
+        <ConnectedAppsSection />
 
         <LlmJobsSection />
 

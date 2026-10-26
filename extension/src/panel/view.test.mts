@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, unhandledLine, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, unhandledLine, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed, youOffers } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -327,4 +327,16 @@ describe("plus jamais « Ouverture du formulaire… » à vie (point 31 du test 
       "Le formulaire ne s'est pas présenté au copilote. S'il demande une connexion, connecte-toi toi-même ; sinon recharge la page ou clique l'icône Kairo sur son onglet.",
     );
   });
+});
+
+test("un champ « à toi » faute de réponse : ce qui se règle d'un clic, et où compléter son profil (brief du 26/10)", () => {
+  const na = { label: "Répondre « N/A »", value: "N/A" };
+  const add = { label: "Ajouter une publication", path: "/reglages#recherche" };
+  const pubs = field("Publications", "you", { type: "textarea", choices: [na], add });
+  assert.deepEqual(youOffers(pubs, false), { choices: [na], add });
+  // Figé (envoi en cours), non éditable, ou pas « à toi » : rien.
+  assert.deepEqual(youOffers(pubs, true), { choices: [], add: null });
+  assert.deepEqual(youOffers({ ...pubs, editable: false }, false), { choices: [], add });
+  assert.deepEqual(youOffers({ ...pubs, state: "check", value: "N/A" }, false), { choices: [], add: null });
+  assert.deepEqual(youOffers(field("Hear", "you"), false), { choices: [], add: null });
 });

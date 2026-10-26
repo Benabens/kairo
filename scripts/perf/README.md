@@ -9,6 +9,7 @@ machine) ; seul le scénario `triage` écrit (un Ignorer et une Wishlist, aussit
 |---|---|
 | `measure-pages.mjs <base> [n]` | TTFB, poids du document (brut / gzip) et charge RSC de `/`, `/inbox`, `/pipeline`, `/reseau` |
 | `measure-data.mts` | requêtes, octets et durée de la couche de données (shell, vue de l'Inbox, tranche d'Aujourd'hui) |
+| `measure-shell.mts [passes] [étiquette] [froid <s>]` | (26/10) le layout du shell, le Réseau, l'Inbox et Aujourd'hui SOUS LA RLS, avec une vraie session du propriétaire (jamais la clé service-role pour mesurer) : durée, requêtes, vagues, Ko, requêtes les plus lentes ; `froid 90` = après 90 s de pause (connexions PostgREST froides) |
 | `e2e-inbox.mts <base> [largeur] [triage]` | pilote l'Inbox (tris, groupes, paliers, filtres, « Afficher plus », espaces, clavier, rechargement) et compare CHAQUE écran à la référence `buildInboxView` + `layoutInboxView` calculée sur les lignes lues en base |
 | `e2e-today.mts <base> [largeur]` | Aujourd'hui dans les 3 espaces = la logique d'origine de l'écran appliquée à tout le catalogue |
 
@@ -26,4 +27,4 @@ node measure-pages.mjs http://127.0.0.1:3111 3
 Le pendant côté base : `app/src/lib/__tests__/inbox-view-sql.test.mts` (RPC SQL = référence TypeScript, sur un Postgres
 local — voir son en-tête).
 
-Chiffres du 01/10/2026 : `docs/perf-2026-10.md`.
+Chiffres du 01/10/2026 : `docs/perf-2026-10.md` ; du 26/10 : `docs/perf-2610/RAPPORT.md`.

@@ -238,8 +238,12 @@ Une requête legacy sans `initialize` préalable est servie en 2025-11-25 sans c
 
 ### 7.1 stdio (fait)
 La session de `npm run login` (`~/.kairo/mcp-session.json`, 0600) → `openStdioSession(env)` →
-`AuthContext { principal: { userId, via: "stdio-session" }, db }`, rafraîchie par supabase-js, réécrite
-à chaque rotation. Inchangé pour Ben (`node --env-file=mcp/.env mcp/dist/server.js`).
+`AuthContext { principal: { userId, via: "stdio-session" }, db }`. Inchangé pour Ben (`node --env-file=mcp/.env mcp/dist/server.js`).
+**Phase 3 (incident du 26/10)** : le fichier est partagé par plusieurs processus (Claude Code, Desktop…) ;
+le renouvellement n'est plus confié à supabase-js mais au gardien `createSessionKeeper`
+(`auth/stdio/session-store.ts`) : client en mode `accessToken`, relecture du fichier avant tout
+renouvellement, verrou inter-processus O_EXCL + bail, écriture atomique, refresh à moins de 2 min de
+l'expiration seulement, refresh token jamais gardé en mémoire.
 
 ### 7.2 HTTP (module A) — modèle cible
 1. **Ressource protégée (RFC 9728).** `GET /.well-known/oauth-protected-resource/mcp` →
@@ -257,8 +261,14 @@ La session de `npm run login` (`~/.kairo/mcp-session.json`, 0600) → `openStdio
    si Supabase la pose ; à défaut, le jeton doit venir du serveur OAuth (claim `client_id` présent)
    — un jeton de session de l'app (sans `client_id`) est refusé (pas de « token passthrough »,
    pas de confused deputy). Le jeton n'est jamais journalisé.
+   **Phase 4 (S3, `docs/s3.md`)** : le hook « Custom Access Token » de la migration 187 pose
+   `role = kairo_mcp` (aucun droit en base) sur tout jeton d'un client OAuth ; le serveur n'accepte
+   QUE ce rôle (`role_non_restreint` sinon).
 4. **Client au nom du compte** : `createClient(url, anonKey, { accessToken: async () => token })`
-   → PostgREST applique la RLS de `sub`. **Jamais service_role** sur ce service.
+   + en-tête `x-kairo-mcp-proof` (`KAIRO_MCP_DB_PROOF`) : le pre-request PostgREST (187) ne fait
+   passer un jeton `kairo_mcp` en `authenticated` qu'avec cette preuve → RLS de `sub`. Le même
+   jeton, présenté directement à PostgREST / Storage / Realtime par le client, ne lit rien.
+   **Jamais service_role** sur ce service.
 5. **Paywall** : au premier usage d'un jeton, `rpc("kairo_has_access")` (cache jusqu'à `exp`) ;
    faux → `abonnement_requis` sur tout sauf `server/discover` (sans ça, la politique RESTRICTIVE
    `paywall` rendrait des listes vides en silence — trompeur).
@@ -275,7 +285,10 @@ Côté capacité, une seule API : `await ctx.input.elicit("cle", { message, sche
   seules clés en attente sont prises, la capacité est **ré-exécutée depuis le début**.
 - **Legacy** : le moteur envoie `elicitation/create` au client (`env.ask`) et ré-exécute (8 tours max).
 - **Client sans élicitation** (ni `elicitation.form`, ni `elicitation: {}`) : jamais de question
-  envoyée (la spec l'interdit) → `client_incompatible`.
+  envoyée (la spec l'interdit) → moderne : erreur JSON-RPC **-32021** `{ requiredCapabilities: { elicitation: { form: {} } } }`
+  (HTTP 400, même sur `tools/call`) ; legacy : `client_incompatible` (`isError`). Phase 3, `docs/conformance.md`.
+- `requestState` refusé (altéré, expiré, autre compte, autres arguments) → erreur JSON-RPC **-32602**, même
+  sur `tools/call` (MRTR « MUST reject » ; jamais un `isError`).
 - Réponse invalide ou manquante → la question est reposée (spec), pas d'erreur.
 
 **`requestState`** (`core/request-state.ts`) : AES-256-GCM, contient `sub` (compte), `req`
@@ -499,6 +512,14 @@ de fixture, captures 1440 / 390 dans `docs/apps/`, poids de chaque vue mesuré.
 | `requestState` AES-GCM (et pas seulement HMAC) | les réponses d'élicitation peuvent porter des données de la personne | — |
 | Sessions legacy HTTP en mémoire, une instance (module A) | l'élicitation legacy doit retrouver sa session ; le moderne est sans état | à revoir quand les clients seront modernes |
 | biome 2 (lint + format) sur `mcp/` seulement ; formatage appliqué une fois (commit séparé) | pas de lint avant ; churn isolé | — |
+| **Phase 3** — le texte rendu au modèle porte l'id technique en fin de ligne (`· id …`) ; les instructions interdisent de le montrer | sans lui, 0/10 écritures et aucune fiche ouverte (évals : 63 % → 100 %) | oui (`kairo/format.ts`) |
+| **Phase 3** — `requestState` à usage unique, en mémoire par processus | rejeu d'une confirmation d'écriture (audit S2) ; une instance HTTP | table en base si `numReplicas > 1` |
+| **Phase 3** — quota prélevé sauf au retour d'un `requestState` qui s'ouvre vraiment | la présence du champ suffisait à ne rien payer (audit S1) | — |
+| **Phase 3** — session legacy HTTP ouverte seulement pour un compte abonné | éviction des sessions des abonnés par des comptes gratuits (audit S10) | oui |
+| **Phase 3** — migrations renumérotées 181 (`mcp_rate_limit`) et 186 (`mcp_task`) | 185 pris par `leviers` (#87), 180 par une branche locale | — |
+| **Phase 3** — évals hors CI (`mcp/evals/`, appels payants) | ≈ 0,70 $ par passe Sonnet ; à relancer quand une description ou un rendu change | — |
+| **Phase 4** — S3 : hook → rôle `kairo_mcp` sans droit + pre-request PostgREST qui ne l'élève qu'avec la preuve du serveur (migration 187) ; serveur qui n'accepte que ce rôle | seule option fermée par défaut partout (Storage, Realtime compris) sans service_role ni politique à doubler ; options comparées dans `docs/s3.md` | oui (`supabase/rollback/187_*`) |
+| **Phase 4** — consentement dans l'app (`/oauth/consent`), réservé aux abonnés (VRAI explicite de `kairo_has_access`, une panne ferme), refus toujours permis ; retour au consentement après la connexion par un cookie strictement validé | même règle que le MCP ; sans retour, une personne déconnectée perdait la demande | oui |
 
 ## 16. Règles Kairo qui s'appliquent ici (rappel, CLAUDE.md fait foi)
 

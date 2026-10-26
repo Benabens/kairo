@@ -6,6 +6,7 @@
  * jeton de rafraîchissement scellé hors de la base : `mail-gmail-server.ts`. Lecture par le
  * worker : `scraper/mail/connect.py`.
  */
+import { PRO_ONLY } from "./paywall";
 import { fmtDay } from "./timeline";
 
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
@@ -107,7 +108,7 @@ export const CONNECT_RESULT = {
   denied: "Connexion annulée : rien n'a été lu.",
   scope: "Connexion refusée : il faut cocher « Afficher vos e-mails » et rien d'autre. Recommence.",
   full: "La connexion Gmail est complète pour l'instant : utilise l'adresse de suivi.",
-  paywall: "La connexion Gmail est réservée à l'abonnement.",
+  paywall: `${PRO_ONLY} : la connexion Gmail en fait partie.`,
   busy: "Trop de tentatives : réessaie dans une heure.",
   unavailable: "La connexion Gmail n'est pas encore ouverte.",
   error: "La connexion a échoué : réessaie. Rien n'a été gardé.",

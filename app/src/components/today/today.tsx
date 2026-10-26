@@ -49,6 +49,7 @@ import { useNetworkStore } from "@/lib/reseau/store";
 import { selectHistoryIndex, selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
 import { autoTasks, type AutoTask, type PrepReminder } from "@/lib/todo";
 import { fetchPrepReminders } from "@/lib/prep/actions";
+import { levierHref } from "@/lib/leviers/levier";
 import type { TodoRead } from "@/lib/todo-db";
 import type { Opportunity, Space } from "@/lib/types";
 import { venueOf } from "@/lib/user";
@@ -162,6 +163,7 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
     if (!open) return router.push("/echeances");
     if (open.type === "contact") return netStore.openContact(open.id);
     if (open.type === "offer") return store.openDrawer(open.id);
+    if (open.type === "levier") return router.push(levierHref(open.id));
     return open.offer ? store.openDrawer(open.offer) : router.push("/echeances");
   };
 
@@ -466,6 +468,13 @@ function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }
 /** Une entrée de l'agenda : un lien vers la fiche quand elle ouvre une offre, un bouton sinon (rappel, échéance seule). */
 function AgendaTarget({ it, className, title, onOpen, children }: { it: AgendaItem; className: string; title?: string; onOpen: (it: AgendaItem) => void; children: ReactNode }) {
   const offerId = it.open.type === "offer" ? it.open.id : it.open.type === "echeance" ? it.open.offer : null;
+  if (it.open.type === "levier") {
+    return (
+      <Link className={className} title={title} href={levierHref(it.open.id)}>
+        {children}
+      </Link>
+    );
+  }
   if (offerId) {
     return (
       <OfferLink bare id={offerId} className={className} title={title} onOpen={() => onOpen(it)}>

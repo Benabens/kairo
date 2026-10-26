@@ -310,11 +310,59 @@ describe("moteur : élicitation MRTR (2026-07-28)", () => {
           },
           { auth },
         ),
-      ) as Promise<CallToolResult>;
-    const other = await replay({ quoi: "Acme" }, testAuth(undefined, OTHER_USER));
-    assert.equal(other.isError, true);
-    const changed = await replay({ quoi: "Autre" });
-    assert.equal(changed.isError, true);
+      );
+    // Rejet par une erreur JSON-RPC -32602 (MRTR « MUST reject »), pas un résultat `isError`.
+    await assert.rejects(replay({ quoi: "Acme" }, testAuth(undefined, OTHER_USER)), (err: { code: number }) => err.code === -32602);
+    await assert.rejects(replay({ quoi: "Autre" }), (err: { code: number }) => err.code === -32602);
+  });
+
+  it("un requestState ne sert qu'une fois : la confirmation rejouée ne ré-écrit pas (audit S2)", async () => {
+    const e = await engine();
+    const before = writes;
+    const first = await e.handle(envelope("tools/call", { name: "ajouter", arguments: { quoi: "Rejeu" }, _meta: modernMeta(caps) }));
+    const back = () =>
+      e.handle(
+        envelope("tools/call", {
+          name: "ajouter",
+          arguments: { quoi: "Rejeu" },
+          requestState: first.requestState,
+          inputResponses: { confirmer: { action: "accept", content: { ok: true } } },
+          _meta: modernMeta(caps),
+        }),
+      );
+    assert.equal((await back()).resultType, "complete");
+    await assert.rejects(back(), (err: { code: number; message: string }) => err.code === -32602 && /déjà utilisé/.test(err.message));
+    assert.equal(writes, before + 1, "une seule écriture");
+  });
+
+  it("quota : un requestState factice ne dispense plus de payer ; seul un vrai retour MRTR est gratuit (audit S1)", async () => {
+    let taken = 0;
+    const counting = { take: async () => void taken++ };
+    const e = await engine({ quota: counting });
+    // Faux états : absent du chiffrement, non-chaîne, ou en legacy → l'appel paie.
+    await e
+      .handle(envelope("tools/call", { name: "echo", arguments: { texte: "x" }, requestState: "faux", _meta: modernMeta() }))
+      .catch(() => {});
+    assert.equal(taken, 1, "état illisible : prélevé (puis rejeté)");
+    await assert.rejects(
+      e.handle(envelope("tools/call", { name: "echo", arguments: { texte: "x" }, requestState: true, _meta: modernMeta() })),
+      (err: { code: number }) => err.code === -32602,
+    );
+    await e.handle(envelope("tools/call", { name: "echo", arguments: { texte: "x" }, requestState: "legacy-ignore" }));
+    assert.equal(taken, 2, "legacy : prélevé");
+    // Vrai aller-retour : la question paie, le retour non.
+    const first = await e.handle(envelope("tools/call", { name: "ajouter", arguments: { quoi: "Q" }, _meta: modernMeta(caps) }));
+    assert.equal(taken, 3);
+    await e.handle(
+      envelope("tools/call", {
+        name: "ajouter",
+        arguments: { quoi: "Q" },
+        requestState: first.requestState,
+        inputResponses: { confirmer: { action: "accept", content: { ok: false } } },
+        _meta: modernMeta(caps),
+      }),
+    );
+    assert.equal(taken, 3, "retour MRTR valide : gratuit");
   });
 
   it("une réponse manquante ou invalide est redemandée, pas une erreur", async () => {
@@ -332,12 +380,18 @@ describe("moteur : élicitation MRTR (2026-07-28)", () => {
     assert.equal(again.resultType, "input_required");
   });
 
-  it("client sans élicitation → isError client_incompatible (jamais une question qu'il ne peut pas afficher)", async () => {
-    const r = (await (
-      await engine()
-    ).handle(envelope("tools/call", { name: "ajouter", arguments: { quoi: "A" }, _meta: modernMeta({}) }))) as CallToolResult;
-    assert.equal(r.isError, true);
-    assert.equal((r._meta?.["app.kairocareer/error"] as { code: string }).code, "client_incompatible");
+  it("client sans élicitation → -32021 avec requiredCapabilities (jamais une question qu'il ne peut pas afficher)", async () => {
+    await assert.rejects(
+      (await engine()).handle(envelope("tools/call", { name: "ajouter", arguments: { quoi: "A" }, _meta: modernMeta({}) })),
+      (e: { code: number; data: { requiredCapabilities: unknown } }) =>
+        e.code === -32021 && JSON.stringify(e.data.requiredCapabilities) === JSON.stringify({ elicitation: { form: {} } }),
+    );
+  });
+
+  it("_meta sans clientCapabilities (champ requis) → -32602", async () => {
+    const meta = modernMeta();
+    delete meta["io.modelcontextprotocol/clientCapabilities"];
+    await assert.rejects((await engine()).handle(envelope("tools/list", { _meta: meta })), (e: { code: number }) => e.code === -32602);
   });
 });
 

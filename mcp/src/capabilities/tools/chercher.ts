@@ -9,8 +9,8 @@ export default defineTool({
   title: "Recherche libre",
   description: "Recherche texte libre sur les offres du compte (titre, entreprise), retirées et écartées comprises, triées par note.",
   input: z.object({
-    texte: z.string().min(2).describe("Texte libre — chaque mot doit apparaître dans le titre ou l'entreprise."),
-    pays: z.string().optional().describe(PAYS_DESCRIPTION),
+    texte: z.string().min(2).max(200).describe("Texte libre — chaque mot doit apparaître dans le titre ou l'entreprise."),
+    pays: z.string().max(100).optional().describe(PAYS_DESCRIPTION),
     limite: z.number().int().min(1).max(100).optional().describe("Nombre de résultats au plus (défaut 20, max 100)."),
   }),
   output: z.object({ resultats: z.array(opportunitySummary), total_renvoye: z.number().int() }),

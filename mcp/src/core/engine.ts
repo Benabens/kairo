@@ -8,6 +8,7 @@
  * du `traceparent` reçu → `Ctx` → méthode → quota → capacité (avec élicitation MRTR / legacy) →
  * validation de la sortie → mise en forme selon l'ère (`resultType`, `serverInfo`, cache).
  */
+import { createHash } from "node:crypto";
 import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 import type { AuthContext } from "../auth/principal.js";
@@ -29,6 +30,7 @@ import {
   type LegacySession,
   META,
   metaOf,
+  missingClientCapability,
   resolveClient,
   SUPPORTED_VERSIONS,
   traceContextOf,
@@ -185,6 +187,41 @@ export function createEngine(opts: EngineOptions): Engine {
 
   type Interactive<T> = { done: T } | { inputRequired: JsonObject };
 
+  // requestState déjà ouverts (empreinte → échéance) : un état ne sert qu'UNE fois (audit S2 : une
+  // confirmation d'écriture rejouée 10 min durant ré-exécutait l'écriture). En mémoire, par processus :
+  // suffit en stdio et avec l'instance HTTP unique (railway.json) ; plusieurs instances → table en base.
+  const consumed = new Map<string, number>();
+  const CONSUMED_MAX = 50_000;
+  function consume(token: string, exp: number): boolean {
+    const now = Date.now();
+    if (consumed.size > CONSUMED_MAX / 2) for (const [k, e] of consumed) if (e < now) consumed.delete(k);
+    const key = createHash("sha256").update(token).digest("base64url");
+    if (consumed.has(key)) return false;
+    if (consumed.size >= CONSUMED_MAX) consumed.delete(consumed.keys().next().value as string);
+    consumed.set(key, exp);
+    return true;
+  }
+
+  /**
+   * Quota d'une méthode payante (tools/call, resources/read, prompts/get) : prélevé à chaque demande,
+   * SAUF au retour MRTR d'une demande déjà payée — c.-à-d. un `requestState` qui s'ouvre vraiment
+   * (ère moderne, scellé valide, même compte, mêmes arguments, pas encore utilisé). Avant, la seule
+   * PRÉSENCE du champ suffisait à ne rien prélever, quelle que soit sa valeur (audit S1).
+   */
+  async function chargeFirstRound(env: Envelope, auth: AuthContext, client: ClientView, salient: unknown, action: string, cost: number) {
+    const rs = (env.params ?? {}).requestState;
+    if (rs !== undefined && typeof rs !== "string") throw new McpError(JSONRPC.INVALID_PARAMS, "requestState invalide : chaîne attendue.");
+    if (client.era === "modern" && typeof rs === "string") {
+      try {
+        sealer.open(rs, { sub: auth.principal.userId, req: requestFingerprint(env.method, salient) });
+        if (!consumed.has(createHash("sha256").update(rs).digest("base64url"))) return;
+      } catch {
+        // état invalide : on prélève, `interactive` le rejettera ensuite
+      }
+    }
+    await quota.take(auth.principal.userId, action, cost);
+  }
+
   /**
    * Exécute `runner` avec l'élicitation : MRTR en moderne (état scellé, ré-exécution au retour
    * du client), `elicitation/create` en legacy (le moteur pose la question et ré-exécute).
@@ -203,7 +240,21 @@ export function createEngine(opts: EngineOptions): Engine {
     let answers: Record<string, unknown> = {};
     const params = env.params ?? {};
     if (client.era === "modern" && typeof params.requestState === "string") {
-      const state = sealer.open(params.requestState, { sub, req });
+      let state: ReturnType<StateSealer["open"]>;
+      try {
+        state = sealer.open(params.requestState, { sub, req });
+      } catch (err) {
+        // requestState altéré, expiré, d'un autre compte ou d'autres arguments : REJETÉ par une erreur
+        // JSON-RPC (MRTR « MUST reject » ; suite officielle sep-2322-reject-tampered-state), même sur
+        // tools/call — jamais un `isError` que le client pourrait prendre pour une réponse de l'outil.
+        const e = asKairoError(err);
+        throw new McpError(JSONRPC.INVALID_PARAMS, e.message, { kairo: { code: e.code } });
+      }
+      if (!consume(params.requestState, state.exp)) {
+        throw new McpError(JSONRPC.INVALID_PARAMS, "requestState déjà utilisé : relance la demande depuis le début.", {
+          kairo: { code: "entree_invalide" },
+        });
+      }
       answers = { ...state.answers };
       const responses = params.inputResponses;
       if (responses && typeof responses === "object") {
@@ -218,6 +269,14 @@ export function createEngine(opts: EngineOptions): Engine {
       } catch (err) {
         if (!(err instanceof InputRequiredSignal)) throw err;
         if (!clientSupportsFormElicitation(client)) {
+          // 2026-07-28 : capacité requise non déclarée → -32021 (erreur JSON-RPC, jamais un `isError`).
+          // 2025-11-25 n'a pas ce code : résultat lisible `client_incompatible`.
+          if (client.era === "modern") {
+            throw missingClientCapability(
+              { elicitation: { form: {} } },
+              "Kairo a besoin d'une réponse de ta part, mais ce client MCP n'a pas déclaré l'élicitation (formulaire).",
+            );
+          }
           throw new KairoError(
             "client_incompatible",
             "Kairo a besoin d'une réponse de ta part, mais ce client MCP ne sait pas poser de question (élicitation).",
@@ -282,7 +341,7 @@ export function createEngine(opts: EngineOptions): Engine {
     const parsed = tool.input.safeParse(params.arguments ?? {});
     if (!parsed.success) return toolError(new KairoError("entree_invalide", `Arguments refusés — ${zodIssues(parsed.error)}`));
     try {
-      if (!params.requestState) await quota.take(auth.principal.userId, `tool:${name}`, tool.cost ?? 1);
+      await chargeFirstRound(env, auth, client, { name, arguments: params.arguments ?? {} }, `tool:${name}`, tool.cost ?? 1);
       for (const ext of registry.extensions) {
         if (!ext.interceptToolCall || !ext.eras.includes(client.era) || !clientHasExtension(client, ext.id)) continue;
         const ctx = makeCtx(env, auth, client, span, toolLog, {});
@@ -299,6 +358,8 @@ export function createEngine(opts: EngineOptions): Engine {
       );
       return "done" in r ? r.done : r.inputRequired;
     } catch (err) {
+      // Erreur de protocole (capacité client manquante -32021, requestState d'une autre version…) : JSON-RPC.
+      if (err instanceof McpError) throw err;
       const e = asKairoError(err);
       span.fail(e.code);
       (e.code === "interne" || e.code === "sortie_invalide" ? toolLog.error : toolLog.warn)("outil en erreur", {
@@ -429,7 +490,7 @@ export function createEngine(opts: EngineOptions): Engine {
         const auth = requireAuth(env);
         const uri = str(params.uri, "uri");
         span.setAttribute("mcp.resource.uri", uri);
-        if (!params.requestState) await quota.take(auth.principal.userId, "resource", 1);
+        await chargeFirstRound(env, auth, client, { uri }, "resource", 1);
         let cache: CachePolicy | undefined;
         const r = await interactive(env, auth, client, span, log, { uri }, async (ctx) => {
           const out = await readResource(ctx, uri);
@@ -458,7 +519,7 @@ export function createEngine(opts: EngineOptions): Engine {
         if (!prompt) throw new McpError(JSONRPC.INVALID_PARAMS, `Prompt inconnu : ${name}`);
         const args = prompt.args.safeParse(params.arguments ?? {});
         if (!args.success) throw new McpError(JSONRPC.INVALID_PARAMS, `Arguments refusés — ${zodIssues(args.error)}`);
-        if (!params.requestState) await quota.take(auth.principal.userId, `prompt:${name}`, 1);
+        await chargeFirstRound(env, auth, client, { name, arguments: params.arguments ?? {} }, `prompt:${name}`, 1);
         const r = await interactive(env, auth, client, span, log, { name, arguments: params.arguments ?? {} }, (ctx) =>
           prompt.get(ctx, args.data),
         );
@@ -520,7 +581,12 @@ export function createEngine(opts: EngineOptions): Engine {
         const e = asKairoError(err);
         span.fail(e.code);
         log[e.code === "interne" ? "error" : "warn"]("requête en erreur", { code: e.code, detail: e.logDetail });
-        throw toMcpError(e, client.era, env.method === "resources/read" ? "resource" : "other");
+        if (env.method === "resources/read") {
+          // Ressource introuvable : `data.uri` (SHOULD, 2025-11-25 § Resources › Error Handling ; SEP-2164).
+          const uri = typeof env.params?.uri === "string" ? env.params.uri : undefined;
+          throw toMcpError(e, client.era, "resource", e.code === "introuvable" && uri ? { uri } : undefined);
+        }
+        throw toMcpError(e, client.era);
       } finally {
         log.info("requête", { duration_ms: Math.round(performance.now() - started) });
         span.end();

@@ -14,5 +14,5 @@
     "sourceMap": false
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "src/**/*.test.mts", "src/testing/**"]
+  "exclude": ["node_modules", "dist", "src/**/*.test.mts", "src/testing/**", "src/apps/client/**"]
 }

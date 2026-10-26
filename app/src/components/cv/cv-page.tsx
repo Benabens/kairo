@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { cvPdfLink } from "@/lib/cv/actions";
 import { MAX_REQUEST, type CvRow } from "@/lib/cv/db";
+import { PRO_ONLY } from "@/lib/paywall";
 import { cvMarkdown } from "@/lib/cv/markdown";
 import { EMPTY_SHEET, firstLine, personText, sheetView, STORY_PARTS } from "@/lib/cv/sheet";
 import { linesFromText, splitCv, type DraftLine } from "@/lib/cv/split";
@@ -27,6 +28,7 @@ type LineState = { label: string; tone: "idle" | "ok" | "model" | "wait" | "warn
 function lineState(line: CvRow, lines: CvRow[]): LineState {
   if (isPending(line)) return { label: "En file", tone: "wait" };
   if (line.proposalError === "quota") return { label: "Quota atteint", tone: "warn" };
+  if (line.proposalError === "paywall") return { label: PRO_ONLY, tone: "warn" };
   if (line.proposalError) return { label: line.proposalError === "error" ? "Échec" : "En pause", tone: "warn" };
   const s = line.sheet;
   const mine = personText(s) || s.links.length || s.questions.length || s.pitfalls.length || s.dontClaim.length || s.diagram;

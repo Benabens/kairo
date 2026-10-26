@@ -28,11 +28,11 @@ function tool(name: string, over: Partial<Parameters<typeof defineTool>[0]> = {}
 describe("registre : découverte par dossier", () => {
   it("trouve les 5 outils v1 dans src/capabilities/tools, en ordre déterministe", async () => {
     const r = await discoverRegistry();
-    assert.deepEqual(
-      r.tools.map((t) => t.name),
-      ["chercher", "echeances", "meilleures_offres", "offre", "suivi"],
-    );
-    assert.equal(r.resources.length + r.templates.length + r.prompts.length + r.apps.length + r.extensions.length, 0);
+    const names = r.tools.map((t) => t.name);
+    // Phase 2 : les modules ajoutent leurs capacités (B : outils d'écriture + extension Tasks ;
+    // C : ressources et prompts ; D : apps, vérifiées par capabilities/apps/apps.test.mts).
+    for (const v1 of ["chercher", "echeances", "meilleures_offres", "offre", "suivi"]) assert.ok(names.includes(v1), v1);
+    assert.deepEqual(names, [...names].sort());
   });
 
   it("ne charge que les fichiers de capacité (ni tests, ni aides `_x`, ni .d.ts, ni README)", () => {

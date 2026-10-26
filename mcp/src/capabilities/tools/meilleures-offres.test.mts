@@ -32,10 +32,11 @@ describe("outil meilleures_offres", () => {
     await assert.rejects(run(client(), { type: "licorne" }), /Type d'offre inconnu/);
   });
 
-  it("le texte humain ne montre jamais l'id brut", async () => {
+  it("le texte rendu au modèle porte l'id de chaque offre en fin de ligne (pour enchaîner), jamais ailleurs", async () => {
     const out = await run(client(), {});
     const text = humanText(out);
-    assert.ok(!text.includes(IDS.googleStage));
-    assert.ok(text.includes("Google"));
+    const line = text.split("\n").find((l) => l.includes("Google")) ?? "";
+    assert.ok(line.endsWith(` · id ${IDS.googleStage}`), line);
+    assert.equal(line.indexOf(IDS.googleStage), line.length - IDS.googleStage.length);
   });
 });

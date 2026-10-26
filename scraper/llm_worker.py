@@ -1151,6 +1151,7 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
 # peut pas être proposé (quota, plafond, service coupé, panne) se dit SUR la ligne
 # (`proposal_error`), jamais dans la file avec du contenu. Le worker n'écrit que la proposition.
 
+CV_PAYWALL = "paywall"  # sans abonnement : « Réservé à l'abonnement Pro » (190), pas un quota
 CV_LANE_LINES = 1  # voie rapide : une ligne par passage, la Capture n'attend pas derrière
 CV_RUN_LINES = 20  # passe ordinaire (Railway en boucle, LaunchAgent du Mac)
 CV_MAX_FAILURES = 3
@@ -1174,16 +1175,31 @@ def _cv_line_failed(
     la demande est celle que l'appel servait (redemandée entre-temps, elle reste en file)."""
     if not line_ids:
         return
-    query = client.table("cv_line").update(
-        {
-            "requested_at": None,
-            "proposal_error": reason,
-            "proposal_retry_at": retry_at.isoformat() if retry_at is not None else None,
-        }
-    ).eq("user_id", user_id).in_("id", line_ids)
-    if asked is not None:
-        query = query.eq("requested_at", asked)
-    query.execute()
+
+    def tell(why: str) -> None:
+        query = (
+            client.table("cv_line")
+            .update(
+                {
+                    "requested_at": None,
+                    "proposal_error": why,
+                    "proposal_retry_at": retry_at.isoformat() if retry_at is not None else None,
+                }
+            )
+            .eq("user_id", user_id)
+            .in_("id", line_ids)
+        )
+        if asked is not None:
+            query = query.eq("requested_at", asked)
+        query.execute()
+
+    try:
+        tell(reason)
+    except Exception as exc:  # noqa: BLE001 — seule une base sans la 190 refuse « paywall »
+        if reason != CV_PAYWALL or "proposal_error_check" not in str(exc):
+            raise
+        # La valeur admise la plus proche avant la 190 : « pas ouvertes sur ton compte ».
+        tell("closed")
 
 
 def _cv_fail_waiting(client, user_id: str, reason: str, retry_at=None) -> None:
@@ -1290,6 +1306,9 @@ def run_cv_sheet_job(
                     )
             except routing.GlobalCapReached:
                 stop = ("cap", None, "plafond global atteint")
+            except routing.NoSubscription:
+                # Avant le quota : sans abonnement, ce n'est pas « le quota du mois » qui manque.
+                stop = (CV_PAYWALL, None, "abonnement requis")
             except routing.QuotaExceeded as e:
                 stop = ("quota", e.retry_at, "quota du mois atteint")
             if stop:

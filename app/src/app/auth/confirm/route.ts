@@ -9,6 +9,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
+import { CONSENT_RETURN_COOKIE, afterLoginPath } from "@/lib/oauth-consent";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export async function GET(request: NextRequest) {
@@ -38,5 +39,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/login?error=forbidden`);
   }
 
-  return NextResponse.redirect(`${origin}/`);
+  // Connexion demandée par le consentement OAuth du serveur MCP : on y retourne (lib/oauth-consent.ts).
+  const response = NextResponse.redirect(`${origin}${afterLoginPath(request.cookies.get(CONSENT_RETURN_COOKIE)?.value)}`);
+  response.cookies.delete(CONSENT_RETURN_COOKIE);
+  return response;
 }

@@ -214,6 +214,7 @@ export function CommandMenu() {
     { label: "Aller aux Entreprises", href: "/entreprises" },
     { label: "Aller aux Échéances", href: "/echeances" },
     { label: "Aller aux Entretiens", href: "/entretiens" },
+    { label: "Aller aux Leviers", href: "/leviers" },
     { label: "Aller au Réseau", href: "/reseau" },
     { label: "Chercher un chemin vers une entreprise", href: "/reseau/chemins" },
     { label: "Aller à la Capture", href: "/capture" },

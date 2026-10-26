@@ -95,6 +95,8 @@ import { readCompanyTargets, writeCompanyTargets } from "./targets-db";
 import { deleteCompanyProcess, readCompanyProcesses, writeCompanyProcess } from "./company-process-db";
 import { deleteEcheance as removeEcheanceRow, readAliasGroups as readEcheanceAliasGroups, writeEcheance } from "./agenda/db";
 import { ECHEANCE_KINDS, NOTE_MAX, QUOTE_MAX, TITLE_MAX, type Echeance } from "./agenda/echeance";
+import { deleteLevier as removeLevierRow, writeLevier } from "./leviers/db";
+import { levierProblem, type Levier } from "./leviers/levier";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 import type { CompanyReapply, PostingRule } from "./company-history";
@@ -431,6 +433,22 @@ export async function saveEcheance(e: Echeance): Promise<ActionResult> {
 export async function removeEcheance(id: string): Promise<ActionResult> {
   if (!UUID_RE.test(id)) return { ok: false, error: "Échéance introuvable." };
   return attempt((sb) => removeEcheanceRow(sb, id));
+}
+
+/* ------------------------------------------------------------------------- */
+/* Leviers (migration 185)                                                    */
+/* ------------------------------------------------------------------------- */
+
+/** Écrit un levier (créé avec son identifiant par l'app, ou modifié). */
+export async function saveLevier(l: Levier): Promise<ActionResult> {
+  const problem = levierProblem(l);
+  if (problem) return { ok: false, error: problem };
+  return attempt((sb) => writeLevier(sb, l));
+}
+
+export async function removeLevier(id: string): Promise<ActionResult> {
+  if (!UUID_RE.test(id)) return { ok: false, error: "Levier introuvable." };
+  return attempt((sb) => removeLevierRow(sb, id));
 }
 
 /** Les alias explicites du Réseau, par organisation (rattachement d'un bilan). */

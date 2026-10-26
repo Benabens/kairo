@@ -37,11 +37,59 @@ export interface ApplyProfileData {
   spoken_languages: string[];
   /** Les mots qui désignent les postes qu'elle préfère, dans l'ordre (« quant », « software »). */
   role_preference: string[];
+  /** Ses travaux de recherche, dans son ordre : le copilote les cite tels quels, avec leur statut (scraper/apply/research.py). */
+  research: ResearchItem[];
   /** `semester_end` / `next_semester_start` : fin du semestre en cours et reprise des cours (AAAA-MM-JJ) — questions de stage d'été. */
   availability: { earliest_start: string; relocation: YesNo; onsite: YesNo; semester_end: string; next_semester_start: string };
   /** Ce qu'elle répond de la même façon d'une candidature à l'autre : sa source habituelle, un proche chez l'employeur. */
   application: { heard_from: string; relative_at_employer: YesNo };
   documents: { cv_general: string };
+}
+
+/** Le type d'un travail de recherche (miroir : `KINDS`, scraper/apply/research.py). */
+export const RESEARCH_KINDS = ["paper", "preprint", "workshop", "poster", "report", "thesis"] as const;
+export type ResearchKind = (typeof RESEARCH_KINDS)[number];
+export const RESEARCH_KIND_LABELS: Record<ResearchKind, string> = {
+  paper: "Article (conférence ou revue)",
+  preprint: "Prépublication (arXiv…)",
+  workshop: "Article de workshop",
+  poster: "Poster",
+  report: "Rapport de projet de recherche",
+  thesis: "Mémoire ou thèse",
+};
+/** Où en est un travail (miroir : `STATUSES`). Vide : non dit — le copilote n'en écrit aucun. */
+export const RESEARCH_STATUSES = ["published", "accepted", "submitted", "in_preparation"] as const;
+export type ResearchStatus = (typeof RESEARCH_STATUSES)[number];
+export const RESEARCH_STATUS_LABELS: Record<ResearchStatus, string> = {
+  published: "Publié ou en ligne",
+  accepted: "Accepté",
+  submitted: "Soumis",
+  in_preparation: "En préparation",
+};
+/**
+ * Un travail de recherche tel qu'elle l'écrit. `position` : sa place parmi les auteurs (1 =
+ * premier·e), null si elle ne la dit pas ; `date` : AAAA ou AAAA-MM ; `link` : arXiv, DOI, PDF,
+ * dépôt — une adresse web, rien d'autre.
+ */
+export interface ResearchItem {
+  kind: ResearchKind;
+  title: string;
+  authors: string[];
+  position: number | null;
+  venue: string;
+  date: string;
+  status: ResearchStatus | "";
+  link: string;
+  supervisor: string;
+}
+export const RESEARCH_MAX = 15;
+/** Ce que sa liste peut peser (le profil entier tient en 32 Ko, migration 050) : au-delà, les derniers travaux ne sont pas gardés. */
+const RESEARCH_MAX_BYTES = 9_000;
+/** L'ancre de la section dans Réglages : le copilote y envoie (« Ajouter une publication »). */
+export const RESEARCH_ANCHOR = "recherche";
+
+export function emptyResearchItem(): ResearchItem {
+  return { kind: "paper", title: "", authors: [], position: null, venue: "", date: "", status: "", link: "", supervisor: "" };
 }
 
 /** Mentions britanniques, de la meilleure à la moins bonne (miroir : `UK_CLASSES`, scraper/apply/grades.py). */
@@ -130,6 +178,7 @@ export const EMPTY_PROFILE: ApplyProfileData = {
   employment: { current: "" },
   spoken_languages: [],
   role_preference: [],
+  research: [],
   availability: { earliest_start: "", relocation: "", onsite: "", semester_end: "", next_semester_start: "" },
   application: { heard_from: "", relative_at_employer: "" },
   documents: { cv_general: "" },
@@ -252,6 +301,61 @@ export function withTable(tables: GradeTable[], to: GradeTable["to"], table: Gra
   return [...tables.filter((t) => t.to !== to), ...(table ? [table] : [])];
 }
 
+/** Une adresse web (« arxiv.org/abs/… » est lue en https) ; autre chose : rien. */
+export function webLink(value: unknown): string {
+  // (Coupé à 301 : un lien plus long est refusé plus bas, jamais gardé tronqué — comme `_web_link`.)
+  const raw = text(value, 301);
+  if (!raw) return "";
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const url = new URL(full);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".") && full.length <= 300 ? full : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Une date de publication : AAAA ou AAAA-MM (celle d'un champ `month`) ; sinon rien. */
+function publicationDate(value: unknown): string {
+  const raw = text(value, 7);
+  return /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(raw) && year(raw.slice(0, 4)) !== null ? raw : "";
+}
+
+/** Un travail, s'il a un type connu et un titre — sinon null : ignoré, jamais réparé. */
+function researchItem(value: unknown): ResearchItem | null {
+  const r = obj(value);
+  const kind = RESEARCH_KINDS.find((k) => k === r.kind);
+  const title = text(r.title, 300);
+  if (!kind || !title) return null;
+  const authors = names(r.authors, 80, 20);
+  const position = typeof r.position === "number" && Number.isInteger(r.position) && r.position >= 1 && r.position <= authors.length ? r.position : null;
+  return {
+    kind,
+    title,
+    authors,
+    position,
+    venue: text(r.venue, 160),
+    date: publicationDate(r.date),
+    status: RESEARCH_STATUSES.find((st) => st === r.status) ?? "",
+    link: webLink(r.link),
+    supervisor: text(r.supervisor, 100),
+  };
+}
+
+/** Ses travaux, dans son ordre, bornés en nombre et en poids : ce qui dépasse n'est pas gardé. */
+function researchList(value: unknown): ResearchItem[] {
+  const out: ResearchItem[] = [];
+  let bytes = 2;
+  for (const entry of Array.isArray(value) ? value : []) {
+    const item = researchItem(entry);
+    if (!item) continue;
+    bytes += new TextEncoder().encode(JSON.stringify(item)).length + 2;
+    if (out.length === RESEARCH_MAX || bytes > RESEARCH_MAX_BYTES) break;
+    out.push(item);
+  }
+  return out;
+}
+
 export function cleanProfile(input: unknown): ApplyProfileData {
   const p = obj(input);
   const [identity, links, education, employment, availability, application, documents, skills] = ["identity", "links", "education", "employment", "availability", "application", "documents", "skills"].map((k) => obj(p[k]));
@@ -287,6 +391,7 @@ export function cleanProfile(input: unknown): ApplyProfileData {
     employment: { current: text(employment.current, 160) },
     spoken_languages: (Array.isArray(p.spoken_languages) ? p.spoken_languages : []).map((l) => text(l, 40)).filter(Boolean).slice(0, 12),
     role_preference: names(p.role_preference, 60, 12),
+    research: researchList(p.research),
     availability: {
       earliest_start: /^\d{4}-(0[1-9]|1[0-2])$/.test(start) ? start : "",
       relocation: yesNo(availability.relocation),

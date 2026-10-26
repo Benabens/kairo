@@ -126,6 +126,9 @@ def test_no_view_or_function_exposes_the_dossier(db):
         "and not (n.nspname = 'public' and p.proname = 'application_save' and not p.prosecdef) "
         # Le garde-fou de la file Candidater (051) ne cite le mot que dans ses messages de
         # refus ; SECURITY INVOKER lui aussi, il ne lit que apply_status et dossier_hash.
-        "and not (n.nspname = 'public' and p.proname = 'apply_job_guard' and not p.prosecdef)"
+        "and not (n.nspname = 'public' and p.proname = 'apply_job_guard' and not p.prosecdef) "
+        # La lecture groupée du shell (190) relit les candidatures comme le shell les lisait (sans
+        # `dossier_previous`) : SECURITY INVOKER, même politique RLS que la lecture directe.
+        "and not (n.nspname = 'public' and p.proname = 'shell_bundle' and not p.prosecdef)"
     )
     assert cur.fetchall() == []

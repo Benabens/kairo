@@ -151,6 +151,8 @@ const PATHS = {
   note: <path d="M4 20h4l10.5-10.5a2.83 2.83 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" />,
   flag: <path d="M4 22V4a1 1 0 0 1 1-1h12l-2 5 2 5H5" />,
   zap: <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />,
+  /** Leviers : ce qui fait monter le dossier (Lucide « trending-up »). */
+  rise: <path d="M22 7 13.5 15.5l-5-5L2 17M16 7h6v6" />,
   radar: (
     <>
       <path d="M19.07 4.93A10 10 0 0 0 6.99 3.34M4 6h.01M2.29 9.62A10 10 0 1 0 21.31 8.35M16.24 7.76A6 6 0 1 0 8.23 16.67M12 18h.01M17.99 11.66A6 6 0 0 1 15.77 16.67" />

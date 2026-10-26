@@ -8,6 +8,8 @@
  * un agent IA » et « Exporter (.ics) » les sortent de Kairo. Même source qu'Aujourd'hui.
  */
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
@@ -17,6 +19,7 @@ import { bucketOf, bucketsOf, daysFrom, longDay, shortWhen, toIcs, toMarkdown, t
 import type { Echeance, EcheanceKind } from "@/lib/agenda/echeance";
 import { addDays } from "@/lib/dashboard";
 import { formatDateShort } from "@/lib/format";
+import { levierHref } from "@/lib/leviers/levier";
 import { useNetworkStore } from "@/lib/reseau/store";
 import { useAppStore } from "@/lib/store";
 import { EcheanceForm } from "./echeance-form";
@@ -42,6 +45,7 @@ function metaParts(x: AgendaEntry): string[] {
 
 export function EcheancesPage() {
   const store = useAppStore();
+  const router = useRouter();
   const netStore = useNetworkStore();
   const [view, setView] = useState<"agenda" | "liste">("agenda");
   const [showDone, setShowDone] = useState(false);
@@ -58,6 +62,7 @@ export function EcheancesPage() {
     if (x.echeance && available) return setEditing(x.echeance);
     if (x.open?.type === "offer") return store.openDrawer(x.open.id);
     if (x.open?.type === "contact") return netStore.openContact(x.open.id);
+    if (x.open?.type === "levier") return router.push(levierHref(x.open.id));
   };
   const toggle = (x: AgendaEntry, on: boolean) => x.echeance && store.setEcheanceDone(x.echeance.id, on);
 
@@ -224,6 +229,13 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * candidature, de l'annonce), un bouton quand elle ouvre l'échéance elle-même (formulaire).
  */
 function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: AgendaEntry) => void; children: ReactNode }) {
+  if (x.open?.type === "levier") {
+    return (
+      <Link className="ech-main" href={levierHref(x.open.id)}>
+        {children}
+      </Link>
+    );
+  }
   if (!x.echeance && x.open?.type === "offer") {
     return (
       <OfferLink bare id={x.open.id} className="ech-main" onOpen={() => onOpen(x)}>
@@ -240,14 +252,23 @@ function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: Agend
 
 function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; today: string; dated?: boolean; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
   const lateBy = x.day && !x.done ? -daysFrom(today, x.dueDay ?? x.day) : 0;
-  const source = x.origin === "catalogue" ? "Date limite de l'annonce" : x.origin === "reseau" ? "Rappel du Réseau" : x.echeance?.source === "email" ? "Lue dans un e-mail" : null;
+  const source =
+    x.origin === "catalogue"
+      ? "Date limite de l'annonce"
+      : x.origin === "reseau"
+        ? "Rappel du Réseau"
+        : x.origin === "levier"
+          ? "Levier"
+          : x.echeance?.source === "email"
+            ? "Lue dans un e-mail"
+            : null;
   return (
     <div className={`ech-row k-${x.kind}${x.done ? " done" : ""}`}>
       {x.echeance && x.origin === "echeance" ? (
         <Check checked={x.done} label={x.title} onChange={(on) => onToggle(x, on)} />
       ) : (
         <span className="ech-kind" title={source ?? undefined} aria-hidden="true">
-          <Icon name={KIND_ICON[x.kind]} size={13} strokeWidth={2} />
+          <Icon name={x.origin === "levier" ? "rise" : KIND_ICON[x.kind]} size={13} strokeWidth={2} />
         </span>
       )}
       <span className="ech-when" title={whenTitle(x)}>

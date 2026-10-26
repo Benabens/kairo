@@ -19,10 +19,13 @@ export const PAYWALL_PATH = "/abonnement";
 /**
  * Ce qui reste ouvert sans abonnement : la page de paiement, l'export des données du compte,
  * le paiement lui-même (Checkout, portail, webhook), les pages légales, l'aide, la connexion
- * et la déconnexion (`/auth`), le relais des erreurs d'écran.
+ * et la déconnexion (`/auth`), le relais des erreurs d'écran. Le consentement OAuth du serveur MCP
+ * (`/oauth`) dit lui-même « abonnement requis » et laisse refuser (le client reçoit `access_denied`
+ * au lieu d'attendre) ; « Autoriser » y revérifie l'accès côté serveur (lib/oauth-consent.ts).
  */
 export const PAYWALL_OPEN_PREFIXES = [
   PAYWALL_PATH,
+  "/oauth",
   "/legal",
   "/aide",
   "/login",
@@ -55,6 +58,12 @@ export function paywallVerdict(input: { path: string; method: string; hasAccess:
 
 /** Message d'une requête refusée (402) : route d'API, action serveur, extension. */
 export const SUBSCRIPTION_REQUIRED = "Abonnement requis\u00a0: abonne-toi sur Kairo pour continuer.";
+
+/**
+ * Ce que dit un écran quand une fonction lui est fermée faute d'abonnement (Courrier, Mon CV) :
+ * jamais « quota », qui laisserait croire à une limite du mois (demande de Ben du 26/10).
+ */
+export const PRO_ONLY = "Réservé à l'abonnement Pro";
 
 /**
  * Un abonnement EN COURS — même règle que la base (`kairo_subscribed`, migration 140) et que

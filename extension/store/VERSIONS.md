@@ -1,4 +1,4 @@
-# Notes de version — de la 0.3.0 (en ligne sur le Web Store) à la 0.4.5
+# Notes de version — de la 0.3.0 (en ligne sur le Web Store) à la 0.4.6
 
 À coller, au besoin, dans la description de la fiche ou dans un message aux personnes qui
 l'utilisent. **Aucune autorisation nouvelle depuis la 0.3.0** (`git diff e91b779 HEAD --
@@ -23,9 +23,12 @@ avertissement dans Chrome. Elle repasse quand même par la revue de Google.
 - **Plus d'attente sans fin** : sur Workday, le panneau dit tout de suite que ce site n'est pas
   encore pris en charge et que la connexion est à toi ; ailleurs, un formulaire qui ne se présente
   pas au bout d'une minute dit quoi faire (0.4.4).
+- **Une question que ton profil ne règle pas se règle d'un clic** : « Répondre « N/A » » (la
+  formule du formulaire quand il en donne une) sur un champ obligatoire, et un lien pour compléter
+  ta liste « Recherche et publications » dans Kairo (0.4.5).
 - **Ton CV adapté à l'offre part avec la candidature** : quand tu as composé, dans « Mon CV »,
   le PDF adapté à cette offre, c'est lui que le copilote joint au formulaire, à la place de ton
-  CV habituel (0.4.5).
+  CV habituel (0.4.6).
 
 ## In short (English, for the listing)
 
@@ -40,3 +43,5 @@ avertissement dans Chrome. Elle repasse quand même par la revue de Google.
 - No more endless "opening": on Workday the panel says right away it is not supported yet and
   that signing in is up to you; elsewhere, a form that does not show up within a minute says what
   to do.
+- A question your profile cannot answer is settled in one click: "Answer N/A" (the form's own
+  wording when it gives one) on a required field, and a link to complete your research list.
