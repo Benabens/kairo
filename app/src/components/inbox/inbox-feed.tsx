@@ -48,9 +48,7 @@ import { useSpace } from "@/lib/space";
 import type { Kind, Opportunity } from "@/lib/types";
 import { useInboxView } from "./use-inbox-view";
 import { requestFicheAction } from "@/lib/fiche-intent";
-import { ScanStatus, PageTools } from "@/components/shell/topbar";
-import { Icon } from "@/components/ui/icons";
-import { InboxStatusStrip, JOB_TABS, TrackedRows, useJobTabs, type JobTab } from "./job-tabs";
+import { PageTools } from "@/components/shell/topbar";
 
 const HORIZON_GLYPH = (
   <svg className="glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -155,11 +153,6 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   }, [params]);
   const networkIds = useMemo(() => Array.from(new Set(network.links.map((l) => l.opportunityId))).sort(), [network.links]);
   const [limit, setLimit] = useState(INBOX_PAGE);
-  // Onglets de la liste (proposition « AIApply », 25/10) : « À trier » = les signaux (la vue
-  // servie par la base, inchangée) ; Wishlist, Envoyées, Ignorées = les candidatures de l'espace,
-  // déjà dans le store (rien de plus n'est lu).
-  const [tab, setTab] = useState<JobTab>("sort");
-  const jobTabs = useJobTabs(space);
   const [selId, setSelId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -363,7 +356,6 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   // Raccourcis clavier j/k/s/e/o/Enter (affichés nulle part : ni badge ni aide).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (tab !== "sort") return;
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea")) return;
       // Entrée sur un lien ou un bouton (titre, barre de filtres, chips, menus) :
@@ -402,7 +394,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [ordered, selId, limit, state.drawerId, store, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ordered, selId, limit, state.drawerId, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------------- Fenêtre de rendu par groupe ---------------- */
   // Chaque groupe déplié consomme la fenêtre dans l'ordre. Au-delà, on
@@ -417,27 +409,15 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   const beyondHidden = layout?.beyondHidden ?? 0;
   const moreCount = layout?.moreCount ?? 0;
 
-  // Onglets : ← / → circulent (motif « tablist »), Début / Fin vont aux bouts.
-  function tabKeys(e: ReactKeyboardEvent<HTMLDivElement>) {
-    const i = JOB_TABS.findIndex((t) => t.id === tab);
-    const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? JOB_TABS.length - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    const next = JOB_TABS[(to + JOB_TABS.length) % JOB_TABS.length];
-    setTab(next.id);
-    document.getElementById(`jobs-tab-${next.id}`)?.focus();
-  }
-
   let rowIndex = 0;
 
   return (
     <div className="scroll">
       <main className="inbox">
+        {/* L'en-tête de main (choix de Ben du 26/10 : « tout le reste comme mon ancienne version ») ;
+            à droite, les outils d'en-tête de la DA : le sélecteur d'espace (capture 1) et « Scanner ». */}
         <div className="inbox-head has-tools">
-          <div className="ph-title">
-            <h1>Inbox</h1>
-            <ScanStatus />
-          </div>
+          <h1>Inbox</h1>
           {/* Pas de total du catalogue ici : c'est un chiffre de volume, et il est faux à
               l'œil (l'essentiel est « faible »). Le chapeau ne dit que ce qui a bougé. */}
           <p className="page-sum">
@@ -451,131 +431,89 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
               "Rien de nouveau depuis ton dernier passage"
             )}
           </p>
-          <PageTools scan={false} />
+          <PageTools />
         </div>
 
-        {/* Bande d'état (le « Status · Applications Submitted · Job Matches Found » de la référence) :
-            le scan, les candidatures envoyées, les nouveaux signaux — jamais le total du catalogue. */}
-        <InboxStatusStrip sent={jobTabs.counts.sent} fresh={view ? newTotal : null} />
-
-        {/* Onglets-filtres à compteur (« All · Review Matches · Applied · Declined ») ; à droite la
-            recherche (⌘K : offres et entreprises), puis Filtrer et Affichage pour les signaux. */}
-        <div className="jobs-bar">
-          <div className="jobs-tabs" role="tablist" aria-label="Offres de l'espace" onKeyDown={tabKeys}>
-            {JOB_TABS.map((t) => {
-              const n = t.id === "sort" ? (view ? relevantTotal : null) : jobTabs.counts[t.id];
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  id={`jobs-tab-${t.id}`}
-                  aria-selected={tab === t.id}
-                  aria-controls="jobs-panel"
-                  tabIndex={tab === t.id ? 0 : -1}
-                  className={tab === t.id ? "on" : undefined}
-                  onClick={() => setTab(t.id)}
-                >
-                  {t.label}
-                  {n !== null ? <i>{formatCount(n)}</i> : null}
-                </button>
-              );
-            })}
+        {/* Une ligne (Linear) : Filtrer · Affichage ; les filtres actifs en chips dessous.
+            Le score est un filtre comme les autres ; les en-têtes de groupe restent les seuls
+            repères de palier (décision de Ben, 13/10). */}
+        <div className="toolbar">
+          <FilterMenu
+            label="Filtrer"
+            icon={FUNNEL}
+            badge={chips.length}
+            sections={[
+              {
+                title: "Score",
+                options: SCORE_FILTER_OPTIONS.map((o) => ({
+                  id: o.id, label: o.label, hint: formatCount(countOfScoreFilter(o.id, tierCounts)), on: scoreFilter === o.id, pick: () => pickScoreFilter(o.id),
+                })),
+              },
+              { title: "Type", options: kindOptions.map((k) => ({ id: k, label: k, on: kindFilter === k, pick: () => setKindFilter(k) })) },
+              { title: "Source", options: sourceOptions.map((k) => ({ id: k, label: k, on: sourceFilter === k, pick: () => setSourceFilter(k) })) },
+              { title: "Échéance", options: DUE_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: dueFilter === o.id, pick: () => setDueFilter(o.id) })) },
+              {
+                title: "Et aussi",
+                multi: true,
+                options: [
+                  { id: "new", label: "Nouveaux depuis ton dernier passage", hint: formatCount(newCount), on: onlyNew, pick: () => setOnlyNew((v) => !v) },
+                  ...(network.linksAvailable && network.links.length > 0
+                    ? [{ id: "network", label: "Avec un contact", hint: formatCount(networkCount), on: onlyNetwork, pick: () => setOnlyNetwork((v) => !v) }]
+                    : []),
+                ],
+              },
+            ]}
+          />
+          <FilterMenu
+            label="Affichage"
+            value={
+              sort !== "score" || group !== "auto"
+                ? `${SORT_OPTIONS.find((o) => o.id === sort)!.label}${group !== "auto" ? ` · ${GROUP_OPTIONS.find((o) => o.id === group)!.label}` : ""}`
+                : undefined
+            }
+            sections={[
+              { title: "Tri", options: SORT_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: sort === o.id, pick: () => setSort(o.id) })) },
+              { title: "Grouper", options: GROUP_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: group === o.id, pick: () => setGroup(o.id) })) },
+            ]}
+          />
+          <div className="right">
+            {/* Le compteur ne parle que quand un filtre change ce qui est affiché. */}
+            {view && visibleCount !== relevantTotal ? (
+              <span>
+                <b>{formatCount(visibleCount)}</b> affiché{visibleCount > 1 ? "s" : ""}
+              </span>
+            ) : null}
+            {aside.total > 0 && view && visibleCount !== relevantTotal ? <span className="sep">·</span> : null}
+            {aside.total > 0 ? (
+              <a className="aside-link" href="#mis-de-cote">{formatCount(aside.total)} mis de côté</a>
+            ) : null}
           </div>
-          <div className="jobs-tools">
-            <button type="button" className="search-launch" onClick={() => window.dispatchEvent(new Event("kairo:open-cmdk"))} aria-label="Rechercher une offre ou une entreprise (Cmd K)">
-              <span>Rechercher une offre ou une entreprise…</span>
-              <Icon name="search" size={15} />
+        </div>
+        {chips.length > 0 ? (
+          <div className="fchips" role="group" aria-label="Filtres actifs">
+            {chips.map((c) => (
+              <span key={c.key} className="fchip">
+                {c.label} <b>{c.value}</b>
+                <button type="button" className="x" aria-label={`Retirer le filtre ${c.label}`} onClick={c.remove}>
+                  {CLOSE}
+                </button>
+              </span>
+            ))}
+            <button type="button" className="tiers-reset" onClick={resetFilters}>
+              Effacer les filtres
             </button>
-            {/* Filtrer · Affichage (décision de Ben du 13/10, « une ligne ») : le score est un filtre
-                comme les autres ; les en-têtes de groupe restent les seuls repères de palier. */}
-            {tab === "sort" ? (
-              <>
-              <FilterMenu
-                label="Filtrer"
-                icon={FUNNEL}
-                badge={chips.length}
-                sections={[
-                  {
-                    title: "Score",
-                    options: SCORE_FILTER_OPTIONS.map((o) => ({
-                      id: o.id, label: o.label, hint: formatCount(countOfScoreFilter(o.id, tierCounts)), on: scoreFilter === o.id, pick: () => pickScoreFilter(o.id),
-                    })),
-                  },
-                  { title: "Type", options: kindOptions.map((k) => ({ id: k, label: k, on: kindFilter === k, pick: () => setKindFilter(k) })) },
-                  { title: "Source", options: sourceOptions.map((k) => ({ id: k, label: k, on: sourceFilter === k, pick: () => setSourceFilter(k) })) },
-                  { title: "Échéance", options: DUE_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: dueFilter === o.id, pick: () => setDueFilter(o.id) })) },
-                  {
-                    title: "Et aussi",
-                    multi: true,
-                    options: [
-                      { id: "new", label: "Nouveaux depuis ton dernier passage", hint: formatCount(newCount), on: onlyNew, pick: () => setOnlyNew((v) => !v) },
-                      ...(network.linksAvailable && network.links.length > 0
-                        ? [{ id: "network", label: "Avec un contact", hint: formatCount(networkCount), on: onlyNetwork, pick: () => setOnlyNetwork((v) => !v) }]
-                        : []),
-                    ],
-                  },
-                ]}
-              />
-              <FilterMenu
-                label="Affichage"
-                value={
-                  sort !== "score" || group !== "auto"
-                    ? `${SORT_OPTIONS.find((o) => o.id === sort)!.label}${group !== "auto" ? ` · ${GROUP_OPTIONS.find((o) => o.id === group)!.label}` : ""}`
-                    : undefined
-                }
-                sections={[
-                  { title: "Tri", options: SORT_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: sort === o.id, pick: () => setSort(o.id) })) },
-                  { title: "Grouper", options: GROUP_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: group === o.id, pick: () => setGroup(o.id) })) },
-                ]}
-              />
-              </>
-            ) : null}
-          </div>
-        </div>
-        {/* Les filtres actifs en chips, et ce qu'ils mettent de côté, sur une ligne sous les onglets. */}
-        {tab === "sort" && (chips.length > 0 || aside.total > 0) ? (
-          <div className="jobs-meta">
-            {chips.length > 0 ? (
-              <div className="fchips" role="group" aria-label="Filtres actifs">
-                {chips.map((c) => (
-                  <span key={c.key} className="fchip">
-                    {c.label} <b>{c.value}</b>
-                    <button type="button" className="x" aria-label={`Retirer le filtre ${c.label}`} onClick={c.remove}>
-                      {CLOSE}
-                    </button>
-                  </span>
-                ))}
-                <button type="button" className="tiers-reset" onClick={resetFilters}>
-                  Effacer les filtres
-                </button>
-              </div>
-            ) : null}
-            <div className="right">
-              {/* Le compteur ne parle que quand un filtre change ce qui est affiché. */}
-              {view && visibleCount !== relevantTotal ? (
-                <span>
-                  <b>{formatCount(visibleCount)}</b> affiché{visibleCount > 1 ? "s" : ""}
-                </span>
-              ) : null}
-              {aside.total > 0 && view && visibleCount !== relevantTotal ? <span className="sep">·</span> : null}
-              {aside.total > 0 ? (
-                <a className="aside-link" href="#mis-de-cote">{formatCount(aside.total)} mis de côté</a>
-              ) : null}
-            </div>
           </div>
         ) : null}
 
+        {/* Le tableau de la capture 2 (choix de Ben du 26/10), la note en première colonne. */}
         <div className="jobs-thead" aria-hidden="true">
+          <span>Note</span>
           <span>Entreprise</span>
           <span>Offre</span>
-          <span>{tab === "sort" ? "Échéance" : "Mis à jour"}</span>
+          <span>Échéance</span>
           <span>Action</span>
         </div>
-        {tab !== "sort" ? (
-          <TrackedRows tab={tab} items={jobTabs.rows[tab]} />
-        ) : (
-        <section className="panel feed" id="jobs-panel" role="tabpanel" aria-labelledby="jobs-tab-sort" ref={feedRef} aria-busy={loading}>
+        <section className="panel feed" ref={feedRef} aria-label="Signaux à trier" aria-busy={loading}>
           {ordered.length === 0 && rendered.length === 0 ? (
             <div className="empty" role="status">
               <svg className="glyph" viewBox="0 0 44 24" fill="none" aria-hidden="true">
@@ -675,7 +613,6 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
             </div>
           ) : null}
         </section>
-        )}
       </main>
     </div>
   );
@@ -761,6 +698,8 @@ function FeedRow({
       onFocus={onSelect}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
     >
+      {/* La note d'abord (choix de Ben du 26/10 : « qu'on voit la note en premier »), comme sur main. */}
+      <ScoreBadge score={opp.score} provisional={provisional} />
       <div className="j-co">
         <Tile company={opp.company} size={24} />
         <span className="j-co-name">{opp.company}</span>
@@ -770,12 +709,8 @@ function FeedRow({
         {/* La ligne entière est le lien vers la fiche (étiré) ; l'annonce d'origine : « o » ou la fiche. */}
         <div className="f-title">
           <OfferLink id={opp.id} onOpen={onOpen} stretch focusable={false}>{opp.title}</OfferLink>
-          <ScoreBadge score={opp.score} provisional={provisional} />
-          {/* ⓘ de la référence : la raison de la note, lue au survol et par les lecteurs d'écran ; le clic ouvre la fiche. */}
-          <button type="button" className="why-i" title={reason} aria-label={`Pourquoi ce score : ${reason}`} onClick={(e) => { e.stopPropagation(); onOpen(); }}>
-            <Icon name="info" size={14} />
-          </button>
         </div>
+        {/* La raison de la note sous le titre (décision 8 du labo, B). */}
         <div className="f-reason" title={provisional ? `Score provisoire (repli heuristique) — ${reason}` : reason}>
           {HORIZON_GLYPH}
           {provisional ? <span className="prov-tag">provisoire</span> : null}

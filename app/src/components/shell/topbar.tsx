@@ -1,21 +1,19 @@
 "use client";
 
 /**
- * En-tête de page (proposition « AIApply », 25/10/2026 — docs/refonte-aiapply/RAPPORT.md). La barre
- * du haut disparaît : comme dans la référence, chaque page porte son en-tête — le titre, un statut
- * vivant (« Scan en cours » / « À jour »), et à droite les outils de la page (`PageTools`) : le
- * quota de l'IA du compte (les « crédits » de la référence ; rien pour le propriétaire), le
- * sélecteur d'espace (GlassMenu, gardé) et « Scanner » en pilule (propriétaire).
+ * En-tête de page (DA « AIApply », choix de Ben du 26/10 — docs/refonte-aiapply/RAPPORT.md). La barre
+ * du haut disparaît : comme dans la référence, chaque page porte son en-tête, et à droite ses outils
+ * (`PageTools`) : le quota de l'IA du compte (les « crédits » de la référence ; rien pour le
+ * propriétaire), le sélecteur d'espace (GlassMenu, gardé) et « Scanner » en pilule (propriétaire).
  * `Topbar` ne rend plus rien : il garde les raccourcis 1 · 2 · 3 des espaces, partout dans le shell.
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
-import { formatDateShort, formatRelative } from "@/lib/format";
 import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
 import { runScan } from "@/lib/scan";
-import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
+import { useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
 import { Icon } from "@/components/ui/icons";
@@ -50,30 +48,6 @@ export function Topbar() {
   }, [global, modalOpen, setSpace]);
 
   return null;
-}
-
-/**
- * Statut vivant à côté du titre (le « Searching Now » de la référence) : le scan en cours, sinon
- * l'heure du dernier — jamais un faux « en direct ». Point vert = à jour, accent qui pulse = en cours.
- */
-export function ScanStatus() {
-  const state = useAppState();
-  const lastRun = selectLastRun(state);
-  if (state.scanning) {
-    return (
-      <span className="live-status scanning" role="status">
-        <span className="live-dot" aria-hidden="true" />
-        Scan en cours
-      </span>
-    );
-  }
-  if (!lastRun) return null;
-  return (
-    <span className="live-status" title={`Dernier scan : ${formatDateShort(lastRun.startedAt)}`}>
-      <span className="live-dot" aria-hidden="true" />
-      À jour <span className="live-when">· scan <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time></span>
-    </span>
-  );
 }
 
 /**
