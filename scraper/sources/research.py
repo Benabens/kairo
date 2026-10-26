@@ -11,7 +11,7 @@ Une ligne du registre = un programme de recherche d'été (CONTEXT.md), sur la p
 - ensuite (`research_programs.py sync`) : chaque page (et ses sous-pages) demandée une fois par
   jour par le client poli (`PoliteHttp` : KairoBot, robots.txt, une requête par seconde et par
   hôte, aucun défi contourné — un refus ou un défi met la ligne en « non couvert »), son texte
-  gardé dans `research_page` (migration 187), table que seuls les workers lisent.
+  gardé dans `research_page` (migration 192), table que seuls les workers lisent.
 
 Ce module ne lit rien de la page au-delà de son texte : date limite, financement et conditions
 sont lus par le modèle et vérifiés par le code (`research_read.py`), jamais devinés ici.
@@ -288,7 +288,7 @@ def fetch_page(http, programme: Programme) -> Fetched:
 class ResearchProgramsSource(Source):
     """Les programmes du registre au catalogue, SANS réseau : une ligne par programme allumé,
     son résumé écrit par Kairo. Les pages sont lues à part (`research_programs.py sync`) et
-    gardées hors de la portée des comptes (table `research_page`, migration 187)."""
+    gardées hors de la portée des comptes (table `research_page`, migration 192)."""
 
     name = "research"
 

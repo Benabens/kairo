@@ -219,14 +219,14 @@ class Seeker:
     languages: frozenset[str] = frozenset()
     level: str | None = None
     # Ce que l'éligibilité d'un programme de recherche lit (école, pays d'inscription,
-    # nationalités, année : migration 187). None = aucun programme jugé (ancien appelant).
+    # nationalités, année : migration 192). None = aucun programme jugé (ancien appelant).
     applicant: el.Applicant | None = None
 
     @classmethod
     def from_profile(
         cls, row: dict | None, institutions: dict[str, el.Institution] | None = None
     ) -> Seeker:
-        """Ligne `profile` d'un compte (colonnes des migrations 090 et 187 + `study_level`) ;
+        """Ligne `profile` d'un compte (colonnes des migrations 090 et 192 + `study_level`) ;
         `institutions` : les établissements du registre, pour reconnaître son école."""
         row = row or {}
         level = row.get("study_level")

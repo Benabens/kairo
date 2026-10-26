@@ -395,14 +395,14 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
 }
 
 /**
- * Études (migration 187) : ce que l'éligibilité des programmes de recherche lit — école, pays
+ * Études (migration 192) : ce que l'éligibilité des programmes de recherche lit — école, pays
  * d'inscription, nationalités, année. Lu par le seul calcul déterministe du scraper
  * (`scoring/eligibility.py`) : rien ne part à une IA. Un champ vide laisse « à vérifier ».
  */
 const NO_STUDIES: Studies = { school: "", schoolCountry: null, citizenships: [], studyYear: null };
 
 function StudiesSection({ studies: given, onChange }: { studies: Studies | null | undefined; onChange: (next: Studies) => void }) {
-  // `null` : la base n'a pas les colonnes (187) ; absent : profil pas encore enregistré — vide.
+  // `null` : la base n'a pas les colonnes (192) ; absent : profil pas encore enregistré — vide.
   const studies = given === null ? null : (given ?? NO_STUDIES);
   const [school, setSchool] = useState(studies?.school ?? "");
   const listId = useId();

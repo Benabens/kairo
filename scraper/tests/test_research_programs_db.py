@@ -1,4 +1,4 @@
-"""Tests SQL de la migration 187 (programmes de recherche, partie 1).
+"""Tests SQL de la migration 192 (programmes de recherche, partie 1).
 
 Le profil gagne ce que l'éligibilité lit — école, pays d'inscription, nationalités, année
 d'études — lu et écrit par le seul compte (RLS `(select auth.uid())`), borné par la base ;

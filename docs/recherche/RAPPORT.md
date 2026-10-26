@@ -39,7 +39,7 @@ Glossaire : `CONTEXT.md` › « Recherche en labo » (programme de recherche, co
   cite l'exigence ; le visa reste à la règle du lieu. Aucune renotation IA (seul `rank_version` change).
   La note d'intérêt vient de l'IA comme pour toute offre ; un programme reste dans la fenêtre de lecture
   de l'IA quel que soit son âge (`account_score.py`).
-- **Profil** (migration 187) : école, pays d'inscription, nationalités (5 au plus), année d'études —
+- **Profil** (migration 192) : école, pays d'inscription, nationalités (5 au plus), année d'études —
   Réglages › Études (badge « Recherche »), suggestions des établissements du registre, « Reconnue : EPFL ».
   Rien de ceci ne part à un modèle ni dans un journal (la nationalité n'entre que dans l'empreinte du barème).
 - **Page Labos** (`/labos`, sidebar) : la liste des programmes (date limite + compte à rebours,
@@ -237,8 +237,8 @@ année, nationalité française, inscrit en Suisse. Urgent : **MPI Computer Scie
 
 ## Migration
 
-**187** (`supabase/migrations/187_research_programs.sql`, retour : `supabase/rollback/187_…_down.sql` ;
-numérotée 187 le 26/10 : 179 à 181, 185 et 186 sont prises par d'autres branches — cv-jury, mcp-v2, leviers),
+**192** (`supabase/migrations/192_research_programs.sql`, retour : `supabase/rollback/192_…_down.sql` ;
+numérotée 187, puis renumérotée 192 le 26/10 à la release : 187 est `187_mcp_token_role` sur main, 185, 190 et 191 sont en prod),
 **à appliquer AVANT le déploiement de l'app** : profil (`school`, `school_country`, `citizenships`,
 `study_year`, bornés par trigger), table `research_page` (workers seulement), type de job
 `research_read`, `inbox_view` rejouée (corps de la 125, une ligne : le type connu). Additive ; testée sur
@@ -278,7 +278,7 @@ Postgres local (`tests/test_research_programs_db.py`, deux comptes, verrou paywa
 
 Rejoués après le rebase sur `main` du 26/10 (34 commits, dont la DA AIApply et le MCP v2 ; la CI GitHub ne
 démarre plus — facturation —, donc tout est rejoué en local) : Python 2 973 tests, base comprise (Postgres
-local remis à zéro, toutes les migrations de `main` + 187), dont lecture 144, éligibilité, source/sync,
+local remis à zéro, toutes les migrations de `main` + 192), dont lecture 144, éligibilité, source/sync,
 classement et copilote 42, SQL 10 ; ruff. App : tsc, eslint, 1 147 tests (parité Inbox SQL/TS rejouée), build de
 production. MCP : `npm run verify` (typecheck, biome, 379 tests, build). Bout en bout (job « CI · Bout en
 bout » rejoué avec PostgREST v16.4 local, deux comptes) : scraper 50, app 47 (l'attendu du profil gagne
@@ -288,4 +288,4 @@ ses études vides). Captures 1440 / 390 refaites dans le nouveau design :
 ## Seams testés (mp-tdd)
 
 `eligibility.judge` · `research_read.validate` · `rerank.plan_eligibility` + `feasibility.rerank` ·
-`research_programs.sync_pages` / `read_row` (réponses enregistrées, aucun réseau) · SQL 187 · `lib/research.ts`.
+`research_programs.sync_pages` / `read_row` (réponses enregistrées, aucun réseau) · SQL 192 · `lib/research.ts`.

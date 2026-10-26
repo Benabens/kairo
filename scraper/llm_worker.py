@@ -101,7 +101,7 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
     "deadlines": (["deadlines_llm.py"], ("limit",)),
     "requirements": (["requirements.py"], ("days", "limit", "recheck", "ids")),
     "apply_plan": (["apply_plan.py"], ("opportunity", "queued", "force")),
-    # Pages des programmes de recherche (migration 187) : un travail du catalogue, fait pour le
+    # Pages des programmes de recherche (migration 192) : un travail du catalogue, fait pour le
     # propriétaire sur son abonnement (`research_programs.py`).
     "research_read": (["research_programs.py", "read"], ("limit",)),
 }

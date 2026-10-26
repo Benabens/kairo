@@ -4,7 +4,7 @@ Règle (`CLAUDE.md` › Sources directes, `docs/CATALOGUE-PUBLIC.md`) : une sour
 
 Ce que Kairo fait de ces pages, depuis cette lecture (règle des sources directes de `CLAUDE.md`, celle du 21/10) :
 - le texte d'une page n'est **jamais** montré à un compte ni gardé au catalogue (table `research_page`, workers
-  seulement, migration 187) ; le catalogue porte un résumé écrit par Kairo, des faits (dates, financement,
+  seulement, migration 192) ; le catalogue porte un résumé écrit par Kairo, des faits (dates, financement,
   éligibilité) et de **courtes citations** (320 caractères au plus) avec le lien de la page ;
 - **« interdit la reprise »** : la ligne du registre porte `tos_restricted: true` — le programme est lu une fois par
   jour, et **réservé au propriétaire** (`opportunity.owner_only`, posé par `research_programs.py sync`) tant que

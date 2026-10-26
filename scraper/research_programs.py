@@ -11,7 +11,7 @@
 
 Le registre (`research_programs.yaml`) dit QUELS programmes Kairo tient ; le scan (`run.py`,
 source `custom:research`) en pose les lignes au catalogue, sans leur texte ; `sync` lit les
-pages officielles (client poli) et en garde le texte dans `research_page` (migration 187), que
+pages officielles (client poli) et en garde le texte dans `research_page` (migration 192), que
 seuls les workers lisent ; `read` en fait LIRE au modèle les citations — date limite, dates,
 financement, conditions d'éligibilité, dossier académique — que `research_read.validate`
 vérifie mot pour mot et lit lui-même (dates, pays, années). Seules ces citations courtes, avec

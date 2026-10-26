@@ -1,5 +1,6 @@
 -- =============================================================================
--- 187 — Programmes de recherche d'été, partie 1 (26/10/2026, docs/recherche/RAPPORT.md).
+-- 192 — Programmes de recherche d'été, partie 1 (26/10/2026, docs/recherche/RAPPORT.md).
+--   Écrite comme 187, renumérotée 192 le 26/10 (187 = 187_mcp_token_role sur main).
 --
 -- Un programme de recherche (CONTEXT.md) est une offre de l'espace Programmes, de type
 -- `research_program`, tenue d'après le registre `scraper/research_programs.yaml` (source
@@ -33,7 +34,7 @@
 -- `paywall`, 140) ; les workers lisent en service_role. Rejouable.
 -- À appliquer AVANT le déploiement de l'app (Réglages › Études écrit ces colonnes ; sans
 -- elles l'app tourne, la section dit qu'elle n'est pas encore disponible).
--- Retour arrière : supabase/rollback/187_research_programs_down.sql.
+-- Retour arrière : supabase/rollback/192_research_programs_down.sql.
 -- =============================================================================
 
 alter table public.profile add column if not exists school         text;
@@ -42,7 +43,7 @@ alter table public.profile add column if not exists citizenships   text[] not nu
 alter table public.profile add column if not exists study_year     smallint;
 
 comment on column public.profile.school is
-  'École où le compte est inscrit, telle qu''il l''écrit. Reconnue par égalité aux noms du registre des programmes de recherche (187).';
+  'École où le compte est inscrit, telle qu''il l''écrit. Reconnue par égalité aux noms du registre des programmes de recherche (192).';
 comment on column public.profile.school_country is
   'Pays d''inscription (ISO-2). Vide = conditions de pays d''inscription « à vérifier ».';
 comment on column public.profile.citizenships is
@@ -95,7 +96,7 @@ create table if not exists public.research_page (
 );
 
 comment on table public.research_page is
-  'Texte des pages officielles des programmes de recherche (187), lu par research_programs.py sync. Workers seulement : jamais montré à un compte (citations courtes au catalogue).';
+  'Texte des pages officielles des programmes de recherche (192), lu par research_programs.py sync. Workers seulement : jamais montré à un compte (citations courtes au catalogue).';
 
 alter table public.research_page enable row level security;
 revoke all on public.research_page from public, anon, authenticated;
