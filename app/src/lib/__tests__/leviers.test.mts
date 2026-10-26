@@ -14,6 +14,7 @@ import {
   relativeDay,
   toRow,
   type Levier,
+  isDay,
 } from "../leviers/levier.ts";
 import { LEVIER_SUGGESTIONS, draftFromSuggestion, openSuggestions } from "../leviers/suggestions.ts";
 import type { InterviewTrace } from "../company-history.ts";
@@ -242,4 +243,12 @@ test("Aujourd'hui ouvre le levier ; la liste pour un agent et le .ics le disent"
 
 test("sans leviers (migration absente), l'agenda est celui d'avant", () => {
   assert.deepEqual(agendaEntries({ echeances: [], deadlines: [], reminders: [], today: TODAY }), []);
+});
+
+test("un jour qui n'existe pas (31 février) est refusé avant la base", () => {
+  assert.equal(isDay("2026-02-28"), true);
+  assert.equal(isDay("2028-02-29"), true);
+  assert.equal(isDay("2026-02-29"), false);
+  assert.equal(isDay("2026-02-31"), false);
+  assert.equal(isDay("2026-13-01"), false);
 });

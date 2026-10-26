@@ -1280,7 +1280,8 @@ export class AppStore {
     this.persist(() => run(removeLevierAction(id)), {
       label: "Suppression du levier",
       undo: () => this.set({ leviers: [...(this.state.leviers ?? []), before] }),
-      retry: () => void run(removeLevierAction(id)),
+      // « Réessayer » arrive après `undo` (le levier est revenu) : on refait tout, liste comprise.
+      retry: () => void this.removeLevier(id),
     });
     return before;
   }
