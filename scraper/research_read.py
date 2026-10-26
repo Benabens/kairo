@@ -409,7 +409,27 @@ def _n(word: str) -> int:
     return int(word) if word.isdigit() else _ORDINALS[word.lower()]
 
 
-def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
+# Une rentrée nommée juste après la classe ou l'année (« juniors or seniors in Fall 2027 », « in
+# the 2027-2028 academic year ») : postérieure au jour de lecture, elle vaut « rising ».
+_DATED_RE = re.compile(
+    r"\s*(?:[\w-]+\s+){0,3}?(?:in|during|for)\s+(?:the\s+)?"
+    r"(?:(?:fall|autumn)\s+(?:semester\s+)?(?:of\s+)?(20\d\d)|"
+    r"(20\d\d)\s*[-/–]\s*(?:20)?\d\d\b|academic\s+year\s+(20\d\d))",
+    re.I,
+)
+
+
+def _dated_later(quote: str, end: int, today: date | None) -> bool:
+    m = _DATED_RE.match(quote, end)
+    if m is None or today is None:
+        return False
+    year = int(next(g for g in m.groups() if g))
+    return date(year, 9, 1) > today
+
+
+def years_of(
+    quote: str, today: date | None = None
+) -> tuple[int | None, int | None, int | None] | None:
     """(année min, année min sûre, année max) d'études EN COURS au moment de candidater, lues
     dans la phrase ; None si elle ne se lit pas (« final year » dépend de la longueur du cursus).
 
@@ -452,7 +472,14 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
         return 2, None, None
     # « rising juniors and seniors », « who will be juniors or seniors in fall 2027 » : le futur
     # vaut pour toute l'énumération — on y est l'année d'avant.
-    rising = bool(_FUTURE_YEAR_RE.search(quote)) and not re.search(r"\bcurrent", quote, re.I)
+    last_class = max((m.end() for m in _CLASS_RE.finditer(quote)), default=None)
+    last_year = max((m.end() for m in _YEAR_RE.finditer(quote)), default=None)
+    dated = any(
+        end is not None and _dated_later(quote, end, today) for end in (last_class, last_year)
+    )
+    rising = bool(_FUTURE_YEAR_RE.search(quote) or dated) and not re.search(
+        r"\bcurrent", quote, re.I
+    )
     classes = [
         _CLASSES[c.lower().rstrip("s") if not c.lower().startswith("fresh") else "freshman"]
         - (1 if rising else 0)
@@ -995,6 +1022,7 @@ def _condition(
     institutions: dict[str, el.Institution],
     groups: dict[str, list[str]],
     programme: str = "",
+    today: date | None = None,
 ) -> el.Condition:
     kind = raw["kind"]
     # Les valeurs se lisent dans la phrase privée du nom du programme ; la citation gardée
@@ -1040,7 +1068,7 @@ def _condition(
             negated=negated,
         )
     if kind == "study_year":
-        years = years_of(quote)
+        years = years_of(quote, today)
         if years is None:
             return el.Condition(kind, quote, readable=False)
         lo, sure, hi = years
@@ -1119,7 +1147,7 @@ def validate(
         if why:
             out.dropped.append(f"condition {kind} : {why}")
             continue
-        out.conditions.append(_condition(item, quote, institutions, groups, programme))
+        out.conditions.append(_condition(item, quote, institutions, groups, programme, today))
 
     for item in obj.get("academic") or []:
         if not isinstance(item, dict) or item.get("kind") not in ACADEMIC_KINDS:

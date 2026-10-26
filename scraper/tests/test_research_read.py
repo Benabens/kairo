@@ -930,3 +930,32 @@ def test_sixieme_relecture_new_mexico_n_est_pas_le_mexique() -> None:
         "Open to students enrolled at colleges and universities in New Mexico.", "enrolled_country"
     )
     assert "MX" not in countries
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Applicants must be juniors or seniors in Fall 2027.", (2, None, 3)),
+        ("Students must be classified as juniors or seniors in fall 2027.", (2, None, 3)),
+        (
+            "Eligible students must be juniors or seniors in the 2027-2028 academic year.",
+            (2, None, 3),
+        ),
+        ("Applicants must be sophomores or juniors in the fall of 2027.", (1, None, 2)),
+        ("Applicants must be juniors or seniors in the fall 2026 semester.", (3, None, 4)),
+        (
+            "Applicants should be in their third year of study during the academic year 2026/27.",
+            (3, None, 3),
+        ),
+        (
+            "Applicants must be sophomores, juniors, or seniors who will be enrolled in an "
+            "undergraduate program in fall 2027.",
+            (2, None, 4),
+        ),
+    ],
+)
+def test_septieme_relecture_classe_datee_par_la_rentree(text, expected) -> None:
+    assert rr.years_of(text, today=TODAY) == expected, text
+    # Par la lecture complète aussi (la date du jour vient de `validate`).
+    (c,) = read({"conditions": [cond("study_year", text)]}, text).conditions
+    assert (c.year_min, c.year_min_sure, c.year_max) == expected, text
