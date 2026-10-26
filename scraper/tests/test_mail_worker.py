@@ -141,8 +141,8 @@ def test_le_menage_du_courrier_est_une_passe_de_tous_les_comptes(world):
 # ---------------------------------------------------------------------------------------------
 
 
-def gmail_job(store, user="u1", backend=routing.SDK) -> dict:
-    return job(store, user=user, backend=backend, kind="mail_gmail", payload={})
+def gmail_job(store, user="u1", backend=routing.SDK, **extra) -> dict:
+    return job(store, user=user, backend=backend, kind="mail_gmail", payload={}, **extra)
 
 
 def test_une_boite_deconnectee_ou_sans_acces_ne_lit_rien(world, monkeypatch):
@@ -176,6 +176,32 @@ def test_un_rattrapage_pas_fini_relance_le_job_et_compte_les_lectures(world, mon
     assert row["status"] == "waiting" and row["run_after"]
     (usage,) = store["llm_usage"]
     assert usage["kind"] == "mail_gmail"
+
+
+def test_gmail_qui_limite_le_debit_remet_le_job_en_attente_sans_echec(world, monkeypatch):
+    """Bug du 22/10 : un refus de débit faisait échouer le job neuf fois de suite. Il repart
+    maintenant plus tard, compteur d'essais à zéro, avec la raison en clair."""
+    from datetime import datetime, timedelta
+
+    from mail import connect, gmail
+
+    db, store = world
+    monkeypatch.setattr(connect, "account_of", lambda sb, user: object())
+    throttled = Report(read=2, stopped=True, throttled=True, error=gmail.RATE_LIMITED)
+    monkeypatch.setattr(
+        connect,
+        "run_account",
+        lambda *a, **k: connect.Outcome(
+            report=throttled, error=gmail.RATE_LIMITED, retry_after=timedelta(minutes=15)
+        ),
+    )
+    row = gmail_job(store, attempts=4)
+    before = llm_worker.now()
+    assert run(db, row, Model(billed=True)) == "waiting"
+    assert row["status"] == "waiting" and row["attempts"] == 0
+    assert row["last_error"] == gmail.RATE_LIMITED
+    wait = datetime.fromisoformat(row["run_after"]) - before
+    assert timedelta(minutes=14) < wait < timedelta(minutes=16)
 
 
 def test_le_compte_du_proprietaire_n_est_jamais_lu_par_le_worker_de_l_api(world, monkeypatch):

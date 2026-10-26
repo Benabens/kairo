@@ -1,0 +1,31 @@
+{
+  "status": 403,
+  "headers": {"content-type": "application/json; charset=UTF-8"},
+  "body": {
+    "error": {
+      "code": 403,
+      "message": "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user' of service 'gmail.googleapis.com' for consumer 'project_number:000000000000'.",
+      "errors": [
+        {
+          "message": "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user' of service 'gmail.googleapis.com' for consumer 'project_number:000000000000'.",
+          "domain": "usageLimits",
+          "reason": "rateLimitExceeded"
+        }
+      ],
+      "status": "PERMISSION_DENIED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "RATE_LIMIT_EXCEEDED",
+          "domain": "googleapis.com",
+          "metadata": {
+            "service": "gmail.googleapis.com",
+            "quota_limit": "UnitsPerMinutePerUser",
+            "quota_metric": "gmail.googleapis.com/total_query_cost",
+            "consumer": "projects/000000000000"
+          }
+        }
+      ]
+    }
+  }
+}

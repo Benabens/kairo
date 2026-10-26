@@ -105,6 +105,13 @@ def _sender_evidence(msg: Message, c: Candidate) -> str | None:
     return None
 
 
+def could_attach(msg: Message, candidates: list[Candidate]) -> bool:
+    """Le message PEUT-il se rattacher à une candidature ? Faux seulement quand l'expéditeur ne
+    donne de preuve pour aucune : `attach` rend alors None quel que soit le texte. Ne lit que
+    l'expéditeur — l'en-tête suffit, le corps n'est pas demandé à Gmail pour rien (22/10)."""
+    return any(_sender_evidence(msg, c) is not None for c in candidates)
+
+
 def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     """La candidature du message ; None si le message n'est pas d'un recruteur de ce compte."""
     where = key_of(" ".join([msg.display_name, msg.subject, msg.text[:NAME_WINDOW]]))

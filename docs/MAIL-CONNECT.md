@@ -139,3 +139,49 @@ rattrapage, et Courrier le dit.
 Dossier prêt à soumettre : `docs/mail-connect/VERIFICATION.md` (justification du scope, script
 de la vidéo, CASA). Décision de Ben attendue : la lancer maintenant ou à l'approche des 100
 comptes (coût et délais au § 3 de `docs/MAILSYNC.md`).
+
+## 8. Débit de Gmail (bug du 22/10, PR gmail-quota)
+
+Le 22/10, le job `mail_gmail` de Ben a échoué 9 fois de suite sur un 403 « Quota exceeded for
+quota metric 'Total Query Cost' and limit 'Units per minute per user' » (une tentative toutes les
+30 min, la 10e est passée le 23/10). Cause : la passe demandait chaque message **en entier**, sans
+compter, et Google a durci ses limites le 16/10/2026 (page « Usage limits ») :
+
+| | unités |
+|---|---|
+| limite, par compte et par projet | **6 000 par minute** (1 200 000 par projet) |
+| `messages.list` (une page, jusqu'à 500 identifiants) | 5 |
+| `messages.get`, `format=metadata` | 20 |
+| `messages.get`, `format=full` | 60 |
+
+À 60 unités le message, 100 messages suffisent à remplir la minute ; la première passe de Ben en
+listait plusieurs centaines.
+
+Ce que fait la boîte (`scraper/mail/gmail.py`) :
+- **Budget** par boîte : au plus `UNITS_PER_MINUTE` = 4 800 unités par minute (80 %), jamais plus de
+  `BURST` = 600 d'un coup ; sur n'importe quelle minute, 5 400 < 6 000. Le client du Mac
+  (`mail_sync.py`) est dans un autre projet Google (« kairo-mail-ben ») : quotas séparés.
+- **Refus de débit** — 429, ou 403 de raison `rateLimitExceeded`, `userRateLimitExceeded`,
+  `quotaExceeded` (ou `ErrorInfo` `RATE_LIMIT_EXCEEDED`) : attente exponentielle 1, 2, 4… 64 s avec
+  gigue (`Retry-After` s'il est donné, borné à 120 s), le seau repart de zéro, puis reprise. Une
+  panne 500 / 502 / 503 / 504 : même attente, puis l'erreur comme avant. Au bout de 7 attentes
+  (~2 min), `RateLimited` : la passe s'arrête en le disant, ce qui est lu reste lu, le curseur reste
+  où il en est, et le job repart 15 min plus tard (`THROTTLED_RETRY`) — ni échec, ni « reconnecter ».
+  Un autre 403 (`insufficientPermissions`, `dailyLimitExceeded`…) garde son sens.
+- **Tri sur les en-têtes** (`sync.read_all`) : la passe lit d'abord `From`, `Subject`, `Message-ID`
+  (`format=metadata`) ; un message déjà en base, ou que rien ne peut rattacher
+  (`attach.could_attach` : l'expéditeur ne prouve rien pour aucune candidature) et qui ne peut pas
+  parler d'une candidature (`found.candidate` : expéditeur et objet), est écarté là. Sans perte :
+  ces règles ne lisent que l'expéditeur et l'objet (témoin `test_mail_gmail_quota.py`). Les autres
+  sont demandés en entier juste avant leur lecture, et seulement dans la limite de lectures.
+  Rentable dès que la passe liste plus de 1,5 message par message à lire (toujours le cas d'une
+  passe régulière : deux heures de chevauchement déjà en base, alertes et lettres d'information).
+- **Mesure** au journal du worker : appels par sorte, unités, refus, secondes d'attente.
+
+| passe type (rejouée, `test_mail_gmail_quota.py`) | avant | après |
+|---|---|---|
+| régulière : 40 listés, 12 déjà lus, 20 bruit, 8 de recruteurs | 42 appels, 2 410 unités | 50 appels, 1 290 unités, 9 s |
+| première passe chargée : 400 listés, 100 à lire | 402 appels, 24 010 unités → refus vers le 100e message, passe perdue | 502 appels, 14 010 unités, 168 s, aucun refus |
+
+Les erreurs de débit ne vont jamais dans `mail_gmail.error` : Courrier y propose « Reconnecter
+Gmail ». Elles restent dans `mail_source.error` et la file (`llm_job.last_error`).

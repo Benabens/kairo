@@ -913,16 +913,40 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
                                  kind=mail_connect.KIND, items=outcome.read if outcome else 0)
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
             log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+    cost = _gmail_cost(outcome.usage)
+    if outcome.retry_after:
+        # Gmail limitait encore le débit après ses attentes : ce qui est lu est gardé, le job
+        # repart plus tard — ni un échec, ni une reconnexion.
+        _update(client, job_id, status="waiting", attempts=0,
+                run_after=(now() + outcome.retry_after).isoformat(), last_error=outcome.error)
+        log(f"  · {job_id[:8]} Gmail : {outcome.read} lu(s), débit limité par Google — "
+            f"reprise dans {int(outcome.retry_after.total_seconds() // 60)} min{cost}")
+        return "waiting"
     if outcome.more:
         _update(client, job_id, status="waiting", attempts=0,
                 run_after=(now() + timedelta(seconds=GMAIL_BACKFILL_NEXT_S)).isoformat(),
                 last_error=None)
-        log(f"  ↻ {job_id[:8]} Gmail : {outcome.read} lu(s), rattrapage à suivre")
+        log(f"  ↻ {job_id[:8]} Gmail : {outcome.read} lu(s), rattrapage à suivre{cost}")
         return "waiting"
     _update(client, job_id, status="done", finished_at=now().isoformat(),
             last_error=outcome.error)
-    log(f"  ✓ {job_id[:8]} Gmail : {outcome.read} lu(s)")
+    log(f"  ✓ {job_id[:8]} Gmail : {outcome.read} lu(s){cost}")
     return "done"
+
+
+def _gmail_cost(usage: dict | None) -> str:
+    """Ce qu'une lecture a coûté chez Google, pour le journal (des nombres seulement)."""
+    if not usage:
+        return ""
+    calls = usage.get("calls") or {}
+    s = (f" · {sum(calls.values())} appels Gmail ({calls.get('list', 0)} listes, "
+         f"{calls.get('metadata', 0)} en-têtes, {calls.get('full', 0)} entiers), "
+         f"{usage.get('units', 0)} unités")
+    if usage.get("throttled"):
+        s += f", {usage['throttled']} refus de débit"
+    if usage.get("waited_s"):
+        s += f", {usage['waited_s']} s d'attente"
+    return s
 
 
 # --------------------------------------------------------------------------- #
