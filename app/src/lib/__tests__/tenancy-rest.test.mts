@@ -193,7 +193,9 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     // Premier profil : tout est à faire, la notation et le classement.
     assert.deepEqual(await data.persistProfile(alice, profile, { onboarding: true }), { rescore: true, rerank: true });
     const boot = await data.supabaseBootstrapData(alice);
-    assert.deepEqual(boot.profile, { ...profile, maxFullTimeMonths: null });
+    // Les études (187) existent en base : vides tant que Réglages › Études ne les remplit pas.
+    const noStudies = { school: "", schoolCountry: null, citizenships: [], studyYear: null };
+    assert.deepEqual(boot.profile, { ...profile, maxFullTimeMonths: null, studies: noStudies });
     // Modifier ensuite dans Réglages : même ligne. Un lieu souhaité ne périme rien ; l'intitulé
     // périme les notes ; les pays, les langues ou le niveau périment le classement seul.
     assert.deepEqual(await data.persistProfile(alice, { ...profile, locations: ["Paris"] }), { rescore: false, rerank: false });
