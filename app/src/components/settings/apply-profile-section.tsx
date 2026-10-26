@@ -26,6 +26,7 @@ import {
   EEO_LABELS,
   EEO_OPTIONS,
   MONTHS_FR,
+  RESEARCH_ANCHOR,
   WORK_COUNTRIES,
   WORK_COUNTRY_LABELS,
   namesFromText,
@@ -37,6 +38,7 @@ import {
 } from "@/lib/apply-profile";
 import { DocumentControl } from "@/components/copilot/documents";
 import { GradeTables } from "./grade-tables";
+import { ResearchList } from "./research-list";
 
 /** Pays de résidence proposés (ISO-2) : ceux que l'exécuteur sait lire dans une liste de formulaire. */
 const COUNTRIES: [string, string][] = [
@@ -73,8 +75,24 @@ export function ApplyProfileSection() {
     };
   }, []);
 
-  // Pas encore lu, ou compte propriétaire : rien à montrer (son profil candidat vit sur son Mac).
-  if (!loaded || loaded.owner || !profile || !sensitive) return null;
+  // Arrivée depuis le copilote (« Ajouter une publication ») : la section se charge après la
+  // page, le navigateur ne l'a pas trouvée — on y va une fois qu'elle est là.
+  useEffect(() => {
+    if (loaded && window.location.hash === `#${RESEARCH_ANCHOR}`) document.getElementById(RESEARCH_ANCHOR)?.scrollIntoView({ block: "start" });
+  }, [loaded]);
+
+  // Compte propriétaire : son profil candidat vit sur son Mac. Le copilote peut l'envoyer ici
+  // (« Ajouter une publication ») : la section lui dit où écrire.
+  if (loaded?.owner) {
+    return (
+      <section className="set-sect" id={RESEARCH_ANCHOR} aria-labelledby="ap-research-owner">
+        <h2 id="ap-research-owner">Recherche et publications</h2>
+        <p className="set-intro">Ton profil candidat vit sur ton Mac : ajoute tes travaux dans apply/profile.yaml, section research.</p>
+      </section>
+    );
+  }
+  // Pas encore lu : rien à montrer.
+  if (!loaded || !profile || !sensitive) return null;
 
   function edit(next: ApplyProfileData) {
     setProfile(next);
@@ -240,6 +258,14 @@ export function ApplyProfileSection() {
             onCommit={(programming_languages) => save({ ...profile, skills: { programming_languages } })}
           />
         </div>
+      </Row>
+
+      <Row
+        label="Recherche et publications"
+        help="Articles, prépublications, posters, rapports, mémoires. Quand un formulaire demande tes publications, un lien arXiv ou ton expérience de recherche, Kairo cite ces travaux tels quels, avec leur statut : un travail soumis reste « soumis »."
+      >
+        {/* Le profil le plus récent : « Annuler » un retrait arrive après d'autres saisies. */}
+        <ResearchList items={profile.research} onChange={(research) => save({ ...(latest.current ?? profile), research })} />
       </Row>
 
       <Row label="Stage d'été" help="Les dates de ton année en cours. Kairo ne les suppose jamais : sans elles, il te les demande.">

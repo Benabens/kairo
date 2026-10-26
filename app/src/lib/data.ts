@@ -68,23 +68,23 @@ import type {
 } from "./types";
 import { profileMakesScoresStale } from "./llm-jobs";
 import { cleanLanguages, cleanPlaces, feasibilityChanged } from "./feasibility";
-import { DEFAULT_PIPELINE_PREFS, type PipelinePrefs } from "./pipeline-board";
+import { DEFAULT_PIPELINE_PREFS, parsePipelinePrefs, type PipelinePrefs } from "./pipeline-board";
 import { readPipelinePrefs } from "./pipeline-prefs";
-import type { CompanyProcess } from "./company-process";
+import { parseCompanyProcesses, type CompanyProcess } from "./company-process";
 import { readCompanyProcesses } from "./company-process-db";
-import type { CompanyReapply, InterviewTrace, PostingRule } from "./company-history";
-import { readAliasGroups, readCompanyReapplies, readInterviewTraces, readPostingRules } from "./company-history-db";
+import { parseAliasGroups, parseCompanyReapplies, parseInterviewTraces, parsePostingRule, type CompanyReapply, type InterviewTrace, type PostingRule } from "./company-history";
+import { readAliasGroups, readCompanyReapplies, readInterviewTraces, readPostingRules, readTrackedPostingRules } from "./company-history-db";
 import { demoInterviews } from "./interviews/demo";
 import { readEcheances } from "./agenda/db";
 import { DEMO_ECHEANCES } from "./agenda/demo";
 import { DEMO_LEVIERS } from "./leviers/demo";
 import { readLeviers } from "./leviers/db";
 import type { Levier } from "./leviers/levier";
-import type { Echeance } from "./agenda/echeance";
-import { readCompanyTargets } from "./targets-db";
-import type { CompanyTarget } from "./targets";
-import type { OfferExpiry } from "./offer-health";
-import { readOfferExpiries } from "./offer-health-db";
+import { fromRow as echeanceFromRow, type Echeance, type EcheanceRow } from "./agenda/echeance";
+import { readCompanyTargets, type TargetsRead } from "./targets-db";
+import { parseTargets, type CompanyTarget } from "./targets";
+import { parseExpiry, type OfferExpiry } from "./offer-health";
+import { readOfferExpiries, readTrackedExpiries } from "./offer-health-db";
 import { parseFoundMarks, type FoundMark } from "./mail";
 import { readFoundMarks } from "./mail-db";
 
@@ -938,19 +938,109 @@ async function fetchTrackedRows(sb: SupabaseClient): Promise<TrackedRow[]> {
   return rows.map((r) => ({ ...r, opportunity: offers.get(r.opportunity_id) ?? null }));
 }
 
+/** Réponse brute d'une lecture PostgREST, avant mise en forme. */
+type RawRead = { data: unknown; error: { code?: string; message: string } | null };
+
 /**
- * Photo depuis Supabase : cartes du kanban, candidatures, timeline, profil et
- * effectifs de la boîte — de petites requêtes, en UNE vague. Le catalogue
- * (17 000 offres, 31 requêtes, 10 Mo avant le 01/10/2026) n'en fait plus partie.
- * Le client est injecté : client serveur lié aux cookies (`data-server.ts`).
- * Tout est lu sous la RLS du compte connecté : ses candidatures, son profil, sa file.
+ * Ce que le shell lit, avant d'être mis en forme — par une requête par lecture (l'ancien chemin)
+ * ou en une seule (`shell_bundle`, migration 190). Les deux passent ensuite par le même
+ * assemblage : mêmes fonctions d'analyse, même photo.
  */
-export async function supabaseBootstrapData(
-  sb: SupabaseClient,
-  user: SessionUser = { email: null, name: null },
-): Promise<BootstrapData> {
-  const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets, interviewTraces, foundMail, leviers] = await Promise.all([
+export interface ShellReads {
+  /** Le seuil de « nouveau » avec lequel les effectifs ont été comptés. */
+  lastVisitAt: string;
+  appRows: TrackedRow[];
+  actRows: ActivityRow[];
+  runs: RawRead;
+  profiles: RawRead;
+  llmJobs: RawRead;
+  evRows: RawRead;
+  countsRpc: RawRead;
+  ownerRpc: RawRead;
+  lastScan: RawRead;
+  pipelinePrefs: PipelinePrefs;
+  companyProcesses: CompanyProcess[];
+  companyAliasGroups: string[][];
+  companyReapplies: CompanyReapply[];
+  echeances: Echeance[] | null;
+  targets: TargetsRead;
+  interviewTraces: InterviewTrace[];
+  foundMail: Record<string, FoundMark>;
+  /** Offres suivies retirées / délais de leurs annonces ; null = à relire par identifiants. */
+  offerExpiries: Record<string, OfferExpiry> | null;
+  postingRules: Record<string, PostingRule> | null;
+  /** Réponse de `kairo_has_access()` lue avec le reste (lecture groupée seulement). */
+  access?: RawRead;
+}
+
+/**
+ * Jeton refusé par PostgREST (`PGRST30x` : expiré, invalide, « issued at future ») : le shell doit
+ * voir la même erreur que par l'ancien chemin — réessais, attente du décalage d'horloge, purge.
+ */
+function tokenRefused(error: { code?: string; message: string }): boolean {
+  return /^PGRST30/.test(error.code ?? "") || /jwt/i.test(error.message);
+}
+
+/** Fonction `shell_bundle` absente (migration 190 pas encore appliquée) : jusqu'à quand ne pas la redemander. */
+let bundleMissingUntil = 0;
+const BUNDLE_RETRY_MS = 10 * 60_000;
+
+/**
+ * Le shell en une lecture (`shell_bundle`, 190) : mêmes lignes que l'ancien chemin, sous la RLS du
+ * compte. `null` : la fonction manque ou a échoué — l'appelant relit par l'ancien chemin. Un jeton
+ * refusé lève, comme l'ancien chemin l'aurait fait.
+ */
+export async function readShellBundle(sb: SupabaseClient, lastVisitAt: string = lastVisitIso()): Promise<ShellReads | null> {
+  if (Date.now() < bundleMissingUntil) return null;
+  const { data, error } = await sb.rpc("shell_bundle", { p_last_visit: lastVisitAt });
+  if (error) {
+    if (tokenRefused(error)) throw new Error(error.message);
+    // App déployée avant la 190 : on ne redemande pas à chaque rendu (10 min par processus).
+    if (isMissingRpc(error)) bundleMissingUntil = Date.now() + BUNDLE_RETRY_MS;
+    else console.warn("[kairo/shell] lecture groupée illisible, une lecture par table :", error.message);
+    return null;
+  }
+  const b = (data ?? {}) as Record<string, unknown>;
+  const ok = (v: unknown): RawRead => ({ data: v ?? null, error: null });
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const expiries: Record<string, OfferExpiry> = {};
+  for (const row of list(b.expiries) as { id: string }[]) {
+    const expiry = parseExpiry(row);
+    if (expiry) expiries[row.id] = expiry;
+  }
+  const rules: Record<string, PostingRule> = {};
+  for (const row of list(b.posting_rules) as { id: string; reapply_wait: unknown; reapply_quote: unknown }[]) {
+    const rule = parsePostingRule(row.reapply_wait, row.reapply_quote);
+    if (rule) rules[row.id] = rule;
+  }
+  return {
+    lastVisitAt,
+    appRows: list(b.tracked) as TrackedRow[],
+    actRows: list(b.activities) as ActivityRow[],
+    runs: ok(list(b.runs)),
+    profiles: ok(list(b.profile)),
+    llmJobs: ok(list(b.llm_jobs)),
+    evRows: ok(list(b.events)),
+    countsRpc: ok(b.inbox_counts),
+    ownerRpc: ok(b.owner),
+    lastScan: ok(b.last_scan),
+    pipelinePrefs: parsePipelinePrefs((list(b.pipeline_pref) as { prefs?: unknown }[])[0]?.prefs),
+    companyProcesses: parseCompanyProcesses(list(b.company_processes)),
+    companyAliasGroups: parseAliasGroups(list(b.alias_groups)),
+    companyReapplies: parseCompanyReapplies(list(b.reapplies)),
+    echeances: (list(b.echeances) as EcheanceRow[]).map(echeanceFromRow),
+    targets: { available: true, targets: parseTargets(list(b.targets)) },
+    interviewTraces: parseInterviewTraces(list(b.interviews)),
+    foundMail: parseFoundMarks(list(b.found_marks)),
+    offerExpiries: expiries,
+    postingRules: rules,
+    access: ok(b.access),
+  };
+}
+
+/** L'ancien chemin : une requête par lecture, toutes dans la même vague. */
+async function collectShellReads(sb: SupabaseClient, lastVisitAt: string): Promise<ShellReads> {
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets, interviewTraces, foundMail, offerExpiries, postingRules] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -991,9 +1081,34 @@ export async function supabaseBootstrapData(
     readInterviewTraces(sb),
     // Candidatures trouvées dans les e-mails (176) : leur marque. Jamais bloquant.
     readFoundMarks(sb),
-    // Leviers (185) : la page et l'agenda. Jamais bloquant — table absente → null.
-    readLeviers(sb),
+    // Cartes dont l'annonce est retirée (125), délais de recandidature des annonces suivies (151) :
+    // lus avec le reste (jointure sur ses candidatures) ; illisibles ainsi → par identifiants, après.
+    readTrackedExpiries(sb),
+    readTrackedPostingRules(sb),
   ]);
+  return { lastVisitAt, appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies, echeances, targets, interviewTraces, foundMail, offerExpiries, postingRules };
+}
+
+/**
+ * Photo depuis Supabase : cartes du kanban, candidatures, timeline, profil et
+ * effectifs de la boîte. Le catalogue (17 000 offres, 31 requêtes, 10 Mo avant le
+ * 01/10/2026) n'en fait plus partie ; depuis la 190 tout le reste arrive en UNE
+ * lecture (`shell_bundle`), l'ancien chemin (une requête par table) en repli.
+ * Le client est injecté : client serveur lié aux cookies (`data-server.ts`).
+ * Tout est lu sous la RLS du compte connecté : ses candidatures, son profil, sa file.
+ * `reads` : la lecture groupée déjà faite pour cette requête (`data-server.ts` la partage avec
+ * la garde du paywall) ; `null` = elle a échoué, on relit par l'ancien chemin.
+ */
+export async function supabaseBootstrapData(
+  sb: SupabaseClient,
+  user: SessionUser = { email: null, name: null },
+  reads?: ShellReads | null,
+): Promise<BootstrapData> {
+  // Leviers (185) : la page et l'agenda, lus à côté de la lecture groupée (la 190 ne les connaît
+  // pas). Jamais bloquant — table absente → null.
+  const leviersRead = readLeviers(sb);
+  const r = (reads === undefined ? await readShellBundle(sb) : reads) ?? (await collectShellReads(sb, lastVisitIso()));
+  const { lastVisitAt, appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan } = r;
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
   if (llmJobs.error) console.warn("[kairo/llm] file llm_job illisible :", llmJobs.error.message);
@@ -1001,12 +1116,13 @@ export async function supabaseBootstrapData(
 
   // Cartes du kanban : les offres des candidatures.
   const trackedRows = appRows.map((a) => a.opportunity).filter((o): o is OpportunityRow => o !== null);
-  const [inboxCounts, offerExpiries, postingRules] = await Promise.all([
+  const [inboxCounts, offerExpiries, postingRules, leviers] = await Promise.all([
     supabaseInboxCounts(sb, lastVisitAt, countsRpc, trackedRows),
     // Cartes dont l'annonce est retirée (125) : badge du Pipeline. Sans elle : aucune.
-    readOfferExpiries(sb, trackedRows.map((o) => o.id)),
+    r.offerExpiries ?? readOfferExpiries(sb, trackedRows.map((o) => o.id)),
     // Délais de recandidature des annonces suivies (151) : l'historique par entreprise. Sans elle : aucun.
-    readPostingRules(sb, trackedRows.map((o) => o.id)),
+    r.postingRules ?? readPostingRules(sb, trackedRows.map((o) => o.id)),
+    leviersRead,
   ]);
 
   const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
@@ -1022,18 +1138,18 @@ export async function supabaseBootstrapData(
     user,
     owner: !ownerRpc.error && ownerRpc.data === true,
     lastVisitAt,
-    pipelinePrefs,
-    companyProcesses,
-    companyAliasGroups,
-    companyReapplies,
-    companyTargets: targets.targets,
-    targetsAvailable: targets.available,
+    pipelinePrefs: r.pipelinePrefs,
+    companyProcesses: r.companyProcesses,
+    companyAliasGroups: r.companyAliasGroups,
+    companyReapplies: r.companyReapplies,
+    companyTargets: r.targets.targets,
+    targetsAvailable: r.targets.available,
     postingRules,
-    interviewTraces,
-    echeances,
+    interviewTraces: r.interviewTraces,
+    echeances: r.echeances,
     leviers,
     offerExpiries,
-    foundMail,
+    foundMail: r.foundMail,
     inboxCounts,
   };
 }
@@ -1156,9 +1272,11 @@ export async function supabaseTodaySlice(sb: SupabaseClient, space: Space): Prom
   const clock = viewClock();
   const { today } = clock;
   const until = new Date(Date.parse(`${today}T00:00:00Z`) + TODAY_HORIZON_DAYS * DAY_MS).toISOString().slice(0, 10);
-  const [deadlines, top] = await Promise.all([
-    fetchAllRows<OpportunityRow>((from, to) =>
-      sb
+  // Une annonce retirée (125) n'a plus d'échéance à tenir : écartée par la lecture même. Sans la
+  // 125 (colonne absente), lecture sans ce filtre puis offres retirées relues — aucune, alors.
+  const deadlineRows = (openOnly: boolean) =>
+    fetchAllRows<OpportunityRow>((from, to) => {
+      const q = sb
         .from(OPPORTUNITY_VIEW)
         .select(OPPORTUNITY_COLUMNS, { count: "exact" })
         .eq("space", DB_SPACE[space])
@@ -1167,15 +1285,23 @@ export async function supabaseTodaySlice(sb: SupabaseClient, space: Space): Prom
           `and(deadline.gte.${today},deadline.lte.${until}),` +
             `and(starts_at.gte.${today},starts_at.lte.${until}),` +
             `and(starts_at.lt.${today},ends_at.gte.${today})`,
-        )
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
+        );
+      return (openOnly ? q.is("expired_at", null) : q).order("id", { ascending: true }).range(from, to);
+    });
+  const [open, top] = await Promise.all([
+    deadlineRows(true).catch((err: unknown) => {
+      if (!/expired_at/.test(err instanceof Error ? err.message : String(err))) throw err;
+      return null;
+    }),
     supabaseInboxView(sb, { ...defaultInboxQuery(space, [], clock), group: "none" }, { offset: 0, limit: TODAY_SIGNALS }),
   ]);
-  // Une annonce retirée (125) n'a plus d'échéance à tenir. Sans la 125 : aucune n'est retirée.
-  const retired = await readOfferExpiries(sb, deadlines.map((r) => r.id));
-  return { space, deadlines: deadlines.filter((r) => !retired[r.id]).map(toOpportunity), signals: top.rows };
+  let deadlines = open;
+  if (deadlines === null) {
+    const all = await deadlineRows(false);
+    const retired = await readOfferExpiries(sb, all.map((r) => r.id));
+    deadlines = all.filter((r) => !retired[r.id]);
+  }
+  return { space, deadlines: deadlines.map(toOpportunity), signals: top.rows };
 }
 
 /** Fixtures : mêmes tranches, en mémoire. */
@@ -1238,6 +1364,26 @@ export async function supabaseOfferPage(sb: SupabaseClient, id: string): Promise
   if (!data) return null;
   const row = data as OpportunityRow & { description: string | null };
   return { ...toOpportunity(row), description: row.description ?? "" };
+}
+
+/**
+ * Page d'une offre ET son expiration (125) en une lecture : `/offres/<id>` n'attend plus une
+ * seconde requête. Sans la 125 (colonnes absentes) : l'offre, puis son expiration relue à part.
+ */
+export async function supabaseOfferPageRead(sb: SupabaseClient, id: string): Promise<{ opp: Opportunity; expiry: OfferExpiry | null } | null> {
+  const { data, error } = await sb
+    .from(OPPORTUNITY_VIEW)
+    .select(`${OPPORTUNITY_COLUMNS},description,expired_at,expired_reason,expired_evidence`)
+    .eq("id", id)
+    .maybeSingle();
+  if (error && /expired_/.test(error.message)) {
+    const opp = await supabaseOfferPage(sb, id);
+    return opp ? { opp, expiry: (await readOfferExpiries(sb, [id]))[id] ?? null } : null;
+  }
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row = data as OpportunityRow & { description: string | null };
+  return { opp: { ...toOpportunity(row), description: row.description ?? "" }, expiry: parseExpiry(row) };
 }
 
 /** Mode fixtures : même règle, en mémoire. */

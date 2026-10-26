@@ -8,7 +8,7 @@
  * toutes d'un coup ; créée seule, elle s'annule. Le corps d'un message n'est jamais là : objet,
  * domaine, citation.
  */
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { Tile } from "@/components/ui/atoms";
@@ -39,6 +39,7 @@ import {
   stepChoices,
   whyText,
   type JournalTab,
+  type MailReading,
   type MailRow,
 } from "@/lib/mail";
 import {
@@ -67,7 +68,7 @@ const TABS: { id: JournalTab; label: string }[] = [
   { id: "all", label: "Tout" },
 ];
 
-export function Courrier({ initial, result = null }: { initial: MailScreen; result?: ConnectResult | null }) {
+export function Courrier({ initial, result = null, openMail = null }: { initial: MailScreen; result?: ConnectResult | null; openMail?: string | null }) {
   const state = useAppState();
   const store = useAppStore();
   const [rows, setRows] = useState<MailRow[]>(initial.messages);
@@ -107,6 +108,30 @@ export function Courrier({ initial, result = null }: { initial: MailScreen; resu
     }
   }
 
+  // DA « AIApply » (capture design-refs/aiapply/03-inbox-mails.png, adoptée par Ben le 26/10) : la liste à
+  // gauche, le message choisi dans le volet de lecture à droite ; rien de choisi au départ (sauf `?mail=`).
+  // Un e-mail demandé par l'adresse (`?mail=<id>`) s'ouvre dans le volet, s'il est bien dans le journal.
+  const [picked, setPicked] = useState<string | null>(() => (openMail && initial.messages.some((m) => m.id === openMail) ? openMail : null));
+  const [kind, setKind] = useState<MailReading | "all">("all");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const listed = shown.filter(
+    (r) =>
+      (kind === "all" || r.reading === kind) &&
+      (!q || [r.foundCompany, r.senderDomain, r.subject, r.foundTitle].some((v) => v?.toLowerCase().includes(q))),
+  );
+  const current = rows.find((r) => r.id === picked) ?? null;
+  // Écran étroit : le volet est sous la liste — il vient à l'écran quand on choisit un e-mail.
+  const paneRef = useRef<HTMLElement>(null);
+  function pick(id: string) {
+    const next = id === picked ? null : id;
+    setPicked(next);
+    if (next && window.matchMedia("(max-width: 1100px)").matches) {
+      requestAnimationFrame(() => paneRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    }
+  }
+  const kinds = Array.from(new Set(rows.map((r) => r.reading)));
+
   return (
     <div className="scroll">
       <main className="dash courrier">
@@ -125,7 +150,7 @@ export function Courrier({ initial, result = null }: { initial: MailScreen; resu
                 <span>{found}</span>
               </span>
               {bulk > 0 ? (
-                <button type="button" className="btn btn-primary btn-sm" disabled={adding} onClick={() => void addAll()}>
+                <button type="button" className="btn btn-primary btn-sm btn-pill" disabled={adding} onClick={() => void addAll()}>
                   Tout ajouter ({bulk})
                 </button>
               ) : null}
@@ -138,42 +163,108 @@ export function Courrier({ initial, result = null }: { initial: MailScreen; resu
             <p className="dempty">Le suivi des e-mails n&apos;est pas encore disponible.</p>
           </section>
         ) : (
-          <div className="courrier-board">
-            <section className="dcard mail-journal" aria-labelledby={journalId}>
-              <div className="dcard-head">
-                <Icon name="mail" size={15} className="dcard-ico" />
-                <h2 id={journalId}>Journal du courrier</h2>
-                <div className="seg" role="group" aria-label="Filtrer le journal">
+          <>
+            {/* Barre de la référence : la boîte (« Inbox ▾ »), un filtre de type (« Interview Invite ▾ »), la recherche. */}
+            <div className="mail-bar" role="group" aria-label="Filtrer le courrier">
+              <label className="mail-filter">
+                <Icon name="inbox" size={15} />
+                <span className="sr-only">Journal</span>
+                <select value={tab} onChange={(e) => setTab(e.target.value as JournalTab)}>
                   {TABS.map((t) => (
-                    <button key={t.id} type="button" className={tab === t.id ? "on" : undefined} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
-                      {t.label}
-                      <i>{counts[t.id]}</i>
-                    </button>
+                    <option key={t.id} value={t.id}>{t.label} · {counts[t.id]}</option>
                   ))}
-                </div>
-              </div>
-              <div className="agenda dlist">
-                {shown.length === 0 ? <p className="dempty">{emptyText(tab, state.owner, initial)}</p> : null}
-                {shown.map((row) => (
-                  <MailLine key={row.id} row={row} onRow={replace} onGone={remove} />
-                ))}
-              </div>
-            </section>
+                </select>
+                <Icon name="chevron" size={13} strokeWidth={2} />
+              </label>
+              <label className={`mail-filter${kind !== "all" ? " on" : ""}`}>
+                <Icon name="flag" size={15} />
+                <span className="sr-only">Type de message</span>
+                <select value={kind} onChange={(e) => setKind(e.target.value as MailReading | "all")}>
+                  <option value="all">Tous les types</option>
+                  {kinds.map((k) => (
+                    <option key={k} value={k}>{READING_LABEL[k]}</option>
+                  ))}
+                </select>
+                <Icon name="chevron" size={13} strokeWidth={2} />
+              </label>
+              <label className="mail-search">
+                <span className="sr-only">Rechercher un e-mail</span>
+                <input type="search" placeholder="Rechercher un e-mail…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Icon name="search" size={15} />
+              </label>
+            </div>
 
-            <aside className="mail-side">
-              <GmailCard gmail={initial.gmail} line={sourceLine(gmail, nowIso)} owner={state.owner} />
-              {initial.forward.open && initial.inboundAvailable ? (
-                <ForwardCard initial={initial} domain={initial.forward.domain} line={sourceLine(forward, nowIso)} nowIso={nowIso} />
-              ) : !state.owner ? (
-                <section className="dcard">
-                  <p className="dempty">L&apos;adresse de suivi n&apos;est pas encore ouverte : bientôt, tu pourras faire suivre tes e-mails de recruteurs à Kairo.</p>
-                </section>
-              ) : null}
-            </aside>
-          </div>
+            <div className="mail-split">
+              <section className="mail-list" aria-labelledby={journalId}>
+                <h2 id={journalId} className="sr-only">Journal du courrier</h2>
+                {listed.length === 0 ? <p className="dempty">{q || kind !== "all" ? "Aucun e-mail ne correspond à ces filtres." : emptyText(tab, state.owner, initial)}</p> : null}
+                <ul>
+                  {listed.map((row) => (
+                    <li key={row.id}>
+                      <MailItem row={row} current={row.id === picked} onPick={() => pick(row.id)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section ref={paneRef} className={`mail-pane${current ? " has-mail" : ""}`} aria-label="Volet de lecture" aria-live="polite">
+                {current ? (
+                  <MailLine key={current.id} row={current} onRow={replace} onGone={(id) => { remove(id); setPicked(null); }} />
+                ) : (
+                  <>
+                    <div className="mail-none">
+                      <Icon name="mail" size={34} strokeWidth={1.4} />
+                      <b>Aucun e-mail sélectionné</b>
+                      <span>Choisis un e-mail dans la liste pour le lire et agir.</span>
+                    </div>
+                    {/* D'où vient le courrier : la boîte Gmail et l'adresse de suivi, sous l'état vide. */}
+                    <div className="mail-sources">
+                      <GmailCard gmail={initial.gmail} line={sourceLine(gmail, nowIso)} owner={state.owner} />
+                      {initial.forward.open && initial.inboundAvailable ? (
+                        <ForwardCard initial={initial} domain={initial.forward.domain} line={sourceLine(forward, nowIso)} nowIso={nowIso} />
+                      ) : !state.owner ? (
+                        <section className="dcard">
+                          <p className="dempty">L&apos;adresse de suivi n&apos;est pas encore ouverte : bientôt, tu pourras faire suivre tes e-mails de recruteurs à Kairo.</p>
+                        </section>
+                      ) : null}
+                    </div>
+                  </>
+                )}
+              </section>
+            </div>
+          </>
         )}
       </main>
     </div>
+  );
+}
+
+/** Étiquettes pastel de la référence (« Interview Invite » vert, « Important » rouge, « Medium » jaune). */
+const READING_TONE: Record<MailReading, string> = { interview: "ok", offer: "ok", assessment: "accent", rejection: "danger", ack: "", other: "" };
+const FATE_LABEL_TONE: Record<MailRow["fate"], string> = { pending: "warn", applied: "ok", noted: "", dismissed: "", undone: "" };
+
+/** Une rangée de la liste : l'expéditeur, l'objet, la date, les étiquettes ; le clic l'ouvre dans le volet. */
+function MailItem({ row, current, onPick }: { row: MailRow; current: boolean; onPick: () => void }) {
+  const state = useAppState();
+  const appId = row.applicationId ?? row.candidates[0] ?? null;
+  const app = appId ? Object.values(state.applications).find((a) => a.id === appId) ?? null : null;
+  const opp = app && !isFoundToAdd(row) ? state.opportunities[app.opportunityId] ?? null : null;
+  const company = opp?.company ?? row.foundCompany ?? row.senderDomain;
+  return (
+    <button type="button" className={`mail-item${current ? " on" : ""}`} aria-pressed={current} onClick={onPick}>
+      <span className="mi-top">
+        <b>{company}</b>
+        <time dateTime={row.receivedAt}>{formatDateTime(row.receivedAt)}</time>
+      </span>
+      <span className="mi-subject">{row.subject ?? effectText(row)}</span>
+      <span className="mi-tags">
+        <span className={`mtag${READING_TONE[row.reading] ? ` is-${READING_TONE[row.reading]}` : ""}`}>
+          <Icon name={row.reading === "interview" || row.reading === "assessment" ? "today" : row.reading === "rejection" ? "x-circle" : "mail"} size={12} />
+          {READING_LABEL[row.reading]}
+        </span>
+        <span className={`mtag${FATE_LABEL_TONE[row.fate] ? ` is-${FATE_LABEL_TONE[row.fate]}` : ""}`}>{FATE_BADGE[row.fate]}</span>
+      </span>
+    </button>
   );
 }
 
@@ -281,7 +372,7 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
       <div className="ag-body">
         <div className="ag-title">
           {shown ? (
-            <OfferLink bare id={shown.id} className="mail-open" title="Ouvrir la fiche">
+            <OfferLink bare id={shown.id} url={null} className="mail-open" title="Ouvrir la fiche">
               {company}
             </OfferLink>
           ) : (

@@ -1,0 +1,10 @@
+# Contexte de build de l'image HTTP (mcp/deploy/Dockerfile) : seuls les sources et le lock servent.
+node_modules
+dist
+.env
+.env*
+*.log
+docs
+sql
+src/**/*.test.mts
+src/**/testkit.mts

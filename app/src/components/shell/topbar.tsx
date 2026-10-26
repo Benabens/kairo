@@ -1,53 +1,33 @@
 "use client";
 
 /**
- * Topbar (refonte « Kravio », 17/10/2026) : fil d'Ariane « espace / écran » à gauche ; à droite le
- * sélecteur d'espace (GlassMenu, gardé) et « Scanner » (propriétaire). Ni cloche ni engrenage (choix
- * de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar. La recherche aussi.
+ * En-tête de page (DA « AIApply », choix de Ben du 26/10 — docs/refonte-aiapply/RAPPORT.md). La barre
+ * du haut disparaît : comme dans la référence, chaque page porte son en-tête, et à droite ses outils
+ * (`PageTools`) : le quota de l'IA du compte (les « crédits » de la référence ; rien pour le
+ * propriétaire), le sélecteur d'espace (GlassMenu, gardé) et « Scanner » en pilule (propriétaire).
+ * `Topbar` ne rend plus rien : il garde les raccourcis 1 · 2 · 3 des espaces, partout dans le shell.
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
-import { formatRelative } from "@/lib/format";
+import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
 import { runScan } from "@/lib/scan";
-import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
+import { useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
 import { Icon } from "@/components/ui/icons";
 import { GlassMenu } from "./glass-menu";
 
-const PAGE_NAMES: [string, string][] = [
-  ["/inbox", "Inbox"],
-  ["/pipeline", "Pipeline"],
-  ["/entreprises", "Entreprises"],
-  ["/entretiens", "Entretiens"],
-  ["/leviers", "Leviers"],
-  ["/reseau/chemins", "Chemins"],
-  ["/reseau", "Réseau"],
-  ["/capture", "Capture"],
-  ["/courrier", "Courrier"],
-  ["/cv", "Mon CV"],
-  ["/reglages", "Réglages"],
-  ["/aide", "Aide"],
-  ["/offres", "Offre"],
-];
+/** Écrans transversaux aux trois espaces : le sélecteur n'y changerait rien. */
+const GLOBAL_PATHS = ["/reglages", "/reseau", "/capture", "/entretiens", "/leviers", "/courrier", "/cv", "/offres", "/entreprises"];
 
 export function Topbar() {
   const pathname = usePathname();
-  const { space, setSpace } = useSpace();
+  const { setSpace } = useSpace();
   const state = useAppState();
-  const store = useAppStore();
-
-  const lastRun = selectLastRun(state);
-  const scanning = state.scanning;
-  // Réglages, Réseau, Capture, Entretiens, Leviers, Courrier, Mon CV et Entreprises sont transversaux aux 3 espaces :
-  // Aujourd'hui suit l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
-  // La page d'une offre aussi : l'offre a son espace, le sélecteur n'y changerait rien.
-  const global = ["/reglages", "/reseau", "/capture", "/entretiens", "/leviers", "/courrier", "/cv", "/offres", "/entreprises"].some((p) => pathname.startsWith(p));
+  const global = GLOBAL_PATHS.some((p) => pathname.startsWith(p));
   const { openId } = useNetworkState();
-  const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
-  const pageName = PAGE_NAMES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Aujourd'hui";
-
 
   // Raccourcis 1 · 2 · 3 = espaces (les chiffres du menu verre dépoli sont réels) :
   // hors saisie, sans modificateur, fiche d'offre ou de contact fermée, écran à espace.
@@ -67,18 +47,52 @@ export function Topbar() {
     return () => document.removeEventListener("keydown", onKey);
   }, [global, modalOpen, setSpace]);
 
+  return null;
+}
+
+/**
+ * Quota de l'IA du compte (les « crédits » de la référence) : ce qui reste de notations aujourd'hui.
+ * Propriétaire : rien (abonnement Claude, aucun quota). Illisible : rien non plus — Réglages › Abonnement le dit.
+ */
+function QuotaChip() {
+  const state = useAppState();
+  const [s, setS] = useState<BillingSummary | null>(null);
+  useEffect(() => {
+    if (state.owner) return;
+    let alive = true;
+    void fetchBillingSummary().then((v) => alive && setS(v)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [state.owner]);
+  const q = s?.quota;
+  if (state.owner || !q) return null;
+  const left = Math.max(0, q.limits.llm_scores_per_day - q.usage.scoresToday);
+  const out = q.capReached || q.exhausted.includes("llm_scores_per_day");
   return (
-    <header className="topbar">
-      <nav className="crumbs" aria-label="Fil d'Ariane">
-        <Icon name="grid" size={14} className="crumb-ico" />
-        <span className="crumb">{global ? "Tous les espaces" : spaceLabel}</span>
-        <span className="slash" aria-hidden="true">/</span>
-        <b className="crumb" aria-current="page">{pageName}</b>
-      </nav>
+    <Link className={`quota-chip${out ? " out" : ""}`} href="/reglages#abonnement" title={`${q.usage.scoresToday} / ${q.limits.llm_scores_per_day} offres notées par l'IA aujourd'hui`}>
+      <Icon name="zap" size={14} />
+      {out ? (
+        "Quota de l'IA atteint · reprise demain"
+      ) : (
+        <>
+          Il te reste <b>{left}</b> notation{left > 1 ? "s" : ""} aujourd&apos;hui
+        </>
+      )}
+    </Link>
+  );
+}
 
-      <div className="spacer" />
-
-      {global ? null : (
+/** Outils d'en-tête d'une page : quota, sélecteur d'espace, « Scanner ». */
+export function PageTools({ spaces = true, scan = true }: { spaces?: boolean; scan?: boolean }) {
+  const { space, setSpace } = useSpace();
+  const state = useAppState();
+  const store = useAppStore();
+  const scanning = state.scanning;
+  return (
+    <div className="page-tools">
+      <QuotaChip />
+      {spaces ? (
         <GlassMenu
           className="space-menu"
           label="Espace"
@@ -91,22 +105,13 @@ export function Topbar() {
             onSelect: () => setSpace(s.id),
           }))}
         />
-      )}
-
-      {state.owner ? (
-        <button className={`scanbtn${scanning ? " scanning" : ""}`} onClick={() => runScan(store)} disabled={scanning} title="Scanner maintenant">
-          <span className="scan-dot" aria-hidden="true" />
-          <span>{scanning ? "Scan en cours…" : "Scanner"}</span>
-          {lastRun && !scanning ? <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time> : null}
-        </button>
-      ) : lastRun ? (
-        // Le scan tourne chaque matin pour tout le monde : un autre compte en lit la date, il ne le déclenche pas.
-        <p className="scanbtn scan-info">
-          <span className="scan-dot" aria-hidden="true" />
-          <span>Dernier scan</span>
-          <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time>
-        </p>
       ) : null}
-    </header>
+      {scan && state.owner ? (
+        <button className={`btn btn-primary btn-pill scan-pill${scanning ? " scanning" : ""}`} onClick={() => runScan(store)} disabled={scanning} title="Relire toutes les sources maintenant">
+          <Icon name="radar" size={15} />
+          {scanning ? "Scan en cours…" : "Scanner"}
+        </button>
+      ) : null}
+    </div>
   );
 }

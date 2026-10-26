@@ -26,7 +26,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from apply import dates, expects, figures, languages, roles, work_rights
+from apply import dates, expects, figures, languages, research, roles, work_rights
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 from scoring import geo
@@ -579,6 +579,8 @@ _RX_EVENT_ASKED = re.compile(
     r"\b(attend\w*|participat\w*|which|did you|have you|name of|meet|met)\b", re.I
 )
 _RX_IN_THE_EVENT = re.compile(r"\bin the event (of|that)\b", re.I)
+# Un article de workshop est un de ses travaux, pas un événement de l'employeur.
+_RX_WORKSHOP_PAPER = re.compile(r"\bworkshop (papers?|articles?|publications?)\b", re.I)
 _RX_REFERRAL = re.compile(
     r"\breferr(ed|al|er|ing)\b|\brecommend(ed|ation|er)\b|"
     r"\bwho (told|sent|introduced) you\b",
@@ -1331,6 +1333,32 @@ class Planner:
         flag = "a_remplir" if q.required else "optionnel"
         return _f(key, q, "unknown", [] if many else "", source, "low", flag, advice=advice)
 
+    def _research(self, key: str, q: Question, topic: str, *, wants_link: bool) -> dict:
+        """Une question sur ses travaux de recherche : sa liste `research` répond (`research`)."""
+        listed = q.type in _SELECT_TYPES and bool(q.options)
+        field = research.Field(
+            q.label,
+            help_text=q.description,
+            required=q.required,
+            listed=listed,
+            many=q.type == "multi_value_multi_select",
+            multiline=q.type == "textarea",
+            yes=_yes_no(q.options, True) if listed else None,
+            wants_link=wants_link,
+        )
+        out = research.answer(topic, self.profile, field)
+        advice = {"advice": out["advice"]} if out.get("advice") else {}
+        return _f(
+            key,
+            q,
+            out["kind"],
+            out["value"],
+            research.SOURCE,
+            out["confidence"],
+            out["flag"],
+            **advice,
+        )
+
     def _no_file(self, key: str, q: Question, dotted: str) -> dict:
         """Le document manque : le champ reste à la personne, avec où le déposer une fois pour
         toutes. Jamais un autre document à sa place."""
@@ -1539,6 +1567,25 @@ class Planner:
             what = "ta lettre de motivation" if _RX["cover_letter"].search(label) else "ce document"
             why = f"Un document à joindre dans la page : {what}."
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+        topic = research.asked(label)
+        if topic is not None and (
+            _RX["heard"].search(label)
+            or (q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label))
+            or event_or_referral(_RX_WORKSHOP_PAPER.sub(" ", label))
+        ):
+            # Leurs règles d'abord : la provenance (« poster, career fair… » en exemples), la
+            # précision d'une question d'avant, un événement de l'employeur (jamais supposé).
+            topic = None
+        shown = expects.wanted(label, q.description, q.section)
+        if topic is not None and shown is not None and shown.strong and shown.kind == expects.VIDEO:
+            topic = None  # une vidéo ne s'écrit pas : la règle des vidéos, plus bas, la lui laisse
+        if topic is not None and not (
+            topic == research.RESEARCH and self.bank.get(_bank_for(label, job.get("company")) or "")
+        ):
+            # Brief du 26/10 : publications, arXiv, recherche — sa liste `research`, sans modèle,
+            # avant la banque et le rédacteur (un travail « en cours » ne s'invente pas). Un
+            # projet que SA banque raconte (un bloc existe) garde ses mots à elle.
+            return self._research(key, q, topic, wants_link=shown is not None and shown.strong)
         if (
             q.type == "multi_value_multi_select"
             and _RX_LANGUAGES_ASKED.search(label)

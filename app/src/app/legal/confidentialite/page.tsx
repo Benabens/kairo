@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
+import { CONTACT_EMAIL, EDITOR, LANDING_HOST, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Politique de confidentialité" };
 
@@ -97,6 +97,12 @@ export default function ConfidentialitePage() {
             client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
             quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt
             légitime (prévention des abus).
+          </li>
+          <li>
+            <b>Mesure d&apos;audience</b> — pages vues, site de provenance, pays, région et ville, type
+            d&apos;appareil, système et navigateur, en statistiques anonymes et agrégées, sans cookie ni identifiant
+            persistant (Vercel Web Analytics, sur l&apos;application et sur {LANDING_HOST}). Pour savoir quelles pages
+            servent et d&apos;où viennent les visites. Base : intérêt légitime.
           </li>
           <li>
             <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
@@ -265,7 +271,8 @@ export default function ConfidentialitePage() {
       <section>
         <h2>10. Cookies, mineurs, mises à jour</h2>
         <p>
-          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement : voir la{" "}
+          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement, et la mesure d&apos;audience
+          n&apos;en dépose aucun : voir la{" "}
           <Link href={LEGAL_PATHS.cookies}>page cookies</Link>. Le service s&apos;adresse à des personnes d&apos;au
           moins seize ans. Toute modification importante de cette politique est annoncée par e-mail ou dans
           l&apos;application avant son entrée en vigueur.

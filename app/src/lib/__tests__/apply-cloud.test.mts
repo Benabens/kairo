@@ -42,7 +42,7 @@ describe("profil candidat : rien ne passe du navigateur sans être nettoyé", ()
     assert.deepEqual(p.spoken_languages, ["French", "English"]);
     assert.deepEqual([p.availability.earliest_start, p.availability.relocation], ["2027-06", ""]);
     // Les réponses sensibles n'ont pas leur place dans la partie en clair.
-    assert.deepEqual(Object.keys(p).sort(), ["application", "availability", "documents", "education", "employment", "identity", "links", "role_preference", "skills", "spoken_languages"]);
+    assert.deepEqual(Object.keys(p).sort(), ["application", "availability", "documents", "education", "employment", "identity", "links", "research", "role_preference", "skills", "spoken_languages"]);
     assert.equal("role" in p.identity, false);
   });
 

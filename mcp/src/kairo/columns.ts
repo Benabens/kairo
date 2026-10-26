@@ -13,8 +13,7 @@ export const LIST_COLUMNS =
   "posted_at,deadline,starts_at,ends_at,score,score_reason,scraped_at,expired_at";
 
 /** Colonnes d'une offre pour la fiche détaillée (`offre`) : + description et éligibilité. */
-export const DETAIL_COLUMNS =
-  LIST_COLUMNS + ",description,expired_reason,expired_evidence,fit_verdict,fit_gaps,fit_checked_at";
+export const DETAIL_COLUMNS = LIST_COLUMNS + ",description,expired_reason,expired_evidence,fit_verdict,fit_gaps,fit_checked_at";
 
 /** Colonnes d'une candidature pour le suivi — jamais `dossier` (volumineux, données du copilote). */
 export const APPLICATION_COLUMNS =

@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icons";
 import type { CvRow } from "@/lib/cv/db";
+import { PRO_ONLY } from "@/lib/paywall";
 import {
   dismiss,
   editItem,
@@ -341,6 +342,8 @@ function proposalStatus(line: CvRow): string | null {
       return "Propositions en pause pour tout Kairo. Réessaie demain ; tu peux écrire ta fiche toi-même.";
     case "closed":
       return "Les propositions ne sont pas ouvertes sur ton compte pour l'instant. Tu peux écrire ta fiche toi-même.";
+    case "paywall":
+      return `${PRO_ONLY} : les propositions de fiche en font partie. Tu peux écrire ta fiche toi-même.`;
     case "error":
       return "La proposition a échoué. Réessaie ; si ça recommence, écris ta fiche toi-même.";
     default:

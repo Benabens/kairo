@@ -1,5 +1,6 @@
 import type { OpportunityRow } from "./columns.js";
 import { KIND_LABELS, type KindValue } from "./labels.js";
+import { inline } from "./tiers.js";
 
 export function kindLabel(kind: string): string {
   return KIND_LABELS[kind as KindValue] ?? kind;
@@ -44,10 +45,30 @@ export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** Une ligne de texte humain pour une offre (listes) — jamais l'id brut. */
+/** Une ligne pour une offre (listes), terminée par son id technique (pour le modèle, pas pour la personne). */
 export function summaryLine(o: OpportunitySummary, extra?: string): string {
   const score = o.score === null ? "—" : String(o.score);
-  const lieu = o.teletravail ? `${o.lieu} (télétravail)` : o.lieu;
-  const echeance = o.echeance ? ` · échéance ${o.echeance}` : "";
-  return `[${score}] ${o.entreprise} — ${o.titre} (${o.type}, ${lieu})${echeance}${extra ? ` · ${extra}` : ""}`;
+  const lieu = o.teletravail ? `${inline(o.lieu)} (télétravail)` : inline(o.lieu);
+  const echeance = o.echeance ? ` · échéance ${weekday(o.echeance)} ${o.echeance}` : "";
+  return `[${score}] ${inline(o.entreprise)} — ${inline(o.titre)} (${o.type}, ${lieu})${echeance}${extra ? ` · ${extra}` : ""}${idTag(o.id)}`;
+}
+
+const WEEKDAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+
+/**
+ * Jour de la semaine d'une date AAAA-MM-JJ : écrit par le code, pour que le modèle n'ait pas à le
+ * calculer (évals du 26/10 : « vendredi » annoncé pour un samedi).
+ */
+export function weekday(iso: string): string {
+  const t = Date.parse(`${iso.slice(0, 10)}T12:00:00Z`);
+  return Number.isNaN(t) ? "" : (WEEKDAYS[new Date(t).getUTCDay()] ?? "");
+}
+
+/**
+ * Identifiant technique en fin de ligne : le MODÈLE en a besoin pour enchaîner (`offre`,
+ * `ajouter_wishlist`…) — sans lui il invente des ids (évals du 26/10). Les instructions du
+ * serveur lui interdisent de le montrer à la personne.
+ */
+export function idTag(id: string): string {
+  return ` · id ${id}`;
 }

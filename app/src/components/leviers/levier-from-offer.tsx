@@ -33,7 +33,7 @@ export function LevierFromOffer({
   if (existing) {
     return (
       <Link
-        className="btn btn-ghost"
+        className="btn btn-ghost btn-pill"
         href={levierHref(existing.id)}
         replace={replace}
         onClick={(e: MouseEvent<HTMLAnchorElement>) => {
@@ -47,7 +47,7 @@ export function LevierFromOffer({
   return (
     <button
       type="button"
-      className="btn btn-ghost"
+      className="btn btn-ghost btn-pill"
       onClick={() => {
         const l = store.addLevier(draft);
         if (l) toast.success(`« ${l.title} » ajouté à tes leviers.`);

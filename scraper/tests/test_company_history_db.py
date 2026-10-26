@@ -13,6 +13,7 @@ une transaction annulée à la fin.
 from __future__ import annotations
 
 import os
+import re
 from datetime import date
 
 import pytest
@@ -326,4 +327,5 @@ def test_repostuler_passe_par_l_index(db, people):
         "where public.company_key(company) = any(array['optiver']) and expired_at is null"
     )
     plan = "\n".join(r[0] for r in cur.fetchall())
-    assert "opportunity_company_key_idx" in plan
+    # 152 : index partiel ; depuis la 190, l'index complet de la même clé (retirées comprises).
+    assert re.search(r"opportunity_company_key(_all)?_idx", plan), plan

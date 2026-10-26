@@ -355,6 +355,15 @@
             "old mission",
             "old mission capital"
           ]
+        },
+        {
+          "name": "Chicago Trading Company",
+          "aliases": [
+            "Chicago Trading Company"
+          ],
+          "keys": [
+            "chicago trading company"
+          ]
         }
       ]
     },
@@ -484,6 +493,28 @@
           "keys": [
             "man group",
             "man group plc"
+          ]
+        },
+        {
+          "name": "TGS Management Company",
+          "aliases": [
+            "TGS Management Company",
+            "TGS Management Company, LLC"
+          ],
+          "keys": [
+            "tgs management company",
+            "tgs management company llc"
+          ]
+        },
+        {
+          "name": "Laurion Capital Management",
+          "aliases": [
+            "Laurion Capital Management",
+            "Laurion Capital Management LP"
+          ],
+          "keys": [
+            "laurion capital management",
+            "laurion capital management lp"
           ]
         }
       ]

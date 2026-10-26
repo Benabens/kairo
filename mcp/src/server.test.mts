@@ -1,43 +1,32 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { createFakeClient } from "./testing/fake-supabase.js";
-import { buildFixtures } from "./testing/fixtures.js";
-import { registerTools } from "./tools/index.js";
+import { connectedClient, fakeDb, testAuth, testEngine } from "./testing/context.js";
 
 const TODAY = "2026-01-10";
+const V1_READ_TOOLS = ["chercher", "echeances", "meilleures_offres", "offre", "suivi"];
 
 /**
- * Même câblage que `server.ts`, mais sur une paire de transports en mémoire (pas de stdio, pas
- * de vraie session Supabase) : exerce l'enregistrement MCP réel avec un client du SDK.
+ * Même câblage que `server.ts` (registre découvert, moteur, pont SDK), sur une paire de transports
+ * en mémoire au lieu de stdio, avec un vrai `Client` du SDK : poignée de main legacy comprise.
  */
-async function connectedClient(): Promise<Client> {
-  const server = new McpServer({ name: "kairo", version: "0.1.0" });
-  registerTools(server, createFakeClient(buildFixtures(TODAY)) as unknown as SupabaseClient);
-
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "test-client", version: "0.0.0" });
-  await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
-  return client;
+async function client(): Promise<Client> {
+  return connectedClient(await testEngine(), { auth: testAuth(fakeDb(TODAY)) });
 }
 
 describe("serveur MCP Kairo (transport stdio en vrai ; in-memory ici pour le test)", () => {
   it("liste les 5 outils de lecture v1", async () => {
-    const client = await connectedClient();
-    const { tools } = await client.listTools();
-    assert.deepEqual(
-      tools.map((t) => t.name).sort(),
-      ["chercher", "echeances", "meilleures_offres", "offre", "suivi"].sort(),
-    );
+    const { tools } = await (await client()).listTools();
+    for (const v1 of V1_READ_TOOLS)
+      assert.ok(
+        tools.some((t) => t.name === v1),
+        v1,
+      );
   });
 
   it("appelle meilleures_offres de bout en bout et reçoit du texte + du contenu structuré", async () => {
-    const client = await connectedClient();
-    const result = (await client.callTool({ name: "meilleures_offres", arguments: { limite: 2 } })) as CallToolResult;
+    const result = (await (await client()).callTool({ name: "meilleures_offres", arguments: { limite: 2 } })) as CallToolResult;
     assert.notEqual(result.isError, true);
     const structured = result.structuredContent as { offres: unknown[] };
     assert.ok(Array.isArray(structured.offres));
@@ -46,8 +35,9 @@ describe("serveur MCP Kairo (transport stdio en vrai ; in-memory ici pour le tes
   });
 
   it("une offre inconnue renvoie une erreur métier lisible, pas un crash du protocole", async () => {
-    const client = await connectedClient();
-    const result = (await client.callTool({
+    const result = (await (
+      await client()
+    ).callTool({
       name: "offre",
       arguments: { id: "00000000-0000-4000-8000-000000000000" },
     })) as CallToolResult;
@@ -55,11 +45,39 @@ describe("serveur MCP Kairo (transport stdio en vrai ; in-memory ici pour le tes
   });
 
   it("une entrée invalide (type d'offre inconnu) est rejetée avec un message, pas un crash", async () => {
-    const client = await connectedClient();
-    const result = (await client.callTool({
+    const result = (await (
+      await client()
+    ).callTool({
       name: "meilleures_offres",
       arguments: { type: "licorne" },
     })) as CallToolResult;
     assert.equal(result.isError, true);
+  });
+
+  it("publie les annotations, un titre FR et des schémas JSON 2020-12 (le client du SDK les accepte)", async () => {
+    const { tools } = await (await client()).listTools();
+    for (const t of tools) {
+      // Outils v1 : lecture seule. Outils d'écriture (module B) : annotations explicites, testées dans leurs fichiers.
+      if (V1_READ_TOOLS.includes(t.name)) assert.equal(t.annotations?.readOnlyHint, true, t.name);
+      else assert.equal(typeof t.annotations?.readOnlyHint, "boolean", t.name);
+      assert.equal(t.annotations?.openWorldHint, false, t.name);
+      assert.ok(t.title, t.name);
+      assert.equal((t.inputSchema as { $schema?: string }).$schema, "https://json-schema.org/draft/2020-12/schema");
+      assert.ok(t.outputSchema, t.name);
+    }
+  });
+
+  it("le client du SDK valide structuredContent contre l'outputSchema publié, sans erreur", async () => {
+    const c = await client();
+    await c.listTools(); // le client met en cache les outputSchema et valide ensuite chaque appel
+    for (const [name, args] of [
+      ["meilleures_offres", {}],
+      ["echeances", { jours: 365 }],
+      ["suivi", {}],
+      ["chercher", { texte: "acme" }],
+    ] as const) {
+      const r = (await c.callTool({ name, arguments: args })) as CallToolResult;
+      assert.notEqual(r.isError, true, name);
+    }
   });
 });

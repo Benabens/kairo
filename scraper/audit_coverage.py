@@ -204,10 +204,46 @@ def _greenhouse_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     ]
 
 
+def _ashby_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
+    data = http.json(f"https://api.ashbyhq.com/posting-api/job-board/{target.slug}")
+    return [
+        Stub(
+            id=str(job.get("id")),
+            title=str(job.get("title") or "").strip(),
+            location=str(job.get("location") or ""),
+            url=str(job.get("jobUrl") or ""),
+        )
+        for job in data.get("jobs") or []
+        if job.get("isListed", True)  # comme le collecteur (`ats._fetch_ashby`)
+    ]
+
+
+def _lever_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
+    host = "api.eu.lever.co" if target.region == "eu" else "api.lever.co"
+    data = http.json(f"https://{host}/v0/postings/{target.slug}", params={"mode": "json"})
+    return [
+        Stub(
+            id=str(job.get("id")),
+            title=str(job.get("text") or "").strip(),
+            location=str((job.get("categories") or {}).get("location") or ""),
+            url=str(job.get("hostedUrl") or ""),
+        )
+        for job in data or []
+    ]
+
+
+# Les fournisseurs que `sources/ats.py` lit lui-même : leur liste, par la même API.
+_VENDOR_LISTINGS = {
+    "greenhouse": _greenhouse_listing,
+    "ashby": _ashby_listing,
+    "lever": _lever_listing,
+}
+
+
 def source_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     """Les annonces ouvertes d'un board (la liste, sans les détails)."""
-    if target.provider == "greenhouse":
-        return _greenhouse_listing(http, target)
+    if target.provider in _VENDOR_LISTINGS:
+        return _VENDOR_LISTINGS[target.provider](http, target)
     if target.provider not in CONNECTORS:
         raise NotImplementedError(f"l'audit ne sait pas lister un board {target.provider}")
     return CONNECTORS[target.provider].listing(http, target)

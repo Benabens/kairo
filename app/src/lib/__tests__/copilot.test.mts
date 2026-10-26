@@ -453,6 +453,34 @@ describe("raison et solutions d'un champ (décision du 09/10 : « explique pourq
     assert.deepEqual([f.state, "choices" in f, f.note], ["you", false, "Ce poste est dans plusieurs pays et ton profil ne donne pas la même réponse pour tous : réponds pour celui que tu vises."]);
   });
 
+  describe("publications et recherche (brief du 26/10) : sa liste vide, la question lui reste — et se règle d'un clic", () => {
+    const EMPTY = "Ta liste « Recherche et publications » est vide : réponds ici, ou complète-la dans Réglages.";
+    const pubs = (advice: unknown, over: Record<string, unknown> = {}): Record<string, unknown> =>
+      rawField({ key: "q_pubs", label: "Publications", type: "textarea", required: true, kind: "unknown", value: "", source: "profile:research", confidence: "low", flag: "a_remplir", survey_key: "q_pubs", advice, ...over });
+
+    it("« Répondre « N/A » » et « Ajouter une publication » arrivent au panneau ; rien n'est écrit à sa place", () => {
+      const [f] = view([pubs({ why: EMPTY, choices: [{ label: "Répondre « N/A »", value: "N/A" }], add: "publication" })]);
+      assert.deepEqual([f.state, f.value, f.note], ["you", "", EMPTY]);
+      assert.deepEqual(f.choices, [{ label: "Répondre « N/A »", value: "N/A" }]);
+      assert.deepEqual(f.add, { label: "Ajouter une publication", path: "/reglages#recherche" });
+      assert.equal(C.sourceLabel(toDossier(rawDossier({ fields: [pubs({ why: EMPTY })] }))!.fields[0]), "profil · recherche et publications");
+    });
+
+    it("sur un champ sans liste, seule une façon de dire « rien » s'écrit d'un clic — jamais un texte", () => {
+      const choices = (value: string) => view([pubs({ why: EMPTY, choices: [{ label: "Répondre", value }] })])[0].choices;
+      assert.deepEqual(choices("None")?.map((c) => c.value), ["None"]);
+      assert.deepEqual(choices("n/a")?.map((c) => c.value), ["n/a"]);
+      assert.equal(choices("I am currently working on a paper."), undefined);
+      assert.equal(choices("Not applicable, but soon"), undefined);
+    });
+
+    it("un lien vers Réglages inconnu, ou sur un champ sensible, n'est pas montré", () => {
+      assert.equal(view([pubs({ why: EMPTY, add: "ailleurs" })])[0].add, undefined);
+      const visa = rawField({ key: "q", label: "Sponsorship?", type: "multi_value_single_select", kind: "sensitive", value: "", options: ["Yes", "No"], source: "profile:(local)", flag: "sensitive", answered: false, profile_key: "work_authorization.US.sponsorship_required", advice: { why: "x", add: "publication" } });
+      assert.equal(view([visa])[0].add, undefined);
+    });
+  });
+
   it("une question laissée à la personne dit pourquoi, avec les mots du cerveau", () => {
     const missing = rawField({ key: "q", label: "GPA", type: "multi_value_single_select", required: true, kind: "unknown", value: "", options: BANDS, source: "profile:education.gpa", confidence: "low", flag: "a_remplir", advice: { why: "Ta moyenne n'est pas dans ton profil : ajoute-la avec son échelle (ex. « 5.4 / 6 ») et je la convertirai pour ce formulaire." } });
     const [f] = view([missing]);
