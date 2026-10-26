@@ -89,8 +89,12 @@ export default function ConfidentialitePage() {
             pour les préparer, les propositions du modèle et vos préparations d&apos;entretien. Pour vous préparer
             aux entretiens. Le PDF est lu dans votre navigateur ; seules les lignes que vous validez sont
             enregistrées. Pour une proposition, l&apos;IA lit ces lignes, ce que vous avez écrit pour la
-            ligne et le parcours de votre profil candidat, jamais vos notes ni vos coordonnées. Base :
-            exécution du contrat.
+            ligne et le parcours de votre profil candidat, jamais vos notes ni vos coordonnées. Pour adapter
+            votre CV à une offre : une copie des lignes de votre CV, ce que l&apos;IA y relève contre cette
+            offre, vos décisions, et l&apos;en-tête du PDF (le nom et les coordonnées que vous y écrivez), qui ne
+            sert qu&apos;au PDF et n&apos;est jamais envoyé à l&apos;IA ; le PDF est rangé dans un espace privé de
+            votre compte et joint par le copilote à votre candidature à cette offre. Base : exécution du
+            contrat.
           </li>
           <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
@@ -178,7 +182,7 @@ export default function ConfidentialitePage() {
         <p>
           La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
           lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances, celle des
-          e-mails de recruteurs et les propositions de « Mon CV » passent par le modèle Claude
+          e-mails de recruteurs, les propositions de « Mon CV » et la relecture de votre CV contre une offre passent par le modèle Claude
           d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan collé n&apos;est
           gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les échéances que
           vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires
