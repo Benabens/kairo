@@ -7,6 +7,9 @@ qui le disent.
 
 - Une VIDÉO à enregistrer : la question est à la personne, toujours. Ni brouillon, ni fait du
   profil, ni modèle.
+- Un document du DOSSIER ACADÉMIQUE (programmes de recherche, 26/10) : lettre de
+  recommandation, statement of purpose, déclaration de recherche. La question est à la
+  personne, toujours : ni brouillon, ni fait du profil, ni mémoire, ni modèle.
 - Un LIEN : seul un lien y entre — celui de son profil (LinkedIn, GitHub, site) quand la question
   le demande ; tout autre texte est retiré, et la question lui revient avec sa raison.
 
@@ -27,7 +30,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-VIDEO, LINK = "video", "link"
+VIDEO, LINK, ACADEMIC = "video", "link", "academic"
 _TEXT_TYPES = ("input_text", "textarea")
 
 
@@ -55,6 +58,21 @@ _RX_VIDEO = re.compile(
     r"\bvid[eé]os?\b[^.?!]{0,40}\b(url|link|lien)\b|\bscreen ?recording\b",
     re.I,
 )
+# Une pièce du dossier académique : écrite par d'autres (recommandation) ou par la personne pour
+# CE programme (statement). Une lettre de motivation (« cover letter ») reste une pièce du
+# candidat, déjà jointe par le copilote quand elle est au profil.
+_RX_ACADEMIC = re.compile(
+    r"\b(letters? of (recommendation|reference|support)|(recommendation|reference) letters?|"
+    r"statement of (purpose|interest|research interests?)|research (statement|proposal)|"
+    r"personal statement|lettres? de (recommandation|référence))\b",
+    re.I,
+)
+_ACADEMIC_WHAT = (
+    (re.compile(r"recommendation|reference|support|recommandation|référence", re.I),
+     "une lettre de recommandation"),
+    (re.compile(r"research (statement|proposal)|research interests?", re.I),
+     "une déclaration de recherche"),
+)  # fmt: skip
 # Un lien DEMANDÉ : « URL », « link to… », « share a link », « lien vers… ».
 _RX_LINK = re.compile(
     r"\burls?\b|\bhyperlinks?\b|\blinks? to\b|"
@@ -78,7 +96,7 @@ def wanted(label: str, help_text: str = "", section: str = "") -> Expected | Non
     passe avant un lien (« YouTube URL »)."""
     title, _, explained = section.partition(" — ")
     for strong, texts in ((True, (label, title)), (False, (help_text, explained))):
-        for kind, rx in ((VIDEO, _RX_VIDEO), (LINK, _RX_LINK)):
+        for kind, rx in ((VIDEO, _RX_VIDEO), (ACADEMIC, _RX_ACADEMIC), (LINK, _RX_LINK)):
             said = next((t for t in texts if t.strip() and rx.search(t)), None)
             if said is None and strong and kind == LINK and _RX_LINK_TITLE.fullmatch(title):
                 said = title
@@ -111,6 +129,14 @@ def why(asked: Expected) -> str:
             f"Cette question attend une vidéo, pas un texte{said} : enregistre-la, "
             "puis colle son lien ici."
         )
+    if asked.kind == ACADEMIC:
+        what = next(
+            (label for rx, label in _ACADEMIC_WHAT if rx.search(asked.said)), "un texte personnel"
+        )
+        return (
+            f"Ce champ attend {what}{said} : une pièce du dossier que tu prépares toi-même "
+            "(Kairo ne la rédige pas et n'y met rien)."
+        )
     return f"Ce champ attend un lien, pas un texte{said} : colle-le ici."
 
 
@@ -120,6 +146,8 @@ def refused(q_type: str, asked: Expected | None, value: object) -> str | None:
     autrement."""
     if asked is None or q_type not in _TEXT_TYPES:
         return None
+    if asked.kind == ACADEMIC and not asked.strong:
+        return None  # une explication qui parle de lettres n'écarte rien d'autre
     return None if asked.kind == LINK and is_link(value) else why(asked)
 
 
