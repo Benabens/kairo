@@ -68,7 +68,7 @@ const TABS: { id: JournalTab; label: string }[] = [
   { id: "all", label: "Tout" },
 ];
 
-export function Courrier({ initial, result = null }: { initial: MailScreen; result?: ConnectResult | null }) {
+export function Courrier({ initial, result = null, openMail = null }: { initial: MailScreen; result?: ConnectResult | null; openMail?: string | null }) {
   const state = useAppState();
   const store = useAppStore();
   const [rows, setRows] = useState<MailRow[]>(initial.messages);
@@ -108,9 +108,10 @@ export function Courrier({ initial, result = null }: { initial: MailScreen; resu
     }
   }
 
-  // Proposition « AIApply » (25/10, capture design-refs/aiapply/03-inbox-mails.png) : la liste à
-  // gauche, le message choisi dans le volet de lecture à droite ; rien de choisi au départ.
-  const [picked, setPicked] = useState<string | null>(null);
+  // DA « AIApply » (capture design-refs/aiapply/03-inbox-mails.png, adoptée par Ben le 26/10) : la liste à
+  // gauche, le message choisi dans le volet de lecture à droite ; rien de choisi au départ (sauf `?mail=`).
+  // Un e-mail demandé par l'adresse (`?mail=<id>`) s'ouvre dans le volet, s'il est bien dans le journal.
+  const [picked, setPicked] = useState<string | null>(() => (openMail && initial.messages.some((m) => m.id === openMail) ? openMail : null));
   const [kind, setKind] = useState<MailReading | "all">("all");
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
