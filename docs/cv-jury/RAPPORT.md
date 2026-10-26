@@ -16,7 +16,9 @@ captures avant / après : `captures/` ; vérifications rejouables : `verifier.mj
 sur chaque ligne de l'aperçu, ni verdict, ni filtre, la demande en plus enterrée en bas.
 
 - **Vue scindée** (≥ 1100 px) : à gauche le CV en **page A4** à la mise en page du PDF (règles
-  communes `lib/cv/entry.ts`, Times, rubriques soulignées, dates à droite), aux couleurs du thème ;
+  communes `lib/cv/entry.ts`, Times, rubriques soulignées, dates à droite), **toujours page blanche à texte
+  noir comme le PDF, dans les deux thèmes** (correction demandée par Ben le 26/10 ; jetons `--paper-*`, contrastes
+  mesurés sur le rendu : texte ≥ 16,8:1, repères 5,0 à 6,3:1) ;
   à droite **le panneau du jury**, collant. Façon « mode suggestion » d'un traitement de texte.
 - **Lien dans les deux sens** : survoler une objection éclaire sa ligne ; cliquer la ligne citée la
   fait venir à l'écran (et ouvre l'onglet CV sur téléphone) ; une ligne visée porte un **repère de

@@ -86,7 +86,8 @@
 .cvj-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .cvj-doc-legend { flex: 1 1 220px; font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); }
 
-/* La page A4 : 595,28 × 841,89 pt, comme le PDF. `--pt` = un point du PDF à la largeur de la page.
+/* La page A4 : 595,28 × 841,89 pt, comme le PDF. Toujours une page blanche à texte noir, dans les
+   deux thèmes (jetons `--paper-*`) : seul le chrome autour suit le thème. `--pt` = un point du PDF à la largeur de la page.
    Les tailles suivent la page, avec un plancher de lecture : Times à 11 px se lit comme 9,5 px
    d'Inter ; le corps ne descend pas sous 13 px (`--pp-body`). La mise en page est celle du PDF,
    l'échelle est celle d'un écran (le PDF, lui, tient sur une page). */
@@ -100,7 +101,7 @@
   min-height: calc(841.89 * var(--pt));
   padding: calc(30 * var(--pt)) var(--pp-mx) calc(24 * var(--pt));
   border: 1px solid var(--line); border-radius: var(--r-1);
-  background: var(--bg-panel); color: var(--ink);
+  background: var(--paper); color: var(--paper-ink);
   font-family: var(--pp-font);
   font-kerning: normal;
 }
@@ -109,13 +110,14 @@
   position: relative; display: block; margin: 0 -4px; padding: 0 4px; border-radius: var(--r-0);
   cursor: pointer; transition: background-color var(--t-fast), box-shadow var(--t-fast);
 }
-.pp-line:hover, .pp-head:hover { background: var(--hover); }
-.pp-line[data-hot], .pp-line[data-selected], .pp-head[data-selected] { background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-line); }
-.pp-line[data-changed] .pp-text, .pp-line[data-changed] .pp-ital { background: color-mix(in oklab, var(--ok) 17%, transparent); border-radius: var(--r-0); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.pp-line:hover, .pp-head:hover { background: var(--paper-hover); }
+.pp-line[data-hot], .pp-line[data-selected], .pp-head[data-selected] { background: var(--paper-accent-soft); box-shadow: 0 0 0 1px var(--paper-accent-line); }
+.pp :focus-visible { outline-color: var(--paper-accent); }
+.pp-line[data-changed] .pp-text, .pp-line[data-changed] .pp-ital { background: var(--paper-changed); border-radius: var(--r-0); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 /* L'éclair d'une ligne qui vient de changer : un voile qui s'efface (opacité seule, DESIGN › Motion). */
 .pp-line[data-flash]::after {
   content: ""; position: absolute; inset: 0; border-radius: var(--r-0); pointer-events: none;
-  background: color-mix(in oklab, var(--ok) 30%, transparent);
+  background: color-mix(in oklab, var(--paper-ok) 30%, transparent);
   animation: pp-flash calc(var(--t-switch) * 2) var(--ease) forwards;
 }
 @keyframes pp-flash { from { opacity: 1; } to { opacity: 0; } }
@@ -123,8 +125,8 @@
 .pp-head { margin-bottom: max(4px, calc(2 * var(--pt))); text-align: center; }
 .pp-name { font-size: max(20px, calc(17 * var(--pt))); line-height: 1.12; font-weight: 700; }
 .pp-contacts { margin-top: calc(2 * var(--pt)); font-size: var(--pp-entry); line-height: 1.3; }
-.pp-head[data-empty] { outline: 1px dashed var(--line-strong); outline-offset: 2px; }
-.pp-head[data-empty] .pp-name, .pp-head[data-empty] .pp-contacts { color: var(--ink-3); font-style: italic; font-weight: 400; }
+.pp-head[data-empty] { outline: 1px dashed var(--paper-line); outline-offset: 2px; }
+.pp-head[data-empty] .pp-name, .pp-head[data-empty] .pp-contacts { color: var(--paper-ink-3); font-style: italic; font-weight: 400; }
 
 .pp-section { margin-top: max(12px, calc(4.4 * var(--pt))); }
 .pp-sec {
@@ -152,13 +154,13 @@
 .pp-mark {
   position: absolute; left: calc(-1 * var(--pp-mx) + 6px); top: calc((1lh - 17px) / 2);
   display: grid; place-items: center; min-width: 18px; height: 17px; padding: 0 4px;
-  border: 1px solid var(--line-strong); border-radius: var(--r-0); background: var(--bg-panel);
-  font: 600 1.1rem/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-3);
+  border: 1px solid var(--paper-line); border-radius: var(--r-0); background: var(--paper);
+  font: 600 1.1rem/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--paper-ink-3);
 }
-.pp-mark[data-worst="blocking"] { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 65%, transparent); }
-.pp-mark[data-worst="important"] { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 65%, transparent); }
+.pp-mark[data-worst="blocking"] { color: var(--paper-danger); border-color: color-mix(in oklab, var(--paper-danger) 65%, var(--paper)); }
+.pp-mark[data-worst="important"] { color: var(--paper-warn); border-color: color-mix(in oklab, var(--paper-warn) 65%, var(--paper)); }
 .pp-mark[data-conflict] { border-style: dashed; }
-.pp-mark[data-done] { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 55%, transparent); border-style: solid; }
+.pp-mark[data-done] { color: var(--paper-ok); border-color: color-mix(in oklab, var(--paper-ok) 55%, var(--paper)); border-style: solid; }
 .pp-bullet .pp-mark { left: calc(-1 * var(--pp-mx) + 6px); }
 
 .cvj-removed { padding: 4px 2px 0; }

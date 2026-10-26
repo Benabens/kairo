@@ -3,9 +3,10 @@
 /**
  * L'aperçu du CV, page A4 : la même mise en page que le PDF (`lib/cv/pdf.ts`, règles communes dans
  * `lib/cv/entry.ts`) — Times, nom centré, rubriques en capitales soulignées, organisation en gras,
- * dates ou lien à droite, ligne de technologies en italique, puces —, aux couleurs du thème (pas de
- * page blanche dans le thème sombre). Les tailles suivent la largeur de la page (unités de
- * conteneur), sans descendre sous 11 px.
+ * dates ou lien à droite, ligne de technologies en italique, puces —, toujours en page blanche à
+ * texte noir comme le PDF, dans les deux thèmes (jetons `--paper-*` ; seul le chrome autour suit le
+ * thème, décision de Ben du 26/10). Les tailles suivent la largeur de la page (unités de
+ * conteneur), avec un plancher de lecture.
  *
  * Chaque ligne se choisit (clic, ou ↑ / ↓ puis Entrée : un seul arrêt de tabulation pour tout le
  * CV) ; une ligne que vise une Objection porte un repère dans la marge (nombre, couleur de la plus
