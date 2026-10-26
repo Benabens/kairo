@@ -17,7 +17,8 @@ export function attributionFor(user: User | null | undefined, cookieValue: strin
 export async function recordAttribution(sb: SupabaseClient, a: Attribution | null): Promise<void> {
   if (!a) return;
   try {
-    await sb.rpc("record_signup_attribution", rpcArgs(a));
+    // Une base lente ne retarde pas l'arrivée dans l'app de plus d'une seconde et demie.
+    await sb.rpc("record_signup_attribution", rpcArgs(a)).abortSignal(AbortSignal.timeout(1500));
   } catch {
     // Mesure seulement : jamais au prix d'une connexion.
   }

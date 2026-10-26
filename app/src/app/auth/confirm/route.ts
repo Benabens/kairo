@@ -46,5 +46,6 @@ export async function GET(request: NextRequest) {
   // Connexion demandée par le consentement OAuth du serveur MCP : on y retourne (lib/oauth-consent.ts).
   const response = NextResponse.redirect(`${origin}${afterLoginPath(request.cookies.get(CONSENT_RETURN_COOKIE)?.value)}`);
   response.cookies.delete(CONSENT_RETURN_COOKIE);
+  response.cookies.delete(ATTRIBUTION_COOKIE);
   return response;
 }
