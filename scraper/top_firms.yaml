@@ -51,6 +51,8 @@ firms:
   - {name: Maven Securities, category: quant_trading, aliases: [Maven Securities]}
   - {name: Akuna Capital, category: quant_trading, aliases: [Akuna Capital]}
   - {name: Old Mission, category: quant_trading, aliases: [Old Mission, Old Mission Capital]}
+  # 26/10 (docs/SOURCES.md § 16).
+  - {name: Chicago Trading Company, category: quant_trading, aliases: [Chicago Trading Company]}
   # ── Fonds multi-gérants et systématiques ────────────────────────────────────────
   - name: Citadel
     category: hedge_fund
@@ -77,6 +79,14 @@ firms:
     category: hedge_fund
     aliases: [Qube Research & Technologies, Qube Research and Technologies, QRT]
   - {name: Man Group, category: hedge_fund, aliases: [Man Group, Man Group plc]}
+  # 26/10 (docs/SOURCES.md § 16). Pas « TGS » seul : c'est aussi TGS ASA (géophysique).
+  - name: TGS Management Company
+    category: hedge_fund
+    aliases: [TGS Management Company, "TGS Management Company, LLC"]
+  - name: Laurion Capital Management
+    category: hedge_fund
+    aliases: [Laurion Capital Management, Laurion Capital Management LP]
+    uncovered: "aucune page carrière : son site ne donne qu'une adresse e-mail, aucune plateforme n'y est visible"
   # ── Grandes entreprises technologiques ─────────────────────────────────────────
   - {name: Google, category: big_tech, aliases: [Google]}
   - name: Meta
