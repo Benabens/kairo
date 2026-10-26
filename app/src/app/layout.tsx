@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Outfit } from "next/font/google";
 import { Toaster } from "sonner";
+import { Analytics } from "@/components/analytics";
 import { siteUrl } from "@/lib/site-url";
 import { DEFAULT_THEME, THEME_BOOT } from "@/lib/theme";
 import "./globals.css";
@@ -75,7 +76,7 @@ export const viewport: Viewport = {
 };
 
 /**
- * Layout racine minimal : html/body, fonts, toasts. Le shell de l'app
+ * Layout racine minimal : html/body, fonts, toasts, mesure d'audience. Le shell de l'app
  * (sidebar, topbar, store) vit dans le route group `(shell)` — la page
  * /login et les routes /auth/* en sont exclues.
  */
@@ -103,6 +104,7 @@ export default function RootLayout({
             },
           }}
         />
+        <Analytics />
       </body>
     </html>
   );
