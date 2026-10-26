@@ -615,7 +615,7 @@ export function Board() {
                 {...offerRowHandlers(o.id, () => store.openDrawer(o.id))}
               >
                 <Tile company={o.company} size={24} />
-                <span className="t"><OfferLink id={o.id} stretch focusable={false}>{o.title}</OfferLink> — {o.company}</span>
+                <span className="t"><OfferLink id={o.id} url={o.url} stretch focusable={false}>{o.title}</OfferLink> — {o.company}</span>
                 <span className="st-label">
                   <span className="st-dot" style={{ "--st": "var(--st-archived)" } as CSSProperties} />
                   {APPLICATION_STATUS_LABELS[o.application!.status]}
@@ -1036,7 +1036,7 @@ function CardBody({ opp, facts, onOpen }: { opp: OpportunityWithApplication; fac
     <>
       {/* Titre = vrai lien vers la fiche (Cmd + clic : nouvel onglet) ; le reste de la carte ouvre la
           fiche aussi, ou se glisse. Pas un arrêt de tabulation : la carte l'est déjà. */}
-      <div className="card-title"><OfferLink id={opp.id} onOpen={onOpen} focusable={false}>{opp.title}</OfferLink></div>
+      <div className="card-title"><OfferLink id={opp.id} url={opp.url} onOpen={onOpen} focusable={false}>{opp.title}</OfferLink></div>
       {/* Société d'abord : le lieu se rogne avant elle (infobulle = lieu complet). */}
       <div className="card-org" title={opp.location}>
         <Tile company={opp.company} size={24} />

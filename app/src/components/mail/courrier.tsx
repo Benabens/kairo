@@ -372,7 +372,7 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
       <div className="ag-body">
         <div className="ag-title">
           {shown ? (
-            <OfferLink bare id={shown.id} className="mail-open" title="Ouvrir la fiche">
+            <OfferLink bare id={shown.id} url={null} className="mail-open" title="Ouvrir la fiche">
               {company}
             </OfferLink>
           ) : (

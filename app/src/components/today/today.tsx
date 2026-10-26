@@ -255,7 +255,7 @@ function BestOffers({ best, today, loading, failed, empty, rowClass, entering, o
             <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
               <Tile company={o.company} />
               <div className="ag-body">
-                <div className="ag-title"><OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
+                <div className="ag-title"><OfferLink id={o.id} url={o.url} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
                 <div className="ag-meta">
                   {o.company}
                   {mark ? <HistoryMark mark={mark} opportunityId={o.id} /> : null}
@@ -328,7 +328,7 @@ function Repostuler({ space, rowClass, entering, onOpen }: { space: Space; rowCl
             <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
               <Tile company={o.company} />
               <div className="ag-body">
-                <div className="ag-title"><OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
+                <div className="ag-title"><OfferLink id={o.id} url={o.url} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
                 <div className="ag-meta">
                   {o.company}
                   {c ? <><span className="sep">·</span>{`refus ${c.refusal.endedOn ? `le ${shortDay(c.refusal.endedOn)}` : "noté"}, délai écoulé depuis le ${shortDay(c.reapplyOn)}`}</> : null}
@@ -382,7 +382,7 @@ function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]
             <div key={p.a.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(p.o.id, open)}>
               <Tile company={p.o.company} />
               <div className="ag-body">
-                <div className="ag-title"><OfferLink id={p.o.id} onOpen={open} stretch focusable={false} label={`${p.o.company}, ${p.o.title}`}>{p.o.company}</OfferLink></div>
+                <div className="ag-title"><OfferLink id={p.o.id} url={p.o.url} onOpen={open} stretch focusable={false} label={`${p.o.company}, ${p.o.title}`}>{p.o.company}</OfferLink></div>
                 <div className="ag-meta">{p.o.title}</div>
               </div>
               <span className={`outcome o-${p.outcome}`}>

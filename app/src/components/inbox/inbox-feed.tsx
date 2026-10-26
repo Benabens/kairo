@@ -708,7 +708,7 @@ function FeedRow({
       <div className="f-body">
         {/* La ligne entière est le lien vers la fiche (étiré) ; l'annonce d'origine : « o » ou la fiche. */}
         <div className="f-title">
-          <OfferLink id={opp.id} onOpen={onOpen} stretch focusable={false}>{opp.title}</OfferLink>
+          <OfferLink id={opp.id} url={opp.url} onOpen={onOpen} stretch focusable={false}>{opp.title}</OfferLink>
         </div>
         {/* La raison de la note sous le titre (décision 8 du labo, B). */}
         <div className="f-reason" title={provisional ? `Score provisoire (repli heuristique) — ${reason}` : reason}>
