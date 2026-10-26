@@ -14,6 +14,7 @@ interface Raw {
   company: string;
   location: string;
   url: string;
+  description: string;
   deadline: string | null;
   startsAt: string | null;
   endsAt: string | null;
@@ -29,6 +30,7 @@ const RAW: Raw[] = [
     "company": "ETH Zurich",
     "location": "Zurich, Suisse",
     "url": "https://inf.ethz.ch/studies/summer-research-fellowship/how-to-apply.html",
+    "description": "ETH Student Summer Research Fellowship (SSRF) — ETH Zurich, Zurich, Suisse.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : IA, apprentissage automatique, informatique, robotique, systèmes.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": "2026-12-16",
     "startsAt": "2027-07-02",
     "endsAt": "2027-08-27",
@@ -134,6 +136,7 @@ const RAW: Raw[] = [
     "company": "CERN",
     "location": "Meyrin, Suisse",
     "url": "https://careers.cern/programmes/summer-studentship/",
+    "description": "CERN Summer Student Programme (Summer Studentship) — CERN, Meyrin, Suisse.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : physique, informatique, ingénierie, mathématiques.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": null,
     "startsAt": null,
     "endsAt": null,
@@ -236,6 +239,7 @@ const RAW: Raw[] = [
     "company": "EPFL",
     "location": "Lausanne, Suisse",
     "url": "https://summer.epfl.ch/",
+    "description": "Summer@EPFL — EPFL, Lausanne, Suisse.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : informatique, IA, apprentissage automatique, systèmes.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": "2026-11-29",
     "startsAt": null,
     "endsAt": null,
@@ -400,6 +404,7 @@ const RAW: Raw[] = [
     "company": "DAAD",
     "location": "Allemagne",
     "url": "https://www.daad.de/rise/de/rise-germany/",
+    "description": "RISE Germany (Research Internships in Science and Engineering) — DAAD, Allemagne.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : informatique, physique, ingénierie, biologie, chimie.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": null,
     "startsAt": null,
     "endsAt": null,
@@ -493,6 +498,7 @@ const RAW: Raw[] = [
     "company": "Caltech",
     "location": "Pasadena, États-Unis",
     "url": "https://sfp.caltech.edu/undergraduate-research/programs/surf",
+    "description": "Summer Undergraduate Research Fellowships (SURF) — Caltech, Pasadena, États-Unis.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : IA, apprentissage automatique, informatique, physique, mathématiques, ingénierie, biologie, robotique, chimie.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": null,
     "startsAt": null,
     "endsAt": null,
@@ -605,6 +611,7 @@ const RAW: Raw[] = [
     "company": "MIT",
     "location": "Cambridge, États-Unis",
     "url": "https://oge.mit.edu/msrp/",
+    "description": "MIT Summer Research Program (MSRP) — MIT, Cambridge, États-Unis.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : IA, apprentissage automatique, informatique, physique, mathématiques, ingénierie, biologie, robotique, systèmes, chimie, neurosciences.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": "2027-01-19",
     "startsAt": "2027-06-07",
     "endsAt": "2027-08-07",
@@ -757,6 +764,7 @@ const RAW: Raw[] = [
     "company": "Weizmann Institute of Science",
     "location": "Rehovot, Israël",
     "url": "https://info.weizmann.ac.il/kupcinet-getz-international-summer-program/",
+    "description": "Kupcinet-Getz International Summer Program — Weizmann Institute of Science, Rehovot, Israël.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : mathématiques, informatique, physique, chimie, biologie.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": "2027-01-20",
     "startsAt": "2027-06-16",
     "endsAt": "2027-08-12",
@@ -879,6 +887,7 @@ const RAW: Raw[] = [
     "company": "OIST",
     "location": "Onna, Japon",
     "url": "https://www.oist.jp/admissions/research-internship/apply-research-internship",
+    "description": "Research Internship Program — OIST, Onna, Japon.\nProgramme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\nDomaines : physique, chimie, mathématiques, informatique, biologie, neurosciences.\nLa date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la page officielle et cités dans la fiche, avec le lien vers la page.",
     "deadline": null,
     "startsAt": "2027-04-01",
     "endsAt": "2027-09-30",
@@ -1031,7 +1040,7 @@ export const MOCK_RESEARCH_PROGRAMS: ProgramView[] = RAW.map((r) => ({
     location: r.location,
     remote: false,
     url: r.url,
-    description: null,
+    description: r.description,
     salaryMin: null,
     salaryMax: null,
     currency: null,

@@ -15,13 +15,20 @@
 --   profile.citizenships    ses nationalités (ISO-2, cinq au plus) — une liste fermée, lue par
 --                           le seul calcul déterministe : jamais dans un prompt ni un journal ;
 --   profile.study_year      son année d'études en cours dans son cursus (1 à 8) ;
+--   research_page           le texte des pages officielles, lu chaque jour par le client poli
+--                           (`research_programs.py sync`) : la matière de la lecture, gardée
+--                           HORS de la portée des comptes (aucun droit pour anon ni
+--                           authenticated) — la plupart des sites interdisent d'en republier
+--                           le contenu ; un compte n'en voit que des citations courtes, avec
+--                           le lien de la page (docs/recherche/CONDITIONS.md) ;
 --   llm_job                 le type `research_read` (lecture des pages du registre : un travail
 --                           du catalogue, pour le propriétaire, sur son abonnement) ;
 --   inbox_view              le type `research_program` reconnu (corps de la 125, une seule
 --                           ligne change : la liste des types connus, miroir de `data.ts`).
 --
 -- ADDITIVE : quatre colonnes vides par défaut (un champ vide = « à vérifier », jamais
--- supposé), un type de job de plus, une fonction réécrite à l'identique sauf ce type.
+-- supposé), une table réservée aux workers, un type de job de plus, une fonction réécrite à
+-- l'identique sauf ce type.
 -- Lecture et écriture du profil par le compte lui-même (politique `profile_own`, 033 ; verrou
 -- `paywall`, 140) ; les workers lisent en service_role. Rejouable.
 -- À appliquer AVANT le déploiement de l'app (Réglages › Études écrit ces colonnes ; sans
@@ -75,6 +82,24 @@ drop trigger if exists profile_research_bounds on public.profile;
 create trigger profile_research_bounds
   before insert or update of school, school_country, citizenships, study_year on public.profile
   for each row execute function public.kairo_profile_research_bounds();
+
+-- -----------------------------------------------------------------------------
+-- Le texte des pages officielles : pour les workers seulement.
+-- -----------------------------------------------------------------------------
+create table if not exists public.research_page (
+  opportunity_id uuid primary key references public.opportunity(id) on delete cascade,
+  url            text not null constraint research_page_url_check check (url ~ '^https://'),
+  body           text not null constraint research_page_body_check check (char_length(body) <= 60000),
+  text_hash      text not null,
+  fetched_at     timestamptz not null default now()
+);
+
+comment on table public.research_page is
+  'Texte des pages officielles des programmes de recherche (180), lu par research_programs.py sync. Workers seulement : jamais montré à un compte (citations courtes au catalogue).';
+
+alter table public.research_page enable row level security;
+revoke all on public.research_page from public, anon, authenticated;
+grant select, insert, update, delete on public.research_page to service_role;
 
 -- -----------------------------------------------------------------------------
 -- Le type de job `research_read`, en gardant tous ceux déjà admis (même règle que la 177).

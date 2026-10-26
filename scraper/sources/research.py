@@ -1,12 +1,17 @@
-"""Source « programmes de recherche » : les pages officielles du registre
-`scraper/research_programs.yaml` (docs/recherche/RAPPORT.md).
+"""Programmes de recherche : le registre `scraper/research_programs.yaml`, ses lignes au
+catalogue, et la lecture de leurs pages officielles (docs/recherche/RAPPORT.md).
 
 Une ligne du registre = un programme de recherche d'été (CONTEXT.md), sur la page de son
-établissement. Chaque passe quotidienne demande cette page une fois, par le client poli
-(`PoliteHttp` : KairoBot, robots.txt, une requête par seconde et par hôte, aucun défi
-contourné) ; un refus du robots.txt ou un défi anti-robot met la ligne en « non couvert » avec
-sa raison, sans nouvel essai. Le texte de la page devient le texte de l'offre (`description`) :
-c'est lui que lit `research_programs.py read`, et lui seul.
+établissement. Deux temps, deux portées :
+
+- au scan (`run.py`, source `custom:research`) : une ligne de catalogue par programme allumé,
+  SANS réseau — titre, établissement, lieu, lien, et un résumé écrit par Kairo. Le texte de la
+  page n'y entre jamais : la plupart des sites interdisent d'en republier le contenu
+  (docs/recherche/CONDITIONS.md) ;
+- ensuite (`research_programs.py sync`) : chaque page (et ses sous-pages) demandée une fois par
+  jour par le client poli (`PoliteHttp` : KairoBot, robots.txt, une requête par seconde et par
+  hôte, aucun défi contourné — un refus ou un défi met la ligne en « non couvert »), son texte
+  gardé dans `research_page` (migration 180), table que seuls les workers lisent.
 
 Ce module ne lit rien de la page au-delà de son texte : date limite, financement et conditions
 sont lus par le modèle et vérifiés par le code (`research_read.py`), jamais devinés ici.
@@ -28,7 +33,7 @@ from scoring import eligibility as el
 from scoring.feasibility import country_label
 
 from .base import RawOpportunity, Source
-from .boards.http import Blocked, PoliteHttp
+from .boards.http import Blocked
 
 REGISTRY_PATH = Path(__file__).resolve().parent.parent / "research_programs.yaml"
 SOURCE = "custom:research"
@@ -217,82 +222,106 @@ def joined(text: str, extra: list[tuple[str, str]]) -> str:
     return "\n\n".join(parts)[:MAX_TEXT]
 
 
+_DOMAIN_LABEL = {
+    "ai": "IA", "ml": "apprentissage automatique", "cs": "informatique", "systems": "systèmes",
+    "theory": "informatique théorique", "math": "mathématiques", "physics": "physique",
+    "astro": "astrophysique", "engineering": "ingénierie", "robotics": "robotique",
+    "bio": "biologie", "neuro": "neurosciences", "chemistry": "chimie", "materials": "matériaux",
+    "climate": "climat", "hpc": "calcul haute performance", "security": "sécurité",
+}  # fmt: skip
+
+
+def summary_of(programme: Programme, institutions: dict[str, el.Institution]) -> str:
+    """Le texte de l'offre au catalogue : écrit par Kairo, jamais repris de la page (les
+    conditions de la plupart des sites interdisent d'en republier le contenu,
+    docs/recherche/CONDITIONS.md). Ce que la page dit vit en citations courtes, sourcées."""
+    inst = institutions[programme.institution]
+    domains = ", ".join(_DOMAIN_LABEL.get(d, d) for d in programme.domains)
+    return (
+        f"{programme.name} — {inst.label}, {location_of(programme, institutions)}.\n"
+        "Programme de recherche d'été en laboratoire, tenu par Kairo d'après sa page officielle.\n"
+        f"Domaines : {domains}.\n"
+        "La date limite, les dates, le financement et les conditions d'éligibilité sont lus sur la "
+        "page officielle et cités dans la fiche, avec le lien vers la page."
+    )
+
+
+@dataclass
+class Fetched:
+    """La lecture d'une page de programme : son texte (page et sous-pages), ou pourquoi rien."""
+
+    text: str | None
+    why: str = ""
+    uncovered: bool = False
+
+
+def fetch_page(http, programme: Programme) -> Fetched:
+    """La page du programme puis ses sous-pages, par le client poli. Un refus du robots.txt ou
+    un défi anti-robot : « non couvert », sans nouvel essai ni autre moyen."""
+    try:
+        response = http.get(programme.url)
+    except Blocked as exc:
+        return Fetched(None, f"{exc.kind} : {exc}", uncovered=True)
+    except Exception as exc:  # noqa: BLE001 — une page en panne n'arrête pas la passe
+        return Fetched(None, type(exc).__name__)
+    if response.status_code >= 400:
+        return Fetched(None, f"HTTP {response.status_code}")
+    text = page_text(response.text)
+    if len(text) < 200:
+        return Fetched(None, "page presque vide")
+    extra: list[tuple[str, str]] = []
+    notes: list[str] = []
+    for url in programme.pages:
+        try:
+            sub = http.get(url)
+        except Exception as exc:  # noqa: BLE001 — Blocked compris : la page principale suffit
+            notes.append(f"{url} : {type(exc).__name__}")
+            continue
+        if sub.status_code >= 400:
+            notes.append(f"{url} : HTTP {sub.status_code}")
+            continue
+        extra.append((url, page_text(sub.text)))
+    return Fetched(joined(text, extra), "; ".join(notes))
+
+
 class ResearchProgramsSource(Source):
-    """Les pages du registre, une requête chacune par passe."""
+    """Les programmes du registre au catalogue, SANS réseau : une ligne par programme allumé,
+    son résumé écrit par Kairo. Les pages sont lues à part (`research_programs.py sync`) et
+    gardées hors de la portée des comptes (table `research_page`, migration 180)."""
 
     name = "research"
 
-    def __init__(
-        self, registry: Registry | None = None, http_factory=PoliteHttp
-    ) -> None:  # pragma: no cover - câblage
+    def __init__(self, registry: Registry | None = None) -> None:
         super().__init__()
         self.registry = registry or load_registry()
-        self._http_factory = http_factory
-        self.stats = {"uncovered": {}, "read": 0}
 
     def fetch(self) -> list[RawOpportunity]:
         out: list[RawOpportunity] = []
-        uncovered: dict[str, str] = self.stats["uncovered"]
-        with self._http_factory() as http:
-            for programme in self.registry.programmes:
-                if not programme.enabled:
-                    continue
-                try:
-                    response = http.get(programme.url)
-                except Blocked as exc:
-                    uncovered[programme.id] = f"{exc.kind} : {exc}"
-                    continue
-                except Exception as exc:  # noqa: BLE001 — une page en panne n'arrête pas la passe
-                    self.errors.append(f"research — {programme.id}: {type(exc).__name__}")
-                    continue
-                if response.status_code >= 400:
-                    self.errors.append(f"research — {programme.id}: HTTP {response.status_code}")
-                    continue
-                text = page_text(response.text)
-                if len(text) < 200:
-                    self.errors.append(f"research — {programme.id}: page presque vide")
-                    continue
-                text = self._with_pages(http, programme, text)
-                self.stats["read"] += 1
-                inst = self.registry.institutions[programme.institution]
-                out.append(
-                    RawOpportunity(
-                        title=programme.name,
-                        company=inst.label,
-                        location=location_of(programme, self.registry.institutions),
-                        remote=False,
-                        url=programme.url,
-                        description=text,
-                        salary_min=None,
-                        salary_max=None,
-                        currency=None,
-                        source=SOURCE,
-                        posted_at=None,
-                        kind=KIND,
-                        deadline=None,  # lue par `research_programs.py read`, jamais ici
-                        starts_at=None,
-                        ends_at=None,
-                    )
+        for programme in self.registry.programmes:
+            if not programme.enabled:
+                continue
+            inst = self.registry.institutions[programme.institution]
+            out.append(
+                RawOpportunity(
+                    title=programme.name,
+                    company=inst.label,
+                    location=location_of(programme, self.registry.institutions),
+                    remote=False,
+                    url=programme.url,
+                    description=summary_of(programme, self.registry.institutions),
+                    salary_min=None,
+                    salary_max=None,
+                    currency=None,
+                    source=SOURCE,
+                    posted_at=None,
+                    kind=KIND,
+                    deadline=None,  # lue par `research_programs.py read`, jamais ici
+                    starts_at=None,
+                    ends_at=None,
                 )
+            )
+        self.stats["programmes"] = len(out)
         return out
-
-    def _with_pages(self, http, programme: Programme, text: str) -> str:
-        """Les sous-pages du programme (éligibilité, FAQ), une requête chacune ; une sous-page
-        illisible est dite au journal, la page principale reste."""
-        extra: list[tuple[str, str]] = []
-        for url in programme.pages:
-            try:
-                response = http.get(url)
-            except Exception as exc:  # noqa: BLE001 — Blocked compris : la page principale suffit
-                self.errors.append(f"research — {programme.id} ({url}): {type(exc).__name__}")
-                continue
-            if response.status_code >= 400:
-                self.errors.append(
-                    f"research — {programme.id} ({url}): HTTP {response.status_code}"
-                )
-                continue
-            extra.append((url, page_text(response.text)))
-        return joined(text, extra)
 
 
 if __name__ == "__main__":

@@ -132,3 +132,28 @@ def test_l_inbox_reconnait_le_type_et_l_eligibilite_reste_au_compte(db, people) 
     as_user(cur, bob)
     cur.execute("select fit_verdict from public.my_opportunity where id = %s", (ssrf,))
     assert cur.fetchone()[0] == "hors_cible"
+
+
+def test_le_texte_des_pages_reste_aux_workers(db, people) -> None:
+    alice, _ = people
+    cur = db.cursor()
+    as_service(cur)
+    offer = add_offer(
+        cur,
+        "SSRF",
+        "ETH Zurich",
+        space="program",
+        kind="research_program",
+        source="custom:research",
+    )
+    cur.execute(
+        "insert into public.research_page (opportunity_id, url, body, text_hash) "
+        "values (%s, 'https://inf.ethz.ch/ssrf', 'Applications close on 16 December 2026.', 'h')",
+        (offer,),
+    )
+
+    def read(cur) -> None:
+        as_user(cur, alice)
+        cur.execute("select body from public.research_page")
+
+    refused(db, read, why="permission denied")

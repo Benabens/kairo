@@ -3,15 +3,19 @@
     uv run python research_programs.py check                 # chaque page du registre, par le
                                                              # client poli : lisible ou pourquoi pas
     uv run python research_programs.py check --only cern-summer-student-programme
+    uv run python research_programs.py sync                  # scan quotidien : lit chaque page,
+                                                             # la garde (research_page), enfile
+                                                             # la lecture s'il y a du nouveau
     uv run python research_programs.py read --dry-run        # ce qui attend une lecture
     uv run python research_programs.py read                  # la lecture (job `research_read`)
-    uv run python research_programs.py enqueue               # scan quotidien : enfile la lecture
-                                                             # s'il y a une page nouvelle ou changée
 
-Le registre (`research_programs.yaml`) dit QUELS programmes Kairo tient ; la collecte du jour
-(`run.py`, source `custom:research`) en ramène le texte ; ce script en fait LIRE au modèle les
-citations — date limite, dates, financement, conditions d'éligibilité, dossier académique —
-que `research_read.validate` vérifie mot pour mot et lit lui-même (dates, pays, années).
+Le registre (`research_programs.yaml`) dit QUELS programmes Kairo tient ; le scan (`run.py`,
+source `custom:research`) en pose les lignes au catalogue, sans leur texte ; `sync` lit les
+pages officielles (client poli) et en garde le texte dans `research_page` (migration 180), que
+seuls les workers lisent ; `read` en fait LIRE au modèle les citations — date limite, dates,
+financement, conditions d'éligibilité, dossier académique — que `research_read.validate`
+vérifie mot pour mot et lit lui-même (dates, pays, années). Seules ces citations courtes, avec
+le lien de la page, sont montrées aux comptes (docs/recherche/CONDITIONS.md).
 
 Garde-fous, ceux de `deadlines_llm.py` : c'est un travail du CATALOGUE, fait pour le
 propriétaire par son abonnement (`claude-cli`, job réservé au propriétaire) — un backend
@@ -33,15 +37,16 @@ from dotenv import load_dotenv
 
 import research_read
 from requirements import parse_response
-from sources.boards.http import Blocked, PoliteHttp
-from sources.research import KIND, Registry, load_registry, page_text
+from sources.boards.http import PoliteHttp
+from sources.research import KIND, Registry, fetch_page, load_registry
 
 ROOT = Path(__file__).resolve().parent
 JOB_KIND = "research_read"
 # Une page de programme dépasse rarement 15 000 caractères ; au-delà, le début et la fin
 # (conditions et date limite sont souvent en bas).
 TEXT_HEAD, TEXT_TAIL = 18_000, 6_000
-_SELECT = "id,title,company,url,description,requirements,deadline,starts_at,ends_at"
+_SELECT = "id,title,company,url,requirements,deadline,starts_at,ends_at"
+PAGE_TABLE = "research_page"
 
 PROMPT = (
     "Tu lis la page officielle d'un programme de recherche d'été (université ou institut). "
@@ -137,7 +142,8 @@ def text_hash(text: str | None) -> str:
 
 
 def needs_reading(row: dict) -> bool:
-    """Une page à (re)lire : jamais lue, texte changé depuis, ou lue par une autre version."""
+    """Une page à (re)lire : jamais lue, texte changé depuis, ou lue par une autre version.
+    `row["description"]` : le texte de la page (`research_page.body`), jamais celui du catalogue."""
     if not (row.get("description") or "").strip():
         return False
     req = row.get("requirements") if isinstance(row.get("requirements"), dict) else {}
@@ -194,46 +200,120 @@ def columns_of(row: dict, reading: research_read.Reading, *, now: datetime) -> d
     }
 
 
+def catalogue_rows(client) -> list[dict]:
+    return (
+        client.table("opportunity")
+        .select(_SELECT)
+        .eq("kind", KIND)
+        .is_("added_by", "null")
+        .execute()
+        .data
+        or []
+    )
+
+
 def fetch_pending(client) -> list[dict]:
-    rows = client.table("opportunity").select(_SELECT).eq("kind", KIND).execute().data or []
-    return [r for r in rows if needs_reading(r)]
+    """Les programmes dont la page gardée attend une lecture, avec son texte (`description`)."""
+    pages = {
+        r["opportunity_id"]: r
+        for r in client.table(PAGE_TABLE).select("opportunity_id,body").execute().data or []
+    }
+    out = []
+    for row in catalogue_rows(client):
+        page = pages.get(row["id"])
+        if page:
+            candidate = {**row, "description": page.get("body") or ""}
+            if needs_reading(candidate):
+                out.append(candidate)
+    return out
+
+
+class SyncReport:
+    def __init__(self) -> None:
+        self.changed = self.same = 0
+        self.uncovered: dict[str, str] = {}
+        self.failed: dict[str, str] = {}
+        self.absent: list[str] = []
+
+
+def sync_pages(client, registry: Registry, http, *, now: datetime, log=print) -> SyncReport:
+    """Chaque page des programmes allumés, une fois, par le client poli ; son texte gardé
+    dans `research_page` quand il a changé. Un programme pas encore au catalogue (premier scan
+    à venir) attend ; une page refusée ou en panne garde son dernier texte."""
+    report = SyncReport()
+    by_url = {r["url"]: r["id"] for r in catalogue_rows(client)}
+    stored = {
+        r["opportunity_id"]: r.get("text_hash")
+        for r in client.table(PAGE_TABLE).select("opportunity_id,text_hash").execute().data or []
+    }
+    for programme in registry.programmes:
+        if not programme.enabled:
+            continue
+        oid = by_url.get(programme.url)
+        if oid is None:
+            report.absent.append(programme.id)
+            continue
+        fetched = fetch_page(http, programme)
+        if fetched.text is None:
+            (report.uncovered if fetched.uncovered else report.failed)[programme.id] = fetched.why
+            log(f"  ✗ {programme.id} — {fetched.why}")
+            continue
+        digest = text_hash(fetched.text)
+        if stored.get(oid) == digest:
+            report.same += 1
+            continue
+        client.table(PAGE_TABLE).upsert(
+            {
+                "opportunity_id": oid,
+                "url": programme.url,
+                "body": fetched.text,
+                "text_hash": digest,
+                "fetched_at": now.isoformat(),
+            },
+            on_conflict="opportunity_id",
+        ).execute()
+        report.changed += 1
+        log(f"  ✓ {programme.id} — page nouvelle ou changée")
+    return report
 
 
 # --------------------------------------------------------------------------- #
 # Commandes
 # --------------------------------------------------------------------------- #
 def cmd_check(args: argparse.Namespace) -> int:
-    """Chaque page du registre, demandée une fois par le client poli : lisible, et combien de
-    texte ; sinon pourquoi (robots.txt, défi, erreur). Aucune écriture."""
+    """Chaque page du registre (et ses sous-pages), demandée une fois par le client poli :
+    lisible, et combien de texte ; sinon pourquoi (robots.txt, défi, erreur). Aucune écriture."""
     registry = load_registry()
     targets = [p for p in registry.programmes if not args.only or p.id in args.only]
     bad = 0
     with PoliteHttp() as http:
         for p in targets:
-            try:
-                response = http.get(p.url)
-            except Blocked as exc:
-                bad += 1
-                print(f"  ✗ {p.id:<40} non couvert — {exc.kind} : {exc}")
-                continue
-            except Exception as exc:  # noqa: BLE001
-                bad += 1
-                print(f"  ✗ {p.id:<40} {type(exc).__name__}: {str(exc)[:80]}")
-                continue
-            text = page_text(response.text) if response.status_code < 400 else ""
-            mark = "✓" if response.status_code < 400 and len(text) >= 200 else "✗"
-            bad += mark == "✗"
+            fetched = fetch_page(http, p)
             off = "" if p.enabled else " (éteint)"
-            print(f"  {mark} {p.id:<40} HTTP {response.status_code} · {len(text):>6} car.{off}")
-            for url in p.pages:
-                try:
-                    sub = http.get(url)
-                    size = len(page_text(sub.text)) if sub.status_code < 400 else 0
-                    print(f"      + {url} — HTTP {sub.status_code} · {size} car.")
-                except Exception as exc:  # noqa: BLE001
-                    print(f"      ✗ {url} — {type(exc).__name__}: {str(exc)[:60]}")
+            if fetched.text is None:
+                bad += 1
+                kind = "non couvert — " if fetched.uncovered else ""
+                print(f"  ✗ {p.id:<40} {kind}{fetched.why}{off}")
+                continue
+            note = f" · sous-pages : {fetched.why}" if fetched.why else ""
+            print(f"  ✓ {p.id:<40} {len(fetched.text):>6} car.{off}{note}")
     print(f"\n{len(targets) - bad}/{len(targets)} page(s) lisible(s).")
     return 0 if not bad else 1
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    """Scan quotidien : lire les pages, garder celles qui changent, enfiler leur lecture."""
+    import db
+
+    client = db.get_client()
+    with PoliteHttp() as http:
+        report = sync_pages(client, load_registry(), http, now=datetime.now(UTC))
+    print(
+        f"Pages des programmes : {report.changed} nouvelle(s) ou changée(s), {report.same} "
+        f"inchangée(s), {len(report.uncovered)} non couverte(s), {len(report.failed)} en panne"
+        + (f", {len(report.absent)} pas encore au catalogue" if report.absent else "")
+    )
+    return cmd_enqueue(args)
 
 
 def cmd_read(args: argparse.Namespace) -> int:
@@ -276,9 +356,9 @@ def cmd_read(args: argparse.Namespace) -> int:
             failed += 1
             print(f"  ✗ {row['title'][:60]} — {type(exc).__name__}")
             continue
-        client.table("opportunity").update(
-            columns_of(row, reading, now=datetime.now(UTC))
-        ).eq("id", row["id"]).execute()
+        client.table("opportunity").update(columns_of(row, reading, now=datetime.now(UTC))).eq(
+            "id", row["id"]
+        ).execute()
         read += 1
         dl = reading.deadline or "date limite non lue"
         print(
@@ -335,14 +415,15 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument("--model", default=None)
     read.add_argument("--usage-json", default=None)
     sub.add_parser("enqueue", help="enfiler la lecture s'il y a une page à lire")
+    sub.add_parser("sync", help="lire les pages du registre, garder les changées, enfiler")
     args = ap.parse_args(argv)
     if args.cmd == "read" and args.model is None:
         from scoring import llm
 
         args.model = llm.default_model()
-    return {"check": cmd_check, "read": cmd_read, "enqueue": cmd_enqueue}[args.cmd](args)
+    commands = {"check": cmd_check, "read": cmd_read, "enqueue": cmd_enqueue, "sync": cmd_sync}
+    return commands[args.cmd](args)
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

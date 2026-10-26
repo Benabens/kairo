@@ -1,9 +1,11 @@
--- Retour arrière de la 180 (programmes de recherche, partie 1). Les quatre colonnes du profil
+-- Retour arrière de la 180 (programmes de recherche, partie 1). Le texte gardé des pages
+-- officielles est effacé (relu au prochain `research_programs.py sync`). Les quatre colonnes du profil
 -- sont RETIRÉES (école, pays d'inscription, nationalités, année : perdues). Les programmes du
 -- catalogue restent (type `research_program`, rangés sous « Programme d'excellence » par l'Inbox
 -- comme tout type inconnu). Le type de job `research_read` reste admis (inoffensif) ; ses jobs
 -- en file sont retirés. `inbox_view` reprend le corps de la 125.
 delete from public.llm_job where kind = 'research_read' and status in ('queued', 'waiting');
+drop table if exists public.research_page;
 drop trigger if exists profile_research_bounds on public.profile;
 drop function if exists public.kairo_profile_research_bounds();
 alter table public.profile drop column if exists school;

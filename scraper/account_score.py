@@ -35,6 +35,7 @@ from scoring.jobs import EX_PENDING
 
 ROOT = Path(__file__).resolve().parent
 WINDOW_DAYS = 60
+RESEARCH_KIND = "research_program"
 _PAGE = 1000
 _BATCH = 20
 # `signals` : les faits de l'annonce (pays, langue, niveau), pour faire lire d'abord à l'IA
@@ -101,6 +102,16 @@ def fetch_unread(
             .order("id")
         )
     )
+    # Un programme de recherche est permanent au catalogue (registre, relu chaque jour) : il
+    # reste à lire quel que soit l'âge de son premier passage (docs/recherche/RAPPORT.md).
+    seen = {r["id"] for r in rows}
+    rows += [
+        r
+        for r in _pages(
+            lambda: client.table(personal.VIEW).select(_LIGHT).eq("kind", RESEARCH_KIND).order("id")
+        )
+        if r["id"] not in seen
+    ]
     return [
         r
         for r in rows

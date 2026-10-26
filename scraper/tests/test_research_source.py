@@ -19,9 +19,11 @@ from sources.research import (
     RegistryError,
     ResearchProgramsSource,
     app_copy,
+    fetch_page,
     load_registry,
     page_text,
 )
+from tests.fakes import FakeDb
 
 REGISTRY = """
 institutions:
@@ -112,23 +114,58 @@ def test_le_vrai_registre_se_charge() -> None:
     assert all(p.get("off_reason") for p in raw["programmes"] if p.get("enabled") is False)
 
 
-def test_la_collecte_lit_chaque_page_une_fois_et_dit_ce_qui_n_est_pas_couvert(
-    tmp_path: Path,
-) -> None:
+def test_le_scan_pose_les_lignes_au_catalogue_sans_le_texte_des_pages(tmp_path: Path) -> None:
+    """Au scan, aucune requête : le résumé est écrit par Kairo, jamais repris de la page (les
+    conditions de la plupart des sites interdisent d'en republier le contenu)."""
     reg = registry(tmp_path)
-    routes = {
+    offers = ResearchProgramsSource(reg).fetch()
+    assert [o.url for o in offers] == ["https://careers.cern/summer", "https://summer.epfl.ch/"]
+    cern = offers[0]
+    assert (cern.kind, cern.source, cern.company, cern.location) == (
+        KIND, SOURCE, "CERN", "Meyrin, Suisse",
+    )  # fmt: skip
+    assert cern.deadline is None  # lue par le modèle et le code, jamais ici
+    assert cern.description.startswith("CERN Summer Student Programme — CERN, Meyrin, Suisse.")
+    assert "Domaines : physique, informatique." in cern.description
+    assert "Applications close" not in cern.description
+
+
+def polite_routes() -> dict[str, httpx.Response]:
+    return {
         "https://careers.cern/robots.txt": httpx.Response(200, text="User-agent: *\nAllow: /"),
         "https://careers.cern/summer": httpx.Response(200, text=PAGE),
         "https://summer.epfl.ch/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /"),
     }
-    source = ResearchProgramsSource(reg, http_factory=polite(routes))
-    (offer,) = source.fetch()
-    assert (offer.kind, offer.source, offer.company) == (KIND, SOURCE, "CERN")
-    assert offer.location == "Meyrin, Suisse"
-    assert offer.deadline is None  # lue par le modèle et le code, jamais ici
-    assert "Applications close on 26 January 2027." in (offer.description or "")
-    assert "summer-epfl" in source.stats["uncovered"]  # robots.txt l'interdit
-    assert source.stats["read"] == 1
+
+
+def test_sync_garde_le_texte_hors_du_catalogue_et_dit_ce_qui_n_est_pas_couvert(
+    tmp_path: Path,
+) -> None:
+    reg = registry(tmp_path)
+    db = FakeDb(
+        {
+            "opportunity": [
+                {"id": "o-cern", "url": "https://careers.cern/summer", "kind": KIND,
+                 "added_by": None, "requirements": None},
+                {"id": "o-epfl", "url": "https://summer.epfl.ch/", "kind": KIND,
+                 "added_by": None, "requirements": None},
+            ]
+        }
+    )  # fmt: skip
+    now = datetime(2026, 10, 26, 6, tzinfo=UTC)
+    with polite(polite_routes())() as http:
+        report = rp.sync_pages(db, reg, http, now=now, log=lambda *_: None)
+    assert report.changed == 1 and "summer-epfl" in report.uncovered  # robots.txt l'interdit
+    (page,) = db.store["research_page"]
+    assert page["opportunity_id"] == "o-cern"
+    assert "Applications close on 26 January 2027." in page["body"]
+    assert "body" not in db.store["opportunity"][0]  # le catalogue ne reçoit rien
+    # Relue sans changement : rien n'est réécrit ; la lecture l'attend une fois.
+    with polite(polite_routes())() as http:
+        again = rp.sync_pages(db, reg, http, now=now, log=lambda *_: None)
+    assert (again.changed, again.same) == (0, 1)
+    (pending,) = rp.fetch_pending(db)
+    assert pending["id"] == "o-cern" and "26 January 2027" in pending["description"]
 
 
 class FakeLLM:
@@ -195,17 +232,15 @@ def test_les_sous_pages_officielles_sont_jointes_au_texte(tmp_path: Path) -> Non
         + "</p><p>This programme is only for students from other institutions.</p></main>"
     )
     routes = {
-        "https://careers.cern/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /"),
         "https://summer.epfl.ch/robots.txt": httpx.Response(200, text="User-agent: *\nAllow: /"),
         "https://summer.epfl.ch/": httpx.Response(200, text=PAGE),
         "https://summer.epfl.ch/apply.html": httpx.Response(200, text=faq),
     }
-    source = ResearchProgramsSource(reg, http_factory=polite(routes))
-    (offer,) = source.fetch()
-    assert offer.url == "https://summer.epfl.ch/"
-    assert "Applications close on 26 January 2027." in (offer.description or "")
-    assert "— Page : https://summer.epfl.ch/apply.html —" in (offer.description or "")
-    assert "only for students from other institutions" in (offer.description or "")
+    with polite(routes)() as http:
+        fetched = fetch_page(http, reg.programmes[1])
+    assert "Applications close on 26 January 2027." in (fetched.text or "")
+    assert "— Page : https://summer.epfl.ch/apply.html —" in (fetched.text or "")
+    assert "only for students from other institutions" in (fetched.text or "")
     with pytest.raises(RegistryError, match="pages"):
         registry(
             tmp_path, REGISTRY.replace("[https://summer.epfl.ch/apply.html]", "[http://x.org]")

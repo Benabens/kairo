@@ -968,7 +968,9 @@ programmes:
   - bio
   - chemistry
   - cs
-  enabled: true
+  enabled: false
+  off_reason: 'conditions d''utilisation : accès automatisé interdit (https://www.amgen.com/terms-of-use, lues le
+    26/10/2026) — décision de Ben'
 - id: nist-surf
   name: Summer Undergraduate Research Fellowship (SURF) at NIST
   institution: nist
@@ -1079,7 +1081,9 @@ programmes:
   - math
   - engineering
   - bio
-  enabled: true
+  enabled: false
+  off_reason: 'conditions d''utilisation : accès automatisé interdit (https://english.tau.ac.il/node/2228, lues
+    le 26/10/2026) — décision de Ben'
 - id: kaust-vsrp
   name: Visiting Student Research Program (VSRP)
   institution: kaust
@@ -1093,7 +1097,9 @@ programmes:
   - engineering
   - robotics
   - systems
-  enabled: true
+  enabled: false
+  off_reason: 'conditions d''utilisation : accès automatisé interdit (https://www.kaust.edu.sa/ar/terms-of-use,
+    lues le 26/10/2026) — décision de Ben'
 - id: biu-yu-summer-science-research-internship
   name: Summer Science Research Internship
   institution: biu
