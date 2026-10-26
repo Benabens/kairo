@@ -1,11 +1,12 @@
 # Serveur MCP Kairo en HTTP — service Railway « kairo-mcp » (projet `kairo` EXISTANT,
 # 048a0378-…, EU West ; à côté de kairo-llm-worker, kairo-apply, kairo-copilot).
 # Contexte de build = le dossier `mcp/` (répertoire racine du service sur Railway), config
-# `mcp/deploy/railway.json`. Mise en service : mcp/docs/http.md § Mise en service (Cowork).
+# `mcp/deploy/railway.json`. Mise en service : mcp/docs/mise-en-service.md (Cowork).
 #
 # Aucun secret dans l'image : KAIRO_SUPABASE_URL, KAIRO_SUPABASE_ANON_KEY (clé publique, jamais
-# service_role — le serveur refuse de démarrer sinon), KAIRO_MCP_STATE_KEY, KAIRO_MCP_PUBLIC_URL
-# sont des variables du service.
+# service_role — le serveur refuse de démarrer sinon), KAIRO_MCP_STATE_KEY, KAIRO_MCP_DB_PROOF
+# (preuve du serveur pour la base, S3 — mcp/docs/s3.md), KAIRO_MCP_PUBLIC_URL sont des variables
+# du service.
 
 FROM node:22-alpine AS build
 WORKDIR /app

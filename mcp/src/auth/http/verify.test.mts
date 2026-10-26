@@ -4,7 +4,7 @@ import { SignJWT } from "jose";
 import { OTHER_USER, TEST_USER } from "../../testing/context.js";
 import { CLIENT_ID, ISSUER, makeKeys, PUBLIC_URL, signToken } from "../../transport/http/testkit.mjs";
 import { bearerChallenge, metadataPath, metadataUrl, resourceMetadata } from "./metadata.js";
-import { bearerToken, createHttpAuth } from "./resolver.js";
+import { bearerToken, createHttpAuth, DB_PROOF_HEADER, defaultAccountClient } from "./resolver.js";
 import { canonicalResource, createTokenVerifier, type TokenError, type TokenRejection } from "./verify.js";
 
 const keys = await makeKeys();
@@ -19,7 +19,7 @@ async function rejected(token: string, reason: TokenRejection, v = verify) {
 }
 
 describe("vérification d'un jeton porteur (§ 7.2.3)", () => {
-  it("jeton du serveur OAuth de Supabase (aud authenticated + client_id) : accepté", async () => {
+  it("jeton du serveur OAuth de Supabase restreint par le hook (role kairo_mcp + client_id) : accepté", async () => {
     const v = await verify(await signToken(keys));
     assert.equal(v.sub, TEST_USER);
     assert.equal(v.clientId, CLIENT_ID);
@@ -61,13 +61,20 @@ describe("vérification d'un jeton porteur (§ 7.2.3)", () => {
   it("signé par une autre clé, ou en HS256 (secret partagé) : refusé", async () => {
     const other = await makeKeys(keys.kid);
     await rejected(await signToken(other), "signature");
-    const hs = await new SignJWT({ sub: TEST_USER, role: "authenticated", aud: "authenticated", client_id: CLIENT_ID })
+    const hs = await new SignJWT({ sub: TEST_USER, role: "kairo_mcp", aud: "authenticated", client_id: CLIENT_ID })
       .setProtectedHeader({ alg: "HS256", kid: keys.kid })
       .setIssuer(ISSUER)
       .setIssuedAt()
       .setExpirationTime("1h")
       .sign(new TextEncoder().encode("x".repeat(32)));
     await rejected(hs, "signature");
+  });
+
+  it("S3 : jeton OAuth resté `authenticated` (hook absent) ou session de l'app : refusé", async () => {
+    await rejected(await signToken(keys, { role: "authenticated" }), "role_non_restreint");
+    await rejected(await signToken(keys, { role: "authenticated", client_id: undefined }), "role_non_restreint");
+    await rejected(await signToken(keys, { role: "authenticated", aud: PUBLIC_URL.href }), "role_non_restreint");
+    await rejected(await signToken(keys, { role: undefined }), "compte");
   });
 
   it("rôle anon / service_role, compte anonyme, sub non UUID : refusé", async () => {
@@ -159,6 +166,25 @@ describe("résolveur de compte HTTP", () => {
     });
     const ctx = await auth.authenticate(await signToken(keys));
     await assert.rejects(ctx.hasAccess(), { code: "indisponible" });
+  });
+
+  it("S3 : le client du compte envoie la preuve du serveur à PostgREST (et pas sans elle)", async () => {
+    const seen: Array<{ url: string; proof: string | null; auth: string | null }> = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const h = new Headers(init?.headers);
+      seen.push({ url: String(input), proof: h.get(DB_PROOF_HEADER), auth: h.get("authorization") });
+      return new Response("true", { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const proof = "p".repeat(44);
+    const token = await signToken(keys);
+    const db = defaultAccountClient("https://ref-test.supabase.co", "anon", token, proof, fakeFetch);
+    await db.rpc("kairo_has_access");
+    assert.equal(seen.length, 1);
+    assert.match(seen[0].url, /\/rest\/v1\/rpc\/kairo_has_access$/);
+    assert.equal(seen[0].proof, proof);
+    assert.equal(seen[0].auth, `Bearer ${token}`);
+    await defaultAccountClient("https://ref-test.supabase.co", "anon", token, undefined, fakeFetch).rpc("kairo_has_access");
+    assert.equal(seen[1].proof, null);
   });
 
   it("sans jeton : TokenError absent", async () => {

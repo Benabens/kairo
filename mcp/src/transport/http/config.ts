@@ -5,7 +5,9 @@
  *   s'ouvrir sur toute instance, une clé aléatoire par processus le casserait au redéploiement ;
  * - la clé Supabase fournie est une clé service_role / secrète (`role: service_role` dans le JWT,
  *   ou préfixe `sb_secret_`) — ce service n'agit qu'au nom du compte ;
- * - `KAIRO_MCP_PUBLIC_URL` n'est pas en https (sauf localhost, pour les essais).
+ * - `KAIRO_MCP_PUBLIC_URL` n'est pas en https (sauf localhost, pour les essais) ;
+ * - `KAIRO_MCP_DB_PROOF` manque, est trop courte ou vaut la clé d'état — sans elle, la base
+ *   refuse tous les jetons OAuth restreints (S3, migration 187, `docs/s3.md`).
  *
  * | Variable | Rôle | Défaut |
  * |---|---|---|
@@ -13,6 +15,7 @@
  * | `KAIRO_SUPABASE_ANON_KEY` | clé publique (anon / `sb_publishable_…`) | requis |
  * | `KAIRO_MCP_STATE_KEY` | 32 octets base64 (`openssl rand -base64 32`) | requis |
  * | `KAIRO_MCP_PUBLIC_URL` | `https://mcp.kairocareer.app/mcp` | requis |
+ * | `KAIRO_MCP_DB_PROOF` | preuve envoyée à PostgREST (`openssl rand -base64 32`), son empreinte dans `kairo_private.mcp_proof` | requis |
  * | `PORT` | port d'écoute (posé par Railway) | 8080 |
  * | `KAIRO_MCP_HOST` | interface d'écoute | 127.0.0.1 (`::` dans l'image) |
  * | `KAIRO_MCP_ISSUER` | émetteur des jetons | `<KAIRO_SUPABASE_URL>/auth/v1` |
@@ -28,6 +31,8 @@ export interface HttpConfig {
   supabaseUrl: string;
   supabaseAnonKey: string;
   stateKey: Uint8Array;
+  /** Preuve du serveur MCP pour la base (en-tête `x-kairo-mcp-proof`). Jamais journalisée. */
+  dbProof: string;
   publicUrl: URL;
   port: number;
   host: string;
@@ -83,6 +88,15 @@ export function decodeStateKey(raw: string): Uint8Array {
   return new Uint8Array(key);
 }
 
+/** Preuve du serveur MCP : 32 à 256 caractères base64 / base64url (borne de `kairo_private.mcp_proof_ok`). */
+export function checkDbProof(raw: string, stateKeyRaw: string): string {
+  if (!/^[A-Za-z0-9+/_=-]{32,256}$/.test(raw)) {
+    throw new ConfigError("KAIRO_MCP_DB_PROOF doit faire 32 à 256 caractères base64 (openssl rand -base64 32).");
+  }
+  if (raw === stateKeyRaw) throw new ConfigError("KAIRO_MCP_DB_PROOF doit être différente de KAIRO_MCP_STATE_KEY.");
+  return raw;
+}
+
 export function loadHttpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig {
   const supabaseUrl = required(env, "KAIRO_SUPABASE_URL").replace(/\/+$/, "");
   const supabaseAnonKey = required(env, "KAIRO_SUPABASE_ANON_KEY");
@@ -91,7 +105,9 @@ export function loadHttpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig
       "KAIRO_SUPABASE_ANON_KEY est une clé service_role / secrète : refusée. Ce service n'agit qu'au nom du compte (clé anon).",
     );
   }
-  const stateKey = decodeStateKey(required(env, "KAIRO_MCP_STATE_KEY"));
+  const stateKeyRaw = required(env, "KAIRO_MCP_STATE_KEY");
+  const stateKey = decodeStateKey(stateKeyRaw);
+  const dbProof = checkDbProof(required(env, "KAIRO_MCP_DB_PROOF"), stateKeyRaw);
 
   let publicUrl: URL;
   try {
@@ -116,6 +132,7 @@ export function loadHttpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig
     supabaseUrl,
     supabaseAnonKey,
     stateKey,
+    dbProof,
     publicUrl,
     port,
     host: env.KAIRO_MCP_HOST?.trim() || "127.0.0.1",

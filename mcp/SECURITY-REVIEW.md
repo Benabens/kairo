@@ -5,8 +5,12 @@ du code, sans lancer de serveur en production : un audit indépendant en lecture
 vérification de chaque constat sur le code. Chaque correctif est couvert par un test, et
 `npm run verify` passe en entier (379 tests). **Rien n'est en production.**
 
-**Avant toute mise en ligne** : skill `prelaunch`, **S3 réglé** (voir § 2) et les migrations 181 et 186
-rejouées sur la base de répétition.
+**Avant toute mise en ligne** : skill `prelaunch`, les migrations 181, 186 et **187** rejouées sur la
+base de répétition, puis la checklist `docs/mise-en-service.md` (sonde S3 de bout en bout comprise).
+
+**Phase 4 (26/10, branche `mcp-v2-public`)** : **S3 fermé** côté code (§ 1, dernière ligne ;
+conception et options : `docs/s3.md`). La fermeture se confirme en production par
+`scripts/oauth-probe.mjs` (mise-en-service § 9) ; un seul échec de la sonde = pas d'ouverture.
 
 ## 1. Constats corrigés dans cette branche
 
@@ -26,6 +30,7 @@ rejouées sur la base de répétition.
 | S17 | info | Le stdio acceptait une clé service_role ou `sb_secret_` dans `KAIRO_SUPABASE_ANON_KEY` | Refus au démarrage (`env.ts`, même règle que le HTTP) | — |
 | S18 | basse | `npm run login` (Google) écoutait sur toutes les interfaces pendant 2 min | `listen(8765, "127.0.0.1")` | — |
 | — | **haute** (incident) | **Session stdio révoquée le 26/10** : Claude Code, Desktop et plusieurs sessions faisaient tourner le même refresh token → détection de réutilisation de Supabase | `auth/stdio/session-store.ts` : plus d'auto-refresh de supabase-js (client en mode `accessToken`) ; relecture du fichier juste avant de renouveler ; verrou inter-processus O_EXCL avec bail (processus mort ou > 30 s → repris, nonce) ; écriture atomique (tmp + fsync + rename, 0600) ; renouvellement seulement à moins de 2 min de l'expiration ; session d'un autre compte jamais adoptée ; session refusée → 401 → `non_autorise` sans relances | `session-store.test.mts` : **8 processus réels** sur un jeton expiré → **1** renouvellement, 0 réutilisation ; 6 processus pendant 5 s avec des jetons de 2 s → famille jamais révoquée ; vrai `src/server.ts` ×2 |
+| **S3** | **moyenne, bloquant pour l'ouverture HTTP** — **fermé en phase 4** | Un jeton OAuth émis par Supabase pour un client MCP était un JWT complet (`role: authenticated`) : avec la clé anon, le client lisait PostgREST, Storage et Realtime **directement**, hors élicitation, quota et périmètre | Migration **187** (écrite, testée, **non appliquée**) : hook « Custom Access Token » → `role = kairo_mcp`, rôle SANS aucun droit (Storage / Realtime : refus par défaut) ; pre-request PostgREST qui ne le fait passer en `authenticated` (RLS du compte) qu'avec l'en-tête `x-kairo-mcp-proof` dont l'empreinte est en base (`kairo_private.mcp_proof`) ; jeton `authenticated` à `client_id` refusé sans preuve (défense en profondeur). Serveur MCP : n'accepte que `role = kairo_mcp`, envoie la preuve, refuse de démarrer sans `KAIRO_MCP_DB_PROOF`. Consentement dans l'app : nom, site, adresse de retour, droits dits par Kairo, réservé aux abonnés ; Réglages › Applications connectées (révoquer) | `mcp/sql/187_mcp_token_role.test.sql` (PGlite 18.6, 6 contre-épreuves) ; `verify.test.mts` « S3 », `units.test.mts`, `http-server.test.mts` ; `app/src/lib/__tests__/oauth-consent.test.mts` ; bout en bout : `scripts/oauth-probe.mjs` (à lancer en prod) |
 
 Changement de comportement lié aux évals, à connaître : le texte rendu au **modèle** porte maintenant
 l'id technique en fin de ligne. Sans lui, le modèle ne peut enchaîner ni lecture ni écriture
@@ -37,7 +42,8 @@ du compte.
 
 | # | Gravité | Problème | Ce qu'il faut faire | Qui |
 |---|---|---|---|---|
-| **S3** | **moyenne, bloquant pour l'ouverture HTTP** | Un jeton OAuth émis par Supabase pour un client MCP est **un JWT Supabase complet** (`role: authenticated`) : avec la clé anon (publique), ce client peut appeler PostgREST **directement**. Il contourne alors élicitation, quota et périmètre du MCP (`apply_profile`, dossiers, documents). Avec le DCR ouvert, n'importe quel client qui obtient le consentement l'a. Les portées (`KAIRO_MCP_SCOPES`) ne sont appliquées nulle part. Le comportement réel des jetons OAuth de Supabase n'est pas vérifié (serveur OAuth pas encore activé) | **Avant d'ouvrir le HTTP** : un *Custom Access Token Hook* Supabase qui, quand `client_id` est présent, pose `aud = https://mcp.kairocareer.app/mcp` et un rôle Postgres restreint (ex. `kairo_mcp`, accès aux seules tables et RPC lues par le MCP) ; puis `KAIRO_MCP_AUDIENCE=strict`. La page de consentement affiche le nom du client et le domaine de redirection. DCR restreint si Supabase le permet. Migration et page app = PR séparées | Cowork + session app |
+| S3-b | basse (à mesurer) | Après S3, l'API **Auth** de Supabase (`GET/PUT /auth/v1/user`) ne regarde pas `role` : un jeton OAuth y est peut-être accepté (adresse e-mail lisible, changement d'adresse ou de mot de passe ?). Hors de portée de la base | La sonde (`scripts/oauth-probe.mjs`, étape 5) rapporte le statut ; si 200 : « Secure email change » + réauthentification pour le mot de passe dans Supabase › Authentication, et le signaler à Supabase (`docs/s3.md` § 5) | Cowork / Ben |
+| S3-c | info | Le pre-request est rejoué en SQL (séquence PostgREST), pas sur le vrai PostgREST ; un écart ferait échouer le MCP (permission refusée), jamais ouvrir | sonde de bout en bout avant l'ouverture | Cowork / Ben |
 | S8 | basse | Ids d'écriture prévisibles (`sha256(user, outil, offre)`). Un tiers qui connaît le `user_id` peut squatter l'id avant la victime, et le message P0001 « appartient à un autre compte » de `application_save` révèle qu'elle suit l'offre | Ids dérivés d'une clé serveur (HMAC) ou aléatoires plus une clé d'idempotence `(user_id, key)` en base ; ne pas renvoyer ce P0001. Touche la logique d'idempotence du module B : à faire avec un test à deux comptes sur `tests/pg/rest.sh` | session MCP |
 | S9 | basse | Tasks : `adapter.start()` avant la transition conditionnelle. Un `tasks/cancel` concurrent marque annulée une tâche lancée. Le double lancement est évité par la base (`apply_job_one_active`) | Réserver (`input_required → starting`), lancer, puis rattacher | session MCP |
 | S11 | basse | `resources/list` et `completion/complete` sont gratuits mais lisent jusqu'à 300 lignes | Coût 1 sur le seau **local** (l'adaptateur partagé ne sait pas encore prélever « local seulement ») | session MCP |
@@ -54,7 +60,8 @@ du compte.
   `exp`/`sub` requis, ±30 s. JWKS à une URL fixe dérivée de l'émetteur, cache 10 min, recharge
   limitée contre les `kid` inconnus, `jku` jamais suivi. `role = authenticated`, comptes anonymes refusés.
 - Un `aud` qui nomme une autre ressource est refusé ; un jeton de session de l'app (sans `client_id`)
-  est refusé. Pas de confused deputy ni de token passthrough **au niveau du MCP** (voir S3 pour PostgREST).
+  est refusé. Pas de confused deputy ni de token passthrough **au niveau du MCP** ; depuis la phase 4,
+  seul `role = kairo_mcp` est accepté et ce jeton ne lit rien en base sans la preuve du serveur (S3).
 
 **Compte et paywall**
 - `auth/http/resolver.ts` : jeton lu dans l'en-tête seulement, client clé anon + jeton du compte,

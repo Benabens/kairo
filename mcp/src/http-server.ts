@@ -28,6 +28,7 @@ async function main(): Promise<void> {
     verify: createTokenVerifier({ issuer: config.issuer, resource: config.publicUrl, audience: config.audience }),
     supabaseUrl: config.supabaseUrl,
     supabaseAnonKey: config.supabaseAnonKey,
+    dbProof: config.dbProof,
   });
   const binding = await serveHttp({
     engine,

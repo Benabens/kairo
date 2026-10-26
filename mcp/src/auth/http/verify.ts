@@ -11,7 +11,10 @@
  *    un `HS256` (secret partagé de l'ancien Supabase) est refusé, pas de confusion d'algorithme ;
  * 2. `iss` exact (`https://<ref>.supabase.co/auth/v1`) ;
  * 3. `exp` / `nbf` / `iat` avec une dérive de 30 s au plus ;
- * 4. `sub` = UUID, `role` = `authenticated`, compte non anonyme ;
+ * 4. `sub` = UUID, `role` = `kairo_mcp` (rôle restreint que le hook de la migration 187 pose sur
+ *    tout jeton d'un client OAuth : sans la preuve du serveur MCP, il ne lit RIEN en base — S3,
+ *    `docs/s3.md`), compte non anonyme. Un jeton resté `authenticated` (session de l'app, ou jeton
+ *    OAuth que le hook n'a pas restreint) est refusé : il ouvrirait PostgREST hors du MCP ;
  * 5. **liaison à la ressource** : `aud` contient l'URL publique du point MCP (RFC 8707, quand
  *    Supabase la pose) ; sinon le jeton doit venir du serveur OAuth (claim `client_id` présent) et
  *    son `aud` ne doit nommer AUCUNE autre ressource. Un jeton de session de l'app (sans
@@ -26,6 +29,8 @@ import { createRemoteJWKSet, type JWTPayload, type JWTVerifyGetKey, errors as jo
 
 export const ACCEPTED_ALGORITHMS = ["ES256", "RS256", "EdDSA"] as const;
 export const CLOCK_TOLERANCE_S = 30;
+/** Rôle Postgres des jetons OAuth restreints (migration 187, hook « Custom Access Token »). */
+export const MCP_TOKEN_ROLE = "kairo_mcp";
 
 /** Raisons de refus (journal et `error_description`, jamais le jeton). */
 export type TokenRejection =
@@ -36,6 +41,7 @@ export type TokenRejection =
   | "pas_encore_valide"
   | "emetteur"
   | "compte"
+  | "role_non_restreint"
   | "ressource"
   | "client_oauth_absent"
   | "cles_indisponibles";
@@ -126,9 +132,11 @@ export function createTokenVerifier(opts: TokenVerifierOptions): TokenVerifier {
       throw mapJoseError(err);
     }
     if (typeof payload.sub !== "string" || !UUID.test(payload.sub)) throw new TokenError("compte", "Jeton sans compte valide.");
-    if (payload.role !== "authenticated" || payload.is_anonymous === true) {
-      throw new TokenError("compte", "Ce jeton n'est pas celui d'un compte Kairo connecté.");
+    if (payload.is_anonymous === true) throw new TokenError("compte", "Ce jeton n'est pas celui d'un compte Kairo connecté.");
+    if (payload.role === "authenticated") {
+      throw new TokenError("role_non_restreint", "Jeton non restreint refusé : seul un jeton OAuth Kairo MCP est accepté.");
     }
+    if (payload.role !== MCP_TOKEN_ROLE) throw new TokenError("compte", "Ce jeton n'est pas celui d'un compte Kairo connecté.");
     const auds = audiences(payload);
     const bound = auds.some((a) => canonicalResource(a) === resource);
     const clientId = typeof payload.client_id === "string" && payload.client_id ? payload.client_id : undefined;

@@ -131,6 +131,12 @@ SON jeton. Le chemin moderne est sans état et passerait à plusieurs instances 
 
 ## 8. Mise en service — pour Cowork / Ben (rien n'est fait)
 
+> **Phase 4 (26/10) : la checklist à jour et ordonnée est `docs/mise-en-service.md`** (migrations 181,
+> 186, 187, hook, preuve `KAIRO_MCP_DB_PROOF`, consentement, DNS, sonde de bout en bout, retour
+> arrière). Ce qui suit est la version du module A, gardée pour l'historique ; depuis S3
+> (`docs/s3.md`), le service refuse de démarrer sans `KAIRO_MCP_DB_PROOF` et n'accepte que les
+> jetons `role = kairo_mcp`.
+
 Ordre conseillé ; chaque étape est réversible.
 
 1. **Supabase › Authentication › OAuth Server** : activer ; *Authorization Path* = page de

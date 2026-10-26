@@ -27,6 +27,7 @@ import {
   redirectTo,
 } from "./auth-guard";
 import { devAuthEnabled } from "./dev-auth";
+import { CONSENT_PATH, CONSENT_RETURN_COOKIE, CONSENT_RETURN_MAX_AGE_S, afterLoginPath, consentReturnPath } from "./oauth-consent";
 import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, accessFrom, paywallEnabled, paywallVerdict } from "./paywall";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -113,14 +114,28 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     // Protégé sans session valide → login. On purge si un cookie de session
     // était présent mais définitivement invalide (refresh token révoqué,
     // token corrompu). Sans cookie du tout : simple visite anonyme.
-    return redirectTo(request, "/login", {
+    const toLogin = redirectTo(request, "/login", {
       search: definitiveFailure ? "?error=session" : "",
       purge: definitiveFailure,
     });
+    // Consentement OAuth du serveur MCP : on y revient après la connexion (callbacks /auth/*).
+    const back = path === CONSENT_PATH ? consentReturnPath(`${path}${request.nextUrl.search}`) : null;
+    if (back) {
+      toLogin.cookies.set(CONSENT_RETURN_COOKIE, back, {
+        httpOnly: true,
+        secure: request.nextUrl.protocol === "https:",
+        sameSite: "lax",
+        path: "/",
+        maxAge: CONSENT_RETURN_MAX_AGE_S,
+      });
+    }
+    return toLogin;
   }
 
   if (isAuthed && path === "/login") {
-    return redirectTo(request, "/");
+    const next = afterLoginPath(request.cookies.get(CONSENT_RETURN_COOKIE)?.value);
+    const q = next.indexOf("?");
+    return q < 0 ? redirectTo(request, next) : redirectTo(request, next.slice(0, q), { search: next.slice(q) });
   }
 
   // Paywall (lib/paywall.ts) : sans abonnement en cours, un compte connecté n'entre que sur la

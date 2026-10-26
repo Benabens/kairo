@@ -31,12 +31,15 @@ export async function makeKeys(kid = "kid-test"): Promise<Keys> {
   return { privateKey, jwks: createLocalJWKSet({ keys: [jwk] }), kid };
 }
 
-/** Jeton d'accès tel que le serveur OAuth de Supabase l'émet (doc « Token security », 26/10/2026). */
+/**
+ * Jeton d'accès tel que le serveur OAuth de Supabase l'émet (doc « Token security », 26/10/2026),
+ * après le hook de la migration 187 (`role: kairo_mcp`, S3).
+ */
 export async function signToken(keys: Keys, claims: JWTPayload = {}, opts: { expiresIn?: number; iat?: number } = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const body: JWTPayload = {
     sub: TEST_USER,
-    role: "authenticated",
+    role: "kairo_mcp",
     aud: "authenticated",
     client_id: CLIENT_ID,
     iss: ISSUER,

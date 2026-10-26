@@ -15,6 +15,7 @@ const ENV = {
   KAIRO_SUPABASE_URL: "https://ref-test.supabase.co",
   KAIRO_SUPABASE_ANON_KEY: "sb_publishable_test",
   KAIRO_MCP_STATE_KEY: Buffer.alloc(32, 3).toString("base64"),
+  KAIRO_MCP_DB_PROOF: Buffer.alloc(32, 9).toString("base64"),
   KAIRO_MCP_PUBLIC_URL: "http://localhost/mcp",
   KAIRO_MCP_ALLOWED_HOSTS: "127.0.0.1",
   PORT: "0",
@@ -75,6 +76,7 @@ describe("entrée HTTP (dist/http-server.js)", () => {
       p.child.kill("SIGTERM");
       assert.equal(await p.exit, 0);
       assert.doesNotMatch(p.stderr(), /sb_publishable_test/, "la clé n'apparaît jamais au journal");
+      assert.equal(p.stderr().includes(ENV.KAIRO_MCP_DB_PROOF), false, "la preuve n'apparaît jamais au journal");
     } finally {
       p.child.kill("SIGKILL");
     }
@@ -88,5 +90,8 @@ describe("entrée HTTP (dist/http-server.js)", () => {
     const privileged = start({ ...ENV, KAIRO_SUPABASE_ANON_KEY: svc });
     assert.equal(await privileged.exit, 1);
     assert.match(privileged.stderr(), /service_role/);
+    const noProof = start({ ...ENV, KAIRO_MCP_DB_PROOF: undefined });
+    assert.equal(await noProof.exit, 1);
+    assert.match(noProof.stderr(), /KAIRO_MCP_DB_PROOF/);
   });
 });

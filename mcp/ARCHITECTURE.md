@@ -261,8 +261,14 @@ l'expiration seulement, refresh token jamais gardé en mémoire.
    si Supabase la pose ; à défaut, le jeton doit venir du serveur OAuth (claim `client_id` présent)
    — un jeton de session de l'app (sans `client_id`) est refusé (pas de « token passthrough »,
    pas de confused deputy). Le jeton n'est jamais journalisé.
+   **Phase 4 (S3, `docs/s3.md`)** : le hook « Custom Access Token » de la migration 187 pose
+   `role = kairo_mcp` (aucun droit en base) sur tout jeton d'un client OAuth ; le serveur n'accepte
+   QUE ce rôle (`role_non_restreint` sinon).
 4. **Client au nom du compte** : `createClient(url, anonKey, { accessToken: async () => token })`
-   → PostgREST applique la RLS de `sub`. **Jamais service_role** sur ce service.
+   + en-tête `x-kairo-mcp-proof` (`KAIRO_MCP_DB_PROOF`) : le pre-request PostgREST (187) ne fait
+   passer un jeton `kairo_mcp` en `authenticated` qu'avec cette preuve → RLS de `sub`. Le même
+   jeton, présenté directement à PostgREST / Storage / Realtime par le client, ne lit rien.
+   **Jamais service_role** sur ce service.
 5. **Paywall** : au premier usage d'un jeton, `rpc("kairo_has_access")` (cache jusqu'à `exp`) ;
    faux → `abonnement_requis` sur tout sauf `server/discover` (sans ça, la politique RESTRICTIVE
    `paywall` rendrait des listes vides en silence — trompeur).
@@ -512,6 +518,8 @@ de fixture, captures 1440 / 390 dans `docs/apps/`, poids de chaque vue mesuré.
 | **Phase 3** — session legacy HTTP ouverte seulement pour un compte abonné | éviction des sessions des abonnés par des comptes gratuits (audit S10) | oui |
 | **Phase 3** — migrations renumérotées 181 (`mcp_rate_limit`) et 186 (`mcp_task`) | 185 pris par `leviers` (#87), 180 par une branche locale | — |
 | **Phase 3** — évals hors CI (`mcp/evals/`, appels payants) | ≈ 0,70 $ par passe Sonnet ; à relancer quand une description ou un rendu change | — |
+| **Phase 4** — S3 : hook → rôle `kairo_mcp` sans droit + pre-request PostgREST qui ne l'élève qu'avec la preuve du serveur (migration 187) ; serveur qui n'accepte que ce rôle | seule option fermée par défaut partout (Storage, Realtime compris) sans service_role ni politique à doubler ; options comparées dans `docs/s3.md` | oui (`supabase/rollback/187_*`) |
+| **Phase 4** — consentement dans l'app (`/oauth/consent`), réservé aux abonnés (VRAI explicite de `kairo_has_access`, une panne ferme), refus toujours permis ; retour au consentement après la connexion par un cookie strictement validé | même règle que le MCP ; sans retour, une personne déconnectée perdait la demande | oui |
 
 ## 16. Règles Kairo qui s'appliquent ici (rappel, CLAUDE.md fait foi)
 

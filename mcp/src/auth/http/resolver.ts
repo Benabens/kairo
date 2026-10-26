@@ -2,6 +2,8 @@
  * Compte d'une requête HTTP (ARCHITECTURE.md § 7.2.4-5) : jeton porteur vérifié → `AuthContext`
  * dont le client Supabase agit AU NOM du compte (clé anon + son jeton : PostgREST applique la RLS
  * de `sub` et la politique RESTRICTIVE `paywall`). Jamais de service_role sur ce service.
+ * Le jeton est restreint (`role: kairo_mcp`, migration 187) : PostgREST ne le fait passer en
+ * `authenticated` que si la requête porte la preuve du serveur (`x-kairo-mcp-proof`, S3).
  *
  * Paywall : la RLS rendrait des listes vides en silence à un compte sans abonnement (trompeur).
  * Le transport demande donc `hasAccess()` avant toute méthode autre que `server/discover` :
@@ -29,6 +31,12 @@ export interface HttpAuthOptions {
   verify: TokenVerifier;
   supabaseUrl: string;
   supabaseAnonKey: string;
+  /**
+   * Preuve du serveur MCP (`KAIRO_MCP_DB_PROOF`) : en-tête `x-kairo-mcp-proof` de chaque requête
+   * PostgREST. La base (pre-request, migration 187) ne fait lire un jeton `kairo_mcp` sous la RLS
+   * du compte qu'avec elle ; le client OAuth ne la connaît pas. Jamais journalisée.
+   */
+  dbProof?: string;
   /** Client du compte pour un jeton (tests : faux Supabase). Défaut : supabase-js, clé anon + jeton. */
   createDb?: (accessToken: string) => SupabaseClient;
   /** Horloge (ms epoch). */
@@ -48,10 +56,22 @@ export function bearerToken(headers: Record<string, string | string[] | undefine
   return m ? m[1] : null;
 }
 
-export function defaultAccountClient(supabaseUrl: string, anonKey: string, accessToken: string): SupabaseClient {
+/** En-tête qui porte la preuve du serveur MCP (lu par `kairo_private.mcp_proof_ok()`, migration 187). */
+export const DB_PROOF_HEADER = "x-kairo-mcp-proof";
+
+export function defaultAccountClient(
+  supabaseUrl: string,
+  anonKey: string,
+  accessToken: string,
+  dbProof?: string,
+  fetchImpl?: typeof fetch,
+): SupabaseClient {
   return createClient(supabaseUrl, anonKey, {
     accessToken: async () => accessToken,
-    global: { headers: { "x-client-info": "kairo-mcp-http" } },
+    global: {
+      headers: { "x-client-info": "kairo-mcp-http", ...(dbProof && { [DB_PROOF_HEADER]: dbProof }) },
+      ...(fetchImpl && { fetch: fetchImpl }),
+    },
   });
 }
 
@@ -64,7 +84,7 @@ export interface HttpAuth {
 
 export function createHttpAuth(opts: HttpAuthOptions): HttpAuth {
   const now = opts.now ?? (() => Date.now());
-  const createDb = opts.createDb ?? ((t: string) => defaultAccountClient(opts.supabaseUrl, opts.supabaseAnonKey, t));
+  const createDb = opts.createDb ?? ((t: string) => defaultAccountClient(opts.supabaseUrl, opts.supabaseAnonKey, t, opts.dbProof));
   const cacheSize = opts.accessCacheSize ?? 10_000;
   // Empreinte du jeton → décision ; la valeur du jeton n'est jamais gardée en clé.
   const access = new Map<string, { allowed: boolean; until: number }>();

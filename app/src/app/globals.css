@@ -3312,6 +3312,38 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .paywall-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (pointer: coarse) { .paywall-actions .btn, .paywall-cta { min-height: 44px; } }
 
+/* ── Consentement OAuth du serveur MCP (/oauth/consent, 26/10/2026) : la carte de l'abonnement,
+   le client et son adresse de retour en tête, puis ce qu'il pourra faire / jamais faire. ── */
+.consent h1 { overflow-wrap: anywhere; text-wrap: balance; }
+.consent-client { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-card); }
+.consent-logo { flex: none; width: 36px; height: 36px; border-radius: var(--r-2); object-fit: cover; background: var(--bg-raised); }
+.consent-initial { display: grid; place-items: center; font-size: 1.5rem; font-weight: 650; color: var(--ink); border: 1px solid var(--line); }
+.consent-client-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); }
+.consent-client-text > b { font-size: 1.35rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.consent-client-text span b { color: var(--ink-2); font-weight: 550; }
+.consent-uri { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); overflow-wrap: anywhere; }
+.consent-rights { display: flex; flex-direction: column; gap: 8px; }
+.consent-rights h2 { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+.consent-rights h2 + ul { margin-bottom: 6px; }
+.consent-rights ul { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; list-style: disc; }
+.consent-rights li { font-size: 1.2rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.consent-rights li::marker { color: var(--accent); }
+.consent-never li { color: var(--ink-3); }
+.consent-never li::marker { color: var(--ink-4); }
+.consent-actions { display: flex; flex-direction: column; gap: 10px; }
+.consent-cta { flex: 1 1 140px; height: 38px; font-size: 1.3rem; }
+@media (pointer: coarse) { .consent-cta { min-height: 44px; } }
+
+/* Réglages › Applications connectées */
+.apps-list { display: flex; flex-direction: column; }
+.apps-row { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.apps-row .consent-logo { width: 30px; height: 30px; }
+.apps-row .consent-initial { font-size: 1.3rem; }
+.apps-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 1.15rem; color: var(--ink-4); line-height: 1.45; }
+.apps-row-text b { font-size: 1.25rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.apps-row-acts { display: flex; gap: 6px; flex: none; align-items: center; }
+@media (max-width: 560px) { .apps-row { flex-wrap: wrap; } .apps-row-acts { width: 100%; justify-content: flex-end; } }
+
 /* ── Entreprises (21/10/2026, demande de Ben) : le grand tableau des candidatures, Ctrl+F sur tout.
    Toutes les lignes sont dans la page, aucun texte n'est coupé ni réservé au survol (les cellules
    s'enroulent) ; la zone du tableau défile dans les deux sens, l'en-tête et la colonne Entreprise

@@ -87,6 +87,7 @@ describe("configuration du service HTTP", () => {
     KAIRO_SUPABASE_URL: "https://ref.supabase.co",
     KAIRO_SUPABASE_ANON_KEY: "sb_publishable_abc",
     KAIRO_MCP_STATE_KEY: KEY,
+    KAIRO_MCP_DB_PROOF: Buffer.alloc(32, 7).toString("base64"),
     KAIRO_MCP_PUBLIC_URL: "https://mcp.kairocareer.app/mcp",
   };
 
@@ -106,6 +107,14 @@ describe("configuration du service HTTP", () => {
     assert.throws(() => loadHttpConfig({ ...base, KAIRO_MCP_STATE_KEY: Buffer.alloc(16).toString("base64") }), ConfigError);
     assert.throws(() => decodeStateKey("pas de la base64 !!"), ConfigError);
     assert.equal(decodeStateKey(Buffer.alloc(32, 1).toString("base64url")).length, 32);
+  });
+
+  it("S3 : refuse de démarrer sans preuve pour la base, trop courte, ou égale à la clé d'état", () => {
+    assert.equal(loadHttpConfig(base).dbProof, base.KAIRO_MCP_DB_PROOF);
+    assert.throws(() => loadHttpConfig({ ...base, KAIRO_MCP_DB_PROOF: undefined }), /KAIRO_MCP_DB_PROOF/);
+    assert.throws(() => loadHttpConfig({ ...base, KAIRO_MCP_DB_PROOF: "courte" }), ConfigError);
+    assert.throws(() => loadHttpConfig({ ...base, KAIRO_MCP_DB_PROOF: `${"a".repeat(40)} espace` }), ConfigError);
+    assert.throws(() => loadHttpConfig({ ...base, KAIRO_MCP_DB_PROOF: KEY }), /différente/);
   });
 
   it("refuse une clé service_role ou secrète", () => {
