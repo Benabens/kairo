@@ -1,0 +1,207 @@
+# Recherche en labo — partie 1 : programmes de recherche d'été (26/10/2026)
+
+Branche `recherche` (PR partie 1). Partie 2 (écrire à un labo) : branche `recherche-labos`, empilée.
+Glossaire : `CONTEXT.md` › « Recherche en labo » (programme de recherche, condition d'éligibilité,
+éligibilité, établissement reconnu, dossier académique).
+
+## Ce qui est livré
+
+- **Un type d'offre** `research_program` dans l'espace Programmes (« Programme de recherche », étiquette
+  « Recherche ») — pas un concept parallèle : l'Inbox, ⌘K, la fiche, le Pipeline, Échéances et le copilote le
+  traitent comme toute offre. Pourquoi un type et pas `excellence_program` : sa lecture (conditions
+  d'éligibilité, dossier académique) et son classement (éligibilité) lui sont propres, et le filtre « Type »
+  de l'Inbox le sépare.
+- **Un registre curé** `scraper/research_programs.yaml` : **73 programmes réels** vérifiés un par un sur leur
+  page officielle (4 recherches parallèles, aucune ligne reprise d'une liste), **59 collectés**, 14 éteints
+  avec leur raison (`off_reason`) ; 88 établissements avec leurs noms exacts. Copie pour l'app tenue par un
+  témoin (`app/src/lib/fixtures/research-institutions.json`).
+- **Collecte** (scan quotidien, jamais `season`) : `run.py` pose une ligne de catalogue par programme, SANS
+  réseau, avec un **résumé écrit par Kairo** ; `research_programs.py sync` lit chaque page (et ses sous-pages
+  officielles, `pages:`) une fois par jour par `PoliteHttp` et en garde le texte dans **`research_page`**,
+  table que seuls les workers lisent (voir « Conditions d'utilisation »).
+- **Lecture** (job `research_read`, propriétaire, abonnement `claude-cli`, jamais Vercel) : le modèle ne rend
+  que des **citations** rangées par rubrique ; le code (`research_read.py`) les vérifie mot pour mot et **lit
+  lui-même** la date limite (année en clair, sinon rien ; une date passée = édition close, jamais une date
+  limite à venir), les dates, la durée, le financement (une somme, « stipend », « unpaid »… sinon jeté), les
+  pays (noms, adjectifs, UE/EEE, groupes écrits au registre), les années et niveaux d'études, les
+  établissements (noms du registre, par égalité, sigles en capitales seulement). Garde-fous tirés de la
+  lecture réelle : un titre de section n'est pas une condition, une phrase qui restreint n'est jamais
+  « ouvert », une restriction d'une seule filière (« placements at JPL ») reste « à vérifier », le nom du
+  programme (« RISE Germany », « MIT Summer Research Program ») n'est ni un pays ni un établissement.
+- **Éligibilité par compte** (`scoring/eligibility.py`, pur, sans modèle) : éligible / à vérifier / non
+  éligible, chaque écart avec la phrase de la page. Non éligible SEULEMENT quand une condition citée et le
+  profil se contredisent ; profil muet, école non reconnue, condition illisible ou ouverture non dite :
+  à vérifier. Écrite dans la lecture du compte (`fit_verdict` / `fit_gaps`) par `rerank.py` : un changement
+  d'études enfile `rerank` comme tout changement de profil.
+- **Classement rank-v6** : non éligible ×0,3 (descend, jamais caché ni à 0), à vérifier ×0,9 ; la raison
+  cite l'exigence ; le visa reste à la règle du lieu. Aucune renotation IA (seul `rank_version` change).
+  La note d'intérêt vient de l'IA comme pour toute offre ; un programme reste dans la fenêtre de lecture
+  de l'IA quel que soit son âge (`account_score.py`).
+- **Profil** (migration 180) : école, pays d'inscription, nationalités (5 au plus), année d'études —
+  Réglages › Études (badge « Recherche »), suggestions des établissements du registre, « Reconnue : EPFL ».
+  Rien de ceci ne part à un modèle ni dans un journal (la nationalité n'entre que dans l'empreinte du barème).
+- **Page Labos** (`/labos`, sidebar) : la liste des programmes (date limite + compte à rebours,
+  financement, éligibilité et sa raison, note), tri « Date limite / Note », interrupteur « Éligibles
+  seulement », bandeau quand le profil d'études est incomplet, états vides. Chaque ligne est un lien vers la
+  fiche (`OfferLink`), « Au Pipeline » quand il est suivi.
+- **Fiche** d'un programme : bloc « Le programme » (date limite citée, dates, financement, dossier à
+  préparer — « Kairo ne le rédige pas, le copilote n'y écrit rien ») puis « Éligibilité » avec les mots
+  du programme (Éligible / À vérifier / Non éligible ; Rempli / À vérifier / Non rempli).
+- **Échéances** : la date limite est lue là où elle vit (`opportunity.deadline`, ADR 0001) ; un programme
+  au Wishlist apparaît dans Échéances et Aujourd'hui (vérifié dans l'app). Pas de copie dans `echeance`
+  (le brief disait « table echeance » ; la règle « dates limites du catalogue lues là où elles vivent,
+  jamais recopiées » de CLAUDE.md prime).
+- **Copilote** : un champ qui attend une lettre de recommandation, un statement of purpose, une
+  déclaration de recherche ou une lettre de référence revient TOUJOURS à la personne, comme tâche, jamais
+  rempli (ni brouillon, ni profil, ni mémoire, ni modèle) — `apply/expects.py` `ACADEMIC`. Un programme qui
+  se candidate par Greenhouse / Lever / Ashby / générique passe par le copilote existant.
+
+## Conditions d'utilisation des sites (lues le 26/10)
+
+Détail par site : `docs/recherche/CONDITIONS.md`. 62 sites : **3 interdisent l'accès automatisé** (Amgen US,
+Tel Aviv University, KAUST) → **éteints** ; **30 interdisent la reprise** du contenu ; 17 sans conditions
+trouvables (dont une page derrière un défi, non contournée) ; 12 sans interdiction. Conséquence de
+conception : **le texte d'une page n'est jamais montré à un compte** — il vit dans `research_page`
+(aucun droit pour `anon` / `authenticated`, test SQL) ; un compte voit le résumé de Kairo, des faits et de
+courtes citations, avec le lien de la page.
+
+## Lecture réelle (CLI Claude, sans base, 9 pages)
+
+ETH SSRF, Summer@EPFL, CERN, MIT MSRP, Caltech SURF, Weizmann, OIST, DESY, DAAD RISE : dates limites
+(16/12/2026, 29/11/2026, 19/01/2027 trouvée dans la FAQ du MIT, 20/01/2027), dates de programme et
+allocations exactes, citations toutes retrouvées. « EPFL students are not eligible » lu sur la FAQ de
+Summer@EPFL (ajoutée en sous-page). Limite connue : le modèle ne relève pas toujours la phrase
+« ouvert à tous » (ETH SSRF une fois sur deux) → le programme reste « À vérifier », jamais « Non éligible ».
+Les données de la démo (`app/src/lib/mock-research.ts`) sont ces lectures réelles.
+
+## Programmes du registre
+
+Lecture du 26/10 par la session (sous-agents, vérifiée sur la page officielle) — indicative : Kairo
+recalcule l'éligibilité de chaque compte après sa première lecture. « Étudiant EPFL français » = BA 2e-3e
+année, nationalité française, inscrit en Suisse. Urgent : **MPI Computer Science 01/11/2026**,
+**ETH SSRF 16/12/2026** (ouverture le 01/11), Weizmann 20/01/2027, HZDR 24/01/2027, Amgen Scholars Europe
+(ETH, Pasteur, Cambridge) 01/02/2027. Summer@EPFL (29/11) est fermé aux étudiants de l'EPFL.
+
+| Pays | Programme | Établissement | Date limite (lue le 26/10) | Étudiant EPFL français, 2e-3e année | Pourquoi | Dans Kairo | Source |
+|---|---|---|---|---|---|---|---|
+| BE | Research Internships for Incoming Students | KU Leuven | non publiée | **non éligible** | EPFL is not a LERU member and is not on KU Leuven's named partner list, so the tuition-free internship route is closed; the only option would be th… | collecté | https://www.kuleuven.be/global/going-abroad/incomingstudentmobility/researchinternships |
+| CA | Fields Undergraduate Summer Research Program (FUSRP) | Fields Institute | non publiée | **à vérifier** | Official 2027 page states the programme welcomes students 'from around the world' with no stated nationality/university restriction, but detailed 2… | collecté | https://www2.fields.utoronto.ca/activities/26-27/FUSRP |
+| CA | Globalink Research Internship (GRI) | Mitacs | 2026-09-16 | **non éligible** | Eligibility is keyed to the country of the enrolling institution (an eligible partner country), not the applicant's citizenship; EPFL is in Switzer… | collecté | https://www.mitacs.ca/en/programs/globalink/globalink-research-internship |
+| CA | PSI Start Research Internship (with Undergraduate Summer School) | Perimeter Institute for Theoretical Physics | non publiée | **éligible** | No nationality or home-university restriction is stated anywhere on the official pages; the only substantive gates are intent to apply to a physics… | collecté | https://perimeterinstitute.ca/undergraduate-summer-programs |
+| CH | CERN Summer Student Programme (Summer Studentship) | CERN | non publiée | **à vérifier** | French nationality and non-CERN-member status are irrelevant (all nationalities welcome, separate tracks); eligible only once 6 semesters (i.e. 3rd… | collecté | https://careers.cern/programmes/summer-studentship/ |
+| CH | CERN openlab Summer Student Programme | CERN | non publiée | **à vérifier** | Open to all nationalities and computing-focused (matches CS/communication systems), but only eligible once 3 years of study are completed (so 3rd y… | collecté | https://openlab.cern/cern-openlab-summer-student-programme/ |
+| CH | Summer Research Program (School of Life Sciences) | EPFL | 2026-11-15 | **non éligible** | Restricted to Life Sciences fields (biology, biophysics, chemistry, bio-engineering, bioinformatics, quantitative biology); listed by EPFL as an 'i… | collecté | https://www.epfl.ch/schools/sv/education/summer-research-program/ |
+| CH | Summer@EPFL | EPFL | 2026-11-29 | **non éligible** | Explicitly excludes EPFL's own students ('this programme is only for students from other institutions'). | collecté | https://summer.epfl.ch/ |
+| CH | Amgen Scholars Program | ETH Zurich | 2027-02-01 | **éligible** | Switzerland is a Bologna Process country and the eligibility rule is institution-agnostic (any European university), so a 2nd-year EPFL bachelor st… | collecté | https://ethz.ch/en/studies/non-degree-courses/summer-offers/summer-projects/amgen-scholars.html |
+| CH | ETH Student Summer Research Fellowship (SSRF) | ETH Zurich | 2026-12-16 | **éligible** | French nationality and non-ETH enrolment are fine; eligible once 2 years of the CS/communication-systems bachelor are completed (so from 3rd year). | collecté | https://inf.ethz.ch/studies/summer-research-fellowship/how-to-apply.html |
+| CH | PSI Summer Student Programme | Paul Scherrer Institute | non publiée | **à vérifier** | As an EU/EFTA (French) national studying at a Swiss university (EPFL), the third-country restriction does not apply; eligible once 3 years of study… | collecté | https://www.psi.ch/en/summerstudents/how-to-apply |
+| DE | RISE Germany (Research Internships in Science and Engineering) | DAAD | non publiée | **non éligible** | Restricted to bachelor's students enrolled at North American, British or Irish universities; a French citizen enrolled at EPFL (Switzerland) is not… | collecté | https://www.daad.de/rise/de/rise-germany/ |
+| DE | DESY Summer Student Programme | DESY | non publiée | **éligible** | Open worldwide (except Russia/Belarus) to undergraduate physics/related-discipline students with ≥3 years of study; a 3rd-year EPFL BSc student qua… | collecté | https://summerstudents.desy.de |
+| DE | EMBL Undergraduate Internships | EMBL | non publiée | **à vérifier** | No central application, deadline or quota — a student must directly contact a Group Leader at one of EMBL's six sites and convince them to host; ou… | collecté | https://www.embl.org/about/info/undergraduates/ |
+| DE | Guest Student Programme on Scientific Computing | Forschungszentrum Jülich | 2026-04-30 | **non éligible** | Explicitly targets students who have ALREADY completed their Bachelor's degree and are partway through a Master's; a current 2nd/3rd-year BSc stude… | collecté | https://www.fz-juelich.de/en/ias/jsc/education/master-students/guest-student-programme |
+| DE | International Summer Student Program (ISSP) at GSI-FAIR | GSI Helmholtzzentrum für Schwerionenforschung | non publiée | **éligible** | Open to last-year Bachelor's/Master's physics and engineering students 'from Europe'; EPFL (Switzerland) qualifies. | éteint : robots.txt illisible (theory.gsi.de) | https://theory.gsi.de/stud-pro/ |
+| DE | HZDR Summer Student Program | Helmholtz-Zentrum Dresden-Rossendorf | 2027-01-24 | **éligible** | Open internationally to senior students (≥3 years of study) in natural/life sciences, medicine, technology; a 3rd-year EPFL student in a relevant f… | collecté | https://www.hzdr.de/db/Cms?pOid=34387 |
+| DE | Amgen Scholars Programme at LMU Munich | LMU Munich | 2026-02-01 | **éligible** | Switzerland participates in the Bologna Process and EPFL is a Bologna-process university; a 2nd/3rd-year bachelor's student who hasn't finished the… | collecté | https://amgenscholars.mcn.uni-muenchen.de/news/apply-in-2026/index.html |
+| DE | Student Summer Internship at the Max Planck Institute for Astronomy (MPIA) | Max Planck Institute for Astronomy | non publiée | **éligible** | Open to bachelor's/master's students worldwide with ≥4 completed semesters; no nationality restriction applies to EU citizens such as a French stud… | collecté | https://www.mpia.de/en/careers/internships/summer |
+| DE | Internships at the Max Planck Institutes in Computer Science | Max Planck Institute for Informatics | 2026-11-01 | **éligible** | Open worldwide to CS bachelor's students with roughly 3 years of coursework; a French EPFL CS/communication-systems student in 3rd year qualifies. | collecté | https://cis.mpg.de/internships |
+| DE | CaCTüS — Computation and Cognition Tübingen Summer Internship | Max Planck Institute for Intelligent Systems | 2026-11-16 | **non éligible** | Published eligibility explicitly requires demonstrating that access to first-class higher education is personally/financially/regionally constraine… | éteint : robots.txt illisible (www.projects.tuebingen.mpg.de) | https://www.projects.tuebingen.mpg.de/ |
+| DE | Robotics Institute Germany Internships (RIGI) | Max Planck Institute for Intelligent Systems | non publiée | **non éligible** | Eligibility requires 'strong reasons why your access to top-tier career development opportunities is constrained' — an EPFL student would not typic… | éteint : page rendue en JavaScript : aucun texte sans navigateur | https://is.mpg.de/internships |
+| ES | BSC International Summer HPC Internship Programme | Barcelona Supercomputing Center | non publiée | **à vérifier** | Open to undergraduates of any nationality with ≥1 year completed, but REQUIRES a prior internship agreement between BSC and the student's universit… | collecté | https://bsc.es/node/52100 |
+| ES | CNIO Summer Training Programme | CNIO | non publiée | **non éligible** | Restricted by field to students in their final year of a biomedicine/life-sciences degree; a CS/communication-systems EPFL student does not fit, re… | collecté | https://www.cnio.es/en/education-and-career-development/career-development-programmes/undergraduate-students/ |
+| ES | ELLIS Alicante Internships | ELLIS Alicante | non publiée | **à vérifier** | Open rolling call for undergraduate/MS/PhD students interested in Human-Centric AI; no published deadline or formal eligibility criteria, so admiss… | collecté | https://ellisalicante.org/job/internship |
+| ES | A Future in Biomedicine Programme | IRB Barcelona | non publiée | **non éligible** | Designed as a part-time programme for students enrolled at local Barcelona-area universities, running alongside their final undergraduate year; an … | collecté | https://www.irbbarcelona.org/en/careers/young-scientists/future-biomedicine-2026 |
+| FR | Inria Research Internships Programme | Inria | non publiée | **éligible** | Open internationally with a dedicated foreign-student grant scheme; a final-year EPFL CS bachelor student fits the 'undergraduate final year projec… | collecté | https://www.inria.fr/en/interns-and-apprentices |
+| FR | Amgen Scholars Program at Institut Pasteur | Institut Pasteur | 2027-02-01 | **éligible** | Switzerland is in the Bologna Process and French nationality is explicitly welcomed ('French students are eligible...'); life-science/biotech focus… | collecté | https://www.pasteur.fr/en/about-us/our-missions/education/training-programs/internships-and-research-immersion/amgen-scholars-program-0 |
+| GB | Undergraduate Research Opportunities Programme (UROP) Bursary Scheme | Imperial College London | non publiée | **non éligible** | Imperial's own UROP bursary scheme is explicitly closed to students of other universities. | collecté | https://www.imperial.ac.uk/students/undergraduate-research-opportunities-programme/ |
+| GB | Summer Student Training Programme | The Francis Crick Institute | non publiée | **non éligible** | Explicitly restricted to students registered at a UK university, plus mandatory widening-participation eligibility criteria; a French EPFL student … | éteint : HTTP 403 au robot déclaré | https://www.crick.ac.uk/careers-and-study/students/summer-students |
+| GB | IPLS Undergraduate Summer Research Studentships | UCL | 2026-03-02 | **non éligible** | Requires the applicant to be 'studying at a UK university'; an EPFL student does not meet this condition even though the scheme otherwise welcomes … | collecté | https://www.ucl.ac.uk/mathematical-physical-sciences/physics-living-systems/study-training/ipls-undergraduate-summer-research-studentships-2026 |
+| GB | Amgen Scholars Programme | University of Cambridge | 2027-02-01 | **éligible** | Switzerland is a Bologna Process country, so an EPFL bachelor student is eligible in principle, but must independently secure a Cambridge superviso… | collecté | https://amgenscholars.bio.cam.ac.uk/about-amgen-scholars-programme |
+| GB | Undergraduate Research Experience Scheme | University of Edinburgh | 2026-04-20 | **non éligible** | Requires UK 'Home fees' status and the right to work in the UK, which a French student enrolled at EPFL does not have. | collecté | https://informatics.ed.ac.uk/study-with-us/our-degrees/postgraduate-research-and-cdts/discover-more-about-postgraduate-9 |
+| GB | UNIQplus Research Internship Programme | University of Oxford | 2026-02-18 | **non éligible** | Requires UK ordinary residence for 3 years before starting the undergraduate degree; a French EPFL student does not qualify. | éteint : défi anti-robot (www.ox.ac.uk, HTTP 403) | https://www.ox.ac.uk/admissions/graduate/access/uniq-plus/about |
+| GB | The Sanger Prize | Wellcome Sanger Institute | 2026-01-09 | **non éligible** | Restricted to students studying in low- or middle-income countries; Switzerland/EPFL does not qualify. | collecté | https://www.sanger.ac.uk/about/study/the-sanger-prize/ |
+| HK | Summer UG Research Program | HKUST | 2027-02-15 | **à vérifier** | Open internationally with no nationality restriction and no HKUST exchange agreement required (non-partner students apply via a home-institution en… | collecté | https://summercampus.hkust.edu.hk/hkust-summer-ug-research-program |
+| HK | Summer Research Programme (SRP) | The University of Hong Kong | 2026-02-09 | **éligible** | Open internationally with no nationality restriction ('elite students around the world'); the official FAQ explicitly confirms a Year 2 undergradua… | collecté | https://gradsch.hku.hk/news_and_events/news_and_future_events/summer-research-programme-2026 |
+| IL | Summer Science Research Internship | Bar-Ilan University | non publiée | **éligible** | The official page explicitly states the program 'is open to all' despite being coordinated with/for Yeshiva University; no nationality, university,… | collecté | https://biuinternational.com/program/summer-science-research-internship |
+| IL | Academic Internship Program | Ben-Gurion University of the Negev | non publiée | **éligible** | No nationality/year-label exclusion; a 2nd/3rd-year EPFL BSc student comfortably clears the 'at least one year of academic experience' bar. | collecté | https://www.bgu.ac.il/en/study/short-term-programs/academic-internship-program/ |
+| IL | Research Experience for Undergraduates (REU) at the Einstein Institute of Mathematics | Hebrew University of Jerusalem | 2026-02-15 | **à vérifier** | Restricted to final-year undergrads. An EPFL BSc is 3 years, so a 3rd-year student counts as 'final year' (eligible) but a 2nd-year student does no… | éteint : pare-feu de huji.ac.il (page « Something went wrong », Support ID) | https://mathematics.huji.ac.il/node/3069450 |
+| IL | Research Experience for Undergraduates (REU) at the Institute of Applied Physics | Hebrew University of Jerusalem | 2026-03-20 | **à vérifier** | Final-year-only, same logic as the Math REU: eligible if the EPFL applicant is in the 3rd (final) BSc year, not eligible if in 2nd year. Also major… | éteint : pare-feu de huji.ac.il (page « Something went wrong », Support ID) | https://en.aph.huji.ac.il/node/3191290 |
+| IL | Summer Science Internship Program | Hebrew University of Jerusalem | 2026-04-16 | **éligible** | No nationality or year-label restriction; a 2nd/3rd-year EPFL BSc student will have far more than 28 credits. English B2 and 3.5 GPA are merit bars… | éteint : pare-feu de huji.ac.il (page « Something went wrong », Support ID) | https://overseas.huji.ac.il/academics/summer-and-short-term-programs/summer-courses/summer-internship |
+| IL | Summer Research Program in Science and Engineering | Technion – Israel Institute of Technology | 2026-02-21 | **à vérifier** | 'Completed at least two years of studies' excludes a student still in year 2 but includes one in year 3 (who has finished two years) — depends on e… | collecté | https://int.technion.ac.il/?p=9120 |
+| IL | Summer Research Program in the Sciences | Tel Aviv University | 2026-04-01 | **à vérifier** | No nationality or year restriction stated anywhere on the official pages, and a companion TAU article explicitly says students come 'from all aroun… | éteint : conditions d'utilisation : accès automatisé interdit (https://english.tau.ac.il/node/2228, lues le 26/10/2026) — décision de Ben | https://international.tau.ac.il/node/657 |
+| IL | Kupcinet-Getz International Summer Program | Weizmann Institute of Science | 2027-01-20 | **éligible** | Open worldwide, no nationality/university restriction, and a 2nd/3rd-year BSc CS student satisfies 'after completing the first year'; the GPA 3.6/4… | collecté | https://info.weizmann.ac.il/kupcinet-getz-international-summer-program/ |
+| JP | Science Tokyo Summer Program (STSP) | Institute of Science Tokyo | 2026-01-30 | **à vérifier** | Open only to students nominated by a Science Tokyo overseas partner institution; the fetched page doesn't list the partner institutions, so it's un… | collecté | https://www.isct.ac.jp/en/news/x1qgzkrd8bu2 |
+| JP | Research Internship@Keio-ST | Keio University | non publiée | **éligible** | Open to any undergraduate enrolled at a university outside Japan who secures a Keio faculty advisor first; no nationality or year restriction stated. | collecté | https://www.keio.ac.jp/en/st/admissions-en/research_internship/ |
+| JP | iCeMS Internship Program | Kyoto University | non publiée | **éligible** | Open to undergraduates at foreign universities with sufficient semesters remaining; no nationality restriction stated. | éteint : robots.txt illisible (www.icems.kyoto-u.ac.jp) | https://www.icems.kyoto-u.ac.jp/en/join/internship/ |
+| JP | Research Internship Program | OIST | 2026-10-15 | **éligible** | Open worldwide to students in the last two years of a bachelor's degree; no nationality or academic-year exclusion for a 2nd/3rd-year EPFL student. | collecté | https://www.oist.jp/admissions/research-internship/apply-research-internship |
+| JP | RIKEN CBS Summer Program | RIKEN | 2027-01-08 | **à vérifier** | Officially doesn't exclude undergraduates ('beyond high school'), but the page describes participants as 'usually' graduate students or postdocs — … | collecté | https://cbs.riken.jp/en/summer/ |
+| JP | International Summer Program (ISP) | The University of Osaka | 2026-01-13 | **éligible** | Open to any current undergraduate at a university outside Japan; no nationality or specific academic-year restriction stated. | collecté | https://www.sci.osaka-u.ac.jp/en/international-summer-program-isp/ |
+| JP | UTokyo Research Internship Program (UTRIP) | The University of Tokyo | 2026-01-07 | **éligible** | EPFL is outside Japan (the actual target group), no nationality restriction, and a 2nd/3rd-year bachelor's student exceeds the one-year minimum. | collecté | https://www.s.u-tokyo.ac.jp/en/utrip/ |
+| KR | KAI-X Summer Research Internship Program | KAIST | 2026-02-15 | **à vérifier** | No nationality or specific partner-university restriction stated (unlike KAIST's other summer programme, KISS), but eligibility is limited to 'juni… | collecté | https://kai-x.kaist.ac.kr/experience-internship |
+| SA | Visiting Student Research Program (VSRP) | KAUST | non publiée | **à vérifier** | Explicitly requires 3rd year or above: eligible if the applicant is in their 3rd BSc year, not eligible if still in 2nd year. English proficiency (… | éteint : conditions d'utilisation : accès automatisé interdit (https://www.kaust.edu.sa/ar/terms-of-use, lues le 26/10/2026) — décision de Ben | https://vsrp.kaust.edu.sa |
+| SE | Amgen Scholars Program at Karolinska Institutet | Karolinska Institutet | 2026-02-01 | **à vérifier** | Switzerland is a Bologna-process country, but the programme requires applying in the FIRST or SECOND year of the first degree. EPFL's bachelor is 3… | collecté | https://education.ki.se/amgen-scholars-program-at-karolinska-institutet |
+| SG | Research Attachments at A*STAR Research Institutes | A*STAR | non publiée | **éligible** | No nationality, home-university or academic-year restriction is stated; the page's own FAQ confirms Student Pass holders are eligible to intern. | collecté | https://www.a-star.edu.sg/scholarships/home/research-projects/research-attachments-at-astar-research-institutes |
+| SG | Global Connect Fellowship (GCF) | Nanyang Technological University | 2027-02-15 | **non éligible** | Explicitly restricted to final-year Bachelor's/Master's students graduating 2027/2028; a student in their 2nd or 3rd year of a 3-year EPFL BSc (sum… | collecté | https://www.ntu.edu.sg/about-us/global/global-connect-fellowship |
+| SG | Internship and Research Immersion in Singapore (IRIS)@NUS | National University of Singapore | 2026-08-28 | **à vérifier** | Open to students from any country/university (not NUS's own), no nationality rule, but requires a minimum 3.5/4.0 GPA and having completed at least… | éteint : page rendue en JavaScript : aucun texte sans navigateur | https://nusgs.nus.edu.sg/page/irisnus/ |
+| TW | International Internship Pilot Program (IIPP) | National Science and Technology Council | non publiée | **à vérifier** | Explicitly open to Bachelor's students of any foreign nationality at foreign universities (no year-of-study or partner-university rule stated), but… | collecté | https://iipp.stpi.niar.org.tw/ |
+| US | Amgen Scholars Program — U.S. Program | Amgen Foundation | 2027-02-01 | **non éligible** | US citizenship/permanent residency is an explicit, blanket requirement across all 14 US host campuses. | éteint : conditions d'utilisation : accès automatisé interdit (https://www.amgen.com/terms-of-use, lues le 26/10/2026) — décision de Ben | https://amgenscholars.com/us-program/ |
+| US | Summer Undergraduate Research Fellowships (SURF) | Caltech | non publiée | **éligible** | Open to international students enrolled at any non-US university for the Caltech-campus track; an EPFL 2nd/3rd-year BSc meets the year and GPA bar. | collecté | https://sfp.caltech.edu/undergraduate-research/programs/surf |
+| US | Robotics Institute Summer Scholars (RISS) | Carnegie Mellon University | 2026-01-21 | **non éligible** | International-student eligibility is explicitly limited to those already attending a US institution and CPT-eligible; EPFL enrollment does not qual… | collecté | https://riss.ri.cmu.edu/ |
+| US | Undergraduate Research Program (URP) | Cold Spring Harbor Laboratory | 2027-01-15 | **à vérifier** | Sophomore/junior standing fits an EPFL 2nd/3rd-year BSc, but the fetched eligibility text states no citizenship/visa policy for the general track. … | collecté | https://www.cshl.edu/education/undergraduate-research-program/ |
+| US | Cornell Cardiac Undergraduate Research Experience (CURE) | Cornell University | non publiée | **non éligible** | Open to visa holders (e.g. J-1) but only if already enrolled at a US institution; EPFL enrollment does not qualify. | collecté | https://www.cnf.cornell.edu/education/reu/cure-biomed-research-experience |
+| US | Program for Research in Science and Engineering (PRISE) | Harvard University | 2026-02-01 | **non éligible** | Restricted to continuing Harvard College undergraduates. | éteint : HTTP 403 au robot déclaré | https://uraf.harvard.edu/prise |
+| US | Research Experience for Undergraduates (REU) at Harvard SEAS | Harvard University | non publiée | **non éligible** | Explicitly NSF-funded and restricted to US citizens/permanent residents; a French EPFL student cannot apply, and the FAQ states non-US citizens/per… | collecté | https://seas.harvard.edu/office-education-outreach-community-programs/research-experience-undergraduates-reu |
+| US | MIT Summer Research Program (MSRP) | MIT | non publiée | **non éligible** | MSRP explicitly requires enrollment at a US home institution; being enrolled at EPFL (Switzerland) disqualifies the student regardless of citizenship. | collecté | https://oge.mit.edu/msrp/ |
+| US | Summer Undergraduate Research Fellowship (SURF) at NIST | NIST | non publiée | **non éligible** | Requires US citizenship/permanent residency and enrollment at a US college. | collecté | https://www.nist.gov/surf |
+| US | Summer Undergraduate Research Fellows in Chemistry (SURF-C) | Princeton University | non publiée | **à vérifier** | Explicitly welcomes non-Princeton undergraduates majoring/planning to major in chemistry, but the fetched page states no citizenship/visa requireme… | collecté | https://chemistry.princeton.edu/undergrads/surf-c/ |
+| US | Summer Undergraduate Research Fellowship (SURF) | Scripps Research | non publiée | **non éligible** | Explicitly excludes students 'studying abroad' (enrolled outside the US) unless they are US citizens or permanent residents; EPFL enrollment disqua… | collecté | https://education.scripps.edu/undergraduate/summer-research/eligibility/ |
+| US | Science Undergraduate Laboratory Internships (SULI) | U.S. Department of Energy | 2027-01-06 | **non éligible** | Explicit US-citizen-or-lawful-permanent-resident requirement, verified on the official eligibility page. | collecté | https://science.osti.gov/wdts/suli |
+| US | Summer Undergraduate Program in Engineering Research at Berkeley (SUPERB) | UC Berkeley | non publiée | **non éligible** | Restricted to US citizens or permanent residents. | collecté | https://eecs.berkeley.edu/resources/undergrads/undergraduate-research/superb/ |
+| US | Summer Student Fellowship (SSF) | Woods Hole Oceanographic Institution | non publiée | **à vérifier** | International students are explicitly welcome with J-1 visa support, but WHOI targets students entering their final undergraduate year; needs confi… | collecté | https://whoi.edu/what-we-do/educate/undergraduate-programs/summer-student-fellowship/ |
+
+## Migration
+
+**180** (`supabase/migrations/180_research_programs.sql`, retour : `supabase/rollback/180_…_down.sql`),
+**à appliquer AVANT le déploiement de l'app** : profil (`school`, `school_country`, `citizenships`,
+`study_year`, bornés par trigger), table `research_page` (workers seulement), type de job
+`research_read`, `inbox_view` rejouée (corps de la 125, une ligne : le type connu). Additive ; testée sur
+Postgres local (`tests/test_research_programs_db.py`, deux comptes, verrou paywall vérifié par
+`test_paywall_db.py`, parité SQL/TS de l'Inbox avec le nouveau type). Sans elle : Réglages › Études dit
+« pas encore disponible », le classement lit le profil sans études, `sync` échoue (étape tolérée du scan).
+
+## Après déploiement (Cowork)
+
+1. Le scan du lendemain pose les lignes (ou `cd scraper && uv run python run.py` puis `score.py --backend
+   none` et `ingest.py` comme d'habitude).
+2. `uv run python research_programs.py sync` (lit les 59 pages, ~2 min, enfile la lecture).
+3. Sur le Mac (abonnement) : `uv run python research_programs.py read` (ou le LaunchAgent du worker).
+4. `uv run python rerank.py --all` : rank-v6 + éligibilité de chaque compte, sans IA.
+
+## Ce que Ben doit tester
+
+- Réglages › Études : EPFL, Suisse, France, 2e année → « Reconnue : EPFL ».
+- `/labos` : Summer@EPFL « Non éligible — Fermé aux étudiants de EPFL » ; « Éligibles seulement » ; tri.
+- Fiche d'un programme : dates citées, financement, « À préparer », lien « Annonce » vers la page.
+- Ajouter un programme au Wishlist → sa date limite dans Échéances et Aujourd'hui.
+
+## Décisions pour Ben
+
+1. **Sites qui interdisent la reprise (30)** : Kairo en garde le texte côté serveur et n'en montre que de
+   courtes citations avec le lien. D'accord, ou réserver ces programmes au propriétaire ?
+2. **Les 3 sites qui interdisent l'accès automatisé** (Amgen US, Tel Aviv, KAUST) : laissés éteints, ou lus
+   pour toi seul (il faudrait une visibilité par programme, non écrite) ?
+3. **Barème** : non éligible ×0,3, à vérifier ×0,9 — à confirmer.
+4. **Nationalité au profil** (liste fermée, base, jamais dans un prompt) : politique de confidentialité à
+   compléter avant de l'ouvrir à tous.
+5. **11 pages non lisibles** par KairoBot (Oxford, Crick, Harvard PRISE, HUJI ×3, NUS, GSI, Kyoto iCeMS,
+   MPI-IS ×2) : éteintes, « à vérifier à la main » — l'URL est dans `off_reason`.
+
+## Tests et mesures
+
+Python : 2 813 tests (base comprise) ; nouveaux : éligibilité 26, lecture 19, source/sync 9, classement 7,
+fenêtre de lecture 1, copilote 5, SQL 10. App : tsc, eslint, 1 141 tests (16 nouveaux, parité Inbox
+SQL/TS rejouée), build de production. MCP : build + 42 tests. Captures 1440 / 390 : `docs/recherche/*.png`.
+
+## Seams testés (mp-tdd)
+
+`eligibility.judge` · `research_read.validate` · `rerank.plan_eligibility` + `feasibility.rerank` ·
+`research_programs.sync_pages` / `read_row` (réponses enregistrées, aucun réseau) · SQL 180 · `lib/research.ts`.

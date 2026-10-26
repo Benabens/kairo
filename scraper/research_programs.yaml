@@ -488,6 +488,8 @@ programmes:
   - robotics
   - systems
   enabled: true
+  pages:
+  - https://inf.ethz.ch/studies/summer-research-fellowship.html
 - id: eth-zurich-amgen-scholars
   name: Amgen Scholars Program
   institution: ethz
