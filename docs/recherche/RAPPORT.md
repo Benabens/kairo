@@ -276,9 +276,12 @@ Postgres local (`tests/test_research_programs_db.py`, deux comptes, verrou paywa
 
 ## Tests et mesures
 
-Python : 2 813 tests (base comprise) ; nouveaux : éligibilité 26, lecture 19, source/sync 9, classement 7,
-fenêtre de lecture 1, copilote 5, SQL 10. App : tsc, eslint, 1 141 tests (16 nouveaux, parité Inbox
-SQL/TS rejouée), build de production. MCP : build + 42 tests. Captures 1440 / 390 : `docs/recherche/*.png`.
+Rejoués après le rebase sur `main` du 26/10 (34 commits, dont la DA AIApply et le MCP v2 ; la CI GitHub ne
+démarre plus — facturation —, donc tout est rejoué en local) : Python 2 973 tests, base comprise (Postgres
+local remis à zéro, toutes les migrations de `main` + 187), dont lecture 144, éligibilité, source/sync,
+classement et copilote 42, SQL 10 ; ruff. App : tsc, eslint, 1 147 tests (parité Inbox SQL/TS rejouée), build de
+production. MCP : build + 379 tests. Captures 1440 / 390 refaites dans le nouveau design :
+`docs/recherche/*.png`. Neuf relectures de la lecture par un sous-agent, la dernière à « 0 bloquant ».
 
 ## Seams testés (mp-tdd)
 
