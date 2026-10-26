@@ -164,6 +164,22 @@ class SourceListingTests(unittest.TestCase):
         self.assertEqual(audit.posting_key(stubs[0].url), "00cd591f-6894-4259-83b6-36c999351dde")
         self.assertEqual(str(seen[0].url.host), "api.ashbyhq.com")
 
+    def test_une_annonce_ashby_non_listee_n_est_pas_comptee(self) -> None:
+        """Le collecteur l'écarte (`isListed`), l'audit aussi. Aucun board lu le 26/10 n'en
+        avait : la réponse enregistrée est reprise avec sa deuxième annonce retirée de la liste."""
+        board = load_json("ashby/afterquery_job_board.json")
+        board["jobs"][1]["isListed"] = False
+
+        def ashby(request: httpx.Request) -> httpx.Response | None:
+            if request.url.path == "/posting-api/job-board/afterquery":
+                return httpx.Response(200, json=board)
+            return None
+
+        http, _ = replay(ashby)
+        target = BoardTarget(provider="ashby", name="AfterQuery", slug="afterquery")
+        titles = [s.title for s in audit.source_listing(http, target)]
+        self.assertEqual(titles, ["AI/ML Research Intern", "Strategic Projects Lead"])
+
     def test_board_lever(self) -> None:
         def lever(request: httpx.Request) -> httpx.Response | None:
             if request.url.path == "/v0/postings/luxurypresence":

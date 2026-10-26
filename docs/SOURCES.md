@@ -448,7 +448,7 @@ Audit de couverture rejoué en répétition le 13/10 (catalogue réel + listes �
 
 ## 13. La passe « saison » : un stage qui s'ouvre, vu le jour même
 
-Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Ajoutées le 20/10 (§ 14) : Five Rings, Akuna Capital, Radix Trading (board « University »), une requête Greenhouse chacune. Ajouté le 26/10 (§ 16) : le board campus de Chicago Trading Company. Citadel n'y est pas (conditions d'utilisation et défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
+Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Ajoutées le 20/10 (§ 14) : Five Rings, Akuna Capital, Radix Trading (board « University »), une requête Greenhouse chacune. Citadel n'y est pas (conditions d'utilisation et défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
 
 ```bash
 cd scraper && uv run python run.py --only season   # listes, puis le détail des seules nouvelles
@@ -548,26 +548,43 @@ s'affiche en JavaScript : Emergent et Skild AI appellent l'API Greenhouse), puis
 vérifié par l'API du fournisseur (nom du board ou de l'organisation). Les noms ambigus ont été
 départagés par l'annonce du cap des 100 M$ : Lassie = lassie.co (assureur pour animaux,
 Stockholm ; lassie.ai est une autre société, ≈ 10 M$), Pocket = heypocket.com (pas Pocket FM),
-Arena = arena.ai (ex-LMArena), Monarch = monarch.com (ex-Monarch Money), Scribe = scribe.com,
-Corgi = corgi.insure, Bowtie = bowtie.com.hk, Capacity = capacity.com, Owner = owner.com.
+Arena = arena.ai (ex-LMArena), Monarch = monarch.com (ex-Monarch Money), Scribe = scribe.com
+(ex-scribehow.com), Corgi = corgi.insure, Bowtie = bowtie.com.hk, Capacity = capacity.com,
+Owner = owner.com, Venice = venice.ai, Tive = tive.com, Exa = exa.ai, Emergent = emergent.sh.
 
-**Inscrites, ouvertes à tous** (31 boards, comme les boards de fournisseur d'avant : conditions
-des employeurs non lues). Greenhouse : Tomorrow.io, Cresta, Payhawk (`payhawkio`), Venice.ai,
-Emergent (`emergentlabsinc`), Skild AI (`skildai-careers`), Chicago Trading Company (campus
-`chicagotradingcampus`, 100 % étudiant : `all_titles`, `season` ; postes confirmés
-`chicagotrading`), Laurion (vide). Ashby : Genspark, Hightouch (`hightouch-inc` — `hightouch`
-est l'ancien board), AfterQuery, Legora, turbopuffer, Scribe, Arena, Pliant, Paraform, Prime
+**Inscrites** (30 boards, 29 entreprises). Greenhouse : Tomorrow.io, Cresta, Payhawk
+(`payhawkio`), Venice.ai, Emergent (`emergentlabsinc`), Skild AI (`skildai-careers`), Chicago
+Trading Company (campus `chicagotradingcampus`, 100 % étudiant : `all_titles` ; postes
+confirmés `chicagotrading`). Ashby : Genspark, Hightouch (`hightouch-inc` — `hightouch` est
+l'ancien board), AfterQuery, Legora, turbopuffer, Scribe, Arena, Pliant, Paraform, Prime
 Intellect, Owner.com, Pocket, Deepgram, Decagon, MaintainX, MeshyAI (nom du catalogue), Exa,
-microagi, Monarch Money. Lever : ControlUp, Luxury Presence, TGS (`tgsmc`, vide). Laurion et TGS
-n'avaient aucune annonce publique le 26/10 : le board est celui de leur page (TGS) ou porte
-leur nom exact (Laurion, dont le site ne donne qu'une adresse e-mail) — une requête par jour,
-comme Old Mission.
+microagi, Monarch Money. Lever : ControlUp, Luxury Presence, TGS (`tgsmc`, lié par sa page
+« Join our team », vide le 26/10). **Laurion n'est pas inscrite** : son site ne donne qu'une
+adresse e-mail ; un board Greenhouse vide porte son nom, mais aucune page de Laurion n'y mène
+(la plateforme n'est jamais supposée).
 
-**Mesure** (26/10, `audit_coverage.py --only …` puis `run.py --only boards --source …` à blanc,
-sans base) : les 30 entreprises répondent ; ≈ 1 480 annonces listées, 28 étudiantes à la source
-dont 20 stages ; le filtre de titres en garde 257 (20 stages, 237 postes), 34 requêtes, 36 s,
-aucun incident. Coût quotidien : une requête par board. L'audit sait désormais lister un board
-Ashby ou Lever (`audit_coverage.source_listing`), comme un board Greenhouse.
+**Conditions des employeurs lues** (citations, et pourquoi : `docs/CATALOGUE-PUBLIC.md`,
+§ étape 6). Robots interdits et reprise du contenu interdite (`tos_restricted` + `owner_only`) :
+Genspark, Cresta, Scribe, Arena, Paraform, Owner.com, Pocket, Venice.ai, Exa, Monarch, Chicago
+Trading Company. Robots interdits seulement (`tos_restricted`) : Emergent. Reprise interdite
+seulement (`owner_only`) : Tomorrow.io, ControlUp, Deepgram, Pliant, microagi. **Ouvertes à
+tous** (12) : Hightouch, AfterQuery, turbopuffer, MaintainX, MeshyAI, Legora, Luxury Presence,
+Payhawk, Decagon, Skild AI, Prime Intellect, TGS. Ces conditions sont celles du SITE de
+l'employeur, les offres étant lues chez le fournisseur : qu'elles s'appliquent au board reste
+une décision de Ben (comme pour Airbus et Goldman Sachs, § 10). Conséquence : le board campus
+de CTC, `tos_restricted`, n'est pas en passe saison (§ 15).
+
+**Firmes de tête** : Chicago Trading Company (trading quantitatif), TGS Management Company et
+Laurion Capital Management (fonds) entrent dans `scraper/top_firms.yaml`, comme Five Rings et
+Maven (proposées dans Réglages › Entreprises cibles, suivies par le garde-fou ; Laurion y est
+« non couverte », avec sa raison). Pas l'alias « TGS » seul : c'est aussi TGS ASA.
+
+**Mesure** (26/10, avant la lecture des conditions ; `audit_coverage.py --only …` puis
+`run.py --only boards --source …` à blanc, sans base) : toutes les entreprises répondent ;
+≈ 1 480 annonces listées, 28 étudiantes à la source dont 20 stages ; le filtre de titres en
+garde 257 (20 stages, 237 postes), 34 requêtes, 36 s, aucun incident. Coût quotidien : une
+requête par board. L'audit sait désormais lister un board Ashby ou Lever
+(`audit_coverage.source_listing`, annonces non listées écartées comme par le collecteur).
 
 **Non couvertes** (aucune plateforme non gérée n'en réunit quatre : pas de connecteur écrit) :
 
@@ -587,6 +604,7 @@ Ashby ou Lever (`audit_coverage.source_listing`), comme un board Greenhouse.
 | Base44 | SmartRecruiters (board `Wix2` de Wix) | robots.txt de l'API interdit, aucun nouveau board accepté (§ 2) |
 | Workvivo | site carrière de Zoom (`careers.zoom.us`) | recherche refusée à un robot déclaré ; le robots.txt du Workday de Zoom interdit `/Zoom/` |
 | AHOY | — | aucune page carrière ni plateforme : recrutement annoncé sur LinkedIn seulement |
+| Laurion Capital Management | — (board Greenhouse vide à son nom, `laurioncapitalmanagement`, que rien ne relie au site) | aucune page carrière : le site ne donne qu'une adresse e-mail |
 | Meshy (en partie) | Feishu (`jobs.feishu.cn/welcometomeshyai`) | les postes en Chine ; le board Ashby est lu |
 
 **Pages rendues en JavaScript** : la skill `scrapling-official` a été regardée (brief, étape 4).

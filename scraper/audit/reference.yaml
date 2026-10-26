@@ -106,15 +106,16 @@ companies:
   - name: Man Group
     aliases: [Man Group, Man Group plc]
     careers_url: "https://www.man.com/careers"
-  # Ajoutées le 26/10/2026 (docs/SOURCES.md § 16) : boards Greenhouse / Lever.
+  # Ajoutées le 26/10/2026 (docs/SOURCES.md § 16) : boards Greenhouse / Lever ; Laurion non couverte.
   - name: Chicago Trading Company
-    aliases: [Chicago Trading Company, Chicago Trading Co]
+    aliases: [Chicago Trading Company]
     careers_url: "https://www.chicagotrading.com/early-careers-at-ctc/"
   - name: Laurion
-    aliases: [Laurion Capital Management, Laurion Capital Management LP, Laurion]
+    aliases: [Laurion Capital Management, Laurion Capital Management LP]
     careers_url: "https://www.laurioncap.com/"
+    uncovered: "aucune page carrière : le site ne donne qu'une adresse e-mail (jobs@laurioncap.com) ; un board Greenhouse vide porte son nom (laurioncapitalmanagement), mais aucune page de Laurion n'y mène — la plateforme n'est jamais supposée"
   - name: TGS
-    aliases: [TGS Management Company, TGS Management Company LLC]
+    aliases: [TGS Management Company, "TGS Management Company, LLC"]
     careers_url: "https://www.tgsmc.com/join-our-team/"
   # ── Big tech ───────────────────────────────────────────────────────────────────
   - name: Google
@@ -226,7 +227,7 @@ companies:
   # docs/SOURCES.md § 16). Linear est déjà au registre (Ashby) ; domaine retenu en commentaire
   # quand le nom est ambigu.
   - name: Genspark
-    aliases: [Genspark, Genspark AI]
+    aliases: [Genspark]
     careers_url: "https://www.genspark.ai/business/careers"
   - name: Emergent  # emergent.sh (vibe coding)
     aliases: [Emergent, Emergent Labs]
@@ -313,7 +314,7 @@ companies:
     aliases: [Owner.com, Owner]
     careers_url: "https://www.owner.com/careers"
   - name: Workvivo
-    aliases: [Workvivo, Workvivo by Zoom]
+    aliases: [Workvivo]
     careers_url: "https://www.workvivo.com/careers/"
     uncovered: "offres publiées par Zoom (careers.zoom.us, recherche refusée à un robot déclaré) ; le robots.txt du Workday de Zoom interdit /Zoom/"
   - name: Pocket  # heypocket.com (boîtier de prise de notes, YC) — pas Pocket FM
@@ -336,7 +337,7 @@ companies:
     aliases: [MaintainX]
     careers_url: "https://www.getmaintainx.com/careers"
   - name: Meshy
-    aliases: [MeshyAI, Meshy, Meshy AI]
+    aliases: [MeshyAI, Meshy]
     careers_url: "https://www.meshy.ai/careers"
     partial: "les postes en Chine sont publiés sur Feishu (jobs.feishu.cn/welcometomeshyai), plateforme non gérée : seul le board Ashby est lu"
   - name: Kahua  # kahua.com (gestion de chantiers)
@@ -352,7 +353,7 @@ companies:
     careers_url: "https://www.raylo.com/careers"
     uncovered: "Screenloop (app.screenloop.com/careers/raylo), plateforme non gérée"
   - name: WorldEngine  # worldengine.ai (données pour robots humanoïdes)
-    aliases: [WorldEngine, WorldEngine AI, World Engine]
+    aliases: [WorldEngine, WorldEngine AI]
     careers_url: "https://worldengine.ai/careers.html"
     uncovered: "site maison statique (une page HTML par annonce, quatre le 26/10/2026), sans plateforme"
   - name: Skild AI
@@ -363,7 +364,7 @@ companies:
     careers_url: "https://careers.keepit.com/"
     uncovered: "Teamtailor (careers.keepit.com), plateforme non gérée"
   - name: Exa  # exa.ai (moteur de recherche pour IA)
-    aliases: [Exa, Exa AI]
+    aliases: [Exa]
     careers_url: "https://exa.ai/careers"
   - name: microagi
     aliases: [microagi, MicroAGI]
