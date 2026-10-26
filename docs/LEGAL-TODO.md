@@ -10,7 +10,7 @@ Source : vault Brain, `projet/Benabens/Création micro-entreprise.md`. Tout part
 | `/legal/mentions` | éditeur, SIREN, SIRET « en cours d'attribution », APE, TVA, hébergeurs, médiation, signalement |
 | `/legal/cgv` | Free / Pro 15 €/mois (offres notées par jour, dossiers par mois — plus de quota d'« échéances » depuis le 09/10 : elles sont lues une fois pour tous), payant dès la souscription (plus d'essai gratuit depuis le 09/10), commande, résiliation, rétractation, garanties légales, médiation |
 | `/legal/cgu` | compte (16 ans), notes de l'IA indicatives, **Candidater** (validation de chaque envoi, responsabilité des réponses, attestations), Réseau, usages interdits |
-| `/legal/confidentialite` | RGPD + nLPD : données, bases légales, **contacts de tiers du Réseau**, IA, 10 sous-traitants (Sentry et GitHub ajoutés le 09/10 — adresses à relire ; Vercel Web Analytics le 18/10), transferts, durées, droits (CNIL, PFPDT) |
+| `/legal/confidentialite` | RGPD + nLPD : données, bases légales, **contacts de tiers du Réseau**, IA, 10 sous-traitants (Sentry et GitHub ajoutés le 09/10 — adresses à relire ; Vercel Web Analytics le 26/10), transferts, durées, droits (CNIL, PFPDT) |
 | `/legal/cookies` | cookies essentiels seulement (session Supabase, `kairo-space`), stockage local, mesure d'audience sans cookie (Vercel Web Analytics), tiers (Google, Stripe) |
 
 Au paiement : case obligatoire dans Stripe Checkout (CGV + CGU, exécution immédiate, renonciation à la
@@ -64,7 +64,7 @@ rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de 
 | Changement de prix annoncé 30 jours avant | CGV § 8 | à la main |
 | Réponse aux demandes RGPD sous un mois, aux signalements sous 7 jours | confidentialité § 8, mentions | à la main |
 | E-mail de confirmation de commande | CGV § 3 | envoyé seulement si `RESEND_API_KEY` + `KAIRO_MAIL_FROM` sont posées |
-| Aucun traceur ; mesure d'audience sans cookie ni identifiant persistant (Vercel Web Analytics, 18/10 ; l'adresse part sans ses paramètres, `lib/analytics.ts`) | cookies, confidentialité § 2 et § 5 | vrai aujourd'hui ; un outil d'analyse ou de suivi d'erreurs avec cookie obligerait à revoir la page (et à poser un bandeau) |
+| Aucun traceur ; mesure d'audience sans cookie ni identifiant persistant (Vercel Web Analytics, 26/10 ; l'adresse part sans ses paramètres, `lib/analytics.ts`) | cookies, confidentialité § 2 et § 5 | vrai aujourd'hui ; un outil d'analyse ou de suivi d'erreurs avec cookie obligerait à revoir la page (et à poser un bandeau) |
 
 ## À réécrire avant d'ouvrir l'envoi auto à d'autres comptes
 La spec du copilote (§ 9.6, PR #10) ajoute un réglage « envoi auto », réservé au propriétaire en v1. Les CGU
