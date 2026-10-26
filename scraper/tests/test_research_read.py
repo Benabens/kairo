@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 import research_read as rr
 from scoring import eligibility as el
 
@@ -341,7 +343,11 @@ def test_relecture_spec_la_date_limite_n_est_pas_l_ouverture() -> None:
     assert rr.deadline_of(
         "The application portal opens on 1 November 2026; deadline 15 January 2027."
     ) == date(2027, 1, 15)
-    assert rr.deadline_of("Open from 1 November 2026 to 16 December 2026.") == date(2026, 12, 16)
+    assert rr.deadline_of(
+        "Applications are open from 1 November 2026 to 16 December 2026."
+    ) == date(2026, 12, 16)
+    # « Open » seul ne dit pas une candidature : un programme aussi est « open from … to … ».
+    assert rr.deadline_of("Open from 1 November 2026 to 16 December 2026.") is None
 
 
 def test_relecture_spec_ni_un_age_ni_une_duree_de_cursus_ne_sont_une_annee() -> None:
@@ -435,9 +441,6 @@ def test_seconde_relecture_double_negation_des_pays() -> None:
         )[2]
         is False
     )
-    assert read_country(
-        "Applicants must be enrolled in France, excluding overseas campuses.", "enrolled_country"
-    ) == (("FR",), False, True)
     assert read_country("Non-EU students may apply.")[1:] == (True, True)
 
 
@@ -500,3 +503,166 @@ def test_seconde_relecture_niveaux_exclus() -> None:
     ):
         (c,) = read({"conditions": [cond("study_level", text)]}, text).conditions
         assert c.readable is False, text
+
+
+# --------------------------------------------------------------------------------------------- #
+# Troisième relecture (26/10) : toute négation que le code ne reconnaît pas laisse la condition
+# « à vérifier » — jamais un sens inversé. Une négation reconnue compte ; deux s'annulent.
+# --------------------------------------------------------------------------------------------- #
+def _country(text: str, kind: str = "citizenship") -> tuple:
+    (c,) = read({"conditions": [cond(kind, text)]}, text).conditions
+    return c.countries, c.negated, c.readable
+
+
+@pytest.mark.parametrize(
+    ("text", "kind", "codes", "negated"),
+    [
+        ("Applicants who are not EU citizens are not eligible.", "citizenship", "FR", False),
+        ("Non-U.S. citizens are not eligible.", "citizenship", "US", False),
+        ("Applicants must not be US citizens.", "citizenship", "US", True),
+        ("US citizens are not eligible.", "citizenship", "US", True),
+        ("We do not accept applications from outside the EU.", "citizenship", "FR", False),
+        ("Applications from outside the UK will not be considered.", "citizenship", "GB", False),
+        (
+            "Applicants must be enrolled at a university outside the U.S.",
+            "enrolled_country",
+            "US",
+            True,
+        ),
+    ],
+)
+def test_troisieme_relecture_negations_des_pays(text, kind, codes, negated) -> None:
+    countries, neg, readable = _country(text, kind)
+    assert readable is True and codes in countries and neg is negated, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Foreign nationals are not eligible, only US citizens may apply.",
+        "Open to students from Swiss and international universities.",
+        "Applicants must be EU citizens and must not have previously participated.",
+        "Applicants must be enrolled in France, excluding overseas campuses.",
+        "Students from any country may apply, including the US.",
+    ],
+)
+def test_troisieme_relecture_pays_dans_le_doute_a_verifier(text) -> None:
+    assert _country(text, "enrolled_country")[2] is False, text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Interns will not be paid.", "unpaid"),
+        ("Participants do not receive a salary.", "unpaid"),
+        ("No financial compensation is offered.", "unpaid"),
+        ("Students will not receive a stipend.", "unpaid"),
+        (
+            "Participants receive a stipend of CHF 1,500 although travel costs are not covered.",
+            "stipend",
+        ),
+        ("A stipend of CHF 1,500 is provided (travel and accommodation not included).", "stipend"),
+        ("Participants must pay a program fee of CHF 3,000.", None),
+        ("Interns are paid a salary, and do not need to cover housing.", "paid"),
+        ("Interns are paid a salary and do not need to cover housing.", None),
+    ],
+)
+def test_troisieme_relecture_financement(text, expected) -> None:
+    for model in ("paid", "stipend", "unpaid"):
+        assert rr.funding_value(model, text) == expected, (model, text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Applications open 1 November 2026; applicants will be notified by 1 March 2027.", None),
+        (
+            "Applications remain open until the positions are filled; "
+            "the programme runs until 31 August 2027.",
+            None,
+        ),
+        (
+            "Reference letters are due 22 January 2027; "
+            "the application deadline is 15 January 2027.",
+            date(2027, 1, 15),
+        ),
+        ("The deadline was extended from January 15, 2027 to February 1, 2027.", None),
+        ("Application deadline: 15 January 2027.", date(2027, 1, 15)),
+        ("Candidates are notified on 15 March 2027.", None),
+    ],
+)
+def test_troisieme_relecture_date_limite(text, expected) -> None:
+    assert rr.deadline_of(text) == expected, text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("We do not accept PhD students.", (("bsc", "msc"), True)),
+        ("PhD students will not be considered.", (("bsc", "msc"), True)),
+        ("The program is not intended for PhD students.", (("bsc", "msc"), True)),
+        ("Applicants must not yet be enrolled in a PhD program.", None),
+        ("Undergraduates who will have graduated by the summer are not eligible.", None),
+    ],
+)
+def test_troisieme_relecture_niveaux(text, expected) -> None:
+    (c,) = read({"conditions": [cond("study_level", text)]}, text).conditions
+    got = (c.levels, c.negated) if c.readable else None
+    assert got == expected, text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Graduating seniors are not eligible.", None),
+        ("Students in their first year of study are not eligible.", None),
+        ("Open to third-year and fourth-year students.", (3, None, 4)),
+        ("Open to students from the 2nd year of their Bachelor's onwards.", (2, None, None)),
+    ],
+)
+def test_troisieme_relecture_annees(text, expected) -> None:
+    assert rr.years_of(text) == expected, text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("This is a non-paid position.", "unpaid"),
+        ("We are unable to pay a stipend.", "unpaid"),
+        ("The internship is not salaried.", "unpaid"),
+        ("International students are not eligible for the stipend.", None),
+        ("Students do not receive a salary but get a monthly allowance of EUR 600.", None),
+    ],
+)
+def test_troisieme_relecture_financement_suite(text, expected) -> None:
+    for model in ("paid", "stipend", "unpaid"):
+        assert rr.funding_value(model, text) == expected, (model, text)
+
+
+def test_troisieme_relecture_une_aide_fermee_n_exclut_personne() -> None:
+    assert _country("Non-EU nationals are not eligible for funding.")[2] is False
+    (c,) = read(
+        {"conditions": [cond("study_level", "PhD students are not eligible for the stipend.")]},
+        "PhD students are not eligible for the stipend.",
+    ).conditions
+    assert c.readable is False
+    assert rr.years_of("Students must have at least 2 years of programming experience.") is None
+
+
+def test_troisieme_relecture_date_limite_en_francais() -> None:
+    assert rr.deadline_of("La date limite de candidature est le 15 janvier 2027.") == date(
+        2027, 1, 15
+    )
+    assert rr.deadline_of(
+        "Les candidatures sont ouvertes du 1er novembre 2026 au 15 janvier 2027."
+    ) == date(2027, 1, 15)
+
+
+def test_une_citation_qui_n_est_que_la_date_limite_se_lit() -> None:
+    """Citations réelles (ETH SSRF, OIST) : la phrase n'est que la date ; rien n'y parle d'un
+    autre événement, d'une ouverture ni du programme."""
+    assert rr.deadline_of(
+        "1st November – 16 December 2026 at 13:00 (Central European Time)."
+    ) == date(2026, 12, 16)
+    assert rr.deadline_of("October 15, 2026, 23:59 (JST UTC+9)") == date(2026, 10, 15)
+    assert rr.deadline_of("The programme runs 1 June 2027 to 31 July 2027.") is None

@@ -39,7 +39,7 @@ Glossaire : `CONTEXT.md` › « Recherche en labo » (programme de recherche, co
   cite l'exigence ; le visa reste à la règle du lieu. Aucune renotation IA (seul `rank_version` change).
   La note d'intérêt vient de l'IA comme pour toute offre ; un programme reste dans la fenêtre de lecture
   de l'IA quel que soit son âge (`account_score.py`).
-- **Profil** (migration 180) : école, pays d'inscription, nationalités (5 au plus), année d'études —
+- **Profil** (migration 187) : école, pays d'inscription, nationalités (5 au plus), année d'études —
   Réglages › Études (badge « Recherche »), suggestions des établissements du registre, « Reconnue : EPFL ».
   Rien de ceci ne part à un modèle ni dans un journal (la nationalité n'entre que dans l'empreinte du barème).
 - **Page Labos** (`/labos`, sidebar) : la liste des programmes (date limite + compte à rebours,
@@ -90,6 +90,20 @@ stipend of CHF 1,500; travel is not covered » reste une allocation) ; date limi
 clôture, seule date sans mot d'ouverture, ou fin d'un vrai intervalle de candidature (« Applications open 1
 November; results 1 March » : aucune) ; « must not be enrolled in a PhD », « No PhD students » excluent le
 doctorat, et un diplôme OBTENU (« must hold a bachelor's degree ») reste à vérifier.
+
+Troisième relecture (5 bloquants, même famille : une tournure de négation inconnue inversait le sens) →
+changement de règle plutôt que des listes plus longues : une condition ne se lit que si CHACUNE de ses
+négations a une forme connue (exclusion du public, négation suivie du pays ou du niveau) ; leur nombre dit
+le sens (deux s'annulent : « Applicants who are not EU citizens are not eligible » réserve à l'UE) ; une
+négation inconnue, un mot qui élargit (« international », « including », « both ») ou une exclusion qui
+ne vise qu'une aide (« not eligible for the stipend ») → « à vérifier ». Même règle pour le financement
+(« will not be paid », « unable to pay a stipend », « non-paid » ; un frais n'est pas un financement), les
+années (« 2 years of programming experience » n'en est pas une) et le genre « réservé / exclu » d'un
+établissement. Date limite : un mot de clôture dans une proposition de candidature, la fin d'un intervalle
+de candidature, ou une citation qui n'est que la date ; jamais après « notified by », « runs until »,
+« letters are due », « extended » (français compris). `research_read.VERSION` passe à 2 : les pages déjà
+lues sont relues. Coût assumé : quelques conditions réelles passent d'« éligible » à « à vérifier » (OIST :
+« or those who have graduated… » ; MIT : « non-graduating seniors ») — jamais l'inverse.
 
 Gardé tel quel, assumé : le filtre « Éligibles seulement » est sur `/labos`, pas dans l'Inbox (dont le seuil
 70+ cache de fait un programme non éligible : il descend, il n'est pas écarté) ; une date limite n'entre
@@ -192,7 +206,8 @@ année, nationalité française, inscrit en Suisse. Urgent : **MPI Computer Scie
 
 ## Migration
 
-**180** (`supabase/migrations/180_research_programs.sql`, retour : `supabase/rollback/180_…_down.sql`),
+**187** (`supabase/migrations/187_research_programs.sql`, retour : `supabase/rollback/187_…_down.sql` ;
+numérotée 187 le 26/10 : 179 à 181, 185 et 186 sont prises par d'autres branches — cv-jury, mcp-v2, leviers),
 **à appliquer AVANT le déploiement de l'app** : profil (`school`, `school_country`, `citizenships`,
 `study_year`, bornés par trigger), table `research_page` (workers seulement), type de job
 `research_read`, `inbox_view` rejouée (corps de la 125, une ligne : le type connu). Additive ; testée sur
@@ -237,4 +252,4 @@ SQL/TS rejouée), build de production. MCP : build + 42 tests. Captures 1440 / 3
 ## Seams testés (mp-tdd)
 
 `eligibility.judge` · `research_read.validate` · `rerank.plan_eligibility` + `feasibility.rerank` ·
-`research_programs.sync_pages` / `read_row` (réponses enregistrées, aucun réseau) · SQL 180 · `lib/research.ts`.
+`research_programs.sync_pages` / `read_row` (réponses enregistrées, aucun réseau) · SQL 187 · `lib/research.ts`.

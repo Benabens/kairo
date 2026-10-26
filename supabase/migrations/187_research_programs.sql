@@ -1,18 +1,139 @@
--- Retour arrière de la 180 (programmes de recherche, partie 1). Le texte gardé des pages
--- officielles est effacé (relu au prochain `research_programs.py sync`). Les quatre colonnes du profil
--- sont RETIRÉES (école, pays d'inscription, nationalités, année : perdues). Les programmes du
--- catalogue restent (type `research_program`, rangés sous « Programme d'excellence » par l'Inbox
--- comme tout type inconnu). Le type de job `research_read` reste admis (inoffensif) ; ses jobs
--- en file sont retirés. `inbox_view` reprend le corps de la 125.
-delete from public.llm_job where kind = 'research_read' and status in ('queued', 'waiting');
-drop table if exists public.research_page;
-drop trigger if exists profile_research_bounds on public.profile;
-drop function if exists public.kairo_profile_research_bounds();
-alter table public.profile drop column if exists school;
-alter table public.profile drop column if exists school_country;
-alter table public.profile drop column if exists citizenships;
-alter table public.profile drop column if exists study_year;
+-- =============================================================================
+-- 187 — Programmes de recherche d'été, partie 1 (26/10/2026, docs/recherche/RAPPORT.md).
+--
+-- Un programme de recherche (CONTEXT.md) est une offre de l'espace Programmes, de type
+-- `research_program`, tenue d'après le registre `scraper/research_programs.yaml` (source
+-- `custom:research`). Ses faits — date limite, dates, financement, conditions d'éligibilité,
+-- chacun avec sa citation vérifiée — vivent au catalogue (`opportunity.requirements.research`,
+-- `deadline`, `starts_at`, `ends_at`) : aucune table nouvelle. Son éligibilité pour un compte
+-- est calculée SANS modèle au classement (`scraper/scoring/eligibility.py`, rank-v6) et écrite
+-- dans sa lecture (`opportunity_user.fit_verdict` / `fit_gaps`, colonnes existantes).
+--
+--   profile.school          l'école où le compte est inscrit, telle qu'il l'écrit (reconnue
+--                           par égalité aux noms du registre, jamais par ressemblance) ;
+--   profile.school_country  son pays d'inscription (ISO-2) ;
+--   profile.citizenships    ses nationalités (ISO-2, cinq au plus) — une liste fermée, lue par
+--                           le seul calcul déterministe : jamais dans un prompt ni un journal ;
+--   profile.study_year      son année d'études en cours dans son cursus (1 à 8) ;
+--   research_page           le texte des pages officielles, lu chaque jour par le client poli
+--                           (`research_programs.py sync`) : la matière de la lecture, gardée
+--                           HORS de la portée des comptes (aucun droit pour anon ni
+--                           authenticated) — la plupart des sites interdisent d'en republier
+--                           le contenu ; un compte n'en voit que des citations courtes, avec
+--                           le lien de la page (docs/recherche/CONDITIONS.md) ;
+--   llm_job                 le type `research_read` (lecture des pages du registre : un travail
+--                           du catalogue, pour le propriétaire, sur son abonnement) ;
+--   inbox_view              le type `research_program` reconnu (corps de la 125, une seule
+--                           ligne change : la liste des types connus, miroir de `data.ts`).
+--
+-- ADDITIVE : quatre colonnes vides par défaut (un champ vide = « à vérifier », jamais
+-- supposé), une table réservée aux workers, un type de job de plus, une fonction réécrite à
+-- l'identique sauf ce type.
+-- Lecture et écriture du profil par le compte lui-même (politique `profile_own`, 033 ; verrou
+-- `paywall`, 140) ; les workers lisent en service_role. Rejouable.
+-- À appliquer AVANT le déploiement de l'app (Réglages › Études écrit ces colonnes ; sans
+-- elles l'app tourne, la section dit qu'elle n'est pas encore disponible).
+-- Retour arrière : supabase/rollback/187_research_programs_down.sql.
+-- =============================================================================
 
+alter table public.profile add column if not exists school         text;
+alter table public.profile add column if not exists school_country text;
+alter table public.profile add column if not exists citizenships   text[] not null default '{}';
+alter table public.profile add column if not exists study_year     smallint;
+
+comment on column public.profile.school is
+  'École où le compte est inscrit, telle qu''il l''écrit. Reconnue par égalité aux noms du registre des programmes de recherche (187).';
+comment on column public.profile.school_country is
+  'Pays d''inscription (ISO-2). Vide = conditions de pays d''inscription « à vérifier ».';
+comment on column public.profile.citizenships is
+  'Nationalités (ISO-2, 5 au plus). Lues par l''éligibilité des programmes de recherche, sans modèle ; jamais dans un prompt ni un journal.';
+comment on column public.profile.study_year is
+  'Année d''études en cours dans le cursus actuel (1 à 8). Vide = conditions d''année « à vérifier ».';
+
+-- Forme et nombre : des codes, une année plausible, une école courte (un compte écrit aussi
+-- sans passer par le formulaire).
+create or replace function public.kairo_profile_research_bounds()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.school := nullif(btrim(regexp_replace(coalesce(new.school, ''), '\s+', ' ', 'g')), '');
+  new.school_country := nullif(upper(btrim(coalesce(new.school_country, ''))), '');
+  if new.school is not null and char_length(new.school) > 160 then
+    raise exception using errcode = '23514', message = 'Nom d''école trop long (160 caractères au plus).';
+  end if;
+  if new.school_country is not null and new.school_country !~ '^[A-Z]{2}$' then
+    raise exception using errcode = '23514', message = 'Pays d''inscription attendu sous forme de code (CH, FR, US…).';
+  end if;
+  if coalesce(cardinality(new.citizenships), 0) > 5
+     or exists (select 1 from unnest(coalesce(new.citizenships, '{}')) as t(code) where t.code !~ '^[A-Z]{2}$') then
+    raise exception using errcode = '23514', message = 'Nationalités attendues sous forme de codes (FR, CH…), cinq au plus.';
+  end if;
+  if new.study_year is not null and (new.study_year < 1 or new.study_year > 8) then
+    raise exception using errcode = '23514', message = 'Année d''études entre 1 et 8.';
+  end if;
+  return new;
+end $$;
+
+revoke all on function public.kairo_profile_research_bounds() from public, anon, authenticated;
+
+drop trigger if exists profile_research_bounds on public.profile;
+create trigger profile_research_bounds
+  before insert or update of school, school_country, citizenships, study_year on public.profile
+  for each row execute function public.kairo_profile_research_bounds();
+
+-- -----------------------------------------------------------------------------
+-- Le texte des pages officielles : pour les workers seulement.
+-- -----------------------------------------------------------------------------
+create table if not exists public.research_page (
+  opportunity_id uuid primary key references public.opportunity(id) on delete cascade,
+  url            text not null constraint research_page_url_check check (url ~ '^https://'),
+  body           text not null constraint research_page_body_check check (char_length(body) <= 60000),
+  text_hash      text not null,
+  fetched_at     timestamptz not null default now()
+);
+
+comment on table public.research_page is
+  'Texte des pages officielles des programmes de recherche (187), lu par research_programs.py sync. Workers seulement : jamais montré à un compte (citations courtes au catalogue).';
+
+alter table public.research_page enable row level security;
+revoke all on public.research_page from public, anon, authenticated;
+grant select, insert, update, delete on public.research_page to service_role;
+
+-- -----------------------------------------------------------------------------
+-- Le type de job `research_read`, en gardant tous ceux déjà admis (même règle que la 177).
+-- -----------------------------------------------------------------------------
+do $$
+declare
+  v_def   text;
+  v_kinds text[];
+begin
+  select pg_get_constraintdef(c.oid) into v_def
+  from pg_constraint c
+  where c.conrelid = 'public.llm_job'::regclass and c.conname = 'llm_job_kind_check';
+  select coalesce(array_agg(distinct k), '{}') into v_kinds
+  from (
+    select m[1] as k from regexp_matches(coalesce(v_def, ''), '''([a-z_]+)''', 'g') as m
+    union
+    select btrim(x) from regexp_matches(coalesce(v_def, ''), '\{([a-z_,]+)\}') as b,
+                         unnest(string_to_array(b[1], ',')) as x
+  ) found
+  where k ~ '^[a-z_]+$';
+  if v_def is not null and cardinality(v_kinds) = 0 then
+    raise exception 'llm_job_kind_check illisible, rien n''est réécrit : %', v_def;
+  end if;
+  if not ('research_read' = any (v_kinds)) then
+    v_kinds := array(select distinct k from unnest(v_kinds || array['research_read']) k order by k);
+    alter table public.llm_job drop constraint if exists llm_job_kind_check;
+    execute format('alter table public.llm_job add constraint llm_job_kind_check check (kind = any (array[%s]::text[]))',
+                   (select string_agg(quote_literal(k), ', ' order by k) from unnest(v_kinds) k));
+  end if;
+end $$;
+
+-- -----------------------------------------------------------------------------
+-- Inbox : `research_program` est un type connu (corps de la 125, liste des types étendue).
+-- -----------------------------------------------------------------------------
 create or replace function public.inbox_view(
   p_space      text,
   p_today      date,
@@ -39,7 +160,8 @@ box as materialized (
   select
     o.id, ou.score, o.scraped_at, o.company,
     -- kind de l'UI : hors nomenclature → kind par défaut de l'espace (data.ts `toOpportunity`)
-    case when o.kind in ('internship', 'job', 'scholarship', 'hackathon', 'excellence_program', 'api_credits', 'conference')
+    case when o.kind in ('internship', 'job', 'scholarship', 'hackathon', 'excellence_program', 'api_credits', 'conference',
+                         'research_program')
          then o.kind
          else case p_space when 'job' then 'job' when 'program' then 'excellence_program' else 'internship' end
     end as ui_kind,

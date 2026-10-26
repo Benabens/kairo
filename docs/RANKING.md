@@ -667,7 +667,7 @@ Un programme de recherche (`kind = research_program`, `docs/recherche/RAPPORT.md
 d'intérêt de l'IA comme toute offre. La faisabilité y ajoute son **éligibilité** pour le compte
 (`scoring/eligibility.py`, sans modèle) : ses conditions citées sur la page officielle (école, pays
 d'inscription, nationalité ou résidence, année, niveau) confrontées au profil (`profile.school`,
-`school_country`, `citizenships`, `study_year`, `study_level` ; migration 180).
+`school_country`, `citizenships`, `study_year`, `study_level` ; migration 187).
 
 | Verdict | Facteur | Raison |
 |---|---|---|

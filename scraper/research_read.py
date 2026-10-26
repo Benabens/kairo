@@ -30,7 +30,7 @@ from scoring import eligibility as el
 from scoring.geo import EU_EEA, REGIONS
 
 # À incrémenter quand la lecture change : les pages sont alors relues par le modèle.
-VERSION = 1
+VERSION = 2  # 26/10 : négations lues par le code (troisième relecture)
 _MIN_QUOTE = 6
 # Une citation est une phrase, pas un paragraphe : le catalogue est lu par tous les comptes, la
 # plupart des sites interdisent d'en republier le contenu (docs/recherche/CONDITIONS.md).
@@ -88,21 +88,65 @@ _EU_RE = re.compile(r"(?<![A-Za-z])(?:EU|E\.U\.)(?![A-Za-z])|european union", re
 _EEA_RE = re.compile(r"(?<![A-Za-z])EEA(?![A-Za-z])|european economic area", re.I)
 _NORTH_AMERICA_RE = re.compile(r"north americ", re.I)
 _EUROPE_RE = re.compile(r"\beurope(?:an)?\b", re.I)
-# « outside Japan », « non-US universities », « other than Switzerland » : le pays nommé est
-# EXCLU — s'il suit le mot (« excluding overseas campuses » n'exclut aucun pays). « non-EU
-# students are also welcome », « both inside and outside the EU » ouvrent au lieu d'exclure :
-# illisible, à vérifier.
-_OUTSIDE_RE = re.compile(
-    r"\boutside\b|\bother than\b|\bexcept\b|\bexcluding\b|"
-    r"\bnot (?:enrolled|based|studying|located) (?:in|at)\b|\b(?:non|Non|NON)[- ](?=[A-Z])",
+# --------------------------------------------------------------------------- #
+# Négations : une phrase ne se lit que si CHACUNE de ses négations a une forme connue ; sinon
+# elle reste « à vérifier » (troisième relecture, 26/10 : une tournure inconnue inversait le
+# sens). Une négation connue compte une fois ; deux s'annulent (« Students from outside the EU
+# are not eligible » réserve à l'UE).
+# --------------------------------------------------------------------------- #
+_NEG_TOKEN_RE = re.compile(
+    r"\bnot\b|n't\b|\bno\b|\bnon\b|\bnever\b|\bnor\b|\bneither\b|\bwithout\b|\bunless\b|"
+    r"\bcannot\b|\bunable\b|\bineligible\b|\bexclud\w*|\bexcept\b|\boutside\b|\bother\s+than\b|"
+    r"\bnicht\b|\bkein\w*|\bausgeschlossen\b|\bne\b|\bn'|\bpas\b|\bsauf\b|\bhors\b",
     re.I,
 )
-_ALSO_RE = re.compile(
-    r"\balso\b|\btoo\b|\bas well\b|\bwelcome\b|\bboth\b|\binside\b|\bwithin\b", re.I
+# Les formes qui écartent un public (« are not eligible », « will not be considered », « we do
+# not accept », « not intended for »).
+_EXCLUDES_RE = re.compile(
+    r"\bnot\s+(?:be\s+)?(?:eligible|open|accepted|considered|admitted|allowed|permitted)\b|"
+    r"\bineligible\b|\bexcluded\b|"
+    r"\b(?:cannot|can't|may\s+not|must\s+not|should\s+not)\s+apply\b|"
+    r"\b(?:do|does|will|would|can)\s+not\s+(?:accept|consider|admit)\b|"
+    r"\b(?:don't|doesn't|won't)\s+(?:accept|consider|admit)\b|"
+    r"\bnot\s+(?:intended|designed|meant|available)\s+for\b",
+    re.I,
 )
-# Ce qui suit le mot d'exclusion, jusqu'à la ponctuation : ses premiers mots doivent nommer le pays.
-_SPAN_END_RE = re.compile(r"[,;.()\n]")
+# « outside the EU », « non-US », « other than Switzerland », « not EU citizens », « must not be
+# US citizens » : la négation porte sur le pays qui la suit (quatre mots au plus).
+_OUTSIDE_RE = re.compile(
+    r"\b(?:outside(?:\s+of)?|other\s+than|except(?:\s+for)?|excluding|not|non|cannot)\b[- ]?",
+    re.I,
+)
+# « not eligible for the stipend » : seule une aide est fermée, pas le programme — à vérifier.
+_AID_ONLY_RE = re.compile(
+    r"\b(?:eligible|considered|accepted|qualify)\s+for\s+(?:the\s+|a\s+|any\s+)?(?:\w+\s+)?"
+    r"(?:funding|stipends?|scholarships?|financial|grants?|travel|housing|accommodation|"
+    r"allowances?|salary|fellowships?|support|reimbursement)",
+    re.I,
+)
+# Ce qui ouvre au lieu de restreindre, ou rend la phrase conditionnelle : à vérifier.
+_WIDENS_RE = re.compile(
+    r"\binternational\b|\bforeign\b|\babroad\b|\bworldwide\b|\bregardless\b|\bincluding\b|"
+    r"\bany\s+(?:country|countries|nationality|nationalities|university|universities|institution)|"
+    r"\ball\s+(?:countries|nationalities)\b|\bboth\b|\binside\b|\balso\b|\btoo\b|"
+    r"\bas\s+well\b|\bwelcome\b|\bunless\b|\bif\b",
+    re.I,
+)
+# Ce qui suit le mot d'exclusion, jusqu'à la ponctuation (« U.S. » n'en est pas une) : ses
+# premiers mots doivent nommer le pays.
+_SPAN_END_RE = re.compile(r"[,;()\n]|(?<![A-Z])\.(?=\s|$)")
 _SPAN_WORDS = 6
+
+
+def _covered(pos: int, spans: list[tuple[int, int]]) -> bool:
+    return any(a <= pos < b for a, b in spans)
+
+
+def negations_known(text: str, forms: list[tuple[int, int]]) -> bool:
+    """Chaque négation de la phrase tombe-t-elle dans une forme connue ?"""
+    return all(_covered(t.start(), forms) for t in _NEG_TOKEN_RE.finditer(text))
+
+
 # Une catégorie de pays que seule une liste écrite ailleurs définit.
 _GROUP_HINT_RE = re.compile(
     r"member states?|partner (?:countries|institutions|universities)|eligible countries|"
@@ -156,24 +200,38 @@ def countries_in(quote: str, kind: str, groups: dict[str, list[str]]) -> tuple[s
 
 
 def country_sense(said: str, kind: str, groups: dict[str, list[str]]) -> tuple[bool, bool]:
-    """(pays exclus, phrase mêlée). Les pays sont exclus quand ils suivent un mot d'exclusion
-    (« outside the EU ») OU que la phrase les écarte (« US citizens are not eligible ») — les
-    deux à la fois s'annulent : « Students from outside the EU are not eligible » réserve à l'UE.
-    Mêlée : un pays nommé aussi hors de l'exclusion (« (non-US) studying at a US institution »,
-    « must be EU citizens; applicants from outside the EU need a permit ») — illisible."""
-    outside = False
-    rest = said
-    for m in _OUTSIDE_RE.finditer(said):
-        tail = said[m.end() :]
+    """(pays exclus, lisible). Chaque négation doit être une forme connue : une exclusion du
+    public (« are not eligible ») ou une négation suivie du pays (« outside the EU », « not EU
+    citizens ») ; leur nombre dit le sens (impair : exclus). Illisible : une négation inconnue,
+    un mot qui ouvre (« international », « both inside and outside »), ou un pays nommé aussi
+    hors de l'exclusion (« must be EU citizens; applicants from outside the EU need a permit »)."""
+    text = said.replace("’", "'")
+    if _WIDENS_RE.search(text) or _AID_ONLY_RE.search(text):
+        return False, False
+    forms = [m.span() for m in _EXCLUDES_RE.finditer(text)]
+    count = len(forms)
+    spans: list[str] = []
+    for token in _NEG_TOKEN_RE.finditer(text):
+        if _covered(token.start(), forms):
+            continue
+        m = _OUTSIDE_RE.match(text, token.start())
+        if m is None:
+            return False, False
+        tail = text[m.end() :]
         stop = _SPAN_END_RE.search(tail)
         span = " ".join((tail[: stop.start()] if stop else tail).split()[:_SPAN_WORDS])
         if countries_in(" ".join(span.split()[:4]), kind, groups) is None:
-            continue
-        outside = True
-        rest = rest.replace(span, " ", 1)
-    excluded = bool(_EXCLUDES_RE.search(said))
-    mixed = outside and countries_in(_OUTSIDE_RE.sub(" ", rest), kind, groups) is not None
-    return outside != excluded, mixed or (outside and bool(_ALSO_RE.search(said)))
+            return False, False
+        forms.append((token.start(), m.end()))
+        count += 1
+        spans.append(span)
+    if spans:
+        rest = text
+        for span in spans:
+            rest = rest.replace(span, " ", 1)
+        if countries_in(_OUTSIDE_RE.sub(" ", rest), kind, groups) is not None:
+            return False, False
+    return count % 2 == 1, True
 
 
 # --------------------------------------------------------------------------- #
@@ -205,7 +263,9 @@ _COMPLETED_RE = re.compile(
 )
 # « 2nd year or above », « at least » : l'année donnée est un plancher, pas une fourchette.
 _OPEN_ENDED_RE = re.compile(
-    r"or (?:above|higher|later|more|beyond)|and (?:above|higher|beyond)|at least|minimum", re.I
+    r"or (?:above|higher|later|more|beyond)|and (?:above|higher|beyond|up)\b|at least|minimum|"
+    r"\bonwards?\b|\bupwards?\b",
+    re.I,
 )
 _BY_START_RE = re.compile(
     r"\bby\s+(?:the\s+)?(?:start|beginning|time|summer|june|july|august)|before\s+the\s+"
@@ -215,14 +275,41 @@ _BY_START_RE = re.compile(
 _FIRST_YEARS_OUT_RE = re.compile(
     r"first[- ]year\s+(?:students?|undergraduates?)?\s*(?:are|is)\s+not\s+eligible", re.I
 )
+# « 2nd or 3rd year », « third-year and fourth-year » : l'énumération entière.
+_YEAR_UNIT = rf"{_NUM}(?:st|nd|rd|th)?"
 _YEAR_RE = re.compile(
-    rf"(?<![\w]){_NUM}(?:st|nd|rd|th)?[- ]?(?:\s*(?:or|and|,|-|to)\s*{_NUM}(?:st|nd|rd|th)?[- ]?)*"
+    rf"(?<![\w])(?:{_YEAR_UNIT}(?:[- ]?years?)?\s*(?:or|and|,|-|to)\s*)*{_YEAR_UNIT}[- ]?"
     r"\s*-?\s*years?\b",
     re.I,
 )
 # Ce qui suit un « N years » et n'est pas une année d'études : un âge (« 18 years old »), la
 # durée d'un cursus (« a four-year bachelor degree »).
 _AGE_RE = re.compile(r"\s*(?:old\b|of age\b)", re.I)
+# « N years of X » : seulement des années d'études (« of study », « of a 4-year degree »).
+_YEARS_OF_RE = re.compile(r"\s+of\s+(\w+)", re.I)
+_STUDY_OF = {
+    "study",
+    "studies",
+    "university",
+    "undergraduate",
+    "college",
+    "bachelor",
+    "bachelors",
+    "the",
+    "your",
+    "their",
+    "his",
+    "her",
+    "a",
+    "an",
+    "full",
+    "full-time",
+    "academic",
+    "higher",
+    "degree",
+    "coursework",
+    "school",
+}
 # Un CARDINAL suivi d'un cursus (« four-year bachelor ») ; un ordinal reste une année (« 2nd
 # year Bachelor »).
 _DEGREE_LENGTH_RE = re.compile(
@@ -244,7 +331,13 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
 
     « completed two years by the start » : on peut être en 2e année. Sans « by the start »,
     on ne sait pas si l'on compte à la candidature (3e année) ou au début du programme (2e) :
-    min 2, sûr à partir de 3."""
+    min 2, sûr à partir de 3. Une négation autre que « first-year students are not eligible »
+    rend la phrase illisible (« Graduating seniors are not eligible »)."""
+    text = quote.replace("’", "'")
+    # « (not PhD) » parle du niveau, pas de l'année : connue aussi.
+    known = [m.span() for rx in (_FIRST_YEARS_OUT_RE, _NOT_LEVEL_RE) for m in rx.finditer(text)]
+    if not negations_known(text, known) or _AID_ONLY_RE.search(text):
+        return None
     m = _COMPLETED_RE.search(quote)
     if m:
         n = _n(m.group(1))
@@ -267,6 +360,9 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
     for m in _YEAR_RE.finditer(quote):
         if _AGE_RE.match(quote, m.end()):
             continue
+        after = _YEARS_OF_RE.match(quote, m.end())
+        if after and after.group(1).lower() not in _STUDY_OF:
+            return None  # « 2 years of research experience » : pas une année d'études
         if not _ORDINAL_RE.search(m.group(0)) and _DEGREE_LENGTH_RE.match(quote, m.end()):
             continue
         years = [_n(w) for w in re.findall(rf"(?<![\w]){_NUM}", m.group(0), re.I)]
@@ -279,10 +375,6 @@ _LEVEL_WORDS = (
     ("msc", re.compile(r"master|\bm\.?sc\b|(?<!under)graduate student|graduate-level", re.I)),
     ("phd", re.compile(r"ph\.?d|doctoral|(?<!under)graduate student", re.I)),
 )
-_NEGATED_RE = re.compile(
-    r"\bnot\s+(?:eligible|open|accepted)|\bineligible\b|\b(?:cannot|may not) apply", re.I
-)
-_EXCLUDES_RE = re.compile(rf"{_NEGATED_RE.pattern}|\bexcluded\b", re.I)
 _ALL_LEVELS = ("bsc", "msc", "phd")
 
 
@@ -300,7 +392,7 @@ _NOT_LEVEL_RE = re.compile(
 _HOLDS_RE = re.compile(
     r"\b(?:hold|holds|holding|obtained|earned|completed|graduated)\b[^.;]{0,40}?"
     r"\b(?:degree|ph\.?d|doctora|master|bachelor)|\bdegree holders?\b|"
-    r"\bgraduates\b(?!\s+students?)",
+    r"\bgraduates\b(?!\s+students?)|\bgraduat(?:ed|ing)\b",
     re.I,
 )
 
@@ -314,20 +406,24 @@ def levels_of(quote: str) -> tuple[tuple[str, ...], bool] | None:
 
     Chaque proposition se lit à part : « Open to undergraduates; PhD students are not eligible »
     admet le bachelor ; « PhD students are not eligible » seule exclut le doctorat (le reste est
-    admis, et la phrase est une exclusion) ; « (not a PhD) » exclut ce qui suit « not »."""
+    admis, et la phrase est une exclusion) ; « (not a PhD) » exclut ce qui suit « not ». Une
+    négation d'une autre forme (« must not yet be enrolled in a PhD ») : illisible."""
     text = quote.replace("’", "'")
-    if _HOLDS_RE.search(text):
+    if _HOLDS_RE.search(text) or _AID_ONLY_RE.search(text):
         return None
     admitted: set[str] = set()
     excluded: set[str] = set()
     for clause in re.split(r"[;.]|\bbut\b|\bwhile\b", text):
+        forms = [m.span() for rx in (_NOT_LEVEL_RE, _EXCLUDES_RE) for m in rx.finditer(clause)]
+        if not negations_known(clause, forms):
+            return None
         for m in _NOT_LEVEL_RE.finditer(clause):
             excluded |= _named_levels(m.group(1))
         rest = _NOT_LEVEL_RE.sub(" ", clause)
         named = _named_levels(rest)
         if not named:
             continue
-        if _NEGATED_RE.search(rest):
+        if _EXCLUDES_RE.search(rest):
             excluded |= named
         else:
             admitted |= named
@@ -343,15 +439,37 @@ def levels_of(quote: str) -> tuple[tuple[str, ...], bool] | None:
 # --------------------------------------------------------------------------- #
 # Dates
 # --------------------------------------------------------------------------- #
-# Un mot qui annonce la clôture ; « submit » n'en est pas un (« submitted between … and … »).
-_CLOSING_RE = re.compile(
-    r"clos(?:e|es|ed|ing)|deadline|\bdue\b|\bby\b|until|no later than|before", re.I
+# Une date limite est la date qui suit un mot de clôture (« close », « deadline », « due ») —
+# ou « by / until / before » dans une proposition qui parle de candidature —, ou la fin d'un
+# intervalle de candidature (« apply between D and D », « D – D »). Jamais une date qu'un autre
+# événement précède (« notified by », « runs until », « letters are due », « extended »).
+_STRONG_CLOSE_RE = re.compile(
+    r"clos(?:e|es|ed|ing)\b|deadline|\bdue\b|no later than|date limite|clôture|au plus tard|"
+    r"bewerbungsschluss|bewerbungsfrist|einsendeschluss|\bfrist\b|spätestens",
+    re.I,
 )
-# Un intervalle de candidature (« between D and D », « from D to D », « D – D ») se ferme à sa
-# fin — s'il suit un mot de candidature ; une date d'ouverture seule n'est pas une date limite.
-_JOIN_RE = re.compile(r"\s*(?:,\s*)?(?:to|until|till|through|[–—-]|and)\s*", re.I)
-_WINDOW_RE = re.compile(r"appl(?:y|ication)|submi|regist|nominat|candida|\bopen", re.I)
-_OPENS_ONLY_RE = re.compile(r"\bopen(?:s|ing|ed)?\b|\bbegin|\bstart|\blaunch", re.I)
+_WEAK_CLOSE_RE = re.compile(r"\bby\b|\buntil\b|\bbefore\b|\bavant\b|\bjusqu|\bbis\b", re.I)
+_APP_RE = re.compile(
+    r"appl(?:y|ies|ied|ication|icant)|submi|deadline|regist|nominat|candida|portal|postul|"
+    r"inscri|dossier|bewerb|date limite",
+    re.I,
+)
+_OTHER_EVENT_RE = re.compile(
+    r"notif|announc|result|décision|decision|interview|entretien|\bstart|\bbegin|\bruns?\b|\bheld\b|"
+    r"takes? place|arriv|letter|reference|recommend|referee|transcript|extend|\boffers?\b|"
+    r"respon[sd]|\brepl(?:y|ies)\b|\binform|contact",
+    re.I,
+)
+_JOIN_RE = re.compile(r"\s*(?:,\s*)?(?:to|until|till|through|[–—-]|and|au|bis)\s*", re.I)
+# Une citation qui n'est QUE la date (« October 15, 2026, 23:59 (JST) », « 1st November – 16
+# December 2026 at 13:00 ») : le modèle l'a donnée pour la date limite, rien d'autre n'y parle
+# d'un autre événement, d'une ouverture ni du programme lui-même.
+_NOT_BARE_RE = re.compile(
+    r"\bopen|\bbegin|\bstart|\blaunch|program|course|school|session|internship|fellowship|"
+    r"period|duration|\bweeks?\b|\bstay\b|research|placement|project|summer|\bfrom\b",
+    re.I,
+)
+_DATE_CLAUSE_RE = re.compile(r";|\n|(?<![A-Z])\.(?=\s+[A-Z]|\s*$)")
 _MONTH_ALT = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _MDY_RANGE_RE = re.compile(
     rf"(?P<m1>{_MONTH_ALT})\.?\s+(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?\s*(?:-|–|—|to|through|until)\s*"
@@ -380,29 +498,46 @@ def _dates(quote: str) -> list[tuple[int, date]]:
     return [(start, d) for start, _, d in _spans(quote)]
 
 
+def _joined(clause: str, since: int, first: tuple[int, int, date], second: tuple) -> bool:
+    """Deux dates qui forment un intervalle : « D – D », « D to D », « between D and D »."""
+    between = clause[first[1] : second[0]]
+    if _JOIN_RE.fullmatch(between) is None:
+        return False
+    if between.strip().lower().startswith("and"):
+        return re.search(r"\bbetween\s*$", clause[since : first[0]], re.I) is not None
+    return True
+
+
 def deadline_of(quote: str) -> date | None:
-    """La date limite d'une phrase : la première date après un mot de clôture (« close »,
-    « deadline », « by »…) ; sinon la seule date écrite, si rien ne dit qu'elle ouvre ; sinon la
-    fin d'un intervalle de candidature (« apply between 1 November and 16 December »). Plusieurs
-    dates sans indice, une ouverture seule : aucune."""
-    found = _spans(quote)
-    for cue in _CLOSING_RE.finditer(quote):
-        after = [d for start, _, d in found if start >= cue.end()]
-        if after:
-            return after[0]
-    if len(found) == 1:
-        start, _, d = found[0]
-        return None if _OPENS_ONLY_RE.search(quote[:start]) else d
-    since = 0
-    for (s1, e1, d1), (s2, e2, d2) in zip(found, found[1:], strict=False):
-        between = quote[e1:s2]
-        joined = _JOIN_RE.fullmatch(between) is not None and (
-            not between.strip().lower().startswith("and")
-            or re.search(r"\bbetween\s*$", quote[since:s1], re.I) is not None
-        )
-        if joined and _WINDOW_RE.search(quote[since:s1]) and d1 <= d2:
-            return d2
-        since = e1 if not joined else e2
+    """La date limite d'une phrase, proposition par proposition (voir `_STRONG_CLOSE_RE`) ;
+    la première qui en est une. Une date d'ouverture, un autre événement, plusieurs dates sans
+    indice : aucune."""
+    text = quote.replace("’", "'")
+    for clause in _DATE_CLAUSE_RE.split(text):
+        found = _spans(clause)
+        since, i = 0, 0
+        while i < len(found):
+            start, end, day = found[i]
+            context, before = clause[since:start], clause[:start]
+            if i + 1 < len(found) and _joined(clause, since, found[i], found[i + 1]):
+                _, end2, day2 = found[i + 1]
+                if day <= day2 and _APP_RE.search(before) and not _OTHER_EVENT_RE.search(context):
+                    return day2
+                since, i = end2, i + 2
+                continue
+            closing = _STRONG_CLOSE_RE.search(context) or (
+                _WEAK_CLOSE_RE.search(context) and _APP_RE.search(before)
+            )
+            if closing and not _OTHER_EVENT_RE.search(context):
+                return day
+            since, i = end, i + 1
+    found = _spans(text)
+    if 1 <= len(found) <= 2 and len(_DATE_CLAUSE_RE.split(text.strip().rstrip("."))) == 1:
+        rest = text
+        for start, end, _ in reversed(found):
+            rest = rest[:start] + " " + rest[end:]
+        if not (_NOT_BARE_RE.search(rest) or _OTHER_EVENT_RE.search(rest)):
+            return max(day for _, _, day in found)
     return None
 
 
@@ -452,27 +587,39 @@ _STIPEND_RE = re.compile(
 _AMOUNT_RE = re.compile(
     r"(?:chf|eur|usd|gbp|€|\$|£)\s?\d|\d[\d,.'’]*\s?(?:chf|eur|euros?|usd|gbp|€|\$|£)", re.I
 )
-# Ce qui dit à lui seul qu'on n'est pas payé…
+# Une proposition qui nie l'argent : la négation porte sur un mot d'argent qui la suit de près
+# (« will not be paid », « do not receive a salary », « no financial compensation »). Toute
+# autre négation dans une proposition qui parle d'argent : à vérifier. Une négation sans mot
+# d'argent (« travel is not covered ») ne dit rien du financement.
+_MONEY_WORD = (
+    r"(?:paid|pay|payment|remunerat\w*|compensat\w*|funded|funding|financial|stipends?|"
+    r"salary|salaries|wages?|allowance|scholarship|grant|bursary)"
+)
 _UNPAID_RE = re.compile(
-    r"unpaid|not paid|volunteer|self[- ]funded|non[- ]rémunéré|"
-    r"\b(?:does|do|will|would|can) not (?:pay|fund)|"
-    r"\b(?:doesn't|don't|won't|cannot|can't) (?:pay|fund)|\bnot (?:funded|remunerated)|"
-    r"\bno (?:stipend|salary|funding|financial support|remuneration|payment|compensation)|"
-    r"without (?:pay|remuneration|a stipend|funding)",
+    rf"\bunpaid\b|volunteer|self[- ]funded|non[- ]rémunéré|"
+    rf"\bnon[- ]?(?:paid|salaried|remunerated|funded)\b|"
+    rf"\bwithout\s+(?:any\s+|a\s+)?{_MONEY_WORD}\b|"
+    rf"\bno\s+(?:\w+\s+)?{_MONEY_WORD}\b|"
+    rf"(?:\bnot\b|n't\b|\bnever\b)\s+(?:be\s+|being\s+)?"
+    rf"(?:paid|remunerated|compensated|funded|salaried)\b|"
+    rf"(?:\bnot\b|n't\b|\bnever\b|\bunable\s+to\b|\bcannot\b)\s+(?:\w+\s+)?"
+    rf"(?:receive|get|offer|provide|pay|include|give|earn|award|grant)\s+"
+    rf"(?:a\s+|an\s+|any\s+)?(?:\w+\s+)?{_MONEY_WORD}\b",
     re.I,
 )
-# … et ce qui ne le dit que si la même proposition parle d'argent (« does not provide a
-# stipend » ; « travel is not covered » ne dit rien du salaire).
-_NOT_GIVEN_RE = re.compile(
-    r"\b(?:does|do|will|would|can) not (?:provide|offer|cover|include)|"
-    r"\b(?:doesn't|don't|won't|cannot|can't) (?:provide|offer|cover|include)|"
-    r"\bnot (?:provided|covered|offered|included)|"
-    r"at (?:their|your) own (?:cost|expense)|cover (?:their|your) own|"
-    r"own (?:travel|living) (?:costs|expenses)",
+_FUNDING_NEG_RE = re.compile(
+    r"\bnot\b|n't\b|\bno\b|\bnon\b|\bnever\b|\bwithout\b|\bnor\b|\bunpaid\b|volunteer|"
+    r"\bunable\b|\bcannot\b|self[- ]funded|non[- ]rémunéré",
     re.I,
 )
-_MONEY_RE = re.compile(r"\bfunding\b|financial|\bpay(?:ment)?\b", re.I)
-_CLAUSE_RE = re.compile(r";|\.(?=\s|$)|\bbut\b|\bhowever\b|\bwhereas\b", re.I)
+_MONEY_RE = re.compile(rf"\b{_MONEY_WORD}\b", re.I)
+# Un frais à payer n'est pas un financement.
+_FEE_RE = re.compile(r"\bfees?\b|tuition|\bcharged?\b", re.I)
+_CLAUSE_RE = re.compile(
+    r";|\.(?=\s|$)|[()]|\bbut\b|\bhowever\b|\bwhereas\b|\balthough\b|\bthough\b|"
+    r"\bwhile\b|,\s*(?:and|but)\b",
+    re.I,
+)
 _ACADEMIC_RE = {
     "recommendation_letters": re.compile(r"recommend|reference|referee", re.I),
     "statement": re.compile(
@@ -491,14 +638,19 @@ def funding_value(value: str, quote: str) -> str | None:
     départager une somme seule : « unpaid » si elle dit qu'on ne l'est pas ; « paid » pour un
     salaire ; « stipend » pour une allocation ou une bourse ; None si elle ne dit rien de tel."""
     unpaid = salary = stipend = amount = False
-    for clause in _CLAUSE_RE.split(quote):
-        money = bool(
-            _SALARY_RE.search(clause) or _STIPEND_RE.search(clause) or _MONEY_RE.search(clause)
-        )
-        if _UNPAID_RE.search(clause) or (money and _NOT_GIVEN_RE.search(clause)):
-            unpaid = True
+    for clause in _CLAUSE_RE.split(quote.replace("’", "'")):
+        if _FEE_RE.search(clause):
             continue
-        if _NOT_GIVEN_RE.search(clause):
+        money = bool(
+            _MONEY_RE.search(clause) or _AMOUNT_RE.search(clause) or _UNPAID_RE.search(clause)
+        )
+        if _FUNDING_NEG_RE.search(clause):
+            if not money:
+                continue
+            forms = [m.span() for m in _UNPAID_RE.finditer(clause)]
+            if not all(_covered(t.start(), forms) for t in _FUNDING_NEG_RE.finditer(clause)):
+                return None
+            unpaid = True
             continue
         salary |= bool(_SALARY_RE.search(clause))
         stipend |= bool(_STIPEND_RE.search(clause))
@@ -676,6 +828,11 @@ def _condition(
     said = without_name(quote, programme) if programme else quote
     if kind in ("home_institution", "excluded_institution"):
         cited = [" ".join(str(n).split()) for n in raw.get("names") or [] if str(n).strip()]
+        # « réservé à » sans négation, « exclu » avec ; sinon le modèle a pu se tromper de genre.
+        text = said.replace("’", "'")
+        negative = bool(_NEG_TOKEN_RE.search(text) or _EXCLUDES_RE.search(text))
+        if negative != (kind == "excluded_institution") or _WIDENS_RE.search(text):
+            return el.Condition(kind, quote, names=tuple(cited), readable=False)
         # Un nom donné par le modèle doit être écrit dans la phrase (sans casse : il ne fait que
         # nommer un établissement que le registre ne connaît peut-être pas).
         padded = f" {el.norm_name(quote)} "
@@ -688,7 +845,7 @@ def _condition(
         return el.Condition(kind, quote, institutions=known, names=unknown, readable=readable)
     if kind in ("citizenship", "enrolled_country"):
         countries = None if _PART_RE.search(quote) else countries_in(said, kind, groups)
-        negated, mixed = country_sense(said, kind, groups)
+        negated, readable = country_sense(said, kind, groups)
         residents = (
             kind == "citizenship" and not negated and bool(re.search(r"resident", quote, re.I))
         )
@@ -697,7 +854,7 @@ def _condition(
             quote,
             countries=countries or (),
             residents=residents,
-            readable=countries is not None and not mixed,
+            readable=countries is not None and readable,
             negated=negated,
         )
     if kind == "study_year":

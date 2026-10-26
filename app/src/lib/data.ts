@@ -318,7 +318,7 @@ interface ProfileRow {
   work_countries?: string[] | null;
   visa_countries?: string[] | null;
   languages?: string[] | null;
-  // Migration 180 (programmes de recherche) — absents tant qu'elle n'est pas appliquée.
+  // Migration 187 (programmes de recherche) — absents tant qu'elle n'est pas appliquée.
   school?: string | null;
   school_country?: string | null;
   citizenships?: string[] | null;
@@ -627,7 +627,7 @@ function toProfile(row: ProfileRow): Profile {
     languages: row.languages ?? [],
     // Colonne absente (avant la 030) : le seul profil existant est celui de Ben, complet.
     onboarded: row.onboarded_at === undefined ? true : row.onboarded_at !== null,
-    // Colonnes absentes (avant la 180) : `null`, Réglages dit que ce n'est pas encore là.
+    // Colonnes absentes (avant la 187) : `null`, Réglages dit que ce n'est pas encore là.
     studies:
       row.citizenships === undefined
         ? null
@@ -1586,7 +1586,7 @@ export async function persistProfile(
     visa_countries: places.visaCountries,
     languages,
     ...(opts.onboarding ? { onboarded_at: new Date().toISOString() } : {}),
-    // Ses études (180) : seulement depuis un écran qui les montre ; jamais vidées en silence.
+    // Ses études (187) : seulement depuis un écran qui les montre ; jamais vidées en silence.
     ...(profile.studies ? studiesColumns(profile.studies) : {}),
   };
   if (!prev) {
@@ -1636,7 +1636,7 @@ export async function writeProfileFields<T extends { alert_email?: boolean }>(
 ): Promise<void> {
   let row: Partial<T> = { ...fields };
   let { error } = await write(row);
-  // Colonnes d'une migration pas encore appliquée (101 : `alert_email` ; 180 : les études) :
+  // Colonnes d'une migration pas encore appliquée (101 : `alert_email` ; 187 : les études) :
   // le reste du profil s'écrit quand même, ces champs attendent leurs colonnes.
   for (const missing of OPTIONAL_PROFILE_COLUMNS) {
     if (!error || !missing.some((c) => error?.message.includes(c))) continue;
@@ -1649,7 +1649,7 @@ export async function writeProfileFields<T extends { alert_email?: boolean }>(
 
 const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [["alert_email"], ["school", "school_country", "citizenships", "study_year"]];
 
-/** Les colonnes des études (180), nettoyées comme la base les borne. */
+/** Les colonnes des études (187), nettoyées comme la base les borne. */
 export function studiesColumns(s: Studies): { school: string | null; school_country: string | null; citizenships: string[]; study_year: number | null } {
   return {
     school: cleanSchool(s.school) || null,

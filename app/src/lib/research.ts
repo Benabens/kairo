@@ -141,7 +141,7 @@ export function shownPrograms<T extends ProgramRow>(rows: readonly T[], opts: { 
 }
 
 /* ------------------------------------------------------------------ */
-/* Ce que le compte déclare de ses études (migration 180)              */
+/* Ce que le compte déclare de ses études (migration 187)              */
 /* ------------------------------------------------------------------ */
 
 export const SCHOOL_MAX = 160;

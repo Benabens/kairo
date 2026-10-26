@@ -368,7 +368,7 @@ export interface Profile {
   /** Faux = accueil du nouveau compte à faire : sans profil, la notation n'a pas de sens. */
   onboarded: boolean;
   /**
-   * Ses études, telles que l'éligibilité des programmes de recherche les lit (migration 180).
+   * Ses études, telles que l'éligibilité des programmes de recherche les lit (migration 187).
    * `null` : la base n'a pas encore ces colonnes ; absent : l'écran qui enregistre ne les montre
    * pas (l'accueil) — rien n'est réécrit.
    */
