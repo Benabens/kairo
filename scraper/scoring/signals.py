@@ -28,6 +28,7 @@ import re
 import unicodedata
 from collections import Counter
 
+from .eligibility import RESEARCH_KIND
 from .geo import countries_of, region_of
 
 # À incrémenter quand la lecture change : les annonces sont alors relues (rerank.py).
@@ -36,7 +37,6 @@ from .geo import countries_of, region_of
 VERSION = 4
 
 _TEXT_EXPECTED = frozenset({"internship", "job"})  # espaces où une annonce a un texte
-RESEARCH_KIND = "research_program"
 _LEVEL_RANK = {"bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 _QUOTE_MAX = 160
 # Au-delà, ce n'est plus une phrase mais un bloc : deux mots éloignés n'y disent rien ensemble.
@@ -821,7 +821,12 @@ def read(offer: dict) -> dict:
         facts["countries"] = list(countries)
     elif region_of(offer.get("location")):
         facts["region"] = region_of(offer.get("location"))
-    language = _language(title, description, countries)
+    # Un programme de recherche n'a au catalogue que le résumé écrit par Kairo, en français : il
+    # ne dit rien de la langue du programme (relecture du 26/10 : tout programme lisait « annonce
+    # en français »).
+    language = (
+        None if offer.get("kind") == RESEARCH_KIND else _language(title, description, countries)
+    )
     if language:
         facts["lang"], facts["lang_sure"] = language
     if offer.get("kind") == RESEARCH_KIND:

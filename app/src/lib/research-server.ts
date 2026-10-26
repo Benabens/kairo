@@ -8,7 +8,7 @@ import type { ProgramView } from "./research";
 import { readResearchPrograms } from "./research-db";
 import { serverSupabase } from "./server-supabase";
 
-export async function readLabos(): Promise<ProgramView[]> {
+export async function readLabos(): Promise<ProgramView[] | null> {
   const sb = await serverSupabase();
   if (!sb) return MOCK_RESEARCH_PROGRAMS;
   return readResearchPrograms(sb);

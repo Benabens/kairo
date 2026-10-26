@@ -32,6 +32,9 @@ from scoring.geo import EU_EEA, REGIONS
 # À incrémenter quand la lecture change : les pages sont alors relues par le modèle.
 VERSION = 1
 _MIN_QUOTE = 6
+# Une citation est une phrase, pas un paragraphe : le catalogue est lu par tous les comptes, la
+# plupart des sites interdisent d'en republier le contenu (docs/recherche/CONDITIONS.md).
+QUOTE_MAX = 320
 CONDITION_KINDS = el.CONDITION_KINDS
 FUNDING_VALUES = ("paid", "stipend", "unpaid")
 ACADEMIC_KINDS = ("recommendation_letters", "statement", "transcript", "supervisor", "cv")
@@ -85,6 +88,15 @@ _EU_RE = re.compile(r"(?<![A-Za-z])(?:EU|E\.U\.)(?![A-Za-z])|european union", re
 _EEA_RE = re.compile(r"(?<![A-Za-z])EEA(?![A-Za-z])|european economic area", re.I)
 _NORTH_AMERICA_RE = re.compile(r"north americ", re.I)
 _EUROPE_RE = re.compile(r"\beurope(?:an)?\b", re.I)
+# « outside Japan », « non-US universities », « other than Switzerland » : le pays nommé est
+# EXCLU. « non-EU students are also welcome » ouvre au lieu d'exclure : illisible, à vérifier.
+_OUTSIDE_RE = re.compile(
+    r"\boutside\b|\bother than\b|\bexcept\b|\bexcluding\b|"
+    r"\bnot (?:enrolled|based|studying|located) (?:in|at)\b",
+    re.I,
+)
+_NON_COUNTRY_RE = re.compile(r"\bnon[- ](?=[A-Z])")
+_ALSO_RE = re.compile(r"\balso\b|\btoo\b|\bas well\b|\bwelcome\b", re.I)
 # Une catégorie de pays que seule une liste écrite ailleurs définit.
 _GROUP_HINT_RE = re.compile(
     r"member states?|partner (?:countries|institutions|universities)|eligible countries|"
@@ -176,7 +188,22 @@ _BY_START_RE = re.compile(
 _FIRST_YEARS_OUT_RE = re.compile(
     r"first[- ]year\s+(?:students?|undergraduates?)?\s*(?:are|is)\s+not\s+eligible", re.I
 )
-_YEAR_RE = re.compile(rf"{_NUM}[- ]?(?:\s*(?:or|and|,|-|to)\s*{_NUM}[- ]?)*\s*-?\s*years?\b", re.I)
+_YEAR_RE = re.compile(
+    rf"(?<![\w]){_NUM}(?:st|nd|rd|th)?[- ]?(?:\s*(?:or|and|,|-|to)\s*{_NUM}(?:st|nd|rd|th)?[- ]?)*"
+    r"\s*-?\s*years?\b",
+    re.I,
+)
+# Ce qui suit un « N years » et n'est pas une année d'études : un âge (« 18 years old »), la
+# durée d'un cursus (« a four-year bachelor degree »).
+_AGE_RE = re.compile(r"\s*(?:old\b|of age\b)", re.I)
+# Un CARDINAL suivi d'un cursus (« four-year bachelor ») ; un ordinal reste une année (« 2nd
+# year Bachelor »).
+_DEGREE_LENGTH_RE = re.compile(
+    r"\s*-?\s*(?:long\s+)?(?:bachelor|degree|programme|program|course|curriculum|"
+    r"undergraduate|integrated)",
+    re.I,
+)
+_ORDINAL_RE = re.compile(r"\d(?:st|nd|rd|th)\b|first|second|third|fourth|fifth", re.I)
 _CLASS_RE = re.compile(r"(rising\s+)?(freshm[ae]n|sophomores?|juniors?|seniors?)\b", re.I)
 
 
@@ -210,9 +237,12 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
         return min(classes), None, max(classes)
     if re.search(r"\b(final|last)\b[^.]{0,20}\byears?\b", quote, re.I):
         return None
-    m = _YEAR_RE.search(quote)
-    if m:
-        years = [_n(w) for w in re.findall(_NUM, m.group(0), re.I)]
+    for m in _YEAR_RE.finditer(quote):
+        if _AGE_RE.match(quote, m.end()):
+            continue
+        if not _ORDINAL_RE.search(m.group(0)) and _DEGREE_LENGTH_RE.match(quote, m.end()):
+            continue
+        years = [_n(w) for w in re.findall(rf"(?<![\w]){_NUM}", m.group(0), re.I)]
         return min(years), None, None if _OPEN_ENDED_RE.search(quote) else max(years)
     return None
 
@@ -222,7 +252,9 @@ _LEVEL_WORDS = (
     ("msc", re.compile(r"master|\bm\.?sc\b|(?<!under)graduate student|graduate-level", re.I)),
     ("phd", re.compile(r"ph\.?d|doctoral|(?<!under)graduate student", re.I)),
 )
-_NEGATED_RE = re.compile(r"\bnot\s+(?:eligible|open|accepted)|\bnot\s+be\b|\bineligible\b", re.I)
+_NEGATED_RE = re.compile(
+    r"\bnot\s+(?:eligible|open|accepted)|\bineligible\b|\b(?:cannot|may not) apply", re.I
+)
 _ALL_LEVELS = ("bsc", "msc", "phd")
 
 
@@ -233,30 +265,48 @@ _NOT_LEVEL_RE = re.compile(
 )
 
 
-def levels_of(quote: str) -> tuple[str, ...] | None:
-    excluded = {
-        level
-        for m in _NOT_LEVEL_RE.finditer(quote.replace("’", "'"))
-        for level, rx in _LEVEL_WORDS
-        if rx.search(m.group(1))
-    }
-    if excluded:
-        quote = _NOT_LEVEL_RE.sub(" ", quote.replace("’", "'"))
-    named = tuple(level for level, rx in _LEVEL_WORDS if rx.search(quote) and level not in excluded)
-    if not named:
+def _named_levels(text: str) -> set[str]:
+    return {level for level, rx in _LEVEL_WORDS if rx.search(text)}
+
+
+def levels_of(quote: str) -> tuple[tuple[str, ...], bool] | None:
+    """(niveaux admis, phrase d'exclusion seulement) ; None si la phrase n'en nomme aucun.
+
+    Chaque proposition se lit à part : « Open to undergraduates; PhD students are not eligible »
+    admet le bachelor ; « PhD students are not eligible » seule exclut le doctorat (le reste est
+    admis, et la phrase est une exclusion) ; « (not a PhD) » exclut ce qui suit « not »."""
+    text = quote.replace("’", "'")
+    admitted: set[str] = set()
+    excluded: set[str] = set()
+    for clause in re.split(r"[;.]|\bbut\b|\bwhile\b", text):
+        for m in _NOT_LEVEL_RE.finditer(clause):
+            excluded |= _named_levels(m.group(1))
+        rest = _NOT_LEVEL_RE.sub(" ", clause)
+        named = _named_levels(rest)
+        if not named:
+            continue
+        if _NEGATED_RE.search(rest):
+            excluded |= named
+        else:
+            admitted |= named
+    if not admitted and not excluded:
         return None
-    if _NEGATED_RE.search(quote):
-        rest = tuple(level for level in _ALL_LEVELS if level not in named)
-        return rest or None
-    return named
+    if admitted:
+        kept = tuple(lv for lv in _ALL_LEVELS if lv in admitted and lv not in excluded)
+        return (kept, False) if kept else None
+    rest_levels = tuple(lv for lv in _ALL_LEVELS if lv not in excluded)
+    return (rest_levels, True) if rest_levels else None
 
 
 # --------------------------------------------------------------------------- #
 # Dates
 # --------------------------------------------------------------------------- #
+# Un mot qui annonce la clôture ; « submit » n'en est pas un (« submitted between … and … »).
 _CLOSING_RE = re.compile(
-    r"clos(?:e|es|ed|ing)|deadline|\bdue\b|\bby\b|until|no later than|before|submit", re.I
+    r"clos(?:e|es|ed|ing)|deadline|\bdue\b|\bby\b|until|no later than|before", re.I
 )
+# Un intervalle d'ouverture (« between … and … », « from … to … ») : il se ferme à sa fin.
+_RANGE_RE = re.compile(r"\bbetween\b|\bfrom\b|\bthrough\b|\bopens?\b|\s[–—-]\s|\bto\b", re.I)
 _MONTH_ALT = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _MDY_RANGE_RE = re.compile(
     rf"(?P<m1>{_MONTH_ALT})\.?\s+(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?\s*(?:-|–|—|to|through|until)\s*"
@@ -282,8 +332,9 @@ def _dates(quote: str) -> list[tuple[int, date]]:
 
 
 def deadline_of(quote: str) -> date | None:
-    """La date limite d'une phrase : la seule date écrite, ou la première après un mot de
-    clôture (« close », « deadline », « by »…) ; plusieurs sans indice : aucune."""
+    """La date limite d'une phrase : la seule date écrite ; sinon la première après un mot de
+    clôture (« close », « deadline », « by »…) ; sinon la fin d'un intervalle (« between 1
+    November and 16 December ») ; plusieurs dates sans indice : aucune."""
     found = _dates(quote)
     if len(found) == 1:
         return found[0][1]
@@ -291,6 +342,8 @@ def deadline_of(quote: str) -> date | None:
         after = [d for pos, d in found if pos >= cue.end()]
         if after:
             return after[0]
+    if found and _RANGE_RE.search(quote):
+        return max(d for _, d in found)
     return None
 
 
@@ -310,6 +363,7 @@ def period_of(quote: str) -> tuple[date | None, date | None]:
             continue
         m2 = _month(m.group("m2"))
         m1 = _month(m.group("m1")) or m2
+        m2 = m2 or m1  # « July 6-24, 2027 » : un seul mois pour les deux jours
         if m1 is None or m2 is None:
             continue
         year = int(m.group("y"))
@@ -330,16 +384,24 @@ def weeks_of(quote: str) -> int | None:
 # --------------------------------------------------------------------------- #
 # Financement, dossier académique
 # --------------------------------------------------------------------------- #
-_MONEY_RE = re.compile(
-    r"stipend|allowance|salary|salaries|\bpaid\b|wage|remunerat|compensat|scholarship|"
-    r"\bgrant|living (?:costs|expenses)|per month|monthly|per week|weekly|travel costs|"
-    r"accommodation|housing|\bchf\b|\beur\b|\busd\b|\bgbp\b|[€$£]|funded|funding",
-    re.I,
+# Un salaire (« paid ») ou une allocation (« stipend ») : les mots qui le disent. Un logement ou
+# un voyage pris en charge n'en est pas un.
+_SALARY_RE = re.compile(r"salary|salaries|\bwages?\b|remunerat|compensat|\bpaid\b", re.I)
+_STIPEND_RE = re.compile(
+    r"stipend|allowance|scholarship|\bgrant\b|\baward\b|subsistence|bursar|fellowship pays", re.I
+)
+_AMOUNT_RE = re.compile(
+    r"(?:chf|eur|usd|gbp|€|\$|£)\s?\d|\d[\d,.'’]*\s?(?:chf|eur|euros?|usd|gbp|€|\$|£)", re.I
 )
 _UNPAID_RE = re.compile(
-    r"unpaid|not paid|no (?:stipend|salary|funding|financial support|remuneration|payment)|"
-    r"without (?:pay|remuneration|a stipend|funding)|not (?:remunerated|funded)|self[- ]funded|"
-    r"non[- ]rémunéré|volunteer",
+    r"unpaid|not paid|volunteer|self[- ]funded|non[- ]rémunéré|"
+    r"\b(?:does|do|will|would|can) not (?:provide|offer|cover|pay|fund|include)|"
+    r"\b(?:doesn't|don't|won't|cannot|can't) (?:provide|offer|cover|pay|fund|include)|"
+    r"\bnot (?:provided|covered|offered|funded|remunerated)|"
+    r"\bno (?:stipend|salary|funding|financial support|remuneration|payment|compensation)|"
+    r"without (?:pay|remuneration|a stipend|funding)|"
+    r"at (?:their|your) own (?:cost|expense)|cover (?:their|your) own|"
+    r"own (?:travel|living) (?:costs|expenses)",
     re.I,
 )
 _ACADEMIC_RE = {
@@ -355,10 +417,25 @@ _ACADEMIC_RE = {
 }
 
 
+def funding_value(value: str, quote: str) -> str | None:
+    """Le financement que la PHRASE dit — le code tranche, la lecture du modèle ne fait que
+    départager une somme seule : « unpaid » si elle dit qu'on ne l'est pas ; « paid » pour un
+    salaire ; « stipend » pour une allocation ou une bourse ; None si elle ne dit rien de tel."""
+    if _UNPAID_RE.search(quote):
+        return "unpaid"
+    salary, stipend = bool(_SALARY_RE.search(quote)), bool(_STIPEND_RE.search(quote))
+    if salary and not stipend:
+        return "paid"
+    if stipend and not salary:
+        return "stipend"
+    if salary or _AMOUNT_RE.search(quote):
+        return value if value in ("paid", "stipend") else None
+    return None
+
+
 def funding_reads(value: str, quote: str) -> bool:
-    if value == "unpaid":
-        return bool(_UNPAID_RE.search(quote))
-    return bool(_MONEY_RE.search(quote)) and not _UNPAID_RE.search(quote)
+    """La lecture du modèle est-elle celle de la phrase ?"""
+    return funding_value(value, quote) == value
 
 
 # --------------------------------------------------------------------------- #
@@ -395,12 +472,31 @@ def conditions_of(requirements: dict | None) -> list[el.Condition]:
     return el.conditions_from((research or {}).get("conditions") or [])
 
 
+class TooLong(ValueError):
+    """Une citation retrouvée mais trop longue pour en être une (`QUOTE_MAX`)."""
+
+
 def _cited(quote: object, folded_page: str) -> str | None:
+    """La citation nettoyée, retrouvée mot pour mot (forme repliée) ; None sinon. Trop longue :
+    `TooLong` — un paragraphe n'est pas une citation."""
     q = " ".join(str(quote or "").split())
     fq = _fold(q)
     if len(fq) < _MIN_QUOTE or fq not in folded_page:
         return None
+    if len(q) > QUOTE_MAX:
+        raise TooLong(q[:40])
     return q
+
+
+def _quote_of(raw: object, folded: str, label: str, dropped: list[str]) -> str | None:
+    try:
+        quote = _cited(raw, folded)
+    except TooLong:
+        dropped.append(f"{label} : citation trop longue")
+        return None
+    if quote is None:
+        dropped.append(f"{label} : citation introuvable dans la page")
+    return quote
 
 
 _ACRONYM_RE = re.compile(r"^[A-Z][A-Z0-9*&-]{1,7}$")
@@ -510,13 +606,17 @@ def _condition(
         return el.Condition(kind, quote, institutions=known, names=unknown, readable=readable)
     if kind in ("citizenship", "enrolled_country"):
         countries = None if _PART_RE.search(quote) else countries_in(said, kind, groups)
-        residents = kind == "citizenship" and bool(re.search(r"resident", quote, re.I))
+        outside = bool(_OUTSIDE_RE.search(said) or _NON_COUNTRY_RE.search(said))
+        residents = (
+            kind == "citizenship" and not outside and bool(re.search(r"resident", quote, re.I))
+        )
         return el.Condition(
             kind,
             quote,
             countries=countries or (),
             residents=residents,
-            readable=countries is not None,
+            readable=countries is not None and not (outside and _ALSO_RE.search(said)),
+            negated=outside,
         )
     if kind == "study_year":
         years = years_of(quote)
@@ -525,11 +625,11 @@ def _condition(
         lo, sure, hi = years
         return el.Condition(kind, quote, year_min=lo, year_min_sure=sure, year_max=hi)
     if kind == "study_level":
-        levels = levels_of(quote)
-        negated = bool(_NEGATED_RE.search(quote) or _NOT_LEVEL_RE.search(quote.replace("’", "'")))
-        return el.Condition(
-            kind, quote, levels=levels or (), readable=levels is not None, negated=negated
-        )
+        read_levels = levels_of(quote)
+        if read_levels is None:
+            return el.Condition(kind, quote, readable=False)
+        levels, negated = read_levels
+        return el.Condition(kind, quote, levels=levels, negated=negated)
     return el.Condition("open", quote)
 
 
@@ -550,10 +650,8 @@ def validate(
 
     raw = obj.get("deadline") if isinstance(obj.get("deadline"), dict) else {}
     if raw.get("quote"):
-        quote = _cited(raw["quote"], folded)
-        if quote is None:
-            out.dropped.append("deadline : citation introuvable dans la page")
-        else:
+        quote = _quote_of(raw["quote"], folded, "deadline", out.dropped)
+        if quote is not None:
             found = deadline_of(quote)
             fact: dict = {"date": None, "quote": quote}
             if found and found >= today:
@@ -564,10 +662,8 @@ def validate(
 
     raw = obj.get("period") if isinstance(obj.get("period"), dict) else {}
     if raw.get("quote"):
-        quote = _cited(raw["quote"], folded)
-        if quote is None:
-            out.dropped.append("period : citation introuvable dans la page")
-        else:
+        quote = _quote_of(raw["quote"], folded, "period", out.dropped)
+        if quote is not None:
             start, end = period_of(quote)
             out.starts_at = start.isoformat() if start else None
             out.ends_at = end.isoformat() if end else None
@@ -580,13 +676,13 @@ def validate(
 
     raw = obj.get("funding") if isinstance(obj.get("funding"), dict) else {}
     if raw.get("quote") and raw.get("value") in FUNDING_VALUES:
-        quote = _cited(raw["quote"], folded)
+        quote = _quote_of(raw["quote"], folded, "funding", out.dropped)
         if quote is None:
-            out.dropped.append("funding : citation introuvable dans la page")
-        elif not funding_reads(raw["value"], quote):
+            pass
+        elif (value := funding_value(raw["value"], quote)) is None:
             out.dropped.append(f"funding : « {raw['value']} » ne se lit pas dans la citation")
         else:
-            out.facts["funding"] = {"value": raw["value"], "quote": quote}
+            out.facts["funding"] = {"value": value, "quote": quote}
 
     for item in obj.get("conditions") or []:
         if not isinstance(item, dict):
@@ -595,9 +691,8 @@ def validate(
         if kind not in CONDITION_KINDS:
             out.dropped.append(f"condition : genre inconnu ({str(kind)[:30]})")
             continue
-        quote = _cited(item.get("quote"), folded)
+        quote = _quote_of(item.get("quote"), folded, f"condition {kind}", out.dropped)
         if quote is None:
-            out.dropped.append(f"condition {kind} : citation introuvable dans la page")
             continue
         why = screened(kind, quote)
         if why:
@@ -608,7 +703,10 @@ def validate(
     for item in obj.get("academic") or []:
         if not isinstance(item, dict) or item.get("kind") not in ACADEMIC_KINDS:
             continue
-        quote = _cited(item.get("quote"), folded)
+        try:
+            quote = _cited(item.get("quote"), folded)
+        except TooLong:
+            quote = None
         if quote is None or not _ACADEMIC_RE[item["kind"]].search(quote):
             out.dropped.append(f"academic {item['kind']} : citation introuvable ou hors sujet")
             continue

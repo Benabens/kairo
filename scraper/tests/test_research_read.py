@@ -75,10 +75,14 @@ def test_le_financement_doit_se_lire_dans_sa_citation() -> None:
         "value": "stipend",
         "quote": quote,
     }
-    # « non payé » avec une phrase qui parle d'une allocation : le code refuse la lecture.
+    # « non payé » avec une phrase qui parle d'une allocation : c'est la phrase qui tranche.
     wrong = read({"funding": {"value": "unpaid", "quote": quote}})
-    assert wrong.facts["funding"] is None
-    assert wrong.dropped == ["funding : « unpaid » ne se lit pas dans la citation"]
+    assert wrong.facts["funding"] == {"value": "stipend", "quote": quote}
+    # Une phrase sans somme ni mot de paie : rien n'est gardé.
+    page = "Accommodation is available on campus."
+    none = read({"funding": {"value": "paid", "quote": page}}, page)
+    assert none.facts["funding"] is None
+    assert none.dropped == ["funding : « paid » ne se lit pas dans la citation"]
 
 
 def test_nationalite_et_residence_lues_dans_la_citation() -> None:
@@ -312,3 +316,90 @@ def test_les_dernieres_annees_dependent_de_la_longueur_du_cursus() -> None:
     text = "If you will be in your final two years of a bachelor's degree by the start."
     (c,) = read({"conditions": [cond("study_year", text)]}, text).conditions
     assert c.readable is False
+
+
+def test_relecture_spec_pays_exclus_lus_comme_exclus() -> None:
+    """« outside Japan », « non-US universities » : le pays nommé est celui qu'on EXCLUT."""
+    for text, code in (
+        ("Applicants must be enrolled at a university outside Japan.", "JP"),
+        ("Open to students from non-US universities.", "US"),
+        ("Students enrolled at universities other than in Switzerland may apply.", "CH"),
+    ):
+        (c,) = read({"conditions": [cond("enrolled_country", text)]}, text).conditions
+        assert (c.countries, c.negated) == ((code,), True), text
+    outside = el.Condition("enrolled_country", "outside Japan", countries=("JP",), negated=True)
+    who = el.Applicant.from_profile({"school_country": "CH"}, INSTITUTIONS)
+    assert el.judge([outside], who).status == el.ELIGIBLE
+    japan = el.Applicant.from_profile({"school_country": "JP"}, INSTITUTIONS)
+    assert el.judge([outside], japan).status == el.NON_ELIGIBLE
+
+
+def test_relecture_spec_la_date_limite_n_est_pas_l_ouverture() -> None:
+    assert rr.deadline_of(
+        "Applications must be submitted between 1 November 2026 and 16 December 2026."
+    ) == date(2026, 12, 16)
+    assert rr.deadline_of(
+        "The application portal opens on 1 November 2026; deadline 15 January 2027."
+    ) == date(2027, 1, 15)
+    assert rr.deadline_of("Open from 1 November 2026 to 16 December 2026.") == date(2026, 12, 16)
+
+
+def test_relecture_spec_ni_un_age_ni_une_duree_de_cursus_ne_sont_une_annee() -> None:
+    assert rr.years_of("Applicants must be at least 18 years old.") is None
+    assert rr.years_of("Students enrolled in a four-year bachelor degree.") is None
+    assert rr.years_of(
+        "Open to students who have completed 2 years of a 4-year degree by June."
+    ) == (
+        2,
+        None,
+        None,
+    )
+
+
+def test_relecture_spec_le_financement_se_lit_dans_le_bon_sens() -> None:
+    assert not rr.funding_reads(
+        "stipend", "Students must cover their own travel costs and housing."
+    )
+    assert not rr.funding_reads("paid", "The programme does not provide funding for participants.")
+    assert rr.funding_reads("unpaid", "The programme does not provide funding for participants.")
+    assert not rr.funding_reads("stipend", "Accommodation is available on campus.")
+    assert rr.funding_reads("stipend", "Fellows receive a monthly stipend of CHF 1,800.")
+    assert rr.funding_reads("paid", "The students will receive a salary of 28,50 Euro per day.")
+
+
+def test_relecture_standards_niveaux_admis_et_exclus_dans_une_meme_phrase() -> None:
+    def levels(text: str) -> tuple:
+        (c,) = read({"conditions": [cond("study_level", text)]}, text).conditions
+        return c.levels, c.negated
+
+    assert levels("Open to undergraduates; PhD students are not eligible.") == (("bsc",), False)
+    assert levels("Students who will not be graduating before the programme.")[0] == ()
+    assert levels("PhD students are not eligible.") == (("bsc", "msc"), True)
+
+
+def test_relecture_standards_annee_apres_une_duree_de_cursus() -> None:
+    assert rr.years_of("Students in a 4-year bachelor program, in their 2nd or 3rd year.") == (
+        2,
+        None,
+        3,
+    )
+
+
+def test_relecture_standards_intervalle_mois_jour_jour_annee() -> None:
+    assert rr.period_of("The school runs July 6-24, 2027 on campus.") == (
+        date(2027, 7, 6),
+        date(2027, 7, 24),
+    )
+
+
+def test_relecture_standards_paye_ou_allocation_se_lit_dans_la_citation() -> None:
+    assert rr.funding_value("paid", "Fellows receive a monthly stipend of CHF 1,800.") == "stipend"
+    assert rr.funding_value("stipend", "Interns receive a salary of 28,50 Euro per day.") == "paid"
+    assert rr.funding_value("paid", "Accommodation is the responsibility of the student.") is None
+
+
+def test_relecture_standards_une_citation_reste_courte() -> None:
+    long_quote = "Open to all students worldwide. " * 20
+    reading = read({"conditions": [cond("open", long_quote)]}, long_quote)
+    assert reading.conditions == []
+    assert reading.dropped == ["condition open : citation trop longue"]

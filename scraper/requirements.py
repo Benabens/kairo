@@ -66,6 +66,7 @@ from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
 from scoring import jobs, limiter, llm, routing
 from scoring.backends import Completion
+from scoring.eligibility import RESEARCH_KIND
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "requirements.jsonl"
@@ -83,7 +84,7 @@ DEFAULT_KINDS = ("internship",)
 # Un programme de recherche a sa propre lecture (`research_programs.py`, conditions
 # d'éligibilité rangées sous `requirements.research`) et son éligibilité calculée au classement
 # (`rerank.py`) : ce module ne l'analyse, ne le recalcule ni ne le réécrit jamais.
-NOT_HERE_KIND = "research_program"
+NOT_HERE_KIND = RESEARCH_KIND
 # Annonces par appel LLM (défaut de la ligne de commande) ; `check_rows` garde 1
 # par défaut — le seam historique « une annonce = un appel ».
 DEFAULT_BATCH = 5

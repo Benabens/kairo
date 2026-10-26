@@ -97,6 +97,13 @@ export default function ConfidentialitePage() {
             contrat.
           </li>
           <li>
+            <b>Études</b> — l&apos;école où vous êtes inscrit, son pays, vos nationalités et votre année
+            d&apos;études, si vous les renseignez (Réglages › Études). Pour vous dire à quels programmes de
+            recherche vous pouvez postuler et les classer en conséquence. Elles ne sont lues que par un calcul
+            sans IA : elles ne partent à aucun modèle et n&apos;apparaissent dans aucun journal. Base : exécution
+            du contrat, pour une fonction facultative.
+          </li>
+          <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
             client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
             quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt

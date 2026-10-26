@@ -31,11 +31,11 @@ import db
 import personal
 from scoring import account, jobs, llm, plans, ranking, routing
 from scoring.batches import BatchPending
+from scoring.eligibility import RESEARCH_KIND
 from scoring.jobs import EX_PENDING
 
 ROOT = Path(__file__).resolve().parent
 WINDOW_DAYS = 60
-RESEARCH_KIND = "research_program"
 _PAGE = 1000
 _BATCH = 20
 # `signals` : les faits de l'annonce (pays, langue, niveau), pour faire lire d'abord à l'IA

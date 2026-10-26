@@ -2,7 +2,16 @@
 
 Règle (`CLAUDE.md` › Sources directes, `docs/CATALOGUE-PUBLIC.md`) : une source nouvelle n'entre qu'après lecture de ses conditions. Lecture faite par un sous-agent de la session « recherche » sur la page de conditions de chaque site (citations recopiées de la page lue ; une page protégée par un défi anti-robot n'a PAS été contournée : notée « introuvable »).
 
-Ce que Kairo fait de ces pages, depuis cette lecture : le texte d'une page n'est **jamais** montré à un compte ni gardé au catalogue (table `research_page`, workers seulement, migration 180) ; un compte voit un résumé écrit par Kairo, des faits (dates, financement, éligibilité) et de **courtes citations** de la page, avec son lien. Les trois sites qui interdisent l'accès automatisé sont **éteints** au registre (décision de Ben : les lire pour le propriétaire seul demanderait une règle de visibilité par programme, non écrite).
+Ce que Kairo fait de ces pages, depuis cette lecture (règle des sources directes de `CLAUDE.md`, celle du 21/10) :
+- le texte d'une page n'est **jamais** montré à un compte ni gardé au catalogue (table `research_page`, workers
+  seulement, migration 180) ; le catalogue porte un résumé écrit par Kairo, des faits (dates, financement,
+  éligibilité) et de **courtes citations** (320 caractères au plus) avec le lien de la page ;
+- **« interdit la reprise »** : la ligne du registre porte `tos_restricted: true` — le programme est lu une fois par
+  jour, et **réservé au propriétaire** (`opportunity.owner_only`, posé par `research_programs.py sync`) tant que
+  `KAIRO_TOS_RESTRICTED_PUBLIC=1` ne l'ouvre pas ; rien n'est rouvert automatiquement ;
+- **« interdit l'accès automatisé »** : la ligne est **éteinte** (décision de Ben pour la lire au propriétaire seul) ;
+- **« conditions introuvables »** et **« aucune interdiction trouvée »** : ouverts à tous — une absence d'interdiction
+  trouvée n'est pas une autorisation (même position que Susquehanna, `docs/CATALOGUE-PUBLIC.md`), à confirmer par Ben.
 
 | Verdict | Site | Organisation | Programmes | Conditions | Ce qu'elles disent |
 |---|---|---|---|---|---|

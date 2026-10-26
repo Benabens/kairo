@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import subprocess
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -38,6 +39,7 @@ from dotenv import load_dotenv
 import research_read
 from requirements import parse_response
 from sources.boards.http import PoliteHttp
+from sources.registry import tos_restricted_public
 from sources.research import KIND, Registry, fetch_page, load_registry
 
 ROOT = Path(__file__).resolve().parent
@@ -45,7 +47,7 @@ JOB_KIND = "research_read"
 # Une page de programme dépasse rarement 15 000 caractères ; au-delà, le début et la fin
 # (conditions et date limite sont souvent en bas).
 TEXT_HEAD, TEXT_TAIL = 18_000, 6_000
-_SELECT = "id,title,company,url,requirements,deadline,starts_at,ends_at"
+_SELECT = "id,title,company,url,requirements,deadline,starts_at,ends_at,owner_only"
 PAGE_TABLE = "research_page"
 
 PROMPT = (
@@ -236,12 +238,33 @@ class SyncReport:
         self.absent: list[str] = []
 
 
+def restrict(client, registry: Registry, rows: list[dict], *, log=print) -> int:
+    """Un programme dont le site interdit la reprise de son contenu (`tos_restricted`,
+    docs/recherche/CONDITIONS.md) est réservé au propriétaire tant que
+    KAIRO_TOS_RESTRICTED_PUBLIC ne l'ouvre pas (règle du 21/10, CLAUDE.md). Rien n'est jamais
+    rouvert ici : rouvrir une offre est un acte explicite en base."""
+    if tos_restricted_public():
+        return 0
+    restricted = {p.url for p in registry.programmes if p.tos_restricted}
+    closed = 0
+    for row in rows:
+        if row["url"] in restricted and not row.get("owner_only"):
+            client.table("opportunity").update({"owner_only": True}).eq("id", row["id"]).execute()
+            row["owner_only"] = True
+            closed += 1
+    if closed:
+        log(f"  · {closed} programme(s) réservé(s) au propriétaire (conditions d'utilisation)")
+    return closed
+
+
 def sync_pages(client, registry: Registry, http, *, now: datetime, log=print) -> SyncReport:
     """Chaque page des programmes allumés, une fois, par le client poli ; son texte gardé
     dans `research_page` quand il a changé. Un programme pas encore au catalogue (premier scan
     à venir) attend ; une page refusée ou en panne garde son dernier texte."""
     report = SyncReport()
-    by_url = {r["url"]: r["id"] for r in catalogue_rows(client)}
+    rows = catalogue_rows(client)
+    by_url = {r["url"]: r["id"] for r in rows}
+    restrict(client, registry, rows, log=log)
     stored = {
         r["opportunity_id"]: r.get("text_hash")
         for r in client.table(PAGE_TABLE).select("opportunity_id,text_hash").execute().data or []
@@ -366,6 +389,8 @@ def cmd_read(args: argparse.Namespace) -> int:
             + (f" · {len(reading.dropped)} jetée(s)" if reading.dropped else "")
         )
     routing.record_usage_env(route, JOB_KIND, items=read)
+    if read:
+        rerank_after_read()
     remaining = len(fetch_pending(client))
     print(f"\nTerminé : {read} page(s) lue(s), {failed} en échec, {remaining} en attente.")
     llm.write_usage_json(
@@ -373,6 +398,25 @@ def cmd_read(args: argparse.Namespace) -> int:
         nothing_to_do=not remaining,
     )  # fmt: skip
     return 1 if failed and not read else 0
+
+
+RERANK_TIMEOUT_S = 20 * 60
+
+
+def rerank_after_read(run=subprocess.run, log=print) -> bool:
+    """Après une lecture : les faits relus (conditions, dates) et l'éligibilité de chaque compte,
+    tout de suite, sans IA — sans attendre le recalcul du scan du lendemain. Un échec est dit,
+    jamais fatal : le scan suivant rattrape (`rerank.py --all`)."""
+    cmd = [sys.executable, "rerank.py", "--all", "--stale-facts", "--scheduled"]
+    try:
+        done = run(cmd, cwd=ROOT, timeout=RERANK_TIMEOUT_S, check=False)
+    except subprocess.TimeoutExpired:
+        log("  ⚠ recalcul de l'éligibilité trop long — le scan de demain le refera")
+        return False
+    if done.returncode != 0:
+        log(f"  ⚠ recalcul de l'éligibilité en échec (code {done.returncode}) — rattrapé demain")
+        return False
+    return True
 
 
 def cmd_enqueue(args: argparse.Namespace) -> int:

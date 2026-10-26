@@ -25,6 +25,7 @@ from supabase import Client, ClientOptions, create_client
 import personal
 from dedupe import direct_posting, fuzzy_key, variant_note
 from scoring import ranking
+from scoring.eligibility import RESEARCH_KIND
 from scoring.ranking import RANK_COLUMNS
 
 ROOT = Path(__file__).resolve().parent
@@ -592,7 +593,7 @@ EVENT_KINDS: tuple[str, ...] = ("hackathon", "conference")
 # Programmes de recherche : leurs dates sont lues sur la page officielle par
 # `research_programs.py read` (citation vérifiée, édition passée effacée) — ni les règles de
 # `deadlines.py` ni `deadlines_llm.py` ne les écrivent à sa place.
-SELF_DATED_KINDS: tuple[str, ...] = ("research_program",)
+SELF_DATED_KINDS: tuple[str, ...] = (RESEARCH_KIND,)
 DEADLINE_SKIP_KINDS: tuple[str, ...] = EVENT_KINDS + SELF_DATED_KINDS
 
 

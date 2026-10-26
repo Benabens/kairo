@@ -37,7 +37,7 @@ from .boards.http import Blocked
 
 REGISTRY_PATH = Path(__file__).resolve().parent.parent / "research_programs.yaml"
 SOURCE = "custom:research"
-KIND = "research_program"
+KIND = el.RESEARCH_KIND
 # Au-delà, une page n'est plus une page de programme : on garde le début.
 MAX_TEXT = 40_000
 DOMAINS = frozenset(
@@ -124,7 +124,8 @@ def load_registry(path: Path = REGISTRY_PATH) -> Registry:
                 city=" ".join(str(item.get("city") or "").split()),
                 url=url,
                 domains=domains,
-                enabled=bool(item.get("enabled", True)),
+                # Règle des sources : une ligne entre ÉTEINTE tant qu'elle ne dit pas le contraire.
+                enabled=item.get("enabled") is True,
                 tos_restricted=bool(item.get("tos_restricted", False)),
                 groups=groups,
                 pages=pages,

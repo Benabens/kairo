@@ -44,6 +44,7 @@ import db
 import personal
 from dedupe import cluster_key, elect, gather
 from scoring import ranking, routing, signals
+from scoring.eligibility import RESEARCH_KIND
 
 ROOT = Path(__file__).resolve().parent
 
@@ -59,7 +60,6 @@ _READING_SELECT = (
     "duplicate_of,score,score_reason,base_score,base_reason,rank_version,rank_flags,"
     "fit_verdict,fit_gaps"
 )
-RESEARCH_KIND = "research_program"
 _PRIVATE_SELECT = "id,title,location,description,requirements"
 _READING_KEYS = ("score", "score_reason", *ranking.RANK_COLUMNS)
 

@@ -84,6 +84,10 @@ def test_les_faits_d_un_programme_portent_ses_conditions_et_pas_le_niveau_du_tex
     facts = signals.read(offer)
     assert facts["eligibility"] == [OPEN]
     assert "level" not in facts  # « PhD students » dans la page n'est pas une exigence
+    # Le texte au catalogue est le résumé écrit par Kairo (en français) : il ne dit pas la
+    # langue du programme — aucune règle de langue ne joue (relecture du 26/10).
+    french = signals.read({**offer, "description": "Programme de recherche d'été en laboratoire."})
+    assert "lang" not in french
     unread = signals.read({**offer, "requirements": None})
     assert "eligibility" not in unread
 

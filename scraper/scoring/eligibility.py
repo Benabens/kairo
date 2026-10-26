@@ -27,6 +27,8 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+# Le type d'offre d'un programme de recherche (CONTEXT.md) : la seule écriture du littéral.
+RESEARCH_KIND = "research_program"
 ELIGIBLE, A_VERIFIER, NON_ELIGIBLE = "eligible", "a_verifier", "non_eligible"
 # Le verdict sous les colonnes de l'éligibilité des annonces (fit.py).
 FIT_VERDICT = {ELIGIBLE: "ok", A_VERIFIER: "a_risque", NON_ELIGIBLE: "hors_cible"}
@@ -134,7 +136,8 @@ class Applicant:
     work_countries: frozenset[str] = frozenset()
     study_level: str | None = None
     study_year: int | None = None
-    institutions: dict[str, Institution] = field(default_factory=dict)
+    # Le registre, pour nommer les établissements : hors de l'égalité et de l'empreinte.
+    institutions: dict[str, Institution] = field(default_factory=dict, compare=False, hash=False)
 
     @classmethod
     def from_profile(cls, row: dict | None, institutions: dict[str, Institution]) -> Applicant:
@@ -271,6 +274,9 @@ def _citizenship(cond: Condition, who: Applicant) -> tuple[str, str]:
     if not who.citizenships:
         return _RISK, "ta nationalité n'est pas renseignée (Réglages › Études)"
     mine = ", ".join(country_name(c) for c in sorted(who.citizenships))
+    if cond.negated:
+        # Fermé aux ressortissants de ces pays : une autre nationalité suffit.
+        return (_OK if who.citizenships - wanted else _OUT), f"toi : {mine}"
     if who.citizenships & wanted:
         return _OK, f"toi : {mine}"
     if cond.residents:
@@ -291,7 +297,10 @@ def _enrolled(cond: Condition, who: Applicant) -> tuple[str, str]:
     if not who.school_country:
         return _RISK, "ton pays d'inscription n'est pas renseigné (Réglages › Études)"
     note = f"toi : inscrit {country_in(who.school_country)}"
-    return (_OK if who.school_country in cond.countries else _OUT), note
+    inside = who.school_country in cond.countries
+    if cond.negated:  # « outside Japan » : inscrit ailleurs
+        return (_OUT if inside else _OK), note
+    return (_OK if inside else _OUT), note
 
 
 def _years(cond: Condition, who: Applicant) -> tuple[str, str]:
@@ -363,9 +372,13 @@ def _requirement(cond: Condition, who: Applicant) -> tuple[str, str]:
     if cond.kind == "citizenship":
         who_ = "citoyens ou résidents permanents" if cond.residents else "ressortissants"
         where = _countries_label(cond.countries) if cond.countries else "certains pays"
+        if cond.negated:
+            return "nationalite", f"Fermé aux ressortissants : {where}"
         return "nationalite", f"Réservé aux {who_} : {where}"
     if cond.kind == "enrolled_country":
         where = _countries_label(cond.countries) if cond.countries else "certains pays"
+        if cond.negated:
+            return "inscription", f"Réservé aux étudiants inscrits hors : {where}"
         return "inscription", f"Réservé aux étudiants inscrits : {where}"
     if cond.kind == "study_year":
         return "annee", f"Année d'études : {_years_label(cond)}"

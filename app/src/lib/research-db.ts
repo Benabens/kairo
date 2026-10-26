@@ -1,7 +1,7 @@
 /**
  * Lectures des programmes de recherche sous la session du compte (RLS, vue `my_opportunity`) :
  * le catalogue visible + SA lecture (note, éligibilité). Jamais bloquant : une lecture qui
- * échoue rend une liste vide, la page le dit.
+ * échoue rend `null`, la page le dit.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPPORTUNITY_COLUMNS, toOpportunity, type OpportunityRow } from "./data";
@@ -19,7 +19,8 @@ export function programView(row: ProgramRow): ProgramView {
   return { opportunity: toOpportunity(row), facts: parseResearch(row.requirements), eligibility: parseEligibility(row) };
 }
 
-export async function readResearchPrograms(sb: SupabaseClient): Promise<ProgramView[]> {
+/** Les programmes du compte ; `null` si la lecture a échoué (la page le dit). */
+export async function readResearchPrograms(sb: SupabaseClient): Promise<ProgramView[] | null> {
   const { data, error } = await sb
     .from("my_opportunity")
     .select(COLUMNS)
@@ -27,7 +28,7 @@ export async function readResearchPrograms(sb: SupabaseClient): Promise<ProgramV
     .is("expired_at", null)
     .order("deadline", { ascending: true, nullsFirst: false })
     .limit(MAX_PROGRAMS);
-  if (error) return [];
+  if (error) return null;
   return ((data ?? []) as unknown as ProgramRow[]).map(programView);
 }
 

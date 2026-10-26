@@ -925,7 +925,6 @@ export const EMPTY_PROFILE: Profile = {
   visaCountries: [],
   languages: [],
   onboarded: false,
-  studies: { school: "", schoolCountry: null, citizenships: [], studyYear: null },
 };
 
 type TrackedRow = ApplicationRow & { opportunity: OpportunityRow | null };

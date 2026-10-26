@@ -15,7 +15,9 @@
 #                 domains (liste de `sources/research.py` DOMAINS), enabled (false = non collecté)
 #                 et `off_reason` (pourquoi), pages (facultatif, 3 au plus : sous-pages officielles du
 #                 programme — éligibilité, FAQ — lues et jointes au texte), groups (facultatif : un groupe de pays écrit
-#                 sur la page — « CERN Member States » — et ses pays, avec la source).
+#                 sur la page — « CERN Member States » — et ses pays, avec la source), tos_restricted
+#                 (les conditions du site interdisent la reprise : programme réservé au propriétaire
+#                 tant que KAIRO_TOS_RESTRICTED_PUBLIC ne l'ouvre pas — docs/recherche/CONDITIONS.md).
 #
 # Vérifier : `uv run python research_programs.py check` (chaque page, par le client poli).
 
@@ -490,6 +492,7 @@ programmes:
   enabled: true
   pages:
   - https://inf.ethz.ch/studies/summer-research-fellowship.html
+  tos_restricted: true
 - id: eth-zurich-amgen-scholars
   name: Amgen Scholars Program
   institution: ethz
@@ -500,6 +503,7 @@ programmes:
   - chemistry
   - neuro
   enabled: true
+  tos_restricted: true
 - id: amgen-scholars-institut-pasteur
   name: Amgen Scholars Program at Institut Pasteur
   institution: pasteur
@@ -510,6 +514,7 @@ programmes:
   - chemistry
   - neuro
   enabled: true
+  tos_restricted: true
 - id: amgen-scholars-cambridge
   name: Amgen Scholars Programme
   institution: cambridge
@@ -520,6 +525,7 @@ programmes:
   - chemistry
   - neuro
   enabled: true
+  tos_restricted: true
 - id: cern-summer-student-programme
   name: CERN Summer Student Programme (Summer Studentship)
   institution: cern
@@ -531,6 +537,7 @@ programmes:
   - engineering
   - math
   enabled: true
+  tos_restricted: true
 - id: cern-openlab-summer-student-programme
   name: CERN openlab Summer Student Programme
   institution: cern
@@ -542,6 +549,7 @@ programmes:
   - ml
   - systems
   enabled: true
+  tos_restricted: true
 - id: psi-summer-student-programme
   name: PSI Summer Student Programme
   institution: psi
@@ -552,6 +560,7 @@ programmes:
   - engineering
   - cs
   enabled: true
+  tos_restricted: true
 - id: summer-epfl
   name: Summer@EPFL
   institution: epfl
@@ -612,6 +621,7 @@ programmes:
   - engineering
   - cs
   enabled: true
+  tos_restricted: true
 - id: francis-crick-summer-student-programme
   name: Summer Student Training Programme
   institution: crick
@@ -634,6 +644,7 @@ programmes:
   - bio
   - cs
   enabled: true
+  tos_restricted: true
 - id: edinburgh-informatics-urep
   name: Undergraduate Research Experience Scheme
   institution: edinburgh
@@ -645,6 +656,7 @@ programmes:
   - ml
   - systems
   enabled: true
+  tos_restricted: true
 - id: inria-internships
   name: Inria Research Internships Programme
   institution: inria
@@ -658,6 +670,7 @@ programmes:
   - systems
   - math
   enabled: true
+  tos_restricted: true
 - id: kuleuven-research-internships
   name: Research Internships for Incoming Students
   institution: kuleuven
@@ -758,6 +771,7 @@ programmes:
   - engineering
   - math
   enabled: true
+  tos_restricted: true
 - id: hzdr-summer-student
   name: HZDR Summer Student Program
   institution: hzdr
@@ -770,6 +784,7 @@ programmes:
   - engineering
   - cs
   enabled: true
+  tos_restricted: true
 - id: embl-international-internship
   name: EMBL Undergraduate Internships
   institution: embl
@@ -811,6 +826,7 @@ programmes:
   - ai
   - ml
   enabled: true
+  tos_restricted: true
 - id: bsc-summer-hpc-internship
   name: BSC International Summer HPC Internship Programme
   institution: bsc-cns
@@ -830,6 +846,7 @@ programmes:
   domains:
   - bio
   enabled: true
+  tos_restricted: true
 - id: irb-barcelona-future-biomedicine
   name: A Future in Biomedicine Programme
   institution: irb-barcelona
@@ -841,6 +858,7 @@ programmes:
   - physics
   - math
   enabled: true
+  tos_restricted: true
 - id: caltech-surf
   name: Summer Undergraduate Research Fellowships (SURF)
   institution: caltech
@@ -871,6 +889,7 @@ programmes:
   - engineering
   - systems
   enabled: true
+  tos_restricted: true
 - id: cshl-urp
   name: Undergraduate Research Program (URP)
   institution: cshl
@@ -948,6 +967,7 @@ programmes:
   - cs
   - engineering
   enabled: true
+  tos_restricted: true
 - id: berkeley-superb
   name: Summer Undergraduate Program in Engineering Research at Berkeley (SUPERB)
   institution: berkeley
@@ -1006,6 +1026,7 @@ programmes:
   - bio
   - engineering
   enabled: true
+  tos_restricted: true
 - id: scripps-research-surf
   name: Summer Undergraduate Research Fellowship (SURF)
   institution: scripps
@@ -1015,6 +1036,7 @@ programmes:
   - chemistry
   - bio
   enabled: true
+  tos_restricted: true
 - id: weizmann-kupcinet-getz
   name: Kupcinet-Getz International Summer Program
   institution: weizmann
@@ -1027,6 +1049,7 @@ programmes:
   - chemistry
   - bio
   enabled: true
+  tos_restricted: true
 - id: technion-summer-research-science-engineering
   name: Summer Research Program in Science and Engineering
   institution: technion
@@ -1042,6 +1065,7 @@ programmes:
   - robotics
   - systems
   enabled: true
+  tos_restricted: true
 - id: huji-reu-einstein-math
   name: Research Experience for Undergraduates (REU) at the Einstein Institute of Mathematics
   institution: huji
@@ -1113,6 +1137,7 @@ programmes:
   - bio
   - physics
   enabled: true
+  tos_restricted: true
 - id: bgu-academic-internship-program
   name: Academic Internship Program
   institution: bgu
@@ -1150,6 +1175,7 @@ programmes:
   - math
   - cs
   enabled: true
+  tos_restricted: true
 - id: riken-cbs-summer-program
   name: RIKEN CBS Summer Program
   institution: riken
@@ -1159,6 +1185,7 @@ programmes:
   - neuro
   - bio
   enabled: true
+  tos_restricted: true
 - id: osaka-u-international-summer-program
   name: International Summer Program (ISP)
   institution: osaka
@@ -1179,6 +1206,7 @@ programmes:
   - engineering
   - bio
   enabled: true
+  tos_restricted: true
 - id: keio-research-internship-st
   name: Research Internship@Keio-ST
   institution: keio
@@ -1189,6 +1217,7 @@ programmes:
   - cs
   - physics
   enabled: true
+  tos_restricted: true
 - id: kyoto-icems-internship
   name: iCeMS Internship Program
   institution: kyoto
@@ -1231,6 +1260,7 @@ programmes:
   - engineering
   - bio
   enabled: true
+  tos_restricted: true
 - id: astar-research-attachments
   name: Research Attachments at A*STAR Research Institutes
   institution: astar
@@ -1242,6 +1272,7 @@ programmes:
   - engineering
   - cs
   enabled: true
+  tos_restricted: true
 - id: hkust-summer-ug-research-program
   name: Summer UG Research Program
   institution: hkust
@@ -1327,3 +1358,4 @@ programmes:
   - physics
   - math
   enabled: true
+  tos_restricted: true

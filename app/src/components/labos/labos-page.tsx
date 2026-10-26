@@ -38,7 +38,8 @@ function listJoin(items: string[]): string {
   return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} et ${items[items.length - 1]}`;
 }
 
-export function LabosPage({ programs }: { programs: ProgramView[] }) {
+export function LabosPage({ programs: read }: { programs: ProgramView[] | null }) {
+  const programs = useMemo(() => read ?? [], [read]);
   const state = useAppState();
   const store = useAppStore();
   const today = agendaToday();
@@ -105,7 +106,14 @@ export function LabosPage({ programs }: { programs: ProgramView[] }) {
         </div>
       </div>
 
-      {programs.length === 0 ? (
+      {read === null ? (
+        <div className="panel ent-empty" role="alert">
+          <p>
+            <b>Les programmes n&apos;ont pas pu être lus.</b>
+          </p>
+          <p>Recharge la page dans un instant ; si cela persiste, la base est peut-être en maintenance.</p>
+        </div>
+      ) : programs.length === 0 ? (
         <div className="panel ent-empty">
           <p>
             <b>Aucun programme pour l&apos;instant.</b>
@@ -156,11 +164,13 @@ export function LabosPage({ programs }: { programs: ProgramView[] }) {
                 </span>
                 <span className="lab-elig">
                   {verdict ? (
-                    <span className={`elig-verdict is-${verdict}`}>{RESEARCH_VERDICT_LABEL[verdict]}</span>
+                    <>
+                      <span className={`elig-verdict is-${verdict}`}>{RESEARCH_VERDICT_LABEL[verdict]}</span>
+                      <span className="lab-why">{eligibilityLine(p.eligibility)}</span>
+                    </>
                   ) : (
-                    <span className="elig-verdict">Pas encore jugée</span>
+                    <span className="lab-why">Éligibilité calculée après la lecture de sa page</span>
                   )}
-                  <span className="lab-why">{eligibilityLine(p.eligibility)}</span>
                 </span>
                 <span className="lab-score">
                   <ScoreBadge score={o.score} />

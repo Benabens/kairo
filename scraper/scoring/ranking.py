@@ -14,6 +14,7 @@ le profil, le barème ou l'annonce a changé — sans jamais rappeler une IA.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from . import eligibility, feasibility, top_firms
@@ -144,8 +145,8 @@ class Ranker:
 
 # Fonction absente (migration pas encore appliquée) : PostgREST, puis Postgres.
 _MISSING_FUNCTION = ("PGRST202", "42883", "Could not find the function")
-# Colonne absente : Postgres, puis PostgREST.
-_MISSING_COLUMN = ("42703", "PGRST204", "does not exist")
+# Colonne absente : Postgres (42703), puis PostgREST (PGRST204) — jamais une table absente.
+_MISSING_COLUMN = ("42703", "PGRST204")
 
 
 def function_missing(exc: Exception) -> bool:
@@ -157,7 +158,9 @@ def function_missing(exc: Exception) -> bool:
 def column_missing(exc: Exception) -> bool:
     """La base ne connaît pas une colonne demandée : sa migration n'est pas là."""
     text = f"{getattr(exc, 'code', '')} {exc}"
-    return any(mark in text for mark in _MISSING_COLUMN)
+    return any(mark in text for mark in _MISSING_COLUMN) or bool(
+        re.search(r"column \S+ does not exist", text)
+    )
 
 
 def institutions() -> dict:

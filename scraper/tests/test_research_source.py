@@ -40,6 +40,8 @@ programmes:
     city: Meyrin
     url: https://careers.cern/summer
     domains: [physics, cs]
+    enabled: true
+    tos_restricted: true
     groups:
       CERN Member States: [CH, FR, DE]
   - id: summer-epfl
@@ -48,6 +50,7 @@ programmes:
     city: Lausanne
     url: https://summer.epfl.ch/
     domains: [cs]
+    enabled: true
     pages: [https://summer.epfl.ch/apply.html]
   - id: off-one
     name: Éteint
@@ -245,3 +248,48 @@ def test_les_sous_pages_officielles_sont_jointes_au_texte(tmp_path: Path) -> Non
         registry(
             tmp_path, REGISTRY.replace("[https://summer.epfl.ch/apply.html]", "[http://x.org]")
         )
+
+
+def test_une_ligne_sans_enabled_reste_eteinte(tmp_path: Path) -> None:
+    """Règle des sources : une ligne entre ÉTEINTE tant qu'elle ne dit pas `enabled: true`."""
+    reg = registry(tmp_path, REGISTRY.replace("    enabled: true\n    tos_restricted: true\n", ""))
+    assert [p.id for p in reg.programmes if p.enabled] == ["summer-epfl"]
+
+
+def test_un_site_dont_les_cgu_interdisent_la_reprise_reste_au_proprietaire(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`tos_restricted` (CLAUDE.md, règle du 21/10) : lu une fois par jour, réservé au
+    propriétaire tant que KAIRO_TOS_RESTRICTED_PUBLIC ne l'ouvre pas ; jamais rouvert ici."""
+    reg = registry(tmp_path)
+    rows = [
+        {"id": "o-cern", "url": "https://careers.cern/summer", "kind": KIND, "added_by": None,
+         "owner_only": False},
+        {"id": "o-epfl", "url": "https://summer.epfl.ch/", "kind": KIND, "added_by": None,
+         "owner_only": False},
+    ]  # fmt: skip
+    db = FakeDb({"opportunity": rows})
+    monkeypatch.delenv("KAIRO_TOS_RESTRICTED_PUBLIC", raising=False)
+    now = datetime(2026, 10, 26, 6, tzinfo=UTC)
+    with polite(polite_routes())() as http:
+        rp.sync_pages(db, reg, http, now=now, log=lambda *_: None)
+    assert [r["owner_only"] for r in rows] == [True, False]
+    # Ouvert par le réglage global : la synchronisation ne rouvre rien (acte explicite en base).
+    monkeypatch.setenv("KAIRO_TOS_RESTRICTED_PUBLIC", "1")
+    with polite(polite_routes())() as http:
+        rp.sync_pages(db, reg, http, now=now, log=lambda *_: None)
+    assert rows[0]["owner_only"] is True
+
+
+def test_apres_une_lecture_l_eligibilite_se_recalcule_sans_ia() -> None:
+    calls: list[list[str]] = []
+
+    class Done:
+        returncode = 0
+
+    def run(cmd, **_kw):
+        calls.append(cmd[1:])
+        return Done()
+
+    assert rp.rerank_after_read(run=run, log=lambda *_: None)
+    assert calls == [["rerank.py", "--all", "--stale-facts", "--scheduled"]]

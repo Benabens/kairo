@@ -399,7 +399,11 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
  * d'inscription, nationalités, année. Lu par le seul calcul déterministe du scraper
  * (`scoring/eligibility.py`) : rien ne part à une IA. Un champ vide laisse « à vérifier ».
  */
-function StudiesSection({ studies, onChange }: { studies: Studies | null | undefined; onChange: (next: Studies) => void }) {
+const NO_STUDIES: Studies = { school: "", schoolCountry: null, citizenships: [], studyYear: null };
+
+function StudiesSection({ studies: given, onChange }: { studies: Studies | null | undefined; onChange: (next: Studies) => void }) {
+  // `null` : la base n'a pas les colonnes (180) ; absent : profil pas encore enregistré — vide.
+  const studies = given === null ? null : (given ?? NO_STUDIES);
   const [school, setSchool] = useState(studies?.school ?? "");
   const listId = useId();
   if (!studies) {
