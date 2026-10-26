@@ -1,0 +1,46 @@
+# CI du serveur MCP (mcp/) — typecheck, biome, tests (dont les suites de conformance 2025-11-25
+# et 2026-07-28 sur stdio et HTTP réels), build. Aucun secret, aucun réseau : faux Supabase,
+# JWKS local. Les tests SQL des migrations 181 / 186 sont ignorés ici (sans KAIRO_TEST_DB_URL).
+# Pas sur une PR en brouillon (le passage « prête » la lance), pas sur un push de main (la PR
+# a déjà testé le résultat de la fusion), jamais pour la seule doc. Lancement à la main
+# possible (`gh workflow run ci-mcp.yml --ref <branche>`). Conformance : mcp/docs/conformance.md.
+name: CI · MCP
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "mcp/**"
+      - ".github/workflows/ci-mcp.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-mcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mcp:
+    name: MCP · typecheck + biome + tests + build
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # engines : >=20.11 ; l'image de prod (deploy/Dockerfile) est en Node 22.
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - name: Dépendances
+        run: npm ci
+      - name: Vérification (typecheck, biome, tests, build)
+        run: npm run verify

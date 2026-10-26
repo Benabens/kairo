@@ -274,7 +274,7 @@ function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; to
       <span className="ech-side">
         {source ? <span className="ech-src">{source}</span> : null}
         {x.origin === "echeance" && x.open?.type === "offer" ? (
-          <OfferLink bare id={x.open.id} className="btn btn-subtle btn-sm" label={`Fiche de la candidature : ${x.company ?? x.title}`}>
+          <OfferLink bare id={x.open.id} url={null} className="btn btn-subtle btn-sm" label={`Fiche de la candidature : ${x.company ?? x.title}`}>
             Fiche
           </OfferLink>
         ) : null}

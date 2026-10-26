@@ -537,3 +537,78 @@ le dit dans ses incidents).
 **Texte des annonces Citadel** : Kairo ne le lit pas (défi). Il viendra du navigateur de la
 personne qui ouvre l'annonce : capture côté utilisateur par l'extension — pas encore écrite,
 ticket #75.
+
+## 16. Startups à 100 M$ de revenu et trois firmes quant (26/10, branche `sources-6`)
+
+Brief de Cowork (26/10) : la liste de Ben des 44 startups passées à 100 M$ de revenu annuel en
+2026 (seule Linear était lue) et trois firmes quant absentes (TGS, Laurion, Chicago Trading
+Company). Pour chaque entreprise : la page carrière officielle lue par le client poli, la
+plateforme trouvée dans la page (lien, page embarquée, ou code de la page quand la liste
+s'affiche en JavaScript : Emergent et Skild AI appellent l'API Greenhouse), puis le board
+vérifié par l'API du fournisseur (nom du board ou de l'organisation). Les noms ambigus ont été
+départagés par l'annonce du cap des 100 M$ : Lassie = lassie.co (assureur pour animaux,
+Stockholm ; lassie.ai est une autre société, ≈ 10 M$), Pocket = heypocket.com (pas Pocket FM),
+Arena = arena.ai (ex-LMArena), Monarch = monarch.com (ex-Monarch Money), Scribe = scribe.com
+(ex-scribehow.com), Corgi = corgi.insure, Bowtie = bowtie.com.hk, Capacity = capacity.com,
+Owner = owner.com, Venice = venice.ai, Tive = tive.com, Exa = exa.ai, Emergent = emergent.sh.
+
+**Inscrites** (30 boards, 29 entreprises). Greenhouse : Tomorrow.io, Cresta, Payhawk
+(`payhawkio`), Venice.ai, Emergent (`emergentlabsinc`), Skild AI (`skildai-careers`), Chicago
+Trading Company (campus `chicagotradingcampus`, 100 % étudiant : `all_titles` ; postes
+confirmés `chicagotrading`). Ashby : Genspark, Hightouch (`hightouch-inc` — `hightouch` est
+l'ancien board), AfterQuery, Legora, turbopuffer, Scribe, Arena, Pliant, Paraform, Prime
+Intellect, Owner.com, Pocket, Deepgram, Decagon, MaintainX, MeshyAI (nom du catalogue), Exa,
+microagi, Monarch Money. Lever : ControlUp, Luxury Presence, TGS (`tgsmc`, lié par sa page
+« Join our team », vide le 26/10). **Laurion n'est pas inscrite** : son site ne donne qu'une
+adresse e-mail ; un board Greenhouse vide porte son nom, mais aucune page de Laurion n'y mène
+(la plateforme n'est jamais supposée).
+
+**Conditions des employeurs lues** (citations, et pourquoi : `docs/CATALOGUE-PUBLIC.md`,
+§ étape 6). Robots interdits et reprise du contenu interdite (`tos_restricted` + `owner_only`) :
+Genspark, Cresta, Scribe, Arena, Paraform, Owner.com, Pocket, Venice.ai, Exa, Monarch, Chicago
+Trading Company. Robots interdits seulement (`tos_restricted`) : Emergent. Reprise interdite
+seulement (`owner_only`) : Tomorrow.io, ControlUp, Deepgram, Pliant, microagi. **Ouvertes à
+tous** (12) : Hightouch, AfterQuery, turbopuffer, MaintainX, MeshyAI, Legora, Luxury Presence,
+Payhawk, Decagon, Skild AI, Prime Intellect, TGS. Ces conditions sont celles du SITE de
+l'employeur, les offres étant lues chez le fournisseur : qu'elles s'appliquent au board reste
+une décision de Ben (comme pour Airbus et Goldman Sachs, § 10). Conséquence : le board campus
+de CTC, `tos_restricted`, n'est pas en passe saison (§ 15).
+
+**Firmes de tête** : Chicago Trading Company (trading quantitatif), TGS Management Company et
+Laurion Capital Management (fonds) entrent dans `scraper/top_firms.yaml`, comme Five Rings et
+Maven (proposées dans Réglages › Entreprises cibles, suivies par le garde-fou ; Laurion y est
+« non couverte », avec sa raison). Pas l'alias « TGS » seul : c'est aussi TGS ASA.
+
+**Mesure** (26/10, avant la lecture des conditions ; `audit_coverage.py --only …` puis
+`run.py --only boards --source …` à blanc, sans base) : toutes les entreprises répondent ;
+≈ 1 480 annonces listées, 28 étudiantes à la source dont 20 stages ; le filtre de titres en
+garde 257 (20 stages, 237 postes), 34 requêtes, 36 s, aucun incident. Coût quotidien : une
+requête par board. L'audit sait désormais lister un board Ashby ou Lever
+(`audit_coverage.source_listing`, annonces non listées écartées comme par le collecteur).
+
+**Non couvertes** (aucune plateforme non gérée n'en réunit quatre : pas de connecteur écrit) :
+
+| Entreprise | Plateforme constatée | Pourquoi |
+|---|---|---|
+| Tive, Capacity | Rippling (`ats.rippling.com/tive-careers`, `/capacity`) | plateforme non gérée (2 entreprises) |
+| Bowtie, Keepit | Teamtailor (`career.bowtie.com.hk`, `careers.keepit.com`) | plateforme non gérée (2) |
+| Hugging Face | Workable (`apply.workable.com/huggingface`) | plateforme non gérée |
+| Lassie | JOIN (`join.com/companies/pettechstartup`) | plateforme non gérée ; lassie.co n'a pas de page carrière |
+| Kimi (Moonshot AI) | Moka (`app.mokahr.com/apply/moonshot`) | plateforme non gérée ; `careers.kimi.ai` ne l'affiche qu'en JavaScript |
+| DeepInfra | Gem (`jobs.gem.com/deep-infra`) | plateforme non gérée |
+| Horatio | JazzHR (`hirehoratiocx.applytojob.com`) | plateforme non gérée |
+| Kahua | Paycor Recruiting (iframe) | plateforme non gérée |
+| Raylo | Screenloop (`app.screenloop.com/careers/raylo`) | plateforme non gérée |
+| Corgi | site maison (`corgi.insure/careers/<poste>`) | ni plateforme ni API publique repérées |
+| WorldEngine | site maison statique (`worldengine.ai/careers/*.html`, 4 annonces) | sans plateforme |
+| Base44 | SmartRecruiters (board `Wix2` de Wix) | robots.txt de l'API interdit, aucun nouveau board accepté (§ 2) |
+| Workvivo | site carrière de Zoom (`careers.zoom.us`) | recherche refusée à un robot déclaré ; le robots.txt du Workday de Zoom interdit `/Zoom/` |
+| AHOY | — | aucune page carrière ni plateforme : recrutement annoncé sur LinkedIn seulement |
+| Laurion Capital Management | — (board Greenhouse vide à son nom, `laurioncapitalmanagement`, que rien ne relie au site) | aucune page carrière : le site ne donne qu'une adresse e-mail |
+| Meshy (en partie) | Feishu (`jobs.feishu.cn/welcometomeshyai`) | les postes en Chine ; le board Ashby est lu |
+
+**Pages rendues en JavaScript** : la skill `scrapling-official` a été regardée (brief, étape 4).
+Ses outils de collecte se font passer pour un navigateur (empreinte TLS, en-têtes « furtifs »)
+et savent passer un défi Cloudflare : contraire au § 2 (identité `KairoBot`, aucun défi
+contourné). Elle n'a pas servi ; le code des pages a suffi à trouver leur API quand elle
+existait (Emergent, Skild AI, Kimi).

@@ -8,6 +8,30 @@ Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/h
 (`docs/audit-ux-2026-09-v2.md`) : sélecteur d'espace = **GlassMenu**, le menu « verre dépoli » (`shell/glass-menu.tsx`, seule exception au
 « pas de glass », touches 1/2/3, dock bas-centré ≤ 640 px) ; glossaire étendu (*source*, *noter / notation*, *l'IA*, *entreprise*). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (28/09, `docs/RESEAU.md`).
 
+## DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 — branche `ux-aiapply`, PR #84, pas encore fusionnée)
+
+Rapport : `docs/refonte-aiapply/RAPPORT.md` ; captures `design-refs/aiapply/` (référence) et `design-refs/aiapply/choix-ben-26-10/`
+(choix). Sur la branche, ce qui suit **remplace** les sections plus bas ; main reste la refonte « Kravio » jusqu'à la fusion.
+- **Shell** : fond `--bg-canvas` derrière deux panneaux flottants à rayon 16 (`--r-5`) — la **sidebar « C »** de 216 px
+  (logo v9, « Rechercher ⌘K », libellés en ligne, compteurs dans le libellé « Pipeline · 9 », pastilles violettes
+  `--badge` = l'accent sur Aujourd'hui et Inbox seulement, pas de titres de section, « Dernier scan », avatar → menu du
+  compte) et la page. ≤ 920 px : rail d'icônes de 64 px, libellé en bulle. Plus de topbar : chaque page porte son en-tête,
+  `PageTools` à droite (quota de l'IA, sélecteur d'espace, « Scanner » en pilule).
+- **Typo** : Outfit partout, chiffres compris (400 texte / 500 libellés / 600 titres) ; JetBrains Mono seulement pour le
+  code (`--font-code` : éditeur des Entretiens, extraits, `code` / `pre`).
+- **Couleur** : accent = le périwinkle de Kairo ; « Postuler » en pilule verte (`--go-solid`, `.btn-go`) ; action
+  destructive en texte rouge (`.btn-text.danger`). Sombre à l'ouverture, clair au choix.
+- **Inbox** : la structure de main (titre, chapeau, barre « une ligne », puces, en-têtes de palier) et un tableau sans bord
+  (`.jobs-thead` / `.jobs-row`) : **la note d'abord** (pastille ★ teintée au palier), entreprise + statut en couleur,
+  intitulé + raison de la note + lieu · type · marques, échéance, actions toujours visibles (Ignorer · Wishlist ·
+  Postuler, colonne à largeur fixe). « Postuler » ouvre la fiche et lance le copilote.
+- **Fiche** : logo 50 px, puces grises (`.fit-chip`), badge « 90/100 | Excellent » au palier (`.fit-badge`), actions en
+  ligne, colonne grise collante (`.fit-aside` : « Pourquoi ce score », « Exigences » = Ce qui colle / Écarts), « En bref ».
+- **Courrier** : liste (`.mail-item`, étiquettes pastel `.mtag`) + volet de lecture (`.mail-pane`), état vide ;
+  `/courrier?mail=<id>` ouvre un e-mail.
+- **Segments** (`.seg`) : onglets soulignés avec compteur en pastille. Cartes et sections : rayon 16, sans ombre.
+- **Contraste** : tout texte ≥ 4,5:1 mesuré sur le rendu, deux thèmes (`docs/refonte-aiapply/contrastes.txt`).
+
 ## Theme
 
 **Deux thèmes (refonte « Kravio », choix de Ben du 17/10/2026 — `docs/refonte/RAPPORT.md`).** **Sombre par défaut**
@@ -133,7 +157,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Couloirs** (option « Couloirs » : aucun, par espace, par priorité) : un en-tête repliable par couloir, les cellules à la
   même hauteur d'une colonne à l'autre (subgrid), l'en-tête des colonnes collant. Un couloir de deux cartes ou moins
   s'ouvre replié, sauf celui de l'espace courant.
-- **Une offre = un vrai lien** (21/10, demande de Ben) : partout où une offre se clique (Inbox, Aujourd'hui, Pipeline, Échéances,
+- **Une offre = un vrai lien** (21/10 ; geste du nouvel onglet changé par Ben le 26/10) : partout où une offre se clique (Inbox, Aujourd'hui, Pipeline, Échéances, Entreprises, Courrier, Réseau, Entretiens, historique, ⌘K), c'est un `<a>` (`components/ui/offer-link.tsx`). Clic simple (et Entrée) = intercepté : la fiche en fenêtre, l'adresse devient celle de l'offre (retour arrière = fermer, `lib/offer-nav.tsx`). Le lien lui-même mène à l'**annonce d'origine** (`href` = l'adresse http(s) de l'annonce, `target=_blank`, `rel=noopener noreferrer`) : Cmd / Ctrl / Maj + clic, molette, « Ouvrir dans un nouvel onglet » ouvrent l'annonce ; sans annonce lisible (`offerLinkTarget`, jamais `javascript:` ni `data:`), la page de l'offre. Un bouton nommé « Fiche » garde la fiche (`url={null}`). Dans une rangée, le lien est étiré (`.olink-stretch`), les boutons passent au-dessus ; la rangée garde le focus clavier. Carte du Pipeline : le titre est le lien, la carte reste la poignée du glisser-déposer.
   Courrier, Réseau, Entretiens, historique, ⌘K), c'est un `<a href="/offres/<id>">` (`components/ui/offer-link.tsx`). Clic simple = la
   fiche en fenêtre, l'adresse devient celle de l'offre (retour arrière = fermer, `lib/offer-nav.tsx`) ; Cmd / Ctrl / Maj + clic, molette,
   « Ouvrir dans un nouvel onglet » = la page de l'offre. Dans une rangée, le lien est étiré (`.olink-stretch`), les boutons passent

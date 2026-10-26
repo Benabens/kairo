@@ -66,15 +66,15 @@ function compareValues(a: unknown, b: unknown, ascending: boolean): number {
 }
 
 class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
-  private filters: ((row: Row) => boolean)[] = [];
-  private orderings: OrderSpec[] = [];
-  private limitN: number | null = null;
-  private single = false;
-  private embed: EmbedSpec | null = null;
+  protected filters: ((row: Row) => boolean)[] = [];
+  protected orderings: OrderSpec[] = [];
+  protected limitN: number | null = null;
+  protected singleRow = false;
+  protected embed: EmbedSpec | null = null;
 
   constructor(
-    private rows: Row[],
-    private db: FakeDb,
+    protected rows: Row[],
+    protected db: FakeDb,
   ) {}
 
   select(cols: string): this {
@@ -124,11 +124,16 @@ class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
     return this;
   }
   maybeSingle(): this {
-    this.single = true;
+    this.singleRow = true;
     return this;
   }
 
-  private materialize(): Row[] {
+  in(col: string, vals: unknown[]): this {
+    this.filters.push((r) => vals.includes(r[col]));
+    return this;
+  }
+
+  protected materialize(): Row[] {
     let result = this.rows.filter((r) => this.filters.every((f) => f(r)));
     if (this.orderings.length > 0) {
       result = [...result].sort((a, b) => {
@@ -152,19 +157,167 @@ class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
     onrejected?: ((reason: unknown) => R2 | PromiseLike<R2>) | null,
   ): PromiseLike<R1 | R2> {
     const rows = this.materialize();
-    const data = (this.single ? (rows[0] ?? null) : rows) as T | null;
+    const data = (this.singleRow ? (rows[0] ?? null) : rows) as T | null;
     return Promise.resolve({ data, error: null }).then(onfulfilled ?? undefined, onrejected ?? undefined);
   }
 }
 
+// ---------------------------------------------------------------- écritures (module B)
+
+/** Erreur au format PostgREST (`code` SQLSTATE ou `PGRST…`). */
+export interface FakeDbError {
+  code: string;
+  message: string;
+}
+
+export type FakeOp = "select" | "insert" | "update" | "upsert" | "delete" | "rpc";
+
+export interface FakeClientOptions {
+  /**
+   * Fonctions SQL appelables par `.rpc(nom, args)` : elles lisent / écrivent `db` comme la vraie
+   * fonction et rendent `data`, ou `{ error }` pour simuler un refus de la base.
+   */
+  rpc?: Record<string, (args: Record<string, unknown>, db: FakeDb) => unknown>;
+  /**
+   * Refus de la base AVANT l'opération (table absente `PGRST205`, contrainte `23505`, RLS
+   * `42501`…) : rendre une erreur la fait échouer sans rien écrire, comme une transaction annulée.
+   */
+  fault?(op: FakeOp, table: string, payload: unknown, db: FakeDb): FakeDbError | undefined;
+  /** Horloge des `created_at` / `updated_at` posés par les déclencheurs (défaut : l'heure réelle). */
+  now?(): string;
+}
+
+type Outcome = { rows: Row[]; error: FakeDbError | null; scalar?: unknown };
+
 /**
- * Client minimal exposant `.from(table)` — assez pour `kairo/queries.ts` (jamais écrit : v1 lecture
- * seule). Le cast en `SupabaseClient` est local aux tests.
+ * Écriture (insert / upsert / update / delete) ou appel de fonction : mêmes filtres que la lecture
+ * (`eq`, `is`, `in`…), puis l'effet, décidé UNE fois (lire deux fois le résultat ne rejoue rien).
  */
-export function createFakeClient(db: FakeDb) {
+class FakeWrite<T> extends FakeQuery<T> {
+  private returning = false;
+  private mode: "many" | "single" | "maybe" = "many";
+  private memo: Outcome | undefined;
+
+  constructor(
+    rows: Row[],
+    db: FakeDb,
+    private readonly effect: (matched: Row[]) => Outcome,
+  ) {
+    super(rows, db);
+  }
+  override select(_cols?: string): this {
+    this.returning = true;
+    return this;
+  }
+  single(): this {
+    this.mode = "single";
+    return this;
+  }
+  override maybeSingle(): this {
+    this.mode = "maybe";
+    return this;
+  }
+  override then<R1 = { data: T | null; error: null }, R2 = never>(
+    onfulfilled?: ((value: { data: T | null; error: null }) => R1 | PromiseLike<R1>) | null,
+    onrejected?: ((reason: unknown) => R2 | PromiseLike<R2>) | null,
+  ): PromiseLike<R1 | R2> {
+    this.memo ??= this.effect(this.rows.filter((r) => this.filters.every((f) => f(r))));
+    const { rows, error, scalar } = this.memo;
+    let out: { data: unknown; error: FakeDbError | null };
+    if (error) out = { data: null, error };
+    else if (scalar !== undefined) out = { data: scalar, error: null };
+    else if (this.mode === "single" && rows.length !== 1) out = { data: null, error: { code: "PGRST116", message: "single row expected" } };
+    else if (this.mode !== "many") out = { data: rows[0] ?? null, error: null };
+    else out = { data: this.returning ? rows : null, error: null };
+    return Promise.resolve(out as { data: T | null; error: null }).then(onfulfilled ?? undefined, onrejected ?? undefined);
+  }
+}
+
+/**
+ * Client minimal : `.from(table)` (lecture : `kairo/queries.ts` ; écriture : module B,
+ * `kairo/ecritures.ts`) et `.rpc(nom, args)`. Les déclencheurs utiles sont simulés : `id`,
+ * `created_at` posés à l'insertion, `updated_at` à chaque écriture (`touch_updated_at`).
+ * Le cast en `SupabaseClient` est local aux tests.
+ */
+export function createFakeClient(db: FakeDb, opts: FakeClientOptions = {}) {
+  const now = () => opts.now?.() ?? new Date().toISOString();
+  const tableOf = (name: string): Row[] => {
+    db[name] ??= [];
+    return db[name];
+  };
+  const refused = (op: FakeOp, table: string, payload: unknown): Outcome | null => {
+    const error = opts.fault?.(op, table, payload, db);
+    return error ? { rows: [], error } : null;
+  };
   return {
     from(table: string) {
-      return new FakeQuery(db[table] ?? [], db);
+      return {
+        select(cols: string): FakeQuery<unknown> {
+          const error = opts.fault?.("select", table, null, db);
+          if (error) return new FakeWrite<unknown>([], db, () => ({ rows: [], error })).select(cols);
+          return new FakeQuery<unknown>(db[table] ?? [], db).select(cols);
+        },
+        insert(values: Row | Row[]) {
+          const list = Array.isArray(values) ? values : [values];
+          return new FakeWrite<unknown>([], db, () => {
+            const no = refused("insert", table, list);
+            if (no) return no;
+            const rows = tableOf(table);
+            const stamped = list.map((v) => ({ id: globalThis.crypto.randomUUID(), created_at: now(), updated_at: now(), ...v }));
+            if (stamped.some((r) => rows.some((x) => x.id === r.id))) {
+              return { rows: [], error: { code: "23505", message: "duplicate key value violates unique constraint (id)" } };
+            }
+            rows.push(...stamped);
+            return { rows: stamped, error: null };
+          });
+        },
+        upsert(values: Row | Row[], o: { onConflict?: string } = {}) {
+          const list = Array.isArray(values) ? values : [values];
+          const key = o.onConflict ?? "id";
+          return new FakeWrite<unknown>([], db, () => {
+            const no = refused("upsert", table, list);
+            if (no) return no;
+            const rows = tableOf(table);
+            const out = list.map((v) => {
+              const hit = rows.find((x) => x[key] === v[key]);
+              if (hit) return Object.assign(hit, v, { updated_at: now() });
+              const row = { id: globalThis.crypto.randomUUID(), created_at: now(), updated_at: now(), ...v };
+              rows.push(row);
+              return row;
+            });
+            return { rows: out, error: null };
+          });
+        },
+        update(patch: Row) {
+          return new FakeWrite<unknown>(tableOf(table), db, (matched) => {
+            const no = refused("update", table, patch);
+            if (no) return no;
+            for (const r of matched) Object.assign(r, patch, "updated_at" in r ? { updated_at: now() } : {});
+            return { rows: matched, error: null };
+          });
+        },
+        delete() {
+          return new FakeWrite<unknown>(tableOf(table), db, (matched) => {
+            const no = refused("delete", table, null);
+            if (no) return no;
+            db[table] = tableOf(table).filter((r) => !matched.includes(r));
+            return { rows: matched, error: null };
+          });
+        },
+      };
+    },
+    rpc(name: string, args: Record<string, unknown> = {}) {
+      return new FakeWrite<unknown>([], db, () => {
+        const no = refused("rpc", name, args);
+        if (no) return no;
+        const handler = opts.rpc?.[name];
+        if (!handler) return { rows: [], error: { code: "PGRST202", message: `Could not find the function public.${name}` } };
+        const out = handler(args, db);
+        if (out && typeof out === "object" && !Array.isArray(out) && "error" in out && (out as { error?: unknown }).error) {
+          return { rows: [], error: (out as { error: FakeDbError }).error };
+        }
+        return Array.isArray(out) ? { rows: out as Row[], error: null } : { rows: [], error: null, scalar: out ?? null };
+      }).select(); // une fonction rend toujours son résultat (pas besoin de `.select()` comme une écriture)
     },
   };
 }

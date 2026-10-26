@@ -88,6 +88,21 @@ export function unsupportedVersion(requested: string): McpError {
   });
 }
 
+/** Champ `_meta` requis absent ou mal formé (2026-07-28) : requête malformée, -32602 (HTTP 400). */
+export function missingMetaField(key: string): McpError {
+  return new McpError(JSONRPC.INVALID_PARAMS, `Invalid params: missing or malformed required _meta field ${key}`, {
+    missingMeta: [key],
+  });
+}
+
+/**
+ * Capacités client requises et non déclarées (2026-07-28) → `MissingRequiredClientCapabilityError`
+ * -32021 avec `data.requiredCapabilities` (HTTP 400, posé par le transport).
+ */
+export function missingClientCapability(required: Record<string, unknown>, message = "Missing required client capability"): McpError {
+  return new McpError(JSONRPC.MISSING_CLIENT_CAPABILITY, message, { requiredCapabilities: required });
+}
+
 /**
  * Ère et client d'une requête. Moderne = `_meta` porte `io.modelcontextprotocol/protocolVersion`
  * (version inconnue → `UnsupportedProtocolVersionError`, -32022). Sinon legacy : on prend ce que le
@@ -102,11 +117,14 @@ export function resolveClient(params: unknown, legacy: LegacySession | null): Cl
       throw unsupportedVersion(version);
     }
     const caps = meta[META.clientCapabilities];
+    // 2026-07-28 (basic › Per-request protocol fields) : `clientCapabilities` est requis sur CHAQUE
+    // requête ; sans lui la requête est malformée → -32602 (HTTP : 400, posé par le transport).
+    if (!isRecord(caps)) throw missingMetaField(META.clientCapabilities);
     const info = meta[META.clientInfo];
     return {
       era: "modern",
       protocolVersion: version,
-      capabilities: isRecord(caps) ? (caps as ClientCapabilities) : {},
+      capabilities: caps as ClientCapabilities,
       info: isRecord(info) && typeof info.name === "string" ? (info as ClientInfo) : undefined,
     };
   }

@@ -19,10 +19,13 @@ export const PAYWALL_PATH = "/abonnement";
 /**
  * Ce qui reste ouvert sans abonnement : la page de paiement, l'export des données du compte,
  * le paiement lui-même (Checkout, portail, webhook), les pages légales, l'aide, la connexion
- * et la déconnexion (`/auth`), le relais des erreurs d'écran.
+ * et la déconnexion (`/auth`), le relais des erreurs d'écran. Le consentement OAuth du serveur MCP
+ * (`/oauth`) dit lui-même « abonnement requis » et laisse refuser (le client reçoit `access_denied`
+ * au lieu d'attendre) ; « Autoriser » y revérifie l'accès côté serveur (lib/oauth-consent.ts).
  */
 export const PAYWALL_OPEN_PREFIXES = [
   PAYWALL_PATH,
+  "/oauth",
   "/legal",
   "/aide",
   "/login",

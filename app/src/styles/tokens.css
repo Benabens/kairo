@@ -11,36 +11,43 @@
    au plus à ink-3 ; sur une rangée sélectionnée (accent-soft), à ink-2.
    ============================================================ */
 
+/* DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 — docs/refonte-aiapply/RAPPORT.md) : le sombre
+   (thème d'ouverture) est la TRANSPOSITION de la DA de référence sur la nuit de Kairo — surfaces plates,
+   un seul cran pour l'encart, un vert « Postuler », des pastilles de compteur ; l'accent reste le
+   périwinkle de Kairo (décision 4 du labo : « l'actuel »). Valeurs d'avant (refonte « Kravio » du 17/10) : main. */
 :root {
   color-scheme: dark;
 
-  /* --- Fonds : gris-bleuté profond, jamais #000 (hue froide 264) --- */
-  --bg-app:     oklch(15% 0.007 264);
-  --bg-side:    oklch(17% 0.008 264);
-  --bg-panel:   oklch(20.2% 0.009 264);
-  --bg-card:    oklch(23% 0.011 264);
-  --bg-raised:  oklch(26.5% 0.013 264);
-  --bg-inset:   oklch(17% 0.008 264);     /* en-tête de tableau, corps des colonnes (refonte 17/10) */
+  /* --- Fonds : gris neutre profond, jamais #000 (hue 270 : entre le bleuté de Kairo et le violet de l'accent).
+     Comme la référence : un fond (« canvas ») derrière deux panneaux flottants, le rail et la page. --- */
+  --bg-canvas:  oklch(11.5% 0.005 270);   /* derrière le rail et la page */
+  --bg-app:     oklch(16% 0.007 270);     /* la page (panneau flottant) */
+  --bg-side:    oklch(16% 0.007 270);     /* le rail (panneau flottant) */
+  --bg-panel:   oklch(18.5% 0.008 270);   /* cartes d'écran, bandeau d'état, fiche */
+  --bg-card:    oklch(21% 0.009 270);     /* champs, boutons secondaires, cartes du Pipeline */
+  --bg-raised:  oklch(24% 0.011 270);     /* menus, ⌘K, toasts */
+  --bg-inset:   oklch(13.5% 0.006 270);   /* encart : colonne « Pourquoi » de la fiche, puces, corps des colonnes */
 
   /* --- Séparations --- */
-  --line:        oklch(28% 0.011 264);
-  --line-soft:   oklch(24% 0.010 264);
-  --line-strong: oklch(35% 0.013 264);
-  /* Bord d'un champ de saisie (texte, liste, zone de texte) : ≥ 3:1 sur tous les fonds où un champ
-     se pose (WCAG 1.4.11, mesuré : 3,2 sur bg-raised → 3,5 sur bg-card → 4,3 sur bg-app). */
-  --field-line:  oklch(55% 0.012 264);
-  --logo-plate:  oklch(96% 0.003 264);      /* fond clair sous l'icône d'un employeur (page Entreprises) */
-  --hover:       color-mix(in oklab, var(--bg-card) 55%, transparent); /* survol de rangée, partout */
-  --scrim:       oklch(10% 0.01 264 / 0.55);
+  --line:        oklch(26.5% 0.010 270);
+  --line-soft:   oklch(22.5% 0.009 270);
+  --line-strong: oklch(33% 0.012 270);
+  /* Bord d'un champ de saisie : ≥ 3:1 sur tous les fonds où un champ se pose (WCAG 1.4.11). */
+  --field-line:  oklch(55% 0.012 270);
+  --logo-plate:  oklch(96% 0.003 270);      /* fond clair sous l'icône d'un employeur (page Entreprises) */
+  --hover:       color-mix(in oklab, var(--bg-card) 60%, transparent); /* survol de rangée, partout */
+  --bg-active:   var(--bg-inset);   /* entrée courante de la sidebar */
+  --scrim:       oklch(10% 0.01 270 / 0.55);
 
-  /* --- Texte. ink-3 à 64.5 % : 4.5:1 jusque sur --bg-raised (menus, ⌘K) ;
-     ink-4 à 60 % : 4.5:1 sur app/side/panel SEULEMENT (était 54.5 %). --- */
-  --ink:   oklch(95% 0.005 264);
-  --ink-2: oklch(78.5% 0.009 264);
-  --ink-3: oklch(64.5% 0.011 264);
-  --ink-4: oklch(60% 0.011 264);
+  /* --- Texte. ink-3 à 64.5 % : 4.5:1 jusque sur --bg-raised (4,99) ;
+     ink-4 à 60 % : 4.5:1 sur app/side/panel SEULEMENT (4,72 sur le panneau). --- */
+  --ink:   oklch(95.5% 0.004 270);
+  --ink-2: oklch(79% 0.008 270);
+  --ink-3: oklch(64.5% 0.011 270);
+  --ink-4: oklch(60% 0.011 270);
 
-  /* --- Accent : périwinkle indigo (famille des références, ≈ #5e6ad2) --- */
+  /* --- Accent : le périwinkle de Kairo (≈ #5e6ad2), gardé par Ben le 26/10 plutôt que le #5b5bf0 de la
+     référence. Mêmes valeurs que la refonte du 17/10 (mesurées : texte ≥ 4,5:1, blanc sur accent-solid 6:1). --- */
   --accent:        oklch(66% 0.155 274);
   --accent-bright: oklch(74% 0.14 274);
   --accent-solid:  oklch(51% 0.18 274);
@@ -49,13 +56,23 @@
   --accent-soft:   color-mix(in oklab, var(--accent) 15%, transparent);
   --accent-line:   color-mix(in oklab, var(--accent) 42%, var(--line));
 
+  /* --- « Postuler » (le vert « Apply » de la référence) : pilule claire, encre sombre (8:1). --- */
+  --go:          oklch(74% 0.15 152);
+  --go-solid:    oklch(72% 0.16 152);
+  --go-solid-h:  oklch(77% 0.16 152);
+  --go-ink:      oklch(18% 0.05 152);
+
+  /* --- Pastille de compteur de la sidebar : violette (décision 6 du labo, B) — l'accent plein, blanc dessus. --- */
+  --badge:     var(--accent-solid);
+  --badge-ink: var(--accent-ink);
+
   /* --- Sémantique --- */
-  --danger: oklch(66% 0.17 22);
+  --danger: oklch(68% 0.17 22);
   --warn:   oklch(79% 0.125 72);
-  --ok:     oklch(72% 0.13 165);
+  --ok:     oklch(74% 0.15 152);
 
   /* --- Score 0-100 : palier coloré, le chiffre est toujours donné --- */
-  --score-hi:  oklch(74% 0.13 168);
+  --score-hi:  oklch(74% 0.15 152);
   --score-mid: oklch(72% 0.115 250);
   --score-low: oklch(79% 0.125 74);
   --score-min: oklch(69% 0.15 22);
@@ -68,13 +85,18 @@
   --st-offer:     oklch(73% 0.13 162);
   --st-archived:  var(--ink-4);
 
-  /* --- Typo (next/font) --- */
-  --font-ui:   var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-jbmono), ui-monospace, "SF Mono", monospace;
+  /* --- Typo (next/font) : Outfit PARTOUT, chiffres compris (choix de Ben du 26/10 ; la police de la
+     référence, lue dans son CSS). `--font-mono` (dates, notes, compteurs) passe donc à Outfit en chiffres
+     tabulaires ; seul le CODE (éditeur des Entretiens, extraits, commandes) garde une chasse fixe :
+     `--font-code`, JetBrains Mono. --- */
+  --font-ui:   var(--font-outfit), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-outfit), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: var(--font-jbmono), ui-monospace, "SF Mono", monospace;
 
   /* --- Rayons --- */
-  --r-0: 4px; --r-1: 6px; --r-2: 8px; --r-3: 10px; --r-4: 12px;   /* r-4 : 14 → 12 (cartes de la référence, 17/10) */
-  --r-pill: 999px;         /* compteurs, chips de sidebar ; le champ waitlist de la landing */
+  --r-0: 4px; --r-1: 6px; --r-2: 8px; --r-3: 10px; --r-4: 14px;   /* r-4 : 12 → 14 (cartes de la référence AIApply, 25/10) */
+  --r-5: 16px;             /* grandes cartes : bandeau d'état, fiche, volet de lecture (référence AIApply) */
+  --r-pill: 999px;         /* boutons, onglets-filtres, pastilles de score et de compteur (référence AIApply) */
 
   /* --- Ombres : courtes, réservées aux surfaces flottantes (la bordure
      line-strong porte le bord ; Linear/Raycast n'en ont presque pas sur dark) --- */
@@ -87,7 +109,7 @@
      sur grand viewport (media queries « échelle » en bas du fichier).
      1rem = 10px par défaut → tous les font-size (en rem) suivent --fs-root. */
   --fs-root: 62.5%;
-  --side-w: 234px;
+  --side-w: 216px;         /* sidebar « C » (libellés en ligne, choix de Ben du 26/10) ; rail de 64 px ≤ 920 px */
   --head-h: 54px;
   --content-max: 1120px;   /* largeur max du contenu */
   --gutter: 26px;          /* gouttières latérales    */
@@ -146,41 +168,41 @@
 }
 
 /* ============================================================
-   THÈME CLAIR — refonte « Kravio » (test du 17/10/2026, docs/refonte/RAPPORT.md).
+   THÈME CLAIR — DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 : docs/refonte-aiapply/RAPPORT.md),
+   au choix (le sombre ouvre). La référence, fidèle : page gris très pâle, sidebar et cartes blanches à bord
+   1 px gris très clair (≈ #e8e8ec), l'accent = le périwinkle de Kairo (décision 4), le vert « Apply »
+   assombri pour porter du texte blanc (5,1:1 ; le vert vif de la référence n'en tient que 3,3).
+   Gris de texte relevés à ≥ 4,5:1 (écart volontaire, comme le 17/10). Hue 286 : un neutre à peine violet.
    Posé par `data-theme="light"` sur <html> (lib/theme.ts, clé localStorage « kairo-theme »).
-   Mesuré sur la référence design-refs/refonte/reference-kravio-crop.jpg : page ≈ #fafafa,
-   sidebar ≈ #f6f6f6, cartes blanches, bords ≈ #e9e9e9, un seul accent foncé ≈ #232e41.
-   Les gris de texte de la référence (≈ #a6a6a8) tombent sous 4,5:1 : ils sont relevés ici
-   (ink-3 / ink-4 ≥ 4,5:1 sur blanc et sur la sidebar), écart volontaire pour le contraste.
-   Même hue froide 264 que le sombre, chroma minuscule : rien de crème ni de sable.
    ============================================================ */
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg-app:     oklch(98.4% 0.002 264);   /* page */
-  --bg-side:    oklch(97.1% 0.002 264);   /* sidebar */
-  --bg-panel:   oklch(100% 0 0);          /* cartes, panneaux, colonnes */
-  --bg-card:    oklch(100% 0 0);          /* cartes dans un panneau, champs */
+  --bg-canvas:  oklch(96.2% 0.003 286);   /* derrière le rail et la page (≈ #f1f1f4) */
+  --bg-app:     oklch(100% 0 0);          /* la page : panneau blanc flottant */
+  --bg-side:    oklch(100% 0 0);          /* le rail : panneau blanc flottant */
+  --bg-panel:   oklch(100% 0 0);          /* cartes, bandeau, fiche (le bord porte la séparation) */
+  --bg-card:    oklch(100% 0 0);          /* champs, boutons secondaires */
   --bg-raised:  oklch(100% 0 0);          /* menus, ⌘K, toasts (l'ombre porte l'élévation) */
-  --bg-inset:   oklch(97.1% 0.002 264);   /* en-tête de tableau, corps des colonnes du Pipeline */
+  --bg-inset:   oklch(97.3% 0.003 286);   /* encart (≈ #f6f6f8) : colonne « Pourquoi » de la fiche, puces, colonnes du Pipeline */
 
-  --line:        oklch(91.5% 0.003 264);
-  --line-soft:   oklch(94.5% 0.002 264);
-  --line-strong: oklch(84% 0.004 264);
-  --field-line:  oklch(62% 0.01 264);    /* bord d'un champ : 3,6:1 sur blanc, 3,35:1 sur la sidebar */
+  --line:        oklch(92.5% 0.004 286);
+  --line-soft:   oklch(95.5% 0.003 286);
+  --line-strong: oklch(86% 0.006 286);
+  --field-line:  oklch(60% 0.01 286);    /* bord d'un champ : 4,0:1 sur blanc, 3,6:1 sur l'encart */
   --logo-plate:  oklch(100% 0 0);
-  --hover:       color-mix(in oklab, var(--bg-side) 80%, transparent);
-  --scrim:       oklch(25% 0.01 264 / 0.38);
+  --hover:       oklch(97.6% 0.003 286);
+  --bg-active:   oklch(95.5% 0.004 286);   /* entrée courante de la sidebar : un cran sous le survol */
+  --scrim:       oklch(25% 0.01 286 / 0.32);
 
-  /* Texte : 4,5:1 mesuré — ink-3 (49 %) sur blanc 5,6:1 ; ink-4 (52 %) sur la sidebar 4,6:1. */
-  --ink:   oklch(21% 0.012 264);
-  --ink-2: oklch(36% 0.012 264);
-  --ink-3: oklch(49% 0.012 264);
-  --ink-4: oklch(52% 0.012 264);
+  /* Texte : ink 20 %, ink-3 6,3:1 sur blanc, ink-4 5,1:1 sur l'encart (le plus sombre des fonds). */
+  --ink:   oklch(20% 0.015 286);
+  --ink-2: oklch(37% 0.014 286);
+  --ink-3: oklch(49% 0.014 286);
+  --ink-4: oklch(52% 0.013 286);
 
-  /* Accent = le périwinkle de Kairo (choix de Ben du 17/10, décision 2 du labo), assombri pour
-     tenir sur blanc (mesurés) : accent 6,9:1, texte accent-bright 8,2:1, blanc sur accent-solid
-     6,2:1 et sur son survol 7,7:1. */
+  /* Accent : le périwinkle de Kairo assombri pour tenir sur blanc (valeurs du 17/10, mesurées : accent 6,9:1,
+     texte accent-bright 8,2:1, blanc sur accent-solid 6,2:1 et sur son survol 7,7:1) — choix de Ben du 26/10. */
   --accent:        oklch(48% 0.17 274);
   --accent-bright: oklch(44% 0.17 274);
   --accent-solid:  oklch(50% 0.18 274);
@@ -189,11 +211,19 @@
   --accent-soft:   color-mix(in oklab, var(--accent) 10%, transparent);
   --accent-line:   color-mix(in oklab, var(--accent) 40%, var(--line));
 
-  /* Sémantique et paliers : les mêmes teintes, assombries pour tenir 4,5:1 sur blanc. */
-  --danger: oklch(52% 0.19 24);
-  --warn:   oklch(55% 0.14 70);
-  --ok:     oklch(50% 0.13 165);
-  --score-hi:  oklch(48% 0.13 168);
+  --go:          oklch(50% 0.14 150);     /* texte vert : 5,6:1 sur blanc */
+  --go-solid:    oklch(52% 0.15 150);     /* pilule « Postuler » : blanc dessus 5,1:1 */
+  --go-solid-h:  oklch(47% 0.15 150);
+  --go-ink:      oklch(100% 0 0);
+  --badge:       var(--accent-solid);
+  --badge-ink:   var(--accent-ink);
+
+  /* Sémantique et paliers : les mêmes teintes, assombries pour tenir 4,5:1 sur blanc. « warn » est
+     l'orange de « Preparing application » (4,8:1 sur l'encart) ; « ok » et le palier haut, le vert de la référence. */
+  --danger: oklch(53% 0.2 25);
+  --warn:   oklch(54% 0.16 55);
+  --ok:     oklch(50% 0.14 150);
+  --score-hi:  oklch(50% 0.14 150);
   --score-mid: oklch(50% 0.13 250);
   --score-low: oklch(55% 0.14 74);
   --score-min: oklch(50% 0.17 24);
@@ -209,10 +239,10 @@
   --grp-coral:  oklch(54% 0.17 30);
   --grp-violet: oklch(50% 0.16 292);
 
-  /* Ombres : presque nulles (référence), un peu plus présentes sur ce qui flotte. */
-  --sh-1: 0 1px 2px oklch(0% 0 0 / 0.05);
-  --sh-2: 0 4px 12px oklch(0% 0 0 / 0.08);
-  --sh-3: 0 12px 32px oklch(0% 0 0 / 0.12);
+  /* Ombres : presque nulles (référence), teintées de la page ; un peu plus présentes sur ce qui flotte. */
+  --sh-1: 0 1px 2px oklch(25% 0.02 286 / 0.05);
+  --sh-2: 0 6px 16px oklch(25% 0.02 286 / 0.08);
+  --sh-3: 0 16px 40px oklch(25% 0.02 286 / 0.14);
 
   /* Verre dépoli en clair : blanc translucide, item actif = l'accent plein (comme le segment
      actif « Today » de la référence), texte actif blanc. */

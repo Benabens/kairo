@@ -19,7 +19,13 @@ describe("transport stdio, processus réel", () => {
     await client.connect(new StdioClientTransport({ command: process.execPath, args: tsxArgs, stderr: "ignore" }));
     try {
       const { tools } = await client.listTools();
-      assert.equal(tools.length, 5);
+      // Les 5 outils v1 (lecture) ; les modules de phase 2 en ajoutent (B : écriture).
+      for (const name of ["chercher", "echeances", "meilleures_offres", "offre", "suivi"]) {
+        assert.ok(
+          tools.some((t) => t.name === name),
+          name,
+        );
+      }
       const r = (await client.callTool({ name: "meilleures_offres", arguments: { limite: 1 } })) as CallToolResult;
       assert.notEqual(r.isError, true);
     } finally {

@@ -25,7 +25,13 @@ export default defineTool({
       .max(100)
       .optional()
       .describe("Score minimum (0-100). Par défaut 1 : écarte les offres jamais notées ou écartées par les règles."),
-    limite: z.number().int().min(1).max(100).optional().describe("Nombre d'offres au plus (défaut 20, max 100)."),
+    limite: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("Nombre d'offres au plus (défaut 20, max 100). Mets le nombre demandé : « top 5 » → 5, « la meilleure » → 1."),
   }),
   output: z.object({ offres: z.array(opportunitySummary), total_renvoye: z.number().int() }),
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

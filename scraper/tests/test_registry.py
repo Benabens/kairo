@@ -153,6 +153,29 @@ class RegistryFileTests(unittest.TestCase):
                 "ats:citadel:www.citadel.com",
                 "ats:citadel:www.citadelsecurities.com",
                 "ats:meta:www.metacareers.com",
+                # 26/10 (docs/SOURCES.md § 16, citations : docs/CATALOGUE-PUBLIC.md § Étape 6).
+                # Robots interdits par les conditions du site de l'employeur (`tos_restricted`) ;
+                # Emergent seule n'interdit pas en plus la reprise du contenu.
+                "ats:greenhouse:emergentlabsinc",
+                # Robots ET reprise du contenu interdits : `tos_restricted` + `owner_only` écrit.
+                "ats:greenhouse:chicagotradingcampus",
+                "ats:greenhouse:chicagotrading",
+                "ats:greenhouse:cresta",
+                "ats:greenhouse:veniceai",
+                "ats:ashby:genspark",
+                "ats:ashby:scribe",
+                "ats:ashby:arena",
+                "ats:ashby:paraform",
+                "ats:ashby:owner",
+                "ats:ashby:pocket",
+                "ats:ashby:exa",
+                "ats:ashby:monarchmoney",
+                # Reprise du contenu interdite, sans clause sur les robots : `owner_only`.
+                "ats:greenhouse:tomorrow",
+                "ats:ashby:pliant",
+                "ats:ashby:deepgram",
+                "ats:ashby:microagi",
+                "ats:lever:controlup",
             },
         )
 

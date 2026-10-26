@@ -1,5 +1,5 @@
 /** L'adresse d'une offre (/offres/<id>) et ce que fait un clic dessus : la fiche par-dessus
- * l'écran (clic simple), ou la page complète dans un nouvel onglet (Cmd/Ctrl, molette…). */
+ * l'écran (clic simple) ; Cmd/Ctrl, molette… : l'annonce d'origine, sinon la page de l'offre. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -35,5 +35,25 @@ describe("clic sur une offre", () => {
     assert.equal(R.opensElsewhere({ ...click, shiftKey: true }), true);
     assert.equal(R.opensElsewhere({ ...click, altKey: true }), true);
     assert.equal(R.opensElsewhere({ ...click, button: 1 }), true);
+  });
+});
+
+describe("lien d'une offre suivi par le navigateur (Cmd / Ctrl + clic, molette) — décision de Ben du 26/10", () => {
+  it("l'annonce d'origine, dans un nouvel onglet", () => {
+    assert.deepEqual(R.offerLinkTarget("op-041", "https://boards.greenhouse.io/stripe/jobs/123"), {
+      href: "https://boards.greenhouse.io/stripe/jobs/123",
+      external: true,
+    });
+    assert.deepEqual(R.offerLinkTarget("op-041", "  http://jobs.example.com/a?b=1  "), { href: "http://jobs.example.com/a?b=1", external: true });
+  });
+  it("sans annonce lisible : la page de l'offre", () => {
+    for (const url of [null, undefined, "", "   ", "/offres/op-041", "jobs.example.com/a"]) {
+      assert.deepEqual(R.offerLinkTarget("op-041", url), { href: "/offres/op-041", external: false }, String(url));
+    }
+  });
+  it("jamais un lien qui exécuterait du code ou des données", () => {
+    for (const url of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,<script>x</script>", "vbscript:x", "file:///etc/passwd", "mailto:a@b.c"]) {
+      assert.equal(R.annonceHref(url), null, url);
+    }
   });
 });

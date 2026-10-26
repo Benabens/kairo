@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Une offre cliquable = un vrai lien vers sa page (`/offres/<id>`). Clic simple : la fiche
- * s'ouvre par-dessus l'écran (`onOpen`, sinon `store.openDrawer`) et l'adresse suit ;
- * Cmd / Ctrl / Maj / clic molette / « Ouvrir dans un nouvel onglet » : le navigateur ouvre
- * la page complète, comme sur n'importe quel lien.
+ * Une offre cliquable = un vrai lien. Clic simple (et Entrée) : intercepté, la fiche s'ouvre
+ * par-dessus l'écran (`onOpen`, sinon `store.openDrawer`) et l'adresse suit. Le lien lui-même
+ * mène à l'ANNONCE d'origine, dans un nouvel onglet (décision de Ben du 26/10) : Cmd / Ctrl / Maj
+ * + clic, clic molette, « Ouvrir dans un nouvel onglet » l'ouvrent ; sans annonce lisible
+ * (`offerLinkTarget`), le lien mène à la page de l'offre (`/offres/<id>`).
  *
  * Dans une rangée (Inbox, Aujourd'hui, Réseau…), le lien est ÉTIRÉ sur toute la rangée
  * (`stretch`, CSS `.olink-stretch::after`) : la rangée entière est le lien, ses boutons restent
@@ -12,7 +13,7 @@
  * Cmd / Ctrl + Entrée la page complète dans un nouvel onglet.
  */
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { offerHref, opensElsewhere } from "@/lib/offer-route";
+import { offerHref, offerLinkTarget, opensElsewhere } from "@/lib/offer-route";
 import { isOwnOfferPage } from "@/lib/offer-nav";
 import { openOnKey } from "@/components/ui/atoms";
 import { useAppStore } from "@/lib/store";
@@ -24,6 +25,7 @@ export function openOfferInNewTab(id: string): void {
 
 export function OfferLink({
   id,
+  url,
   onOpen,
   stretch = false,
   className,
@@ -34,6 +36,8 @@ export function OfferLink({
   children,
 }: {
   id: string;
+  /** L'annonce d'origine (`Opportunity.url`) ; absente, elle est lue dans le store. */
+  url?: string | null;
   /** Ce que fait le clic simple (reprendre une étape, fermer un panneau d'abord…). */
   onOpen?: () => void;
   /** Lien étiré sur sa rangée (la rangée doit être `position: relative`). */
@@ -49,9 +53,13 @@ export function OfferLink({
   children: ReactNode;
 }) {
   const store = useAppStore();
+  // L'adresse d'une annonce ne change pas : lue une fois dans le store quand l'appelant ne la donne pas.
+  const target = offerLinkTarget(id, url !== undefined ? url : store.getState().opportunities[id]?.url);
   return (
     <a
-      href={offerHref(id)}
+      href={target.href}
+      target={target.external ? "_blank" : undefined}
+      rel={target.external ? "noopener noreferrer" : undefined}
       className={[bare ? null : "olink", stretch ? "olink-stretch" : null, className].filter(Boolean).join(" ")}
       aria-label={label}
       title={title}
@@ -61,12 +69,15 @@ export function OfferLink({
       onClick={(e) => {
         // La rangée n'ouvre pas la fiche une seconde fois.
         e.stopPropagation();
+        // Cmd / Ctrl / Maj + clic : le navigateur suit le lien (l'annonce, nouvel onglet).
         if (opensElsewhere(e)) return;
         e.preventDefault();
         if (isOwnOfferPage(id)) return;
         if (onOpen) onOpen();
         else store.openDrawer(id);
       }}
+      // Clic molette : le navigateur suit le lien ; la rangée (offerRowHandlers) n'ouvre pas en plus la page de l'offre.
+      onAuxClick={(e) => e.stopPropagation()}
     >
       {children}
     </a>
