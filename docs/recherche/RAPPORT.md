@@ -101,9 +101,20 @@ ne vise qu'une aide (« not eligible for the stipend ») → « à vérifier ».
 années (« 2 years of programming experience » n'en est pas une) et le genre « réservé / exclu » d'un
 établissement. Date limite : un mot de clôture dans une proposition de candidature, la fin d'un intervalle
 de candidature, ou une citation qui n'est que la date ; jamais après « notified by », « runs until »,
-« letters are due », « extended » (français compris). `research_read.VERSION` passe à 2 : les pages déjà
-lues sont relues. Coût assumé : quelques conditions réelles passent d'« éligible » à « à vérifier » (OIST :
+« letters are due », « extended » (français compris). `research_read.VERSION` passe à 2 (puis 3) : les pages
+déjà lues sont relues. Coût assumé : quelques conditions réelles passent d'« éligible » à « à vérifier » (OIST :
 « or those who have graduated… » ; MIT : « non-graduating seniors ») — jamais l'inverse.
+
+Quatrième relecture (5 bloquants : des phrases SANS négation qui n'imposent rien) → règle de veto : une
+condition qui préfère, conseille, ferme, excepte ou décrit (« Preference will be given to », « closed to »,
+« with the exception of », « will need a visa », « primarily aimed at », « Most participants… »,
+« typically ») reste à vérifier ; un pays n'est exigé que si la phrase impose ou admet (« only », « must »,
+« open to », « eligible ») ; « barred », « disqualified » excluent ; un établissement n'est exclu qu'avec
+exactement une négation. Financement : une négation sur le versement, un public ou un supplément (« not paid
+until », « to international students », « overtime ») et une somme seule ne disent rien ; « Salary: none »
+dit non payé. Date limite : « by / until / before » seulement à six mots d'un mot de candidature
+(« applicants » n'en est pas un), une date prioritaire ou anticipée n'est jamais LA date limite, une
+citation « nue » ne contient qu'un mois, un jour, une heure, un fuseau. Lecture v3.
 
 Gardé tel quel, assumé : le filtre « Éligibles seulement » est sur `/labos`, pas dans l'Inbox (dont le seuil
 70+ cache de fait un programme non éligible : il descend, il n'est pas écarté) ; une date limite n'entre

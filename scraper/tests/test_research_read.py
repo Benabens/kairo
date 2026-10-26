@@ -325,7 +325,6 @@ def test_relecture_spec_pays_exclus_lus_comme_exclus() -> None:
     for text, code in (
         ("Applicants must be enrolled at a university outside Japan.", "JP"),
         ("Open to students from non-US universities.", "US"),
-        ("Students enrolled at universities other than in Switzerland may apply.", "CH"),
     ):
         (c,) = read({"conditions": [cond("enrolled_country", text)]}, text).conditions
         assert (c.countries, c.negated) == ((code,), True), text
@@ -441,7 +440,8 @@ def test_seconde_relecture_double_negation_des_pays() -> None:
         )[2]
         is False
     )
-    assert read_country("Non-EU students may apply.")[1:] == (True, True)
+    # « may apply » ouvre, il n'impose rien : sans « only / must / open to », à vérifier.
+    assert read_country("Non-EU students may apply.")[2] is False
 
 
 def test_seconde_relecture_un_financement_n_est_pas_annule_par_un_frais_non_couvert() -> None:
@@ -666,3 +666,139 @@ def test_une_citation_qui_n_est_que_la_date_limite_se_lit() -> None:
     ) == date(2026, 12, 16)
     assert rr.deadline_of("October 15, 2026, 23:59 (JST UTC+9)") == date(2026, 10, 15)
     assert rr.deadline_of("The programme runs 1 June 2027 to 31 July 2027.") is None
+
+
+# --------------------------------------------------------------------------------------------- #
+# Quatrième relecture (26/10) : une phrase qui préfère, ferme, excepte ou conseille n'impose
+# rien de lisible — « à vérifier » ; une négation sur le versement d'une aide n'en fait pas une
+# absence d'aide ; une date n'est une date limite que près d'un mot de candidature.
+# --------------------------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    ("kind", "text"),
+    [
+        ("citizenship", "Non-EU citizens will need a visa."),
+        ("citizenship", "Students lacking US citizenship may not apply."),
+        ("citizenship", "Open to all applicants with the exception of US citizens."),
+        ("citizenship", "The program is closed to US citizens."),
+        ("citizenship", "Open to everyone but US citizens."),
+        ("citizenship", "Preference will be given to U.S. citizens."),
+        ("citizenship", "US citizens are not eligible for this program's stipend."),
+        ("citizenship", "Non-U.S. citizens may apply."),
+        ("enrolled_country", "Non-EU students may apply."),
+    ],
+)
+def test_quatrieme_relecture_pays(kind, text) -> None:
+    assert _country(text, kind)[2] is False, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Preference is given to master's students.",
+        "This program is closed to PhD students.",
+        "Doctoral students should apply to our graduate program instead.",
+    ],
+)
+def test_quatrieme_relecture_niveaux(text) -> None:
+    (c,) = read({"conditions": [cond("study_level", text)]}, text).conditions
+    assert c.readable is False, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Students in their 2nd year of a Bachelor's are typically too early to apply.",
+        "Preference is given to third-year students.",
+    ],
+)
+def test_quatrieme_relecture_annees(text) -> None:
+    assert rr.years_of(text) is None, text
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "names"),
+    [
+        ("excluded_institution", "EPFL students are not eligible for the travel grant.", ["EPFL"]),
+        (
+            "excluded_institution",
+            "Students who are not enrolled at EPFL are not eligible.",
+            ["EPFL"],
+        ),
+        (
+            "home_institution",
+            "Students from ETH Zurich are invited to apply via the ETH internal call.",
+            ["ETH Zurich"],
+        ),
+    ],
+)
+def test_quatrieme_relecture_etablissements(kind, text, names) -> None:
+    (c,) = read({"conditions": [cond(kind, text, names)]}, text).conditions
+    assert c.readable is False, text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The stipend will not be paid until the end of the program.", None),
+        ("The stipend is not paid to international students.", None),
+        ("Interns are not paid overtime.", None),
+        ("Salary: none.", "unpaid"),
+        ("Stipend: None", "unpaid"),
+        ("Living costs in Zurich are about CHF 2,000 per month.", None),
+    ],
+)
+def test_quatrieme_relecture_financement(text, expected) -> None:
+    for model in ("paid", "stipend", "unpaid"):
+        assert rr.funding_value(model, text) == expected, (model, text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Applications open 1 November 2026; "
+            "we will get back to all applicants by 1 March 2027.",
+            None,
+        ),
+        ("Applications open 1 November 2026, and fellows are selected before 1 March 2027.", None),
+        ("Applications open 1 November 2026 and housing must be booked by 1 May 2027.", None),
+        ("Acceptance emails go out on 15 March 2027.", None),
+        ("Applicants must remain enrolled until 30 September 2027.", None),
+        (
+            "Priority deadline: December 1, 2026. Final deadline: February 1, 2027.",
+            date(2027, 2, 1),
+        ),
+        ("The early application deadline is 1 December 2026.", None),
+        ("Applications must be submitted by 15 January 2027.", date(2027, 1, 15)),
+        ("Apply by January 15, 2027.", date(2027, 1, 15)),
+    ],
+)
+def test_quatrieme_relecture_date_limite(text, expected) -> None:
+    assert rr.deadline_of(text) == expected, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Students must have at least one year of study remaining after the program.",
+        "Applicants should be in the 3rd or 4th year of a Bachelor's or 1st year of a Master's.",
+        "Most participants are juniors.",
+        "The program targets students in the third year of their bachelor's degree.",
+    ],
+)
+def test_quatrieme_relecture_annees_suite(text) -> None:
+    assert rr.years_of(text) is None, text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("US citizens are barred from applying.", ("US", True, True)),
+        ("Most participants come from US universities.", ("US", False, False)),
+        ("Open to students of every nationality apart from Swiss nationals.", ("CH", False, False)),
+    ],
+)
+def test_quatrieme_relecture_pays_suite(text, expected) -> None:
+    countries, negated, readable = _country(text)
+    code, neg, ok = expected
+    assert code in countries and readable is ok and (negated is neg or not ok), text
