@@ -660,3 +660,23 @@ Générale, BNP Paribas, Natixis, Crédit Agricole CIB, Barclays, Deutsche Bank,
 America, Nomura, HSBC), sous les noms relevés au catalogue des offres.
 
 À confirmer par Ben : les valeurs du niveau 2 (0,75 / 0,92 / × 0,8).
+
+## 15. Programmes de recherche (rank-v6, 26/10)
+
+Un programme de recherche (`kind = research_program`, `docs/recherche/RAPPORT.md`) reçoit sa note
+d'intérêt de l'IA comme toute offre. La faisabilité y ajoute son **éligibilité** pour le compte
+(`scoring/eligibility.py`, sans modèle) : ses conditions citées sur la page officielle (école, pays
+d'inscription, nationalité ou résidence, année, niveau) confrontées au profil (`profile.school`,
+`school_country`, `citizenships`, `study_year`, `study_level` ; migration 180).
+
+| Verdict | Facteur | Raison |
+|---|---|---|
+| éligible | × 1 | — (drapeau `eligibilite:ok`) |
+| à vérifier | × 0,9 | « éligibilité à vérifier » |
+| non éligible | × 0,3 | « non éligible : <exigence> » |
+
+Non éligible seulement quand une condition citée et le profil se contredisent ; jamais à 0, jamais caché.
+Une entreprise cible ne relève pas un programme non éligible (`eligibilite:non` ferme la prime). Le visa
+reste à la règle du lieu. `version()` couvre l'établissement reconnu, le pays d'inscription, les
+nationalités et l'année : un changement enfile `rerank` (app). L'éligibilité est aussi écrite dans la
+lecture du compte (`fit_verdict` / `fit_gaps`) par la passe du compte de `rerank.py` (`plan_eligibility`).
