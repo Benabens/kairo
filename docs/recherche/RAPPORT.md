@@ -132,6 +132,9 @@ Sixième relecture (1 bloquant) : le futur ne vaut que s'il porte sur la classe 
 Septième relecture (1 bloquant, régression du correctif précédent) : une classe datée par la rentrée qui
 la suit (« juniors or seniors in Fall 2027 », « in the 2027-2028 academic year ») vaut « rising » quand
 cette rentrée est postérieure au jour de lecture ; la rentrée en cours (« fall 2026 », « 2026/27 ») non.
+Huitième relecture (1 bloquant, même famille) : toute rentrée nommée que le code ne situe pas juste après
+la classe (« standing as of Fall 2027 », « by fall 2027 », « in the 2027 fall semester ») laisse l'année
+« à vérifier » — la série se ferme par la règle, plus par une tournure de plus.
 
 Gardé tel quel, assumé : le filtre « Éligibles seulement » est sur `/labos`, pas dans l'Inbox (dont le seuil
 70+ cache de fait un programme non éligible : il descend, il n'est pas écarté) ; une date limite n'entre

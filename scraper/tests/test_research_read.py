@@ -908,12 +908,12 @@ def test_cinquieme_relecture_annees_achevees() -> None:
         (
             "Students must be in their second or third year of study and must be enrolled in the "
             "fall 2027 semester.",
-            (2, None, 3),
+            None,  # une rentrée nommée ailleurs que sur l'année : à vérifier
         ),
         (
             "Applicants must be sophomores, juniors, or seniors who will be enrolled in an "
             "undergraduate program in fall 2027.",
-            (2, None, 4),
+            None,
         ),
         (
             "Students must be entering their third or fourth year of study in autumn 2027.",
@@ -950,7 +950,7 @@ def test_sixieme_relecture_new_mexico_n_est_pas_le_mexique() -> None:
         (
             "Applicants must be sophomores, juniors, or seniors who will be enrolled in an "
             "undergraduate program in fall 2027.",
-            (2, None, 4),
+            None,
         ),
     ],
 )
@@ -958,4 +958,18 @@ def test_septieme_relecture_classe_datee_par_la_rentree(text, expected) -> None:
     assert rr.years_of(text, today=TODAY) == expected, text
     # Par la lecture complète aussi (la date du jour vient de `validate`).
     (c,) = read({"conditions": [cond("study_year", text)]}, text).conditions
-    assert (c.year_min, c.year_min_sure, c.year_max) == expected, text
+    got = (c.year_min, c.year_min_sure, c.year_max) if c.readable else None
+    assert got == expected, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Applicants must have junior or senior standing as of Fall 2027.",
+        "Applicants must be juniors or seniors by fall 2027.",
+        "Open to juniors and seniors (in Fall 2027).",
+        "Applicants must be undergraduate juniors or seniors in the 2027 fall semester.",
+    ],
+)
+def test_huitieme_relecture_une_rentree_non_situee_laisse_l_annee_a_verifier(text) -> None:
+    assert rr.years_of(text, today=TODAY) is None, text

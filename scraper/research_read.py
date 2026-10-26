@@ -419,6 +419,16 @@ _DATED_RE = re.compile(
 )
 
 
+# Toute rentrée ou année universitaire nommée (« as of Fall 2027 », « by fall 2027 », « 2027 fall
+# semester », « 2026-27 ») : si `_DATED_RE` ne la situe pas juste après la classe, l'année est à
+# vérifier (huitième relecture).
+_TERM_RE = re.compile(
+    r"\b(?:fall|autumn)\b[^.;]{0,25}?\b20\d\d\b|\b20\d\d\b[^.;]{0,15}?\b(?:fall|autumn)\b|"
+    r"academic\s+year|\b20\d\d\s*[-/–]\s*(?:20)?\d\d\b",
+    re.I,
+)
+
+
 def _dated_later(quote: str, end: int, today: date | None) -> bool:
     m = _DATED_RE.match(quote, end)
     if m is None or today is None:
@@ -474,9 +484,15 @@ def years_of(
     # vaut pour toute l'énumération — on y est l'année d'avant.
     last_class = max((m.end() for m in _CLASS_RE.finditer(quote)), default=None)
     last_year = max((m.end() for m in _YEAR_RE.finditer(quote)), default=None)
-    dated = any(
-        end is not None and _dated_later(quote, end, today) for end in (last_class, last_year)
-    )
+    situated = [e for e in (last_class, last_year) if e is not None and _DATED_RE.match(quote, e)]
+    if (
+        _TERM_RE.search(quote)
+        and not situated
+        and not re.search(r"\bcurrent", quote, re.I)
+        and not _FUTURE_YEAR_RE.search(quote)
+    ):
+        return None
+    dated = any(_dated_later(quote, end, today) for end in situated)
     rising = bool(_FUTURE_YEAR_RE.search(quote) or dated) and not re.search(
         r"\bcurrent", quote, re.I
     )
