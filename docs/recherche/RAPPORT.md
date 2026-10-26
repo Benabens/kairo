@@ -125,6 +125,10 @@ anglais de tous les pays de `scoring/geo.py` sont lus ; une aide à trouver soi-
 « Erasmus+ », « external scholarships ») n'est pas une allocation du programme ; « full consideration »
 est une date prioritaire. Lecture v4.
 
+Sixième relecture (1 bloquant) : le futur ne vaut que s'il porte sur la classe ou l'année elle-même
+(« will be juniors », « entering their junior year », « rising »), jamais sur « will be enrolled in fall
+2027 » ni avec « current » ; « New Mexico » n'est pas le Mexique.
+
 Gardé tel quel, assumé : le filtre « Éligibles seulement » est sur `/labos`, pas dans l'Inbox (dont le seuil
 70+ cache de fait un programme non éligible : il descend, il n'est pas écarté) ; une date limite n'entre
 dans Échéances qu'une fois le programme suivi (règle « dates du catalogue lues là où elles vivent ») ; la

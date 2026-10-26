@@ -895,3 +895,38 @@ def test_cinquieme_relecture_annees_achevees() -> None:
     assert rr.years_of(
         "Open to undergraduate students who have completed their sophomore or junior year."
     ) == (2, None, 4)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Applicants must be current sophomores or juniors who will be returning to their "
+            "undergraduate studies in the fall.",
+            (2, None, 3),
+        ),
+        (
+            "Students must be in their second or third year of study and must be enrolled in the "
+            "fall 2027 semester.",
+            (2, None, 3),
+        ),
+        (
+            "Applicants must be sophomores, juniors, or seniors who will be enrolled in an "
+            "undergraduate program in fall 2027.",
+            (2, None, 4),
+        ),
+        (
+            "Students must be entering their third or fourth year of study in autumn 2027.",
+            (2, None, 3),
+        ),
+    ],
+)
+def test_sixieme_relecture_le_futur_porte_sur_l_annee_elle_meme(text, expected) -> None:
+    assert rr.years_of(text) == expected, text
+
+
+def test_sixieme_relecture_new_mexico_n_est_pas_le_mexique() -> None:
+    countries, _, _ = _country(
+        "Open to students enrolled at colleges and universities in New Mexico.", "enrolled_country"
+    )
+    assert "MX" not in countries

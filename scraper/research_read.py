@@ -232,8 +232,9 @@ def countries_in(quote: str, kind: str, groups: dict[str, list[str]]) -> tuple[s
         found |= {"US", "CA"}
     if _EFTA_RE.search(quote):
         found |= _EFTA
+    geo_text = folded.replace("new mexico", " ")  # un État des États-Unis, pas le Mexique
     for code, names in _GEO_NAMES.items():
-        if any(_words_in(folded, _fold(n)) for n in names):
+        if any(_words_in(geo_text, _fold(n)) for n in names):
             found.add(code)
     # « a European university » : l'Europe (UE, EEE, Royaume-Uni, Suisse). Une nationalité
     # « européenne » ne dit pas laquelle : elle reste illisible.
@@ -327,9 +328,15 @@ _COMPLETED_CLASS_RE = re.compile(
     re.I,
 )
 # Une année dite au futur : on y sera à la rentrée qui suit le programme.
+# Le futur ne vaut que s'il porte sur la classe ou l'année elle-même (« will be juniors »,
+# « entering their junior year », « rising ») ; « will be enrolled in fall 2027 » ou « current
+# sophomores … returning in the fall » parlent de l'année en cours.
+_CLASS_OR_YEAR = (
+    r"(?:freshm|sophom|junior|senior|first|second|third|fourth|fifth|\d(?:st|nd|rd|th))"
+)
 _FUTURE_YEAR_RE = re.compile(
-    r"\brising\b|\bwill be\b|\bentering\b|\bin (?:the )?(?:fall|autumn)\b|"
-    r"\bnext (?:academic )?year\b",
+    rf"\brising\b|\bwill\s+be\s+(?:in\s+)?(?:a\s+|an\s+|their\s+|the\s+)?{_CLASS_OR_YEAR}|"
+    rf"\bentering\s+(?:their\s+|the\s+|your\s+)?{_CLASS_OR_YEAR}",
     re.I,
 )
 _COMPLETED_RE = re.compile(
@@ -445,7 +452,7 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
         return 2, None, None
     # « rising juniors and seniors », « who will be juniors or seniors in fall 2027 » : le futur
     # vaut pour toute l'énumération — on y est l'année d'avant.
-    rising = bool(_FUTURE_YEAR_RE.search(quote))
+    rising = bool(_FUTURE_YEAR_RE.search(quote)) and not re.search(r"\bcurrent", quote, re.I)
     classes = [
         _CLASSES[c.lower().rstrip("s") if not c.lower().startswith("fresh") else "freshman"]
         - (1 if rising else 0)
