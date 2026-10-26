@@ -10,6 +10,7 @@
  */
 import { SELECT_TYPES, fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveValue, withBenValue } from "./dossier";
 import type { Dossier, DossierField, DossierFieldKind, RunnerFieldReport, RunnerReport } from "./types";
+import { RESEARCH_ANCHOR } from "./apply-profile";
 import { postingFromRef, postingOf } from "./ats";
 
 export type Provider = "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "generic";
@@ -185,8 +186,10 @@ export interface PanelField {
   note: string | null;
   /** Pourquoi le champ est « à vérifier », en clair. Absent pour tout autre état. */
   why?: string;
-  /** Autres réponses proposées d'un clic, pour un champ à vérifier (trois au plus). */
+  /** Autres réponses proposées d'un clic, pour un champ à vérifier ou laissé à la personne faute de réponse (trois au plus). */
   choices?: FieldChoice[];
+  /** Où compléter son profil pour que la question se règle seule la prochaine fois (`ADD_LINKS`). */
+  add?: { label: string; path: string };
   /** Facultatif laissé vide : rien à régler — hors du compte « à toi ». */
   optional?: true;
   /** Relu (« ok » ou correction) — ISO ; null : pas relu. Sans objet pour un champ sûr. */
@@ -793,6 +796,7 @@ const PROFILE_FACTS: Record<string, string> = {
   "education.school": "école",
   "education.field": "majeure",
   "skills.programming_languages": "langages de programmation",
+  research: "recherche et publications",
   "education.degree": "diplôme",
   "education.graduation_year": "année de fin d'études",
   "education.start_year": "année de début d'études",
@@ -904,9 +908,28 @@ const choosable = (f: DossierField | undefined): f is DossierField =>
   !!f && (f.kind === "known" || f.kind === "choice" || f.kind === "unknown");
 
 /**
+ * Sur un champ SANS liste, la seule réponse qu'un clic écrit : une façon de dire « rien »
+ * (« N/A », « None »), celle du formulaire quand il en donne une (scraper/apply/research.py) —
+ * jamais un texte, que rien ne garantit.
+ */
+const NOTHING_ANSWER = /^(n\/?a|none|not applicable)$/i;
+
+/** Où compléter le profil quand il ne répond pas (`advice.add`, posé par le cerveau). */
+const ADD_LINKS = {
+  publication: { label: "Ajouter une publication", path: `/reglages#${RESEARCH_ANCHOR}` },
+  work: { label: "Ajouter un travail de recherche", path: `/reglages#${RESEARCH_ANCHOR}` },
+} as const satisfies Record<string, { label: string; path: string }>;
+
+function addLink(f: DossierField): Pick<PanelField, "add"> {
+  const raw = (f.extras?.advice as Record<string, unknown> | undefined)?.add;
+  if (!choosable(f) || typeof raw !== "string" || !Object.hasOwn(ADD_LINKS, raw)) return {};
+  return { add: { ...ADD_LINKS[raw as keyof typeof ADD_LINKS] } };
+}
+
+/**
  * Les autres réponses que le cerveau propose pour ce champ (`advice.choices`) — seulement
- * celles qui s'écrivent : une option de la liste du champ (un champ sans liste n'en a aucune),
- * différente de la réponse en place.
+ * celles qui s'écrivent : une option de la liste du champ — sur un champ sans liste, une façon
+ * de dire « rien » (`NOTHING_ANSWER`) —, différente de la réponse en place.
  * Un champ lié (`also`) qui n'existe pas, n'est pas ordinaire ou n'a pas cette option est
  * retiré de la solution, qui reste proposée sans lui.
  */
@@ -921,7 +944,7 @@ function adviceChoices(d: Dossier, f: DossierField): FieldChoice[] {
     const { label, value, also } = item as Record<string, unknown>;
     if (typeof label !== "string" || label.trim() === "" || label.length > 200) continue;
     if (typeof value !== "string" || value === "" || value === f.value || out.some((c) => c.value === value)) continue;
-    if (!options.includes(value)) continue;
+    if (options.length > 0 ? !options.includes(value) : !NOTHING_ANSWER.test(value)) continue;
     const linked = Object.entries(also && typeof also === "object" ? (also as Record<string, unknown>) : {}).filter(
       (pair): pair is [string, string] => {
         const other = byKey.get(pair[0]);
@@ -1075,7 +1098,8 @@ export function panelFields(d: Dossier): PanelField[] {
       const state = fieldState(d, f);
       // Rien dans le profil : le cerveau dit QUOI manque (ou pourquoi il n'a pas choisi).
       const unanswered = reason === "no_answer" ? adviceWhy(f) : null;
-      const choices = state === "check" ? adviceChoices(d, f) : [];
+      // « À toi » faute de réponse dans le profil : ce qui se règle d'un clic (dire « rien », une option).
+      const choices = state === "check" || reason === "no_answer" ? adviceChoices(d, f) : [];
       return {
         key: f.key,
         surveyKey: f.surveyKey ?? null,
@@ -1098,6 +1122,7 @@ export function panelFields(d: Dossier): PanelField[] {
           : null,
         ...(state === "check" ? { why: checkReason(f) } : {}),
         ...(choices.length ? { choices } : {}),
+        ...addLink(f),
         ...(reason === "no_answer" && !f.required && f.kind !== "sensitive" ? { optional: true as const } : {}),
         reviewedAt: f.reviewedAt ?? null,
         write: report?.write ?? null,

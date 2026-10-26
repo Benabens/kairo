@@ -2457,6 +2457,22 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .ap-cv .set-static > span { margin-right: 4px; color: var(--ink-2); }
 .ap-cv .set-static > span.dim { color: var(--ink-3); }
 .ap-error { font-size: 1.15rem; color: var(--danger); margin-top: 4px; }
+/* Réglages › Profil candidat › Recherche et publications (research-list.tsx). */
+.rs { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; scroll-margin-top: 24px; }
+.rs-empty { font-size: 1.2rem; line-height: 1.5; color: var(--ink-3); max-width: 64ch; }
+.rs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+.rs-item { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card); align-self: stretch; }
+.rs-item.rs-open { display: block; padding: 12px; }
+.rs-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.rs-title { font-size: 1.25rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.rs-meta, .rs-authors { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); overflow-wrap: anywhere; }
+.rs-actions { display: flex; gap: 2px; flex: none; }
+.rs-form { display: flex; flex-direction: column; gap: 12px; }
+.rs-buttons { display: flex; gap: 8px; }
+@media (max-width: 640px) {
+  .rs-item:not(.rs-open) { flex-direction: column; gap: 6px; }
+  .rs-actions { margin-left: -10px; }
+}
 
 .m-sect p.cloud-line { display: flex; align-items: baseline; gap: 8px; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
 .cloud-line strong { font-weight: 600; color: var(--ink); }
