@@ -18,6 +18,7 @@ Rien n'est propre à une personne : tout vient de son profil et du libellé du f
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 DOTTED = "research"
 SOURCE = f"profile:{DOTTED}"
@@ -33,7 +34,8 @@ _RX_PUBLICATIONS = re.compile(
     r"\bpublications?\b|\bpublished\b[^.?!]{0,40}\b(papers?|articles?|research|work|anything)\b|"
     r"\b(papers?|articles?)\b[^.?!]{0,40}\bpublished\b|\bpre-?prints?\b|\barxiv\b|"
     r"peer[- ]reviewed|\b(research|academic|scientific|conference|journal|workshop) "
-    r"(papers?|articles?)\b|\byour (research )?papers?\b|\bposters?\b|^\W*papers?\b",
+    r"(papers?|articles?)\b|\byour (research )?papers?\b|\bposters?\b|^\W*papers?\b|"
+    r"\b(co-?)?authored\b[^.?!]{0,30}\b(papers?|articles?|publications?)\b|\bbeen published\b",
     re.I,
 )
 # Le libellé demande un LIEN vers une publication (« arXiv link », « link to your paper »).
@@ -44,8 +46,11 @@ _RX_SCHOLAR = re.compile(
 _RX_RESEARCH = re.compile(
     r"\bresearch (experience|background|projects?|work|output|activit\w*|record)\b|"
     r"\b(experience|involvement)\b[^.?!]{0,20}\b(in|with) research\b|"
-    r"\b(done|did|do|conducted|carried out|participated in|been involved in)\b[^.?!]{0,20}"
-    r"\bresearch\b|\bexpérience de recherche\b|\bprojets? de recherche\b",
+    r"\b(done|conducted|carried out|participated in|been involved in)\s+(any\s+|some\s+)?"
+    r"(prior\s+|previous\s+|academic\s+|scientific\s+)?research\b|"
+    r"\bresearch\b[^.?!]{0,30}\byou (have )?(done|conducted|carried out)\b|"
+    r"\b(worked|interned)\b[^.?!]{0,20}\b(in|at|with) (a |an |the )?research "
+    r"(lab|laboratory|group|institute)\b|\bexpérience de recherche\b|\bprojets? de recherche\b",
     re.I,
 )
 _RX_THESIS = re.compile(r"\b(thesis|dissertation|mémoire|thèse)\b", re.I)
@@ -54,6 +59,11 @@ _RX_NOT_HERS = re.compile(
     r"\bour\b[^.?!]{0,30}\b(publications?|papers?|research)\b|"
     r"\b(job|position|vacancy|offer|ad)\s+(publication|posting)|"
     r"\bpublication (date|of (the|this) (job|position|offer|vacancy|ad))",
+    re.I,
+)
+# Un lien qui n'est pas celui d'un travail (GitHub, site, portfolio) : la question a sa règle.
+_RX_OTHER_LINK = re.compile(
+    r"\bgithub\b|\blinkedin\b|\bportfolio\b|\bwebsite\b|\bpersonal (site|page)\b|\btwitter\b",
     re.I,
 )
 # Une envie ou un projet n'est pas un fait de son profil.
@@ -67,7 +77,7 @@ def asked(label: str) -> str | None:
     """Ce que la question demande de ses travaux de recherche — None : pas une question de
     recherche. Seul le libellé en décide : l'aide d'un champ cite volontiers des exemples
     (« e.g. publications, projects… ») sans demander ses publications."""
-    if _RX_WISH.search(label) or _RX_NOT_HERS.search(label):
+    if _RX_WISH.search(label) or _RX_NOT_HERS.search(label) or _RX_OTHER_LINK.search(label):
         return None
     if _RX_SCHOLAR.search(label):
         return SCHOLAR
@@ -118,12 +128,28 @@ def _text(value: object) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
+# Au plus, comme Réglages (`RESEARCH_MAX`, app/src/lib/apply-profile.ts) : le fichier du
+# propriétaire n'est pas nettoyé par l'app.
+MAX_ITEMS = 15
+
+
+def _web_link(value: object) -> str:
+    """Une adresse web (« arxiv.org/abs/… » est lue en https) ; autre chose : rien — miroir de
+    `webLink` (app/src/lib/apply-profile.ts)."""
+    raw = _text(value)
+    full = raw if re.match(r"[a-z][a-z0-9+.-]*:", raw, re.I) else f"https://{raw}"
+    ok = re.fullmatch(r"https?://[^\s/?#]+\.[^\s/?#]+(?:[/?#]\S*)?", full, re.I)
+    return full if raw and ok and len(full) <= 300 else ""
+
+
 def items(profile: dict) -> list[dict]:
     """Ses travaux, tels qu'elle les a écrits : un type connu et un titre, sinon ignoré — jamais
-    réparé. Un statut, un rang, une date hors de leur forme : tus."""
+    réparé. Un statut, un rang, une date, un lien hors de leur forme : tus."""
     raw = profile.get(DOTTED)
     out = []
     for entry in raw if isinstance(raw, list) else []:
+        if len(out) == MAX_ITEMS:
+            break
         if not isinstance(entry, dict) or entry.get("kind") not in KINDS:
             continue
         title = _text(entry.get("title"))
@@ -136,13 +162,14 @@ def items(profile: dict) -> list[dict]:
                 "kind": entry["kind"],
                 "title": title,
                 "authors": authors,
+                # (`True` n'est pas un rang : en Python, c'est un entier.)
                 "position": position
-                if isinstance(position, int) and 1 <= position <= len(authors)
+                if type(position) is int and 1 <= position <= len(authors)
                 else None,
                 "venue": _text(entry.get("venue")),
                 "date": _text(entry.get("date")),
                 "status": entry.get("status") if entry.get("status") in STATUSES else "",
-                "link": _text(entry.get("link")),
+                "link": _web_link(entry.get("link")),
                 "supervisor": _text(entry.get("supervisor")),
             }
         )
@@ -190,8 +217,8 @@ _RX_ESSAY = re.compile(
 _RX_TITLE = re.compile(r"\b(title|titre|topic|sujet|subject)\b", re.I)
 # La convention du formulaire pour « rien » (« write N/A if none ») : c'est elle qui est proposée.
 _RX_NOTHING = re.compile(
-    r"\b(N/?A|None|Not applicable)\b(?=[^.?!]{0,40}\bif\b)|\bif\b[^.?!]{0,50}?\b(N/?A|None|Not "
-    r"applicable)\b",
+    r"\b(?:write|enter|put|type|answer|state|respond with|indicate|fill in|say)\s*[\"“«']?\s*"
+    r"(N/?A|None|Not applicable)\b|\b(N/?A|None|Not applicable)[\"”»']?\s*(?:if|when)\b",
     re.I,
 )
 NOTHING = "N/A"
@@ -239,27 +266,24 @@ _STATUS_FR = {
     "submitted": "soumis",
     "in_preparation": "en préparation",
 }
-# Au-delà, la raison ne s'affiche plus (`MAX_WHY_CHARS`, app/src/lib/copilot.ts).
-MAX_WHY = 380
+# Une raison reste sous ce que le panneau affiche (400, `MAX_WHY_CHARS`, app/src/lib/copilot.ts).
+_WHY_LIMIT = 380
 
 
+@dataclass(frozen=True, slots=True)
 class Field:
-    """Ce que la réponse doit savoir du champ."""
+    """Ce que la réponse doit savoir du champ. `yes` : l'option « Yes » de sa liste, quand elle
+    se répond par oui ou non ; `wants_link` : son libellé ou sa section attend un lien
+    (`expects.wanted`) — il ne reçoit alors jamais un texte."""
 
-    def __init__(
-        self,
-        label: str,
-        *,
-        help_text: str = "",
-        required: bool,
-        listed: bool,
-        many: bool,
-        multiline: bool,
-        yes: str | None = None,
-    ) -> None:
-        self.label, self.help_text = label, help_text
-        self.required, self.listed, self.many, self.multiline = required, listed, many, multiline
-        self.yes = yes
+    label: str
+    required: bool
+    listed: bool
+    many: bool
+    multiline: bool
+    help_text: str = ""
+    yes: str | None = None
+    wants_link: bool = False
 
 
 def answer(topic: str, profile: dict, field: Field) -> dict:
@@ -279,12 +303,17 @@ def answer(topic: str, profile: dict, field: Field) -> dict:
         return _missing(why, field, add)
     if _RX_COUNT.search(field.label):
         return _to_her(_why_count(mine), field)
+    if topic == LINK or (field.wants_link and not field.listed):
+        # Le lien d'un de ses travaux — de ceux que la question demande.
+        works = {
+            THESIS: [i for i in mine if i["kind"] == "thesis"],
+            RESEARCH: mine,
+        }.get(topic, [i for i in mine if i["kind"] in _PUBLISHABLE])
+        return _link(works, mine, field)
     if topic == THESIS:
         return _thesis(mine, field)
     if topic == RESEARCH:
         return _research(mine, field)
-    if topic == LINK:
-        return _link(mine, field)
     return _publications(mine, field)
 
 
@@ -298,7 +327,7 @@ def _publications(mine: list[dict], field: Field) -> dict:
     if field.yes is not None:
         return _has_published(works, field)
     if field.listed:
-        return _to_her(f"Ta liste cite {_titles(works)} : choisis ce qui y répond.", field)
+        return _choose(works, field)
     why = _why_listed(works)
     posters = [i for i in works if i["kind"] == "poster"]
     if posters and not re.search(r"\bposters?\b", field.label, re.I):
@@ -310,12 +339,42 @@ def _publications(mine: list[dict], field: Field) -> dict:
     return _check(_lines(works, field), why, field)
 
 
+# « Oui ou non » qui ne demande QUE cela : as-tu publié ? Toute précision (premier auteur, une
+# conférence, une période, un contenu) est une autre question — sa liste n'y répond pas.
+_RX_PLAIN_PUBLISHED = re.compile(
+    r"^\W*(?:(?:have|did) you (?:ever )?(?:been )?publish(?:ed)?(?: any)?"
+    r"(?: (?:research|academic|scientific|peer[- ]reviewed|conference|journal))?"
+    r"(?: (?:papers?|articles?|work|research|publications?))?"
+    r"|do you have (?:any )?(?:peer[- ]reviewed |research |academic |scientific )?"
+    r"(?:publications?|papers?|published (?:papers?|work|articles?))"
+    r"|(?:have you )?(?:co-?)?authored (?:any )?(?:research |academic )?"
+    r"(?:papers?|publications?|articles?))\W*$",
+    re.I,
+)
+_RX_PLAIN_RESEARCH = re.compile(
+    r"^\W*(?:(?:do|did) you have (?:any )?(?:prior |previous |academic )?research experience"
+    r"|have you (?:ever )?(?:done|conducted|been involved in|participated in) (?:any )?"
+    r"(?:academic |scientific )?research"
+    r"|have you (?:ever )?worked in (?:a |an )?research (?:lab|laboratory|group))\W*$",
+    re.I,
+)
+
+
+def _asks_more(works: list[dict], field: Field) -> dict:
+    """Une question oui / non qui précise ce que sa liste ne dit pas (premier auteur, une
+    conférence, une période) : à elle, avec ce que sa liste cite."""
+    why = f"La question demande plus que ce que dit ta liste ({_titles(works)}) : réponds ici."
+    return _to_her(why, field)
+
+
 def _has_published(works: list[dict], field: Field) -> dict:
     """« Avez-vous publié ? » : oui d'un article paru ; oui « à vérifier » d'un article accepté
     ou d'une prépublication en ligne (soumise ailleurs, elle reste lisible) ; sinon la question
     est à elle, avec ce que dit sa liste — jamais « non » : sa liste n'est peut-être pas
     complète."""
     yes = str(field.yes)
+    if not _RX_PLAIN_PUBLISHED.search(field.label):
+        return _asks_more(works, field)
     if any(i["kind"] in _ARTICLES and i["status"] == "published" for i in works):
         return _sure(yes, field)
     accepted = next(
@@ -357,12 +416,14 @@ def _research(mine: list[dict], field: Field) -> dict:
     """Son expérience de recherche : tous ses travaux, cités tels qu'elle les a écrits. Oui ou
     non : oui « à vérifier » (ce qui compte comme expérience, c'est à elle d'en juger)."""
     if field.yes is not None:
+        if not _RX_PLAIN_RESEARCH.search(field.label):
+            return _asks_more(mine, field)
         why = (
             f"Ta liste cite {_titles(mine)} : vérifie que ça compte comme expérience de recherche."
         )
         return _check(str(field.yes), why, field)
     if field.listed:
-        return _to_her(f"Ta liste cite {_titles(mine)} : choisis ce qui y répond.", field)
+        return _choose(mine, field)
     why = _why_listed(mine)
     if _RX_ESSAY.search(field.label):
         why = _more(why, WHY_ESSAY)
@@ -380,50 +441,51 @@ def _thesis(mine: list[dict], field: Field) -> dict:
         status = _STATUS_FR.get(theses[0]["status"], "")
         said = f"« {_short(theses[0]['title'])} »" + (f" ({status})" if status else "")
         return _to_her(f"Ta liste cite {said} : réponds ici.", field)
-    why = f"« {_short(theses[0]['title'])} » : vérifie que c'est bien le mémoire demandé."
+    first = theses[0]
+    status = "" if first["status"] == "published" else f" {_STATUS_NOTE[first['status']]}"
+    why = f"« {_short(first['title'])} »{status} : vérifie que c'est bien le mémoire demandé."
     if _RX_TITLE.search(field.label):
         return _check("; ".join(i["title"] for i in theses), why, field)
     return _check(_lines(theses, field), _more(_why_listed(theses), f" {why}"), field)
 
 
-def _link(mine: list[dict], field: Field) -> dict:
-    """Le lien d'une publication, tel qu'elle l'a écrit. Un champ arXiv ne reçoit qu'un lien
-    arXiv ; plusieurs liens dans un champ d'une ligne : à elle de choisir."""
-    works = [i for i in mine if i["kind"] in _PUBLISHABLE]
+def _link(works: list[dict], mine: list[dict], field: Field) -> dict:
+    """Le lien d'un travail, tel qu'elle l'a écrit. Un champ arXiv ne reçoit qu'un lien arXiv ;
+    plusieurs liens possibles : à elle de choisir (« titre — lien » n'est pas un lien)."""
     if not works:
-        why = f"Ta liste cite {_kinds(mine)}, pas de publication : réponds ici."
+        why = f"Ta liste cite {_kinds(mine)}, pas ce que demande cette question : réponds ici."
         return _missing(why, field, ADD_PUBLICATION)
     linked = [i for i in works if i["link"]]
     if not linked:
-        return _missing(
-            "Aucune de tes publications n'a de lien dans ta liste : colle-le ici.",
-            field,
-            ADD_PUBLICATION,
-        )
+        why = "Aucun de ces travaux n'a de lien dans ta liste : colle-le ici."
+        return _missing(why, field, ADD_PUBLICATION)
     if re.search(r"\barxiv\b", field.label, re.I):
         linked = [i for i in linked if re.search(r"(^|//|\.)arxiv\.org/", i["link"], re.I)]
         if not linked:
             return _to_her("Aucun de tes liens n'est sur arXiv : colle le bon ici.", field)
     if len(linked) > 1:
-        if not field.multiline:
-            why = (
-                f"Plusieurs de tes publications ont un lien ({_titles(linked)}) : colle ici "
-                "celui que ce champ demande."
-            )
-            return _to_her(why, field)
-        value = "\n".join(f"{i['title']} — {i['link']}" for i in linked)
-        return _check(value, _why_listed(linked), field)
+        why = (
+            f"Plusieurs de tes travaux ont un lien ({_titles(linked)}) : colle ici celui que "
+            "ce champ demande."
+        )
+        return _to_her(why, field)
     (only,) = linked
-    out = only["kind"] in _ARTICLES and only["status"] == "published"
-    if out and len(works) == 1:
-        return _sure(only["link"], field, kind="known")
+    published = only["kind"] in _ARTICLES and only["status"] == "published"
+    if published and len(works) == 1:
+        return _sure(only["link"], field)
     why = f"Le lien de « {_short(only['title'])} »"
     why += (
-        f", qui {_STATUS_NOTE[only['status']]} : vérifie."
-        if only["status"] != "published"
-        else " : vérifie que c'est la publication demandée."
+        " : vérifie que c'est celui demandé."
+        if only["status"] == "published"
+        else f", qui {_STATUS_NOTE[only['status']]} : vérifie."
     )
     return _check(only["link"], why, field)
+
+
+def _choose(works: list[dict], field: Field) -> dict:
+    """Une liste qui n'est pas « oui / non » : laquelle de ses options dit ses travaux, c'est à
+    elle de le dire."""
+    return _to_her(f"Ta liste cite {_titles(works)} : choisis ce qui y répond.", field)
 
 
 def _lines(works: list[dict], field: Field) -> str:
@@ -459,7 +521,7 @@ def _short(title: str, limit: int = 48) -> str:
 
 def _more(why: str, more: str) -> str:
     """La raison et un complément, tant qu'elle reste affichable."""
-    if len(why) + len(more) > MAX_WHY:
+    if len(why) + len(more) > _WHY_LIMIT:
         return why
     return why + more
 
@@ -474,15 +536,15 @@ def _why_listed(works: list[dict]) -> str:
         note = f" « {_short(item['title'])} » {_STATUS_NOTE[item['status']]}" + (
             " : aucun n'est écrit." if item["status"] == "" else " : cité avec ce statut."
         )
-        if len(why) + len(note) > MAX_WHY:
+        if len(why) + len(note) > _WHY_LIMIT:
             break
         why += note
     return why
 
 
-def _sure(value: str, field: Field, *, kind: str = "choice") -> dict:
+def _sure(value: str, field: Field) -> dict:
     return {
-        "kind": kind if not field.listed else "choice",
+        "kind": "choice" if field.listed else "known",
         "value": [value] if field.many else value,
         "confidence": "high",
         "flag": None,

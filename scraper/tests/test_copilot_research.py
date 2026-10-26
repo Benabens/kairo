@@ -14,7 +14,7 @@ import re
 import unittest
 from pathlib import Path
 
-from apply import cloud, research
+from apply import cloud, copilot, research
 from apply import profile as prof
 from tests.copilot_forms import one, question, resolve
 from tests.test_copilot_fill_all import Model, profile
@@ -101,6 +101,20 @@ class HaveYouPublishedTests(unittest.TestCase):
         f = self.ask(work())
         self.assertEqual((f["value"], f["kind"], f["source"]), ("Yes", "choice", SOURCE))
         self.assertEqual((f["confidence"], f["flag"]), ("high", None))
+        f = one(researcher(work()), question("p", "Do you have any publications?", ["Yes", "No"]))
+        self.assertEqual((f["value"], f["flag"]), ("Yes", None))
+
+    def test_a_question_that_asks_more_than_have_you_published_is_hers(self) -> None:
+        # Relecture du 26/10 : un « Yes » sûr répondait à ce que sa liste ne dit pas.
+        for label in (
+            "Have you published a first-author paper at NeurIPS or ICML?",
+            "Have you published any papers in the last 2 years?",
+            "Do any of your publications involve confidential data?",
+        ):
+            with self.subTest(label=label):
+                f = one(researcher(work()), question("p", label, ["Yes", "No"]))
+                self.assertEqual((f["value"], f["kind"]), ("", "unknown"))
+                self.assertIn("Sparse Attention", f["advice"]["why"])
 
     def test_an_accepted_paper_or_a_preprint_online_says_yes_to_check(self) -> None:
         for item, said in (
@@ -202,6 +216,33 @@ class WhichWorksAnswerTests(unittest.TestCase):
 
 
 class LinksTests(unittest.TestCase):
+    def test_a_field_that_expects_a_link_never_receives_her_list_as_text(self) -> None:
+        # Relecture du 26/10 : le sujet « recherche » passait devant la garde lien / vidéo.
+        f = one(researcher(REPORT), text("r", "Link to your research project"))
+        self.assertNotIn("Market Impact", str(f["value"]))
+        f = one(researcher(work()), text("r", "Research experience (YouTube video link)"))
+        self.assertEqual(f["value"], "")
+        # Un seul lien parmi ses travaux : c'est lui, à vérifier.
+        report = {**REPORT, "link": "https://github.com/ada/impact"}
+        f = one(researcher(report), text("r", "Link to your research project"))
+        self.assertEqual((f["value"], f["flag"]), ("https://github.com/ada/impact", "a_valider"))
+
+    def test_several_links_are_hers_to_choose_even_in_a_text_area(self) -> None:
+        # « titre — lien » n'est pas un lien : la dernière passe l'aurait refusé.
+        two = (work(), work(title="Another Paper", link="https://arxiv.org/abs/2608.00001"))
+        f = one(researcher(*two), text("l", "Links to your publications"))
+        self.assertEqual((f["value"], f["kind"]), ("", "unknown"))
+        self.assertIn("Another Paper", f["advice"]["why"])
+
+    def test_a_yes_in_her_file_is_not_a_rank(self) -> None:
+        self.assertIsNone(research.items(researcher(work(position=True)))[0]["position"])
+
+    def test_her_file_s_link_is_a_web_address_or_nothing(self) -> None:
+        mine = research.items(
+            researcher(work(link="arxiv.org/abs/1"), work(title="B", link="javascript:alert(1)"))
+        )
+        self.assertEqual([i["link"] for i in mine], ["https://arxiv.org/abs/1", ""])
+
     def test_the_link_of_her_only_paper(self) -> None:
         f = one(researcher(work(), REPORT), question("l", "arXiv link"))
         self.assertEqual((f["value"], f["source"]), ("https://arxiv.org/abs/2607.01234", SOURCE))
@@ -223,6 +264,23 @@ class LinksTests(unittest.TestCase):
         f = one(researcher(work()), question("s", "Google Scholar", required=False))
         self.assertEqual((f["value"], f["kind"], f["flag"]), ("", "unknown", "optionnel"))
         self.assertIn("Google Scholar", f["advice"]["why"])
+
+
+class SameShapeAsTheAppTests(unittest.TestCase):
+    def test_types_and_statuses_are_those_of_reglages(self) -> None:
+        # Témoin : Réglages écrit ce que ce module lit (app/src/lib/apply-profile.ts).
+        ts = (Path(__file__).resolve().parents[2] / "app/src/lib/apply-profile.ts").read_text(
+            encoding="utf-8"
+        )
+        for name, mine in (
+            ("RESEARCH_KINDS", research.KINDS),
+            ("RESEARCH_STATUSES", research.STATUSES),
+        ):
+            with self.subTest(name=name):
+                listed = re.search(rf"export const {name} = \[([^\]]*)\]", ts)
+                self.assertIsNotNone(listed)
+                self.assertEqual(tuple(re.findall(r'"([^"]+)"', listed.group(1))), mine)
+        self.assertIn(f"RESEARCH_MAX = {research.MAX_ITEMS};", ts)
 
 
 class WhereHerListComesFromTests(unittest.TestCase):
@@ -299,9 +357,24 @@ class WhatAsksForHerResearchTests(unittest.TestCase):
             "Describe a hypothesis you tested.",
             "Which programming languages do you use?",
             "Website",
+            # Relecture du 26/10 : ces questions appartiennent à d'autres règles.
+            "Which team do you prefer: Research or Trading?",
+            "Links to your GitHub, portfolio or publications",
+            "Personal website or Google Scholar",
         ):
             with self.subTest(label=label):
                 self.assertIsNone(research.asked(label))
+
+    def test_other_ways_forms_ask_for_her_research(self) -> None:
+        for label, topic in (
+            ("Have you authored any papers?", research.PUBLICATIONS),
+            ("Have you been published?", research.PUBLICATIONS),
+            ("Describe any research you have conducted.", research.RESEARCH),
+            ("Have you done any research?", research.RESEARCH),
+            ("Have you worked in a research lab?", research.RESEARCH),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(research.asked(label), topic)
 
 
 class NothingInTheProfileTests(unittest.TestCase):
@@ -326,6 +399,11 @@ class NothingInTheProfileTests(unittest.TestCase):
         )
         self.assertEqual(f["value"], "")
         self.assertEqual(f["advice"]["choices"][0]["value"], "None")
+        # Ce que le formulaire demande d'ÉCRIRE, pas le mot qui suit « if ».
+        for help_text in ("If none, write N/A.", "If not applicable, write N/A.", "(N/A if none)"):
+            with self.subTest(help=help_text):
+                f = one(researcher(), text("pubs", "Publications", help=help_text))
+                self.assertEqual(f["advice"]["choices"][0]["value"], "N/A")
 
     def test_an_optional_field_is_simply_left_empty(self) -> None:
         f = one(researcher(), text("pubs", "Publications", required=False))
@@ -338,12 +416,32 @@ class NothingInTheProfileTests(unittest.TestCase):
         self.assertNotIn("choices", f["advice"])
 
 
+class UnknownFormTests(unittest.TestCase):
+    def test_an_unknown_form_keeps_its_reduced_scope(self) -> None:
+        # Mode générique (12/10, docs/COPILOT-PLATFORMS.md) : identité, liens, études, CV —
+        # sa liste de recherche n'en fait pas partie, comme ses langages.
+        f = resolve(researcher(work()), [text("pubs", "Publications")], provider="generic")["pubs"]
+        self.assertEqual(f["value"], "")
+        self.assertEqual(f["advice"]["why"], copilot.WHY_UNKNOWN_FORM)
+
+
 class HerOwnWordsTests(unittest.TestCase):
     def test_a_project_question_her_bank_answers_keeps_her_text(self) -> None:
         bank = {"project": {"text": "I built a toy exchange in C++.", "sources": ["cv"]}}
         label = "Tell us about a research project you are proud of."
         f = one(researcher(work()), text("p", label), bank=bank)
         self.assertEqual(f["source"], "answers:project")
+        # Sans bloc dans sa banque : sa liste répond, jamais un texte rédigé par un modèle.
+        model = Model(raw=INVENTS)
+        f = one(researcher(work()), text("p", label), llm=model)
+        self.assertEqual((f["source"], f["value"]), (SOURCE, PUBLISHED_LINE))
+        self.assertEqual(model.prompts, [])
+
+    def test_a_thesis_not_yet_finished_says_so_in_the_reason(self) -> None:
+        thesis = work(kind="thesis", title="Learning to Quote", status="in_preparation")
+        f = one(researcher(thesis), question("t", "Title of your Master's thesis"))
+        self.assertEqual((f["value"], f["flag"]), ("Learning to Quote", "a_valider"))
+        self.assertIn("en préparation", f["advice"]["why"])
 
     def test_what_she_wrote_herself_is_never_touched(self) -> None:
         q = text("pubs", "Publications")

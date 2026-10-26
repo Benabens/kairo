@@ -26,6 +26,7 @@ import {
   EEO_LABELS,
   EEO_OPTIONS,
   MONTHS_FR,
+  RESEARCH_ANCHOR,
   WORK_COUNTRIES,
   WORK_COUNTRY_LABELS,
   namesFromText,
@@ -37,7 +38,7 @@ import {
 } from "@/lib/apply-profile";
 import { DocumentControl } from "@/components/copilot/documents";
 import { GradeTables } from "./grade-tables";
-import { RESEARCH_ANCHOR, ResearchList } from "./research-list";
+import { ResearchList } from "./research-list";
 
 /** Pays de résidence proposés (ISO-2) : ceux que l'exécuteur sait lire dans une liste de formulaire. */
 const COUNTRIES: [string, string][] = [
@@ -263,7 +264,8 @@ export function ApplyProfileSection() {
         label="Recherche et publications"
         help="Articles, prépublications, posters, rapports, mémoires. Quand un formulaire demande tes publications, un lien arXiv ou ton expérience de recherche, Kairo cite ces travaux tels quels, avec leur statut : un travail soumis reste « soumis »."
       >
-        <ResearchList items={profile.research} onChange={(research) => save({ ...profile, research })} />
+        {/* Le profil le plus récent : « Annuler » un retrait arrive après d'autres saisies. */}
+        <ResearchList items={profile.research} onChange={(research) => save({ ...(latest.current ?? profile), research })} />
       </Row>
 
       <Row label="Stage d'été" help="Les dates de ton année en cours. Kairo ne les suppose jamais : sans elles, il te les demande.">

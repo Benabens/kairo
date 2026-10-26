@@ -84,7 +84,9 @@ export interface ResearchItem {
 }
 export const RESEARCH_MAX = 15;
 /** Ce que sa liste peut peser (le profil entier tient en 32 Ko, migration 050) : au-delà, les derniers travaux ne sont pas gardés. */
-export const RESEARCH_MAX_BYTES = 9_000;
+const RESEARCH_MAX_BYTES = 9_000;
+/** L'ancre de la section dans Réglages : le copilote y envoie (« Ajouter une publication »). */
+export const RESEARCH_ANCHOR = "recherche";
 
 export function emptyResearchItem(): ResearchItem {
   return { kind: "paper", title: "", authors: [], position: null, venue: "", date: "", status: "", link: "", supervisor: "" };

@@ -1331,7 +1331,7 @@ class Planner:
         flag = "a_remplir" if q.required else "optionnel"
         return _f(key, q, "unknown", [] if many else "", source, "low", flag, advice=advice)
 
-    def _research(self, key: str, q: Question, topic: str) -> dict:
+    def _research(self, key: str, q: Question, topic: str, *, wants_link: bool) -> dict:
         """Une question sur ses travaux de recherche : sa liste `research` répond (`research`)."""
         listed = q.type in _SELECT_TYPES and bool(q.options)
         field = research.Field(
@@ -1342,6 +1342,7 @@ class Planner:
             many=q.type == "multi_value_multi_select",
             multiline=q.type == "textarea",
             yes=_yes_no(q.options, True) if listed else None,
+            wants_link=wants_link,
         )
         out = research.answer(topic, self.profile, field)
         advice = {"advice": out["advice"]} if out.get("advice") else {}
@@ -1565,13 +1566,16 @@ class Planner:
             why = f"Un document à joindre dans la page : {what}."
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         topic = research.asked(label)
+        shown = expects.wanted(label, q.description, q.section)
+        if topic is not None and shown is not None and shown.strong and shown.kind == expects.VIDEO:
+            topic = None  # une vidéo ne s'écrit pas : la règle des vidéos, plus bas, la lui laisse
         if topic is not None and not (
-            topic == research.RESEARCH and _bank_for(label, job.get("company"))
+            topic == research.RESEARCH and self.bank.get(_bank_for(label, job.get("company")) or "")
         ):
             # Brief du 26/10 : publications, arXiv, recherche — sa liste `research`, sans modèle,
             # avant la banque et le rédacteur (un travail « en cours » ne s'invente pas). Un
-            # projet que sa banque raconte garde ses mots à elle.
-            return self._research(key, q, topic)
+            # projet que SA banque raconte (un bloc existe) garde ses mots à elle.
+            return self._research(key, q, topic, wants_link=shown is not None and shown.strong)
         if (
             q.type == "multi_value_multi_select"
             and _RX_LANGUAGES_ASKED.search(label)

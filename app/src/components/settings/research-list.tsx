@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
+  RESEARCH_ANCHOR,
   RESEARCH_KINDS,
   RESEARCH_KIND_LABELS,
   RESEARCH_MAX,
@@ -25,8 +26,6 @@ import {
  * Un travail se lit en une ligne ; un double-clic (ou « Modifier ») l'ouvre. Il s'enregistre au
  * bouton, avec le reste du profil ; retiré, il peut revenir d'un clic (« Annuler »).
  */
-export const RESEARCH_ANCHOR = "recherche";
-
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 /** « 2026-07 » → « juillet 2026 » ; « 2026 » tel quel. */
@@ -47,16 +46,25 @@ const ordinal = (n: number): string => (n === 1 ? "1re" : `${n}e`);
 export function ResearchList({ items, onChange }: { items: ResearchItem[]; onChange: (items: ResearchItem[]) => void }) {
   // L'index du travail ouvert, "new" pour un ajout, null : aucun.
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  // « Annuler » arrive plus tard (toast) : il lit la liste et le rappel d'alors, pas ceux du retrait.
+  const latest = useRef({ items, onChange });
+  useEffect(() => {
+    latest.current = { items, onChange };
+  });
 
   function save(item: ResearchItem): void {
     onChange(editing === "new" ? [...items, item] : items.map((it, i) => (i === editing ? item : it)));
     setEditing(null);
   }
   function remove(index: number): void {
-    const before = items;
+    const removed = items[index];
     onChange(items.filter((_, i) => i !== index));
     setEditing(null);
-    toast("Travail retiré.", { action: { label: "Annuler", onClick: () => onChange(before) } });
+    const restore = () => {
+      const now = latest.current.items;
+      latest.current.onChange([...now.slice(0, index), removed, ...now.slice(index)]);
+    };
+    toast("Travail retiré.", { action: { label: "Annuler", onClick: restore } });
   }
 
   return (

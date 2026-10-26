@@ -168,7 +168,7 @@ export function documentLine(kind: ProfileKind, entry: { device: string | null; 
  * prochaine fois. Rien quand l'envoi est en cours ; pas de réponse d'un clic sur un champ qu'elle
  * ne peut pas modifier ici.
  */
-export function youOffers(f: PanelField, frozen: boolean): { choices: FieldChoice[]; add: PanelField["add"] | null } {
+export function youOffers(f: PanelField, frozen: boolean): { choices: FieldChoice[]; add: NonNullable<PanelField["add"]> | null } {
   if (frozen || f.state !== "you") return { choices: [], add: null };
   return { choices: f.editable ? (f.choices ?? []) : [], add: f.add ?? null };
 }

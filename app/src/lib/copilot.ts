@@ -10,6 +10,7 @@
  */
 import { SELECT_TYPES, fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveValue, withBenValue } from "./dossier";
 import type { Dossier, DossierField, DossierFieldKind, RunnerFieldReport, RunnerReport } from "./types";
+import { RESEARCH_ANCHOR } from "./apply-profile";
 import { postingFromRef, postingOf } from "./ats";
 
 export type Provider = "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "generic";
@@ -914,9 +915,9 @@ const choosable = (f: DossierField | undefined): f is DossierField =>
 const NOTHING_ANSWER = /^(n\/?a|none|not applicable)$/i;
 
 /** Où compléter le profil quand il ne répond pas (`advice.add`, posé par le cerveau). */
-export const ADD_LINKS = {
-  publication: { label: "Ajouter une publication", path: "/reglages#recherche" },
-  work: { label: "Ajouter un travail de recherche", path: "/reglages#recherche" },
+const ADD_LINKS = {
+  publication: { label: "Ajouter une publication", path: `/reglages#${RESEARCH_ANCHOR}` },
+  work: { label: "Ajouter un travail de recherche", path: `/reglages#${RESEARCH_ANCHOR}` },
 } as const satisfies Record<string, { label: string; path: string }>;
 
 function addLink(f: DossierField): Pick<PanelField, "add"> {
