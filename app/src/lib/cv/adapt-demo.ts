@@ -37,6 +37,14 @@ export function demoAdaptation(opportunityId: string): Adaptation {
       correction: { action: "clarify", text: "Moteur d'appariement, 1 000 000 d'ordres par seconde mesurés sur un portable (banc d'essai maison)", unsourced: ["banc", "maison"], from: {} },
     },
     {
+      id: "o6",
+      line: at(7),
+      severity: "minor",
+      judges: ["recruiter"],
+      reasons: [{ judge: "recruiter", reason: "Trop long pour une puce : le chiffre doit sauter aux yeux." }],
+      correction: { action: "rewrite", text: "Moteur d'appariement en C++ : 1 000 000 d'ordres par seconde", unsourced: [], from: {} },
+    },
+    {
       id: "o4",
       line: at(8),
       severity: "minor",
@@ -63,10 +71,19 @@ export function demoAdaptation(opportunityId: string): Adaptation {
     juryAt: new Date().toISOString(),
     juryRetryAt: null,
     objections,
-    request: "",
-    requestStatus: null,
-    requestCount: 0,
-    requestCorrections: [],
+    request: "Précise que le stage était à temps plein",
+    requestStatus: "done",
+    requestCount: 1,
+    requestCorrections: [
+      {
+        id: "d1",
+        line: at(3),
+        severity: null,
+        judges: ["request"],
+        reasons: [{ judge: "request", reason: "Tu as demandé de préciser que le stage était à temps plein." }],
+        correction: { action: "clarify", text: "Atelier Rhône — Analyste de données (stage à temps plein) · Lyon · juin – août 2025", unsourced: [], from: { "temps plein": "request" } },
+      },
+    ],
     decisions: {},
     manual: [],
     header: { name: "Camille Martin", contacts: ["camille.martin@example.org", "github.com/camille-martin"] },
@@ -74,3 +91,30 @@ export function demoAdaptation(opportunityId: string): Adaptation {
     pdfDigest: null,
   };
 }
+
+/**
+ * Les états de la page, en démonstration seulement (`?etat=` dans l'adresse ; ignoré dès qu'un
+ * compte est connecté) : pour voir et tester chaque cas sans base.
+ */
+export type DemoState = "jury" | "attente" | "quota" | "rien" | "nouveau" | "change";
+export const DEMO_STATES: readonly DemoState[] = ["jury", "attente", "quota", "rien", "nouveau", "change"];
+
+export function demoVariant(opportunityId: string, state: DemoState): { adaptation: Adaptation | null; baseChanged: boolean } {
+  const a = demoAdaptation(opportunityId);
+  const empty = { ...a, objections: [], request: "", requestStatus: null, requestCount: 0, requestCorrections: [] };
+  switch (state) {
+    case "attente":
+      return { adaptation: { ...empty, juryStatus: "queued", juryAt: null }, baseChanged: false };
+    case "quota":
+      return { adaptation: { ...empty, juryStatus: "quota", juryAt: null, juryRetryAt: "2026-11-01T00:00:00Z" }, baseChanged: false };
+    case "rien":
+      return { adaptation: empty, baseChanged: false };
+    case "nouveau":
+      return { adaptation: null, baseChanged: false };
+    case "change":
+      return { adaptation: a, baseChanged: true };
+    default:
+      return { adaptation: a, baseChanged: false };
+  }
+}
+

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { adaptedVersion, contactsOf, decide, digestOf, effectiveCorrections, groupsOf, parseAdaptation, readyToKeep, sectionsOf, stillUnsourced, type BaseLine, type Objection } from "../cv/adapt.ts";
+import { adaptedVersion, conflictsOf, contactsOf, decide, digestOf, effectiveCorrections, groupsOf, objectionsByLine, parseAdaptation, progressOf, readyToKeep, sameShare, sectionsOf, settle, stillUnsourced, trayOf, verdictsOf, wordDiff, type BaseLine, type Objection } from "../cv/adapt.ts";
 
 /** Le CV de base copié au moment du jury (fictif). */
 const BASE: BaseLine[] = [
@@ -166,4 +166,86 @@ test("le témoin du worker (scraper/tests/fixtures/cvjury) se relit tel quel : m
 test("les coordonnées de l'en-tête : séparées par « · » ou « | »", () => {
   assert.deepEqual(contactsOf("camille@example.org · +33 6 00 00 00 00 |  github.com/camille ·"), ["camille@example.org", "+33 6 00 00 00 00", "github.com/camille"]);
   assert.deepEqual(contactsOf(""), []);
+});
+
+// --- refonte de la page (26/10) : conflits, bacs, verdicts, progression, diff -------------------
+
+test("un retrait et un autre geste sur la même ligne ne s'ajoutent pas : garder l'un écarte l'autre déjà gardé", () => {
+  const objections = [obj("o1", "xp2", rewrite("Presented weekly results to 12 managers")), obj("o2", "xp2", { action: "remove" }, { judges: ["recruiter"] }), obj("o3", "xp1", { action: "remove" })];
+  let decisions = decide({}, objections, "o1", { choice: "keep" });
+  decisions = decide(decisions, objections, "o3", { choice: "keep" });
+  decisions = decide(decisions, objections, "o2", { choice: "keep" });
+  assert.deepEqual(decisions, { o1: { choice: "dismiss", replacedBy: "o2" }, o2: { choice: "keep" }, o3: { choice: "keep" } });
+  // Et dans l'autre sens : « Modifier » est un texte, il écarte le retrait gardé.
+  decisions = decide(decisions, objections, "o1", { choice: "edit", text: "Presented results" });
+  assert.deepEqual(decisions.o2, { choice: "dismiss", replacedBy: "o1" });
+});
+
+test("conflit : des Juges différents qui tirent en sens contraires sur une ligne ; jamais la Demande, jamais un même Juge", () => {
+  const objections = [
+    obj("a", "sk", rewrite("Languages: Python, SQL, Java"), { judges: ["ats"] }),
+    obj("b", "sk", { action: "remove" }, { judges: ["manager"] }),
+    obj("c", "xp2", rewrite("Presented results"), { judges: ["ats"] }),
+    obj("d", "xp2", { action: "move", before: "xp1", after: null, scope: "line" }, { judges: ["recruiter"] }), // texte + déplacement : compatibles
+    obj("e", "pr1", rewrite("Engine A"), { judges: ["ats", "recruiter"] }),
+    obj("f", "pr1", rewrite("Engine B"), { judges: ["recruiter"] }), // un Juge en commun : pas un conflit entre Juges
+    obj("g", "ed", rewrite("Université du Léman"), { judges: ["manager"] }),
+  ];
+  const request = [obj("r", "ed", { action: "remove" }, { severity: null, judges: ["request"] })];
+  const conflicts = conflictsOf([...objections, ...request]);
+  assert.deepEqual([...conflicts.entries()].map(([line, m]) => [line, m.map((o) => o.id)]), [["sk", ["a", "b"]]]);
+  // Trancher : la Correction choisie entre, l'autre est écartée sans avoir été décidée.
+  const settled = settle({}, objections, conflicts.get("sk")!, "b", { choice: "keep" });
+  assert.deepEqual(settled, { b: { choice: "keep" }, a: { choice: "dismiss", replacedBy: "b" } });
+  assert.equal(adaptedVersion(BASE, effectiveCorrections({ objections, requestCorrections: [], decisions: settled, manual: [] })).some((l) => l.id === "sk"), false);
+});
+
+test("les bacs : à décider, à confirmer (mot sans source), sans correction possible (écartée ou tout le CV)", () => {
+  assert.equal(trayOf(obj("a", "sk", rewrite("Languages: Python, SQL"))), "fix");
+  assert.equal(trayOf(obj("b", "sk", rewrite("Languages: Python, SQL, Kubernetes", ["Kubernetes"]))), "confirm");
+  assert.equal(trayOf(obj("c", "sk", { action: "remove" })), "fix");
+  assert.equal(trayOf(obj("d", "sk", null, { dropped: { why: "skill", terms: ["Java"] } })), "none");
+  assert.equal(trayOf(obj("e", null, rewrite("x"))), "none");
+});
+
+test("verdict par Juge et progression : sans score, la plus grave et ce qui reste à décider", () => {
+  const objections = [
+    obj("a", "sk", rewrite("x"), { severity: "blocking", judges: ["ats"] }),
+    obj("b", "xp2", { action: "remove" }, { severity: "minor", judges: ["ats", "recruiter"] }),
+    obj("c", "sk", null, { severity: "important", judges: ["manager"], dropped: { why: "skill", terms: ["Java"] } }),
+  ];
+  const requestCorrections = [obj("r", "ed", { action: "remove" }, { severity: null, judges: ["request"] })];
+  const a = { objections, requestCorrections, decisions: { b: { choice: "dismiss" as const } } };
+  assert.deepEqual(verdictsOf(a), [
+    { judge: "ats", worst: "blocking", total: 2, open: 1, decided: 1 },
+    { judge: "recruiter", worst: "minor", total: 1, open: 0, decided: 1 },
+    { judge: "manager", worst: "important", total: 1, open: 0, decided: 0 },
+    { judge: "request", worst: null, total: 1, open: 1, decided: 0 },
+  ]);
+  assert.deepEqual(progressOf(a), { decided: 1, total: 3 });
+  assert.deepEqual(verdictsOf({ objections: [], requestCorrections: [], decisions: {} }).map((v) => v.judge), ["ats", "recruiter", "manager"]);
+  assert.deepEqual([...objectionsByLine([...objections, obj("z", null, null)]).entries()].map(([l, os]) => [l, os.map((o) => o.id)]), [["sk", ["a", "c"]], ["xp2", ["b"]]]);
+});
+
+test("diff mot à mot : ce qui reste, ce qui part (barré), ce qui arrive", () => {
+  assert.deepEqual(wordDiff("Outils : Git, Linux, pandas", "Outils : Git, Linux, pandas, NumPy"), [
+    { kind: "same", text: "Outils : Git, Linux, pandas" },
+    { kind: "add", text: ", NumPy" },
+  ]);
+  assert.deepEqual(wordDiff("Built a C++ engine.", "Built a fast C++ engine."), [
+    { kind: "same", text: "Built a " },
+    { kind: "add", text: "fast " },
+    { kind: "same", text: "C++ engine." },
+  ]);
+  assert.deepEqual(wordDiff("Presented results to 12 managers", "Presented weekly results to 12 managers"), [
+    { kind: "same", text: "Presented " },
+    { kind: "add", text: "weekly " },
+    { kind: "same", text: "results to 12 managers" },
+  ]);
+  assert.deepEqual(wordDiff("", "Nouveau"), [{ kind: "add", text: "Nouveau" }]);
+  // L'espace entre un mot gardé et un retrait ne disparaît pas (« secondemesurés »).
+  const tail = wordDiff("par seconde mesurés sur un portable", "par seconde");
+  assert.equal(tail.map((p) => p.text).join(""), "par seconde mesurés sur un portable");
+  assert.equal(sameShare(wordDiff("a b c", "a b c")), 1);
+  assert.ok(sameShare(wordDiff("Trésorière du club d'aviron", "Moteur d'appariement en C++")) < 0.34);
 });

@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getDocumentProxy } from "unpdf";
 import { adaptedVersion, type BaseLine } from "../cv/adapt.ts";
-import { composePdf, entryParts, TooLong } from "../cv/pdf.ts";
+import { composePdf, TooLong } from "../cv/pdf.ts";
+import { entryParts } from "../cv/entry.ts";
 
 /** Un CV fictif, à la façon du CV d'un étudiant (une page). */
 const BASE: BaseLine[] = [

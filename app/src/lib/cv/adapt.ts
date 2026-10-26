@@ -243,18 +243,49 @@ export function readyToKeep(objection: Objection, decision: Decision | undefined
   return !isText(c) || c.unsourced.length === 0 || decision.confirmed === true;
 }
 
-/** Une Décision de plus. Garder (ou modifier) un texte de Ligne écarte les autres textes gardés pour cette Ligne. */
+/** Le geste d'une Correction une fois décidée : « Modifier » en fait toujours un texte. */
+export type Gesture = "text" | "move" | "remove";
+export function gestureOf(o: Objection, d?: Decision): Gesture | null {
+  if (d?.choice === "edit" || isText(o.correction)) return "text";
+  return o.correction?.action ?? null;
+}
+
+/**
+ * Deux gestes sur une même Ligne qui ne peuvent pas entrer ensemble : deux textes, deux
+ * déplacements, ou un retrait face à autre chose (un texte et un déplacement, eux, s'ajoutent).
+ */
+export function clash(a: Gesture | null, b: Gesture | null): boolean {
+  if (!a || !b) return false;
+  return a === b ? a !== "remove" : a === "remove" || b === "remove";
+}
+
+/**
+ * Une Décision de plus. Garder (ou modifier) une Correction écarte les Corrections déjà gardées sur
+ * la même Ligne qui ne peuvent pas entrer avec elle (`clash`) : « Remplacée par une autre ».
+ */
 export function decide(decisions: Decisions, all: Objection[], id: string, decision: Decision): Decisions {
   const next: Decisions = { ...decisions, [id]: decision };
   const target = all.find((o) => o.id === id);
   if (!target?.line || decision.choice === "dismiss") return next;
-  const writesText = decision.choice === "edit" || isText(target.correction);
-  if (!writesText) return next;
+  const mine = gestureOf(target, decision);
   for (const other of all) {
     if (other.id === id || other.line !== target.line) continue;
     const d = next[other.id];
-    if (d && d.choice !== "dismiss" && (d.choice === "edit" || isText(other.correction))) next[other.id] = { choice: "dismiss", replacedBy: id };
+    if (d && d.choice !== "dismiss" && clash(mine, gestureOf(other, d))) next[other.id] = { choice: "dismiss", replacedBy: id };
   }
+  return next;
+}
+
+/**
+ * Trancher un Conflit : la Correction choisie entre, les autres membres qui ne peuvent pas entrer
+ * avec elle sont écartés (« Remplacée par une autre »), décidés ou non.
+ */
+export function settle(decisions: Decisions, all: Objection[], members: Objection[], id: string, decision: Decision): Decisions {
+  const next = decide(decisions, all, id, decision);
+  const chosen = members.find((m) => m.id === id);
+  if (!chosen) return next;
+  const mine = gestureOf(chosen, decision);
+  for (const m of members) if (m.id !== id && !next[m.id] && clash(mine, gestureOf(m))) next[m.id] = { choice: "dismiss", replacedBy: id };
   return next;
 }
 
@@ -378,6 +409,131 @@ export function groupsOf(jury: Objection[], request: Objection[]): Group[] {
   for (const s of SEVERITIES) groups.push({ key: s, items: jury.filter((o) => o.correction && o.severity === s) });
   groups.push({ key: "notes", items: [...jury, ...request].filter((o) => !o.correction) });
   return groups.filter((g) => g.items.length > 0);
+}
+
+/**
+ * Le bac d'une Objection : une Correction à décider (`fix`), une Correction qui ajoute un mot que
+ * rien ne prouve (`confirm` : « Je confirme » ou rien), ou pas de Correction possible (`none` :
+ * écartée par les règles d'honnêteté, ou visant tout le CV).
+ */
+export type Tray = "fix" | "confirm" | "none";
+export function trayOf(o: Objection): Tray {
+  if (!o.correction || !o.line) return "none";
+  return isText(o.correction) && o.correction.unsourced.length > 0 ? "confirm" : "fix";
+}
+
+/**
+ * Les Conflits : sur une même Ligne, des Corrections de Juges DIFFÉRENTS qui ne peuvent pas entrer
+ * ensemble (`clash`) — l'ATS veut un mot, le Manager le retire. La Demande de la personne n'est
+ * jamais en conflit (c'est sa parole). Clé : la Ligne ; valeur : ses Corrections en jeu, dans
+ * l'ordre reçu. C'est la personne qui tranche (`settle`).
+ */
+export function conflictsOf(objections: Objection[]): Map<string, Objection[]> {
+  const out = new Map<string, Objection[]>();
+  const judged = objections.filter((o) => o.line && o.correction && !o.judges.includes("request"));
+  for (const o of judged) {
+    const rivals = judged.filter(
+      (x) => x !== o && x.line === o.line && clash(gestureOf(o), gestureOf(x)) && !x.judges.some((j) => o.judges.includes(j)),
+    );
+    if (rivals.length === 0) continue;
+    const members = out.get(o.line!) ?? [];
+    if (!members.includes(o)) members.push(o);
+    out.set(o.line!, members);
+  }
+  for (const [line, members] of out) out.set(line, judged.filter((o) => members.includes(o)));
+  return out;
+}
+
+/** Ce qu'un Juge dit du CV, d'après ses Objections : la plus grave, et combien restent à décider. */
+export interface Verdict {
+  judge: Judge;
+  worst: Severity | null;
+  /** Toutes ses Objections ; celles à décider pas encore décidées ; celles déjà décidées. */
+  total: number;
+  open: number;
+  decided: number;
+}
+export function verdictsOf(a: Pick<Adaptation, "objections" | "requestCorrections" | "decisions">): Verdict[] {
+  const all = [...a.objections, ...a.requestCorrections];
+  const judges: Judge[] = [...JUDGES, ...(a.requestCorrections.length ? (["request"] as const) : [])];
+  return judges.map((judge) => {
+    const mine = all.filter((o) => o.judges.includes(judge));
+    const worst = SEVERITIES.find((s) => mine.some((o) => o.severity === s)) ?? null;
+    const decidable = mine.filter((o) => trayOf(o) !== "none");
+    const decided = decidable.filter((o) => a.decisions[o.id]).length;
+    return { judge, worst, total: mine.length, open: decidable.length - decided, decided };
+  });
+}
+
+/** Où en est la personne : les Corrections décidées (gardées, modifiées, écartées) sur celles à décider. */
+export function progressOf(a: Pick<Adaptation, "objections" | "requestCorrections" | "decisions">): { decided: number; total: number } {
+  const open = [...a.objections, ...a.requestCorrections].filter((o) => trayOf(o) !== "none");
+  return { decided: open.filter((o) => a.decisions[o.id]).length, total: open.length };
+}
+
+/** Pour l'aperçu : les Objections qui visent chaque Ligne. */
+export function objectionsByLine(all: Objection[]): Map<string, Objection[]> {
+  const out = new Map<string, Objection[]>();
+  for (const o of all) if (o.line) out.set(o.line, [...(out.get(o.line) ?? []), o]);
+  return out;
+}
+
+/** Un morceau du diff mot à mot : gardé, retiré (barré) ou ajouté. */
+export interface DiffPart {
+  kind: "same" | "del" | "add";
+  text: string;
+}
+
+/** Un mot (« C++ », « price-time », « github.com ») ou une ponctuation, avec les espaces qui le suivent. */
+const TOKEN = /[\p{L}\p{N}](?:[\p{L}\p{N}+#'’\-]|\.(?=[\p{L}\p{N}]))*\s*|[^\s\p{L}\p{N}]+\s*|\s+/gu;
+
+/**
+ * Le diff mot à mot d'une Ligne et de sa Correction (plus longue sous-suite commune ; mots et ponctuation
+ * à part, les espaces suivent leur mot). Les lignes d'un CV sont courtes : le calcul en n × m reste petit, borné à 400
+ * mots par côté (au-delà : tout l'ancien retiré, tout le nouveau ajouté).
+ */
+export function wordDiff(before: string, after: string): DiffPart[] {
+  const a = before.match(TOKEN) ?? [];
+  const b = after.match(TOKEN) ?? [];
+  const parts: DiffPart[] = [];
+  const push = (kind: DiffPart["kind"], text: string) => {
+    const last = parts.at(-1);
+    if (last && last.kind === kind) last.text += text;
+    else parts.push({ kind, text });
+  };
+  if (a.length > 400 || b.length > 400) {
+    if (before) push("del", before);
+    if (after) push("add", after);
+    return parts;
+  }
+  const same = (i: number, j: number) => a[i].trimEnd() === b[j].trimEnd();
+  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i -= 1) for (let j = b.length - 1; j >= 0; j -= 1) lcs[i][j] = same(i, j) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (same(i, j)) {
+      // Même mot : on garde l'espace qui suit s'il y en a un d'un côté (« seconde » puis un retrait).
+      push("same", a[i].length > b[j].length ? a[i] : b[j]);
+      i += 1;
+      j += 1;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      push("del", a[i++]);
+    } else {
+      push("add", b[j++]);
+    }
+  }
+  while (i < a.length) push("del", a[i++]);
+  while (j < b.length) push("add", b[j++]);
+  return parts;
+}
+
+/** Part du texte gardé tel quel dans un diff (0 à 1) : sous un tiers, l'ancien et le nouveau se lisent mieux l'un sous l'autre. */
+export function sameShare(parts: DiffPart[]): number {
+  const sum = (kind: DiffPart["kind"]) => parts.filter((p) => p.kind === kind).reduce((n, p) => n + p.text.length, 0);
+  const same = sum("same");
+  const longest = Math.max(same + sum("del"), same + sum("add"));
+  return longest === 0 ? 1 : same / longest;
 }
 
 /** L'empreinte de ce que le PDF montre : la Version adaptée et l'en-tête. */

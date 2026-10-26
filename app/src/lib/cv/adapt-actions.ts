@@ -13,7 +13,7 @@ import { logEvent } from "../log";
 import { rateLimit, retryDelayLabel } from "../rate-limit";
 import { adaptedVersion, digestOf, effectiveCorrections, parseAdaptation, type Adaptation, type Header } from "./adapt";
 import { deleteAdaptation, headerFromProfile, pdfLink, readAdaptation, readAdaptationById, readAdaptedOffers, readBaseNow, readOffer, requestJury, requestMore, saveChoices, saveHeader, storePdf } from "./adapt-db";
-import { demoAdaptation } from "./adapt-demo";
+import { DEMO_STATES, demoAdaptation, demoVariant, type DemoState } from "./adapt-demo";
 import { isUuid } from "./db";
 import { composePdf, TooLong } from "./pdf";
 import { cvAccount as account, cvFailed, type CvAccount, type Done } from "./server";
@@ -31,12 +31,15 @@ function changedSince(adaptation: Adaptation | null, now: { id: string; text: st
   return key(adaptation.base) !== key(now);
 }
 
-export async function loadAdaptation(opportunityId: string): Promise<AdaptLoad> {
+/** `demo` : l'état montré en démonstration (sans compte seulement ; ignoré sinon). */
+export async function loadAdaptation(opportunityId: string, demo?: string): Promise<AdaptLoad> {
   try {
     const me = await account();
     if (!me) {
       const offer = { title: "Technology Developer Intern", company: "Nordlys Bank" };
-      return { ok: true, mode: "demo", offer, adaptation: demoAdaptation(String(opportunityId)), baseCount: 10, baseChanged: false, headerDefault: { name: "Camille Martin", contacts: [] } };
+      const state: DemoState = DEMO_STATES.includes(demo as DemoState) ? (demo as DemoState) : "jury";
+      const { adaptation, baseChanged } = demoVariant(String(opportunityId), state);
+      return { ok: true, mode: "demo", offer, adaptation, baseCount: 10, baseChanged, headerDefault: { name: "Camille Martin", contacts: [] } };
     }
     const [read, now, header, offer] = await Promise.all([
       readAdaptation(me.sb, String(opportunityId)),
