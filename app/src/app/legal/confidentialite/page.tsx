@@ -108,6 +108,12 @@ export default function ConfidentialitePage() {
             <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
             Base : intérêt légitime.
           </li>
+          <li>
+            <b>Provenance de l&apos;inscription</b> — si vous arrivez par un lien de campagne, son nom
+            (par exemple « linkedin » ou « invite »), gardé une fois avec votre compte. Pour savoir quels canaux
+            font connaître Kairo, en chiffres agrégés seulement. Ni adresse, ni page visitée, ni texte libre.
+            Base : intérêt légitime. Effacée avec votre compte.
+          </li>
         </ul>
         <p>
           Les offres affichées sont des annonces publiques collectées sur leurs sites d&apos;origine ; elles

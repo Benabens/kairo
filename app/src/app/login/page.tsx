@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { KairoLockup } from "@/components/shell/brand";
 import { signupOpen } from "@/lib/access";
+import { attributionFromParams } from "@/lib/attribution";
 import { googleProviderEnabled } from "@/lib/auth-providers";
 import { turnstileSiteKey } from "@/lib/captcha";
 import { LEGAL_PATHS } from "@/lib/legal";
@@ -28,11 +29,14 @@ const URL_ERRORS: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [{ error }, google] = await Promise.all([searchParams, googleProviderEnabled()]);
+  const [params, google] = await Promise.all([searchParams, googleProviderEnabled()]);
+  const error = typeof params.error === "string" ? params.error : undefined;
   const urlError = error ? URL_ERRORS[error] : null;
   const open = signupOpen();
+  // Source de la visite (utm, ref), venue de la landing : suit l'inscription (migration 191).
+  const attribution = open ? attributionFromParams(params) : null;
 
   return (
     <main className="login-wrap">
@@ -47,11 +51,11 @@ export default async function LoginPage({
           </p>
         </div>
         {urlError ? <p className="login-msg error" role="alert">{urlError}</p> : null}
-        <GoogleButton enabled={google} />
+        <GoogleButton enabled={google} attribution={attribution} />
         <div className="login-or" role="separator" aria-label="ou">
           <span>ou par email</span>
         </div>
-        <LoginForm captchaSiteKey={turnstileSiteKey()} />
+        <LoginForm captchaSiteKey={turnstileSiteKey()} attribution={attribution} />
         {open ? (
           <p className="login-hint">
             En continuant, tu confirmes avoir 16 ans ou plus et tu acceptes les{" "}
