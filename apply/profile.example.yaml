@@ -62,6 +62,20 @@ spoken_languages: []   # ex. [French, English]
 # plusieurs options est départagé par les suivants, sinon la question t'est posée) ; « plusieurs
 # choix » : tout ce qui correspond. Vide : la question t'est posée.
 role_preference: []
+# Tes travaux de recherche : articles, prépublications, posters, rapports, mémoires (brief du
+# 26/10). Le copilote les cite quand un formulaire demande tes publications, un lien arXiv ou
+# ton expérience de recherche — chacun avec son statut, rien d'ajouté. Liste vide : la question
+# t'est posée (jamais un « N/A » ni un « en cours » écrit à ta place). Un travail :
+#   - kind: paper        # paper | preprint | workshop | poster | report | thesis
+#     title: ""
+#     authors: []        # dans l'ordre de la publication, ex. [Ada Martin, Bo Chen]
+#     position: null     # ta place parmi les auteurs (1 = premier·e)
+#     venue: ""          # conférence, revue, workshop ou labo, ex. « NeurIPS 2026 »
+#     date: ""           # AAAA ou AAAA-MM
+#     status: ""         # published (ou en ligne) | accepted | submitted | in_preparation
+#     link: ""           # arXiv, DOI, PDF ou dépôt (https://…)
+#     supervisor: ""     # encadrant·e, si tu veux le citer
+research: []
 documents:
   cv_general: ""       # chemin absolu du PDF
   cv_tech: ""          # variante tech si elle existe
