@@ -8,25 +8,28 @@ Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/h
 (`docs/audit-ux-2026-09-v2.md`) : sélecteur d'espace = **GlassMenu**, le menu « verre dépoli » (`shell/glass-menu.tsx`, seule exception au
 « pas de glass », touches 1/2/3, dock bas-centré ≤ 640 px) ; glossaire étendu (*source*, *noter / notation*, *l'IA*, *entreprise*). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (28/09, `docs/RESEAU.md`).
 
-## Proposition « AIApply » (25/10/2026, branche `ux-aiapply`, PAS fusionnée)
+## DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 — branche `ux-aiapply`, PR #84, pas encore fusionnée)
 
-En attente des choix de Ben (labo `mockups/labo-aiapply/`, rapport `docs/refonte-aiapply/RAPPORT.md`, captures
-`design-refs/aiapply/`). Sur la branche, ce qui suit **remplace** les sections plus bas ; main reste la refonte « Kravio ».
-- **Shell** : fond `--bg-canvas` derrière deux panneaux flottants à rayon 16 (`--r-5`) — le **rail** de 64 px (logo v9,
-  ⌘K, une icône par écran, libellé en bulle au survol / focus et dans `aria-label`, pastilles rouges `--badge` sur
-  Aujourd'hui et Inbox seulement, avatar → menu du compte) et la page. Plus de topbar : chaque page porte son en-tête
-  (titre, statut vivant `ScanStatus`, `PageTools` à droite : quota de l'IA, sélecteur d'espace, « Scanner » en pilule).
-- **Typo** : Outfit (police de la référence), 400 texte / 500 libellés / 600 titres ; JetBrains Mono reste pour le code.
-- **Boutons** : action principale en pilule violette (`--accent-solid` = #5b5bf0 en clair), « Postuler » en pilule verte
-  (`--go-solid`, `.btn-go`), action destructive en texte rouge (`.btn-text.danger`), secondaire en pilule blanche.
-- **Inbox** : bande d'état à trois sections à filets (`.status-strip`), onglets soulignés à compteur en pastille
-  (`.jobs-tabs` : À trier · Wishlist · Envoyées · Ignorées), recherche = ⌘K, tableau sans bord (`.jobs-thead` /
-  `.jobs-row` : entreprise + statut en couleur, intitulé + note ★ + ⓘ, échéance, actions toujours visibles, colonne
-  d'actions à largeur fixe). Les en-têtes de palier restent (13/10).
+Rapport : `docs/refonte-aiapply/RAPPORT.md` ; captures `design-refs/aiapply/` (référence) et `design-refs/aiapply/choix-ben-26-10/`
+(choix). Sur la branche, ce qui suit **remplace** les sections plus bas ; main reste la refonte « Kravio » jusqu'à la fusion.
+- **Shell** : fond `--bg-canvas` derrière deux panneaux flottants à rayon 16 (`--r-5`) — la **sidebar « C »** de 216 px
+  (logo v9, « Rechercher ⌘K », libellés en ligne, compteurs dans le libellé « Pipeline · 9 », pastilles violettes
+  `--badge` = l'accent sur Aujourd'hui et Inbox seulement, pas de titres de section, « Dernier scan », avatar → menu du
+  compte) et la page. ≤ 920 px : rail d'icônes de 64 px, libellé en bulle. Plus de topbar : chaque page porte son en-tête,
+  `PageTools` à droite (quota de l'IA, sélecteur d'espace, « Scanner » en pilule).
+- **Typo** : Outfit partout, chiffres compris (400 texte / 500 libellés / 600 titres) ; JetBrains Mono seulement pour le
+  code (`--font-code` : éditeur des Entretiens, extraits, `code` / `pre`).
+- **Couleur** : accent = le périwinkle de Kairo ; « Postuler » en pilule verte (`--go-solid`, `.btn-go`) ; action
+  destructive en texte rouge (`.btn-text.danger`). Sombre à l'ouverture, clair au choix.
+- **Inbox** : la structure de main (titre, chapeau, barre « une ligne », puces, en-têtes de palier) et un tableau sans bord
+  (`.jobs-thead` / `.jobs-row`) : **la note d'abord** (pastille ★ teintée au palier), entreprise + statut en couleur,
+  intitulé + raison de la note + lieu · type · marques, échéance, actions toujours visibles (Ignorer · Wishlist ·
+  Postuler, colonne à largeur fixe). « Postuler » ouvre la fiche et lance le copilote.
 - **Fiche** : logo 50 px, puces grises (`.fit-chip`), badge « 90/100 | Excellent » au palier (`.fit-badge`), actions en
   ligne, colonne grise collante (`.fit-aside` : « Pourquoi ce score », « Exigences » = Ce qui colle / Écarts), « En bref ».
-- **Courrier** : liste (`.mail-item`, étiquettes pastel `.mtag`) + volet de lecture (`.mail-pane`), état vide.
-- **Segments** (`.seg`) : onglets soulignés violets avec compteur en pastille. Cartes et sections : rayon 16, sans ombre.
+- **Courrier** : liste (`.mail-item`, étiquettes pastel `.mtag`) + volet de lecture (`.mail-pane`), état vide ;
+  `/courrier?mail=<id>` ouvre un e-mail.
+- **Segments** (`.seg`) : onglets soulignés avec compteur en pastille. Cartes et sections : rayon 16, sans ombre.
 - **Contraste** : tout texte ≥ 4,5:1 mesuré sur le rendu, deux thèmes (`docs/refonte-aiapply/contrastes.txt`).
 
 ## Theme
