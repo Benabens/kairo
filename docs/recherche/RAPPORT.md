@@ -101,7 +101,7 @@ ne vise qu'une aide (« not eligible for the stipend ») → « à vérifier ».
 années (« 2 years of programming experience » n'en est pas une) et le genre « réservé / exclu » d'un
 établissement. Date limite : un mot de clôture dans une proposition de candidature, la fin d'un intervalle
 de candidature, ou une citation qui n'est que la date ; jamais après « notified by », « runs until »,
-« letters are due », « extended » (français compris). `research_read.VERSION` passe à 2 (puis 3) : les pages
+« letters are due », « extended » (français compris). `research_read.VERSION` passe à 2 (puis 3, puis 4) : les pages
 déjà lues sont relues. Coût assumé : quelques conditions réelles passent d'« éligible » à « à vérifier » (OIST :
 « or those who have graduated… » ; MIT : « non-graduating seniors ») — jamais l'inverse.
 
@@ -115,6 +115,15 @@ until », « to international students », « overtime ») et une somme seule ne
 dit non payé. Date limite : « by / until / before » seulement à six mots d'un mot de candidature
 (« applicants » n'en est pas un), une date prioritaire ou anticipée n'est jamais LA date limite, une
 citation « nue » ne contient qu'un mois, un jour, une heure, un fuseau. Lecture v3.
+
+Cinquième relecture (4 bloquants, tournures réelles des pages REU / SURF / labos européens) : années au
+futur (« who will be juniors or seniors in Fall 2027 », « entering their junior year ») lues comme
+« rising », années achevées (« completed their sophomore or junior year ») élargies d'un an ; « may also
+apply » n'est jamais le seul niveau admis ; un pays d'une énumération qu'on ne connaît pas (« EU/EFTA »
+avant d'ajouter l'AELE, un groupe inconnu) rend la phrase illisible au lieu de disparaître, et les noms
+anglais de tous les pays de `scoring/geo.py` sont lus ; une aide à trouver soi-même (« own funding »,
+« Erasmus+ », « external scholarships ») n'est pas une allocation du programme ; « full consideration »
+est une date prioritaire. Lecture v4.
 
 Gardé tel quel, assumé : le filtre « Éligibles seulement » est sur `/labos`, pas dans l'Inbox (dont le seuil
 70+ cache de fait un programme non éligible : il descend, il n'est pas écarté) ; une date limite n'entre

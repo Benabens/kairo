@@ -27,12 +27,12 @@ from datetime import date
 from deadlines import _DATE_RE, _MONTHS, _candidates
 from deadlines_llm import _fold
 from scoring import eligibility as el
+from scoring import geo
 from scoring.geo import EU_EEA, REGIONS
 
 # À incrémenter quand la lecture change : les pages sont alors relues par le modèle.
-VERSION = (
-    3  # 26/10 : négations et atténuations lues par le code (troisième et quatrième relectures)
-)
+# 26/10 : négations, atténuations et listes lues par le code (relectures 3 à 5).
+VERSION = 4
 _MIN_QUOTE = 6
 # Une citation est une phrase, pas un paragraphe : le catalogue est lu par tous les comptes, la
 # plupart des sites interdisent d'en republier le contenu (docs/recherche/CONDITIONS.md).
@@ -86,6 +86,18 @@ _COUNTRY_STEMS: dict[str, tuple[str, ...]] = {
     "FR": ("französisch", "franzosisch"),
     "CH": ("schweizer",),
 }
+_EFTA = frozenset({"CH", "IS", "LI", "NO"})
+_EFTA_RE = re.compile(r"(?<![A-Za-z])(?:EFTA|AELE)(?![A-Za-z])|european free trade", re.I)
+# Le nom anglais de chaque pays de geo.py (« Finland », « Norway »…) ; pas ses noms locaux : dans
+# « für … Studierende an Hochschulen in Deutschland », l'Allemagne est la destination.
+_GEO_NAMES: dict[str, tuple[str, ...]] = {
+    code: (names[0],) for code, names in geo._COUNTRIES.items() if len(names[0]) > 3
+}
+# Une énumération de noms propres (« Finland, Sweden, Norway and Denmark », « EU/EFTA ») :
+# un seul élément inconnu et la phrase est illisible — jamais un pays perdu en silence.
+_LIST_ITEM = r"[A-Z][\w.'+-]*(?:\s+[A-Z][\w.'+-]*){0,2}"
+_LIST_SEP = r"\s*(?:,|/|&|\band\b|\bor\b)\s*"
+_LIST_RE = re.compile(rf"{_LIST_ITEM}(?:{_LIST_SEP}{_LIST_ITEM})+")
 _EU_RE = re.compile(r"(?<![A-Za-z])(?:EU|E\.U\.)(?![A-Za-z])|european union", re.I)
 _EEA_RE = re.compile(r"(?<![A-Za-z])EEA(?![A-Za-z])|european economic area", re.I)
 _NORTH_AMERICA_RE = re.compile(r"north americ", re.I)
@@ -145,7 +157,9 @@ _HEDGE_RE = re.compile(
 _ADMITS_RE = re.compile(r"\beligible\b|\baccept|\badmit|\bqualif|available to", re.I)
 _IMPOSES_RE = re.compile(
     r"\bonly\b|\bmust\b|limited to|restricted to|reserved for|exclusively|open to|"
-    r"designed for|intended for|required|\bshould be\b|\bneed to be\b|\bhave to be\b",
+    r"designed for|intended for|required|\bshould be\b|\bneed to be\b|\bhave to be\b|"
+    r"\bnur\b|ausschließlich|\bfür\b|réservé|uniquement|seulement|\bouvert aux?\b|"
+    r"\bdoi(?:t|vent)\b",
     re.I,
 )
 # Ce qui ouvre au lieu de restreindre, ou rend la phrase conditionnelle : à vérifier.
@@ -216,11 +230,26 @@ def countries_in(quote: str, kind: str, groups: dict[str, list[str]]) -> tuple[s
         found |= _EU
     if _NORTH_AMERICA_RE.search(quote):
         found |= {"US", "CA"}
+    if _EFTA_RE.search(quote):
+        found |= _EFTA
+    for code, names in _GEO_NAMES.items():
+        if any(_words_in(folded, _fold(n)) for n in names):
+            found.add(code)
     # « a European university » : l'Europe (UE, EEE, Royaume-Uni, Suisse). Une nationalité
     # « européenne » ne dit pas laquelle : elle reste illisible.
     if kind == "enrolled_country" and _EUROPE_RE.search(quote) and not _EU_RE.search(quote):
         found |= _EUROPE
     return tuple(sorted(found)) or None
+
+
+def unknown_in_list(text: str, kind: str, groups: dict[str, list[str]]) -> bool:
+    """Une énumération où un nom propre n'est pas un pays connu, à côté d'un qui l'est."""
+    for m in _LIST_RE.finditer(text):
+        items = [i for i in re.split(_LIST_SEP, m.group(0)) if i]
+        known = [countries_in(i, kind, groups) is not None for i in items]
+        if any(known) and not all(known):
+            return True
+    return False
 
 
 def country_sense(said: str, kind: str, groups: dict[str, list[str]]) -> tuple[bool, bool]:
@@ -235,6 +264,7 @@ def country_sense(said: str, kind: str, groups: dict[str, list[str]]) -> tuple[b
         or _AID_ONLY_RE.search(text)
         or _HEDGE_RE.search(text)
         or re.search(r"\bbut\b", text, re.I)
+        or unknown_in_list(text, kind, groups)
     ):
         return False, False
     forms = [m.span() for m in _EXCLUDES_RE.finditer(text)]
@@ -291,8 +321,20 @@ _ORDINALS = {
 }
 _CLASSES = {"freshman": 1, "freshmen": 1, "sophomore": 2, "junior": 3, "senior": 4}
 _NUM = r"(first|1st|one|second|2nd|two|third|3rd|three|fourth|4th|four|fifth|5th|five|\d)"
+_COMPLETED_CLASS_RE = re.compile(
+    r"complet(?:ed|ing|ion of)\s+(?:the\s+|their\s+|your\s+)?"
+    r"(freshman|sophomore|junior|senior)\s+year",
+    re.I,
+)
+# Une année dite au futur : on y sera à la rentrée qui suit le programme.
+_FUTURE_YEAR_RE = re.compile(
+    r"\brising\b|\bwill be\b|\bentering\b|\bin (?:the )?(?:fall|autumn)\b|"
+    r"\bnext (?:academic )?year\b",
+    re.I,
+)
 _COMPLETED_RE = re.compile(
-    rf"complet(?:ed|ing|ion of)\s+(?:the\s+)?(?:at\s+least\s+|a\s+minimum\s+of\s+)?{_NUM}"
+    r"complet(?:ed|ing|ion of)\s+(?:the\s+|their\s+|your\s+)?"
+    rf"(?:at\s+least\s+|a\s+minimum\s+of\s+)?{_NUM}"
     r"(?:st|nd|rd|th)?\s+(?:full[- ]time\s+|academic\s+|full\s+)?(?:years?|semesters?)",
     re.I,
 )
@@ -371,7 +413,12 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
     text = quote.replace("’", "'")
     # « (not PhD) » parle du niveau, pas de l'année : connue aussi.
     known = [m.span() for rx in (_FIRST_YEARS_OUT_RE, _NOT_LEVEL_RE) for m in rx.finditer(text)]
-    if not negations_known(text, known) or _AID_ONLY_RE.search(text) or _HEDGE_RE.search(text):
+    if (
+        not negations_known(text, known)
+        or _AID_ONLY_RE.search(text)
+        or _HEDGE_RE.search(text)
+        or _WIDENS_RE.search(text)
+    ):
         return None
     # « one year of study remaining », « 3rd year of a Bachelor's or 1st year of a Master's » :
     # l'année se compte autrement, à vérifier.
@@ -384,6 +431,10 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
     }
     if re.search(r"remaining|\bleft\b", text, re.I) or len(counted_in) > 1:
         return None
+    m = _COMPLETED_CLASS_RE.search(quote)
+    if m:
+        n = _CLASSES[m.group(1).lower()]
+        return (n, None, None) if _BY_START_RE.search(quote) else (n, n + 1, None)
     m = _COMPLETED_RE.search(quote)
     if m:
         n = _n(m.group(1))
@@ -392,15 +443,27 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
         return (n, None, None) if _BY_START_RE.search(quote) else (n, n + 1, None)
     if _FIRST_YEARS_OUT_RE.search(quote):
         return 2, None, None
-    # « rising juniors and seniors » : « rising » vaut pour toute l'énumération.
-    rising = bool(re.search(r"\brising\b", quote, re.I))
+    # « rising juniors and seniors », « who will be juniors or seniors in fall 2027 » : le futur
+    # vaut pour toute l'énumération — on y est l'année d'avant.
+    rising = bool(_FUTURE_YEAR_RE.search(quote))
     classes = [
         _CLASSES[c.lower().rstrip("s") if not c.lower().startswith("fresh") else "freshman"]
         - (1 if rising else 0)
         for _, c in _CLASS_RE.findall(quote)
     ]
+    # « who have completed their sophomore or junior year » : on est dans l'année d'après, ou
+    # encore dans celle-là à la candidature — la fourchette s'élargit d'un an vers le haut.
+    done = (
+        1
+        if re.search(
+            r"complet\w*\s+(?:\w+\s+){0,3}?(?:freshm|sophom|junior|senior|\d|first|second|third|fourth)",
+            quote,
+            re.I,
+        )
+        else 0
+    )
     if classes:
-        return min(classes), None, max(classes)
+        return min(classes), None, max(classes) + done
     if re.search(r"\b(final|last)\b[^.]{0,20}\byears?\b", quote, re.I):
         return None
     for m in _YEAR_RE.finditer(quote):
@@ -411,8 +474,11 @@ def years_of(quote: str) -> tuple[int | None, int | None, int | None] | None:
             return None  # « 2 years of research experience » : pas une année d'études
         if not _ORDINAL_RE.search(m.group(0)) and _DEGREE_LENGTH_RE.match(quote, m.end()):
             continue
-        years = [_n(w) for w in re.findall(rf"(?<![\w]){_NUM}", m.group(0), re.I)]
-        return min(years), None, None if _OPEN_ENDED_RE.search(quote) else max(years)
+        years = [
+            max(1, _n(w) - (1 if rising else 0))
+            for w in re.findall(rf"(?<![\w]){_NUM}", m.group(0), re.I)
+        ]
+        return min(years), None, None if _OPEN_ENDED_RE.search(quote) else max(years) + done
     return None
 
 
@@ -455,7 +521,12 @@ def levels_of(quote: str) -> tuple[tuple[str, ...], bool] | None:
     admis, et la phrase est une exclusion) ; « (not a PhD) » exclut ce qui suit « not ». Une
     négation d'une autre forme (« must not yet be enrolled in a PhD ») : illisible."""
     text = quote.replace("’", "'")
-    if _HOLDS_RE.search(text) or _AID_ONLY_RE.search(text) or _HEDGE_RE.search(text):
+    if (
+        _HOLDS_RE.search(text)
+        or _AID_ONLY_RE.search(text)
+        or _HEDGE_RE.search(text)
+        or _WIDENS_RE.search(text)
+    ):
         return None
     admitted: set[str] = set()
     excluded: set[str] = set()
@@ -508,12 +579,15 @@ _APP_VERB_RE = re.compile(
     re.I,
 )
 _PRIORITY_RE = re.compile(
-    r"priority|\bearly\b|preferred|first[- ]round|considered first|first consideration", re.I
+    r"priority|\bearly\b|preferred|first[- ]round|considered first|"
+    r"(?:first|full|best|guaranteed) consideration",
+    re.I,
 )
 _OTHER_EVENT_RE = re.compile(
     r"notif|announc|result|décision|decision|interview|entretien|\bstart|\bbegin|\bruns?\b|\bheld\b|"
     r"takes? place|arriv|letter|reference|recommend|referee|transcript|extend|\boffers?\b|"
-    r"respon[sd]|\brepl(?:y|ies)\b|\binform|contact",
+    r"respon[sd]|\brepl(?:y|ies)\b|\binform|contact|housing|accommodation|\bvisa|travel|"
+    r"insurance",
     re.I,
 )
 _JOIN_RE = re.compile(r"\s*(?:,\s*)?(?:to|until|till|through|[–—-]|and|au|bis)\s*", re.I)
@@ -694,6 +768,15 @@ _NOT_ABOUT_EXISTENCE_RE = re.compile(
 _MONEY_RE = re.compile(rf"\b{_MONEY_WORD}\b", re.I)
 # Un frais à payer n'est pas un financement.
 _FEE_RE = re.compile(r"\bfees?\b|tuition|\bcharged?\b", re.I)
+# « find their own funding », « funded by their home university », « apply for external
+# scholarships », « Erasmus+ » : une aide d'ailleurs, à vérifier.
+_ELSEWHERE_RE = re.compile(
+    r"\bown\s+(?:funding|stipend|scholarship|grant|financ)|find\s+(?:their|your)\s+own|"
+    r"\bexternal\s+(?:funding|scholarships?|grants?|support)|home\s+(?:university|institution)|"
+    r"erasmus|apply\s+for\s+(?:an?\s+)?(?:external\s+|own\s+)?(?:funding|scholarships?|grants?)|"
+    r"(?:expected|required)\s+to\s+(?:be\s+funded|secure|obtain|find)|funded\s+by\s+(?:their|your)",
+    re.I,
+)
 _CLAUSE_RE = re.compile(
     r";|\.(?=\s|$)|[()]|\bbut\b|\bhowever\b|\bwhereas\b|\balthough\b|\bthough\b|"
     r"\bwhile\b|,\s*(?:and|but)\b",
@@ -716,6 +799,8 @@ def funding_value(value: str, quote: str) -> str | None:
     """Le financement que la PHRASE dit — le code tranche, la lecture du modèle ne fait que
     départager une somme seule : « unpaid » si elle dit qu'on ne l'est pas ; « paid » pour un
     salaire ; « stipend » pour une allocation ou une bourse ; None si elle ne dit rien de tel."""
+    if _ELSEWHERE_RE.search(quote) or _HEDGE_RE.search(quote):
+        return None
     unpaid = salary = stipend = amount = False
     for clause in _CLAUSE_RE.split(quote.replace("’", "'")):
         if _FEE_RE.search(clause):

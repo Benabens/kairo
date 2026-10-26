@@ -98,10 +98,15 @@ def test_un_groupe_de_pays_vient_du_registre_ou_reste_illisible() -> None:
     quote = "Open to nationals of CERN Member States and Associate Member States."
     (unknown,) = read({"conditions": [cond("citizenship", quote)]}, page).conditions
     assert unknown.readable is False
-    groups = {"CERN Member States": ["CH", "FR", "DE"]}
+    # Un groupe connu à côté d'un inconnu (« Associate Member States ») : illisible, jamais
+    # réduit au seul groupe connu.
+    half = {"CERN Member States": ["CH", "FR", "DE"]}
+    (partial,) = read({"conditions": [cond("citizenship", quote)]}, page, half).conditions
+    assert partial.readable is False
+    groups = {**half, "Associate Member States": ["IN", "UA"]}
     (known,) = read({"conditions": [cond("citizenship", quote)]}, page, groups).conditions
     assert known.readable is True
-    assert set(known.countries) == {"CH", "FR", "DE"}
+    assert set(known.countries) == {"CH", "FR", "DE", "IN", "UA"}
 
 
 def test_l_union_europeenne_est_un_ensemble_de_pays() -> None:
@@ -802,3 +807,91 @@ def test_quatrieme_relecture_pays_suite(text, expected) -> None:
     countries, negated, readable = _country(text)
     code, neg, ok = expected
     assert code in countries and readable is ok and (negated is neg or not ok), text
+
+
+# --------------------------------------------------------------------------------------------- #
+# Cinquième relecture (26/10) : tournures réelles des pages REU / SURF / stages de labo européens.
+# --------------------------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Applicants must be undergraduates who will be juniors or seniors in Fall 2027.",
+            (2, None, 3),
+        ),
+        ("Students entering their junior or senior year in fall 2027 are eligible.", (2, None, 3)),
+        ("Applicants must have completed their sophomore year by June 2027.", (2, None, None)),
+    ],
+)
+def test_cinquieme_relecture_annees_au_futur(text, expected) -> None:
+    assert rr.years_of(text) == expected, text
+
+
+def test_cinquieme_relecture_un_niveau_aussi_admis_n_est_pas_le_seul() -> None:
+    text = "Master's students may also apply."
+    (c,) = read({"conditions": [cond("study_level", text)]}, text).conditions
+    assert c.readable is False
+
+
+@pytest.mark.parametrize(
+    ("text", "codes", "readable"),
+    [
+        ("Applicants must be EU/EFTA nationals.", {"FR", "CH", "NO", "IS", "LI"}, True),
+        (
+            "Only citizens of Finland, Sweden, Norway and Denmark are eligible.",
+            {"FI", "SE", "NO", "DK"},
+            True,
+        ),
+        ("Only citizens of Ruritania and Sweden are eligible.", set(), False),
+    ],
+)
+def test_cinquieme_relecture_aucun_pays_ne_disparait(text, codes, readable) -> None:
+    countries, _, ok = _country(text)
+    assert ok is readable and codes <= set(countries), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Students must find their own funding (e.g., Erasmus+ grant).",
+        "Interns are expected to be funded by their home university "
+        "or an Erasmus+ traineeship grant.",
+        "Applicants are encouraged to apply for external scholarships.",
+    ],
+)
+def test_cinquieme_relecture_financement_a_trouver_soi_meme(text) -> None:
+    for model in ("paid", "stipend", "unpaid"):
+        assert rr.funding_value(model, text) is None, (model, text)
+
+
+def test_cinquieme_relecture_dates_prioritaires_et_autres_demandes() -> None:
+    assert (
+        rr.deadline_of("Applications received by January 15, 2027 will receive full consideration.")
+        is None
+    )
+    assert rr.deadline_of("The deadline for housing applications is 1 May 2027.") is None
+
+
+def test_cinquieme_relecture_rise_en_allemand() -> None:
+    rise = (
+        "RISE Germany vermittelt Forschungspraktika für nordamerikanische, britische und irische "
+        "Bachelorstudierende an Hochschulen in Deutschland."
+    )
+    (c,) = rr.validate(
+        {"conditions": [cond("citizenship", rise)]},
+        rise,
+        today=TODAY,
+        institutions=INSTITUTIONS,
+        groups={},
+        programme="RISE Germany",
+    ).conditions
+    assert c.readable is True and set(c.countries) == {"US", "CA", "GB", "IE"}
+
+
+def test_cinquieme_relecture_annees_achevees() -> None:
+    assert rr.years_of(
+        "Open to students who have completed their 2nd or 3rd year of Bachelor studies."
+    ) == (2, None, 4)
+    assert rr.years_of(
+        "Open to undergraduate students who have completed their sophomore or junior year."
+    ) == (2, None, 4)
