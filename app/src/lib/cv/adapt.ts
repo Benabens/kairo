@@ -18,6 +18,8 @@ export const JUDGES: readonly Judge[] = ["ats", "recruiter", "manager"];
 export type Severity = "blocking" | "important" | "minor";
 export const SEVERITIES: readonly Severity[] = ["blocking", "important", "minor"];
 export type TextAction = "rewrite" | "clarify";
+/** Deux Demandes en plus par passe du jury (la base le garde aussi, `cv_jury_request_more`). */
+export const MAX_REQUESTS = 2;
 
 export type Correction =
   | { action: TextAction; text: string; unsourced: string[]; from: Record<string, string> }
@@ -170,6 +172,14 @@ function parseBase(v: unknown): BaseLine[] {
     .sort((a, b) => a.position - b.position);
 }
 
+/** Les coordonnées écrites sur une ligne, séparées par « · » ou « | ». */
+export const contactsOf = (text: string): string[] =>
+  text
+    .split(/\s*[·|]\s*/)
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .slice(0, 8);
+
 export function parseHeader(v: unknown): Header {
   if (!isObj(v)) return { name: "", contacts: [] };
   return { name: str(v.name).slice(0, 120), contacts: strings(v.contacts).map((c) => c.slice(0, 120)).slice(0, 8) };
@@ -203,15 +213,34 @@ export function parseAdaptation(row: Record<string, unknown>): Adaptation {
 
 // --- décider ---------------------------------------------------------------------------------
 
-const isText = (c: Correction | null): boolean => c?.action === "rewrite" || c?.action === "clarify";
+export const isText = (c: Correction | null | undefined): c is Extract<Correction, { action: TextAction }> => c?.action === "rewrite" || c?.action === "clarify";
 
-/** Une Correction peut-elle entrer telle quelle ? Garder ce qui est « à confirmer » demande « Je confirme ». */
+const foldWord = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Les mots « à confirmer » d'une Correction encore présents dans un texte (celui que la personne garde). */
+export function stillUnsourced(objection: Objection, text: string): string[] {
+  const c = objection.correction;
+  if (!isText(c)) return [];
+  const folded = foldWord(text);
+  return c.unsourced.filter((w) => {
+    const word = foldWord(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^\\p{L}\\p{N}])${word}(?=$|[^\\p{L}\\p{N}])`, "u").test(folded);
+  });
+}
+
+/**
+ * Une Correction peut-elle entrer ? Garder ce qui est « à confirmer » demande « Je confirme » ;
+ * la modifier aussi, tant que le texte gardé contient encore un mot sans Source.
+ */
 export function readyToKeep(objection: Objection, decision: Decision | undefined): boolean {
   if (!decision || decision.choice === "dismiss") return false;
-  if (decision.choice === "edit") return Boolean(decision.text?.trim()) && objection.line !== null;
+  if (decision.choice === "edit") {
+    const text = decision.text?.trim() ?? "";
+    return Boolean(text) && objection.line !== null && (stillUnsourced(objection, text).length === 0 || decision.confirmed === true);
+  }
   const c = objection.correction;
   if (!c) return false;
-  return c.action !== "rewrite" && c.action !== "clarify" ? true : c.unsourced.length === 0 || decision.confirmed === true;
+  return !isText(c) || c.unsourced.length === 0 || decision.confirmed === true;
 }
 
 /** Une Décision de plus. Garder (ou modifier) un texte de Ligne écarte les autres textes gardés pour cette Ligne. */

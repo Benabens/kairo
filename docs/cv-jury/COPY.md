@@ -7,8 +7,9 @@ Capitales réservées aux badges (BLOQUANT, IMPORTANT, MINEUR, À CONFIRMER).
 
 ## Entrées
 
-- Fiche d'une offre et file « À envoyer » : **« Adapter mon CV »** (la ligne dit déjà de quelle
-  offre il s'agit ; dans la fiche, le titre de la page complète « … à cette offre »).
+- Fiche d'une offre : **« Adapter mon CV à cette offre »** (« CV adapté à cette offre » quand le
+  PDF existe) ; file « À envoyer » : **« Adapter mon CV »** (la ligne dit déjà de quelle offre il
+  s'agit ; le nom accessible complète avec l'offre).
   Alternatives écartées : « Optimiser mon CV » (promet un résultat), « Passer le jury » (jargon
   interne), « CV sur mesure » (vague sur ce qui est fait).
 - Déjà un PDF adapté pour cette offre : **« CV adapté »** (mène à la même page).
@@ -16,7 +17,7 @@ Capitales réservées aux badges (BLOQUANT, IMPORTANT, MINEUR, À CONFIRMER).
 ## Page
 
 - Titre : **Adapter mon CV à cette offre** — sous-titre : « {poste}, {entreprise} ».
-- Ligne d'explication, une fois : « Trois lecteurs lisent ton CV de base contre cette offre et
+- Ligne d'explication, une fois : « Trois juges lisent ton CV de base contre cette offre et
   cherchent une raison de te rejeter. Tu décides de chaque correction : rien n'est changé sans
   toi. »
 - Les trois Juges (court / rôle) :

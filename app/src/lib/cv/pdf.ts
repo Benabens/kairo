@@ -89,7 +89,6 @@ interface Fonts {
   regular: PDFFont;
   bold: PDFFont;
   italic: PDFFont;
-  boldItalic: PDFFont;
 }
 interface Run {
   text: string;
@@ -254,7 +253,6 @@ export async function composePdf(version: AdaptedLine[], header: Header): Promis
     regular: await doc.embedFont(StandardFonts.TimesRoman),
     bold: await doc.embedFont(StandardFonts.TimesRomanBold),
     italic: await doc.embedFont(StandardFonts.TimesRomanItalic),
-    boldItalic: await doc.embedFont(StandardFonts.TimesRomanBoldItalic),
   };
   const supported = new Set(fonts.regular.getCharacterSet());
   const clean = (s: string) => writable(s, supported);

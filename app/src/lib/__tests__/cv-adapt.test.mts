@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adaptedVersion, decide, digestOf, effectiveCorrections, groupsOf, parseAdaptation, readyToKeep, sectionsOf, type BaseLine, type Objection } from "../cv/adapt.ts";
+import { readFileSync } from "node:fs";
+import { adaptedVersion, contactsOf, decide, digestOf, effectiveCorrections, groupsOf, parseAdaptation, readyToKeep, sectionsOf, stillUnsourced, type BaseLine, type Objection } from "../cv/adapt.ts";
 
 /** Le CV de base copié au moment du jury (fictif). */
 const BASE: BaseLine[] = [
@@ -48,8 +49,14 @@ test("à confirmer : garder demande « Je confirme », sinon la Correction n'ent
   assert.deepEqual(notConfirmed, []);
   const confirmed = effectiveCorrections({ objections: [unsure], requestCorrections: [], decisions: { o1: { choice: "keep", confirmed: true } }, manual: [] });
   assert.equal(adaptedVersion(BASE, confirmed).find((l) => l.id === "pr1")?.text, "Matching engine with price-time priority, Kubernetes");
-  // Modifiée par la personne : c'est son texte, il n'y a plus rien à confirmer.
+  // Modifiée par la personne : son texte, sans le mot en cause, n'a plus rien à confirmer…
   assert.equal(readyToKeep(unsure, { choice: "edit", text: "Matching engine with price-time priority" }), true);
+  // … mais garder le texte du Juge tel quel par « Modifier » ne contourne pas « Je confirme » (revue du 21/10).
+  const same = "Matching engine with price-time priority, Kubernetes";
+  assert.deepEqual(stillUnsourced(unsure, same), ["Kubernetes"]);
+  assert.deepEqual(stillUnsourced(unsure, "Matching engine, kubernetes-based"), ["Kubernetes"]);
+  assert.equal(readyToKeep(unsure, { choice: "edit", text: same }), false);
+  assert.equal(readyToKeep(unsure, { choice: "edit", text: same, confirmed: true }), true);
 });
 
 test("retirer une entrée retire ses puces ; retirer une puce ne touche qu'elle", () => {
@@ -139,4 +146,24 @@ test("ce que la base rend est relu prudemment : une forme inconnue est ignorée,
   assert.deepEqual(parsed.decisions, { o1: { choice: "keep" } });
   assert.deepEqual(parsed.manual.map((m) => m.id), ["m1"]);
   assert.deepEqual(parsed.header, { name: "Camille", contacts: ["a"] });
+});
+
+test("le témoin du worker (scraper/tests/fixtures/cvjury) se relit tel quel : même forme des deux côtés", () => {
+  const written = JSON.parse(readFileSync(new URL("../../../../scraper/tests/fixtures/cvjury/objections.json", import.meta.url), "utf8")) as { objections: Record<string, unknown>[] };
+  const parsed = parseAdaptation({ objections: written.objections }).objections;
+  assert.equal(parsed.length, written.objections.length);
+  parsed.forEach((o, i) => {
+    const raw = written.objections[i];
+    assert.equal(o.id, raw.id);
+    assert.equal(o.line, raw.line);
+    assert.equal(o.severity, raw.severity);
+    assert.deepEqual(o.judges, raw.judges);
+    assert.equal(o.correction?.action ?? null, (raw.correction as { action?: string } | null)?.action ?? null);
+    assert.deepEqual(o.dropped ?? null, raw.dropped ?? null);
+  });
+});
+
+test("les coordonnées de l'en-tête : séparées par « · » ou « | »", () => {
+  assert.deepEqual(contactsOf("camille@example.org · +33 6 00 00 00 00 |  github.com/camille ·"), ["camille@example.org", "+33 6 00 00 00 00", "github.com/camille"]);
+  assert.deepEqual(contactsOf(""), []);
 });

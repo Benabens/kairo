@@ -9,14 +9,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ADAPTED_BUCKET, adaptedPath } from "../copilot-documents";
 import { parseAdaptation, parseHeader, type Adaptation, type Decisions, type Header, type ManualCorrection } from "./adapt";
-import { isUuid } from "./db";
+import { isMissing, isUuid } from "./db";
 
 const COLUMNS =
   "id,opportunity_id,base,base_at,jury_status,jury_at,jury_retry_at,objections,request,request_status,request_count,request_corrections,decisions,manual,header,pdf_at,pdf_digest";
 
 export type AdaptationRead = { available: true; adaptation: Adaptation | null } | { available: false };
 
-const isMissing = (error: { code?: string }): boolean => error.code === "PGRST205" || error.code === "42P01" || error.code === "PGRST202";
 
 export async function readAdaptation(sb: SupabaseClient, opportunityId: string): Promise<AdaptationRead> {
   if (!isUuid(opportunityId)) return { available: true, adaptation: null };
@@ -59,16 +58,26 @@ export async function readBaseNow(sb: SupabaseClient): Promise<{ id: string; tex
   return (data ?? []) as { id: string; text: string }[];
 }
 
-/** Le message d'une RPC du jury, pour l'écran. */
-function rpcMessage(error: { code?: string; message: string }): string {
-  if (error.code === "54000") return "Trop de demandes en une heure : réessaie un peu plus tard.";
+/**
+ * Le message d'une RPC du jury, pour l'écran : lu par son indice (`hint` des `raise` de la 175),
+ * jamais par la phrase SQL — elle peut changer sans casser l'écran.
+ */
+const RPC_MESSAGE: Record<string, string> = {
+  "cv_jury:rate": "Trop de demandes en une heure : réessaie un peu plus tard.",
+  "cv_jury:base_empty": "Ton CV n'est pas encore découpé : enregistre-le dans Mon CV, puis reviens ici.",
+  "cv_jury:offer_unknown": "Cette offre n'est pas visible sur ton compte.",
+  "cv_jury:two_per_pass": "Deux demandes par passe : relance le jury pour en faire une autre.",
+  "cv_jury:jury_first": "La demande suit un jury lu : relance le jury.",
+  "cv_jury:empty_request": "Écris ce que tu veux changer.",
+  "cv_jury:too_long": "2 000 caractères au plus.",
+  "cv_jury:unknown_adaptation": "Cette adaptation n'existe plus : recharge la page.",
+};
+
+function rpcMessage(error: { code?: string; hint?: string | null; message: string }): string {
+  const known = error.hint ? RPC_MESSAGE[error.hint] : undefined;
+  if (known) return known;
   if (/paywall|abonnement|subscription/i.test(error.message)) return "Le jury demande un abonnement Kairo actif.";
-  if (/CV de base/.test(error.message)) return "Ton CV n'est pas encore découpé : enregistre-le dans Mon CV, puis reviens ici.";
-  if (/offre inconnue/.test(error.message)) return "Cette offre n'est pas visible sur ton compte.";
-  if (/deux demandes par passe/.test(error.message)) return "Deux demandes par passe : relance le jury pour en faire une autre.";
-  if (/demande vide/.test(error.message)) return "Écris ce que tu veux changer.";
-  if (/adaptation inconnue/.test(error.message)) return "Cette adaptation n'existe plus : recharge la page.";
-  return error.message;
+  return "La demande n'est pas partie. Réessaie.";
 }
 
 export async function requestJury(sb: SupabaseClient, opportunityId: string): Promise<void> {

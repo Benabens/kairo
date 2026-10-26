@@ -9,37 +9,20 @@
  * (démonstration, accès local sans connexion) : un jury fictif, rien n'est écrit.
  * Rien du CV ni de l'en-tête dans un journal.
  */
-import { headers } from "next/headers";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { devAuthEnabled } from "../dev-auth";
 import { logEvent } from "../log";
-import { supabaseConfigured } from "../supabase";
-import { createServerSupabase } from "../supabase-server";
+import { rateLimit, retryDelayLabel } from "../rate-limit";
 import { adaptedVersion, digestOf, effectiveCorrections, parseAdaptation, type Adaptation, type Header } from "./adapt";
 import { deleteAdaptation, headerFromProfile, pdfLink, readAdaptation, readAdaptationById, readAdaptedOffers, readBaseNow, readOffer, requestJury, requestMore, saveChoices, saveHeader, storePdf } from "./adapt-db";
 import { demoAdaptation } from "./adapt-demo";
 import { isUuid } from "./db";
 import { composePdf, TooLong } from "./pdf";
+import { cvAccount as account, cvFailed, type CvAccount, type Done } from "./server";
 
 export type AdaptMode = "db" | "demo" | "closed";
 export type AdaptLoad =
   | { ok: true; mode: AdaptMode; offer: { title: string; company: string } | null; adaptation: Adaptation | null; baseCount: number; baseChanged: boolean; headerDefault: Header }
   | { ok: false; error: string };
-export type Done = { ok: true } | { ok: false; error: string };
-
-async function account(): Promise<{ sb: SupabaseClient; userId: string } | null> {
-  if (!supabaseConfigured || devAuthEnabled((await headers()).get("host"))) return null;
-  const sb = await createServerSupabase();
-  const { data } = await sb.auth.getClaims();
-  const userId = (data?.claims as { sub?: string } | undefined)?.sub;
-  return userId ? { sb, userId } : null;
-}
-
-const failed = (err: unknown, fallback: string): { ok: false; error: string } => {
-  // Le message d'une erreur de la base peut citer une valeur : seul son type va au journal.
-  logEvent("warn", "cv.adapt.failed", { error: err instanceof Error ? err.name : typeof err });
-  return { ok: false, error: err instanceof Error && /^[A-ZÀ-Ü1-9]/.test(err.message) && err.message.length < 160 ? err.message : fallback };
-};
+const failed = (err: unknown, fallback: string) => cvFailed(err, fallback, "cv.adapt.failed");
 
 /** Le jury a-t-il lu une autre version du CV de base que celle d'aujourd'hui ? */
 function changedSince(adaptation: Adaptation | null, now: { id: string; text: string }[]): boolean {
@@ -92,7 +75,7 @@ export async function requestMoreAction(adaptationId: string, text: string): Pro
   }
 }
 
-async function write(op: (me: { sb: SupabaseClient; userId: string }) => Promise<void>, fallback: string): Promise<Done> {
+async function write(op: (me: CvAccount) => Promise<void>, fallback: string): Promise<Done> {
   try {
     const me = await account();
     if (!me) return { ok: true }; // démonstration : l'écran garde le geste en mémoire
@@ -120,13 +103,20 @@ function parsedDemo(demo: { decisions: unknown; manual: unknown; header: unknown
 export type PdfResult = { ok: true; url: string; digest: string } | { ok: false; error: string; overflow?: number };
 
 /**
- * Compose le PDF de la Version adaptée telle que la base la tient (jamais celle de l'écran), le
- * range, et rend un lien court. `demo` : en démonstration seulement, les gestes gardés à l'écran.
+ * Compose le PDF de la Version adaptée telle que la base la tient (décisions et corrections, jamais
+ * celles de l'écran), avec l'en-tête que l'écran montre (enregistré d'abord : pré-rempli depuis le
+ * profil, il ne l'était pas encore), le range, et rend un lien court. `demo` : en démonstration
+ * seulement, les gestes gardés à l'écran.
  */
-export async function composePdfAction(adaptationId: string, opportunityId: string, demo?: { decisions: unknown; manual: unknown; header: unknown }): Promise<PdfResult> {
+export async function composePdfAction(adaptationId: string, opportunityId: string, header: unknown, demo?: { decisions: unknown; manual: unknown }): Promise<PdfResult> {
   try {
     const me = await account();
-    const a = me ? await readAdaptationById(me.sb, String(adaptationId)) : { ...demoAdaptation(String(opportunityId)), ...parsedDemo(demo) };
+    if (me) {
+      const limit = await rateLimit(me.sb, "cv_pdf");
+      if (!limit.allowed) return { ok: false, error: `Trop de PDF composés d'affilée. Réessaie dans ${retryDelayLabel(limit.retryAfter)}.` };
+      await saveHeader(me.sb, String(adaptationId), header);
+    }
+    const a = me ? await readAdaptationById(me.sb, String(adaptationId)) : { ...demoAdaptation(String(opportunityId)), ...parsedDemo(demo ? { ...demo, header } : undefined) };
     if (a.header.name.trim() === "") return { ok: false, error: "Écris ton nom dans l'en-tête du PDF." };
     const version = adaptedVersion(a.base, effectiveCorrections(a));
     const pdf = await composePdf(version, a.header);

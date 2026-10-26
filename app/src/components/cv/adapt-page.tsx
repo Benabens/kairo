@@ -14,11 +14,16 @@ import { Icon } from "@/components/ui/icons";
 import { cvPdfLink } from "@/lib/cv/actions";
 import {
   adaptedVersion,
+  contactsOf,
   decide,
   digestOf,
   effectiveCorrections,
   groupsOf,
+  isText,
+  JUDGES,
+  MAX_REQUESTS,
   readyToKeep,
+  stillUnsourced,
   type Adaptation,
   type AdaptedLine,
   type BaseLine,
@@ -90,13 +95,15 @@ function moveText(c: Extract<Correction, { action: "move" }>, line: BaseLine | u
 function ObjectionItem({ o, decision, base, onDecide }: { o: Objection; decision: Decision | undefined; base: BaseLine[]; onDecide: (d: Decision | null) => void }) {
   const line = base.find((b) => b.id === o.line);
   const c = o.correction;
-  const toConfirm = (c?.action === "rewrite" || c?.action === "clarify") && c.unsourced.length > 0;
+  const toConfirm = isText(c) && c.unsourced.length > 0;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const startEdit = () => {
-    setDraft(decision?.text ?? (c && (c.action === "rewrite" || c.action === "clarify") ? c.text : line?.text ?? ""));
+    setDraft(decision?.text ?? (isText(c) ? c.text : line?.text ?? ""));
     setEditing(true);
   };
+  // Garder le texte du Juge par « Modifier » ne contourne pas « Je confirme » (revue du 21/10).
+  const remaining = editing ? stillUnsourced(o, draft) : [];
   const state = !decision ? "open" : decision.choice === "dismiss" ? "dismissed" : decision.choice === "edit" ? "edited" : readyToKeep(o, decision) ? "kept" : "open";
   const judges = o.judges.filter((j) => j !== "request");
   return (
@@ -117,7 +124,7 @@ function ObjectionItem({ o, decision, base, onDecide }: { o: Objection; decision
       {c ? (
         <div className="cvj-fix">
           <span className="cv-kind">{ACTION_LABEL[c.action]}</span>
-          {c.action === "rewrite" || c.action === "clarify" ? <p className="cv-prose">{decision?.choice === "edit" ? decision.text : c.text}</p> : null}
+          {isText(c) ? <p className="cv-prose">{decision?.choice === "edit" ? decision.text : c.text}</p> : null}
           {c.action === "move" ? <p className="cv-prose">{moveText(c, line, base)}</p> : null}
           {c.action === "remove" ? <p className="cv-prose">Retirer cette ligne{line && line.kind !== "bullet" && base.some((b) => b.parentId === line.id) ? " et ses puces" : ""}.</p> : null}
           {toConfirm && decision?.choice !== "edit" ? (
@@ -126,7 +133,7 @@ function ObjectionItem({ o, decision, base, onDecide }: { o: Objection; decision
               <span className="cv-why">Mots absents de tes sources : {c.unsourced.join(", ")}.</span>
             </p>
           ) : null}
-          {(c.action === "rewrite" || c.action === "clarify") && Object.keys(c.from).length ? (
+          {isText(c) && Object.keys(c.from).length ? (
             <p className="cv-src">Repris de ton CV, de tes notes ou de ta demande : {Object.keys(c.from).join(", ")}.</p>
           ) : null}
         </div>
@@ -141,6 +148,12 @@ function ObjectionItem({ o, decision, base, onDecide }: { o: Objection; decision
             <span>Ta version de la ligne</span>
             <textarea className="field-in cv-text" rows={3} value={draft} autoFocus onChange={(e) => setDraft(e.currentTarget.value)} />
           </label>
+          {remaining.length ? (
+            <p className="cv-marks">
+              <span className="cv-badge cv-badge-confirm">À confirmer</span>
+              <span className="cv-why">Toujours absents de tes sources : {remaining.join(", ")}.</span>
+            </p>
+          ) : null}
           <div className="cv-edit-foot">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
               Annuler
@@ -149,12 +162,13 @@ function ObjectionItem({ o, decision, base, onDecide }: { o: Objection; decision
               type="button"
               className="btn btn-primary btn-sm"
               disabled={!draft.trim()}
+              title={remaining.length ? "Tu affirmes que c'est vrai : ta version devient la tienne." : undefined}
               onClick={() => {
-                onDecide({ choice: "edit", text: draft.trim() });
+                onDecide({ choice: "edit", text: draft.trim(), ...(remaining.length ? { confirmed: true } : {}) });
                 setEditing(false);
               }}
             >
-              Garder ma version
+              {remaining.length ? "Je confirme ma version" : "Garder ma version"}
             </button>
           </div>
         </div>
@@ -345,7 +359,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
   const all = useMemo(() => (a ? [...a.objections, ...a.requestCorrections] : []), [a]);
   const groups = useMemo(() => (a ? groupsOf(a.objections, a.requestCorrections) : []), [a]);
   const manualLines = useMemo(() => new Set(a?.manual.map((m) => m.line) ?? []), [a]);
-  const digest = useMemo(() => (a ? digestOf(version, a.header) : ""), [a, version]);
+  const digest = useMemo(() => (a ? digestOf(version, a.header.name || a.header.contacts.length ? a.header : load?.headerDefault ?? a.header) : ""), [a, version, load]);
 
   const persist = async (next: Adaptation, before: Adaptation) => {
     setA(next);
@@ -411,7 +425,8 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
     if (!a) return;
     setBusy("pdf");
     setOverflow(null);
-    const got = await composePdfAction(a.id, opportunityId, demo ? { decisions: a.decisions, manual: a.manual, header: a.header } : undefined);
+    const header = shownHeader(a);
+    const got = await composePdfAction(a.id, opportunityId, header, demo ? { decisions: a.decisions, manual: a.manual } : undefined);
     setBusy(null);
     if (!got.ok) {
       if (got.overflow) setOverflow(`${got.error} Retire une ligne ou deux (les moins utiles pour cette offre), puis recompose.`);
@@ -419,7 +434,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
       return;
     }
     setPdf({ url: got.url, digest: got.digest });
-    setA({ ...a, pdfAt: new Date().toISOString(), pdfDigest: got.digest });
+    setA({ ...a, header, pdfAt: new Date().toISOString(), pdfDigest: got.digest });
     toast.success("PDF composé : une page.");
   };
 
@@ -452,15 +467,19 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
       if (!res.ok) throw new Error("Ton CV n'a pas pu être ouvert.");
       const head = splitCv(await readPdf(await res.arrayBuffer())).filter((d) => d.kind === "header").map((d) => d.text);
       if (head.length === 0) throw new Error("Aucun en-tête reconnu dans ton CV : écris-le ici.");
-      await saveHeader({ name: head[0], contacts: head.slice(1).flatMap((h) => h.split(/\s+·\s+|\s+\|\s+/)).map((c) => c.trim()).filter(Boolean).slice(0, 8) });
+      await saveHeader({ name: head[0], contacts: contactsOf(head.slice(1).join(" · ")) });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Ton CV n'a pas pu être lu.");
     }
   };
 
+  // L'en-tête montré : celui de l'Adaptation, sinon celui du profil (pré-rempli, pas encore enregistré).
+  const shownHeader = (x: Adaptation): Header => (x.header.name || x.header.contacts.length ? x.header : load?.headerDefault ?? x.header);
   const offer = load?.offer;
   const status = a && load ? statusLine(a, load.baseChanged) : null;
   const pdfStale = Boolean(a?.pdfAt && a.pdfDigest !== digest);
+  // La Demande en plus appartient à une passe lue (et comptée) : jamais sans jury.
+  const canAsk = Boolean(a && !demo && a.juryStatus === "done" && a.requestCount < MAX_REQUESTS && a.requestStatus !== "queued");
   const keptCount = applied.length;
 
   return (
@@ -523,9 +542,9 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
         ) : !a ? (
           <section className="dcard cv-empty-card cvj-start" aria-labelledby="cvj-start">
             <h2 id="cvj-start" className="sr-only">Lancer le jury</h2>
-            <p className="dempty">Trois lecteurs lisent ton CV de base contre cette offre et cherchent une raison de te rejeter. Tu décides de chaque correction : rien n&apos;est changé sans toi.</p>
+            <p className="dempty">Trois juges lisent ton CV de base contre cette offre et cherchent une raison de te rejeter. Tu décides de chaque correction : rien n&apos;est changé sans toi.</p>
             <dl className="cvj-judges">
-              {(["ats", "recruiter", "manager"] as const).map((j) => (
+              {JUDGES.filter((j): j is Exclude<Judge, "request"> => j !== "request").map((j) => (
                 <div key={j}>
                   <dt>{JUDGE_LABEL[j]}</dt>
                   <dd>{JUDGE_ROLE[j]}</dd>
@@ -581,17 +600,19 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                     <span className="cvj-more-label">Ce que je veux en plus</span>
                   </label>
                   <p className="cv-hint">Dis-le avec tes mots : « remonte ce projet », « mets Jan 2028 ». L&apos;IA en tire des corrections que tu décides ensuite. Ce que tu écris vaut source.</p>
-                  <textarea id="cvj-request" className="field-in cv-text" rows={2} maxLength={2000} value={request} onChange={(e) => setRequest(e.currentTarget.value)} disabled={demo || a.requestCount >= 2} />
+                  <textarea id="cvj-request" className="field-in cv-text" rows={2} maxLength={2000} value={request} onChange={(e) => setRequest(e.currentTarget.value)} disabled={!canAsk} />
                   <div className="cvj-more-foot">
                     <span className="cv-hint">
-                      {a.requestStatus === "queued"
-                        ? "L'IA lit ta demande…"
-                        : a.requestCount >= 2
-                          ? "Deux demandes par passe : relance le jury pour en faire une autre."
-                          : `Encore ${2 - a.requestCount} demande${2 - a.requestCount > 1 ? "s" : ""} avant de relancer le jury.`}
+                      {a.juryStatus !== "done"
+                        ? "La demande suit un jury lu : hors quota, corrige à la main."
+                        : a.requestStatus === "queued"
+                          ? "L'IA lit ta demande…"
+                          : a.requestCount >= MAX_REQUESTS
+                            ? "Deux demandes par passe : relance le jury pour en faire une autre."
+                            : `Encore ${MAX_REQUESTS - a.requestCount} demande${MAX_REQUESTS - a.requestCount > 1 ? "s" : ""} avant de relancer le jury.`}
                       {a.requestStatus && a.requestStatus !== "queued" && a.requestStatus !== "done" ? " La dernière n'a pas pu être lue : corrige à la main." : ""}
                     </span>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void sendRequest()} disabled={demo || busy !== null || !request.trim() || a.requestCount >= 2 || a.requestStatus === "queued"}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void sendRequest()} disabled={!canAsk || busy !== null || !request.trim()}>
                       {busy === "more" ? "Envoi…" : "Traduire en corrections"}
                     </button>
                   </div>
@@ -606,7 +627,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                   {keptCount === 0 ? "Aucune correction appliquée" : `${keptCount} correction${keptCount > 1 ? "s" : ""} appliquée${keptCount > 1 ? "s" : ""}`}. Ce que tu vois est ce que le PDF montrera.
                 </p>
                 <Preview version={version} removed={removed} manualLines={manualLines} onManual={onManual} onRestore={onRestore} />
-                <HeaderFields key={a.id} header={a.header.name || a.header.contacts.length ? a.header : load!.headerDefault} onSave={(h) => void saveHeader(h)} onFromCv={demo ? null : () => void readHeaderFromCv()} />
+                <HeaderFields key={a.id} header={shownHeader(a)} onSave={(h) => void saveHeader(h)} onFromCv={demo ? null : () => void readHeaderFromCv()} />
                 <div className="cv-sheet-foot cvj-pdf">
                   <div className="cvj-pdf-text">
                     {overflow ? <p className="cv-status is-warn">{overflow}</p> : null}
@@ -642,7 +663,7 @@ function HeaderFields({ header, onSave, onFromCv }: { header: Header; onSave: (h
     setContacts(header.contacts.join(" · "));
   }, [header]);
   const save = () => {
-    const next = { name: name.trim(), contacts: contacts.split(/\s*·\s*|\s*\|\s*/).map((c) => c.trim()).filter(Boolean).slice(0, 8) };
+    const next = { name: name.trim(), contacts: contactsOf(contacts) };
     if (next.name !== header.name || next.contacts.join("·") !== header.contacts.join("·")) onSave(next);
   };
   return (
