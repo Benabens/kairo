@@ -26,7 +26,7 @@ const SPACES = ["internship", "job", "program"] as const;
 const KINDS: Record<string, string[]> = {
   internship: ["internship", "internship", "internship", "stage_bizarre"],
   job: ["job", "job", "cdi"],
-  program: ["hackathon", "conference", "scholarship", "excellence_program", "api_credits", "inconnu"],
+  program: ["hackathon", "conference", "scholarship", "excellence_program", "api_credits", "research_program", "inconnu"],
 };
 const COMPANIES = ["Google", "google", "GOOGLE", "École Polytechnique", "école polytechnique", "Jane Street", "Zürich Insurance", "ZÜRICH INSURANCE", "ABB", "Abb", "Nestlé", "", "Société Générale", "L'Oréal", "X"];
 const LOCATIONS = ["Paris, France", "paris", "Zürich, Suisse", "  Lausanne , CH", " Genève , Suisse", "", ",France", "London, UK", "New York, NY, USA", "Remote", "München"];

@@ -17,8 +17,9 @@ import { toast } from "sonner";
 import { ApplyCloud } from "./apply-cloud";
 import { venueOf } from "@/lib/user";
 import { ApplyDossier } from "./apply-dossier";
-import { FitQualifications } from "./eligibility-section";
+import { EligibilitySection, FitQualifications } from "./eligibility-section";
 import { Icon } from "@/components/ui/icons";
+import { ResearchSection } from "./research-section";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
@@ -621,11 +622,18 @@ export function OfferFiche({
               </p>
             ) : null}
           </section>
-          <FitQualifications eligibility={opp.eligibility} />
+          {/* Programme de recherche : son éligibilité dit « Éligible / À vérifier / Non éligible »
+              avec la phrase de sa page (CONTEXT.md), pas les exigences d'une annonce. */}
+          {opp.kind === "research_program" ? (
+            opp.eligibility ? <EligibilitySection eligibility={opp.eligibility} research /> : null
+          ) : (
+            <FitQualifications eligibility={opp.eligibility} />
+          )}
         </div>
       </aside>
 
       <div className="m-main">
+        {opp.kind === "research_program" ? <ResearchSection opp={opp} /> : null}
         {/* « Summary » de la référence : les faits de l'offre, une ligne chacun. */}
         <section className="m-sect fit-summary" aria-labelledby={`${titleId}-sum`}>
           <h3 id={`${titleId}-sum`}>En bref</h3>

@@ -107,6 +107,7 @@ export function Sidebar() {
         <RailLink href="/inbox" icon="inbox" label="Inbox" active={isActive("/inbox")} badge={fresh} hint={fresh > 1 ? `nouveaux dans ${spaceLabel}` : `nouveau dans ${spaceLabel}`} />
         <RailLink href="/pipeline" icon="pipeline" label={moving ? `Pipeline · ${formatCount(moving)}` : "Pipeline"} active={isActive("/pipeline")} title={`${formatCount(moving)} candidature${moving > 1 ? "s" : ""} en cours (Réponse, Entretien, Offre)`} />
         <RailLink href="/entreprises" icon="table" label="Entreprises" active={isActive("/entreprises")} />
+        <RailLink href="/labos" icon="flask" label="Labos" active={isActive("/labos")} title="Programmes de recherche d'été en labo, et ton éligibilité" />
         <RailLink href="/echeances" icon="flag" label="Échéances" active={isActive("/echeances")} />
         <RailLink href="/entretiens" icon="interview" label="Entretiens" active={isActive("/entretiens")} />
         <RailLink href="/entrainement" icon="level" label="Entraînement" active={isActive("/entrainement")} />

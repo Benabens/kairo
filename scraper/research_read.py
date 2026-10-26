@@ -526,7 +526,10 @@ def _condition(
         return el.Condition(kind, quote, year_min=lo, year_min_sure=sure, year_max=hi)
     if kind == "study_level":
         levels = levels_of(quote)
-        return el.Condition(kind, quote, levels=levels or (), readable=levels is not None)
+        negated = bool(_NEGATED_RE.search(quote) or _NOT_LEVEL_RE.search(quote.replace("’", "'")))
+        return el.Condition(
+            kind, quote, levels=levels or (), readable=levels is not None, negated=negated
+        )
     return el.Condition("open", quote)
 
 

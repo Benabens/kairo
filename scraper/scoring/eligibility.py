@@ -92,6 +92,9 @@ class Condition:
     year_max: int | None = None
     levels: tuple[str, ...] = ()
     readable: bool = True
+    # Niveau : la phrase EXCLUT (« PhD students are not eligible ») — `levels` est alors ce qui
+    # reste admis. Les phrases qui admettent s'additionnent, celles qui excluent s'imposent.
+    negated: bool = False
 
 
 def conditions_from(raw: list) -> list[Condition]:
@@ -114,6 +117,7 @@ def conditions_from(raw: list) -> list[Condition]:
                 year_max=item.get("year_max"),
                 levels=tuple(item.get("levels") or ()),
                 readable=bool(item.get("readable", True)),
+                negated=bool(item.get("negated")),
             )
         )
     return out
@@ -253,8 +257,12 @@ def _excluded(cond: Condition, who: Applicant) -> tuple[str, str]:
     mine = f"toi : {who.institution_label(who.institution or '')}"
     if who.institution in cond.institutions:
         return _OUT, mine
-    if cond.names and not cond.institutions:
-        return _RISK, "établissement cité non reconnu : à vérifier"
+    # Établissements cités que le registre ne connaît pas : comparés aux noms exacts de l'école
+    # reconnue du compte — aucun égal, elle n'est pas exclue.
+    own = who.institutions.get(who.institution or "")
+    own_names = {norm_name(n) for n in (own.names if own else ())}
+    if any(norm_name(n) in own_names for n in cond.names):
+        return _OUT, mine
     return _OK, mine
 
 
@@ -310,11 +318,29 @@ _LEVEL_LABEL = {"bsc": "bachelor", "msc": "master", "phd": "doctorat"}
 _LEVEL_OF = {"bsc": "bsc", "bsc_final": "bsc", "msc": "msc", "phd": "phd"}
 
 
-def _level(cond: Condition, who: Applicant) -> tuple[str, str]:
+def admitted_levels(conditions: list[Condition]) -> set[str] | None:
+    """Les niveaux que les phrases de niveau lisibles admettent ensemble : l'union de celles qui
+    admettent, privée de ce que les autres excluent ; None s'il n'y en a aucune."""
+    readable = [c for c in conditions if c.kind == "study_level" and c.readable and c.levels]
+    if not readable:
+        return None
+    admits = [set(c.levels) for c in readable if not c.negated]
+    allowed = set().union(*admits) if admits else set(_LEVEL_LABEL)
+    for c in readable:
+        if c.negated:
+            allowed &= set(c.levels)
+    return allowed
+
+
+def _level(cond: Condition, who: Applicant, allowed: set[str] | None = None) -> tuple[str, str]:
     level = _LEVEL_OF.get(who.study_level or "")
     if level is None:
         return _RISK, "ton niveau d'études n'est pas renseigné (Réglages)"
-    return (_OK if level in cond.levels else _OUT), f"toi : {_LEVEL_LABEL[level]}"
+    note = f"toi : {_LEVEL_LABEL[level]}"
+    if allowed is not None and level in allowed and level not in cond.levels:
+        return _OK, f"{note} (admis par une autre phrase de la page)"
+    ok = level in (allowed if allowed is not None else set(cond.levels))
+    return (_OK if ok else _OUT), note
 
 
 def _years_label(cond: Condition) -> str:
@@ -345,6 +371,9 @@ def _requirement(cond: Condition, who: Applicant) -> tuple[str, str]:
         return "annee", f"Année d'études : {_years_label(cond)}"
     if cond.kind == "study_level":
         levels = " ou ".join(_LEVEL_LABEL.get(lv, lv) for lv in cond.levels) or "?"
+        if cond.negated:
+            shut = [lbl for lv, lbl in _LEVEL_LABEL.items() if lv not in cond.levels]
+            return "niveau", f"Niveau d'études : pas de {' ni de '.join(shut) or '?'}"
         return "niveau", f"Niveau d'études : {levels}"
     return "ouverture", "Ouvert aux étudiants d'autres universités"
 
@@ -368,12 +397,15 @@ def judge(conditions: list[Condition], who: Applicant) -> Verdict:
     écarts du plus bloquant au rempli (ordre de la page à égalité)."""
     gaps: list[dict] = []
     opened = False
+    allowed = admitted_levels(conditions)
     for cond in conditions:
         categorie, exigence = _requirement(cond, who)
         if cond.kind == "open":
             level, note = _OK, ""
         elif not cond.readable or cond.kind not in _RULES:
             level, note = _RISK, _UNREADABLE
+        elif cond.kind == "study_level":
+            level, note = _level(cond, who, allowed)
         else:
             level, note = _RULES[cond.kind](cond, who)
         opened = opened or (level == _OK and cond.kind in _OPENS)
@@ -382,10 +414,10 @@ def judge(conditions: list[Condition], who: Applicant) -> Verdict:
         gaps.append(
             _gap(
                 "ouverture",
-                "Ouvert aux étudiants d'autres universités",
+                "Ouvert aux étudiants d'autres universités ?",
                 _RISK,
                 "",
-                "la page ne dit pas que le programme est ouvert à des étudiants comme toi",
+                "la page ne le dit pas : à vérifier",
             )
         )
     gaps.sort(key=lambda g: _RANK[g["niveau"]])

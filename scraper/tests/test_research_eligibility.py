@@ -202,3 +202,32 @@ def test_annee_de_bachelor_face_a_un_compte_en_master() -> None:
     verdict = el.judge([OPEN, ceiling], ben(study_level="msc", study_year=1))
     assert verdict.status == el.A_VERIFIER
     assert gap(verdict, "annee")["note"] == "toi : master, 1re année — à vérifier"
+
+
+def test_exclusion_d_etablissements_que_le_registre_ne_connait_pas() -> None:
+    """Caltech SURF (lecture réelle) : « Students from the University of Iceland or from one of
+    the following Cambridge colleges … » — une école reconnue dont aucun nom n'est cité n'est pas
+    exclue ; une école non reconnue reste à vérifier."""
+    iceland = el.Condition(
+        "excluded_institution", "Students from the University of Iceland apply separately.",
+        names=("University of Iceland",),
+    )  # fmt: skip
+    assert el.judge([OPEN, iceland], ben()).status == el.ELIGIBLE
+    assert el.judge([OPEN, iceland], ben(school="Uni X")).status == el.A_VERIFIER
+
+
+def test_plusieurs_phrases_de_niveau_s_additionnent_les_exclusions_restent() -> None:
+    """OIST (lecture réelle) : « your final two years of a bachelor's degree » OU « any year of a
+    master's » — un compte en master est admis par la seconde ; « PhD students are not eligible »
+    exclut quand même le doctorat."""
+    bachelors = el.Condition(
+        "study_level", "final two years of a bachelor's degree", levels=("bsc",)
+    )
+    masters = el.Condition("study_level", "enrolled in any year of a master's", levels=("msc",))
+    no_phd = el.Condition("study_level", "PhD students are not eligible", levels=("bsc", "msc"),
+                          negated=True)  # fmt: skip
+    conditions = [OPEN, bachelors, masters, no_phd]
+    verdict = el.judge(conditions, ben(study_level="msc"))
+    assert verdict.status == el.ELIGIBLE
+    assert el.judge(conditions, ben(study_level="phd")).status == el.NON_ELIGIBLE
+    assert el.judge(conditions, ben(study_level="bsc")).status == el.ELIGIBLE

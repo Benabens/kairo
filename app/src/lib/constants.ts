@@ -28,6 +28,7 @@ export const SPACES: SpaceMeta[] = [
       "hackathon",
       "conference",
       "api_credits",
+      "research_program",
     ],
   },
 ];
@@ -65,6 +66,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   excellence_program: "Programme d'excellence",
   api_credits: "Crédits API",
   conference: "Conférence",
+  research_program: "Programme de recherche",
 };
 
 /* ------------------------------------------------------------------ */
@@ -291,6 +293,7 @@ export const KIND_TAG_LABELS: Record<Kind, string> = {
   excellence_program: "Programme",
   api_credits: "Crédits API",
   conference: "Conf",
+  research_program: "Recherche",
 };
 
 /** Libellés lisibles des sources de scraping. */
@@ -339,6 +342,7 @@ export function sourceLabel(source: string): string {
       watcher: "Page watcher",
       ellis: "ELLIS",
       campusfrance: "Campus France",
+      research: "Page officielle",
     };
     return CUSTOM[rest] ?? rest;
   }

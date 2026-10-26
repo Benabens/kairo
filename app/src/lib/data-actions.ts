@@ -56,6 +56,9 @@ import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
 import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
 import type { Eligibility } from "./eligibility";
+import { MOCK_RESEARCH_PROGRAMS } from "./mock-research";
+import type { ResearchFacts } from "./research";
+import { readResearchFacts } from "./research-db";
 import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { orgNameKey } from "./reseau/capture";
 import { supabaseConfigured } from "./supabase";
@@ -514,8 +517,18 @@ export async function fetchDescription(opportunityId: string): Promise<string> {
  */
 export async function fetchEligibility(opportunityId: string): Promise<Eligibility | null> {
   const sb = await serverSupabase();
-  if (!sb) return MOCK_ELIGIBILITY[opportunityId] ?? null;
+  if (!sb) return MOCK_ELIGIBILITY[opportunityId] ?? MOCK_RESEARCH_PROGRAMS.find((p) => p.opportunity.id === opportunityId)?.eligibility ?? null;
   return supabaseEligibility(sb, opportunityId);
+}
+
+/**
+ * Ce que la page officielle d'un programme de recherche dit (fiche), lu sous la session du compte.
+ * `null` : jamais lue. Sans base (démo) : les vraies lectures de la démo.
+ */
+export async function fetchResearchFacts(opportunityId: string): Promise<ResearchFacts | null> {
+  const sb = await serverSupabase();
+  if (!sb) return MOCK_RESEARCH_PROGRAMS.find((p) => p.opportunity.id === opportunityId)?.facts ?? null;
+  return readResearchFacts(sb, opportunityId);
 }
 
 const TIER_IDS = new Set<string>([...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => t.id));

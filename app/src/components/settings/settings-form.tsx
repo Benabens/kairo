@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -8,6 +9,20 @@ import {
   type ReactNode,
 } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
+import { ChoiceTags } from "@/components/ui/choice-tags";
+import { COUNTRIES, placeLabel } from "@/lib/feasibility";
+import {
+  CITIZENSHIPS_MAX,
+  INSTITUTIONS,
+  SCHOOL_MAX,
+  STUDY_YEARS,
+  cleanCitizenships,
+  cleanCountry,
+  cleanSchool,
+  cleanStudyYear,
+  recognizeSchool,
+  yearLabel,
+} from "@/lib/research";
 import { TargetsPicker } from "@/components/ui/targets-picker";
 import { TARGETS_UNAVAILABLE } from "@/lib/targets";
 import { formatDateShort, formatRelative } from "@/lib/format";
@@ -26,7 +41,7 @@ import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
 import { SettingsPreloadProvider, type SettingsPreload } from "./preload";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
-import { isStudyLevel, STUDY_LEVELS, type Profile } from "@/lib/types";
+import { isStudyLevel, STUDY_LEVELS, type Profile, type Studies } from "@/lib/types";
 import { Switch } from "@/components/ui/switch";
 import { setTheme, useTheme } from "@/lib/theme-client";
 
@@ -43,13 +58,14 @@ import { setTheme, useTheme } from "@/lib/theme-client";
 /*   la note sans rien écarter : même badge « Note seulement » ;        */
 /* - le seuil ne touche ni la note ni le catalogue (email seulement).   */
 /* ------------------------------------------------------------------ */
-type Effect = "excludes" | "score" | "alerts" | "fit";
+type Effect = "excludes" | "score" | "alerts" | "fit" | "programmes";
 
 const EFFECT_LABEL: Record<Effect, string> = {
   excludes: "Exclut des offres",
   score: "Note seulement",
   alerts: "Alertes seulement",
   fit: "Éligibilité seulement",
+  programmes: "Recherche",
 };
 
 const EFFECT_TITLE: Record<Effect, string> = {
@@ -57,6 +73,8 @@ const EFFECT_TITLE: Record<Effect, string> = {
   score: "Ce réglage n'écarte aucune offre : il ne fait que peser sur la note.",
   alerts: "Ce réglage ne touche ni les offres ni leur note : il ne pilote que l'e-mail du jour.",
   fit: "Ce réglage ne touche ni les offres ni leur note : il sert à signaler celles que tu ne peux pas faire.",
+  programmes:
+    "Ce réglage ne sert qu'aux programmes de recherche : il dit où tu es éligible. Un programme où tu ne l'es pas descend, il n'est jamais écarté.",
 };
 
 /** Nombre de tags affichés avant le bouton « Afficher les N autres ». */
@@ -285,6 +303,8 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
           </Field>
         </section>
 
+        <StudiesSection studies={profile.studies} onChange={(studies) => patch({ studies })} />
+
         {/* Le calendrier de Ben vient de son fichier local (me.yaml) : rien à saisir ici pour lui. */}
         {state.owner ? null : (
           <section className="set-sect">
@@ -371,6 +391,110 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
       </main>
     </div>
     </SettingsPreloadProvider>
+  );
+}
+
+/**
+ * Études (migration 180) : ce que l'éligibilité des programmes de recherche lit — école, pays
+ * d'inscription, nationalités, année. Lu par le seul calcul déterministe du scraper
+ * (`scoring/eligibility.py`) : rien ne part à une IA. Un champ vide laisse « à vérifier ».
+ */
+function StudiesSection({ studies, onChange }: { studies: Studies | null | undefined; onChange: (next: Studies) => void }) {
+  const [school, setSchool] = useState(studies?.school ?? "");
+  const listId = useId();
+  if (!studies) {
+    return (
+      <section className="set-sect" id="etudes" aria-labelledby="set-etudes">
+        <h2 id="set-etudes">Études</h2>
+        <p className="set-intro">Pas encore disponible : ces champs arrivent avec la prochaine mise à jour de la base.</p>
+      </section>
+    );
+  }
+  const recognized = recognizeSchool(school);
+  const set = (next: Partial<Studies>) => onChange({ ...studies, ...next });
+  return (
+    <section className="set-sect" id="etudes" aria-labelledby="set-etudes">
+      <h2 id="set-etudes">Études</h2>
+      <p className="set-intro">
+        Pour savoir à quels programmes de recherche tu peux postuler. Un champ vide laisse « À vérifier » ; rien de ceci ne part à une IA.
+      </p>
+      <Field
+        label="École"
+        effect="programmes"
+        help={
+          school.trim()
+            ? recognized
+              ? `Reconnue : ${recognized.name}.`
+              : "Pas dans la liste de Kairo : les programmes qui réservent ou ferment leurs places à une école resteront « À vérifier »."
+            : "Son nom officiel ou son sigle, tel que la liste le propose."
+        }
+      >
+        <input
+          className="field-in"
+          aria-label="École"
+          list={listId}
+          maxLength={SCHOOL_MAX}
+          placeholder="EPFL"
+          value={school}
+          onChange={(e) => {
+            setSchool(e.target.value);
+            set({ school: cleanSchool(e.target.value) });
+          }}
+        />
+        <datalist id={listId}>
+          {INSTITUTIONS.flatMap((i) => [i.name, ...i.aliases]).map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      </Field>
+      <Field label="Pays d'inscription" effect="programmes" help="Le pays de ton école : certains programmes sont réservés aux étudiants d'un pays.">
+        <select
+          className="field-in"
+          aria-label="Pays d'inscription"
+          value={studies.schoolCountry ?? ""}
+          onChange={(e) => set({ schoolCountry: cleanCountry(e.target.value) })}
+        >
+          <option value="">Non renseigné</option>
+          {COUNTRIES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="Nationalités"
+        effect="programmes"
+        count={studies.citizenships.length}
+        help="Certains programmes sont réservés aux citoyens d'un pays. Cinq au plus."
+      >
+        <ChoiceTags
+          value={studies.citizenships}
+          groups={[{ choices: COUNTRIES }]}
+          labelOf={placeLabel}
+          max={CITIZENSHIPS_MAX}
+          placeholder="Choisir un pays…"
+          what="une nationalité"
+          onAdd={(code) => set({ citizenships: cleanCitizenships([...studies.citizenships, code]) })}
+          onRemove={(code) => set({ citizenships: studies.citizenships.filter((c) => c !== code) })}
+        />
+      </Field>
+      <Field label="Année d'études" effect="programmes" help="L'année en cours dans ton cursus actuel : 2e année de bachelor = 2.">
+        <select
+          className="field-in"
+          aria-label="Année d'études"
+          value={studies.studyYear ?? ""}
+          onChange={(e) => set({ studyYear: cleanStudyYear(Number(e.target.value) || null) })}
+        >
+          <option value="">Non renseignée</option>
+          {STUDY_YEARS.map((y) => (
+            <option key={y} value={y}>
+              {yearLabel(y)}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </section>
   );
 }
 

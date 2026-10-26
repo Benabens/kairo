@@ -20,7 +20,7 @@ import { Icon } from "@/components/ui/icons";
 import { GlassMenu } from "./glass-menu";
 
 /** Écrans transversaux aux trois espaces : le sélecteur n'y changerait rien. */
-const GLOBAL_PATHS = ["/reglages", "/reseau", "/capture", "/entretiens", "/entrainement", "/leviers", "/courrier", "/cv", "/offres", "/entreprises"];
+const GLOBAL_PATHS = ["/reglages", "/reseau", "/capture", "/entretiens", "/entrainement", "/leviers", "/courrier", "/cv", "/offres", "/entreprises", "/labos"];
 
 export function Topbar() {
   const pathname = usePathname();
