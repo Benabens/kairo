@@ -31,7 +31,7 @@ Capitales réservées aux badges (BLOQUANT, IMPORTANT, MINEUR, À CONFIRMER).
 |---|---|---|
 | Pas encore de jury | Kairo part de ton CV de base (les lignes de Mon CV), jamais d'une version déjà adaptée. | « Lancer le jury » |
 | CV de base vide | Ton CV n'est pas encore découpé. Enregistre-le dans Mon CV, puis reviens ici. | « Ouvrir Mon CV » |
-| Fonction pas ouverte (175 absente) | L'adaptation du CV arrive bientôt sur ton compte. | — |
+| Fonction pas ouverte (179 absente) | L'adaptation du CV arrive bientôt sur ton compte. | — |
 | Démonstration | Démonstration : un CV fictif, rien n'est enregistré. | — |
 
 ## État du jury

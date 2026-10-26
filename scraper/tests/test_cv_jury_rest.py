@@ -1,6 +1,6 @@
 """Bout en bout — « Mon CV » adapté à une offre : le Jury à travers un VRAI PostgREST, deux comptes.
 
-Les tests SQL prouvent la migration 175, les faux clients la logique du worker. Ici : les RPC
+Les tests SQL prouvent la migration 179, les faux clients la logique du worker. Ici : les RPC
 appelées comme l'app les appelle (jeton d'un compte), le vrai `llm_worker` avec le vrai client
 de `db.get_client` (service_role), et les droits par colonne tels que PostgREST les applique —
 le worker n'a pas le droit de LIRE l'en-tête du PDF : ses écritures ne doivent pas le relire
@@ -55,7 +55,7 @@ def admin():
     cur.execute(
         "select to_regclass('public.cv_adaptation') is not null and to_regclass('kairo_test.applied') is not null"
     )
-    assert cur.fetchone()[0], "base non créée par tests/pg/rest.sh (ou sans la 175) : refus"
+    assert cur.fetchone()[0], "base non créée par tests/pg/rest.sh (ou sans la 179) : refus"
 
     def clean() -> None:
         cur.execute("delete from public.llm_usage where kind = 'cv_jury'")

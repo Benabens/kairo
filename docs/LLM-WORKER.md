@@ -76,7 +76,7 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
 5 quinquies. **Bilan des Échéances** (job `agenda_extract`, migration 161, `docs/LLM-ROUTING.md`
    § Bilan) : même voie rapide, mêmes règles que la Capture (`FAST_LANES`) ; le modèle cite, l'app
    date et rattache. Interrupteur `KAIRO_AGENDA_PUBLIC`, quota `agenda_extractions_per_month`.
-5 sexies. **Jury de « Mon CV » adapté à une offre** (job `cv_jury`, migration 175,
+5 sexies. **Jury de « Mon CV » adapté à une offre** (job `cv_jury`, migration 179,
    `docs/LLM-ROUTING.md` § « Mon CV » adapté) : servi par la même voie rapide (une Adaptation par
    passage) et par la passe ordinaire (cinq) ; trois Juges en même temps, une passe = 1 du quota
    `cv_sheets_per_month`. Interrupteur `KAIRO_CV_PUBLIC` (le même que les fiches).

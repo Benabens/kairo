@@ -1,4 +1,4 @@
-"""« Mon CV » adapté à une offre — le Jury (job `cv_jury`, migration 175).
+"""« Mon CV » adapté à une offre — le Jury (job `cv_jury`, migration 179).
 
 Ce que ces tests tiennent, pour tous les comptes : le modèle ne lit que les Lignes du CV de
 base, les notes de la personne, les faits de parcours de son profil et l'offre — jamais une

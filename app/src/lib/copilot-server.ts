@@ -574,7 +574,7 @@ export function getDocument(request: Request, kind: string): Promise<Response> {
   return respond("GET /documents/:kind", async () => {
     const { sb, userId } = await accountOf(request);
     const known = documentKind(kind) ?? refuse(404, "not_found", "Ce document n'existe pas.");
-    // Le CV adapté à l'offre de CE remplissage (Mon CV, 175) passe devant le CV du compte.
+    // Le CV adapté à l'offre de CE remplissage (Mon CV, 179) passe devant le CV du compte.
     const run = new URL(request.url).searchParams.get("run");
     if (known === "cv" && run) {
       const adapted = await adaptedCvLink(sb, userId, run);
@@ -590,7 +590,7 @@ export function getDocument(request: Request, kind: string): Promise<Response> {
 
 /**
  * Le lien court vers le PDF adapté à l'offre d'un remplissage du compte (« Mon CV » adapté,
- * migration 175), s'il a été composé ; null sinon — le CV du compte sert alors, comme avant.
+ * migration 179), s'il a été composé ; null sinon — le CV du compte sert alors, comme avant.
  * Tout passe par la session du compte : jamais le remplissage, l'Adaptation ni le PDF d'un autre.
  */
 async function adaptedCvLink(sb: SupabaseClient, userId: string, runId: string): Promise<string | null> {
@@ -606,7 +606,7 @@ async function adaptedCvLink(sb: SupabaseClient, userId: string, runId: string):
     const { data, error } = await sb.storage.from(ADAPTED_BUCKET).createSignedUrl(adaptedPath(userId, adaptation.id), DOCUMENT_LINK_SECONDS);
     return error || !data?.signedUrl ? null : data.signedUrl;
   } catch {
-    // Table absente (175 pas encore appliquée), réseau : le CV du compte, comme avant.
+    // Table absente (179 pas encore appliquée), réseau : le CV du compte, comme avant.
     return null;
   }
 }

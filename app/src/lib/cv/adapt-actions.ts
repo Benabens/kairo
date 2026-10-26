@@ -4,7 +4,7 @@
  * « Mon CV » adapté à une offre — actions serveur : lire l'Adaptation, lancer le jury, la Demande
  * en plus, enregistrer les décisions, l'en-tête, composer le PDF adapté, le retirer.
  *
- * Toujours sous la session du compte (RLS et droits de la 175). Vercel n'appelle aucun modèle :
+ * Toujours sous la session du compte (RLS et droits de la 179). Vercel n'appelle aucun modèle :
  * le jury passe par la file (`cv_jury`). Le PDF se compose ici, sans modèle. Sans compte
  * (démonstration, accès local sans connexion) : un jury fictif, rien n'est écrit.
  * Rien du CV ni de l'en-tête dans un journal.

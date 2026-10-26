@@ -1,5 +1,5 @@
 /**
- * « Mon CV » adapté à une offre — module pur (migration 175, glossaire : CONTEXT.md).
+ * « Mon CV » adapté à une offre — module pur (migration 179, glossaire : CONTEXT.md).
  *
  * L'Adaptation part TOUJOURS du CV de base copié au moment du jury (`base`), jamais d'une
  * Version adaptée précédente. Le Jury (worker, `scraper/cv_jury.py`) a déjà ancré chaque

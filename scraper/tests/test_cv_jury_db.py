@@ -1,4 +1,4 @@
-"""Tests SQL — « Mon CV » adapté à une offre (migration 175) : l'Adaptation, son Jury, la
+"""Tests SQL — « Mon CV » adapté à une offre (migration 179) : l'Adaptation, son Jury, la
 Demande en plus, et le PDF adapté dans le stockage privé.
 
     cd scraper && ./tests/pg/embedded.sh up
@@ -23,8 +23,8 @@ DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
-MIGRATION = SQL / "migrations/175_cv_jury.sql"
-ROLLBACK = SQL / "rollback/175_cv_jury_down.sql"
+MIGRATION = SQL / "migrations/179_cv_jury.sql"
+ROLLBACK = SQL / "rollback/179_cv_jury_down.sql"
 
 ADD = "insert into public.cv_line (position, kind, section, text) values (%s, %s, %s, %s) returning id"
 JURY = "select public.cv_jury_request(%s)::text"
@@ -47,7 +47,7 @@ def cur(db):
     as_admin(cur)
     cur.execute("select to_regclass('public.cv_adaptation') is not null")
     if not cur.fetchone()[0]:
-        pytest.skip("migration 175 non appliquée à cette base")
+        pytest.skip("migration 179 non appliquée à cette base")
     return cur
 
 
@@ -414,6 +414,48 @@ def test_la_demande_en_plus_deux_fois_par_passe(db, cur, people):
     jury_read(cur, hers)
     as_user(cur, alice)
     cur.execute(MORE, (hers, "Encore une"))
+
+
+def test_sans_abonnement_ni_jury_ni_demande(db, cur, people):
+    """Kairo est payant (140) : les deux RPC passent outre la RLS, elles refusent elles-mêmes."""
+    alice, bob = people
+    opp = offer(cur)
+    base_cv(cur, alice)
+    base_cv(cur, bob)
+    hers = adaptation(cur, alice, opp)
+    jury_read(cur, hers)
+    as_admin(cur)
+    cur.execute(
+        "insert into public.subscription (user_id, plan, status, current_period_end) "
+        "values (%s, 'pro', 'active', now() + interval '20 days')",
+        (alice,),
+    )
+    cur.execute("update public.kairo_config set paywall = true")
+    assert hint(db, lambda c: (as_user(c, bob), c.execute(JURY, (opp,)))) == "cv_jury:paywall"
+    as_admin(cur)
+    cur.execute("select count(*) from public.cv_adaptation where user_id = %s", (bob,))
+    assert cur.fetchone() == (0,)
+    cur.execute("select count(*) from public.llm_job where user_id = %s", (bob,))
+    assert cur.fetchone() == (0,)
+    # Son adaptation d'avant reste à elle ; sans abonnement, plus de demande non plus.
+    cur.execute("delete from public.subscription where user_id = %s", (alice,))
+    assert (
+        hint(db, lambda c: (as_user(c, alice), c.execute(MORE, (hers, "Remonte le simulateur"))))
+        == "cv_jury:paywall"
+    )
+    # Abonnée de nouveau : tout repart.
+    cur.execute(
+        "insert into public.subscription (user_id, plan, status, current_period_end) "
+        "values (%s, 'pro', 'active', now() + interval '20 days')",
+        (alice,),
+    )
+    as_user(cur, alice)
+    cur.execute(MORE, (hers, "Remonte le simulateur"))
+    # Le propriétaire passe sans abonnement.
+    as_owner(cur)
+    base_cv_owner = "insert into public.cv_line (position, kind, section, text) values (0, 'project', 'Projects', 'Kairo')"
+    cur.execute(base_cv_owner)
+    cur.execute(JURY, (opp,))
 
 
 def test_la_cadence_est_bornee(db, cur, people):

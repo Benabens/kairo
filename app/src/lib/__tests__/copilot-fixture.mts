@@ -107,7 +107,7 @@ const GRANTS: Record<string, string[]> = {
   copilot_pairing: ["select"],
   attestation_choice: ["select", "insert", "update", "delete"],
   copilot_answer: ["select", "insert", "update", "delete"],
-  // Mon CV adapté à une offre (175) : le copilote ne fait que la lire.
+  // Mon CV adapté à une offre (179) : le copilote ne fait que la lire.
   cv_adaptation: ["select", "delete"],
 };
 

@@ -46,7 +46,7 @@ export function documentKind(value: unknown): DocumentKind | null {
 }
 
 /**
- * Le PDF adapté à une offre (« Mon CV » adapté, migration 175) : stockage privé à part, un
+ * Le PDF adapté à une offre (« Mon CV » adapté, migration 179) : stockage privé à part, un
  * fichier par Adaptation, dans le dossier du compte. Le copilote le dépose à la place du CV pour
  * la candidature à cette offre.
  */

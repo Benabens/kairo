@@ -1363,7 +1363,7 @@ def pick_cv_jobs(client, backend: str, limit: int = 2, kind: str = cv_sheet.KIND
     )
 
 
-# --- « Mon CV » adapté à une offre : job `cv_jury` (migration 175) --------------------------
+# --- « Mon CV » adapté à une offre : job `cv_jury` (migration 179) --------------------------
 #
 # Un job par compte (index de la 018) passe sur ses Adaptations en attente : le Jury
 # (`jury_status` = queued : trois Juges en même temps, une passe = 1 du quota « fiches de Mon

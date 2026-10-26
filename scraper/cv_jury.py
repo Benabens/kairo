@@ -1,4 +1,4 @@
-"""« Mon CV » adapté à une offre — le Jury (job `cv_jury`, migration 175).
+"""« Mon CV » adapté à une offre — le Jury (job `cv_jury`, migration 179).
 
 L'app (Vercel) n'appelle aucun modèle : « Adapter mon CV à cette offre » copie le CV de base
 dans `cv_adaptation.base` (RPC `cv_jury_request`) et ce module, appelé par `llm_worker.py`, fait

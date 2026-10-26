@@ -3,7 +3,7 @@
 Demande de Ben (relayée par Cowork, suite de la PR #70) : adapter le CV à une offre avec un jury
 de trois lecteurs qui cherchent à rejeter la candidature, décider de chaque correction, puis
 seulement composer le PDF, que le copilote joint à CETTE candidature. Pour tous les comptes.
-Branche `cv-jury` (sur `cvprep`), migration **175**. Glossaire : `CONTEXT.md` › « Mon CV :
+Branche `cv-jury` (sur `cvprep`), migration **179**. Glossaire : `CONTEXT.md` › « Mon CV :
 adapter le CV à une offre ». Textes : `docs/cv-jury/COPY.md`. Routage : `docs/LLM-ROUTING.md`.
 Décision d'architecture : `docs/adr/0003-pdf-adapte-compose-par-l-app.md`.
 
@@ -60,21 +60,21 @@ Décision d'architecture : `docs/adr/0003-pdf-adapte-compose-par-l-app.md`.
   dans les lignes, les notes, les raisons ; l'en-tête n'est jamais lu par le worker (droits par
   colonne).
 
-## Migration 175 (à appliquer par Cowork)
+## Migration 179 (à appliquer par Cowork)
 
-`supabase/migrations/175_cv_jury.sql` — retour arrière `supabase/rollback/175_cv_jury_down.sql`.
+`supabase/migrations/179_cv_jury.sql` — retour arrière `supabase/rollback/179_cv_jury_down.sql`.
 ADDITIVE, rejouable. Table `cv_adaptation` (une par offre et par compte, RLS
 `(select auth.uid())`, droits par colonne : la personne n'écrit que décisions, corrections,
 en-tête et trace du PDF ; le worker que le jury et la demande ; personne ne fournit le CV de base),
 RPC `cv_jury_request` (visibilité de l'offre = règle de la 033, cadence `cv_jury` 20 / h) et
 `cv_jury_request_more` (deux par passe), type `cv_jury` **ajouté** à `llm_job_kind_check`,
 bucket privé `cv-adapted` (PDF, 1 Mo) et ses quatre politiques (un nom par Adaptation, dans le
-dossier du compte). Si la fonction `kairo_has_access()` du paywall (#63, 140) existe, la 175 pose
-aussi la règle restrictive `paywall` sur la table ; sinon rejouer la 175 après la 140 (ou ajouter
+dossier du compte). Si la fonction `kairo_has_access()` du paywall (#63, 140) existe, la 179 pose
+aussi la règle restrictive `paywall` sur la table ; sinon rejouer la 179 après la 140 (ou ajouter
 `public.cv_adaptation` à la liste de la 170 du paywall).
 
-Ordre : appliquer la 175 → fusionner (Railway suit main : le worker sait le job `cv_jury`) →
-`./deploy.sh` (app) → reconstruire ET recharger l'extension 0.4.5. Sans la 175 : la page dit
+Ordre : appliquer la 179 → fusionner (Railway suit main : le worker sait le job `cv_jury`) →
+`./deploy.sh` (app) → reconstruire ET recharger l'extension 0.4.5. Sans la 179 : la page dit
 « L'adaptation du CV arrive bientôt sur ton compte », le copilote rend le CV comme avant.
 
 ## Décisions prises par défaut — à confirmer par Ben

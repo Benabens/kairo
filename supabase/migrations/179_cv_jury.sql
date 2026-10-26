@@ -1,5 +1,5 @@
 -- =============================================================================
--- 175 — « Mon CV » adapté à une offre : un Jury de trois Juges lit le CV de base contre
+-- 179 — « Mon CV » adapté à une offre : un Jury de trois Juges lit le CV de base contre
 --       l'offre, la personne décide de chaque Correction, puis Kairo compose le PDF adapté
 --       que le copilote dépose pour CETTE candidature (21/10/2026, demande de Ben relayée par
 --       Cowork). Rapport : docs/cv-jury/RAPPORT.md. Glossaire : CONTEXT.md (Adaptation…).
@@ -26,10 +26,13 @@
 -- corrige à la main et compose son PDF quand même (jamais de refus sec, règle du 12/10).
 --
 -- Suppose : tenancy (030-036), 050 (stockage), 071 (limites), 018 (index des jobs ouverts),
--- 165 (cv_line). ADDITIVE : rien d'existant n'est retiré ; `cv_jury` s'AJOUTE aux
--- types de `llm_job` déjà permis (lus dans la contrainte en place). Ré-exécutable. Sans elle,
--- le bouton « Adapter mon CV à cette offre » dit que la fonction n'est pas encore ouverte.
--- Retour arrière : supabase/rollback/175_cv_jury_down.sql.
+-- 140 et 170 (paywall : `kairo_has_access()`), 165 (cv_line), 177 (forme `kind = any (array[…])`
+-- de `llm_job_kind_check`). Numérotée 179 le 26/10 : 175 à 178 sont prises en prod
+-- (company_target, courrier). ADDITIVE : rien d'existant n'est retiré ; `cv_jury` s'AJOUTE aux
+-- types de `llm_job` déjà permis (lus dans la contrainte en place, refus si elle est illisible).
+-- Ré-exécutable. Sans elle, la page « Adapter mon CV à cette offre » dit que la fonction n'est
+-- pas encore ouverte et le copilote joint le CV du compte, comme avant.
+-- Retour arrière : supabase/rollback/179_cv_jury_down.sql.
 -- =============================================================================
 
 create table if not exists public.cv_adaptation (
@@ -112,21 +115,33 @@ grant update (objections, jury_status, jury_at, jury_model, jury_retry_at,
 
 -- --- la file : job `cv_jury` ----------------------------------------------------------------
 
+-- Même lecture que la 177 : les deux formes que Postgres rend (`kind in ('a','b')` ou
+-- `kind = any (array['a', 'b'])`), et rien n'est réécrit si la contrainte est illisible.
 do $$
 declare
   v_def   text;
   v_kinds text[];
 begin
-  select pg_get_constraintdef(oid) into v_def
-    from pg_constraint where conname = 'llm_job_kind_check' and conrelid = 'public.llm_job'::regclass;
-  select coalesce(array_agg(m[1] order by m[1]), '{}') into v_kinds
-    from regexp_matches(coalesce(v_def, ''), '''([a-z_]+)''', 'g') as m;
-  if not 'cv_jury' = any(v_kinds) then
-    v_kinds := v_kinds || 'cv_jury'::text;
+  select pg_get_constraintdef(c.oid) into v_def
+    from pg_constraint c
+   where c.conrelid = 'public.llm_job'::regclass and c.conname = 'llm_job_kind_check';
+  select coalesce(array_agg(distinct k), '{}') into v_kinds
+    from (
+      select m[1] as k from regexp_matches(coalesce(v_def, ''), '''([a-z_]+)''', 'g') as m
+      union
+      select btrim(x) from regexp_matches(coalesce(v_def, ''), '\{([a-z_,]+)\}') as b,
+                           unnest(string_to_array(b[1], ',')) as x
+    ) found
+   where k ~ '^[a-z_]+$';
+  if v_def is not null and cardinality(v_kinds) = 0 then
+    raise exception 'llm_job_kind_check illisible, rien n''est réécrit : %', v_def;
   end if;
-  alter table public.llm_job drop constraint if exists llm_job_kind_check;
-  execute format('alter table public.llm_job add constraint llm_job_kind_check check (kind in (%s))',
-    (select string_agg(quote_literal(k), ',') from unnest(v_kinds) as k));
+  if not ('cv_jury' = any (v_kinds)) then
+    v_kinds := array(select distinct k from unnest(v_kinds || array['cv_jury']) k order by k);
+    alter table public.llm_job drop constraint if exists llm_job_kind_check;
+    execute format('alter table public.llm_job add constraint llm_job_kind_check check (kind = any (array[%s]::text[]))',
+                   (select string_agg(quote_literal(k), ', ' order by k) from unnest(v_kinds) k));
+  end if;
 end $$;
 
 insert into public.rate_limit_rule (scope, max_hits, window_seconds, note) values
@@ -173,6 +188,11 @@ declare
 begin
   if v_uid is null then
     raise exception 'cv_jury_request : session requise' using errcode = '42501';
+  end if;
+  -- Kairo est payant (140) : sans abonnement en cours, ni copie du CV ni job (la RPC passe
+  -- outre la RLS, la règle `paywall` de la table ne la retiendrait pas).
+  if not public.kairo_has_access() then
+    raise exception 'Abonnement Kairo requis : abonne-toi pour continuer.' using errcode = '42501', hint = 'cv_jury:paywall';
   end if;
   -- Même règle de visibilité que la politique de lecture du catalogue (033).
   if not exists (
@@ -223,6 +243,9 @@ declare
 begin
   if v_uid is null then
     raise exception 'cv_jury_request_more : session requise' using errcode = '42501';
+  end if;
+  if not public.kairo_has_access() then
+    raise exception 'Abonnement Kairo requis : abonne-toi pour continuer.' using errcode = '42501', hint = 'cv_jury:paywall';
   end if;
   select request_count, jury_status into v_count, v_jury from public.cv_adaptation
    where id = p_adaptation and user_id = v_uid;
@@ -285,15 +308,9 @@ create policy cv_adapted_self_delete on storage.objects for delete to authentica
   using (bucket_id = 'cv-adapted' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 -- --- Paywall (PR #63, migrations 140 et 170) --------------------------------------------------
--- Une table par compte porte la règle RESTRICTIVE `paywall` dès que la 140 est en place ; sans
--- elle (pas encore appliquée), rien : rejouer la 175 après la 140 la pose.
-do $$
-begin
-  if to_regprocedure('public.kairo_has_access()') is not null then
-    drop policy if exists paywall on public.cv_adaptation;
-    create policy paywall on public.cv_adaptation as restrictive for all to authenticated
-      using ((select public.kairo_has_access())) with check ((select public.kairo_has_access()));
-  end if;
-end $$;
+-- Une table par compte porte la règle RESTRICTIVE `paywall` (garde-fou `test_paywall_db.py`).
+drop policy if exists paywall on public.cv_adaptation;
+create policy paywall on public.cv_adaptation as restrictive for all to authenticated
+  using ((select public.kairo_has_access())) with check ((select public.kairo_has_access()));
 
 notify pgrst, 'reload schema';

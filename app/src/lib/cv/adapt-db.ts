@@ -1,10 +1,10 @@
 /**
- * « Mon CV » adapté à une offre, en base (migration 175) : l'Adaptation, le jury et la Demande en
+ * « Mon CV » adapté à une offre, en base (migration 179) : l'Adaptation, le jury et la Demande en
  * plus (par RPC), les décisions et corrections de la personne, l'en-tête et la trace du PDF. Le
  * client est injecté (session du compte : la RLS ne rend que ses Adaptations ; la base refuse
  * qu'il écrive une objection ou fournisse son CV de base).
  *
- * Table absente — la 175 n'est pas encore appliquée : `available: false`, sans erreur.
+ * Table absente — la 179 n'est pas encore appliquée : `available: false`, sans erreur.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ADAPTED_BUCKET, adaptedPath } from "../copilot-documents";
@@ -59,7 +59,7 @@ export async function readBaseNow(sb: SupabaseClient): Promise<{ id: string; tex
 }
 
 /**
- * Le message d'une RPC du jury, pour l'écran : lu par son indice (`hint` des `raise` de la 175),
+ * Le message d'une RPC du jury, pour l'écran : lu par son indice (`hint` des `raise` de la 179),
  * jamais par la phrase SQL — elle peut changer sans casser l'écran.
  */
 const RPC_MESSAGE: Record<string, string> = {
@@ -71,6 +71,7 @@ const RPC_MESSAGE: Record<string, string> = {
   "cv_jury:empty_request": "Écris ce que tu veux changer.",
   "cv_jury:too_long": "2 000 caractères au plus.",
   "cv_jury:unknown_adaptation": "Cette adaptation n'existe plus : recharge la page.",
+  "cv_jury:paywall": "Le jury demande un abonnement Kairo actif.",
 };
 
 function rpcMessage(error: { code?: string; hint?: string | null; message: string }): string {

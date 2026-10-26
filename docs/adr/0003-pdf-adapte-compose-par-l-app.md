@@ -5,7 +5,7 @@ Le CV adapté à une offre devient un PDF d'une page, à la même mise en forme 
 composer par le worker Python avec reportlab, comme `cv.py`. On le compose dans l'app (action
 serveur, `pdf-lib`, `app/src/lib/cv/pdf.ts`), à partir de la Version adaptée telle que la base la
 tient, puis on le range dans le stockage privé `cv-adapted` sous la session du compte. Décidé le
-21/10/2026 (chantier « Mon CV » adapté, migration 175).
+21/10/2026 (chantier « Mon CV » adapté, migration 179).
 
 Pourquoi : composer un PDF n'appelle aucun modèle ; le faire passer par la file le rendrait
 dépendant du worker (le Mac du propriétaire endormi, Railway en panne) et du quota — alors que la

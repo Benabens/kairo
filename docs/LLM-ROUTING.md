@@ -152,7 +152,7 @@ quota** `cv_sheets_per_month` (20 / 200, défaut à confirmer, hors offre affich
   (`sheet`) n'est jamais remplacé. Un échec (quota, plafond, coupé, panne) se dit sur la ligne
   (`proposal_error`), jamais avec du contenu dans la file ni dans un journal.
 
-## « Mon CV » adapté à une offre : job `cv_jury` (21/10/2026, migration 175)
+## « Mon CV » adapté à une offre : job `cv_jury` (21/10/2026, migration 179)
 
 Vercel n'appelle aucun modèle. « Adapter mon CV à cette offre » appelle `cv_jury_request` (RPC
 bornée, 20 demandes par heure avec la Demande en plus) : la base COPIE le CV de base (les Lignes
