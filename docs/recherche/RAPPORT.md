@@ -280,7 +280,9 @@ Rejoués après le rebase sur `main` du 26/10 (34 commits, dont la DA AIApply et
 démarre plus — facturation —, donc tout est rejoué en local) : Python 2 973 tests, base comprise (Postgres
 local remis à zéro, toutes les migrations de `main` + 187), dont lecture 144, éligibilité, source/sync,
 classement et copilote 42, SQL 10 ; ruff. App : tsc, eslint, 1 147 tests (parité Inbox SQL/TS rejouée), build de
-production. MCP : build + 379 tests. Captures 1440 / 390 refaites dans le nouveau design :
+production. MCP : `npm run verify` (typecheck, biome, 379 tests, build). Bout en bout (job « CI · Bout en
+bout » rejoué avec PostgREST v16.4 local, deux comptes) : scraper 50, app 47 (l'attendu du profil gagne
+ses études vides). Captures 1440 / 390 refaites dans le nouveau design :
 `docs/recherche/*.png`. Neuf relectures de la lecture par un sous-agent, la dernière à « 0 bloquant ».
 
 ## Seams testés (mp-tdd)
