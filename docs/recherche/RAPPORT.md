@@ -82,6 +82,15 @@ le lendemain (→ `rerank.py --all --stale-facts --scheduled` après chaque lect
 effacer les études ; une erreur de lecture de la page Labos disait « aucun programme » ; littéral
 `research_program` répété (une constante) ; « colonne absente » trop large.
 
+Seconde relecture (4 régressions des correctifs, chacune avec son test) : double négation des pays
+(« Students from outside the EU are not eligible » réserve à l'UE ; « US citizens are not eligible » exclut ;
+une phrase mêlée — « (non-US) studying at a US institution », « both inside and outside » — reste à vérifier ;
+« excluding overseas campuses » n'exclut aucun pays) ; financement lu proposition par proposition (« a
+stipend of CHF 1,500; travel is not covered » reste une allocation) ; date limite seulement après un mot de
+clôture, seule date sans mot d'ouverture, ou fin d'un vrai intervalle de candidature (« Applications open 1
+November; results 1 March » : aucune) ; « must not be enrolled in a PhD », « No PhD students » excluent le
+doctorat, et un diplôme OBTENU (« must hold a bachelor's degree ») reste à vérifier.
+
 Gardé tel quel, assumé : le filtre « Éligibles seulement » est sur `/labos`, pas dans l'Inbox (dont le seuil
 70+ cache de fait un programme non éligible : il descend, il n'est pas écarté) ; une date limite n'entre
 dans Échéances qu'une fois le programme suivi (règle « dates du catalogue lues là où elles vivent ») ; la

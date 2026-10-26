@@ -403,3 +403,100 @@ def test_relecture_standards_une_citation_reste_courte() -> None:
     reading = read({"conditions": [cond("open", long_quote)]}, long_quote)
     assert reading.conditions == []
     assert reading.dropped == ["condition open : citation trop longue"]
+
+
+def test_seconde_relecture_double_negation_des_pays() -> None:
+    """Dans le doute, la condition reste « à vérifier » — jamais « non éligible » sur une phrase
+    mal lue (phrases de la seconde relecture, 26/10)."""
+
+    def read_country(text: str, kind: str = "citizenship") -> tuple:
+        (c,) = read({"conditions": [cond(kind, text)]}, text).conditions
+        return c.countries, c.negated, c.readable
+
+    eu_out = read_country("Students from outside the EU are not eligible.")
+    assert (eu_out[1], eu_out[2]) == (False, True) and "FR" in eu_out[0]
+    assert read_country("Students from non-EU countries are not eligible.")[1:] == (False, True)
+    assert read_country(
+        "Students enrolled at universities outside Switzerland are not eligible.",
+        "enrolled_country",
+    ) == (("CH",), False, True)
+    assert (
+        read_country(
+            "Applicants must be EU citizens; "
+            "applicants from outside the EU need a residence permit."
+        )[2]
+        is False
+    )
+    assert read_country("Students from both inside and outside the EU can apply.")[2] is False
+    assert (
+        read_country(
+            "International students (non-US) studying at a US institution are eligible.",
+            "enrolled_country",
+        )[2]
+        is False
+    )
+    assert read_country(
+        "Applicants must be enrolled in France, excluding overseas campuses.", "enrolled_country"
+    ) == (("FR",), False, True)
+    assert read_country("Non-EU students may apply.")[1:] == (True, True)
+
+
+def test_seconde_relecture_un_financement_n_est_pas_annule_par_un_frais_non_couvert() -> None:
+    assert (
+        rr.funding_value(
+            "stipend", "Participants receive a stipend of CHF 1,500; travel is not covered."
+        )
+        == "stipend"
+    )
+    assert (
+        rr.funding_value(
+            "stipend",
+            "A stipend of $6,000 is provided. Students must cover their own travel costs.",
+        )
+        == "stipend"
+    )
+    assert rr.funding_value("paid", "Interns are paid a salary; housing is not provided.") == "paid"
+    assert rr.funding_value("unpaid", "This is an unpaid internship.") == "unpaid"
+    assert rr.funding_value("unpaid", "The programme does not provide a stipend.") == "unpaid"
+
+
+def test_seconde_relecture_aucune_date_limite_inventee() -> None:
+    assert (
+        rr.deadline_of("Applications open 1 November 2026; results are announced 1 March 2027.")
+        is None
+    )
+    assert (
+        rr.deadline_of(
+            "Candidates are notified on 15 March 2027 and are expected to arrive on 1 July 2027."
+        )
+        is None
+    )
+    assert rr.deadline_of(
+        "Apply between Nov 1, 2026 and Jan 15, 2027 "
+        "for the program from June 1, 2027 to August 1, 2027."
+    ) == date(2027, 1, 15)
+    assert rr.deadline_of("Applications open on 1 November 2026.") is None
+    assert rr.deadline_of(
+        "Applications must be submitted between 1 November 2026 and 16 December 2026."
+    ) == date(2026, 12, 16)
+
+
+def test_seconde_relecture_niveaux_exclus() -> None:
+    def levels(text: str) -> tuple:
+        (c,) = read({"conditions": [cond("study_level", text)]}, text).conditions
+        return c.levels, c.negated
+
+    for text in (
+        "Applicants must not be enrolled in a PhD programme.",
+        "No PhD students.",
+        "Open to all students, excluding PhD students.",
+        "Applicants cannot be PhD students.",
+    ):
+        assert levels(text) == (("bsc", "msc"), True), text
+    # Un diplôme obtenu ne dit pas le niveau d'études en cours : à vérifier.
+    for text in (
+        "Applicants must not already hold a PhD.",
+        "Applicants must hold a bachelor's degree.",
+    ):
+        (c,) = read({"conditions": [cond("study_level", text)]}, text).conditions
+        assert c.readable is False, text
