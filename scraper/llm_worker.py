@@ -78,7 +78,7 @@ MAX_PASSES = 40
 # Jobs dus relus avant d'en choisir `limit` : assez large pour qu'un abonné passe devant.
 PICK_POOL = 100
 # Scripts qui écrivent un JSON d'usage (--usage-json) ; score.py / apply_plan.py non.
-USAGE_KINDS: tuple[str, ...] = ("rescore", "deadlines", "requirements")
+USAGE_KINDS: tuple[str, ...] = ("rescore", "deadlines", "requirements", "research_read")
 
 # Un autre compte n'a que `rescore` (OWNER_ONLY_KINDS plus bas, llm_job_enqueue 032) : le
 # worker sdk lance alors la notation DU COMPTE (account_score.py), jamais rescore.py, qui
@@ -101,6 +101,9 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
     "deadlines": (["deadlines_llm.py"], ("limit",)),
     "requirements": (["requirements.py"], ("days", "limit", "recheck", "ids")),
     "apply_plan": (["apply_plan.py"], ("opportunity", "queued", "force")),
+    # Pages des programmes de recherche (migration 180) : un travail du catalogue, fait pour le
+    # propriétaire sur son abonnement (`research_programs.py`).
+    "research_read": (["research_programs.py", "read"], ("limit",)),
 }
 
 
@@ -113,7 +116,7 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
 # worker lit les exigences des annonces en tête de SON classement, avec SON profil
 # (`requirements.py --top`), dans un budget que le worker décide. Le compte ne peut toujours
 # pas enfiler ce job lui-même (RPC `llm_job_enqueue`) : c'est le worker qui le crée.
-OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "apply_plan")
+OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "apply_plan", "research_read")
 
 
 # Jobs SANS IA (migration 100, backend `none`) : le recalcul du classement d'un compte après

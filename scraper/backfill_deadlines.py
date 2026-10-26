@@ -56,7 +56,7 @@ def fetch_candidates(client, coarse: bool = True, page_size: int = 1000) -> list
             .is_("added_by", "null")  # le catalogue, jamais l'offre privée d'un compte
             .is_("deadline", "null")
             .not_.is_("description", "null")
-            .not_.in_("kind", list(db.EVENT_KINDS))
+            .not_.in_("kind", list(db.DEADLINE_SKIP_KINDS))
         )
         if coarse:
             q = q.or_(_coarse_filter())
@@ -99,7 +99,7 @@ def plan_backfill(
         if r.get("deadline"):
             stats["déjà renseignée"] += 1
             continue
-        if r.get("kind") in db.EVENT_KINDS:
+        if r.get("kind") in db.DEADLINE_SKIP_KINDS:
             stats["événement (hors périmètre)"] += 1
             continue
         found = extract_deadline(r.get("description"), posted_at=_reference(r), today=today)

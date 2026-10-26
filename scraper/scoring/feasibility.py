@@ -22,7 +22,12 @@ peut réellement y aller. `rerank` la corrige avec ce que l'annonce dit d'elle-m
             refusé, pays hors de portée) : une prime, et les
             pénalités d'incertitude allégées — visa dont l'annonce ne dit rien, annonce sans
             texte —, le rêve plus que la cible. Ce qu'une autre règle ferme reste fermé, et la
-            raison dit « sans bonus ». Elle ne lit que le nom de l'employeur.
+            raison dit « sans bonus ». Elle ne lit que le nom de l'employeur ;
+- éligibilité (rank-v6)  un programme de recherche (CONTEXT.md) dont les conditions citées
+            contredisent le profil (école, pays d'inscription, nationalité, année, niveau :
+            `scoring/eligibility.py`) : forte pénalité, la raison cite l'exigence ; à vérifier
+            (profil muet, condition illisible) : légère. Jamais caché, jamais à 0. Le visa
+            reste à la règle du lieu.
 
 Un champ non déclaré éteint SA règle : profil vide = seule la règle du contrat joue. Les
 pénalités se multiplient, et la raison les nomme avant celle de l'IA. Rien ici ne lit un
@@ -39,6 +44,7 @@ import json
 import re
 from dataclasses import dataclass
 
+from . import eligibility as el
 from .geo import EU_EEA, REGIONS
 from .top_firms import Target
 
@@ -46,7 +52,8 @@ from .top_firms import Target
 # v4 (20/10/2026) : firme de tête. v5 (21/10/2026) : entreprises cibles du compte, deux niveaux ;
 # visa non dit sans effet au niveau « rêve » ; une région (« Europe ») jugée par les pays qu'elle
 # couvre.
-RANK_VERSION = "rank-v5"
+# v6 (26/10/2026) : éligibilité d'un programme de recherche.
+RANK_VERSION = "rank-v6"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
@@ -67,11 +74,17 @@ _LANGUAGE_UNSURE_FACTOR = 0.85
 # pour la meilleure note. Titre de poste confirmé (« Senior », « Lead ») : plus bas encore.
 _UNMARKED_ROLE_FACTOR = 0.5
 _SENIOR_ROLE_FACTOR = 0.3
+# Programme de recherche (rank-v6) : non éligible = sous tout programme ouvert de même intérêt,
+# jamais à 0 ; à vérifier = juste derrière ceux qu'on sait ouverts.
+_NOT_ELIGIBLE_FACTOR = 0.3
+_ELIGIBILITY_UNSURE_FACTOR = 0.9
 # Entreprise cible (rank-v4 du 20/10 « firme de tête », rank-v5 du 21/10 : la liste du compte,
 # deux niveaux). Seulement au-dessus d'une note d'intérêt qui dit que l'IA voit le rôle dans les
 # domaines du compte (barème de l'IA : 80-100 = stage dans ses domaines, 50-79 = adéquation
 # imparfaite) ; jamais sur ce qu'une autre règle ferme.
 _TARGET_MIN_INTEREST = 70
+
+
 # Par niveau (1 rêve, 2 cible) :
 # - visa : visa à obtenir dont l'annonce ne dit rien → la pénalité d'un pays « visa » (0,55)
 #   devient celle-ci ; un refus écrit reste un refus (`visa:refusé` ferme). Rêve : il ne pèse
@@ -103,6 +116,7 @@ _TARGET_BLOCKERS = frozenset(
         "langue:non-parlée",
         "visa:refusé",
         "geo:hors-zone",
+        "eligibilite:non",
     }
 )
 TARGET_FLAGS = frozenset(rule.flag for rule in _TARGET_TIERS.values())
@@ -145,6 +159,8 @@ _COUNTRY_LABEL = {
     "SG": "Singapour",
     "TW": "Taïwan",
     "US": "États-Unis",
+    "SA": "Arabie saoudite",
+    "NZ": "Nouvelle-Zélande",
 }
 _LANGUAGE_LABEL = {
     "ar": "arabe",
@@ -202,10 +218,16 @@ class Seeker:
     visa: frozenset[str] = frozenset()
     languages: frozenset[str] = frozenset()
     level: str | None = None
+    # Ce que l'éligibilité d'un programme de recherche lit (école, pays d'inscription,
+    # nationalités, année : migration 180). None = aucun programme jugé (ancien appelant).
+    applicant: el.Applicant | None = None
 
     @classmethod
-    def from_profile(cls, row: dict | None) -> Seeker:
-        """Ligne `profile` d'un compte (colonnes de la migration 090 + `study_level`)."""
+    def from_profile(
+        cls, row: dict | None, institutions: dict[str, el.Institution] | None = None
+    ) -> Seeker:
+        """Ligne `profile` d'un compte (colonnes des migrations 090 et 180 + `study_level`) ;
+        `institutions` : les établissements du registre, pour reconnaître son école."""
         row = row or {}
         level = row.get("study_level")
         return cls(
@@ -213,6 +235,7 @@ class Seeker:
             visa=_countries(row.get("visa_countries")),
             languages=_codes(row.get("languages"), upper=False),
             level=level if level in LEVELS else None,
+            applicant=el.Applicant.from_profile(row, institutions or {}),
         )
 
 
@@ -227,6 +250,16 @@ def version(seeker: Seeker, targets: str = "") -> str:
         "level": seeker.level,
         "targets": hashlib.sha256(targets.encode("utf-8")).hexdigest()[:12] if targets else "",
     }
+    who = seeker.applicant
+    if who is not None:
+        # L'école compte par l'établissement reconnu (sinon son nom normalisé) ; la nationalité
+        # n'entre que dans cette empreinte, jamais en clair dans un journal.
+        payload["applicant"] = [
+            who.institution or el.norm_name(who.school),
+            who.school_country,
+            sorted(who.citizenships),
+            who.study_year,
+        ]
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return f"{RANK_VERSION}-{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:12]}"
 
@@ -348,6 +381,23 @@ def _contract(
     return 1.0, None, []
 
 
+def _eligibility(
+    signals: dict, seeker: Seeker, tier: int | None = None
+) -> tuple[float, str | None, list[str]]:
+    """Programme de recherche : ses conditions (faits du catalogue) contre le profil. Une offre
+    sans `eligibility` (pas un programme, ou page pas encore lue) : rien."""
+    raw = signals.get("eligibility")
+    if not isinstance(raw, list) or seeker.applicant is None:
+        return 1.0, None, []
+    verdict = el.judge(el.conditions_from(raw), seeker.applicant)
+    if verdict.status == el.NON_ELIGIBLE:
+        first = next(g for g in verdict.gaps if g["niveau"] == "hors_cible")
+        return _NOT_ELIGIBLE_FACTOR, f"non éligible : {first['exigence']}", ["eligibilite:non"]
+    if verdict.status == el.A_VERIFIER:
+        return _ELIGIBILITY_UNSURE_FACTOR, "éligibilité à vérifier", ["eligibilite:à-vérifier"]
+    return 1.0, None, ["eligibilite:ok"]
+
+
 def _assess(
     signals: dict | None, seeker: Seeker, tier: int | None = None
 ) -> tuple[float, list[str], list[str]]:
@@ -356,7 +406,7 @@ def _assess(
     factor = 1.0
     notes: list[str] = []
     flags: list[str] = []
-    for rule in (_place, _level, _language, _contract):
+    for rule in (_eligibility, _place, _level, _language, _contract):
         rule_factor, note, rule_flags = rule(signals or {}, seeker, tier)
         factor *= rule_factor
         if note:

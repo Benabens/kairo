@@ -36,6 +36,7 @@ from .geo import countries_of, region_of
 VERSION = 4
 
 _TEXT_EXPECTED = frozenset({"internship", "job"})  # espaces où une annonce a un texte
+RESEARCH_KIND = "research_program"
 _LEVEL_RANK = {"bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 _QUOTE_MAX = 160
 # Au-delà, ce n'est plus une phrase mais un bloc : deux mots éloignés n'y disent rien ensemble.
@@ -823,7 +824,15 @@ def read(offer: dict) -> dict:
     language = _language(title, description, countries)
     if language:
         facts["lang"], facts["lang_sure"] = language
-    facts.update(_level(title, description, requirements, space, countries))
+    if offer.get("kind") == RESEARCH_KIND:
+        # Programme de recherche : qui peut postuler se lit dans SES conditions citées
+        # (`research_programs.py read`), pas dans le texte de sa page — « our PhD students
+        # mentor fellows » n'y est pas une exigence de niveau. Page pas encore lue : rien.
+        research = requirements.get("research")
+        if isinstance(research, dict) and isinstance(research.get("conditions"), list):
+            facts["eligibility"] = research["conditions"]
+    else:
+        facts.update(_level(title, description, requirements, space, countries))
     # « Bachelor Thesis », « Bac+3 » : le titre dit que le bachelor suffit. Rien à retenir
     # comme exigence, mais le niveau n'est pas inconnu pour autant.
     if "level" not in facts and _level_from_title(title) == (True, {}):

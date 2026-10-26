@@ -16,11 +16,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import feasibility, top_firms
+from . import eligibility, feasibility, top_firms
 from . import signals as signals_reader
 
-# Colonnes de `profile` lues par le classement (migrations 030 et 090).
-PROFILE_COLUMNS = "work_countries,visa_countries,languages,study_level"
+# Colonnes de `profile` lues par le classement (migrations 030 et 090), et celles de
+# l'éligibilité des programmes de recherche (180) — sans la migration, les premières seules.
+BASE_PROFILE_COLUMNS = "work_countries,visa_countries,languages,study_level"
+PROFILE_COLUMNS = f"{BASE_PROFILE_COLUMNS},school,school_country,citizenships,study_year"
 # Colonnes d'`opportunity_user` écrites par le classement, en plus de `score` / `score_reason`.
 RANK_COLUMNS = ("base_score", "base_reason", "rank_version", "rank_flags")
 
@@ -82,9 +84,12 @@ class Ranker:
 
     @classmethod
     def from_profile(
-        cls, row: dict | None, targets: top_firms.AccountTargets | None = None
+        cls,
+        row: dict | None,
+        targets: top_firms.AccountTargets | None = None,
+        institutions: dict | None = None,
     ) -> Ranker:
-        seeker = feasibility.Seeker.from_profile(row)
+        seeker = feasibility.Seeker.from_profile(row, institutions)
         return cls(seeker, feasibility.version(seeker, targets.key if targets else ""), targets)
 
     def target(self, offer: dict) -> top_firms.Target | None:
@@ -112,6 +117,17 @@ class Ranker:
             "rank_flags": list(ranked.flags),
         }
 
+    def eligibility(self, offer: dict) -> dict | None:
+        """Colonnes d'éligibilité d'un programme de recherche pour ce compte (`fit_verdict`,
+        `fit_gaps`), d'après ses conditions lues (faits du catalogue) ; None si l'offre n'en a
+        pas (pas un programme, ou page pas encore lue)."""
+        facts = stored_facts(offer)
+        raw = facts.get("eligibility") if facts else None
+        if not isinstance(raw, list) or self.seeker.applicant is None:
+            return None
+        verdict = eligibility.judge(eligibility.conditions_from(raw), self.seeker.applicant)
+        return {"fit_verdict": verdict.fit_verdict, "fit_gaps": verdict.gaps}
+
     def duplicate(self, kept: dict) -> dict:
         """Colonnes d'une ligne cachée derrière `kept`. Sa note d'intérêt n'est pas touchée."""
         title = " ".join(str(kept.get("title") or "").split())
@@ -128,12 +144,51 @@ class Ranker:
 
 # Fonction absente (migration pas encore appliquée) : PostgREST, puis Postgres.
 _MISSING_FUNCTION = ("PGRST202", "42883", "Could not find the function")
+# Colonne absente : Postgres, puis PostgREST.
+_MISSING_COLUMN = ("42703", "PGRST204", "does not exist")
 
 
 def function_missing(exc: Exception) -> bool:
     """La base ne connaît pas la fonction appelée : sa migration n'est pas là."""
     text = f"{getattr(exc, 'code', '')} {exc}"
     return any(mark in text for mark in _MISSING_FUNCTION)
+
+
+def column_missing(exc: Exception) -> bool:
+    """La base ne connaît pas une colonne demandée : sa migration n'est pas là."""
+    text = f"{getattr(exc, 'code', '')} {exc}"
+    return any(mark in text for mark in _MISSING_COLUMN)
+
+
+def institutions() -> dict:
+    """Les établissements du registre des programmes de recherche (reconnaître l'école d'un
+    compte). Registre illisible : aucun — l'éligibilité dit alors « à vérifier »."""
+    from sources.research import RegistryError, load_registry
+
+    try:
+        return load_registry().institutions
+    except (OSError, RegistryError):
+        return {}
+
+
+def profile_row(client, user_id: str) -> dict | None:
+    """La ligne `profile` du compte, colonnes de l'éligibilité comprises quand la base les a."""
+    for columns in (PROFILE_COLUMNS, BASE_PROFILE_COLUMNS):
+        try:
+            rows = (
+                client.table("profile")
+                .select(columns)
+                .eq("user_id", user_id)
+                .limit(1)
+                .execute()
+                .data
+            )
+        except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
+            if columns == PROFILE_COLUMNS and column_missing(exc):
+                continue
+            raise
+        return rows[0] if rows else None
+    return None
 
 
 def target_rows(client, user_id: str) -> list[dict]:
@@ -152,12 +207,4 @@ def load(client, user_id: str) -> Ranker:
     """Le classement du compte `user_id`, d'après sa ligne `profile` (vide = rien ne bouge) et
     SA liste d'entreprises cibles (vide = aucune : rien n'est posé d'office)."""
     targets = top_firms.for_account(top_firms.load(), target_rows(client, user_id))
-    rows = (
-        client.table("profile")
-        .select(PROFILE_COLUMNS)
-        .eq("user_id", user_id)
-        .limit(1)
-        .execute()
-        .data
-    )
-    return Ranker.from_profile(rows[0] if rows else None, targets)
+    return Ranker.from_profile(profile_row(client, user_id), targets, institutions())

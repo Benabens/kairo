@@ -318,8 +318,8 @@ def validate(row: dict, obj: dict | None, today: date) -> Verdict:
     """Verdict sur la proposition du LLM pour `row` — conservateur par construction."""
     if not obj or not obj.get("deadline"):
         return Verdict("none", note="aucune deadline lue")
-    if (row.get("kind") or "") in db.EVENT_KINDS:
-        return Verdict("rejected", note="événement : hors périmètre")
+    if (row.get("kind") or "") in db.DEADLINE_SKIP_KINDS:
+        return Verdict("rejected", note="événement ou programme de recherche : hors périmètre")
     if str(obj.get("confidence") or "").strip().lower() != "high":
         return Verdict("rejected", note="confiance basse")
     try:
@@ -517,7 +517,7 @@ def fetch_candidates(client, limit: int) -> list[dict]:
             .is_("deadline", "null")
             .is_("deadline_llm_checked_at", "null")
             .not_.is_("description", "null")
-            .not_.in_("kind", list(db.EVENT_KINDS))
+            .not_.in_("kind", list(db.DEADLINE_SKIP_KINDS))
             .or_(personal.NOT_DROPPED)
             .order("score", desc=True, nullsfirst=False)
             .order("scraped_at", desc=True)
@@ -542,7 +542,7 @@ def count_candidates(client) -> int | None:
             .is_("deadline", "null")
             .is_("deadline_llm_checked_at", "null")
             .not_.is_("description", "null")
-            .not_.in_("kind", list(db.EVENT_KINDS))
+            .not_.in_("kind", list(db.DEADLINE_SKIP_KINDS))
             .or_(personal.NOT_DROPPED)
             .execute()
             .count

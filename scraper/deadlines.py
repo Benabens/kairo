@@ -27,7 +27,7 @@ import contextlib
 import re
 from datetime import date, timedelta
 
-from db import EVENT_KINDS
+from db import DEADLINE_SKIP_KINDS
 from sources.base import RawOpportunity
 
 # Fenêtre de plausibilité autour de la date de référence (publication, sinon
@@ -243,7 +243,7 @@ def fill_missing_deadlines(items: list[RawOpportunity], today: date | None = Non
     événements. Retourne le nombre d'offres complétées."""
     filled = 0
     for o in items:
-        if o.deadline or o.kind in EVENT_KINDS or not o.description:
+        if o.deadline or o.kind in DEADLINE_SKIP_KINDS or not o.description:
             continue
         found = extract_deadline(o.description, posted_at=o.posted_at, today=today)
         if found:

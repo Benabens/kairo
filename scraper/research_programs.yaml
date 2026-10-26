@@ -1,0 +1,1314 @@
+# Programmes de recherche d'été — le registre (docs/recherche/RAPPORT.md).
+#
+# Une ligne = un programme RÉEL, sur la page officielle de son établissement (lue le 26/10/2026
+# par la session « recherche » : chaque programme vérifié sur sa page, aucun repris d'une liste).
+# La collecte (`sources/research.py`) demande chaque page une fois par jour par le client poli
+# (KairoBot, robots.txt, aucun défi contourné) ; le texte est lu par `research_programs.py read`
+# (citations vérifiées, dates et conditions lues par le code).
+#
+#   institutions  identifiant → les noms qui désignent EXACTEMENT l'établissement (le premier est
+#                 celui qu'on affiche) et son pays. Sert à reconnaître l'école déclarée par un
+#                 compte et les établissements cités par une condition — par égalité de nom
+#                 (sans casse ni accents ; un sigle en capitales seulement), jamais par
+#                 ressemblance. Ajouter une école : une ligne, ses noms officiels.
+#   programmes    id (unique, stable), name, institution, city, url (https, page officielle),
+#                 domains (liste de `sources/research.py` DOMAINS), enabled (false = non collecté)
+#                 et `off_reason` (pourquoi), groups (facultatif : un groupe de pays écrit
+#                 sur la page — « CERN Member States » — et ses pays, avec la source).
+#
+# Vérifier : `uv run python research_programs.py check` (chaque page, par le client poli).
+
+institutions:
+  ethz:
+    names:
+    - ETH Zurich
+    - ETH Zürich
+    - ETHZ
+    - Swiss Federal Institute of Technology in Zurich
+    - Eidgenössische Technische Hochschule Zürich
+    country: CH
+  epfl:
+    names:
+    - EPFL
+    - École polytechnique fédérale de Lausanne
+    - Swiss Federal Institute of Technology in Lausanne
+    - Swiss Federal Institute of Technology Lausanne
+    country: CH
+  cern:
+    names:
+    - CERN
+    - European Organization for Nuclear Research
+    country: CH
+  psi:
+    names:
+    - Paul Scherrer Institute
+    - Paul Scherrer Institut
+    - PSI
+    country: CH
+  pasteur:
+    names:
+    - Institut Pasteur
+    country: FR
+  inria:
+    names:
+    - Inria
+    country: FR
+  cambridge:
+    names:
+    - University of Cambridge
+    - Cambridge University
+    country: GB
+  imperial:
+    names:
+    - Imperial College London
+    - Imperial College
+    country: GB
+  oxford:
+    names:
+    - University of Oxford
+    - Oxford University
+    country: GB
+  ucl:
+    names:
+    - UCL
+    - University College London
+    country: GB
+  crick:
+    names:
+    - The Francis Crick Institute
+    - Francis Crick Institute
+    country: GB
+  sanger:
+    names:
+    - Wellcome Sanger Institute
+    - Sanger Institute
+    country: GB
+  edinburgh:
+    names:
+    - University of Edinburgh
+    country: GB
+  kuleuven:
+    names:
+    - KU Leuven
+    country: BE
+  mpi-inf:
+    names:
+    - Max Planck Institute for Informatics
+    - MPI-INF
+    - Max Planck Institute for Software Systems
+    - MPI-SWS
+    country: DE
+  mpi-is:
+    names:
+    - Max Planck Institute for Intelligent Systems
+    - MPI-IS
+    country: DE
+  mpia:
+    names:
+    - Max Planck Institute for Astronomy
+    - MPIA
+    country: DE
+  aei:
+    names:
+    - Max Planck Institute for Gravitational Physics
+    - Albert Einstein Institute
+    - AEI
+    country: DE
+  daad:
+    names:
+    - DAAD
+    - German Academic Exchange Service
+    - Deutscher Akademischer Austauschdienst
+    country: DE
+  desy:
+    names:
+    - DESY
+    - Deutsches Elektronen-Synchrotron
+    country: DE
+  gsi:
+    names:
+    - GSI Helmholtzzentrum für Schwerionenforschung
+    - GSI Helmholtz Centre for Heavy Ion Research
+    country: DE
+  fzj:
+    names:
+    - Forschungszentrum Jülich
+    - Jülich Supercomputing Centre
+    country: DE
+  hzdr:
+    names:
+    - Helmholtz-Zentrum Dresden-Rossendorf
+    - HZDR
+    country: DE
+  embl:
+    names:
+    - EMBL
+    - European Molecular Biology Laboratory
+    country: DE
+  lmu:
+    names:
+    - LMU Munich
+    - Ludwig-Maximilians-Universität München
+    - LMU München
+    - LMU
+    country: DE
+  karolinska:
+    names:
+    - Karolinska Institutet
+    - Karolinska Institute
+    country: SE
+  ellis-alicante:
+    names:
+    - ELLIS Alicante
+    - ELLIS Unit Alicante
+    country: ES
+  bsc-cns:
+    names:
+    - Barcelona Supercomputing Center
+    - BSC-CNS
+    country: ES
+  cnio:
+    names:
+    - CNIO
+    - Spanish National Cancer Research Centre
+    - Centro Nacional de Investigaciones Oncológicas
+    country: ES
+  irb-barcelona:
+    names:
+    - IRB Barcelona
+    - Institute for Research in Biomedicine
+    country: ES
+  caltech:
+    names:
+    - Caltech
+    - California Institute of Technology
+    country: US
+  whoi:
+    names:
+    - Woods Hole Oceanographic Institution
+    - WHOI
+    country: US
+  cshl:
+    names:
+    - Cold Spring Harbor Laboratory
+    - CSHL
+    country: US
+  princeton:
+    names:
+    - Princeton University
+    country: US
+  mit:
+    names:
+    - MIT
+    - Massachusetts Institute of Technology
+    country: US
+  harvard:
+    names:
+    - Harvard University
+    - Harvard College
+    - Harvard
+    country: US
+  cmu:
+    names:
+    - Carnegie Mellon University
+    - CMU
+    country: US
+  berkeley:
+    names:
+    - UC Berkeley
+    - University of California, Berkeley
+    - University of California Berkeley
+    country: US
+  amgen-foundation:
+    names:
+    - Amgen Foundation
+    country: US
+  nist:
+    names:
+    - NIST
+    - National Institute of Standards and Technology
+    country: US
+  doe:
+    names:
+    - U.S. Department of Energy
+    - US Department of Energy
+    country: US
+  cornell:
+    names:
+    - Cornell University
+    country: US
+  scripps:
+    names:
+    - Scripps Research
+    country: US
+  unil:
+    names:
+    - Université de Lausanne
+    - UNIL
+    - University of Lausanne
+    country: CH
+  unige:
+    names:
+    - Université de Genève
+    - UNIGE
+    - University of Geneva
+    country: CH
+  uzh:
+    names:
+    - University of Zurich
+    - Universität Zürich
+    - UZH
+    country: CH
+  unibas:
+    names:
+    - University of Basel
+    - Universität Basel
+    country: CH
+  unibe:
+    names:
+    - University of Bern
+    - Universität Bern
+    country: CH
+  polytechnique:
+    names:
+    - École polytechnique
+    - Ecole Polytechnique Paris
+    country: FR
+  ens-psl:
+    names:
+    - École normale supérieure
+    - ENS
+    - ENS Paris
+    - ENS-PSL
+    - ENS Ulm
+    country: FR
+  ens-lyon:
+    names:
+    - ENS de Lyon
+    - École normale supérieure de Lyon
+    country: FR
+  ens-paris-saclay:
+    names:
+    - ENS Paris-Saclay
+    - École normale supérieure Paris-Saclay
+    country: FR
+  centralesupelec:
+    names:
+    - CentraleSupélec
+    country: FR
+  psl:
+    names:
+    - Université PSL
+    - PSL University
+    - PSL
+    country: FR
+  paris-saclay:
+    names:
+    - Université Paris-Saclay
+    - Paris-Saclay University
+    country: FR
+  sorbonne:
+    names:
+    - Sorbonne Université
+    - Sorbonne University
+    country: FR
+  telecom-paris:
+    names:
+    - Télécom Paris
+    country: FR
+  mines-paris:
+    names:
+    - Mines Paris - PSL
+    - Mines ParisTech
+    - Mines Paris
+    country: FR
+  insa-lyon:
+    names:
+    - INSA Lyon
+    country: FR
+  tum:
+    names:
+    - Technical University of Munich
+    - TUM
+    - Technische Universität München
+    country: DE
+  tu-delft:
+    names:
+    - TU Delft
+    - Delft University of Technology
+    country: NL
+  kth:
+    names:
+    - KTH Royal Institute of Technology
+    - KTH
+    country: SE
+  stanford:
+    names:
+    - Stanford University
+    country: US
+  yale:
+    names:
+    - Yale University
+    country: US
+  weizmann:
+    names:
+    - Weizmann Institute of Science
+    - Weizmann Institute
+    country: IL
+  technion:
+    names:
+    - Technion – Israel Institute of Technology
+    - Technion
+    - Israel Institute of Technology
+    country: IL
+  huji:
+    names:
+    - Hebrew University of Jerusalem
+    - The Hebrew University of Jerusalem
+    - HUJI
+    country: IL
+  tau:
+    names:
+    - Tel Aviv University
+    - TAU
+    country: IL
+  kaust:
+    names:
+    - KAUST
+    - King Abdullah University of Science and Technology
+    country: SA
+  biu:
+    names:
+    - Bar-Ilan University
+    country: IL
+  bgu:
+    names:
+    - Ben-Gurion University of the Negev
+    - Ben-Gurion University
+    - BGU
+    country: IL
+  oist:
+    names:
+    - OIST
+    - Okinawa Institute of Science and Technology
+    - Okinawa Institute of Science and Technology Graduate University
+    country: JP
+  utokyo:
+    names:
+    - The University of Tokyo
+    - University of Tokyo
+    - UTokyo
+    country: JP
+  riken:
+    names:
+    - RIKEN
+    country: JP
+  osaka:
+    names:
+    - The University of Osaka
+    - Osaka University
+    - University of Osaka
+    country: JP
+  isct:
+    names:
+    - Institute of Science Tokyo
+    - Science Tokyo
+    - Tokyo Institute of Technology
+    country: JP
+  keio:
+    names:
+    - Keio University
+    country: JP
+  kyoto:
+    names:
+    - Kyoto University
+    country: JP
+  nus:
+    names:
+    - National University of Singapore
+    - NUS
+    country: SG
+  ntu-sg:
+    names:
+    - Nanyang Technological University
+    - NTU Singapore
+    country: SG
+  astar:
+    names:
+    - A*STAR
+    - Agency for Science, Technology and Research
+    country: SG
+  hkust:
+    names:
+    - HKUST
+    - Hong Kong University of Science and Technology
+    - The Hong Kong University of Science and Technology
+    country: HK
+  kaist:
+    names:
+    - KAIST
+    - Korea Advanced Institute of Science and Technology
+    country: KR
+  hku:
+    names:
+    - The University of Hong Kong
+    - University of Hong Kong
+    - HKU
+    country: HK
+  nstc:
+    names:
+    - National Science and Technology Council
+    - NSTC
+    country: TW
+  mitacs:
+    names:
+    - Mitacs
+    country: CA
+  fields:
+    names:
+    - Fields Institute
+    - Fields Institute for Research in Mathematical Sciences
+    country: CA
+  perimeter:
+    names:
+    - Perimeter Institute for Theoretical Physics
+    - Perimeter Institute
+    country: CA
+programmes:
+- id: eth-zurich-ssrf
+  name: ETH Student Summer Research Fellowship (SSRF)
+  institution: ethz
+  city: Zurich
+  url: https://inf.ethz.ch/studies/summer-research-fellowship/how-to-apply.html
+  domains:
+  - ai
+  - ml
+  - cs
+  - robotics
+  - systems
+  enabled: true
+- id: eth-zurich-amgen-scholars
+  name: Amgen Scholars Program
+  institution: ethz
+  city: Zurich
+  url: https://ethz.ch/en/studies/non-degree-courses/summer-offers/summer-projects/amgen-scholars.html
+  domains:
+  - bio
+  - chemistry
+  - neuro
+  enabled: true
+- id: amgen-scholars-institut-pasteur
+  name: Amgen Scholars Program at Institut Pasteur
+  institution: pasteur
+  city: Paris
+  url: https://www.pasteur.fr/en/about-us/our-missions/education/training-programs/internships-and-research-immersion/amgen-scholars-program-0
+  domains:
+  - bio
+  - chemistry
+  - neuro
+  enabled: true
+- id: amgen-scholars-cambridge
+  name: Amgen Scholars Programme
+  institution: cambridge
+  city: Cambridge
+  url: https://amgenscholars.bio.cam.ac.uk/about-amgen-scholars-programme
+  domains:
+  - bio
+  - chemistry
+  - neuro
+  enabled: true
+- id: cern-summer-student-programme
+  name: CERN Summer Student Programme (Summer Studentship)
+  institution: cern
+  city: Meyrin
+  url: https://careers.cern/programmes/summer-studentship/
+  domains:
+  - physics
+  - cs
+  - engineering
+  - math
+  enabled: true
+- id: cern-openlab-summer-student-programme
+  name: CERN openlab Summer Student Programme
+  institution: cern
+  city: Meyrin
+  url: https://openlab.cern/cern-openlab-summer-student-programme/
+  domains:
+  - cs
+  - ai
+  - ml
+  - systems
+  enabled: true
+- id: psi-summer-student-programme
+  name: PSI Summer Student Programme
+  institution: psi
+  city: Villigen
+  url: https://www.psi.ch/en/summerstudents/how-to-apply
+  domains:
+  - physics
+  - engineering
+  - cs
+  enabled: true
+- id: summer-epfl
+  name: Summer@EPFL
+  institution: epfl
+  city: Lausanne
+  url: https://summer.epfl.ch/
+  domains:
+  - cs
+  - ai
+  - ml
+  - systems
+  enabled: true
+- id: epfl-sv-summer-research-program
+  name: Summer Research Program (School of Life Sciences)
+  institution: epfl
+  city: Lausanne
+  url: https://www.epfl.ch/schools/sv/education/summer-research-program/
+  domains:
+  - bio
+  - chemistry
+  - engineering
+  enabled: true
+- id: imperial-urop
+  name: Undergraduate Research Opportunities Programme (UROP) Bursary Scheme
+  institution: imperial
+  city: London
+  url: https://www.imperial.ac.uk/students/undergraduate-research-opportunities-programme/
+  domains:
+  - cs
+  - ai
+  - ml
+  - engineering
+  - physics
+  - robotics
+  enabled: true
+- id: oxford-uniqplus
+  name: UNIQplus Research Internship Programme
+  institution: oxford
+  city: Oxford
+  url: https://www.ox.ac.uk/admissions/graduate/access/uniq-plus/about
+  domains:
+  - cs
+  - math
+  - physics
+  - bio
+  - engineering
+  enabled: false
+  off_reason: défi anti-robot (www.ox.ac.uk, HTTP 403)
+- id: ucl-ipls-summer-studentships
+  name: IPLS Undergraduate Summer Research Studentships
+  institution: ucl
+  city: London
+  url: https://www.ucl.ac.uk/mathematical-physical-sciences/physics-living-systems/study-training/ipls-undergraduate-summer-research-studentships-2026
+  domains:
+  - bio
+  - physics
+  - engineering
+  - cs
+  enabled: true
+- id: francis-crick-summer-student-programme
+  name: Summer Student Training Programme
+  institution: crick
+  city: London
+  url: https://www.crick.ac.uk/careers-and-study/students/summer-students
+  domains:
+  - bio
+  - chemistry
+  - cs
+  - math
+  - physics
+  enabled: false
+  off_reason: HTTP 403 au robot déclaré
+- id: wellcome-sanger-prize
+  name: The Sanger Prize
+  institution: sanger
+  city: Hinxton
+  url: https://www.sanger.ac.uk/about/study/the-sanger-prize/
+  domains:
+  - bio
+  - cs
+  enabled: true
+- id: edinburgh-informatics-urep
+  name: Undergraduate Research Experience Scheme
+  institution: edinburgh
+  city: Edinburgh
+  url: https://informatics.ed.ac.uk/study-with-us/our-degrees/postgraduate-research-and-cdts/discover-more-about-postgraduate-9
+  domains:
+  - cs
+  - ai
+  - ml
+  - systems
+  enabled: true
+- id: inria-internships
+  name: Inria Research Internships Programme
+  institution: inria
+  city: ''
+  url: https://www.inria.fr/en/interns-and-apprentices
+  domains:
+  - ai
+  - ml
+  - cs
+  - robotics
+  - systems
+  - math
+  enabled: true
+- id: kuleuven-research-internships
+  name: Research Internships for Incoming Students
+  institution: kuleuven
+  city: Leuven
+  url: https://www.kuleuven.be/global/going-abroad/incomingstudentmobility/researchinternships
+  domains:
+  - cs
+  - ai
+  - ml
+  - bio
+  - engineering
+  - physics
+  enabled: true
+- id: mpi-cs-internships
+  name: Internships at the Max Planck Institutes in Computer Science
+  institution: mpi-inf
+  city: Saarbrücken
+  url: https://cis.mpg.de/internships
+  domains:
+  - cs
+  - ai
+  - ml
+  - systems
+  enabled: true
+- id: mpi-is-cactus
+  name: CaCTüS — Computation and Cognition Tübingen Summer Internship
+  institution: mpi-is
+  city: Tübingen
+  url: https://www.projects.tuebingen.mpg.de/
+  domains:
+  - ai
+  - ml
+  - neuro
+  - cs
+  enabled: false
+  off_reason: robots.txt illisible (www.projects.tuebingen.mpg.de)
+- id: mpi-is-rigi
+  name: Robotics Institute Germany Internships (RIGI)
+  institution: mpi-is
+  city: Stuttgart
+  url: https://is.mpg.de/internships
+  domains:
+  - robotics
+  - engineering
+  - ml
+  - systems
+  enabled: false
+  off_reason: 'page rendue en JavaScript : aucun texte sans navigateur'
+- id: mpia-heidelberg-summer
+  name: Student Summer Internship at the Max Planck Institute for Astronomy (MPIA)
+  institution: mpia
+  city: Heidelberg
+  url: https://www.mpia.de/en/careers/internships/summer
+  domains:
+  - physics
+  - engineering
+  enabled: true
+- id: daad-rise-germany
+  name: RISE Germany (Research Internships in Science and Engineering)
+  institution: daad
+  city: ''
+  url: https://www.daad.de/rise/de/rise-germany/
+  domains:
+  - cs
+  - physics
+  - engineering
+  - bio
+  - chemistry
+  enabled: true
+- id: desy-summer-student
+  name: DESY Summer Student Programme
+  institution: desy
+  city: Hamburg
+  url: https://summerstudents.desy.de
+  domains:
+  - physics
+  - cs
+  - engineering
+  enabled: true
+- id: gsi-fair-issp
+  name: International Summer Student Program (ISSP) at GSI-FAIR
+  institution: gsi
+  city: Darmstadt
+  url: https://theory.gsi.de/stud-pro/
+  domains:
+  - physics
+  - engineering
+  enabled: false
+  off_reason: robots.txt illisible (theory.gsi.de)
+- id: fzj-jsc-guest-student
+  name: Guest Student Programme on Scientific Computing
+  institution: fzj
+  city: Jülich
+  url: https://www.fz-juelich.de/en/ias/jsc/education/master-students/guest-student-programme
+  domains:
+  - cs
+  - systems
+  - engineering
+  - math
+  enabled: true
+- id: hzdr-summer-student
+  name: HZDR Summer Student Program
+  institution: hzdr
+  city: Dresden
+  url: https://www.hzdr.de/db/Cms?pOid=34387
+  domains:
+  - physics
+  - chemistry
+  - bio
+  - engineering
+  - cs
+  enabled: true
+- id: embl-international-internship
+  name: EMBL Undergraduate Internships
+  institution: embl
+  city: Heidelberg
+  url: https://www.embl.org/about/info/undergraduates/
+  domains:
+  - bio
+  - chemistry
+  - physics
+  - math
+  - cs
+  enabled: true
+- id: amgen-scholars-lmu-munich
+  name: Amgen Scholars Programme at LMU Munich
+  institution: lmu
+  city: Munich
+  url: https://amgenscholars.mcn.uni-muenchen.de/news/apply-in-2026/index.html
+  domains:
+  - bio
+  - chemistry
+  - neuro
+  enabled: true
+- id: amgen-scholars-karolinska
+  name: Amgen Scholars Program at Karolinska Institutet
+  institution: karolinska
+  city: Stockholm
+  url: https://education.ki.se/amgen-scholars-program-at-karolinska-institutet
+  domains:
+  - bio
+  - neuro
+  - chemistry
+  enabled: true
+- id: ellis-alicante-internship
+  name: ELLIS Alicante Internships
+  institution: ellis-alicante
+  city: Alicante
+  url: https://ellisalicante.org/job/internship
+  domains:
+  - ai
+  - ml
+  enabled: true
+- id: bsc-summer-hpc-internship
+  name: BSC International Summer HPC Internship Programme
+  institution: bsc-cns
+  city: Barcelona
+  url: https://bsc.es/node/52100
+  domains:
+  - cs
+  - systems
+  - engineering
+  - physics
+  enabled: true
+- id: cnio-summer-training
+  name: CNIO Summer Training Programme
+  institution: cnio
+  city: Madrid
+  url: https://www.cnio.es/en/education-and-career-development/career-development-programmes/undergraduate-students/
+  domains:
+  - bio
+  enabled: true
+- id: irb-barcelona-future-biomedicine
+  name: A Future in Biomedicine Programme
+  institution: irb-barcelona
+  city: Barcelona
+  url: https://www.irbbarcelona.org/en/careers/young-scientists/future-biomedicine-2026
+  domains:
+  - bio
+  - chemistry
+  - physics
+  - math
+  enabled: true
+- id: caltech-surf
+  name: Summer Undergraduate Research Fellowships (SURF)
+  institution: caltech
+  city: Pasadena
+  url: https://sfp.caltech.edu/undergraduate-research/programs/surf
+  domains:
+  - ai
+  - ml
+  - cs
+  - physics
+  - math
+  - engineering
+  - bio
+  - robotics
+  - chemistry
+  enabled: true
+- id: whoi-summer-student-fellowship
+  name: Summer Student Fellowship (SSF)
+  institution: whoi
+  city: Woods Hole
+  url: https://whoi.edu/what-we-do/educate/undergraduate-programs/summer-student-fellowship/
+  domains:
+  - physics
+  - bio
+  - chemistry
+  - engineering
+  - systems
+  enabled: true
+- id: cshl-urp
+  name: Undergraduate Research Program (URP)
+  institution: cshl
+  city: Cold Spring Harbor
+  url: https://www.cshl.edu/education/undergraduate-research-program/
+  domains:
+  - bio
+  - cs
+  - chemistry
+  - physics
+  - math
+  enabled: true
+- id: princeton-surf-c
+  name: Summer Undergraduate Research Fellows in Chemistry (SURF-C)
+  institution: princeton
+  city: Princeton
+  url: https://chemistry.princeton.edu/undergrads/surf-c/
+  domains:
+  - chemistry
+  enabled: true
+- id: mit-msrp
+  name: MIT Summer Research Program (MSRP)
+  institution: mit
+  city: Cambridge
+  url: https://oge.mit.edu/msrp/
+  domains:
+  - ai
+  - ml
+  - cs
+  - physics
+  - math
+  - engineering
+  - bio
+  - robotics
+  - systems
+  - chemistry
+  - neuro
+  enabled: true
+- id: harvard-prise
+  name: Program for Research in Science and Engineering (PRISE)
+  institution: harvard
+  city: Cambridge
+  url: https://uraf.harvard.edu/prise
+  domains:
+  - bio
+  - physics
+  - engineering
+  - chemistry
+  - math
+  enabled: false
+  off_reason: HTTP 403 au robot déclaré
+- id: harvard-seas-reu
+  name: Research Experience for Undergraduates (REU) at Harvard SEAS
+  institution: harvard
+  city: Allston
+  url: https://seas.harvard.edu/office-education-outreach-community-programs/research-experience-undergraduates-reu
+  domains:
+  - engineering
+  - cs
+  - physics
+  - systems
+  - robotics
+  enabled: true
+- id: cmu-riss
+  name: Robotics Institute Summer Scholars (RISS)
+  institution: cmu
+  city: Pittsburgh
+  url: https://riss.ri.cmu.edu/
+  domains:
+  - robotics
+  - ai
+  - ml
+  - cs
+  - engineering
+  enabled: true
+- id: berkeley-superb
+  name: Summer Undergraduate Program in Engineering Research at Berkeley (SUPERB)
+  institution: berkeley
+  city: Berkeley
+  url: https://eecs.berkeley.edu/resources/undergrads/undergraduate-research/superb/
+  domains:
+  - ai
+  - ml
+  - cs
+  - engineering
+  - robotics
+  - systems
+  enabled: true
+- id: amgen-scholars-us
+  name: Amgen Scholars Program — U.S. Program
+  institution: amgen-foundation
+  city: ''
+  url: https://amgenscholars.com/us-program/
+  domains:
+  - bio
+  - chemistry
+  - cs
+  enabled: true
+- id: nist-surf
+  name: Summer Undergraduate Research Fellowship (SURF) at NIST
+  institution: nist
+  city: Gaithersburg
+  url: https://www.nist.gov/surf
+  domains:
+  - physics
+  - math
+  - engineering
+  - chemistry
+  - cs
+  enabled: true
+- id: doe-suli
+  name: Science Undergraduate Laboratory Internships (SULI)
+  institution: doe
+  city: ''
+  url: https://science.osti.gov/wdts/suli
+  domains:
+  - physics
+  - cs
+  - engineering
+  - chemistry
+  - math
+  enabled: true
+- id: cornell-cure-cardiac
+  name: Cornell Cardiac Undergraduate Research Experience (CURE)
+  institution: cornell
+  city: Ithaca
+  url: https://www.cnf.cornell.edu/education/reu/cure-biomed-research-experience
+  domains:
+  - bio
+  - engineering
+  enabled: true
+- id: scripps-research-surf
+  name: Summer Undergraduate Research Fellowship (SURF)
+  institution: scripps
+  city: La Jolla
+  url: https://education.scripps.edu/undergraduate/summer-research/eligibility/
+  domains:
+  - chemistry
+  - bio
+  enabled: true
+- id: weizmann-kupcinet-getz
+  name: Kupcinet-Getz International Summer Program
+  institution: weizmann
+  city: Rehovot
+  url: https://info.weizmann.ac.il/kupcinet-getz-international-summer-program/
+  domains:
+  - math
+  - cs
+  - physics
+  - chemistry
+  - bio
+  enabled: true
+- id: technion-summer-research-science-engineering
+  name: Summer Research Program in Science and Engineering
+  institution: technion
+  city: Haifa
+  url: https://int.technion.ac.il/?p=9120
+  domains:
+  - cs
+  - ai
+  - ml
+  - math
+  - physics
+  - engineering
+  - robotics
+  - systems
+  enabled: true
+- id: huji-reu-einstein-math
+  name: Research Experience for Undergraduates (REU) at the Einstein Institute of Mathematics
+  institution: huji
+  city: Jerusalem
+  url: https://mathematics.huji.ac.il/node/3069450
+  domains:
+  - math
+  enabled: false
+  off_reason: pare-feu de huji.ac.il (page « Something went wrong », Support ID)
+- id: huji-reu-applied-physics
+  name: Research Experience for Undergraduates (REU) at the Institute of Applied Physics
+  institution: huji
+  city: Jerusalem
+  url: https://en.aph.huji.ac.il/node/3191290
+  domains:
+  - physics
+  - engineering
+  - systems
+  enabled: false
+  off_reason: pare-feu de huji.ac.il (page « Something went wrong », Support ID)
+- id: huji-summer-science-internship
+  name: Summer Science Internship Program
+  institution: huji
+  city: Jerusalem
+  url: https://overseas.huji.ac.il/academics/summer-and-short-term-programs/summer-courses/summer-internship
+  domains:
+  - physics
+  - bio
+  - engineering
+  enabled: false
+  off_reason: pare-feu de huji.ac.il (page « Something went wrong », Support ID)
+- id: tau-summer-research-sciences
+  name: Summer Research Program in the Sciences
+  institution: tau
+  city: Tel Aviv
+  url: https://international.tau.ac.il/node/657
+  domains:
+  - physics
+  - math
+  - engineering
+  - bio
+  enabled: true
+- id: kaust-vsrp
+  name: Visiting Student Research Program (VSRP)
+  institution: kaust
+  city: Thuwal
+  url: https://vsrp.kaust.edu.sa
+  domains:
+  - cs
+  - ai
+  - ml
+  - math
+  - engineering
+  - robotics
+  - systems
+  enabled: true
+- id: biu-yu-summer-science-research-internship
+  name: Summer Science Research Internship
+  institution: biu
+  city: Ramat Gan
+  url: https://biuinternational.com/program/summer-science-research-internship
+  domains:
+  - engineering
+  - chemistry
+  - bio
+  - physics
+  enabled: true
+- id: bgu-academic-internship-program
+  name: Academic Internship Program
+  institution: bgu
+  city: Beer-Sheva
+  url: https://www.bgu.ac.il/en/study/short-term-programs/academic-internship-program/
+  domains:
+  - cs
+  - engineering
+  - math
+  - physics
+  - bio
+  enabled: true
+- id: oist-research-internship
+  name: Research Internship Program
+  institution: oist
+  city: Onna
+  url: https://www.oist.jp/admissions/research-internship/apply-research-internship
+  domains:
+  - physics
+  - chemistry
+  - math
+  - cs
+  - bio
+  - neuro
+  enabled: true
+- id: utokyo-utrip
+  name: UTokyo Research Internship Program (UTRIP)
+  institution: utokyo
+  city: Tokyo
+  url: https://www.s.u-tokyo.ac.jp/en/utrip/
+  domains:
+  - physics
+  - chemistry
+  - bio
+  - math
+  - cs
+  enabled: true
+- id: riken-cbs-summer-program
+  name: RIKEN CBS Summer Program
+  institution: riken
+  city: Wako
+  url: https://cbs.riken.jp/en/summer/
+  domains:
+  - neuro
+  - bio
+  enabled: true
+- id: osaka-u-international-summer-program
+  name: International Summer Program (ISP)
+  institution: osaka
+  city: Osaka
+  url: https://www.sci.osaka-u.ac.jp/en/international-summer-program-isp/
+  domains:
+  - math
+  - physics
+  - chemistry
+  - bio
+  enabled: true
+- id: isct-science-tokyo-summer-program
+  name: Science Tokyo Summer Program (STSP)
+  institution: isct
+  city: Tokyo
+  url: https://www.isct.ac.jp/en/news/x1qgzkrd8bu2
+  domains:
+  - engineering
+  - bio
+  enabled: true
+- id: keio-research-internship-st
+  name: Research Internship@Keio-ST
+  institution: keio
+  city: Yokohama
+  url: https://www.keio.ac.jp/en/st/admissions-en/research_internship/
+  domains:
+  - engineering
+  - cs
+  - physics
+  enabled: true
+- id: kyoto-icems-internship
+  name: iCeMS Internship Program
+  institution: kyoto
+  city: Kyoto
+  url: https://www.icems.kyoto-u.ac.jp/en/join/internship/
+  domains:
+  - chemistry
+  - bio
+  - engineering
+  enabled: false
+  off_reason: robots.txt illisible (www.icems.kyoto-u.ac.jp)
+- id: nus-iris
+  name: Internship and Research Immersion in Singapore (IRIS)@NUS
+  institution: nus
+  city: Singapore
+  url: https://nusgs.nus.edu.sg/page/irisnus/
+  domains:
+  - ai
+  - ml
+  - cs
+  - physics
+  - math
+  - engineering
+  - bio
+  - robotics
+  - systems
+  - neuro
+  - chemistry
+  enabled: false
+  off_reason: 'page rendue en JavaScript : aucun texte sans navigateur'
+- id: ntu-sg-global-connect-fellowship
+  name: Global Connect Fellowship (GCF)
+  institution: ntu-sg
+  city: Singapore
+  url: https://www.ntu.edu.sg/about-us/global/global-connect-fellowship
+  domains:
+  - ai
+  - ml
+  - cs
+  - engineering
+  - bio
+  enabled: true
+- id: astar-research-attachments
+  name: Research Attachments at A*STAR Research Institutes
+  institution: astar
+  city: Singapore
+  url: https://www.a-star.edu.sg/scholarships/home/research-projects/research-attachments-at-astar-research-institutes
+  domains:
+  - bio
+  - physics
+  - engineering
+  - cs
+  enabled: true
+- id: hkust-summer-ug-research-program
+  name: Summer UG Research Program
+  institution: hkust
+  city: Hong Kong
+  url: https://summercampus.hkust.edu.hk/hkust-summer-ug-research-program
+  domains:
+  - cs
+  - engineering
+  - bio
+  - physics
+  enabled: true
+- id: kaist-kaix-research-internship
+  name: KAI-X Summer Research Internship Program
+  institution: kaist
+  city: Daejeon
+  url: https://kai-x.kaist.ac.kr/experience-internship
+  domains:
+  - physics
+  - math
+  - chemistry
+  - bio
+  enabled: true
+- id: hku-summer-research-programme
+  name: Summer Research Programme (SRP)
+  institution: hku
+  city: Hong Kong
+  url: https://gradsch.hku.hk/news_and_events/news_and_future_events/summer-research-programme-2026
+  domains:
+  - ai
+  - ml
+  - cs
+  - physics
+  - math
+  - engineering
+  - bio
+  - chemistry
+  enabled: true
+- id: taiwan-nstc-iipp
+  name: International Internship Pilot Program (IIPP)
+  institution: nstc
+  city: Taipei
+  url: https://iipp.stpi.niar.org.tw/
+  domains:
+  - cs
+  - ai
+  - engineering
+  - systems
+  enabled: true
+- id: mitacs-globalink-research-internship
+  name: Globalink Research Internship (GRI)
+  institution: mitacs
+  city: ''
+  url: https://www.mitacs.ca/en/programs/globalink/globalink-research-internship
+  domains:
+  - ai
+  - ml
+  - cs
+  - math
+  - physics
+  - engineering
+  - bio
+  - robotics
+  - systems
+  - chemistry
+  enabled: true
+- id: fields-fusrp
+  name: Fields Undergraduate Summer Research Program (FUSRP)
+  institution: fields
+  city: Toronto
+  url: https://www2.fields.utoronto.ca/activities/26-27/FUSRP
+  domains:
+  - math
+  - cs
+  - physics
+  - bio
+  enabled: true
+- id: perimeter-psi-start
+  name: PSI Start Research Internship (with Undergraduate Summer School)
+  institution: perimeter
+  city: Waterloo
+  url: https://perimeterinstitute.ca/undergraduate-summer-programs
+  domains:
+  - physics
+  - math
+  enabled: true

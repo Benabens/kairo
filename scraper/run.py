@@ -39,6 +39,7 @@ from sources.jobspy_source import JobSpySource
 from sources.jsearch import JSearchSource
 from sources.mlh import MLHSource
 from sources.programs import ProgramsSource
+from sources.research import ResearchProgramsSource
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.yaml"
@@ -334,6 +335,8 @@ def main() -> None:
         DevpostSource(),
         ConfsTechSource(),
         ProgramsSource(),
+        # Programmes de recherche d'été (research_programs.yaml) : une page par programme.
+        ResearchProgramsSource(),
     ]
 
     raw: list[RawOpportunity] = []

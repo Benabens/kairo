@@ -80,6 +80,10 @@ _FIT_SELECT = "id,title,company,kind,requirements,description"
 TEXT_HEAD, TEXT_TAIL = 5000, 4000
 DEFAULT_DAYS = 60
 DEFAULT_KINDS = ("internship",)
+# Un programme de recherche a sa propre lecture (`research_programs.py`, conditions
+# d'éligibilité rangées sous `requirements.research`) et son éligibilité calculée au classement
+# (`rerank.py`) : ce module ne l'analyse, ne le recalcule ni ne le réécrit jamais.
+NOT_HERE_KIND = "research_program"
 # Annonces par appel LLM (défaut de la ligne de commande) ; `check_rows` garde 1
 # par défaut — le seam historique « une annonce = un appel ».
 DEFAULT_BATCH = 5
@@ -695,6 +699,7 @@ def check_rows(
 # --------------------------------------------------------------------------- #
 def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date, recheck: bool = False):
     q = personal.without_copies(q.or_(personal.NOT_DROPPED).not_.is_("description", "null"))
+    q = q.neq("kind", NOT_HERE_KIND)
     if not recheck:
         q = q.is_("requirements_checked_at", "null")
     if days is not None:
@@ -720,7 +725,14 @@ def fetch_candidates(
     score. `recheck` : aussi celles déjà analysées (nouveaux champs du schéma)."""
     today = today or date.today()
     if ids:
-        return client.table(personal.VIEW).select(_SELECT).in_("id", ids).execute().data
+        return (
+            client.table(personal.VIEW)
+            .select(_SELECT)
+            .in_("id", ids)
+            .neq("kind", NOT_HERE_KIND)
+            .execute()
+            .data
+        )
     rows: list[dict] = []
     while limit <= 0 or len(rows) < limit:
         hi = len(rows) + _PAGE - 1 if limit <= 0 else min(len(rows) + _PAGE, limit) - 1
@@ -776,6 +788,7 @@ def _head(client, columns: str, *, kinds: tuple[str, ...], top: int, today: date
         personal.without_copies(client.table(personal.VIEW).select(columns))
         .gt("score", 0)
         .not_.is_("description", "null")
+        .neq("kind", NOT_HERE_KIND)
         .or_(f"deadline.is.null,deadline.gte.{today.isoformat()}")
     )
     if not getattr(client, "kairo_is_owner", False):
@@ -914,6 +927,7 @@ def refit(
             client.table(personal.VIEW)
             .select(_FIT_SELECT)
             .not_.is_("requirements", "null")
+            .neq("kind", NOT_HERE_KIND)
             .order("id")
             .range(offset, offset + _PAGE - 1)
             .execute()

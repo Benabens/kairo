@@ -589,6 +589,11 @@ def insert_scrape_run(client: Client, run: dict[str, Any]) -> str:
 # Événements passés (hackathons / conférences) — purge sur ends_at, pas deadline
 # --------------------------------------------------------------------------- #
 EVENT_KINDS: tuple[str, ...] = ("hackathon", "conference")
+# Programmes de recherche : leurs dates sont lues sur la page officielle par
+# `research_programs.py read` (citation vérifiée, édition passée effacée) — ni les règles de
+# `deadlines.py` ni `deadlines_llm.py` ne les écrivent à sa place.
+SELF_DATED_KINDS: tuple[str, ...] = ("research_program",)
+DEADLINE_SKIP_KINDS: tuple[str, ...] = EVENT_KINDS + SELF_DATED_KINDS
 
 
 def event_end_date(row: dict) -> str | None:

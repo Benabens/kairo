@@ -38,6 +38,7 @@ def test_daily_runs_every_step_in_order_and_exits_zero() -> None:
         "run.py",
         "score.py",
         "ingest.py",
+        "research_programs.py enqueue",
         "offers_health.py boards",
         "offers_health.py head",
         "llm_enqueue.py rescore",
@@ -64,7 +65,7 @@ def test_a_failed_ranking_sends_no_alert() -> None:
 def test_tolerated_steps_never_turn_the_daily_scan_red() -> None:
     # Registre, offres mortes, enfilement : `continue-on-error` dans scrape.yml.
     tolerated = ["registry_jobs.py before-scan", "offers_health.py boards", "offers_health.py head",
-                 "llm_enqueue.py rescore"]
+                 "llm_enqueue.py rescore", "research_programs.py enqueue"]
     run_step, calls = scripted(dict.fromkeys(tolerated, "failed"))
     assert cron.run("daily", run_step, notify=lambda *_: None) == 0
     assert calls[-2:] == ["rerank.py", "alerts.py"]
