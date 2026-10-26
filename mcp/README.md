@@ -20,10 +20,16 @@ du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
 | `echeances` | Offres dont la date limite tombe dans les N prochains jours | `jours`, `limite` |
 | `suivi` | Candidatures en cours et dernière réponse (oui/non/en attente) | `limite` |
 | `chercher` | Recherche texte libre (titre, entreprise) | `texte`, `limite` |
+| `ajouter_wishlist` ✍︎ | Ajoute une offre au Pipeline (« Repéré »), comme « Suivre » | `offre_id` |
+| `changer_etape` ✍︎ | Déplace une candidature d'étape (Candidaté, Entretien…) | `candidature_id`, `etape` |
+| `noter_candidature` ✍︎ | Ajoute une note à la timeline (n'écrase jamais) | `candidature_id`, `note` |
+| `mettre_de_cote` ✍︎ | Écarte une offre pas encore suivie, comme « Ignorer » | `offre_id` |
+| `preparer_candidature` ✍︎ | Fait préparer le brouillon du dossier (rien n'est envoyé) ; tâche MCP si le client sait | `candidature_id` |
 
-Lecture seule en v1. `ajouter_wishlist` (créer une candidature) et `mettre_en_file` (enfiler un
-job de candidature) sont prévus mais pas implémentés — les tables et RPC existent déjà côté
-app (`application`, `application_save`), il manquera juste l'outil MCP qui les appelle.
+✍︎ = écrit dans le compte : **chaque écriture est d'abord confirmée par la personne** (élicitation :
+le client affiche une case à cocher), aucune écriture avant le « oui », paywall vérifié avant la
+question, rejeu sans double écriture. Aucun outil n'envoie de candidature. Détail, règles, tâches
+(extension Tasks 2026) et migration 186 : [`docs/ecriture.md`](docs/ecriture.md).
 
 Toutes les requêtes lisent la vue `my_opportunity` et la table `application` — jamais de
 recalcul de score ou de classement : la note vient telle quelle de `scraper/scoring/ranking.py`.
@@ -53,6 +59,13 @@ npm run login -- ton-adresse@exemple.com
 3. La session (access + refresh token) est écrite dans `~/.kairo/mcp-session.json` (permissions
    `0600`). Le serveur la relit à chaque démarrage et réécrit le refresh token à chaque rotation
    — pas besoin de se reconnecter tant que le refresh token reste valide.
+   **Plusieurs clients à la fois** (Claude Code + Claude Desktop + plusieurs sessions) : sûr depuis le
+   26/10 — un seul processus renouvelle, sous verrou (`~/.kairo/mcp-session.json.lock`), les autres
+   reprennent ses jetons (avant : réutilisation du refresh token → Supabase révoquait la session).
+   Session révoquée malgré tout : `npm run login` une fois, puis redémarrer les clients.
+
+Évals de sélection d'outils (appels réels à l'API, hors CI) : `evals/RAPPORT.md`. Revue de sécurité :
+`SECURITY-REVIEW.md`. Conformance (2025-11-25 et 2026-07-28, suite officielle) : `docs/conformance.md`.
 
 Connexion Google (alternative, nécessite d'avoir ajouté `http://127.0.0.1:8765/callback` aux
 Redirect URLs du projet Supabase Auth — une fois, dans le tableau de bord Supabase) :

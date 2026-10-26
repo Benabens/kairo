@@ -20,7 +20,15 @@ describe("outil offre", () => {
     assert.ok(out);
     assert.equal(out?.eligibilite?.verdict, "a_risque");
     assert.equal(out?.eligibilite?.points.length, 2);
-    assert.ok(out?.eligibilite?.points.some((p) => p.niveau === "a_risque" && /visa|travail/i.test(p.exigence)));
+    // Le point « droit au travail » est sensible : exigence et citation de l'annonce restent,
+    // la situation de la personne (statut, niveau, note) ne part jamais au modèle (audit S5).
+    const visa = out?.eligibilite?.points.find((p) => /visa|travail/i.test(p.exigence));
+    assert.equal(visa?.niveau, "sensible");
+    assert.equal(visa?.note, "");
+    assert.equal(visa?.statut, "");
+    assert.match(visa?.citation ?? "", /eligible to work/);
+    assert.ok(!JSON.stringify(out).includes("pas de droit au travail déclaré"));
+    assert.ok(out?.eligibilite?.points.some((p) => p.niveau === "ok" && /Master/.test(p.exigence)));
   });
 
   it("une offre jamais analysée rend une éligibilité nulle, pas un faux verdict", async () => {

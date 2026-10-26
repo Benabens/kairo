@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { writeSession } from "./auth/stdio/session-store.js";
+import { withSessionLock, writeSession } from "./auth/stdio/session-store.js";
 import { type KairoEnv, loadEnv } from "./env.js";
 
 const GOOGLE_PORT = 8765;
@@ -27,7 +27,9 @@ function newClient(env: KairoEnv): SupabaseClient {
 async function persistAndReport(client: SupabaseClient, env: KairoEnv): Promise<void> {
   const { data, error } = await client.auth.getSession();
   if (error || !data.session) throw new Error(`Pas de session après vérification (${error?.message ?? "inconnue"}).`);
-  writeSession(env.sessionFile, { accessToken: data.session.access_token, refreshToken: data.session.refresh_token });
+  const session = { accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
+  // Sous le verrou : un serveur stdio en plein renouvellement n'écrase pas la nouvelle session.
+  await withSessionLock(env.sessionFile, () => writeSession(env.sessionFile, session));
   console.log(`Connecté : ${data.session.user.email ?? "(adresse inconnue)"}`);
   console.log(`Session écrite dans ${env.sessionFile}`);
 }
@@ -97,7 +99,7 @@ async function loginGoogle(env: KairoEnv): Promise<void> {
       if (c) resolve(c);
       else reject(new Error("Pas de code dans la redirection Google."));
     });
-    server.listen(GOOGLE_PORT);
+    server.listen(GOOGLE_PORT, "127.0.0.1"); // jamais sur le réseau local (audit S18)
     setTimeout(() => {
       server.close();
       reject(new Error("Délai dépassé (2 min) en attendant la redirection Google."));

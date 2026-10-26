@@ -90,8 +90,13 @@ export const JSONRPC = {
 } as const;
 
 /** `KairoError` → erreur JSON-RPC (ressources, prompts, complétions, méthodes d'extension). */
-export function toMcpError(err: KairoError, era: "modern" | "legacy", what: "resource" | "other" = "other"): McpError {
-  const data = { kairo: { code: err.code, ...(err.retryAfterMs !== undefined && { retryAfterMs: err.retryAfterMs }) } };
+export function toMcpError(
+  err: KairoError,
+  era: "modern" | "legacy",
+  what: "resource" | "other" = "other",
+  extra?: Record<string, unknown>,
+): McpError {
+  const data = { ...extra, kairo: { code: err.code, ...(err.retryAfterMs !== undefined && { retryAfterMs: err.retryAfterMs }) } };
   switch (err.code) {
     case "entree_invalide":
       return new McpError(JSONRPC.INVALID_PARAMS, err.message, data);

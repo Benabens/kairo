@@ -1,0 +1,121 @@
+/**
+ * Base de test des ÉCRITURES (module B) : les fixtures de lecture + ce que font les fonctions et
+ * déclencheurs SQL qu'appellent les outils d'écriture, rejoués en mémoire au plus près :
+ *
+ * - `kairo_has_access()` (140, paywall) et `kairo_is_owner()` ;
+ * - `application_save` (032) : une candidature par offre, la première reste canonique ;
+ * - `apply_job` (051) : statut posé à `queued`, un seul travail ouvert par candidature (23505),
+ *   `apply_job_cancel` seulement tant qu'il est en file ;
+ * - `llm_job_enqueue('apply_plan')` (100) : propriétaire seulement, un job ouvert par type ;
+ * - `mcp_task` (186) : présente ou absente (base sans la migration).
+ *
+ * La RLS n'est pas simulée (un seul compte ici) : elle est prouvée par le test SQL de la 186 et
+ * par ceux de l'app. Ce banc prouve la logique des outils : ce qui est écrit, quand, et combien de fois.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createFakeClient, type FakeDb, type FakeDbError } from "./fake-supabase.js";
+import { buildFixtures } from "./fixtures.js";
+
+export interface WriteDbOptions {
+  access?: boolean;
+  owner?: boolean;
+  /** Base sans la migration 186 : `mcp_task` n'existe pas (PostgREST `PGRST205`). */
+  withoutTaskTable?: boolean;
+  /** Appelé à chaque `kairo_has_access()` : simule ce qui se passe ENTRE la lecture et l'écriture. */
+  onAccessCheck?(db: FakeDb): void;
+}
+
+export interface WriteDb {
+  db: FakeDb;
+  client: SupabaseClient;
+  /** Change le paywall en cours de route (abonnement résilié entre deux appels…). */
+  setAccess(on: boolean): void;
+}
+
+const OPEN = new Set(["queued", "running"]);
+
+export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
+  const db = buildFixtures(today);
+  db.application = db.application.map((a) => ({ apply_status: null, apply_error: null, ...a }));
+  db.activity = [];
+  db.apply_job = [];
+  db.llm_job = [];
+  if (!opts.withoutTaskTable) db.mcp_task = [];
+  let access = opts.access ?? true;
+  const owner = opts.owner ?? false;
+  const now = () => new Date().toISOString();
+
+  const client = createFakeClient(db, {
+    now,
+    rpc: {
+      kairo_has_access: () => {
+        opts.onAccessCheck?.(db);
+        return access;
+      },
+      kairo_is_owner: () => owner,
+      application_save: (args) => {
+        const row = args.p_row as Record<string, unknown>;
+        const existing = db.application.find((a) => a.opportunity_id === row.opportunity_id);
+        if (existing && existing.id !== row.id) return [existing];
+        if (!access) return { error: { code: "42501", message: 'new row violates row-level security policy "paywall"' } };
+        const saved = { ...row, updated_at: now() };
+        db.application.push(saved);
+        return [saved];
+      },
+      llm_job_enqueue: (args) => {
+        if (!owner) return { error: { code: "P0001", message: "llm_job_enqueue : type de job réservé au propriétaire (apply_plan)" } };
+        const open = db.llm_job.find((j) => j.kind === args.p_kind && ["queued", "waiting", "running"].includes(String(j.status)));
+        if (open) return open;
+        const job = {
+          id: globalThis.crypto.randomUUID(),
+          kind: args.p_kind,
+          payload: args.p_payload,
+          status: "queued",
+          last_error: null,
+          created_at: now(),
+          started_at: null,
+          finished_at: null,
+        };
+        db.llm_job.push(job);
+        return job;
+      },
+      apply_job_cancel: (args) => {
+        const job = db.apply_job.find((j) => j.id === args.p_job);
+        if (job?.status !== "queued") return false;
+        job.status = "cancelled";
+        job.finished_at = now();
+        return true;
+      },
+    },
+    fault(op, table, payload, base): FakeDbError | undefined {
+      if (table === "mcp_task" && opts.withoutTaskTable) {
+        return { code: "PGRST205", message: "Could not find the table 'public.mcp_task' in the schema cache" };
+      }
+      if (!access && op !== "select" && op !== "rpc" && table !== "mcp_task") {
+        return { code: "42501", message: 'new row violates row-level security policy "paywall"' };
+      }
+      if (table === "apply_job" && op === "insert") {
+        // Déclencheur `apply_job_guard` : la base pose le statut ; index `apply_job_one_active`.
+        for (const r of payload as Record<string, unknown>[]) {
+          Object.assign(r, { status: "queued", message: null, result: null, started_at: null, finished_at: null });
+          if (base.apply_job.some((j) => j.application_id === r.application_id && OPEN.has(String(j.status)))) {
+            return { code: "23505", message: 'duplicate key value violates unique constraint "apply_job_one_active"' };
+          }
+        }
+      }
+      return undefined;
+    },
+  }) as unknown as SupabaseClient;
+
+  return {
+    db,
+    client,
+    setAccess(on) {
+      access = on;
+    },
+  };
+}
+
+/** Réponse d'élicitation « oui » / « non » telle que le client la renvoie. */
+export const YES = { action: "accept", content: { confirmer: true } } as const;
+export const NO = { action: "decline" } as const;

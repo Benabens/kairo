@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { APPLICATION_STATUS_LABELS, reponseOf } from "../../kairo/labels.js";
 import { trackedApplications } from "../../kairo/queries.js";
+import { personText } from "../../kairo/ressources.js";
 
 const offreRef = z.object({ id: z.string(), titre: z.string(), entreprise: z.string(), lieu: z.string(), lien: z.string() });
 
@@ -39,7 +40,8 @@ export default defineTool({
       candidate_le: r.applied_at,
       dernier_contact_le: r.last_contact_at,
       prochaine_echeance: r.next_action_date ?? r.next_due_at,
-      notes: r.notes,
+      // Texte libre de la personne : sans e-mail ni téléphone (comme le module C, audit S12).
+      notes: personText(r.notes),
       offre: r.opportunity
         ? {
             id: r.opportunity.id,
@@ -66,7 +68,7 @@ export default defineTool({
           .filter(Boolean)
           .join(", ");
         const reponse = String(c.reponse).replace(/_/g, " ");
-        return `${i + 1}. ${titre} — ${c.statut} (réponse : ${reponse})${dates ? ` — ${dates}` : ""}`;
+        return `${i + 1}. ${titre} — ${c.statut} (réponse : ${reponse})${dates ? ` — ${dates}` : ""} · candidature ${c.id}${o ? ` · offre ${o.id}` : ""}`;
       })
       .join("\n");
   },

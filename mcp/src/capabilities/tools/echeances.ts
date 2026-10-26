@@ -15,7 +15,13 @@ export default defineTool({
   description:
     "Offres du compte dont la date limite de candidature tombe dans les N prochains jours, triées par échéance. Offres retirées exclues.",
   input: z.object({
-    jours: z.number().int().min(1).max(365).optional().describe("Fenêtre en jours à partir d'aujourd'hui (défaut 14)."),
+    jours: z
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .optional()
+      .describe("Fenêtre en jours à partir d'aujourd'hui (défaut 14) : « cette semaine » → 7, « le mois qui vient » → 30."),
     pays: z.string().optional().describe(PAYS_DESCRIPTION),
     limite: z.number().int().min(1).max(100).optional().describe("Nombre d'offres au plus (défaut 50, max 100)."),
   }),
