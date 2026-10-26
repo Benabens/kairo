@@ -52,7 +52,10 @@ import {
   removeCompanyAlias as removeCompanyAliasAction,
   saveEcheance as saveEcheanceAction,
   removeEcheance as removeEcheanceAction,
+  saveLevier as saveLevierAction,
+  removeLevier as removeLevierAction,
 } from "./data-actions";
+import type { Levier, LevierDraft } from "./leviers/levier";
 import { echeanceOfStep } from "./agenda/timeline";
 import { DEFAULT_TIME_ZONE, todayIn } from "./agenda/when";
 import type { Echeance, EcheanceDraft } from "./agenda/echeance";
@@ -147,6 +150,11 @@ export interface AppState {
    * null = la table n'existe pas encore : l'agenda lit alors les étapes datées de la timeline.
    */
   echeances: Echeance[] | null;
+  /**
+   * Leviers du compte (180) : page Leviers, et leurs échéances dans l'agenda (lues là où elles
+   * vivent, docs/adr/0001). null = la table n'existe pas encore.
+   */
+  leviers: Levier[] | null;
   /** Offres suivies dont l'annonce est retirée (125), lues au chargement : badge du Pipeline. */
   offerExpiries: Record<string, OfferExpiry>;
   /** Candidatures trouvées dans les e-mails (176), par candidature : marque de la carte et de la fiche. */
@@ -257,6 +265,7 @@ export class AppStore {
       interviewTraces: initial.interviewTraces ?? [],
       postingRules: initial.postingRules ?? {},
       echeances: initial.echeances ?? null,
+      leviers: initial.leviers ?? null,
       offerExpiries: initial.offerExpiries ?? {},
       foundMail: initial.foundMail ?? {},
       user: initial.user,
@@ -1214,6 +1223,74 @@ export class AppStore {
       label: "Suppression de l'échéance",
       undo: () => this.set({ echeances: [...(this.state.echeances ?? []), before] }),
       retry: () => void run(removeEcheanceAction(id)),
+    });
+  }
+
+  /* ---------------- Leviers (migration 180) ---------------- */
+
+  /** Un levier écrit dans la page, pris d'une suggestion ou de la fiche d'une offre. */
+  addLevier(draft: LevierDraft): Levier | null {
+    if (!this.state.leviers) return null;
+    const at = nowIso();
+    const l: Levier = { ...draft, id: newId(), createdAt: at, updatedAt: at };
+    this.set({ leviers: [...this.state.leviers, l] });
+    const write = () => run(saveLevierAction(l));
+    this.persist(write, {
+      label: "Levier",
+      undo: () => this.set({ leviers: (this.state.leviers ?? []).filter((x) => x.id !== l.id) }),
+      retry: () => {
+        this.set({ leviers: [...(this.state.leviers ?? []).filter((x) => x.id !== l.id), l] });
+        void write();
+      },
+    });
+    return l;
+  }
+
+  /** Modifie un levier (un champ de la page, son état). */
+  updateLevier(id: string, patch: Partial<LevierDraft>): void {
+    const list = this.state.leviers;
+    const before = list?.find((x) => x.id === id);
+    if (!list || !before) return;
+    const after: Levier = { ...before, ...patch, updatedAt: nowIso() };
+    const swap = (next: Levier) => this.set({ leviers: (this.state.leviers ?? []).map((x) => (x.id === id ? next : x)) });
+    swap(after);
+    const write = () => run(saveLevierAction(after));
+    this.persist(write, {
+      label: "Levier",
+      undo: () => swap(before),
+      retry: () => {
+        swap(after);
+        void write();
+      },
+    });
+  }
+
+  /** Supprime un levier ; le toast propose « Annuler » (le levier revient, réécrit tel quel). */
+  removeLevier(id: string): Levier | null {
+    const list = this.state.leviers;
+    const before = list?.find((x) => x.id === id);
+    if (!list || !before) return null;
+    this.set({ leviers: list.filter((x) => x.id !== id) });
+    this.persist(() => run(removeLevierAction(id)), {
+      label: "Suppression du levier",
+      undo: () => this.set({ leviers: [...(this.state.leviers ?? []), before] }),
+      retry: () => void run(removeLevierAction(id)),
+    });
+    return before;
+  }
+
+  /** « Annuler » après une suppression : le levier revient avec son identifiant. */
+  restoreLevier(l: Levier): void {
+    if (!this.state.leviers || this.state.leviers.some((x) => x.id === l.id)) return;
+    this.set({ leviers: [...this.state.leviers, l] });
+    const write = () => run(saveLevierAction(l));
+    this.persist(write, {
+      label: "Levier",
+      undo: () => this.set({ leviers: (this.state.leviers ?? []).filter((x) => x.id !== l.id) }),
+      retry: () => {
+        this.set({ leviers: [...(this.state.leviers ?? []).filter((x) => x.id !== l.id), l] });
+        void write();
+      },
     });
   }
 

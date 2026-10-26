@@ -165,6 +165,13 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Marque d'historique** (`hist-mark`) : la dernière issue et sa date en clair (« Refus le 12/03 pour SDE Intern · repostuler dès le
   12/09 ») ; le même poste qu'une candidature partie se dit plus fort, ton `same` (fond `--warn` 13 %, texte mêlé d'`--ink`, 650) —
   jamais rouge : aucun effet sur la note.
+- **Page Leviers (26/10, `components/leviers/`)** : ce qui renforce le dossier, à côté des candidatures. Un panneau de rangées par
+  état (En cours · Pas commencés · Faits · Abandonnés, ces deux-là repliés à l'arrivée), triées par prochaine échéance ; une rangée =
+  chevron (détails), titre + méta « type · pour … · fiche liée », échéance (date mono, `--danger` ≤ 3 j ou passée, `--warn` ≤ 7 j),
+  état (point + mot). **Valeur éditable** (`Editable`) : un vrai bouton qui a l'air d'un texte ; double-clic, Entrée, Espace ou F2
+  l'ouvrent, un simple clic de souris non (le crayon du survol, si) ; au tactile un toucher ; Entrée enregistre, Échap annule, le focus
+  revient ; aide « Double-clic sur un champ pour le modifier » sous l'en-tête. Ajout = une ligne au-dessus de la liste (pas de
+  modale) ; suppression = toast « Annuler ». « À ajouter en un clic » (suggestions curées) replié dès qu'il y a un levier.
 - **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Entretiens, Mon CV, Réglages), à
   droite le sélecteur d'espace (menu verre) et **un seul bouton « Scanner »** (statut + dernier scan). **Ni cloche ni engrenage**
   (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.

@@ -116,6 +116,7 @@ export function Sidebar() {
         <SideLink href="/entreprises" icon="table" label="Entreprises" active={isActive("/entreprises")} title="Chaque entreprise où tu as postulé : jusqu'où c'est allé, quand repostuler" />
         <SideLink href="/echeances" icon="flag" label="Échéances" active={isActive("/echeances")} title="Entretiens, tests et dates limites, jour par jour" />
         <SideLink href="/entretiens" icon="interview" label="Entretiens" active={isActive("/entretiens")} title="Tes entretiens et tests passés, et t'y entraîner" />
+        <SideLink href="/leviers" icon="rise" label="Leviers" active={isActive("/leviers")} title="Compétitions, recherche, préparation des tests, projets : ce qui renforce ton dossier" />
         <SideLink href="/cv" icon="cv" label="Mon CV" active={isActive("/cv")} title="Chaque ligne de ton CV, prête pour l'entretien" />
         <SideLink href="/reseau" icon="users" label="Réseau" active={isActive("/reseau")} count={network.available ? network.contacts.length : null} title={network.available ? `${formatCount(network.contacts.length)} contacts dans ton réseau` : undefined} />
         <SideLink href="/capture" icon="pen" label="Capture" active={isActive("/capture")} title="Noter une rencontre (n)" />

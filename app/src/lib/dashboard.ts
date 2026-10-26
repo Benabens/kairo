@@ -234,8 +234,8 @@ export interface AgendaItem {
   detail: string;
   /** Heure (Paris) quand elle est connue. */
   time: string | null;
-  /** Une échéance (160) s'ouvre sur la fiche de sa candidature, sinon sur la page Échéances. */
-  open: { type: "offer"; id: string } | { type: "contact"; id: string } | { type: "echeance"; id: string; offer: string | null };
+  /** Une échéance (160) s'ouvre sur la fiche de sa candidature, sinon sur la page Échéances ; un levier (180), sur sa page. */
+  open: { type: "offer"; id: string } | { type: "contact"; id: string } | { type: "echeance"; id: string; offer: string | null } | { type: "levier"; id: string };
 }
 
 /** Le rappel du Réseau tel que l'agenda le lit (sous-ensemble de `ReminderItem`). */
