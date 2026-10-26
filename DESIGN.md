@@ -285,7 +285,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   ou au clavier (un seul arrêt de tabulation, ↑ / ↓, Entrée). Panneau : verdict d'une ligne par juge (jamais de score, un clic
   filtre), bacs en onglets soulignés, objections en rangées à filets (jamais de carte dans la carte), Correction en **diff mot à
   mot** (`del` barré sur `--danger` 11 %, `ins` sur `--ok` 18 %), conflit = options séparées par « ou » ; pied collant
-  (progression `--ok`, « Générer le PDF »). Sous 1100 px : onglets soulignés **Jury · CV**, un panneau à la fois ; sous 640 px le
+  (progression `--ok`, « Générer le PDF »). Dans la DA « AIApply » : panneau, bandeaux et confirmation à rayon `--r-5`, segments en onglets soulignés, Outfit partout sauf l'aperçu (Times). Sous 1100 px : onglets soulignés **Jury · CV**, un panneau à la fois ; sous 640 px le
   panneau va bord à bord. Raccourcis d'une lettre (j / k / g / e / m) seulement quand le focus est dans la vue (WCAG 2.1.4).
 
 ## Motion

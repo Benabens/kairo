@@ -17,12 +17,12 @@
 .cvj-sk { display: flex; flex-direction: column; gap: 16px; }
 .cvj-sk-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .cvj-sk-paper { aspect-ratio: 210 / 297; max-height: 760px; border-radius: var(--r-2); }
-.cvj-sk-side { height: 560px; border-radius: var(--r-4); }
+.cvj-sk-side { height: 560px; border-radius: var(--r-5); }
 @media (min-width: 1100px) { .cvj-sk-split { grid-template-columns: minmax(0, 1fr) minmax(400px, 440px); } }
 
 .cvj-status {
   display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px;
-  border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-panel);
+  border: 1px solid var(--line); border-radius: var(--r-5); background: var(--bg-panel);
   font-size: 1.25rem; line-height: 1.5; color: var(--ink-2);
 }
 .cvj-status svg { flex: none; margin-top: 3px; color: var(--ink-3); }
@@ -31,7 +31,7 @@
 .cvj-status .btn { flex: none; margin: -3px 0; }
 .cvj-confirm {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
-  padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-3); background: var(--bg-panel);
+  padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-5); background: var(--bg-panel);
   font-size: 1.25rem; color: var(--ink-2);
 }
 .btn.cvj-danger { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 45%, var(--line)); }
@@ -77,7 +77,7 @@
   .cvj-panes button[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; background: var(--accent); border-radius: var(--r-pill); }
   .cvj-split[data-pane="jury"] .cvj-doc, .cvj-split[data-pane="cv"] .cvj-side { display: none; }
   .jf { position: sticky; bottom: 0; z-index: var(--z-sticky); }
-  .jf-pane { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--r-3); }
+  .jf-pane { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--r-5); }
 }
 .cvj-panes-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-bright); font: 600 1.1rem/18px var(--font-mono); text-align: center; }
 
@@ -168,7 +168,7 @@
 .cvj-removed del { text-decoration-color: var(--line-strong); overflow-wrap: anywhere; }
 
 /* ---- le panneau du jury ---- */
-.cvj-side { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-4); background: var(--bg-panel); }
+.cvj-side { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-5); background: var(--bg-panel); }
 .jp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--line); }
 .jp-head h2 { margin-right: auto; font-size: 1.3rem; font-weight: 600; color: var(--ink); }
 .jp-order button { height: 24px; padding: 0 8px; }
@@ -314,7 +314,7 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
 .jl .jp-empty { padding: 4px 0 0; }
 
 /* Fin de parcours : progression, puis le PDF. */
-.jf { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: var(--bg-panel); border-radius: 0 0 var(--r-4) var(--r-4); }
+.jf { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: var(--bg-panel); border-radius: 0 0 var(--r-5) var(--r-5); }
 .jf-row { display: flex; align-items: center; gap: 12px; }
 .jf-progress { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .jf-count { font-size: 1.2rem; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }

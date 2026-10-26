@@ -77,6 +77,11 @@ ce qu'il soit régénéré ou supprimé (décision par défaut du 21/10, l'écra
 la cadence `cv_pdf` (30 PDF / h, règle des routes coûteuses de CLAUDE.md) ; les raccourcis j / k /
 e / m (PRODUCT.md : « Keyboard-first »).
 
+**Rebasée le 26/10 sur main après la DA « AIApply » (#84) et Next 15.5.28 (#94)** : « Adapter mon CV à cette offre » est
+replacé dans les nouvelles actions de la fiche (pilule) ; la page prend d'elle-même Outfit, la coque sans barre du haut et
+les segments en onglets soulignés ; panneau, bandeaux et confirmation passent au rayon `--r-5`. Captures « après » prises
+dans cette DA (les « avant » sont dans l'ancienne).
+
 Conflits signalés entre skills et décisions verrouillées (la décision gagne) : no-slop-ui proscrit
 le mélange serif / sans — l'aperçu garde Times parce que c'est le document (le PDF est en Times) ;
 DESIGN.md réserve les capitales aux badges — les rubriques du CV restent en capitales dans l'aperçu
