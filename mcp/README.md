@@ -2,7 +2,9 @@
 
 Serveur [MCP](https://modelcontextprotocol.io) qui expose le compte Kairo d'un utilisateur à
 un client MCP (Claude Code, Claude Desktop, claude.ai) : ses offres, ses échéances, son suivi
-de candidatures. **v1 : lecture seule, transport stdio, utilisé par Ben en local.**
+de candidatures. **v0.2 (socle v2) : lecture seule, transport stdio, utilisé par Ben en local ;
+registre déclaratif, serveur « dual-era » (MCP 2025-11-25 et 2026-07-28).** Architecture,
+contrats et brief des phases suivantes : [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 Le code est déjà celui de la version publique sur un point essentiel : **aucune clé
 service_role**. Tout passe par la session Supabase de l'utilisateur connecté, donc par la RLS
@@ -95,19 +97,27 @@ la repasser en variable d'env).
 ## Tests
 
 ```bash
-npm run build   # tsc
-npm test        # tsx --test 'src/**/*.test.mts'
+npm run verify     # typecheck (sources + tests) · biome · tests · build
+npm test           # tsx --test 'src/**/*.test.mts'
+npm run format     # biome check --write src
 ```
 
 Les tests ne touchent jamais un vrai Supabase : `src/testing/fake-supabase.ts` simule le
 query-builder PostgREST (filtres, tri, limite, jointure) sur des fixtures en mémoire
 (`src/testing/fixtures.ts`). `src/server.test.mts` connecte un vrai `Client` du SDK MCP au
-serveur via `InMemoryTransport` et vérifie que les 5 outils sont listés et appelables.
+moteur en mémoire ; `src/transport/stdio.test.mts` lance le vrai serveur stdio en processus
+enfant et le pilote en legacy (`initialize`) puis en 2026-07-28 (`server/discover`, `_meta`).
+
+## Ajouter une capacité
+
+Un fichier dans `src/capabilities/{tools,resources,prompts,apps}/` qui fait
+`export default defineTool({...})` (ou `defineResource`, `definePrompt`, `defineApp`) : il est
+découvert au démarrage, aucun fichier partagé à éditer. Règles : `src/capabilities/README.md`.
 
 ## Passage en public
 
-v1 est un outil personnel de Ben, en stdio, avec sa propre session collée à la main. Pour
-l'ouvrir aux autres comptes Kairo :
+Le plan détaillé (HTTP + OAuth, écriture + Tasks, ressources / prompts, MCP Apps) est dans
+[`ARCHITECTURE.md`](ARCHITECTURE.md) § 13. Notes historiques de la v1 :
 
 1. **Transport HTTP streamable** — remplacer `StdioServerTransport` par le transport HTTP du
    SDK (`StreamableHTTPServerTransport`), une session par connexion. Le code des 5 outils et de

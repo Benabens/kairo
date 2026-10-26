@@ -9,11 +9,11 @@
  *         npm run login -- --google
  */
 import { createServer } from "node:http";
-import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
+import { createInterface } from "node:readline/promises";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { loadEnv, type KairoEnv } from "./env.js";
-import { writeSession } from "./session-store.js";
+import { writeSession } from "./auth/stdio/session-store.js";
+import { type KairoEnv, loadEnv } from "./env.js";
 
 const GOOGLE_PORT = 8765;
 const GOOGLE_REDIRECT = `http://127.0.0.1:${GOOGLE_PORT}/callback`;

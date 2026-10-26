@@ -4,15 +4,7 @@
  * statut, le reporter ici.
  */
 
-export const KIND_VALUES = [
-  "internship",
-  "job",
-  "scholarship",
-  "hackathon",
-  "excellence_program",
-  "api_credits",
-  "conference",
-] as const;
+export const KIND_VALUES = ["internship", "job", "scholarship", "hackathon", "excellence_program", "api_credits", "conference"] as const;
 export type KindValue = (typeof KIND_VALUES)[number];
 
 export const KIND_LABELS: Record<KindValue, string> = {
@@ -47,7 +39,11 @@ const KIND_ALIASES: Record<string, KindValue> = {
 };
 
 function fold(s: string): string {
-  return s.normalize("NFD").replace(/\p{M}+/gu, "").trim().toLowerCase();
+  return s
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .trim()
+    .toLowerCase();
 }
 
 /** Résout un type d'offre saisi en langage naturel (« stage », « Stage », « internship »…). */
