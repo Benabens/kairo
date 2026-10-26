@@ -77,6 +77,9 @@ import { readAliasGroups, readCompanyReapplies, readInterviewTraces, readPosting
 import { demoInterviews } from "./interviews/demo";
 import { readEcheances } from "./agenda/db";
 import { DEMO_ECHEANCES } from "./agenda/demo";
+import { DEMO_LEVIERS } from "./leviers/demo";
+import { readLeviers } from "./leviers/db";
+import type { Levier } from "./leviers/levier";
 import { fromRow as echeanceFromRow, type Echeance, type EcheanceRow } from "./agenda/echeance";
 import { readCompanyTargets, type TargetsRead } from "./targets-db";
 import { parseTargets, type CompanyTarget } from "./targets";
@@ -683,6 +686,8 @@ export interface BootstrapData {
   interviewTraces: InterviewTrace[];
   /** Échéances du compte (`echeance`, 160) ; null sans elle (l'agenda lit alors la timeline). */
   echeances: Echeance[] | null;
+  /** Leviers du compte (`levier`, 185) : page Leviers, agenda ; null sans elle. */
+  leviers: Levier[] | null;
   /** Offres suivies dont l'annonce est retirée (125) : identifiant → expiration ; vide sans elle. */
   offerExpiries: Record<string, OfferExpiry>;
   /** Candidatures trouvées dans les e-mails (176) : candidature → le message qui l'a créée ; vide sans elle. */
@@ -739,6 +744,7 @@ export function mockBootstrapData(): BootstrapData {
     postingRules: {},
     interviewTraces: demoTraces(),
     echeances: DEMO_ECHEANCES,
+    leviers: DEMO_LEVIERS,
     offerExpiries: {},
     foundMail: parseFoundMarks(MOCK_MAIL_ROWS),
     inboxCounts: mockInboxCounts(),
@@ -1098,6 +1104,9 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
   reads?: ShellReads | null,
 ): Promise<BootstrapData> {
+  // Leviers (185) : la page et l'agenda, lus à côté de la lecture groupée (la 190 ne les connaît
+  // pas). Jamais bloquant — table absente → null.
+  const leviersRead = readLeviers(sb);
   const r = (reads === undefined ? await readShellBundle(sb) : reads) ?? (await collectShellReads(sb, lastVisitIso()));
   const { lastVisitAt, appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan } = r;
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
@@ -1107,12 +1116,13 @@ export async function supabaseBootstrapData(
 
   // Cartes du kanban : les offres des candidatures.
   const trackedRows = appRows.map((a) => a.opportunity).filter((o): o is OpportunityRow => o !== null);
-  const [inboxCounts, offerExpiries, postingRules] = await Promise.all([
+  const [inboxCounts, offerExpiries, postingRules, leviers] = await Promise.all([
     supabaseInboxCounts(sb, lastVisitAt, countsRpc, trackedRows),
     // Cartes dont l'annonce est retirée (125) : badge du Pipeline. Sans elle : aucune.
     r.offerExpiries ?? readOfferExpiries(sb, trackedRows.map((o) => o.id)),
     // Délais de recandidature des annonces suivies (151) : l'historique par entreprise. Sans elle : aucun.
     r.postingRules ?? readPostingRules(sb, trackedRows.map((o) => o.id)),
+    leviersRead,
   ]);
 
   const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
@@ -1137,6 +1147,7 @@ export async function supabaseBootstrapData(
     postingRules,
     interviewTraces: r.interviewTraces,
     echeances: r.echeances,
+    leviers,
     offerExpiries,
     foundMail: r.foundMail,
     inboxCounts,

@@ -3233,6 +3233,156 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .tl-ech-when { margin-right: 8px; font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 600; }
 
 /* ============================================================
+   PAGE — Leviers (26/10/2026, migration 185) : ce qui renforce le dossier, à côté des
+   candidatures. Un panneau de rangées denses par état, comme Échéances ; une valeur = un bouton
+   qui a l'air d'un texte, qui s'édite au double-clic (crayon au survol, cadre au focus). Rien
+   d'animé hors le chevron et le signal d'arrivée (fond accent qui s'efface, 1,6 s).
+   ============================================================ */
+.lv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.lv-help { margin: -4px 0 2px; font-size: 1.15rem; color: var(--ink-4); }
+.lv-empty { margin-top: 4px; }
+.lv-empty p { max-width: 62ch; margin-inline: auto; text-wrap: pretty; }
+.lv-group { margin-top: 18px; }
+.lv-group > h2 { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 4px 8px; font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+.lv-fold { display: inline-flex; align-items: center; gap: 6px; margin-left: -4px; padding: 2px 6px 2px 4px; border-radius: var(--r-1); font: inherit; color: inherit; }
+.lv-fold:hover { background: var(--hover); }
+.lv-fold svg, .lv-toggle svg { transition: transform var(--t-fast) var(--ease); }
+.lv-fold[aria-expanded="false"] svg, .lv-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.lv-rows { padding: 4px; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); }
+.lv-rows[hidden], .lv-details[hidden] { display: none; }
+.lv-row { border-top: 1px solid var(--line-soft); border-radius: var(--r-2); transition: background-color var(--t-fast); }
+.lv-row:first-child { border-top: 0; }
+.lv-row:hover, .lv-row.open { background: var(--hover); border-top-color: transparent; }
+.lv-row:hover + .lv-row, .lv-row.open + .lv-row { border-top-color: transparent; }
+.lv-row.lv-arrived { animation: lv-arrive 1.6s var(--ease); }
+@keyframes lv-arrive { from { background: var(--accent-soft); } }
+
+.lv-line {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(160px, 230px) 136px 32px;
+  grid-template-areas: "toggle main next state side";
+  align-items: start; gap: 2px 10px; padding: 4px 8px 4px 4px;
+}
+.lv-toggle { grid-area: toggle; display: grid; place-items: center; width: 28px; height: 28px; margin-top: 3px; border-radius: var(--r-1); color: var(--ink-3); }
+.lv-toggle:hover { color: var(--ink); background: var(--bg-card); }
+.lv-main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 3px 0 6px; }
+.lv-meta { padding-left: 6px; font-size: 1.2rem; color: var(--ink-3); overflow-wrap: anywhere; }
+.lv-meta .sep { margin: 0 6px; color: var(--line-strong); }
+.lv-next { grid-area: next; min-width: 0; padding-top: 3px; }
+.lv-state { grid-area: state; min-width: 0; padding-top: 3px; }
+.lv-side { grid-area: side; padding-top: 3px; }
+/* L'échéance qu'on modifie prend la largeur de la rangée, sous le titre. */
+@media (min-width: 861px) {
+  .lv-line:has(> .lv-next > .lv-editing) { grid-template-areas: "toggle main main state side" ". next next next next"; }
+}
+
+/* Une valeur éditable : un texte, pas un champ — tant qu'on ne l'ouvre pas. */
+.lv-value {
+  position: relative; display: flex; width: 100%; min-height: 28px; padding: 5px 24px 5px 6px;
+  border-radius: var(--r-1); text-align: left; font-size: 1.25rem; line-height: 1.4; color: var(--ink-2); cursor: text;
+  transition: background-color var(--t-fast);
+}
+.lv-value:hover { background: var(--bg-card); }
+.lv-value.is-empty { color: var(--ink-3); }
+.lv-value-text { min-width: 0; overflow-wrap: anywhere; }
+.lv-pencil { position: absolute; top: 7px; right: 6px; display: grid; place-items: center; width: 16px; height: 16px; color: var(--ink-3); opacity: 0; cursor: pointer; transition: opacity var(--t-fast); }
+.lv-value:hover .lv-pencil, .lv-value:focus-visible .lv-pencil { opacity: 1; }
+.lv-pencil:hover { color: var(--ink); }
+@media (hover: none) { .lv-pencil { opacity: 1; } }
+.lv-title { font-size: 1.35rem; font-weight: 600; color: var(--ink); }
+.lv-done .lv-title, .lv-dropped .lv-title { color: var(--ink-2); }
+.lv-due-in { display: flex; flex-direction: column; gap: 1px; }
+.lv-due-day { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.lv-due-day time { font-family: var(--font-mono); font-size: 1.15rem; color: var(--ink-2); }
+.lv-due-rel { font-size: 1.15rem; color: var(--ink-3); }
+.lv-due-what { font-size: 1.2rem; color: var(--ink-2); }
+.lv-due.tone-near time, .lv-due.tone-near .lv-due-rel { color: var(--warn); }
+.lv-due.tone-soon time, .lv-due.tone-soon .lv-due-rel, .lv-due.tone-late time, .lv-due.tone-late .lv-due-rel { color: var(--danger); }
+.lv-status { display: inline-flex; align-items: center; gap: 7px; font-size: 1.2rem; color: var(--ink-2); white-space: nowrap; }
+.lv-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--sc); background: var(--sc); }
+.st-todo { --sc: var(--ink-3); }
+.st-todo .lv-dot { background: transparent; }
+.st-doing { --sc: var(--st-applied); }
+.st-done { --sc: var(--ok); }
+.st-dropped { --sc: var(--ink-4); }
+
+/* Dépliés : le reste du levier, en propriétés sur deux colonnes. */
+.lv-details { padding: 0 8px 10px 42px; }
+.lv-props { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 20px; }
+.lv-prop { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: start; gap: 8px; }
+.lv-prop-wide { grid-column: 1 / -1; }
+.lv-prop dt { padding-top: 6px; font-size: 1.15rem; font-weight: 500; color: var(--ink-3); }
+.lv-prop dd { margin: 0; min-width: 0; }
+.lv-with-open { display: flex; align-items: flex-start; gap: 6px; }
+.lv-with-open > .lv-value, .lv-with-open > .lv-editing { flex: 1; min-width: 0; }
+.lv-with-open > .btn { flex: none; margin-top: 1px; }
+.lv-note .lv-value-text { white-space: pre-wrap; max-width: 72ch; }
+.lv-prep { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 28px; padding: 5px 6px; font-size: 1.25rem; }
+/* Des liens qui se lisent comme tels sans survol (soulignés), qui mènent à Entretiens › Préparation. */
+.lv-prep a { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.lv-prep a:hover { color: var(--ink); text-decoration-color: var(--accent-bright); }
+.lv-details-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.lv-added { font-size: 1.15rem; color: var(--ink-3); }
+.lv-delete:hover { color: var(--danger); }
+
+/* Éditeurs en place. */
+.lv-editing { min-width: 0; }
+.lv-in { height: 30px; font-size: 1.25rem; }
+textarea.lv-in { height: auto; }
+.lv-area { min-height: 84px; }
+.lv-err { margin-top: 4px; font-size: 1.2rem; line-height: 1.4; color: var(--danger); }
+.lv-hint { margin-top: 4px; font-size: 1.15rem; color: var(--ink-3); }
+.lv-group-edit { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r-2); background: var(--bg-card); }
+.lv-group-foot { display: flex; align-items: center; gap: 6px; }
+.lv-due-edit { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.lv-due-edit .lv-in[type="date"] { width: 156px; flex: none; }
+.lv-due-edit .lv-in:not([type="date"]) { flex: 1 1 200px; width: auto; }
+.lv-due-edit .lv-group-foot { flex: 1 0 100%; }
+.lv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 3px 2px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-panel); font-size: 1.2rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.lv-chip-x { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--ink-3); }
+.lv-chip-x:hover { background: var(--bg-raised); color: var(--ink); }
+.lv-for-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
+
+/* Nouveau levier : une ligne, au-dessus de la liste. */
+.lv-compose { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; margin-bottom: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-4); background: var(--bg-panel); }
+.lv-compose .lv-err { grid-column: 1 / -1; margin: 0; }
+
+/* À ajouter en un clic. */
+.lv-sugg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 8px 8px 8px 12px; border-top: 1px solid var(--line-soft); border-radius: var(--r-2); }
+.lv-sugg-row:first-child { border-top: 0; }
+.lv-sugg-row:hover { background: var(--hover); border-top-color: transparent; }
+.lv-sugg-row:hover + .lv-sugg-row { border-top-color: transparent; }
+.lv-sugg-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lv-sugg-main b { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+.lv-sugg-main .lv-meta { padding-left: 0; max-width: 80ch; }
+.lv-sugg-side { display: flex; align-items: center; gap: 6px; }
+
+@media (max-width: 860px) {
+  .lv-line, .lv-line:has(> .lv-next > .lv-editing) { grid-template-columns: 28px minmax(0, 1fr) auto 32px; grid-template-areas: "toggle main state side" ". next next next"; }
+  .lv-next { padding-top: 0; }
+}
+@media (max-width: 640px) {
+  /* Le titre garde la largeur : l'état passe sous lui, à droite de l'échéance. */
+  .lv-line { grid-template-columns: 28px minmax(0, 1fr) auto 32px; grid-template-areas: "toggle main main side" ". next state state"; }
+  .lv-line:has(> .lv-next > .lv-editing) { grid-template-areas: "toggle main main side" ". next next next" ". state state state"; }
+  .lv-props { grid-template-columns: minmax(0, 1fr); }
+  .lv-prop { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lv-prop dt { padding: 4px 6px 0; }
+  .lv-details { padding-left: 12px; }
+  .lv-compose { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .lv-compose select { grid-column: 1 / -1; }
+  .lv-sugg-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .lv-toggle, .lv-chip-x { min-width: 44px; min-height: 44px; }
+  .lv-value, .lv-fold { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-row.lv-arrived { animation: none; background: var(--accent-soft); }
+  .lv-fold svg, .lv-toggle svg { transition: none; }
+}
+
+/* ============================================================
    PAGE — Courrier (migrations 155-156) : journal des messages de recruteurs lus par Kairo
    à gauche, la boîte et l'adresse de suivi à droite (≥ 1100 px ; empilés en dessous).
    Une rangée = une ligne d'agenda qui s'ouvre sur sa citation et ses gestes. Tokens seulement.

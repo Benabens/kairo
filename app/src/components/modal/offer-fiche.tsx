@@ -61,6 +61,7 @@ import {
 } from "@/lib/format";
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { ActivityType, ApplicationStatus, OpportunityWithApplication } from "@/lib/types";
+import { LevierFromOffer } from "@/components/leviers/levier-from-offer";
 
 /** « Préparer l'entretien » (Mon CV) : dès qu'une réponse est arrivée, jusqu'à l'offre. */
 const PREP_STATUSES = new Set<ApplicationStatus>(["replied", "interview", "offer"]);
@@ -534,6 +535,7 @@ export function OfferFiche({
               Préparer l&apos;entretien
             </Link>
           ) : null}
+          <LevierFromOffer opp={opp} replace={leaving} onLeave={leaveFiche} />
           {actions.secondary ? (
             <button className={actions.secondary === "ignore" ? "btn-text danger" : "btn btn-ghost btn-pill"} onClick={() => run(actions.secondary!)}>
               {ACTION_LABELS[actions.secondary]}
