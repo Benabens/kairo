@@ -1,11 +1,67 @@
-# « Mon CV » adapté à une offre — le Jury, puis le PDF (21/10/2026)
+# « Mon CV » adapté à une offre — le Jury, puis le PDF (21/10/2026, page refaite le 26/10)
 
 Demande de Ben (relayée par Cowork, suite de la PR #70) : adapter le CV à une offre avec un jury
 de trois lecteurs qui cherchent à rejeter la candidature, décider de chaque correction, puis
 seulement composer le PDF, que le copilote joint à CETTE candidature. Pour tous les comptes.
-Branche `cv-jury` (sur `cvprep`), migration **179**. Glossaire : `CONTEXT.md` › « Mon CV :
+Branche `cv-jury` (rebasée sur main le 26/10, PR #82 comprise), migration **179** (175 à 178 sont
+prises en prod). Glossaire : `CONTEXT.md` › « Mon CV :
 adapter le CV à une offre ». Textes : `docs/cv-jury/COPY.md`. Routage : `docs/LLM-ROUTING.md`.
 Décision d'architecture : `docs/adr/0003-pdf-adapte-compose-par-l-app.md`.
+
+## Refonte de la page (26/10, demande de Ben : « dégueulasse »)
+
+Brief Cowork du 26/10 ; audit des concurrents : `AUDIT-CONCURRENTS.md` ; textes : `COPY.md` ;
+captures avant / après : `captures/` ; vérifications rejouables : `verifier.mjs` (parcours),
+`verifier-a11y.mjs` (axe-core). Avant : deux colonnes de texte sans lien entre elles, des icônes
+sur chaque ligne de l'aperçu, ni verdict, ni filtre, la demande en plus enterrée en bas.
+
+- **Vue scindée** (≥ 1100 px) : à gauche le CV en **page A4** à la mise en page du PDF (règles
+  communes `lib/cv/entry.ts`, Times, rubriques soulignées, dates à droite), aux couleurs du thème ;
+  à droite **le panneau du jury**, collant. Façon « mode suggestion » d'un traitement de texte.
+- **Lien dans les deux sens** : survoler une objection éclaire sa ligne ; cliquer la ligne citée la
+  fait venir à l'écran (et ouvre l'onglet CV sur téléphone) ; une ligne visée porte un **repère de
+  marge** (nombre, couleur de la plus grave, pointillé si conflit, coche quand tout est décidé) ;
+  cliquer une ligne du CV ouvre son **inspecteur** : ce que le jury en dit + correction à la main
+  (modifier, monter, descendre, retirer, remettre). Un seul arrêt de tabulation pour le CV (↑ / ↓,
+  Entrée).
+- **Verdict d'une ligne par juge**, jamais de score : « Te rejetterait en l'état » / « Hésiterait »
+  / « Passerait, à des détails près » / « Rien à redire », et « N à décider ». Un clic filtre le
+  panneau sur ce juge (et ouvre le premier bac où il a quelque chose). Tri : Gravité · Ordre du CV.
+- **Cartes d'objection** : ligne citée, juge(s), gravité, raison, **correction en diff mot à mot**
+  (barré → surligné), Garder / Modifier / Écarter (« Je confirme » quand un mot n'a pas de source).
+  Décidée, la carte se replie ; la ligne change aussitôt dans le CV (surlignée, et un éclair bref).
+- **Conflits** : sur une ligne, deux juges qui tirent en sens contraires (deux textes, deux
+  déplacements, un retrait contre autre chose) sont réunis dans une carte CONFLIT, options
+  séparées par « ou » : la personne garde l'une (l'autre est écartée) ou écarte les deux.
+- **Bacs à part** (pattern Kickresume) : « À confirmer » (mot sans source, avec les mots en cause)
+  et « Sans correction » (avec la raison de l'écart).
+- **Avant / après** : « Version adaptée » ↔ « CV de base ». **Annuler sur plusieurs niveaux** :
+  ⌘Z / ⇧⌘Z et deux boutons (80 niveaux).
+- **« Ce que je veux en plus »** en tête du bac Corrections une fois le jury lu ; le résultat arrive
+  juste dessous, sous « Ta demande : « … » ».
+- **Fin de parcours** : « N décidées sur M » + barre, puis « Générer le PDF » (pied collant) ;
+  ensuite « Télécharger » / « Régénérer », et « Le copilote joindra ce PDF à ta candidature à cette
+  offre ». Rien de changé côté copilote (route `/documents/cv?run=`, extension 0.4.5).
+- **États** : avant le jury (explication + les trois juges), jury en file (squelettes, correction à la
+  main possible), hors quota / plafond / coupé / erreur (bandeau, jamais de refus sec : main + PDF),
+  CV de base changé depuis le jury (bandeau + « Relancer le jury »), rien à redire. En
+  démonstration, `?etat=nouveau|attente|quota|rien|change` montre chaque état (ignoré avec un compte).
+- **Téléphone (390 px)** : onglets soulignés **Jury · CV**, un panneau à la fois, pied collant ;
+  panneau bord à bord, dates des entrées sous l'intitulé.
+- **Clavier et lecteurs d'écran** : j / k d'une objection à l'autre, g garder, e écarter, m modifier
+  (seulement quand le focus est dans la vue, WCAG 2.1.4), Échap ferme l'inspecteur ; onglets au
+  motif ARIA (← / →) ; chaque décision s'annonce (« Correction gardée : l'aperçu est à jour. 3
+  décidées sur 7. ») ; le nom d'une ligne reprend son texte puis son état (WCAG 2.5.3).
+- Logique pure ajoutée (`lib/cv/adapt.ts`, testée) : `clash` / `conflictsOf` / `settle`, `trayOf`,
+  `verdictsOf`, `progressOf`, `objectionsByLine`, `wordDiff`. Garder un retrait écarte désormais
+  une correction déjà gardée sur la même ligne (et l'inverse) — avant, le retrait l'emportait sans
+  le dire.
+
+Conflits signalés entre skills et décisions verrouillées (la décision gagne) : no-slop-ui proscrit
+le mélange serif / sans — l'aperçu garde Times parce que c'est le document (le PDF est en Times) ;
+DESIGN.md réserve les capitales aux badges — les rubriques du CV restent en capitales dans l'aperçu
+parce que le PDF les écrit ainsi ; impeccable proscrit les filets latéraux colorés — supprimés de
+cette page (le diff et les fonds teintés les remplacent).
 
 ## Ce qui est livré
 
@@ -60,21 +116,24 @@ Décision d'architecture : `docs/adr/0003-pdf-adapte-compose-par-l-app.md`.
   dans les lignes, les notes, les raisons ; l'en-tête n'est jamais lu par le worker (droits par
   colonne).
 
-## Migration 179 (à appliquer par Cowork)
+## Migration 179 (à appliquer par Cowork AVANT la fusion)
 
 `supabase/migrations/179_cv_jury.sql` — retour arrière `supabase/rollback/179_cv_jury_down.sql`.
-ADDITIVE, rejouable. Table `cv_adaptation` (une par offre et par compte, RLS
-`(select auth.uid())`, droits par colonne : la personne n'écrit que décisions, corrections,
+Renumérotée le 26/10 (175 = `company_target`, 176-178 = courrier, toutes en prod). ADDITIVE,
+rejouable, testée après 178 sur une base locale montée de 001 à 179. Table `cv_adaptation` (une par
+offre et par compte, RLS `(select auth.uid())`, **règle restrictive `paywall` posée sans condition**
+— 140 et 170 sont en prod —, droits par colonne : la personne n'écrit que décisions, corrections,
 en-tête et trace du PDF ; le worker que le jury et la demande ; personne ne fournit le CV de base),
 RPC `cv_jury_request` (visibilité de l'offre = règle de la 033, cadence `cv_jury` 20 / h) et
-`cv_jury_request_more` (deux par passe), type `cv_jury` **ajouté** à `llm_job_kind_check`,
-bucket privé `cv-adapted` (PDF, 1 Mo) et ses quatre politiques (un nom par Adaptation, dans le
-dossier du compte). Si la fonction `kairo_has_access()` du paywall (#63, 140) existe, la 179 pose
-aussi la règle restrictive `paywall` sur la table ; sinon rejouer la 179 après la 140 (ou ajouter
-`public.cv_adaptation` à la liste de la 170 du paywall).
+`cv_jury_request_more` (deux par passe, après un jury lu) — **les deux refusent sans abonnement**
+(indice `cv_jury:paywall` ; elles passent outre la RLS) —, type `cv_jury` **ajouté** à
+`llm_job_kind_check` (lu comme la 177 : les deux formes de Postgres, refus si la contrainte est
+illisible), cadences `cv_jury` et `cv_pdf`, bucket privé `cv-adapted` (PDF, 1 Mo) et ses quatre
+politiques. Aucune fonction n'a d'UPDATE / DELETE sans WHERE (garde-fou pg-safeupdate vert).
 
-Ordre : appliquer la 179 → fusionner (Railway suit main : le worker sait le job `cv_jury`) →
-`./deploy.sh` (app) → reconstruire ET recharger l'extension 0.4.5. Sans la 179 : la page dit
+Ordre : **appliquer la 179** → fusionner (Railway suit main : le worker `kairo-llm-worker` sait le
+job `cv_jury` ; le LaunchAgent du Mac aussi, après mise à jour de son checkout) → `./deploy.sh`
+(app) → l'extension **0.4.5** (dans la branche ; main est en 0.4.4) à reconstruire ET recharger. Sans la 179 : la page dit
 « L'adaptation du CV arrive bientôt sur ton compte », le copilote rend le CV comme avant.
 
 ## Décisions prises par défaut — à confirmer par Ben
@@ -114,30 +173,57 @@ Ordre : appliquer la 179 → fusionner (Railway suit main : le worker sait le jo
   toi). Différences : le gras ne couvre que l'organisation (le code ne sait pas où tu mets du gras),
   les chiffres en gras de `cv.py` ne le sont pas.
 
+## Essai réel sur ton compte : pas fait dans cette session
+
+Le brief le demandait (ton CV contre « 2027 Technology Developer Summer Internship Programme
+London », Barclays, `e9f4c4db-…`). Vérifié en lecture : l'offre est au catalogue (7 158
+caractères, réservée au propriétaire, pas expirée), ton CV de base a 39 lignes (lu le 20/10), la
+179 n'est pas en prod. Le garde-fou du mode auto a ensuite **refusé** la lecture du contenu de ton
+CV et de l'offre en prod (« Production Reads »), puis la piste d'un passage local du jury par ton
+abonnement : je n'ai rien contourné. L'essai se fait donc en prod, une fois la 179 appliquée et
+l'app déployée — pas à pas ci-dessous (≈ 10 min). Ce qui est vérifié à la place : le parcours
+complet sur la démonstration (15 vérifications, `verifier.mjs`), la forme du jury écrite par le
+worker relue par l'app (témoin `scraper/tests/fixtures/cvjury/objections.json`), et les tests du
+worker.
+
 ## Ce que Ben doit tester (avec son vrai CV, une fois en prod)
 
 Offre d'exemple : « 2027 Technology Developer Summer Internship Programme London » (Barclays,
 `e9f4c4db-59de-4d5c-b387-3d18222893ce`, réservée au propriétaire, texte de 7 158 caractères).
 
 1. Avant : déposer le PDF du 21/10 et relire Mon CV (ci-dessus).
-2. Fiche de l'offre → « Adapter mon CV » → « Lancer le jury ». Mac : le Jury passe par le worker
+2. Fiche de l'offre → « Adapter mon CV à cette offre » → « Lancer le jury ». Mac : le Jury passe par le worker
    de captures s'il est installé (sinon au prochain passage du LaunchAgent, 30 min au plus).
-3. Lire les objections : la Ligne citée est-elle la bonne ? Une correction « Bloquant » est-elle
+3. Lire le verdict des trois juges en tête du panneau : est-il juste pour Barclays ? Survoler une
+   objection : la bonne ligne s'éclaire-t-elle ? Lire les objections : la Ligne citée est-elle la bonne ? Une correction « Bloquant » est-elle
    vraiment bloquante pour Barclays ? Chercher une correction qui invente (un chiffre, un outil,
    « C# » ou « Kubernetes » ajouté aux compétences) : elle doit être sous « Sans correction
    possible » ou « À CONFIRMER », jamais gardable d'un clic.
-4. Garder, écarter, modifier ; « Je confirme » sur une correction à confirmer.
+4. Garder, écarter, modifier ; « Je confirme » sur une correction du bac « À confirmer » ;
+   trancher un conflit s'il y en a ; ⌘Z pour revenir en arrière ; « CV de base » / « Version
+   adaptée » pour comparer.
 5. « Ce que je veux en plus » : « remonte ReCHor, mets Jan 2028 » → les deux corrections
    apparaissent sous « Ta demande » ; les garder.
-6. Corriger une ligne à la main, monter / descendre une puce, retirer une ligne, la remettre.
-7. « Composer le PDF » : une page ? lisible ? Ouvrir le PDF, copier son texte (un ATS lit ce texte).
+6. Cliquer une ligne du CV : la corriger à la main, monter / descendre une puce, la retirer, la
+   remettre. Sur ton téléphone : onglets Jury / CV.
+7. « Générer le PDF » : une page ? lisible ? Ouvrir le PDF, copier son texte (un ATS lit ce texte).
 8. Candidater à cette offre avec le copilote (extension **0.4.5** rechargée) : le champ CV reçoit le
    PDF adapté (nom « Benjamin_Abensur_CV.pdf »), pas le CV général. Une autre offre : le CV général.
 9. Relancer le jury après avoir changé Mon CV : l'écran le disait ; les décisions repartent à zéro.
 
 ## Vérifications faites
 
-- Tests SQL à deux comptes (`scraper/tests/test_cv_jury_db.py`, 12) : isolation, création par la
+- **26/10 (refonte + rebase)** : app 1 149 / 1 150 (1 sauté : demande une base locale), dont
+  `cv-adapt.test.mts` 18 (conflits, bacs, verdicts, progression, diff, retrait contre texte) ;
+  tsc, eslint propres. SQL (base locale 001 → 179, port à part) : `test_cv_jury_db.py` 13 (+ le
+  refus sans abonnement), `test_paywall_db.py` (chaque table d'un compte porte le verrou),
+  `test_safeupdate_db.py` (balayage) — 39 verts. Parcours `verifier.mjs` : 15 / 15 (survol,
+  épinglage, retrait et Remettre, ⌘Z / ⇧⌘Z, conflit, inspecteur, filtres, bacs, j/g, avant /
+  après, onglets au clavier, annonce, PDF, 390 px sans défilement horizontal), aucune erreur
+  console. axe-core : 0 violation sur 18 états (deux thèmes, 1440 et 390). Captures regardées une
+  à une, retouchées jusqu'à ce qu'elles tiennent (texte du CV trop petit, barre du PDF en double,
+  conflit en boîte dans la boîte, espace mangée du diff, puces collées sur téléphone, cascade CSS).
+- **21/10** : tests SQL à deux comptes (`scraper/tests/test_cv_jury_db.py`, 12) : isolation, création par la
   RPC seule, offre réservée, CV de base vide, copie du CV de base et remise à zéro, droits par
   colonne, formes refusées, un job au bon backend, deux demandes par passe, cadence, stockage du
   PDF, migration rejouée puis retirée.
@@ -146,15 +232,9 @@ Offre d'exemple : « 2027 Technology Developer Summer Internship Programme Londo
   sources, Demande en plus comme source), dédoublonnage, job (trois Juges en même temps, une
   passe = 1, propriétaire sans usage, hors quota, service coupé, offre réservée, panne sans fuite
   dans le journal, demande ajoutée aux corrections précédentes).
-- App : `cv-adapt.test.mts` (11 : rien sans décision, Modifier, Je confirme, retirer, déplacer,
-  une correction de texte par ligne, demande et corrections à la main, rubriques, groupes,
-  empreinte, relecture prudente), `cv-adapted-pdf.test.mts` (4 : une page, Times, texte lisible
-  par pdf.js, droite / gras, trop long), `copilot-routes.test.mts` (+3 : PDF adapté du bon
-  remplissage, jamais celui d'un autre, repli sur le CV), extension `documents.test.mts` (+2).
-- Suites complètes : app 1 044 / 1 044 ; extension (typecheck + 120 tests unitaires) ; scraper :
-  voir la PR. tsc, eslint, ruff propres.
-- Écran (mode démonstration, `next dev`) : 1440 et 390 px, thèmes sombre et clair, aucun
-  défilement horizontal, aucune erreur console ; Garder, Je confirme, Écarter, composer le PDF.
+- App : `cv-adapted-pdf.test.mts` (4 : une page, Times, texte lisible par pdf.js, droite / gras,
+  trop long), `copilot-routes.test.mts` (+3 : PDF adapté du bon remplissage, jamais celui d'un
+  autre, repli sur le CV), extension `documents.test.mts` (+2).
 
 ## Limites
 
@@ -164,3 +244,6 @@ Offre d'exemple : « 2027 Technology Developer Summer Internship Programme Londo
   sans « · » avant la date garde tout à gauche.
 - Le Jury lit au plus 8 000 caractères de l'annonce ; une annonce sans texte n'a que son titre.
 - Pas de lien entre la page Entretiens et l'Adaptation (comme pour Mon CV).
+- L'aperçu suit la mise en page du PDF mais pas son échelle : le texte ne descend pas sous 13 px
+  (Times à 11 px se lit mal à l'écran) ; c'est le PDF généré qui dit s'il tient sur une page.
+- Le diff est mot à mot : une virgule retirée devant un mot ajouté se voit comme « , » barrée.

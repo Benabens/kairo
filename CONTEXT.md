@@ -335,6 +335,14 @@ _Avoid_ : remarque, critique, feedback
 **Gravité** :
 Le poids d'une Objection : bloquant, important ou mineur.
 
+**Verdict** :
+Ce qu'un Juge dit du CV pour cette offre, en une ligne, d'après sa Gravité la plus haute (« te rejetterait en l'état », « hésiterait », « passerait, à des détails près ») ; jamais un score ni un pourcentage.
+_Avoid_ : score ATS, note, match rate
+
+**Conflit** :
+Sur une même Ligne, des Corrections de Juges différents qui ne peuvent pas entrer ensemble (deux textes, deux déplacements, un retrait face à autre chose) ; c'est la personne qui tranche, jamais Kairo.
+_Avoid_ : désaccord, doublon
+
 **Correction** :
 Le geste proposé sur une Ligne : la reformuler, la préciser, la déplacer ou la retirer — jamais ajouter un fait ni une compétence sans Source.
 _Avoid_ : suggestion, amélioration, fix
