@@ -145,7 +145,11 @@ def _counts(report: sync.Report, *, dry_run: bool) -> str:
         f"{report.read} lu(s), {report.recorded} enregistré(s), {report.already} déjà lu(s), "
         f"{report.skipped} hors candidatures, {report.failed} illisible(s)"
         + (trouvees if report.found else "")
-        + (" — arrêt : Claude indisponible" if report.stopped else "")
+        + (
+            f" — arrêt : {report.error}"
+            if report.throttled
+            else (" — arrêt : Claude indisponible" if report.stopped else "")
+        )
         + (" (essai à blanc : rien écrit)" if dry_run else "")
     )
 
@@ -273,8 +277,8 @@ def cmd_backfill(args) -> int:
     )
     if not finished:
         print(
-            f"Arrêté au {until:%Y-%m-%d} (limite de {args.limit} lectures ou Claude "
-            "indisponible) : relance la même commande pour continuer."
+            f"Arrêté au {until:%Y-%m-%d} (limite de {args.limit} lectures, Claude "
+            "indisponible ou débit de Gmail) : relance la même commande pour continuer."
         )
     return 0
 

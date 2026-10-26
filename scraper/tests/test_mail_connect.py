@@ -100,7 +100,8 @@ def test_une_lecture_fait_la_passe_puis_le_rattrapage_jusqu_a_la_premiere_passe(
     assert out.error is None and not out.more
     assert len(discovered(db)) == 1  # l'accusé, trouvé par le rattrapage
     last = db.progress[-1]
-    assert last["p_done"] is True and last["p_found"] == 1
+    # La base additionne : chaque semaine finie porte ses propres lectures.
+    assert last["p_done"] is True and sum(p.get("p_found", 0) for p in db.progress) == 1
     assert last["p_until"].startswith((T0 + timedelta(days=46)).date().isoformat())
     seen = [p for n, p in db.calls if n == "mail_seen"]
     assert len(seen) == 1  # la passe régulière note sa lecture ; le rattrapage non

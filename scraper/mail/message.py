@@ -25,6 +25,9 @@ class Message:
     # L'expéditeur est-il prouvé par le serveur qui a reçu le message (DMARC, DKIM aligné) ?
     # None : on ne sait pas.
     authenticated: bool | None
+    # L'identifiant du message chez le fournisseur (Gmail), pour le lire en entier après le tri
+    # sur ses en-têtes ; jamais en base.
+    ref: str = ""
 
     @property
     def key(self) -> str:

@@ -1,0 +1,13 @@
+{
+  "status": 403,
+  "headers": {"content-type": "application/json; charset=UTF-8"},
+  "body": {
+    "error": {
+      "errors": [
+        {"domain": "usageLimits", "reason": "dailyLimitExceeded", "message": "Daily Limit Exceeded"}
+      ],
+      "code": 403,
+      "message": "Daily Limit Exceeded"
+    }
+  }
+}
