@@ -1,0 +1,121 @@
+# CI de bout en bout — deux comptes à travers un vrai PostgREST : les modules du scraper et la
+# couche de données de l'app (app/src/lib) devant une base jetable, rôles et RLS comme en prod.
+# Pas sur une PR en brouillon (le passage « prête » la lance), pas sur un push de main (la PR
+# a déjà testé le résultat de la fusion), jamais pour la seule doc. Lancement à la main
+# possible (`gh workflow run ci-rest.yml --ref <branche>`). Mesure et choix : docs/CRONS.md § CI.
+name: CI · Bout en bout
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "scraper/**"
+      - "supabase/**"
+      - "app/src/lib/**"
+      - "app/package.json"
+      - "app/package-lock.json"
+      - ".github/workflows/ci-rest.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-rest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Deux comptes, de bout en bout : les vrais modules du scraper et la vraie couche de
+  # données de l'app, à travers un vrai PostgREST devant la base jetable (rôles et RLS
+  # comme en prod). Non bloquant le temps de confirmer qu'il est stable sur le runner ;
+  # ensuite, retirer `continue-on-error`.
+  rest:
+    name: Bout en bout · deux comptes à travers PostgREST
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KAIRO_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      # Sur le runner, la base jetable ne sert qu'à ce job : c'est aussi celle de PostgREST.
+      KAIRO_TEST_REST_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      KAIRO_TEST_REST_URL: http://127.0.0.1:54380
+      KAIRO_REST_PORT: "54380"
+      KAIRO_POSTGREST_PORT: "54381"
+      # Secret de TEST, public : il ne signe que des jetons pour la base jetable.
+      KAIRO_TEST_JWT_SECRET: kairo-local-test-secret-not-a-real-key-0123456789
+      POSTGREST_VERSION: v16.4
+      POSTGREST_SHA256: b47ecc82fce1dcebbbc4183d839e52f07f7630c9d7ad0f54db753d1939299354
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Dépendances
+        run: |
+          (cd scraper && uv sync --frozen)
+          (cd app && npm ci)
+      - name: Base SQL jetable (stub auth + migrations)
+        run: |
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
+          for migration in supabase/migrations/*.sql; do
+            psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+          done
+          # Les tests n'acceptent qu'une base de répétition : même marque que tests/pg/rest.sh.
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -c "create schema kairo_test" \
+            -c "create table kairo_test.applied (name text primary key, at timestamptz not null default now())"
+      - name: PostgREST (binaire épinglé) + passerelle /rest/v1
+        run: |
+          curl -sSfL -o postgrest.tar.xz \
+            "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/postgrest-${POSTGREST_VERSION}-linux-static-x86-64.tar.xz"
+          echo "${POSTGREST_SHA256}  postgrest.tar.xz" | sha256sum -c -
+          tar -xJf postgrest.tar.xz
+          PGRST_DB_URI="$KAIRO_TEST_DB_URL" PGRST_DB_SCHEMAS="public,reseau" PGRST_DB_ANON_ROLE="anon" \
+            PGRST_JWT_SECRET="$KAIRO_TEST_JWT_SECRET" PGRST_SERVER_HOST="127.0.0.1" \
+            PGRST_SERVER_PORT="$KAIRO_POSTGREST_PORT" PGRST_DB_MAX_ROWS=1000 \
+            ./postgrest > postgrest.log 2>&1 &
+          node scraper/tests/pg/rest_gateway.mjs > gateway.log 2>&1 &
+          for _ in $(seq 1 40); do
+            curl -sf -o /dev/null "$KAIRO_TEST_REST_URL/rest/v1/" && exit 0
+            sleep 0.5
+          done
+          echo "PostgREST ne répond pas" >&2; tail -20 postgrest.log gateway.log >&2; exit 1
+      - name: Scraper · deux comptes
+        working-directory: scraper
+        run: >-
+          uv run --frozen pytest -q tests/test_tenancy_rest.py tests/test_account_score_rest.py
+          tests/test_rerank_rest.py tests/test_alerts_rest.py tests/test_head_text_rest.py
+          tests/test_capture_rest.py tests/test_cv_sheet_rest.py
+      - name: App · deux comptes
+        working-directory: app
+        # L'un après l'autre : tenancy-rest vide `llm_job`, capture-rest y suit ses jobs.
+        run: |
+          npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
+          npx tsx --test src/lib/__tests__/capture-rest.test.mts
+          npx tsx --test src/lib/__tests__/interviews-rest.test.mts
+          npx tsx --test src/lib/__tests__/prep-rest.test.mts
+          npx tsx --test src/lib/__tests__/agenda-rest.test.mts
+          npx tsx --test src/lib/__tests__/reseau-chemins-rest.test.mts
+          npx tsx --test src/lib/__tests__/cv-rest.test.mts
+          npx tsx --test src/lib/__tests__/paywall-rest.test.mts
+          npx tsx --test src/lib/__tests__/shell-bundle-rest.test.mts

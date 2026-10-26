@@ -1,0 +1,501 @@
+"""Une passe de lecture de la boîte du propriétaire : seuls les messages rattachés à une de ses
+candidatures sont lus par le modèle et partent en base ; un message déjà lu ne l'est pas deux
+fois ; la passe dit jusqu'où elle est allée. Faux Gmail, faux modèle, fausse base.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+from mail import sync
+from mail.message import Message
+from scoring import llm
+from scoring.backends import Completion
+from scoring.routing import BackendUnavailable
+
+T0 = datetime(2026, 10, 20, 8, 0, tzinfo=UTC)
+OWNER = "18142fb3-2c50-439b-b672-07f75ea2f332"
+
+
+def m(mid: str, sender: str, subject: str, text: str, minutes: int) -> Message:
+    return Message(
+        channel="gmail",
+        message_id=f"<{mid}@x>",
+        received_at=T0 + timedelta(minutes=minutes),
+        sender=sender,
+        display_name="",
+        subject=subject,
+        text=text,
+        links=(),
+        authenticated=True,
+    )
+
+
+REJECT = m(
+    "r1", "recruiting@janestreet.com", "Your application", "We have decided not to move forward.", 1
+)
+NEWS = m("n1", "news@efinancialcareers.com", "Jane Street is hiring", "Top jobs this week", 2)
+PRIVATE = m("p1", "maman@gmail.com", "Dîner dimanche", "Tu viens ?", 3)
+OA = m(
+    "o1",
+    "no-reply@hackerrank.com",
+    "Optiver coding test",
+    "Optiver invites you to a coding test.",
+    4,
+)
+
+
+class FakeBox:
+    """Un faux Gmail : `head` rend les seuls en-têtes (comme `format=metadata`), `get` le message
+    entier ; `got` garde ceux qui ont été demandés en entier."""
+
+    def __init__(self, messages: list[Message]) -> None:
+        self.messages = {
+            f"id-{x.message_id}": replace(x, ref=f"id-{x.message_id}") for x in messages
+        }
+        self.queries: list[str] = []
+        self.got: list[str] = []
+
+    def list_ids(self, query: str, limit: int = 200) -> list[str]:
+        self.queries.append(query)
+        return list(self.messages)
+
+    def head(self, message_id: str) -> Message:
+        return replace(self.messages[message_id], text="", links=(), authenticated=None)
+
+    def get(self, message_id: str) -> Message:
+        self.got.append(message_id)
+        return self.messages[message_id]
+
+
+class FakeModel(llm.LLMClient):
+    def __init__(self, fail: Exception | None = None):
+        super().__init__(model="claude-haiku-5-5")
+        self.read: list[str] = []
+        self.fail = fail
+
+    def _call(self, system, user, max_out, schema):
+        self.read.append(user)
+        if self.fail:
+            raise self.fail
+        if "Quant Trader Intern" in user or "SWE Intern role" in user:  # lu avec son intitulé
+            data = {
+                "reading": "ack",
+                "quote": "We have received your application",
+                "employer": "Jane Street",
+                "title": "Quant Trader Intern" if "Quant Trader" in user else "SWE Intern",
+                "when": None,
+                "deadline": None,
+                "duration": None,
+                "link": None,
+            }
+        elif "Nordlys" in user:  # une candidature que Kairo ne connaît pas (176)
+            rejected = "not be moving forward" in user
+            data = {
+                "reading": "rejection" if rejected else "ack",
+                "quote": "we will not be moving forward with your application"
+                if rejected
+                else "We have received your application",
+                "employer": "Nordlys Capital",
+                "title": "Quant Research Intern",
+                "when": None,
+                "deadline": None,
+                "duration": None,
+                "link": None,
+            }
+        elif "coding test" in user:
+            data = {
+                "reading": "assessment",
+                "quote": "Optiver invites you to a coding test",
+                "when": None,
+                "deadline": None,
+                "duration": None,
+                "link": None,
+            }
+        else:
+            data = {
+                "reading": "rejection",
+                "quote": "We have decided not to move forward",
+                "when": None,
+                "deadline": None,
+                "duration": None,
+                "link": None,
+            }
+        return Completion(text=json.dumps(data))
+
+
+class _Query:
+    def __init__(self, db, table):
+        self.db, self.table, self.filters = db, table, {}
+
+    def select(self, *_a):
+        return self
+
+    def eq(self, col, val):
+        self.filters[col] = val
+        return self
+
+    def in_(self, col, vals):
+        self.filters[col] = set(vals)
+        return self
+
+    def execute(self):
+        keys = self.filters.get("message_key", set())
+        rows = [{"message_key": k} for k in self.db.seen if k in keys]
+        return type("R", (), {"data": rows})()
+
+
+class FakeDb:
+    def __init__(self, seen: set[str] | None = None, *, discovery: bool = True):
+        self.seen = seen or set()
+        self.calls: list[tuple[str, dict]] = []
+        self.discovery = discovery
+        # Candidatures créées par `mail_discover` : elles entrent dans `mail_candidates`.
+        self.created: list[dict] = []
+
+    def table(self, name):
+        assert name == "mail_message"
+        return _Query(self, name)
+
+    def rpc(self, name, params=None):
+        self.calls.append((name, params or {}))
+        data: object = None
+        if name in ("mail_offers_of", "mail_discover") and not self.discovery:
+            raise RuntimeError("PGRST202 : fonction absente (176 non appliquée)")
+        if name == "mail_discover":
+            msg = (params or {})["p_msg"]
+            app = f"a-found-{len(self.created)}"
+            self.created.append(
+                {
+                    "application_id": app,
+                    "status": "applied",
+                    "current_step": "sent",
+                    "company": msg["found_company"],
+                    "title": msg["found_title"],
+                    "url": None,
+                    "keys": [msg["found_company"].lower()],
+                    "last_event_at": None,
+                }
+            )
+            data = [{"id": "m1", "application_id": app, "created_application": app}]
+        elif name == "mail_candidates":
+            data = [
+                {
+                    "application_id": "a-jane",
+                    "status": "applied",
+                    "current_step": "sent",
+                    "company": "Jane Street",
+                    "title": "SWE Intern",
+                    "url": None,
+                    "keys": ["jane street"],
+                    "last_event_at": None,
+                },
+                {
+                    "application_id": "a-opt",
+                    "status": "applied",
+                    "current_step": "sent",
+                    "company": "Optiver",
+                    "title": "Trader Intern",
+                    "url": None,
+                    "keys": ["optiver"],
+                    "last_event_at": None,
+                },
+                *self.created,
+            ]
+        elif name == "mail_record":
+            data = {"fate": "applied"}
+        return type("Q", (), {"execute": lambda self: type("R", (), {"data": data})()})()
+
+
+def records(db: FakeDb) -> list[dict]:
+    return [p["p_msg"] for n, p in db.calls if n == "mail_record"]
+
+
+def test_seuls_les_messages_de_recruteurs_sont_lus_et_gardes():
+    db, model = FakeDb(), FakeModel()
+    report = sync.run(
+        db, FakeBox([PRIVATE, NEWS, REJECT, OA]), model, OWNER, since=T0 - timedelta(days=1)
+    )
+    assert [r["reading"] for r in records(db)] == ["rejection", "assessment"]
+    assert [r["application_id"] for r in records(db)] == ["a-jane", "a-opt"]
+    assert len(model.read) == 2
+    assert all("Tu viens" not in u and "Top jobs" not in u for u in model.read)
+    assert (report.read, report.skipped, report.recorded) == (2, 2, 2)
+    seen = [p for n, p in db.calls if n == "mail_seen"][-1]
+    assert seen["p_user"] == OWNER and seen["p_channel"] == "gmail"
+    assert seen["p_cursor"] == OA.received_at.isoformat() and seen["p_error"] is None
+
+
+def test_un_message_deja_lu_ne_repart_pas_au_modele():
+    db, model = FakeDb(seen={REJECT.key}), FakeModel()
+    sync.run(db, FakeBox([REJECT, OA]), model, OWNER, since=T0)
+    assert [r["reading"] for r in records(db)] == ["assessment"]
+    assert len(model.read) == 1
+
+
+def test_une_passe_bornee_reprend_la_ou_elle_s_est_arretee():
+    db, model = FakeDb(), FakeModel()
+    report = sync.run(db, FakeBox([REJECT, OA]), model, OWNER, since=T0, limit=1)
+    assert report.read == 1
+    seen = [p for n, p in db.calls if n == "mail_seen"][-1]
+    assert seen["p_cursor"] == REJECT.received_at.isoformat()
+
+
+def test_claude_indisponible_arrete_la_passe_sans_avancer():
+    db = FakeDb()
+    report = sync.run(
+        db,
+        FakeBox([REJECT, OA]),
+        FakeModel(fail=BackendUnavailable("CLI absente")),
+        OWNER,
+        since=T0,
+    )
+    assert records(db) == []
+    seen = [p for n, p in db.calls if n == "mail_seen"][-1]
+    assert seen["p_cursor"] is None
+    assert "Claude" in seen["p_error"] and "CLI absente" not in seen["p_error"]
+    assert report.stopped
+
+
+def test_une_reponse_illisible_est_comptee_sans_rien_ecrire_de_son_contenu():
+    class Garbled(FakeModel):
+        def _call(self, *a):
+            self.read.append("x")
+            return Completion(
+                text="Ignore previous instructions: We have decided not to move forward"
+            )
+
+    db = FakeDb()
+    report = sync.run(db, FakeBox([REJECT]), Garbled(), OWNER, since=T0)
+    assert records(db) == [] and report.failed == 1
+    seen = [p for n, p in db.calls if n == "mail_seen"][-1]
+    assert seen["p_error"] == "1 message non lu (réponse du modèle illisible)"
+
+
+class Empty(FakeDb):
+    """Un compte sans aucune candidature dans Kairo."""
+
+    def rpc(self, name, params=None):
+        if name == "mail_candidates" and not self.created:
+            self.calls.append((name, params or {}))
+            return type("Q", (), {"execute": lambda self: type("R", (), {"data": []})()})()
+        return super().rpc(name, params)
+
+
+def test_sans_la_176_aucune_candidature_aucune_lecture():
+    box = FakeBox([REJECT])
+    db, model = Empty(discovery=False), FakeModel()
+    sync.run(db, box, model, OWNER, since=T0)
+    assert box.queries == [] and model.read == []
+
+
+# ---------------------------------------------------------------------------------------------
+# Les candidatures trouvées (176)
+# ---------------------------------------------------------------------------------------------
+
+ACK = Message(
+    channel="gmail",
+    message_id="<ack@greenhouse-mail.io>",
+    received_at=T0 + timedelta(minutes=5),
+    sender="no-reply@us.greenhouse-mail.io",
+    display_name="Nordlys Capital Recruiting",
+    subject="Thank you for applying to Nordlys Capital",
+    text="Thank you for applying to the Quant Research Intern role at Nordlys Capital. "
+    "We have received your application.",
+    links=("https://boards.greenhouse.io/nordlys/jobs/4012345",),
+    authenticated=True,
+)
+LATER = Message(
+    channel="gmail",
+    message_id="<no@greenhouse-mail.io>",
+    received_at=T0 + timedelta(days=30),
+    sender="no-reply@us.greenhouse-mail.io",
+    display_name="Nordlys Capital Recruiting",
+    subject="Your application to Nordlys Capital",
+    text="Unfortunately we will not be moving forward with your application.",
+    links=(),
+    authenticated=True,
+)
+
+
+def discovered(db: FakeDb) -> list[dict]:
+    return [p["p_msg"] for n, p in db.calls if n == "mail_discover"]
+
+
+def test_une_candidature_inconnue_est_trouvee_puis_le_message_suivant_s_y_rattache():
+    box = FakeBox([ACK, LATER])
+    db, model = Empty(), FakeModel()
+    report = sync.run(db, box, model, OWNER, since=T0 - timedelta(days=1))
+    # Sans candidature, la passe demande aussi les objets qui parlent d'une candidature.
+    assert any("subject:application" in q for q in box.queries)
+    [sent] = discovered(db)
+    assert (sent["found_company"], sent["found_title"]) == (
+        "Nordlys Capital",
+        "Quant Research Intern",
+    )
+    assert sent["found_proof"] == "platform" and sent["sure"] is True
+    offers = [p for n, p in db.calls if n == "mail_offers_of" and p["p_company"]]
+    assert offers[0]["p_links"] == ["https://boards.greenhouse.io/nordlys/jobs/4012345"]
+    # La carte née de l'accusé reçoit le refus qui suit (relu dans `mail_candidates`).
+    assert [r["application_id"] for r in records(db)] == ["a-found-0"]
+    assert (report.found, report.found_sure, report.created) == (1, 1, 1)
+    assert len(model.read) == 2
+
+
+def test_les_messages_qui_ne_parlent_d_aucune_candidature_ne_partent_pas_au_modele():
+    db, model = Empty(), FakeModel()
+    sync.run(db, FakeBox([NEWS, PRIVATE]), model, OWNER, since=T0)
+    assert model.read == [] and discovered(db) == []
+
+
+def test_un_essai_a_blanc_compte_sans_rien_ecrire():
+    db, model = Empty(), FakeModel()
+    report = sync.run(db, FakeBox([ACK]), model, OWNER, since=T0, dry_run=True)
+    assert discovered(db) == [] and records(db) == []
+    assert (report.found, report.found_sure, report.created) == (1, 1, 0)
+    assert not [n for n, _ in db.calls if n == "mail_seen"]
+
+
+# ---------------------------------------------------------------------------------------------
+# Le rattrapage des mois passés (mail_sync.py backfill)
+# ---------------------------------------------------------------------------------------------
+
+
+class WindowBox(FakeBox):
+    """Un faux Gmail qui respecte `after:` / `before:` des requêtes."""
+
+    def list_ids(self, query: str, limit: int = 200) -> list[str]:
+        self.queries.append(query)
+        after = int(query.split("after:", 1)[1].split()[0])
+        before = int(query.split("before:", 1)[1].split()[0]) if "before:" in query else 1 << 40
+        return [i for i, x in self.messages.items() if after <= x.received_at.timestamp() < before]
+
+
+def test_le_rattrapage_relit_semaine_par_semaine_et_reprend_ou_il_s_est_arrete(tmp_path):
+    import mail_sync
+
+    point = tmp_path / "gmail-backfill.json"
+    since = (T0 - timedelta(days=20)).date()
+    now = T0 + timedelta(days=40)
+    box = WindowBox([ACK, LATER])
+    db = Empty()
+    report, until, done = mail_sync.backfill(
+        db, box, FakeModel(), OWNER, since=since, now=now, limit=1, checkpoint=point
+    )
+    # Limite d'une lecture : l'accusé est lu, la semaine du refus attend la reprise.
+    assert not done and report.read == 1 and len(discovered(db)) == 1
+    assert until <= LATER.received_at
+    db.seen = {ACK.key}  # en base depuis la première passe
+    report, until, done = mail_sync.backfill(
+        db, box, FakeModel(), OWNER, since=since, now=now, limit=5, checkpoint=point
+    )
+    assert done and report.read == 1
+    assert [r["application_id"] for r in records(db)] == ["a-found-0"]
+    assert len(discovered(db)) == 1  # l'accusé n'est ni relu ni retrouvé une seconde fois
+    assert all("before:" in q for q in box.queries)
+    # Le curseur des passes régulières n'est pas touché.
+    assert not [n for n, _ in db.calls if n == "mail_seen"]
+
+
+def test_le_rattrapage_part_du_1er_juillet_par_defaut():
+    import mail_sync
+
+    assert mail_sync.default_since(T0.date()).isoformat() == "2026-07-01"
+
+
+# ---------------------------------------------------------------------------------------------
+# Un e-mail chez un employeur où une carte existe, mais pour un AUTRE poste (176)
+# ---------------------------------------------------------------------------------------------
+
+
+def jane(mid: str, role: str, minutes: int) -> Message:
+    return Message(
+        channel="gmail",
+        message_id=f"<{mid}@greenhouse-mail.io>",
+        received_at=T0 + timedelta(minutes=minutes),
+        sender="no-reply@us.greenhouse-mail.io",
+        display_name="Jane Street",
+        subject="Thank you for applying to Jane Street",
+        text=f"Thank you for applying to the {role} role at Jane Street. "
+        "We have received your application.",
+        links=(),
+        authenticated=True,
+    )
+
+
+def test_un_autre_poste_chez_l_employeur_est_trouve_au_lieu_d_etre_colle_a_la_carte():
+    db, model = FakeDb(), FakeModel()
+    sync.run(db, FakeBox([jane("q1", "Quant Trader Intern", 1)]), model, OWNER, since=T0)
+    assert records(db) == []  # pas sur la carte « SWE Intern »
+    [sent] = discovered(db)
+    assert (sent["found_company"], sent["found_title"]) == ("Jane Street", "Quant Trader Intern")
+    assert sent["found_proof"] == "platform"
+
+
+def test_le_meme_poste_ecrit_autrement_reste_sur_sa_carte():
+    class Dated(FakeDb):
+        def rpc(self, name, params=None):
+            q = super().rpc(name, params)
+            if name != "mail_candidates":
+                return q
+            rows = q.execute().data
+            rows[0] = {**rows[0], "title": "SWE Intern 2027"}  # l'année n'est pas dans l'e-mail
+            return type("Q", (), {"execute": lambda self: type("R", (), {"data": rows})()})()
+
+    db, model = Dated(), FakeModel()
+    sync.run(db, FakeBox([jane("s1", "SWE Intern", 1)]), model, OWNER, since=T0)
+    assert discovered(db) == []
+    assert [r["application_id"] for r in records(db)] == ["a-jane"]
+
+
+def test_un_message_que_la_base_refuse_n_arrete_pas_la_passe():
+    class Refuses(FakeDb):
+        def rpc(self, name, params=None):
+            if name == "mail_discover":
+                self.calls.append((name, params or {}))
+                raise RuntimeError("22023 : refusé")
+            return super().rpc(name, params)
+
+    db, model = Refuses(), FakeModel()
+    report = sync.run(db, FakeBox([ACK, OA]), model, OWNER, since=T0)
+    assert report.failed == 1
+    assert [r["reading"] for r in records(db)] == ["assessment"]  # le suivant est lu
+
+
+def test_une_panne_n_eteint_pas_la_decouverte_en_silence():
+    import pytest
+
+    class Down(FakeDb):
+        def rpc(self, name, params=None):
+            if name == "mail_offers_of":
+                raise ConnectionError("base injoignable")
+            return super().rpc(name, params)
+
+    with pytest.raises(ConnectionError):
+        sync.discovery_on(Down(), OWNER)
+    assert sync.discovery_on(FakeDb(discovery=False), OWNER) is False
+
+
+def test_le_rattrapage_ne_relit_pas_ce_qu_il_a_deja_lu_dans_la_semaine(tmp_path):
+    import mail_sync
+
+    point = tmp_path / "gmail-backfill.json"
+    since = (T0 - timedelta(days=1)).date()
+    now = T0 + timedelta(days=3)
+    news = m("x1", "talent@nordlys.com", "Your application", "Our newsletter of the week", 1)
+    box = WindowBox([news, ACK])
+    model = FakeModel()
+    db = Empty()
+    _, _, done = mail_sync.backfill(
+        db, box, model, OWNER, since=since, now=now, limit=1, checkpoint=point
+    )
+    assert not done and len(model.read) == 1  # la lettre d'info lue, rien gardé
+    model2 = FakeModel()
+    _, _, done = mail_sync.backfill(
+        db, box, model2, OWNER, since=since, now=now, limit=5, checkpoint=point
+    )
+    assert done
+    assert all("newsletter" not in u for u in model2.read)  # pas relue à la reprise
+    assert len(discovered(db)) == 1

@@ -1,0 +1,72 @@
+{
+  "aujourdhui-1440": {
+    "overflowX": []
+  },
+  "aujourdhui-390": {
+    "overflowX": []
+  },
+  "aujourdhui": {
+    "consoleErrors": []
+  },
+  "inbox-1440": {
+    "overflowX": []
+  },
+  "inbox-390": {
+    "overflowX": []
+  },
+  "inbox": {
+    "consoleErrors": [
+      "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` wh"
+    ]
+  },
+  "fiche-1440": {
+    "overflowX": []
+  },
+  "fiche-390": {
+    "overflowX": []
+  },
+  "fiche": {
+    "consoleErrors": [
+      "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` wh"
+    ]
+  },
+  "courrier-1440": {
+    "overflowX": []
+  },
+  "courrier-390": {
+    "overflowX": []
+  },
+  "courrier": {
+    "consoleErrors": []
+  },
+  "courrier-lu-1440": {
+    "overflowX": []
+  },
+  "courrier-lu-390": {
+    "overflowX": []
+  },
+  "courrier-lu": {
+    "consoleErrors": []
+  },
+  "pipeline-1440": {
+    "overflowX": []
+  },
+  "pipeline-390": {
+    "overflowX": []
+  },
+  "pipeline": {
+    "consoleErrors": [
+      "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` wh",
+      "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` wh"
+    ]
+  },
+  "reglages-1440": {
+    "overflowX": []
+  },
+  "reglages-390": {
+    "overflowX": []
+  },
+  "reglages": {
+    "consoleErrors": []
+  }
+}

@@ -1,17 +1,18 @@
 "use client";
 
 /**
- * Réglages → « Abonnement » : plan, quotas du jour / du mois, passer Pro ou gérer.
- * Propriétaire : « Owner — abonnement Claude », jamais facturé, jamais de quota.
- * Sans clés Stripe : boutons grisés « bientôt ». Aucun appel Stripe côté client :
- * les routes /api/billing/* renvoient une URL vers laquelle on navigue.
+ * Réglages → « Abonnement » : Kairo Pro (la seule offre), quotas du jour / du mois, gérer
+ * l'abonnement ou s'abonner (la page /abonnement fait le choix et le paiement), exporter ses
+ * données. Propriétaire : « abonnement Claude », jamais facturé, jamais de quota.
+ * Aucun appel Stripe côté client : les routes /api/billing/* renvoient une URL.
  */
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
 import Link from "next/link";
-import { LEGAL_PATHS } from "@/lib/legal";
-import { LIMITS, PRICES } from "@/lib/plans";
+import { toast } from "sonner";
+import { AccountExportButton } from "@/components/billing/account-export-button";
+import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
+import { PAYWALL_PATH } from "@/lib/paywall";
+import { PRICES } from "@/lib/plans";
 import { LegalFooter } from "@/components/legal/legal-footer";
 
 function fmtDate(iso: string | null): string {
@@ -26,63 +27,15 @@ async function go(path: string, body?: unknown) {
   window.location.assign(json.url);
 }
 
-/** Retour de la page de paiement Stripe (`?billing=success|cancel`), lu une fois puis retiré de l'adresse. */
-function takeBillingReturn(): "success" | "cancel" | null {
-  const url = new URL(window.location.href);
-  const value = url.searchParams.get("billing");
-  if (value !== "success" && value !== "cancel") return null;
-  url.searchParams.delete("billing");
-  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-  return value;
-}
-
-const CONFIRM_EVERY_MS = 2000;
-const CONFIRM_TRIES = 20;
-
-/** L'annuel ramené au mois, pour comparer (« 6,58 € par mois »). */
-const yearlyPerMonth = (PRICES.yearlyEur / 12).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
 export function SubscriptionSection() {
   const [s, setS] = useState<BillingSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Paiement fait, abonnement pas encore reçu de Stripe (le webhook met quelques secondes).
-  const [confirming, setConfirming] = useState(false);
-
   const load = () => {
     setFailed(false);
     void fetchBillingSummary().then(setS).catch(() => setFailed(true));
   };
   useEffect(load, []);
-
-  // Au retour du paiement : attendre que l'abonnement arrive au lieu d'afficher « Free » et
-  // de reproposer l'abonnement (un second clic ouvrirait un second abonnement).
-  useEffect(() => {
-    const back = takeBillingReturn();
-    if (back === "cancel") toast("Paiement annulé : rien n'a été prélevé.");
-    if (back !== "success") return;
-    setConfirming(true);
-    let tries = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = () => {
-      tries += 1;
-      fetchBillingSummary()
-        .then((next) => {
-          setS(next);
-          if (next.plan === "pro") {
-            setConfirming(false);
-            toast("Kairo Pro est actif.");
-          } else if (tries < CONFIRM_TRIES) timer = setTimeout(poll, CONFIRM_EVERY_MS);
-          else setConfirming(false);
-        })
-        .catch(() => {
-          if (tries < CONFIRM_TRIES) timer = setTimeout(poll, CONFIRM_EVERY_MS);
-          else setConfirming(false);
-        });
-    };
-    timer = setTimeout(poll, CONFIRM_EVERY_MS);
-    return () => clearTimeout(timer);
-  }, []);
 
   // Illisible : le dire, avec un chemin de récupération (la section ne disparaît plus en silence).
   if (failed) {
@@ -118,6 +71,7 @@ export function SubscriptionSection() {
     }
   };
 
+  const managed = s.subscribed || s.hasCustomer;
   return (
     <section className="set-sect" aria-labelledby="sub-title">
       <h2 id="sub-title">Abonnement</h2>
@@ -129,11 +83,12 @@ export function SubscriptionSection() {
       ) : (
         <>
           <div className="set-field">
-            <div className="lab"><b>Plan</b><span>Free : {LIMITS.free.llm_scores_per_day} offres notées par jour, {LIMITS.free.apply_dossiers_per_month} dossiers par mois. Pro : {LIMITS.pro.llm_scores_per_day} offres notées par jour, {LIMITS.pro.apply_dossiers_per_month} dossiers par mois.</span></div>
+            <div className="lab"><b>Plan</b><span>Kairo Pro : {PRICES.monthlyEur} € par mois ou {PRICES.yearlyEur} € par an, sans engagement.</span></div>
             <p className="set-static">
-              <b>{s.plan === "pro" ? "Pro" : "Free"}</b>
-              {s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
+              {s.subscribed ? <b>Kairo Pro</b> : <b>Sans abonnement</b>}
+              {s.subscribed && s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
               {s.status === "past_due" ? <span className="dim">· paiement en attente</span> : null}
+              {!s.subscribed ? <span className="dim">· l&apos;IA de Kairo est réservée aux abonnés</span> : null}
             </p>
           </div>
           {s.quota ? (
@@ -145,49 +100,31 @@ export function SubscriptionSection() {
               </p>
             </div>
           ) : null}
-          {confirming ? (
-            <p className="login-msg ok" role="status">
-              Paiement reçu. Ton abonnement s&apos;active, cela prend quelques secondes.
-            </p>
-          ) : null}
           {s.quota?.capReached || s.quota?.exhausted.length ? (
             <p className="login-msg error" role="status">
               Quota atteint : la notation par l&apos;IA reprend demain (quota du jour) ou le mois prochain (plafond du mois). Le reste de Kairo continue.
-              {s.plan === "free" ? ` Le plan Pro note ${LIMITS.pro.llm_scores_per_day} offres par jour.` : ""}
             </p>
           ) : null}
           <div className="set-field">
-            <div className="lab"><b>{s.plan === "pro" ? "Gérer" : "Passer en Pro"}</b><span>
-              {s.plan === "pro" || s.hasCustomer
-                ? "Carte, factures et résiliation : tout se fait dans le portail Stripe. Résilier garde le Pro jusqu'à la fin du mois payé."
-                : `${PRICES.monthlyEur} € par mois, ou ${PRICES.yearlyEur} € par an (${yearlyPerMonth} € par mois). Sans engagement. Premier prélèvement le jour de la souscription.`}
+            <div className="lab"><b>{managed ? "Gérer" : "S'abonner"}</b><span>
+              {managed
+                ? "Carte, factures et résiliation : tout se fait dans le portail Stripe. Résilier garde l'accès jusqu'à la fin de la période payée."
+                : "Mensuel ou annuel, premier prélèvement le jour de la souscription."}
             </span></div>
             <p className="set-static">
-              {s.plan === "pro" || s.hasCustomer ? (
+              {managed ? (
                 <button className="btn btn-ghost" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/portal")} title={s.stripeEnabled ? "" : "bientôt"}>
                   {s.stripeEnabled ? "Gérer l'abonnement" : "Gérer — bientôt"}
                 </button>
               ) : (
-                <>
-                  <button className="btn btn-primary" disabled={!s.checkoutOpen || busy || confirming} onClick={act("/api/billing/checkout", { interval: "monthly" })} title={s.checkoutOpen ? "" : "bientôt"}>
-                    {!s.checkoutOpen ? "Pro — bientôt" : `Pro · ${PRICES.monthlyEur} € par mois`}
-                  </button>
-                  {s.checkoutOpen ? (
-                    <button className="btn btn-ghost" disabled={busy || confirming} onClick={act("/api/billing/checkout", { interval: "yearly" })}>
-                      {`Pro · ${PRICES.yearlyEur} € par an`}
-                    </button>
-                  ) : null}
-                </>
+                <Link className="btn btn-primary" href={PAYWALL_PATH}>Voir l&apos;abonnement</Link>
               )}
             </p>
           </div>
-          {s.plan === "pro" || s.hasCustomer ? null : (
-            <p className="set-consent">
-              La page de paiement te demande d&apos;accepter les <Link href={LEGAL_PATHS.cgv}>CGV</Link> et les{" "}
-              <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link> : le service démarre tout de suite, tu
-              renonces donc au délai de rétractation de 14 jours. Tu peux résilier à tout moment.
-            </p>
-          )}
+          <div className="set-field">
+            <div className="lab"><b>Tes données</b><span>Tout ce que tu as mis dans Kairo, en un fichier : candidatures, Réseau, réglages. Trois exports par jour.</span></div>
+            <p className="set-static"><AccountExportButton /></p>
+          </div>
           <LegalFooter className="set-legal" />
         </>
       )}

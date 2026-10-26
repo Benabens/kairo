@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getServerBootstrap, serverSpace } from "@/lib/data-server";
+import { getServerBootstrap, serverHasAccess, serverSpace } from "@/lib/data-server";
+import { PAYWALL_PATH } from "@/lib/paywall";
 import { ClockSkewWait } from "@/components/shell/clock-skew-wait";
 import { AppStoreProvider } from "@/lib/store";
 import { SpaceProvider } from "@/lib/space";
@@ -8,6 +9,7 @@ import { Topbar } from "@/components/shell/topbar";
 import { CommandMenu } from "@/components/shell/command-menu";
 import { PageTransition } from "@/components/shell/page-transition";
 import { DetailModal } from "@/components/modal/detail-modal";
+import { OfferUrlSync } from "@/lib/offer-nav";
 import { ContactModal } from "@/components/reseau/contact-modal";
 import { NetworkStoreProvider } from "@/lib/reseau/store";
 import { getServerNetwork } from "@/lib/reseau/server";
@@ -23,7 +25,10 @@ export default async function ShellLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   // Le Réseau (schéma reseau) se lit en parallèle et ne bloque jamais le shell :
   // illisible → null, l'espace Réseau le dit, le reste de l'app s'affiche.
-  const [boot, network, space] = await Promise.all([getServerBootstrap(), getServerNetwork(), serverSpace()]);
+  // Paywall : la question part en même temps que les lectures (aucune attente de plus). Le
+  // drapeau de la base suffit à renvoyer vers le paiement, même si celui de l'app est éteint.
+  const [boot, network, space, access] = await Promise.all([getServerBootstrap(), getServerNetwork(), serverSpace(), serverHasAccess()]);
+  if (!access) redirect(PAYWALL_PATH);
   // Jeton frais encore refusé par PostgREST (décalage d'horloge) : on attend
   // et on recharge seul — la session est intacte, rien à faire pour Ben.
   if ("pending" in boot) return <ClockSkewWait />;
@@ -43,6 +48,7 @@ export default async function ShellLayout({
           </div>
         </div>
         <DetailModal />
+        <OfferUrlSync />
         <ContactModal />
         <CommandMenu />
       </SpaceProvider>

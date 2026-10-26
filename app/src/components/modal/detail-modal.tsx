@@ -1,139 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { toast } from "sonner";
-import { ApplyCloud } from "./apply-cloud";
-import { venueOf } from "@/lib/user";
-import { ApplyDossier } from "./apply-dossier";
-import { EligibilitySection } from "./eligibility-section";
-import { MoreMenu } from "./more-menu";
-import { TimelineSection } from "./timeline-section";
+/**
+ * La fiche d'une offre en fenêtre (clic simple sur une offre, partout) : l'adresse devient celle
+ * de l'offre (`/offres/<id>`, `lib/offer-nav.tsx`), le retour arrière la ferme. Le contenu est
+ * celui de la page de l'offre (`OfferFiche`) ; la fenêtre ajoute son en-tête : où vit l'offre,
+ * copier le lien, la page complète, l'annonce d'origine, fermer.
+ */
+import { useEffect, useId, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { selectOpportunity, useAppState, useAppStore } from "@/lib/store";
+import { leaveOverlay } from "@/lib/offer-nav";
+import { offerHref, opensElsewhere } from "@/lib/offer-route";
+import type { OpportunityWithApplication } from "@/lib/types";
+import { SPACE_LABELS } from "@/lib/constants";
+import { FicheTools, ficheContext, OfferFiche } from "./offer-fiche";
 import { useModalAccessibility } from "./use-modal-accessibility";
-import { canLinkNetwork, OfferNetwork } from "./offer-network";
-import { CompanyProcessLine, ProcessConfirm, RetiredNotice, useOfferExpiry } from "./offer-state";
-import { processOf } from "@/lib/company-process";
-import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
-import { PairExtension } from "@/components/copilot/pair-extension";
-import { OfficialForm } from "@/components/modal/official-form";
-import { AGGREGATOR_LABELS, aggregatorOf, loginFirst, platformOfOffer } from "@/lib/ats";
-import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
-import { fetchOfficialForm } from "@/lib/data-actions";
-import { nothingToOpen } from "@/lib/official-form";
-import {
-  isProvisionalScore,
-  KANBAN_COLUMNS,
-  KIND_LABELS,
-  scoreColorVar,
-  scoreReasonText,
-  sourceLabel,
-} from "@/lib/constants";
-import { cityOf } from "@/lib/inbox";
-import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf } from "@/lib/timeline";
-import {
-  daysSince,
-  deadlineInfo,
-  formatDateShort,
-  formatRelative,
-  formatSalary,
-} from "@/lib/format";
-import {
-  selectOpportunity,
-  useAppState,
-  useAppStore,
-} from "@/lib/store";
-import type {
-  ActivityType,
-  ApplicationStatus,
-  OpportunityWithApplication,
-} from "@/lib/types";
-
-/** Le journal d'activité hérité ne montre plus d'empreinte technique (« hash 319e57… »). */
-function activityText(content: string): string {
-  return content.replace(/\s*\(hash [0-9a-f]+\)/i, "").replace(/ — prêt pour l'exécuteur local\./, ".");
-}
-
-const ACTIVITY_TITLE: Record<ActivityType, string> = {
-  email_sent: "Email envoyé",
-  reply: "Réponse reçue",
-  status_change: "Statut modifié",
-  note: "Note",
-};
-
-const HORIZON_GLYPH = (
-  <svg className="glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <line x1="4" y1="16.5" x2="20" y2="16.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    <circle cx="12" cy="9" r="3.2" fill="currentColor" />
-  </svg>
-);
-
-function ago(iso: string | null): string {
-  if (!iso) return "—";
-  const d = daysSince(iso);
-  return d <= 0 ? "auj." : `${d} j`;
-}
 
 export function DetailModal() {
   const store = useAppStore();
   const state = useAppState();
+  const router = useRouter();
   const id = state.drawerId;
   const open = id !== null;
+  const titleId = useId();
 
   const live = id ? selectOpportunity(state, id) : null;
+  // Pendant le fondu de fermeture, la fiche garde son contenu.
   const shownRef = useRef<OpportunityWithApplication | null>(null);
   if (live) shownRef.current = live;
   const opp = live ?? shownRef.current;
 
-  const [notes, setNotes] = useState("");
-  // Sélecteur d'étape du Parcours et liaison au Réseau : ouverts à la demande (actions).
-  const [stepPicker, setStepPicker] = useState(false);
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [pairOpen, setPairOpen] = useState(false);
-  /** « Candidater avec le copilote » est en cours : un second clic ne crée pas un second remplissage. */
-  const copilotBusy = useRef(false);
-  // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
-  const [focusRequest, setFocusRequest] = useState(0);
-  // « En process » dans l'entreprise (126) : formulaire ouvert par le menu « Plus » (compteur),
-  // question avant le copilote, et la réponse « Préparer quand même » pour le prochain envoi.
-  const [processEdit, setProcessEdit] = useState(0);
-  const [processAsk, setProcessAsk] = useState<{ message?: string } | null>(null);
-  const processConfirmed = useRef(false);
-  const [dryRunRequest, setDryRunRequest] = useState(0);
+  // Une autre offre (j / k dans l'Inbox) : la fiche repart du haut.
+  const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (open && opp) setNotes(opp.application?.notes ?? "");
-    setStepPicker(false);
-    setLinkOpen(false);
-    setFocusRequest(0);
-    setProcessEdit(0);
-    setProcessAsk(null);
-    processConfirmed.current = false;
-  }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Annonce retirée (passe de nuit, 125) : lue à l'ouverture ; le copilote ne la prépare plus.
-  const expiry = useOfferExpiry(open && opp ? opp.id : null);
-
-  // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à
-  // l'ouverture de la fiche et mis en cache par le store. Une carte suivie
-  // n'affiche pas la section : inutile d'aller le lire.
-  const [descriptionFailed, setDescriptionFailed] = useState(false);
-  const descriptionId =
-    open && opp && !opp.application && opp.description === null ? opp.id : null;
-  useEffect(() => {
-    if (!descriptionId) return;
-    let cancelled = false;
-    setDescriptionFailed(false);
-    store.loadDescription(descriptionId).then((ok) => {
-      if (!cancelled && !ok) setDescriptionFailed(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [descriptionId, store]);
-
-  // Éligibilité du compte : lue à l'ouverture (signal ou carte suivie), gardée par le store.
-  const eligibilityId = open && opp && opp.eligibility === undefined ? opp.id : null;
-  useEffect(() => {
-    if (eligibilityId) void store.loadEligibility(eligibilityId);
-  }, [eligibilityId, store]);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [id]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -153,436 +54,48 @@ export function DetailModal() {
     );
   }
 
-  const app = opp.application;
-  const tracked = app !== null;
-  const sc = scoreColorVar(opp.score);
-  // Score de REPLI (heuristique titre + société) : dit en clair, jamais
-  // présenté comme une évaluation de l'annonce.
-  const provisional = isProvisionalScore(opp);
-  const reason = scoreReasonText(opp.scoreReason);
-  const dl = opp.deadline ? deadlineInfo(opp.deadline) : null;
-  const salary = formatSalary(opp.salaryMin, opp.salaryMax, opp.currency);
-  const activities = app ? state.activities[app.id] ?? [] : [];
-
-  const events = app ? state.events[app.id] ?? [] : [];
-  const step = app ? currentStepOf(app, events) : null;
-  const stepCol = step ? KANBAN_COLUMNS.find((c) => c.statuses.includes(KANBAN_OF_STEP[step])) : undefined;
-  const stepColor = stepCol?.colorVar ?? "var(--st-archived)";
-  const cloud = venueOf(state) === "cloud";
-  const ficheActs = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp), cloud });
-  // Une offre retirée ne s'ouvre plus dans le copilote : le bandeau dit pourquoi.
-  const actions = expiry ? { ...ficheActs, copilot: false } : ficheActs;
-  const process = processOf(opp.company, state.companyProcesses);
-  const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
-
   function close() {
     store.closeDrawer();
   }
 
-
-  function like() {
-    if (!opp) return;
-    const oppId = opp.id;
-    const company = opp.company;
-    close();
-    store.follow(oppId);
-    toast(`${company} ajouté à la Wishlist`, {
-      action: { label: "Annuler", onClick: () => store.restoreToInbox(oppId, "saved") },
-    });
-  }
-  function skip() {
-    if (!opp) return;
-    const oppId = opp.id;
-    close();
-    store.ignore(oppId);
-    toast("Signal ignoré", {
-      action: { label: "Annuler", onClick: () => store.restoreToInbox(oppId, "ignored") },
-    });
-  }
-  function archive() {
-    if (!opp || !app) return;
-    const oppId = opp.id;
-    const prev: ApplicationStatus = app.status;
-    store.setStatus(oppId, "rejected");
-    close();
-    toast(`${opp.company} archivé`, {
-      action: { label: "Annuler", onClick: () => store.setStatus(oppId, prev) },
-    });
-  }
-  function updateNotes(value: string) {
-    setNotes(value);
-    if (opp && tracked) store.saveNotes(opp.id, value);
-  }
-
-  function run(id: ActionId) {
-    if (!opp) return;
-    const oppId = opp.id;
-    const company = opp.company;
-    switch (id) {
-      case "wishlist":
-        return like();
-      case "ignore":
-        return skip();
-      case "prepare":
-        store.queueApply(oppId);
-        toast(`${company} · dossier en préparation : il apparaîtra dans la fiche`);
-        return;
-      case "applied":
-      case "applied_elsewhere":
-        store.appliedElsewhere(oppId);
-        toast(`${company} · candidature notée comme envoyée aujourd'hui`);
-        return;
-      case "complete":
-      case "show_local":
-        // Le dossier calcule le champ visé : éditeur ouvert, ou champ « local » montré et expliqué.
-        setFocusRequest((n) => n + 1);
-        return;
-      case "copy_dry_run": {
-        if (!app) return;
-        const cmd = dryRunCommand(app.id);
-        void navigator.clipboard.writeText(cmd).then(
-          () => toast.success("Commande copiée : colle-la dans le Terminal de ton Mac. Rien n'est envoyé."),
-          () => toast(`À lancer dans le Terminal de ton Mac : ${cmd}`),
-        );
-        return;
-      }
-      case "open_copilot": {
-        if (copilotBusy.current) return;
-        // Déjà en process dans l'entreprise (126) : la question d'abord, jamais en silence.
-        if (processOf(company, state.companyProcesses) && !processConfirmed.current) {
-          setProcessAsk({});
-          return;
-        }
-        const confirmInProcess = processConfirmed.current;
-        processConfirmed.current = false;
-        // Tout de suite : le clic a été pris (l'extension est cherchée, puis le remplissage créé).
-        copilotBusy.current = true;
-        const pending = toast.loading(`${company} · préparation du copilote…`);
-        // Le résultat REMPLACE ce toast d'attente (même identifiant). Le fermer puis en ouvrir un
-        // autre ne marche pas quand la réponse arrive dans l'instant — sans extension, justement :
-        // l'attente restait affichée pour toujours et masquait le message (série du 13/10, point 15).
-        // Un type explicite (réussite / échec) : sans lui le toast garderait son état « en attente »
-        // — la roue qui tourne, et aucune fermeture automatique.
-        const done = (message: string): void => void toast.success(message, { id: pending });
-        const failed = (message: string, help?: { label: string; url: string }): void => {
-          // Avec une action (« Guide d'installation », « Comment la recharger ») : le temps de la lire et de cliquer.
-          toast.error(message, { id: pending, ...(help ? { duration: 12_000, action: { label: help.label, onClick: () => window.open(help.url, "_blank", "noopener,noreferrer") } } : {}) });
-        };
-        // Eightfold, Workday, Oracle : le site demande un compte candidat avant le formulaire.
-        const gated = loginFirst(platformOfOffer(opp));
-        void (async () => {
-          // L'extension d'abord : sans elle rien n'est créé, pas même la candidature d'une offre
-          // pas encore suivie (elle ne part pas en Wishlist pour rien).
-          const ready = await copilotReady();
-          if (!ready.ok) {
-            // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
-            if (ready.signedOut) setPairOpen(true);
-            return failed(ready.message, ready.help);
-          }
-          // Offre pas encore suivie : la candidature se crée maintenant (Wishlist), puis s'ouvre.
-          const fresh = !app;
-          if (fresh) store.follow(oppId);
-          const target = app?.id ?? store.getState().applications[oppId]?.id;
-          if (!target) return failed("Cette offre n'a pas pu être ajoutée à ta Wishlist. Réessaie dans un instant.");
-          // Offre vue sur un agrégateur dont on ne connaît pas le formulaire officiel : le copilote
-          // n'aurait rien à remplir là-bas. La candidature existe, la fiche montre « Formulaire
-          // officiel » ; rien n'est ouvert tant que l'adresse manque (série du 13/10, point 14).
-          const aggregator = aggregatorOf(opp.url);
-          if (aggregator && nothingToOpen(opp, await fetchOfficialForm(target, opp.id))) {
-            window.setTimeout(() => document.getElementById("formulaire-officiel")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
-            return failed(`${company} · cette offre vient de ${AGGREGATOR_LABELS[aggregator]}, où le copilote ne remplit rien. Indique la page de candidature de l'employeur dans « Formulaire officiel », dans cette fiche.`);
-          }
-          const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId, confirmInProcess });
-          if (!r.ok) {
-            if (r.signedOut) setPairOpen(true);
-            // Le serveur sait un process que cette fiche ignorait (autre onglet) : la question, ici.
-            if (r.inProcess) {
-              toast.dismiss(pending);
-              setProcessAsk({ message: r.message });
-              return;
-            }
-            // Extension muette, trop ancienne… : l'action mène là où ça se règle (guide de l'app, fiche du store).
-            return failed(r.message, r.help);
-          }
-          done(
-            r.generic
-              ? // Plateforme que Kairo ne connaît pas : c'est la personne qui mène l'onglet jusqu'au formulaire.
-                gated
-                ? `${company} · annonce ouverte. Ce site demande une connexion : connecte-toi toi-même (Kairo ne le fait jamais à ta place), va jusqu'au formulaire, puis clique l'icône Kairo.`
-                : `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
-              : r.resumed
-                ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
-                : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
-          );
-          // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
-          if (r.rulesSeeded) toast(RULES_SEEDED_NOTE);
-        })()
-          .catch(() => failed("Le copilote n'a pas pu être ouvert. Réessaie dans un instant."))
-          .finally(() => {
-            copilotBusy.current = false;
-          });
-        return;
-      }
-      case "connect_copilot":
-        setPairOpen(true);
-        requestAnimationFrame(() => document.getElementById("copilote-fiche")?.scrollIntoView({ block: "center", behavior: "smooth" }));
-        return;
-      case "cloud_dry_run":
-        // Le bloc « Essai et envoi » lance l'essai et vient à l'écran : c'est là que le résultat s'affiche.
-        setDryRunRequest((n) => n + 1);
-        return;
-      case "validate":
-        void store.approveDossier(oppId).then(() => toast(`${company} · dossier validé`));
-        return;
-      case "note_step":
-        setStepPicker(true);
-        requestAnimationFrame(() => document.getElementById("parcours")?.scrollIntoView({ block: "center", behavior: "smooth" }));
-        return;
-      case "archive":
-        return archive();
-      case "abandon_dossier": {
-        const before = store.rejectDossier(oppId);
-        toast(`${company} · dossier abandonné`, before ? { action: { label: "Annuler", onClick: () => store.restoreApplication(before) } } : undefined);
-        return;
-      }
-      case "link_network":
-        setLinkOpen(true);
-        return;
-    }
-  }
   return (
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={close} />
       <div className={`modal-wrap${open ? " open" : ""}`} inert={!open} aria-hidden={!open} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-        <div ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-label="Fiche de l'offre" tabIndex={-1}>
+        <div ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
           <div className="modal-head">
+            <p className="crumb">
+              <span>{SPACE_LABELS[opp.space]}</span>
+              <span className="slash" aria-hidden="true">/</span>
+              <span className="co">{ficheContext(opp)}</span>
+            </p>
             <div className="grow" />
-            <a className="btn btn-ghost btn-sm" href={opp.url} target="_blank" rel="noreferrer">
-              Annonce<span className="sr-only"> (nouvel onglet)</span>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+            <FicheTools opp={opp} />
+            {/* La page complète : un vrai lien (Cmd + clic = nouvel onglet). */}
+            <a
+              className="iconbtn"
+              href={offerHref(opp.id)}
+              aria-label="Ouvrir la page de l'offre"
+              title="Ouvrir la page de l'offre"
+              onClick={(e) => {
+                if (opensElsewhere(e)) return;
+                e.preventDefault();
+                leaveOverlay();
+                store.closeDrawer();
+                router.replace(offerHref(opp.id), { scroll: false });
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+              </svg>
             </a>
             <button className="iconbtn" ref={closeRef} onClick={close} aria-label="Fermer (Échap)" title="Fermer (Échap)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
 
-          <div className="modal-body">
-            <div className="m-main">
-              <h2 className="m-title">{opp.title}</h2>
-              {/* L'entreprise vit sous le titre (choix de Ben, labo épure) : l'en-tête ne garde qu'« Annonce » et Fermer. */}
-              <p className="m-org">
-                {opp.company}
-                {place ? <> <span aria-hidden="true">·</span> {place}</> : null}
-              </p>
-              <CompanyProcessLine company={opp.company} editRequest={processEdit} />
-              {expiry ? <RetiredNotice expiry={expiry} /> : null}
-
-              {tracked ? null : (
-                <div className="reason">
-                  {HORIZON_GLYPH}
-                  <div>
-                    <span className="lab">{provisional ? "Pourquoi ce score · provisoire" : "Pourquoi ce score"}</span>
-                    {reason}
-                    {provisional ? (
-                      <p className="prov-note">
-                        Score de repli calculé sur le titre et l&apos;entreprise (IA indisponible au
-                        scan) — pas une évaluation de l&apos;annonce. Renoté au prochain rattrapage.
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-              )}
-
-              {opp.eligibility ? <EligibilitySection eligibility={opp.eligibility} /> : null}
-
-              {pairOpen ? (
-                <div className="m-sect" id="copilote-fiche">
-                  <h3>Connecter l&apos;extension du copilote</h3>
-                  <PairExtension />
-                  <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
-                </div>
-              ) : null}
-              {/* Offre vue sur un agrégateur, pas encore envoyée : où candidater pour de bon. */}
-              {app && actions.copilot ? <OfficialForm opp={opp} app={app} /> : null}
-              <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
-              <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
-              {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} onCopilot={actions.copilot ? () => run("open_copilot") : undefined} /> : null}
-
-              {!tracked && (
-                <div className="m-sect">
-                  <h3>Description</h3>
-                  {opp.description === null ? (
-                    <p className="block-empty" role="status">
-                      {descriptionFailed ? (
-                        <>
-                          Description indisponible.{" "}
-                          <button type="button" className="tlink-btn" onClick={() => void store.loadDescription(opp.id)}>Réessayer</button>
-                        </>
-                      ) : (
-                        "Chargement de la description…"
-                      )}
-                    </p>
-                  ) : opp.description.trim() === "" ? (
-                    <p className="block-empty">Pas de description dans l&apos;annonce.</p>
-                  ) : (
-                    opp.description
-                      .split(/\n{2,}|\n/)
-                      .filter(Boolean)
-                      .map((p, i) => <p key={i}>{p}</p>)
-                  )}
-                </div>
-              )}
-
-              {tracked ? (
-                <TimelineSection opp={opp} app={app!} pickerOpen={stepPicker} onPickerOpen={setStepPicker} />
-              ) : null}
-              {tracked && activities.length > 0 ? (
-                // Journal hérité (avant la timeline #61) : replié, le Parcours fait foi.
-                <details className="m-sect m-journal">
-                  <summary>Journal <span className="dim">{activities.length}</span></summary>
-                  <div className="timeline">
-                    {activities.map((a) => (
-                      <div key={a.id} className="tl-event">
-                        <b>{ACTIVITY_TITLE[a.type]}</b>
-                        <time dateTime={a.createdAt}>{formatRelative(a.createdAt)}</time>
-                        {a.content ? <p>{activityText(a.content)}</p> : null}
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              ) : null}
-
-              <div className="m-sect">
-                <h3>Notes</h3>
-                {tracked ? (
-                  <textarea
-                    className="notes"
-                    aria-label="Notes sur l'offre"
-                    placeholder="Une note, un contact, un angle d'attaque…"
-                    value={notes}
-                    onChange={(e) => updateNotes(e.target.value)}
-                  />
-                ) : (
-                  // Une note ne vit que sur une candidature : sur un signal, la saisie serait perdue.
-                  <p className="block-empty">Les notes se gardent sur une candidature : ajoute l&apos;offre à la Wishlist pour en écrire une.</p>
-                )}
-              </div>
-            </div>
-
-            <aside className="m-meta">
-              <div className="m-score" style={{ "--sc": sc } as CSSProperties}>
-                <span className="big">
-                  {opp.score ?? "—"}
-                  <small> / 100</small>
-                </span>
-                {provisional ? (
-                  <span
-                    className="prov-tag"
-                    title="Repli heuristique (titre et entreprise), pas encore évalué par l'IA"
-                  >
-                    provisoire
-                  </span>
-                ) : (
-                  <span className="unit">score</span>
-                )}
-              </div>
-              <div className="m-props">
-                {step && (
-                  <div className="m-prop">
-                    <label>Étape</label>
-                    <span className="val">
-                      <span className="st-label">
-                        <span className="st-dot" style={{ "--st": stepColor } as CSSProperties} />
-                        {STEP_LABELS[step]}
-                      </span>
-                    </span>
-                  </div>
-                )}
-                <div className="m-prop">
-                  <label>{!opp.deadline && opp.startsAt ? "Événement" : "Échéance"}</label>
-                  <span className={`val mono${dl && dl.urgent ? (dl.overdue ? " danger" : " warn") : ""}`} style={dl && dl.urgent ? { color: dl.overdue ? "var(--danger)" : "var(--warn)" } : undefined}>
-                    {opp.deadline
-                      ? `${formatDateShort(opp.deadline)} · ${dl!.label}`
-                      : opp.startsAt
-                        ? `${formatDateShort(opp.startsAt)}${opp.endsAt && opp.endsAt !== opp.startsAt ? ` → ${formatDateShort(opp.endsAt)}` : ""}`
-                        : "Rolling"}
-                  </span>
-                </div>
-                <div className="m-prop">
-                  <label>Type</label>
-                  <span className="val">{KIND_LABELS[opp.kind]}</span>
-                </div>
-                {!tracked && (
-                  <div className="m-prop">
-                    <label>Source</label>
-                    <span className="val">{sourceLabel(opp.source)}</span>
-                  </div>
-                )}
-                {salary ? (
-                  <div className="m-prop">
-                    <label>Rémunération</label>
-                    <span className="val mono">{salary}</span>
-                  </div>
-                ) : null}
-                <div className="m-prop">
-                  <label>Lieu</label>
-                  <span className="val">{opp.remote ? `${opp.location} · Remote` : opp.location}</span>
-                </div>
-                {tracked ? (
-                  <div className="m-prop">
-                    <label>Dans l&apos;étape</label>
-                    <span className="val mono">{ago(app!.lastContactAt ?? app!.appliedAt ?? opp.scrapedAt)}</span>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="m-actions">
-                {actions.primary ? (
-                  <button className="btn btn-primary" onClick={() => run(actions.primary!)}>
-                    {ACTION_LABELS[actions.primary]}
-                  </button>
-                ) : null}
-                {actions.copilot ? (
-                  <button className="btn btn-ghost" onClick={() => run("open_copilot")}>
-                    {ACTION_LABELS.open_copilot}
-                  </button>
-                ) : null}
-                {processAsk ? (
-                  <ProcessConfirm
-                    process={process}
-                    message={processAsk.message}
-                    onConfirm={() => {
-                      processConfirmed.current = true;
-                      setProcessAsk(null);
-                      run("open_copilot");
-                    }}
-                    onCancel={() => setProcessAsk(null)}
-                  />
-                ) : null}
-                <div className="m-actions-row">
-                  {actions.secondary ? (
-                    <button className="btn btn-ghost" onClick={() => run(actions.secondary!)}>
-                      {ACTION_LABELS[actions.secondary]}
-                    </button>
-                  ) : null}
-                  <MoreMenu
-                    items={[
-                      ...actions.more.map((id) => ({
-                        id,
-                        label: ACTION_LABELS[id],
-                        danger: id === "abandon_dossier" || id === "archive",
-                        onSelect: () => run(id),
-                      })),
-                      {
-                        id: "company_process",
-                        label: process ? "Modifier « en process »" : `Je suis en process chez ${opp.company}`,
-                        onSelect: () => setProcessEdit((n) => n + 1),
-                      },
-                    ]}
-                  />
-                </div>
-              </div>
-            </aside>
+          <div ref={bodyRef} className="modal-body fiche">
+            <OfferFiche opp={opp} open={open} variant="modal" titleId={titleId} onClose={close} />
           </div>
         </div>
       </div>

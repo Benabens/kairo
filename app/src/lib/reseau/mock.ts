@@ -141,11 +141,20 @@ const CONTACTS: Contact[] = [
     lastContactAt: ago(140),
     affiliations: [link("org-commune", { role: "Maire", isPrimary: true })],
   }),
+  // Connue de nom seulement (aucune rencontre, aucun échange) : la démo de « Sans chemin » dans Réseau › Chemins.
+  person("sofia-marin", {
+    firstName: "Sofia",
+    lastName: "Marin",
+    title: "Research Scientist",
+    tags: ["mistral"],
+    affiliations: [link("org-mistral", { role: "Research Scientist", isPrimary: true }), link("org-epfl", { relation: "past", endDate: "2023-01-01" })],
+    groupIds: ["grp-epfl"],
+  }),
 ];
 
 const GROUPS: Group[] = [
   { id: "grp-ai", name: "IA", tone: "violet", position: 0, memberIds: ["lea-perrin", "paul-martin"] },
-  { id: "grp-epfl", name: "Promo EPFL", tone: "cyan", position: 1, memberIds: ["paul-martin", "chiara-rossi"] },
+  { id: "grp-epfl", name: "Promo EPFL", tone: "cyan", position: 1, memberIds: ["paul-martin", "chiara-rossi", "sofia-marin"] },
 ];
 
 function mockLinks(): NetworkLink[] {
@@ -183,7 +192,7 @@ export function mockNetworkSnapshot(): NetworkSnapshot {
 /** Détail de démonstration d'une fiche (faits, interactions) — fixtures seulement. */
 export function mockContactDetail(personId: string): ContactDetail {
   const c = CONTACTS.find((x) => x.id === personId);
-  if (!c) return { personId, facts: [], interactions: [], reminders: [], related: [] };
+  if (!c) return { personId, facts: [], interactions: [], reminders: [], related: [], tie: null, tieAvailable: true };
   const first = c.firstName ?? "le contact";
   return {
     personId,
@@ -198,7 +207,9 @@ export function mockContactDetail(personId: string): ContactDetail {
         ]
       : [],
     reminders: mockNetworkSnapshot().reminders.filter((r) => r.personId === personId),
-    related: personId === "lea-perrin" ? [{ personId: "recruteur-anthropic", name: "Recruteur Anthropic du forum", how: "Collègue chez Anthropic" }] : [],
+    related: personId === "lea-perrin" ? [{ linkId: "plink-1", personId: "recruteur-anthropic", name: "Recruteur Anthropic du forum", how: "Collègue chez Anthropic", kind: "collegue" }] : [],
+    tie: null,
+    tieAvailable: true,
   };
 }
 

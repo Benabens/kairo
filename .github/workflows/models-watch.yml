@@ -1,22 +1,19 @@
-# Veille des modèles Claude — chaque lundi, et à la demande.
+# Veille des modèles Claude — SECOURS MANUEL. La veille planifiée tourne sur Railway (service
+# cron kairo-models-watch, lundi 05:23 UTC, docs/CRONS.md). Ce workflow
+# joue la même veille (scripts/cron/models-watch.sh) à la demande :
+# `gh workflow run models-watch.yml`.
 #
 # Demande la liste des modèles à l'API Anthropic et cherche, dans la ligne du modèle par
-# défaut de Kairo (scraper/scoring/models.py), un modèle plus récent :
-#   - prix connu de la table  → évaluation courte sur l'échantillon figé du dépôt, puis une PR
-#                               « Passer à <modèle> » avec le rapport. Jamais de bascule sans PR ;
-#                               la bascule ne renote rien (option « renote » pour l'inverse).
-#   - prix inconnu            → une issue « prix à renseigner », et rien d'autre.
-# Déjà proposé (issue ou branche models/<id> existante) : rien n'est rouvert.
+# défaut de Kairo (scraper/scoring/models.py), un modèle plus récent : prix connu → évaluation
+# puis PR « Passer à <modèle> » ; prix inconnu → issue « prix à renseigner ». Jamais de bascule
+# sans PR. Doc : docs/MODELS.md.
 #
-# Secret requis : ANTHROPIC_API_KEY (gh secret set ANTHROPIC_API_KEY). Sans lui le run est
-# ROUGE : une veille qui ne tourne pas ne doit pas passer pour « rien de neuf ».
-# Réglage du dépôt requis pour la PR : Settings → Actions → General → « Allow GitHub Actions
-# to create and approve pull requests ». Doc : docs/MODELS.md.
-name: Veille des modèles Claude
+# Secret requis : ANTHROPIC_API_KEY (sans lui le run est ROUGE). Réglage du dépôt requis pour
+# la PR : Settings → Actions → General → « Allow GitHub Actions to create and approve pull
+# requests ».
+name: Veille des modèles Claude (secours manuel)
 
 on:
-  schedule:
-    - cron: "23 5 * * 1" # lundi 05:23 UTC
   workflow_dispatch:
     inputs:
       renote:
@@ -40,7 +37,6 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: scraper
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       GH_TOKEN: ${{ github.token }}
@@ -50,62 +46,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
 
       - name: Dépendances
+        working-directory: scraper
         run: uv sync --frozen
 
-      - name: Un modèle plus récent dans la ligne ?
-        id: check
-        run: uv run --frozen python models_watch.py check
-
-      - name: Prix inconnu — ouvrir une issue (une seule fois)
-        if: steps.check.outputs.action == 'issue'
-        env:
-          TITLE: ${{ steps.check.outputs.title }}
-          CANDIDATE: ${{ steps.check.outputs.candidate }}
-          CURRENT: ${{ steps.check.outputs.current }}
+      - name: Veille (scripts/cron/models-watch.sh)
         run: |
-          existing=$(gh issue list --state all --search "\"$TITLE\" in:title" --json number -q '.[0].number')
-          if [ -n "$existing" ]; then
-            echo "Déjà signalé : issue #$existing."
-            exit 0
-          fi
-          gh issue create --title "$TITLE" --body "L'API Models d'Anthropic annonce \`$CANDIDATE\`, plus récent que \`$CURRENT\` (modèle par défaut de la notation), mais il n'a pas de prix dans \`scraper/scoring/models.py\`.
-
-          À faire : lire sa ligne sur https://platform.claude.com/docs/en/about-claude/pricing (entrée, sortie, cache, palier éventuel, sortie maximale), l'ajouter à la table \`MODELS\`, fusionner. La veille suivante lancera alors l'évaluation et ouvrira la PR de bascule.
-
-          Tant que ce n'est pas fait, rien ne change : un modèle sans prix connu est refusé par le code."
-
-      - name: Prix connu — évaluer et ouvrir la PR (une seule fois)
-        if: steps.check.outputs.action == 'evaluate'
-        env:
-          TITLE: ${{ steps.check.outputs.title }}
-          CANDIDATE: ${{ steps.check.outputs.candidate }}
-          CURRENT: ${{ steps.check.outputs.current }}
-          RENOTE: ${{ inputs.renote == true && '--renote' || '' }}
-        run: |
-          BRANCH="models/$CANDIDATE"
-          if [ -n "$(gh pr list --head "$BRANCH" --state all --json number -q '.[0].number')" ]; then
-            echo "Déjà proposé : une PR existe pour $BRANCH."
-            exit 0
-          fi
-          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
-            # Branche poussée par un run précédent dont la PR n'a pas pu être créée : on la crée.
-            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
-              --body "PR ouverte par la veille des modèles. Rapport : \`docs/model-evals/$CANDIDATE.md\` (dans cette branche). Rien ne bascule tant qu'elle n'est pas fusionnée."
-            exit 0
-          fi
-          uv run --frozen python models_watch.py evaluate --candidate "$CANDIDATE" $RENOTE
-          cd ..
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-          git add scraper/scoring/models.py "docs/model-evals/$CANDIDATE.md"
-          git commit -m "$TITLE — évaluation sur l'échantillon figé (veille des modèles)"
-          git push origin "$BRANCH"
-          {
-            echo "PR ouverte par la veille des modèles : \`$CANDIDATE\` est plus récent que \`$CURRENT\` dans la même ligne et son prix est connu. Elle change \`DEFAULT_MODEL\` et garde valables les notes de l'ancien modèle (\`NOTES_KEPT_FROM\`) : rien n'est renoté, sauf option « renote ». **Rien ne bascule tant qu'elle n'est pas fusionnée.**"
-            echo ""
-            echo "La CI ne se lance pas toute seule sur une PR ouverte par une Action : pousser un commit vide ou fermer / rouvrir la PR."
-            echo ""
-            cat "docs/model-evals/$CANDIDATE.md"
-          } > /tmp/pr-body.md
-          gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file /tmp/pr-body.md
+          scripts/cron/models-watch.sh ${{ inputs.renote == true && '--renote' || '' }}

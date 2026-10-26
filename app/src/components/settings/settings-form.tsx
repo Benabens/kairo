@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
+import { TargetsPicker } from "@/components/ui/targets-picker";
+import { TARGETS_UNAVAILABLE } from "@/lib/targets";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { rankStatus } from "@/lib/llm-jobs";
 import { useAppState, useAppStore } from "@/lib/store";
@@ -15,8 +17,11 @@ import { ApplyProfileSection } from "./apply-profile-section";
 import { ApplyStatsSection } from "./apply-stats-section";
 import { InviteSection } from "./invite-section";
 import { LaunchStatsSection } from "./launch-stats-section";
+import { ConnectedAppsSection } from "./connected-apps-section";
 import { CopilotSection } from "./copilot-section";
+import { CoverageSection } from "./coverage-section";
 import { LlmJobsSection } from "./llm-jobs-section";
+import { MailSection } from "./mail-section";
 import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
@@ -197,6 +202,21 @@ export function SettingsForm() {
           ) : null}
         </section>
 
+        {/* Entreprises cibles (175, docs/RANKING.md § 14) : pour TOUS les comptes. Rien d'office ;
+            un changement de nom ou de niveau enfile le recalcul du classement, sans IA. */}
+        <section className="set-sect" aria-labelledby="set-cibles">
+          <h2 id="set-cibles">Entreprises cibles</h2>
+          <p className="set-intro">
+            Les entreprises que tu vises. Leurs stages et programmes montent dans ton classement, les rêves plus que les cibles.
+            Une offre que tu ne peux pas prendre (doctorat demandé, pays hors de tes listes) ne monte pas : sa raison le dit.
+          </p>
+          {state.targetsAvailable ? (
+            <TargetsPicker value={state.companyTargets} onChange={(list) => store.saveTargets(list)} />
+          ) : (
+            <p className="set-static">{TARGETS_UNAVAILABLE}</p>
+          )}
+        </section>
+
         {/* Faisabilité (docs/RANKING.md § 2) : pour TOUS les comptes, propriétaire compris. Le
             barème tourne dans le scraper ; un changement ici enfile le recalcul du classement. */}
         <section className="set-sect">
@@ -303,6 +323,12 @@ export function SettingsForm() {
         {/* Copilote : pour tous les comptes (décision de Ben du 12/10) — extension, règles de cases. */}
         <CopilotSection />
 
+        {/* Courrier : « Connecter Gmail » pour tous les comptes (177). */}
+        <MailSection />
+
+        {/* Serveur MCP : les clients OAuth autorisés (page /oauth/consent), révocables. */}
+        <ConnectedAppsSection />
+
         <LlmJobsSection />
 
         <SubscriptionSection />
@@ -337,6 +363,9 @@ export function SettingsForm() {
           </div>
         </section>
         ) : null}
+
+        {/* Garde-fou de couverture des firmes de tête (propriétaire : le journal des scans lui est réservé). */}
+        {state.owner ? <CoverageSection /> : null}
       </main>
     </div>
   );

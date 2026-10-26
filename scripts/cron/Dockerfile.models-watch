@@ -1,0 +1,19 @@
+# Veille des modèles Claude (docs/MODELS.md) — service cron Railway « kairo-models-watch » :
+# répertoire racine `scripts/cron`, RAILWAY_DOCKERFILE_PATH=Dockerfile.models-watch,
+# cron « 23 5 * * 1 ». L'image ne porte que les outils (uv, git, gh) : le code de la veille
+# est celui de main, cloné à chaque lancement (models-watch-railway.sh).
+FROM python:3.12-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+ENV UV_LINK_MODE=copy PYTHONUNBUFFERED=1
+
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends git gh curl ca-certificates >/dev/null \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY models-watch-railway.sh /usr/local/bin/models-watch-railway
+RUN useradd --create-home worker
+USER worker
+WORKDIR /home/worker
+
+CMD ["/usr/local/bin/models-watch-railway"]

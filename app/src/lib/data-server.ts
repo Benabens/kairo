@@ -14,6 +14,7 @@
  *      /auth/signout, qui purge et renvoie sur /login.
  */
 import "server-only";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -22,26 +23,32 @@ import { isAuthLikeError, isClockSkewError } from "./auth-guard";
 import { withClockSkewRetry } from "./auth-retry";
 import { DEFAULT_SPACE, isSpace, SPACE_STORAGE_KEY } from "./constants";
 import {
-  defaultInboxQuery,
   mockBootstrapData,
   mockInboxView,
   mockTodaySlice,
+  readShellBundle,
   supabaseBootstrapData,
   supabaseInboxView,
+  supabaseOfferPageRead,
   supabaseTodaySlice,
+  viewClock,
   type BootstrapData,
+  type ShellReads,
   type TodaySlice,
 } from "./data";
 import { readTodos, type TodoRead } from "./todo-db";
-import { DEFAULT_COLLAPSED } from "./inbox";
-import { INBOX_BUFFER, INBOX_PAGE, type InboxQuery, type InboxView } from "./inbox-view";
-import type { Space } from "./types";
+import { INBOX_PREFS_COOKIE, parseInboxPrefs, type InboxPrefs } from "./inbox";
+import { INBOX_BUFFER, INBOX_PAGE, initialInboxQuery, type InboxQuery, type InboxView } from "./inbox-view";
+import type { Opportunity, Space } from "./types";
+import { MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES } from "./mock-data";
+import type { OfferExpiry } from "./offer-health";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { withApplyCloudDemo } from "./apply-cloud-demo";
 import { supabaseConfigured } from "./supabase";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import type { SessionUser } from "./user";
+import { accessFrom } from "./paywall";
 
 /**
  * Identité de la session pour le pied de la sidebar : lue dans les claims du
@@ -100,6 +107,21 @@ export async function getServerBootstrap(): Promise<ServerBootstrap> {
   }
 }
 
+/**
+ * La lecture groupée du shell (`shell_bundle`, migration 190), UNE fois par requête : le layout
+ * (`getServerBootstrapData`) et la garde du paywall (`serverHasAccess`) la partagent. `null` :
+ * fixtures, fonction absente ou lecture refusée — chacun repart alors de son ancien chemin (un
+ * jeton refusé y lève à nouveau, avec ses réessais).
+ */
+const serverShellBundle = cache(async (): Promise<ShellReads | null> => {
+  try {
+    const sb = await serverReadClient();
+    return sb ? await readShellBundle(sb) : null;
+  } catch {
+    return null;
+  }
+});
+
 export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Bypass dev local : personne ne s'est connecté → on lit avec une vraie session
   // du propriétaire, ouverte côté serveur (jamais disponible en prod — voir
@@ -109,7 +131,7 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   if (devAuthEnabled((await headers()).get("host"))) {
     const devSupabase = await createDevOwnerSupabase();
     const user: SessionUser = { email: ownerEmail() || DEV_USER.email, name: null };
-    return devSupabase ? supabaseBootstrapData(devSupabase, user) : mockBootstrapData();
+    return devSupabase ? supabaseBootstrapData(devSupabase, user, await serverShellBundle()) : mockBootstrapData();
   }
 
   // Fixtures UNIQUEMENT sans config.
@@ -122,8 +144,15 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
 
   const sb = await createServerSupabase();
   try {
-    const user = await sessionUser(sb);
-    return await withClockSkewRetry(() => supabaseBootstrapData(sb, user), {
+    const [user, bundled] = await Promise.all([sessionUser(sb), serverShellBundle()]);
+    // Lecture groupée réussie : rien à relire. Sinon (absente, ou jeton refusé), l'ancien
+    // chemin et ses réessais, comme avant la 190.
+    let reads: ShellReads | null = bundled;
+    return await withClockSkewRetry(() => {
+      const once = reads;
+      reads = null;
+      return supabaseBootstrapData(sb, user, once);
+    }, {
       onRetry: (attempt, err) =>
         console.warn(
           `[kairo/auth] lecture refusée (${err instanceof Error ? err.message : String(err)}) — réessai ${attempt}`,
@@ -163,6 +192,24 @@ export async function serverOnboarded(): Promise<boolean> {
   return ((data ?? []) as { onboarded_at: string | null }[])[0]?.onboarded_at != null;
 }
 
+/**
+ * Paywall : ce compte a-t-il accès à Kairo ? Demandé à la base (`kairo_has_access`, migration
+ * 140), qui ferme AUSSI les données (RLS) — cette réponse ne sert qu'à montrer le bon écran.
+ * Sans Supabase, ou réponse illisible (migration absente, panne) : oui, la RLS reste le verrou.
+ */
+export async function serverHasAccess(): Promise<boolean> {
+  try {
+    // Lue avec le reste du shell (190) : aucune requête de plus.
+    const bundled = await serverShellBundle();
+    if (bundled?.access) return accessFrom(bundled.access);
+    const sb = await serverReadClient();
+    if (!sb) return true;
+    return accessFrom(await sb.rpc("kairo_has_access"));
+  } catch {
+    return true;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Lectures des pages (Inbox, Aujourd'hui)                             */
 /* ------------------------------------------------------------------ */
@@ -194,17 +241,35 @@ async function pageRead<T>(label: string, read: (sb: SupabaseClient | null) => P
   }
 }
 
-/** Vue servie avec la page : les réglages par défaut de l'Inbox pour l'espace du cookie. */
+/**
+ * Vue servie avec la page : celle que l'écran demandera d'abord — ses réglages gardés (cookie
+ * `kairo-inbox`), le reste par défaut (70+). Avant le 18/10 elle portait tous les paliers : l'écran
+ * la jetait et relisait à chaque chargement (audit, D5).
+ */
 export interface InboxSeed {
   query: InboxQuery;
   view: InboxView;
+  /** Réglages de lecture d'où vient la vue : l'écran part d'eux. */
+  prefs: Partial<InboxPrefs>;
+}
+
+/** Réglages de lecture de l'Inbox gardés dans le cookie (illisible → rien). */
+async function serverInboxPrefs(): Promise<Partial<InboxPrefs>> {
+  const raw = (await cookies()).get(INBOX_PREFS_COOKIE)?.value;
+  if (!raw) return {};
+  try {
+    return parseInboxPrefs(JSON.parse(decodeURIComponent(raw)));
+  } catch {
+    return {};
+  }
 }
 
 export function getServerInboxSeed(space: Space): Promise<InboxSeed | null> {
   return pageRead("inbox", async (sb) => {
-    const query = defaultInboxQuery(space, [...DEFAULT_COLLAPSED].sort());
+    const prefs = await serverInboxPrefs();
+    const query = initialInboxQuery(space, prefs, viewClock());
     const win = { offset: 0, limit: INBOX_PAGE + INBOX_BUFFER };
-    return { query, view: sb ? await supabaseInboxView(sb, query, win) : mockInboxView(query, win) };
+    return { query, prefs, view: sb ? await supabaseInboxView(sb, query, win) : mockInboxView(query, win) };
   });
 }
 
@@ -216,3 +281,26 @@ export function getServerTodaySlice(space: Space): Promise<TodaySlice | null> {
 export function getServerTodos(): Promise<TodoRead | null> {
   return pageRead("todo", (sb): Promise<TodoRead> | TodoRead => (sb ? readTodos(sb) : { available: false }));
 }
+
+/** Ce que la page d'une offre (`/offres/<id>`) lit avec elle. */
+export type OfferPageRead =
+  | { status: "ok"; opp: Opportunity; expiry: OfferExpiry | null }
+  | { status: "missing" }
+  | { status: "error" };
+
+/**
+ * Page d'une offre : la ligne telle que le compte la voit (RLS), son texte et son état
+ * « retirée » (125, lu à part : sans la migration, aucune offre n'est retirée). Lue une fois
+ * par requête (`cache` : le titre de l'onglet et la page partagent la lecture).
+ */
+export const getServerOfferPage = cache(async (id: string): Promise<OfferPageRead> => {
+  const read = await pageRead("offre", async (sb): Promise<OfferPageRead> => {
+    if (!sb) {
+      const opp = MOCK_OPPORTUNITIES.find((o) => o.id === id);
+      return opp ? { status: "ok", opp, expiry: MOCK_OFFER_EXPIRIES[id] ?? null } : { status: "missing" };
+    }
+    const read = await supabaseOfferPageRead(sb, id);
+    return read ? { status: "ok", ...read } : { status: "missing" };
+  });
+  return read ?? { status: "error" };
+});

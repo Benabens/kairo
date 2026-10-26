@@ -1,0 +1,153 @@
+# Le catalogue des firmes — commun à tous les comptes (docs/RANKING.md § 13 et § 14,
+# docs/couverture/RAPPORT.md, docs/cibles/RAPPORT.md).
+#
+# À quoi il sert :
+# - proposer : Réglages › Entreprises cibles montre ces familles, que la personne coche
+#   (copie de l'app : app/src/lib/fixtures/top-firms.json, régénérée par
+#   `uv run python -m scoring.top_firms`) — rien n'est posé d'office ;
+# - reconnaître : une entreprise de la liste d'un compte (migration 175) est reconnue sous
+#   tous les noms que ce catalogue lui écrit (`scoring/top_firms.keys_of`) ;
+# - le garde-fou de couverture : une firme d'ici dont Kairo ne tient aucun stage de sa page
+#   carrière, et dont la source officielle n'a pas été lue depuis plusieurs jours, est
+#   signalée au propriétaire (`coverage_guard.py`).
+#
+# `uncovered` : pourquoi Kairo ne lit pas sa page carrière — dit par le garde-fou à côté de la
+# firme, tant qu'aucune source ne la couvre. `manual` : la firme se suit à la main (décision
+# écrite, avec sa raison) ; le garde-fou la dit « suivie à la main ».
+# `aliases` : les noms EXACTS sous lesquels l'entreprise apparaît au catalogue des offres
+# (LinkedIn, Indeed, registre), comparés sans casse, sans accents ni ponctuation — jamais par
+# ressemblance (« Apple Bank » n'est pas Apple). Ajouter un nom quand une source en écrit un
+# nouveau ; relevé des noms du catalogue le 20/10/2026 (banques : 21/10).
+# `partial` : ce que la source lue ne porte pas — une reprise sans annonce directe d'une
+# entreprise cible n'est alors jamais présumée retirée par son âge (`offers_health.Unread`).
+categories:
+  quant_trading: Trading quantitatif et tenue de marché
+  hedge_fund: Fonds multi-gérants et systématiques
+  big_tech: Grandes entreprises technologiques
+  ai_lab: Laboratoires d'IA
+  bank: Banques d'investissement
+
+firms:
+  # ── Trading quantitatif et tenue de marché ──────────────────────────────────────
+  - {name: Jane Street, category: quant_trading, aliases: [Jane Street, Jane Street Capital]}
+  - name: Citadel Securities
+    category: quant_trading
+    aliases: [Citadel Securities]
+  - {name: Hudson River Trading, category: quant_trading, aliases: [Hudson River Trading, HRT]}
+  - {name: Jump Trading, category: quant_trading, aliases: [Jump Trading, Jump Crypto]}
+  - {name: Optiver, category: quant_trading, aliases: [Optiver]}
+  - {name: IMC, category: quant_trading, aliases: [IMC Trading, IMC Financial Markets]}
+  - name: Susquehanna
+    category: quant_trading
+    aliases: [Susquehanna International Group, Susquehanna, SIG, "Susquehanna International Group, LLP"]
+  - {name: DRW, category: quant_trading, aliases: [DRW, DRW Trading Group]}
+  - {name: Tower Research, category: quant_trading, aliases: [Tower Research Capital, Tower Research]}
+  - {name: XTX Markets, category: quant_trading, aliases: [XTX Markets]}
+  - {name: Five Rings, category: quant_trading, aliases: [Five Rings, Five Rings LLC]}
+  - {name: Radix Trading, category: quant_trading, aliases: [Radix Trading, Radix Trading LLC]}
+  - {name: Virtu, category: quant_trading, aliases: [Virtu Financial, Virtu]}
+  - {name: Flow Traders, category: quant_trading, aliases: [Flow Traders]}
+  - {name: Da Vinci, category: quant_trading, aliases: [Da Vinci, Da Vinci Derivatives, Da Vinci Trading]}
+  - {name: Maven Securities, category: quant_trading, aliases: [Maven Securities]}
+  - {name: Akuna Capital, category: quant_trading, aliases: [Akuna Capital]}
+  - {name: Old Mission, category: quant_trading, aliases: [Old Mission, Old Mission Capital]}
+  # 26/10 (docs/SOURCES.md § 16).
+  - {name: Chicago Trading Company, category: quant_trading, aliases: [Chicago Trading Company]}
+  # ── Fonds multi-gérants et systématiques ────────────────────────────────────────
+  - name: Citadel
+    category: hedge_fund
+    aliases: [Citadel, Citadel LLC]
+  - name: Millennium
+    category: hedge_fund
+    aliases: [Millennium, Millennium Management, Millennium Technology Services]
+  - {name: Point72, category: hedge_fund, aliases: [Point72, Point72 Asset Management, Cubist,
+                                                    Cubist Systematic Strategies]}
+  - name: Balyasny
+    category: hedge_fund
+    aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
+    manual: "décision de Ben du 21/10 : portail Salesforce, annonces servies par le protocole interne du framework, pas d'adresse publique stable"
+  - name: Two Sigma
+    category: hedge_fund
+    aliases: [Two Sigma, Two Sigma Investments]
+  - name: D. E. Shaw
+    category: hedge_fund
+    aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw & Co., D. E. Shaw Research,
+              D. E. Shaw India Private Limited]
+  - {name: G-Research, category: hedge_fund, aliases: [G-Research]}
+  - {name: Squarepoint, category: hedge_fund, aliases: [Squarepoint Capital, Squarepoint]}
+  - name: Qube Research & Technologies
+    category: hedge_fund
+    aliases: [Qube Research & Technologies, Qube Research and Technologies, QRT]
+  - {name: Man Group, category: hedge_fund, aliases: [Man Group, Man Group plc]}
+  # 26/10 (docs/SOURCES.md § 16). Pas « TGS » seul : c'est aussi TGS ASA (géophysique).
+  - name: TGS Management Company
+    category: hedge_fund
+    aliases: [TGS Management Company, "TGS Management Company, LLC"]
+  - name: Laurion Capital Management
+    category: hedge_fund
+    aliases: [Laurion Capital Management, Laurion Capital Management LP]
+    uncovered: "aucune page carrière : son site ne donne qu'une adresse e-mail, aucune plateforme n'y est visible"
+  # ── Grandes entreprises technologiques ─────────────────────────────────────────
+  - {name: Google, category: big_tech, aliases: [Google]}
+  - name: Meta
+    category: big_tech
+    aliases: [Meta, Meta Platforms]
+  - name: Apple
+    category: big_tech
+    aliases: [Apple]
+  - name: Amazon
+    category: big_tech
+    aliases: [Amazon, Amazon.com, Amazon Web Services, Amazon Web Services (AWS), AWS,
+              Amazon Science]
+  - {name: Microsoft, category: big_tech, aliases: [Microsoft]}
+  - {name: NVIDIA, category: big_tech, aliases: [NVIDIA, NVIDIA AI]}
+  # ── Laboratoires d'IA ──────────────────────────────────────────────────────────
+  - name: Google DeepMind
+    category: ai_lab
+    aliases: [Google DeepMind, DeepMind]
+    uncovered: "plus de board Greenhouse : ses offres passent par Google Careers, lu en partie (20 stages les plus récents)"
+  - {name: OpenAI, category: ai_lab, aliases: [OpenAI]}
+  - {name: Anthropic, category: ai_lab, aliases: [Anthropic]}
+  - {name: Mistral AI, category: ai_lab, aliases: [Mistral AI]}
+  # ── Banques d'investissement ───────────────────────────────────────────────────
+  - name: Goldman Sachs
+    category: bank
+    aliases: [Goldman Sachs]
+    manual: "ses conditions d'utilisation interdisent tout robot (« retrieve, index, scrape ») ; son robots.txt ne permet que les pages de poste, pas les listes (higher.gs.com, vérifié le 21/10, docs/cibles/COUVERTURE.md) — la règle du 21/10 ne passe jamais outre un robots.txt"
+  - name: JPMorgan
+    category: bank
+    aliases: [JPMorganChase, JPMorgan Chase, "JPMorgan Chase & Co.", J.P. Morgan, JPMorgan]
+  - name: Morgan Stanley
+    category: bank
+    aliases: [Morgan Stanley]
+    partial: "l'Eightfold lu ne porte que les postes confirmés ; les programmes campus (morganstanley.tal.net) ne sont pas lus — docs/cibles/COUVERTURE.md"
+  - name: Jefferies
+    category: bank
+    aliases: [Jefferies]
+    manual: "tal.net sert un défi anti-robot avant la liste — jamais contourné"
+  # Ajoutées le 21/10 (entreprises cibles : « Goldman Sachs et tous les trucs similaires ») ;
+  # noms relevés au catalogue des offres le 21/10. La banque de financement seulement : ni la
+  # banque de détail (« Crédit Agricole »), ni la gestion d'actifs (« BNP Paribas Asset
+  # Management »).
+  - name: Société Générale
+    category: bank
+    aliases: [Société Générale, Societe Generale, Societe Generale Corporate and Investment Banking - SGCIB]
+  - name: BNP Paribas
+    category: bank
+    aliases: [BNP Paribas, BNP Paribas CIB]
+    uncovered: "pare-feu applicatif : « Access Denied » (403) pour un robot déclaré"
+  - name: Natixis
+    category: bank
+    aliases: [Natixis, Natixis Corporate & Investment Banking, Natixis CIB Hong Kong]
+    uncovered: "son robots.txt interdit les pages d'offres"
+  - {name: Crédit Agricole CIB, category: bank, aliases: [Crédit Agricole CIB]}
+  - {name: Barclays, category: bank, aliases: [Barclays]}
+  - {name: Deutsche Bank, category: bank, aliases: [Deutsche Bank]}
+  - name: UBS
+    category: bank
+    aliases: [UBS]
+    uncovered: "BrassRing : la recherche demande une session et un jeton anti-falsification"
+  - {name: Citi, category: bank, aliases: [Citi]}
+  - {name: Bank of America, category: bank, aliases: [Bank of America]}
+  - {name: Nomura, category: bank, aliases: [Nomura]}
+  - {name: HSBC, category: bank, aliases: [HSBC]}

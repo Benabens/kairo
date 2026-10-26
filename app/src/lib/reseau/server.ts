@@ -12,7 +12,7 @@ import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isClockSkewError } from "../auth-guard";
 import { withClockSkewRetry } from "../auth-retry";
-import { supabaseOpportunitiesByIds } from "../data";
+import { supabaseOpportunitiesByIds, toOpportunity, type OpportunityRow } from "../data";
 import { devAuthEnabled } from "../dev-auth";
 import { MOCK_OPPORTUNITIES } from "../mock-data";
 import { supabaseConfigured } from "../supabase";
@@ -26,6 +26,7 @@ import type {
   Affiliation,
   Contact,
   ContactDetail,
+  ContactTie,
   FactKind,
   Group,
   GroupTone,
@@ -39,7 +40,7 @@ import type {
   ReminderStatus,
   StoredReminder,
 } from "./types";
-import { GROUP_TONES, ORG_KINDS } from "./types";
+import { GROUP_TONES, LINK_KINDS, ORG_KINDS, TIE_KINDS } from "./types";
 
 /** Client du contexte : bypass dev → session du propriétaire ; sinon session ; sans config → null (démo). */
 export async function reseauClient(): Promise<SupabaseClient | null> {
@@ -221,8 +222,64 @@ async function readLinks(sb: SupabaseClient): Promise<{ data: NetworkLinkRow[] |
  * tolérant. `links: false` saute le rapprochement offres (RPC + offres) quand
  * l'action ne peut pas le changer (fait, interaction, rappel, groupe…).
  */
-export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } = {}): Promise<NetworkLoad> {
+type Read<T> = { data: T[] | null; error: { code?: string; message: string } | null };
+
+/** Ce que lit le Réseau, avant mise en forme (ancien chemin ou lecture groupée de la 190). */
+interface NetworkReads {
+  persons: Read<unknown>;
+  orgs: Read<OrgRow>;
+  reminders: Read<ReminderRow>;
+  groups: Read<{ id: string; name: string; tone: string; position: number }>;
+  members: Read<{ group_id: string; person_id: string }>;
+  links: Read<NetworkLinkRow>;
+  /** Offres des liens déjà lues (lecture groupée) ; absentes : relues par identifiants. */
+  offers?: Opportunity[];
+}
+
+/**
+ * Le Réseau en deux lectures (190) : les fiches, comme avant, et le reste (`reseau_bundle` :
+ * organisations, rappels, groupes, liens et leurs offres). `null` : la fonction manque ou a
+ * échoué — l'ancien chemin relit tout. Un jeton refusé lève, comme l'ancien chemin.
+ */
+/** `reseau_bundle` absente (190 pas encore appliquée) : jusqu'à quand ne pas la redemander. */
+let bundleMissingUntil = 0;
+
+async function readNetworkBundled(sb: SupabaseClient): Promise<NetworkReads | null> {
+  if (Date.now() < bundleMissingUntil) return null;
+  const t = reseauSchema(sb);
+  const [persons, bundle] = await Promise.all([
+    t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
+    sb.rpc("reseau_bundle"),
+  ]);
+  if (bundle.error) {
+    if (/^PGRST30/.test(bundle.error.code ?? "") || /jwt/i.test(bundle.error.message)) throw new Error(bundle.error.message);
+    if (bundle.error.code === "PGRST202" || bundle.error.code === "42883") bundleMissingUntil = Date.now() + 10 * 60_000;
+    else console.warn("[reseau] lecture groupée illisible, une lecture par table :", bundle.error.message);
+    return null;
+  }
+  const b = (bundle.data ?? {}) as Record<string, unknown>;
+  const list = <T,>(v: unknown): Read<T> => ({ data: (Array.isArray(v) ? v : []) as T[], error: null });
+  return {
+    persons: persons as Read<unknown>,
+    orgs: list<OrgRow>(b.organizations),
+    reminders: list<ReminderRow>(b.reminders),
+    groups: list(b.groups),
+    members: list(b.members),
+    links: list<NetworkLinkRow>(b.links),
+    offers: (Array.isArray(b.offers) ? (b.offers as OpportunityRow[]) : []).map(toOpportunity),
+  };
+}
+
+/**
+ * Lit tout le Réseau. Lève si les contacts sont illisibles ; le reste est
+ * tolérant. `links: false` saute le rapprochement offres (RPC + offres) quand
+ * l'action ne peut pas le changer (fait, interaction, rappel, groupe…).
+ */
+export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean; bundled?: boolean } = {}): Promise<NetworkLoad> {
   const withLinks = opts.links ?? true;
+  // `bundled: false` : l'ancien chemin seul (le témoin compare les deux).
+  const bundled = withLinks && opts.bundled !== false ? await readNetworkBundled(sb) : null;
+  if (bundled) return networkLoad(sb, bundled, true);
   const t = reseauSchema(sb);
   const [persons, orgs, reminders, groups, members, links] = await Promise.all([
     t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
@@ -232,6 +289,22 @@ export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } 
     t.from("person_group_member").select("group_id, person_id"),
     withLinks ? readLinks(sb) : Promise.resolve({ data: [] as NetworkLinkRow[], error: null }),
   ]);
+  return networkLoad(
+    sb,
+    {
+      persons: persons as Read<unknown>,
+      orgs: orgs as Read<OrgRow>,
+      reminders: reminders as Read<ReminderRow>,
+      groups: groups as NetworkReads["groups"],
+      members: members as NetworkReads["members"],
+      links,
+    },
+    withLinks,
+  );
+}
+
+async function networkLoad(sb: SupabaseClient, r: NetworkReads, withLinks: boolean): Promise<NetworkLoad> {
+  const { persons, orgs, reminders, groups, members, links } = r;
   if (persons.error) throw new Error(`réseau · contacts : ${persons.error.message}`);
   if (orgs.error) throw new Error(`réseau · organisations : ${orgs.error.message}`);
   if (reminders.error) console.warn("[reseau] rappels illisibles :", reminders.error.message);
@@ -264,9 +337,9 @@ export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } 
       }))
     : [];
 
-  let opportunities: Opportunity[] = [];
+  let opportunities: Opportunity[] = r.offers ?? [];
   try {
-    if (withLinks) opportunities = await supabaseOpportunitiesByIds(sb, linkList.map((l) => l.opportunityId));
+    if (withLinks && !r.offers) opportunities = await supabaseOpportunitiesByIds(sb, linkList.map((l) => l.opportunityId));
   } catch (err) {
     console.warn("[reseau] offres des liens illisibles :", err instanceof Error ? err.message : err);
   }
@@ -314,11 +387,18 @@ interface LinkPersonRow {
   how: string | null;
   person_a: string;
   person_b: string;
+  /** 145 : absent avant elle (lu par `*`). */
+  kind?: string | null;
+}
+
+interface TieRow {
+  tie_kind: string | null;
+  tie_label: string | null;
 }
 
 export async function readContactDetail(sb: SupabaseClient, personId: string, contacts?: Contact[]): Promise<ContactDetail> {
   const t = reseauSchema(sb);
-  const [facts, interactions, reminders, related] = await Promise.all([
+  const [facts, interactions, reminders, related, tie] = await Promise.all([
     t.from("fact").select("id, kind, content, resurface_on, created_at").eq("person_id", personId).order("created_at"),
     t
       .from("interaction")
@@ -331,7 +411,9 @@ export async function readContactDetail(sb: SupabaseClient, personId: string, co
       .select("id, person_id, kind, due_date, suggested_angle, fact_id, status")
       .eq("person_id", personId)
       .order("due_date", { ascending: true, nullsFirst: false }),
-    t.from("person_link").select("id, how, person_a, person_b").or(`person_a.eq.${personId},person_b.eq.${personId}`),
+    t.from("person_link").select("*").or(`person_a.eq.${personId},person_b.eq.${personId}`),
+    // Colonnes de la 145 lues à part : absentes, la fiche s'ouvre sans le sélecteur.
+    t.from("person").select("tie_kind, tie_label").eq("id", personId).maybeSingle(),
   ]);
   if (facts.error) throw new Error(facts.error.message);
   if (interactions.error) throw new Error(interactions.error.message);
@@ -365,10 +447,17 @@ export async function readContactDetail(sb: SupabaseClient, personId: string, co
     related: relatedRows
       .map((l) => {
         const other = l.person_a === personId ? l.person_b : l.person_a;
-        return { personId: other, name: names.get(other) ?? "Contact", how: l.how };
+        return { linkId: l.id, personId: other, name: names.get(other) ?? "Contact", how: l.how, kind: LINK_KINDS.find((k) => k === l.kind) ?? null };
       })
       .filter((r) => names.size === 0 || names.has(r.personId)),
+    tie: tieOf(tie.error ? null : (tie.data as TieRow | null)),
+    tieAvailable: !tie.error,
   };
+}
+
+function tieOf(row: TieRow | null): ContactTie | null {
+  const kind = TIE_KINDS.find((k) => k === row?.tie_kind);
+  return kind ? { kind, label: row?.tie_label?.trim() || null } : null;
 }
 
 export { PERSON_SELECT };

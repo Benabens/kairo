@@ -22,6 +22,7 @@ import type {
 } from "./types";
 import { NO_APPLY } from "./types";
 import type { Eligibility } from "./eligibility";
+import type { OfferExpiry } from "./offer-health";
 import { KIND_TO_SPACE } from "./constants";
 
 /* ------------------------------------------------------------------ */
@@ -890,7 +891,140 @@ const RAW: RawOpportunity[] = [
     scoreReason:
       "Idéal pour héberger une démo ML/NLP de portfolio gratuitement avec candidature légère, mais deadline courte à ne pas rater.",
   },
+  // ---- Textes d'annonce tels que la base les garde : op-041 .. op-042 -------
+  // op-041 : reprise Indeed, Markdown de JobSpy (échappements « \- », gras collé, puces « * »),
+  // annonce retirée (MOCK_OFFER_EXPIRIES). Texte de l'annonce réelle, coquille « H ave » comprise.
+  {
+    kind: "job",
+    title: "2027 | EMEA | Paris | The Core Quantitative Strats | Seasonal/Off Cycle Internship",
+    company: "Goldman Sachs",
+    companyDomain: "goldmansachs.com",
+    location: "Paris, Île-de-France, France",
+    remote: false,
+    url: "https://fr.indeed.com/viewjob?jk=demo-goldman-core-strats",
+    description: [
+      "**About the program**Our Off\\-Cycle Internship Program offers internships of varying length based on program/university for undergraduate students. You will be fully immersed in our day\\-to\\-day activities.",
+      "",
+      "",
+      "As a participant, you will:",
+      "",
+      "",
+      "* Receive training designed to help you succeed",
+      "* H ave the opportunity to work on real responsibilities alongside fellow interns and our people",
+      "",
+      "**Submitting Your Application*** Each applicant has the opportunity to apply to up to 4 separate business / location combinations in any given recruiting year. Any additional application will be auto withdrawn. In order to apply to an additional opportunity, you must withdraw a current application that has not been turned down.",
+      "* A single applicant should not create multiple email addresses to apply to additional opportunities",
+      "",
+      "  ",
+      "**About the division**",
+      "",
+      "Our quantitative strategists are at the cutting edge of our business, solving real\\-world problems through a variety of analytical methods. As a member of our team, you will use your advanced training in mathematics, programming and logical thinking to construct quantitative models that drive our success in global financial markets.",
+      "",
+      "### **Basic Qualifications**",
+      "",
+      "* Currently pursuing a Bachelor's, Master's or PhD in a quantitative field (mathematics, physics, engineering, computer science)",
+      "* Strong programming skills in Python, C\\+\\+ or Java",
+      "* Fluency in English; *French is a plus*",
+      "",
+      "Goldman Sachs is an equal employment/affirmative action employer \\- see [our policy](https://www.goldmansachs.com/careers/footer/disability-statement.html).",
+    ].join("\n"),
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "indeed",
+    postedDaysAgo: 41,
+    deadlineInDays: null,
+    score: 43,
+    scoreReason:
+      "Stage quant à Paris dans une banque cible, mais calibré pour les étudiants en fin de cursus ; sans date de début compatible.",
+  },
+  // op-042 : page carrière Greenhouse, HTML de l'API (titres, gras, listes, entités).
+  {
+    kind: "internship",
+    title: "Software Engineering Intern, Payments Infrastructure (Summer 2027)",
+    company: "Stripe",
+    companyDomain: "stripe.com",
+    location: "Dublin, Ireland",
+    remote: false,
+    url: "https://stripe.com/jobs/listing/software-engineering-intern-payments/demo",
+    description:
+      "<h2>Who we are</h2> <h3>About Stripe</h3> <p>Stripe is a financial infrastructure platform for businesses. Millions of companies&nbsp;&mdash; from the world&rsquo;s largest enterprises to the most ambitious startups &mdash; use Stripe to accept payments.</p>" +
+      "<h3>What you&rsquo;ll do</h3><ul><li>Design, build and ship <strong>production code</strong> on the systems that move money</li><li>Work with a mentor and a team of engineers on a scoped project</li><li>Present your work at the end of the internship</li></ul>" +
+      "<h3>Who you are</h3><p>We&rsquo;re looking for someone who meets the minimum requirements to be considered for the role.</p><ol><li>Pursuing a degree in <em>computer science</em> or a related field</li><li>Graduating in 2028 or later</li></ol>" +
+      "<p><a href=\"https://stripe.com/jobs/university\">Learn more about university recruiting</a>.</p><script>alert('jamais exécuté')</script>",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "ats:greenhouse:stripe",
+    postedDaysAgo: 4,
+    deadlineInDays: 18,
+    score: 84,
+    scoreReason:
+      "Stage d'ingénierie logicielle dans une équipe infra paiements, ouvert aux diplômés 2028 : colle au profil et au calendrier.",
+  },
+  // ---- Historique par entreprise (page Entreprises, 21/10) : op-043 .. op-045 ----------
+  // Amazon : refus en mars après un test HackerRank (op-043), le même stage revient dans l'Inbox
+  // (op-044) ; une candidature en cours chez AWS, alias explicite d'Amazon (op-045).
+  {
+    kind: "internship",
+    title: "Software Development Engineer Intern (m/f/d) – 2026",
+    company: "Amazon",
+    companyDomain: null,
+    location: "Luxembourg",
+    remote: false,
+    url: "https://www.linkedin.com/jobs/view/4100000041",
+    description: "Summer 2026 internship in the Luxembourg development centre: build and ship services used across Amazon retail.",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "linkedin",
+    postedDaysAgo: 140,
+    deadlineInDays: null,
+    score: 82,
+    scoreReason: "Stage SWE dans une grande entreprise tech, en Europe ; niveau bachelor accepté.",
+  },
+  {
+    kind: "internship",
+    title: "Software Development Engineer Intern 2027",
+    company: "Amazon",
+    companyDomain: null,
+    location: "Luxembourg",
+    remote: false,
+    url: "https://www.linkedin.com/jobs/view/4100000042",
+    description: "Summer 2027 internship in the Luxembourg development centre: build and ship services used across Amazon retail.",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "linkedin",
+    postedDaysAgo: 2,
+    deadlineInDays: 40,
+    score: 84,
+    scoreReason: "Le même stage SWE que l'an dernier, saison 2027 ; Europe, niveau bachelor accepté.",
+  },
+  {
+    kind: "internship",
+    title: "Cloud Support Associate Intern",
+    company: "Amazon Web Services (AWS)",
+    companyDomain: null,
+    location: "Dublin, Ireland",
+    remote: false,
+    url: "https://www.linkedin.com/jobs/view/4100000043",
+    description: "Help AWS customers design and troubleshoot cloud architectures.",
+    salaryMin: null,
+    salaryMax: null,
+    currency: null,
+    source: "linkedin",
+    postedDaysAgo: 30,
+    deadlineInDays: null,
+    score: 71,
+    scoreReason: "Stage cloud chez AWS, moins central pour le profil mais en Europe.",
+  },
 ];
+
+/** Offres de démonstration dont l'annonce est retirée (migration 125, `offers_health.py`). */
+export const MOCK_OFFER_EXPIRIES: Record<string, OfferExpiry> = {
+  "op-041": { at: isoDateTime(-2, 6, 0), reason: "aggregator_age", evidence: null },
+};
 
 /** Transforme les enregistrements bruts en `Opportunity[]` typés et datés. */
 export const MOCK_OPPORTUNITIES: Opportunity[] = RAW.map((raw, index) => {
@@ -1122,6 +1256,26 @@ const RAW_APPLICATIONS: RawApplication[] = [
     ...NO_APPLY,
   },
   {
+    opportunityId: "op-043", // Amazon — refusé en mars après le test HackerRank
+    status: "rejected",
+    appliedAt: isoDate(-150),
+    lastContactAt: isoDate(-123),
+    nextAction: null,
+    nextActionDate: null,
+    notes: null,
+    ...NO_APPLY,
+  },
+  {
+    opportunityId: "op-045", // AWS — en cours (alias explicite d'Amazon dans le Réseau)
+    status: "applied",
+    appliedAt: isoDate(-20),
+    lastContactAt: isoDate(-20),
+    nextAction: null,
+    nextActionDate: null,
+    notes: null,
+    ...NO_APPLY,
+  },
+  {
     opportunityId: "op-025", // Eiffel — ignoré (hors périmètre)
     status: "ignored",
     appliedAt: null,
@@ -1143,6 +1297,17 @@ export const MOCK_APPLICATIONS: Application[] = RAW_APPLICATIONS.map((raw) => ({
 /* ------------------------------------------------------------------ */
 
 export const MOCK_EVENTS: ApplicationEvent[] = [
+  {
+    id: "ev-amazon-refus",
+    applicationId: "app-op-043", // Amazon — refus après le test en ligne
+    step: "rejected",
+    occurredAt: isoDateTime(-123, 9, 0),
+    dueAt: null,
+    note: "Score du test en dessous du seuil",
+    link: null,
+    source: "manual",
+    createdAt: isoDateTime(-123, 9, 5),
+  },
   {
     id: "ev-001",
     applicationId: "app-op-001", // Mistral — entretien technique dans 2 jours
@@ -1255,6 +1420,29 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 52,
     alertsSent: 2,
     errors: [],
+    // Démonstration du garde-fou de couverture (`lib/coverage.ts`).
+    coverage: {
+      checkedAt: isoDateTime(0, 6, 8),
+      staleDays: 3,
+      gaps: [
+        {
+          firm: "Akuna Capital",
+          kind: "stale",
+          reason: "source non lue avec succès depuis plus de 3 jours — HTTP 404",
+          direct: 0,
+          copies: 1,
+          lastOkAt: isoDateTime(-5, 6, 9),
+        },
+        {
+          firm: "Citadel",
+          kind: "uncovered",
+          reason: "ses conditions d'utilisation interdisent « spider, crawl, or scrape » ; ses pages d'annonce servent un défi anti-robot — à suivre à la main (Pipeline › ajouter une offre)",
+          direct: 0,
+          copies: 2,
+          lastOkAt: null,
+        },
+      ],
+    },
   },
   {
     id: "run-002",
@@ -1265,6 +1453,7 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 140,
     alertsSent: 3,
     errors: [],
+    coverage: null,
   },
   {
     id: "run-003",
@@ -1275,6 +1464,7 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 96,
     alertsSent: 1,
     errors: ["glassdoor: rate limited (429), source ignorée ce run"],
+    coverage: null,
   },
   {
     id: "run-004",
@@ -1285,6 +1475,7 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 130,
     alertsSent: 4,
     errors: [],
+    coverage: null,
   },
 ];
 
@@ -1474,3 +1665,165 @@ export const MOCK_APPLY_STATS: Record<string, unknown>[] = [
   { channel: "cloud", step: "dry_run", platform: "greenhouse", outcome: "blocked", reason: "captcha", n: 2, prepared: 0 },
   { channel: "cloud", step: "send", platform: "greenhouse", outcome: "blocked", reason: "send_closed", n: 1, prepared: 0 },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Courrier (migrations 155-156) : le journal en démonstration          */
+/* ------------------------------------------------------------------ */
+
+const mailRow = (over: Record<string, unknown>) => ({
+  channel: "gmail",
+  subject: null,
+  quote: null,
+  application_id: null,
+  candidates: [],
+  step: null,
+  step_day: null,
+  step_at: null,
+  due_day: null,
+  due_at: null,
+  duration_min: null,
+  platform: null,
+  link: null,
+  decided_by: null,
+  why: null,
+  event_id: null,
+  application: null,
+  found_company: null,
+  found_title: null,
+  created_application: null,
+  ...over,
+});
+
+/** Lignes brutes, comme la base les rend (lues par `parseMailRows`). Domaines et adresses fictifs. */
+export const MOCK_MAIL_ROWS: Record<string, unknown>[] = [
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000001",
+    received_at: isoDateTime(-1, 9, 12),
+    sender_domain: "hackerrank.com",
+    subject: "Stripe — Online Assessment",
+    reading: "assessment",
+    quote: "Please complete the HackerRank assessment within 3 days",
+    application_id: "app-op-019",
+    candidates: ["app-op-019"],
+    step: "oa",
+    due_day: isoDate(1),
+    duration_min: 90,
+    platform: "HackerRank",
+    link: "https://www.hackerrank.com/tests/demo",
+    fate: "applied",
+    decided_by: "kairo",
+    application: { opportunity_id: "op-019" },
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000002",
+    received_at: isoDateTime(0, 8, 40),
+    sender_domain: "ellis.eu",
+    subject: "Your ELLIS application",
+    reading: "rejection",
+    quote: "Unfortunately, we are unable to offer you a place this year",
+    application_id: "app-op-027",
+    candidates: ["app-op-027"],
+    step: "rejected",
+    fate: "pending",
+    why: "sender",
+    application: { opportunity_id: "op-027" },
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000003",
+    received_at: isoDateTime(0, 7, 5),
+    sender_domain: "greenhouse-mail.io",
+    subject: "Next steps for your application",
+    reading: "interview",
+    quote: "We would like to schedule a first interview with you",
+    candidates: ["app-op-023", "app-op-027"],
+    step: "replied",
+    fate: "pending",
+    why: "ambiguous",
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000004",
+    received_at: isoDateTime(-3, 18, 0),
+    sender_domain: "greenhouse.io",
+    subject: "Thank you for applying",
+    reading: "other",
+    application_id: "app-op-023",
+    candidates: ["app-op-023"],
+    fate: "noted",
+    application: { opportunity_id: "op-023" },
+  }),
+  // Candidatures trouvées (176) : une créée seule, deux qui attendent la personne.
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000005",
+    received_at: isoDateTime(-4, 10, 2),
+    sender_domain: "greenhouse-mail.io",
+    subject: "Thank you for applying to Datadog",
+    reading: "ack",
+    quote: "We have received your application for New Grad Software Engineer",
+    application_id: "app-op-013",
+    candidates: ["app-op-013"],
+    step: "sent",
+    fate: "applied",
+    decided_by: "kairo",
+    found_company: "Datadog",
+    found_title: "New Grad Software Engineer",
+    created_application: "app-op-013",
+    application: { opportunity_id: "op-013" },
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000006",
+    received_at: isoDateTime(-2, 16, 30),
+    sender_domain: "nordlyscapital.com",
+    subject: "Your application to Nordlys Capital",
+    reading: "ack",
+    quote: "Thank you for your application to the Quant Research Intern role",
+    step: "sent",
+    fate: "pending",
+    why: "domain",
+    found_company: "Nordlys Capital",
+    found_title: "Quant Research Intern",
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000007",
+    received_at: isoDateTime(-1, 11, 15),
+    sender_domain: "ashbyhq.com",
+    subject: "Fjell Partners — next steps",
+    reading: "interview",
+    quote: "We would love to set up a first call with our team",
+    step: "phone_screen",
+    in_process: true,
+    fate: "pending",
+    why: "no_title",
+    found_company: "Fjell Partners",
+  }),
+  mailRow({
+    id: "00000000-0000-4000-8000-000000000008",
+    received_at: isoDateTime(-1, 9, 40),
+    sender_domain: "greenhouse-mail.io",
+    subject: "Thank you for applying to Datadog",
+    reading: "ack",
+    quote: "We have received your application for Data Engineer Intern",
+    candidates: ["app-op-013"],
+    step: "sent",
+    fate: "pending",
+    why: "other_post",
+    found_company: "Datadog",
+    found_title: "Data Engineer Intern",
+  }),
+];
+
+export const MOCK_MAIL_SOURCES: Record<string, unknown>[] = [
+  { channel: "gmail", seen_at: isoDateTime(0, 7, 18), cursor_at: isoDateTime(0, 8, 40), error: null },
+];
+
+/* ------------------------------------------------------------------ */
+/* Historique par entreprise (page Entreprises, 21/10)                 */
+/* ------------------------------------------------------------------ */
+
+/** Démo : Amazon et AWS sont la même organisation dans le Réseau (alias explicite). */
+export const MOCK_ALIAS_GROUPS: string[][] = [["amazon", "amazon web services aws", "aws"]];
+export const MOCK_ORGANIZATION_NAMES: string[][] = [["Amazon", "Amazon Web Services (AWS)", "AWS"]];
+/** Démo : le test HackerRank d'Amazon, noté dans Entretiens et rattaché à sa candidature. */
+export const MOCK_AMAZON_TEST = {
+  id: "7d1f2a10-0000-4000-8000-0000000000a1", applicationId: "app-op-043", company: "Amazon", role: "SDE Intern", title: null,
+  kind: "online_test", heldOn: isoDate(-140), platform: "HackerRank", outcome: "rejected",
+};

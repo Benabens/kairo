@@ -23,7 +23,8 @@ export type ActionId =
   | "note_step"
   | "archive"
   | "abandon_dossier"
-  | "link_network";
+  | "link_network"
+  | "find_contact";
 
 export const ACTION_LABELS: Record<ActionId, string> = {
   wishlist: "Ajouter à la Wishlist",
@@ -42,6 +43,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   archive: "Archiver",
   abandon_dossier: "Abandonner le dossier",
   link_network: "Lier à une organisation du Réseau",
+  find_contact: "Trouver un contact",
 };
 
 /** L'essai à blanc d'UN dossier, à lancer sur le Mac de Ben (jamais d'envoi : `--send` n'y est pas). */
@@ -59,6 +61,7 @@ export interface FicheActions {
 
 const AFTER_SEND: Step[] = ["sent", "followed_up", "replied", "oa", "phone_screen", "tech_interview", "final_round", "offer"];
 const CLOSED: Step[] = ["rejected", "ghosted", "ignored"];
+const INTERVIEW: Step[] = ["oa", "phone_screen", "tech_interview", "final_round"];
 
 export function ficheActions(
   opp: Pick<Opportunity, "source" | "url">,
@@ -79,7 +82,7 @@ export function ficheActions(
       primary: "wishlist",
       secondary: "ignore",
       copilot: fillable,
-      more: [...(fillable ? (["connect_copilot"] as ActionId[]) : []), ...(greenhouse ? (["prepare"] as ActionId[]) : []), "applied_elsewhere", ...link],
+      more: [...(fillable ? (["connect_copilot"] as ActionId[]) : []), ...(greenhouse ? (["prepare"] as ActionId[]) : []), "applied_elsewhere", ...link, "find_contact"],
     };
   }
   const step = currentStepOf(app, events);
@@ -104,5 +107,8 @@ export function ficheActions(
   if (!CLOSED.includes(step)) more.push("archive");
   if (app.applyStatus && app.applyStatus !== "submitted") more.push("abandon_dossier");
   more.push(...link);
-  return { primary, secondary: null, copilot, more };
+  // Réseau › Chemins : en entretien, écrire à quelqu'un de la maison se fait maintenant — visible ; sinon dans « Plus ».
+  const interviewing = INTERVIEW.includes(step);
+  if (!interviewing) more.push("find_contact");
+  return { primary, secondary: interviewing ? "find_contact" : null, copilot, more };
 }

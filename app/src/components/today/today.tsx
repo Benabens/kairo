@@ -10,12 +10,17 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { useRouter } from "next/navigation";
+import { openOnKey, ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
-import { APPLICATION_STATUS_LABELS, isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
+import { PageTools } from "@/components/shell/topbar";
+import { HistoryMark, useMarkOf } from "@/components/history/company-history";
+import { useAgendaEntries, useTrackedDeadlines } from "@/components/agenda/use-agenda";
+import { dueSoon, shortWhen, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
+import { isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import {
-  agendaItems,
   bestOffers,
   dayLabel,
   daysBetween,
@@ -29,19 +34,21 @@ import {
   weekdayLabel,
   type AgendaItem,
   type AgendaKind,
-  type DeadlineItem,
   type Outcome,
   type ProgressItem,
 } from "@/lib/dashboard";
 import { formatDateShort, formatRelative, referenceNowMs } from "@/lib/format";
 import type { TodaySlice } from "@/lib/data";
-import { fetchTodaySlice } from "@/lib/data-actions";
+import { fetchRepostulerOffers, fetchTodaySlice } from "@/lib/data-actions";
+import { keysOf, repostulerCompanies, shortDay, type RepostulerCompany } from "@/lib/company-history";
+import { localToday } from "@/lib/company-process";
 import { relevantCount } from "@/lib/inbox-view";
 import { useSpace } from "@/lib/space";
 import { firstRead } from "@/lib/first-read";
-import { selectReminders, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
-import { selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
-import { autoTasks, type AutoTask } from "@/lib/todo";
+import { useNetworkStore } from "@/lib/reseau/store";
+import { selectHistoryIndex, selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
+import { autoTasks, type AutoTask, type PrepReminder } from "@/lib/todo";
+import { fetchPrepReminders } from "@/lib/prep/actions";
 import type { TodoRead } from "@/lib/todo-db";
 import type { Opportunity, Space } from "@/lib/types";
 import { venueOf } from "@/lib/user";
@@ -68,8 +75,8 @@ const DEADLINES_SHOWN = 7;
 export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | null; todoSeed?: TodoRead | null }) {
   const state = useAppState();
   const store = useAppStore();
-  const net = useNetworkState();
   const netStore = useNetworkStore();
+  const router = useRouter();
   const { space } = useSpace();
   const entering = useEntrance();
   const rowClass = entering ? " list-in" : "";
@@ -133,29 +140,50 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
     () => dueActions(state.applications, state.events, state.opportunities, today, venueOf({ owner })),
     [state.applications, state.events, state.opportunities, today, owner],
   );
-  const autos = useMemo(() => autoTasks({ actions, deadlines, today }), [actions, deadlines, today]);
-  const reminders = useMemo(
-    () => (net.available ? selectReminders(net).map((r) => ({ id: r.id, personId: r.personId, title: r.title, detail: r.detail, dueDate: r.dueDate })) : []),
-    [net],
-  );
-  const agenda = useMemo(
-    () => agendaItems({ deadlines, applications: state.applications, events: state.events, opportunities: state.opportunities, reminders, today, days: DEADLINE_HORIZON }),
-    [deadlines, state.applications, state.events, state.opportunities, reminders, today],
-  );
+  // Rappels de préparation (Entretiens, migration 143) : lus une fois, à l'arrivée sur la page.
+  const [prep, setPrep] = useState<PrepReminder[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchPrepReminders()
+      .then((rows) => !cancelled && setPrep(rows))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const autos = useMemo(() => autoTasks({ actions, deadlines, today, prep }), [actions, deadlines, today, prep]);
+  // Échéances et Agenda : exactement la source de la page Échéances (docs/adr/0001) — les
+  // échéances du compte, les dates limites des candidatures suivies, les rappels du Réseau —,
+  // au jour du fuseau du compte. Les dates limites des signaux restent dans Meilleures offres.
+  const agendaSource = useAgendaEntries(useTrackedDeadlines());
+  const soon = useMemo(() => dueSoon(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
+  const agenda = useMemo(() => todayAgenda(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
+  const openEntry = (open: AgendaEntry["open"] | AgendaItem["open"]) => {
+    if (!open) return router.push("/echeances");
+    if (open.type === "contact") return netStore.openContact(open.id);
+    if (open.type === "offer") return store.openDrawer(open.id);
+    return open.offer ? store.openDrawer(open.offer) : router.push("/echeances");
+  };
 
   const todos = useTodos(todoSeed, state.user.email ?? "local");
-  const openAuto = (t: AutoTask) => (t.open.focus ? store.resume(t.open.opportunityId, t.open.focus) : store.openDrawer(t.open.opportunityId));
+  const openAuto = (t: AutoTask) => {
+    const target = t.open;
+    if ("href" in target) router.push(target.href);
+    else if (target.focus) store.resume(target.opportunityId, target.focus);
+    else store.openDrawer(target.opportunityId);
+  };
 
   return (
     <div className="scroll">
       <main className="dash">
-        <header className="dash-head">
+        <header className="dash-head has-tools">
           <h1>Aujourd&apos;hui</h1>
           <p className="dash-sub">
             {cap(DATE_HEADER.format(new Date(nowMs)))}
             <span className="sep" aria-hidden="true">·</span>
             {spaceLabel}
           </p>
+          <PageTools />
         </header>
 
         <div className="today-board">
@@ -171,13 +199,14 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
           />
           <TodoList todos={todos} autos={autos} today={today} nowIso={nowIso} onOpen={openAuto} />
           <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
-          <Deadlines items={deadlines} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          <Deadlines items={soon} today={agendaSource.today} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(x) => openEntry(x.origin === "echeance" && x.echeance ? { type: "echeance", id: x.echeance.id, offer: x.open?.type === "offer" ? x.open.id : null } : x.open)} />
           <TodayNetwork className="tb-network" />
+          <Repostuler space={space} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
           <Agenda
             items={agenda}
-            today={today}
+            today={agendaSource.today}
             loading={loading}
-            onOpen={(it) => (it.open.type === "offer" ? store.openDrawer(it.open.id) : netStore.openContact(it.open.id))}
+            onOpen={(it) => openEntry(it.open)}
           />
         </div>
       </main>
@@ -200,6 +229,8 @@ function CardHead({ id, icon, title, count, children }: { id: string; icon: Icon
 
 function BestOffers({ best, today, loading, failed, empty, rowClass, entering, onOpen }: { best: Opportunity[]; today: string; loading: boolean; failed: boolean; empty: string; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
   const id = useId();
+  // « Déjà postulé chez cette boîte ? » : dit sur la ligne, la note n'y est pour rien.
+  const markOf = useMarkOf();
   return (
     <section className="dcard tb-best" aria-labelledby={id} aria-busy={loading}>
       <CardHead id={id} icon="zap" title="Meilleures offres">
@@ -219,13 +250,15 @@ function BestOffers({ best, today, loading, failed, empty, rowClass, entering, o
           const left = o.deadline ? daysBetween(today, o.deadline) : null;
           const tone = left === null ? "" : left <= 1 ? "danger" : left <= 3 ? "warn" : "";
           const open = () => onOpen(o.id);
+          const mark = markOf(o);
           return (
-            <div key={o.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+            <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
               <Tile company={o.company} />
               <div className="ag-body">
-                <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
+                <div className="ag-title"><OfferLink id={o.id} url={o.url} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
                 <div className="ag-meta">
                   {o.company}
+                  {mark ? <HistoryMark mark={mark} opportunityId={o.id} /> : null}
                   {o.location ? <><span className="sep">·</span>{o.location}</> : null}
                   {kind !== MAIN_KIND[o.space] ? <><span className="sep">·</span>{kind}</> : null}
                 </div>
@@ -239,6 +272,69 @@ function BestOffers({ best, today, loading, failed, empty, rowClass, entering, o
                   </>
                 ) : null}
               </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * « Repostuler » (souhait de Ben du 17/10) : les offres ouvertes, notées 70 ou plus pour le compte,
+ * des entreprises où il a été refusé et dont le délai CONNU est écoulé (`lib/company-history.ts`).
+ * Une proposition : rien n'est ajouté ni envoyé. Rien à proposer, ou liste indisponible : absente.
+ */
+function Repostuler({ space, rowClass, entering, onOpen }: { space: Space; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+  const state = useAppState();
+  // Le même jour que les marques et la fiche : celui de la personne (pas l'UTC du serveur).
+  const today = localToday();
+  const store = useAppStore();
+  const id = useId();
+  const index = selectHistoryIndex(state);
+  const companies = useMemo(() => repostulerCompanies(index, today), [index, today]);
+  const wanted = companies.flatMap((c) => c.history.keys).join("|");
+  const [read, setRead] = useState<{ for: string; offers: Opportunity[] } | null>(null);
+  const readFor = `${space}:${today}:${wanted}`;
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    void fetchRepostulerOffers(wanted.split("|"), space, today).then(
+      (offers) => {
+        if (!live) return;
+        if (offers) store.absorb(offers);
+        setRead({ for: readFor, offers: offers ?? [] });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, space, today, readFor, store]);
+  const offers = read?.for === readFor ? read.offers.filter((o) => !state.applications[o.id]) : [];
+  if (!wanted || offers.length === 0) return null;
+  const companyOf = (company: string): RepostulerCompany | undefined => {
+    const keys = keysOf(company, index.groups);
+    return companies.find((c) => c.history.keys.some((k) => keys.includes(k)));
+  };
+  return (
+    <section className="dcard tb-reapply" aria-labelledby={id}>
+      <CardHead id={id} icon="reply" title="Repostuler" count={offers.length} />
+      <div className="agenda dlist">
+        {offers.map((o, i) => {
+          const c = companyOf(o.company);
+          const open = () => onOpen(o.id);
+          return (
+            <div key={o.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(o.id, open)}>
+              <Tile company={o.company} />
+              <div className="ag-body">
+                <div className="ag-title"><OfferLink id={o.id} url={o.url} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
+                <div className="ag-meta">
+                  {o.company}
+                  {c ? <><span className="sep">·</span>{`refus ${c.refusal.endedOn ? `le ${shortDay(c.refusal.endedOn)}` : "noté"}, délai écoulé depuis le ${shortDay(c.reapplyOn)}`}</> : null}
+                </div>
+              </div>
+              <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
             </div>
           );
         })}
@@ -283,10 +379,10 @@ function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]
         {shown.map((p, i) => {
           const open = () => onOpen(p.o.id);
           return (
-            <div key={p.a.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+            <div key={p.a.id} className={`ag-row ag-row-scored has-olink${rowClass}`} style={delay(i, entering)} tabIndex={0} {...offerRowHandlers(p.o.id, open)}>
               <Tile company={p.o.company} />
               <div className="ag-body">
-                <div className="ag-title">{p.o.company}</div>
+                <div className="ag-title"><OfferLink id={p.o.id} url={p.o.url} onOpen={open} stretch focusable={false} label={`${p.o.company}, ${p.o.title}`}>{p.o.company}</OfferLink></div>
                 <div className="ag-meta">{p.o.title}</div>
               </div>
               <span className={`outcome o-${p.outcome}`}>
@@ -313,9 +409,11 @@ function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]
   );
 }
 
-function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { items: DeadlineItem[]; loading: boolean; failed: boolean; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }: { items: AgendaEntry[]; today: string; loading: boolean; failed: boolean; rowClass: string; entering: boolean; onOpen: (x: AgendaEntry) => void }) {
   const id = useId();
   const shown = items.slice(0, DEADLINES_SHOWN);
+  // « Déjà postulé chez cette boîte ? » : sur les échéances aussi.
+  const markOf = useMarkOf();
   return (
     <section className="dcard tb-deadlines" aria-labelledby={id} aria-busy={loading}>
       <CardHead id={id} icon="flag" title="Échéances" count={loading ? null : items.length}>
@@ -324,39 +422,61 @@ function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { ite
       <div className="agenda dlist">
         {shown.length === 0 ? (
           <p className="dempty" role={loading ? "status" : undefined}>
-            {loading ? "Chargement des échéances…" : failed ? "Échéances non chargées : recharge la page." : `Aucune date limite dans les ${DEADLINE_HORIZON} prochains jours.`}
+            {loading ? "Chargement des échéances…" : failed ? "Échéances non chargées : recharge la page." : `Rien à faire ni à rendre dans les ${DEADLINE_HORIZON} prochains jours.`}
           </p>
         ) : null}
-        {shown.map((d, i) => {
-          const tone = d.days <= 1 ? "danger" : d.days <= 3 ? "warn" : "";
-          const tracked = d.app ? APPLICATION_STATUS_LABELS[d.app.status] : null;
-          const what = d.what === "candidature" ? null : d.what === "debut" ? "début" : "se termine";
-          const open = () => onOpen(d.o.id);
+        {shown.map((x, i) => {
+          const days = daysBetween(today, x.day!);
+          const tone = days <= 1 ? "danger" : days <= 3 ? "warn" : "";
+          const left = days < 0 ? `en retard de ${-days} j` : days === 0 ? "aujourd'hui" : days === 1 ? "demain" : `${days} j`;
+          const time = shortWhen(x);
+          const open = () => onOpen(x);
+          const offerId = x.open?.type === "offer" ? x.open.id : null;
+          const mark = offerId && x.company ? markOf({ id: offerId, company: x.company }) : null;
           return (
-            <div key={`${d.o.id}-${d.what}`} className={`ag-row ag-row-sm${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
-              <Tile company={d.o.company} size={24} />
+            <div key={x.id} className={`ag-row ag-row-sm${offerId ? " has-olink" : ""}${rowClass}`} style={delay(i, entering)} tabIndex={0} {...(offerId ? offerRowHandlers(offerId, open) : { onClick: open, onKeyDown: openOnKey(open) })}>
+              <Tile company={x.company ?? x.title} size={24} />
               <div className="ag-body">
-                <div className="ag-title"><TitleLink url={d.o.url}>{d.o.title}</TitleLink></div>
+                <div className="ag-title">{offerId ? <OfferLink id={offerId} onOpen={open} stretch focusable={false}>{x.title}</OfferLink> : x.title}</div>
                 <div className="ag-meta">
-                  {d.o.company}
-                  {tracked ? <><span className="sep">·</span>{tracked}</> : null}
-                  {what ? <><span className="sep">·</span>{what}</> : null}
+                  {x.label}
+                  {x.company ? <><span className="sep">·</span>{x.company}</> : null}
+                  {mark && offerId ? <HistoryMark mark={mark} opportunityId={offerId} /> : null}
+                  {time ? <><span className="sep">·</span>{time}</> : null}
                 </div>
               </div>
               <div className={`ag-when ${tone}`}>
-                <b>{d.days === 0 ? "aujourd'hui" : d.days === 1 ? "demain" : `${d.days} j`}</b>
-                <span className="sub">{formatDateShort(d.day)}</span>
+                <b>{left}</b>
+                <span className="sub">{formatDateShort(`${x.day}T12:00:00Z`)}</span>
               </div>
             </div>
           );
         })}
       </div>
-      {items.length > DEADLINES_SHOWN ? (
-        <div className="dcard-foot">
-          <span className="dcard-hint">et {items.length - DEADLINES_SHOWN} autres dans l&apos;agenda</span>
-        </div>
-      ) : null}
+      <div className="dcard-foot">
+        <Link className="block-link" href="/echeances">
+          {items.length > DEADLINES_SHOWN ? `Toutes les échéances (${items.length - DEADLINES_SHOWN} de plus)` : "Toutes les échéances"}
+          <Icon name="arrow" size={13} strokeWidth={2} />
+        </Link>
+      </div>
     </section>
+  );
+}
+
+/** Une entrée de l'agenda : un lien vers la fiche quand elle ouvre une offre, un bouton sinon (rappel, échéance seule). */
+function AgendaTarget({ it, className, title, onOpen, children }: { it: AgendaItem; className: string; title?: string; onOpen: (it: AgendaItem) => void; children: ReactNode }) {
+  const offerId = it.open.type === "offer" ? it.open.id : it.open.type === "echeance" ? it.open.offer : null;
+  if (offerId) {
+    return (
+      <OfferLink bare id={offerId} className={className} title={title} onOpen={() => onOpen(it)}>
+        {children}
+      </OfferLink>
+    );
+  }
+  return (
+    <button type="button" className={className} title={title} onClick={() => onOpen(it)}>
+      {children}
+    </button>
   );
 }
 
@@ -394,13 +514,13 @@ function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today:
                     <ul>
                       {list.map((it) => (
                         <li key={it.id}>
-                          <button type="button" className={`wk-item k-${it.kind}`} onClick={() => onOpen(it)} title={[it.title, it.detail, it.time].filter(Boolean).join(" · ")}>
+                          <AgendaTarget it={it} className={`wk-item k-${it.kind}`} onOpen={onOpen} title={[it.title, it.detail, it.time].filter(Boolean).join(" · ")}>
                             <Icon name={AGENDA_ICON[it.kind]} size={12} strokeWidth={2} />
                             <span className="wk-text">
                               <b>{it.title}</b>
                               {it.detail || it.time ? <span>{[it.time, it.detail].filter(Boolean).join(" · ")}</span> : null}
                             </span>
-                          </button>
+                          </AgendaTarget>
                         </li>
                       ))}
                     </ul>
@@ -418,7 +538,7 @@ function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today:
             <div key={g.day} className="ag-daygroup" role="group" aria-label={dayLabel(g.day, today)}>
               <p className="ag-day" aria-hidden="true">{dayLabel(g.day, today)}</p>
               {g.items.map((it) => (
-                <button key={it.id} type="button" className={`ag-row ag-line k-${it.kind}`} onClick={() => onOpen(it)}>
+                <AgendaTarget key={it.id} it={it} className={`ag-row ag-line k-${it.kind}`} onOpen={onOpen}>
                   <span className="ag-kind" aria-hidden="true">
                     <Icon name={AGENDA_ICON[it.kind]} size={13} strokeWidth={2} />
                   </span>
@@ -427,7 +547,7 @@ function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today:
                     {it.detail ? <span className="ag-meta">{it.detail}</span> : null}
                   </span>
                   <span className="ag-when">{it.time ? <b>{it.time}</b> : null}</span>
-                </button>
+                </AgendaTarget>
               ))}
             </div>
           ))}

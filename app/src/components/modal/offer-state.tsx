@@ -13,12 +13,29 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { fetchOfferExpiry } from "@/lib/data-actions";
 import { confirmQuestion, IN_PROCESS_BADGE, localToday as today, processDetail, processOf, type CompanyProcess } from "@/lib/company-process";
-import { EXPIRED_BADGE, expiryHeadline, expiryWhy, type OfferExpiry } from "@/lib/offer-health";
+import { Icon } from "@/components/ui/icons";
+import { referenceNowMs } from "@/lib/format";
+import {
+  EXPIRED_BADGE,
+  UNSURE_BADGE,
+  UNSURE_HEADLINE,
+  agedCopy,
+  agedCopyNotice,
+  expiryHeadline,
+  expiryWhy,
+  type OfferExpiry,
+} from "@/lib/offer-health";
 import { useAppState, useAppStore } from "@/lib/store";
+import type { Opportunity } from "@/lib/types";
 
-/** L'expiration de l'offre, lue à l'ouverture de la fiche ; `undefined` tant qu'elle n'est pas lue. */
-export function useOfferExpiry(opportunityId: string | null): OfferExpiry | null | undefined {
-  const [found, setFound] = useState<{ id: string; expiry: OfferExpiry | null } | null>(null);
+/**
+ * L'expiration de l'offre, lue à l'ouverture de la fiche ; `undefined` tant qu'elle n'est pas lue.
+ * `initial` : déjà lue par le serveur (page de l'offre), affichée sans attendre puis relue.
+ */
+export function useOfferExpiry(opportunityId: string | null, initial?: OfferExpiry | null): OfferExpiry | null | undefined {
+  const [found, setFound] = useState<{ id: string; expiry: OfferExpiry | null } | null>(
+    opportunityId && initial !== undefined ? { id: opportunityId, expiry: initial } : null,
+  );
   useEffect(() => {
     if (!opportunityId) return;
     let live = true;
@@ -33,12 +50,45 @@ export function useOfferExpiry(opportunityId: string | null): OfferExpiry | null
 
 export function RetiredNotice({ expiry }: { expiry: OfferExpiry }) {
   return (
-    <div className="m-sect offer-retired" role="status">
-      <h3>
-        <span className="state-badge retired">{EXPIRED_BADGE}</span> {expiryHeadline(expiry)}
-      </h3>
-      <p>{expiryWhy(expiry)}{expiry.evidence ? <span className="dim"> Vu : {expiry.evidence}.</span> : null}</p>
-      <p className="dim">Kairo l&apos;a sortie de ton Inbox et de la file « À envoyer ». Elle reste ici et au Pipeline.</p>
+    // Un état de l'offre, pas une section : un encadré court sous le titre (refonte du 21/10).
+    <div className="offer-retired" role="status">
+      <p className="or-head">
+        <span className="state-badge retired">{EXPIRED_BADGE}</span>
+        <b>{expiryHeadline(expiry)}</b>
+      </p>
+      <p>
+        {expiryWhy(expiry)}
+        {expiry.evidence ? <> Vu : {expiry.evidence}.</> : null}{" "}
+        <span className="dim">Sortie de ton Inbox et de la file « À envoyer » ; elle reste ici et au Pipeline.</span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Reprise LinkedIn / Indeed de plus de 60 jours encore ouverte (`agedCopy`) : la passe de nuit
+ * ne l'a pas fermée — pour une entreprise cible sans page carrière lue (175), elle ne le fera
+ * pas. La fiche dit de la vérifier sur l'annonce. Une copie cachée derrière l'annonce d'une
+ * autre source (« [doublon] ») n'en dit rien : c'est l'annonce gardée qui compte.
+ */
+export function AgedCopyNotice({ opp }: { opp: Opportunity }) {
+  const aged = opp.scoreReason.startsWith("[doublon]") ? null : agedCopy(opp, referenceNowMs());
+  if (!aged) return null;
+  return (
+    // Comme « Retirée » : un encadré court sous le titre, pas une section (refonte du 21/10).
+    <div className="offer-retired" role="status">
+      <p className="or-head">
+        <span className="state-badge unsure">{UNSURE_BADGE}</span>
+        <b>{UNSURE_HEADLINE}</b>
+      </p>
+      <p>{agedCopyNotice(opp.company, aged)}</p>
+      {opp.url ? (
+        <p>
+          <a className="block-link" href={opp.url} target="_blank" rel="noopener noreferrer">
+            Ouvrir l&apos;annonce <Icon name="arrow" size={13} />
+          </a>
+        </p>
+      ) : null}
     </div>
   );
 }

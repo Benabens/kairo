@@ -59,6 +59,10 @@ class SeasonBoardsTests(unittest.TestCase):
                 ("greenhouse", "drweng"),
                 ("eightfold", "campusjobs.mlp.com"),  # Millennium, site campus
                 ("jibe", "careers.sig.com"),  # Susquehanna
+                # 20/10 : firmes de tête ajoutées au registre (docs/couverture/RAPPORT.md).
+                ("greenhouse", "fiveringsllc"),
+                ("greenhouse", "akunacapital"),
+                ("greenhouse", "radixuniversity"),
             },
         )
 
@@ -199,64 +203,20 @@ class SameDayJournalTests(unittest.TestCase):
         self.assertNotIn("source_metrics->>scope", [column for column, _ in self.journal()])
 
 
+# La passe planifiée tourne sur Railway (`cron.py season`, docs/CRONS.md) ; season.yml
+# n'est plus qu'un secours manuel. Ses règles sont tenues par tests/test_cron.py : l'ordre des
+# étapes, « rien de nouveau → ni notation ni ingestion, mais l'alerte », l'horaire (08:23 →
+# 20:23 UTC, toutes les 3 h) et « jamais en même temps que le scan » (les délais des passes).
 class SeasonWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
         self.season = yaml.safe_load((WORKFLOWS / "season.yml").read_text(encoding="utf-8"))
         self.scan = yaml.safe_load((WORKFLOWS / "scrape.yml").read_text(encoding="utf-8"))
         self.job = self.season["jobs"]["season"]
-        self.steps = [step.get("run", "") for step in self.job["steps"]]
 
-    def step(self, needle: str) -> dict:
-        return next(s for s in self.job["steps"] if needle in s.get("run", ""))
-
-    def position(self, needle: str) -> int:
-        return next(i for i, text in enumerate(self.steps) if needle in text)
-
-    def test_toutes_les_trois_heures_en_journee_hors_des_heures_pleines(self) -> None:
-        """Cinq passes, de 08 h à 20 h UTC, jamais à la minute 0 : c'est là que le cron de
-        GitHub prend le plus de retard (le scan de 06:00 part souvent six heures après)."""
-        crons = [entry["cron"] for entry in self.season[True]["schedule"]]  # `on:` → True en YAML
-        self.assertEqual(crons, ["23 8,11,14,17,20 * * *"])
-
-    def test_jamais_en_meme_temps_que_le_scan(self) -> None:
-        """Deux passes en parallèle doubleraient le débit vers un même site. La passe saison se
-        saute quand le scan tourne ou attend ; le scan attend la fin d'une passe saison. Pas de
-        groupe commun : une passe en attente y ferait ANNULER un scan en attente."""
-        self.assertNotEqual(self.season["concurrency"]["group"], self.scan["concurrency"]["group"])
-        gate = next(s for s in self.job["steps"] if s.get("id") == "gate")
-        self.assertIn("--workflow scrape.yml", gate["run"])
-        # Elle passe avant le checkout : le dossier `scraper` (répertoire par défaut des
-        # étapes) n'existe pas encore, elle doit nommer le sien.
-        self.assertIs(self.job["steps"][0], gate)
-        self.assertIn("github.workspace", gate["working-directory"])
-        guarded = [s for s in self.job["steps"] if "uv run python" in s.get("run", "")]
-        self.assertTrue(guarded)
-        for step in guarded:
-            self.assertIn("steps.gate.outputs.busy == '0'", step["if"], step["name"])
-        scan_steps = self.scan["jobs"]["scrape"]["steps"]
-        runs = [step.get("run", "") for step in scan_steps]
-        wait = next(i for i, text in enumerate(runs) if "--workflow season.yml" in text)
-        first_site = next(i for i, text in enumerate(runs) if "registry_jobs.py" in text)
-        self.assertLess(wait, first_site)
-        self.assertTrue(scan_steps[wait].get("continue-on-error"))
-        for workflow in (self.season, self.scan):
-            self.assertEqual(workflow["permissions"], {"contents": "read", "actions": "read"})
-
-    def test_l_ordre_des_etapes(self) -> None:
-        order = [
-            self.position("run.py --only season"),
-            self.position("score.py --backend none"),
-            self.position("ingest.py"),
-            self.position("rerank.py"),
-            self.position("alerts.py --scan-account-only"),
-        ]
-        self.assertEqual(order, sorted(order))
-
-    def test_rien_n_est_ecrit_quand_rien_n_est_nouveau(self) -> None:
-        for needle in ("score.py", "ingest.py"):
-            self.assertIn("steps.collect.outputs.new != '0'", self.step(needle)["if"], needle)
-        # L'alerte part à chaque passe : c'est elle qui annonce ce qui a été noté depuis.
-        self.assertNotIn("outputs.new", self.step("alerts.py").get("if", ""))
+    def test_le_secours_manuel_joue_la_passe_de_cron_py(self) -> None:
+        self.assertNotIn("schedule", self.season[True])  # `on:` → True en YAML
+        runs = [step.get("run", "") for step in self.job["steps"]]
+        self.assertTrue(any("cron.py season" in text for text in runs))
 
     def test_les_secrets_du_scan_sont_transmis(self) -> None:
         env = self.job["env"]

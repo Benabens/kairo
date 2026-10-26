@@ -82,6 +82,7 @@ class QuotaTests(unittest.TestCase):
                     },  # mois passé
                 ],
                 "llm_quota": [{"user_id": "u1", "monthly_usd": 5}],
+                "subscription": [{"user_id": "u1", "plan": "pro", "status": "active"}],
             }
         )
         self.assertAlmostEqual(routing.monthly_spend_usd(db, "u1", now), 3.0)
@@ -228,14 +229,11 @@ class PlanQuotaTests(unittest.TestCase):
             }
         )
 
-    def test_free_plan_ten_scores_per_day(self) -> None:
-        from scoring import plans
-
+    def test_no_plan_without_a_subscription(self) -> None:
         now = datetime(2026, 9, 27, 12, tzinfo=UTC)
-        db = self._db(plans.FREE, used_today=8)
-        routing.check_quota(db, "u1", 0.01, now, kind="score", items=2)  # 10 ≤ 10
-        with self.assertRaises(routing.QuotaExceeded):
-            routing.check_quota(db, "u1", 0.01, now, kind="rescore", items=3)  # 11 > 10
+        # Une ancienne ligne « free » n'ouvre rien : il n'y a plus de plan gratuit.
+        with self.assertRaises(routing.NoSubscription):
+            routing.check_quota(self._db("free"), "u1", 0.01, now, kind="score", items=1)
 
     def test_pro_plan_and_stripe_metadata_override(self) -> None:
         from scoring import plans
@@ -257,8 +255,8 @@ class PlanQuotaTests(unittest.TestCase):
             kind="score",
             items=10,
         )
-        # abonnement inactif → plan free
-        with self.assertRaises(routing.QuotaExceeded):
+        # abonnement résilié → plus aucun quota
+        with self.assertRaises(routing.NoSubscription):
             routing.check_quota(
                 self._db(plans.PRO, status="canceled", used_today=8),
                 "u1",
@@ -278,4 +276,4 @@ class PlanQuotaTests(unittest.TestCase):
             routing.check_quota(db, "u1", 0.2, now, kind="score", items=1)
         self.assertEqual(plans.spend_cap_usd(plans.PRO), 4.0)
         self.assertEqual(plans.limits_for("pro")["apply_dossiers_per_month"], 30)
-        self.assertEqual(plans.limits_for("free")["deadline_extractions_per_day"], 5)
+        self.assertEqual(plans.limits_for(None)["deadline_extractions_per_day"], 0)

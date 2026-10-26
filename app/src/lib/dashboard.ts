@@ -234,10 +234,9 @@ export interface AgendaItem {
   detail: string;
   /** Heure (Paris) quand elle est connue. */
   time: string | null;
-  open: { type: "offer"; id: string } | { type: "contact"; id: string };
+  /** Une échéance (160) s'ouvre sur la fiche de sa candidature, sinon sur la page Échéances. */
+  open: { type: "offer"; id: string } | { type: "contact"; id: string } | { type: "echeance"; id: string; offer: string | null };
 }
-
-const INTERVIEW_STEPS: Step[] = ["phone_screen", "tech_interview", "final_round"];
 
 /** Le rappel du Réseau tel que l'agenda le lit (sous-ensemble de `ReminderItem`). */
 export interface AgendaReminder {
@@ -246,51 +245,6 @@ export interface AgendaReminder {
   title: string;
   detail: string;
   dueDate: string;
-}
-
-/**
- * Ce qui est daté dans les `days` prochains jours : entretiens, tests en ligne à rendre, dates
- * limites et événements, rappels du Réseau. Les relances n'y sont pas : elles vivent dans « À faire ».
- */
-export function agendaItems(input: {
-  deadlines: DeadlineItem[];
-  applications: Record<string, Application>;
-  events: Record<string, ApplicationEvent[]>;
-  opportunities: Record<string, Opportunity>;
-  reminders: AgendaReminder[];
-  today: string;
-  days: number;
-}): AgendaItem[] {
-  const { today, days } = input;
-  const inWindow = (day: string) => {
-    const d = daysBetween(today, day);
-    return d >= 0 && d < days;
-  };
-  const byAppId = new Map(Object.values(input.applications).map((a) => [a.id, a]));
-  const out: AgendaItem[] = [];
-  for (const [appId, evs] of Object.entries(input.events)) {
-    const a = byAppId.get(appId);
-    const o = a ? input.opportunities[a.opportunityId] : undefined;
-    if (!a || !o || KANBAN_ARCHIVED_STATUSES.includes(a.status)) continue;
-    for (const e of evs) {
-      if (INTERVIEW_STEPS.includes(e.step as Step) && inWindow(parisDay(e.occurredAt))) {
-        out.push({ id: `ev-${e.id}`, day: parisDay(e.occurredAt), kind: "interview", title: STEP_LABELS[e.step as Step], detail: o.company, time: timeOf(e.occurredAt), open: { type: "offer", id: o.id } });
-      } else if (e.step === "oa" && e.dueAt && inWindow(parisDay(e.dueAt))) {
-        out.push({ id: `ev-${e.id}`, day: parisDay(e.dueAt), kind: "test", title: "Test en ligne", detail: o.company, time: timeOf(e.dueAt), open: { type: "offer", id: o.id } });
-      }
-    }
-  }
-  for (const d of input.deadlines) {
-    if (!inWindow(d.day)) continue;
-    const title = d.what === "candidature" ? "Date limite" : d.what === "debut" ? "Début" : "Fin";
-    out.push({ id: `dl-${d.o.id}`, day: d.day, kind: d.what === "candidature" ? "deadline" : "event", title, detail: d.o.company, time: null, open: { type: "offer", id: d.o.id } });
-  }
-  for (const r of input.reminders) {
-    if (!inWindow(r.dueDate)) continue;
-    out.push({ id: `rm-${r.id}`, day: parisDay(r.dueDate), kind: "reminder", title: r.title, detail: r.detail, time: null, open: { type: "contact", id: r.personId } });
-  }
-  const order: Record<AgendaKind, number> = { interview: 0, test: 1, deadline: 2, event: 3, reminder: 4 };
-  return out.sort((x, y) => x.day.localeCompare(y.day) || (x.time ?? "99").localeCompare(y.time ?? "99") || order[x.kind] - order[y.kind]);
 }
 
 /** L'agenda rangé par jour, dans l'ordre (les jours sans rien n'y sont pas). */

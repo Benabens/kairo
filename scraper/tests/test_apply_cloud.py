@@ -19,6 +19,7 @@ import apply_plan
 import apply_worker
 from apply import cloud, sealed
 from apply.planner import dossier_hash
+from scoring import plans
 from tests.fakes import FakeDb
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -77,8 +78,17 @@ def dossier(**job) -> dict:
     }
 
 
+SUBSCRIBED = [{"user_id": ALICE, "plan": "pro", "status": "active", "limits": None}]
+
+
 def store_with(application: dict, **more) -> dict:
-    return {**profile_rows(), "application": [application], "apply_job": [], **more}
+    return {
+        **profile_rows(),
+        "application": [application],
+        "apply_job": [],
+        "subscription": SUBSCRIBED,
+        **more,
+    }
 
 
 def application(**over) -> dict:
@@ -468,12 +478,22 @@ def test_service_writes_carry_the_account_of_the_application():
 def test_the_monthly_quota_of_the_plan_is_checked_before_preparing(tmp_path):
     done = [
         {"user_id": ALICE, "kind": "plan", "status": "done", "created_at": "9999-01-01"}
-    ] * 3  # offre gratuite : 3 dossiers par mois (scoring/plans.py)
+    ] * plans.LIMITS[plans.PRO]["apply_dossiers_per_month"]  # scoring/plans.py
     mine = application(apply_status="queued", dossier=None, dossier_hash=None)
     db = FakeCloudDb(store_with(mine, opportunity=[opportunity()], apply_job=done))
     with mock.patch.object(apply_plan, "fetch_schema", side_effect=AssertionError("pas d'appel")):
         out = process(db, job("plan", dossier_hash=None), tmp_path)
     assert (out["status"], out["message"]) == ("failed", apply_worker.MSG_QUOTA)
+    assert mine["dossier"] is None
+
+
+def test_without_a_subscription_nothing_is_prepared(tmp_path):
+    mine = application(apply_status="queued", dossier=None, dossier_hash=None)
+    db = FakeCloudDb(store_with(mine, opportunity=[opportunity()], subscription=[]))
+    with mock.patch.object(apply_plan, "fetch_schema", side_effect=AssertionError("pas d'appel")):
+        out = process(db, job("plan", dossier_hash=None), tmp_path)
+    assert (out["status"], out["message"]) == ("failed", apply_worker.MSG_SUBSCRIPTION)
+    assert out["result"]["reason"] == "subscription"
     assert mine["dossier"] is None
 
 

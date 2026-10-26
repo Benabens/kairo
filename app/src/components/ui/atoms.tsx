@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { scoreColorVar } from "@/lib/constants";
 
@@ -51,29 +51,6 @@ export function ScoreBadge({
       {score ?? <><span aria-hidden="true">—</span><span className="sr-only">pas encore noté</span></>}
       {prov ? <><i aria-hidden="true">~</i><span className="sr-only"> provisoire</span></> : null}
     </span>
-  );
-}
-
-/**
- * Titre d'une ligne = VRAI lien vers l'annonce d'origine (⌘-clic, clic
- * milieu, « ouvrir dans un nouvel onglet » marchent comme sur n'importe quel
- * lien). Le clic s'arrête ici : la ligne qui l'entoure, elle, ouvre la fiche.
- * Sans URL (ajout manuel) : texte simple, la ligne reste cliquable.
- */
-export function TitleLink({ url, children }: { url: string; children: ReactNode }) {
-  if (!url) return <>{children}</>;
-  return (
-    <a
-      className="tlink"
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      title="Ouvrir l'annonce d'origine"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {children}
-      <span className="sr-only"> (annonce, nouvel onglet)</span>
-    </a>
   );
 }
 

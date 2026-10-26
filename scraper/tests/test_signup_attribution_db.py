@@ -1,4 +1,4 @@
-"""Tests SQL — migration 131 : d'où viennent les inscrits, compteur de lancement.
+"""Tests SQL — migration 191 : d'où viennent les inscrits, compteur de lancement.
 
 `record_signup_attribution` : le compte écrit SA source, une fois, dans les 24 h de sa
 création, valeurs nettoyées ; jamais celle d'un autre, jamais réécrite. `launch_stats` :
@@ -24,8 +24,8 @@ DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
-MIGRATION = (SQL / "migrations" / "131_signup_attribution.sql").read_text(encoding="utf-8")
-ROLLBACK = (SQL / "rollback" / "131_signup_attribution_down.sql").read_text(encoding="utf-8")
+MIGRATION = (SQL / "migrations" / "191_signup_attribution.sql").read_text(encoding="utf-8")
+ROLLBACK = (SQL / "rollback" / "191_signup_attribution_down.sql").read_text(encoding="utf-8")
 
 
 @pytest.fixture

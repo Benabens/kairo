@@ -162,6 +162,17 @@ export function documentLine(kind: ProfileKind, entry: { device: string | null; 
   return { text: `${label} : aucun. Dépose-le dans Kairo › Réglages › Copilote, puis recharge la page du formulaire.`, source: "none" };
 }
 
+/**
+ * Un champ « à toi » faute de réponse dans son profil (brief du 26/10) : les réponses qu'un clic
+ * écrit (dire « rien » à la façon du formulaire, une option) et où compléter son profil pour la
+ * prochaine fois. Rien quand l'envoi est en cours ; pas de réponse d'un clic sur un champ qu'elle
+ * ne peut pas modifier ici.
+ */
+export function youOffers(f: PanelField, frozen: boolean): { choices: FieldChoice[]; add: NonNullable<PanelField["add"]> | null } {
+  if (frozen || f.state !== "you") return { choices: [], add: null };
+  return { choices: f.editable ? (f.choices ?? []) : [], add: f.add ?? null };
+}
+
 export function fieldNote(f: PanelField): string | null {
   if (f.writeReason === "no_file") return "Ce document n'est ni dans ton profil Kairo ni sur cet appareil : dépose-le dans Kairo › Réglages › Copilote, ou joins-le dans la page.";
   if (f.write === "skipped" || f.write === "failed") return WRITE_NOTES[f.writeReason as WriteReason] ?? WRITE_NOTES.error;
@@ -241,6 +252,10 @@ const NOTICES: Record<BrainNotice, Notice> = {
   spend_cap: { text: `L'aide de l'IA est en pause pour ton compte jusqu'au mois prochain. ${RULES_ONLY}` },
   global_cap: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
   unavailable: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
+  subscription: {
+    text: `L'aide de l'IA est réservée aux abonnés. ${RULES_ONLY}`,
+    link: { label: "S'abonner", path: "/abonnement" },
+  },
   // Compte servi par le Mac de son propriétaire : rien de payant ne le remplace, les règles si.
   mac_unreachable: { text: "Ton Mac n'a pas répondu : Kairo a rempli par les règles seules, sans IA. Quand il est allumé, recharge cette page : l'IA complètera le reste." },
   unsupported: { text: "Kairo ne sait pas encore préparer ce formulaire. Remplis-le dans la page : ta candidature reste suivie." },

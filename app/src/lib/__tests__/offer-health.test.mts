@@ -82,3 +82,32 @@ describe("file « À envoyer » : retirées et entreprises en process", () => {
     assert.equal(Q.queueRowNote(rows[1]), "Hors file · en process chez QRT depuis le 12 oct. : confirme depuis la fiche");
   });
 });
+
+describe("reprise d'agrégateur âgée d'une entreprise cible : à vérifier", () => {
+  const TODAY = Date.parse("2026-10-18T12:00:00Z"); // le jour où la passe de nuit l'a fermée
+  const gs = {
+    source: "indeed",
+    url: "https://www.indeed.com/viewjob?jk=gs",
+    postedAt: "2026-08-15",
+    scrapedAt: "2026-08-16T06:00:00+00:00",
+  };
+
+  it("au-delà de 60 jours (la date la plus récente), une reprise LinkedIn ou Indeed est à vérifier", () => {
+    assert.deepEqual(H.agedCopy(gs, TODAY), { platform: "Indeed", days: 63 });
+    assert.deepEqual(H.agedCopy({ ...gs, source: "jobspy:linkedin", url: "https://ch.linkedin.com/jobs/view/1" }, TODAY), {
+      platform: "LinkedIn",
+      days: 63,
+    });
+    // Republiée : la date de l'annonce fait foi.
+    assert.equal(H.agedCopy({ ...gs, postedAt: "2026-10-01" }, TODAY), null);
+    // Une page carrière n'est jamais « à vérifier » pour son âge : la passe de nuit la lit.
+    assert.equal(H.agedCopy({ ...gs, source: "ats:greenhouse:janestreet", url: "https://job-boards.greenhouse.io/janestreet/jobs/1" }, TODAY), null);
+  });
+
+  it("la fiche le dit, avec l'entreprise et l'âge", () => {
+    assert.equal(
+      H.agedCopyNotice("Goldman Sachs", { platform: "Indeed", days: 63 }),
+      "Reprise Indeed d'il y a 63 jours, sans annonce de Goldman Sachs dans Kairo. Vérifie sur l'annonce qu'elle est encore ouverte avant de préparer ta candidature.",
+    );
+  });
+});

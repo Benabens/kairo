@@ -122,6 +122,19 @@ describe("GET /config", () => {
   });
 });
 
+describe("paywall : sans abonnement en cours, l'extension est fermée comme le reste", () => {
+  it("402 « abonnement requis » sur une route du copilote ; la déconnexion de l'extension passe toujours", async () => {
+    db.unpaid.add(ALICE);
+    const [status, body] = await call(R.config.GET, "GET", "/config", { token: "tok-alice" });
+    assert.equal(status, 402);
+    assert.equal((body as { error: { code: string } }).error.code, "subscription_required");
+    assert.match((body as { error: { message: string } }).error.message, /abonne-toi/);
+    assert.deepEqual(await call(R.logout.POST, "POST", "/auth/logout", { token: "tok-alice" }), [200, { ok: true }]);
+    // Ben (propriétaire) n'est pas concerné.
+    assert.equal((await call(R.config.GET, "GET", "/config"))[0], 200);
+  });
+});
+
 describe("identité : un jeton d'accès Supabase, ou rien", () => {
   it("sans jeton, jeton inconnu, ou en-tête qui n'est pas un Bearer : 401, et la base n'est pas interrogée", async () => {
     const refused = [401, { error: { code: "unauthenticated", message: "Connecte-toi à Kairo pour continuer." } }];
@@ -604,6 +617,52 @@ describe("POST /batches : offre retirée et entreprise en process (test réel du
     db.without126 = true;
     const [ben] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
     assert.equal(ben, 201);
+  });
+});
+
+describe("POST /batches : trop tôt pour repostuler (historique par entreprise, 20/10)", () => {
+  const OLD_APP = "aaaaaaaa-0000-4000-8000-0000000001d0";
+  const OLD_OPP = "0bbbbbbb-0000-4000-8000-0000000001d0";
+  const QUOTE = "Candidates may not reapply within 90 days of receiving a rejection.";
+  /** Refusé chez Pinterest le 1er octobre, sur une autre annonce qui impose 90 jours (le jour de la base : le 7 octobre). */
+  function refusedAtPinterest(rule: Row | null = { reapply_wait: "P90D", reapply_quote: QUOTE }): void {
+    db.tables.application.push({ id: OLD_APP, user_id: BEN, opportunity_id: OLD_OPP, status: "rejected", apply_status: null, applied_at: "2026-09-10", submitted_at: null, last_contact_at: null, updated_at: "2026-10-01T09:00:00+00:00", notes: null });
+    db.tables.application_event.push({ id: "e-old", application_id: OLD_APP, step: "rejected", occurred_at: "2026-10-01T09:00:00+00:00", note: null, created_at: "2026-10-01T09:00:00+00:00" });
+    db.tables.my_opportunity.push({ id: OLD_OPP, url: "https://www.pinterestcareers.com/jobs/6001", title: "Data Intern", company: "Pinterest", location: "Zurich" });
+    if (rule) db.tables.opportunity.push({ id: OLD_OPP, ...rule });
+  }
+
+  it("le délai d'une annonce n'est pas écoulé : la question, rien n'est créé ; préparé avec la confirmation", async () => {
+    refusedAtPinterest();
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, body], [409, { error: { code: "reapply_too_early", message: `Trop tôt pour repostuler chez Pinterest ? Son annonce dit : « ${QUOTE} » Ta dernière candidature : refus le 1 oct. Repostuler possible à partir du 30 déc. Confirme pour préparer quand même.` } }]);
+    assert.equal(db.tables.copilot_run.length, 0);
+    const [confirmed] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP], confirm_reapply: true } });
+    assert.equal(confirmed, 201);
+  });
+
+  it("aucun délai connu, ou une autre entreprise : rien n'est demandé", async () => {
+    refusedAtPinterest(null);
+    const [pinterest] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal(pinterest, 201);
+    const [optiver] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM] } });
+    assert.equal(optiver, 201);
+  });
+
+  it("le même poste qu'un refus, même sans délai connu : la question d'abord (21/10)", async () => {
+    refusedAtPinterest(null);
+    db.tables.my_opportunity.find((o) => o.id === OLD_OPP)!.title = "Software Engineering Intern (m/f/d)";
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, body], [409, { error: { code: "reapply_too_early", message: "Tu as déjà postulé à ce même poste chez Pinterest : refus le 1 oct. Confirme pour préparer quand même." } }]);
+    assert.equal(db.tables.copilot_run.length, 0);
+    const [confirmed] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP], confirm_reapply: true } });
+    assert.equal(confirmed, 201);
+  });
+
+  it("l'historique d'un compte ne touche pas les autres", async () => {
+    refusedAtPinterest();
+    const [alice] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" });
+    assert.equal(alice, 201);
   });
 });
 

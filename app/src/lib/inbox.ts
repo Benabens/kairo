@@ -72,6 +72,15 @@ export function tiersOfScoreFilter(f: ScoreFilter): TierId[] {
 export function countOfScoreFilter(f: ScoreFilter, counts: Record<TierId, number>): number {
   return tiersOfScoreFilter(f).reduce((n, id) => n + (counts[id] ?? 0), 0);
 }
+/**
+ * Choisir un filtre de score, c'est demander à voir ces offres : si TOUS ses paliers sont repliés,
+ * la liste serait vide — ils s'ouvrent (audit du 18/10 : « Non notées » montrait un seul groupe
+ * replié, aucune ligne). Un repli voulu reste tant qu'un palier du filtre est ouvert.
+ */
+export function unfoldForScoreFilter(collapsed: readonly string[], f: ScoreFilter): readonly string[] {
+  const keys = tiersOfScoreFilter(f).map(tierKey);
+  return keys.every((k) => collapsed.includes(k)) ? collapsed.filter((k) => !keys.includes(k)) : collapsed;
+}
 
 export type DueFilter = "all" | "known" | "7d" | "30d" | "none";
 export const DUE_OPTIONS: { id: DueFilter; label: string }[] = [
@@ -348,6 +357,29 @@ export const DEFAULT_COLLAPSED = ["tier:weak", "tier:dropped", "tier:unscored", 
 /** Clés repliables persistées (les entreprises et lieux ne le sont pas : trop volatils). */
 export function isPersistedGroupKey(key: string): boolean {
   return TIER_ORDER.includes(key) || DUE_ORDER.includes(key) || AGE_ORDER.includes(key);
+}
+
+/**
+ * Réglages de lecture de l'Inbox gardés par le navigateur (tri, regroupement, groupes repliés).
+ * Ils vivent aussi dans un cookie (`INBOX_PREFS_COOKIE`) : le serveur sert la vue de CES réglages
+ * avec la page, au lieu d'une vue par défaut que l'écran jetterait (audit du 18/10).
+ */
+export interface InboxPrefs {
+  sort: InboxSort;
+  group: InboxGroup;
+  collapsed: string[];
+}
+export const INBOX_PREFS_COOKIE = "kairo-inbox";
+
+/** Réglages lus d'une source non sûre (cookie, localStorage) : seul ce qui est reconnu passe. */
+export function parseInboxPrefs(raw: unknown): Partial<InboxPrefs> {
+  if (!raw || typeof raw !== "object") return {};
+  const p = raw as Record<string, unknown>;
+  const out: Partial<InboxPrefs> = {};
+  if (typeof p.sort === "string" && isInboxSort(p.sort)) out.sort = p.sort;
+  if (typeof p.group === "string" && isInboxGroup(p.group)) out.group = p.group;
+  if (Array.isArray(p.collapsed)) out.collapsed = p.collapsed.filter((k): k is string => typeof k === "string" && isPersistedGroupKey(k));
+  return out;
 }
 
 /** Effectif de chaque palier dans une liste. */

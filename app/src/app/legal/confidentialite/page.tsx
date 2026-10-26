@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
+import { CONTACT_EMAIL, EDITOR, LANDING_HOST, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Politique de confidentialité" };
 
@@ -31,8 +31,9 @@ export default function ConfidentialitePage() {
             consentement, retirable à tout moment dans Réglages).
           </li>
           <li>
-            <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, niveau d&apos;études, dates,
-            réglages d&apos;alerte. Pour trier et noter les offres. Base : exécution du contrat.
+            <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, entreprises visées (rêve ou
+            cible), niveau d&apos;études, dates, réglages d&apos;alerte. Pour trier et noter les offres.
+            Base : exécution du contrat.
           </li>
           <li>
             <b>Candidatures et suivi</b> — offres suivies, statuts, notes personnelles, relances, événements.
@@ -59,10 +60,49 @@ export default function ConfidentialitePage() {
             <b>Réseau</b> — les contacts et échanges que vous enregistrez (voir l&apos;article 3).
           </li>
           <li>
+            <b>Suivi des e-mails de recruteurs</b> — si vous faites suivre vos e-mails de recruteurs à votre
+            adresse de suivi : pour chaque e-mail qui concerne une de vos candidatures, le domaine de
+            l&apos;expéditeur, l&apos;objet, la date, la phrase qui justifie sa lecture (300 caractères au plus)
+            et ce que Kairo en a fait. Le reste de l&apos;e-mail et l&apos;adresse de l&apos;expéditeur ne sont
+            jamais gardés. Un e-mail qui peut annoncer une candidature absente de Kairo (accusé de
+            réception, refus, test, entretien) est lu pour la retrouver : Kairo garde alors aussi le nom de
+            l&apos;employeur et l&apos;intitulé du poste tels qu&apos;écrits dans l&apos;e-mail, et ajoute la
+            candidature à votre Pipeline, ou vous la propose. Un e-mail qui ne parle d&apos;aucune
+            candidature n&apos;est pas gardé. L&apos;objet ou la phrase citée peuvent nommer un recruteur.
+            Pour mettre vos candidatures à jour et retrouver celles que vous n&apos;avez pas saisies.
+            Base : exécution du contrat, pour une fonction que vous activez et pouvez arrêter à tout moment.
+          </li>
+          <li id="gmail">
+            <b>Boîte Gmail connectée</b> — si vous connectez Gmail : un accès en <b>lecture seule</b> à votre
+            boîte (autorisation Google « gmail.readonly », rien d&apos;autre), par un jeton chiffré
+            (AES-256-GCM) avec une clé gardée hors de la base, jamais transmis à votre navigateur ;
+            l&apos;adresse de la boîte ; où en est la relecture des mois passés (des dates et des nombres).
+            Kairo n&apos;ouvre que les e-mails qui peuvent concerner une candidature (plateformes de
+            recrutement, domaines de vos employeurs, objets qui parlent d&apos;une candidature) et n&apos;en
+            garde que ce que dit le point précédent, jamais le corps ; il n&apos;écrit, n&apos;envoie ni ne
+            supprime rien dans votre boîte. « Déconnecter » retire l&apos;accès chez Google et efface le
+            jeton ; vous pouvez aussi le retirer depuis votre compte Google. Base : exécution du contrat,
+            pour une fonction que vous activez et pouvez arrêter à tout moment.
+          </li>
+          <li>
+            <b>Mon CV</b> — les lignes de votre CV (jamais l&apos;en-tête ni vos coordonnées), ce que vous écrivez
+            pour les préparer, les propositions du modèle et vos préparations d&apos;entretien. Pour vous préparer
+            aux entretiens. Le PDF est lu dans votre navigateur ; seules les lignes que vous validez sont
+            enregistrées. Pour une proposition, l&apos;IA lit ces lignes, ce que vous avez écrit pour la
+            ligne et le parcours de votre profil candidat, jamais vos notes ni vos coordonnées. Base :
+            exécution du contrat.
+          </li>
+          <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
             client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
             quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt
             légitime (prévention des abus).
+          </li>
+          <li>
+            <b>Mesure d&apos;audience</b> — pages vues, site de provenance, pays, région et ville, type
+            d&apos;appareil, système et navigateur, en statistiques anonymes et agrégées, sans cookie ni identifiant
+            persistant (Vercel Web Analytics, sur l&apos;application et sur {LANDING_HOST}). Pour savoir quelles pages
+            servent et d&apos;où viennent les visites. Base : intérêt légitime.
           </li>
           <li>
             <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
@@ -80,13 +120,20 @@ export default function ConfidentialitePage() {
           peuvent mentionner le nom d&apos;un recruteur, repris tel que publié. Kairo ne procède à aucune
           prospection, ne vend aucune donnée et n&apos;établit aucun profil publicitaire.
         </p>
+        <p>
+          La page Entreprises affiche l&apos;icône publique du site d&apos;un employeur quand Kairo connaît ce
+          site par son annonce : votre navigateur la demande directement à ce site, sans lui dire d&apos;où vient
+          la demande ; ce site voit alors votre adresse IP, comme lorsque vous ouvrez l&apos;annonce. Rien
+          n&apos;est copié ni gardé par Kairo.
+        </p>
       </section>
       <section>
         <h2>3. Les contacts que vous enregistrez dans le Réseau</h2>
         <p>
           Le Réseau contient des données sur d&apos;autres personnes : nom, poste, organisation, coordonnées
-          professionnelles, liens entre contacts, notes sur vos échanges. Elles viennent de vous, par saisie ou
-          par la Capture d&apos;un texte.
+          professionnelles, liens entre contacts, notes sur vos échanges. Elles viennent de vous : par saisie, par
+          la Capture d&apos;un texte, ou par l&apos;import de vos propres exports (votre fichier de relations
+          LinkedIn, vos contacts Google ou une vCard).
         </p>
         <ul>
           <li>
@@ -108,7 +155,21 @@ export default function ConfidentialitePage() {
             l&apos;efface.
           </li>
           <li>
-            <b>Durée.</b> Tant que vous gardez le contact ; tout est effacé avec votre compte.
+            <b>Import de vos contacts (carnet).</b> Le fichier est lu dans votre navigateur ; Kairo n&apos;en
+            garde que le nom, l&apos;entreprise, le poste, la date de mise en relation, l&apos;adresse du profil
+            LinkedIn et l&apos;e-mail — jamais un téléphone, une adresse postale, un anniversaire ou une note.
+            Ces personnes ne servent qu&apos;à vous montrer, à vous seul, qui peut vous ouvrir une porte dans une
+            entreprise (« Chemins ») ; elles ne sont envoyées à aucun modèle d&apos;IA, et Kairo ne lit jamais
+            LinkedIn lui-même. Vous effacez un carnet entier depuis Réseau › Chemins ; « Ignorer » écarte une
+            personne de vos chemins et s&apos;en souvient au prochain import.
+          </li>
+          <li>
+            <b>Rien de deviné.</b> Kairo ne déduit d&apos;un nom ou d&apos;un indice ni un lien entre deux
+            personnes, ni une appartenance (communauté, origine, religion ou toute autre donnée sensible) : seuls
+            comptent les liens et les groupes que vous avez posés vous-même.
+          </li>
+          <li>
+            <b>Durée.</b> Tant que vous gardez le contact ou le carnet ; tout est effacé avec votre compte.
           </li>
           <li>
             <b>Droits des personnes enregistrées.</b> Si vous pensez figurer dans le Réseau d&apos;un
@@ -121,11 +182,31 @@ export default function ConfidentialitePage() {
       <section>
         <h2>4. Intelligence artificielle</h2>
         <p>
-          La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers et la
-          lecture des notes de la Capture passent par le modèle Claude d&apos;Anthropic. Seuls les éléments
-          nécessaires à la tâche sont envoyés. Ces prestataires s&apos;engagent contractuellement à ne pas
-          entraîner leurs modèles sur ces données. Aucune décision produisant un effet juridique n&apos;est prise
-          automatiquement : une note classe des offres pour vous, c&apos;est vous qui décidez de postuler.
+          La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
+          lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances, celle des
+          e-mails de recruteurs et les propositions de « Mon CV » passent par le modèle Claude
+          d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan collé n&apos;est
+          gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les échéances que
+          vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires
+          s&apos;engagent contractuellement à ne pas entraîner leurs modèles sur ces données. Aucune décision
+          produisant un effet juridique n&apos;est prise automatiquement : une note classe des offres pour
+          vous, c&apos;est vous qui décidez de postuler. Un e-mail de recruteur ne change le statut d&apos;une
+          candidature, ou n&apos;en ajoute une à votre Pipeline, que si sa lecture est sûre (phrase, employeur
+          et intitulé retrouvés mot pour mot, expéditeur authentifié, employeur prouvé) ; ce changement est
+          affiché dans le Courrier et vous l&apos;annulez d&apos;un clic. Kairo ne répond jamais
+          à un e-mail et ne suit aucun lien qu&apos;il contient.
+        </p>
+        <p id="google-limited-use">
+          L&apos;utilisation et le transfert à toute autre application des informations reçues des API
+          Google par Kairo respectent la{" "}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
+            Politique relative aux données utilisateur des services d&apos;API Google
+          </a>
+          , y compris les exigences d&apos;utilisation limitée (Limited Use). Les données de votre boîte
+          Gmail ne servent qu&apos;à mettre à jour et retrouver vos candidatures dans Kairo ; elles ne sont
+          transmises qu&apos;au modèle qui lit un e-mail pour cette tâche ; elles ne sont ni vendues, ni
+          utilisées pour de la publicité, ni pour entraîner un modèle d&apos;IA ; personne ne les lit, sauf
+          avec votre accord explicite, pour la sécurité ou si la loi l&apos;exige.
         </p>
       </section>
       <section>
@@ -161,6 +242,11 @@ export default function ConfidentialitePage() {
           <li>Compte inactif depuis deux ans : effacement après un e-mail d&apos;avertissement resté sans réponse pendant trente jours.</li>
           <li>Factures et pièces comptables : dix ans (obligation légale).</li>
           <li>Journaux techniques : quatre-vingt-dix jours au plus.</li>
+          <li>Journal du courrier (domaine, objet, date, phrase citée) : quatre cents jours au plus, ou
+            jusqu&apos;à ce que vous effaciez la ligne ; e-mails reçus à votre adresse de suivi et pas encore
+            lus : sept jours au plus dans la file de Kairo.</li>
+          <li>Accès à votre boîte Gmail (jeton chiffré, adresse de la boîte) : jusqu&apos;à ce que vous
+            déconnectiez Gmail ou supprimiez votre compte.</li>
           <li>Offres collectées : tant qu&apos;elles sont utiles au service.</li>
         </ul>
       </section>
@@ -191,7 +277,8 @@ export default function ConfidentialitePage() {
       <section>
         <h2>10. Cookies, mineurs, mises à jour</h2>
         <p>
-          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement : voir la{" "}
+          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement, et la mesure d&apos;audience
+          n&apos;en dépose aucun : voir la{" "}
           <Link href={LEGAL_PATHS.cookies}>page cookies</Link>. Le service s&apos;adresse à des personnes d&apos;au
           moins seize ans. Toute modification importante de cette politique est annoncée par e-mail ou dans
           l&apos;application avant son entrée en vigueur.

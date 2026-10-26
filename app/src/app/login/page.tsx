@@ -35,7 +35,7 @@ export default async function LoginPage({
   const error = typeof params.error === "string" ? params.error : undefined;
   const urlError = error ? URL_ERRORS[error] : null;
   const open = signupOpen();
-  // Source de la visite (utm, ref), venue de la landing : suit l'inscription (migration 131).
+  // Source de la visite (utm, ref), venue de la landing : suit l'inscription (migration 191).
   const attribution = open ? attributionFromParams(params) : null;
 
   return (

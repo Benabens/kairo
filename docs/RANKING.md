@@ -136,6 +136,9 @@ tombe jamais à 0 (palier réservé aux offres écartées).
 | | langue seulement suggérée par le titre | × 0,85 | `langue:à-vérifier` |
 | Contrat | annonce rangée en stage, sans mention de stage (`role` = `unmarked`) | × 0,5 | `type:à-vérifier` |
 | | … dont le titre nomme un poste confirmé (`senior`) | × 0,3 | `type:poste-confirmé` |
+| Entreprise cible (rank-v5, § 14 ; rank-v4 du § 13 remplacé) | stage ou programme d'une entreprise de la liste du compte, intérêt ≥ 70, rien ne ferme | rêve : écart à 100 réduit de 40 % ; cible : de 20 % | `entreprise:rêve`, `entreprise:cible` |
+| | … pays « visa », l'annonce n'en dit rien (ou dit sponsoriser) | rêve : × 1 ; cible : × 0,75 — au lieu de 0,55 (0,85) | `geo:visa` |
+| | … annonce sans texte | × 0,95 au lieu de 0,90 | `niveau:à-vérifier` |
 
 Le principe : une pénalité forte demande une preuve lue dans l'annonce ; un indice est signalé et
 ne retire presque rien.
@@ -188,7 +191,8 @@ Par-dessus, `scraper/dedupe.py` calcule une clé de rapprochement, `opportunity.
 - **ville** : la ville du premier lieu sous un nom unique (`geo.city_key` : Zürich = Zurich,
   Warszawa = Warsaw, « Paris 1er » = Paris, « 上海市 » = Shanghai ; « Switzerland, Zurich », le
   pays d'abord comme l'écrit Workday, donne Zurich) ;
-- **espace** : un stage et un poste salarié de même titre restent deux offres.
+- **espace** : un stage et un poste salarié de même titre restent deux offres — sauf une copie
+  d'agrégateur et la page carrière (20/10, plus bas).
 
 Par clé, `dedupe.elect` garde une ligne : une ligne ouverte à tous les comptes d'abord (le
 drapeau `owner_only` de la base fait foi, pas le nom de la source), puis celle qui a son texte,
@@ -206,6 +210,16 @@ pays (« Cambridge, MA » n'est pas le Cambridge d'une liste anglaise). Jamais u
 ouverte à tous derrière une annonce réservée au propriétaire, ni une autre annonce de la
 même page carrières. Tout le reste s'élit comme avant, clé par clé : sans page carrière deux
 villes restent deux offres, et une ville que la liste ne nomme pas reste visible.
+
+**Copie rangée dans un autre espace** (20/10). La recherche « internship » de LinkedIn rend aussi
+des postes salariés : une copie peut être rangée « stage » quand la page carrière de la même
+annonce (même société, titre, ville) dit « emploi ». Au 20/10, 48 copies (dont 35 sans texte)
+restaient ainsi visibles à côté de leur annonce officielle (DRW « Quantitative Researcher
+Equities » à Londres, IMC « Machine Learning Engineer »…). Une copie d'agrégateur rejoint
+désormais la page carrière d'un autre espace (`dedupe.gather`, puis `elect`) : c'est la page
+carrière qui dit ce qu'est l'annonce. Deux pages carrières ne se rejoignent jamais d'un espace à
+l'autre (une copie qui les relie ne fait pas passer l'une derrière l'autre), ni deux copies sans
+page carrière (`tests/test_duplicates.py`, `OtherSpaceTests`).
 
 Rien n'est supprimé. La ligne cachée garde son URL. Ce que voit chaque compte se décide dans sa
 lecture (`rerank.plan_readings`) :
@@ -264,7 +278,7 @@ L'ancien nettoyage `dedupe_cleanup.py --apply`, qui supprime, n'est plus utile p
     uv run python rerank.py --user-id <uuid> --stale-facts   # ce que lance le job `rerank`
 
 Le **premier** recalcul se lance à la main : il réécrit toutes les lectures (fait en prod le
-12/10). Les lancements planifiés (`scrape.yml` après l'ingestion, `nightly_update.sh` en fin de
+12/10). Les lancements planifiés (scan quotidien `cron.py daily` après l'ingestion, `nightly_update.sh` en fin de
 nuit) passent `--scheduled` : ils ne font rien tant qu'aucune annonce n'a ses faits.
 
 Qui recalcule quoi, et quand :
@@ -273,7 +287,7 @@ Qui recalcule quoi, et quand :
 |---|---|---|
 | changement de profil dans l'app, fin de l'accueil | job `rerank`, worker Railway (en quelques secondes) | le compte |
 | exigences lues pour un compte public (§ 8) | job `rerank` enfilé par le worker | le compte |
-| scan quotidien, 06:00 UTC | `scrape.yml` (GitHub Actions), `rerank.py --all --scheduled`, même si une étape d'avant a échoué | tous les comptes qui ont un profil |
+| scan quotidien, 06:00 UTC | `cron.py daily` (service cron Railway `kairo-scan`), `rerank.py --all --scheduled`, même si une étape d'avant a échoué | tous les comptes qui ont un profil |
 | nuit du Mac | `nightly_update.sh` | tous les comptes (redondant, sans effet si tout est à jour) |
 
 `--stale-facts` (le job d'un compte) : les annonces que la base marque à relire le sont d'abord,
@@ -483,3 +497,166 @@ même export, pour les stages :
 
 Décision de Ben du 13/10 : 0,90. Presque la même tête qu'à 0,85, en retirant deux fois moins
 d'offres du palier 70.
+
+## 13. Firmes de tête (rank-v4, 20/10)
+
+> Remplacé le 21/10 par le § 14 : les firmes d'un compte sont désormais SA liste (migration
+> 175), jamais posée d'office ; la règle ci-dessous est celle du niveau 1 « rêve ».
+
+Demande de Ben (20/10, via Cowork) : une offre éligible chez une firme de ce rang — Citadel,
+Jane Street, Optiver… — doit sortir en tête, même reprise d'un agrégateur sans texte. Constat
+du jour : la copie LinkedIn « Quantitative Research Analyst – Intern (US) » de Citadel
+Securities avait 92 d'intérêt et tombait à 46 (visa américain × 0,55, sans texte × 0,90).
+
+**Qui est une firme de tête.** `scraper/top_firms.yaml` : 42 firmes en cinq catégories
+(trading quantitatif, fonds, grandes entreprises tech, laboratoires d'IA, banques), chacune avec
+les noms EXACTS sous lesquels le catalogue l'écrit (comparés sans casse ni ponctuation, jamais
+par ressemblance : « Apple Bank » n'est pas Apple, « MAN SE » n'est pas Man Group). Pour un
+compte (`scoring/top_firms.for_account`) : sa liste (`priority_companies`, aujourd'hui celle du
+propriétaire dans `profile.yaml`) plus les firmes du catalogue des catégories qu'elle touche ;
+sans liste, tout le catalogue. Ben nomme Jane Street, Citadel, Google, OpenAI… : trading,
+fonds, tech et IA entrent ; les banques non. Le catalogue et la liste entrent dans la version
+du classement : changer l'un rejoue `rerank.py`, sans IA.
+
+**La règle.** Seulement pour un STAGE (espace `internship`), une note d'intérêt d'au moins 70
+(l'IA voit le rôle dans les domaines du compte), et aucune règle qui ferme : niveau trop haut,
+poste salarié ou confirmé (`type:*`), langue non parlée, visa refusé, pays hors de portée.
+Alors : la pénalité d'un pays « visa » dont l'annonce ne dit rien devient 0,90 (un refus écrit
+reste un refus), celle d'une annonce sans texte 0,95, et la note se rapproche de 100 :
+`100 − (100 − note corrigée) × 0,6`. La raison commence par « firme de tête (Citadel
+Securities) » ; le visa et le texte manquant restent dits.
+
+**Cas réels** (`tests/test_top_firm_ranking.py`, compte UE + Suisse, visa US / Canada / R.-U.,
+bachelor) :
+
+| Offre | Avant | Après |
+|---|---:|---:|
+| Citadel Securities, Quantitative Trading – Intern (Europe), Amsterdam / Londres / Paris, texte lu | 92 | 95 |
+| Citadel Securities, Software Engineer – Intern (Europe), Londres, texte lu | 51 | 90 |
+| Citadel Securities, Quantitative Research Analyst – Intern (US), copie LinkedIn sans texte | 46 | 87 |
+| Citadel, Quantitative Researcher – PhD Intern (Europe) | 9 | 9 |
+| un poste confirmé, un métier hors sujet (intérêt < 70), un autre employeur | — | inchangés |
+
+**Mesure** (compte du propriétaire, 20/10, simulation SQL en lecture seule sur ses lectures en
+prod, espace Stages) : 392 stages éligibles. Un multiplicateur × 1,10 a d'abord été essayé :
+dix offres à 100 (plus d'ordre entre elles) et 116 à 90+. Retenu, l'écart réduit :
+
+| Variante | 90 et plus | 95 et plus | à 100 | Firmes de tête dans les 50 premières | dont visa |
+|---|---:|---:|---:|---:|---:|
+| avant (rank-v3) | 14 | 0 | 0 | 38 | 0 |
+| × 1,10, visa 0,90 | 116 | — | 10 | 50 | 7 |
+| **écart × 0,6, visa 0,90 (retenu)** | 83 | 10 | 0 | 50 | 7 |
+| écart × 0,6, visa 0,85 | 51 | 10 | 0 | 49 | 0 |
+
+Avec 0,85, « Software Engineer – Intern (Europe) » (Londres) finit à 87, sous la tête que le
+brief demande : 0,90 est retenu, à confirmer par Ben. Les sept stages « visa » des 50 premiers
+sont chez Jane Street (New York, Londres), HRT (Londres), IMC (New York), Meta (New York),
+Cloudflare (Austin).
+
+À confirmer par Ben : 0,90 pour le visa, le seuil d'intérêt 70, l'écart × 0,6, et les banques
+hors de ses firmes de tête (sa liste n'en nomme aucune).
+
+### Rank-v5 (21/10) : décisions de Ben
+
+- **Visa non dit sans effet chez une firme de tête** (× 1 au lieu de 0,90 ; depuis le § 14 : au
+  niveau « rêve »). Un refus écrit
+  (`visa:refusé`) ferme toujours. Citadel Securities « Software Engineer – Intern (Europe) »
+  (Londres) 90 → 95, comme le stage QT Europe ; la copie LinkedIn « QR Analyst – Intern (US) »
+  sans texte 87 → 92.
+- **Banques** dans les firmes de tête du propriétaire : clé `top_firms` de `scraper/profile.yaml`
+  (remplacée le jour même par la liste du compte, § 14 : clé retirée, Ben coche ses banques
+  dans Réglages › Entreprises cibles)
+  — Goldman Sachs, JPMorgan, Morgan Stanley, Jefferies ; la catégorie banque entrait en entier.
+  Pas dans `priority_companies` : cette liste entre dans la version des notes de l'IA
+  (`scoring/version.py`), l'éditer aurait périmé les ≈ 27 000 notes de Ben et relancé leur
+  notation complète ; `top_firms` n'est lue que par le classement.
+- **Une région à la place d'un lieu** (`signals` v4, fait `region`) : le sitemap de Citadel ne
+  donne que « Europe », « Asia », « United States ». « Europe » (UE / EEE, Royaume-Uni, Suisse)
+  se juge par les pays qu'elle couvre, sans jamais en nommer un : toute dans les pays sans visa du
+  compte = rien ; aucun de ses pays à portée = hors zone (« Asie » pour Ben : × 0,2) ; mixte
+  (sans visa ou avec visa selon le bureau) = « bureau non précisé », × 0,9 — sans effet pour
+  une firme de tête, où le visa ne pèse plus. Avant : « Europe » valait « lieu non précisé »
+  (× 0,9) et passait derrière « United States », gratuit pour une firme de tête depuis rank-v5.
+  Stages Europe de Citadel dans le Pipeline de Ben : 76-88 → 80-93.
+
+## 14. Entreprises cibles (rank-v5, 21/10)
+
+Brief de Ben (21/10, via Cowork) : « Goldman Sachs etc., c'est mes meilleurs : il faut que ça,
+et tous les trucs similaires, soit tout en haut. » Constat : une offre Goldman Sachs Paris notée
+84 avait été présumée retirée (reprise Indeed de 63 jours, `docs/offers-health/RAPPORT.md`), les
+offres de Goldman Sachs Londres tombaient de 91 à 50 (visa) et aucune banque n'était « firme de
+tête » pour Ben : rank-v4 (§ 13) déduisait ses firmes de sa liste `profile.yaml`, qui n'en nomme
+aucune, et posait tout le catalogue d'office aux autres comptes.
+
+**La liste du compte** (migration 175, `company_target`). Chaque compte dit lui-même les
+entreprises qu'il vise, en deux niveaux — 1 « rêve », 2 « cible » — dans son ordre (Réglages ›
+Entreprises cibles, et à l'accueil). Kairo propose les familles du catalogue
+(`scraper/top_firms.yaml`, copié pour l'app dans `app/src/lib/fixtures/top-firms.json`, tenu par
+le témoin `tests/test_top_firms.py`) : banques d'investissement, trading quantitatif, fonds, big
+tech, laboratoires d'IA. **Rien n'est posé d'office** : liste vide = aucune prime, pour Ben
+comme pour les autres. Une entreprise se reconnaît par ses noms exacts — celui que la personne a
+écrit, ceux que le catalogue écrit pour la même firme (« JPMorgan » couvre « JPMorganChase »),
+les alias de son organisation dans le Réseau — jamais par ressemblance. Le catalogue garde ses
+autres rôles (noms exacts, garde-fou de couverture du propriétaire, § 13).
+
+**La règle** (`scoring/feasibility.py`). Celle du § 13 (avec ses décisions du 21/10 : visa non
+dit sans effet au niveau « rêve », régions jugées par leurs pays), par niveau, pour toute offre (le barème
+de l'IA plafonne un poste salarié à 49 : le seuil d'intérêt de 70 ne laisse passer qu'un stage,
+un programme, ou un vrai stage rangé en poste) et aucune règle qui ferme (niveau trop haut, non
+vérifiable ou ambigu au-dessus du sien — « Student Researcher » —, `type:*`, langue non parlée,
+visa refusé, hors zone) :
+
+| Niveau | Visa non dit | Sans texte | Écart à 100 qui reste | Exemple : 83 → |
+|---|---:|---:|---:|---:|
+| 1, rêve | 1 | 0,95 | × 0,6 | 90 |
+| 2, cible | 0,75 | 0,92 | × 0,8 | 86 |
+
+La raison commence par « entreprise de rêve (Goldman Sachs) » ou « entreprise cible (…) » ;
+quand une règle ferme la porte, elle le dit aussi : « entreprise de rêve (Citadel), sans bonus ».
+Drapeaux : `entreprise:rêve`, `entreprise:cible` (prime appliquée seulement). Les noms reconnus
+et les niveaux (pas l'ordre dans un niveau) entrent dans `rank_version` : un changement enfile un
+job `rerank` (app), rejoué sans IA. **Le prompt de notation ne lit pas la liste** : l'y mettre
+ferait entrer chaque modification dans `score_version`, donc renoter par l'IA toutes les offres
+du compte. Le bonus « firmes prioritaires » du prompt du propriétaire (`profile.yaml`) reste tel
+quel ; c'est la liste qui décide du classement.
+
+**Offres mortes.** Une reprise LinkedIn / Indeed d'une entreprise cible (d'un compte au moins :
+l'expiration est un fait du catalogue) dont Kairo ne lit aucune page carrière — ou que le
+catalogue dit lue en partie (`partial` : Morgan Stanley, dont le campus n'est pas lu) — n'est plus
+présumée retirée par son âge : verdict « inconnu » ; une copie directe retirée reste une preuve.
+Les offres fermées pour ce seul motif (`aggregator_age`) sont rouvertes à la passe de tête
+(`offers_health.py`, `Unread`). Toute reprise de plus de 60 jours restée ouverte porte « À
+vérifier » dans l'Inbox et la fiche (lien de l'annonce), quel que soit le compte qui regarde.
+
+**Mesure** (faite avec le visa non dit à 0,90 au niveau rêve, avant la fusion avec les
+décisions du § 13 ; depuis, une offre « visa » d'un rêve finit plus haut — Goldman Sachs
+Londres 89 → 95, la copie Citadel Securities (US) 87 → 92 — rangs à remesurer avec la vraie
+liste de Ben) (compte du propriétaire, 21/10, extraits SQL en lecture seule de ses lectures en prod,
+recalculés avec le code de la branche ; avec la règle de rank-v4, la reconstruction retrouve les
+506 notes actuelles, sans écart ; avec rank-v5, 14 offres au niveau ambigu perdent la prime qu'elles
+avaient d'office). Avant = prod au 21/10 (rank-v4, primes d'office). Rang dans l'Inbox Stages, ex aequo
+compris :
+
+| Offre | Avant | S1 : tout en rêve | S2 : rêve / cible choisis |
+|---|---|---|---|
+| Goldman Sachs, Londres, Core Quantitative Strats, Summer Analyst (91, visa) | 50, rang > 1 400 | 89, rang 57-98 | 89, rang 12-18 |
+| JPMorgan, Software Engineer Immersion Program (visa) | 48, rang > 1 400 | 88, rang 99-167 | 88, rang 19-36 |
+| Goldman Sachs, Paris, Core Quantitative Strats, Off-Cycle (84, rouverte) | retirée | 90, rang 22-56 | 90, rang 6-11 |
+| Jane Street, Quantitative Researcher (Summer Internship) | 91, rang 12-21 | 91, rang 12-21 | 91, rang 3-5 |
+| Citadel Securities, Quantitative Research Analyst – Intern (US), copie sans texte | 87, rang 166-190 | 87 | 87, rang 37-44 |
+
+S1 : Ben coche en rêve toutes les firmes que rank-v4 lui donnait d'office, plus Goldman Sachs,
+Morgan Stanley et JPMorgan ; ~56 offres sont déjà à 90 ou plus, la banque reste juste hors des 50
+premières. S2 : rêve = Goldman Sachs, Morgan Stanley, JPMorgan, Jane Street, Citadel, Citadel
+Securities, HRT, Jump, Optiver ; cible = IMC, SIG, Millennium, QRT, Two Sigma, D. E. Shaw,
+G-Research, XTX ; le reste non coché (Amazon, NVIDIA, Palantir… perdent la prime d'office). Offres
+de ces entreprises dans les 50 premières : 6 sûres (13 au mieux) avant, 32 (39) après. Une liste
+où tout est « rêve » ne distingue plus rien : le niveau 2 sert à garder la tête pour les rêves.
+Aucune offre de Morgan Stanley n'est éligible (Tokyo, hors zone, reste à 16). À refaire avec la
+vraie liste de Ben : `rerank.py --user-id <id> --dry-run --report 50` avant le recalcul.
+
+Catalogue (21/10) : onze banques ajoutées à la famille « Banques d'investissement » (Société
+Générale, BNP Paribas, Natixis, Crédit Agricole CIB, Barclays, Deutsche Bank, UBS, Citi, Bank of
+America, Nomura, HSBC), sous les noms relevés au catalogue des offres.
+
+À confirmer par Ben : les valeurs du niveau 2 (0,75 / 0,92 / × 0,8).

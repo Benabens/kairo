@@ -87,6 +87,12 @@ def test_limits_stated_without_a_time_window_are_read(sentence: str, expected: i
         "Applicants may submit up to three application per calendar year across all open roles.",
         "To get the best candidate experience, please consider applying for a maximum of "
         "3 roles within 12 months.",
+        # Goldman Sachs (capture de Ben, 21/10) : 4 PAR ANNÉE DE RECRUTEMENT. La file et le
+        # copilote comptent toutes les candidatures parties chez l'employeur, sans date : lu
+        # comme un plafond tout court, il bloquerait à tort la saison suivante. À lire le jour
+        # où le compte se fera par saison (date d'envoi) — pas avant.
+        "Each applicant has the opportunity to apply to up to 4 separate business / location "
+        "combinations in any given recruiting year.",
         # Thales : un total composé (1 + 3), pas « 3 ».
         "You can apply for one primary role and up to 3 additional roles.",
         # Marotta Controls : rien à voir avec des candidatures.

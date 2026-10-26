@@ -49,6 +49,8 @@ export const CAPTURE_COPY = {
   quotaUntil: (day: string) => `Tu as atteint ta limite de lectures par l'IA. Complète la fiche à la main : elles reviennent le ${day}.`,
   /** Ni Gemini ni file. */
   manual: "L'IA n'est pas disponible pour l'instant : complète la fiche à la main.",
+  /** Compte sans abonnement en cours (plus de plan gratuit) : rien à relancer. */
+  subscription: "La lecture par l'IA est réservée aux abonnés : complète la fiche à la main.",
 } as const;
 
 export interface CaptureNetwork {
@@ -120,7 +122,7 @@ export async function readCapture(input: ReadCaptureInput): Promise<CaptureReadi
  * quota du compte, plafond de dépense, Capture coupée pour les comptes publics, note que
  * plus personne n'attendait, ou panne.
  */
-export type CaptureRefusal = "quota" | "cap" | "closed" | "expired" | "error";
+export type CaptureRefusal = "quota" | "cap" | "closed" | "subscription" | "expired" | "error";
 
 /** Ce que la route lit d'un job `capture_extract` (RLS : celui du compte). */
 export interface CaptureJobRow {
@@ -158,6 +160,7 @@ export function captureJobView(job: CaptureJobRow | null, net: CaptureNetwork): 
     const reason = job.result?.reason;
     if (reason === "quota") return { state: "failed", message: quotaMessage(job.result?.retry_at), retry: false };
     if (reason === "cap" || reason === "closed") return { state: "failed", message: CAPTURE_COPY.manual, retry: false };
+    if (reason === "subscription") return { state: "failed", message: CAPTURE_COPY.subscription, retry: false };
     return failed;
   }
   const note = typeof job.payload?.note === "string" ? job.payload.note : "";

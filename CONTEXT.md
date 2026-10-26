@@ -1,0 +1,311 @@
+# Kairo
+
+Le CRM de recherche de stage, d'emploi et de programmes d'une personne : offres collectées, candidatures suivies, réseau, échéances. Le glossaire de l'interface (signal, offre, annonce, candidature, contact, organisation, rappel) est dans `DESIGN.md` § « UX writing » ; ce fichier tient les termes du domaine qui demandent une définition serrée. Les règles d'implémentation vivent dans `CLAUDE.md` et `docs/`.
+
+## Langage
+
+### Offres
+
+**Signal** :
+Une offre que la personne n'a pas encore triée.
+_Avoid_: lead, nouveauté
+
+**Offre** :
+Un poste, un programme ou un événement du catalogue, tel que Kairo le tient.
+_Avoid_: job, opportunité (en UI)
+
+**Annonce** :
+La page d'origine d'une offre, chez l'employeur ou une plateforme.
+_Avoid_: posting, lien
+
+### Entreprises
+
+**Entreprise** :
+L'employeur d'une offre tel que le compte le reconnaît : son nom normalisé, plus les alias explicites que le compte a posés sur son organisation dans le Réseau. Deux noms ne désignent la même entreprise que par égalité de nom normalisé ou par un alias explicite, jamais par ressemblance.
+_Avoid_ : boîte, société (dans le code, `employerKey` du plafond de candidatures compare encore les noms exacts)
+
+**Historique** (d'une entreprise) :
+Les candidatures du compte dans une entreprise, de la plus récente à la plus ancienne, chacune avec son étape atteinte et son issue.
+_Avoid_ : passé, antécédents
+
+### Candidatures
+
+**Candidature** :
+Une offre que la personne suit, du Wishlist jusqu'à l'offre ou au refus (une carte du Pipeline).
+_Avoid_: application (dans l'interface), dossier
+
+**Étape** :
+Un fait daté de l'histoire d'une candidature (envoyée, test en ligne reçu, entretien, refus…) ; la colonne du Pipeline se déduit de la dernière.
+_Avoid_: statut (pour l'étape elle-même), événement
+
+**Entretien (page Entretiens)** :
+Un entretien ou un test déjà PASSÉ, gardé pour s'en souvenir et s'entraîner (exercices, réponses, captures).
+_Avoid_: échéance (pour ce qui est passé)
+
+**Candidature envoyée** :
+Une candidature partie chez l'employeur : étape « Envoyée » ou au-delà, ou une issue posée. Une offre de la Wishlist ou un dossier en préparation n'en est pas une. À l'écran : « Déjà postulé » (les mots de Ben).
+_Avoid_ : soumise
+
+**Candidature en cours** :
+Une candidature envoyée sans issue.
+
+**Issue** :
+Ce qui clôt une candidature envoyée : refus, sans nouvelles, ou offre. « Ignorée » n'est pas une issue : c'est un tri de l'Inbox.
+
+**Étape atteinte** :
+L'étape la plus avancée qu'une candidature a franchie (envoyée, relancée, réponse, test en ligne, appel, entretien technique, dernier tour, offre), quelle que soit l'étape courante.
+
+**Blocage** :
+L'étape atteinte d'une candidature refusée ou restée sans nouvelles — où elle s'est arrêtée (« refus après le test en ligne », « refus sur dossier »).
+_Avoid_ : échec
+
+**Même poste** :
+Une candidature envoyée dans la même entreprise sur un poste au même intitulé comparable (sans casse, accents, ponctuation, mention de genre ni année : le stage d'été 2027 est le même que celui de 2026). Égalité seulement : une autre ville ou une autre saison dans l'intitulé, c'est un autre poste. Il se dit plus fort que le reste de l'historique ; après un refus, le copilote demande avant de préparer (encore en cours, c'est une double candidature : dite, jamais retenue).
+_Avoid_ : même offre (une offre est une ligne du catalogue), doublon
+
+**Page Entreprises** :
+Le tableau de toutes les candidatures du compte, une ligne chacune, groupées par entreprise sous une ligne de synthèse (la dernière issue, le délai, repostuler dès le…). Un entretien noté dans Entretiens sans candidature dans Kairo y a sa ligne.
+
+**Double candidature** :
+Une candidature préparée ou envoyée dans une entreprise où une autre candidature est en cours. Elle se signale, elle ne se bloque jamais.
+
+**Test en ligne** :
+Une épreuve à passer seul sur une plateforme (HackerRank, CodeSignal…), souvent avant une date.
+_Avoid_: OA, assessment, test technique
+
+**En process** :
+Le fait, posé par entreprise, que la personne y est déjà engagée dans un recrutement.
+_Avoid_: en cours, actif
+
+### Recandidature
+
+**Délai de recandidature** :
+L'attente qu'une entreprise impose entre deux candidatures. Il vient soit d'une annonce, avec sa phrase citée mot pour mot, soit de la personne, qui le note sur l'entreprise — et alors c'est le sien qui compte. Jamais deviné.
+_Avoid_ : cooldown, cool-off, période de carence
+
+**Règle de saison** :
+Une annonce qui limite les candidatures par saison, par cycle ou par an (« one application per role each year », « reapply when the next recruitment season begins »). Elle ne donne pas de date : Kairo la cite, la personne juge.
+
+**Date de recandidature** :
+Le jour où le délai de recandidature est écoulé, compté depuis la dernière trace datée de la dernière candidature terminée (le refus, s'il est daté). Une candidature en cours n'en fait partir aucune. Sans délai connu, il n'y en a pas.
+
+**Repostuler** :
+La liste des offres ouvertes, bien notées pour le compte, des entreprises dont la dernière candidature terminée est un refus, sans candidature en cours, et dont la date de recandidature est passée. Une proposition : rien n'est envoyé ni ajouté sans la personne.
+
+### Échéances
+
+**Échéance** :
+Ce que la personne doit faire, ou à quoi elle doit être, et quand : un entretien, un test en ligne, une date limite de candidature, une relance qu'elle a programmée, autre chose.
+_Avoid_: deadline, tâche, rappel (le rappel est celui d'un contact du Réseau)
+
+**Rendez-vous / À rendre** :
+Les deux façons d'avoir lieu d'une échéance : un rendez-vous commence à son heure (entretien) ; ce qui est à rendre l'est avant sa date limite (test en ligne, candidature).
+
+**Quand** :
+Ce que l'on sait de la date d'une échéance : précise (jour et heure), au jour, approximative (« ~ », montrée comme telle), ou sans date.
+_Avoid_: date estimée, date devinée
+
+**Jour prévu** :
+Le jour où la personne compte faire une échéance à rendre (« à faire mercredi »), distinct de sa date limite.
+_Avoid_: créneau (réservé à une plage horaire écrite telle quelle dans la note)
+
+**Date limite de candidature** :
+La date de l'annonce après laquelle on ne peut plus postuler ; elle vient du catalogue et ne compte que tant que la candidature n'est pas envoyée.
+
+**Relance programmée** :
+Une relance que la personne a datée elle-même ; seule elle est une échéance. La relance suggérée par Kairo après l'envoi reste dans « À faire ».
+_Avoid_: relance automatique
+
+**Bilan** :
+Le texte libre que la personne colle (« Fait / Mardi 20/10… / Plus tard / En attente de réponse / Refus ») pour mettre ses échéances et ses candidatures à jour d'un coup.
+_Avoid_: import, note (la note est celle de la Capture)
+
+**Lecture du bilan** :
+Ce que Kairo tire d'un bilan — échéances, échéances faites, candidatures en attente ou refusées —, chaque élément avec sa citation ; rien n'est écrit avant que la personne la valide.
+_Avoid_: extraction (dans l'interface)
+
+**Rattachement** (d'une échéance) :
+Le lien entre une échéance et une candidature, par le nom de l'entreprise ou un alias explicite de son organisation dans le Réseau, jamais par ressemblance.
+
+### Suivi par e-mail
+
+**E-mail de recruteur** :
+Un e-mail qu'un employeur, ou une plateforme de recrutement en son nom, envoie à la personne au
+sujet d'une de ses candidatures.
+_Avoid_: mail, réponse (« message » seulement dans le code)
+
+**Plateforme de recrutement** :
+Un service qui écrit au nom de l'employeur : outil de candidature (Greenhouse, Lever, Workday…),
+plateforme de test, prise de rendez-vous.
+_Avoid_: ATS (en UI)
+
+**Rattachement** (d'un e-mail) :
+Le lien entre un e-mail de recruteur et UNE candidature : par le domaine de l'employeur, ou par
+son nom (ou un alias déclaré) écrit dans l'e-mail. Jamais par ressemblance ; plusieurs
+candidatures possibles, c'est un rattachement ambigu. Rattacher n'est pas prouver l'expéditeur.
+_Avoid_: matching, association
+
+**Lecture** :
+Ce que Kairo comprend d'un e-mail : accusé de réception, refus, invitation à un entretien, test
+en ligne, offre, ou rien à faire.
+_Avoid_: classification, catégorie (en UI)
+
+**Citation** :
+La phrase de l'e-mail, recopiée mot pour mot, qui justifie une lecture, une date ou un lien.
+Sans citation retrouvée dans l'e-mail, la lecture n'est jamais appliquée seule.
+_Avoid_: extrait, preuve
+
+**Expéditeur authentifié** :
+Un e-mail dont le domaine d'expédition est prouvé par le serveur qui l'a reçu (DMARC, ou DKIM
+aligné sur l'adresse affichée).
+_Avoid_: expéditeur vérifié, de confiance
+
+**Domaine connu** :
+Un domaine d'expédition prouvé pour un employeur : celui de son annonce, ou un domaine dont la
+personne a déjà appliqué un e-mail pour cette entreprise. Un domaine qui ressemble seulement au
+nom ne l'est pas.
+_Avoid_: domaine de confiance, domaine officiel
+
+**Effet** :
+Ce qu'une lecture change dans Kairo : une étape ajoutée à la candidature, son échéance,
+« en process » posé.
+_Avoid_: action
+
+**Appliqué seul** / **À vérifier** / **Noté** :
+Le sort d'un e-mail lu : son effet est posé sans attendre (et s'annule), ou il attend l'accord de
+la personne, ou il n'a aucun effet et reste seulement au journal.
+_Avoid_: auto, proposé, ignoré (en UI)
+
+**Journal du courrier** :
+La liste des e-mails de recruteurs lus par Kairo et de ce qu'il en a fait (écran « Courrier »).
+_Avoid_: historique, log
+
+**Boîte connectée** :
+La boîte Gmail d'un compte, connectée en un clic (« Connecter Gmail », 177) et lue en lecture
+seule par le worker ; celle du propriétaire par son Mac. Le jeton est scellé hors de la base.
+_Avoid_: synchronisation, intégration Gmail
+
+**Adresse de suivi** :
+L'adresse personnelle et secrète à laquelle une personne fait suivre ses e-mails de recruteurs.
+_Avoid_: adresse de transfert, alias
+
+**Candidature trouvée** :
+Une candidature que Kairo retrouve dans un e-mail de recruteur qui ne se rattache à aucune
+candidature du compte : employeur et intitulé cités mot pour mot, datée de l'e-mail. Ajoutée seule
+au Pipeline quand tout est prouvé (expéditeur authentifié, employeur prouvé, citation), sinon
+« à vérifier » ; la même déjà dans Kairo reçoit l'e-mail, jamais une seconde carte.
+_Avoid_: candidature importée, détectée, découverte (en UI)
+
+**Employeur prouvé** :
+L'e-mail vient d'une plateforme de recrutement (ou d'un relais connu, LinkedIn « jobs-noreply »),
+ou d'un domaine d'une annonce de cet employeur. Un domaine qui reprend seulement le nom ne prouve
+rien.
+_Avoid_: employeur vérifié
+
+**Rattrapage** :
+La relecture des mois passés de la boîte Gmail (`mail_sync.py backfill`), semaine par semaine,
+reprenable. N'existe pas pour l'adresse de suivi.
+_Avoid_: import, backfill (en UI)
+
+### Réseau : chemins vers une entreprise
+
+**Toi** :
+Le compte lui-même, point de départ de tout chemin. Ce que Kairo sait de toi, c'est **ton parcours**.
+_Avoid_ : utilisateur, moi, profil
+
+**Ton parcours** :
+Ce que tu as dit de toi au Réseau : tes écoles, tes employeurs, ta ville, les groupes dont tu fais partie. Rien n'y entre sans toi.
+_Avoid_ : profil (le profil candidat est celui du copilote)
+
+**Lien** :
+Ce qui relie deux points du Réseau (toi, un contact, une personne du carnet, une organisation, un groupe), toujours avec sa preuve.
+_Avoid_ : relation, arête, connexion
+
+**Preuve** :
+D'où Kairo tient un lien : une note de la Capture (avec sa citation), ta saisie, un import de ton carnet, ton parcours. Un lien sans preuve n'existe pas.
+_Avoid_ : source (à l'écran, réservé aux sources d'offres ; le code dit `source_kind`), indice
+
+**Contact direct** :
+Un contact que tu connais, d'après une preuve : ce que tu as dit de lui, une rencontre, un échange, ou sa présence dans ton carnet. Un contact sans preuve de ce genre est « connu de ton Réseau », pas direct.
+_Avoid_ : ami, connexion de 1er niveau
+
+**Carnet** :
+Les personnes importées de ton propre export LinkedIn (Connections.csv) ou de tes contacts (Google, vCard). Elles comptent comme contacts directs, mais ne sont pas des contacts du Réseau tant que tu ne les y ajoutes pas.
+_Avoid_ : connexions, import, annuaire
+
+**Chemin** :
+Une suite de liens prouvés qui va de toi à une personne liée à l'entreprise cible. Son **degré** est le nombre de personnes sur le chemin : 1er degré = tu connais directement quelqu'un qui y est.
+_Avoid_ : parcours (c'est ton parcours), route, intro
+
+**Lien fort / lien faible** :
+La chaleur d'un lien entre deux personnes : fort = famille, ami·e proche, camarade de promo ; moyen = collègue, rencontre, échange ; faible = simple connaissance, carnet seul, même employeur sans plus. Un chemin vaut son lien le plus faible.
+_Avoid_ : score, proximité
+
+**Affinité** :
+Ce qu'une personne de l'entreprise cible partage avec ton parcours, prouvé des deux côtés : même école, même employeur, même ville, même groupe. Une affinité n'est pas un chemin : elle dit à qui écrire quand personne ne fait le pont.
+_Avoid_ : point commun deviné, communauté (sauf groupe créé par toi)
+
+**À confirmer** :
+Une valeur de ton carnet qui contredit ta saisie (LinkedIn dit QRT, ta fiche dit Jane Street). Elle ne compte dans aucun chemin tant que tu n'as pas tranché ; refusée, elle n'est jamais reproposée.
+_Avoid_ : conflit, doublon
+
+### Mon CV (préparation aux entretiens)
+
+**CV** :
+Le PDF que la personne a déposé dans Réglages › Copilote › Documents ; un seul par compte.
+_Avoid_ : résumé, curriculum
+
+**Ligne** :
+Un morceau du CV qui se défend seul en entretien : une formation, une expérience, une puce, un projet, une ligne de compétences ou une activité.
+_Avoid_ : entrée, item, bloc
+
+**En-tête** :
+Le haut du CV (nom, coordonnées, liens personnels) ; il est lu mais n'est pas une Ligne préparée et ne part jamais au modèle.
+
+**Découpage** :
+La liste ordonnée des Lignes du CV, proposée par des règles à partir du PDF puis corrigée par la personne.
+_Avoid_ : parsing, extraction
+
+**Ligne retirée** :
+Une Ligne qui a une Fiche mais n'est plus dans le CV actuel ; elle est gardée tant que la personne ne la supprime pas.
+
+**Fiche** :
+Tout ce qui prépare une Ligne : Histoire, Chiffres, Liens, Diagramme, Questions, Pièges, À ne pas affirmer, Notes.
+_Avoid_ : carte, note de préparation
+
+**Histoire** :
+Le récit d'une Ligne en quatre temps (situation, objectif, ce que la personne a fait, résultat).
+_Avoid_ : storytelling, pitch
+
+**Chiffre** :
+Un nombre de la Ligne et la façon de le défendre ; il vient toujours du CV ou d'une saisie de la personne.
+
+**Notes** :
+Ce que la personne sait d'une Ligne et qui n'est pas sur le CV ; une Source au même titre que le CV.
+
+**Source** :
+La Ligne du CV, la saisie de la personne ou son profil candidat d'où vient un fait, avec le passage qui le dit.
+
+**Proposition** :
+Ce que l'IA a écrit et que la personne n'a ni repris ni écarté ; elle ne remplace jamais un texte de la personne.
+_Avoid_ : suggestion, brouillon IA
+
+**À confirmer** (d'une Proposition) :
+L'état d'une Proposition qui avance un fait sans Source vérifiée.
+
+**Piège** :
+Une formulation à éviter en entretien et celle à dire à la place.
+
+**À ne pas affirmer** :
+Une affirmation que la personne ne doit pas faire sur cette Ligne, même si elle est tentante.
+
+**Préparation** :
+Ce que Kairo assemble pour une candidature arrivée à l'étape Entretien : les Lignes les plus utiles pour ce poste, les questions de sa Famille de poste et l'Entraînement.
+_Avoid_ : prépa, brief
+
+**Famille de poste** :
+Le genre d'entretien qu'appelle une offre : quant, développement logiciel, data, ou autre.
+
+**Entraînement** :
+Une question à la fois : la personne répond, puis voit la réponse qu'elle avait préparée.
+_Avoid_ : quiz, mock

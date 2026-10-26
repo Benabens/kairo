@@ -23,8 +23,11 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Tout sauf les assets statiques (le manifest et les logos restent publics).
+  // Tout sauf les assets statiques (le manifest et les logos restent publics) et les routes de Vercel
+  // (`/_vercel/insights/*` : script et envois de la mesure d'audience, lib/analytics.ts). Vercel les sert
+  // déjà avant le middleware (vérifié le 18/10) ; l'exclusion garantit qu'un visiteur sans session n'y
+  // serait jamais renvoyé vers /login.
   matcher: [
-    "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|logo/|apple-touch-icon).*)",
+    "/((?!_next/static|_next/image|_vercel/|favicon\\.ico|manifest\\.webmanifest|logo/|apple-touch-icon).*)",
   ],
 };

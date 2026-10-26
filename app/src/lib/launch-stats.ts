@@ -1,6 +1,6 @@
 /**
  * Compteur de lancement (Réglages, propriétaire) — module pur. Lit ce que rend
- * `launch_stats` (migration 131) : des agrégats seulement, jamais un compte nommé.
+ * `launch_stats` (migration 191) : des agrégats seulement, jamais un compte nommé.
  * Testé par `__tests__/launch-stats.test.mts`.
  */
 
@@ -35,7 +35,7 @@ export interface LaunchStats {
 /** Début du lancement public (inscriptions ouvertes le 11/10/2026 au soir). */
 export const LAUNCH_SINCE = "2026-10-11";
 
-/** Définitions affichées sous le tableau (les mêmes qu'en SQL, migration 131). */
+/** Définitions affichées sous le tableau (les mêmes qu'en SQL, migration 191). */
 export const DEFINITIONS = {
   activated: "Activé : a suivi ou ignoré au moins une offre dans les 24 h après l’inscription.",
   activeJ7:

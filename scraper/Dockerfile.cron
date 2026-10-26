@@ -1,0 +1,21 @@
+# Passes planifiées de Kairo (cron.py, docs/CRONS.md) — services cron Railway « kairo-scan »
+# (KAIRO_CRON_PASS=daily) et « kairo-season » (KAIRO_CRON_PASS=season) : même image,
+# répertoire racine `scraper`, RAILWAY_DOCKERFILE_PATH=Dockerfile.cron.
+# Image Python seule, comme le runner GitHub d'avant : aucune source du scan n'ouvre de navigateur.
+FROM python:3.12-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
+
+COPY . .
+RUN useradd --create-home worker && chown -R worker /app
+USER worker
+
+# Forme exec : cron.py est le processus 1, il reçoit lui-même le SIGTERM et arrête l'étape en
+# cours avec lui. Il sort quand la passe est finie (un cron Railway qui ne sort pas fait
+# sauter les suivants).
+CMD ["/app/.venv/bin/python", "cron.py"]

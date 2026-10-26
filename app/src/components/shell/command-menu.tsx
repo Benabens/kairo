@@ -3,20 +3,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { compareByScore, SPACES } from "@/lib/constants";
+import { useMarkOf } from "@/components/history/company-history";
+import { offerMark, standingOf, type OfferMark } from "@/lib/company-history";
+import { entreprisesHref } from "@/lib/company-book";
+import { localToday } from "@/lib/company-process";
+import { compareByScore, isProvisionalScore, SPACE_LABELS, SPACES } from "@/lib/constants";
 import { searchOpportunities } from "@/lib/data-actions";
 import { runScan } from "@/lib/scan";
-import { foldText, matchesWords, SEARCH_LIMIT, SEARCH_MIN_CHARS, searchWords } from "@/lib/search";
-import { useAppState, useAppStore } from "@/lib/store";
+import { foldText, matchesWords, SEARCH_LIMIT, SEARCH_MIN_CHARS, searchWords, splitRetired } from "@/lib/search";
+import { leaveOverlay } from "@/lib/offer-nav";
+import { offerHref, opensElsewhere } from "@/lib/offer-route";
+import { cityOf } from "@/lib/inbox";
+import { EXPIRED_BADGE } from "@/lib/offer-health";
+import { ScoreBadge } from "@/components/ui/atoms";
+import { openOfferInNewTab } from "@/components/ui/offer-link";
+import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { matchesQuery } from "@/lib/reseau/contacts";
 import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import type { Opportunity } from "@/lib/types";
-
-const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<
-  Opportunity["space"],
-  string
->;
 
 /** Délai après la dernière frappe avant d'interroger le serveur. */
 const REMOTE_DEBOUNCE_MS = 180;
@@ -25,6 +30,11 @@ const REMOTE_DEBOUNCE_MS = 180;
 interface RemoteResult {
   key: string;
   ids: string[];
+}
+
+/** L'offre choisie au clavier (Cmd / Ctrl + Entrée) : lue sur l'élément sélectionné de la palette. */
+function selectedOfferId(): string | null {
+  return document.querySelector<HTMLElement>(".cmdk [cmdk-item][data-selected='true'][data-offer]")?.dataset.offer ?? null;
 }
 
 export function CommandMenu() {
@@ -37,6 +47,7 @@ export function CommandMenu() {
   const { space, setSpace } = useSpace();
   const network = useNetworkState();
   const networkStore = useNetworkStore();
+  const markOf = useMarkOf();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -85,7 +96,11 @@ export function CommandMenu() {
   const [searching, setSearching] = useState(false);
   const [remoteError, setRemoteError] = useState(false);
   const cache = useRef(new Map<string, string[]>());
+  // Annonces retirées vues par la recherche (125) : elles descendent sous les offres ouvertes.
+  const [retiredIds, setRetiredIds] = useState<ReadonlySet<string>>(() => new Set());
   const seq = useRef(0);
+  const [mac, setMac] = useState(true);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
 
   useEffect(() => {
     if (open) return;
@@ -113,9 +128,11 @@ export function CommandMenu() {
     setRemoteError(false);
     const timer = setTimeout(async () => {
       try {
-        const rows = await searchOpportunities(key);
+        const { rows, expired } = await searchOpportunities(key);
         // Réponse valide pour sa requête, même dépassée : on la garde en cache.
         store.absorb(rows);
+        const gone = Object.keys(expired);
+        if (gone.length) setRetiredIds((prev) => new Set([...prev, ...gone]));
         const ids = rows.map((o) => o.id);
         cache.current.set(key, ids);
         if (id === seq.current) setRemote({ key, ids });
@@ -145,6 +162,11 @@ export function CommandMenu() {
     }
     return Array.from(byId.values()).sort(compareByScore).slice(0, SEARCH_LIMIT);
   }, [active, opportunities, words, remote, key, state.opportunities]);
+  // Une offre suivie retirée est connue dès le chargement ; les autres, par la recherche.
+  const { open: openResults, retired: retiredResults } = useMemo(
+    () => splitRetired(results, new Set([...retiredIds, ...Object.keys(state.offerExpiries)])),
+    [results, retiredIds, state.offerExpiries],
+  );
 
   // Entrées statiques : filtrées sur le libellé, sans accents ni casse.
   const folded = foldText(query.trim());
@@ -159,18 +181,28 @@ export function CommandMenu() {
    * Navigation seulement si la route change : un `push` vers la route
    * courante rejoue tout le layout serveur (bootstrap Supabase, ~2,5 s) pour
    * rien — et le rendu qui en résulte volait le focus à la palette.
+   * Une fiche ouverte se ferme : sur le même écran par le retour arrière (son adresse s'en va),
+   * vers un autre écran en remplaçant son adresse (pas d'entrée d'historique en trop).
    */
   function go(href: string) {
+    if (store.getState().drawerId) {
+      if (pathname === href) return store.closeDrawer();
+      leaveOverlay();
+      store.closeDrawer();
+      router.replace(href);
+      return;
+    }
     if (pathname !== href) router.push(href);
   }
 
+  /**
+   * L'offre s'ouvre en fiche par-dessus l'écran courant, son adresse suit (`/offres/<id>`) : le
+   * retour arrière y ramène. Plus de saut vers l'Inbox ou le Pipeline (refonte du 21/10).
+   */
   function openOpportunity(opp: Opportunity) {
-    const tracked = !!state.applications[opp.id];
     // Une seule fenêtre à la fois : la fiche d'offre remplace une fiche contact ou la Capture.
     networkStore.closeContact();
-    setSpace(opp.space);
     store.openDrawer(opp.id);
-    go(tracked ? "/pipeline" : "/inbox");
   }
 
   if (!open) return null;
@@ -179,7 +211,11 @@ export function CommandMenu() {
     { label: "Aller à Aujourd'hui", href: "/" },
     { label: "Aller à l'Inbox", href: "/inbox" },
     { label: "Aller au Pipeline", href: "/pipeline" },
+    { label: "Aller aux Entreprises", href: "/entreprises" },
+    { label: "Aller aux Échéances", href: "/echeances" },
+    { label: "Aller aux Entretiens", href: "/entretiens" },
     { label: "Aller au Réseau", href: "/reseau" },
+    { label: "Chercher un chemin vers une entreprise", href: "/reseau/chemins" },
     { label: "Aller à la Capture", href: "/capture" },
     { label: "Aller aux Réglages", href: "/reglages" },
   ];
@@ -190,6 +226,8 @@ export function CommandMenu() {
     network.available && ["Noter une rencontre", "capture contact réseau"].some((l) => showsStatic(l));
   const contacts = network.available && active ? network.contacts.filter((c) => matchesQuery(c, query)).slice(0, 8) : [];
   const spacesShown = SPACES.filter((s) => showsStatic(`Espace : ${s.label}`));
+  // Les entreprises où une candidature est partie, par leur nom ou un alias explicite : vers la page Entreprises.
+  const companies = active ? companiesMatching(selectHistoryIndex(state), words) : [];
   const pendingRemote = searching && remote?.key !== key;
 
   return (
@@ -202,6 +240,14 @@ export function CommandMenu() {
         shouldFilter={false}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
+          // Cmd / Ctrl + Entrée sur une offre : sa page dans un nouvel onglet (la palette reste ouverte).
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            const id = selectedOfferId();
+            if (id) {
+              e.preventDefault();
+              openOfferInNewTab(id);
+            }
+          }
         }}
       >
         <Command.Input
@@ -261,39 +307,79 @@ export function CommandMenu() {
             </Command.Group>
           ) : null}
 
-          {results.length > 0 ? (
-            <Command.Group heading={pendingRemote ? "Offres · recherche dans tout le catalogue…" : "Offres"}>
-              {results.map((opp) => (
+          {companies.length > 0 ? (
+            <Command.Group heading="Entreprises">
+              {companies.map((c) => (
                 <CmdItem
-                  key={opp.id}
-                  label={`${opp.company} — ${opp.title}`}
-                  value={`opp ${opp.id}`}
-                  hint={
-                    (opp.score === null ? "—" : String(opp.score)) +
-                    (opp.space === space ? "" : ` · ${SPACE_LABEL[opp.space]}`)
-                  }
+                  key={c.key}
+                  label={c.name}
+                  value={`entreprise ${c.key}`}
+                  mark={c.mark}
                   go
-                  onSelect={() => run(() => openOpportunity(opp))}
+                  onSelect={() => run(() => go(entreprisesHref(c.name)))}
                 />
               ))}
             </Command.Group>
           ) : null}
+
+          {openResults.length > 0 ? (
+            <Command.Group heading={pendingRemote ? "Offres · recherche dans tout le catalogue…" : "Offres"}>
+              {openResults.map((opp) => (
+                <OfferItem key={opp.id} opp={opp} space={space} mark={markOf(opp)} onOpen={() => run(() => openOpportunity(opp))} />
+              ))}
+            </Command.Group>
+          ) : null}
+          {retiredResults.length > 0 ? (
+            <Command.Group heading="Annonces retirées">
+              {retiredResults.map((opp) => (
+                <OfferItem key={opp.id} opp={opp} space={space} mark={markOf(opp)} retired onOpen={() => run(() => openOpportunity(opp))} />
+              ))}
+            </Command.Group>
+          ) : null}
         </Command.List>
+        {results.length > 0 ? (
+          <p className="cmdk-foot" aria-hidden="true">
+            <span><kbd>↵</kbd> ouvrir la fiche</span>
+            <span><kbd>{mac ? "⌘" : "Ctrl"}</kbd><kbd>↵</kbd> nouvel onglet</span>
+          </p>
+        ) : null}
       </Command>
     </>
   );
+}
+
+/** Les entreprises de l'historique dont le nom (ou un alias explicite) contient tous les mots ; cinq au plus. */
+function companiesMatching(index: ReturnType<typeof selectHistoryIndex>, typed: string[]): { key: string; name: string; mark: OfferMark | null }[] {
+  const today = localToday();
+  // Sans casse ni accents, comme les noms comparés (« générale » trouve Société Générale).
+  const words = typed.map(foldText);
+  const out: { key: string; name: string; mark: OfferMark | null }[] = [];
+  for (const history of new Set(index.byKey.values())) {
+    if (out.length >= 5) break;
+    const names = [foldText(history.name), ...history.keys];
+    if (!words.every((w) => names.some((n) => n.includes(w)))) continue;
+    // Le nom sous lequel on la cherche (« amazon » → Amazon, pas AWS), sinon le plus récent.
+    const spelled = [...new Set(history.applications.map((p) => p.company))].find((n) => words.every((w) => foldText(n).includes(w))) ?? history.name;
+    const standing = standingOf(spelled, null, index);
+    if (!standing || standing.sent.length === 0) continue;
+    out.push({ key: history.keys[0], name: spelled, mark: offerMark(standing, today) });
+  }
+  return out;
 }
 
 function CmdItem({
   label,
   value,
   hint,
+  mark,
   go,
   onSelect,
 }: {
   label: string;
   value?: string;
   hint?: string;
+  /** L'historique de l'entreprise (« Refus le 12/03 pour … ») : dit, jamais cliquable à part. */
+  mark?: OfferMark | null;
   go?: boolean;
   onSelect: () => void;
 }) {
@@ -302,8 +388,69 @@ function CmdItem({
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         {go ? <path d="M5 12h14m-6-6 6 6-6 6" /> : <path d="m13 2-9 13h7l-1 7 9-13h-7z" />}
       </svg>
-      {label}
+      <span className="cmdk-label">{label}</span>
+      {mark ? <span className={`hist-mark cmdk-mark ${mark.tone}`} title={mark.detail}>{mark.text}</span> : null}
       {hint ? <span className="hint">{hint}</span> : null}
+    </Command.Item>
+  );
+}
+
+/**
+ * Une offre trouvée : une ligne, dans cet ordre — la note (alignée), le titre (rogné), l'entreprise
+ * et le lieu, l'historique de l'entreprise (« Refus le 12/03 pour … »), l'espace quand ce n'est
+ * pas celui de l'écran, « Retirée » quand l'annonce l'est.
+ * L'élément est un vrai lien vers la page de l'offre : clic = la fiche, Cmd / Ctrl / Maj + clic,
+ * molette ou « Ouvrir dans un nouvel onglet » = la page complète, comme tout lien.
+ */
+function OfferItem({
+  opp,
+  space,
+  mark = null,
+  retired = false,
+  onOpen,
+}: {
+  opp: Opportunity;
+  space: Opportunity["space"];
+  mark?: OfferMark | null;
+  retired?: boolean;
+  onOpen: () => void;
+}) {
+  const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
+  const otherSpace = opp.space !== space;
+  const label = [
+    opp.title,
+    opp.company,
+    place,
+    opp.score === null ? "pas encore noté" : `score ${opp.score}`,
+    mark ? mark.text.toLowerCase() : "",
+    otherSpace ? `espace ${SPACE_LABELS[opp.space]}` : "",
+    retired ? "annonce retirée" : "",
+  ].filter(Boolean).join(", ");
+  return (
+    <Command.Item asChild value={`opp ${opp.id}`} onSelect={onOpen}>
+      <a
+        className={`cmdk-item cmdk-offer${retired ? " retired" : ""}`}
+        href={offerHref(opp.id)}
+        data-offer={opp.id}
+        aria-label={label}
+        draggable={false}
+        // Avant le clic de cmdk (qui choisit l'élément) : un clic modifié reste au navigateur
+        // (nouvel onglet), un clic simple n'y va pas (la fiche s'ouvre par `onSelect`).
+        onClickCapture={(e) => {
+          if (opensElsewhere(e)) e.stopPropagation();
+          else e.preventDefault();
+        }}
+      >
+        <ScoreBadge score={opp.score} provisional={isProvisionalScore(opp)} />
+        <span className="cmdk-title">{opp.title}</span>
+        <span className="cmdk-meta">
+          {opp.company}
+          {place ? <span className="cmdk-place"> · {place}</span> : null}
+        </span>
+        {mark ? <span className={`hist-mark cmdk-mark ${mark.tone}`} title={mark.detail}>{mark.text}</span> : null}
+        {otherSpace ? <span className="cmdk-space">{SPACE_LABELS[opp.space]}</span> : null}
+        {retired ? <span className="state-badge retired">{EXPIRED_BADGE}</span> : null}
+      </a>
     </Command.Item>
   );
 }

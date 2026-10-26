@@ -33,7 +33,7 @@ class EligibilityJobTests(unittest.TestCase):
         self.today = datetime.now(UTC).replace(hour=0, minute=0, second=1, microsecond=0)
         self.store = {
             "kairo_users": [{"id": "u1", "email": EXT}, {"id": "u0", "email": OWNER}],
-            "subscription": [],
+            "subscription": [{"user_id": "u1", "plan": "pro", "status": "active", "limits": None}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [],
@@ -98,8 +98,8 @@ class EligibilityJobTests(unittest.TestCase):
         ]
 
     def test_the_head_of_the_ranking_is_read_within_what_is_left_of_the_daily_quota(self) -> None:
-        # Compte gratuit : 5 annonces par jour, 2 déjà lues. Le payload ne décide de rien.
-        self._used("requirements", 2)
+        # Abonné : 50 annonces par jour, 47 déjà lues. Le payload ne décide de rien.
+        self._used("requirements", 47)
         job = self._job("requirements", payload={"limit": 100000, "ids": "x", "recheck": True})
         status, calls = self._run(job)
         cmd, env = calls[0]
@@ -112,18 +112,12 @@ class EligibilityJobTests(unittest.TestCase):
         self.assertEqual(env["KAIRO_LLM_BATCH_MODE"], "0")  # appels directs : la passe finit
 
     def test_a_subscriber_gets_the_whole_head(self) -> None:
-        self.store["subscription"].append(
-            {"user_id": "u1", "plan": "pro", "status": "active", "limits": None}
-        )
         _status, calls = self._run(self._job("requirements"))
         self.assertEqual(calls[0][0][2:6], ["--top", "50", "--limit", "50"])
         self.assertEqual(plans.ELIGIBILITY_TOP, 50)
 
     def test_the_head_size_is_a_setting_and_zero_switches_the_whole_chain_off(self) -> None:
         # `KAIRO_ELIGIBILITY_TOP` sur le service : régler ou couper sans redéployer du code.
-        self.store["subscription"].append(
-            {"user_id": "u1", "plan": "pro", "status": "active", "limits": None}
-        )
         with mock.patch.dict(os.environ, {"KAIRO_ELIGIBILITY_TOP": "10"}):
             _status, calls = self._run(self._job("requirements"))
         self.assertEqual(calls[0][0][2:6], ["--top", "10", "--limit", "10"])
@@ -139,8 +133,8 @@ class EligibilityJobTests(unittest.TestCase):
             self.assertEqual(plans.eligibility_top({"KAIRO_ELIGIBILITY_TOP": unreadable}), 50)
 
     def test_quota_spent_means_no_call_and_a_retry_tomorrow(self) -> None:
-        self._used("requirements", 3)
-        self._used("deadlines", 2)  # même quota : extractions du jour
+        self._used("requirements", 30)
+        self._used("deadlines", 20)  # même quota : extractions du jour
         job = self._job("requirements")
         status, calls = self._run(job)
         self.assertEqual((status, calls), ("waiting", []))
@@ -153,11 +147,18 @@ class EligibilityJobTests(unittest.TestCase):
             status, calls = self._run(job)
         self.assertEqual((status, calls), ("waiting", []))
         self.assertIn("plafond global", job["last_error"])
-        self._used("score", 9, cost=0.5)  # plafond du mois du compte gratuit : 0,50 $
+        self._used("score", 9, cost=4.0)  # plafond du mois d'un abonné : 4 $
         job = self._job("requirements")
         status, calls = self._run(job)
         self.assertEqual((status, calls), ("waiting", []))
         self.assertIn("plafond mensuel", job["last_error"])
+
+    def test_without_a_subscription_nothing_is_read(self) -> None:
+        self.store["subscription"].clear()
+        job = self._job("requirements")
+        status, calls = self._run(job)
+        self.assertEqual((status, calls), ("failed", []))
+        self.assertIn("abonnement", job["last_error"])
 
     def test_once_read_the_ranking_of_the_account_is_recomputed(self) -> None:
         self.assertEqual(self._run(self._job("requirements"))[0], "done")

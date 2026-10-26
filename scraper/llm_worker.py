@@ -32,7 +32,9 @@ Prend les jobs `queued` / `waiting` de SON backend dont `run_after` est passé, 
   (`serve_captures`, un fil à part : une longue passe de notation ne le fait pas patienter),
   s'exécute dans le processus (un appel, `capture_extract.py`), et ne « retente plus tard »
   jamais : lu tout de suite, ou échec dit à l'écran. `--captures` ne sert que cette voie
-  (LaunchAgent `com.ben.kairo-capture-worker` sur le Mac du propriétaire).
+  (LaunchAgent `com.ben.kairo-capture-worker` sur le Mac du propriétaire) ;
+- Échéances (migration 161) : un job `agenda_extract` est le bilan qu'une personne a collé
+  dans la page Échéances. Même voie rapide, mêmes règles (`FAST_LANES`, `agenda_extract.py`).
 """
 
 from __future__ import annotations
@@ -46,13 +48,20 @@ import socket
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+import agenda_extract
 import capture_extract
+import cv_sheet
 import db
+from mail import connect as mail_connect
+from mail import read as mail_read
+from mail import resend as mail_resend
 from scoring import limiter, llm, plans, routing
 from scoring.jobs import EX_PENDING, accumulate_usage, advance_progress
 
@@ -82,7 +91,6 @@ STALE_RUNNING_MIN: dict[str, int] = {routing.SDK: 20, routing.CLI: 7 * 60}
 STALE_SWEEP_MIN = 10
 # Notation du jour : après le scrape de 06:00 UTC.
 DAILY_HOUR_UTC = 7
-FREE_ACTIVE_DAYS = 30
 
 # kind → commande (les options viennent du payload, liste blanche par kind).
 KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
@@ -124,6 +132,54 @@ CAPTURE_PURGE_EVERY_MIN = 5
 # effacée passé 10 minutes, par un ménage qui repasse toutes les 5.
 CAPTURE_KEEP_MIN = 10
 _CAPTURE_COLUMNS = "id,user_id,kind,payload,backend,status,attempts,created_at"
+
+
+@dataclass(frozen=True)
+class FastLane:
+    """Une voie rapide : quelqu'un attend la réponse devant son écran — une note de la Capture
+    (115), un bilan des Échéances (161). Un appel, tout de suite ou pas du tout."""
+
+    kind: str
+    # Dans le journal : « capture », « bilan » (jamais le contenu).
+    label: str
+    # Le champ du payload que le modèle lit, et celui du résultat que l'écran attend.
+    content_key: str
+    result_key: str
+    stale_after_s: int
+    call_timeout_s: float
+    read: Callable[[object, dict], dict]
+    public_open: Callable[[], bool]
+    public_env: str
+
+
+FAST_LANES: dict[str, FastLane] = {
+    capture_extract.KIND: FastLane(
+        kind=capture_extract.KIND,
+        label="capture",
+        content_key="note",
+        result_key="extraction",
+        stale_after_s=capture_extract.STALE_AFTER_S,
+        call_timeout_s=capture_extract.CALL_TIMEOUT_S,
+        read=capture_extract.extract,
+        public_open=plans.capture_public_open,
+        public_env=plans.CAPTURE_PUBLIC_ENV,
+    ),
+    agenda_extract.KIND: FastLane(
+        kind=agenda_extract.KIND,
+        label="bilan",
+        content_key="text",
+        result_key="reading",
+        stale_after_s=agenda_extract.STALE_AFTER_S,
+        call_timeout_s=agenda_extract.CALL_TIMEOUT_S,
+        read=agenda_extract.extract,
+        public_open=plans.agenda_public_open,
+        public_env=plans.AGENDA_PUBLIC_ENV,
+    ),
+}
+# Le ménage des voies rapides (RPC) : celui de la Capture (115) toujours là ; ceux qu'une
+# migration plus récente apporte (161) peuvent manquer — leur absence n'arrête rien.
+CAPTURE_PURGE = "capture_job_purge"
+LATER_PURGES: tuple[str, ...] = ("agenda_job_purge",)
 
 
 # Arrêt demandé (SIGTERM d'un redéploiement) : la passe en cours est interrompue et son job
@@ -246,24 +302,6 @@ def _read_usage(path: Path | None) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def subscribers(client, user_ids: set[str]) -> set[str]:
-    """Parmi ces comptes, ceux qui ont un abonnement Pro en cours."""
-    if not user_ids:
-        return set()
-    rows = (
-        client.table("subscription")
-        .select("user_id,plan,status")
-        .in_("user_id", sorted(user_ids))
-        .execute()
-        .data
-    )
-    return {
-        r["user_id"]
-        for r in rows
-        if r.get("plan") == plans.PRO and r.get("status") in ("active", "trialing")
-    }
-
-
 def backends_of(backend: str) -> list[str]:
     """Les backends dont un worker prend les jobs : le sien, et — pour le worker toujours
     allumé (sdk) — les jobs sans IA de tous les comptes."""
@@ -272,10 +310,10 @@ def backends_of(backend: str) -> list[str]:
 
 def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     """Les jobs dus, les plus anciens d'abord. Pour le backend facturé, ceux des abonnés
-    passent devant (à plan égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
-    pas derrière la file des comptes gratuits. Le worker facturé prend aussi les jobs sans
-    IA de tous les comptes, en premier — lus à part, pour qu'une longue file de jobs d'IA ne
-    les repousse pas hors de la fenêtre relue."""
+    passent devant (à statut égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
+    pas derrière les jobs des comptes sans abonnement, que le worker referme. Le worker
+    facturé prend aussi les jobs sans IA de tous les comptes, en premier — lus à part, pour
+    qu'une longue file de jobs d'IA ne les repousse pas hors de la fenêtre relue."""
 
     def due(job_backend: str, count: int) -> list[dict]:
         return (
@@ -293,7 +331,7 @@ def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     first = due(NO_LLM, limit) if NO_LLM in backends_of(backend) else []
     rows = due(backend, max(limit, PICK_POOL))
     if backend == routing.SDK and len(rows) > 1:
-        pro = subscribers(client, {r["user_id"] for r in rows})
+        pro = routing.subscribed_users(client, {r["user_id"] for r in rows})
         rows = sorted(rows, key=lambda r: r["user_id"] not in pro)  # tri stable
     return [*first, *rows][:limit]
 
@@ -327,8 +365,14 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     job_id = job["id"]
     if job["kind"] in NO_LLM_KINDS:
         return run_no_llm_job(client, job, max_attempts=max_attempts, log=log)
-    if job["kind"] == capture_extract.KIND:
+    if job["kind"] in FAST_LANES:
         return run_capture_job(client, job, backend, log=log)
+    if job["kind"] == mail_read.KIND:
+        return run_mail_job(client, job, backend, log=log)
+    if job["kind"] == mail_connect.KIND:
+        return run_mail_gmail_job(client, job, backend, log=log)
+    if job["kind"] == cv_sheet.KIND:
+        return run_cv_sheet_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -401,6 +445,12 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         )
         log(f"  · {job_id[:8]} attend ({e})")
         return "waiting"
+    except routing.NoSubscription as e:
+        # Rien à attendre : sans abonnement, le job ne reprendra pas tout seul. S'abonner rend
+        # l'IA aux jobs suivants (notation du jour, changement de profil).
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=str(e))
+        log(f"  ✗ {job_id[:8]} sans abonnement — aucun appel payant")
+        return "failed"
     except routing.GlobalCapReached as e:
         # Ben peut relever KAIRO_SPEND_CAP_USD en cours de mois : on revérifie régulièrement.
         nxt = min(e.retry_at or now(), now() + timedelta(hours=GLOBAL_CAP_RETRY_H))
@@ -663,6 +713,243 @@ def run_no_llm_job(client, job: dict, *, max_attempts: int = MAX_ATTEMPTS, log=p
 
 
 # --------------------------------------------------------------------------- #
+# Adresse de suivi : les messages de recruteurs reçus pour un compte (migration 156)
+# --------------------------------------------------------------------------- #
+MAIL_RETRY_MIN = 30
+
+
+def purge_mail(client, *, log=print) -> None:
+    """Ménage du courrier, TOUS les comptes (passe d'entretien du worker, pas un job de compte) :
+    messages restés en file de l'adresse de suivi (7 jours), journal ancien (400 jours, défaut
+    de `mail_purge`). Migrations absentes ou panne : rien, on repassera."""
+    for rpc in ("mail_inbound_purge", "mail_purge"):
+        try:
+            gone = int(client.rpc(rpc, {}).execute().data or 0)
+        except Exception:  # noqa: BLE001 — 155 / 156 pas encore appliquées : rien à purger
+            continue
+        if gone:
+            log(f"  · ménage du courrier ({rpc}) : {gone} ligne(s) effacée(s)")
+
+
+def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
+    """Lit les messages en file d'un compte (`mail/resend.py`). Routage, plafonds et quota du
+    plan comme tout job d'IA, vérifiés AVANT l'appel ; jamais un contenu de message ni une
+    adresse dans la file ou le journal (des nombres seulement)."""
+    job_id, user_id = job["id"], job["user_id"]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
+        log(f"  ✗ {job_id[:8]} courrier refusé (compte → {wanted}, worker {backend})")
+        return "failed"
+    pending = client.rpc("mail_inbound_pending", {"p_user": user_id, "p_limit": 40}).execute().data
+    items = max(1, len(pending or []))
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+        if route.backend == routing.SDK:
+            routing.check_quota(
+                client,
+                user_id,
+                estimated_usd=plans.estimate_usd(mail_read.KIND, items),
+                kind=mail_read.KIND,
+                items=items,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+            )
+    except routing.BackendUnavailable as e:
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} courrier en attente ({e})")
+        return "waiting"
+    except (routing.GlobalCapReached, routing.QuotaExceeded) as e:
+        retry = e.retry_at or routing.next_period_start("month")
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} courrier : plafond atteint — reprise {retry:%Y-%m-%d}")
+        return "waiting"
+    except routing.RoutingError as e:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=str(e).replace(email, "[compte]"))
+        return "failed"
+    attempts = int(job.get("attempts") or 0) + 1
+    if not _claim(client, job_id, status="running", attempts=attempts,
+                  started_at=now().isoformat(), last_error=None,
+                  worker=f"{socket.gethostname()}:{os.getpid()}"):
+        log(f"  · {job_id[:8]} courrier déjà pris par un autre worker — ignoré")
+        return "skipped"
+    log(f"  ▶ {job_id[:8]} courrier (compte {str(user_id)[:8]}, {backend})")
+    report = None
+    try:
+        report = mail_resend.run_user(client, route.client, user_id)
+    except Exception as exc:  # noqa: BLE001 — réseau, Resend : le job repassera
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
+                last_error=_capture_failure(exc))
+        log(f"  · {job_id[:8]} courrier interrompu ({_capture_failure(exc)}) — nouvel essai")
+        return "waiting"
+    finally:
+        try:
+            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
+                                 kind=mail_read.KIND, items=report.read if report else 0)
+        except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
+            log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+    # Un message arrivé pendant la lecture a marqué le job « à refaire » (payload.again).
+    finished = (
+        client.table("llm_job")
+        .update({"status": "done", "finished_at": now().isoformat(), "last_error": report.error})
+        .eq("id", job_id)
+        .is_("payload->>again", "null")
+        .execute()
+        .data
+    )
+    if finished:
+        log(f"  ✓ {job_id[:8]} courrier : {report.read} lu(s), {report.recorded} enregistré(s)")
+        return "done"
+    rows = client.table("llm_job").select("payload").eq("id", job_id).execute().data
+    payload = {k: v for k, v in ((rows[0].get("payload") if rows else None) or {}).items()}
+    payload.pop("again", None)
+    _update(client, job_id, status="queued", attempts=attempts - 1,
+            run_after=now().isoformat(), payload=payload)
+    log(f"  · {job_id[:8]} courrier : nouveaux messages pendant la lecture — relancé")
+    return "waiting"
+
+
+# --------------------------------------------------------------------------- #
+# Boîte Gmail connectée (migration 177) : une lecture par job, toutes les 15 minutes
+# --------------------------------------------------------------------------- #
+GMAIL_EVERY_MIN = 15
+# Rattrapage pas fini : le job suivant part presque tout de suite.
+GMAIL_BACKFILL_NEXT_S = 60
+
+
+def enqueue_gmail(client, *, log=print) -> int:
+    """Une lecture (`mail_gmail`) par boîte connectée d'un compte qui a accès, sauf si une attend
+    déjà (`mail_gmail_enqueue`, 177) ; et les jetons des boîtes déconnectées révoqués chez Google
+    (`mail_connect.revoke_pending`). Sans la 177 ou sans la clé : rien."""
+    try:
+        revoked = mail_connect.revoke_pending(client)
+        if revoked:
+            log(f"  · boîtes Gmail : {revoked} accès retiré(s) chez Google")
+    except Exception:  # noqa: BLE001 — 177 absente, clé absente, panne : on repassera
+        pass
+    try:
+        data = client.rpc("mail_gmail_enqueue", {}).execute().data
+    except Exception:  # noqa: BLE001 — 177 pas encore appliquée, ou panne : on repassera
+        return 0
+    n = data if isinstance(data, int) else 0
+    if n:
+        log(f"  · boîtes Gmail : {n} lecture(s) enfilée(s)")
+    return n
+
+
+def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
+    """Lit la boîte Gmail connectée d'un compte (`mail/connect.py`). Routage, plafonds et quota
+    du plan comme tout job d'IA, vérifiés AVANT l'appel ; jamais un contenu ni une adresse dans
+    la file ou le journal (des nombres seulement)."""
+    job_id, user_id = job["id"], job["user_id"]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
+        log(f"  ✗ {job_id[:8]} Gmail refusé (compte → {wanted}, worker {backend})")
+        return "failed"
+    account = mail_connect.account_of(client, user_id)
+    if account is None:
+        # Déconnectée, ou plus d'accès (paywall) : rien à lire, rien à appeler.
+        _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
+        return "done"
+    limit = mail_connect.LIMIT
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+        if route.backend == routing.SDK:
+            # Au plus ce qui reste du quota du plan : jamais une lecture au-delà.
+            left = routing.quota_left(client, user_id, mail_connect.KIND)
+            limit = max(1, min(mail_connect.LIMIT, left))
+            routing.check_quota(
+                client,
+                user_id,
+                estimated_usd=plans.estimate_usd(mail_connect.KIND, limit),
+                kind=mail_connect.KIND,
+                items=limit,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+            )
+        else:
+            # Le propriétaire est lu par son abonnement (rien à compter) : de plus gros lots, pour
+            # que son rattrapage ne dépende pas de la cadence de son Mac.
+            limit = mail_connect.OWNER_LIMIT
+    except routing.BackendUnavailable as e:
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} Gmail en attente ({e})")
+        return "waiting"
+    except (routing.GlobalCapReached, routing.QuotaExceeded) as e:
+        retry = e.retry_at or routing.next_period_start("month")
+        _update(client, job_id, status="waiting", run_after=retry.isoformat(), last_error=str(e))
+        log(f"  · {job_id[:8]} Gmail : plafond atteint — reprise {retry:%Y-%m-%d}")
+        return "waiting"
+    except routing.RoutingError as e:
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=str(e).replace(email, "[compte]"))
+        return "failed"
+    attempts = int(job.get("attempts") or 0) + 1
+    if not _claim(client, job_id, status="running", attempts=attempts,
+                  started_at=now().isoformat(), last_error=None,
+                  worker=f"{socket.gethostname()}:{os.getpid()}"):
+        log(f"  · {job_id[:8]} Gmail déjà pris par un autre worker — ignoré")
+        return "skipped"
+    log(f"  ▶ {job_id[:8]} Gmail (compte {str(user_id)[:8]}, {backend})")
+    outcome = None
+    try:
+        outcome = mail_connect.run_account(client, route.client, account, now=now(), limit=limit)
+    except Exception as exc:  # noqa: BLE001 — réseau, Gmail : le job repassera
+        retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
+        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
+                last_error=_capture_failure(exc))
+        log(f"  · {job_id[:8]} Gmail interrompu ({_capture_failure(exc)}) — nouvel essai")
+        return "waiting"
+    finally:
+        try:
+            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
+                                 kind=mail_connect.KIND, items=outcome.read if outcome else 0)
+        except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
+            log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+    cost = _gmail_cost(outcome.usage)
+    if outcome.retry_after:
+        # Gmail limitait encore le débit après ses attentes : ce qui est lu est gardé, le job
+        # repart plus tard — ni un échec, ni une reconnexion.
+        _update(client, job_id, status="waiting", attempts=0,
+                run_after=(now() + outcome.retry_after).isoformat(), last_error=outcome.error)
+        log(f"  · {job_id[:8]} Gmail : {outcome.read} lu(s), débit limité par Google — "
+            f"reprise dans {int(outcome.retry_after.total_seconds() // 60)} min{cost}")
+        return "waiting"
+    if outcome.more:
+        _update(client, job_id, status="waiting", attempts=0,
+                run_after=(now() + timedelta(seconds=GMAIL_BACKFILL_NEXT_S)).isoformat(),
+                last_error=None)
+        log(f"  ↻ {job_id[:8]} Gmail : {outcome.read} lu(s), rattrapage à suivre{cost}")
+        return "waiting"
+    _update(client, job_id, status="done", finished_at=now().isoformat(),
+            last_error=outcome.error)
+    log(f"  ✓ {job_id[:8]} Gmail : {outcome.read} lu(s){cost}")
+    return "done"
+
+
+def _gmail_cost(usage: dict | None) -> str:
+    """Ce qu'une lecture a coûté chez Google, pour le journal (des nombres seulement)."""
+    if not usage:
+        return ""
+    calls = usage.get("calls") or {}
+    s = (f" · {sum(calls.values())} appels Gmail ({calls.get('list', 0)} listes, "
+         f"{calls.get('metadata', 0)} en-têtes, {calls.get('full', 0)} entiers), "
+         f"{usage.get('units', 0)} unités")
+    if usage.get("throttled"):
+        s += f", {usage['throttled']} refus de débit"
+    if usage.get("waited_s"):
+        s += f", {usage['waited_s']} s d'attente"
+    return s
+
+
+# --------------------------------------------------------------------------- #
 # Capture du Réseau : une note lue pendant que quelqu'un attend (migration 115)
 # --------------------------------------------------------------------------- #
 def _capture_age_s(job: dict) -> float:
@@ -705,7 +992,8 @@ def _fail_capture(
     query = query.eq("status", "running") if running else query.in_("status", ["queued", "waiting"])
     query.execute()
     who = str(job["user_id"])[:8]
-    log(f"  ✗ {job['id'][:8]} capture (compte {who}) : {reason} — {detail[:120]}")
+    label = FAST_LANES[job["kind"]].label if job.get("kind") in FAST_LANES else "capture"
+    log(f"  ✗ {job['id'][:8]} {label} (compte {who}) : {reason} — {detail[:120]}")
     return "failed"
 
 
@@ -717,38 +1005,42 @@ def _capture_failure(exc: BaseException) -> str:
     return f"{type(exc).__name__} {status}" if isinstance(status, int) else type(exc).__name__
 
 
-def _bound_capture_call(llm_client) -> None:
+def _bound_capture_call(
+    llm_client, *, timeout: float = capture_extract.CALL_TIMEOUT_S, lane: str = "capture"
+) -> None:
     """Un appel court, sans longue série de nouvelles tentatives : l'écran attend une minute.
     Et son propre slot d'appel : le budget global (deux appels à la fois) est tenu par les
     passes de notation, derrière lesquelles la note de quelqu'un qui attend ne fait pas la
-    queue — au plus un appel de plus sur la machine."""
+    queue — au plus un appel de plus sur la machine. « Mon CV » a son slot à lui (`lane`)."""
     llm_client.limiter_config = limiter.LimiterConfig(
-        lock_dir=os.path.join(limiter.LOCK_DIR, "capture"), slots=1
+        lock_dir=os.path.join(limiter.LOCK_DIR, lane), slots=1
     )
     backend = getattr(llm_client, "backend", None)
     if hasattr(backend, "timeout"):  # CLI : durée du sous-processus `claude -p`
-        backend.timeout = capture_extract.CALL_TIMEOUT_S
+        backend.timeout = timeout
     sdk = getattr(backend, "client", None)
     if hasattr(sdk, "with_options"):  # SDK anthropic : délai et tentatives de CET appel
-        backend.client = sdk.with_options(timeout=capture_extract.CALL_TIMEOUT_S, max_retries=1)
+        backend.client = sdk.with_options(timeout=timeout, max_retries=1)
 
 
 def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
-    """Lit la note d'un job `capture_extract` — tout de suite ou pas du tout.
+    """Lit le contenu d'un job d'une voie rapide (`FAST_LANES` : la note d'un job
+    `capture_extract`, le bilan d'un job `agenda_extract`) — tout de suite ou pas du tout.
 
     Même règle de routage que tout job d'IA (le propriétaire sur son abonnement, un autre
     compte sur l'API, jamais l'inverse) ; pour l'API : interrupteur du service, plafond global,
     plafond du compte et quota du jour vérifiés AVANT l'appel. Aucune attente « on réessaiera
     dans 30 minutes » : backend indisponible, quota atteint ou erreur du modèle ferment le job
     avec leur raison, que l'écran dit à la personne. Ni la note ni une adresse dans un journal."""
+    lane = FAST_LANES[job["kind"]]
     job_id = job["id"]
     rows = client.table("llm_job").select(_CAPTURE_COLUMNS).eq("id", job_id).execute().data
     job = rows[0] if rows else job
     if job.get("status") not in ("queued", "waiting"):
-        log(f"  · {job_id[:8]} capture déjà prise ou fermée — ignorée")
+        log(f"  · {job_id[:8]} {lane.label} déjà pris ou fermé — ignoré")
         return "skipped"
     payload = job.get("payload") or {}
-    if _capture_age_s(job) > capture_extract.STALE_AFTER_S:
+    if _capture_age_s(job) > lane.stale_after_s:
         return _fail_capture(
             client, job, "expired", "expirée : personne ne l'attend plus", log=log, strip=True
         )
@@ -758,28 +1050,30 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         who = "compte inconnu" if not email else f"compte → {wanted}"
         detail = f"routage refusé : {who}, worker {backend}"
         return _fail_capture(client, job, "error", detail, log=log)
-    note = str(payload.get("note") or "").strip()
-    if not note:
-        return _fail_capture(client, job, "error", "job sans note", log=log, strip=True)
+    content = str(payload.get(lane.content_key) or "").strip()
+    if not content:
+        return _fail_capture(client, job, "error", "job vide", log=log, strip=True)
     try:
         route = routing.resolve_for_user(email, failure_mode="none")
         if route.backend == routing.SDK:
-            if not plans.capture_public_open():
+            if not lane.public_open():
                 return _fail_capture(
                     client,
                     job,
                     "closed",
-                    f"Capture des comptes publics coupée ({plans.CAPTURE_PUBLIC_ENV}=0)",
+                    f"{lane.label} : comptes publics coupés ({lane.public_env}=0)",
                     log=log,
                 )
             routing.check_quota(
                 client,
                 job["user_id"],
-                estimated_usd=plans.estimate_usd(capture_extract.KIND, 1),
-                kind=capture_extract.KIND,
+                estimated_usd=plans.estimate_usd(lane.kind, 1),
+                kind=lane.kind,
                 items=1,
                 engaged=routing.engaged_usd(client, exclude_job_id=job_id),
             )
+    except routing.NoSubscription as e:
+        return _fail_capture(client, job, "subscription", str(e), log=log)
     except routing.GlobalCapReached as e:
         return _fail_capture(client, job, "cap", str(e), log=log)
     except routing.QuotaExceeded as e:
@@ -796,12 +1090,12 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         last_error=None,
         worker=f"{socket.gethostname()}:{os.getpid()}",
     ):
-        log(f"  · {job_id[:8]} capture déjà prise par un autre worker — ignorée")
+        log(f"  · {job_id[:8]} {lane.label} déjà pris par un autre worker — ignoré")
         return "skipped"
-    log(f"  ▶ {job_id[:8]} capture (compte {str(job['user_id'])[:8]}, {backend})")
-    _bound_capture_call(route.client)
+    log(f"  ▶ {job_id[:8]} {lane.label} (compte {str(job['user_id'])[:8]}, {backend})")
+    _bound_capture_call(route.client, timeout=lane.call_timeout_s)
     try:
-        extraction = capture_extract.extract(route.client, {**payload, "note": note})
+        answer = lane.read(route.client, {**payload, lane.content_key: content})
     except Exception as exc:  # noqa: BLE001 — quelle que soit la panne, l'écran doit le savoir
         return _fail_capture(client, job, "error", _capture_failure(exc), log=log, running=True)
     finally:
@@ -812,7 +1106,7 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
                 route,
                 user_id=job["user_id"],
                 job_id=job_id,
-                kind=capture_extract.KIND,
+                kind=lane.kind,
                 items=1,
             )
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
@@ -826,7 +1120,7 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
                 "status": "done",
                 "finished_at": now().isoformat(),
                 "last_error": None,
-                "result": {"extraction": extraction, "model": route.client.model},
+                "result": {lane.result_key: answer, "model": route.client.model},
             }
         )
         .eq("id", job_id)
@@ -835,19 +1129,257 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
         .data
     )
     if not written:
-        log(f"  · {job_id[:8]} capture fermée pendant la lecture — rien n'est rendu")
+        log(f"  · {job_id[:8]} {lane.label} fermé pendant la lecture — rien n'est rendu")
         return "skipped"
-    log(f"  ✓ {job_id[:8]} capture lue")
+    log(f"  ✓ {job_id[:8]} {lane.label} lu")
     return "done"
 
 
-def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
-    """Les notes en file pour CE backend, les plus anciennes d'abord."""
+# --- « Mon CV » : job `cv_sheet` (migration 165) -----------------------------------------
+#
+# Un job par compte (index de la 018) vide la file de ses lignes « à proposer » (`requested_at`).
+# Chaque ligne est un appel, compté comme un élément du quota mensuel du compte. Ce qui ne
+# peut pas être proposé (quota, plafond, service coupé, panne) se dit SUR la ligne
+# (`proposal_error`), jamais dans la file avec du contenu. Le worker n'écrit que la proposition.
+
+CV_PAYWALL = "paywall"  # sans abonnement : « Réservé à l'abonnement Pro » (190), pas un quota
+CV_LANE_LINES = 1  # voie rapide : une ligne par passage, la Capture n'attend pas derrière
+CV_RUN_LINES = 20  # passe ordinaire (Railway en boucle, LaunchAgent du Mac)
+CV_MAX_FAILURES = 3
+_CV_LINE_COLUMNS = "id,user_id,position,kind,section,parent_id,text,retired_at,sheet,requested_at"
+
+
+def _cv_lines(client, user_id: str) -> list[dict]:
+    return client.table("cv_line").select(_CV_LINE_COLUMNS).eq("user_id", user_id).execute().data
+
+
+def _cv_waiting(lines: list[dict]) -> list[dict]:
+    """Les lignes demandées, les plus anciennes demandes d'abord (puis l'ordre du CV)."""
+    waiting = [r for r in lines if r.get("requested_at") and not r.get("retired_at")]
+    return sorted(waiting, key=lambda r: (str(r["requested_at"]), r.get("position") or 0))
+
+
+def _cv_line_failed(
+    client, user_id: str, line_ids: list[str], reason: str, retry_at=None, *, asked=None
+) -> None:
+    """La raison est dite sur chaque ligne ; elle n'est plus « en file ». `asked` : seulement si
+    la demande est celle que l'appel servait (redemandée entre-temps, elle reste en file)."""
+    if not line_ids:
+        return
+
+    def tell(why: str) -> None:
+        query = (
+            client.table("cv_line")
+            .update(
+                {
+                    "requested_at": None,
+                    "proposal_error": why,
+                    "proposal_retry_at": retry_at.isoformat() if retry_at is not None else None,
+                }
+            )
+            .eq("user_id", user_id)
+            .in_("id", line_ids)
+        )
+        if asked is not None:
+            query = query.eq("requested_at", asked)
+        query.execute()
+
+    try:
+        tell(reason)
+    except Exception as exc:  # noqa: BLE001 — seule une base sans la 190 refuse « paywall »
+        if reason != CV_PAYWALL or "proposal_error_check" not in str(exc):
+            raise
+        # La valeur admise la plus proche avant la 190 : « pas ouvertes sur ton compte ».
+        tell("closed")
+
+
+def _cv_fail_waiting(client, user_id: str, reason: str, retry_at=None) -> None:
+    waiting = [r["id"] for r in _cv_waiting(_cv_lines(client, user_id))]
+    _cv_line_failed(client, user_id, waiting, reason, retry_at)
+
+
+def _cv_profile(client, user_id: str, backend: str) -> str:
+    """Le profil candidat du compte comme source (faits de parcours seulement) : le fichier
+    local du propriétaire sur son Mac, la base pour tout autre compte. Absent ou illisible :
+    pas de profil, la fiche se propose depuis le CV seul."""
+    try:
+        if backend == routing.CLI:
+            from apply import profile as prof
+
+            data = prof.closed_profile(prof.load_profile())
+        else:
+            from apply import cloud
+
+            data, _bank, _documents = cloud.load_profile(client, user_id, None, sealed_part=False)
+    except Exception:  # noqa: BLE001 — profil absent, refusé ou illisible : le CV suffit
+        return ""
+    return cv_sheet.profile_text(data)
+
+
+def _cv_close(client, job_id: str, status: str, detail: str | None = None) -> None:
+    client.table("llm_job").update(
+        {"status": status, "finished_at": now().isoformat(), "last_error": detail}
+    ).eq("id", job_id).eq("status", "running").execute()
+
+
+def run_cv_sheet_job(
+    client, job: dict, backend: str, *, log=print, max_lines: int = CV_RUN_LINES
+) -> str:
+    """Propose la fiche des lignes demandées d'un compte, `max_lines` au plus par passage.
+
+    Même routage que tout job d'IA (le propriétaire sur son abonnement, un autre compte sur
+    l'API, jamais l'inverse) ; pour l'API : interrupteur du service, plafond global, plafond et
+    quota mensuel du compte vérifiés AVANT chaque appel. Rend « queued » quand il reste des
+    lignes (le job repasse), « done » sinon. Ni ligne du CV ni adresse dans un journal."""
+    job_id, user_id = job["id"], job["user_id"]
+    rows = (
+        client.table("llm_job")
+        .select("id,user_id,kind,status,attempts")
+        .eq("id", job_id)
+        .execute()
+        .data
+    )
+    job = rows[0] if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} fiches du CV déjà prises — ignoré")
+        return "skipped"
+    who = str(user_id)[:8]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        to = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {to}, worker {backend}"
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
+        _cv_fail_waiting(client, user_id, "error")
+        log(f"  ✗ {job_id[:8]} fiches du CV (compte {who}) : {detail}")
+        return "failed"
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} fiches du CV déjà prises par un autre worker — ignoré")
+        return "skipped"
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+    except (routing.BackendUnavailable, routing.RoutingError) as e:
+        _cv_fail_waiting(client, user_id, "error")
+        _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
+        log(f"  ✗ {job_id[:8]} fiches du CV (compte {who}) : routage indisponible")
+        return "failed"
+    _bound_capture_call(route.client, timeout=cv_sheet.CALL_TIMEOUT_S, lane="cv")
+    profile = _cv_profile(client, user_id, route.backend)
+    done = failures = 0
+    while done < max_lines:
+        lines = _cv_lines(client, user_id)
+        waiting = _cv_waiting(lines)
+        if not waiting:
+            break
+        target = waiting[0]
+        asked = target["requested_at"]  # la demande servie par CET appel
+        if route.backend == routing.SDK:
+            stop = None
+            try:
+                if not plans.cv_public_open():
+                    stop = ("closed", None, f"{plans.CV_PUBLIC_ENV}=0")
+                else:
+                    routing.check_quota(
+                        client,
+                        user_id,
+                        estimated_usd=plans.estimate_usd(cv_sheet.KIND, 1),
+                        kind=cv_sheet.KIND,
+                        items=1,
+                        engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+                    )
+            except routing.GlobalCapReached:
+                stop = ("cap", None, "plafond global atteint")
+            except routing.NoSubscription:
+                # Avant le quota : sans abonnement, ce n'est pas « le quota du mois » qui manque.
+                stop = (CV_PAYWALL, None, "abonnement requis")
+            except routing.QuotaExceeded as e:
+                stop = ("quota", e.retry_at, "quota du mois atteint")
+            if stop:
+                reason, retry_at, detail = stop
+                _cv_line_failed(client, user_id, [r["id"] for r in waiting], reason, retry_at)
+                _cv_close(client, job_id, "failed", detail)
+                log(f"  ✗ {job_id[:8]} fiches du CV (compte {who}) : {reason}")
+                return "failed"
+        route.client.stats = llm.Stats()  # l'usage de CET appel, pas celui des précédents
+        try:
+            proposal, rejected = cv_sheet.propose(route.client, lines, target["id"], profile)
+        except Exception as exc:  # noqa: BLE001 — la ligne dit l'échec, les autres continuent
+            failures += 1
+            _cv_line_failed(client, user_id, [target["id"]], "error", asked=asked)
+            why = _capture_failure(exc)
+            log(f"  ✗ {job_id[:8]} fiche {target['id'][:8]} (compte {who}) : {why}")
+            if failures >= CV_MAX_FAILURES:
+                _cv_fail_waiting(client, user_id, "error")
+                break
+            continue
+        finally:
+            try:
+                routing.record_usage(
+                    client, route, user_id=user_id, job_id=job_id, kind=cv_sheet.KIND, items=1
+                )
+            except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la fiche
+                log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+        failures = 0
+        client.table("cv_line").update(
+            {
+                "proposal": proposal,
+                "proposal_at": now().isoformat(),
+                "proposal_model": route.client.model,
+                "proposal_error": None,
+            }
+        ).eq("id", target["id"]).eq("user_id", user_id).execute()
+        # Redemandée pendant l'appel : la demande reste, la ligne repassera.
+        client.table("cv_line").update({"requested_at": None}).eq("id", target["id"]).eq(
+            "user_id", user_id
+        ).eq("requested_at", asked).execute()
+        done += 1
+        log(f"  ✓ {job_id[:8]} fiche {target['id'][:8]} proposée ({rejected} écarté(s))")
+    if _cv_waiting(_cv_lines(client, user_id)):
+        requeue = {"status": "queued", "started_at": None}
+        client.table("llm_job").update(requeue).eq("id", job_id).eq("status", "running").execute()
+        return "queued"
+    _cv_close(client, job_id, "done")
+    # Une ligne demandée juste avant la fermeture n'a vu qu'un job « running » : on en rouvre un.
+    if _cv_waiting(_cv_lines(client, user_id)):
+        with contextlib.suppress(Exception):
+            client.table("llm_job").insert(
+                {"user_id": user_id, "kind": cv_sheet.KIND, "backend": backend, "payload": {}}
+            ).execute()
+    return "done"
+
+
+def pick_cv_jobs(client, backend: str, limit: int = 2) -> list[dict]:
+    """Les jobs « Mon CV » en file pour CE backend, les plus anciens d'abord."""
     return (
         client.table("llm_job")
         .select(_CAPTURE_COLUMNS)
         .eq("backend", backend)
-        .eq("kind", capture_extract.KIND)
+        .eq("kind", cv_sheet.KIND)
+        .in_("status", ["queued", "waiting"])
+        # Un job remis en file après une ligne repasse derrière les autres comptes (tour à tour).
+        .order("updated_at")
+        .limit(limit)
+        .execute()
+        .data
+    )
+
+
+def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
+    """Les jobs des voies rapides (notes, bilans) en file pour CE backend, les plus anciens
+    d'abord."""
+    return (
+        client.table("llm_job")
+        .select(_CAPTURE_COLUMNS)
+        .eq("backend", backend)
+        .in_("kind", list(FAST_LANES))
         .in_("status", ["queued", "waiting"])
         .order("created_at")
         .limit(limit)
@@ -857,12 +1389,19 @@ def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
 
 
 def purge_captures(client, *, log=print) -> int:
-    """Ménage (RPC `capture_job_purge`, migration 115) : une note ne reste pas en file — celle
-    d'un écran fermé sans prévenir est effacée, son job annulé. Tous les comptes."""
-    swept = client.rpc("capture_job_purge", {"p_minutes": CAPTURE_KEEP_MIN}).execute().data
+    """Ménage des voies rapides (RPC `capture_job_purge` 115, `agenda_job_purge` 161) : une note
+    ou un bilan ne reste pas en file — celui d'un écran fermé sans prévenir est effacé, son job
+    annulé. Tous les comptes. La note de la Capture d'abord ; une RPC de bilan absente (161 pas
+    encore appliquée) est dite au journal et n'arrête rien."""
+    swept = client.rpc(CAPTURE_PURGE, {"p_minutes": CAPTURE_KEEP_MIN}).execute().data
     count = int(swept or 0)
+    for name in LATER_PURGES:
+        try:
+            count += int(client.rpc(name, {"p_minutes": CAPTURE_KEEP_MIN}).execute().data or 0)
+        except Exception as exc:  # noqa: BLE001 — migration pas encore appliquée
+            log(f"  · ménage {name} indisponible ({type(exc).__name__})")
     if count:
-        log(f"  · ménage : {count} note(s) de Capture effacée(s) de la file")
+        log(f"  · ménage : {count} note(s) ou bilan(s) effacé(s) de la file")
     return count
 
 
@@ -881,6 +1420,11 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_capture_job(client, job, backend, log=log)
+            # « Mon CV » : une ligne par passage, entre deux regards sur les notes en file.
+            for job in pick_cv_jobs(client, backend):
+                if stop.is_set():
+                    break
+                run_cv_sheet_job(client, job, backend, log=log, max_lines=CV_LANE_LINES)
         except Exception as exc:  # noqa: BLE001
             log(f"  ⚠ voie des captures interrompue ({type(exc).__name__}: {exc})")
         stop.wait(interval)
@@ -922,30 +1466,20 @@ def _all(build) -> list[dict]:
 
 
 def active_accounts(client, today: datetime) -> list[str]:
-    """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, et abonné Pro (ou
-    en essai) — ou gratuit connecté depuis moins de 30 jours. Un compte gratuit endormi ne
-    coûte plus rien."""
+    """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, abonnement en cours.
+    Sans abonnement, plus aucune notation par l'IA (paywall du 19/10/2026)."""
     owner = routing.owner_email()
     profiles = _all(lambda: client.table("profile").select("user_id,onboarded_at").order("user_id"))
     onboarded = {p["user_id"] for p in profiles if p.get("onboarded_at")}
     if not onboarded:
         return []
-    pro = {
-        r["user_id"]
-        for r in _all(
-            lambda: client.table("subscription").select("user_id,plan,status").order("user_id")
-        )
-        if r.get("plan") == plans.PRO and r.get("status") in ("active", "trialing")
-    }
-    cutoff = (today - timedelta(days=FREE_ACTIVE_DAYS)).isoformat()
+    pro = routing.subscribed_users(client, None, today)
     out: list[str] = []
-    users = _all(
-        lambda: client.table("kairo_user_activity").select("id,email,last_sign_in_at").order("id")
-    )
+    users = _all(lambda: client.table("kairo_user_activity").select("id,email").order("id"))
     for u in users:
         if u["id"] not in onboarded or (u.get("email") or "").lower() == owner:
             continue
-        if u["id"] in pro or str(u.get("last_sign_in_at") or "") >= cutoff:
+        if u["id"] in pro:
             out.append(u["id"])
     return out
 
@@ -993,7 +1527,7 @@ def serve(
     boucle les lui laisse."""
     lane: tuple[str, ...] = ()
     if capture_client is not None:
-        lane = (capture_extract.KIND,)
+        lane = (capture_extract.KIND, cv_sheet.KIND)
         threading.Thread(
             target=serve_captures,
             args=(capture_client, backend),
@@ -1004,6 +1538,7 @@ def serve(
     daily_done: str | None = None
     daily_retry = now()
     next_sweep = now()
+    next_gmail = now()
     while not stop.is_set():
         today = now()
         if today >= next_sweep:
@@ -1012,6 +1547,12 @@ def serve(
                 requeue_stale(client, backend, log=log)
             except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
                 log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
+            purge_mail(client, log=log)
+        # Les boîtes Gmail connectées (177) : le worker Railway enfile pour TOUS les comptes ; le
+        # Mac du propriétaire lit les siennes (backend claude-cli), le worker Railway les autres.
+        if backend == routing.SDK and today >= next_gmail:
+            next_gmail = today + timedelta(minutes=GMAIL_EVERY_MIN)
+            enqueue_gmail(client, log=log)
         if (
             backend == routing.SDK
             and today.hour >= DAILY_HOUR_UTC

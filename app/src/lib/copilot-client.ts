@@ -22,7 +22,8 @@ export type OpenResult =
   /** `generic` : Kairo ne connaît pas la plateforme de cette offre — la personne va jusqu'au formulaire et clique l'icône. */
   | { ok: true; opened: number; rulesSeeded?: true; resumed?: true; generic?: true }
   /** `inProcess` : le compte est en process dans l'entreprise (126) — la fiche pose la question, puis rappelle avec `confirmInProcess`. */
-  | { ok: false; message: string; signedOut?: true; missing?: true; reload?: true; inProcess?: true; help?: OpenHelp };
+  /** `reapply` : trop tôt pour repostuler, ou une candidature par saison (150-151) — même chemin, avec `confirmReapply`. */
+  | { ok: false; message: string; signedOut?: true; missing?: true; reload?: true; inProcess?: true; reapply?: true; help?: OpenHelp };
 
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
@@ -213,12 +214,13 @@ export async function copilotReady(deps: OpenDeps = browserDeps()): Promise<Read
  * écriture en base peut ne pas être finie — « introuvable » est alors redemandé quelques fois.
  * `extensionId` : l'extension que `copilotReady` vient de trouver (pas de second ping).
  * `confirmInProcess` : la personne a confirmé une nouvelle candidature dans une entreprise où
- * elle est déjà en process (le serveur refuse sans).
+ * elle est déjà en process (le serveur refuse sans). `confirmReapply` : elle a confirmé une
+ * candidature avant la fin du délai de recandidature, ou malgré une règle de saison.
  */
 export async function openInCopilot(
   applicationId: string,
   deps: OpenDeps = browserDeps(),
-  { fresh = false, extensionId, confirmInProcess = false }: { fresh?: boolean; extensionId?: string; confirmInProcess?: boolean } = {},
+  { fresh = false, extensionId, confirmInProcess = false, confirmReapply = false }: { fresh?: boolean; extensionId?: string; confirmInProcess?: boolean; confirmReapply?: boolean } = {},
 ): Promise<OpenResult> {
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
@@ -231,7 +233,7 @@ export async function openInCopilot(
       res = await deps.fetch("/api/copilot/batches", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ application_ids: [applicationId], ...(confirmInProcess ? { confirm_in_process: true } : {}) }),
+        body: JSON.stringify({ application_ids: [applicationId], ...(confirmInProcess ? { confirm_in_process: true } : {}), ...(confirmReapply ? { confirm_reapply: true } : {}) }),
       });
     } catch {
       return { ok: false, message: UNREACHABLE };
@@ -246,6 +248,7 @@ export async function openInCopilot(
     const error = body?.error;
     if (error?.code === "already_running") return { ok: false, message: `${error.message} Reprends-le depuis le panneau du copilote.` };
     if (error?.code === "company_in_process") return { ok: false, inProcess: true, message: error.message };
+    if (error?.code === "reapply_too_early") return { ok: false, reapply: true, message: error.message };
     return { ok: false, message: error?.message ?? "Le remplissage n'a pas pu être créé. Réessaie dans un instant." };
   }
   const message = resumed ? { type: "kairo:run", runId: resumed } : { type: "kairo:batch", batchId: body!.batchId };

@@ -20,6 +20,7 @@ import { mayEnter } from "@/lib/access";
 import { ATTRIBUTION_COOKIE } from "@/lib/attribution";
 import { attributionFor, recordAttribution } from "@/lib/attribution-server";
 import { purgeSupabaseCookies } from "@/lib/auth-guard";
+import { CONSENT_RETURN_COOKIE, afterLoginPath } from "@/lib/oauth-consent";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 type Reason = "forbidden" | "oauth" | "invalid";
@@ -58,9 +59,11 @@ export async function GET(request: NextRequest) {
     return fail("forbidden");
   }
 
-  // Source de l'inscription (migration 131) : la base n'écrit que pour un compte neuf.
+  // Source de l'inscription (migration 191) : la base n'écrit que pour un compte neuf.
   await recordAttribution(supabase, attributionFor(data.user, request.cookies.get(ATTRIBUTION_COOKIE)?.value));
-  const response = NextResponse.redirect(`${origin}/`);
+  // Connexion demandée par le consentement OAuth du serveur MCP : on y retourne (lib/oauth-consent.ts).
+  const response = NextResponse.redirect(`${origin}${afterLoginPath(request.cookies.get(CONSENT_RETURN_COOKIE)?.value)}`);
+  response.cookies.delete(CONSENT_RETURN_COOKIE);
   response.cookies.delete(ATTRIBUTION_COOKIE);
   return response;
 }

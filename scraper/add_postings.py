@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 
 import apply_limits
 import db
+import reapply_delays
 from apply.greenhouse import fetch_schema
 from dedupe import posting_hash
 from sources.ats import ATSBoardsSource, _location_name, _plain_text
@@ -84,6 +85,7 @@ def main() -> None:
     report = db.upsert_opportunities(client, rows)
     # Comme l'ingestion : le plafond de candidatures que l'annonce énonce (migration 111).
     apply_limits.sync(client, rows)
+    reapply_delays.sync(client, rows)  # et son délai de recandidature (migration 151)
     print(
         f"Catalogue : {report.inserted} ajoutée(s), {report.updated} mise(s) à jour, "
         f"{report.unchanged} inchangée(s)"

@@ -1,21 +1,19 @@
-# Sauvegarde nocturne de la base (Supabase en offre gratuite : aucune sauvegarde gérée).
+# Sauvegarde de la base — SECOURS MANUEL. La sauvegarde de chaque nuit tourne sur Railway
+# (service cron kairo-backup, 02:40 UTC, scripts/backup/nightly.sh, docs/BACKUP.md) et dépose
+# ses archives dans un bucket privé. Ce workflow fait la même sauvegarde
+# à la demande (`gh workflow run backup.yml`) et la garde en ARTEFACT du run, 14 jours.
 #
-# Chaque nuit : dump logique (comptes + public + reseau) → RESTAURATION D'ESSAI dans un
-# Postgres jetable, comparée table par table au manifeste → chiffrement (age, clé
-# publique) → artefact gardé 14 jours. Une sauvegarde qui ne se restaure pas fait
-# échouer le run : c'est le run rouge qui alerte (e-mail GitHub + alerte Resend si la clé existe).
+# Dump logique (comptes + public + reseau) → RESTAURATION D'ESSAI dans un Postgres jetable,
+# comparée table par table au manifeste → chiffrement (age, clé publique) → artefact. Une
+# sauvegarde qui ne se restaure pas fait échouer le run.
 #
-# À poser par Ben (docs/BACKUP.md) :
 #   secret   SUPABASE_DB_URL       URL du pooler en mode SESSION (port 5432), mot de passe inclus
 #   variable BACKUP_AGE_RECIPIENT  clé PUBLIQUE age (age1…) — la clé privée ne quitte jamais Ben
-# Optionnels (déjà utilisés par le scraper) : secrets RESEND_API_KEY, KAIRO_ALERT_TO ;
-# variable KAIRO_ALERT_FROM.
+# Optionnels : secrets RESEND_API_KEY, KAIRO_ALERT_TO ; variable KAIRO_ALERT_FROM.
 # Le runner ne détient donc rien qui permette de DÉCHIFFRER une sauvegarde.
 name: Sauvegarde de la base
 
 on:
-  schedule:
-    - cron: "40 2 * * *" # 02:40 UTC — loin du scrape (06:00) et du worker de nuit du Mac
   workflow_dispatch:
 
 concurrency:

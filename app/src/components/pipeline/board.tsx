@@ -36,7 +36,8 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { toast } from "sonner";
-import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { DropMenu, useClickOutside } from "@/components/reseau/ui";
 import {
   APPLICATION_STATUS_LABELS,
@@ -44,11 +45,11 @@ import {
   KANBAN_ARCHIVED_STATUSES,
   KANBAN_COLUMNS,
   SPACE_IDS,
-  SPACES,
+  SPACE_LABELS,
   type KanbanColumn,
 } from "@/lib/constants";
 import { daysSince, formatDateShort, daysUntil, referenceNowMs } from "@/lib/format";
-import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf, nextActionFor } from "@/lib/timeline";
+import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf, fmtDay, nextActionFor } from "@/lib/timeline";
 import { selectTracked, useAppState, useAppStore, withStatus } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { otherSpacesWithApplications } from "@/lib/pipeline-spaces";
@@ -72,8 +73,9 @@ import { SendQueue } from "./send-queue";
 import { ProcessMenu } from "./process-menu";
 import { IN_PROCESS_BADGE, processLine, processOf } from "@/lib/company-process";
 import { EXPIRED_BADGE, expiryHeadline } from "@/lib/offer-health";
+import { Icon } from "@/components/ui/icons";
+import { PageTools } from "@/components/shell/topbar";
 
-const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
 
 // Glyphe « horloge » de l'âge dans l'étape.
 const CLOCK = (
@@ -264,7 +266,7 @@ export function Board() {
   const today = new Date(referenceNowMs()).toISOString().slice(0, 10);
   // Espace vide mais candidatures ailleurs : on le dit et on bascule en un clic.
   const elsewhere = mode !== "space" && shown.length === 0
-    ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABEL[s.id] }))
+    ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABELS[s.id] }))
     : [];
   const dragged = drag ? active.find((o) => o.id === drag.id) ?? null : null;
 
@@ -454,7 +456,7 @@ export function Board() {
         <div className="board-head">
           <h1>Pipeline</h1>
           <p className="board-note">
-            <b>{plural(active.length)}</b> active{active.length > 1 ? "s" : ""} — {mode === "space" ? "tous les espaces" : SPACE_LABEL[space]}
+            <b>{plural(active.length)}</b> active{active.length > 1 ? "s" : ""} — {mode === "space" ? "tous les espaces" : SPACE_LABELS[space]}
             {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
           </p>
           <div className="board-tools">
@@ -467,12 +469,13 @@ export function Board() {
               isDefault={mode === "none"}
               align="right"
             />
+            <PageTools scan={false} />
           </div>
         </div>
 
         {elsewhere.length > 0 ? (
           <div className="board-empty panel">
-            <span>Aucune candidature dans {SPACE_LABEL[space]}.</span>
+            <span>Aucune candidature dans {SPACE_LABELS[space]}.</span>
             {elsewhere.map((s) => (
               <button key={s.id} className="btn btn-ghost btn-sm" onClick={() => setSpace(s.id)}>
                 {plural(s.count)} dans {s.label} — y aller
@@ -606,14 +609,13 @@ export function Board() {
           <div className="arch-body">
             {archived.map((o) => (
               <div
-                className="arch-row"
+                className="arch-row has-olink"
                 key={o.id}
                 tabIndex={0}
-                onClick={() => store.openDrawer(o.id)}
-                onKeyDown={openOnKey(() => store.openDrawer(o.id))}
+                {...offerRowHandlers(o.id, () => store.openDrawer(o.id))}
               >
                 <Tile company={o.company} size={24} />
-                <span className="t"><TitleLink url={o.url}>{o.title}</TitleLink> — {o.company}</span>
+                <span className="t"><OfferLink id={o.id} url={o.url} stretch focusable={false}>{o.title}</OfferLink> — {o.company}</span>
                 <span className="st-label">
                   <span className="st-dot" style={{ "--st": "var(--st-archived)" } as CSSProperties} />
                   {APPLICATION_STATUS_LABELS[o.application!.status]}
@@ -992,7 +994,7 @@ function AddCardForm({
       <input className="field-in" aria-label="Lien de l'annonce" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
       <input className="field-in" aria-label="Lieu (ou Remote)" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
       {error ? <p className="err" role="alert" id="col-add-err">{error}</p> : null}
-      <p className="hint">Dans {SPACE_LABEL[space]}. Offre pas encore notée : elle le sera au prochain rattrapage.</p>
+      <p className="hint">Dans {SPACE_LABELS[space]}. Offre pas encore notée : elle le sera au prochain rattrapage.</p>
       <div className="row">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={pending}>Annuler</button>
         <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Ajout…" : "Ajouter la candidature"}</button>
@@ -1020,24 +1022,32 @@ function useCardFacts(opp: OpportunityWithApplication) {
   // Hors d'elle : l'annonce retirée (125) et le process en cours dans l'entreprise (126).
   const expiry = state.offerExpiries[opp.id] ?? null;
   const process = processOf(opp.company, state.companyProcesses);
-  return { age, line, tone, next, place: shortLoc(opp), expiry, process };
+  // Trouvée dans les e-mails (176) : le message qui l'a créée.
+  const found = state.foundMail[app.id] ?? null;
+  return { age, line, tone, next, place: shortLoc(opp), expiry, process, found };
 }
 
 type CardFacts = ReturnType<typeof useCardFacts>;
 
 /** Le contenu d'une carte — le même sur le tableau, en main et à l'emplacement de dépose. */
-function CardBody({ opp, facts }: { opp: OpportunityWithApplication; facts: CardFacts }) {
-  const { age, line, tone, place, expiry, process } = facts;
+function CardBody({ opp, facts, onOpen }: { opp: OpportunityWithApplication; facts: CardFacts; onOpen?: () => void }) {
+  const { age, line, tone, place, expiry, process, found } = facts;
   return (
     <>
-      {/* Titre = vrai lien vers l'annonce ; le reste de la carte ouvre la fiche (ou se glisse). */}
-      <div className="card-title"><TitleLink url={opp.url}>{opp.title}</TitleLink></div>
+      {/* Titre = vrai lien vers la fiche (Cmd + clic : nouvel onglet) ; le reste de la carte ouvre la
+          fiche aussi, ou se glisse. Pas un arrêt de tabulation : la carte l'est déjà. */}
+      <div className="card-title"><OfferLink id={opp.id} url={opp.url} onOpen={onOpen} focusable={false}>{opp.title}</OfferLink></div>
       {/* Société d'abord : le lieu se rogne avant elle (infobulle = lieu complet). */}
       <div className="card-org" title={opp.location}>
         <Tile company={opp.company} size={24} />
         <span className="co">{opp.company}</span>
         {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
         {expiry ? <span className="state-badge retired" title={expiryHeadline(expiry)}>{EXPIRED_BADGE}</span> : null}
+        {found ? (
+          <span className="card-found" role="img" aria-label="Trouvée dans tes e-mails" title={`Trouvée dans tes e-mails le ${fmtDay(found.receivedAt)} (${found.senderDomain})`}>
+            <Icon name="mail" size={12} />
+          </span>
+        ) : null}
         {place ? (
           <>
             <span className="sep" aria-hidden="true">·</span>
@@ -1127,14 +1137,14 @@ function Card({
       data-id={opp.id}
       {...attributes}
       {...listeners}
-      onClick={open}
-      // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui
-      // suit irait au bouton Fermer que la fiche vient de focaliser, et la
-      // refermerait aussitôt). Sur le lien du titre, c'est le lien qui joue.
-      onKeyDown={openOnKey(open)}
+      // Clic : la fiche ; Cmd / Ctrl / molette : la page de l'offre dans un nouvel onglet.
+      // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui suit irait au
+      // bouton Fermer que la fiche vient de focaliser, et la refermerait aussitôt) ;
+      // Cmd / Ctrl + Entrée, la page dans un nouvel onglet.
+      {...offerRowHandlers(opp.id, open)}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${isProvisionalScore(opp) ? " provisoire" : ""}`}`}
     >
-      <CardBody opp={opp} facts={facts} />
+      <CardBody opp={opp} facts={facts} onOpen={open} />
     </article>
   );
 }

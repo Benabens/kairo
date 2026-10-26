@@ -1,0 +1,641 @@
+{
+  "_source": "scraper/top_firms.yaml — régénérer : cd scraper && uv run python -m scoring.top_firms > ../app/src/lib/fixtures/top-firms.json",
+  "families": [
+    {
+      "key": "bank",
+      "label": "Banques d'investissement",
+      "firms": [
+        {
+          "name": "Goldman Sachs",
+          "aliases": [
+            "Goldman Sachs"
+          ],
+          "keys": [
+            "goldman sachs"
+          ]
+        },
+        {
+          "name": "JPMorgan",
+          "aliases": [
+            "JPMorganChase",
+            "JPMorgan Chase",
+            "JPMorgan Chase & Co.",
+            "J.P. Morgan",
+            "JPMorgan"
+          ],
+          "keys": [
+            "jpmorganchase",
+            "jpmorgan chase",
+            "jpmorgan chase co",
+            "j p morgan",
+            "jpmorgan"
+          ]
+        },
+        {
+          "name": "Morgan Stanley",
+          "aliases": [
+            "Morgan Stanley"
+          ],
+          "keys": [
+            "morgan stanley"
+          ]
+        },
+        {
+          "name": "Jefferies",
+          "aliases": [
+            "Jefferies"
+          ],
+          "keys": [
+            "jefferies"
+          ]
+        },
+        {
+          "name": "Société Générale",
+          "aliases": [
+            "Société Générale",
+            "Societe Generale",
+            "Societe Generale Corporate and Investment Banking - SGCIB"
+          ],
+          "keys": [
+            "societe generale",
+            "societe generale",
+            "societe generale corporate and investment banking sgcib"
+          ]
+        },
+        {
+          "name": "BNP Paribas",
+          "aliases": [
+            "BNP Paribas",
+            "BNP Paribas CIB"
+          ],
+          "keys": [
+            "bnp paribas",
+            "bnp paribas cib"
+          ]
+        },
+        {
+          "name": "Natixis",
+          "aliases": [
+            "Natixis",
+            "Natixis Corporate & Investment Banking",
+            "Natixis CIB Hong Kong"
+          ],
+          "keys": [
+            "natixis",
+            "natixis corporate investment banking",
+            "natixis cib hong kong"
+          ]
+        },
+        {
+          "name": "Crédit Agricole CIB",
+          "aliases": [
+            "Crédit Agricole CIB"
+          ],
+          "keys": [
+            "credit agricole cib"
+          ]
+        },
+        {
+          "name": "Barclays",
+          "aliases": [
+            "Barclays"
+          ],
+          "keys": [
+            "barclays"
+          ]
+        },
+        {
+          "name": "Deutsche Bank",
+          "aliases": [
+            "Deutsche Bank"
+          ],
+          "keys": [
+            "deutsche bank"
+          ]
+        },
+        {
+          "name": "UBS",
+          "aliases": [
+            "UBS"
+          ],
+          "keys": [
+            "ubs"
+          ]
+        },
+        {
+          "name": "Citi",
+          "aliases": [
+            "Citi"
+          ],
+          "keys": [
+            "citi"
+          ]
+        },
+        {
+          "name": "Bank of America",
+          "aliases": [
+            "Bank of America"
+          ],
+          "keys": [
+            "bank of america"
+          ]
+        },
+        {
+          "name": "Nomura",
+          "aliases": [
+            "Nomura"
+          ],
+          "keys": [
+            "nomura"
+          ]
+        },
+        {
+          "name": "HSBC",
+          "aliases": [
+            "HSBC"
+          ],
+          "keys": [
+            "hsbc"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "quant_trading",
+      "label": "Trading quantitatif et tenue de marché",
+      "firms": [
+        {
+          "name": "Jane Street",
+          "aliases": [
+            "Jane Street",
+            "Jane Street Capital"
+          ],
+          "keys": [
+            "jane street",
+            "jane street capital"
+          ]
+        },
+        {
+          "name": "Citadel Securities",
+          "aliases": [
+            "Citadel Securities"
+          ],
+          "keys": [
+            "citadel securities"
+          ]
+        },
+        {
+          "name": "Hudson River Trading",
+          "aliases": [
+            "Hudson River Trading",
+            "HRT"
+          ],
+          "keys": [
+            "hudson river trading",
+            "hrt"
+          ]
+        },
+        {
+          "name": "Jump Trading",
+          "aliases": [
+            "Jump Trading",
+            "Jump Crypto"
+          ],
+          "keys": [
+            "jump trading",
+            "jump crypto"
+          ]
+        },
+        {
+          "name": "Optiver",
+          "aliases": [
+            "Optiver"
+          ],
+          "keys": [
+            "optiver"
+          ]
+        },
+        {
+          "name": "IMC",
+          "aliases": [
+            "IMC Trading",
+            "IMC Financial Markets"
+          ],
+          "keys": [
+            "imc trading",
+            "imc financial markets"
+          ]
+        },
+        {
+          "name": "Susquehanna",
+          "aliases": [
+            "Susquehanna International Group",
+            "Susquehanna",
+            "SIG",
+            "Susquehanna International Group, LLP"
+          ],
+          "keys": [
+            "susquehanna international group",
+            "susquehanna",
+            "sig",
+            "susquehanna international group llp"
+          ]
+        },
+        {
+          "name": "DRW",
+          "aliases": [
+            "DRW",
+            "DRW Trading Group"
+          ],
+          "keys": [
+            "drw",
+            "drw trading group"
+          ]
+        },
+        {
+          "name": "Tower Research",
+          "aliases": [
+            "Tower Research Capital",
+            "Tower Research"
+          ],
+          "keys": [
+            "tower research capital",
+            "tower research"
+          ]
+        },
+        {
+          "name": "XTX Markets",
+          "aliases": [
+            "XTX Markets"
+          ],
+          "keys": [
+            "xtx markets"
+          ]
+        },
+        {
+          "name": "Five Rings",
+          "aliases": [
+            "Five Rings",
+            "Five Rings LLC"
+          ],
+          "keys": [
+            "five rings",
+            "five rings llc"
+          ]
+        },
+        {
+          "name": "Radix Trading",
+          "aliases": [
+            "Radix Trading",
+            "Radix Trading LLC"
+          ],
+          "keys": [
+            "radix trading",
+            "radix trading llc"
+          ]
+        },
+        {
+          "name": "Virtu",
+          "aliases": [
+            "Virtu Financial",
+            "Virtu"
+          ],
+          "keys": [
+            "virtu financial",
+            "virtu"
+          ]
+        },
+        {
+          "name": "Flow Traders",
+          "aliases": [
+            "Flow Traders"
+          ],
+          "keys": [
+            "flow traders"
+          ]
+        },
+        {
+          "name": "Da Vinci",
+          "aliases": [
+            "Da Vinci",
+            "Da Vinci Derivatives",
+            "Da Vinci Trading"
+          ],
+          "keys": [
+            "da vinci",
+            "da vinci derivatives",
+            "da vinci trading"
+          ]
+        },
+        {
+          "name": "Maven Securities",
+          "aliases": [
+            "Maven Securities"
+          ],
+          "keys": [
+            "maven securities"
+          ]
+        },
+        {
+          "name": "Akuna Capital",
+          "aliases": [
+            "Akuna Capital"
+          ],
+          "keys": [
+            "akuna capital"
+          ]
+        },
+        {
+          "name": "Old Mission",
+          "aliases": [
+            "Old Mission",
+            "Old Mission Capital"
+          ],
+          "keys": [
+            "old mission",
+            "old mission capital"
+          ]
+        },
+        {
+          "name": "Chicago Trading Company",
+          "aliases": [
+            "Chicago Trading Company"
+          ],
+          "keys": [
+            "chicago trading company"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "hedge_fund",
+      "label": "Fonds multi-gérants et systématiques",
+      "firms": [
+        {
+          "name": "Citadel",
+          "aliases": [
+            "Citadel",
+            "Citadel LLC"
+          ],
+          "keys": [
+            "citadel",
+            "citadel llc"
+          ]
+        },
+        {
+          "name": "Millennium",
+          "aliases": [
+            "Millennium",
+            "Millennium Management",
+            "Millennium Technology Services"
+          ],
+          "keys": [
+            "millennium",
+            "millennium management",
+            "millennium technology services"
+          ]
+        },
+        {
+          "name": "Point72",
+          "aliases": [
+            "Point72",
+            "Point72 Asset Management",
+            "Cubist",
+            "Cubist Systematic Strategies"
+          ],
+          "keys": [
+            "point72",
+            "point72 asset management",
+            "cubist",
+            "cubist systematic strategies"
+          ]
+        },
+        {
+          "name": "Balyasny",
+          "aliases": [
+            "Balyasny Asset Management L.P.",
+            "Balyasny Asset Management",
+            "Balyasny"
+          ],
+          "keys": [
+            "balyasny asset management l p",
+            "balyasny asset management",
+            "balyasny"
+          ]
+        },
+        {
+          "name": "Two Sigma",
+          "aliases": [
+            "Two Sigma",
+            "Two Sigma Investments"
+          ],
+          "keys": [
+            "two sigma",
+            "two sigma investments"
+          ]
+        },
+        {
+          "name": "D. E. Shaw",
+          "aliases": [
+            "The D. E. Shaw Group",
+            "D. E. Shaw",
+            "D. E. Shaw & Co.",
+            "D. E. Shaw Research",
+            "D. E. Shaw India Private Limited"
+          ],
+          "keys": [
+            "the d e shaw group",
+            "d e shaw",
+            "d e shaw co",
+            "d e shaw research",
+            "d e shaw india private limited"
+          ]
+        },
+        {
+          "name": "G-Research",
+          "aliases": [
+            "G-Research"
+          ],
+          "keys": [
+            "g research"
+          ]
+        },
+        {
+          "name": "Squarepoint",
+          "aliases": [
+            "Squarepoint Capital",
+            "Squarepoint"
+          ],
+          "keys": [
+            "squarepoint capital",
+            "squarepoint"
+          ]
+        },
+        {
+          "name": "Qube Research & Technologies",
+          "aliases": [
+            "Qube Research & Technologies",
+            "Qube Research and Technologies",
+            "QRT"
+          ],
+          "keys": [
+            "qube research technologies",
+            "qube research and technologies",
+            "qrt"
+          ]
+        },
+        {
+          "name": "Man Group",
+          "aliases": [
+            "Man Group",
+            "Man Group plc"
+          ],
+          "keys": [
+            "man group",
+            "man group plc"
+          ]
+        },
+        {
+          "name": "TGS Management Company",
+          "aliases": [
+            "TGS Management Company",
+            "TGS Management Company, LLC"
+          ],
+          "keys": [
+            "tgs management company",
+            "tgs management company llc"
+          ]
+        },
+        {
+          "name": "Laurion Capital Management",
+          "aliases": [
+            "Laurion Capital Management",
+            "Laurion Capital Management LP"
+          ],
+          "keys": [
+            "laurion capital management",
+            "laurion capital management lp"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "big_tech",
+      "label": "Grandes entreprises technologiques",
+      "firms": [
+        {
+          "name": "Google",
+          "aliases": [
+            "Google"
+          ],
+          "keys": [
+            "google"
+          ]
+        },
+        {
+          "name": "Meta",
+          "aliases": [
+            "Meta",
+            "Meta Platforms"
+          ],
+          "keys": [
+            "meta",
+            "meta platforms"
+          ]
+        },
+        {
+          "name": "Apple",
+          "aliases": [
+            "Apple"
+          ],
+          "keys": [
+            "apple"
+          ]
+        },
+        {
+          "name": "Amazon",
+          "aliases": [
+            "Amazon",
+            "Amazon.com",
+            "Amazon Web Services",
+            "Amazon Web Services (AWS)",
+            "AWS",
+            "Amazon Science"
+          ],
+          "keys": [
+            "amazon",
+            "amazon com",
+            "amazon web services",
+            "amazon web services aws",
+            "aws",
+            "amazon science"
+          ]
+        },
+        {
+          "name": "Microsoft",
+          "aliases": [
+            "Microsoft"
+          ],
+          "keys": [
+            "microsoft"
+          ]
+        },
+        {
+          "name": "NVIDIA",
+          "aliases": [
+            "NVIDIA",
+            "NVIDIA AI"
+          ],
+          "keys": [
+            "nvidia",
+            "nvidia ai"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ai_lab",
+      "label": "Laboratoires d'IA",
+      "firms": [
+        {
+          "name": "Google DeepMind",
+          "aliases": [
+            "Google DeepMind",
+            "DeepMind"
+          ],
+          "keys": [
+            "google deepmind",
+            "deepmind"
+          ]
+        },
+        {
+          "name": "OpenAI",
+          "aliases": [
+            "OpenAI"
+          ],
+          "keys": [
+            "openai"
+          ]
+        },
+        {
+          "name": "Anthropic",
+          "aliases": [
+            "Anthropic"
+          ],
+          "keys": [
+            "anthropic"
+          ]
+        },
+        {
+          "name": "Mistral AI",
+          "aliases": [
+            "Mistral AI"
+          ],
+          "keys": [
+            "mistral ai"
+          ]
+        }
+      ]
+    }
+  ]
+}

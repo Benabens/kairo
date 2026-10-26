@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { KairoLockup } from "@/components/shell/brand";
-import { serverOnboarded } from "@/lib/data-server";
+import { serverHasAccess, serverOnboarded } from "@/lib/data-server";
+import { fetchGmailState } from "@/lib/mail-actions";
+import { gmailFull } from "@/lib/mail-gmail";
+import { PAYWALL_PATH } from "@/lib/paywall";
 import { WelcomeForm } from "./welcome-form";
 
 export const metadata: Metadata = { title: "Bienvenue" };
@@ -13,7 +16,12 @@ export const dynamic = "force-dynamic";
  * Réglages. Un compte qui l'a déjà fait n'a rien à faire ici.
  */
 export default async function WelcomePage() {
+  // Paywall : sans abonnement, l'accueil ne s'écrit pas (la base le refuserait) — le paiement d'abord.
+  if (!(await serverHasAccess())) redirect(PAYWALL_PATH);
   if (await serverOnboarded()) redirect("/");
+  // Gmail proposé seulement s'il est ouvert et qu'il reste de la place (sinon : Courrier le dira).
+  const gmail = await fetchGmailState();
+  const gmailOffered = gmail.available && gmail.configured && !gmailFull(gmail);
 
   return (
     <main className="welcome-wrap">
@@ -26,7 +34,7 @@ export default async function WelcomePage() {
             dans Réglages.
           </p>
         </header>
-        <WelcomeForm />
+        <WelcomeForm gmailOffered={gmailOffered} />
       </div>
     </main>
   );

@@ -40,12 +40,22 @@ import {
   savePipelinePrefs as savePipelinePrefsAction,
   saveCompanyProcess as saveCompanyProcessAction,
   removeCompanyProcess as removeCompanyProcessAction,
+  saveCompanyReapply as saveCompanyReapplyAction,
+  removeCompanyReapply as removeCompanyReapplyAction,
+  saveCompanyTargets as saveCompanyTargetsAction,
+  fetchCompanyAliasGroups as fetchCompanyAliasGroupsAction,
+  fetchPostingRules as fetchPostingRulesAction,
   type ActionResult,
   fetchOfferContacts as fetchOfferContactsAction,
   fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
   linkCompanyToOrganization as linkCompanyToOrganizationAction,
   removeCompanyAlias as removeCompanyAliasAction,
+  saveEcheance as saveEcheanceAction,
+  removeEcheance as removeEcheanceAction,
 } from "./data-actions";
+import { echeanceOfStep } from "./agenda/timeline";
+import { DEFAULT_TIME_ZONE, todayIn } from "./agenda/when";
+import type { Echeance, EcheanceDraft } from "./agenda/echeance";
 import { applyCloudEnabled as applyCloudEnabledAction, requestApplyJob as requestApplyJobAction } from "./apply-cloud-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
@@ -53,9 +63,15 @@ import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./cons
 import { relevantCount, type InboxCounts } from "./inbox-view";
 import type { PipelinePrefs } from "./pipeline-board";
 import type { CompanyProcess } from "./company-process";
+import type { CompanyTarget } from "./targets";
+import { buildHistoryIndex, type CompanyReapply, type HistoryEntry, type HistoryIndex, type InterviewTrace, type PostingRule } from "./company-history";
 import type { OfferExpiry } from "./offer-health";
+import { FOUND_SOURCE, type FoundMark } from "./mail";
+import type { MailEffect } from "./mail-actions";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
+import { linkEffect, stepAfterLink } from "./interviews/link";
+import type { InterviewKind } from "./interviews/model";
 import type {
   Activity,
   Application,
@@ -102,7 +118,7 @@ export interface AppState {
   /** Étapes de la timeline par candidature (id de candidature → étapes, plus récente d'abord). */
   events: Record<string, ApplicationEvent[]>;
   /** Fiche ouverte par « Reprendre » : la section à mettre en avant. */
-  resumeFocus: "dossier" | "runner" | null;
+  resumeFocus: "dossier" | "runner" | "history" | null;
   runs: ScrapeRun[];
   /** Jobs LLM récents (file `llm_job`) : état de la re-notation dans Réglages. */
   llmJobs: LlmJob[];
@@ -111,8 +127,30 @@ export interface AppState {
   pipelinePrefs: PipelinePrefs;
   /** Entreprises où le compte est déjà en process (126) : badge de l'Inbox, file, copilote. */
   companyProcesses: CompanyProcess[];
+  /** Organisations du Réseau à plusieurs noms (150) : l'historique par entreprise les réunit. */
+  companyAliasGroups: string[][];
+  /** Délais de recandidature notés par le compte (150). */
+  companyReapplies: CompanyReapply[];
+  /** Entreprises cibles du compte (175), rêves d'abord : Réglages, la fiche. */
+  companyTargets: CompanyTarget[];
+  /** false : la migration 175 n'est pas là. */
+  targetsAvailable: boolean;
+  /** Entretiens notés (142), sans contenu : l'historique par entreprise les lit. */
+  interviewTraces: InterviewTrace[];
+  /**
+   * Ce que les annonces énoncent sur la recandidature (151), par offre : les offres suivies au
+   * chargement, puis celles que la fiche ouvre. Une offre lue sans rien : absente.
+   */
+  postingRules: Record<string, PostingRule>;
+  /**
+   * Échéances du compte (160) : page Échéances et agenda d'Aujourd'hui (docs/adr/0001).
+   * null = la table n'existe pas encore : l'agenda lit alors les étapes datées de la timeline.
+   */
+  echeances: Echeance[] | null;
   /** Offres suivies dont l'annonce est retirée (125), lues au chargement : badge du Pipeline. */
   offerExpiries: Record<string, OfferExpiry>;
+  /** Candidatures trouvées dans les e-mails (176), par candidature : marque de la carte et de la fiche. */
+  foundMail: Record<string, FoundMark>;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
   user: SessionUser;
   /**
@@ -212,7 +250,15 @@ export class AppStore {
       profile: initial.profile,
       pipelinePrefs: initial.pipelinePrefs,
       companyProcesses: initial.companyProcesses ?? [],
+      companyAliasGroups: initial.companyAliasGroups ?? [],
+      companyReapplies: initial.companyReapplies ?? [],
+      companyTargets: initial.companyTargets ?? [],
+      targetsAvailable: initial.targetsAvailable ?? true,
+      interviewTraces: initial.interviewTraces ?? [],
+      postingRules: initial.postingRules ?? {},
+      echeances: initial.echeances ?? null,
       offerExpiries: initial.offerExpiries ?? {},
+      foundMail: initial.foundMail ?? {},
       user: initial.user,
       owner: initial.owner,
       lastVisitAt: initial.lastVisitAt,
@@ -244,6 +290,8 @@ export class AppStore {
   private persistQueue: Promise<void> = Promise.resolve();
   /** Id optimiste → id canonique choisi par la première session. */
   private applicationAliases = new Map<string, string>();
+  /** Étape de la fiche → l'échéance écrite avec elle (retirée si l'étape est refusée). */
+  private eventEcheances = new Map<string, string>();
 
   private canonicalApplicationId(id: string): string {
     return this.applicationAliases.get(id) ?? id;
@@ -524,6 +572,60 @@ export class AppStore {
   }
 
   /**
+   * Un message de recruteur appliqué ou annulé (Courrier, fiche ; migration 155) : la base a posé
+   * ou retiré l'étape et mis la candidature à jour. On adopte ce qu'elle rend — candidature,
+   * étapes, « en process » — sans rien réécrire, après les écritures locales en attente.
+   */
+  async adoptMailEffect(res: MailEffect): Promise<void> {
+    await this.adoptMailEffects([res]);
+  }
+
+  /**
+   * Ce qu'un ou plusieurs e-mails ont changé, relu en base (Courrier, fiche) : la candidature et
+   * ses étapes ; pour une candidature trouvée (176), son offre — née à l'instant, elle n'a jamais
+   * compté dans la boîte — et sa marque ; après Annuler, la carte retirée (`removed`) quitte le
+   * Pipeline et la fiche ouverte se ferme.
+   */
+  async adoptMailEffects(list: MailEffect[]): Promise<void> {
+    if (list.length === 0) return;
+    await this.whenPersisted();
+    let { applications, events, opportunities, foundMail, inbox, drawerId } = this.state;
+    for (const res of list) {
+      const app = res.application;
+      if (app) {
+        if (app.updatedAt) this.applicationVersions.set(app.id, app.updatedAt);
+        const sorted = [...res.events].sort((a, b) => (b.occurredAt + b.createdAt).localeCompare(a.occurredAt + a.createdAt));
+        applications = { ...applications, [app.opportunityId]: app };
+        events = { ...events, [app.id]: sorted };
+        const opp = res.opportunity;
+        if (opp && !opportunities[opp.id]) {
+          opportunities = { ...opportunities, [opp.id]: opp };
+          const base = inbox[opp.space];
+          if (base && opp.source === FOUND_SOURCE) {
+            inbox = { ...inbox, [opp.space]: { ...base, tracked: { ...base.tracked, [opp.id]: true } } };
+          }
+        }
+      }
+      // La marque « trouvée dans tes e-mails » suit le message : posée quand il a créé la carte, retirée sinon.
+      const row = res.row;
+      foundMail = Object.fromEntries(Object.entries(foundMail).filter(([, m]) => m.mailId !== row.id));
+      if (row.createdApplication && row.fate === "applied") {
+        foundMail = { ...foundMail, [row.createdApplication]: { mailId: row.id, receivedAt: row.receivedAt, senderDomain: row.senderDomain } };
+      }
+      const gone = res.removed ? Object.values(applications).find((a) => a.id === res.removed) : undefined;
+      if (gone) {
+        applications = Object.fromEntries(Object.entries(applications).filter(([key]) => key !== gone.opportunityId));
+        events = Object.fromEntries(Object.entries(events).filter(([key]) => key !== gone.id));
+        if (opportunities[gone.opportunityId]?.source === FOUND_SOURCE) {
+          opportunities = Object.fromEntries(Object.entries(opportunities).filter(([key]) => key !== gone.opportunityId));
+        }
+        if (drawerId === gone.opportunityId) drawerId = null;
+      }
+    }
+    this.set({ applications, events, opportunities, foundMail, inbox, drawerId, companyProcesses: list[list.length - 1].processes });
+  }
+
+  /**
    * Édition d'un champ du dossier par Ben (clic sur la réponse, crayon, case d'attestation) : la
    * valeur est marquée comme la sienne (jamais écrasée par une replanification) et le
    * dossier repasse « à valider » — l'ancien hash validé ne correspond plus, l'exécuteur
@@ -684,7 +786,15 @@ export class AppStore {
   addEvent(
     opportunityId: string,
     step: Step,
-    opts: { occurredAt?: string; dueAt?: string | null; note?: string | null; link?: string | null; source?: ApplicationEvent["source"] } = {},
+    opts: {
+      occurredAt?: string;
+      dueAt?: string | null;
+      note?: string | null;
+      link?: string | null;
+      source?: ApplicationEvent["source"];
+      /** L'étape que la carte montre ensuite (par défaut, celle qu'on ajoute). */
+      currentStep?: Step;
+    } = {},
   ): ApplicationEvent | null {
     const app = this.state.applications[opportunityId];
     if (!app) return null;
@@ -704,11 +814,51 @@ export class AppStore {
     const persistedEvent = () => ({ ...event, applicationId: this.canonicalApplicationId(event.applicationId) });
     this.persist(() => run(saveEventAction(persistedEvent())), {
       label: "Étape",
-      undo: () => this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } }),
+      undo: () => {
+        this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } });
+        const linked = this.eventEcheances.get(event.id);
+        if (linked) this.removeEcheance(linked);
+      },
       retry: () => run(saveEventAction(persistedEvent())),
     });
-    this.syncDerived(opportunityId, list, step);
+    this.syncDerived(opportunityId, list, opts.currentStep ?? step);
+    // Un rendez-vous à venir (test à rendre, entretien fixé) : son échéance, écrite avec l'étape
+    // (clé `event:<étape>`, docs/adr/0001) ; l'étape refusée par la base, l'échéance part avec elle.
+    // Sans la 160, l'agenda lit l'étape elle-même.
+    const draft = this.state.echeances ? echeanceOfStep(event, this.state.opportunities[opportunityId]?.company ?? null, todayIn(DEFAULT_TIME_ZONE, new Date(nowIso()))) : null;
+    const echeance = draft ? this.addEcheance({ ...draft, applicationId: this.canonicalApplicationId(app.id) }) : null;
+    if (echeance) this.eventEcheances.set(event.id, echeance.id);
     return event;
+  }
+
+  /** La candidature dont l'identifiant (en base) est celui-ci, ou null. */
+  applicationById(applicationId: string): Application | null {
+    return Object.values(this.state.applications).find((a) => this.canonicalApplicationId(a.id) === applicationId) ?? null;
+  }
+
+  /** La candidature d'une offre, telle qu'elle est en base (identifiant définitif). */
+  applicationIdFor(opportunityId: string): string | null {
+    const app = this.state.applications[opportunityId];
+    return app ? this.canonicalApplicationId(app.id) : null;
+  }
+
+  /**
+   * Un entretien vient d'être rattaché à la candidature : son étape datée entre dans la timeline,
+   * et la carte passe en Entretien sauf si elle est déjà plus loin (`interviews/link.ts`).
+   * Rend l'étape ajoutée, ou null si la même était déjà notée ce jour-là.
+   */
+  noteInterview(opportunityId: string, interview: { kind: InterviewKind; heldOn: string; title: string | null }): Step | null {
+    const app = this.state.applications[opportunityId];
+    if (!app) return null;
+    const before = this.state.events[app.id] ?? [];
+    const effect = linkEffect(app.status, before, interview);
+    if (!effect) return null;
+    this.addEvent(opportunityId, effect.step, {
+      occurredAt: effect.occurredAt,
+      note: effect.note,
+      currentStep: stepAfterLink(app, before, effect),
+    });
+    return effect.step;
   }
 
   /** Recalcule statut kanban + colonnes dérivées d'une candidature depuis sa timeline. */
@@ -743,7 +893,7 @@ export class AppStore {
   }
 
   /** « Reprendre » : ouvre la fiche exactement sur l'étape bloquée. */
-  resume(opportunityId: string, focus: "dossier" | "runner" | null): void {
+  resume(opportunityId: string, focus: "dossier" | "runner" | "history" | null): void {
     this.set({ resumeFocus: focus, drawerId: opportunityId });
   }
 
@@ -855,7 +1005,7 @@ export class AppStore {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
     const res = await linkCompanyToOrganizationAction(opp.company, organizationId);
-    if (res.ok) await this.loadOfferContacts(opportunityId, true);
+    if (res.ok) await Promise.all([this.loadOfferContacts(opportunityId, true), this.refreshAliasGroups()]);
     return res;
   }
 
@@ -863,7 +1013,7 @@ export class AppStore {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
     const res = await removeCompanyAliasAction(opp.company);
-    if (res.ok) await this.loadOfferContacts(opportunityId, true);
+    if (res.ok) await Promise.all([this.loadOfferContacts(opportunityId, true), this.refreshAliasGroups()]);
     return res;
   }
 
@@ -972,6 +1122,7 @@ export class AppStore {
           scoredCount: 34,
           alertsSent: 0,
           errors: [],
+          coverage: null,
         };
         this.set({ scanning: false, runs: [run, ...this.state.runs] });
         resolve("Scan terminé · aucune nouvelle offre (démo)");
@@ -1012,6 +1163,60 @@ export class AppStore {
     write();
   }
 
+  /* ---------------- Échéances (migration 160) ---------------- */
+
+  /** Une échéance écrite dans la page Échéances, retenue d'un bilan ou née d'une étape datée. */
+  addEcheance(draft: EcheanceDraft): Echeance | null {
+    if (!this.state.echeances) return null;
+    const e: Echeance = { ...draft, id: newId(), doneAt: null, createdAt: nowIso() };
+    this.set({ echeances: [...this.state.echeances, e] });
+    const write = () => run(saveEcheanceAction({ ...e, applicationId: e.applicationId ? this.canonicalApplicationId(e.applicationId) : null }));
+    this.persist(write, {
+      label: "Échéance",
+      undo: () => this.set({ echeances: (this.state.echeances ?? []).filter((x) => x.id !== e.id) }),
+      retry: () => {
+        this.set({ echeances: [...(this.state.echeances ?? []).filter((x) => x.id !== e.id), e] });
+        void write();
+      },
+    });
+    return e;
+  }
+
+  /** Modifie une échéance (fiche de la page, mise à jour d'un bilan, « fait »). */
+  updateEcheance(id: string, patch: Partial<Omit<Echeance, "id" | "createdAt">>): void {
+    const list = this.state.echeances;
+    const before = list?.find((x) => x.id === id);
+    if (!list || !before) return;
+    const after: Echeance = { ...before, ...patch };
+    const swap = (next: Echeance) => this.set({ echeances: (this.state.echeances ?? []).map((x) => (x.id === id ? next : x)) });
+    swap(after);
+    const write = () => run(saveEcheanceAction({ ...after, applicationId: after.applicationId ? this.canonicalApplicationId(after.applicationId) : null }));
+    this.persist(write, {
+      label: "Échéance",
+      undo: () => swap(before),
+      retry: () => {
+        swap(after);
+        void write();
+      },
+    });
+  }
+
+  setEcheanceDone(id: string, done: boolean): void {
+    this.updateEcheance(id, { doneAt: done ? nowIso() : null });
+  }
+
+  removeEcheance(id: string): void {
+    const list = this.state.echeances;
+    const before = list?.find((x) => x.id === id);
+    if (!list || !before) return;
+    this.set({ echeances: list.filter((x) => x.id !== id) });
+    this.persist(() => run(removeEcheanceAction(id)), {
+      label: "Suppression de l'échéance",
+      undo: () => this.set({ echeances: [...(this.state.echeances ?? []), before] }),
+      retry: () => void run(removeEcheanceAction(id)),
+    });
+  }
+
   /**
    * « Je suis en process ici » (fiche, Pipeline) : la base rend la liste à jour, avec les clés
    * qui désignent chaque entreprise (alias explicites du Réseau). Rend le message d'erreur, ou null.
@@ -1021,6 +1226,50 @@ export class AppStore {
     if (!res.ok) return res.error;
     this.set({ companyProcesses: res.processes });
     return null;
+  }
+
+  /** Le Réseau réunit autrement les noms d'entreprise (lien posé ou retiré) : l'historique suit. */
+  async refreshAliasGroups(): Promise<void> {
+    try {
+      this.set({ companyAliasGroups: await fetchCompanyAliasGroupsAction() });
+    } catch {
+      // Illisible : l'historique garde les groupes qu'il avait.
+    }
+  }
+
+  /** « Délai entre deux candidatures » noté sur une entreprise (0 = aucun). Rend le message d'erreur, ou null. */
+  async saveCompanyReapply(company: string, months: number, note: string | null): Promise<string | null> {
+    const res = await saveCompanyReapplyAction(company, months, note);
+    if (!res.ok) return res.error;
+    this.set({ companyReapplies: res.reapplies });
+    return null;
+  }
+
+  async removeCompanyReapply(id: string): Promise<string | null> {
+    const before = this.state.companyReapplies;
+    this.set({ companyReapplies: before.filter((r) => r.id !== id) });
+    const res = await removeCompanyReapplyAction(id);
+    if (!res.ok) {
+      this.set({ companyReapplies: before });
+      return res.error;
+    }
+    this.set({ companyReapplies: res.reapplies });
+    return null;
+  }
+
+  /** Les offres dont l'annonce a déjà été lue pour la recandidature (avec ou sans règle). */
+  private postingRulesRead = new Set<string>();
+
+  /** Ce que l'annonce de l'offre ouverte énonce sur la recandidature (151) : lu une fois par offre. */
+  async loadPostingRule(opportunityId: string): Promise<void> {
+    if (this.postingRulesRead.has(opportunityId) || this.state.postingRules[opportunityId]) return;
+    this.postingRulesRead.add(opportunityId);
+    try {
+      const found = await fetchPostingRulesAction([opportunityId]);
+      if (found[opportunityId]) this.set({ postingRules: { ...this.state.postingRules, [opportunityId]: found[opportunityId] } });
+    } catch {
+      this.postingRulesRead.delete(opportunityId);
+    }
   }
 
   async removeCompanyProcess(id: string): Promise<string | null> {
@@ -1033,6 +1282,44 @@ export class AppStore {
     }
     this.set({ companyProcesses: res.processes });
     return null;
+  }
+
+  /**
+   * Réglages › Entreprises cibles : la liste change tout de suite à l'écran, l'écriture part
+   * après une courte pause (plusieurs clics = une écriture), puis le recalcul du classement
+   * qu'elle enfile est suivi jusqu'à sa fin. Échec : la liste d'avant revient, avec « Réessayer ».
+   */
+  saveTargets(list: CompanyTarget[]): void {
+    const prev = this.state.companyTargets;
+    const apply = () => this.set({ companyTargets: list });
+    const undo = () => {
+      if (this.state.companyTargets === list) this.set({ companyTargets: prev });
+    };
+    apply();
+    const write = (): void =>
+      this.persistDebounced(
+        "targets",
+        async () => {
+          const sent = this.state.companyTargets;
+          const r = await saveCompanyTargetsAction(sent);
+          if (!r.ok) throw new Error(r.error);
+          // Les noms du Réseau reviennent de la base ; une liste changée entre-temps garde la main.
+          if (this.state.companyTargets === sent) this.set({ companyTargets: r.targets });
+          if (r.job) {
+            this.upsertLlmJob(r.job);
+            this.followJob(r.job.id);
+          }
+        },
+        {
+          label: "Entreprises cibles",
+          undo,
+          retry: () => {
+            if (this.state.companyTargets === prev) apply();
+            write();
+          },
+        },
+      );
+    write();
   }
 
   saveProfile(profile: Profile): void {
@@ -1185,6 +1472,35 @@ export function withStatus(app: Application, status: ApplicationStatus, today: s
     appliedAt: status === "applied" && app.appliedAt === null ? today : app.appliedAt,
     lastContactAt: today,
   };
+}
+
+/**
+ * L'historique par entreprise du compte (`lib/company-history.ts`) : recalculé quand une
+ * candidature, une étape, un alias du Réseau ou un délai change — pas à chaque rendu.
+ */
+let historyMemo: { key: readonly unknown[]; index: HistoryIndex } | null = null;
+export function selectHistoryIndex(state: AppState): HistoryIndex {
+  const key = [state.applications, state.opportunities, state.events, state.companyAliasGroups, state.companyReapplies, state.postingRules, state.interviewTraces] as const;
+  if (historyMemo && historyMemo.key.every((v, i) => v === key[i])) return historyMemo.index;
+  const index = historyIndexWith(state, state.interviewTraces);
+  historyMemo = { key, index };
+  return index;
+}
+
+/**
+ * L'historique calculé avec ces entretiens-là — la page Entreprises relit les siens à chaque
+ * visite (une fiche d'Entretiens ajoutée depuis le chargement du shell y compte tout de suite).
+ */
+export type HistorySlices = Pick<AppState, "applications" | "opportunities" | "events" | "companyAliasGroups" | "companyReapplies" | "postingRules">;
+
+export function historyIndexWith(state: HistorySlices, interviews: readonly InterviewTrace[]): HistoryIndex {
+  const byApplication = new Map<string, InterviewTrace[]>();
+  for (const t of interviews) if (t.applicationId) byApplication.set(t.applicationId, [...(byApplication.get(t.applicationId) ?? []), t]);
+  const entries: HistoryEntry[] = Object.values(state.applications).flatMap((application) => {
+    const opp = state.opportunities[application.opportunityId];
+    return opp ? [{ opportunityId: opp.id, company: opp.company, title: opp.title, application, events: state.events[application.id] ?? [], interviews: byApplication.get(application.id) ?? [] }] : [];
+  });
+  return buildHistoryIndex({ entries, aliasGroups: state.companyAliasGroups, reapplies: state.companyReapplies, postingRules: state.postingRules });
 }
 
 /** Kanban : avec candidature (tous statuts, l'UI répartit). */

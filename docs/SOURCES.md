@@ -371,24 +371,24 @@ Répétition locale du 12/10 (Postgres de test, offres réellement collectées) 
 
 | Entreprise | Connecteur | Offres étudiantes vues à la répétition | Pourquoi | Suite |
 |---|---|---:|---|---|
-| Apple | `apple` | 81 | ses conditions interdisent tout accès automatisé | on n'y touche plus (Ben, 13/10) |
-| Two Sigma | `avature` | 10 | accès automatisé interdit sans accord écrit | on n'y touche plus (Ben, 13/10) |
-| Amazon | `amazon` | 592 | ses conditions interdisent robots et outils d'extraction | reste éteinte |
+| Apple | `apple` | 81 | ses conditions interdisent tout accès automatisé | **rallumée le 21/10** sous la règle `tos_restricted` (§ 15) : 98 annonces relues sans défi |
+| Two Sigma | `avature` | 10 | accès automatisé interdit sans accord écrit | **rallumée le 21/10** (`tos_restricted`, § 15) : 63 annonces, 11 étudiantes, sans défi |
+| Amazon | `amazon` | 592 | ses conditions interdisent robots et outils d'extraction | **rallumée le 21/10** (`tos_restricted`, § 15) : 607 annonces sans défi |
 | Airbus | `workday` (ligne écrite, `owner_only: true`) | 713 | les conditions d'airbus.com interdisent d'extraire et de réutiliser le contenu de « notre Site » ; ses offres sont sur son site Workday, qui n'en affiche pas d'autres | **décision de Ben attendue** : pas de collecte si ces conditions valent pour toutes ses offres, collecte pour le propriétaire seul sinon (§ 9) |
 
 **Non couvertes** :
 
 | Entreprise | Plateforme constatée | Pourquoi |
 |---|---|---|
-| Citadel, Citadel Securities | site maison (annonces dans le HTML) | défi anti-robot : 403 pour un robot déclaré, dès la première requête et en respectant leur `Crawl-delay: 10` |
-| Morgan Stanley (campus) | tal.net (`morganstanley.tal.net`) | 111 annonces lues le 12/10 ; depuis le 13/10 le site sert un défi anti-robot (« Quick Check Needed », en HTTP 200) à la place de sa liste. Ligne sortie du registre, connecteur `talnet` gardé ; pour reprendre, vérifier à la main que la liste répond et remettre la ligne (elle est en commentaire dans `registry.yaml`). Le site Eightfold (postes confirmés) reste lu. |
-| Goldman Sachs | site maison (`higher.gs.com`) | son robots.txt interdit `/roles` |
-| Jefferies | tal.net (`jefferies.tal.net`) | défi « Quick Check Needed » (ALTCHA) avant la liste |
+| Citadel, Citadel Securities | site maison WordPress | **couvertes depuis le 21/10** par leur sitemap carrière (`tos_restricted`, § 15) : titre reconstruit depuis l'adresse, région en guise de lieu ; les pages d'annonce servent un défi Cloudflare et ne sont jamais demandées — leur texte viendra du navigateur de la personne (ticket de capture, § 15) |
+| Morgan Stanley (campus) | tal.net (`morganstanley.tal.net`) | 111 annonces lues le 12/10 ; depuis le 13/10 le site sert un défi anti-robot (« Quick Check Needed », en HTTP 200) à la place de sa liste. Ligne sortie du registre, connecteur `talnet` gardé ; pour reprendre, vérifier à la main que la liste répond et remettre la ligne (elle est en commentaire dans `registry.yaml`). Le site Eightfold (postes confirmés) reste lu. Revérifié le 21/10 (`docs/cibles/COUVERTURE.md`) : la liste répond sans défi à une requête isolée, robots.txt la permet (`Crawl-delay: 10`) ; les conditions de Morgan Stanley n'ont pas de clause robot mais interdisent la reprise « for commercial or public purposes » → au mieux `owner_only: true`, sur décision de Ben (et la même question vaut pour l'Eightfold, ouvert à tous). |
+| Goldman Sachs | site maison (`higher.gs.com`) ; annonces servies par Oracle Recruiting (`hdpc.fa.us2.oraclecloud.com`, site `LateralHiring`, lisible par le provider `oracle`) | revérifié le 21/10 (`docs/cibles/COUVERTURE.md`) : le robots.txt de `higher.gs.com` permet les pages de poste (`Allow: /roles/`) et interdit tout le reste, dont les listes ; le tenant Oracle n'a pas de robots.txt. Mais les **conditions d'utilisation** de Goldman Sachs interdisent « any manual or automated device or system, including “robots,” “spiders,” […] to (a) retrieve, index, “scrape,” […] any Web site information or our systems » : pas de connecteur. Couvrent-elles le tenant Oracle ? À Ben de trancher (même question qu'Airbus) ; sinon, au mieux `owner_only` (leur clause de reprise) ; en attendant, **suivie à la main** |
+| Jefferies | tal.net (`jefferies.tal.net`) | défi « Quick Check Needed » (ALTCHA) avant la liste : **suivie à la main** (un défi ne se contourne jamais) |
 | BNP Paribas | site maison | pare-feu applicatif : « Access Denied » (403) pour un robot déclaré |
 | Natixis | application du groupe BPCE (`recrutement.natixis.com`) | son robots.txt interdit les pages d'offres (`/emploi/`, `/emplois/`, la recherche) |
 | UBS | BrassRing (`jobs.ubs.com`, TGnewUI) | la page ne porte que quelques offres mises en avant ; la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres |
-| Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap |
-| Meta | site maison (`metacareers.com`) | un sitemap public liste 1 153 annonces, mais les Conditions de service de Meta interdisent de collecter des données sur ses produits par des moyens automatisés sans autorisation préalable : aucun connecteur |
+| Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap. Re-sondé le 20/10 : robots.txt permissif des deux côtés, mais le sitemap de bamfunds.com ne nomme que quatre pages carrières génériques et celui du portail renvoie une vue vide (404) ; aucun board Greenhouse / Lever / Ashby. Barrière technique, pas juridique : un connecteur Aura serait à réécrire à chaque version du portail — non écrit, à décider — **suivie à la main** (décision de Ben du 21/10) |
+| Meta | site maison (`metacareers.com`) | **couverte depuis le 21/10** (`tos_restricted`, § 15) : sitemap des offres (numéros seuls) puis le bloc JSON-LD de chaque page — chemins permis par robots.txt, aucun défi ; lue seulement avec la mémoire des annonces écartées (migration 171) |
 | Dassault Systèmes | site maison (`www.3ds.com/careers`) | ses conditions interdisent « the use of robots, data mining or any other similar data collection and/or extraction tool » : aucun connecteur |
 | EDF | site maison (`www.edf.fr/edf-recrute`) | 403 pour un robot déclaré, et ses mentions interdisent « toute réutilisation, reproduction ou extraction » de ses bases |
 | Safran | site maison (`www.safran-group.com`) | défi anti-robot (403) pour un robot déclaré : non contourné |
@@ -405,7 +405,7 @@ Répétition locale du 12/10 (Postgres de test, offres réellement collectées) 
 - **Alias de sociétés** (« Airbus Aircraft », « Airbus Protect », « Cea - Commissariat à l'Energie Atomique », « … SGCIB ») : écrits puis retirés à la relecture. Un alias ne change que la clé de doublons des lignes lues APRÈS lui : `rerank.py --all` ne recalcule la clé que des annonces jamais lues ou dont les faits sont périmés (`refresh_facts`), pas celle des reprises LinkedIn déjà au catalogue — `docs/RANKING.md` § 7 dit l'inverse. À traiter côté classement (remettre les clés à zéro, ou monter la version des faits), avec les alias.
 - **Le texte des offres de tête, ce que l'étape D ne règle pas** (§ 12) : une annonce fermée sur la page carrière mais encore reprise par LinkedIn, et une annonce à plusieurs lieux (une ligne côté employeur, une par ville côté LinkedIn — `docs/RANKING.md` § 11, point 3). NVIDIA écrit ses lieux « pays, ville » (« Switzerland, Zurich ») : la clé de ville en retient le pays, sa reprise LinkedIn de Zurich ne le rejoint pas. Clé de doublons du classement : pas touchée ici.
 - **Texte libre des offres** : repris tel quel par tous les connecteurs ; une adresse ou un nom écrits dans le corps d'une annonce y restent (seuls les champs de personne sont écartés).
-- **Mémoire des annonces déjà lues** : le collecteur ne retient que les annonces GARDÉES ; une annonce lue puis écartée est relue au passage suivant. Elle ne servirait qu'aux 64 offres étudiantes de Société Générale au nom de page muet (source activée à l'étape D, pour le propriétaire) : il faudrait lire une fois les 1 025 pages du site, ≈ 700 Ko chacune. Pas écrite. Numéros 108 et 109 libres.
+- **Mémoire des annonces déjà lues** : écrite le 21/10 (migration 171, `source_seen`, § 15) — d'abord pour Meta ; Société Générale pourrait s'en servir pour lire une fois ses 1 025 pages (non fait).
 - **Une relecture de liste par passage** (Workday, Eightfold) : si un site annonce durablement un total que sa liste n'atteint pas, ses requêtes de liste doublent à chaque scan. Borné (une relecture), mais à surveiller dans `scrape_run.source_metrics.boards` (`requests`).
 - **Rapprochement d'une offre directe et de sa reprise LinkedIn au titre reformulé** : ni l'empreinte ni la clé de doublons du classement ne les réunissent (§ 6).
 - **Test de bout en bout à travers PostgREST** (`docs/TENANCY.md` § 10) pour l'écran « Entreprises suivies » : les droits sont prouvés en SQL à deux comptes, l'écran contre un faux client ; le binaire PostgREST n'était pas disponible en local.
@@ -448,7 +448,7 @@ Audit de couverture rejoué en répétition le 13/10 (catalogue réel + listes �
 
 ## 13. La passe « saison » : un stage qui s'ouvre, vu le jour même
 
-Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par un workflow à part du scan (`.github/workflows/season.yml`, 08:23 → 20:23 UTC). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Citadel n'y est pas (défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
+Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Ajoutées le 20/10 (§ 14) : Five Rings, Akuna Capital, Radix Trading (board « University »), une requête Greenhouse chacune. Citadel n'y est pas (conditions d'utilisation et défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
 
 ```bash
 cd scraper && uv run python run.py --only season   # listes, puis le détail des seules nouvelles
@@ -469,3 +469,146 @@ Ce que fait une passe :
 **Qui reçoit l'e-mail de la journée** : le seul compte du scan, s'il a demandé l'e-mail. Les autres comptes ont coché « E-mail du jour » — un par jour : il part au scan quotidien, avec ce que la journée a apporté. Leur ouvrir l'alerte de la journée demanderait une adhésion à part (une case de Réglages, une colonne) : pas faite.
 
 **Limite connue : le cron de GitHub.** Le scan dit « 06:00 UTC » est parti entre 11:56 et 14:28 UTC du 8 au 13/10 : le retard des lancements planifiés atteint six à huit heures sur ce dépôt. Les passes sont planifiées hors de la minute 0 (la plus chargée), mais rien ne garantit leur heure, ni même qu'aucune ne saute. Si la mesure des premiers jours le confirme, la passe doit être déclenchée d'ailleurs (un cron Railway sur le projet existant, qui appelle `workflow_dispatch`, ou qui lance la passe lui-même).
+
+## 14. Firmes de tête : couverture et garde-fou (20/10)
+
+Demande de Ben (20/10) : savoir, firme par firme, si Kairo lit la source officielle des firmes de
+tête, et qu'un trou comme Citadel (aucun stage officiel, douze copies LinkedIn notées au plus
+46) ne passe plus inaperçu. Rapport, tableau et rattrapage : `docs/couverture/RAPPORT.md`.
+
+- **Catalogue des firmes de tête** : `scraper/top_firms.yaml` (42 firmes, cinq catégories, noms
+  exacts, raison de chaque firme non couverte). Il sert au classement (`docs/RANKING.md` § 13) et
+  au garde-fou.
+- **Boards ajoutés** (API Greenhouse, nom du board vérifié) : Five Rings (`fiveringsllc`), Akuna
+  Capital (`akunacapital`), Radix Trading (`radixuniversity`, étudiants seulement, et
+  `radixexperienced`), Old Mission (`oldmissioncapital`, vide le 20/10), Man Group (`mangroup`).
+  Ouverts à tous comme les autres boards de fournisseur (conditions des employeurs non lues,
+  `docs/CATALOGUE-PUBLIC.md`). Première collecte d'un board seul :
+  `uv run python run.py --only boards --source ats:greenhouse:<slug>` (répétable).
+- **Non couvertes au 21/10** : Google DeepMind (passe par Google Careers, lu en partie). Suivies à la main : Balyasny, Goldman Sachs, Jefferies. Citadel, Citadel Securities, Meta, Two Sigma, Apple, Amazon : couvertes sous la règle du 21/10 (§ 15).
+- **Garde-fou** (`scraper/coverage_guard.py`, à chaque ingestion, scan comme passe saison) : une
+  firme de tête est signalée quand Kairo ne tient AUCUN stage ouvert venu de sa page carrière
+  (les copies LinkedIn / Indeed ne comptent pas) et que sa source officielle n'a pas été lue avec
+  succès depuis 3 jours (`KAIRO_COVERAGE_STALE_DAYS` ; d'après `source_registry.last_ok_at`) — «
+  en panne » — ou n'existe pas — « non couverte », avec la raison du catalogue. Une source lue
+  récemment et sans stage ouvert n'est pas un trou. Le relevé part dans le journal de
+  l'ingestion et dans `scrape_run.source_metrics.coverage` ; le propriétaire le voit dans
+  Réglages › « Couverture des firmes de tête » (les pannes d'abord). Aucune migration ; il ne
+  bloque jamais un scan.
+
+## 15. Règle du 21/10 : les sources que seules leurs CGU interdisent
+
+Décision de Ben (21/10, via Cowork) : collecter les offres de stage publiques est le but de
+Kairo, et c'est lui qui décide du risque lié aux conditions d'utilisation. Elle remplace la
+règle « CGU interdisent l'accès automatisé = pas de collecte ».
+
+- **Autorisé** quand l'employeur l'interdit seulement dans ses CGU : lecture de pages publiques,
+  sans connexion, une passe par jour au plus, débit bas, identité honnête (`KairoBot`). La ligne
+  du registre porte `tos_restricted: true` : jamais en passe saison (`season` ignoré), et ses
+  offres sont réservées au propriétaire tant que le réglage global `KAIRO_TOS_RESTRICTED_PUBLIC=1`
+  ne les ouvre pas aux autres comptes (Kairo est payant : risque commercial). La base ne rouvre
+  jamais seule une source fermée : après avoir posé le réglage, rouvrir les sources concernées
+  reste un acte explicite en base (migration 106).
+- **Toujours interdit**, non négociable : contourner un défi anti-robot / Cloudflare / captcha,
+  se connecter, ignorer un robots.txt qui interdit le chemin.
+
+Appliquée le 21/10 :
+
+| Source | Ce qui est lu | État |
+|---|---|---|
+| Citadel, Citadel Securities | `career-sitemap.xml` (une requête par site et par jour ; Crawl-delay 10 s ; le robots.txt de citadelsecurities.com sert un défi, lu comme absent — citadel.com, même propriétaire, déclare ce sitemap) ; réserve ÉCRITE (`owner_only`) : usage privé selon leurs CGU | titre reconstruit depuis l'adresse (9 titres officiels sur 10 retrouvés à l'identique, « & » perdu), région en guise de lieu, pas de texte — page d'annonce derrière un défi, jamais demandée |
+| Meta | `/jobsearch/sitemap.xml`, puis le bloc JSON-LD de chaque annonce | texte, lieux, type de contrat ; `needs_memory`, `students_only`, `max_reads: 300` ; ne tourne qu'avec la migration 171 |
+| Two Sigma, Apple, Amazon | leurs connecteurs d'avant (éteints le 13/10) | rallumés ; listes relues sans défi le 21/10 |
+| Goldman Sachs | — | robots.txt interdit : suivie à la main |
+| Jefferies | — | défi anti-robot : suivie à la main |
+| Balyasny | — | barrière technique (protocole Aura) : suivie à la main |
+| Airbus | connecteur Workday écrit | autorisée, gardée éteinte : première lecture ≈ 750 requêtes, hors du budget du scan du lundi |
+
+**Offres mortes** : une page d'annonce derrière un défi n'est jamais demandée, même pour savoir si
+l'annonce vit encore (`READS_POSTINGS = False`, `liveness` rend « inconnu ») ; le sitemap est la
+liste entière du board (`COMPLETE_LISTING`), c'est lui qui dit qu'une annonce est partie.
+
+**Mémoire des annonces lues et écartées** (migration 171, `public.source_seen`, service_role seul).
+Une liste sans titres (Meta) oblige à lire chaque annonce ; celles qu'on écarte sont retenues
+(`registry_jobs.remember`, à l'ingestion) et le scan ne les redemande plus, même le lundi (jour
+où tout le reste est relu). Un board `needs_memory` n'est pas lu tant que la table manque (le scan
+le dit dans ses incidents).
+
+**Texte des annonces Citadel** : Kairo ne le lit pas (défi). Il viendra du navigateur de la
+personne qui ouvre l'annonce : capture côté utilisateur par l'extension — pas encore écrite,
+ticket #75.
+
+## 16. Startups à 100 M$ de revenu et trois firmes quant (26/10, branche `sources-6`)
+
+Brief de Cowork (26/10) : la liste de Ben des 44 startups passées à 100 M$ de revenu annuel en
+2026 (seule Linear était lue) et trois firmes quant absentes (TGS, Laurion, Chicago Trading
+Company). Pour chaque entreprise : la page carrière officielle lue par le client poli, la
+plateforme trouvée dans la page (lien, page embarquée, ou code de la page quand la liste
+s'affiche en JavaScript : Emergent et Skild AI appellent l'API Greenhouse), puis le board
+vérifié par l'API du fournisseur (nom du board ou de l'organisation). Les noms ambigus ont été
+départagés par l'annonce du cap des 100 M$ : Lassie = lassie.co (assureur pour animaux,
+Stockholm ; lassie.ai est une autre société, ≈ 10 M$), Pocket = heypocket.com (pas Pocket FM),
+Arena = arena.ai (ex-LMArena), Monarch = monarch.com (ex-Monarch Money), Scribe = scribe.com
+(ex-scribehow.com), Corgi = corgi.insure, Bowtie = bowtie.com.hk, Capacity = capacity.com,
+Owner = owner.com, Venice = venice.ai, Tive = tive.com, Exa = exa.ai, Emergent = emergent.sh.
+
+**Inscrites** (30 boards, 29 entreprises). Greenhouse : Tomorrow.io, Cresta, Payhawk
+(`payhawkio`), Venice.ai, Emergent (`emergentlabsinc`), Skild AI (`skildai-careers`), Chicago
+Trading Company (campus `chicagotradingcampus`, 100 % étudiant : `all_titles` ; postes
+confirmés `chicagotrading`). Ashby : Genspark, Hightouch (`hightouch-inc` — `hightouch` est
+l'ancien board), AfterQuery, Legora, turbopuffer, Scribe, Arena, Pliant, Paraform, Prime
+Intellect, Owner.com, Pocket, Deepgram, Decagon, MaintainX, MeshyAI (nom du catalogue), Exa,
+microagi, Monarch Money. Lever : ControlUp, Luxury Presence, TGS (`tgsmc`, lié par sa page
+« Join our team », vide le 26/10). **Laurion n'est pas inscrite** : son site ne donne qu'une
+adresse e-mail ; un board Greenhouse vide porte son nom, mais aucune page de Laurion n'y mène
+(la plateforme n'est jamais supposée).
+
+**Conditions des employeurs lues** (citations, et pourquoi : `docs/CATALOGUE-PUBLIC.md`,
+§ étape 6). Robots interdits et reprise du contenu interdite (`tos_restricted` + `owner_only`) :
+Genspark, Cresta, Scribe, Arena, Paraform, Owner.com, Pocket, Venice.ai, Exa, Monarch, Chicago
+Trading Company. Robots interdits seulement (`tos_restricted`) : Emergent. Reprise interdite
+seulement (`owner_only`) : Tomorrow.io, ControlUp, Deepgram, Pliant, microagi. **Ouvertes à
+tous** (12) : Hightouch, AfterQuery, turbopuffer, MaintainX, MeshyAI, Legora, Luxury Presence,
+Payhawk, Decagon, Skild AI, Prime Intellect, TGS. Ces conditions sont celles du SITE de
+l'employeur, les offres étant lues chez le fournisseur : qu'elles s'appliquent au board reste
+une décision de Ben (comme pour Airbus et Goldman Sachs, § 10). Conséquence : le board campus
+de CTC, `tos_restricted`, n'est pas en passe saison (§ 15).
+
+**Firmes de tête** : Chicago Trading Company (trading quantitatif), TGS Management Company et
+Laurion Capital Management (fonds) entrent dans `scraper/top_firms.yaml`, comme Five Rings et
+Maven (proposées dans Réglages › Entreprises cibles, suivies par le garde-fou ; Laurion y est
+« non couverte », avec sa raison). Pas l'alias « TGS » seul : c'est aussi TGS ASA.
+
+**Mesure** (26/10, avant la lecture des conditions ; `audit_coverage.py --only …` puis
+`run.py --only boards --source …` à blanc, sans base) : toutes les entreprises répondent ;
+≈ 1 480 annonces listées, 28 étudiantes à la source dont 20 stages ; le filtre de titres en
+garde 257 (20 stages, 237 postes), 34 requêtes, 36 s, aucun incident. Coût quotidien : une
+requête par board. L'audit sait désormais lister un board Ashby ou Lever
+(`audit_coverage.source_listing`, annonces non listées écartées comme par le collecteur).
+
+**Non couvertes** (aucune plateforme non gérée n'en réunit quatre : pas de connecteur écrit) :
+
+| Entreprise | Plateforme constatée | Pourquoi |
+|---|---|---|
+| Tive, Capacity | Rippling (`ats.rippling.com/tive-careers`, `/capacity`) | plateforme non gérée (2 entreprises) |
+| Bowtie, Keepit | Teamtailor (`career.bowtie.com.hk`, `careers.keepit.com`) | plateforme non gérée (2) |
+| Hugging Face | Workable (`apply.workable.com/huggingface`) | plateforme non gérée |
+| Lassie | JOIN (`join.com/companies/pettechstartup`) | plateforme non gérée ; lassie.co n'a pas de page carrière |
+| Kimi (Moonshot AI) | Moka (`app.mokahr.com/apply/moonshot`) | plateforme non gérée ; `careers.kimi.ai` ne l'affiche qu'en JavaScript |
+| DeepInfra | Gem (`jobs.gem.com/deep-infra`) | plateforme non gérée |
+| Horatio | JazzHR (`hirehoratiocx.applytojob.com`) | plateforme non gérée |
+| Kahua | Paycor Recruiting (iframe) | plateforme non gérée |
+| Raylo | Screenloop (`app.screenloop.com/careers/raylo`) | plateforme non gérée |
+| Corgi | site maison (`corgi.insure/careers/<poste>`) | ni plateforme ni API publique repérées |
+| WorldEngine | site maison statique (`worldengine.ai/careers/*.html`, 4 annonces) | sans plateforme |
+| Base44 | SmartRecruiters (board `Wix2` de Wix) | robots.txt de l'API interdit, aucun nouveau board accepté (§ 2) |
+| Workvivo | site carrière de Zoom (`careers.zoom.us`) | recherche refusée à un robot déclaré ; le robots.txt du Workday de Zoom interdit `/Zoom/` |
+| AHOY | — | aucune page carrière ni plateforme : recrutement annoncé sur LinkedIn seulement |
+| Laurion Capital Management | — (board Greenhouse vide à son nom, `laurioncapitalmanagement`, que rien ne relie au site) | aucune page carrière : le site ne donne qu'une adresse e-mail |
+| Meshy (en partie) | Feishu (`jobs.feishu.cn/welcometomeshyai`) | les postes en Chine ; le board Ashby est lu |
+
+**Pages rendues en JavaScript** : la skill `scrapling-official` a été regardée (brief, étape 4).
+Ses outils de collecte se font passer pour un navigateur (empreinte TLS, en-têtes « furtifs »)
+et savent passer un défi Cloudflare : contraire au § 2 (identité `KairoBot`, aucun défi
+contourné). Elle n'a pas servi ; le code des pages a suffi à trouver leur API quand elle
+existait (Emergent, Skild AI, Kimi).

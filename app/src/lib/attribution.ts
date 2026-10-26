@@ -1,5 +1,5 @@
 /**
- * D'où vient un inscrit (lancement public, 18/10/2026 ; migration 131).
+ * D'où vient un inscrit (lancement public, 18/10/2026 ; migration 191).
  *
  * La landing recopie les `utm_*` et `ref` de son adresse sur le lien vers `/login`. Ici, on
  * les lit, on les nettoie (liste blanche `[a-z0-9._-]`, 64 caractères au plus — jamais une

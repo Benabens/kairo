@@ -2,22 +2,31 @@
 
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
+import { TargetsPicker } from "@/components/ui/targets-picker";
+import type { CompanyTarget } from "@/lib/targets";
 import type { Places } from "@/lib/feasibility";
 import { cleanTags, HEADLINE_MAX, STUDY_LEVEL_LABELS, TAGS_MAX, type OnboardingField } from "@/lib/onboarding";
 import { DEFAULT_ALERT_THRESHOLD, STUDY_LEVELS } from "@/lib/types";
 import { completeOnboarding, type WelcomeState } from "./actions";
 import { Switch } from "@/components/ui/switch";
+import { GmailConsentSteps } from "@/components/mail/gmail-connect";
 
 const INITIAL: WelcomeState = {};
 /** Ordre de lecture du formulaire : le premier champ en erreur reçoit le focus. */
 const ORDER: OnboardingField[] = ["headline", "keywords", "locations", "studyLevel", "earliestStart", "maxFullTimeMonths"];
 
-export function WelcomeForm() {
+export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }) {
   const [state, action, pending] = useActionState(completeOnboarding, INITIAL);
+  const [gmail, setGmail] = useState(false);
+  useEffect(() => {
+    if (state.goTo) window.location.assign(state.goTo);
+  }, [state.goTo]);
   const form = useRef<HTMLFormElement>(null);
   // Listes fermées, tenues ici : un pays ajouté d'un côté quitte l'autre (`withPlace`).
   const [places, setPlaces] = useState<Places>({ workCountries: [], visaCountries: [] });
   const [languages, setLanguages] = useState<string[]>([]);
+  // Entreprises cibles (175) : rien de coché d'office ; la liste part en JSON avec le formulaire.
+  const [targets, setTargets] = useState<CompanyTarget[]>([]);
   // Une erreur vaut pour la réponse qui l'a produite : dès que son champ est modifié, elle
   // s'efface (le serveur revalide à l'envoi suivant).
   const [touched, setTouched] = useState<{ after: WelcomeState; fields: Set<string> }>({ after: state, fields: new Set() });
@@ -163,6 +172,23 @@ export function WelcomeForm() {
         )}
       </Field>
 
+      <Field
+        name="targets"
+        label="Entreprises que tu vises"
+        optional
+        help="Leurs stages montent dans ton classement, les rêves plus que les cibles. Tu pourras tout changer dans Réglages."
+      >
+        {(ids) => (
+          <TargetsPicker
+            value={targets}
+            onChange={setTargets}
+            name="targets"
+            inputId={ids.id}
+            describedBy={ids["aria-describedby"]}
+          />
+        )}
+      </Field>
+
       <div className="welcome-pair">
         <Field
           name="earliestStart"
@@ -208,13 +234,28 @@ export function WelcomeForm() {
         )}
       </Field>
 
+      {/* Gmail : proposé, jamais coché à la place de la personne ; l'autorisation suit l'enregistrement. */}
+      {gmailOffered ? (
+        <Field
+          name="connectGmail"
+          label="Tes candidatures dans Gmail"
+          optional
+          help="Kairo lit ta boîte en lecture seule, retrouve les candidatures que tu as déjà envoyées depuis le 1er juillet et suit les réponses. Il ne garde jamais le corps d'un e-mail ; tu déconnectes quand tu veux."
+        >
+          {(ids) => (
+            <Switch {...ids} name="connectGmail" data-field="connectGmail" label="Retrouver mes candidatures dans Gmail" checked={gmail} onChange={(e) => setGmail(e.target.checked)} />
+          )}
+        </Field>
+      ) : null}
+      {gmail ? <GmailConsentSteps /> : null}
+
       {state.failure ? (
         <p className="login-msg error" role="alert">
           {state.failure}
         </p>
       ) : null}
       <button className="btn btn-primary btn-block welcome-go" disabled={pending}>
-        {pending ? "Enregistrement…" : "Voir mes offres"}
+        {pending || state.goTo ? "Enregistrement…" : gmail ? "Continuer vers Google" : "Voir mes offres"}
       </button>
     </form>
   );
@@ -230,7 +271,7 @@ function Field({
   children,
 }: {
   /** Les listes fermées (pays, langues) ne peuvent pas être refusées : pas d'erreur pour elles. */
-  name: OnboardingField | "workCountries" | "visaCountries" | "languages" | "alertEmail";
+  name: OnboardingField | "workCountries" | "visaCountries" | "languages" | "alertEmail" | "targets" | "connectGmail";
   label: string;
   help: string;
   error?: string;

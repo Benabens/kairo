@@ -522,6 +522,8 @@ def enrich_private_offers(
         try:
             if target is not None:
                 connector = CONNECTORS[target.provider]
+                if not getattr(connector, "READS_POSTINGS", True):
+                    continue  # aucun texte à portée (Citadel : défi) — jamais une relecture
                 stub = Stub(id=str(connector.posting_id(url)), title="", location="", url=url)
                 offer = connector.detail(http, target, stub)
                 if not offer.description:
@@ -588,6 +590,31 @@ def before_scan(client: Any) -> None:
             "descriptions des ajouts à la main",
             lambda: enrich_private_offers(client, http, registry.targets(client)),
         )
+
+
+def remember(client: Any, dropped: dict[str, list[str]]) -> int:
+    """Retient les annonces que le scan a lues puis écartées (`source_seen`, migration 171) :
+    le collecteur ne les redemandera plus. Table absente : rien n'est retenu, le run continue
+    (les boards qui exigent la mémoire ne sont alors pas lus)."""
+    rows = list(
+        {
+            (source, url): {"source": source, "url": url, "seen_at": now_iso()}
+            for source, urls in dropped.items()
+            for url in urls
+            if url
+        }.values()
+    )
+    if not rows:
+        return 0
+    try:
+        for start in range(0, len(rows), 500):
+            client.table(registry.SEEN_TABLE).upsert(
+                rows[start : start + 500], on_conflict="source,url"
+            ).execute()
+    except Exception as exc:  # noqa: BLE001 — la mémoire ne fait jamais échouer un run
+        print(f"▸ annonces écartées : non retenues ({type(exc).__name__}: {exc})")
+        return 0
+    return len(rows)
 
 
 def after_scan(

@@ -1,0 +1,14 @@
+{
+  "about": "Témoin partagé : une citation est-elle dans sa source ? scraper/cv_sheet.py (quote_in) et app/src/lib/cv/sheet.ts (quoteIn) rejouent ces cas.",
+  "cases": [
+    { "source": "Automatisé le rapport hebdomadaire avec pandas", "quote": "avec pandas", "found": true },
+    { "source": "Automatisé le rapport hebdomadaire avec pandas", "quote": "AVEC  Pandas", "found": true },
+    { "source": "Présenté les résultats à 12 responsables", "quote": "Presente les resultats", "found": true },
+    { "source": "L’équipe d’analyse — Lyon", "quote": "l'équipe d'analyse - lyon", "found": true },
+    { "source": "Automatisé le rapport hebdomadaire avec pandas", "quote": "rapport … pandas", "found": true },
+    { "source": "Automatisé le rapport hebdomadaire avec pandas", "quote": "pandas … rapport", "found": false },
+    { "source": "Automatisé le rapport hebdomadaire avec pandas", "quote": "avec numpy", "found": false },
+    { "source": "Automatisé le rapport", "quote": "le", "found": false },
+    { "source": "Automatisé le rapport", "quote": "", "found": false }
+  ]
+}

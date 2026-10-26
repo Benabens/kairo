@@ -71,6 +71,12 @@ def _location_name(value: Any) -> str:
     return str(value or "").strip()
 
 
+def _reads_cap(target: BoardTarget) -> int | None:
+    """`params.max_reads` du registre : au plus tant de détails lus par passe."""
+    value = target.params.get("max_reads")
+    return int(value) if value else None
+
+
 class ATSBoardsSource(Source):
     """Agrège les boards ATS configurés, sans faire échouer le run global."""
 
@@ -84,10 +90,13 @@ class ATSBoardsSource(Source):
         http: PoliteHttp | None = None,
         transport: httpx.BaseTransport | None = None,
         known_urls: set[str] | frozenset[str] = frozenset(),
+        memory: bool = False,
     ) -> None:
         """`targets` : les boards à parcourir (le registre) ; défaut, la clé `ats.boards`
-        de la configuration. `known_urls` : annonces déjà au catalogue, dont le détail
-        n'est pas redemandé (une requête par annonce chez les connecteurs)."""
+        de la configuration. `known_urls` : annonces déjà au catalogue, ou lues et écartées,
+        dont le détail n'est pas redemandé (une requête par annonce chez les connecteurs).
+        `memory` : la mémoire des annonces écartées (migration 171) est là ; sans elle, un
+        board qui l'exige (`params.needs_memory`) n'est pas lu."""
         super().__init__()
         ats = config.get("ats") or {}
         self.enabled = bool(ats.get("enabled", True))
@@ -111,6 +120,9 @@ class ATSBoardsSource(Source):
         self._http = http
         self._transport = transport
         self._known_urls = frozenset(known_urls)
+        self._memory = memory
+        # Par source : les annonces lues puis écartées à ce scan (l'ingestion les retient).
+        self.dropped: dict[str, list[str]] = {}
         # Par source (`ats:<fournisseur>:<slug>`) : ce que le board a listé à ce scan. Un board
         # en panne n'y est pas — il ne dit rien des annonces qu'on lui connaît.
         self.listings: dict[str, Listing] = {}
@@ -149,6 +161,12 @@ class ATSBoardsSource(Source):
                             board["requests"] = sum(polite.requests.values()) - requests_before
                         complete = target.provider in _POLITE_PROVIDERS
                     elif connector is not None:
+                        if target.params.get("needs_memory") and not self._memory:
+                            raise RuntimeError(
+                                "mémoire des annonces lues absente (migration 171) : board "
+                                "non lu, il relirait chaque jour toutes ses annonces"
+                            )
+                        dropped: list[str] = []
                         items = collect(
                             connector,
                             polite,
@@ -159,9 +177,15 @@ class ATSBoardsSource(Source):
                             known=self._known_urls,
                             counts=board,
                             listed=self._listed,
+                            dropped=dropped,
+                            max_reads=_reads_cap(target),
                         )
+                        if dropped:
+                            self.dropped[target.source] = dropped
                         board["requests"] = sum(polite.requests.values()) - requests_before
-                        complete = False
+                        # Une liste que le connecteur sait entière (un sitemap) dit qu'une
+                        # annonce absente est partie ; une recherche paginée, non.
+                        complete = bool(getattr(connector, "COMPLETE_LISTING", False))
                     else:
                         raise ValueError(f"fournisseur inconnu: {target.provider}")
                     out.extend(items)
@@ -182,8 +206,12 @@ class ATSBoardsSource(Source):
         return out
 
     def _wanted(self, target: BoardTarget, title: str) -> bool:
-        """Une annonce d'un connecteur est gardée si son board est réservé aux étudiants ou
-        si son titre passe le filtre commun (`_matches`)."""
+        """Une annonce est gardée si son board est réservé aux étudiants (`all_titles`, quel que
+        soit le fournisseur) ou si son titre passe le filtre commun (`_matches`). Un board
+        `students_only` (une liste sans titres, lue annonce par annonce : Meta) ne garde que
+        les annonces étudiantes — le filtre commun y laisserait entrer tous ses postes."""
+        if target.params.get("students_only"):
+            return is_student(title)
         return target.all_titles or self._matches(title)
 
     def _matches(self, title: str) -> bool:
@@ -239,7 +267,7 @@ class ATSBoardsSource(Source):
         self._listed = [str(job.get("absolute_url") or "").strip() for job in data.get("jobs", [])]
         for job in data.get("jobs", []):
             title = str(job.get("title") or "").strip()
-            if not title or not self._matches(title):
+            if not title or not self._wanted(target, title):
                 continue
             location = _location_name(job.get("location")) or "Non précisé"
             items.append(
@@ -267,7 +295,7 @@ class ATSBoardsSource(Source):
         self._listed = [str(job.get("hostedUrl") or "").strip() for job in data]
         for job in data:
             title = str(job.get("text") or "").strip()
-            if not title or not self._matches(title):
+            if not title or not self._wanted(target, title):
                 continue
             categories = job.get("categories") or {}
             all_locations = job.get("allLocations") or []
@@ -304,7 +332,7 @@ class ATSBoardsSource(Source):
         ]
         for job in data.get("jobs", []):
             title = str(job.get("title") or "").strip()
-            if not title or not job.get("isListed", True) or not self._matches(title):
+            if not title or not job.get("isListed", True) or not self._wanted(target, title):
                 continue
             location = _location_name(job.get("location")) or "Non précisé"
             workplace_type = str(job.get("workplaceType") or "")

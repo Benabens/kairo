@@ -75,6 +75,9 @@ describe("liens typés", () => {
     );
     assert.equal(R.networkLine({ name: "Zoé", metAt: null, metContext: "interview SHS" }, aff({ relation: "knows_someone" }), TODAY),
       "Zoé — connaît quelqu'un là-bas, rencontré·e : interview SHS");
+    // « à » n'est pas une lettre ASCII : la préposition se reconnaît quand même (pas de « : à … »).
+    assert.equal(R.metPhrase({ metAt: "À la conférence QuantMinds", metContext: null }), "rencontré·e à la conférence QuantMinds");
+    assert.equal(R.metPhrase({ metAt: "Aurélie m'a présenté", metContext: null }), "rencontré·e : Aurélie m'a présenté");
     assert.equal(R.relationPhrase(aff({ role: "Trader" }), TODAY), "y travaille (Trader)");
     assert.equal(R.relationPhrase(aff({ relation: "intern", endDate: "2026-12-31" }), TODAY), "y fait son stage (jusqu'en déc. 2026)");
     assert.equal(R.relationPhrase(aff({ relation: "past" }), TODAY), "y a travaillé");

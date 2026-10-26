@@ -4,9 +4,12 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-10-18";
+export const LEGAL_UPDATED = "2026-10-26";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
+
+/** La landing : un autre site, qui renvoie vers ces pages (son nom, pas l'adresse de l'app, qui vient de `siteUrl()`). */
+export const LANDING_HOST = "kairocareer.app";
 
 /** Éditeur : entreprise individuelle (micro-entreprise), source = vault `projet/Benabens`. */
 export const EDITOR = {
@@ -78,6 +81,15 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     host: true,
   },
   {
+    // Vercel Web Analytics (lib/analytics.ts), sur l'app et sur la landing, qui renvoie ici.
+    name: "Vercel Inc. (Web Analytics)",
+    role: `mesure d'audience de l'application et du site ${LANDING_HOST}, hébergée par Vercel : des statistiques anonymes et agrégées, sans cookie ni identifiant persistant`,
+    data: "page visitée (sans ses paramètres dans l'application), site de provenance, pays, région et ville, type d'appareil, système et navigateur avec leurs versions ; une visite n'est reconnue que par une empreinte de la requête effacée au bout de 24 heures, et n'est rattachée ni à votre compte ni à votre adresse IP",
+    location: "société établie aux États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "440 N Barranca Ave #4133, Covina, CA 91723, États-Unis",
+    url: "https://vercel.com/docs/analytics/privacy-policy",
+  },
+  {
     name: "Supabase Inc.",
     role: "base de données, authentification et stockage de fichiers",
     data: "compte, profil, candidatures, dossiers, contacts du Réseau, captures d'écran des essais de candidature",
@@ -88,32 +100,32 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
   },
   {
     name: "Railway Corp.",
-    role: "serveur qui remplit les formulaires de candidature (Candidater), prépare les réponses du copilote et exécute la notation par l'IA",
-    data: "dossier de candidature validé (CV, réponses), le temps du remplissage ; profil candidat et questions du formulaire, le temps de préparer les réponses du copilote ; textes des offres à noter",
+    role: "serveur qui remplit les formulaires de candidature (Candidater), prépare les réponses du copilote, exécute la notation par l'IA et lit les e-mails reçus à une adresse de suivi",
+    data: "dossier de candidature validé (CV, réponses), le temps du remplissage ; profil candidat et questions du formulaire, le temps de préparer les réponses du copilote ; textes des offres à noter ; un e-mail de recruteur, le temps de sa lecture",
     location: "États-Unis ou Union européenne selon la région du service (clauses contractuelles types)",
     address: "548 Market St PMB 68956, San Francisco, CA 94104, États-Unis",
     url: "https://railway.com",
   },
   {
     name: "Resend (Plus Five Five, Inc.)",
-    role: "envoi des e-mails de connexion et des alertes",
-    data: "adresse e-mail, contenu de l'e-mail envoyé",
+    role: "envoi des e-mails de connexion et des alertes ; réception des e-mails que vous faites suivre à votre adresse de suivi",
+    data: "adresse e-mail, contenu de l'e-mail envoyé ; si vous l'activez, les e-mails de recruteurs que vous faites suivre à votre adresse de suivi (reçus et conservés chez Resend selon ses propres durées ; Kairo n'en garde que ce que dit l'article 2)",
     location: "États-Unis (clauses contractuelles types, Data Privacy Framework)",
     address: "2261 Market Street #5039, San Francisco, CA 94114, États-Unis",
     url: "https://resend.com",
   },
   {
     name: "Anthropic, PBC",
-    role: "modèle d'IA Claude : notation des offres, extraction des échéances et des exigences, préparation des dossiers, lecture d'une note de la Capture du Réseau",
-    data: "texte des offres, questions des formulaires de candidature, éléments du profil de recherche, du profil candidat et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier ; pour la Capture : le texte que vous y collez (peut contenir des données de tiers) et le nom, le poste et les organisations de vos contacts existants",
+    role: "modèle d'IA Claude : notation des offres, extraction des échéances et des exigences, préparation des dossiers, lecture d'une note de la Capture du Réseau, lecture d'un bilan collé dans les Échéances, lecture des e-mails de recruteurs, propositions de préparation aux entretiens (« Mon CV »)",
+    data: "texte des offres, questions des formulaires de candidature, éléments du profil de recherche, du profil candidat et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier ; pour la Capture : le texte que vous y collez (peut contenir des données de tiers) et le nom, le poste et les organisations de vos contacts existants ; pour les Échéances : le bilan que vous y collez (entreprises, entretiens, tests, dates), sans rien d'autre de votre compte ; pour le suivi des e-mails : le texte d'un e-mail de recruteur rattaché à une de vos candidatures, ou qui peut annoncer une candidature absente de Kairo (6 000 caractères au plus), son objet, le domaine et le nom affiché de l'expéditeur, et le nom de l'entreprise quand il est connu ; pour « Mon CV » : les lignes de votre CV, ce que vous avez écrit pour la ligne à préparer et les faits de parcours de votre profil candidat (études, emplois, compétences, langues), jamais l'en-tête, vos coordonnées, vos notes ni le PDF",
     location: "États-Unis (clauses contractuelles types) ; d'après ses conditions commerciales, pas d'entraînement des modèles sur ces données",
     address: "548 Market Street, PMB 90375, San Francisco, CA 94104, États-Unis",
     url: "https://www.anthropic.com",
   },
   {
     name: "Google Ireland Limited",
-    role: "modèle d'IA Gemini pour la Capture du Réseau (compte de l'éditeur uniquement) ; connexion « Continuer avec Google »",
-    data: "pour la connexion : adresse e-mail et identifiant Google ; le texte que vous collez dans la Capture ne lui est pas transmis",
+    role: "modèle d'IA Gemini pour la Capture du Réseau ; lecture seule de la boîte Gmail des comptes qui la connectent (API Gmail) ; connexion « Continuer avec Google »",
+    data: "pour la connexion : adresse e-mail et identifiant Google ; si vous connectez Gmail : l'autorisation de lecture et les e-mails de recrutement que Kairo y lit ; le texte que vous collez dans la Capture ne lui est pas transmis",
     location: "Union européenne et États-Unis (clauses contractuelles types, Data Privacy Framework)",
     address: "Gordon House, Barrow Street, Dublin 4, Irlande",
     url: "https://ai.google.dev",

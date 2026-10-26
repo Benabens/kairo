@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import unittest
 
+import httpx
+
 import audit_coverage as audit
-from sources.boards.core import Stub
+from sources.boards.core import BoardTarget, Stub
+from tests.boards_fixtures import load_json, replay
 
 
 def stub(posting: str, title: str, **extra) -> Stub:
@@ -92,6 +95,30 @@ class CoverageTests(unittest.TestCase):
         row = audit.coverage("Acme", source, [], campus=False)
         self.assertEqual(row.at_source, 2)
 
+    def test_les_stages_ouverts_a_la_source_et_dans_kairo(self) -> None:
+        """Le tableau des firmes de tête (20/10) : stages à la source, stages ouverts dans Kairo
+        (toutes sources, ni expirés ni privés), dont ceux venus de la page carrière."""
+        source = [
+            stub("1", "Software Engineer Intern"),
+            stub("2", "2027 Quantitative Researcher Intern, Zug"),
+            stub("3", "Software QA Engineer", student=True),  # premier poste, pas un stage
+        ]
+        catalogue = [
+            {"source": "ats:eightfold:x", "title": "Software Engineer Intern",
+             "space": "internship", "url": source[0].url, "private": False, "expired": False},
+            {"source": "linkedin", "title": "Quant Intern", "space": "internship",
+             "url": "https://www.linkedin.com/jobs/view/9", "private": False, "expired": False},
+            {"source": "linkedin", "title": "Old Intern", "space": "internship",
+             "url": "https://www.linkedin.com/jobs/view/8", "private": False, "expired": True},
+            {"source": "ats:eightfold:x", "title": "Staff Engineer", "space": "job",
+             "url": "https://campusjobs.mlp.com/careers/job/7", "private": False, "expired": False},
+            {"source": "custom:manual", "title": None, "kind": None, "url": None, "private": True},
+        ]
+        row = audit.coverage("Acme", source, catalogue, campus=False)
+        self.assertEqual((row.interns_source, row.interns_open, row.interns_direct), (2, 2, 1))
+        unmeasured = audit.coverage("Citadel", None, catalogue, campus=False)
+        self.assertEqual((unmeasured.interns_source, unmeasured.interns_open), (None, 2))
+
     def test_source_non_mesuree(self) -> None:
         row = audit.coverage("Citadel", None, [], campus=False)
         self.assertIsNone(row.at_source)
@@ -106,6 +133,72 @@ class CatalogueSqlTests(unittest.TestCase):
         self.assertNotIn("user_id", sql)
         self.assertNotIn("o.added_by,", sql)
         self.assertIn("('Millennium', 'millennium')", sql)
+
+
+class SourceListingTests(unittest.TestCase):
+    """L'audit liste un board Ashby ou Lever comme le collecteur le lit : la même API, les
+    mêmes adresses d'annonce (réponses enregistrées le 26/10/2026, réduites aux champs lus)."""
+
+    def test_board_ashby(self) -> None:
+        def ashby(request: httpx.Request) -> httpx.Response | None:
+            if request.url.path == "/posting-api/job-board/afterquery":
+                return httpx.Response(200, json=load_json("ashby/afterquery_job_board.json"))
+            return None
+
+        http, seen = replay(ashby)
+        target = BoardTarget(provider="ashby", name="AfterQuery", slug="afterquery")
+        stubs = audit.source_listing(http, target)
+
+        self.assertEqual(
+            [(s.title, s.location) for s in stubs],
+            [
+                ("AI/ML Research Intern", "San Francisco"),
+                ("Software Engineering Intern", "San Francisco"),
+                ("Strategic Projects Lead", "San Francisco"),
+            ],
+        )
+        self.assertEqual(
+            stubs[0].url,
+            "https://jobs.ashbyhq.com/afterquery/00cd591f-6894-4259-83b6-36c999351dde",
+        )
+        self.assertEqual(audit.posting_key(stubs[0].url), "00cd591f-6894-4259-83b6-36c999351dde")
+        self.assertEqual(str(seen[0].url.host), "api.ashbyhq.com")
+
+    def test_une_annonce_ashby_non_listee_n_est_pas_comptee(self) -> None:
+        """Le collecteur l'écarte (`isListed`), l'audit aussi. Aucun board lu le 26/10 n'en
+        avait : la réponse enregistrée est reprise avec sa deuxième annonce retirée de la liste."""
+        board = load_json("ashby/afterquery_job_board.json")
+        board["jobs"][1]["isListed"] = False
+
+        def ashby(request: httpx.Request) -> httpx.Response | None:
+            if request.url.path == "/posting-api/job-board/afterquery":
+                return httpx.Response(200, json=board)
+            return None
+
+        http, _ = replay(ashby)
+        target = BoardTarget(provider="ashby", name="AfterQuery", slug="afterquery")
+        titles = [s.title for s in audit.source_listing(http, target)]
+        self.assertEqual(titles, ["AI/ML Research Intern", "Strategic Projects Lead"])
+
+    def test_board_lever(self) -> None:
+        def lever(request: httpx.Request) -> httpx.Response | None:
+            if request.url.path == "/v0/postings/luxurypresence":
+                return httpx.Response(200, json=load_json("lever/luxurypresence_postings.json"))
+            return None
+
+        http, seen = replay(lever)
+        target = BoardTarget(provider="lever", name="Luxury Presence", slug="luxurypresence")
+        stubs = audit.source_listing(http, target)
+
+        self.assertEqual(
+            [(s.title, s.location) for s in stubs],
+            [("Account Executive (Austin, TX)", "Austin, TX"),
+             ("Client Experience Specialist", "Austin, TX")],
+        )
+        self.assertEqual(
+            audit.posting_key(stubs[1].url), "a955a8ec-9eac-431e-99b4-f87fc8f86bda"
+        )
+        self.assertEqual(str(seen[0].url.host), "api.lever.co")
 
 
 class PlatformLabelTests(unittest.TestCase):
@@ -208,6 +301,7 @@ class ReportTests(unittest.TestCase):
         table = audit.render(rows)
         self.assertIn("| Millennium | eightfold | 45 | 45 | 45 | 100 % | 56 |", table)
         self.assertIn("| Citadel | site maison | n/d | 0 | 0 | — | 12 |", table)
+        self.assertIn("| 12 | n/d | 0 (0) |", table)  # stages : à la source, dans Kairo
         self.assertIn("pas d'API", table)
 
 

@@ -6,13 +6,13 @@ import { dayLabel, DEFINITIONS, ratio } from "@/lib/launch-stats";
 
 const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
   forbidden: "Cette section est réservée au propriétaire de Kairo.",
-  unavailable: "Pas encore disponible sur ce serveur : la migration 131 n'est pas appliquée.",
+  unavailable: "Pas encore disponible sur ce serveur : la migration 191 n'est pas appliquée.",
   error: "Les chiffres n'ont pas pu être lus. Recharge la page.",
 };
 
 /**
  * Réglages (propriétaire) → « Lancement ». Inscriptions par jour et par source, accueil fini,
- * activés, actifs à J7 (migration 131). Des agrégats seulement : aucun compte n'est nommé.
+ * activés, actifs à J7 (migration 191). Des agrégats seulement : aucun compte n'est nommé.
  */
 export function LaunchStatsSection() {
   const [result, setResult] = useState<LaunchStatsResult | null>(null);

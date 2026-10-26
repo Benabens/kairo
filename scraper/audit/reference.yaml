@@ -24,15 +24,15 @@ companies:
     aliases: [Optiver]
     careers_url: "https://www.optiver.com/join-us/jobs/"
   - name: Citadel
-    aliases: [Citadel]
+    aliases: [Citadel, Citadel LLC]
     careers_url: "https://www.citadel.com/careers/open-opportunities/"
     probe: false
-    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
+    uncovered: "ses conditions d'utilisation (avril 2026) interdisent « spider, crawl, or scrape » et tout usage autre que privé ; ses pages d'annonce servent un défi anti-robot (son sitemap carrière répond, mais le lire serait déjà collecter) — à suivre à la main"
   - name: Citadel Securities
     aliases: [Citadel Securities]
     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"
     probe: false
-    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
+    uncovered: "mêmes conditions que citadel.com (avril 2026) : robot interdit ; robots.txt et pages d'annonce derrière un défi anti-robot — à suivre à la main"
   - name: IMC
     aliases: [IMC Trading, IMC Financial Markets, IMC]
     careers_url: "https://www.imc.com/eu/search-careers"
@@ -57,7 +57,7 @@ companies:
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
     careers_url: "https://www.deshaw.com/careers/choose-your-path"
   - name: Point72
-    aliases: [Point72]
+    aliases: [Point72, Cubist, Cubist Systematic Strategies]
     careers_url: "https://careers.point72.com/"
   - name: Balyasny
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
@@ -90,6 +90,33 @@ companies:
   - name: Virtu
     aliases: [Virtu Financial, Virtu]
     careers_url: "https://www.virtu.com/careers/"
+  # Firmes de tête ajoutées le 20/10/2026 (docs/couverture/RAPPORT.md) : boards Greenhouse.
+  - name: Five Rings
+    aliases: [Five Rings, Five Rings LLC]
+    careers_url: "https://fiverings.com/careers/"
+  - name: Radix Trading
+    aliases: [Radix Trading, Radix Trading LLC]
+    careers_url: "https://www.radixtrading.com/"
+  - name: Akuna Capital
+    aliases: [Akuna Capital]
+    careers_url: "https://akunacapital.com/careers"
+  - name: Old Mission
+    aliases: [Old Mission, Old Mission Capital]
+    careers_url: "https://www.oldmissioncapital.com/careers"
+  - name: Man Group
+    aliases: [Man Group, Man Group plc]
+    careers_url: "https://www.man.com/careers"
+  # Ajoutées le 26/10/2026 (docs/SOURCES.md § 16) : boards Greenhouse / Lever ; Laurion non couverte.
+  - name: Chicago Trading Company
+    aliases: [Chicago Trading Company]
+    careers_url: "https://www.chicagotrading.com/early-careers-at-ctc/"
+  - name: Laurion
+    aliases: [Laurion Capital Management, Laurion Capital Management LP]
+    careers_url: "https://www.laurioncap.com/"
+    uncovered: "aucune page carrière : le site ne donne qu'une adresse e-mail (jobs@laurioncap.com) ; un board Greenhouse vide porte son nom (laurioncapitalmanagement), mais aucune page de Laurion n'y mène — la plateforme n'est jamais supposée"
+  - name: TGS
+    aliases: [TGS Management Company, "TGS Management Company, LLC"]
+    careers_url: "https://www.tgsmc.com/join-our-team/"
   # ── Big tech ───────────────────────────────────────────────────────────────────
   - name: Google
     aliases: [Google, Google DeepMind]
@@ -196,3 +223,152 @@ companies:
     aliases: [Sopra Steria]
     careers_url: "https://careers.soprasteria.fr/"
     uncovered: "site carrière Attrax, reprise du contenu interdite (réservable au propriétaire) ; connecteur non écrit"
+  # ── Startups passées à 100 M$ de revenu annuel en 2026 (liste de Ben, relevé du 26/10/2026,
+  # docs/SOURCES.md § 16). Linear est déjà au registre (Ashby) ; domaine retenu en commentaire
+  # quand le nom est ambigu.
+  - name: Genspark
+    aliases: [Genspark]
+    careers_url: "https://www.genspark.ai/business/careers"
+  - name: Emergent  # emergent.sh (vibe coding)
+    aliases: [Emergent, Emergent Labs]
+    careers_url: "https://emergent.sh/careers"
+  - name: Lassie  # lassie.co, assureur pour animaux (Stockholm) — pas lassie.ai
+    aliases: [Lassie]
+    careers_url: "https://join.com/companies/pettechstartup"
+    uncovered: "ses offres sont sur JOIN (join.com/companies/pettechstartup), plateforme non gérée ; lassie.co n'a pas de page carrière"
+  - name: Tomorrow.io
+    aliases: [Tomorrow.io]
+    careers_url: "https://www.tomorrow.io/careers/"
+  - name: Kimi (Moonshot AI)
+    aliases: [Moonshot AI, Kimi]
+    careers_url: "https://careers.kimi.ai/"
+    uncovered: "Moka (app.mokahr.com/apply/moonshot), plateforme non gérée ; careers.kimi.ai n'affiche ses offres qu'en JavaScript"
+  - name: Base44
+    aliases: [Base44]
+    careers_url: "https://base44.com/careers"
+    uncovered: "offres sur le board SmartRecruiters de Wix (Wix2) : le robots.txt de l'API SmartRecruiters interdit les robots, aucun nouveau board n'est accepté"
+  - name: Cresta
+    aliases: [Cresta]
+    careers_url: "https://cresta.com/careers"
+  - name: AHOY  # ahoy.technology (IA physique, Montréal)
+    aliases: [AHOY, AHOY Tech, ahoy tech]
+    careers_url: "https://ahoy.technology/"
+    uncovered: "aucune page carrière ni plateforme trouvée : le recrutement n'est annoncé que sur LinkedIn"
+  - name: Hightouch
+    aliases: [Hightouch]
+    careers_url: "https://hightouch.com/careers"
+  - name: ControlUp
+    aliases: [ControlUp]
+    careers_url: "https://www.controlup.com/company/careers/"
+  - name: AfterQuery
+    aliases: [AfterQuery]
+    careers_url: "https://www.afterquery.com/careers"
+  - name: Legora
+    aliases: [Legora]
+    careers_url: "https://legora.com/careers"
+  - name: Luxury Presence
+    aliases: [Luxury Presence]
+    careers_url: "https://www.luxurypresence.com/careers/open-positions/"
+  - name: turbopuffer
+    aliases: [turbopuffer]
+    careers_url: "https://turbopuffer.com/jobs"
+  - name: Tive  # tive.com (suivi logistique)
+    aliases: [Tive]
+    careers_url: "https://www.tive.com/careers"
+    uncovered: "Rippling (ats.rippling.com/tive-careers), plateforme non gérée"
+  - name: Scribe  # scribe.com (ex-scribehow.com)
+    aliases: [Scribe]
+    careers_url: "https://scribe.com/careers"
+  - name: Corgi  # corgi.insure (assureur IA, YC)
+    aliases: [Corgi, Corgi Insurance]
+    careers_url: "https://www.corgi.insure/careers"
+    uncovered: "site maison (corgi.insure/careers/<poste>) : ni plateforme ni API publique repérées"
+  - name: Arena  # arena.ai (ex-LMArena)
+    aliases: [Arena, LMArena]
+    careers_url: "https://arena.ai/careers"
+  - name: Hugging Face
+    aliases: [Hugging Face]
+    careers_url: "https://apply.workable.com/huggingface/"
+    uncovered: "Workable (apply.workable.com/huggingface), plateforme non gérée"
+  - name: Capacity  # capacity.com (support client IA, Saint-Louis)
+    aliases: [Capacity]
+    careers_url: "https://capacity.com/careers/"
+    uncovered: "Rippling (ats.rippling.com/capacity), plateforme non gérée"
+  - name: Pliant  # getpliant.com (cartes d'entreprise, Berlin)
+    aliases: [Pliant]
+    careers_url: "https://www.getpliant.com/en/careers"
+  - name: Paraform
+    aliases: [Paraform]
+    careers_url: "https://www.paraform.com/careers"
+  - name: Prime Intellect
+    aliases: [Prime Intellect]
+    careers_url: "https://www.primeintellect.ai/careers"
+  - name: Payhawk
+    aliases: [Payhawk]
+    careers_url: "https://payhawk.com/careers"
+  - name: Bowtie  # bowtie.com.hk (assureur en ligne, Hong Kong)
+    aliases: [Bowtie, Bowtie Life Insurance Company, Bowtie Life Insurance Company Limited]
+    careers_url: "https://career.bowtie.com.hk/"
+    uncovered: "Teamtailor (career.bowtie.com.hk), plateforme non gérée"
+  - name: Owner  # owner.com (marketing des restaurants)
+    aliases: [Owner.com, Owner]
+    careers_url: "https://www.owner.com/careers"
+  - name: Workvivo
+    aliases: [Workvivo]
+    careers_url: "https://www.workvivo.com/careers/"
+    uncovered: "offres publiées par Zoom (careers.zoom.us, recherche refusée à un robot déclaré) ; le robots.txt du Workday de Zoom interdit /Zoom/"
+  - name: Pocket  # heypocket.com (boîtier de prise de notes, YC) — pas Pocket FM
+    aliases: [Pocket, Open Vision Engineering]
+    careers_url: "https://heypocket.com/pages/careers"
+  - name: Venice  # venice.ai
+    aliases: [Venice.ai, Venice AI]
+    careers_url: "https://venice.ai/careers"
+  - name: Deepgram
+    aliases: [Deepgram]
+    careers_url: "https://deepgram.com/careers"
+  - name: Horatio  # hirehoratio.com (relation client externalisée)
+    aliases: [Horatio, Hire Horatio]
+    careers_url: "https://www.hirehoratio.com/careers"
+    uncovered: "JazzHR (hirehoratiocx.applytojob.com), plateforme non gérée"
+  - name: Decagon
+    aliases: [Decagon]
+    careers_url: "https://decagon.ai/careers"
+  - name: MaintainX
+    aliases: [MaintainX]
+    careers_url: "https://www.getmaintainx.com/careers"
+  - name: Meshy
+    aliases: [MeshyAI, Meshy]
+    careers_url: "https://www.meshy.ai/careers"
+    partial: "les postes en Chine sont publiés sur Feishu (jobs.feishu.cn/welcometomeshyai), plateforme non gérée : seul le board Ashby est lu"
+  - name: Kahua  # kahua.com (gestion de chantiers)
+    aliases: [Kahua]
+    careers_url: "https://kahua.com/company/careers/"
+    uncovered: "Paycor Recruiting (iframe recruitingbypaycor.com), plateforme non gérée"
+  - name: DeepInfra
+    aliases: [DeepInfra, Deep Infra]
+    careers_url: "https://deepinfra.com/careers"
+    uncovered: "Gem (jobs.gem.com/deep-infra), plateforme non gérée"
+  - name: Raylo  # raylo.com (location d'appareils, Londres)
+    aliases: [Raylo]
+    careers_url: "https://www.raylo.com/careers"
+    uncovered: "Screenloop (app.screenloop.com/careers/raylo), plateforme non gérée"
+  - name: WorldEngine  # worldengine.ai (données pour robots humanoïdes)
+    aliases: [WorldEngine, WorldEngine AI]
+    careers_url: "https://worldengine.ai/careers.html"
+    uncovered: "site maison statique (une page HTML par annonce, quatre le 26/10/2026), sans plateforme"
+  - name: Skild AI
+    aliases: [Skild AI]
+    careers_url: "https://www.skild.ai/career"
+  - name: Keepit  # keepit.com (sauvegarde SaaS, Copenhague)
+    aliases: [Keepit]
+    careers_url: "https://careers.keepit.com/"
+    uncovered: "Teamtailor (careers.keepit.com), plateforme non gérée"
+  - name: Exa  # exa.ai (moteur de recherche pour IA)
+    aliases: [Exa]
+    careers_url: "https://exa.ai/careers"
+  - name: microagi
+    aliases: [microagi, MicroAGI]
+    careers_url: "https://www.microagi.ai/careers"
+  - name: Monarch  # monarch.com (ex-Monarch Money, finances personnelles)
+    aliases: [Monarch Money, Monarch]
+    careers_url: "https://www.monarch.com/careers"

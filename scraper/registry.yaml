@@ -7,7 +7,11 @@
 # Une ligne = un board : `provider` (le connecteur), `slug` (la clé du board chez le
 # fournisseur : elle entre dans la source des offres, `ats:<provider>:<slug>`, et ne change
 # plus une fois des offres collectées), `company` (le nom affiché), et selon la plateforme
-# `params` (hôte, domaine, site…). `all_titles: true` = board réservé aux étudiants, collecté
+# `params` (hôte, domaine, site…). `tos_restricted: true` = source que seules ses conditions
+# d'utilisation interdisent (règle de Ben du 21/10, docs/SOURCES.md § 15) : lue une fois par jour
+# au plus (jamais `season`), réservée au propriétaire sauf `KAIRO_TOS_RESTRICTED_PUBLIC=1` ; un
+# défi anti-robot, une connexion ou un robots.txt qui interdit la ferment toujours.
+# `all_titles: true` = board réservé aux étudiants, collecté
 # sans filtre de titres. `season: true` = page relue aussi dans la journée (workflow
 # « Passe saison », toutes les 3 h : listes, puis les seules annonces nouvelles), pour qu'un
 # stage qui s'ouvre soit vu le jour même. Une ligne éteinte n'est jamais relue.
@@ -58,8 +62,8 @@ sources:
   #                      jamais visibles des autres comptes (`owner_only: true`, migration 106 ;
   #                      décision de Ben du 13/10). NE PAS retirer `owner_only: true` : rouvrir
   #                      une source est un acte explicite en base (docs/SOURCES.md § 9).
-  #   éteintes           Apple, Two Sigma, Amazon : accès automatisé interdit — on n'y touche
-  #                      plus (`enabled: false`)
+  #   éteintes le 13/10  Apple, Two Sigma, Amazon : accès automatisé interdit par leurs CGU —
+  #                      rallumées le 21/10 sous la règle `tos_restricted` (décision de Ben)
   # ═════════════════════════════════════════════════════════════════════════════
   # ── Jibe (sites carrière iCIMS) ──────────────────────────────────────────────
   # Catégories étudiantes du site : Interns + Co-ops, New Graduates, Student Discovery Program.
@@ -68,7 +72,7 @@ sources:
      params: {host: careers.sig.com}, careers_url: "https://careers.sig.com/jobs"}
 
   # ── Avature ──────────────────────────────────────────────────────────────────
-  - {company: Two Sigma, provider: avature, slug: careers.twosigma.com, enabled: false,
+  - {company: Two Sigma, provider: avature, slug: careers.twosigma.com, tos_restricted: true,
      params: {host: careers.twosigma.com, listing_path: /careers/OpenRoles},
      careers_url: "https://careers.twosigma.com/careers/OpenRoles"}
 
@@ -83,7 +87,7 @@ sources:
 
   # ── Sites maison ─────────────────────────────────────────────────────────────
   # Amazon : les catégories étudiantes de amazon.jobs (studentprograms, university).
-  - {company: Amazon, provider: amazon, slug: amazon.jobs, enabled: false,
+  - {company: Amazon, provider: amazon, slug: amazon.jobs, tos_restricted: true,
      careers_url: "https://www.amazon.jobs/en/"}
   # D. E. Shaw : toutes les annonces sont dans les données de sa page ; le site range lui-même
   # ses stages à part. Nom du catalogue (celui que LinkedIn emploie) : « The D. E. Shaw Group ».
@@ -96,11 +100,33 @@ sources:
   - {company: Google, provider: google, slug: google.com/careers,
      careers_url: "https://www.google.com/about/careers/applications/jobs/results"}
   # Apple : l'équipe « Students: Internships » de jobs.apple.com.
-  - {company: Apple, provider: apple, slug: jobs.apple.com, enabled: false,
+  - {company: Apple, provider: apple, slug: jobs.apple.com, tos_restricted: true,
      careers_url: "https://jobs.apple.com/en-us/search"}
   # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
   - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, owner_only: true,
      careers_url: "https://careers.societegenerale.com/rechercher"}
+  # Citadel et Citadel Securities (règle du 21/10, `tos_restricted`) : leurs conditions
+  # interdisent le robot ; seul le sitemap carrière est lu (il répond sans défi), une fois par
+  # jour — les pages d'annonce servent un défi Cloudflare et ne sont jamais demandées.
+  # Crawl-delay 10 s (robots.txt de citadel.com, qui déclare aussi le sitemap de
+  # citadelsecurities.com ; le robots.txt de ce dernier sert un défi, lu comme absent).
+  # `owner_only: true` ÉCRIT : leurs conditions limitent l'usage au privé — le réglage global
+  # qui ouvre les sources `tos_restricted` ne les ouvre pas.
+  - {company: Citadel, provider: citadel, slug: www.citadel.com, tos_restricted: true,
+     owner_only: true, params: {host: www.citadel.com},
+     careers_url: "https://www.citadel.com/careers/open-opportunities/"}
+  - {company: Citadel Securities, provider: citadel, slug: www.citadelsecurities.com,
+     tos_restricted: true, owner_only: true, params: {host: www.citadelsecurities.com},
+     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"}
+  # Meta (règle du 21/10, `tos_restricted`) : sitemap des offres (numéros seuls), puis le bloc
+  # JSON-LD de chaque page (chemins permis par son robots.txt, aucun défi). Sans titres dans la
+  # liste, chaque annonce se lit : `needs_memory` (une annonce écartée n'est plus relue,
+  # migration 171 — sans elle le board n'est pas lu), `students_only` (stages et premiers
+  # postes seulement), `max_reads: 300` (≈ 5 min par passe ; le premier passage sur ses ≈ 1 240
+  # annonces s'étale sur quatre à cinq jours).
+  - {company: Meta, provider: meta, slug: www.metacareers.com, tos_restricted: true,
+     params: {needs_memory: true, students_only: true, max_reads: 300},
+     careers_url: "https://www.metacareers.com/jobs"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles, season: true,
@@ -115,13 +141,15 @@ sources:
   # ses conditions), EDF (extraction interdite, 403), Safran et MBDA France (défi anti-robot),
   # Thales (son robots.txt interdit son site Workday), Sopra Steria (connecteur non écrit).
   # ═════════════════════════════════════════════════════════════════════════════
-  # Airbus : ÉTEINTE en attendant la décision de Ben. Les conditions d'airbus.com interdisent
-  # d'extraire ou de réutiliser le contenu de « notre Site » (airbus.com) ; les offres sont sur
-  # son site Workday, qui n'affiche pas d'autres conditions et dont le robots.txt autorise
-  # /Airbus/. Si Ben retient que ces conditions ne valent pas pour le site Workday : retirer
-  # `enabled: false` et GARDER `owner_only: true`. Facettes étudiantes du site : « Trainee /
-  # Student (Fixed Term) », « Apprentice (Fixed Term) » (713 offres le 13/10).
+  # Airbus : ÉTEINTE. Les conditions d'airbus.com interdisent d'extraire ou de réutiliser le
+  # contenu de « notre Site » ; la règle du 21/10 (`tos_restricted`) l'autoriserait (robots.txt
+  # de son Workday : /Airbus/ permis), mais sa première lecture (≈ 750 requêtes, 13 min) ne tient
+  # pas dans le scan du lundi, qui relit tout. Pour l'activer : une première collecte hors du
+  # scan (`run.py --only boards --source ats:workday:ag/Airbus`), puis retirer `enabled: false`
+  # et GARDER `owner_only: true`. Facettes étudiantes : « Trainee / Student (Fixed Term) »,
+  # « Apprentice (Fixed Term) » (713 offres le 13/10).
   - {company: Airbus, provider: workday, slug: ag/Airbus, owner_only: true, enabled: false,
+     tos_restricted: true,
      params: {host: ag.wd3.myworkdayjobs.com, tenant: ag, site: Airbus},
      careers_url: "https://ag.wd3.myworkdayjobs.com/Airbus"}
   # Talentsoft : la liste par contrat étudiant de chaque site (Stage, Alternance, VIE…).
@@ -168,6 +196,35 @@ sources:
      careers_url: "https://tower-research.com/open-positions/"}
   - {company: Virtu Financial, provider: greenhouse, slug: virtu,
      careers_url: "https://www.virtu.com/careers/"}
+  # Firmes de tête sans source jusqu'au 20/10/2026 (docs/couverture/RAPPORT.md) : board trouvé
+  # par l'API du fournisseur, nom du board vérifié (« Five Rings LLC - Careers », « Radix
+  # Trading University Job Board »…). Radix tient deux boards : le premier n'a que des postes
+  # étudiants (stages et premiers postes), le second les postes confirmés.
+  - {company: Five Rings, provider: greenhouse, slug: fiveringsllc, season: true,
+     careers_url: "https://fiverings.com/careers/"}
+  - {company: Akuna Capital, provider: greenhouse, slug: akunacapital, season: true,
+     careers_url: "https://akunacapital.com/careers"}
+  - {company: Radix Trading, provider: greenhouse, slug: radixuniversity, all_titles: true,
+     season: true, careers_url: "https://www.radixtrading.com/"}
+  - {company: Radix Trading, provider: greenhouse, slug: radixexperienced,
+     careers_url: "https://www.radixtrading.com/"}
+  - {company: Old Mission, provider: greenhouse, slug: oldmissioncapital,
+     careers_url: "https://www.oldmissioncapital.com/careers"}
+  - {company: Man Group, provider: greenhouse, slug: mangroup,
+     careers_url: "https://www.man.com/careers"}
+  # Firmes quant ajoutées le 26/10/2026 (docs/SOURCES.md § 16 ; TGS est chez Lever). CTC tient
+  # deux boards : le campus (« CTC Campus - Website », stages et premiers postes seulement, lu
+  # par sa page « Early careers ») et les postes confirmés (« CTC Lateral »). Ses conditions
+  # interdisent les robots et la reprise à des fins commerciales (citations :
+  # docs/CATALOGUE-PUBLIC.md § Étape 6) : `tos_restricted` (une passe par jour, jamais
+  # `season`) et `owner_only` ÉCRIT. Laurion n'est pas inscrite : son site ne donne qu'une
+  # adresse e-mail, aucune plateforme n'y est visible.
+  - {company: Chicago Trading Company, provider: greenhouse, slug: chicagotradingcampus,
+     all_titles: true, tos_restricted: true, owner_only: true,
+     careers_url: "https://www.chicagotrading.com/early-careers-at-ctc/"}
+  - {company: Chicago Trading Company, provider: greenhouse, slug: chicagotrading,
+     tos_restricted: true, owner_only: true,
+     careers_url: "https://www.chicagotrading.com/open-roles/"}
   # Fintech / crypto
   - {company: Robinhood, provider: greenhouse, slug: robinhood}
   - {company: Coinbase, provider: greenhouse, slug: coinbase}
@@ -192,6 +249,24 @@ sources:
   - {company: Pinterest, provider: greenhouse, slug: pinterest}
   - {company: MongoDB, provider: greenhouse, slug: mongodb}
   - {company: Artefact, provider: greenhouse, slug: artefact}
+  # Startups passées à 100 M$ de revenu annuel en 2026 (liste de Ben ; relevé du 26/10,
+  # docs/SOURCES.md § 16) : board trouvé depuis la page carrière officielle (lien, page
+  # embarquée ou code de la page), puis vérifié par l'API du fournisseur (nom du board).
+  # Conditions du site de chaque employeur LUES le 26/10 (citations : docs/CATALOGUE-PUBLIC.md
+  # § Étape 6) : robots interdits → `tos_restricted` ; reprise du contenu interdite →
+  # `owner_only` (ne pas le retirer : rouvrir est un acte explicite en base) ; rien → à tous.
+  - {company: Tomorrow.io, provider: greenhouse, slug: tomorrow, owner_only: true,
+     careers_url: "https://www.tomorrow.io/careers/"}
+  - {company: Cresta, provider: greenhouse, slug: cresta, tos_restricted: true, owner_only: true,
+     careers_url: "https://cresta.com/careers"}
+  - {company: Payhawk, provider: greenhouse, slug: payhawkio,
+     careers_url: "https://payhawk.com/careers"}
+  - {company: Venice.ai, provider: greenhouse, slug: veniceai, tos_restricted: true,
+     owner_only: true, careers_url: "https://venice.ai/careers"}
+  - {company: Emergent, provider: greenhouse, slug: emergentlabsinc, tos_restricted: true,
+     careers_url: "https://emergent.sh/careers"}
+  - {company: Skild AI, provider: greenhouse, slug: skildai-careers,
+     careers_url: "https://www.skild.ai/career"}
 
   # ── Ashby ────────────────────────────────────────────────────────────────────
   - {company: OpenAI, provider: ashby, slug: openai}
@@ -208,11 +283,59 @@ sources:
   - {company: Modal, provider: ashby, slug: modal}
   - {company: Snowflake, provider: ashby, slug: snowflake}  # étape D
   - {company: Pinely, provider: ashby, slug: pinely}  # étape D
+  # Startups à 100 M$ de revenu (26/10, docs/SOURCES.md § 16 ; mêmes règles, mêmes drapeaux
+  # que leurs boards Greenhouse). Noms : celui du catalogue quand il en a un (« MeshyAI », reprises LinkedIn),
+  # sinon celui de l'entreprise. Pocket = le boîtier de prise de notes (heypocket.com, board
+  # « Open Vision Engineering ») ; Arena = arena.ai (ex-LMArena) ; Hightouch : le board
+  # `hightouch` est l'ancien (« [old] »), celui du site est `hightouch-inc`.
+  - {company: Genspark, provider: ashby, slug: genspark, tos_restricted: true, owner_only: true,
+     careers_url: "https://www.genspark.ai/business/careers"}
+  - {company: Hightouch, provider: ashby, slug: hightouch-inc,
+     careers_url: "https://hightouch.com/careers"}
+  - {company: AfterQuery, provider: ashby, slug: afterquery,
+     careers_url: "https://www.afterquery.com/careers"}
+  - {company: Legora, provider: ashby, slug: legora, careers_url: "https://legora.com/careers"}
+  - {company: turbopuffer, provider: ashby, slug: turbopuffer,
+     careers_url: "https://turbopuffer.com/jobs"}
+  - {company: Scribe, provider: ashby, slug: scribe, tos_restricted: true, owner_only: true,
+     careers_url: "https://scribe.com/careers"}
+  - {company: Arena, provider: ashby, slug: arena, tos_restricted: true, owner_only: true,
+     careers_url: "https://arena.ai/careers"}
+  - {company: Pliant, provider: ashby, slug: pliant, owner_only: true,
+     careers_url: "https://www.getpliant.com/en/careers"}
+  - {company: Paraform, provider: ashby, slug: paraform, tos_restricted: true, owner_only: true,
+     careers_url: "https://www.paraform.com/careers"}
+  - {company: Prime Intellect, provider: ashby, slug: primeintellect,
+     careers_url: "https://www.primeintellect.ai/careers"}
+  - {company: Owner.com, provider: ashby, slug: owner, tos_restricted: true, owner_only: true,
+     careers_url: "https://www.owner.com/careers"}
+  - {company: Pocket, provider: ashby, slug: pocket, tos_restricted: true, owner_only: true,
+     careers_url: "https://heypocket.com/pages/careers"}
+  - {company: Deepgram, provider: ashby, slug: deepgram, owner_only: true,
+     careers_url: "https://deepgram.com/careers"}
+  - {company: Decagon, provider: ashby, slug: decagon, careers_url: "https://decagon.ai/careers"}
+  - {company: MaintainX, provider: ashby, slug: maintainx,
+     careers_url: "https://www.getmaintainx.com/careers"}
+  - {company: MeshyAI, provider: ashby, slug: meshy, careers_url: "https://www.meshy.ai/careers"}
+  - {company: Exa, provider: ashby, slug: exa, tos_restricted: true, owner_only: true,
+     careers_url: "https://exa.ai/careers"}
+  - {company: microagi, provider: ashby, slug: microagi, owner_only: true,
+     careers_url: "https://www.microagi.ai/careers"}
+  - {company: Monarch Money, provider: ashby, slug: monarchmoney, tos_restricted: true,
+     owner_only: true, careers_url: "https://www.monarch.com/careers"}
 
   # ── Lever ────────────────────────────────────────────────────────────────────
   - {company: Spotify, provider: lever, slug: spotify}
   - {company: Palantir, provider: lever, slug: palantir}
   - {company: RAI Institute, provider: lever, slug: rai}  # étape D
+  # 26/10 (docs/SOURCES.md § 16 ; mêmes règles que les boards Greenhouse du jour). TGS : le
+  # board de sa page « Join our team », sans annonce publique le 26/10 ; pas de conditions.
+  - {company: ControlUp, provider: lever, slug: controlup, owner_only: true,
+     careers_url: "https://www.controlup.com/company/careers/"}
+  - {company: Luxury Presence, provider: lever, slug: luxurypresence,
+     careers_url: "https://www.luxurypresence.com/careers/open-positions/"}
+  - {company: TGS Management Company, provider: lever, slug: tgsmc,
+     careers_url: "https://www.tgsmc.com/join-our-team/"}
 
   # ── SmartRecruiters ──────────────────────────────────────────────────────────
   - {company: Ubisoft, provider: smartrecruiters, slug: Ubisoft2}

@@ -8,6 +8,30 @@ Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/h
 (`docs/audit-ux-2026-09-v2.md`) : sélecteur d'espace = **GlassMenu**, le menu « verre dépoli » (`shell/glass-menu.tsx`, seule exception au
 « pas de glass », touches 1/2/3, dock bas-centré ≤ 640 px) ; glossaire étendu (*source*, *noter / notation*, *l'IA*, *entreprise*). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (28/09, `docs/RESEAU.md`).
 
+## DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 — branche `ux-aiapply`, PR #84, pas encore fusionnée)
+
+Rapport : `docs/refonte-aiapply/RAPPORT.md` ; captures `design-refs/aiapply/` (référence) et `design-refs/aiapply/choix-ben-26-10/`
+(choix). Sur la branche, ce qui suit **remplace** les sections plus bas ; main reste la refonte « Kravio » jusqu'à la fusion.
+- **Shell** : fond `--bg-canvas` derrière deux panneaux flottants à rayon 16 (`--r-5`) — la **sidebar « C »** de 216 px
+  (logo v9, « Rechercher ⌘K », libellés en ligne, compteurs dans le libellé « Pipeline · 9 », pastilles violettes
+  `--badge` = l'accent sur Aujourd'hui et Inbox seulement, pas de titres de section, « Dernier scan », avatar → menu du
+  compte) et la page. ≤ 920 px : rail d'icônes de 64 px, libellé en bulle. Plus de topbar : chaque page porte son en-tête,
+  `PageTools` à droite (quota de l'IA, sélecteur d'espace, « Scanner » en pilule).
+- **Typo** : Outfit partout, chiffres compris (400 texte / 500 libellés / 600 titres) ; JetBrains Mono seulement pour le
+  code (`--font-code` : éditeur des Entretiens, extraits, `code` / `pre`).
+- **Couleur** : accent = le périwinkle de Kairo ; « Postuler » en pilule verte (`--go-solid`, `.btn-go`) ; action
+  destructive en texte rouge (`.btn-text.danger`). Sombre à l'ouverture, clair au choix.
+- **Inbox** : la structure de main (titre, chapeau, barre « une ligne », puces, en-têtes de palier) et un tableau sans bord
+  (`.jobs-thead` / `.jobs-row`) : **la note d'abord** (pastille ★ teintée au palier), entreprise + statut en couleur,
+  intitulé + raison de la note + lieu · type · marques, échéance, actions toujours visibles (Ignorer · Wishlist ·
+  Postuler, colonne à largeur fixe). « Postuler » ouvre la fiche et lance le copilote.
+- **Fiche** : logo 50 px, puces grises (`.fit-chip`), badge « 90/100 | Excellent » au palier (`.fit-badge`), actions en
+  ligne, colonne grise collante (`.fit-aside` : « Pourquoi ce score », « Exigences » = Ce qui colle / Écarts), « En bref ».
+- **Courrier** : liste (`.mail-item`, étiquettes pastel `.mtag`) + volet de lecture (`.mail-pane`), état vide ;
+  `/courrier?mail=<id>` ouvre un e-mail.
+- **Segments** (`.seg`) : onglets soulignés avec compteur en pastille. Cartes et sections : rayon 16, sans ombre.
+- **Contraste** : tout texte ≥ 4,5:1 mesuré sur le rendu, deux thèmes (`docs/refonte-aiapply/contrastes.txt`).
+
 ## Theme
 
 **Deux thèmes (refonte « Kravio », choix de Ben du 17/10/2026 — `docs/refonte/RAPPORT.md`).** **Sombre par défaut**
@@ -44,7 +68,10 @@ c'est la bordure `--line-strong` qui porte le bord —, jamais en décoration ni
 - **Score 0-100, couleur = palier, le chiffre est toujours donné** : `--score-hi` vert (≥ 90) · `--score-mid` bleu (75-89) ·
   `--score-low` ambre (55-74) · `--score-min` rouge (< 55). Un score de repli (heuristique) est **provisoire** : bord pointillé + tilde.
 - **Statuts pipeline** : Wishlist violet · Candidaté bleu · Réponse ambre · Entretien turquoise · Offre vert · archivés `--ink-4`.
-- **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante.
+- **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante — **une exception, demandée par Ben le
+  21/10 : la page Entreprises** pose sur la tuile l'icône publique du site de l'employeur (`/favicon.ico`), seulement quand
+  l'annonce prouve ce site (page carrière du registre servie par son domaine, `lib/company-logo.ts`), chargée sans référent ; elle
+  ne s'affiche qu'une fois chargée, la tuile reste dessous.
 - **Logo Kairo** : lockup « maison v9 » (13/10/2026) — stèle inchangée + mot dessiné sans police ; composants `KairoLockup` / `KairoWordmark` / `KairoMark` (`components/shell/brand.tsx`), sidebar = stèle 32 → écart 8 → mot 23 centré (proportions du lockup : mot à 74 %). Construction, tailles minimales, couleurs, fichiers : `docs/brand/LOGO.md`. Jamais le mot tapé dans une police.
 - **Groupes (Réseau)** : `--grp-cyan` · `--grp-green` · `--grp-amber` · `--grp-coral` · `--grp-violet` — les hues des statuts,
   tempérées (texte ≥ 4.5:1 sur panel). Seul usage : le point d'un groupe et la teinte des types de fait.
@@ -67,21 +94,26 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 ## Layout
 
 - Shell fixe : sidebar 234 px (250 ≥ 1440) + zone principale ; le scroll vit dans chaque page (`.scroll`), jamais sur `body`.
+  Seul le shell verrouille le document (`body:has(> .app)`) : les pages hors shell (accueil, connexion, pages légales, aide,
+  Capture rapide) défilent comme une page web (audit du 18/10). Hauteurs du shell en `dvh` (iPhone : `100vh` passe sous la barre).
 - Contenu centré `--content-max` 1120 px (1500 ≥ 1440, 1580 ≥ 1728), gouttières `--gutter`.
 - Rayons : `--r-0` 4 · `--r-1` 6 · `--r-2` 8 (boutons, inputs, rangées) · `--r-3` 10 (cartes kanban, notes) · `--r-4` 12 (cartes d'écran, panneaux, modal, ⌘K ; 14 → 12 le 17/10).
 - Z-index sémantique : `--z-sticky` 2 · `--z-nav` 10 · `--z-dropdown` 30 · `--z-drag` 40 · `--z-overlay` 50 · `--z-modal` 60 · `--z-cmdk` 70 · `--z-toast` 80.
 - Responsive structurel : ≤ 1080 recherche en icône ; ≤ 920 sidebar en rail d'icônes (libellés `.sr-only`, jamais `display:none`) ;
-  ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche en une colonne (méta d'abord), Réglages en une colonne,
+  ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche d'offre en une colonne (le titre d'abord, puis la note, les propriétés sur deux colonnes et les actions), Réglages en une colonne,
   en-tête Pipeline qui s'enroule ; ≤ 640 le sélecteur d'espace (GlassMenu) quitte la topbar et devient un dock fixe bas-centré
   (les pages réservent 92 px en bas). Le kanban ne défile jamais horizontalement : il se range selon la largeur de SA page
   (requête de conteneur, pas la fenêtre) — colonnes côte à côte dès 952 px (≥ 170 px chacune, repliables en étiquette de
   44 px), bandes empilées en dessous (une bande repliée = une ligne ; cartes en une colonne sous 560 px, en grille au-dessus).
+  ≤ 480 : « Annonce » de l'en-tête de la fiche ne garde que sa flèche (le nom reste lu), ⌘K tait l'espace, la page d'une offre
+  tait l'espace dans son fil.
 - Écrans tactiles (`pointer: coarse`) : cibles ≥ 44 px (boutons, filtres, chips, liens de navigation), sans changer le rendu souris.
 
 ## Components
 
 - **Feed row (Inbox)** : rangée dense (pas une carte) dans un `.panel`, `border-top` 1 px ; pill de score mono teintée au palier,
-  tuile initiales, titre 13.5/600 = **vrai lien** vers l'annonce, raison LLM 12 `ink-2` sur une ligne, méta 11.5 `ink-4`
+  tuile initiales, titre 13.5/600 = **vrai lien vers la fiche** (`/offres/<id>`, étiré sur toute la ligne depuis le 21/10 ; l'annonce
+  d'origine : bouton ↗, touche « o », et la fiche), raison LLM 12 `ink-2` sur une ligne, méta 11.5 `ink-4`
   (`ink-2` quand la rangée est sélectionnée), **échéance à droite seulement si une date est connue** (colonne fixe 104 px ;
   sans date : rien — « Rolling » ne se lit que dans la fiche). Sélection clavier = `--accent-soft` + barre accent 2 px (inset).
   Actions (Wishlist / Ignorer / Annonce) au survol ou à la sélection, ≥ 861 px seulement ; ≥ 1100 px elles se posent à gauche
@@ -93,7 +125,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Segment (`.seg`)** : pilule sur `--bg-inset`, bouton actif en accent plein (texte blanc), compteur mono facultatif ; `aria-pressed`.
   Sert à filtrer une carte (Où j'en suis : Tout · Oui · Non · En cours) ou à changer sa vue (Agenda : Semaine · 12 jours).
 - **Rangée agenda** : même grille que l'Inbox, sans panneau propre — `.ag-row-scored` (score puis échéance), `.ag-row-act`
-  (bouton), `.ag-row-sm` (tuile compacte). Clic = la fiche, titre = l'annonce, Entrée / Espace au clavier.
+  (bouton), `.ag-row-sm` (tuile compacte). La rangée d'une offre est un vrai lien vers sa fiche (titre étiré, `.has-olink`) ;
+  Entrée / Espace au clavier = la fiche, Cmd / Ctrl + Entrée = sa page dans un nouvel onglet.
 - **Aujourd'hui (choix de Ben du 17/10 : « pas de bling-bling, pas de théâtre de productivité »)** : titre « Aujourd'hui » + la date
   et l'espace ; aucun chiffre décoratif, aucun graphique. Six cartes, dans l'ordre de lecture : **Meilleures offres** (les signaux les
   mieux notés pas encore triés, jours restants avant la date limite) · **À faire** · **Où j'en suis** (candidatures envoyées, dernières
@@ -124,16 +157,43 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Couloirs** (option « Couloirs » : aucun, par espace, par priorité) : un en-tête repliable par couloir, les cellules à la
   même hauteur d'une colonne à l'autre (subgrid), l'en-tête des colonnes collant. Un couloir de deux cartes ou moins
   s'ouvre replié, sauf celui de l'espace courant.
-- **Fiche (modal centré)** : `--modal-w` 880 px (940 ≥ 1440), voile `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1.
-  En-tête : référence courte (8 hex, UUID en `title`) / société / espace, bouton Annonce, Fermer. Corps : titre, callout accent
-  « Pourquoi ce score », « Ton réseau ici » (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
-  (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
-- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
-- **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Réglages), à
+- **Une offre = un vrai lien** (21/10 ; geste du nouvel onglet changé par Ben le 26/10) : partout où une offre se clique (Inbox, Aujourd'hui, Pipeline, Échéances, Entreprises, Courrier, Réseau, Entretiens, historique, ⌘K), c'est un `<a>` (`components/ui/offer-link.tsx`). Clic simple (et Entrée) = intercepté : la fiche en fenêtre, l'adresse devient celle de l'offre (retour arrière = fermer, `lib/offer-nav.tsx`). Le lien lui-même mène à l'**annonce d'origine** (`href` = l'adresse http(s) de l'annonce, `target=_blank`, `rel=noopener noreferrer`) : Cmd / Ctrl / Maj + clic, molette, « Ouvrir dans un nouvel onglet » ouvrent l'annonce ; sans annonce lisible (`offerLinkTarget`, jamais `javascript:` ni `data:`), la page de l'offre. Un bouton nommé « Fiche » garde la fiche (`url={null}`). Dans une rangée, le lien est étiré (`.olink-stretch`), les boutons passent au-dessus ; la rangée garde le focus clavier. Carte du Pipeline : le titre est le lien, la carte reste la poignée du glisser-déposer.
+  Courrier, Réseau, Entretiens, historique, ⌘K), c'est un `<a href="/offres/<id>">` (`components/ui/offer-link.tsx`). Clic simple = la
+  fiche en fenêtre, l'adresse devient celle de l'offre (retour arrière = fermer, `lib/offer-nav.tsx`) ; Cmd / Ctrl / Maj + clic, molette,
+  « Ouvrir dans un nouvel onglet » = la page de l'offre. Dans une rangée, le lien est étiré (`.olink-stretch`), les boutons passent
+  au-dessus ; la rangée garde le focus clavier. Carte du Pipeline : le titre est le lien, la carte reste la poignée du glisser-déposer.
+- **Fiche d'une offre** (fenêtre et page `/offres/<id>`, refonte du 21/10, `OfferFiche`) : `--modal-w` 880 px (940 ≥ 1440), voile
+  `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1. En-tête de la fenêtre : espace / « Signal » ou « Candidature »,
+  copier le lien, page complète, Annonce, Fermer. Grille : en tête le titre (21 px, 22 en page) puis tuile + entreprise (600, `ink`, soulignée : lien vers la page Entreprises filtrée sur elle) · lieu,
+  puis l'état de l'offre hors d'elle (en process, déjà postulé, **retirée = un encadré court en pointillé sur `--bg-inset`, pas une
+  section**) ; à droite (272 px) la note 26 px mono, les propriétés (`<dl>` : date limite, type, espace, rémunération, lieu, source,
+  publiée), les actions — **collantes pendant la lecture** ; dessous, « Pourquoi ce score » (≤ 72 ch), éligibilité, réseau, dossier,
+  **description rendue** (`lib/annonce-text.ts` : intertitres 13 / 600 `ink`, paragraphes ≤ 68 ch, puces `ink-4`, liens accent ; jamais de
+  HTML de l'annonce inséré), timeline, notes ; une candidature garde le texte de l'annonce replié en bas. ≤ 720 px : le titre d'abord,
+  puis la note, les propriétés sur deux colonnes et les actions, puis le reste. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
+  La page : la même fiche dans un panneau, sous une barre (fil « Inbox ou Pipeline / espace / signal », copier le lien, Annonce).
+- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Contacts / Entreprises / Offres / Annonces retirées, texte
+  ≥ `ink-3`. Une offre = **une ligne** (pastille de note alignée, titre rogné, entreprise · lieu rognés après lui, marque
+  d'historique de l'entreprise, espace s'il n'est pas celui de l'écran, « Retirée ») ; les annonces retirées toujours sous les
+  ouvertes. Une entreprise où une candidature est partie porte la marque d'historique à droite (non cliquable à part) et mène à
+  la page Entreprises filtrée sur elle. Pied : « ↵ ouvrir la fiche · ⌘↵ nouvel onglet ».
+- **Page Entreprises (21/10, demande de Ben : « un grand tableau Excel… surtout Ctrl+F »)** : un vrai `<table>`, TOUTES les lignes
+  dans la page (ni virtualisation, ni groupe replié, ni texte au seul survol — les cellules s'enroulent, rien n'est rogné), une
+  ligne par candidature envoyée (Wishlist sur interrupteur), groupée par entreprise sous une ligne de synthèse (`--bg-card`) ;
+  chaque ligne redit le nom de l'entreprise (et celui de l'offre s'il est autre), la synthèse tous ses noms : Ctrl+F « amazon »
+  trouve aussi la ligne AWS. En-tête (`--bg-inset`) et colonne Entreprise collants, fonds opaques ; la zone défile dans les deux
+  sens (région focalisable), jamais la page ; colonnes : Entreprise · Poste (type, lieu, lien d'annonce dessous) · Envoyée le ·
+  Étape atteinte · Issue (pastille de statut) · Refus le · Où ça a bloqué · Repostuler (délai dessous) — tout tient en 1440.
+  Tri par en-tête (`aria-sort`), filtre (« / »), export CSV (« ; », dates AAAA-MM-JJ, formules neutralisées). Logique pure :
+  `lib/company-book.ts`.
+- **Marque d'historique** (`hist-mark`) : la dernière issue et sa date en clair (« Refus le 12/03 pour SDE Intern · repostuler dès le
+  12/09 ») ; le même poste qu'une candidature partie se dit plus fort, ton `same` (fond `--warn` 13 %, texte mêlé d'`--ink`, 650) —
+  jamais rouge : aucun effet sur la note.
+- **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Entretiens, Mon CV, Réglages), à
   droite le sélecteur d'espace (menu verre) et **un seul bouton « Scanner »** (statut + dernier scan). **Ni cloche ni engrenage**
   (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.
 - **Sidebar (refonte du 17/10)** : logo ; **recherche** « Rechercher… ⌘K » (ouvre la palette) ; sections titrées Navigation (Aujourd'hui,
-  Inbox, Pipeline, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
+  Inbox, Pipeline, Entretiens, Mon CV, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
   **le Pipeline se déplie en étapes** (une par colonne, effectif de l'espace, lien `/pipeline?col=` qui montre la colonne) — dépliées
   sur le Pipeline, repliées ailleurs, un chevron les ouvre. Item actif = carte `--bg-panel` bordée (plus de barre accent). « Dernier
   scan … » sans bouton. **Carte du compte** en pied : avatar plat, nom / e-mail, badge du plan (« Owner »), menu (thème clair,
@@ -163,15 +223,58 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   - **Fiche contact** : le cadre `.modal` de la fiche d'offre ; crumb « Réseau / organisation actuelle » ; callout accent
     « Ce que tu sais » (résumé) ; sections Organisations, Offres ouvertes chez ses organisations, À garder en tête,
     Interactions (timeline `.tl-event`), Rappels, Personnes liées ; méta : jours depuis le dernier échange (mono 26 px teinté
-    à la fraîcheur), rencontre, cadence, coordonnées, groupes, tags. **≤ 720 px : le nom d'abord** (exception assumée à
-    « méta d'abord » : la méta d'un contact est longue, celle d'une offre tient en un score).
+    à la fraîcheur), rencontre, cadence, coordonnées, groupes, tags. **≤ 720 px : le nom d'abord**, comme le titre de la
+    fiche d'offre depuis le 21/10.
   - **Capture** : entrée de sidebar (`square-pen`), page du shell `/capture` — note dans un `.panel` à gauche,
     « Dernières captures » en rangées agenda à droite (≥ 1100 px, empilées en dessous) ; au téléphone, `/capture` sert
     la page légère hors shell (réécriture selon l'appareil) ; `n` y mène depuis tout écran ; saisie → lecture → validation
     champ par champ (cases à cocher, lien à préciser en pointillé ambre, « déduit : … » pour une fin de poste proposée) →
     « Créer la fiche » / « Ajouter à la fiche » ; barre d'action collante opaque.
+  - **Chemins (20/10, `/reseau/chemins`)** : onglets « Contacts · Chemins » soulignés dans l'en-tête du Réseau ;
+    recherche d'une entreprise (datalist : organisations du Réseau, entreprises des candidatures) ; à gauche les
+    panneaux Chemins / À confirmer / Sans chemin, à droite (340 px, empilée sous 1100 px) Ton parcours et Ton
+    carnet. Rangée de chemin : degré en étiquette mono (1er vert `--ok`, 2e accent, 3e neutre) | avatar | phrase
+    (noms en ink, « comment » en ink-3, flèches ink-4, fin en ink) + « lien fort / moyen / faible · Preuves : … »
+    + affinités en `.r-tag` + citations `.r-quote` | « Écrire à … » / « Demander à … » ; le brouillon s'ouvre
+    dans la rangée (`.r-form`, tu / vous en `.seg`, « Copier » en primaire). Rien de présélectionné dans « Lier ».
   - **Aujourd'hui** : l'encart « Réseau » (carte) : « N signaux bien notés (70+) où tu as un contact → » vers l'Inbox filtrée
     (`?reseau=1`, filtre « Avec un contact »), puis les trois rappels les plus proches (« Fait » / « Ouvrir »).
+
+- **Entretiens (19/10/2026, migration 142)** — même grammaire que l'Inbox et les cartes d'Aujourd'hui, pas de design propre :
+  - **Liste** : rangées `.feed-row` dans un panneau, groupées par année (en-tête collant) ; tuile d'initiales, entreprise · poste,
+    méta « type · plateforme · langage · durée · N exercices · Candidature », pastille de **résultat** (point coloré + mot :
+    En attente pointillé ambre, Réussi vert, Refusé rouge, Sans nouvelles et Annulé neutres), date mono à droite.
+  - **Formulaire** (ajout, modification) : dans un panneau en tête de page, **jamais une modale** ; deux colonnes, une sous
+    720 px ; « facultatif » en `ink-3` après le libellé ; interrupteur « Me noter en process chez … » (pas une case).
+  - **Fiche** : une PAGE (pas le modal des offres) : en-tête (tuile 38, entreprise, intitulé · poste) puis deux colonnes
+    (≥ 1100 px) — exercices, captures, ressources, notes, ce que j'en retiens en cartes d'écran `.dcard` ; à droite les
+    propriétés (grille bordée, résultat modifiable sur place), « Modifier », suppression en deux temps. Un exercice = une
+    rangée dépliable (`<details>`, numéro dans un carré mono : l'ordre est réel) ; jamais de carte dans la carte.
+  - **Captures** : vignettes 4/3, l'image entière dans un `<dialog>` natif (Échap ferme, focus rendu) ; URL signées de 5 min.
+  - **S'entraîner** : barre (fil, minuteur, état du moteur Python) puis consigne à gauche / éditeur à droite (une colonne
+    sous 1100 px, la page défile). Minuteur mono : ambre dans les cinq dernières minutes, rouge au-delà (« Temps écoulé »),
+    annoncé aux lecteurs d'écran. Éditeur : zone de saisie native, numéros de ligne, JetBrains Mono **sans ligatures**
+    (`->` reste `->`), pas de coloration ; Tab indente, Échap puis Tab sort. « Mes notes et ma réponse (à ouvrir après) » :
+    replié par défaut, comme en conditions de test.
+- **Entretiens › Préparation (20/10/2026, migration 143)** — onglets segmentés « Mes entretiens · Préparation » en tête de page :
+  - **Deux niveaux qui ne se confondent jamais** : étiquette `.lv` — « Vérifié · source officielle » (bord vert, coche),
+    « Vérifié · tu l'as passé le … » (accent), « Non officiel · d'après des retours de candidats » (bord **pointillé** ambre,
+    icône personnes). Un tour non officiel = carte `.prep-card.unofficial` : bord pointillé sur fond creusé (`--bg-inset`),
+    texte en `ink-2`. Dans un tour vérifié, les retours de candidats vont dans un encadré à part, titré, jamais mêlés aux faits.
+    Chaque fait porte ses sources (lien + « lu le … ») ; les citations exactes sont repliées (« Voir les citations »).
+  - **Fiche entreprise** : tours numérotés (l'ordre est réel) dans une colonne, à droite (340 px) mon plan, mes exemples,
+    « Bon à savoir », ressources officielles. Zone d'entraînement de chaque tour : mes exercices du tour, « Sur le modèle des
+    tiens » (variantes privées), « Pour t'y préparer » (catalogue) — chaque groupe avec son étiquette d'origine
+    (`.prep-badge` : « Inventés par Kairo » / « Inventés pour toi par l'IA de Kairo »), et « À savoir réexpliquer » (cases).
+  - **Page catégorie** : « Ce qui est commun » dit chez combien de fiches c'est vérifié (étiquette `.lv` en ligne) ; dans
+    « Entreprise par entreprise », un tour non officiel est souligné en pointillé ambre (`.prep-unoff`, légende sous la
+    liste, « (non officiel) » pour les lecteurs d'écran) ; la période passe sous le nom sur téléphone.
+  - **Mes exercices hors d'un tour** (entretien pas encore relié, entreprise sans fiche) : carte « Tes exercices chez … »
+    sous les tours, avec leurs variantes ; jamais cachés faute de rattachement.
+  - **Plan** : choses à travailler cochées par semaine (boîtes), rappel daté ; jamais de score ni de série à tenir.
+  - **S'entraîner** sur un exercice inventé : même écran que pour mes exercices, l'étiquette d'origine sous le titre ; sur
+    téléphone le fil d'Ariane se réduit à « Entretiens / l'exercice ».
+- **Mon CV (20/10, `styles/cv.css`)** : deux colonnes ≥ 1100 px — les lignes du CV (`.dcard`, collante, rangées 34 px, puce en retrait, état à droite : « Préparée » `--ok`, « Proposition à relire » accent, « En file », « Quota atteint » `--warn`) et la Fiche (sections en filets, titres 13 / 600). Ce que l'IA propose porte un filet gauche `--accent-line` et le badge PROPOSITION ; un fait sans source vérifiée, le badge À CONFIRMER (ambre pointillé, comme « à préciser ») et sa raison. Formulaires, réponse révélée et diagramme en filets (pas de carte dans la carte). Diagramme Mermaid aux couleurs des tokens, sans ombre. Impression : la page s'ouvre en `?theme=light` (lien plein), sans toucher au thème choisi.
 
 ## Motion
 
@@ -208,6 +311,17 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
 - **contact** : une personne du Réseau (jamais « relation », jamais « lead »).
 - **organisation** : là où un contact travaille, étudie ou est membre (côté offre, on dit « entreprise » ; « Lier à une
   organisation » relie les deux par un alias explicite).
+- **entretien** : un entretien OU un test passé (test en ligne, entretien technique, superday…) ; **exercice** : une question
+  d'un entretien ; **capture** : une image gardée ; **réponse** : le code rendu ; **essai** : un passage enregistré dans
+  « S'entraîner » ; **mes tests** : les tests Python que la personne écrit (`docs/entretiens/COPY.md`).
+- **échéance** : ce que la personne doit faire, ou à quoi elle doit être, et quand (entretien, test en ligne, date
+  limite, relance qu'elle a programmée) — page Échéances, blocs d'Aujourd'hui ; jamais « deadline » à l'écran.
+  **bilan** : le texte libre qu'elle colle pour les mettre à jour (« Coller un bilan ») ; Kairo en montre la
+  lecture, à valider, avant d'écrire (glossaire complet : `CONTEXT.md`).
+- **chemin** : la suite de liens prouvés de toi à une personne liée à une entreprise (« 1er degré » : tu la
+  connais) ; **carnet** : les personnes importées de tes exports (LinkedIn, contacts), hors Réseau ; **ton
+  parcours** : ce que tu as dit de toi (écoles, employeurs, groupes, villes) ; **affinité** : ce qu'une personne
+  partage avec ton parcours. Glossaire complet : `CONTEXT.md`.
 - **rappel** : une chose à faire pour un contact (anniversaire, relance, événement) ; **rencontre** : ce que la Capture
   enregistre (« Noter une rencontre ») ; **dernier échange** : la date du dernier contact réel (une simple note ne la bouge pas).
 Motion : le stagger d'entrée des listes ne joue qu'au premier montage d'une page (`useEntrance`), jamais au changement d'espace ou de filtre.

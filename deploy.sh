@@ -66,6 +66,7 @@ REQUIRED_VARS=(
 # posée sur Vercel et absente d'ici est laissée telle quelle).
 OPTIONAL_VARS=(
   KAIRO_SIGNUP_OPEN             # 1 = l'app propose l'inscription à tous (docs/TENANCY.md § 7) — absent ou 0 = fermé ; la base a son propre verrou (kairo_config.signup_open), à ouvrir d'abord
+  KAIRO_PAYWALL                 # 1 = paywall côté app : sans abonnement, renvoi vers /abonnement (src/lib/paywall.ts) — le vrai verrou est kairo_config.paywall (migration 140), docs/BILLING.md § Paywall
   GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
   NEXT_PUBLIC_SITE_URL          # adresse principale : base des URLs OG et du lien magique (src/lib/site-url.ts) — défaut PROD_SITE_URL
@@ -88,9 +89,18 @@ OPTIONAL_VARS=(
   NEXT_PUBLIC_KAIRO_EXTENSION_URL # copilote : fiche du Chrome Web Store, pour le lien « Installer l'extension » — absente : le lien mène au guide /aide/extension
   NEXT_PUBLIC_KAIRO_EXTENSION_ZIP # copilote : adresse https (ou /downloads/….zip) du paquet « unpacked » à installer à la main — absente : le guide n'a pas de lien de téléchargement
   TURNSTILE_SITE_KEY            # CAPTCHA de /login (clé de SITE Cloudflare Turnstile, publique par nature) — sans elle, pas de CAPTCHA ; va de pair avec le réglage Supabase (docs/ABUSE-LIMITS.md)
+  KAIRO_MAIL_FORWARD            # 1 = adresse de suivi ouverte (docs/MAILSYNC.md § 4) — absente : webhook /api/mail/inbound en 503, rubrique fermée
+  NEXT_PUBLIC_KAIRO_MAIL_FORWARD # miroir public de KAIRO_MAIL_FORWARD : le lien « Courrier » de la sidebar pour tous les comptes
+  KAIRO_MAIL_FORWARD_DOMAIN     # sous-domaine de réception Resend des adresses de suivi (ex. suivi.kairocareer.app)
+  RESEND_INBOUND_WEBHOOK_SECRET # signature Svix du webhook de réception Resend (whsec_…)
+  MAIL_INBOUND_RPC_SECRET       # jeton interne webhook → RPC mail_inbound_accept (table mail_inbound_secret) — pas une clé Resend
 )
+# « Connecter Gmail » (177) : GOOGLE_MAIL_CLIENT_ID, GOOGLE_MAIL_CLIENT_SECRET, KAIRO_MAIL_TOKEN_KEY et
+# NEXT_PUBLIC_KAIRO_MAIL_GMAIL sont posés par scripts/setup-mail-oauth.sh (Vercel, Railway, Mac,
+# même clé partout) et ne sont VOLONTAIREMENT pas listés ici : une valeur de .env.local ne doit
+# jamais remplacer la clé de prod (aucun jeton ne se lirait plus). Un déploiement les laisse en place.
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
-SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY)
+SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY RESEND_INBOUND_WEBHOOK_SECRET MAIL_INBOUND_RPC_SECRET)
 # Stripe LIVE : les clés live sont posées dans Vercel par scripts/setup-stripe-live.sh,
 # qui y laisse le marqueur KAIRO_STRIPE_LIVE. Dès qu'il existe, un déploiement ne
 # remplace plus ces variables par les clés de TEST de .env.local (il les pousse

@@ -15,7 +15,10 @@ Test réel du 17/10/2026 (#32, #39) : Pinely, Flow Traders, IMC restaient en tê
   annonce expirée pour absence qui revient dans la liste est rouverte.
 - `head` : les offres en tête de l'Inbox de chaque compte et sa file « À envoyer »
   (`kairo_offer_health_head`) sont interrogées une à une (`liveness.check_offer`). Une
-  reprise LinkedIn / Indeed n'est jamais lue : sa copie directe en décide, sinon son âge.
+  reprise LinkedIn / Indeed n'est jamais lue : sa copie directe en décide, sinon son âge —
+  sauf pour une entreprise cible d'un compte (migration 175) dont Kairo ne lit aucune page
+  carrière (Goldman Sachs, Citadel…) : là, l'âge seul ne prouve rien, l'offre reste ouverte
+  et la fiche dit de la vérifier sur l'annonce ; fermée pour ce seul motif, elle est rouverte.
 
 Une offre expirée n'est jamais supprimée : elle garde sa raison (`expired_reason`) et ce qui
 a été vu (`expired_evidence`) ; elle sort de l'Inbox et de la file « À envoyer ». Mêmes
@@ -38,6 +41,7 @@ from typing import Any
 
 from dedupe import direct_posting
 from liveness import Verdict, check_offer, is_aggregator
+from scoring import ranking, top_firms
 from sources.ats import Listing
 from sources.boards import posting_id_of
 from sources.boards.core import BoardTarget
@@ -113,12 +117,61 @@ def _day(value: Any) -> date | None:
         return None
 
 
+@dataclass(frozen=True)
+class Unread:
+    """Les entreprises cibles des comptes (migration 175) dont Kairo ne lit AUCUNE page
+    carrière : ni au registre sous l'un de leurs noms, ni sous un nom que le catalogue leur
+    écrit. Une reprise d'agrégateur de l'une d'elles n'est jamais présumée retirée par son âge :
+    rien ne peut le vérifier. Noms exacts seulement (`top_firms.name_key`), jamais la
+    ressemblance."""
+
+    keys: frozenset[str] = frozenset()
+
+    @classmethod
+    def of(
+        cls, catalogue: top_firms.Catalogue, targets: list[dict], boards: Any
+    ) -> Unread:
+        """`targets` : `kairo_target_names` (une liste de noms par entreprise) ; `boards` :
+        les sources directes actives du registre. Une firme que le catalogue dit lue en partie
+        (`partial` : Morgan Stanley, dont le campus n'est pas lu) compte comme non lue."""
+        read = top_firms.keys_of(catalogue, [board.name for board in boards])
+        out: set[str] = set()
+        for row in targets:
+            names = [str(n) for n in row.get("names") or []]
+            keys = top_firms.keys_of(catalogue, names)
+            partial = any(firm.partial for firm in {catalogue.firm_of(n) for n in names} - {None})
+            if partial or not keys & read:
+                out |= keys
+        return cls(frozenset(out))
+
+    def covers(self, company: str | None) -> bool:
+        return top_firms.name_key(company) in self.keys
+
+
+def load_unread(client: Any, boards: Any) -> Unread:
+    """Les entreprises cibles non lues, d'après la base ; sans la migration 175 : aucune (la
+    règle de l'âge reste entière)."""
+    try:
+        rows = client.rpc("kairo_target_names", {}).execute().data or []
+    except Exception as exc:  # noqa: BLE001 — APIError de postgrest
+        if ranking.function_missing(exc):
+            return Unread()
+        raise
+    return Unread.of(top_firms.load(), rows, boards)
+
+
 def aggregator_verdict(
-    row: dict, direct: list[dict], *, today: date, max_age: int = AGGREGATOR_MAX_AGE_DAYS
+    row: dict,
+    direct: list[dict],
+    *,
+    today: date,
+    max_age: int = AGGREGATOR_MAX_AGE_DAYS,
+    unread: Unread | None = None,
 ) -> Verdict:
     """Une reprise LinkedIn / Indeed : jamais lue. Sa copie directe (annonce d'une page
     carrière tenue pour la même) en décide ; sans copie, son âge — la plus récente de sa
-    date de publication et de sa première vue."""
+    date de publication et de sa première vue. Pour une entreprise cible sans page carrière
+    lue (`unread`), l'âge ne décide de rien : « inconnu », à vérifier sur l'annonce."""
     for copy in direct:
         if copy.get("expired_at"):
             return Verdict("expired", "copy_of_expired", "copie d'une annonce retirée")
@@ -130,6 +183,14 @@ def aggregator_verdict(
     age = (today - max(seen)).days
     if age > max_age:
         platform = _PLATFORMS.get(_provider(row.get("source") or ""), "d'agrégateur")
+        if unread is not None and unread.covers(row.get("company")):
+            return Verdict(
+                "unknown",
+                evidence=(
+                    f"reprise {platform} datée d'il y a {age} jours, entreprise cible sans page "
+                    "carrière lue : à vérifier sur l'annonce"
+                ),
+            )
         return Verdict(
             "expired",
             "aggregator_age",
@@ -237,14 +298,41 @@ def _direct_copies(client: Any, row: dict) -> list[dict]:
 
 def _verdict(
     client: Any, http: Any, row: dict, targets: dict[str, BoardTarget], *, today: date,
-    max_age: int,
+    max_age: int, unread: Unread | None = None,
 ) -> Verdict:
     """Le verdict d'une offre : une reprise d'agrégateur n'est jamais lue (sa copie directe ou
     son âge), toute autre annonce est interrogée (`liveness.check_offer`)."""
     source = row.get("source") or ""
     if is_aggregator(row.get("url"), source):
-        return aggregator_verdict(row, _direct_copies(client, row), today=today, max_age=max_age)
+        return aggregator_verdict(
+            row, _direct_copies(client, row), today=today, max_age=max_age, unread=unread
+        )
     return check_offer(http, row.get("url") or "", source=source, target=targets.get(source))
+
+
+def aged_out_targets(client: Any, unread: Unread) -> list[str]:
+    """Les offres fermées pour leur seul âge (`aggregator_age`) d'une entreprise cible sans page
+    carrière lue : elles reviennent (aucune preuve de retrait)."""
+    if not unread.keys:
+        return []
+    rows: list[dict] = []
+    page = 0
+    while True:
+        batch = (
+            client.table("opportunity")
+            .select("id,company")
+            .eq("expired_reason", "aggregator_age")
+            .is_("added_by", "null")
+            .order("id")
+            .range(page * 1000, page * 1000 + 999)
+            .execute()
+            .data
+        ) or []
+        rows.extend(batch)
+        if len(batch) < 1000:
+            break
+        page += 1
+    return [row["id"] for row in rows if unread.covers(row.get("company"))]
 
 
 def _shown(row: dict) -> str:
@@ -267,12 +355,18 @@ def run_head(
     dry_run: bool = False,
 ) -> Counter:
     today = today or date.today()
-    rows = client.rpc("kairo_offer_health_head", {"p_per_account": per_account}).execute().data
+    unread = load_unread(client, targets.values())
     report: Counter = Counter()
+    report["rouvertes (entreprise cible)"] = _rpc_ids(
+        client, "kairo_offer_reopen", aged_out_targets(client, unread), dry_run
+    )
+    rows = client.rpc("kairo_offer_health_head", {"p_per_account": per_account}).execute().data
     expire: list[dict] = []
     checked: list[str] = []
     for row in (rows or [])[:limit]:
-        verdict = _verdict(client, http, row, targets, today=today, max_age=max_age)
+        verdict = _verdict(
+            client, http, row, targets, today=today, max_age=max_age, unread=unread
+        )
         report[verdict.state] += 1
         if verdict.state == "expired":
             expire.append(_expiry_item(row, verdict))
@@ -298,7 +392,10 @@ def run_check(client: Any, http: Any, offer_id: str, targets: dict[str, BoardTar
     row = found[0]
     if row.get("expired_at"):
         return Verdict("expired", evidence="déjà expirée")
-    verdict = _verdict(client, http, row, targets, today=date.today(), max_age=max_age)
+    unread = load_unread(client, targets.values())
+    verdict = _verdict(
+        client, http, row, targets, today=date.today(), max_age=max_age, unread=unread
+    )
     if verdict.state == "expired":
         _expire(client, [_expiry_item(row, verdict)], dry_run)
     elif verdict.state == "open":

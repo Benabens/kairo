@@ -91,6 +91,55 @@ Ce sont des documentations d'API, pas des autorisations de reprise : aucune n'in
 
 Les quatre plateformes de l'étape A (Eightfold, Workday, Oracle Recruiting Cloud, Jane Street) : leurs conditions n'avaient pas été lues par la session ; Ben a accepté leur collecte le 12/10.
 
+### Conditions lues le 20/10/2026 — Citadel et Citadel Securities (firmes de tête)
+
+Les deux sites publient les mêmes conditions (« LAST UPDATED: April 2026 »,
+`www.citadel.com/terms-of-use/`, `www.citadelsecurities.com/terms-of-use/`), lues par un outil de
+lecture web (pages fermées à notre robot) :
+
+- « Citadel grants you a limited, non-exclusive license to display and otherwise access and/or
+  use the Site solely for your own private, non-commercial informational purposes only » ;
+- « You are prohibited from using the Site: […] to spam, phish, pharm, pretext, spider, crawl,
+  or scrape ; […] for any commercial purpose ».
+
+Accès automatisé interdit par les CGU : pas de collecte jusqu'au 21/10. **Depuis la règle de Ben du
+21/10** (`docs/SOURCES.md` § 15), une source que seules ses CGU interdisent se lit — pages
+publiques, sans connexion, une passe par jour, `KairoBot` — avec `tos_restricted: true` : ses
+offres restent au propriétaire tant que `KAIRO_TOS_RESTRICTED_PUBLIC` ne les ouvre pas. Citadel et
+Citadel Securities (sitemap carrière seul), Meta, Two Sigma, Apple et Amazon sont lus sous cette
+règle ; un défi anti-robot, une connexion ou un robots.txt qui interdit ferment toujours une
+source (Goldman Sachs, Jefferies : suivies à la main).
+
+### Conditions lues le 26/10/2026 — étape 6 : startups à 100 M$ de revenu et firmes quant (`docs/SOURCES.md` § 16)
+
+Toutes ces offres sont lues par l'API publique du fournisseur (Greenhouse, Ashby, Lever), jamais sur le site de l'employeur. Ce sont les conditions du SITE de l'employeur qui ont été lues : qu'elles vaillent aussi pour son board chez le fournisseur n'est pas établi (même question qu'Airbus et Goldman Sachs, § étape D et `docs/SOURCES.md` § 10) — à Ben de trancher. En attendant, la règle dure s'applique à la lettre : robots / accès automatisé interdits → `tos_restricted` (règle du 21/10 : réservée au propriétaire tant que `KAIRO_TOS_RESTRICTED_PUBLIC` ne l'ouvre pas, une passe par jour, jamais `season`) ; reprise du contenu interdite → `owner_only` écrit (le réglage global ne l'ouvre pas, rouvrir est un acte explicite en base) ; aucune clause sur le site public → ouverte à tous. Conditions qui ne visent que le produit vendu aux clients (contrat, compte, API) : sans effet sur le site public, donc sur la source.
+
+| Employeur | Conditions lues | Ce qu'elles disent | État |
+|---|---|---|---|
+| Genspark | `genspark.ai/terms` (« including our website ») | « refrain from conducting any systematic or automated data collection activities, including scraping, datamining, extraction, or harvesting » ; « Without our prior written consent, you may not copy, store, publish, modify, transmit, create derivative works based on, distribute, or otherwise use Genspark Content » | `tos_restricted` + `owner_only` |
+| Emergent | `emergentagent.sh/terms-of-service` (« Your use of emergent.sh (the "site") and related services »), lue sur une copie (page rendue en JavaScript) | « Use automated scripts to collect information from or interact with our Services » | `tos_restricted` |
+| Cresta | `cresta.com/legal/terms-of-service` (site `cresta.ai`, 13/11/2025) | « you will not access the Site through automated or non-human means » ; « any spider, robot, cheat utility, scraper, or offline reader » ; « Systematically retrieve data or other content from the Site to create or compile, directly or indirectly, a collection, compilation, database, or directory without written permission from us » | `tos_restricted` + `owner_only` |
+| Scribe | `scribe.com/legal/terms` (« Company Properties » : site et services) | « to "scrape" or download data from any Company Properties » ; « reproduce, distribute, host or otherwise commercially exploit Company Properties » | `tos_restricted` + `owner_only` |
+| Arena | `help.arena.ai/articles/5629909088-terms-of-use` (site arena.ai, 23/02/2026), lue sur une copie (robots.txt de `help.arena.ai` fermé à notre robot) | « access the Services through programmatic or automated means or automatically query the Services » ; « spiders, robots, scrapers, crawlers […] to "scrape", extract, or download data » ; « reproduce, mirror, distribute, host, otherwise commercially exploit […] the Service » | `tos_restricted` + `owner_only` |
+| Paraform | `paraform.com/terms-of-use` | « "crawls," "scrapes," or "spiders" any page, data, or portion of or relating to the Services or Content » ; « you won't use, copy, reproduce, modify, translate, publish, broadcast, transmit, distribute, perform, upload, display, license, sell, commercialize or otherwise exploit » le contenu | `tos_restricted` + `owner_only` |
+| Owner | `owner.com/website-terms` | « use any robot, spider, bot, site search/retrieval application, or other manual or automatic device to retrieve, index, "scrape," "data mine," » ; « reproduce, distribute, publicly display, or publicly perform the Site » | `tos_restricted` + `owner_only` |
+| Pocket | `heypocket.com/pages/terms` (site, apps, boîtier) | « use robots, spiders, or other automated means to access the Services for unauthorized purposes » ; « your personal, non-commercial use only. Except as expressly permitted, you must not reproduce, distribute […] any material from the Services » | `tos_restricted` + `owner_only` |
+| Venice.ai | `venice.ai/legal/tos` (site, API, appli) | « through any engine, software, tool, agent, device, script, bot, crawler, scraper, data mining tool » ; « you may not: reproduce, distribute, publicly display, publicly perform, or create derivative works of the Service » | `tos_restricted` + `owner_only` |
+| Exa | `exa.ai/assets/Exa_Labs_Terms_of_Service.pdf` (« (i) website (available at exa.ai) ») | « use any robot, spider, crawlers, scraper, or other automatic device […] to monitor, extract, copy or collect information or data from or through the Services » ; « copy, distribute, transmit, display, perform, reproduce, duplicate, publish, license […] any information contained on, or obtained from or through, the Services » | `tos_restricted` + `owner_only` |
+| Monarch | `monarch.com/terms` (site et services) | « "Crawls," "scrapes," or "spiders" any page, data, or portion of or relating to the Services or Content » ; « Copies or stores any significant portion of the Content » | `tos_restricted` + `owner_only` |
+| Chicago Trading Company | `chicagotrading.com/terms-and-conditions/` (14/10/2026) | « bots, spiders, scrapers, web crawlers, indexing agents, or other automated devices » ; « exploit for any commercial purpose any portion » | `tos_restricted` + `owner_only` (ses deux boards ; le campus perd la passe saison) |
+| Tomorrow.io | `tomorrow.io/legal/website-terms-of-use/` (25/12/2025), lue sur une copie (son robots.txt ferme `/legal/` à notre robot) | « You agree not to reproduce, sell, or use for commercial purposes such materials and information » | `owner_only` |
+| ControlUp | `controlup.com/terms/` (« all users of this Website ») | « for non-commercial, informational, personal use » ; « The User may not copy, reproduce, alter, translate, sell, publish, distribute, modify, display, create derivative works or use any Content or portion of this Website without the prior written permission of ControlUp » | `owner_only` |
+| Deepgram | `deepgram.com/terms` (« apply to our website and the products ») | « copy, lease, sell, transfer, assign, sublicense, distribute, publicly display, publicly perform, modify, or create derivative works of any part of our Services » (sa clause « use our Services as a robot, spider, scraper » vise l'usage de Deepgram comme outil de collecte, pas la lecture de son site) | `owner_only` |
+| Pliant | `getpliant.com/en/imprint` (pas d'autres conditions pour le site) | « Duplication, processing, distribution, or any form of commercialization of such material beyond the scope of the copyright law shall require the prior written consent » | `owner_only` |
+| microagi | `microagi.ai/policies/terms-conditions` (« the website microagi.ai »), lue sur une copie (page rendue en JavaScript) | « You may not copy, reproduce or redistribute Website content without our prior written consent. » | `owner_only` |
+| Hightouch, AfterQuery, turbopuffer, MaintainX, Meshy | conditions lues | aucune clause sur les robots ni sur la reprise du contenu du site | ouvertes à tous |
+| Legora, Luxury Presence, Payhawk | conditions lues | clauses anti-collecte ou anti-reproduction limitées au produit vendu aux clients (« the Services » de Legora, « Luxury Presence Services », « Payhawk Property ») | ouvertes à tous |
+| Decagon, Skild AI, TGS | aucune condition publiée (pied de page : confidentialité seulement) | — | ouvertes à tous |
+| Prime Intellect | ses conditions du produit renvoient à des « Website Terms of Use » introuvables | — | ouverte à tous (aucune interdiction trouvée : ce n'est pas une autorisation) |
+
+Comment ces pages ont été lues : repérées par trois sous-agents, puis chaque citation retrouvée mot pour mot par notre robot sur la page servie — sauf Emergent, microagi (rendues en JavaScript), Arena et Tomorrow.io (robots.txt fermé à notre robot), relues sur la copie d'un outil de lecture web : le même écart assumé qu'aux étapes précédentes, limité à des pages légales.
+
 ## Reste à vérifier avant l'ouverture
 
 - `custom:watcher` (9 offres) : pages surveillées une à une ; confirmer que chacune est une page publique d'employeur ou de programme.

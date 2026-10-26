@@ -82,6 +82,9 @@ MSG_SEND_CLOSED = (
 )
 MSG_SEND_CAP = "Tu as atteint le nombre d'envois possibles aujourd'hui. Réessaie demain."
 MSG_QUOTA = "Tu as préparé tous les dossiers prévus par ton abonnement ce mois-ci."
+MSG_SUBSCRIPTION = (
+    "La préparation des dossiers est réservée aux abonnés : abonne-toi pour continuer."
+)
 MSG_NOT_GREENHOUSE = "Le cloud ne sait pas préparer ce formulaire : candidate avec le copilote."
 MSG_UNREACHABLE = "Le formulaire de l'annonce est injoignable pour l'instant. Réessaie plus tard."
 MSG_OUT_OF_SCOPE = "Cette offre est hors de ta cible : Kairo ne prépare pas le dossier."
@@ -110,6 +113,7 @@ REASONS = {
     MSG_SEND_CLOSED: "send_closed",
     MSG_SEND_CAP: "send_cap",
     MSG_QUOTA: "quota",
+    MSG_SUBSCRIPTION: "subscription",
     MSG_NOT_GREENHOUSE: "unsupported",
     MSG_UNREACHABLE: "unreachable",
     MSG_OUT_OF_SCOPE: "out_of_scope",
@@ -151,10 +155,13 @@ def month_plans_done(client, user_id: str, now: datetime | None = None) -> int:
     return len(rows)
 
 
-def plan_quota_left(client, user_id: str, now: datetime | None = None) -> bool:
-    sub = routing.subscription_for(client, user_id)
+def plan_refusal(client, user_id: str, now: datetime | None = None) -> str | None:
+    """Pourquoi ce compte ne peut pas faire préparer un dossier maintenant ; None : il peut."""
+    sub = routing.subscription_for(client, user_id, now)
+    if sub["plan"] is None:
+        return MSG_SUBSCRIPTION
     limit = plans.limits_for(sub["plan"], sub["limits"])["apply_dossiers_per_month"]
-    return month_plans_done(client, user_id, now) < limit
+    return None if month_plans_done(client, user_id, now) < limit else MSG_QUOTA
 
 
 def sends_today(client, user_id: str, now: datetime | None = None) -> int:
@@ -211,8 +218,9 @@ def personal_fit(client, user_id: str, opportunity_id: str) -> dict:
 # Un travail
 # --------------------------------------------------------------------------- #
 def run_plan(client, job: dict, app: dict, profile: dict, bank: dict, documents: dict) -> dict:
-    if not plan_quota_left(client, job["user_id"]):
-        return outcome("failed", MSG_QUOTA)
+    refusal = plan_refusal(client, job["user_id"])
+    if refusal:
+        return outcome("failed", refusal)
     opps = client.table("opportunity").select("*").eq("id", app["opportunity_id"]).execute().data
     # Sans session, la politique de lecture du catalogue ne joue pas : elle est refaite ici
     # (docs/TENANCY.md § 3) — offre réservée au propriétaire, ou offre privée d'un autre compte.

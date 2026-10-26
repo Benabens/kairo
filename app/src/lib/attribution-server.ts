@@ -1,5 +1,5 @@
 /**
- * Enregistre la source d'une inscription (migration 131) au retour de la connexion.
+ * Enregistre la source d'une inscription (migration 191) au retour de la connexion.
  * Ne casse JAMAIS une connexion : RPC absente, erreur réseau, rien à écrire → on passe.
  * La base décide (compte de moins de 24 h, une seule fois) ; ici, on ne fait que lui
  * transmettre des valeurs déjà nettoyées.

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers, openOfferInNewTab } from "@/components/ui/offer-link";
 import {
   HIDDEN_TIERS,
   isProvisionalScore,
@@ -16,32 +17,38 @@ import {
 } from "@/lib/constants";
 import type { InboxSeed } from "@/lib/data-server";
 import { daysUntil, formatCount, formatDateShort, referenceNowMs } from "@/lib/format";
+import { UNSURE_BADGE, agedCopy, agedCopyNotice } from "@/lib/offer-health";
 import {
   countOfScoreFilter,
   DEFAULT_COLLAPSED,
   DEFAULT_SCORE_FILTER,
   DUE_OPTIONS,
-  effectiveGroup,
   GROUP_OPTIONS,
-  isInboxGroup,
-  isInboxSort,
+  INBOX_PREFS_COOKIE,
   isPersistedGroupKey,
+  parseInboxPrefs,
   SCORE_FILTER_OPTIONS,
   SORT_OPTIONS,
   tiersOfScoreFilter,
+  unfoldForScoreFilter,
   type DueFilter,
   type InboxGroup,
+  type InboxPrefs,
   type InboxSort,
   type ScoreFilter,
 } from "@/lib/inbox";
-import { INBOX_PAGE, layoutInboxView, type InboxQuery } from "@/lib/inbox-view";
-import { firstRead } from "@/lib/first-read";
+import { INBOX_PAGE, inboxQueryOf, layoutInboxView, type InboxQuery } from "@/lib/inbox-view";
+import { firstRead, inboxEmptyState } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { IN_PROCESS_BADGE, processLine, processOf, type CompanyProcess } from "@/lib/company-process";
+import type { OfferMark } from "@/lib/company-history";
+import { HistoryMark, useMarkOf } from "@/components/history/company-history";
 import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
 import type { Kind, Opportunity } from "@/lib/types";
 import { useInboxView } from "./use-inbox-view";
+import { requestFicheAction } from "@/lib/fiche-intent";
+import { PageTools } from "@/components/shell/topbar";
 
 const HORIZON_GLYPH = (
   <svg className="glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -69,34 +76,26 @@ const CHEVRON = (
 // puis « Afficher plus » — sans bouger le défilement — ou j/k en butée. Les
 // lignes viennent du serveur par fenêtres (`useInboxView`, lib/inbox-view.ts).
 
-// Préférences de lecture (tri, regroupement, groupes repliés) : propres à ce
-// navigateur, relues après montage (aucun mismatch SSR).
+// Préférences de lecture (tri, regroupement, groupes repliés) : propres à ce navigateur,
+// gardées dans localStorage ET dans un cookie — le serveur sert avec la page la vue de ces
+// réglages (`getServerInboxSeed`), l'écran part d'eux sans relire (audit du 18/10).
 const PREFS_KEY = "kairo-inbox";
-interface Prefs {
-  sort: InboxSort;
-  group: InboxGroup;
-  collapsed: string[];
-}
-function readPrefs(): Partial<Prefs> {
+function readPrefs(): Partial<InboxPrefs> {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return {};
-    const p = JSON.parse(raw) as Partial<Prefs>;
-    return {
-      sort: typeof p.sort === "string" && isInboxSort(p.sort) ? p.sort : undefined,
-      group: typeof p.group === "string" && isInboxGroup(p.group) ? p.group : undefined,
-      collapsed: Array.isArray(p.collapsed) ? p.collapsed.filter((k) => typeof k === "string") : undefined,
-    };
+    return raw ? parseInboxPrefs(JSON.parse(raw)) : {};
   } catch {
     return {};
   }
 }
-function writePrefs(p: Prefs): void {
+function writePrefs(p: InboxPrefs): void {
+  const value = JSON.stringify(p);
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    localStorage.setItem(PREFS_KEY, value);
   } catch {
     /* mode privé : les préférences ne survivent pas à la session, sans gravité */
   }
+  document.cookie = `${INBOX_PREFS_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
 }
 
 interface Leaving {
@@ -110,15 +109,19 @@ const ZERO_TIERS = Object.fromEntries([...SCORE_TIERS, ...HIDDEN_TIERS].map((t) 
 export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   const state = useAppState();
   const store = useAppStore();
+  // « Déjà postulé chez cette boîte ? » : la marque de chaque ligne (aucun effet sur la note).
+  const markOf = useMarkOf();
   const { space } = useSpace();
   const nowMs = referenceNowMs();
   // Stagger d'entrée au premier montage de la page seulement.
   const entering = useEntrance();
 
   /* ---------------- Préférences persistées ---------------- */
-  const [sort, setSort] = useState<InboxSort>("score");
-  const [group, setGroup] = useState<InboxGroup>("auto");
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(DEFAULT_COLLAPSED));
+  // La vue servie avec la page porte les réglages du cookie : l'écran part d'eux. Le navigateur
+  // (localStorage) est relu après le montage — il ne diffère que si le cookie manque encore.
+  const [sort, setSort] = useState<InboxSort>(() => seed?.prefs.sort ?? "score");
+  const [group, setGroup] = useState<InboxGroup>(() => seed?.prefs.group ?? "auto");
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(seed?.prefs.collapsed ?? DEFAULT_COLLAPSED));
   const [prefsReady, setPrefsReady] = useState(false);
   useEffect(() => {
     const p = readPrefs();
@@ -170,23 +173,25 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     [sourceFilter, seenSources],
   );
   const query: InboxQuery = useMemo(
-    () => ({
-      space,
-      sort,
-      group: effectiveGroup(group, sort),
-      tiers: [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => t.id).filter((id) => activeTiers.has(id)),
-      kinds: kindFilter === "Tous" ? null : ALL_KINDS.filter((k) => KIND_TAG_LABELS[k] === kindFilter),
-      sources: sourceKeys,
-      due: dueFilter,
-      onlyNew,
-      onlyIds: onlyNetwork ? networkIds : null,
-      collapsed: Array.from(collapsed).sort(),
-      today: new Date(nowMs).toISOString().slice(0, 10),
-      lastVisitAt: state.lastVisitAt,
-    }),
-    [space, sort, group, activeTiers, kindFilter, sourceKeys, dueFilter, onlyNew, onlyNetwork, networkIds, collapsed, nowMs, state.lastVisitAt],
+    () =>
+      inboxQueryOf({
+        space,
+        sort,
+        group,
+        scoreFilter,
+        kinds: kindFilter === "Tous" ? null : ALL_KINDS.filter((k) => KIND_TAG_LABELS[k] === kindFilter),
+        sources: sourceKeys,
+        due: dueFilter,
+        onlyNew,
+        onlyIds: onlyNetwork ? networkIds : null,
+        collapsed,
+        today: new Date(nowMs).toISOString().slice(0, 10),
+        lastVisitAt: state.lastVisitAt,
+      }),
+    [space, sort, group, scoreFilter, kindFilter, sourceKeys, dueFilter, onlyNew, onlyNetwork, networkIds, collapsed, nowMs, state.lastVisitAt],
   );
-  const { view, query: shownQuery, loading, failed, retry } = useInboxView(query, limit, seed);
+  // Rien n'est demandé au serveur avant d'avoir lu les réglages du navigateur : sinon une vue par défaut, aussitôt jetée.
+  const { view, query: shownQuery, loading, failed, retry } = useInboxView(query, limit, seed, prefsReady);
   useEffect(() => {
     if (!view) return;
     setSeenSources((seen) => {
@@ -249,7 +254,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
 
   // Les filtres actifs, en chips retirables sous la barre — le score en fait partie.
   const chips: { key: string; label: string; value: string; remove: () => void }[] = [];
-  if (scoreFilter !== "all") chips.push({ key: "score", label: "Score", value: SCORE_FILTER_OPTIONS.find((o) => o.id === scoreFilter)!.chip, remove: () => setScoreFilter("all") });
+  if (scoreFilter !== "all") chips.push({ key: "score", label: "Score", value: SCORE_FILTER_OPTIONS.find((o) => o.id === scoreFilter)!.chip, remove: () => pickScoreFilter("all") });
   if (kindFilter !== "Tous") chips.push({ key: "kind", label: "Type", value: kindFilter, remove: () => setKindFilter("Tous") });
   if (sourceFilter !== "Toutes") chips.push({ key: "source", label: "Source", value: sourceFilter, remove: () => setSourceFilter("Toutes") });
   if (dueFilter !== "all") chips.push({ key: "due", label: "Échéance", value: DUE_OPTIONS.find((o) => o.id === dueFilter)!.label, remove: () => setDueFilter("all") });
@@ -258,12 +263,26 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   const filtersActive = chips.length > 0;
 
   function resetFilters() {
-    setScoreFilter("all");
+    pickScoreFilter("all");
     setKindFilter("Tous");
     setSourceFilter("Toutes");
     setDueFilter("all");
     setOnlyNew(false);
     setOnlyNetwork(false);
+  }
+
+  // Choisir un filtre de score = vouloir voir ces offres : ses paliers repliés s'ouvrent.
+  function pickScoreFilter(f: ScoreFilter) {
+    setScoreFilter(f);
+    setCollapsed((prev) => {
+      const next = unfoldForScoreFilter([...prev], f);
+      return next.length === prev.size ? prev : new Set(next);
+    });
+  }
+
+  // Tous les groupes affichés repliés : la liste est vide alors que le compteur ne l'est pas.
+  function unfoldAll(keys: string[]) {
+    setCollapsed((prev) => new Set([...prev].filter((k) => !keys.includes(k))));
   }
 
   function toggleGroup(key: string) {
@@ -339,11 +358,17 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea")) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       // Entrée sur un lien ou un bouton (titre, barre de filtres, chips, menus) :
       // c'est lui qui joue — on n'ouvre pas la fiche à sa place.
       if (e.key === "Enter" && el.closest("a[href], button, [role='menu']")) return;
       const modalOpen = state.drawerId !== null;
+      // Cmd / Ctrl + Entrée sur la ligne choisie : la page de l'offre dans un nouvel onglet.
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey && !modalOpen && selId) {
+        e.preventDefault();
+        openOfferInNewTab(selId);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const list = ordered;
       const move = (dir: number) => {
         if (list.length === 0) return;
@@ -377,6 +402,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   // plus » : par entreprise ou par lieu il y a des milliers de groupes, et des
   // milliers d'en-têtes collants figent le navigateur (`layoutInboxView`).
   const rendered = layout?.groups ?? [];
+  // Pas pendant une lecture : un dépliage demandé attend ses lignes, le bandeau n'aurait plus rien à faire.
+  const folded = !loading && rendered.length > 0 && rendered.every((g) => g.collapsed) ? rendered.map((g) => g.key) : null;
+  const empty = inboxEmptyState({ loading, failed, filtersActive, wantsHidden, unread });
   const lastShownKey = layout?.lastShownKey ?? null;
   const beyondHidden = layout?.beyondHidden ?? 0;
   const moreCount = layout?.moreCount ?? 0;
@@ -386,7 +414,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   return (
     <div className="scroll">
       <main className="inbox">
-        <div className="inbox-head">
+        {/* L'en-tête de main (choix de Ben du 26/10 : « tout le reste comme mon ancienne version ») ;
+            à droite, les outils d'en-tête de la DA : le sélecteur d'espace (capture 1) et « Scanner ». */}
+        <div className="inbox-head has-tools">
           <h1>Inbox</h1>
           {/* Pas de total du catalogue ici : c'est un chiffre de volume, et il est faux à
               l'œil (l'essentiel est « faible »). Le chapeau ne dit que ce qui a bougé. */}
@@ -401,6 +431,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
               "Rien de nouveau depuis ton dernier passage"
             )}
           </p>
+          <PageTools />
         </div>
 
         {/* Une ligne (Linear) : Filtrer · Affichage ; les filtres actifs en chips dessous.
@@ -415,7 +446,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
               {
                 title: "Score",
                 options: SCORE_FILTER_OPTIONS.map((o) => ({
-                  id: o.id, label: o.label, hint: formatCount(countOfScoreFilter(o.id, tierCounts)), on: scoreFilter === o.id, pick: () => setScoreFilter(o.id),
+                  id: o.id, label: o.label, hint: formatCount(countOfScoreFilter(o.id, tierCounts)), on: scoreFilter === o.id, pick: () => pickScoreFilter(o.id),
                 })),
               },
               { title: "Type", options: kindOptions.map((k) => ({ id: k, label: k, on: kindFilter === k, pick: () => setKindFilter(k) })) },
@@ -474,6 +505,14 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
           </div>
         ) : null}
 
+        {/* Le tableau de la capture 2 (choix de Ben du 26/10), la note en première colonne. */}
+        <div className="jobs-thead" aria-hidden="true">
+          <span>Note</span>
+          <span>Entreprise</span>
+          <span>Offre</span>
+          <span>Échéance</span>
+          <span>Action</span>
+        </div>
         <section className="panel feed" ref={feedRef} aria-label="Signaux à trier" aria-busy={loading}>
           {ordered.length === 0 && rendered.length === 0 ? (
             <div className="empty" role="status">
@@ -481,19 +520,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                 <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                 <circle className="dot" cx="22" cy="8" r="3.4" />
               </svg>
-              <b>{loading ? "Chargement…" : failed ? "Signaux non chargés." : filtersActive ? "Rien avec ces filtres." : unread ? unread.title : "Inbox zéro — l'horizon est dégagé."}</b>
-              <p>
-                {loading
-                  ? hiddenLoading ? "Les signaux écartés et non notés arrivent." : "Les signaux arrivent."
-                  : failed
-                    ? "La base ne répond pas pour l'instant."
-                    : filtersActive
-                      ? "Élargis les filtres pour revoir les signaux mis de côté."
-                      : unread
-                        ? unread.body
-                        : "Prochain scan automatique demain matin."}
-              </p>
-              {failed && !loading ? (
+              <b>{empty.title}</b>
+              <p>{empty.body}</p>
+              {empty.retry && !loading ? (
                 <button className="btn btn-ghost btn-sm" onClick={retry}>Réessayer</button>
               ) : null}
             </div>
@@ -524,13 +553,17 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                       opp={o}
                       fresh={selectIsNew(state, o)}
                       process={processOf(o.company, state.companyProcesses)}
+                      mark={markOf(o)}
                       sel={o.id === selId}
                       leaving={leaving}
                       onOpen={() => store.openDrawer(o.id)}
                       onSelect={() => setSelId(o.id)}
                       onLike={() => triage(o.id, "like")}
                       onSkip={() => triage(o.id, "skip")}
-                      onAnnonce={() => openAnnonce(o)}
+                      onApply={() => {
+                        requestFicheAction(o.id, "open_copilot");
+                        store.openDrawer(o.id);
+                      }}
                     />
                   ))}
                   {g.key === lastShownKey && moreCount > 0 ? (
@@ -546,6 +579,12 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
               );
             })
           )}
+          {folded ? (
+            <div className="feed-loading">
+              Tous les groupes sont repliés.
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => unfoldAll(folded)}>Tout déplier</button>
+            </div>
+          ) : null}
           {beyondHidden > 0 ? (
             <div className="feed-loading">
               … et {formatCount(beyondHidden)} autre{beyondHidden > 1 ? "s" : ""} groupe{beyondHidden > 1 ? "s" : ""} plus bas — « Afficher plus » pour continuer
@@ -598,13 +637,14 @@ function FeedRow({
   entering,
   fresh,
   process,
+  mark,
   sel,
   leaving,
   onOpen,
   onSelect,
   onLike,
   onSkip,
-  onAnnonce,
+  onApply,
 }: {
   opp: Opportunity;
   index: number;
@@ -612,13 +652,16 @@ function FeedRow({
   fresh: boolean;
   /** Le compte est déjà en process dans l'entreprise (126) : dit sur la ligne. */
   process: CompanyProcess | null;
+  /** Ses autres candidatures dans l'entreprise (historique) : dit sur la ligne, sans toucher à la note. */
+  mark: OfferMark | null;
   sel: boolean;
   leaving: Leaving | null;
   onOpen: () => void;
   onSelect: () => void;
   onLike: () => void;
   onSkip: () => void;
-  onAnnonce: () => void;
+  /** « Postuler » : la fiche s'ouvre et lance le copilote (ses questions d'abord). */
+  onApply: () => void;
 }) {
   const du = opp.deadline ? daysUntil(opp.deadline) : null;
   const tone = du === null ? "" : du <= 3 ? "danger" : du <= 7 ? "warn" : "";
@@ -629,35 +672,56 @@ function FeedRow({
     leaving?.id === opp.id ? ` leaving ${leaving.mode === "like" ? "like" : "skip"}` : "";
   const provisional = isProvisionalScore(opp);
   const reason = scoreReasonText(opp.scoreReason);
+  const rowClick = offerRowHandlers(opp.id, onOpen);
+  // Reprise LinkedIn / Indeed de plus de 60 jours restée ouverte : à vérifier sur l'annonce.
+  const aged = agedCopy(opp, referenceNowMs());
+  // Statut en couleur à côté de l'entreprise (« Preparing application » / « • Review » de la référence) :
+  // ce qui compte d'abord — en process chez elle, annonce à vérifier, nouveau, sinon à trier.
+  const state = process
+    ? { tone: "warn", text: IN_PROCESS_BADGE, title: processLine(process) }
+    : aged
+      ? { tone: "warn", text: UNSURE_BADGE, title: agedCopyNotice(opp.company, aged) }
+      : fresh
+        ? { tone: "accent", text: "Nouveau", title: "Nouveau depuis ton dernier passage" }
+        : { tone: "", text: "À trier", title: undefined };
 
   return (
     <article
-      className={`feed-row${entering ? " list-in" : ""}${sel ? " sel" : ""}${leaveClass}`}
+      className={`feed-row jobs-row has-olink${entering ? " list-in" : ""}${sel ? " sel" : ""}${leaveClass}`}
       style={entering ? { animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))` } : undefined}
       data-id={opp.id}
       tabIndex={0}
-      onClick={onOpen}
+      // Clic : la fiche ; Cmd / Ctrl / molette : la page de l'offre dans un nouvel onglet. Le clavier
+      // (Entrée, Cmd + Entrée) passe par les raccourcis de la liste.
+      onClick={rowClick.onClick}
+      onAuxClick={rowClick.onAuxClick}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
     >
+      {/* La note d'abord (choix de Ben du 26/10 : « qu'on voit la note en premier »), comme sur main. */}
       <ScoreBadge score={opp.score} provisional={provisional} />
-      <Tile company={opp.company} />
+      <div className="j-co">
+        <Tile company={opp.company} size={24} />
+        <span className="j-co-name">{opp.company}</span>
+        <span className={`j-state${state.tone ? ` is-${state.tone}` : ""}`} title={state.title}>{state.text}</span>
+      </div>
       <div className="f-body">
-        {/* Titre = vrai lien vers l'annonce ; le reste de la ligne ouvre la fiche. */}
+        {/* La ligne entière est le lien vers la fiche (étiré) ; l'annonce d'origine : « o » ou la fiche. */}
         <div className="f-title">
-          {fresh ? <span className="f-new" title="Nouveau depuis ton dernier passage" /> : null}
-          <TitleLink url={opp.url}>{opp.title}</TitleLink>
+          <OfferLink id={opp.id} url={opp.url} onOpen={onOpen} stretch focusable={false}>{opp.title}</OfferLink>
         </div>
+        {/* La raison de la note sous le titre (décision 8 du labo, B). */}
         <div className="f-reason" title={provisional ? `Score provisoire (repli heuristique) — ${reason}` : reason}>
           {HORIZON_GLYPH}
           {provisional ? <span className="prov-tag">provisoire</span> : null}
           <span>{reason}</span>
         </div>
         <div className="f-meta">
-          {opp.company}
-          {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
-          <span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
+          {opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
+          {mark ? <HistoryMark mark={mark} opportunityId={opp.id} /> : null}
         </div>
+        {/* Téléphone : la même marque, sur sa ligne (une seule des deux est affichée). */}
+        {mark ? <div className="f-hist"><HistoryMark mark={mark} opportunityId={opp.id} /></div> : null}
       </div>
       {opp.deadline ? (
         <span className={`due f-due ${tone}`}>
@@ -669,16 +733,19 @@ function FeedRow({
           <b>{ds < 0 ? "En cours" : ds === 0 ? "Débute auj." : `Début dans ${ds} j`}</b>
           <span className="mono">{formatDateShort(opp.startsAt!)}</span>
         </span>
-      ) : null /* sans date connue : rien — « Rolling » n'est pas une information, il reste dans la fiche */}
+      ) : (
+        // Sans date connue : une case vide (la colonne reste alignée) — « Rolling » ne se lit que dans la fiche.
+        <span className="f-due f-due-none" aria-hidden="true" />
+      )}
       <div className="acts">
-        <button className="btn btn-ghost btn-sm like" title="Wishlist (s)" onClick={(e) => { e.stopPropagation(); onLike(); }}>
-          Wishlist
-        </button>
-        <button className="btn btn-ghost btn-sm skip" title="Ignorer (e)" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
+        <button type="button" className="btn-text danger skip" title="Ignorer (e)" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
           Ignorer
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onAnnonce(); }} aria-label="Ouvrir l'annonce">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>
+        <button type="button" className="btn btn-ghost btn-sm btn-pill like" title="Ajouter à la Wishlist (s)" onClick={(e) => { e.stopPropagation(); onLike(); }}>
+          Wishlist
+        </button>
+        <button type="button" className="btn btn-go btn-sm btn-pill" title="Postuler avec le copilote : la fiche s'ouvre et prépare le formulaire" onClick={(e) => { e.stopPropagation(); onApply(); }}>
+          Postuler
         </button>
       </div>
     </article>

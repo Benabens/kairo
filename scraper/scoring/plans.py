@@ -2,6 +2,8 @@
 côté Python ; miroir app/src/lib/plans.ts. Les metadata du produit Stripe `kairo_pro` (reçues
 par webhook dans subscription.limits) priment sur ces constantes quand elles existent.
 
+Une seule offre : Pro (décision de Ben du 19/10/2026, paywall — plus de plan gratuit). Un
+compte sans abonnement en cours n'a aucun quota : aucun appel payant (`routing.NoSubscription`).
 Le propriétaire (routing.is_owner) n'est jamais soumis aux quotas : abonnement Claude,
 backend claude-cli, jamais sdk.
 """
@@ -12,31 +14,31 @@ import os
 
 from . import models
 
-FREE = "free"
 PRO = "pro"
 
-# Par plan : offres notées / jour, extractions (échéances, exigences) / jour, dossiers
-# Candidater / mois, notes de la Capture lues par le worker / mois.
-# Ce dernier quota (13/10/2026, migration 115) est un DÉFAUT à confirmer par Ben : il n'est ni
-# dans l'offre affichée ni dans les metadata Stripe, donc pas dans le miroir `plans.ts`. Au
-# pire, 30 lectures gratuites coûtent 0,04 $ et 300 lectures Pro 0,37 $ par mois.
+# Offres notées / jour, extractions (échéances, exigences) / jour, dossiers Candidater / mois,
+# notes de la Capture lues par le worker / mois, bilans collés dans la page Échéances / mois,
+# messages de recruteurs lus à l'adresse de suivi / mois, fiches de « Mon CV » proposées par le
+# modèle / mois.
+# Les quatre derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
+# 161 ; adresse de suivi, 20/10/2026, migration 156 ; Mon CV, 20/10/2026, migration 165) sont des
+# DÉFAUTS à confirmer par Ben : ils ne sont ni dans l'offre affichée ni dans les metadata Stripe,
+# donc pas dans le miroir `plans.ts`. Au pire, 300 lectures de la Capture coûtent 0,37 $ par mois ;
+# voir `estimate_usd` pour les bilans et les messages ; une fiche ≈ 0,003 $ : 200 fiches ≈ 0,6 $.
 LIMITS: dict[str, dict[str, int]] = {
-    FREE: {
-        "llm_scores_per_day": 10,
-        "deadline_extractions_per_day": 5,
-        "apply_dossiers_per_month": 3,
-        "capture_extractions_per_month": 30,
-    },
     PRO: {
         "llm_scores_per_day": 150,
         "deadline_extractions_per_day": 50,
         "apply_dossiers_per_month": 30,
         "capture_extractions_per_month": 300,
+        "agenda_extractions_per_month": 300,
+        "mail_reads_per_month": 600,
+        "cv_sheets_per_month": 200,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
 # des règles de son profil, en appel direct pour répondre dans la minute.
-ONBOARDING_SCORES: dict[str, int] = {FREE: 40, PRO: 300}
+ONBOARDING_SCORES: dict[str, int] = {PRO: 300}
 ONBOARDING_KIND = "onboarding"
 # Éligibilité d'un compte public (docs/RANKING.md § 8) : les exigences ne sont lues que pour
 # la tête de SON classement, dans le reste de son quota du jour d'extractions. Réglable sur le
@@ -47,11 +49,17 @@ ELIGIBILITY_TOP_ENV = "KAIRO_ELIGIBILITY_TOP"
 # ouverte par défaut ; `KAIRO_CAPTURE_PUBLIC=0` sur le service la coupe (plus aucun appel de ce
 # type, l'écran dit de compléter la fiche à la main). Le propriétaire n'est pas concerné.
 CAPTURE_PUBLIC_ENV = "KAIRO_CAPTURE_PUBLIC"
+# Bilans des Échéances lus pour les comptes publics (job `agenda_extract`) : ouverts par défaut ;
+# `KAIRO_AGENDA_PUBLIC=0` sur le service les coupe (l'écran dit « lecture fermée »).
+AGENDA_PUBLIC_ENV = "KAIRO_AGENDA_PUBLIC"
+# « Mon CV » (job `cv_sheet`) pour les comptes publics : ouvert par défaut ; `KAIRO_CV_PUBLIC=0`
+# sur le service le coupe (les lignes demandées le disent, la personne écrit sa fiche seule).
+CV_PUBLIC_ENV = "KAIRO_CV_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
-# (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais
-# coûter plus de 0,50 $ ; un Pro au maximum de tous ses quotas reste sous 4 $.
-SPEND_CAP_USD_PER_MONTH: dict[str, float] = {FREE: 0.5, PRO: 4.0}
+# (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un Pro au maximum de tous ses quotas
+# reste sous 4 $.
+SPEND_CAP_USD_PER_MONTH: dict[str, float] = {PRO: 4.0}
 API_SPEND_CAP_USD_PER_MONTH = SPEND_CAP_USD_PER_MONTH[PRO]
 
 # Plafond GLOBAL (tous comptes facturés confondus, par mois) : `KAIRO_SPEND_CAP_USD`.
@@ -76,6 +84,19 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Une note de la Capture : règles + schéma (≈ 1 800 tokens), jusqu'à 150 contacts connus,
     # la note (6 000 caractères au plus) ; sortie bornée à 2 000. Majorant, non mesuré.
     "capture_extract": (6000, 700),
+    # Un bilan : règles + schéma (≈ 1 500 tokens), le bilan (8 000 caractères au plus) ; sortie
+    # bornée à 4 000 (≈ 40 éléments). Majorant, non mesuré.
+    "agenda_extract": (4000, 2500),
+    # Un message de recruteur lu par le worker (adresse de suivi, migration 156) : consignes
+    # (≈ 900 tokens) + le message borné à 6 000 caractères ; sortie bornée à 600. Majorant.
+    "mail_classify": (2600, 160),
+    # Un message de la boîte Gmail connectée (migration 177) : le même contrat, avec l'employeur
+    # et l'intitulé quand il faut trouver la candidature (176). Majorant.
+    "mail_gmail": (2700, 200),
+    # Une fiche de « Mon CV » : règles + forme attendue (≈ 1 500 tokens), le CV étiqueté (un CV
+    # de deux pages ≈ 3 000 tokens, borné à 24 000 caractères), les notes de la ligne ; sortie
+    # bornée à 3 500. Majorant, non mesuré.
+    "cv_sheet": (8000, 2500),
 }
 
 # kind de llm_job → (quota, période)
@@ -86,12 +107,19 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "requirements": ("deadline_extractions_per_day", "day"),
     "apply_plan": ("apply_dossiers_per_month", "month"),
     "capture_extract": ("capture_extractions_per_month", "month"),
+    "agenda_extract": ("agenda_extractions_per_month", "month"),
+    "mail_classify": ("mail_reads_per_month", "month"),
+    "mail_gmail": ("mail_reads_per_month", "month"),
+    "cv_sheet": ("cv_sheets_per_month", "month"),
 }
 
 
-def limits_for(plan: str, overrides: dict | None = None) -> dict[str, int]:
-    """Limites effectives : constantes du plan, puis metadata Stripe (entiers seulement)."""
-    base = dict(LIMITS.get(plan or FREE, LIMITS[FREE]))
+def limits_for(plan: str | None, overrides: dict | None = None) -> dict[str, int]:
+    """Limites effectives : constantes du plan, puis metadata Stripe (entiers seulement).
+    Sans abonnement (plan None ou inconnu) : zéro partout."""
+    if plan not in LIMITS:
+        return dict.fromkeys(LIMITS[PRO], 0)
+    base = dict(LIMITS[plan])
     for key, val in (overrides or {}).items():
         if key in base:
             try:
@@ -102,8 +130,10 @@ def limits_for(plan: str, overrides: dict | None = None) -> dict[str, int]:
 
 
 def spend_cap_usd(plan: str | None = None, overrides: dict | None = None) -> float:
-    """Plafond mensuel du plan (plan inconnu = gratuit), metadata Stripe prioritaires."""
-    base = SPEND_CAP_USD_PER_MONTH.get(plan or FREE, SPEND_CAP_USD_PER_MONTH[FREE])
+    """Plafond mensuel du plan, metadata Stripe prioritaires. Sans abonnement : 0 $."""
+    if plan not in SPEND_CAP_USD_PER_MONTH:
+        return 0.0
+    base = SPEND_CAP_USD_PER_MONTH[plan]
     try:
         return float((overrides or {}).get("api_spend_cap_usd_per_month", base))
     except (TypeError, ValueError):
@@ -135,11 +165,27 @@ def eligibility_top(env: dict[str, str] | os._Environ | None = None) -> int:
     return value if value >= 0 else ELIGIBILITY_TOP
 
 
-def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
-    """`KAIRO_CAPTURE_PUBLIC` : faux seulement si le service dit explicitement « 0 » (ou
-    false / off / no). Absent ou autre : la Capture des comptes publics est lue par le worker."""
-    raw = ((env if env is not None else os.environ).get(CAPTURE_PUBLIC_ENV) or "").strip().lower()
+def _switch_open(name: str, env: dict[str, str] | os._Environ | None) -> bool:
+    """Un interrupteur du service : faux seulement s'il dit explicitement « 0 » (ou false / off /
+    no). Absent ou autre : ouvert."""
+    raw = ((env if env is not None else os.environ).get(name) or "").strip().lower()
     return raw not in ("0", "false", "off", "no")
+
+
+def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_CAPTURE_PUBLIC` : la Capture des comptes publics est-elle lue par le worker ?"""
+    return _switch_open(CAPTURE_PUBLIC_ENV, env)
+
+
+def agenda_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_AGENDA_PUBLIC` : les bilans des comptes publics sont-ils lus par le worker ?"""
+    return _switch_open(AGENDA_PUBLIC_ENV, env)
+
+
+def cv_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_CV_PUBLIC` : les fiches de « Mon CV » des comptes publics sont-elles proposées par
+    le worker ?"""
+    return _switch_open(CV_PUBLIC_ENV, env)
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

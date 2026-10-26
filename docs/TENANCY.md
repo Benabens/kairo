@@ -197,6 +197,9 @@ create index x_user_idx on public.x (user_id);
 alter table public.x enable row level security;
 create policy x_own on public.x for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+-- Paywall (migration 140) : sans abonnement en cours, rien (test_paywall_db.py refuse une table sans elle).
+create policy paywall on public.x as restrictive for all to authenticated
+  using ((select public.kairo_has_access())) with check ((select public.kairo_has_access()));
 ```
 Preuve attendue : un test SQL sous le rôle `authenticated` avec les claims d'un **second** compte
 (`scraper/tests/test_tenancy_db.py` sert de modèle, outils dans `tests/pgtenancy.py`) — il ne lit

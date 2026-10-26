@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kairo · 390 px</title><link rel="icon" href="data:,">
+<style>
+body{margin:0;background:#0b0c0e;color:#ececee;font:14px/1.45 -apple-system,system-ui,sans-serif;padding:18px 20px 40px}
+h1{font-size:17px;margin:0 0 4px}p{color:#8b8e95;margin:0 0 16px;max-width:900px}
+.row{display:flex;gap:16px;overflow-x:auto;padding-bottom:12px}
+figure{margin:0;flex:none;width:300px}figure img{width:300px;border-radius:14px;border:1px solid #2a2c31;display:block}
+figcaption{font-size:12.5px;color:#b9bbc1;margin:6px 2px 0}
+h2{font-size:14px;margin:20px 0 8px;color:#b9bbc1}
+</style></head><body>
+<h1>Kairo à 390 px (téléphone) — choix du 26/10</h1>
+<p>Captures du rendu réel de l'app en local (données de démonstration), à 390 × 844 : l'app interdit d'être affichée dans un cadre (CSP), d'où des images. Sur ton iPhone, l'app déployée montrera la même chose.</p>
+<script>
+const S=[["inbox","Inbox"],["fiche","Fiche"],["courrier","Courrier"],["courrier-lu","Courrier, e-mail ouvert"],["aujourdhui","Aujourd'hui"],["pipeline","Pipeline"],["reglages","Réglages"]];
+for(const [t,label] of [["choix-sombre","Sombre (à l'ouverture)"],["choix-clair","Clair"]]){
+ document.write(`<h2>${label}</h2><div class="row">`+S.map(([id,n])=>`<figure><img src="./shots/${t}/${id}-390.png" alt="${n}, ${label}, 390 px"><figcaption>${n}</figcaption></figure>`).join("")+`</div>`);
+}
+</script>
+</body></html>

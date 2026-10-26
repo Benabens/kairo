@@ -173,3 +173,19 @@ describe("copilote : « Candidater avec le copilote », pour tous les comptes (d
     assert.equal(of(app({ status: "rejected" })).copilot, false);
   });
 });
+
+describe("« Trouver un contact » (Réseau › Chemins, 20/10)", () => {
+  const of = (a: App | null) => A.ficheActions(GH, a, [], { canLinkNetwork: false });
+  it("une candidature en entretien : visible à côté de l'action principale", () => {
+    assert.equal(of(app({ status: "interview" })).secondary, "find_contact");
+    assert.equal(of(app({ status: "interview" })).more.includes("find_contact"), false);
+    assert.equal(A.ACTION_LABELS.find_contact, "Trouver un contact");
+  });
+  it("toute autre fiche : dans « Plus », jamais deux fois", () => {
+    for (const a of [null, app({}), app({ status: "applied" }), app({ status: "rejected" })]) {
+      const acts = of(a);
+      assert.equal(acts.more.filter((id) => id === "find_contact").length, 1, a?.status ?? "sans candidature");
+      assert.notEqual(acts.secondary, "find_contact");
+    }
+  });
+});

@@ -19,13 +19,20 @@ import { compareByScore, HIDDEN_TIERS, isRelevant, SCORE_TIERS, tierOf, type Tie
 import {
   compareBy,
   countByTier,
+  DEFAULT_COLLAPSED,
+  DEFAULT_SCORE_FILTER,
+  effectiveGroup,
   groupMeta,
   groupRowsByMode,
   groupSpecOf,
   matchesDue,
+  tiersOfScoreFilter,
   type DueFilter,
   type GroupMode,
+  type InboxGroup,
+  type InboxPrefs,
   type InboxSort,
+  type ScoreFilter,
 } from "./inbox";
 import type { Kind, Opportunity, Space } from "./types";
 
@@ -96,6 +103,63 @@ export interface InboxQuery {
   today: string;
   /** Seuil de « nouveau » : scrapé après cet instant. */
   lastVisitAt: string;
+}
+
+/** Réglages de l'écran de l'Inbox, tels qu'il les tient (regroupement brut, filtre de score). */
+export interface InboxScreen {
+  space: Space;
+  sort: InboxSort;
+  group: InboxGroup;
+  scoreFilter: ScoreFilter;
+  kinds: Kind[] | null;
+  sources: string[] | null;
+  due: DueFilter;
+  onlyNew: boolean;
+  onlyIds: string[] | null;
+  collapsed: Iterable<string>;
+  today: string;
+  lastVisitAt: string;
+}
+
+const TIER_IDS: TierId[] = [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => t.id);
+
+/** La requête de la vue pour des réglages d'écran — la SEULE façon de la construire (écran et serveur). */
+export function inboxQueryOf(s: InboxScreen): InboxQuery {
+  const tiers = new Set<TierId>(tiersOfScoreFilter(s.scoreFilter));
+  return {
+    space: s.space,
+    sort: s.sort,
+    group: effectiveGroup(s.group, s.sort),
+    tiers: TIER_IDS.filter((id) => tiers.has(id)),
+    kinds: s.kinds,
+    sources: s.sources,
+    due: s.due,
+    onlyNew: s.onlyNew,
+    onlyIds: s.onlyIds,
+    collapsed: Array.from(s.collapsed).sort(),
+    today: s.today,
+    lastVisitAt: s.lastVisitAt,
+  };
+}
+
+/**
+ * La première vue que l'écran demandera : ses réglages gardés (cookie), le reste par défaut
+ * (score 70+, aucun autre filtre). Le serveur la sert avec la page ; l'écran la reprend telle quelle.
+ */
+export function initialInboxQuery(space: Space, prefs: Partial<InboxPrefs>, clock: { today: string; lastVisitAt: string }): InboxQuery {
+  return inboxQueryOf({
+    space,
+    sort: prefs.sort ?? "score",
+    group: prefs.group ?? "auto",
+    scoreFilter: DEFAULT_SCORE_FILTER,
+    kinds: null,
+    sources: null,
+    due: "all",
+    onlyNew: false,
+    onlyIds: null,
+    collapsed: prefs.collapsed ?? DEFAULT_COLLAPSED,
+    ...clock,
+  });
 }
 
 /** Fenêtre demandée dans la suite des lignes des groupes dépliés. */

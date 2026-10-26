@@ -50,7 +50,7 @@ OFFERS = [
         92,
         None,
     ),
-    ("Software Engineering Intern", "Meta", "New York, NY, US", "indeed", TEXT, 96, None),
+    ("Software Engineering Intern", "Snap", "New York, NY, US", "indeed", TEXT, 96, None),
     (
         "Stage de fin d'études - Data Scientist H/F",
         "Sagemcom",
@@ -78,9 +78,13 @@ def admin():
     if not cur.fetchone()[0]:
         pytest.skip("migrations 090-092 non appliquées à cette base")
 
+    targets = cur.execute("select to_regclass('public.company_target') is not null").fetchone()[0]
+
     def clean() -> None:
         cur.execute("truncate public.opportunity cascade")
         cur.execute("delete from public.profile")
+        if targets:
+            cur.execute("delete from public.company_target")
         cur.execute("delete from auth.users where id = %s", (ALICE_ID,))
 
     clean()
@@ -93,6 +97,11 @@ def admin():
             "work_countries, visa_countries, languages, study_level) "
             "values (%s, 'Stage en informatique', %s, now(), %s, %s, %s, %s)",
             (uid, ["software"], work, visa, langs, level),
+        )
+    if targets:  # Ben a mis Amazon dans SA liste, en rêve (175) ; Alice n'a rien coché.
+        cur.execute(
+            "insert into public.company_target (user_id, company, tier) values (%s, 'Amazon', 1)",
+            (OWNER_ID,),
         )
     for n, (title, company, location, source, text, ben, alice) in enumerate(OFFERS):
         cur.execute(
@@ -195,7 +204,7 @@ def test_a_dry_run_announces_the_real_run_and_writes_nothing(admin, clients):
 def test_the_catalogue_knows_what_each_posting_says_and_which_copies_are_the_same(admin):
     rows = catalogue(admin)
     assert rows[(AMAZON, "Amazon.com")]["signals"]["countries"] == ["DE"]
-    assert rows[("Software Engineering Intern", "Meta")]["signals"]["countries"] == ["US"]
+    assert rows[("Software Engineering Intern", "Snap")]["signals"]["countries"] == ["US"]
     naver = next(v for (title, _), v in rows.items() if "NAVER" in title)
     assert (naver["signals"]["lang"], naver["signals"]["countries"]) == ("ko", ["KR"])
     stage = rows[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]["signals"]
@@ -212,7 +221,7 @@ def test_the_catalogue_knows_what_each_posting_says_and_which_copies_are_the_sam
 
 def test_the_owner_reading_is_the_interest_score_corrected_for_him(admin):
     mine = readings(admin, OWNER_ID)
-    meta = mine[("Software Engineering Intern", "Meta")]
+    meta = mine[("Software Engineering Intern", "Snap")]
     assert (meta["base"], meta["score"], meta["flags"]) == (96, 53, ["geo:visa"])
     assert meta["reason"].startswith("États-Unis : visa à obtenir")
     assert meta["llm_version"] == "llm-v1"  # la note d'IA n'est ni refaite ni périmée
@@ -223,7 +232,8 @@ def test_the_owner_reading_is_the_interest_score_corrected_for_him(admin):
     stage = mine[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]
     assert (stage["base"], stage["score"], stage["flags"]) == (88, 35, ["niveau:trop-haut"])
     kept = mine[(AMAZON, "Amazon.com")]
-    assert (kept["base"], kept["score"]) == (90, 90)
+    assert (kept["base"], kept["score"]) == (90, 94)  # stage d'une entreprise de rêve (rank-v5)
+    assert kept["reason"].startswith("entreprise de rêve (Amazon)")
     assert kept["reason"].endswith("(aussi sur Indeed, LinkedIn)")
     for company, base in (
         ("Amazon", 90),
@@ -249,7 +259,7 @@ def test_another_account_reads_only_what_it_may_see(admin):
     assert hers[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]["score"] == 34
     assert (
         next(iter(hers.values()))["version"]
-        != readings(admin, OWNER_ID)[("Software Engineering Intern", "Meta")]["version"]
+        != readings(admin, OWNER_ID)[("Software Engineering Intern", "Snap")]["version"]
     )
 
 
@@ -264,13 +274,13 @@ def test_running_again_writes_nothing(admin, clients):
 def test_a_changed_posting_is_read_again(admin, clients):
     admin.execute(
         "update public.opportunity set location = 'Dublin, County Dublin, Ireland' "
-        "where company = 'Meta'"
+        "where company = 'Snap'"
     )
-    admin.execute("select signals, cluster_key from public.opportunity where company = 'Meta'")
+    admin.execute("select signals, cluster_key from public.opportunity where company = 'Snap'")
     assert admin.fetchone() == (None, None)  # la base a remis les faits à zéro
     report = run(clients, dry_run=False)
     assert (report.facts, report.accounts[OWNER_ID]) == (1, 1)
-    meta = readings(admin, OWNER_ID)[("Software Engineering Intern", "Meta")]
+    meta = readings(admin, OWNER_ID)[("Software Engineering Intern", "Snap")]
     assert (meta["base"], meta["score"], meta["flags"]) == (96, 96, [])
     assert meta["reason"].startswith("Irlande : sans visa")
 
@@ -426,7 +436,8 @@ def test_the_daily_scan_does_not_bring_a_hidden_copy_back(admin, clients):
 
     payload = ingest.to_payload(reused[0])
     ingest.rank_readings([payload], ranking.load(client, OWNER_ID))
-    assert payload["score"] == 81  # le scan, seul, la croirait visible (90, annonce sans texte)
+    # Le scan, seul, la croirait visible : 90, annonce sans texte, entreprise de rêve (rank-v5).
+    assert payload["score"] == 91
     report = db.upsert_opportunities(client, [payload])
     assert report.errors == []
     copy = readings(admin, OWNER_ID)[(AMAZON, "Amazon")]
@@ -443,17 +454,17 @@ def test_eligibility_reads_the_top_of_the_ranking_first(admin, clients):
     # sans description.
     assert head == 3
     assert [(r["company"], r["score"]) for r in rows] == [
-        ("Meta", 96),
-        ("Amazon.com", 90),
+        ("Snap", 96),
+        ("Amazon.com", 94),  # entreprise de rêve du compte (rank-v5)
         ("Acme", 85),
     ]
     admin.execute(
-        "update public.opportunity set requirements_checked_at = now() where company = 'Meta'"
+        "update public.opportunity set requirements_checked_at = now() where company = 'Snap'"
     )
     rows, head = requirements.fetch_top(client, kinds=("internship",), top=3)
     assert (head, [r["company"] for r in rows]) == (3, ["Amazon.com", "Acme"])  # déjà analysée
     admin.execute(
-        "update public.opportunity set requirements_checked_at = null where company = 'Meta'"
+        "update public.opportunity set requirements_checked_at = null where company = 'Snap'"
     )
 
 

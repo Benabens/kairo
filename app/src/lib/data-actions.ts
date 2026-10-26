@@ -40,21 +40,24 @@ import {
   type ManualAddResult,
   type ManualOpportunityInput,
   type TodaySlice,
+  DB_SPACE,
+  toOpportunity,
+  type OpportunityRow,
 } from "./data";
 import { isSpace, SCORE_TIERS, HIDDEN_TIERS } from "./constants";
-import { DUE_OPTIONS, isInboxSort } from "./inbox";
+import { DEFAULT_SCORE_FILTER, DUE_OPTIONS, isInboxSort } from "./inbox";
 import type { InboxQuery, InboxView, InboxWindow } from "./inbox-view";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled, checkoutClosedReason } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
-import { limitsFor, type Plan, type QuotaStatus } from "./plans";
+import { limitsFor, type QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
 import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
-import { htmlToText } from "./html-text";
 import type { Eligibility } from "./eligibility";
-import { MOCK_ELIGIBILITY, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
+import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
+import { orgNameKey } from "./reseau/capture";
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
@@ -65,7 +68,7 @@ import { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, typ
 import { officialTargets, type OfferLine } from "./official-form-db";
 import { MOCK_APPLY_STATS } from "./mock-data";
 import { isOwner } from "./owner";
-import { createDevOwnerSupabase } from "./supabase-dev";
+import { serverSupabase } from "./server-supabase";
 import { createServerSupabase } from "./supabase-server";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
 import { relationFromDb, relationRank } from "./reseau/relations";
@@ -88,9 +91,15 @@ import { writePipelinePrefs } from "./pipeline-prefs";
 import type { TodoItem } from "./todo";
 import { deleteTodo, insertTodo, readTodos, seeAutoTask, unseeAutoTasks, updateTodoDone, type TodoRead } from "./todo-db";
 import type { CompanyProcess } from "./company-process";
+import { TARGET_NAME_MAX, TARGETS_MAX, targetsChanged, targetsFromPayload, type CompanyTarget } from "./targets";
+import { readCompanyTargets, writeCompanyTargets } from "./targets-db";
 import { deleteCompanyProcess, readCompanyProcesses, writeCompanyProcess } from "./company-process-db";
+import { deleteEcheance as removeEcheanceRow, readAliasGroups as readEcheanceAliasGroups, writeEcheance } from "./agenda/db";
+import { ECHEANCE_KINDS, NOTE_MAX, QUOTE_MAX, TITLE_MAX, type Echeance } from "./agenda/echeance";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
+import type { CompanyReapply, PostingRule } from "./company-history";
+import { deleteCompanyReapply, readAliasGroups, readCompanyReapplies, readPostingRules, writeCompanyReapply } from "./company-history-db";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
@@ -99,15 +108,6 @@ export type JobActionResult = { ok: true; job: LlmJob | null } | { ok: false; er
 /** Résultat de `saveProfile` : les jobs que le changement a enfilés (aucun, un ou deux). */
 export type ProfileSaveResult = { ok: true; jobs: LlmJob[] } | { ok: false; error: string };
 
-/** Client serveur du contexte courant, ou `null` sans config Supabase (fixtures). */
-async function serverSupabase(): Promise<SupabaseClient | null> {
-  if (!supabaseConfigured) return null;
-  if (devAuthEnabled((await headers()).get("host"))) {
-    const dev = await createDevOwnerSupabase();
-    if (dev) return dev;
-  }
-  return createServerSupabase();
-}
 
 async function attempt(op: (sb: SupabaseClient) => Promise<void>): Promise<ActionResult> {
   try {
@@ -231,8 +231,139 @@ export async function savePipelinePrefs(prefs: PipelinePrefs): Promise<ActionRes
  */
 export async function fetchOfferExpiry(opportunityId: string): Promise<OfferExpiry | null> {
   const sb = await serverSupabase();
-  if (!sb) return null;
+  if (!sb) return MOCK_OFFER_EXPIRIES[opportunityId] ?? null;
   return (await readOfferExpiries(sb, [opportunityId]))[opportunityId] ?? null;
+}
+
+/** Les délais de recandidature notés par le compte (150), relus après une écriture. */
+export type ReapplyActionResult = { ok: true; reapplies: CompanyReapply[] } | { ok: false; error: string };
+
+/** Fiche : « délai entre deux candidatures » noté sur l'entreprise (0 = aucun délai). */
+export async function saveCompanyReapply(company: string, months: number, note: string | null): Promise<ReapplyActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, reapplies: [] };
+    const name = company.trim();
+    if (!name || name.length > 200) return { ok: false, error: "Nom d'entreprise invalide." };
+    if (!Number.isInteger(months) || months < 0 || months > 36) return { ok: false, error: "Le délai se note en mois, de 0 à 36." };
+    if (note !== null && note.length > 300) return { ok: false, error: "La note fait 300 caractères au plus." };
+    await writeCompanyReapply(sb, { company: name, months, note });
+    return { ok: true, reapplies: await readCompanyReapplies(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function removeCompanyReapply(id: string): Promise<ReapplyActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, reapplies: [] };
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Entrée introuvable." };
+    await deleteCompanyReapply(sb, id);
+    return { ok: true, reapplies: await readCompanyReapplies(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** La liste d'entreprises cibles du compte (175), relue après l'écriture, et le recalcul enfilé. */
+export type TargetsActionResult = { ok: true; targets: CompanyTarget[]; job: LlmJob | null } | { ok: false; error: string };
+
+/** Ce qui ne passerait pas en base (mêmes bornes que la 175) : la liste entière est refusée. */
+function targetsProblem(list: unknown): string | null {
+  if (!Array.isArray(list) || list.length > TARGETS_MAX) return `Ta liste compte ${TARGETS_MAX} entreprises au plus.`;
+  for (const t of list as Partial<CompanyTarget>[]) {
+    const name = typeof t?.company === "string" ? t.company.trim() : "";
+    if (!name || name.length > TARGET_NAME_MAX) return "Un nom d'entreprise est vide ou trop long.";
+    if (t.tier !== 1 && t.tier !== 2) return "Chaque entreprise est un rêve ou une cible.";
+  }
+  return null;
+}
+
+/**
+ * Réglages et accueil : remplace la liste d'entreprises cibles du compte, puis enfile le
+ * recalcul du classement (`rerank`, sans IA) quand un nom ou un niveau change — l'ordre dans
+ * un niveau ne déplace aucune offre. Un enfilement qui échoue n'annule pas l'enregistrement.
+ */
+export async function saveCompanyTargets(list: CompanyTarget[]): Promise<TargetsActionResult> {
+  const problem = targetsProblem(list);
+  if (problem) return { ok: false, error: problem };
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, targets: list, job: null };
+    const before = await readCompanyTargets(sb);
+    const targets = await writeCompanyTargets(sb, list);
+    const job = targetsChanged(before.targets, targets) ? await enqueueOrLog(sb, "rerank", { reason: "targets_changed" }) : null;
+    return { ok: true, targets, job };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Le plafond de candidatures énoncé par l'annonce de ces offres (111), pour l'historique d'une entreprise. */
+export async function fetchApplyLimits(ids: string[]): Promise<Record<string, { max: number; quote: string }>> {
+  const wanted = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 200);
+  const found: Record<string, { max: number; quote: string }> = {};
+  if (wanted.length === 0) return found;
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return found;
+    const { data, error } = await sb.from("opportunity").select("id,apply_limit,apply_limit_quote").in("id", wanted).not("apply_limit", "is", null);
+    if (error) return found;
+    for (const row of (data ?? []) as { id: string; apply_limit: unknown; apply_limit_quote: unknown }[]) {
+      // Jamais un plafond sans la phrase de l'annonce qui le dit.
+      if (typeof row.apply_limit === "number" && Number.isInteger(row.apply_limit) && row.apply_limit >= 1 && typeof row.apply_limit_quote === "string" && row.apply_limit_quote.trim()) {
+        found[row.id] = { max: row.apply_limit, quote: row.apply_limit_quote.trim() };
+      }
+    }
+  } catch {
+    // Illisible : l'historique n'en dit rien.
+  }
+  return found;
+}
+
+/** Les organisations du Réseau à plusieurs noms (150), relues après un lien posé ou retiré. */
+export async function fetchCompanyAliasGroups(): Promise<string[][]> {
+  const sb = await serverSupabase();
+  return sb ? readAliasGroups(sb) : [];
+}
+
+/** Ce que l'annonce d'offres énonce sur la recandidature (151) — la fiche lit celle qu'elle ouvre. */
+export async function fetchPostingRules(ids: string[]): Promise<Record<string, PostingRule>> {
+  const sb = await serverSupabase();
+  if (!sb || !Array.isArray(ids)) return {};
+  return readPostingRules(sb, ids.filter((id) => typeof id === "string").slice(0, 200));
+}
+
+/** « Correspond à ton profil » : le seuil par défaut de l'Inbox (70 et plus). */
+const REPOSTULER_MIN_SCORE = Number(DEFAULT_SCORE_FILTER);
+
+/**
+ * « Repostuler » (152) : les offres ouvertes, non suivies, notées 70 ou plus pour le compte, des
+ * entreprises désignées par leurs clés (nom normalisé + alias explicites, calculées par
+ * l'historique). null : liste indisponible (fonction absente, panne) — l'écran ne la montre pas.
+ */
+export async function fetchRepostulerOffers(keys: string[], space: Space, today: string): Promise<Opportunity[] | null> {
+  if (!isSpace(space) || !/^\d{4}-\d{2}-\d{2}$/.test(today) || !Array.isArray(keys)) return null;
+  const wanted = [...new Set(keys.filter((k): k is string => typeof k === "string" && k !== "" && k.length <= 200))].slice(0, 200);
+  if (wanted.length === 0) return [];
+  const sb = await serverSupabase();
+  // Démo (fixtures) : les mêmes règles sur les offres de démonstration.
+  if (!sb) {
+    const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
+    return MOCK_OPPORTUNITIES.filter((o) => o.space === space && wanted.includes(orgNameKey(o.company)) && !tracked.has(o.id) && (o.score ?? 0) >= REPOSTULER_MIN_SCORE && (!o.deadline || o.deadline >= today));
+  }
+  try {
+    const { data, error } = await sb.rpc("company_open_offers", { p_keys: wanted, p_space: DB_SPACE[space], p_today: today, p_min_score: REPOSTULER_MIN_SCORE });
+    if (error) {
+      if (!["PGRST202", "42883"].includes(error.code ?? "")) console.warn("[kairo/historique] offres à repostuler illisibles :", error.message);
+      return null;
+    }
+    return ((data ?? []) as OpportunityRow[]).map(toOpportunity);
+  } catch (err) {
+    console.warn("[kairo/historique] offres à repostuler illisibles :", err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 /** Les entreprises où le compte est en process (126), relues après une écriture. */
@@ -264,6 +395,49 @@ export async function removeCompanyProcess(id: string): Promise<ProcessActionRes
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Échéances (migration 160)                                                  */
+/* ------------------------------------------------------------------------- */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Ce que la base refuserait, dit avant l'écriture (le message de la contrainte n'est pas lisible). */
+function echeanceProblem(e: Echeance): string | null {
+  if (!UUID_RE.test(e.id)) return "Échéance introuvable.";
+  if (!ECHEANCE_KINDS.includes(e.kind)) return "Type d'échéance inconnu.";
+  const title = e.title.trim();
+  if (!title || title.length > TITLE_MAX) return `Le titre fait de 1 à ${TITLE_MAX} caractères.`;
+  if (e.company && e.company.trim().length > TITLE_MAX) return `Le nom de l'entreprise fait ${TITLE_MAX} caractères au plus.`;
+  if (e.applicationId !== null && !UUID_RE.test(e.applicationId)) return "Candidature introuvable.";
+  for (const d of [e.dueDay, e.planDay]) if (d !== null && !DAY_RE.test(d)) return "Date invalide.";
+  if (e.precision !== "none" && !e.dueDay) return "Il manque le jour.";
+  if (e.precision === "time" && !e.dueAt) return "Il manque l'heure.";
+  if (e.durationMin !== null && !(Number.isInteger(e.durationMin) && e.durationMin >= 1 && e.durationMin <= 1440)) return "Durée invalide (1 à 1 440 minutes).";
+  if (e.link && !/^https?:\/\/\S+$/i.test(e.link)) return "Le lien commence par https://.";
+  if (e.note && e.note.length > NOTE_MAX) return `La note fait ${NOTE_MAX} caractères au plus.`;
+  if (e.quote && e.quote.length > QUOTE_MAX) return `La citation fait ${QUOTE_MAX} caractères au plus.`;
+  return null;
+}
+
+/** Écrit une échéance (créée avec son identifiant par l'app, ou modifiée, ou cochée « fait »). */
+export async function saveEcheance(e: Echeance): Promise<ActionResult> {
+  const problem = echeanceProblem(e);
+  if (problem) return { ok: false, error: problem };
+  return attempt((sb) => writeEcheance(sb, e));
+}
+
+export async function removeEcheance(id: string): Promise<ActionResult> {
+  if (!UUID_RE.test(id)) return { ok: false, error: "Échéance introuvable." };
+  return attempt((sb) => removeEcheanceRow(sb, id));
+}
+
+/** Les alias explicites du Réseau, par organisation (rattachement d'un bilan). */
+export async function fetchAliasGroups(): Promise<string[][]> {
+  const sb = await serverSupabase();
+  return sb ? readEcheanceAliasGroups(sb) : [];
 }
 
 /** Relit un job du compte : Réglages suit le recalcul du classement jusqu'à sa fin. */
@@ -300,9 +474,9 @@ async function enqueueViaRpc(
 
 /**
  * Texte de l'annonce, lu à l'ouverture de la fiche — le snapshot initial ne
- * l'embarque pas (36 Mo sur 14 000 offres). Les annonces HTML (Greenhouse)
- * sont converties en texte. Chaîne vide si l'offre n'en a pas (ou n'existe
- * plus).
+ * l'embarque pas (36 Mo sur 14 000 offres). Rendu tel que la source l'a donné
+ * (Markdown, HTML, texte) : la fiche le lit en blocs sûrs (`lib/annonce-text.ts`).
+ * Chaîne vide si l'offre n'en a pas (ou n'existe plus).
  */
 export async function fetchDescription(opportunityId: string): Promise<string> {
   const sb = await serverSupabase();
@@ -315,7 +489,7 @@ export async function fetchDescription(opportunityId: string): Promise<string> {
     .eq("id", opportunityId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return htmlToText((data as { description: string | null } | null)?.description ?? "");
+  return (data as { description: string | null } | null)?.description ?? "";
 }
 
 /**
@@ -419,16 +593,26 @@ export async function unseeAutoTasksAction(keys: string[]): Promise<ActionResult
   return attempt((sb) => unseeAutoTasks(sb, Array.isArray(keys) ? keys : []));
 }
 
+/** Résultats de ⌘K : les offres, et celles dont l'annonce est retirée (125), à ranger dessous. */
+export interface SearchResult {
+  rows: Opportunity[];
+  expired: Record<string, OfferExpiry>;
+}
+
 /**
  * Recherche ⌘K sur l'ensemble du catalogue (titre ou société, chaque mot),
  * pas seulement les offres du snapshot : écartées et non scorées comprises,
  * quel que soit l'espace. Lancée à la frappe, jamais au chargement initial.
- * Fixtures : même filtre, en mémoire.
+ * Les annonces retirées sont dites (sans la 125 : aucune). Fixtures : même filtre, en mémoire.
  */
-export async function searchOpportunities(query: string): Promise<Opportunity[]> {
+export async function searchOpportunities(query: string): Promise<SearchResult> {
   const sb = await serverSupabase();
-  if (!sb) return mockSearchOpportunities(query);
-  return supabaseSearchOpportunities(sb, query);
+  if (!sb) {
+    const rows = mockSearchOpportunities(query);
+    return { rows, expired: Object.fromEntries(rows.flatMap((r) => (MOCK_OFFER_EXPIRIES[r.id] ? [[r.id, MOCK_OFFER_EXPIRIES[r.id]]] : []))) };
+  }
+  const rows = await supabaseSearchOpportunities(sb, query);
+  return { rows, expired: await readOfferExpiries(sb, rows.map((r) => r.id)) };
 }
 
 export type ManualAddActionResult =
@@ -452,6 +636,14 @@ export async function finishOnboarding(input: OnboardingInput): Promise<Onboardi
     const sb = await serverSupabase();
     if (!sb) return { ok: true }; // démo : rien à enregistrer
     await persistProfile(sb, parsed.profile, { onboarding: true });
+    // Les entreprises cibles cochées à l'accueil (175) : facultatives, jamais bloquantes — le
+    // `rerank` ci-dessous les prend en compte.
+    const targets = targetsFromPayload(input.targets);
+    if (targets.length > 0) {
+      await writeCompanyTargets(sb, targets).catch((err) =>
+        console.warn("[kairo/bienvenue] entreprises cibles non enregistrées :", err instanceof Error ? err.message : err),
+      );
+    }
     // `rerank` : les copies d'une même annonce se rangent derrière une seule ligne, sans IA.
     // `rescore` : la notation des offres POUR CE COMPTE (`score` note le scan du jour, à Ben
     // seul) ; elle écrit chaque note déjà corrigée par le profil qui vient d'être enregistré.
@@ -624,7 +816,8 @@ export interface BillingSummary {
   configured: boolean;
   owner: boolean;
   email: string | null;
-  plan: Plan;
+  /** Abonnement en cours : la seule offre de Kairo (plus de plan gratuit). */
+  subscribed: boolean;
   status: string;
   hasCustomer: boolean;
   currentPeriodEnd: string | null;
@@ -658,7 +851,8 @@ export async function fetchCopilotQuota(): Promise<AiQuota | null> {
     if (error) return null;
     return {
       unlimited: false,
-      limit: limitsFor(sub.plan, sub.limits).apply_dossiers_per_month,
+      // Sans abonnement : aucune candidature aidée par l'IA (règles seules).
+      limit: sub.subscribed ? limitsFor(sub.limits).apply_dossiers_per_month : 0,
       aided: ((data ?? []) as { application_id: string }[]).map((r) => r.application_id),
     };
   } catch {
@@ -817,12 +1011,12 @@ export async function fetchApplyStats(days: number): Promise<ApplyStatsResult> {
 
 export type LaunchStatsResult =
   | { ok: true; stats: LaunchStats }
-  /** `forbidden` : pas le propriétaire. `unavailable` : la migration 131 n'est pas appliquée. */
+  /** `forbidden` : pas le propriétaire. `unavailable` : la migration 191 n'est pas appliquée. */
   | { ok: false; reason: "forbidden" | "unavailable" | "error" };
 
 /**
  * Compteur de lancement (Réglages, propriétaire) : inscriptions par jour et par source,
- * activés, actifs à J7. Gardé ici (`isOwner`) ET dans la fonction SQL (migration 131).
+ * activés, actifs à J7. Gardé ici (`isOwner`) ET dans la fonction SQL (migration 191).
  * Des agrégats seulement : aucun compte n'y est nommé.
  */
 export async function fetchLaunchStats(): Promise<LaunchStatsResult> {
@@ -839,7 +1033,7 @@ export async function fetchLaunchStats(): Promise<LaunchStatsResult> {
 
 export async function fetchBillingSummary(): Promise<BillingSummary> {
   const empty: BillingSummary = {
-    configured: false, owner: true, email: null, plan: "free", status: "none", hasCustomer: false,
+    configured: false, owner: true, email: null, subscribed: false, status: "none", hasCustomer: false,
     currentPeriodEnd: null, trialEnd: null, quota: null, stripeEnabled: false, checkoutOpen: false,
   };
   if (!supabaseConfigured) return empty;
@@ -849,9 +1043,9 @@ export async function fetchBillingSummary(): Promise<BillingSummary> {
   if (!me) return { ...empty, configured: true };
   if (me.owner) return { ...empty, configured: true, owner: true, email: me.email, stripeEnabled: billingEnabled() };
   const sub = await subscriptionOf(sb, me.userId);
-  const quota = await quotaOf(sb, me.userId, sub);
+  const quota = sub.subscribed ? await quotaOf(sb, me.userId, sub) : null;
   return {
-    configured: true, owner: false, email: me.email, plan: sub.plan, status: sub.status,
+    configured: true, owner: false, email: me.email, subscribed: sub.subscribed, status: sub.status,
     hasCustomer: Boolean(sub.stripeCustomerId), currentPeriodEnd: sub.currentPeriodEnd, trialEnd: sub.trialEnd,
     quota, stripeEnabled: billingEnabled(), checkoutOpen: checkoutClosedReason() === null,
   };

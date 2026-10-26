@@ -5,6 +5,7 @@
  */
 import type Stripe from "stripe";
 import { checkoutConsentText } from "./legal";
+import { PAYWALL_PATH } from "./paywall";
 import { STRIPE_PRODUCT_ID, type BillingInterval, type Plan } from "./plans";
 
 /**
@@ -40,8 +41,6 @@ export interface SubscriptionUpdate {
   limits: Record<string, string> | null;
 }
 
-const ACTIVE = new Set(["active", "trialing", "past_due"]);
-
 function iso(ts: number | null | undefined): string | null {
   return typeof ts === "number" ? new Date(ts * 1000).toISOString() : null;
 }
@@ -49,10 +48,6 @@ function iso(ts: number | null | undefined): string | null {
 function idOf(ref: string | { id: string } | null | undefined): string | null {
   if (!ref) return null;
   return typeof ref === "string" ? ref : ref.id;
-}
-
-function planFromStatus(status: string | null | undefined): Plan {
-  return status && ACTIVE.has(status) ? "pro" : "free";
 }
 
 /** Limites lues dans les metadata du produit (kairo_pro) quand Stripe les envoie. */
@@ -120,7 +115,9 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
         userId: sub.metadata?.user_id ?? null,
         customerId: idOf(sub.customer),
         subscriptionId: sub.id,
-        plan: planFromStatus(status),
+        // Un abonnement de Kairo est toujours un abonnement Pro : c'est son STATUT (et sa fin de
+        // période) qui dit s'il ouvre l'accès — lib/paywall.ts, `subscriptionRunning`.
+        plan: "pro",
         status,
         currentPeriodEnd: iso(periodEnd),
         trialEnd: iso(sub.trial_end),
@@ -192,8 +189,9 @@ export function checkoutParams(input: CheckoutInput, price: string, site: string
     consent_collection: { terms_of_service: "required" },
     custom_text: { terms_of_service_acceptance: { message: checkoutConsentText(site) } },
     locale: "fr",
-    success_url: `${input.origin}/reglages?billing=success`,
-    cancel_url: `${input.origin}/reglages?billing=cancel`,
+    // Retour : la page d'abonnement (ouverte sans abonnement), qui attend le webhook puis ouvre Kairo.
+    success_url: `${input.origin}${PAYWALL_PATH}?billing=success`,
+    cancel_url: `${input.origin}${PAYWALL_PATH}?billing=cancel`,
     // `interval` : relu par le webhook pour l'e-mail de confirmation (montant et rythme).
     metadata: { app: STRIPE_APP_TAG, user_id: input.userId, interval: input.interval },
   };

@@ -63,14 +63,19 @@ import {
 } from "./copilot";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
 import { inProcessRefusal, processOf } from "./company-process";
+import { buildHistoryIndex, reapplyRefusal, standingOf, type HistoryEntry } from "./company-history";
+import { readAliasGroups, readCompanyReapplies, readPostingRules } from "./company-history-db";
+import { parisDay } from "./dashboard";
+import type { Application, ApplicationEvent, ApplicationStatus, ApplyStatus, Kind } from "./types";
 import { readCompanyProcesses } from "./company-process-db";
 import { expiredRefusal } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 import { officialTargets } from "./official-form-db";
 import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
-import { fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
+import { fetchAllRows, fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";
+import { accessFrom } from "./paywall";
 
 /** `GET /config` : ce que l'extension doit savoir avant de travailler. Se change ici, sans la publier. */
 export const COPILOT_CONFIG: CopilotConfig = {
@@ -170,6 +175,7 @@ function errorCode(err: unknown): string {
 
 const SIGNED_OUT = "Connecte-toi à Kairo pour continuer.";
 const EXTENSION_REVOKED = "Cette extension a été déconnectée depuis Kairo. Reconnecte-la avec un nouveau code.";
+const COPILOT_SUBSCRIPTION_REQUIRED = "Ton abonnement Kairo n'est pas actif : abonne-toi depuis Kairo pour reprendre tes candidatures.";
 const UNREACHABLE = "Kairo est injoignable pour l'instant. Réessaie.";
 
 /**
@@ -220,15 +226,20 @@ function unlessUnreachable(error: unknown): void {
  * route n'a besoin de l'identifiant du compte : la base le pose elle-même (`auth.uid()`), la
  * RLS filtre.
  */
-async function sessionOf(request: Request): Promise<SupabaseClient> {
-  return (await accountOf(request)).sb;
+async function sessionOf(request: Request, opts: AccountOptions = {}): Promise<SupabaseClient> {
+  return (await accountOf(request, opts)).sb;
+}
+
+interface AccountOptions {
+  /** Route ouverte sans abonnement : fermer une session d'extension se fait toujours. */
+  withoutSubscription?: boolean;
 }
 
 /**
  * La session et son compte. L'identifiant ne sert qu'à nommer le dossier du compte dans le
  * stockage (`<compte>/…`) : ce sont les politiques du stockage qui décident, pas ce chemin.
  */
-async function accountOf(request: Request): Promise<{ sb: SupabaseClient; userId: string }> {
+async function accountOf(request: Request, { withoutSubscription = false }: AccountOptions = {}): Promise<{ sb: SupabaseClient; userId: string }> {
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
   if (!token) refuse(401, "unauthenticated", SIGNED_OUT);
   const sb = clientFor(token);
@@ -245,6 +256,12 @@ async function accountOf(request: Request): Promise<{ sb: SupabaseClient; userId
   const revoked = await sb.rpc("copilot_session_revoked");
   if (revoked.error && !isMissingFunction(revoked.error)) throw revoked.error;
   if (revoked.data === true) refuse(401, "unauthenticated", EXTENSION_REVOKED);
+  // Paywall (lib/paywall.ts) : sans abonnement en cours, le copilote est fermé comme le reste —
+  // la base le refuserait de toute façon (RLS, migration 140) ; ici, la personne lit pourquoi.
+  // Réponse illisible (base d'avant la 140, panne) : rien n'est fermé ici, la RLS décide.
+  if (!withoutSubscription && !accessFrom(await sb.rpc("kairo_has_access"))) {
+    refuse(402, "subscription_required", COPILOT_SUBSCRIPTION_REQUIRED);
+  }
   return { sb, userId: claims.sub as string };
 }
 
@@ -688,7 +705,68 @@ async function refuseRetiredOrInProcess(sb: SupabaseClient, apps: JobRow[], conf
 }
 
 /**
- * `POST /batches {application_ids, label?, confirm_in_process?}` : un lot et un remplissage par candidature, dans
+ * Historique par entreprise (150-151) : une candidature dans une entreprise dont le délai de
+ * recandidature n'est pas écoulé — celui que la personne a noté, sinon celui d'une annonce, cité
+ * — ou qui limite les candidatures par saison alors qu'une est déjà partie —, ou au MÊME poste
+ * qu'une candidature déjà partie (même intitulé comparable, 21/10), ne se prépare pas
+ * sans sa confirmation explicite (`confirm_reapply: true`). La MÊME règle que la fiche et la file
+ * (`lib/company-history.ts`). Jamais un blocage : une question. Illisible : rien n'est demandé.
+ */
+async function refuseTooEarly(sb: SupabaseClient, apps: JobRow[], confirmed: boolean): Promise<void> {
+  if (confirmed) return;
+  type AppRow = { id: string; opportunity_id: string; status: string; apply_status: string | null; applied_at: string | null; submitted_at: string | null; last_contact_at: string | null; updated_at: string | null; notes: string | null };
+  type EventRow = { id: string; application_id: string; step: string; occurred_at: string; note: string | null; created_at: string };
+  let mine: AppRow[];
+  let events: EventRow[];
+  try {
+    // Toutes, page par page : PostgREST plafonne une réponse à 1 000 lignes, et un refus manqué est une question manquée.
+    [mine, events] = await Promise.all([
+      fetchAllRows<AppRow>((from, to) => sb.from("application").select("id,opportunity_id,status,apply_status,applied_at,submitted_at,last_contact_at,updated_at,notes", { count: "exact" }).order("id").range(from, to)),
+      fetchAllRows<EventRow>((from, to) => sb.from("application_event").select("id,application_id,step,occurred_at,note,created_at", { count: "exact" }).order("id").range(from, to)),
+    ]);
+  } catch {
+    return;
+  }
+  const offerIds = [...new Set([...mine.map((a) => a.opportunity_id), ...apps.map((a) => a.opportunity_id)])];
+  const [offers, rules, aliasGroups, reapplies] = await Promise.all([
+    byIds<{ id: string; company: string | null; title: string | null; kind: string | null }>(offerIds, (chunk) => sb.from(OPPORTUNITY_VIEW).select("id,company,title,kind").in("id", chunk)),
+    readPostingRules(sb, offerIds),
+    readAliasGroups(sb),
+    readCompanyReapplies(sb),
+  ]);
+  if (!offers) return;
+  const offerOf = new Map(offers.map((o) => [o.id, o]));
+  const eventsOf = new Map<string, ApplicationEvent[]>();
+  for (const e of events) {
+    const list = eventsOf.get(e.application_id) ?? [];
+    list.push({ id: e.id, applicationId: e.application_id, step: e.step, occurredAt: e.occurred_at, dueAt: null, note: e.note, link: null, source: "manual", createdAt: e.created_at });
+    eventsOf.set(e.application_id, list);
+  }
+  const entries: HistoryEntry[] = mine.flatMap((a) => {
+    const offer = offerOf.get(a.opportunity_id);
+    if (!text(offer?.company)) return [];
+    const application: Application = {
+      id: a.id, opportunityId: a.opportunity_id, status: a.status as ApplicationStatus, appliedAt: a.applied_at, lastContactAt: a.last_contact_at,
+      nextAction: null, nextActionDate: null, notes: a.notes, applyStatus: (a.apply_status as ApplyStatus | null) ?? null, dossier: null, dossierHash: null,
+      approvedAt: null, submittedAt: a.submitted_at, applyError: null, captures: [], currentStep: null, nextDueAt: null, updatedAt: a.updated_at,
+    };
+    return [{ opportunityId: a.opportunity_id, company: offer!.company!, title: offer!.title ?? "", application, events: eventsOf.get(a.id) ?? [] }];
+  });
+  const index = buildHistoryIndex({ entries, aliasGroups, reapplies, postingRules: rules });
+  const today = parisDay(deps.now().toISOString());
+  for (const app of apps) {
+    const offer = offerOf.get(app.opportunity_id);
+    const company = text(offer?.company) ?? text(app.job?.company);
+    const title = text(offer?.title) ?? text(app.job?.title);
+    const post = title ? { title, kind: (offer?.kind ?? null) as Kind | null } : null;
+    const standing = standingOf(company, app.opportunity_id, index, rules[app.opportunity_id], post);
+    const refusal = standing ? reapplyRefusal(standing, today) : null;
+    if (refusal) refuse(409, "reapply_too_early", refusal);
+  }
+}
+
+/**
+ * `POST /batches {application_ids, label?, confirm_in_process?, confirm_reapply?}` : un lot et un remplissage par candidature, dans
  * l'ordre donné. Une candidature dont le remplissage vit encore (onglet fermé, page rechargée
  * ailleurs, bloqué…) ne bloque rien : ce remplissage est REPRIS — seul, il est rendu tel quel
  * (`resumed`) ; parmi d'autres, il rejoint le nouveau lot. Tout ou rien pour ce qui naît : le
@@ -718,6 +796,7 @@ export function postBatch(request: Request): Promise<Response> {
     // et n'occupe pas une place sous le plafond d'un employeur.
     await expireOrphans(sb);
     await refuseRetiredOrInProcess(sb, apps, body.confirm_in_process === true);
+    await refuseTooEarly(sb, apps, body.confirm_reapply === true);
     await refuseOverEmployerLimit(sb, apps);
 
     // Les remplissages encore vivants de ces candidatures. Sous la RLS du compte : jamais celui d'un autre.
@@ -1270,7 +1349,7 @@ export function listPairings(request: Request): Promise<Response> {
 /** `DELETE /auth/pairings/:id` (session du site) : déconnecte cette extension — sa session est fermée. */
 export function revokePairing(request: Request, id: string): Promise<Response> {
   return respond("DELETE auth/pairings", async () => {
-    const sb = await sessionOf(request);
+    const sb = await sessionOf(request, { withoutSubscription: true });
     const missing = () => refuse(404, "not_found", "Extension introuvable.");
     if (!UUID.test(id)) missing();
     const { data, error } = await sb.rpc("copilot_pairing_revoke", { p_id: id });
@@ -1283,7 +1362,7 @@ export function revokePairing(request: Request, id: string): Promise<Response> {
 /** `POST /auth/logout` (session de l'extension) : « Se déconnecter » dans le panneau ferme SA session. */
 export function authLogout(request: Request): Promise<Response> {
   return respond("POST auth/logout", async () => {
-    const sb = await sessionOf(request);
+    const sb = await sessionOf(request, { withoutSubscription: true });
     const { error } = await sb.rpc("copilot_pairing_close");
     if (error && !isMissingFunction(error)) throw error;
     return json({ ok: true });

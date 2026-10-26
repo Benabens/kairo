@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
+import { ScoreBadge, Tile } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { isProvisionalScore } from "@/lib/constants";
 import { daysSinceContact, freshnessOf, FRESHNESS_LABELS, orderedAffiliations } from "@/lib/reseau/contacts";
 import { dayMonth, periodToISO, shortDate } from "@/lib/reseau/dates";
@@ -31,6 +32,7 @@ import type {
   RelationKind,
 } from "@/lib/reseau/types";
 import { FACT_KINDS, INTERACTION_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
+import { RelatedSection, TieProp } from "./contact-ties";
 import { Avatar, Icon, RelationSelect, Section, useClickOutside } from "./ui";
 import { useModalAccessibility } from "@/components/modal/use-modal-accessibility";
 import { Switch } from "@/components/ui/switch";
@@ -139,7 +141,7 @@ export function ContactModal() {
                   <Facts c={c} detail={detail} />
                   <Interactions c={c} detail={detail} today={today} />
                   <Reminders c={c} detail={detail} today={today} />
-                  <Related detail={detail} />
+                  <RelatedSection c={c} detail={detail} />
                 </>
               )}
             </div>
@@ -503,11 +505,11 @@ function OpenOffers({ c, today }: { c: Contact; today: string }) {
               app.openDrawer(o.id);
             };
             return (
-              <div key={o.id} className="ag-row ag-row-sm r-offer" tabIndex={0} onClick={open} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), open())}>
+              <div key={o.id} className="ag-row ag-row-sm r-offer has-olink" tabIndex={0} {...offerRowHandlers(o.id, open)}>
                 <Tile company={o.company} size={24} />
                 <div className="ag-body">
                   <div className="ag-title">
-                    <TitleLink url={o.url}>{o.title}</TitleLink>
+                    <OfferLink id={o.id} onOpen={open} stretch focusable={false}>{o.title}</OfferLink>
                   </div>
                   <div className="ag-meta">
                     {organizationName}
@@ -731,26 +733,6 @@ function Reminders({ c, detail, today }: { c: Contact; detail: ContactDetail; to
   );
 }
 
-function Related({ detail }: { detail: ContactDetail }) {
-  const store = useNetworkStore();
-  const net = useNetworkState();
-  if (detail.related.length === 0) return null;
-  return (
-    <Section title="Personnes liées" id="r-related">
-      <ul className="r-related">
-        {detail.related.map((r) => (
-          <li key={r.personId}>
-            <button type="button" className="r-linkbtn" onClick={() => store.openContact(r.personId)}>
-              {selectContact(net, r.personId)?.name ?? r.name}
-            </button>
-            {r.how ? <span className="r-hint"> · {r.how}</span> : null}
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /* Colonne méta                                                       */
 /* ------------------------------------------------------------------ */
@@ -782,6 +764,7 @@ function Meta({ c, today }: { c: Contact; today: string }) {
           <label>Rencontré·e</label>
           <span className="val r-wrap">{met ? `${met}${c.metOn ? ` · ${shortDate(c.metOn, today)}` : ""}` : "—"}</span>
         </div>
+        <TieProp c={c} detail={typeof net.details[c.id] === "object" ? (net.details[c.id] as ContactDetail) : undefined} />
         <div className="m-prop">
           <label htmlFor={`cad-${c.id}`}>Cadence</label>
           <span className="val">

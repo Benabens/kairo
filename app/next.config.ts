@@ -26,6 +26,16 @@ const contentSecurityPolicy = [
   "worker-src 'self' blob:",
 ].join("; ");
 
+// Le moteur Python du mode « S'entraîner » (Entretiens) : un Web Worker qui charge Pyodide
+// depuis jsDelivr et compile du WebAssembly. Ces droits sont donnés à CE fichier seulement —
+// un worker suit la CSP de son propre script — ; la page garde la sienne, sans jsDelivr ni
+// 'wasm-unsafe-eval'. Le worker ne parle qu'à jsDelivr : ni l'app, ni Supabase.
+const pythonWorkerPolicy = [
+  "default-src 'none'",
+  "script-src https://cdn.jsdelivr.net 'wasm-unsafe-eval'",
+  "connect-src https://cdn.jsdelivr.net",
+].join("; ");
+
 const nextConfig: NextConfig = {
   async headers() {
     return [
@@ -37,6 +47,11 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
         ],
+      },
+      // Après la règle générale : pour une même clé, la dernière règle qui correspond l'emporte.
+      {
+        source: "/practice/python-worker.js",
+        headers: [{ key: "Content-Security-Policy", value: pythonWorkerPolicy }],
       },
     ];
   },

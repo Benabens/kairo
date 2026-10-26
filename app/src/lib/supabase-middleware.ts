@@ -28,6 +28,8 @@ import {
   redirectTo,
 } from "./auth-guard";
 import { devAuthEnabled } from "./dev-auth";
+import { CONSENT_PATH, CONSENT_RETURN_COOKIE, CONSENT_RETURN_MAX_AGE_S, afterLoginPath, consentReturnPath } from "./oauth-consent";
+import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, accessFrom, paywallEnabled, paywallExempt, paywallVerdict } from "./paywall";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -113,15 +115,53 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     // Protégé sans session valide → login. On purge si un cookie de session
     // était présent mais définitivement invalide (refresh token révoqué,
     // token corrompu). Sans cookie du tout : simple visite anonyme.
-    return redirectTo(request, "/login", {
+    const toLogin = redirectTo(request, "/login", {
       // Un lien de campagne (utm, ref) sur une page de l'app garde sa source jusqu'à /login.
       search: definitiveFailure ? "?error=session" : campaignSearch(request.nextUrl.searchParams),
       purge: definitiveFailure,
     });
+    // Consentement OAuth du serveur MCP : on y revient après la connexion (callbacks /auth/*).
+    const back = path === CONSENT_PATH ? consentReturnPath(`${path}${request.nextUrl.search}`) : null;
+    if (back) {
+      toLogin.cookies.set(CONSENT_RETURN_COOKIE, back, {
+        httpOnly: true,
+        secure: request.nextUrl.protocol === "https:",
+        sameSite: "lax",
+        path: "/",
+        maxAge: CONSENT_RETURN_MAX_AGE_S,
+      });
+    }
+    return toLogin;
   }
 
   if (isAuthed && path === "/login") {
-    return redirectTo(request, "/");
+    const next = afterLoginPath(request.cookies.get(CONSENT_RETURN_COOKIE)?.value);
+    const q = next.indexOf("?");
+    return q < 0 ? redirectTo(request, next) : redirectTo(request, next.slice(0, q), { search: next.slice(q) });
+  }
+
+  // Paywall (lib/paywall.ts) : sans abonnement en cours, un compte connecté n'entre que sur la
+  // page de paiement et les quelques adresses qui restent ouvertes. La base dit qui a accès
+  // (`kairo_has_access`, migration 140) ; c'est AUSSI elle qui ferme les données (RLS) : ce
+  // renvoi n'est que l'écran juste. Réponse illisible (panne, migration absente) : on laisse
+  // passer, la RLS reste le verrou.
+  // Sans question à la base (une requête de moins, en série, avant le rendu) : les adresses qui
+  // restent ouvertes sans abonnement, et les préchargements de Next (`next-router-prefetch`) —
+  // ils ne rendent que l'écran de chargement ; la navigation qui suit repasse ici et pose la
+  // question, et la RLS ferme les données de toute façon.
+  const prefetch = request.headers.get("next-router-prefetch") === "1";
+  if (isAuthed && paywallEnabled() && !paywallExempt(path) && !prefetch) {
+    let hasAccess = true;
+    try {
+      hasAccess = accessFrom(await supabase.rpc("kairo_has_access"));
+    } catch {
+      /* injoignable : la base garde le verrou */
+    }
+    const verdict = paywallVerdict({ path, method: request.method, hasAccess });
+    if (verdict === "redirect") return withCookies(redirectTo(request, PAYWALL_PATH), response);
+    if (verdict === "refuse") {
+      return withCookies(NextResponse.json({ error: SUBSCRIPTION_REQUIRED, code: "subscription_required" }, { status: 402 }), response);
+    }
   }
 
   // Défensif : si l'auth a échoué DÉFINITIVEMENT sur une route publique avec
@@ -129,4 +169,10 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (definitiveFailure && isPublic) purgeSupabaseCookies(request, response);
 
   return response;
+}
+
+/** Une réponse de remplacement garde les cookies de session que `getClaims` vient de rafraîchir. */
+function withCookies(target: NextResponse, source: NextResponse): NextResponse {
+  for (const cookie of source.cookies.getAll()) target.cookies.set(cookie);
+  return target;
 }
