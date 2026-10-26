@@ -118,3 +118,4 @@ jobs:
           npx tsx --test src/lib/__tests__/reseau-chemins-rest.test.mts
           npx tsx --test src/lib/__tests__/cv-rest.test.mts
           npx tsx --test src/lib/__tests__/paywall-rest.test.mts
+          npx tsx --test src/lib/__tests__/shell-bundle-rest.test.mts

@@ -10,6 +10,30 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const CHUNK = 100;
 const MAX_IDS = 2000;
 
+/**
+ * Les offres SUIVIES (candidatures du compte, RLS) qui sont retirées, en une lecture qui n'attend
+ * pas la liste des cartes (jointure sur `application`). `null` : illisible ainsi (colonnes ou lien
+ * absents) — l'appelant relit par identifiants (`readOfferExpiries`), comme avant.
+ */
+export async function readTrackedExpiries(sb: SupabaseClient): Promise<Record<string, OfferExpiry> | null> {
+  try {
+    const { data, error } = await sb
+      .from("my_opportunity")
+      .select("id,expired_at,expired_reason,expired_evidence,application!inner(id)")
+      .not("expired_at", "is", null)
+      .limit(MAX_IDS);
+    if (error) return null;
+    const found: Record<string, OfferExpiry> = {};
+    for (const row of (data ?? []) as { id: string }[]) {
+      const expiry = parseExpiry(row);
+      if (expiry) found[row.id] = expiry;
+    }
+    return found;
+  } catch {
+    return null;
+  }
+}
+
 /** Identifiant d'offre → son expiration ; les offres ouvertes n'y sont pas. */
 export async function readOfferExpiries(sb: SupabaseClient, ids: readonly string[]): Promise<Record<string, OfferExpiry>> {
   const wanted = [...new Set(ids)].filter((id) => UUID.test(id)).slice(0, MAX_IDS);

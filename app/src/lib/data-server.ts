@@ -26,12 +26,14 @@ import {
   mockBootstrapData,
   mockInboxView,
   mockTodaySlice,
+  readShellBundle,
   supabaseBootstrapData,
   supabaseInboxView,
-  supabaseOfferPage,
+  supabaseOfferPageRead,
   supabaseTodaySlice,
   viewClock,
   type BootstrapData,
+  type ShellReads,
   type TodaySlice,
 } from "./data";
 import { readTodos, type TodoRead } from "./todo-db";
@@ -39,7 +41,6 @@ import { INBOX_PREFS_COOKIE, parseInboxPrefs, type InboxPrefs } from "./inbox";
 import { INBOX_BUFFER, INBOX_PAGE, initialInboxQuery, type InboxQuery, type InboxView } from "./inbox-view";
 import type { Opportunity, Space } from "./types";
 import { MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES } from "./mock-data";
-import { readOfferExpiries } from "./offer-health-db";
 import type { OfferExpiry } from "./offer-health";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { withApplyCloudDemo } from "./apply-cloud-demo";
@@ -106,6 +107,21 @@ export async function getServerBootstrap(): Promise<ServerBootstrap> {
   }
 }
 
+/**
+ * La lecture groupée du shell (`shell_bundle`, migration 190), UNE fois par requête : le layout
+ * (`getServerBootstrapData`) et la garde du paywall (`serverHasAccess`) la partagent. `null` :
+ * fixtures, fonction absente ou lecture refusée — chacun repart alors de son ancien chemin (un
+ * jeton refusé y lève à nouveau, avec ses réessais).
+ */
+const serverShellBundle = cache(async (): Promise<ShellReads | null> => {
+  try {
+    const sb = await serverReadClient();
+    return sb ? await readShellBundle(sb) : null;
+  } catch {
+    return null;
+  }
+});
+
 export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Bypass dev local : personne ne s'est connecté → on lit avec une vraie session
   // du propriétaire, ouverte côté serveur (jamais disponible en prod — voir
@@ -115,7 +131,7 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   if (devAuthEnabled((await headers()).get("host"))) {
     const devSupabase = await createDevOwnerSupabase();
     const user: SessionUser = { email: ownerEmail() || DEV_USER.email, name: null };
-    return devSupabase ? supabaseBootstrapData(devSupabase, user) : mockBootstrapData();
+    return devSupabase ? supabaseBootstrapData(devSupabase, user, await serverShellBundle()) : mockBootstrapData();
   }
 
   // Fixtures UNIQUEMENT sans config.
@@ -128,8 +144,15 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
 
   const sb = await createServerSupabase();
   try {
-    const user = await sessionUser(sb);
-    return await withClockSkewRetry(() => supabaseBootstrapData(sb, user), {
+    const [user, bundled] = await Promise.all([sessionUser(sb), serverShellBundle()]);
+    // Lecture groupée réussie : rien à relire. Sinon (absente, ou jeton refusé), l'ancien
+    // chemin et ses réessais, comme avant la 190.
+    let reads: ShellReads | null = bundled;
+    return await withClockSkewRetry(() => {
+      const once = reads;
+      reads = null;
+      return supabaseBootstrapData(sb, user, once);
+    }, {
       onRetry: (attempt, err) =>
         console.warn(
           `[kairo/auth] lecture refusée (${err instanceof Error ? err.message : String(err)}) — réessai ${attempt}`,
@@ -176,6 +199,9 @@ export async function serverOnboarded(): Promise<boolean> {
  */
 export async function serverHasAccess(): Promise<boolean> {
   try {
+    // Lue avec le reste du shell (190) : aucune requête de plus.
+    const bundled = await serverShellBundle();
+    if (bundled?.access) return accessFrom(bundled.access);
     const sb = await serverReadClient();
     if (!sb) return true;
     return accessFrom(await sb.rpc("kairo_has_access"));
@@ -273,10 +299,8 @@ export const getServerOfferPage = cache(async (id: string): Promise<OfferPageRea
       const opp = MOCK_OPPORTUNITIES.find((o) => o.id === id);
       return opp ? { status: "ok", opp, expiry: MOCK_OFFER_EXPIRIES[id] ?? null } : { status: "missing" };
     }
-    const opp = await supabaseOfferPage(sb, id);
-    if (!opp) return { status: "missing" };
-    const expiry = (await readOfferExpiries(sb, [id]))[id] ?? null;
-    return { status: "ok", opp, expiry };
+    const read = await supabaseOfferPageRead(sb, id);
+    return read ? { status: "ok", ...read } : { status: "missing" };
   });
   return read ?? { status: "error" };
 });
