@@ -61,6 +61,34 @@ export async function deleteCompanyReapply(sb: SupabaseClient, id: string): Prom
  * la table (droit par colonne), comme le plafond de candidatures. Illisible : rien.
  */
 export async function readPostingRules(sb: SupabaseClient, ids: readonly string[]): Promise<Record<string, PostingRule>> {
+  return postingRulesByIds(sb, ids);
+}
+
+/**
+ * Les délais des annonces SUIVIES (candidatures du compte, RLS), en une lecture qui n'attend pas
+ * la liste des cartes (jointure sur `application`). `null` : illisible ainsi — l'appelant relit
+ * par identifiants (`readPostingRules`), comme avant.
+ */
+export async function readTrackedPostingRules(sb: SupabaseClient): Promise<Record<string, PostingRule> | null> {
+  try {
+    const { data, error } = await sb
+      .from("opportunity")
+      .select("id,reapply_wait,reapply_quote,application!inner(id)")
+      .not("reapply_quote", "is", null)
+      .limit(MAX_IDS);
+    if (error) return null;
+    const found: Record<string, PostingRule> = {};
+    for (const row of (data ?? []) as { id: string; reapply_wait: unknown; reapply_quote: unknown }[]) {
+      const rule = parsePostingRule(row.reapply_wait, row.reapply_quote);
+      if (rule) found[row.id] = rule;
+    }
+    return found;
+  } catch {
+    return null;
+  }
+}
+
+async function postingRulesByIds(sb: SupabaseClient, ids: readonly string[]): Promise<Record<string, PostingRule>> {
   const wanted = [...new Set(ids)].filter((id) => UUID.test(id)).slice(0, MAX_IDS);
   const found: Record<string, PostingRule> = {};
   const chunks = Array.from({ length: Math.ceil(wanted.length / CHUNK) }, (_, i) => wanted.slice(i * CHUNK, (i + 1) * CHUNK));

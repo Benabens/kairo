@@ -12,7 +12,7 @@ import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isClockSkewError } from "../auth-guard";
 import { withClockSkewRetry } from "../auth-retry";
-import { supabaseOpportunitiesByIds } from "../data";
+import { supabaseOpportunitiesByIds, toOpportunity, type OpportunityRow } from "../data";
 import { devAuthEnabled } from "../dev-auth";
 import { MOCK_OPPORTUNITIES } from "../mock-data";
 import { supabaseConfigured } from "../supabase";
@@ -222,8 +222,64 @@ async function readLinks(sb: SupabaseClient): Promise<{ data: NetworkLinkRow[] |
  * tolérant. `links: false` saute le rapprochement offres (RPC + offres) quand
  * l'action ne peut pas le changer (fait, interaction, rappel, groupe…).
  */
-export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } = {}): Promise<NetworkLoad> {
+type Read<T> = { data: T[] | null; error: { code?: string; message: string } | null };
+
+/** Ce que lit le Réseau, avant mise en forme (ancien chemin ou lecture groupée de la 190). */
+interface NetworkReads {
+  persons: Read<unknown>;
+  orgs: Read<OrgRow>;
+  reminders: Read<ReminderRow>;
+  groups: Read<{ id: string; name: string; tone: string; position: number }>;
+  members: Read<{ group_id: string; person_id: string }>;
+  links: Read<NetworkLinkRow>;
+  /** Offres des liens déjà lues (lecture groupée) ; absentes : relues par identifiants. */
+  offers?: Opportunity[];
+}
+
+/**
+ * Le Réseau en deux lectures (190) : les fiches, comme avant, et le reste (`reseau_bundle` :
+ * organisations, rappels, groupes, liens et leurs offres). `null` : la fonction manque ou a
+ * échoué — l'ancien chemin relit tout. Un jeton refusé lève, comme l'ancien chemin.
+ */
+/** `reseau_bundle` absente (190 pas encore appliquée) : jusqu'à quand ne pas la redemander. */
+let bundleMissingUntil = 0;
+
+async function readNetworkBundled(sb: SupabaseClient): Promise<NetworkReads | null> {
+  if (Date.now() < bundleMissingUntil) return null;
+  const t = reseauSchema(sb);
+  const [persons, bundle] = await Promise.all([
+    t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
+    sb.rpc("reseau_bundle"),
+  ]);
+  if (bundle.error) {
+    if (/^PGRST30/.test(bundle.error.code ?? "") || /jwt/i.test(bundle.error.message)) throw new Error(bundle.error.message);
+    if (bundle.error.code === "PGRST202" || bundle.error.code === "42883") bundleMissingUntil = Date.now() + 10 * 60_000;
+    else console.warn("[reseau] lecture groupée illisible, une lecture par table :", bundle.error.message);
+    return null;
+  }
+  const b = (bundle.data ?? {}) as Record<string, unknown>;
+  const list = <T,>(v: unknown): Read<T> => ({ data: (Array.isArray(v) ? v : []) as T[], error: null });
+  return {
+    persons: persons as Read<unknown>,
+    orgs: list<OrgRow>(b.organizations),
+    reminders: list<ReminderRow>(b.reminders),
+    groups: list(b.groups),
+    members: list(b.members),
+    links: list<NetworkLinkRow>(b.links),
+    offers: (Array.isArray(b.offers) ? (b.offers as OpportunityRow[]) : []).map(toOpportunity),
+  };
+}
+
+/**
+ * Lit tout le Réseau. Lève si les contacts sont illisibles ; le reste est
+ * tolérant. `links: false` saute le rapprochement offres (RPC + offres) quand
+ * l'action ne peut pas le changer (fait, interaction, rappel, groupe…).
+ */
+export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean; bundled?: boolean } = {}): Promise<NetworkLoad> {
   const withLinks = opts.links ?? true;
+  // `bundled: false` : l'ancien chemin seul (le témoin compare les deux).
+  const bundled = withLinks && opts.bundled !== false ? await readNetworkBundled(sb) : null;
+  if (bundled) return networkLoad(sb, bundled, true);
   const t = reseauSchema(sb);
   const [persons, orgs, reminders, groups, members, links] = await Promise.all([
     t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
@@ -233,6 +289,22 @@ export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } 
     t.from("person_group_member").select("group_id, person_id"),
     withLinks ? readLinks(sb) : Promise.resolve({ data: [] as NetworkLinkRow[], error: null }),
   ]);
+  return networkLoad(
+    sb,
+    {
+      persons: persons as Read<unknown>,
+      orgs: orgs as Read<OrgRow>,
+      reminders: reminders as Read<ReminderRow>,
+      groups: groups as NetworkReads["groups"],
+      members: members as NetworkReads["members"],
+      links,
+    },
+    withLinks,
+  );
+}
+
+async function networkLoad(sb: SupabaseClient, r: NetworkReads, withLinks: boolean): Promise<NetworkLoad> {
+  const { persons, orgs, reminders, groups, members, links } = r;
   if (persons.error) throw new Error(`réseau · contacts : ${persons.error.message}`);
   if (orgs.error) throw new Error(`réseau · organisations : ${orgs.error.message}`);
   if (reminders.error) console.warn("[reseau] rappels illisibles :", reminders.error.message);
@@ -265,9 +337,9 @@ export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } 
       }))
     : [];
 
-  let opportunities: Opportunity[] = [];
+  let opportunities: Opportunity[] = r.offers ?? [];
   try {
-    if (withLinks) opportunities = await supabaseOpportunitiesByIds(sb, linkList.map((l) => l.opportunityId));
+    if (withLinks && !r.offers) opportunities = await supabaseOpportunitiesByIds(sb, linkList.map((l) => l.opportunityId));
   } catch (err) {
     console.warn("[reseau] offres des liens illisibles :", err instanceof Error ? err.message : err);
   }

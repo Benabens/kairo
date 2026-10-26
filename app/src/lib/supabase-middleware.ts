@@ -28,7 +28,7 @@ import {
 } from "./auth-guard";
 import { devAuthEnabled } from "./dev-auth";
 import { CONSENT_PATH, CONSENT_RETURN_COOKIE, CONSENT_RETURN_MAX_AGE_S, afterLoginPath, consentReturnPath } from "./oauth-consent";
-import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, accessFrom, paywallEnabled, paywallVerdict } from "./paywall";
+import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, accessFrom, paywallEnabled, paywallExempt, paywallVerdict } from "./paywall";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -143,7 +143,12 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // (`kairo_has_access`, migration 140) ; c'est AUSSI elle qui ferme les données (RLS) : ce
   // renvoi n'est que l'écran juste. Réponse illisible (panne, migration absente) : on laisse
   // passer, la RLS reste le verrou.
-  if (isAuthed && paywallEnabled()) {
+  // Sans question à la base (une requête de moins, en série, avant le rendu) : les adresses qui
+  // restent ouvertes sans abonnement, et les préchargements de Next (`next-router-prefetch`) —
+  // ils ne rendent que l'écran de chargement ; la navigation qui suit repasse ici et pose la
+  // question, et la RLS ferme les données de toute façon.
+  const prefetch = request.headers.get("next-router-prefetch") === "1";
+  if (isAuthed && paywallEnabled() && !paywallExempt(path) && !prefetch) {
     let hasAccess = true;
     try {
       hasAccess = accessFrom(await supabase.rpc("kairo_has_access"));

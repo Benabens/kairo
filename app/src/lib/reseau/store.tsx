@@ -323,6 +323,12 @@ const Ctx = createContext<NetworkStore | null>(null);
 export function NetworkStoreProvider({ initial, children }: { initial: NetworkLoad | null; children: ReactNode }) {
   const app = useAppStore();
   const ref = useRef<NetworkStore | null>(null);
+  // Offres des liens réseau versées AVANT le premier rendu des écrans, au serveur comme au
+  // navigateur : versées seulement dans l'effet ci-dessous, la page (hydratée après le shell,
+  // derrière sa frontière de chargement) voyait des offres que le rendu serveur n'avait pas —
+  // Aujourd'hui y gagnait une tâche « Postuler ou ignorer », l'hydratation échouait et React
+  // refaisait tout l'arbre côté client (perf-2610, 26/10). `absorb` ignore ce qu'il connaît déjà.
+  if (ref.current === null && initial?.opportunities.length) app.absorb(initial.opportunities);
   ref.current ??= new NetworkStore(initial, {
     absorb: (load) => {
       app.absorb(load.opportunities);

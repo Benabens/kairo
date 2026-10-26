@@ -7,12 +7,14 @@
  * page le dit.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { PRO_ONLY } from "../paywall";
 import { parsePrep, type Prep } from "./interview";
 import type { SplitPlan, SavedLine } from "./plan";
 import { parseProposal, parseSheet, type CvLine, type Proposal, type Sheet } from "./sheet";
 import type { LineKind } from "./split";
 
-export type ProposalError = "quota" | "cap" | "closed" | "error";
+/** `paywall` (190) : le compte n'a pas d'abonnement — « Réservé à l'abonnement Pro », jamais un quota. */
+export type ProposalError = "quota" | "cap" | "closed" | "error" | "paywall";
 
 export interface CvRow extends CvLine {
   position: number;
@@ -122,7 +124,7 @@ export async function requestSheets(sb: SupabaseClient, ids: string[]): Promise<
   const { error } = await sb.rpc("cv_sheet_request", { p_line_ids: valid });
   if (!error) return;
   if (error.code === "54000") throw new Error("Trop de demandes en une heure : réessaie un peu plus tard.");
-  if (/paywall|abonnement|subscription/i.test(error.message)) throw new Error("Les propositions demandent un abonnement Kairo actif.");
+  if (/paywall|abonnement|subscription/i.test(error.message)) throw new Error(`${PRO_ONLY} : les propositions de fiche en font partie.`);
   if (/retirée|inconnue/.test(error.message)) throw new Error("Une de ces lignes n'est plus dans ton CV : recharge la page.");
   throw new Error(error.message);
 }

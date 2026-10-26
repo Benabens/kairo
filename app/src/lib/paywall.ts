@@ -60,6 +60,12 @@ export function paywallVerdict(input: { path: string; method: string; hasAccess:
 export const SUBSCRIPTION_REQUIRED = "Abonnement requis\u00a0: abonne-toi sur Kairo pour continuer.";
 
 /**
+ * Ce que dit un écran quand une fonction lui est fermée faute d'abonnement (Courrier, Mon CV) :
+ * jamais « quota », qui laisserait croire à une limite du mois (demande de Ben du 26/10).
+ */
+export const PRO_ONLY = "Réservé à l'abonnement Pro";
+
+/**
  * Un abonnement EN COURS — même règle que la base (`kairo_subscribed`, migration 140) et que
  * le worker (scoring/routing.py) : plan Pro ; actif, en essai ou en relance de paiement (Stripe
  * retente la carte, l'accès reste ouvert) ; période finie depuis moins de trois jours (un
