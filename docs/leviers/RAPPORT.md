@@ -78,7 +78,8 @@ par la refonte. Cibles ≥ 44 px au tactile (`pointer: coarse`). Mouvement rédu
 - SQL : `scraper/tests/test_levier_db.py` (17 tests à deux comptes : RLS, visiteur et worker refusés, formes, offre
   réservée non liable, entretien d'un autre compte refusé, un seul lien, candidatures d'un autre compte refusées,
   upsert de l'app au plafond / avec une candidature supprimée / une offre fermée / sur le levier d'un autre, suggestion
-  unique, plafond, paywall, rejouable + retour arrière) ; `test_paywall_db.py` et `test_safeupdate_db.py`
+  unique, plafond, paywall, rejouable + retour arrière) ; bout en bout `app/src/lib/__tests__/leviers-rest.test.mts` (vrai PostgREST,
+  deux comptes, l'upsert de supabase-js au plafond et après une candidature supprimée, ajouté au job « Bout en bout ») ; `test_paywall_db.py` et `test_safeupdate_db.py`
   verts avec la 185.
 - App : `src/lib/__tests__/leviers.test.mts` (16 tests : groupes et ordre, tons, validation, ligne écrite, depuis une
   offre, suggestions sans date, choix, Préparation, agenda / Aujourd'hui / Markdown / .ics, agenda sans leviers) ; suite complète

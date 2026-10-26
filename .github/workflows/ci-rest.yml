@@ -115,6 +115,7 @@ jobs:
           npx tsx --test src/lib/__tests__/interviews-rest.test.mts
           npx tsx --test src/lib/__tests__/prep-rest.test.mts
           npx tsx --test src/lib/__tests__/agenda-rest.test.mts
+          npx tsx --test src/lib/__tests__/leviers-rest.test.mts
           npx tsx --test src/lib/__tests__/reseau-chemins-rest.test.mts
           npx tsx --test src/lib/__tests__/cv-rest.test.mts
           npx tsx --test src/lib/__tests__/paywall-rest.test.mts
