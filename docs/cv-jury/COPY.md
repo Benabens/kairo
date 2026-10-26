@@ -92,7 +92,8 @@ Jamais de refus sec : hors quota, la correction à la main et le PDF restent.
   cette passe. Choisis une ligne dans le CV pour la corriger à la main : le PDF se génère quand
   même. » · bac vide : « Rien d'autre à décider ici. » / « Rien dans ce bac. »
 - Aide clavier (souris seulement) : « j k d'une objection à l'autre · g garder · e écarter ·
-  m modifier · ⌘Z annuler ».
+  m modifier · ⌘Z annuler ». « g » ne vaut jamais « Je confirme » : une attestation se donne au
+  bouton.
 
 ## Une Objection
 
@@ -110,6 +111,8 @@ Jamais de refus sec : hors quota, la correction à la main et le PDF restent.
 - Gestes : **« Garder »** · **« Modifier »** · **« Écarter »**. Modifier : « Ta version de la ligne »,
   « Garder ma version » (ou « Je confirme ma version » si un mot sans source reste, « Toujours
   absents de tes sources : … »).
+- D'autres objections visent la même ligne (hors conflit) : « Aussi sur cette ligne : {n} autre(s)
+  objection(s) » → ouvre la ligne.
 - Décidée (la carte se replie) : « Gardée » · « Confirmée et gardée » · « Ta version est gardée » ·
   « Écartée » · « Remplacée par une autre correction de cette ligne » — puis « Annuler ».
 - Sans correction possible, la raison :
@@ -124,11 +127,12 @@ Jamais de refus sec : hors quota, la correction à la main et le PDF restent.
 
 ## Un Conflit
 
-- Badges : Gravité la plus haute + **CONFLIT** ; « Les juges ne sont pas d'accord : à toi de
-  trancher. »
+- Badges : Gravité la plus haute + **CONFLIT** ; « Les juges proposent des corrections qui
+  s'excluent : à toi de trancher. »
 - Une option par Juge (nom, raison, diff), séparées par « ou » : **« Garder celle-ci »** (« Je
-  confirme celle-ci » si un mot sans source) ; puis **« Écarter les deux »** (« Écarter toutes »
-  au-delà de deux).
+  confirme celle-ci » si un mot sans source) · **« Modifier »** (ta version, qui tranche aussi) ;
+  puis **« Écarter les deux »** (« Écarter toutes » au-delà de deux). Aucun raccourci clavier :
+  trancher, c'est choisir une option.
 - Tranché : « Gardée » / « Écartée : tu as gardé l'autre » — « Annuler ».
 
 ## Ce que je veux en plus (en tête du bac « Corrections », une fois le jury lu)

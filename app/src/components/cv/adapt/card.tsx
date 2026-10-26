@@ -11,10 +11,12 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icons";
 import {
   isText,
+  needsConfirm,
   readyToKeep,
   sameShare,
   stillUnsourced,
   wordDiff,
+  worstOf,
   type BaseLine,
   type Correction,
   type Decision,
@@ -106,12 +108,12 @@ export function Diff({ before, after }: { before: string; after: string }) {
 }
 
 /** La Correction proposée (ou la version de la personne), en diff sur la ligne citée. */
-function FixView({ o, line, base, decision }: { o: Objection; line: BaseLine | undefined; base: BaseLine[]; decision: Decision | undefined }) {
+function CorrectionView({ o, line, base, decision }: { o: Objection; line: BaseLine | undefined; base: BaseLine[]; decision: Decision | undefined }) {
   const c = o.correction;
   if (!c) return null;
   const edited = decision?.choice === "edit" && decision.text;
   return (
-    <div className="jc-fix">
+    <div className="jc-corr">
       <span className="jc-kind">{edited ? "Ta version" : ACTION_LABEL[c.action]}</span>
       {edited ? <Diff before={line?.text ?? ""} after={decision.text!} /> : null}
       {!edited && isText(c) ? <Diff before={line?.text ?? ""} after={c.text} /> : null}
@@ -122,7 +124,7 @@ function FixView({ o, line, base, decision }: { o: Objection; line: BaseLine | u
           <p className="jc-note">Retirer cette ligne{line && line.kind !== "bullet" && base.some((b) => b.parentId === line.id) ? " et ses puces" : ""}.</p>
         </>
       ) : null}
-      {!edited && isText(c) && c.unsourced.length ? (
+      {!edited && isText(c) && needsConfirm(o) ? (
         <p className="jc-marks">
           <span className="cv-badge cv-badge-confirm">À confirmer</span>
           <span className="jc-why">Mots absents de tes sources : {c.unsourced.join(", ")}.</span>
@@ -174,58 +176,64 @@ function Reasons({ o }: { o: Objection }) {
   );
 }
 
+/** « Ta version de la ligne » : la garder, ou la confirmer si un mot sans source y reste. */
+function EditForm({ o, initial, onKeep, onCancel }: { o: Objection; initial: string; onKeep: (d: Decision) => void; onCancel: () => void }) {
+  const [draft, setDraft] = useState(initial);
+  const remaining = stillUnsourced(o, draft);
+  return (
+    <div className="jc-edit">
+      <label className="cv-field">
+        <span>Ta version de la ligne</span>
+        <textarea className="field-in cv-text" rows={3} value={draft} autoFocus onChange={(e) => setDraft(e.currentTarget.value)} />
+      </label>
+      {remaining.length ? (
+        <p className="jc-marks">
+          <span className="cv-badge cv-badge-confirm">À confirmer</span>
+          <span className="jc-why">Toujours absents de tes sources : {remaining.join(", ")}.</span>
+        </p>
+      ) : null}
+      <div className="jc-acts is-end">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
+          Annuler
+        </button>
+        <button type="button" className="btn btn-primary btn-sm" disabled={!draft.trim()} onClick={() => onKeep({ choice: "edit", text: draft.trim(), ...(remaining.length ? { confirmed: true } : {}) })}>
+          {remaining.length ? "Je confirme ma version" : "Garder ma version"}
+        </button>
+      </div>
+      {remaining.length ? <p className="jc-note">Tu affirmes que c&apos;est vrai : ta version devient la tienne.</p> : null}
+    </div>
+  );
+}
+
+const initialText = (o: Objection, line: BaseLine | undefined, d: Decision | undefined): string => d?.text ?? (isText(o.correction) ? o.correction.text : (line?.text ?? ""));
+
 /** Garder / Modifier / Écarter, ou la décision prise et « Annuler ». */
 function Acts({ o, line, decision, state, onDecide, editing, setEditing }: { o: Objection; line: BaseLine | undefined; decision: Decision | undefined; state: CardState; onDecide: (d: Decision | null) => void; editing: boolean; setEditing: (on: boolean) => void }) {
   const c = o.correction;
-  const toConfirm = isText(c) && c.unsourced.length > 0;
-  const [draft, setDraft] = useState("");
-  const remaining = editing ? stillUnsourced(o, draft) : [];
-  const startEdit = () => {
-    setDraft(decision?.text ?? (isText(c) ? c.text : line?.text ?? ""));
-    setEditing(true);
-  };
+  const toConfirm = needsConfirm(o);
   if (editing) {
     return (
-      <div className="jc-edit">
-        <label className="cv-field">
-          <span>Ta version de la ligne</span>
-          <textarea className="field-in cv-text" rows={3} value={draft} autoFocus onChange={(e) => setDraft(e.currentTarget.value)} />
-        </label>
-        {remaining.length ? (
-          <p className="jc-marks">
-            <span className="cv-badge cv-badge-confirm">À confirmer</span>
-            <span className="jc-why">Toujours absents de tes sources : {remaining.join(", ")}.</span>
-          </p>
-        ) : null}
-        <div className="jc-acts is-end">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
-            Annuler
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={!draft.trim()}
-            onClick={() => {
-              onDecide({ choice: "edit", text: draft.trim(), ...(remaining.length ? { confirmed: true } : {}) });
-              setEditing(false);
-            }}
-          >
-            {remaining.length ? "Je confirme ma version" : "Garder ma version"}
-          </button>
-        </div>
-        {remaining.length ? <p className="jc-note">Tu affirmes que c&apos;est vrai : ta version devient la tienne.</p> : null}
-      </div>
+      <EditForm
+        o={o}
+        initial={initialText(o, line, decision)}
+        onCancel={() => setEditing(false)}
+        onKeep={(d) => {
+          onDecide(d);
+          setEditing(false);
+        }}
+      />
     );
   }
   if (!c || !o.line) return null;
   if (state === "open") {
     return (
       <div className="jc-acts">
-        <button type="button" className="btn btn-ghost btn-sm" data-act="keep" onClick={() => onDecide(toConfirm ? { choice: "keep", confirmed: true } : { choice: "keep" })}>
+        {/* « Je confirme » n'a pas de raccourci : une attestation se donne au bouton, jamais d'une lettre. */}
+        <button type="button" className="btn btn-ghost btn-sm" data-act={toConfirm ? "confirm" : "keep"} onClick={() => onDecide(toConfirm ? { choice: "keep", confirmed: true } : { choice: "keep" })}>
           <Icon name="check" size={14} />
           {toConfirm ? "Je confirme" : "Garder"}
         </button>
-        <button type="button" className="btn btn-subtle btn-sm" data-act="edit" onClick={startEdit}>
+        <button type="button" className="btn btn-subtle btn-sm" data-act="edit" onClick={() => setEditing(true)}>
           <Icon name="pen" size={14} />
           Modifier
         </button>
@@ -244,11 +252,11 @@ function Acts({ o, line, decision, state, onDecide, editing, setEditing }: { o: 
         {state === "kept" ? (decision?.confirmed ? "Confirmée et gardée" : "Gardée") : state === "edited" ? "Ta version est gardée" : decision?.replacedBy ? "Remplacée par une autre correction de cette ligne" : "Écartée"}
       </span>
       {state === "edited" ? (
-        <button type="button" className="btn btn-subtle btn-sm" data-act="edit" onClick={startEdit}>
+        <button type="button" className="btn btn-subtle btn-sm" data-act="edit" onClick={() => setEditing(true)}>
           Modifier
         </button>
       ) : null}
-      <button type="button" className="btn btn-subtle btn-sm" data-act="undo" onClick={() => onDecide(null)}>
+      <button type="button" className="btn btn-subtle btn-sm" onClick={() => onDecide(null)}>
         Annuler
       </button>
     </div>
@@ -261,14 +269,17 @@ interface CardProps {
   base: BaseLine[];
   hot: boolean;
   /** Sous le titre « Ta demande » : l'en-tête de la carte le redirait. */
-  bare?: boolean;
+  hideHead?: boolean;
+  /** Les autres objections de cette ligne (hors conflit) : la carte mène à la ligne. */
+  others?: number;
+  onOthers?: () => void;
   onDecide: (d: Decision | null) => void;
   onHover: (line: string | null) => void;
   onShow: (line: string) => void;
 }
 
 /** Une Objection. Décidée, elle se replie sur sa décision (la ligne du CV a déjà changé). */
-export function ObjectionCard({ o, decision, base, hot, bare, onDecide, onHover, onShow }: CardProps) {
+export function ObjectionCard({ o, decision, base, hot, hideHead, others = 0, onOthers, onDecide, onHover, onShow }: CardProps) {
   const line = base.find((b) => b.id === o.line);
   const state = stateOf(o, decision);
   const [editing, setEditing] = useState(false);
@@ -288,13 +299,13 @@ export function ObjectionCard({ o, decision, base, hot, bare, onDecide, onHover,
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onHover(null);
       }}
     >
-      {bare ? null : <Head o={o} />}
+      {hideHead ? null : <Head o={o} />}
       <LineQuote line={line} onShow={() => o.line && onShow(o.line)} />
       {folded ? null : (
         <>
           <Reasons o={o} />
           {o.correction ? (
-            <FixView o={o} line={line} base={base} decision={decision} />
+            <CorrectionView o={o} line={line} base={base} decision={decision} />
           ) : (
             <p className="jc-dropped">
               {droppedText(o)}
@@ -303,8 +314,13 @@ export function ObjectionCard({ o, decision, base, hot, bare, onDecide, onHover,
           )}
         </>
       )}
-      {folded && state === "edited" ? <FixView o={o} line={line} base={base} decision={decision} /> : null}
+      {folded && state === "edited" ? <CorrectionView o={o} line={line} base={base} decision={decision} /> : null}
       <Acts o={o} line={line} decision={decision} state={state} onDecide={onDecide} editing={editing} setEditing={setEditing} />
+      {others > 0 && onOthers ? (
+        <button type="button" className="jc-others" onClick={onOthers}>
+          Aussi sur cette ligne : {others} autre{others > 1 ? "s" : ""} objection{others > 1 ? "s" : ""}
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -340,7 +356,8 @@ export function ConflictCard({
   const line = base.find((b) => b.id === lineId);
   const states = members.map((m) => stateOf(m, decisions[m.id]));
   const settled = states.every((s) => s !== "open");
-  const worst = (["blocking", "important", "minor"] as const).find((s) => members.some((m) => m.severity === s));
+  const worst = worstOf(members);
+  const [editing, setEditing] = useState<string | null>(null);
   return (
     <li
       className="jc jc-conflict"
@@ -359,38 +376,51 @@ export function ConflictCard({
       <p className="jc-head">
         {worst ? <span className={`cv-badge jc-sev is-${worst}`}>{SEVERITY_LABEL[worst]}</span> : null}
         <span className="cv-badge jc-clash">Conflit</span>
-        <span className="jc-judges">Les juges ne sont pas d&apos;accord : à toi de trancher.</span>
+        <span className="jc-judges">Les juges proposent des corrections qui s&apos;excluent : à toi de trancher.</span>
       </p>
       <LineQuote line={line} onShow={() => onShow(lineId)} />
       <ol className="jc-options">
         {members.map((m, i) => {
           const d = decisions[m.id];
           const st = states[i];
-          const toConfirm = isText(m.correction) && m.correction.unsourced.length > 0;
+          const toConfirm = needsConfirm(m);
           return (
             <li key={m.id} className="jc-option" data-state={st}>
               {i > 0 ? <p className="jc-or">ou</p> : null}
               <p className="jc-option-who">{m.judges.map((j) => JUDGE_LABEL[j]).join(" · ")}</p>
               <Reasons o={m} />
-              <FixView o={m} line={line} base={base} decision={d} />
-              <div className="jc-acts">
-                {st === "open" ? (
-                  <button type="button" className="btn btn-ghost btn-sm" data-act={i === 0 ? "keep" : undefined} onClick={() => onSettle(m.id, toConfirm ? { choice: "keep", confirmed: true } : { choice: "keep" })}>
-                    <Icon name="check" size={14} />
-                    {toConfirm ? "Je confirme celle-ci" : "Garder celle-ci"}
-                  </button>
-                ) : (
-                  <>
-                    <span className="jc-decided" data-state={st}>
-                      {st === "dismissed" ? null : <Icon name="check" size={14} />}
-                      {st === "kept" ? "Gardée" : st === "edited" ? "Ta version est gardée" : d?.replacedBy ? "Écartée : tu as gardé l'autre" : "Écartée"}
-                    </span>
-                    <button type="button" className="btn btn-subtle btn-sm" onClick={() => onDecide(m.id, null)}>
-                      Annuler
-                    </button>
-                  </>
-                )}
-              </div>
+              <CorrectionView o={m} line={line} base={base} decision={d} />
+              {editing === m.id ? (
+                <EditForm o={m} initial={initialText(m, line, d)} onCancel={() => setEditing(null)} onKeep={(nd) => (onSettle(m.id, nd), setEditing(null))} />
+              ) : (
+                <div className="jc-acts">
+                  {st === "open" ? (
+                    <>
+                      {/* Pas de raccourci clavier ici : trancher, c'est choisir une option, pas « la première ». */}
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSettle(m.id, toConfirm ? { choice: "keep", confirmed: true } : { choice: "keep" })}>
+                        <Icon name="check" size={14} />
+                        {toConfirm ? "Je confirme celle-ci" : "Garder celle-ci"}
+                      </button>
+                      {m.correction && isText(m.correction) ? (
+                        <button type="button" className="btn btn-subtle btn-sm" onClick={() => setEditing(m.id)}>
+                          <Icon name="pen" size={14} />
+                          Modifier
+                        </button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <span className="jc-decided" data-state={st}>
+                        {st === "dismissed" ? null : <Icon name="check" size={14} />}
+                        {st === "kept" ? "Gardée" : st === "edited" ? "Ta version est gardée" : d?.replacedBy ? "Écartée : tu as gardé l'autre" : "Écartée"}
+                      </span>
+                      <button type="button" className="btn btn-subtle btn-sm" onClick={() => onDecide(m.id, null)}>
+                        Annuler
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </li>
           );
         })}

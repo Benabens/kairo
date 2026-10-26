@@ -57,6 +57,26 @@ sur chaque ligne de l'aperçu, ni verdict, ni filtre, la demande en plus enterr�
   une correction déjà gardée sur la même ligne (et l'inverse) — avant, le retrait l'emportait sans
   le dire.
 
+**Revue de code avant la PR (mp-code-review, deux relectures : standards du dépôt, conformité au
+brief)** — corrigé : « g » cliquait « Je confirme » sur une carte à confirmer et gardait la première
+option d'un conflit (désormais : jamais d'attestation au clavier, pas de raccourci dans un conflit) ;
+« Annuler » laissait l'autre correction « Remplacée » ; « Remettre » sans effet sur une puce partie
+avec son entrée ; une correction gardée masquée par une correction à la main antérieure (la plus
+récente l'emporte maintenant, dans les deux sens) ; décisions perdues après un `await` (état
+périmé) et écritures qui pouvaient arriver dans le désordre (elles partent maintenant en file ;
+un refus recale l'écran sur la base) ; le CV sans arrêt de tabulation après le retrait de la ligne
+qui l'avait ; la confirmation en ligne sans focus ni Échap ; le bandeau « CV de base changé »
+masqué par un état quota ; le survol qui ne faisait pas venir la ligne (après 280 ms d'arrêt, le
+panneau étant collant) ; pas de « Modifier » dans un conflit ; le verrou nommé `kairo_paywall_guard`
+posé sur la table (en plus du refus explicite des RPC) ; CSS : plus de lecture du thème ni d'ombre,
+rayons en tokens, éclair en opacité. Gardé exprès (et pourquoi) : un Conflit = deux corrections de
+juges différents qui s'excluent (le code ne sait pas lire le « sens » d'une reformulation, mais il
+sait qu'on ne peut en garder qu'une) ; le verdict d'un juge ne change pas après les décisions (c'est
+ce qu'il a lu ; « Tout est décidé » le complète) ; relancer le jury garde le PDF déjà généré jusqu'à
+ce qu'il soit régénéré ou supprimé (décision par défaut du 21/10, l'écran dit qu'il ne suit plus) ;
+la cadence `cv_pdf` (30 PDF / h, règle des routes coûteuses de CLAUDE.md) ; les raccourcis j / k /
+e / m (PRODUCT.md : « Keyboard-first »).
+
 Conflits signalés entre skills et décisions verrouillées (la décision gagne) : no-slop-ui proscrit
 le mélange serif / sans — l'aperçu garde Times parce que c'est le document (le PDF est en Times) ;
 DESIGN.md réserve les capitales aux badges — les rubriques du CV restent en capitales dans l'aperçu
@@ -214,12 +234,15 @@ Offre d'exemple : « 2027 Technology Developer Summer Internship Programme Londo
 ## Vérifications faites
 
 - **26/10 (refonte + rebase)** : app 1 149 / 1 150 (1 sauté : demande une base locale), dont
-  `cv-adapt.test.mts` 18 (conflits, bacs, verdicts, progression, diff, retrait contre texte) ;
+  `cv-adapt.test.mts` 22 (conflits, bacs, verdicts, progression, diff, retrait contre texte,
+  annuler qui libère, main puis jury, remettre une puce, « décidée » une seule règle) ;
   tsc, eslint propres. SQL (base locale 001 → 179, port à part) : `test_cv_jury_db.py` 13 (+ le
-  refus sans abonnement), `test_paywall_db.py` (chaque table d'un compte porte le verrou),
-  `test_safeupdate_db.py` (balayage) — 39 verts. Parcours `verifier.mjs` : 15 / 15 (survol,
-  épinglage, retrait et Remettre, ⌘Z / ⇧⌘Z, conflit, inspecteur, filtres, bacs, j/g, avant /
-  après, onglets au clavier, annonce, PDF, 390 px sans défilement horizontal), aucune erreur
+  refus sans abonnement et le verrou nommé), `test_paywall_db.py` (chaque table d'un compte porte le verrou),
+  `test_safeupdate_db.py` (balayage) — 39 verts. Parcours `verifier.mjs` : 20 / 20 (survol,
+  épinglage, retrait et Remettre, ⌘Z / ⇧⌘Z, conflit, annuler qui libère, inspecteur, main puis jury,
+  entrée retirée puis remise, filtres, bacs, j/g, « g » ne confirme jamais, avant / après, onglets
+  au clavier, annonce, PDF, 390 px sans défilement horizontal) ; suite `ci-rest` rejouée en local
+  (scraper 53, app 44, dont les écritures du worker sans relecture), aucune erreur
   console. axe-core : 0 violation sur 18 états (deux thèmes, 1440 et 390). Captures regardées une
   à une, retouchées jusqu'à ce qu'elles tiennent (texte du CV trop petit, barre du PDF en double,
   conflit en boîte dans la boîte, espace mangée du diff, puces collées sur téléphone, cascade CSS).

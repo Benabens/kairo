@@ -451,6 +451,13 @@ def test_sans_abonnement_ni_jury_ni_demande(db, cur, people):
     )
     as_user(cur, alice)
     cur.execute(MORE, (hers, "Remonte le simulateur"))
+    # Le garde-fou nommé de la 140 tient aussi la table (écritures des RPC en security definer).
+    as_admin(cur)
+    cur.execute(
+        "select count(*) from pg_trigger where tgrelid = 'public.cv_adaptation'::regclass "
+        "and tgname = 'paywall_guard' and not tgisinternal"
+    )
+    assert cur.fetchone() == (1,)
     # Le propriétaire passe sans abonnement.
     as_owner(cur)
     base_cv_owner = "insert into public.cv_line (position, kind, section, text) values (0, 'project', 'Projects', 'Kairo')"

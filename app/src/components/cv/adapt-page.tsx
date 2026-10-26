@@ -18,35 +18,41 @@ import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { cvPdfLink } from "@/lib/cv/actions";
 import {
+  addManual,
   adaptedVersion,
+  choose,
+  chooseInConflict,
   conflictsOf,
   contactsOf,
-  decide,
   digestOf,
   effectiveCorrections,
+  isRequest,
+  itemTray,
   JUDGES,
+  lineMarks,
   MAX_REQUESTS,
-  objectionsByLine,
+  panelItems,
   progressOf,
-  settle,
-  SEVERITIES,
-  trayOf,
+  restoreLine,
+  sortItems,
+  TRAYS,
   verdictsOf,
   type Adaptation,
   type AdaptedLine,
+  type Choices,
   type Decision,
-  type Decisions,
   type Header,
   type Judge,
   type ManualCorrection,
   type Objection,
+  type PanelItem,
   type Tray,
 } from "@/lib/cv/adapt";
 import { composePdfAction, deleteAdaptationAction, loadAdaptation, pdfLinkAction, requestMoreAction, saveChoicesAction, saveHeaderAction, startJuryAction, type AdaptLoad } from "@/lib/cv/adapt-actions";
 import { splitCv } from "@/lib/cv/split";
 import { ConflictCard, JUDGE_LABEL, JUDGE_ROLE, ObjectionCard, quote } from "./adapt/card";
 import { AskBox, HeaderInspector, LineInspector, PdfBar, VerdictBand } from "./adapt/panel";
-import { Paper, type LineMark } from "./adapt/paper";
+import { Paper } from "./adapt/paper";
 import { readPdf } from "./read-pdf";
 import "@/styles/cv.css";
 import "@/styles/cv-jury.css";
@@ -56,21 +62,19 @@ const POLL_FOR_MS = 10 * 60_000;
 const NARROW = "(max-width: 1099px)";
 
 const dateFr = (iso: string | null): string => (iso ? new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "le mois prochain");
-const severityRank = (o: Objection): number => (o.severity ? SEVERITIES.indexOf(o.severity) + 1 : 0);
+/** Le temps de poser la souris sur une objection avant que sa ligne vienne à l'écran. */
+const DWELL_MS = 280;
 
-type Snap = { decisions: Decisions; manual: ManualCorrection[] };
-/** Une entrée de la liste : une Objection, ou un Conflit (ses Corrections réunies). */
-type Entry = { key: string; line: string | null; rank: number; members: Objection[]; conflict: boolean };
-
-function statusLine(a: Adaptation, baseChanged: boolean): { text: string; tone: "wait" | "warn" } | null {
+/** L'état du jury, en une phrase. Le CV de base changé depuis le jury se dit à part (`BASE_CHANGED`). */
+function statusLine(a: Adaptation): { text: string; tone: "wait" | "warn" } | null {
   if (a.juryStatus === "queued") return { text: "Le jury lit ton CV. Compte une à deux minutes ; tu peux quitter la page, tout est gardé. En attendant, tu peux corriger une ligne à la main.", tone: "wait" };
   if (a.juryStatus === "quota") return { text: `Quota du mois atteint : pas de nouveau jury avant le ${dateFr(a.juryRetryAt)}. Tu peux corriger ton CV à la main et générer le PDF.`, tone: "warn" };
   if (a.juryStatus === "cap") return { text: "Le jury est en pause pour tout Kairo. Corrige ton CV à la main en attendant : le PDF se génère quand même.", tone: "warn" };
   if (a.juryStatus === "closed") return { text: "Le jury n'est pas ouvert sur ton compte pour l'instant. Corrige ton CV à la main : le PDF se génère quand même.", tone: "warn" };
   if (a.juryStatus === "error") return { text: "Le jury n'a pas pu lire ton CV. Relance-le ; si ça recommence, corrige à la main.", tone: "warn" };
-  if (baseChanged) return { text: "Ton CV de base a changé depuis ce jury. Relance-le pour repartir de la version actuelle : tes décisions sur ce jury seront effacées.", tone: "warn" };
   return null;
 }
+const BASE_CHANGED = "Ton CV de base a changé depuis ce jury. Relance-le pour repartir de la version actuelle : tes décisions sur ce jury seront effacées.";
 
 function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(false);
@@ -109,7 +113,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
   const [overflow, setOverflow] = useState<string | null>(null);
   // La relecture : ce que montre le CV, le bac, le filtre et le tri du panneau, ce qui est surligné.
   const [view, setView] = useState<"adapted" | "base">("adapted");
-  const [tray, setTray] = useState<Tray>("fix");
+  const [tray, setTray] = useState<Tray>("decide");
   const [judge, setJudge] = useState<Judge | null>(null);
   const [order, setOrder] = useState<"severity" | "cv">("severity");
   const [hover, setHover] = useState<string | null>(null);
@@ -118,12 +122,17 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
   const [pane, setPane] = useState<"jury" | "cv">("jury");
   const [flash, setFlash] = useState<string | null>(null);
   const [scrollTo, setScrollTo] = useState<string | null>(null);
-  const [hist, setHist] = useState<{ past: Snap[]; future: Snap[] }>({ past: [], future: [] });
+  const [hist, setHist] = useState<{ past: Choices[]; future: Choices[] }>({ past: [], future: [] });
   // Ce qu'un lecteur d'écran entend après une décision (la carte change, l'aperçu aussi).
   const [said, setSaid] = useState("");
   const pollUntil = useRef(0);
   const flashTimer = useRef<number | undefined>(undefined);
+  const dwellTimer = useRef<number | undefined>(undefined);
   const panelBody = useRef<HTMLDivElement>(null);
+  // Les écritures partent dans l'ordre des gestes (chacune enregistre l'état entier) : jamais une plus ancienne après une plus récente.
+  const saves = useRef<Promise<void>>(Promise.resolve());
+  const confirmBox = useRef<HTMLDivElement>(null);
+  const confirmFrom = useRef<HTMLElement | null>(null);
   const narrow = useNarrow();
   const demo = load?.mode === "demo";
 
@@ -162,20 +171,12 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
   const applied = useMemo(() => (a ? effectiveCorrections(a) : []), [a]);
   const version = useMemo(() => (a ? adaptedVersion(a.base, applied) : []), [a, applied]);
   const removed = useMemo(() => (a ? a.base.filter((b) => !version.some((v) => v.id === b.id)) : []), [a, version]);
+  // Retirées : celles qui sortent de la Version adaptée ; une puce partie avec son entrée se remet avec elle.
+  const removedTop = useMemo(() => removed.filter((l) => !(l.parentId && removed.some((r) => r.id === l.parentId))), [removed]);
   const conflicts = useMemo(() => conflictsOf(all), [all]);
-  const inConflict = useMemo(() => new Set([...conflicts.values()].flat().map((o) => o.id)), [conflicts]);
   const verdicts = useMemo(() => (a ? verdictsOf(a) : []), [a]);
   const progress = useMemo(() => (a ? progressOf(a) : { decided: 0, total: 0 }), [a]);
-  const byLine = useMemo(() => objectionsByLine(all), [all]);
-  const marks = useMemo(() => {
-    const out = new Map<string, LineMark>();
-    for (const [line, os] of byLine) {
-      const worst = SEVERITIES.find((s) => os.some((o) => o.severity === s)) ?? null;
-      const open = os.filter((o) => trayOf(o) !== "none" && !a?.decisions[o.id]).length;
-      out.set(line, { count: os.length, worst, open, conflict: os.some((o) => inConflict.has(o.id)) });
-    }
-    return out;
-  }, [byLine, a, inConflict]);
+  const marks = useMemo(() => lineMarks(all, a?.decisions ?? {}, conflicts), [all, a, conflicts]);
 
   // L'en-tête montré : celui de l'Adaptation, sinon celui du profil (pré-rempli, pas encore enregistré).
   const shownHeader = useCallback((x: Adaptation): Header => (x.header.name || x.header.contacts.length ? x.header : load?.headerDefault ?? x.header), [load]);
@@ -183,25 +184,34 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
 
   // --- écrire : une décision à la fois, et l'historique pour « Annuler » --------------------------
 
-  const persist = async (next: Adaptation, before: Adaptation) => {
-    setA(next);
-    const res = await saveChoicesAction(next.id, next.decisions, next.manual);
-    if (!res.ok) {
-      setA(before);
-      toast.error(res.error);
-    }
+  /**
+   * Enregistrer les choix (l'écran les montre tout de suite). Une écriture refusée : l'écran se
+   * recale sur ce que la base tient vraiment, plutôt que de défaire à l'aveugle les gestes suivants.
+   */
+  const persist = (id: string, next: Choices) => {
+    setA((prev) => (prev && prev.id === id ? { ...prev, ...next } : prev));
+    saves.current = saves.current.then(async () => {
+      const res = await saveChoicesAction(id, next.decisions, next.manual);
+      if (!res.ok) {
+        toast.error(res.error);
+        setHist({ past: [], future: [] });
+        await refresh(true);
+      }
+    });
   };
-  const commit = (next: Adaptation, line: string | null, what?: string) => {
+  const commit = (next: Choices, line: string | null, what?: string) => {
     if (!a) return;
-    const p = progressOf(next);
+    const p = progressOf({ ...a, ...next });
     setSaid(`${what ?? "Enregistré."} ${p.total ? `${p.decided} décidée${p.decided > 1 ? "s" : ""} sur ${p.total}.` : ""}`);
     setHist((h) => ({ past: [...h.past, { decisions: a.decisions, manual: a.manual }].slice(-80), future: [] }));
-    void persist(next, a);
+    persist(a.id, next);
     if (line) {
-      // La ligne touchée s'éclaire un instant dans l'aperçu : la décision s'y voit tout de suite.
-      setFlash(line);
+      // La ligne touchée s'éclaire un instant dans l'aperçu : la décision s'y voit tout de suite. La
+      // durée de l'éclair est dans le CSS (cv-jury.css) ; ici, seulement le nettoyage, bien après.
+      setFlash(null);
       window.clearTimeout(flashTimer.current);
-      flashTimer.current = window.setTimeout(() => setFlash(null), 900);
+      window.requestAnimationFrame(() => setFlash(line));
+      flashTimer.current = window.setTimeout(() => setFlash(null), 1500);
     }
   };
   const travel = (dir: "undo" | "redo") => {
@@ -211,42 +221,42 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
     if (!snap) return;
     const here = { decisions: a.decisions, manual: a.manual };
     setHist((h) => (dir === "undo" ? { past: h.past.slice(0, -1), future: [...h.future, here] } : { past: [...h.past, here], future: h.future.slice(0, -1) }));
-    void persist({ ...a, ...snap }, a);
+    persist(a.id, snap);
     toast(dir === "undo" ? "Décision annulée." : "Décision rétablie.", { id: "cvj-history" });
   };
 
   const lineOf = (id: string) => all.find((o) => o.id === id)?.line ?? null;
+  const DECIDED: Record<Decision["choice"], string> = { keep: "Correction gardée : l'aperçu est à jour.", edit: "Ta version est gardée.", dismiss: "Correction écartée." };
   const onDecide = (id: string, d: Decision | null) => {
     if (!a) return;
-    const decisions = d ? decide(a.decisions, all, id, d) : Object.fromEntries(Object.entries(a.decisions).filter(([k]) => k !== id));
-    commit({ ...a, decisions }, lineOf(id), !d ? "Décision annulée." : d.choice === "dismiss" ? "Correction écartée." : d.choice === "edit" ? "Ta version est gardée." : "Correction gardée : l'aperçu est à jour.");
+    commit(choose(a, all, id, d), lineOf(id), d ? DECIDED[d.choice] : "Décision annulée.");
   };
   const onSettle = (members: Objection[], id: string, d: Decision) => {
     if (!a) return;
-    commit({ ...a, decisions: settle(a.decisions, all, members, id, d) }, lineOf(id), "Conflit tranché : l'autre correction est écartée.");
+    commit(chooseInConflict(a, all, members, id, d), lineOf(id), "Conflit tranché : l'autre correction est écartée.");
   };
   const onDismissAll = (ids: string[]) => {
     if (!a || ids.length === 0) return;
-    commit({ ...a, decisions: { ...a.decisions, ...Object.fromEntries(ids.map((id) => [id, { choice: "dismiss" as const }])) } }, lineOf(ids[0]), "Corrections écartées : la ligne reste telle quelle.");
+    commit({ decisions: { ...a.decisions, ...Object.fromEntries(ids.map((id) => [id, { choice: "dismiss" as const }])) }, manual: a.manual }, lineOf(ids[0]), "Corrections écartées : la ligne reste telle quelle.");
   };
+  const MANUAL: Record<ManualCorrection["correction"]["action"], string> = { remove: "Ligne retirée.", move: "Ligne déplacée.", rewrite: "Ligne modifiée.", clarify: "Ligne modifiée." };
   const onManual = (m: ManualCorrection) => {
     if (!a) return;
-    commit({ ...a, manual: [...a.manual, m] }, m.line, m.correction.action === "remove" ? "Ligne retirée." : m.correction.action === "move" ? "Ligne déplacée." : "Ligne modifiée.");
+    commit(addManual(a, all, m), m.line, MANUAL[m.correction.action]);
   };
   const onRestore = (lineId: string) => {
     if (!a) return;
-    // Remettre une ligne : tes corrections à la main sur elle s'en vont, ses retraits gardés redeviennent à décider.
-    const decisions = Object.fromEntries(Object.entries(a.decisions).filter(([id]) => !all.some((o) => o.id === id && o.line === lineId && o.correction?.action === "remove")));
-    commit({ ...a, decisions, manual: a.manual.filter((m) => m.line !== lineId) }, lineId, "Ligne remise comme dans ton CV de base.");
+    commit(restoreLine(a, all, a.base, lineId), lineId, "Ligne remise comme dans ton CV de base.");
   };
 
   const saveHeader = async (header: Header) => {
     if (!a) return;
-    const before = a;
-    setA({ ...a, header });
-    const res = await saveHeaderAction(a.id, header);
+    const id = a.id;
+    const before = a.header;
+    setA((prev) => (prev && prev.id === id ? { ...prev, header } : prev));
+    const res = await saveHeaderAction(id, header);
     if (!res.ok) {
-      setA(before);
+      setA((prev) => (prev && prev.id === id ? { ...prev, header: before } : prev));
       toast.error(res.error);
     }
   };
@@ -274,8 +284,9 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
     setBusy(null);
     if (!res.ok) return void toast.error(res.error);
     pollUntil.current = 0;
+    const asked = request.trim();
     setRequest("");
-    setA({ ...a, request: request.trim(), requestStatus: "queued", requestCount: a.requestCount + 1 });
+    setA((prev) => (prev && prev.id === a.id ? { ...prev, request: asked, requestStatus: "queued", requestCount: prev.requestCount + 1 } : prev));
     toast.success("Demande envoyée à l'IA.");
   };
 
@@ -299,7 +310,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
       return;
     }
     setPdf({ url: got.url, digest: got.digest });
-    setA({ ...a, header, pdfAt: new Date().toISOString(), pdfDigest: got.digest });
+    setA((prev) => (prev && prev.id === a.id ? { ...prev, header, pdfAt: new Date().toISOString(), pdfDigest: got.digest } : prev));
     toast.success("PDF généré : une page.");
   };
 
@@ -347,6 +358,18 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
     if (narrow) setPane("cv");
     setScrollTo(line);
   };
+  /**
+   * Survoler une objection (ou y poser le focus) : sa ligne s'éclaire ; après un court arrêt, elle
+   * vient à l'écran si elle n'y est pas (le panneau est collant : la carte ne bouge pas sous la souris).
+   */
+  const hoverLine = (line: string | null) => {
+    setHover(line);
+    window.clearTimeout(dwellTimer.current);
+    if (!line || narrow) return;
+    dwellTimer.current = window.setTimeout(() => {
+      document.getElementById(`pp-${line}`)?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+    }, DWELL_MS);
+  };
   /** Choisir une ligne dans le CV : le panneau montre ce que le jury en dit. */
   const selectLine = (line: string) => {
     setInspect(line);
@@ -366,27 +389,11 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
 
   // --- ce que montre le panneau ---------------------------------------------------------------------
 
-  const linePos = useMemo(() => new Map((a?.base ?? []).map((l, i) => [l.id, i])), [a]);
-  const entries = useMemo(() => {
-    const out: Entry[] = [];
-    const seen = new Set<string>();
-    for (const o of all) {
-      if (seen.has(o.id)) continue;
-      const members = o.line && inConflict.has(o.id) ? conflicts.get(o.line)! : [o];
-      members.forEach((m) => seen.add(m.id));
-      out.push({ key: members.map((m) => m.id).join("+"), line: o.line, rank: Math.max(...members.map(severityRank)), members, conflict: members.length > 1 });
-    }
-    return out;
-  }, [all, conflicts, inConflict]);
-  const trayOfEntry = (e: Entry): Tray => (e.conflict ? "fix" : trayOf(e.members[0]));
-  const byJudge = (e: Entry) => !judge || e.members.some((m) => m.judges.includes(judge));
-  const sorted = (list: Entry[]) =>
-    [...list].sort((x, y) =>
-      order === "cv" ? (linePos.get(x.line ?? "") ?? -1) - (linePos.get(y.line ?? "") ?? -1) : (x.rank || 9) - (y.rank || 9) || (linePos.get(x.line ?? "") ?? -1) - (linePos.get(y.line ?? "") ?? -1),
-    );
+  const items = useMemo(() => panelItems(all, conflicts), [all, conflicts]);
+  const byJudge = (x: PanelItem, j: Judge | null) => !j || x.members.some((m) => m.judges.includes(j));
   const countsFor = (j: Judge | null) => {
-    const out: Record<Tray, number> = { fix: 0, confirm: 0, none: 0 };
-    for (const e of entries) if (!j || e.members.some((m) => m.judges.includes(j))) out[trayOfEntry(e)] += 1;
+    const out: Record<Tray, number> = { decide: 0, confirm: 0, none: 0 };
+    for (const x of items) if (byJudge(x, j)) out[itemTray(x)] += 1;
     return out;
   };
   const counts = countsFor(judge);
@@ -395,31 +402,52 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
     setJudge(j);
     setInspect(null);
     const c = countsFor(j);
-    if (c[tray] === 0) setTray((["fix", "confirm", "none"] as const).find((t) => c[t] > 0) ?? "fix");
+    if (c[tray] === 0) setTray(TRAYS.find((t) => c[t] > 0) ?? "decide");
   };
-  const listed = sorted(entries.filter((e) => byJudge(e) && trayOfEntry(e) === tray));
-  const requested = listed.filter((e) => e.members[0].judges.includes("request"));
-  const juried = listed.filter((e) => !e.members[0].judges.includes("request"));
+  const listed = sortItems(
+    items.filter((x) => byJudge(x, judge) && itemTray(x) === tray),
+    order,
+    a?.base ?? [],
+  );
+  const requested = listed.filter(isRequest);
+  const juried = listed.filter((x) => !isRequest(x));
+  /** Les autres objections d'une ligne (hors conflit) : la carte le dit et mène à la ligne. */
+  const othersOn = (x: PanelItem) => (x.line ? items.filter((y) => y !== x && y.line === x.line).reduce((n, y) => n + y.members.length, 0) : 0);
 
-  const renderEntry = (e: Entry, grouped = false) => {
-    const hot = (hover ?? pinned) === e.line && e.line !== null;
-    if (e.conflict)
+  /** `inGroup` : sous le titre « Ta demande », la carte ne le redit pas. */
+  const renderItem = (x: PanelItem, inGroup = false) => {
+    const hot = (hover ?? pinned) === x.line && x.line !== null;
+    if (x.conflict)
       return (
         <ConflictCard
-          key={e.key}
-          members={e.members}
+          key={x.key}
+          members={x.members}
           decisions={a!.decisions}
           base={a!.base}
           hot={hot}
-          onSettle={(id, d) => onSettle(e.members, id, d)}
+          onSettle={(id, d) => onSettle(x.members, id, d)}
           onDecide={onDecide}
           onDismissAll={onDismissAll}
-          onHover={setHover}
+          onHover={hoverLine}
           onShow={showLine}
         />
       );
-    const o = e.members[0];
-    return <ObjectionCard key={e.key} o={o} decision={a!.decisions[o.id]} base={a!.base} hot={hot} bare={grouped && o.severity === null} onDecide={(d) => onDecide(o.id, d)} onHover={setHover} onShow={showLine} />;
+    const o = x.members[0];
+    return (
+      <ObjectionCard
+        key={x.key}
+        o={o}
+        decision={a!.decisions[o.id]}
+        base={a!.base}
+        hot={hot}
+        hideHead={inGroup && o.severity === null}
+        others={inspect ? 0 : othersOn(x)}
+        onOthers={() => x.line && selectLine(x.line)}
+        onDecide={(d) => onDecide(o.id, d)}
+        onHover={hoverLine}
+        onShow={showLine}
+      />
+    );
   };
 
   // --- clavier : j / k d'une objection à l'autre, g garder, e écarter, m modifier, ⌘Z annuler ---------
@@ -439,6 +467,10 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
         return;
       }
       if (mod) return;
+      if (e.key === "Escape" && confirm) {
+        closeConfirm();
+        return;
+      }
       if (e.key === "Escape" && inspect) {
         setInspect(null);
         return;
@@ -456,7 +488,8 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
         next.scrollIntoView({ block: "nearest" });
         return;
       }
-      const act = { g: "keep", e: "dismiss", m: "edit", u: "undo" }[e.key];
+      // « g » ne garde que ce qui se garde d'un geste : jamais « Je confirme », jamais une option de conflit.
+      const act = { g: "keep", e: "dismiss", m: "edit" }[e.key];
       if (act && current) {
         const button = current.querySelector<HTMLButtonElement>(`[data-act="${act}"]`);
         if (button && !button.disabled) {
@@ -470,14 +503,27 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /** Ouvrir la confirmation en ligne (relancer, supprimer) : le focus y va, Échap la ferme et le rend. */
+  const openConfirm = (what: "relaunch" | "delete") => {
+    confirmFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setConfirm(what);
+  };
+  const closeConfirm = () => {
+    setConfirm(null);
+    confirmFrom.current?.focus();
+  };
+  useEffect(() => {
+    if (confirm) confirmBox.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [confirm]);
+
   const offer = load?.offer;
-  const status = a && load ? statusLine(a, load.baseChanged) : null;
+  const status = a ? statusLine(a) : null;
   const pdfStale = Boolean(a?.pdfAt && a.pdfDigest !== digest);
   // La Demande en plus appartient à une passe lue (et comptée) : jamais sans jury.
   const canAsk = Boolean(a && !demo && a.juryStatus === "done" && a.requestCount < MAX_REQUESTS && a.requestStatus !== "queued");
   const shown: AdaptedLine[] = useMemo(() => (view === "base" && a ? a.base.map((l) => ({ ...l, change: null })) : version), [view, a, version]);
   const changedCount = version.filter((l) => l.change).length + removed.length;
-  const inspectObjections = inspect && inspect !== "header" ? entries.filter((e) => e.line === inspect) : [];
+  const inspectItems = inspect && inspect !== "header" ? items.filter((x) => x.line === inspect) : [];
   const pdfBar = (className: string) =>
     a ? (
       <PdfBar
@@ -518,10 +564,10 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
           </div>
           {a && !demo ? (
             <div className="cv-toolbar">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirm("relaunch")} disabled={busy !== null || a.juryStatus === "queued"}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => openConfirm("relaunch")} disabled={busy !== null || a.juryStatus === "queued"}>
                 Relancer le jury
               </button>
-              <button type="button" className="btn btn-subtle btn-sm cv-danger" onClick={() => setConfirm("delete")} disabled={busy !== null}>
+              <button type="button" className="btn btn-subtle btn-sm cv-danger" onClick={() => openConfirm("delete")} disabled={busy !== null}>
                 <Icon name="trash" size={14} />
                 Supprimer cette adaptation
               </button>
@@ -531,10 +577,22 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
         {demo ? <p className="cv-demo">Démonstration : un CV fictif, rien n&apos;est enregistré.</p> : null}
 
         {confirm ? (
-          <div className="cvj-confirm" role="alertdialog" aria-label={confirm === "relaunch" ? "Relancer le jury" : "Supprimer cette adaptation"}>
-            <p>{confirm === "relaunch" ? "Relancer efface les corrections et décisions de ce jury, et repart de ton CV de base actuel." : "Le copilote reprendra ton CV de base pour cette offre."}</p>
+          <div
+            ref={confirmBox}
+            className="cvj-confirm"
+            role="alertdialog"
+            aria-label={confirm === "relaunch" ? "Relancer le jury" : "Supprimer cette adaptation"}
+            aria-describedby="cvj-confirm-text"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                closeConfirm();
+              }
+            }}
+          >
+            <p id="cvj-confirm-text">{confirm === "relaunch" ? "Relancer efface les corrections et décisions de ce jury, et repart de ton CV de base actuel." : "Le copilote reprendra ton CV de base pour cette offre."}</p>
             <div className="jc-acts is-end">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirm(null)}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={closeConfirm}>
                 Annuler
               </button>
               <button type="button" className={`btn btn-sm ${confirm === "delete" ? "btn-ghost cvj-danger" : "btn-primary"}`} onClick={() => void (confirm === "relaunch" ? startJury() : remove())} disabled={busy !== null}>
@@ -546,7 +604,6 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
 
         {!load && !loadError ? (
           <div className="cvj-sk" aria-busy="true" aria-label="Chargement">
-            <div className="sk cvj-sk-band" />
             <div className="cvj-sk-split">
               <div className="sk cvj-sk-paper" />
               <div className="sk cvj-sk-side" />
@@ -597,8 +654,14 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
               <div className={`cvj-status${status.tone === "warn" ? " is-warn" : ""}`} role="status" aria-live="polite">
                 <Icon name={status.tone === "wait" ? "clock" : "flag"} size={14} />
                 <p>{status.text}</p>
-                {load!.baseChanged && a.juryStatus === "done" && !demo ? (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirm("relaunch")} disabled={busy !== null}>
+              </div>
+            ) : null}
+            {load!.baseChanged ? (
+              <div className="cvj-status is-warn" role="status">
+                <Icon name="flag" size={14} />
+                <p>{BASE_CHANGED}</p>
+                {a.juryStatus !== "queued" && !demo ? (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => openConfirm("relaunch")} disabled={busy !== null}>
                     Relancer le jury
                   </button>
                 ) : null}
@@ -636,13 +699,16 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                   </p>
                 </div>
                 <Paper lines={shown} header={shownHeader(a)} marks={marks} hot={hover ?? pinned} selected={inspect} flash={flash} showChanges={view === "adapted"} onSelect={selectLine} />
-                {view === "adapted" && removed.length ? (
+                {view === "adapted" && removedTop.length ? (
                   <div className="cvj-removed">
                     <h3>Retirées de la version adaptée</h3>
                     <ul>
-                      {removed.map((l) => (
+                      {removedTop.map((l) => (
                         <li key={l.id}>
-                          <del>{quote(l.text, 90)}</del>
+                          <del>
+                            {quote(l.text, 90)}
+                            {removed.some((r) => r.parentId === l.id) ? " (et ses puces)" : ""}
+                          </del>
                           <button type="button" className="btn btn-subtle btn-sm" onClick={() => onRestore(l.id)}>
                             Remettre
                           </button>
@@ -657,7 +723,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
               <section className="cvj-side" id="cvj-side" aria-labelledby="cvj-side-title" role={narrow ? "tabpanel" : undefined}>
                 <div className="jp-head">
                   <h2 id="cvj-side-title">Le jury</h2>
-                  {inspect || entries.length === 0 ? null : (
+                  {inspect || items.length === 0 ? null : (
                     <div className="seg jp-order" role="group" aria-label="Ordre des objections">
                       <button type="button" className={order === "severity" ? "on" : ""} aria-pressed={order === "severity"} onClick={() => setOrder("severity")}>
                         Gravité
@@ -682,15 +748,15 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                     <HeaderInspector header={shownHeader(a)} onSave={(h) => void saveHeader(h)} onFromCv={demo ? null : () => void readHeaderFromCv()} onClose={() => setInspect(null)} />
                   ) : inspect ? (
                     <LineInspector lineId={inspect} base={a.base} version={version} manual={a.manual} onManual={onManual} onRestore={onRestore} onClose={() => (setInspect(null), setPinned(null))}>
-                      {inspectObjections.length ? <ol className="jp-list">{inspectObjections.map((e) => renderEntry(e))}</ol> : <p className="jp-empty">Le jury n&apos;a rien relevé sur cette ligne.</p>}
+                      {inspectItems.length ? <ol className="jp-list">{inspectItems.map((x) => renderItem(x))}</ol> : <p className="jp-empty">Le jury n&apos;a rien relevé sur cette ligne.</p>}
                     </LineInspector>
                   ) : (
                     <>
-                      {entries.length ? (
+                      {items.length ? (
                         <div className="jp-trays" role="tablist" aria-label="Bacs" onKeyDown={tabKeys}>
                           {(
                             [
-                              ["fix", "Corrections"],
+                              ["decide", "Corrections"],
                               ["confirm", "À confirmer"],
                               ["none", "Sans correction"],
                             ] as const
@@ -710,15 +776,15 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                           </button>
                         </div>
                       ) : null}
-                      <div id="jp-list" role={entries.length ? "tabpanel" : undefined} aria-labelledby={entries.length ? `jp-tray-${tray}` : undefined}>
-                        {tray !== "fix" ? (
+                      <div id="jp-list" role={items.length ? "tabpanel" : undefined} aria-labelledby={items.length ? `jp-tray-${tray}` : undefined}>
+                        {tray !== "decide" ? (
                           <p className="jp-tray-hint">
                             {tray === "confirm"
                               ? "Ces corrections ajoutent un mot que rien dans tes sources ne prouve. Garde-les seulement si c'est vrai : « Je confirme » en fait ta parole."
                               : "Le jury a raison, mais rien dans tes sources ne permet de corriger sans inventer. Si c'est vrai, écris-le dans Mon CV, ou corrige la ligne toi-même."}
                           </p>
                         ) : null}
-                        {tray === "fix" && a.juryStatus === "done" ? (
+                        {tray === "decide" && a.juryStatus === "done" ? (
                           <AskBox
                             value={request}
                             onChange={setRequest}
@@ -731,11 +797,11 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                             requestCount={a.requestCount}
                           />
                         ) : null}
-                        {tray === "fix" && (requested.length || a.requestStatus === "queued") ? (
+                        {tray === "decide" && (requested.length || a.requestStatus === "queued") ? (
                           <div className="jp-group">
                             <h3 className="jp-group-title">Ta demande{a.request ? <span className="jp-request"> : « {quote(a.request, 80)} »</span> : null}</h3>
                             {a.requestStatus === "queued" ? <div className="sk jp-sk" aria-hidden="true" /> : null}
-                            <ol className="jp-list">{requested.map((e) => renderEntry(e, true))}</ol>
+                            <ol className="jp-list">{requested.map((x) => renderItem(x, true))}</ol>
                           </div>
                         ) : null}
                         {a.juryStatus === "queued" ? (
@@ -745,7 +811,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                             <div className="sk jp-sk" />
                           </div>
                         ) : juried.length ? (
-                          <ol className="jp-list">{juried.map((e) => renderEntry(e))}</ol>
+                          <ol className="jp-list">{juried.map((x) => renderItem(x))}</ol>
                         ) : (
                           <p className="jp-empty">
                             {a.juryStatus !== "done"
@@ -754,13 +820,13 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                                 ? "Aucun des trois ne trouve de raison de te rejeter sur cette offre. Tu peux générer le PDF tel quel, ou choisir une ligne du CV pour la retoucher."
                                 : judge && counts[tray] === 0
                                   ? `${JUDGE_LABEL[judge]} : rien dans ce bac.`
-                                  : tray === "fix"
+                                  : tray === "decide"
                                     ? "Rien d'autre à décider ici."
                                     : "Rien dans ce bac."}
                           </p>
                         )}
                       </div>
-                      {entries.length ? (
+                      {items.length ? (
                         <p className="jp-keys" aria-hidden="true">
                           <kbd>j</kbd> <kbd>k</kbd> d&apos;une objection à l&apos;autre · <kbd>g</kbd> garder · <kbd>e</kbd> écarter · <kbd>m</kbd> modifier · <kbd>⌘Z</kbd> annuler
                         </p>

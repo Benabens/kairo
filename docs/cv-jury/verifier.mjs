@@ -74,6 +74,29 @@ const paperText = (page) => page.locator(".pp").innerText();
   await page.getByRole("button", { name: "Enregistrer" }).click();
   assert.match(await paperText(page), /chaque semaine à 12 responsables/);
   ok("choisir une ligne du CV : monter, modifier à la main, l'aperçu suit");
+  // Puis garder la correction du jury sur une ligne corrigée à la main : la plus récente se voit.
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".jp-trays");
+  const rhone = page.locator(".cvj-side .jc").filter({ hasText: "Atelier Rhône" }).first();
+  await page.locator(".pp [data-pline]").filter({ hasText: "Atelier Rhône" }).click();
+  await page.getByRole("button", { name: "Modifier la ligne" }).click();
+  await page.locator(".jl textarea").fill("Atelier Rhône — Stage data · Lyon · juin – août 2025");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  assert.match(await paperText(page), /Stage data/);
+  await page.locator(".jl").getByRole("button", { name: "Garder" }).first().click();
+  assert.match(await paperText(page), /stage à temps plein/);
+  assert.doesNotMatch(await paperText(page), /Stage data/);
+  await page.keyboard.press("Escape");
+  void rhone;
+  ok("une correction gardée après une correction à la main se voit dans l'aperçu");
+  // 6 bis. Retirer une entrée, puis remettre une de ses puces (depuis l'inspecteur) : tout revient.
+  await page.locator(".pp [data-pline]").filter({ hasText: "Université du Léman" }).click();
+  await page.locator(".jl").getByRole("button", { name: "Retirer" }).click();
+  assert.doesNotMatch(await paperText(page), /Cours suivis/);
+  assert.match(await page.locator(".cvj-removed").innerText(), /et ses puces/);
+  await page.locator(".cvj-removed").getByRole("button", { name: "Remettre" }).click();
+  assert.match(await paperText(page), /Cours suivis/);
+  ok("retirer une entrée retire ses puces ; « Remettre » ramène le tout");
   // 7. Échap → retour à la liste ; une ligne sans objection le dit.
   await page.keyboard.press("Escape");
   await page.waitForSelector(".jp-trays");
@@ -113,6 +136,25 @@ const paperText = (page) => page.locator(".pp").innerText();
   await page.waitForTimeout(150);
   assert.notEqual(await page.locator(".cvj-side .jf-count").innerText(), before);
   ok(`clavier : j puis g décide (${before.replace(/\s+/g, " ")} → ${(await page.locator(".cvj-side .jf-count").innerText()).replace(/\s+/g, " ")})`);
+  // 10 bis. « g » ne vaut jamais « Je confirme » : sur une carte à confirmer, rien ne se passe.
+  await page.getByRole("tab", { name: /À confirmer/ }).click();
+  const confirmCard = page.locator("#jp-list .jc").first();
+  await confirmCard.locator(".jc-line").focus();
+  await page.keyboard.press("g");
+  await page.waitForTimeout(150);
+  assert.match(await confirmCard.innerText(), /Je confirme/);
+  assert.doesNotMatch(await confirmCard.innerText(), /Confirmée et gardée/);
+  await page.getByRole("tab", { name: /Corrections/ }).click();
+  ok("« g » ne confirme jamais : « Je confirme » se donne au bouton");
+  // 10 ter. Annuler la correction qui en a remplacé une autre : l'autre redevient à décider.
+  const conflict2 = page.locator(".jc-conflict");
+  assert.match(await conflict2.innerText(), /tu as gardé l'autre/);
+  // L'option gardée (celle du Recruteur, la seconde) : l'annuler rouvre les deux.
+  await conflict2.locator(".jc-option").nth(1).getByRole("button", { name: "Annuler" }).click();
+  await page.waitForTimeout(150);
+  assert.doesNotMatch(await conflict2.innerText(), /tu as gardé l'autre/);
+  assert.equal(await conflict2.getByRole("button", { name: /celle-ci/ }).count(), 2);
+  ok("annuler une décision libère celle qu'elle avait remplacée");
   // 11. Avant / après.
   await page.getByRole("button", { name: "CV de base" }).click();
   assert.match(await paperText(page), /Présenté les résultats à 12 responsables régionaux/);

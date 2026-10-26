@@ -312,5 +312,12 @@ create policy cv_adapted_self_delete on storage.objects for delete to authentica
 drop policy if exists paywall on public.cv_adaptation;
 create policy paywall on public.cv_adaptation as restrictive for all to authenticated
   using ((select public.kairo_has_access())) with check ((select public.kairo_has_access()));
+-- Les deux RPC écrivent en `security definer` (la RLS ne les retient pas) : le garde-fou nommé de
+-- la 140 refuse leurs écritures pour un compte sans abonnement — le refus explicite au début de
+-- chaque RPC le dit plus tôt, avec son indice, avant de consommer la cadence. Le worker
+-- (service_role, sans session) n'est pas concerné.
+drop trigger if exists paywall_guard on public.cv_adaptation;
+create trigger paywall_guard before insert or update on public.cv_adaptation
+  for each row execute function public.kairo_paywall_guard();
 
 notify pgrst, 'reload schema';

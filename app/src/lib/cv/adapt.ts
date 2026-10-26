@@ -228,6 +228,9 @@ export function stillUnsourced(objection: Objection, text: string): string[] {
   });
 }
 
+/** La Correction ajoute un mot que rien dans les Sources ne prouve : « Je confirme » ou rien. */
+export const needsConfirm = (o: Objection): boolean => isText(o.correction) && o.correction.unsourced.length > 0;
+
 /**
  * Une Correction peut-elle entrer ? Garder ce qui est « à confirmer » demande « Je confirme » ;
  * la modifier aussi, tant que le texte gardé contient encore un mot sans Source.
@@ -238,16 +241,18 @@ export function readyToKeep(objection: Objection, decision: Decision | undefined
     const text = decision.text?.trim() ?? "";
     return Boolean(text) && objection.line !== null && (stillUnsourced(objection, text).length === 0 || decision.confirmed === true);
   }
-  const c = objection.correction;
-  if (!c) return false;
-  return !isText(c) || c.unsourced.length === 0 || decision.confirmed === true;
+  if (!objection.correction) return false;
+  return !needsConfirm(objection) || decision.confirmed === true;
 }
+
+/** Décidée : écartée, modifiée, ou gardée telle qu'elle peut entrer (« Je confirme » compris). */
+export const isDecided = (o: Objection, d: Decision | undefined): boolean => Boolean(d) && (d!.choice !== "keep" || readyToKeep(o, d));
 
 /** Le geste d'une Correction une fois décidée : « Modifier » en fait toujours un texte. */
 export type Gesture = "text" | "move" | "remove";
+const gestureOfCorrection = (c: Correction | null | undefined): Gesture | null => (isText(c) ? "text" : (c?.action ?? null));
 export function gestureOf(o: Objection, d?: Decision): Gesture | null {
-  if (d?.choice === "edit" || isText(o.correction)) return "text";
-  return o.correction?.action ?? null;
+  return d?.choice === "edit" ? "text" : gestureOfCorrection(o.correction);
 }
 
 /**
@@ -287,6 +292,62 @@ export function settle(decisions: Decisions, all: Objection[], members: Objectio
   const mine = gestureOf(chosen, decision);
   for (const m of members) if (m.id !== id && !next[m.id] && clash(mine, gestureOf(m))) next[m.id] = { choice: "dismiss", replacedBy: id };
   return next;
+}
+
+/** Annuler une Décision : celles qu'elle avait remplacées redeviennent à décider. */
+export function undecide(decisions: Decisions, id: string): Decisions {
+  return Object.fromEntries(Object.entries(decisions).filter(([k, d]) => k !== id && d.replacedBy !== id));
+}
+
+/** Ce que la personne a décidé et écrit : ce que la base enregistre d'un coup. */
+export interface Choices {
+  decisions: Decisions;
+  manual: ManualCorrection[];
+}
+
+/** La correction à la main d'une Ligne qui ne peut pas entrer avec ce que la personne vient de garder sort : la décision la plus récente l'emporte, et se voit. */
+function dropClashingManual(manual: ManualCorrection[], target: Objection | undefined, d: Decision): ManualCorrection[] {
+  if (!target?.line || d.choice === "dismiss") return manual;
+  const mine = gestureOf(target, d);
+  return manual.filter((m) => m.line !== target.line || !clash(mine, gestureOfCorrection(m.correction)));
+}
+
+/** Une Décision (ou son annulation, `null`) sur une Objection, appliquée aux choix de la personne. */
+export function choose(c: Choices, all: Objection[], id: string, d: Decision | null): Choices {
+  if (!d) return { decisions: undecide(c.decisions, id), manual: c.manual };
+  return { decisions: decide(c.decisions, all, id, d), manual: dropClashingManual(c.manual, all.find((o) => o.id === id), d) };
+}
+
+/** Trancher un Conflit, appliqué aux choix de la personne. */
+export function chooseInConflict(c: Choices, all: Objection[], members: Objection[], id: string, d: Decision): Choices {
+  return { decisions: settle(c.decisions, all, members, id, d), manual: dropClashingManual(c.manual, all.find((o) => o.id === id), d) };
+}
+
+/** Une correction à la main : elle écarte la Correction gardée de cette Ligne qui ne peut pas entrer avec elle. */
+export function addManual(c: Choices, all: Objection[], m: ManualCorrection): Choices {
+  const mine = gestureOfCorrection(m.correction);
+  const decisions = { ...c.decisions };
+  for (const o of all) {
+    const d = decisions[o.id];
+    if (o.line === m.line && d && d.choice !== "dismiss" && clash(mine, gestureOf(o, d))) decisions[o.id] = { choice: "dismiss", replacedBy: m.id };
+  }
+  return { decisions, manual: [...c.manual, m] };
+}
+
+/**
+ * Remettre une Ligne comme dans le CV de base : ses corrections à la main s'en vont, ses retraits
+ * gardés redeviennent à décider — et ceux de son entrée, qui l'emportait avec elle.
+ */
+export function restoreLine(c: Choices, all: Objection[], base: BaseLine[], lineId: string): Choices {
+  const line = base.find((b) => b.id === lineId);
+  const lines = new Set([lineId, ...(line?.parentId ? [line.parentId] : [])]);
+  // Seuls les retraits GARDÉS repartent : un retrait déjà écarté reste écarté.
+  const keptRemove = (id: string, d: Decision) => d.choice === "keep" && all.some((o) => o.id === id && o.line !== null && lines.has(o.line) && o.correction?.action === "remove");
+  const parentRemovedByHand = (m: ManualCorrection) => m.line !== lineId && lines.has(m.line) && m.correction.action === "remove";
+  return {
+    decisions: Object.fromEntries(Object.entries(c.decisions).filter(([id, d]) => !keptRemove(id, d))),
+    manual: c.manual.filter((m) => m.line !== lineId && !parentRemovedByHand(m)),
+  };
 }
 
 /** Ce qui entre dans la Version adaptée : les Corrections décidées, dans l'ordre (Jury, Demande, personne). */
@@ -397,29 +458,19 @@ export function adaptedVersion(base: BaseLine[], applied: Applied[]): AdaptedLin
 
 // --- l'écran ---------------------------------------------------------------------------------
 
-export type GroupKey = "request" | Severity | "notes";
-export interface Group {
-  key: GroupKey;
-  items: Objection[];
-}
-
-/** Pour l'écran de relecture : la Demande en plus, puis par Gravité ; ce qui n'a pas de Correction à part. */
-export function groupsOf(jury: Objection[], request: Objection[]): Group[] {
-  const groups: Group[] = [{ key: "request", items: request.filter((o) => o.correction) }];
-  for (const s of SEVERITIES) groups.push({ key: s, items: jury.filter((o) => o.correction && o.severity === s) });
-  groups.push({ key: "notes", items: [...jury, ...request].filter((o) => !o.correction) });
-  return groups.filter((g) => g.items.length > 0);
-}
+/** La Gravité la plus haute d'un ensemble d'Objections (null : aucune, ou seulement « Ta demande »). */
+export const worstOf = (os: Objection[]): Severity | null => SEVERITIES.find((s) => os.some((o) => o.severity === s)) ?? null;
 
 /**
- * Le bac d'une Objection : une Correction à décider (`fix`), une Correction qui ajoute un mot que
- * rien ne prouve (`confirm` : « Je confirme » ou rien), ou pas de Correction possible (`none` :
+ * Le bac d'une Objection : une Correction à décider (`decide`), une Correction qui ajoute un mot
+ * que rien ne prouve (`confirm` : « Je confirme » ou rien), ou pas de Correction possible (`none` :
  * écartée par les règles d'honnêteté, ou visant tout le CV).
  */
-export type Tray = "fix" | "confirm" | "none";
+export type Tray = "decide" | "confirm" | "none";
+export const TRAYS: readonly Tray[] = ["decide", "confirm", "none"];
 export function trayOf(o: Objection): Tray {
   if (!o.correction || !o.line) return "none";
-  return isText(o.correction) && o.correction.unsourced.length > 0 ? "confirm" : "fix";
+  return needsConfirm(o) ? "confirm" : "decide";
 }
 
 /**
@@ -458,9 +509,9 @@ export function verdictsOf(a: Pick<Adaptation, "objections" | "requestCorrection
   const judges: Judge[] = [...JUDGES, ...(a.requestCorrections.length ? (["request"] as const) : [])];
   return judges.map((judge) => {
     const mine = all.filter((o) => o.judges.includes(judge));
-    const worst = SEVERITIES.find((s) => mine.some((o) => o.severity === s)) ?? null;
+    const worst = worstOf(mine);
     const decidable = mine.filter((o) => trayOf(o) !== "none");
-    const decided = decidable.filter((o) => a.decisions[o.id]).length;
+    const decided = decidable.filter((o) => isDecided(o, a.decisions[o.id])).length;
     return { judge, worst, total: mine.length, open: decidable.length - decided, decided };
   });
 }
@@ -468,7 +519,7 @@ export function verdictsOf(a: Pick<Adaptation, "objections" | "requestCorrection
 /** Où en est la personne : les Corrections décidées (gardées, modifiées, écartées) sur celles à décider. */
 export function progressOf(a: Pick<Adaptation, "objections" | "requestCorrections" | "decisions">): { decided: number; total: number } {
   const open = [...a.objections, ...a.requestCorrections].filter((o) => trayOf(o) !== "none");
-  return { decided: open.filter((o) => a.decisions[o.id]).length, total: open.length };
+  return { decided: open.filter((o) => isDecided(o, a.decisions[o.id])).length, total: open.length };
 }
 
 /** Pour l'aperçu : les Objections qui visent chaque Ligne. */
@@ -476,6 +527,57 @@ export function objectionsByLine(all: Objection[]): Map<string, Objection[]> {
   const out = new Map<string, Objection[]>();
   for (const o of all) if (o.line) out.set(o.line, [...(out.get(o.line) ?? []), o]);
   return out;
+}
+
+/** Le repère d'une Ligne dans l'aperçu : ses Objections, la plus grave, ce qui reste à décider, un Conflit. */
+export interface LineMark {
+  count: number;
+  worst: Severity | null;
+  open: number;
+  conflict: boolean;
+}
+export function lineMarks(all: Objection[], decisions: Decisions, conflicts: Map<string, Objection[]>): Map<string, LineMark> {
+  const out = new Map<string, LineMark>();
+  for (const [line, os] of objectionsByLine(all)) {
+    const open = os.filter((o) => trayOf(o) !== "none" && !isDecided(o, decisions[o.id])).length;
+    out.set(line, { count: os.length, worst: worstOf(os), open, conflict: conflicts.has(line) });
+  }
+  return out;
+}
+
+/** Une rangée du panneau : une Objection, ou un Conflit (ses Corrections réunies, à trancher ensemble). */
+export interface PanelItem {
+  key: string;
+  line: string | null;
+  members: Objection[];
+  conflict: boolean;
+}
+export function panelItems(all: Objection[], conflicts: Map<string, Objection[]>): PanelItem[] {
+  const out: PanelItem[] = [];
+  const seen = new Set<string>();
+  for (const o of all) {
+    if (seen.has(o.id)) continue;
+    const group = o.line ? conflicts.get(o.line) : undefined;
+    const members = group?.includes(o) ? group : [o];
+    members.forEach((m) => seen.add(m.id));
+    out.push({ key: members.map((m) => m.id).join("+"), line: o.line, members, conflict: members.length > 1 });
+  }
+  return out;
+}
+/** Un Conflit se tranche dans le bac « à décider », même si l'une de ses options demande « Je confirme ». */
+export const itemTray = (item: PanelItem): Tray => (item.conflict ? "decide" : trayOf(item.members[0]));
+export const isRequest = (item: PanelItem): boolean => item.members[0].judges.includes("request");
+
+/** L'ordre du panneau : par Gravité (Ta demande d'abord) puis ordre du CV, ou l'ordre du CV seul. */
+export function sortItems(items: PanelItem[], order: "severity" | "cv", base: BaseLine[]): PanelItem[] {
+  const pos = new Map(base.map((l, i) => [l.id, i]));
+  const at = (x: PanelItem) => pos.get(x.line ?? "") ?? -1;
+  const rank = (x: PanelItem) => {
+    if (isRequest(x)) return 0;
+    const w = worstOf(x.members);
+    return w ? SEVERITIES.indexOf(w) + 1 : SEVERITIES.length + 1;
+  };
+  return [...items].sort((x, y) => (order === "cv" ? at(x) - at(y) : rank(x) - rank(y) || at(x) - at(y)));
 }
 
 /** Un morceau du diff mot à mot : gardé, retiré (barré) ou ajouté. */

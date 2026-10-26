@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { adaptedVersion, conflictsOf, contactsOf, decide, digestOf, effectiveCorrections, groupsOf, objectionsByLine, parseAdaptation, progressOf, readyToKeep, sameShare, sectionsOf, settle, stillUnsourced, trayOf, verdictsOf, wordDiff, type BaseLine, type Objection } from "../cv/adapt.ts";
+import { addManual, adaptedVersion, choose, chooseInConflict, conflictsOf, contactsOf, decide, digestOf, effectiveCorrections, isDecided, itemTray, lineMarks, objectionsByLine, panelItems, parseAdaptation, progressOf, readyToKeep, restoreLine, sameShare, sectionsOf, settle, sortItems, stillUnsourced, trayOf, verdictsOf, wordDiff, type BaseLine, type Objection } from "../cv/adapt.ts";
 
 /** Le CV de base copié au moment du jury (fictif). */
 const BASE: BaseLine[] = [
@@ -111,8 +111,12 @@ test("les Objections se rangent pour l'écran : la Demande, puis par Gravité ; 
     obj("o4", "pr1", { action: "remove" }, { severity: "minor" }),
   ];
   const requestCorrections = [obj("d1", "ed", { action: "remove" }, { severity: null, judges: ["request"] })];
-  const groups = groupsOf(objections, requestCorrections);
-  assert.deepEqual(groups.map((g) => [g.key, g.items.map((i) => i.id)]), [["request", ["d1"]], ["blocking", ["o1"]], ["minor", ["o4"]], ["notes", ["o2", "o3"]]]);
+  const items = panelItems([...objections, ...requestCorrections], new Map());
+  const decide = sortItems(items.filter((i) => itemTray(i) === "decide"), "severity", BASE);
+  assert.deepEqual(decide.map((i) => i.key), ["d1", "o1", "o4"]);
+  assert.deepEqual(items.filter((i) => itemTray(i) === "none").map((i) => i.key), ["o2", "o3"]);
+  // Ordre du CV : la position de la ligne, celle qui vise tout le CV d'abord.
+  assert.deepEqual(sortItems(items, "cv", BASE).map((i) => i.key), ["o3", "d1", "o1", "o4", "o2"]);
 });
 
 test("l'empreinte change avec la Version adaptée et avec l'en-tête du PDF", () => {
@@ -201,9 +205,9 @@ test("conflit : des Juges différents qui tirent en sens contraires sur une lign
 });
 
 test("les bacs : à décider, à confirmer (mot sans source), sans correction possible (écartée ou tout le CV)", () => {
-  assert.equal(trayOf(obj("a", "sk", rewrite("Languages: Python, SQL"))), "fix");
+  assert.equal(trayOf(obj("a", "sk", rewrite("Languages: Python, SQL"))), "decide");
   assert.equal(trayOf(obj("b", "sk", rewrite("Languages: Python, SQL, Kubernetes", ["Kubernetes"]))), "confirm");
-  assert.equal(trayOf(obj("c", "sk", { action: "remove" })), "fix");
+  assert.equal(trayOf(obj("c", "sk", { action: "remove" })), "decide");
   assert.equal(trayOf(obj("d", "sk", null, { dropped: { why: "skill", terms: ["Java"] } })), "none");
   assert.equal(trayOf(obj("e", null, rewrite("x"))), "none");
 });
@@ -248,4 +252,65 @@ test("diff mot à mot : ce qui reste, ce qui part (barré), ce qui arrive", () =
   assert.equal(tail.map((p) => p.text).join(""), "par seconde mesurés sur un portable");
   assert.equal(sameShare(wordDiff("a b c", "a b c")), 1);
   assert.ok(sameShare(wordDiff("Trésorière du club d'aviron", "Moteur d'appariement en C++")) < 0.34);
+});
+
+test("annuler une décision : celle qu'elle avait remplacée redevient à décider (pas « Remplacée » pour rien)", () => {
+  const objections = [obj("o1", "xp2", rewrite("Presented weekly results")), obj("o2", "xp2", rewrite("Presented results in Lyon"), { judges: ["recruiter"] })];
+  let c = choose({ decisions: {}, manual: [] }, objections, "o1", { choice: "keep" });
+  c = choose(c, objections, "o2", { choice: "keep" });
+  assert.deepEqual(c.decisions, { o1: { choice: "dismiss", replacedBy: "o2" }, o2: { choice: "keep" } });
+  c = choose(c, objections, "o2", null);
+  assert.deepEqual(c.decisions, {});
+});
+
+test("décision et correction à la main : la plus récente l'emporte et se voit dans l'aperçu", () => {
+  const objections = [obj("o1", "xp2", rewrite("Presented weekly results to 12 managers"))];
+  const hand = { id: "m1", line: "xp2", correction: { action: "rewrite" as const, text: "Presented results to the team", unsourced: [], from: {} } };
+  // À la main d'abord, puis garder la Correction du Juge : la main s'efface, la Correction se voit.
+  let c = addManual({ decisions: {}, manual: [] }, objections, hand);
+  c = choose(c, objections, "o1", { choice: "keep" });
+  assert.deepEqual(c.manual, []);
+  const seen = (x: typeof c) => adaptedVersion(BASE, effectiveCorrections({ objections, requestCorrections: [], ...x })).find((l) => l.id === "xp2")?.text;
+  assert.equal(seen(c), "Presented weekly results to 12 managers");
+  // Puis à la main de nouveau : la Correction gardée est écartée (« Remplacée »), la main se voit.
+  c = addManual(c, objections, { ...hand, id: "m2" });
+  assert.deepEqual(c.decisions.o1, { choice: "dismiss", replacedBy: "m2" });
+  assert.equal(seen(c), "Presented results to the team");
+  // Une correction à la main qui ne contredit pas (un déplacement) ne touche à rien.
+  c = choose(c, objections, "o1", { choice: "keep" });
+  c = addManual(c, objections, { id: "m3", line: "xp2", correction: { action: "move", before: "xp1", after: null, scope: "line" } });
+  assert.deepEqual(c.decisions.o1, { choice: "keep" });
+  // Trancher un conflit retire aussi la correction à la main contraire.
+  const rivals = [obj("a", "sk", rewrite("Languages: Python")), obj("b", "sk", { action: "remove" }, { judges: ["manager"] })];
+  const handSk = { id: "m4", line: "sk", correction: { action: "rewrite" as const, text: "Languages: SQL", unsourced: [], from: {} } };
+  const settled = chooseInConflict({ decisions: {}, manual: [handSk] }, rivals, rivals, "b", { choice: "keep" });
+  assert.deepEqual(settled.manual, []);
+});
+
+test("remettre une puce dont l'entrée est retirée remet l'entrée ; un retrait écarté reste écarté", () => {
+  const objections = [obj("o1", "xp", { action: "remove" }), obj("o2", "pr", { action: "remove" })];
+  let c = choose({ decisions: {}, manual: [] }, objections, "o1", { choice: "keep" });
+  c = choose(c, objections, "o2", { choice: "dismiss" });
+  assert.equal(adaptedVersion(BASE, effectiveCorrections({ objections, requestCorrections: [], ...c })).some((l) => l.id === "xp1"), false);
+  const back = restoreLine(c, objections, BASE, "xp1");
+  const version = adaptedVersion(BASE, effectiveCorrections({ objections, requestCorrections: [], ...back }));
+  assert.ok(version.some((l) => l.id === "xp") && version.some((l) => l.id === "xp1"));
+  assert.deepEqual(back.decisions, { o2: { choice: "dismiss" } });
+  // Retirée à la main avec son entrée : pareil.
+  const byHand = restoreLine({ decisions: {}, manual: [{ id: "m1", line: "pr", correction: { action: "remove" } }] }, [], BASE, "pr1");
+  assert.deepEqual(byHand.manual, []);
+  // Remettre une puce dont l'entrée n'a qu'un retrait ÉCARTÉ ne change pas cette décision.
+  const kept = restoreLine({ decisions: { o2: { choice: "dismiss" } }, manual: [] }, objections, BASE, "pr1");
+  assert.deepEqual(kept.decisions, { o2: { choice: "dismiss" } });
+});
+
+test("décidée = une seule règle : un « garder » sans « Je confirme » sur un mot sans source n'est pas décidé", () => {
+  const unsure = obj("o1", "pr1", rewrite("Matching engine, Kubernetes", ["Kubernetes"]));
+  assert.equal(isDecided(unsure, { choice: "keep" }), false);
+  assert.equal(isDecided(unsure, { choice: "keep", confirmed: true }), true);
+  assert.equal(isDecided(unsure, { choice: "dismiss" }), true);
+  const a = { objections: [unsure], requestCorrections: [], decisions: { o1: { choice: "keep" as const } } };
+  assert.deepEqual(progressOf(a), { decided: 0, total: 1 });
+  assert.equal(verdictsOf(a)[0].open, 1);
+  assert.equal(lineMarks(a.objections, a.decisions, new Map()).get("pr1")?.open, 1);
 });

@@ -13,16 +13,9 @@
  */
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/icons";
-import { sectionsOf, type AdaptedLine, type Header, type Severity } from "@/lib/cv/adapt";
+import { sectionsOf, type AdaptedLine, type Header, type LineMark } from "@/lib/cv/adapt";
 import { entryLines, entryParts } from "@/lib/cv/entry";
 import { SEVERITY_LABEL } from "./card";
-
-export interface LineMark {
-  count: number;
-  worst: Severity | null;
-  open: number;
-  conflict: boolean;
-}
 
 interface PaperProps {
   lines: AdaptedLine[];
@@ -47,6 +40,8 @@ function markLabel(m: LineMark | undefined): string {
 export function Paper({ lines, header, marks, hot, selected, flash, showChanges, onSelect }: PaperProps) {
   const root = useRef<HTMLDivElement>(null);
   const [focusId, setFocusId] = useState<string>("header");
+  // La ligne qui avait le focus a été retirée : l'en-tête reprend l'arrêt de tabulation du CV.
+  const stop = focusId === "header" || lines.some((l) => l.id === focusId) ? focusId : "header";
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(root.current?.querySelectorAll<HTMLElement>("[data-pline]") ?? [])];
@@ -77,7 +72,7 @@ export function Paper({ lines, header, marks, hot, selected, flash, showChanges,
       "data-flash": flash === id || undefined,
       "data-changed": (showChanges && change) || undefined,
       role: "button" as const,
-      tabIndex: focusId === id ? 0 : -1,
+      tabIndex: stop === id ? 0 : -1,
       "aria-pressed": selected === id,
       onClick: () => {
         setFocusId(id);
@@ -114,7 +109,7 @@ export function Paper({ lines, header, marks, hot, selected, flash, showChanges,
           data-selected={selected === "header" || undefined}
           data-empty={!name || undefined}
           role="button"
-          tabIndex={focusId === "header" ? 0 : -1}
+          tabIndex={stop === "header" ? 0 : -1}
           aria-pressed={selected === "header"}
           onClick={() => {
             setFocusId("header");

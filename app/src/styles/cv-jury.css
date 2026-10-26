@@ -7,14 +7,17 @@
    flottantes, plancher 11 px, contrastes ≥ 4,5.
    ============================================================================= */
 
-.cvj { gap: 16px; }
+.cvj {
+  gap: 16px;
+  /* L'aperçu et la ligne citée : la police du PDF (Times), la seule à empattement de l'app. */
+  --pp-font: "Times New Roman", Times, "Liberation Serif", "Nimbus Roman", serif;
+}
 
 /* ---- chargement, statut, confirmation ---- */
 .cvj-sk { display: flex; flex-direction: column; gap: 16px; }
 .cvj-sk-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .cvj-sk-paper { aspect-ratio: 210 / 297; max-height: 760px; border-radius: var(--r-2); }
 .cvj-sk-side { height: 560px; border-radius: var(--r-4); }
-.cvj-sk-band { display: none; }
 @media (min-width: 1100px) { .cvj-sk-split { grid-template-columns: minmax(0, 1fr) minmax(400px, 440px); } }
 
 .cvj-status {
@@ -71,7 +74,7 @@
     height: 42px; padding: 0 12px; font-size: 1.3rem; font-weight: 500; color: var(--ink-3);
   }
   .cvj-panes button[aria-selected="true"] { color: var(--ink); }
-  .cvj-panes button[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .cvj-panes button[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; background: var(--accent); border-radius: var(--r-pill); }
   .cvj-split[data-pane="jury"] .cvj-doc, .cvj-split[data-pane="cv"] .cvj-side { display: none; }
   .jf { position: sticky; bottom: 0; z-index: var(--z-sticky); }
   .jf-pane { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--r-3); }
@@ -98,20 +101,24 @@
   padding: calc(30 * var(--pt)) var(--pp-mx) calc(24 * var(--pt));
   border: 1px solid var(--line); border-radius: var(--r-1);
   background: var(--bg-panel); color: var(--ink);
-  font-family: "Times New Roman", Times, "Liberation Serif", "Nimbus Roman", serif;
+  font-family: var(--pp-font);
   font-kerning: normal;
 }
-:root[data-theme="light"] .pp { box-shadow: var(--sh-1); }
 .pp b { font-weight: 700; }
 .pp-line, .pp-head {
-  position: relative; display: block; margin: 0 -4px; padding: 0 4px; border-radius: 2px;
+  position: relative; display: block; margin: 0 -4px; padding: 0 4px; border-radius: var(--r-0);
   cursor: pointer; transition: background-color var(--t-fast), box-shadow var(--t-fast);
 }
 .pp-line:hover, .pp-head:hover { background: var(--hover); }
 .pp-line[data-hot], .pp-line[data-selected], .pp-head[data-selected] { background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-line); }
-.pp-line[data-changed] .pp-text, .pp-line[data-changed] .pp-ital { background: color-mix(in oklab, var(--ok) 17%, transparent); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.pp-line[data-flash] { animation: pp-flash 900ms var(--ease); }
-@keyframes pp-flash { from { background-color: color-mix(in oklab, var(--ok) 38%, transparent); } }
+.pp-line[data-changed] .pp-text, .pp-line[data-changed] .pp-ital { background: color-mix(in oklab, var(--ok) 17%, transparent); border-radius: var(--r-0); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* L'éclair d'une ligne qui vient de changer : un voile qui s'efface (opacité seule, DESIGN › Motion). */
+.pp-line[data-flash]::after {
+  content: ""; position: absolute; inset: 0; border-radius: var(--r-0); pointer-events: none;
+  background: color-mix(in oklab, var(--ok) 30%, transparent);
+  animation: pp-flash calc(var(--t-switch) * 2) var(--ease) forwards;
+}
+@keyframes pp-flash { from { opacity: 1; } to { opacity: 0; } }
 
 .pp-head { margin-bottom: max(4px, calc(2 * var(--pt))); text-align: center; }
 .pp-name { font-size: max(20px, calc(17 * var(--pt))); line-height: 1.12; font-weight: 700; }
@@ -202,7 +209,7 @@
 }
 .jp-trays button:hover { color: var(--ink-2); }
 .jp-trays button[aria-selected="true"] { color: var(--ink); }
-.jp-trays button[aria-selected="true"]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.jp-trays button[aria-selected="true"]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: var(--r-pill); background: var(--accent); }
 .jp-tray-n { font: 500 1.1rem var(--font-mono); color: var(--ink-3); }
 .jp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 16px 0; }
 .jp-chip {
@@ -240,7 +247,7 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
 /* Une objection : une rangée à filets, jamais une carte dans la carte. */
 .jc { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; border-top: 1px solid var(--line-soft); transition: background-color var(--t-fast); }
 .jp-list > .jc:first-child { border-top: 0; }
-.jp-tools + #jp-list > .ja + .jp-list > .jc:first-child, .ja + .jp-list > .jc:first-child { border-top: 1px solid var(--line-soft); }
+.ja + .jp-list > .jc:first-child { border-top: 1px solid var(--line-soft); }
 .jc[data-hot] { background: var(--hover); }
 .jc:focus { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .jc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 1.15rem; color: var(--ink-3); }
@@ -248,7 +255,6 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
 .cv-badge.jc-sev.is-blocking { color: var(--danger); background: transparent; border-color: color-mix(in oklab, var(--danger) 60%, transparent); }
 .cv-badge.jc-sev.is-important { color: var(--warn); background: transparent; border-color: color-mix(in oklab, var(--warn) 60%, transparent); }
 .cv-badge.jc-sev.is-minor { color: var(--ink-3); background: transparent; border-color: var(--line-strong); }
-.cv-badge.jc-sev.is-request { color: var(--accent-bright); }
 .cv-badge.jc-clash { color: var(--accent-bright); background: transparent; border-style: dashed; }
 
 .jc-line {
@@ -262,7 +268,9 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
 .jc-line:hover .jc-line-go, .jc-line:focus-visible .jc-line-go { opacity: 1; }
 .jc-reasons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 1.3rem; line-height: 1.5; color: var(--ink); text-wrap: pretty; }
 .jc-who { color: var(--ink-3); font-size: 1.2rem; }
-.jc-fix { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; padding: 8px 10px; border-radius: var(--r-2); background: var(--bg-inset); }
+.jc-corr { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; padding: 8px 10px; border-radius: var(--r-2); background: var(--bg-inset); }
+.jc-others { align-self: flex-start; font-size: 1.15rem; color: var(--ink-3); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.jc-others:hover { color: var(--ink-2); text-decoration-color: currentColor; }
 .jc-kind { font-size: 1.1rem; font-weight: 600; color: var(--ink-3); }
 .jc-prose { font-size: 1.3rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 .jc-note { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); text-wrap: pretty; }
@@ -272,8 +280,8 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
 
 /* Le diff : barré = ce qui part, surligné = ce qui arrive (la couleur de « changé » dans le CV). */
 .jd { font-size: 1.3rem; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
-.jd del { color: var(--ink-2); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--danger) 75%, var(--ink-3)); background: color-mix(in oklab, var(--danger) 11%, transparent); border-radius: 2px; }
-.jd ins { color: var(--ink); text-decoration: none; background: color-mix(in oklab, var(--ok) 18%, transparent); border-radius: 2px; }
+.jd del { color: var(--ink-2); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--danger) 75%, var(--ink-3)); background: color-mix(in oklab, var(--danger) 11%, transparent); border-radius: var(--r-0); }
+.jd ins { color: var(--ink); text-decoration: none; background: color-mix(in oklab, var(--ok) 18%, transparent); border-radius: var(--r-0); }
 .jd-blocks { display: flex; flex-direction: column; gap: 3px; }
 .jd-blocks del, .jd-blocks ins { width: fit-content; padding: 0 2px; }
 
@@ -299,7 +307,7 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
 .jl-top { margin: 0 0 2px -8px; }
 .cv-back-ico { transform: rotate(180deg); }
 .jl-title { margin-top: 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
-.jl-quote { font-family: "Times New Roman", Times, "Liberation Serif", serif; font-size: 1.45rem; line-height: 1.4; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
+.jl-quote { font-family: var(--pp-font); font-size: 1.45rem; line-height: 1.4; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
 .jl-tools { display: flex; flex-wrap: wrap; gap: 4px; }
 .jl-down { transform: rotate(90deg); }
 .jl .jp-list { margin: 0 -16px; border-top: 1px solid var(--line-soft); }
@@ -330,7 +338,7 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
   .jp-history .iconbtn { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pp-line[data-flash] { animation: none; }
+  .pp-line[data-flash]::after { animation: none; opacity: 0; }
   .pp-line, .pp-head, .jc, .jv-cell, .jc-line-go { transition: none; }
 }
 
