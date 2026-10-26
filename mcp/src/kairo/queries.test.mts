@@ -21,7 +21,10 @@ describe("bestOpportunities", () => {
 
   it("trie par score décroissant et respecte la limite", async () => {
     const rows = await bestOpportunities(client(), { scoreMin: 1, limite: 2 });
-    assert.deepEqual(rows.map((r) => r.id), [IDS.googleStage, IDS.acmeJob]);
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      [IDS.googleStage, IDS.acmeJob],
+    );
   });
 
   it("exclut les offres expirées même avec un très bon score", async () => {
@@ -39,12 +42,18 @@ describe("bestOpportunities", () => {
     assert.deepEqual(byPays.map((r) => r.id).sort(), [IDS.acmeJob, IDS.multiCityWithZurich].sort());
 
     const byEntreprise = await bestOpportunities(client(), { entreprise: "goo", scoreMin: 1, limite: 20 });
-    assert.deepEqual(byEntreprise.map((r) => r.id), [IDS.googleStage]);
+    assert.deepEqual(
+      byEntreprise.map((r) => r.id),
+      [IDS.googleStage],
+    );
   });
 
   it("score_min relève la barre", async () => {
     const rows = await bestOpportunities(client(), { scoreMin: 90, limite: 20 });
-    assert.deepEqual(rows.map((r) => r.id), [IDS.googleStage]);
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      [IDS.googleStage],
+    );
   });
 
   it("pays « Suisse »/« Switzerland »/« CH » trouvent les 5 formes de Zurich et le multi-villes, jamais Prague ni Clichy", async () => {
@@ -98,7 +107,10 @@ describe("upcomingDeadlines", () => {
   it("ne garde que les échéances dans la fenêtre (score sans effet), triées, jamais une offre expirée ni sans échéance", async () => {
     const rows = await upcomingDeadlines(client(), { jours: 10, limite: 20, today: TODAY });
     // Ordre attendu (échéance croissante) : dropped (+3j), googleStage (+5j), unscored (+8j).
-    assert.deepEqual(rows.map((r) => r.id), [IDS.dropped, IDS.googleStage, IDS.unscored]);
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      [IDS.dropped, IDS.googleStage, IDS.unscored],
+    );
   });
 });
 
@@ -121,12 +133,18 @@ describe("trackedApplications", () => {
 describe("searchOpportunities", () => {
   it("chaque mot doit être trouvé dans le titre ou l'entreprise", async () => {
     const rows = await searchOpportunities(client(), "google", 20);
-    assert.deepEqual(rows.map((r) => r.id), [IDS.googleStage]);
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      [IDS.googleStage],
+    );
   });
 
   it("plusieurs mots sont tous requis (ET), sur titre OU entreprise", async () => {
     const rows = await searchOpportunities(client(), "backend engineer", 20);
-    assert.deepEqual(rows.map((r) => r.id), [IDS.acmeJob]);
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      [IDS.acmeJob],
+    );
   });
 
   it("aucun mot exploitable → aucune requête, liste vide", async () => {

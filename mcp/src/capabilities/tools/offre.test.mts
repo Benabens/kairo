@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createFakeClient } from "../testing/fake-supabase.js";
-import { buildFixtures, IDS } from "../testing/fixtures.js";
-import { run } from "./offre.js";
+import { KairoError } from "../../core/errors.js";
+import { testCtx } from "../../testing/context.js";
+import { createFakeClient } from "../../testing/fake-supabase.js";
+import { buildFixtures, IDS } from "../../testing/fixtures.js";
+import tool from "./offre.js";
+
+const run = (db: SupabaseClient, args: Parameters<typeof tool.run>[1]) => tool.run(testCtx({ db }), args);
 
 const TODAY = "2026-01-10";
 function client() {
@@ -30,8 +34,11 @@ describe("outil offre", () => {
     assert.equal(out?.expiration?.raison, "Absente du board de l'entreprise.");
   });
 
-  it("rend null pour un id inconnu (l'appelant décide du message)", async () => {
-    const out = await run(client(), { id: "00000000-0000-4000-8000-000000000000" });
-    assert.equal(out, null);
+  it("jette une erreur typée « introuvable » pour un id inconnu (même message qu'une offre hors du compte)", async () => {
+    await assert.rejects(run(client(), { id: "00000000-0000-4000-8000-000000000000" }), (err: unknown) => {
+      assert.ok(err instanceof KairoError);
+      assert.equal(err.code, "introuvable");
+      return true;
+    });
   });
 });

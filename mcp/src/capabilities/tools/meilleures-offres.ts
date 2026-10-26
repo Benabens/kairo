@@ -1,0 +1,60 @@
+import { z } from "zod";
+import { defineTool } from "../../core/capability.js";
+import { KairoError } from "../../core/errors.js";
+import { summaryLine, summaryOf } from "../../kairo/format.js";
+import { KIND_VALUES, resolveKind } from "../../kairo/labels.js";
+import { bestOpportunities } from "../../kairo/queries.js";
+import { opportunitySummary, PAYS_DESCRIPTION } from "../../kairo/schemas.js";
+
+export default defineTool({
+  name: "meilleures_offres",
+  title: "Meilleures offres",
+  description:
+    "Les offres les mieux notées du compte connecté, triées par note (filtres : type, pays, entreprise, score minimum, limite). Offres retirées exclues.",
+  input: z.object({
+    type: z
+      .string()
+      .optional()
+      .describe(`Filtre par type d'offre (FR ou EN) : ${KIND_VALUES.join(", ")}, ou leurs noms français (stage, emploi, bourse…).`),
+    pays: z.string().optional().describe(PAYS_DESCRIPTION),
+    entreprise: z.string().optional().describe("Filtre texte sur le nom de l'entreprise (insensible à la casse)."),
+    score_min: z
+      .number()
+      .int()
+      .min(0)
+      .max(100)
+      .optional()
+      .describe("Score minimum (0-100). Par défaut 1 : écarte les offres jamais notées ou écartées par les règles."),
+    limite: z.number().int().min(1).max(100).optional().describe("Nombre d'offres au plus (défaut 20, max 100)."),
+  }),
+  output: z.object({ offres: z.array(opportunitySummary), total_renvoye: z.number().int() }),
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+
+  async run(ctx, input) {
+    let kind: string | undefined;
+    if (input.type) {
+      const resolved = resolveKind(input.type);
+      if (!resolved) {
+        throw new KairoError(
+          "entree_invalide",
+          `Type d'offre inconnu : « ${input.type} » (attendu : ${KIND_VALUES.join(", ")}, ou leur nom français).`,
+        );
+      }
+      kind = resolved;
+    }
+    const rows = await bestOpportunities(ctx.db, {
+      kind,
+      pays: input.pays,
+      entreprise: input.entreprise,
+      scoreMin: input.score_min ?? 1,
+      limite: input.limite ?? 20,
+    });
+    const offres = rows.map(summaryOf);
+    return { offres, total_renvoye: offres.length };
+  },
+
+  render(out) {
+    if (out.offres.length === 0) return "Aucune offre ne correspond à ces filtres.";
+    return out.offres.map((o, i) => `${i + 1}. ${summaryLine(o)}`).join("\n");
+  },
+});

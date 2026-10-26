@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createFakeClient } from "../testing/fake-supabase.js";
-import { APP_IDS, buildFixtures } from "../testing/fixtures.js";
-import { run } from "./suivi.js";
+import { testCtx } from "../../testing/context.js";
+import { createFakeClient } from "../../testing/fake-supabase.js";
+import { APP_IDS, buildFixtures } from "../../testing/fixtures.js";
+import tool from "./suivi.js";
+
+const run = (db: SupabaseClient, args: Parameters<typeof tool.run>[1]) => tool.run(testCtx({ db }), args);
 
 const TODAY = "2026-01-10";
 function client() {

@@ -43,11 +43,7 @@ function parseGap(raw: unknown): FitGap | null {
 }
 
 /** `null` = jamais analysée (pas de ligne d'éligibilité) — ne pas confondre avec « rien ne bloque ». */
-export function parseEligibility(row: {
-  fit_verdict?: unknown;
-  fit_gaps?: unknown;
-  fit_checked_at?: unknown;
-}): Eligibility | null {
+export function parseEligibility(row: { fit_verdict?: unknown; fit_gaps?: unknown; fit_checked_at?: unknown }): Eligibility | null {
   if (!LEVELS.includes(row.fit_verdict as string)) return null;
   const points = Array.isArray(row.fit_gaps) ? row.fit_gaps.map(parseGap).filter((g): g is FitGap => g !== null) : [];
   const verdict = row.fit_verdict as FitLevel;

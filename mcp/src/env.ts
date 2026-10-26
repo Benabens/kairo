@@ -17,9 +17,7 @@ export function loadEnv(): KairoEnv {
   const supabaseUrl = process.env.KAIRO_SUPABASE_URL;
   const supabaseAnonKey = process.env.KAIRO_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error(
-      "KAIRO_SUPABASE_URL et KAIRO_SUPABASE_ANON_KEY sont requises (copier mcp/.env.example en mcp/.env).",
-    );
+    throw new Error("KAIRO_SUPABASE_URL et KAIRO_SUPABASE_ANON_KEY sont requises (copier mcp/.env.example en mcp/.env).");
   }
   return {
     supabaseUrl,

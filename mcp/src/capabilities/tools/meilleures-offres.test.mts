@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createFakeClient } from "../testing/fake-supabase.js";
-import { buildFixtures, IDS } from "../testing/fixtures.js";
-import { humanText, run } from "./meilleures-offres.js";
+import { testCtx } from "../../testing/context.js";
+import { createFakeClient } from "../../testing/fake-supabase.js";
+import { buildFixtures, IDS } from "../../testing/fixtures.js";
+import tool from "./meilleures-offres.js";
+
+const run = (db: SupabaseClient, args: Parameters<typeof tool.run>[1]) => tool.run(testCtx({ db }), args);
+const humanText = tool.render;
 
 const TODAY = "2026-01-10";
 function client() {
@@ -20,10 +24,7 @@ describe("outil meilleures_offres", () => {
   it("résout un type en français ou en anglais", async () => {
     const fr = await run(client(), { type: "stage" });
     const en = await run(client(), { type: "internship" });
-    assert.deepEqual(
-      fr.offres.map((o) => o.id).sort(),
-      en.offres.map((o) => o.id).sort(),
-    );
+    assert.deepEqual(fr.offres.map((o) => o.id).sort(), en.offres.map((o) => o.id).sort());
     assert.ok(fr.offres.map((o) => o.id).includes(IDS.googleStage));
   });
 

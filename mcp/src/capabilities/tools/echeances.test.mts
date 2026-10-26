@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { todayIso } from "../kairo/format.js";
-import { createFakeClient } from "../testing/fake-supabase.js";
-import { buildFixtures, IDS } from "../testing/fixtures.js";
-import { run } from "./echeances.js";
+import { todayIso } from "../../kairo/format.js";
+import { testCtx } from "../../testing/context.js";
+import { createFakeClient } from "../../testing/fake-supabase.js";
+import { buildFixtures, IDS } from "../../testing/fixtures.js";
+import tool from "./echeances.js";
+
+const run = (db: SupabaseClient, args: Parameters<typeof tool.run>[1]) => tool.run(testCtx({ db }), args);
 
 // `echeances.run` calcule lui-même « aujourd'hui » (todayIso()) : les fixtures doivent s'aligner dessus.
 const TODAY = todayIso();

@@ -1,20 +1,22 @@
 #!/usr/bin/env node
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+/**
+ * Point d'entrée stdio (Claude Code / Claude Desktop de Ben : `node --env-file=mcp/.env mcp/dist/server.js`).
+ * Même contrat qu'en v1 : variables KAIRO_SUPABASE_*, session de `npm run login`, stdio.
+ */
+import { openStdioSession } from "./auth/stdio/session.js";
+import { createKairoEngine } from "./bootstrap.js";
 import { loadEnv } from "./env.js";
-import { createUserClient } from "./supabase-client.js";
-import { registerTools } from "./tools/index.js";
+import { serveStdio } from "./transport/stdio.js";
 
 async function main(): Promise<void> {
   const env = loadEnv();
-  const sb = await createUserClient(env);
-
-  const server = new McpServer({ name: "kairo", version: "0.1.0" });
-  registerTools(server, sb);
-
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  console.error("Kairo MCP (stdio) prêt — 5 outils de lecture enregistrés.");
+  const auth = await openStdioSession(env);
+  const engine = await createKairoEngine();
+  await serveStdio(engine, auth);
+  const r = engine.registry;
+  console.error(
+    `Kairo MCP (stdio) prêt — ${r.tools.length} outils, ${r.resources.length + r.templates.length} ressources, ${r.prompts.length} prompts, ${r.apps.length} apps.`,
+  );
 }
 
 main().catch((err) => {

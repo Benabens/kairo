@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fromDbError } from "../core/errors.js";
 import {
   APPLICATION_COLUMNS,
   DETAIL_COLUMNS,
@@ -8,11 +9,12 @@ import {
   type OpportunityRow,
   type TrackedApplicationRow,
 } from "./columns.js";
-import { resolveCountry, type CountryFilter } from "./pays.js";
+import { type CountryFilter, resolveCountry } from "./pays.js";
 import { ilikePattern, likeContains, searchWords } from "./search-words.js";
 
-function unwrap<T>(result: { data: T | null; error: { message: string } | null }): T | null {
-  if (result.error) throw new Error(result.error.message);
+/** Erreur PostgREST → `KairoError` typée (le message brut va au journal, jamais au client). */
+function unwrap<T>(result: { data: T | null; error: { message: string; code?: string } | null }): T | null {
+  if (result.error) throw fromDbError(result.error);
   return result.data;
 }
 
@@ -55,7 +57,7 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
     .order("score", { ascending: false, nullsFirst: false })
     .order("scraped_at", { ascending: false })
     .limit(paysFetchLimit(f.limite, country !== null));
-  if (error) throw new Error(error.message);
+  if (error) throw fromDbError(error);
   const rows = (data ?? []) as unknown as OpportunityRow[];
   return filterByCountry(rows, country, f.limite);
 }
@@ -88,7 +90,7 @@ export async function upcomingDeadlines(sb: SupabaseClient, f: DeadlineFilters):
   if (country) q = q.or(country.orExpr);
   else if (f.pays) q = q.ilike("location", likeContains(f.pays));
   const { data, error } = await q.order("deadline", { ascending: true }).limit(paysFetchLimit(f.limite, country !== null));
-  if (error) throw new Error(error.message);
+  if (error) throw fromDbError(error);
   const rows = (data ?? []) as unknown as OpportunityRow[];
   return filterByCountry(rows, country, f.limite);
 }
@@ -102,7 +104,7 @@ export async function trackedApplications(sb: SupabaseClient, limite: number): P
     .neq("status", "ignored")
     .order("updated_at", { ascending: false })
     .limit(limite);
-  if (error) throw new Error(error.message);
+  if (error) throw fromDbError(error);
   return (data ?? []) as unknown as TrackedApplicationRow[];
 }
 
@@ -122,7 +124,7 @@ export async function searchOpportunities(sb: SupabaseClient, query: string, lim
     .order("score", { ascending: false, nullsFirst: false })
     .order("scraped_at", { ascending: false })
     .limit(paysFetchLimit(limite, country !== null));
-  if (error) throw new Error(error.message);
+  if (error) throw fromDbError(error);
   const rows = (data ?? []) as unknown as OpportunityRow[];
   return filterByCountry(rows, country, limite);
 }
