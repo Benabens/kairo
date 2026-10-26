@@ -204,10 +204,41 @@ def _greenhouse_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     ]
 
 
+def _ashby_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
+    data = http.json(f"https://api.ashbyhq.com/posting-api/job-board/{target.slug}")
+    return [
+        Stub(
+            id=str(job.get("id")),
+            title=str(job.get("title") or "").strip(),
+            location=str(job.get("location") or ""),
+            url=str(job.get("jobUrl") or ""),
+        )
+        for job in data.get("jobs") or []
+    ]
+
+
+def _lever_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
+    host = "api.eu.lever.co" if target.region == "eu" else "api.lever.co"
+    data = http.json(f"https://{host}/v0/postings/{target.slug}", params={"mode": "json"})
+    return [
+        Stub(
+            id=str(job.get("id")),
+            title=str(job.get("text") or "").strip(),
+            location=str((job.get("categories") or {}).get("location") or ""),
+            url=str(job.get("hostedUrl") or ""),
+        )
+        for job in data or []
+    ]
+
+
 def source_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     """Les annonces ouvertes d'un board (la liste, sans les détails)."""
     if target.provider == "greenhouse":
         return _greenhouse_listing(http, target)
+    if target.provider == "ashby":
+        return _ashby_listing(http, target)
+    if target.provider == "lever":
+        return _lever_listing(http, target)
     if target.provider not in CONNECTORS:
         raise NotImplementedError(f"l'audit ne sait pas lister un board {target.provider}")
     return CONNECTORS[target.provider].listing(http, target)

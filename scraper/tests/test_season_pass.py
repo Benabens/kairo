@@ -63,6 +63,8 @@ class SeasonBoardsTests(unittest.TestCase):
                 ("greenhouse", "fiveringsllc"),
                 ("greenhouse", "akunacapital"),
                 ("greenhouse", "radixuniversity"),
+                # 26/10 : le board campus de Chicago Trading Company (docs/SOURCES.md § 16).
+                ("greenhouse", "chicagotradingcampus"),
             },
         )
 

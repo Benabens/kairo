@@ -448,7 +448,7 @@ Audit de couverture rejoué en répétition le 13/10 (catalogue réel + listes �
 
 ## 13. La passe « saison » : un stage qui s'ouvre, vu le jour même
 
-Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Ajoutées le 20/10 (§ 14) : Five Rings, Akuna Capital, Radix Trading (board « University »), une requête Greenhouse chacune. Citadel n'y est pas (conditions d'utilisation et défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
+Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par une passe à part du scan (08:23 → 20:23 UTC ; service cron Railway `kairo-season`, `scraper/cron.py season`, `docs/CRONS.md` — avant le 20/10 : `.github/workflows/season.yml`). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Ajoutées le 20/10 (§ 14) : Five Rings, Akuna Capital, Radix Trading (board « University »), une requête Greenhouse chacune. Ajouté le 26/10 (§ 16) : le board campus de Chicago Trading Company. Citadel n'y est pas (conditions d'utilisation et défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
 
 ```bash
 cd scraper && uv run python run.py --only season   # listes, puis le détail des seules nouvelles
@@ -537,3 +537,60 @@ le dit dans ses incidents).
 **Texte des annonces Citadel** : Kairo ne le lit pas (défi). Il viendra du navigateur de la
 personne qui ouvre l'annonce : capture côté utilisateur par l'extension — pas encore écrite,
 ticket #75.
+
+## 16. Startups à 100 M$ de revenu et trois firmes quant (26/10, branche `sources-6`)
+
+Brief de Cowork (26/10) : la liste de Ben des 44 startups passées à 100 M$ de revenu annuel en
+2026 (seule Linear était lue) et trois firmes quant absentes (TGS, Laurion, Chicago Trading
+Company). Pour chaque entreprise : la page carrière officielle lue par le client poli, la
+plateforme trouvée dans la page (lien, page embarquée, ou code de la page quand la liste
+s'affiche en JavaScript : Emergent et Skild AI appellent l'API Greenhouse), puis le board
+vérifié par l'API du fournisseur (nom du board ou de l'organisation). Les noms ambigus ont été
+départagés par l'annonce du cap des 100 M$ : Lassie = lassie.co (assureur pour animaux,
+Stockholm ; lassie.ai est une autre société, ≈ 10 M$), Pocket = heypocket.com (pas Pocket FM),
+Arena = arena.ai (ex-LMArena), Monarch = monarch.com (ex-Monarch Money), Scribe = scribe.com,
+Corgi = corgi.insure, Bowtie = bowtie.com.hk, Capacity = capacity.com, Owner = owner.com.
+
+**Inscrites, ouvertes à tous** (31 boards, comme les boards de fournisseur d'avant : conditions
+des employeurs non lues). Greenhouse : Tomorrow.io, Cresta, Payhawk (`payhawkio`), Venice.ai,
+Emergent (`emergentlabsinc`), Skild AI (`skildai-careers`), Chicago Trading Company (campus
+`chicagotradingcampus`, 100 % étudiant : `all_titles`, `season` ; postes confirmés
+`chicagotrading`), Laurion (vide). Ashby : Genspark, Hightouch (`hightouch-inc` — `hightouch`
+est l'ancien board), AfterQuery, Legora, turbopuffer, Scribe, Arena, Pliant, Paraform, Prime
+Intellect, Owner.com, Pocket, Deepgram, Decagon, MaintainX, MeshyAI (nom du catalogue), Exa,
+microagi, Monarch Money. Lever : ControlUp, Luxury Presence, TGS (`tgsmc`, vide). Laurion et TGS
+n'avaient aucune annonce publique le 26/10 : le board est celui de leur page (TGS) ou porte
+leur nom exact (Laurion, dont le site ne donne qu'une adresse e-mail) — une requête par jour,
+comme Old Mission.
+
+**Mesure** (26/10, `audit_coverage.py --only …` puis `run.py --only boards --source …` à blanc,
+sans base) : les 30 entreprises répondent ; ≈ 1 480 annonces listées, 28 étudiantes à la source
+dont 20 stages ; le filtre de titres en garde 257 (20 stages, 237 postes), 34 requêtes, 36 s,
+aucun incident. Coût quotidien : une requête par board. L'audit sait désormais lister un board
+Ashby ou Lever (`audit_coverage.source_listing`), comme un board Greenhouse.
+
+**Non couvertes** (aucune plateforme non gérée n'en réunit quatre : pas de connecteur écrit) :
+
+| Entreprise | Plateforme constatée | Pourquoi |
+|---|---|---|
+| Tive, Capacity | Rippling (`ats.rippling.com/tive-careers`, `/capacity`) | plateforme non gérée (2 entreprises) |
+| Bowtie, Keepit | Teamtailor (`career.bowtie.com.hk`, `careers.keepit.com`) | plateforme non gérée (2) |
+| Hugging Face | Workable (`apply.workable.com/huggingface`) | plateforme non gérée |
+| Lassie | JOIN (`join.com/companies/pettechstartup`) | plateforme non gérée ; lassie.co n'a pas de page carrière |
+| Kimi (Moonshot AI) | Moka (`app.mokahr.com/apply/moonshot`) | plateforme non gérée ; `careers.kimi.ai` ne l'affiche qu'en JavaScript |
+| DeepInfra | Gem (`jobs.gem.com/deep-infra`) | plateforme non gérée |
+| Horatio | JazzHR (`hirehoratiocx.applytojob.com`) | plateforme non gérée |
+| Kahua | Paycor Recruiting (iframe) | plateforme non gérée |
+| Raylo | Screenloop (`app.screenloop.com/careers/raylo`) | plateforme non gérée |
+| Corgi | site maison (`corgi.insure/careers/<poste>`) | ni plateforme ni API publique repérées |
+| WorldEngine | site maison statique (`worldengine.ai/careers/*.html`, 4 annonces) | sans plateforme |
+| Base44 | SmartRecruiters (board `Wix2` de Wix) | robots.txt de l'API interdit, aucun nouveau board accepté (§ 2) |
+| Workvivo | site carrière de Zoom (`careers.zoom.us`) | recherche refusée à un robot déclaré ; le robots.txt du Workday de Zoom interdit `/Zoom/` |
+| AHOY | — | aucune page carrière ni plateforme : recrutement annoncé sur LinkedIn seulement |
+| Meshy (en partie) | Feishu (`jobs.feishu.cn/welcometomeshyai`) | les postes en Chine ; le board Ashby est lu |
+
+**Pages rendues en JavaScript** : la skill `scrapling-official` a été regardée (brief, étape 4).
+Ses outils de collecte se font passer pour un navigateur (empreinte TLS, en-têtes « furtifs »)
+et savent passer un défi Cloudflare : contraire au § 2 (identité `KairoBot`, aucun défi
+contourné). Elle n'a pas servi ; le code des pages a suffi à trouver leur API quand elle
+existait (Emergent, Skild AI, Kimi).
