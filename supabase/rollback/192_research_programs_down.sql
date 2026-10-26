@@ -229,4 +229,9 @@ $$;
 revoke all on function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer) from public, anon;
 grant execute on function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer) to authenticated, service_role;
 
+-- 190 (vitesse) : ses tris en mémoire. `create or replace` remet la configuration de la
+-- fonction à zéro ; sans ceci, la 192 appliquée après la 190 rendrait l'Inbox lente.
+alter function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer)
+  set work_mem = '16MB';
+
 notify pgrst, 'reload schema';
