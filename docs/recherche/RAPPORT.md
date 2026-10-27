@@ -248,9 +248,10 @@ Postgres local (`tests/test_research_programs_db.py`, deux comptes, verrou paywa
 
 ## Après déploiement (Cowork)
 
-1. Le scan du lendemain pose les lignes (ou `cd scraper && uv run python run.py` puis `score.py --backend
-   none` et `ingest.py` comme d'habitude).
-2. `uv run python research_programs.py sync` (lit les 59 pages, ~2 min, enfile la lecture).
+1. Le scan quotidien (`kairo-scan`, 06:00 UTC) pose les lignes au catalogue PUIS lance lui-même
+   `research_programs.py sync` ; sans attendre : `cd scraper && uv run python cron.py daily`.
+2. Si le scan est déjà passé sans le `sync` : `cd scraper && uv run python research_programs.py sync`
+   (lit les 59 pages, ~2 min, enfile la lecture). Avant le scan, `sync` n'a rien à lire.
 3. Sur le Mac (abonnement) : `uv run python research_programs.py read` (ou le LaunchAgent du worker).
 4. `uv run python rerank.py --all` : rank-v6 + éligibilité de chaque compte, sans IA.
 
@@ -279,13 +280,13 @@ restent réservés au propriétaire** ; le **barème ×0,3 / ×0,9 est gardé �
 
 ## Tests et mesures
 
-Rejoués après le rebase sur `main` du 26/10 (34 commits, dont la DA AIApply et le MCP v2 ; la CI GitHub ne
-démarre plus — facturation —, donc tout est rejoué en local) : Python 2 973 tests, base comprise (Postgres
-local remis à zéro, toutes les migrations de `main` + 192), dont lecture 144, éligibilité, source/sync,
-classement et copilote 42, SQL 10 ; ruff. App : tsc, eslint, 1 147 tests (parité Inbox SQL/TS rejouée), build de
-production. MCP : `npm run verify` (typecheck, biome, 379 tests, build). Bout en bout (job « CI · Bout en
-bout » rejoué avec PostgREST v16.4 local, deux comptes) : scraper 50, app 47 (l'attendu du profil gagne
-ses études vides). Captures 1440 / 390 refaites dans le nouveau design :
+Rejoués le 27/10 après le rebase sur `main` (34 commits de plus, dont le Jury de « Mon CV », les questions
+d'entretien 195 et le MCP phase 5 ; la CI GitHub ne démarre toujours pas — facturation —, donc tout est
+rejoué en local) : Python 3 081 tests, base comprise (Postgres local remis à zéro, toutes les migrations de
+`main` + 192), dont lecture 144, éligibilité, source/sync, classement et copilote 42, SQL 10 ; ruff. App :
+tsc, eslint (un avertissement préexistant de `main`), 1 244 tests (parité Inbox SQL/TS rejouée), build de
+production. MCP : `npm run verify` (typecheck, biome, 427 tests, build). Bout en bout (job « CI · Bout en
+bout » rejoué avec PostgREST v16.4 local, deux comptes) : scraper 53, app 57. Captures 1440 / 390 refaites dans le nouveau design :
 `docs/recherche/*.png`. Neuf relectures de la lecture par un sous-agent, la dernière à « 0 bloquant ».
 
 ## Seams testés (mp-tdd)
