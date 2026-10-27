@@ -232,7 +232,7 @@ async function runCase(c: EvalCase): Promise<CaseResult> {
     }
     answer = r.content.map((b) => (b.type === "text" ? b.text : "")).join("\n").trim();
     // La personne a demandé une écriture et le modèle redemande « je le fais ? » : elle répond oui, une fois.
-    if (writeExpected && !followUp && !calls.some((x) => ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature", "recandidater_wishlist"].includes(x.name))) {
+    if (writeExpected && !followUp && !calls.some((x) => ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature", "recandidater_wishlist", "rattacher_entretien", "detacher_entretien"].includes(x.name))) {
       followUp = true;
       messages.push({ role: "user", content: "oui, vas-y" });
       continue;

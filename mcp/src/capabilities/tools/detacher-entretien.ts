@@ -1,0 +1,68 @@
+import { z } from "zod";
+import { defineTool } from "../../core/capability.js";
+import { assertWriteAccess } from "../../kairo/ecritures.js";
+import { INTERVIEW_KINDS } from "../../kairo/entretiens.js";
+import { type InterviewKind, interviewById, STEP_LABELS, stepOfKind, writeUnlink } from "../../kairo/rattachement.js";
+import { candidatureRef, confirmer, offerLabel, uuidArg } from "./_ecriture.js";
+import { candidatureOf, entretienLabel, entretienOf, entretienRef, linkedApplication } from "./_entretiens.js";
+
+export default defineTool({
+  name: "detacher_entretien",
+  title: "Détacher un entretien de sa candidature",
+  description:
+    "Retire le lien entre un entretien noté dans Kairo et sa candidature, comme « Candidature : Aucune » dans sa fiche. Comme " +
+    "dans l'app, l'étape déjà ajoutée au parcours de la candidature y reste et la carte garde sa colonne (pour la déplacer : " +
+    "`changer_etape`). Demande d'abord la confirmation.",
+  input: z.object({
+    entretien_id: uuidArg("entretien_id").describe("Identifiant de l'entretien (rendu par `entretiens`)."),
+  }),
+  output: z.object({
+    statut: z.enum(["detache", "deja_detache", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
+    entretien: entretienRef,
+    ancienne_candidature: candidatureRef.nullable().describe("La candidature dont il est détaché (null si elle n'est plus lisible)."),
+    message: z.string(),
+  }),
+  // Retire un lien (le parcours de la candidature n'est pas touché) ; rejouer ne change plus rien.
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+
+  async run(ctx, { entretien_id }) {
+    const interview = await interviewById(ctx.db, entretien_id);
+    const entretien = entretienOf(interview);
+    if (!interview.application_id) {
+      return {
+        statut: "deja_detache" as const,
+        entretien,
+        ancienne_candidature: null,
+        message: "Cet entretien n'est rattaché à aucune candidature.",
+      };
+    }
+    await assertWriteAccess(ctx.db);
+    const app = await linkedApplication(ctx.db, interview.application_id);
+    const kind = (INTERVIEW_KINDS as readonly string[]).includes(interview.kind) ? (interview.kind as InterviewKind) : "other";
+    const step = STEP_LABELS[stepOfKind(kind)] ?? "de l'entretien";
+    const label = app ? `« ${offerLabel(app.opportunity)} »` : "sa candidature";
+    const decision = await confirmer(
+      ctx,
+      `Détacher « ${entretienLabel(interview)} » de ${label} ? Comme dans l'app, son parcours n'est pas touché (une étape ` +
+        `« ${step} » notée au rattachement y reste) et la carte garde sa colonne.`,
+    );
+    const ancienne = app ? candidatureOf(app) : null;
+    if (decision === "refuse")
+      return { statut: "refusee" as const, entretien, ancienne_candidature: ancienne, message: "Rien n'a changé." };
+
+    await writeUnlink(ctx.db, interview.id, interview.application_id);
+    ctx.log.info("écriture", { action: "detacher_entretien" });
+    return {
+      statut: "detache" as const,
+      entretien,
+      ancienne_candidature: ancienne,
+      message:
+        `Détaché de ${label}. Son parcours n'est pas touché (une étape « ${step} » notée au rattachement y reste) et ` +
+        `${ancienne ? `la carte reste en ${ancienne.etape}` : "la carte n'est pas touchée"} ; pour la déplacer : \`changer_etape\`.`,
+    };
+  },
+
+  render(out) {
+    return out.message;
+  },
+});

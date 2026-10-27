@@ -26,6 +26,10 @@ du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
 | `mettre_de_cote` ✍︎ | Écarte une offre pas encore suivie, comme « Ignorer » | `offre_id` |
 | `preparer_candidature` ✍︎ | Fait préparer le brouillon du dossier (rien n'est envoyé) ; tâche MCP si le client sait | `candidature_id` |
 
+Entretiens, préparation, leviers, courrier, recandidature (phase 5b) : [`docs/capacites.md`](docs/capacites.md) ;
+rattacher un entretien à une candidature (`entretiens_a_rattacher`, `rattacher_entretien` ✍︎,
+`detacher_entretien` ✍︎) : [`docs/rattacher-entretien.md`](docs/rattacher-entretien.md).
+
 ✍︎ = écrit dans le compte : **chaque écriture est d'abord confirmée par la personne** (élicitation :
 le client affiche une case à cocher), aucune écriture avant le « oui », paywall vérifié avant la
 question, rejeu sans double écriture. Aucun outil n'envoie de candidature. Détail, règles, tâches

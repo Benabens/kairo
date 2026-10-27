@@ -20,6 +20,9 @@ disponible ») au lieu de rendre une liste vide trompeuse (`kairo/lecture.ts`).
 | `contacts` | outil, lecture | `reseau.person`, `person_organization`, `organization`, `organization_alias` | nom, intitulé, organisations + type de lien enregistré (« à préciser » si vide) |
 | `recandidater` | outil, lecture | `company_open_offers` (152, repli sur `my_opportunity`), `company_alias_groups`, `company_reapply_list` | entreprises au statut « Refusé » → autres offres ouvertes 70+ ; délai noté par la personne, « trop tôt » dit, jamais bloquant |
 | `recandidater_wishlist` | outil, **écriture** | `application_save` | lot ≤ 10, UNE confirmation (élicitation), seulement des offres d'une entreprise qui a refusé, paywall avant la question, id stable = celui d'`ajouter_wishlist` (aucun doublon entre les deux outils) |
+| `entretiens_a_rattacher` | outil, lecture | `interview` sans candidature, `application` (hors mises de côté), `company_alias_groups` | candidatures de la même entreprise : même nom ou alias explicite (27/10, [`rattacher-entretien.md`](rattacher-entretien.md)) |
+| `rattacher_entretien` | outil, **écriture** | `interview`, `application`, `application_event`, `echeance` | le bouton « Rattacher » de l'app, règle copiée de l'app (`npm run sync:link`) ; dossier jamais lu |
+| `detacher_entretien` | outil, **écriture** | `interview` | le lien seul, comme l'app |
 | `preparer_entretien` (prompt) | modifié | + les 3 derniers entretiens chez l'entreprise et sa fiche du catalogue, quand ils existent | consigne : tour officiel = confirmé (source), non officiel = toujours dit comme tel |
 
 Le catalogue public de préparation vit dans l'app (`app/src/lib/prep/data/`, jamais en base) ; le

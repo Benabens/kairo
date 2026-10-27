@@ -53,12 +53,12 @@ async function rpcRows<T>(sb: SupabaseClient, fn: string, args?: Record<string, 
 }
 
 /** Clés réunies par le Réseau (alias explicites) : chaque groupe = les clés d'une même organisation. */
-async function aliasGroups(sb: SupabaseClient): Promise<string[][]> {
+export async function aliasGroups(sb: SupabaseClient): Promise<string[][]> {
   const rows = (await rpcRows<{ keys?: unknown }>(sb, "company_alias_groups")) ?? [];
   return rows.map((r) => chaines(r.keys)).filter((g) => g.length > 0);
 }
 
-function keysOf(name: string, groups: string[][]): string[] {
+export function keysOf(name: string, groups: string[][]): string[] {
   const key = companyKey(name);
   const g = groups.find((x) => x.includes(key));
   return g ? [...new Set(g)].sort() : [key];
