@@ -166,7 +166,10 @@ def fetch_candidates(
 
     def base(*order: str):
         q = personal.without_copies(
-            client.table(personal.VIEW).select(_SELECT).or_(personal.NOT_DROPPED)
+            client.table(personal.VIEW)
+            .select(_SELECT)
+            .or_(personal.NOT_DROPPED)
+            .neq("kind", personal.UNSCORED_KIND)
         )
         if space:
             q = q.eq("space", space)

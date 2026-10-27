@@ -170,3 +170,24 @@ def test_a_note_from_a_previous_model_is_not_counted_stale_through_postgrest(adm
     assert rescore.count_stale(ben, current, space="internship", also_valid=kept) == 0
     _unscored, stale = rescore.fetch_candidates(ben, current, 50, 50, False, also_valid=kept)
     assert stale == []
+
+
+def test_le_rattrapage_du_proprietaire_ne_note_pas_une_demande_a_un_labo(admin, acting):
+    """Décision de Ben (27/10) : une demande à un labo n'est pas notée par l'IA, même pour le
+    propriétaire (rattrapage `rescore.py`)."""
+    import rescore
+
+    cur = admin
+    cur.execute(
+        "insert into public.opportunity (space, kind, title, company, location, url, dedupe_hash, "
+        "source, added_by) values ('program', 'lab_request', 'Stage de recherche — labo', 'EPFL', "
+        "'', 'https://lab.example.org/', 'manual:labo-test', 'custom:lab', %s) returning id",
+        (OWNER_ID,),
+    )
+    lab_id = cur.fetchone()[0]
+    try:
+        current = dict.fromkeys(("internship", "job", "program"), "modele-courant-v1")
+        unscored, stale = rescore.fetch_candidates(acting(OWNER_ID), current, 50, 50, False)
+        assert str(lab_id) not in {str(r["id"]) for r in unscored + stale}
+    finally:
+        cur.execute("delete from public.opportunity where id = %s", (lab_id,))

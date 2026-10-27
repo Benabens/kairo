@@ -169,6 +169,15 @@ export function labState(c: Pick<LabContact, "authorRef" | "papersRequestedAt" |
   return c.authorRef ? "papers" : "no_author";
 }
 
+/**
+ * Les brouillons sont réservés au propriétaire au départ (décision de Ben du 27/10, défaut
+ * modifiable) : un autre compte ne les a que si `NEXT_PUBLIC_KAIRO_LAB_PUBLIC` = « 1 », miroir de
+ * `KAIRO_LAB_PUBLIC` sur le worker. Les publications se lisent pour tous.
+ */
+export function draftsOpen(owner: boolean, flag: string | undefined): boolean {
+  return owner || flag === "1";
+}
+
 /** Quelque chose attend le worker : l'écran relit la base de temps en temps. */
 export function labPending(contacts: LabContact[]): boolean {
   return contacts.some((c) => !!c.papersRequestedAt || c.drafts.some((d) => d.status === "queued"));

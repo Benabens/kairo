@@ -21,6 +21,7 @@ import {
 } from "@/lib/labs/actions";
 import {
   DRAFT_ERROR_LABEL,
+  draftsOpen,
   labPending,
   labState,
   mailtoHref,
@@ -251,6 +252,7 @@ function LabCard({ contact: c, onChanged, onRemoved }: { contact: LabContact; on
   const app = c.opportunityId ? state.applications[c.opportunityId] : undefined;
   const followUps = (state.echeances ?? []).filter((e) => e.sourceKey?.startsWith(`lab:${c.id}:`) && !e.doneAt);
   const name = `${c.firstName} ${c.lastName}`;
+  const canDraft = draftsOpen(state.owner, process.env.NEXT_PUBLIC_KAIRO_LAB_PUBLIC);
 
   async function act(run: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string) {
     setBusy(true);
@@ -372,11 +374,16 @@ function LabCard({ contact: c, onChanged, onRemoved }: { contact: LabContact; on
       {c.papers.length > 0 ? (
         <div className="lc-step">
           <h3>Le brouillon</h3>
-          {phase === "writing" ? (
+          {!canDraft && !latest ? (
+            <p className="lc-help">
+              Les brouillons ne sont pas encore ouverts sur ton compte : appuie-toi sur ses publications pour écrire ton
+              e-mail toi-même.
+            </p>
+          ) : phase === "writing" ? (
             <p className="lc-wait" role="status">
               Brouillon en cours d&apos;écriture…
             </p>
-          ) : (
+          ) : !canDraft ? null : (
             <div className="lc-row">
               {latest?.status === "failed" && latest.error ? <p className="lc-err">{DRAFT_ERROR_LABEL[latest.error]}</p> : null}
               <button

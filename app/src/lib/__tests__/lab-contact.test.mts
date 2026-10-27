@@ -87,3 +87,13 @@ describe("demande à un labo", () => {
     assert.equal(labState({ ...base, papers: [paper], drafts: [{ ...draft, status: "ready" }] }), "ready");
   });
 });
+
+describe("brouillons réservés au propriétaire au départ (décision du 27/10)", () => {
+  it("ouverts au propriétaire, aux autres seulement si l'interrupteur dit 1", async () => {
+    const { draftsOpen } = await import("../labs/contact");
+    assert.equal(draftsOpen(true, undefined), true);
+    assert.equal(draftsOpen(false, undefined), false);
+    assert.equal(draftsOpen(false, "0"), false);
+    assert.equal(draftsOpen(false, "1"), true);
+  });
+});

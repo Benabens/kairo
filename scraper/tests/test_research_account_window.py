@@ -41,3 +41,17 @@ def test_un_programme_ancien_reste_a_lire_une_vieille_offre_non() -> None:
     )
     ids = sorted(r["id"] for r in account_score.fetch_unread(db, set(), TODAY))
     assert ids == ["new-stage", "ssrf"]
+
+
+def test_une_demande_a_un_labo_n_est_jamais_notee() -> None:
+    """Décision de Ben (27/10) : une demande à un labo (offre privée `lab_request`, sans annonce)
+    n'est pas notée par l'IA — elle n'entre jamais dans la lecture d'un compte."""
+    db = FakeDb(
+        {
+            "my_opportunity": [
+                row("stage", "internship", "2026-10-20T06:00:00+00:00"),
+                row("labo", "lab_request", "2026-10-25T06:00:00+00:00"),
+            ]
+        }
+    )
+    assert [r["id"] for r in account_score.fetch_unread(db, set(), TODAY)] == ["stage"]

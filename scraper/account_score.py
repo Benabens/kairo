@@ -117,6 +117,7 @@ def fetch_unread(
         for r in rows
         if r.get("score_version") not in valid
         and not r.get("duplicate_of")
+        and r.get("kind") != personal.UNSCORED_KIND
         and (not r.get("deadline") or str(r["deadline"])[:10] >= str(today))
     ]
 

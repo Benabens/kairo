@@ -177,8 +177,8 @@ class FakeModel(llm.LLMClient):
 
 @pytest.fixture
 def job_world():
-    with mock.patch.dict(os.environ, {"ALLOWED_EMAIL": OWNER, "KAIRO_SPEND_CAP_USD": "50"}):
-        os.environ.pop(plans.LAB_PUBLIC_ENV, None)
+    env = {"ALLOWED_EMAIL": OWNER, "KAIRO_SPEND_CAP_USD": "50", plans.LAB_PUBLIC_ENV: "1"}
+    with mock.patch.dict(os.environ, env):
         db = draft_world()
         db.store["lab_contact"][0]["papers_requested_at"] = "2026-10-26T08:59:00+00:00"
         db.store.update(
@@ -238,6 +238,19 @@ def test_l_interrupteur_ferme_les_brouillons_des_comptes_publics(job_world) -> N
     with mock.patch.dict(os.environ, {plans.LAB_PUBLIC_ENV: "0"}):
         run(job_world, FakeModel(billed=True))
     assert job_world.store["lab_draft"][0]["error"] == "closed"
+
+
+def test_les_brouillons_sont_reserves_au_proprietaire_au_depart(job_world) -> None:
+    """Décision de Ben (27/10) : sans `KAIRO_LAB_PUBLIC=1` sur le service, un compte public n'a
+    pas de brouillon (« closed », aucun appel) ; les publications se lisent quand même."""
+    os.environ.pop(plans.LAB_PUBLIC_ENV, None)
+    model = FakeModel(billed=True)
+    run(job_world, model)
+    assert model.seen == []
+    assert job_world.store["lab_draft"][0]["error"] == "closed"
+    assert job_world.store["lab_contact"][0]["papers_requested_at"] is None
+    assert plans.lab_public_open({}) is False
+    assert plans.lab_public_open({plans.LAB_PUBLIC_ENV: "1"}) is True
 
 
 def test_un_job_sur_le_mauvais_backend_est_refuse(job_world) -> None:

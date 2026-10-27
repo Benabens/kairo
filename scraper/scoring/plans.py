@@ -58,9 +58,10 @@ AGENDA_PUBLIC_ENV = "KAIRO_AGENDA_PUBLIC"
 # « Mon CV » (job `cv_sheet`) pour les comptes publics : ouvert par défaut ; `KAIRO_CV_PUBLIC=0`
 # sur le service le coupe (les lignes demandées le disent, la personne écrit sa fiche seule).
 CV_PUBLIC_ENV = "KAIRO_CV_PUBLIC"
-# « Écrire à un labo » (job `lab_contact`, 193) pour les comptes publics : ouvert par défaut ;
-# `KAIRO_LAB_PUBLIC=0` sur le service coupe les brouillons (chacun le dit, « closed ») ; les
-# publications (OpenAlex, sans IA) se lisent toujours.
+# « Écrire à un labo » (job `lab_contact`, 193) pour les comptes publics : FERMÉ par défaut —
+# réservé au propriétaire au départ (décision de Ben du 27/10, défaut modifiable) ;
+# `KAIRO_LAB_PUBLIC=1` sur le service l'ouvre (miroir `NEXT_PUBLIC_KAIRO_LAB_PUBLIC` pour l'écran).
+# Fermé, un brouillon le dit (« closed ») ; les publications (OpenAlex, sans IA) se lisent toujours.
 LAB_PUBLIC_ENV = "KAIRO_LAB_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
@@ -209,8 +210,9 @@ def cv_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
 
 def lab_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
     """`KAIRO_LAB_PUBLIC` : les brouillons « Écrire à un labo » des comptes publics sont-ils
-    écrits par le worker ?"""
-    return _switch_open(LAB_PUBLIC_ENV, env)
+    écrits par le worker ? Fermé sauf « 1 » (ou true / on / yes) explicite."""
+    raw = ((env if env is not None else os.environ).get(LAB_PUBLIC_ENV) or "").strip().lower()
+    return raw in ("1", "true", "on", "yes")
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

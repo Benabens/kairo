@@ -339,8 +339,9 @@ Glossaire : `CONTEXT.md` › responsable de labo, demande à un labo, publicatio
   courrier universitaire (`mail_candidates.senders`, 193) ; sans adresse, aucun rattachement.
 - **Garde-fous** : 8 brouillons par jour et par compte (base), cadence `rate_limit_hit` (30 lectures, 20
   brouillons / h), quota mensuel `lab_drafts_per_month` = 60 (comptes facturés, `scoring/plans.py`),
-  plafonds global et par compte avant chaque appel, interrupteur `KAIRO_LAB_PUBLIC` (0 = brouillons
-  fermés), paywall (politique RESTRICTIVE sur les trois tables + déclencheur `paywall_guard` sur ce
+  plafonds global et par compte avant chaque appel, interrupteur `KAIRO_LAB_PUBLIC` — **fermé par
+  défaut : brouillons réservés au propriétaire au départ** (« 1 » les ouvre ; miroir
+  `NEXT_PUBLIC_KAIRO_LAB_PUBLIC` pour l'écran, qui ne propose alors pas le bouton), paywall (politique RESTRICTIVE sur les trois tables + déclencheur `paywall_guard` sur ce
   qu'écrivent les RPC `security definer`), routage propriétaire → abonnement, autre compte → API.
 
 ## Relecture (sous-agent, 26/10)
@@ -374,12 +375,15 @@ l'onglet dit « pas encore ouvert », le reste tourne.
 
 ## Décisions pour Ben (partie 2)
 
-1. **Plafonds** : 8 brouillons / jour (base) et 60 / mois (quota des comptes facturés, hors offre affichée) ?
-2. **Ouverture aux comptes publics** : `KAIRO_LAB_PUBLIC` ouvert par défaut (comme Mon CV) ou fermé d'abord ?
-3. **Confidentialité** : § « Écrire à un labo » et § 4 complétés (données du responsable saisies par le
-   compte, intérêt légitime, OpenAlex) — texte à relire.
-4. Une **demande à un labo** est notée par l'IA comme toute offre privée ajoutée à la main (une ligne du
-   quota du jour) : la laisser, ou l'exclure de la notation ?
+Tranchées le 27/10 — **défauts, modifiables** :
+1. **Plafonds** : 8 brouillons / jour (base) et 60 / mois (quota, hors offre affichée).
+2. **Brouillons réservés au propriétaire au départ** : `KAIRO_LAB_PUBLIC` fermé par défaut (worker) ;
+   les ouvrir à tous = `KAIRO_LAB_PUBLIC=1` sur le service ET `NEXT_PUBLIC_KAIRO_LAB_PUBLIC=1` dans Vercel.
+   Publications, suivi et Réseau restent ouverts à tous.
+3. **Une demande à un labo n'est pas notée par l'IA** (`personal.UNSCORED_KIND`, exclue de
+   `account_score` et de `rescore.py`).
+
+Reste à relire : la **confidentialité** (§ « Écrire à un labo » et § 4).
 
 ## Tests (partie 2)
 
