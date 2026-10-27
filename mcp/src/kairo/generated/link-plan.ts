@@ -1,6 +1,6 @@
 // Généré par `npm run sync:link` depuis app/src/lib/interviews/link.ts (et ce qu'il importe). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : ece7ebf7ef0548926fdbe9df1a71df8900e8f4ec67fe5e0849622d7d6b791fd0
+// Empreinte du regroupement : dfef71db6a6eaf563c36e3e312d866cd693198c250050534a1d1992de4c4ac40
 // @ts-nocheck — typé par la façade src/kairo/rattachement.ts.
 
 // ../app/src/lib/constants.ts
@@ -491,9 +491,7 @@ function planStep(ctx, step, opts, id) {
     createdAt: ctx.now,
   };
   const application = deriveApplication(ctx.app, [event, ...ctx.events], opts.currentStep ?? step, ctx.now.slice(0, 10), ctx.venue);
-  const echeance = ctx.echeances
-    ? echeanceOfStep(event, ctx.company, todayIn(ctx.timeZone ?? DEFAULT_TIME_ZONE, new Date(ctx.now)), ctx.timeZone ?? DEFAULT_TIME_ZONE)
-    : null;
+  const echeance = ctx.echeances ? echeanceOfStep(event, ctx.company, todayIn(DEFAULT_TIME_ZONE, new Date(ctx.now))) : null;
   return { event, application, echeance };
 }
 

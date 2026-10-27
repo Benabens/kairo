@@ -49,7 +49,7 @@ export default defineTool({
 
   async run(ctx, input) {
     const limite = input.limite ?? 20;
-    const rows = await unlinkedInterviews(ctx.db, 200);
+    const rows = await unlinkedInterviews(ctx.db, 1000);
     if (rows === null) return { disponible: false, entretiens: [], entreprises_suivies: [] };
     const [groups, tracked] = await Promise.all([aliasGroups(ctx.db), trackedBriefs(ctx.db)]);
     const wanted = input.entreprise ? new Set(keysOf(input.entreprise, groups)) : null;

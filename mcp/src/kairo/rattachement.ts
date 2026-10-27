@@ -13,12 +13,13 @@
  * - l'échéance d'un entretien du jour ou à venir (`echeance`, clé `event:<étape>`, migration 160).
  * Détacher = le lien seul, comme l'app (« Candidature : Aucune ») : l'étape reste dans l'historique.
  *
- * Ordre des écritures (rejouable après une panne) : la carte, l'étape, l'échéance, PUIS le lien —
- * tant que le lien n'est pas posé, un nouvel appel refait ce qui manque (identifiants stables,
- * `stableUuid`) ; l'étape déjà là, `planLink` ne rajoute rien.
+ * Ordre des écritures (rejouable après une panne) : le lien d'abord (comme l'app), puis la carte,
+ * l'échéance et l'étape EN DERNIER — tant que l'étape manque, un nouvel appel recalcule et termine
+ * (identifiants stables, `stableUuid`) ; l'étape écrite, `planLink` ne rajoute plus rien.
  *
- * Le dossier de candidature n'est JAMAIS lu : quand la carte en dépend (dossier en préparation),
- * le calcul le dit (sonde ci-dessous) et l'outil renvoie vers la fiche de l'app, sans rien écrire.
+ * Le dossier de candidature n'est JAMAIS lu : la règle le calcule avec une sonde à sa place ; si
+ * elle y touche, seule sa PRÉSENCE est demandée à la base (un filtre). Sans dossier, le calcul est
+ * celui de l'app ; avec un dossier dont la carte dépend, l'outil renvoie vers la fiche de l'app.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromDbError, KairoError } from "../core/errors.js";
@@ -195,7 +196,7 @@ export interface TrackedBrief {
 }
 
 /** Les candidatures suivies du compte (pas les mises de côté, comme la liste du formulaire de l'app). */
-export async function trackedBriefs(sb: SupabaseClient, limite = 500): Promise<TrackedBrief[]> {
+export async function trackedBriefs(sb: SupabaseClient, limite = 2000): Promise<TrackedBrief[]> {
   const { data, error } = await sb
     .from("application")
     .select(`id,status, opportunity:${OPPORTUNITY_VIEW}!opportunity_id(id,title,company)`)
@@ -215,8 +216,7 @@ async function echeancesAvailable(sb: SupabaseClient): Promise<boolean> {
 
 /**
  * Sonde à la place du dossier : la règle de l'app ne regarde le dossier que pour une carte dont le
- * dossier est en préparation (`dossierSummary`). Si elle y touche, le résultat dépendrait d'un
- * dossier que le MCP ne lit pas : on ne calcule pas à moitié, on le dit.
+ * dossier est en préparation (`dossierSummary`). Elle note si la règle y a touché (`planLinkFor`).
  */
 function dossierProbe(): { dossier: object; touched: () => boolean } {
   let touched = false;
@@ -267,27 +267,41 @@ function toAppApplication(r: LinkApplicationRow, dossier: unknown): AppApplicati
   };
 }
 
-export type LinkComputation = { kind: "plan"; plan: LinkPlan | null; echeances: boolean } | { kind: "dossier" };
+export type LinkComputation = { kind: "plan"; plan: LinkPlan | null } | { kind: "dossier" };
 
-/** Ce que l'app écrirait en rattachant `interview` à `app` maintenant (lectures seules). */
+export function isInterviewKind(kind: string): kind is InterviewKind {
+  return (INTERVIEW_KINDS as readonly string[]).includes(kind);
+}
+
+/** La candidature a-t-elle un dossier ? Un filtre, pas une lecture : son contenu ne quitte jamais la base. */
+async function hasDossier(sb: SupabaseClient, applicationId: string): Promise<boolean> {
+  const { data, error } = await sb.from("application").select("id").eq("id", applicationId).not("dossier", "is", null);
+  if (error) throw fromDbError(error);
+  return ((data ?? []) as unknown[]).length > 0;
+}
+
+/**
+ * Ce que l'app écrirait en rattachant `interview` à `app` maintenant (lectures seules). Calcul avec
+ * la sonde : si la règle n'a pas regardé le dossier, c'est le résultat de l'app. Si elle l'a
+ * regardé : sans dossier en base, on recalcule avec « aucun dossier » (ce que l'app lit alors) ;
+ * avec un dossier, on ne calcule pas à moitié → `dossier`.
+ */
 export async function planLinkFor(
   sb: SupabaseClient,
   input: { userId: string; interview: InterviewRow; app: LinkApplicationRow; owner: boolean; now: Date },
 ): Promise<LinkComputation> {
   const { interview, app } = input;
-  if (!(INTERVIEW_KINDS as readonly string[]).includes(interview.kind)) {
+  if (!isInterviewKind(interview.kind)) {
     throw new KairoError("entree_invalide", "Type d'entretien inconnu : modifie-le depuis sa fiche dans l'app.");
   }
   const [events, echeances] = await Promise.all([timeline(sb, app.id), echeancesAvailable(sb)]);
-  const probe = dossierProbe();
-  const kind = interview.kind as InterviewKind;
+  const kind = interview.kind;
   // Identifiant stable : un nouvel appel après une panne retrouve la même étape (23505, pas de doublon).
   const eventId = stableUuid(input.userId, "rattacher_entretien", interview.id, app.id, kind, interview.held_on);
-  let plan: LinkPlan | null;
-  try {
-    plan = planLink(
+  const compute = (dossier: unknown) =>
+    planLink(
       {
-        app: toAppApplication(app, probe.dossier),
+        app: toAppApplication(app, dossier),
         events,
         company: app.opportunity?.company ?? null,
         venue: input.owner ? "local" : "cloud",
@@ -297,91 +311,100 @@ export async function planLinkFor(
       { kind, heldOn: interview.held_on, title: interview.title },
       eventId,
     );
+  const probe = dossierProbe();
+  try {
+    const plan = compute(probe.dossier);
+    if (!probe.touched()) return { kind: "plan", plan };
   } catch (err) {
-    if (probe.touched()) return { kind: "dossier" };
-    throw err;
+    if (!probe.touched()) throw err;
   }
-  if (probe.touched()) return { kind: "dossier" };
-  return { kind: "plan", plan, echeances };
+  if (await hasDossier(sb, app.id)) return { kind: "dossier" };
+  return { kind: "plan", plan: compute(null) };
+}
+
+/** L'étape `step` est-elle notée ce jour-là dans la timeline de la candidature ? (pour le dire, jamais le supposer) */
+export async function stepNotedOn(sb: SupabaseClient, applicationId: string, step: string, day: string): Promise<boolean> {
+  return (await timeline(sb, applicationId)).some((e) => e.step === step && e.occurredAt.slice(0, 10) === day);
 }
 
 // ------------------------------------------------------------ écritures
 
 export interface LinkWriteResult {
+  lienEcrit: boolean;
   etapeAjoutee: boolean;
   echeanceAjoutee: boolean;
 }
 
+/** Une écriture conditionnelle qui n'a touché aucune ligne : quelqu'un a modifié la ligne entre-temps. */
+function oneRowOrConflict(result: { data: unknown; error: { message: string; code?: string } | null }, message: string): void {
+  if (result.error) throw writeError(result.error);
+  if (((result.data ?? []) as unknown[]).length === 0) throw new KairoError("conflit", message);
+}
+
+const MODIFIE_AILLEURS = "Cet entretien vient d'être modifié ailleurs : relis-le puis réessaie.";
+
 /**
- * Écrit le rattachement calculé. `expectedLink` = le lien lu avant de demander (null, ou l'ancienne
- * candidature) : s'il a changé entre-temps, `conflit` — la carte et l'étape déjà écrites le sont
- * pour de bon, un nouvel appel termine (ordre rejouable, en tête du module).
+ * Écrit le rattachement calculé, dans l'ordre de l'app pour le lien (en premier), puis la carte,
+ * l'échéance et l'étape EN DERNIER : tant que l'étape manque, un nouvel appel recalcule et termine
+ * (identifiants stables) ; l'étape écrite, tout ce qui la précède l'est aussi.
+ * `link` : le lien à poser et sa valeur lue avant la question (null = déjà rattaché à cette candidature).
  */
 export async function writeLink(
   sb: SupabaseClient,
-  input: { userId: string; interviewId: string; expectedLink: string | null; app: LinkApplicationRow; plan: LinkPlan | null },
+  input: { userId: string; interviewId: string; link: { expected: string | null } | null; app: LinkApplicationRow; plan: LinkPlan | null },
 ): Promise<LinkWriteResult> {
   const { plan, app } = input;
-  let etapeAjoutee = false;
+  if (input.link) {
+    let q = sb.from("interview").update({ application_id: app.id }).eq("id", input.interviewId);
+    q = input.link.expected === null ? q.is("application_id", null) : q.eq("application_id", input.link.expected);
+    oneRowOrConflict(await q.select("id"), MODIFIE_AILLEURS);
+  }
+  if (!plan) return { lienEcrit: input.link !== null, etapeAjoutee: false, echeanceAjoutee: false };
+
+  const a = plan.application;
+  const patch = {
+    status: a.status,
+    current_step: a.currentStep,
+    next_action: a.nextAction,
+    next_action_date: a.nextActionDate,
+    next_due_at: a.nextDueAt,
+    applied_at: a.appliedAt,
+    last_contact_at: a.lastContactAt,
+  };
+  oneRowOrConflict(
+    await sb.from("application").update(patch).eq("id", app.id).eq("updated_at", app.updated_at).select("id"),
+    input.link
+      ? "L'entretien est rattaché, mais sa candidature vient d'être modifiée ailleurs : relance le rattachement pour ajouter l'étape."
+      : "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie.",
+  );
+  const e = plan.event;
   let echeanceAjoutee = false;
-  if (plan) {
-    const a = plan.application;
-    const patch = {
-      status: a.status,
-      current_step: a.currentStep,
-      next_action: a.nextAction,
-      next_action_date: a.nextActionDate,
-      next_due_at: a.nextDueAt,
-      applied_at: a.appliedAt,
-      last_contact_at: a.lastContactAt,
-    };
-    const upd = await sb.from("application").update(patch).eq("id", app.id).eq("updated_at", app.updated_at).select("id");
-    if (upd.error) throw writeError(upd.error);
-    if (((upd.data ?? []) as unknown[]).length === 0) {
-      throw new KairoError("conflit", "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie.");
-    }
-    const e = plan.event;
-    const ev = await sb.from("application_event").insert({
-      id: e.id,
-      application_id: app.id,
-      step: e.step,
-      occurred_at: e.occurredAt,
-      due_at: e.dueAt,
-      note: e.note,
-      link: e.link,
-      source: e.source,
-    });
-    if (ev.error && ev.error.code !== "23505") throw writeError(ev.error);
-    etapeAjoutee = !ev.error;
-    if (plan.echeance) {
-      const row = echeanceRow({ ...plan.echeance, applicationId: app.id });
-      const ech = await sb
-        .from("echeance")
-        .insert({ id: stableUuid(input.userId, "rattacher_entretien:echeance", e.id), ...row, done_at: null });
-      if (ech.error && ech.error.code !== "23505") throw writeError(ech.error);
-      echeanceAjoutee = !ech.error;
-    }
+  if (plan.echeance) {
+    const row = echeanceRow({ ...plan.echeance, applicationId: app.id });
+    const ech = await sb
+      .from("echeance")
+      .insert({ id: stableUuid(input.userId, "rattacher_entretien:echeance", e.id), ...row, done_at: null });
+    if (ech.error && ech.error.code !== "23505") throw writeError(ech.error);
+    echeanceAjoutee = !ech.error;
   }
-  let link = sb.from("interview").update({ application_id: app.id }).eq("id", input.interviewId);
-  link = input.expectedLink === null ? link.is("application_id", null) : link.eq("application_id", input.expectedLink);
-  const linked = await link.select("id");
-  if (linked.error) throw writeError(linked.error);
-  if (((linked.data ?? []) as unknown[]).length === 0) {
-    throw new KairoError("conflit", "Cet entretien vient d'être modifié ailleurs : relis-le puis réessaie.");
-  }
-  return { etapeAjoutee, echeanceAjoutee };
+  const ev = await sb.from("application_event").insert({
+    id: e.id,
+    application_id: app.id,
+    step: e.step,
+    occurred_at: e.occurredAt,
+    due_at: e.dueAt,
+    note: e.note,
+    link: e.link,
+    source: e.source,
+  });
+  if (ev.error && ev.error.code !== "23505") throw writeError(ev.error);
+  return { lienEcrit: input.link !== null, etapeAjoutee: !ev.error, echeanceAjoutee };
 }
 
 /** Détacher : le lien seul (comme « Candidature : Aucune » dans l'app), conditionné par sa valeur lue. */
 export async function writeUnlink(sb: SupabaseClient, interviewId: string, expectedLink: string): Promise<void> {
-  const { data, error } = await sb
-    .from("interview")
-    .update({ application_id: null })
-    .eq("id", interviewId)
-    .eq("application_id", expectedLink)
-    .select("id");
-  if (error) throw writeError(error);
-  if (((data ?? []) as unknown[]).length === 0) {
-    throw new KairoError("conflit", "Cet entretien vient d'être modifié ailleurs : relis-le puis réessaie.");
-  }
+  oneRowOrConflict(
+    await sb.from("interview").update({ application_id: null }).eq("id", interviewId).eq("application_id", expectedLink).select("id"),
+    MODIFIE_AILLEURS,
+  );
 }

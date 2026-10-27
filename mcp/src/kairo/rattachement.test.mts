@@ -102,6 +102,21 @@ describe("règle du rattachement (copie de l'app)", () => {
     assert.equal(header, sync.fingerprint(await sync.bundleLinkPlan()), "generated/link-plan.ts est périmé : npm run sync:link");
   });
 
+  it("ci-mcp se lance quand l'un des fichiers copiés de l'app change (filtre de chemins)", { skip: absent }, async () => {
+    const script = pathToFileURL(path.join(MCP, "scripts", "sync-link.mts")).href;
+    const { linkPlanInputs } = (await import(script)) as { linkPlanInputs: () => Promise<string[]> };
+    const workflow = readFileSync(path.resolve(MCP, "..", ".github", "workflows", "ci-mcp.yml"), "utf8");
+    const patterns = [...workflow.matchAll(/^\s*-\s*"(app\/[^"]+)"/gm)].map((m) => m[1]);
+    const covered = (f: string) => patterns.some((p) => (p.endsWith("/**") ? f.startsWith(p.slice(0, -2)) : f === p));
+    const inputs = await linkPlanInputs();
+    assert.ok(inputs.length > 5);
+    assert.deepEqual(
+      inputs.filter((f) => !covered(f)),
+      [],
+      "ajoute ces fichiers aux `paths` de .github/workflows/ci-mcp.yml",
+    );
+  });
+
   it("rend exactement ce que rend planLink de l'app, cas par cas", { skip: absent }, async () => {
     const appModule = (await import(pathToFileURL(path.join(APP_LIB, "interviews", "link.ts")).href)) as { planLink: PlanLink };
     const grid = cases();
@@ -175,7 +190,12 @@ describe("planLinkFor (lectures sous le jeton, dossier jamais lu)", () => {
           created_at: "2026-10-28T08:00:00Z",
         },
       ];
-      const client = createFakeClient({ application_event: events, echeance: [] }) as never;
+      // Un dossier en base (son contenu n'est jamais lu : seule sa présence est filtrée).
+      const client = createFakeClient({
+        application_event: events,
+        echeance: [],
+        application: [{ id: row().id, dossier: { fields: [] } }],
+      }) as never;
       const out = await planLinkFor(client, {
         userId: ctx.user.userId,
         interview,
@@ -185,6 +205,28 @@ describe("planLinkFor (lectures sous le jeton, dossier jamais lu)", () => {
       });
       assert.equal(out.kind, "dossier", apply_status);
     }
+  });
+
+  it("dossier en préparation mais aucun dossier en base : le calcul de l'app (« aucun dossier »)", async () => {
+    const events = [
+      {
+        id: "e1",
+        application_id: row().id,
+        step: "prep_ready",
+        occurred_at: "2026-10-28T08:00:00Z",
+        source: "manual",
+        created_at: "2026-10-28T08:00:00Z",
+      },
+    ];
+    const client = createFakeClient({ application_event: events, echeance: [], application: [{ id: row().id, dossier: null }] }) as never;
+    const out = await planLinkFor(client, {
+      userId: ctx.user.userId,
+      interview,
+      app: row({ apply_status: "ready", status: "saved" }),
+      owner: false,
+      now: new Date("2026-10-28T09:00:00Z"),
+    });
+    assert.equal(out.kind, "plan");
   });
 
   it("dossier envoyé (submitted) : la règle n'en a pas besoin", async () => {

@@ -25,7 +25,6 @@ export interface StepContext {
   now: string;
   /** La table des échéances est lue (migration 160) : un rendez-vous à venir y écrit le sien. */
   echeances: boolean;
-  timeZone?: string;
 }
 
 export interface StepOptions {
@@ -89,8 +88,7 @@ export function planStep(ctx: StepContext, step: Step, opts: StepOptions, id: st
     createdAt: ctx.now,
   };
   const application = deriveApplication(ctx.app, [event, ...ctx.events], opts.currentStep ?? step, ctx.now.slice(0, 10), ctx.venue);
-  const echeance = ctx.echeances
-    ? echeanceOfStep(event, ctx.company, todayIn(ctx.timeZone ?? DEFAULT_TIME_ZONE, new Date(ctx.now)), ctx.timeZone ?? DEFAULT_TIME_ZONE)
-    : null;
+  // Le jour de l'échéance se lit dans le fuseau du compte (celui de l'app, comme `store.addEvent`).
+  const echeance = ctx.echeances ? echeanceOfStep(event, ctx.company, todayIn(DEFAULT_TIME_ZONE, new Date(ctx.now))) : null;
   return { event, application, echeance };
 }

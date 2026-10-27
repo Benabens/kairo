@@ -34,25 +34,35 @@ Pour que le MCP ne porte pas une règle différente, ce calcul est devenu UNE fo
 Le serveur MCP est livré seul (image `mcp/`) : `npm run sync:link` regroupe ce code de l'app
 (esbuild, `scripts/sync-link.mts`) dans `src/kairo/generated/link-plan.ts`, versionné, avec
 l'empreinte du regroupement. Témoins (`src/kairo/rattachement.test.mts`) : l'empreinte doit
-correspondre au code actuel de l'app, et la copie rend EXACTEMENT ce que rend `planLink` de l'app
+correspondre au code actuel de l'app ; la copie rend EXACTEMENT ce que rend `planLink` de l'app
 sur une grille de plus de 1 000 cas (8 colonnes × 7 types × 5 timelines × 3 instants × échéances
-oui / non). `ci-mcp` se lance aussi quand ces fichiers de l'app changent.
+oui / non) ; et les `paths` de `.github/workflows/ci-mcp.yml` couvrent chaque fichier de l'app que
+le regroupement contient (liste tirée du metafile d'esbuild), pour que la CI du MCP se lance quand
+l'un d'eux change.
 
-Écritures (`src/kairo/rattachement.ts`), comme l'app mais rejouables :
+Écritures (`src/kairo/rattachement.ts`), dans l'ordre de l'app pour le lien, rejouables pour le reste :
 
-1. la carte : UPDATE ÉTROIT des seules colonnes recalculées (`status`, `current_step`,
+1. le lien, EN PREMIER comme l'app, conditionné par sa valeur lue (modifié ailleurs → `conflit`,
+   rien d'écrit) ;
+2. la carte : UPDATE ÉTROIT des seules colonnes recalculées (`status`, `current_step`,
    `next_action`, `next_action_date`, `next_due_at`, `applied_at`, `last_contact_at`), conditionné
-   par `updated_at` (modifiée ailleurs → `conflit`, rien d'écrit) — jamais une ligne relue entière,
-   donc ni dossier ni notes réécrits ;
-2. l'étape : `application_event`, id stable (`stableUuid`) ;
+   par `updated_at` — jamais une ligne relue entière, donc ni dossier ni notes réécrits ;
 3. l'échéance d'un entretien du jour ou à venir : `echeance`, ligne de l'app (`toRow`), id stable ;
-4. EN DERNIER, le lien, conditionné par sa valeur lue : tant qu'il n'est pas posé, un nouvel appel
-   termine ce qu'une panne a interrompu (testé : pas d'étape en double).
+4. l'étape EN DERNIER : `application_event`, id stable (`stableUuid`).
+
+Tant que l'étape manque, un nouvel appel recalcule et termine : un entretien **déjà rattaché dont
+l'étape manque** (panne au milieu, ou rattachement ancien fait « à la colonne seule ») n'est pas
+« déjà rattaché » : l'outil propose d'ajouter l'étape (confirmation), sans réécrire le lien. L'étape
+notée, rejouer ne change plus rien (testé : pannes sur l'échéance puis sur l'étape, rien en double).
 
 Le dossier de candidature n'est jamais lu : la règle de l'app ne le consulte que pour une carte
 dont le dossier est en préparation. Le calcul se fait avec une SONDE à sa place ; si la règle y
-touche, l'outil répond `dossier_en_preparation` (« rattache-le depuis sa fiche dans l'app »), sans
-question ni écriture — jamais un résultat calculé à moitié.
+touche, seule la PRÉSENCE d'un dossier est demandée à la base (un filtre `dossier is not null`,
+aucun contenu ne sort). Pas de dossier → le calcul de l'app avec « aucun dossier » (ce qu'elle lit
+alors). Un dossier → l'outil répond `dossier_en_preparation` (« rattache-le depuis sa fiche dans
+l'app »), sans question ni écriture — jamais un résultat calculé à moitié. Prudent : une carte
+`approved` dont la dernière étape décide de tout est aussi renvoyée vers l'app (la règle lit le
+dossier avant de regarder la timeline).
 
 Paywall vérifié avant la question (`kairo_has_access`) ; propriétaire = `kairo_is_owner()`
 (libellés « ton Mac » / cloud de la prochaine action, comme l'app).
@@ -66,6 +76,20 @@ Paywall vérifié avant la question (`kairo_has_access`) ; propriétaire = `kair
   la suite, relancer le … » (règle de `nextActionFor`, `timeline.ts`). Le jour de la prochaine
   action est le jour UTC (comme `store.syncDerived`), celui de l'échéance le jour à Zurich.
 - Comme l'app, changer de candidature laisse l'étape notée dans l'ancienne.
+- `detacher_entretien` ne dit qu'une étape reste dans le parcours que s'il l'y lit (même étape, même jour).
+- Le script de la partie 4 suit l'ordre du bouton (lien, étape, carte, échéance) et refuse un
+  entretien rattaché à une AUTRE candidature ; interrompu au milieu, la suite se fait depuis la
+  fiche ou par `rattacher_entretien`.
+
+## 3 bis. Tests
+
+`src/capabilities/tools/{rattacher-entretien,detacher-entretien,entretiens-a-rattacher}.test.mts`
+(banc commun `src/testing/rattacher-db.ts`, sentinelle dans les notes : rien ne sort) — dont le
+passage par le moteur MRTR (question d'abord, `requestState` à usage unique), pannes et reprise,
+paywall, conflit, changement de candidature, rattachement ancien sans étape ; témoins et sonde du
+dossier : `src/kairo/rattachement.test.mts` ; règle pure côté app : `app/src/lib/__tests__/step-plan.test.mts`.
+Évals de sélection d'outils (`evals/`, API Anthropic payante) : NON relancées ; les deux outils
+d'écriture sont ajoutés à leurs listes (interdits en lecture, relance « oui, vas-y »).
 
 ## 4. Le rattachement Infosys (fait en prod le 27/10/2026, 23:49)
 

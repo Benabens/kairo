@@ -4,7 +4,7 @@ import { KairoError } from "../../core/errors.js";
 import { assertWriteAccess, isOwner } from "../../kairo/ecritures.js";
 import { interviewById, linkApplicationById, planLinkFor, STEP_LABELS, writeLink } from "../../kairo/rattachement.js";
 import { personText } from "../../kairo/ressources.js";
-import { candidatureRef, confirmer, offerLabel, stepLabel, uuidArg } from "./_ecriture.js";
+import { candidatureRef, stepLabel as columnLabel, confirmer, offerLabel, uuidArg } from "./_ecriture.js";
 import { candidatureOf, entretienLabel, entretienOf, entretienRef, linkedApplication } from "./_entretiens.js";
 
 export default defineTool({
@@ -14,7 +14,8 @@ export default defineTool({
     "Rattache un entretien ou un test noté dans Kairo (page Entretiens) à une candidature du Pipeline, exactement comme le bouton " +
     "« Rattacher » de sa fiche : l'étape datée (test en ligne, entretien technique, dernier tour…) s'ajoute au parcours de la " +
     "candidature et la carte passe en Entretien si elle n'est pas déjà plus loin (une offre, un refus, une candidature sans " +
-    "nouvelles gardent leur colonne). Demande d'abord la confirmation. Les candidatures possibles d'un entretien : " +
+    "nouvelles gardent leur colonne). Déjà rattaché mais sans son étape : l'ajoute. Demande d'abord la confirmation. " +
+    "Les candidatures possibles d'un entretien : " +
     "`entretiens_a_rattacher`. N'envoie rien à l'employeur.",
   input: z.object({
     entretien_id: uuidArg("entretien_id").describe("Identifiant de l'entretien (rendu par `entretiens` ou `entretiens_a_rattacher`)."),
@@ -45,34 +46,31 @@ export default defineTool({
   async run(ctx, { entretien_id, candidature_id }) {
     const interview = await interviewById(ctx.db, entretien_id);
     const app = await linkApplicationById(ctx.db, candidature_id);
+    const already = interview.application_id === app.id;
     const base = {
       entretien: entretienOf(interview),
-      colonne_avant: stepLabel(app.status),
+      colonne_avant: columnLabel(app.status),
       etape_ajoutee: null,
       prochaine_action: null,
       prochaine_action_le: null,
       echeance_ajoutee: false,
       ancienne_candidature: null,
     };
-    if (interview.application_id === app.id) {
-      return {
-        ...base,
-        statut: "deja_rattache" as const,
-        candidature: candidatureOf(app),
-        prochaine_action: personText(app.next_action, 200),
-        prochaine_action_le: app.next_action_date,
-        message: `Déjà rattaché à « ${offerLabel(app.opportunity)} » : rien n'a changé.`,
-      };
-    }
+    const unchanged = (statut: "deja_rattache" | "dossier_en_preparation", message: string) => ({
+      ...base,
+      statut,
+      candidature: candidatureOf(app),
+      prochaine_action: personText(app.next_action, 200),
+      prochaine_action_le: app.next_action_date,
+      message,
+    });
     // Le formulaire de l'app ne propose pas une candidature mise de côté.
-    if (app.status === "ignored") {
+    if (!already && app.status === "ignored") {
       throw new KairoError(
         "entree_invalide",
         "Cette candidature est mise de côté : remets-la dans ton Pipeline avant d'y rattacher un entretien.",
       );
     }
-    await assertWriteAccess(ctx.db);
-    const previous = await linkedApplication(ctx.db, interview.application_id);
     const computed = await planLinkFor(ctx.db, {
       userId: ctx.user.userId,
       interview,
@@ -80,32 +78,39 @@ export default defineTool({
       owner: await isOwner(ctx.db),
       now: ctx.clock.now(),
     });
-    if (computed.kind === "dossier") {
-      return {
-        ...base,
-        statut: "dossier_en_preparation" as const,
-        candidature: candidatureOf(app),
-        message:
-          "La carte de cette candidature dépend de son dossier de candidature en préparation, que Kairo ne lit jamais par le MCP : " +
-          "rattache cet entretien depuis sa fiche dans l'app (Entretiens › l'entretien › Rattacher). Rien n'a été écrit.",
-      };
+    // Déjà rattaché et son étape notée : rien à faire (rejouer ne change plus rien).
+    if (already && (computed.kind === "dossier" || computed.plan === null)) {
+      return unchanged("deja_rattache", `Déjà rattaché à « ${offerLabel(app.opportunity)} » : rien n'a changé.`);
     }
+    if (computed.kind === "dossier") {
+      return unchanged(
+        "dossier_en_preparation",
+        "La carte de cette candidature dépend de son dossier de candidature en préparation, que Kairo ne lit jamais par le MCP : " +
+          "rattache cet entretien depuis sa fiche dans l'app (Entretiens › l'entretien › Rattacher). Rien n'a été écrit.",
+      );
+    }
+    await assertWriteAccess(ctx.db);
     const { plan } = computed;
+    const previous = already ? null : await linkedApplication(ctx.db, interview.application_id);
     const after = plan?.application.status ?? app.status;
     const step = plan ? `${STEP_LABELS[plan.event.step] ?? plan.event.step} du ${plan.event.occurredAt.slice(0, 10)}` : null;
+    const card =
+      after !== app.status
+        ? `la carte passe de ${columnLabel(app.status)} à ${columnLabel(after)}`
+        : `la carte reste en ${columnLabel(after)}`;
 
-    const what = [
-      `Rattacher « ${entretienLabel(interview)} » à « ${offerLabel(app.opportunity)} » ?`,
-      plan
-        ? `L'étape « ${step} » s'ajoute à son parcours ; ${
-            plan.effect.moveCard && after !== app.status
-              ? `la carte passe de ${stepLabel(app.status)} à ${stepLabel(after)}.`
-              : `la carte reste en ${stepLabel(after)}.`
-          }`
-        : "Cette étape est déjà notée ce jour-là dans son parcours : seul le lien s'écrit.",
-      previous ? `Il est aujourd'hui rattaché à « ${offerLabel(previous.opportunity)} », qui garde son historique.` : "",
-    ];
-    const decision = await confirmer(ctx, what.filter(Boolean).join(" "));
+    const question = already
+      ? `« ${entretienLabel(interview)} » est déjà rattaché à « ${offerLabel(app.opportunity)} », mais l'étape « ${step} » manque à son parcours : l'ajouter ? ${card}.`
+      : [
+          `Rattacher « ${entretienLabel(interview)} » à « ${offerLabel(app.opportunity)} » ?`,
+          plan
+            ? `L'étape « ${step} » s'ajoute à son parcours ; ${card}.`
+            : "Cette étape est déjà notée ce jour-là dans son parcours : seul le lien s'écrit.",
+          previous ? `Il est aujourd'hui rattaché à « ${offerLabel(previous.opportunity)} », qui garde son historique.` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+    const decision = await confirmer(ctx, question);
     if (decision === "refuse") {
       return { ...base, statut: "refusee" as const, candidature: candidatureOf(app), message: "Rien n'a changé." };
     }
@@ -113,7 +118,7 @@ export default defineTool({
     const written = await writeLink(ctx.db, {
       userId: ctx.user.userId,
       interviewId: interview.id,
-      expectedLink: interview.application_id,
+      link: already ? null : { expected: interview.application_id },
       app,
       plan,
     });
@@ -121,14 +126,17 @@ export default defineTool({
     const next = plan ? personText(plan.application.nextAction, 200) : personText(app.next_action, 200);
     const nextOn = plan ? plan.application.nextActionDate : app.next_action_date;
     const message = [
-      `Rattaché à « ${offerLabel(app.opportunity)} ».`,
+      already
+        ? `Étape ajoutée au rattachement existant avec « ${offerLabel(app.opportunity)} ».`
+        : `Rattaché à « ${offerLabel(app.opportunity)} ».`,
       plan
-        ? `Étape « ${step} » ajoutée à son parcours${written.etapeAjoutee ? "" : " (déjà écrite par un appel précédent)"} ; ${
-            after !== app.status ? `carte : ${stepLabel(app.status)} → ${stepLabel(after)}` : `carte restée en ${stepLabel(after)}`
+        ? `Étape « ${step} » ${written.etapeAjoutee ? "ajoutée à son parcours" : "déjà écrite par un appel précédent"} ; ${
+            after !== app.status ? `carte : ${columnLabel(app.status)} → ${columnLabel(after)}` : `carte restée en ${columnLabel(after)}`
           }.`
         : "L'étape était déjà notée ce jour-là : seul le lien a été écrit.",
       plan && next ? `Prochaine action : « ${next} »${nextOn ? ` (${nextOn})` : ""}.` : "",
       written.echeanceAjoutee && plan?.echeance ? `Échéance du ${plan.echeance.dueDay} ajoutée (page Échéances).` : "",
+      previous ? `« ${offerLabel(previous.opportunity)} » garde son historique.` : "",
     ];
     return {
       ...base,

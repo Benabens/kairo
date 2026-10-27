@@ -17,7 +17,10 @@
  * connexion généré puis échangé, aucun e-mail envoyé, comme `import-interviews.mts`) ; toutes les
  * lectures et écritures passent par CETTE session (RLS, paywall), puis elle est fermée. La sortie
  * ne montre que des étapes, des dates et des colonnes de la carte — jamais une note ni un dossier.
- * Rejouable : déjà rattaché → rien n'est écrit.
+ * Rejouable une fois terminé : déjà rattaché → rien n'est écrit. Interrompu entre deux écritures
+ * (le lien posé, la carte pas encore), la suite se fait depuis la fiche de l'app ou par l'outil MCP
+ * `rattacher_entretien` (qui ajoute l'étape manquante). Refuse : un entretien rattaché à une AUTRE
+ * candidature (à changer depuis la fiche), une candidature mise de côté (le formulaire ne la propose pas).
  *
  * Variables : NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
  */
@@ -136,8 +139,11 @@ async function main(): Promise<number> {
   }
   if (before.interview.application_id) return fail("Cet entretien est rattaché à une AUTRE candidature : à changer depuis la fiche, rien n'a été écrit.");
   if (!(INTERVIEW_KINDS as readonly string[]).includes(before.interview.kind)) return fail(`Type d'entretien inconnu : ${before.interview.kind}.`);
+  if (before.app.status === "ignored") return fail("Candidature mise de côté : le formulaire de l'app ne la propose pas, rien n'a été écrit.");
+  // Paywall comme le MCP (`assertWriteAccess`) : seule une base sans la fonction (PGRST202) passe.
   const access = await sb.rpc("kairo_has_access");
-  if (!access.error && access.data === false) return fail("Abonnement requis pour ce compte : rien n'a été écrit.");
+  if (access.error && access.error.code !== "PGRST202") return fail(`Accès illisible : ${access.error.message}`);
+  if (access.data === false) return fail("Abonnement requis pour ce compte : rien n'a été écrit.");
   const owner = await sb.rpc("kairo_is_owner");
   if (owner.error) return fail(`Propriétaire illisible : ${owner.error.message}`);
 

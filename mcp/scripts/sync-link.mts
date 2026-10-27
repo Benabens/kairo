@@ -48,6 +48,25 @@ export async function bundleLinkPlan(lib = APP_LIB): Promise<string> {
   return out.outputFiles[0].text;
 }
 
+/** Les fichiers de l'app que le regroupement contient (chemins depuis la racine du dépôt). */
+export async function linkPlanInputs(lib = APP_LIB): Promise<string[]> {
+  const out = await build({
+    stdin: { contents: ENTRY, resolveDir: lib, loader: "ts", sourcefile: "mcp-link-entry.ts" },
+    absWorkingDir: MCP,
+    bundle: true,
+    format: "esm",
+    platform: "neutral",
+    write: false,
+    metafile: true,
+    logLevel: "silent",
+  });
+  const root = path.resolve(MCP, "..");
+  return Object.keys(out.metafile.inputs)
+    .filter((f) => !f.includes("mcp-link-entry"))
+    .map((f) => path.relative(root, path.resolve(MCP, f)))
+    .sort();
+}
+
 export function fingerprint(bundle: string): string {
   return createHash("sha256").update(bundle).digest("hex");
 }
