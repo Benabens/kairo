@@ -23,6 +23,8 @@ import {
 
 export interface PlannedInterview extends InterviewFields {
   importKey: string;
+  /** « Ce que j'en retiens » (facultatif dans l'export). */
+  takeaways: string | null;
 }
 export interface PlannedExercise extends ExerciseFields {
   importKey: string;
@@ -32,6 +34,8 @@ export interface PlannedAnswer {
   importKey: string;
   exerciseKey: string;
   label: string | null;
+  /** Le langage de la réponse (`text` : une réponse orale, écrite en prose) ; null = celui par défaut. */
+  language: string | null;
   code: string;
   note: string | null;
   recordedAt: string | null;
@@ -134,6 +138,12 @@ function capture(path: unknown, warnings: string[]): { path: string; mime: Captu
   return { path, mime };
 }
 
+/** Un langage admis par la base (1 à 40 caractères, `interview_answer_language_check`), en minuscules. */
+function answerLanguage(v: unknown): string | null {
+  const t = text(v, 40);
+  return t ? t.toLowerCase() : null;
+}
+
 function isoOrNull(v: unknown): string | null {
   return typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : null;
 }
@@ -175,6 +185,7 @@ export function planImport(raw: unknown, codeFiles: Record<string, string>): Pla
     durationMinutes: duration,
     outcome: outcome(a.result, warnings),
     notes: notes || null,
+    takeaways: text(a.takeaways, 20000),
   };
 
   const exercises: PlannedExercise[] = [];
@@ -221,6 +232,7 @@ export function planImport(raw: unknown, codeFiles: Record<string, string>): Pla
         importKey: importKey(base, "answer", id),
         exerciseKey: key,
         label: text(r.kind, 200),
+        language: answerLanguage(r.language),
         code: code.slice(0, 100000),
         note: text(r.validation, 2000),
         recordedAt: isoOrNull(r.created_at),
@@ -236,6 +248,7 @@ export function planImport(raw: unknown, codeFiles: Record<string, string>): Pla
           importKey: importKey(base, "answer", name),
           exerciseKey: key,
           label: "Code visible sur les captures",
+          language: null,
           code: code.slice(0, 100000),
           note: text(visible.note, 2000),
           recordedAt: null,

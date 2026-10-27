@@ -23,7 +23,25 @@ test("un test exporté devient un entretien « test en ligne », en attente de r
     durationMinutes: null,
     outcome: "pending",
     notes: "Noms visibles sur les captures.\nDeux exercices photographiés.",
+    takeaways: null,
   });
+});
+
+test("un entretien oral : « ce que j'en retiens » et une réponse en prose (langage `text`) passent l'import", () => {
+  const res = planImport(
+    {
+      schema_version: 1,
+      assessment: { id: "oral-1", company: "Globex", date: "2026-10-12", kind: "technical", takeaways: "  Revoir les hooks.  " },
+      exercises: [{ id: "q1", title: "What are React hooks?", responses: [{ id: "r1", kind: "Ce que j'ai répondu", language: "Text", body: "Des fonctions de React." }] }],
+    },
+    {},
+  );
+  assert.ok(res.ok);
+  assert.equal(res.plan.interview.kind, "technical");
+  assert.equal(res.plan.interview.takeaways, "Revoir les hooks.");
+  assert.deepEqual(res.plan.answers.map((a) => [a.language, a.code]), [["text", "Des fonctions de React.\n"]]);
+  // Sans langage dit, la réponse garde celui par défaut de la base.
+  assert.ok(plan().answers.every((a) => a.language === null));
 });
 
 test("les exercices gardent leur ordre, leur consigne et leurs règles ; la difficulté est normalisée", () => {
