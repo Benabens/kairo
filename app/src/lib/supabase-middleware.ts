@@ -74,13 +74,15 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   // IMPORTANT : rien entre createServerClient et getClaims (recommandation SSR).
   let email: string | null = null;
+  let userId: string | null = null;
   let authError: unknown = null;
   try {
     const { data, error } = await supabase.auth.getClaims();
     if (error) authError = error;
     else {
-      const claimEmail = (data?.claims as { email?: unknown } | undefined)?.email;
-      email = typeof claimEmail === "string" ? claimEmail.toLowerCase() : null;
+      const claims = data?.claims as { email?: unknown; sub?: unknown } | undefined;
+      email = typeof claims?.email === "string" ? claims.email.toLowerCase() : null;
+      userId = typeof claims?.sub === "string" ? claims.sub : null;
     }
   } catch (err) {
     // Token illisible / réseau / clock skew extrême → traité comme déconnecté.
@@ -145,17 +147,25 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // (`kairo_has_access`, migration 140) ; c'est AUSSI elle qui ferme les données (RLS) : ce
   // renvoi n'est que l'écran juste. Réponse illisible (panne, migration absente) : on laisse
   // passer, la RLS reste le verrou.
-  // Sans question à la base (une requête de moins, en série, avant le rendu) : les adresses qui
-  // restent ouvertes sans abonnement, et les préchargements de Next (`next-router-prefetch`) —
-  // ils ne rendent que l'écran de chargement ; la navigation qui suit repasse ici et pose la
-  // question, et la RLS ferme les données de toute façon.
-  const prefetch = request.headers.get("next-router-prefetch") === "1";
-  if (isAuthed && paywallEnabled() && !paywallExempt(path) && !prefetch) {
+  // Pas de question pour les adresses qui restent ouvertes sans abonnement. Et un « oui » de la
+  // base vaut une minute pour ce compte (`ACCESS_TTL_MS`) : chaque page préchargeait ~11 liens de
+  // la sidebar, chacun avec sa question, en rafale sur une base déjà juste (mesuré le 26/10). Next
+  // retire les en-têtes RSC (`next-router-prefetch`…) avant le middleware : un préchargement ne se
+  // reconnaît pas ici. Un « non » n'est jamais gardé (l'abonné qui vient de payer entre aussitôt) ;
+  // un accès qui se termine se voit au plus une minute plus tard à l'écran — la RLS, elle, ferme
+  // les données tout de suite.
+  if (isAuthed && paywallEnabled() && !paywallExempt(path)) {
     let hasAccess = true;
-    try {
-      hasAccess = accessFrom(await supabase.rpc("kairo_has_access"));
-    } catch {
-      /* injoignable : la base garde le verrou */
+    if (!accessRecentlyGranted(userId)) {
+      try {
+        const answer = await supabase.rpc("kairo_has_access");
+        hasAccess = accessFrom(answer);
+        // Seul un « oui » explicite est gardé : une erreur laisse passer (la RLS garde le verrou),
+        // sans que ce passage vaille pour la minute qui suit.
+        rememberAccess(userId, !answer.error && answer.data === true);
+      } catch {
+        /* injoignable : la base garde le verrou */
+      }
     }
     const verdict = paywallVerdict({ path, method: request.method, hasAccess });
     if (verdict === "redirect") return withCookies(redirectTo(request, PAYWALL_PATH), response);
@@ -169,6 +179,33 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (definitiveFailure && isPublic) purgeSupabaseCookies(request, response);
 
   return response;
+}
+
+/**
+ * Les comptes à qui la base vient de répondre « oui » (identifiant → fin de validité), par instance
+ * du middleware. Borné : au-delà de `ACCESS_CACHE_MAX` entrées, tout est oublié (on redemande).
+ */
+const ACCESS_TTL_MS = 60_000;
+const ACCESS_CACHE_MAX = 1000;
+const accessGranted = new Map<string, number>();
+
+function accessRecentlyGranted(userId: string | null, now = Date.now()): boolean {
+  if (!userId) return false;
+  const until = accessGranted.get(userId);
+  if (until === undefined) return false;
+  if (until > now) return true;
+  accessGranted.delete(userId);
+  return false;
+}
+
+function rememberAccess(userId: string | null, granted: boolean, now = Date.now()): void {
+  if (!userId) return;
+  if (!granted) {
+    accessGranted.delete(userId);
+    return;
+  }
+  if (accessGranted.size >= ACCESS_CACHE_MAX) accessGranted.clear();
+  accessGranted.set(userId, now + ACCESS_TTL_MS);
 }
 
 /** Une réponse de remplacement garde les cookies de session que `getClaims` vient de rafraîchir. */
