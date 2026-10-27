@@ -60,8 +60,11 @@ d'import construit HORS du dépôt (scratchpad de la session, rien de la source 
   révision, nombre de révisions, réponse modèle, notes), `interview_tag` (compétences posées / retirées, libellé d'une
   compétence créée), `interview_review_mark(exercise, status)` (security invoker : RLS et paywall s'appliquent).
 - Par compte : RLS `user_id = (select auth.uid())`, clé étrangère composée (question, compte), politique RESTRICTIVE
-  `paywall`, ni anon ni service_role ; 20 000 tags par compte ; aucune fonction n'écrit d'UPDATE / DELETE.
-- Numéro : main s'arrête à 191 ; #98 et #99 prennent 192 et 193 en branche → 195.
+  `paywall`, ni anon ni service_role ; 20 000 tags par compte ; la seule fonction fait un `insert … on conflict do update`
+  (aucun UPDATE / DELETE nu, pg-safeupdate ne la bloque pas).
+- Les compteurs de la colonne et le filtre `?competence=` comptent ensemble les compétences proposées et gardées (chaque
+  pastille dit laquelle est proposée) — à confirmer.
+- Numéro : main s'arrête à 191 (+ 179 de #92) ; #98 et #99 prennent 192 et 193 en branche → 195.
 - Additive, rejouable (appliquée deux fois en local). Retour arrière : `supabase/rollback/195_interview_questions_down.sql`
   (testé : il ne reste ni table, ni fonction, ni politique ; réappliquée ensuite).
 - **Sans elle, l'app tourne** : la banque se lit (questions, compétences proposées), le suivi dit « pas encore disponible »
@@ -87,8 +90,18 @@ d'import construit HORS du dépôt (scratchpad de la session, rien de la source 
   (`questions-rest.test.mts` : import oral, lecture de la banque, écritures, l'autre compte ne voit ni n'écrit rien, banque
   lisible sans la 195) ajoutés au job « deux comptes » ; 9 tests de la logique pure (`questions-bank.test.mts`) ; import :
   un test de plus.
-- CI rejouée en local sur le dernier commit : scraper (ruff, 2 836 tests avec base), deux comptes (50 côté scraper, 11
-  suites côté app), app (tsc, eslint, 1 199 tests, `next build`).
+- CI rejouée en local sur le dernier commit, rebasé sur main (#92 comprise) : scraper (ruff, 2 884 tests sur une base neuve,
+  migrations 001 → 195), deux comptes (50 côté scraper, 11 suites côté app, dont `questions-rest`), app (tsc, eslint,
+  1 228 tests, `next build`). La CI GitHub fait foi dès qu'elle tourne.
+- Relecture `mp-code-review` (deux sous-agents : standards du dépôt, conformité au brief), tout corrigé sauf ce qui est
+  listé en décisions : rayons en dur, rangées qui n'étaient plus annoncées comme des liens, Entrée / Espace volés à un lien
+  ou un bouton par les raccourcis, état en `radiogroup` sans flèches (devenu trois boutons pressés), barre de progression
+  sans rôle, action qui pouvait lever sur une entrée invalide, langage du profil hors vocabulaire perdu (« Rust » reste),
+  bouton « S'entraîner » qui ignorait la recherche, date de l'épreuve absente de la liste, règle « C » trop large (« partie
+  c) »), deux définitions de « question de code » (une seule : `hasCode`), nom → compétence calculé deux fois, entreprises
+  par `orgNameKey`, index redondant retiré de la 195, colonne absente de la fiche d'un entretien.
+- Captures (mode démonstration, données inventées) : `docs/questions/captures/` — liste, fiche, série, Mes entretiens par
+  type, 1440 sombre / clair, 390 clair, « Parcourir » au téléphone.
 - Chrome (Playwright, build de production, mode démonstration) : 21 vérifications d'interaction (clavier de la liste et de la
   fiche, état, compétences gardées / retirées / créées / remises, réponse modèle, série, filtres, type d'épreuve) vertes ;
   1440 et 390 px, deux thèmes, aucun débordement horizontal ; console propre (hors script Vercel Analytics, absent en local).
