@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getServerBootstrap, serverHasAccess, serverSpace } from "@/lib/data-server";
 import { PAYWALL_PATH } from "@/lib/paywall";
+import { ShellFallback } from "@/components/shell/shell-fallback";
 import { ShellWait } from "@/components/shell/shell-wait";
 import { AppStoreProvider } from "@/lib/store";
 import { SpaceProvider } from "@/lib/space";
@@ -19,10 +21,20 @@ import { getServerNetwork } from "@/lib/reseau/server";
 // à un rechargement, y compris derrière `next start`).
 export const dynamic = "force-dynamic";
 
-/** Shell authentifié : le middleware garantit une session avant d'arriver ici. */
-export default async function ShellLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+/**
+ * Shell authentifié : le middleware garantit une session avant d'arriver ici. Le cadre (sidebar et
+ * page en squelette) part tout de suite ; le shell lu dans la base le remplace dès qu'il arrive
+ * (QA du 27/10 : rien ne s'affichait pendant les 5 à 8 s de la lecture).
+ */
+export default function ShellLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <Suspense fallback={<ShellFallback />}>
+      <Shell>{children}</Shell>
+    </Suspense>
+  );
+}
+
+async function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
   // Le Réseau (schéma reseau) se lit en parallèle et ne bloque jamais le shell :
   // illisible → null, l'espace Réseau le dit, le reste de l'app s'affiche.
   // Paywall : la question part en même temps que les lectures (aucune attente de plus). Le
