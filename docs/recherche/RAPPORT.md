@@ -387,12 +387,12 @@ Reste à relire : la **confidentialité** (§ « Écrire à un labo » et § 4).
 
 ## Tests (partie 2)
 
-Rejoués en local après le rebase sur `main` (la CI GitHub ne démarre plus, facturation) : Python 3 020 tests
-(base Postgres locale, migrations de `main` + 192 + 193), dont `test_lab_contact.py` 27 (identifiant,
-OpenAlex, brouillon refusé s'il invente ou déborde), `test_lab_worker.py` 13 (publications, ORCID ambigu,
-brouillon vérifié, écriture refusée, quota, interrupteur, routage, propriétaire), `test_lab_contact_db.py` 9
-(deux comptes, paywall, Courrier par l'adresse exacte), Courrier 4 nouveaux ; ruff. Témoin partagé Python / TS
-des identifiants (`scraper/tests/fixtures/lab/author_refs.json`). App : tsc, eslint, 1 155 tests, build. MCP :
-`npm run verify` (379). Bout en bout (PostgREST v16.4 local, deux comptes) : scraper 50, app 47. Appel réel à
-OpenAlex par le client poli (26/10). Captures 1440 / 390 dans le nouveau design :
+Rejoués le 27/10 après le rebase sur `recherche` à jour de `main` (la CI GitHub ne démarre toujours pas,
+facturation) : Python 3 134 tests (base Postgres locale, migrations de `main` + 192 + 193 ; retour arrière de
+la 193 rejoué puis réappliqué), dont `test_lab_contact.py` 27, `test_lab_worker.py` 14 (dont « brouillons
+réservés au propriétaire au départ »), `test_lab_contact_db.py` 9, Courrier 4 nouveaux, demande à un labo
+jamais notée (compte public et rattrapage du propriétaire) ; ruff. Témoin partagé Python / TS des
+identifiants (`scraper/tests/fixtures/lab/author_refs.json`). App : tsc, eslint (un avertissement préexistant
+de `main`), 1 253 tests, build. MCP : `npm run verify` (427). Bout en bout (PostgREST v16.4 local, deux
+comptes) : scraper 54, app 57. Appel réel à OpenAlex par le client poli (26/10). Captures 1440 / 390 :
 `docs/recherche/ecrire-labo*.png`. Relecture par un sous-agent : 4 bloquants, puis 1, puis 0.
