@@ -19,10 +19,12 @@ import {
   patchInterviewAction,
 } from "@/lib/interviews/actions";
 import { KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type InterviewRecord, type Outcome, type Resource } from "@/lib/interviews/model";
-import { canPractice } from "@/lib/interviews/practice";
+import { canPractice, hasCode } from "@/lib/interviews/practice";
 import { roundByKey } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
+import { KindBadge } from "@/components/questions/badges";
+import { EntretiensFrame } from "@/components/questions/entretiens-nav";
 import { ExerciseForm, ExerciseItem } from "./exercise-item";
 import { InterviewForm } from "./interview-form";
 import { CaptureStrip } from "./capture-strip";
@@ -96,197 +98,197 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
   }, [rec.captures, urls, refreshUrls]);
 
   return (
-    <div className="scroll">
-      <div className="page iv-page">
-        <nav className="iv-crumbs" aria-label="Fil d'Ariane">
-          <Link href="/entretiens">Entretiens</Link>
-          <span className="slash" aria-hidden="true">/</span>
-          <span aria-current="page">{interview.company}</span>
-        </nav>
+    <EntretiensFrame current="mine">
+      <nav className="iv-crumbs" aria-label="Fil d'Ariane">
+        <Link href="/entretiens">Entretiens</Link>
+        <span className="slash" aria-hidden="true">/</span>
+        <span aria-current="page">{interview.company}</span>
+      </nav>
 
-        {editing ? (
-          <section className="panel">
-            <InterviewForm
-              interview={interview}
-              initialRound={round}
-              onCancel={() => setEditing(false)}
-              onDone={(saved, nextRound) => {
-                setEditing(false);
-                setRound(nextRound);
-                setRec((r) => ({ ...r, interview: saved }));
-                router.refresh();
-              }}
-            />
-          </section>
-        ) : (
-          <header className="iv-header">
-            <div className="iv-title">
-              <span className="tile tile-38" style={{ ["--th" as string]: companyHue(interview.company) }} aria-hidden="true">
-                {companyInitials(interview.company)}
-              </span>
-              <h1>{interview.company}</h1>
-            </div>
-            {interview.title || interview.role ? (
-              <p className="iv-sub">{[interview.title, interview.role].filter(Boolean).join(" · ")}</p>
-            ) : null}
-            {/* Réseau › Chemins : qui, dans ton Réseau ou ton carnet, peut te parler de cette entreprise. */}
-            <Link className="btn btn-ghost btn-sm iv-find" href={`/reseau/chemins?${new URLSearchParams({ entreprise: interview.company }).toString()}`}>
-              Trouver un contact
-            </Link>
-          </header>
-        )}
-
-        <div className="iv-detail">
-          <div className="iv-main">
-            <section className="dcard" aria-labelledby="iv-ex-h">
-              <div className="dcard-head">
-                <Icon name="code" size={16} className="dcard-ico" />
-                <h2 id="iv-ex-h">Exercices</h2>
-                <span className="dcount">{rec.exercises.length}</span>
-                <span className="iv-push" />
-                {!addingExercise ? (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingExercise(true)}>
-                    <Icon name="plus" size={14} /> Ajouter un exercice
-                  </button>
-                ) : null}
-              </div>
-              {rec.exercises.length === 0 && !addingExercise ? (
-                <p className="dempty iv-dempty">
-                  Aucun exercice noté. Ajoute ceux dont tu te souviens : leur consigne, tes captures, ta réponse — puis entraîne-toi dessus.
-                </p>
-              ) : null}
-              {rec.exercises.map((ex, i) => (
-                <ExerciseItem
-                  key={ex.id}
-                  exercise={ex}
-                  index={i}
-                  open={rec.exercises.length === 1}
-                  answers={rec.answers.filter((a) => a.exerciseId === ex.id)}
-                  captures={rec.captures.filter((c) => c.exerciseId === ex.id)}
-                  urls={urls}
-                  practiceHref={`/entretiens/${interview.id}/entrainement/${ex.id}`}
-                  canPracticeIt={practicable}
-                  onChanged={(e) => setRec((r) => ({ ...r, exercises: r.exercises.map((x) => (x.id === e.id ? e : x)) }))}
-                  onDeleted={(id) => setRec((r) => ({ ...r, exercises: r.exercises.filter((x) => x.id !== id), captures: r.captures.filter((c) => c.exerciseId !== id) }))}
-                  onAnswers={(next) => setRec((r) => ({ ...r, answers: [...r.answers.filter((a) => a.exerciseId !== ex.id), ...next] }))}
-                  captureProps={captureProps}
-                />
-              ))}
-              {addingExercise ? (
-                <div className={rec.exercises.length ? "iv-ex-add" : undefined}>
-                  <ExerciseForm
-                    exercise={null}
-                    interviewId={interview.id}
-                    position={rec.exercises.length}
-                    onCancel={() => setAddingExercise(false)}
-                    onSaved={(e) => {
-                      setAddingExercise(false);
-                      setRec((r) => ({ ...r, exercises: [...r.exercises, e] }));
-                    }}
-                  />
-                </div>
-              ) : null}
-              {!practicable && rec.exercises.length > 0 ? (
-                <p className="dcard-foot iv-danger-note">S&apos;entraîner lance du Python dans ton navigateur ; cet entretien est en {interview.language}.</p>
-              ) : null}
-            </section>
-
-            {rec.captures.some((c) => c.exerciseId === null) ? (
-              <section className="dcard" aria-label="Captures de l'entretien">
-                <div className="dcard-head"><Icon name="image" size={16} className="dcard-ico" /><h2>Captures de l&apos;entretien</h2></div>
-                <div className="iv-pad">
-                  <CaptureStrip captures={rec.captures.filter((c) => c.exerciseId === null)} urls={urls} exerciseId={null} {...captureProps} />
-                </div>
-              </section>
-            ) : null}
-
-            <Resources
-              interviewId={interview.id}
-              resources={rec.resources}
-              onChange={(resources) => setRec((r) => ({ ...r, resources }))}
-            />
-
-            <TextCard
-              title="Notes"
-              icon="note"
-              value={interview.notes}
-              placeholder="Déroulé, conditions, ce qui t'a surpris"
-              save={(notes) => patchInterviewAction(interview.id, { notes })}
-              onSaved={(notes) => setRec((r) => ({ ...r, interview: { ...r.interview, notes } }))}
-            />
-            <TextCard
-              title="Ce que j'en retiens"
-              icon="flag"
-              value={interview.takeaways}
-              placeholder="Ce que tu ferais autrement la prochaine fois"
-              save={(takeaways) => patchInterviewAction(interview.id, { takeaways })}
-              onSaved={(takeaways) => setRec((r) => ({ ...r, interview: { ...r.interview, takeaways } }))}
-            />
+      {editing ? (
+        <section className="panel">
+          <InterviewForm
+            interview={interview}
+            initialRound={round}
+            onCancel={() => setEditing(false)}
+            onDone={(saved, nextRound) => {
+              setEditing(false);
+              setRound(nextRound);
+              setRec((r) => ({ ...r, interview: saved }));
+              router.refresh();
+            }}
+          />
+        </section>
+      ) : (
+        <header className="iv-header">
+          <div className="iv-title">
+            <span className="tile tile-38" style={{ ["--th" as string]: companyHue(interview.company) }} aria-hidden="true">
+              {companyInitials(interview.company)}
+            </span>
+            <h1>{interview.company}</h1>
           </div>
+          <p className="iv-sub">
+            <KindBadge kind={interview.kind} />
+            {interview.title || interview.role ? <span>{[interview.title, interview.role].filter(Boolean).join(" · ")}</span> : null}
+          </p>
+          {/* Réseau › Chemins : qui, dans ton Réseau ou ton carnet, peut te parler de cette entreprise. */}
+          <Link className="btn btn-ghost btn-sm iv-find" href={`/reseau/chemins?${new URLSearchParams({ entreprise: interview.company }).toString()}`}>
+            Trouver un contact
+          </Link>
+        </header>
+      )}
 
-          <aside className="iv-side" aria-label="Propriétés de l'entretien">
-            <section className="dcard">
-              <div className="iv-side-body">
-                <dl className="iv-props">
-                  <dt>Date</dt>
-                  <dd>{formatDateFull(`${interview.heldOn}T12:00:00Z`)}</dd>
-                  <dt>Type</dt>
-                  <dd>{KIND_LABELS[interview.kind]}</dd>
-                  <dt>Plateforme</dt>
-                  <dd>{interview.platform ?? "—"}</dd>
-                  <dt>Langage</dt>
-                  <dd>{interview.language ?? "—"}</dd>
-                  <dt>Durée</dt>
-                  <dd>{interview.durationMinutes ? `${interview.durationMinutes} min` : "—"}</dd>
-                  <dt><label htmlFor="iv-outcome">Résultat</label></dt>
-                  <dd>
-                    <select id="iv-outcome" className="field-in iv-select" value={interview.outcome} onChange={(e) => void setOutcome(e.target.value as Outcome)}>
-                      {OUTCOMES.map((o) => <option key={o} value={o}>{OUTCOME_LABELS[o]}</option>)}
-                    </select>
-                  </dd>
-                  {linkedRound ? (
-                    <>
-                      <dt>Tour</dt>
-                      <dd>
-                        <Link className="tlink-btn" href={`/entretiens/preparation/${linkedRound.company.key}`}>
-                          {linkedRound.round.title}
-                        </Link>
-                      </dd>
-                    </>
-                  ) : null}
-                  <dt>Candidature</dt>
-                  <dd>
-                    {linked && linkedOpp ? (
-                      <OfferLink bare id={linked.opportunityId} className="tlink-btn">
-                        {linkedOpp.title}
-                      </OfferLink>
-                    ) : interview.applicationId ? (
-                      "Rattachée"
-                    ) : (
-                      <button type="button" className="tlink-btn" onClick={() => setEditing(true)}>Rattacher</button>
-                    )}
-                  </dd>
-                </dl>
-              </div>
-              <div className="iv-side-actions">
-                <button type="button" className="btn btn-ghost btn-block" onClick={() => setEditing(true)} disabled={editing}>Modifier</button>
-                <button
-                  type="button"
-                  className={`btn btn-block ${confirmDelete ? "btn-ghost iv-danger" : "btn-subtle"}`}
-                  onClick={() => void remove()}
-                  onBlur={() => setConfirmDelete(false)}
-                >
-                  {confirmDelete ? "Confirmer la suppression" : "Supprimer l'entretien"}
+      <div className="iv-detail">
+        <div className="iv-main">
+          <section className="dcard" aria-labelledby="iv-ex-h">
+            <div className="dcard-head">
+              <Icon name="code" size={16} className="dcard-ico" />
+              <h2 id="iv-ex-h">Exercices</h2>
+              <span className="dcount">{rec.exercises.length}</span>
+              <span className="iv-push" />
+              {!addingExercise ? (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingExercise(true)}>
+                  <Icon name="plus" size={14} /> Ajouter un exercice
                 </button>
-                {confirmDelete ? (
-                  <p className="iv-danger-note">Ses exercices, captures, réponses et essais seront supprimés. Ta candidature garde son historique.</p>
-                ) : null}
+              ) : null}
+            </div>
+            {rec.exercises.length === 0 && !addingExercise ? (
+              <p className="dempty iv-dempty">
+                Aucun exercice noté. Ajoute ceux dont tu te souviens : leur consigne, tes captures, ta réponse — puis entraîne-toi dessus.
+              </p>
+            ) : null}
+            {rec.exercises.map((ex, i) => (
+              <ExerciseItem
+                key={ex.id}
+                exercise={ex}
+                index={i}
+                open={rec.exercises.length === 1}
+                answers={rec.answers.filter((a) => a.exerciseId === ex.id)}
+                captures={rec.captures.filter((c) => c.exerciseId === ex.id)}
+                urls={urls}
+                practiceHref={`/entretiens/${interview.id}/entrainement/${ex.id}`}
+                // Le code se retravaille dans S'entraîner ; une question sans code, dans la banque (« Réviser »).
+                canPracticeIt={practicable && hasCode(ex)}
+                onChanged={(e) => setRec((r) => ({ ...r, exercises: r.exercises.map((x) => (x.id === e.id ? e : x)) }))}
+                onDeleted={(id) => setRec((r) => ({ ...r, exercises: r.exercises.filter((x) => x.id !== id), captures: r.captures.filter((c) => c.exerciseId !== id) }))}
+                onAnswers={(next) => setRec((r) => ({ ...r, answers: [...r.answers.filter((a) => a.exerciseId !== ex.id), ...next] }))}
+                captureProps={captureProps}
+              />
+            ))}
+            {addingExercise ? (
+              <div className={rec.exercises.length ? "iv-ex-add" : undefined}>
+                <ExerciseForm
+                  exercise={null}
+                  interviewId={interview.id}
+                  position={rec.exercises.length}
+                  onCancel={() => setAddingExercise(false)}
+                  onSaved={(e) => {
+                    setAddingExercise(false);
+                    setRec((r) => ({ ...r, exercises: [...r.exercises, e] }));
+                  }}
+                />
+              </div>
+            ) : null}
+            {!practicable && rec.exercises.length > 0 ? (
+              <p className="dcard-foot iv-danger-note">S&apos;entraîner lance du Python dans ton navigateur ; cet entretien est en {interview.language}.</p>
+            ) : null}
+          </section>
+
+          {rec.captures.some((c) => c.exerciseId === null) ? (
+            <section className="dcard" aria-label="Captures de l'entretien">
+              <div className="dcard-head"><Icon name="image" size={16} className="dcard-ico" /><h2>Captures de l&apos;entretien</h2></div>
+              <div className="iv-pad">
+                <CaptureStrip captures={rec.captures.filter((c) => c.exerciseId === null)} urls={urls} exerciseId={null} {...captureProps} />
               </div>
             </section>
-          </aside>
+          ) : null}
+
+          <Resources
+            interviewId={interview.id}
+            resources={rec.resources}
+            onChange={(resources) => setRec((r) => ({ ...r, resources }))}
+          />
+
+          <TextCard
+            title="Notes"
+            icon="note"
+            value={interview.notes}
+            placeholder="Déroulé, conditions, ce qui t'a surpris"
+            save={(notes) => patchInterviewAction(interview.id, { notes })}
+            onSaved={(notes) => setRec((r) => ({ ...r, interview: { ...r.interview, notes } }))}
+          />
+          <TextCard
+            title="Ce que j'en retiens"
+            icon="flag"
+            value={interview.takeaways}
+            placeholder="Ce que tu ferais autrement la prochaine fois"
+            save={(takeaways) => patchInterviewAction(interview.id, { takeaways })}
+            onSaved={(takeaways) => setRec((r) => ({ ...r, interview: { ...r.interview, takeaways } }))}
+          />
         </div>
+
+        <aside className="iv-side" aria-label="Propriétés de l'entretien">
+          <section className="dcard">
+            <div className="iv-side-body">
+              <dl className="iv-props">
+                <dt>Date</dt>
+                <dd>{formatDateFull(`${interview.heldOn}T12:00:00Z`)}</dd>
+                <dt>Type</dt>
+                <dd>{KIND_LABELS[interview.kind]}</dd>
+                <dt>Plateforme</dt>
+                <dd>{interview.platform ?? "—"}</dd>
+                <dt>Langage</dt>
+                <dd>{interview.language ?? "—"}</dd>
+                <dt>Durée</dt>
+                <dd>{interview.durationMinutes ? `${interview.durationMinutes} min` : "—"}</dd>
+                <dt><label htmlFor="iv-outcome">Résultat</label></dt>
+                <dd>
+                  <select id="iv-outcome" className="field-in iv-select" value={interview.outcome} onChange={(e) => void setOutcome(e.target.value as Outcome)}>
+                    {OUTCOMES.map((o) => <option key={o} value={o}>{OUTCOME_LABELS[o]}</option>)}
+                  </select>
+                </dd>
+                {linkedRound ? (
+                  <>
+                    <dt>Tour</dt>
+                    <dd>
+                      <Link className="tlink-btn" href={`/entretiens/preparation/${linkedRound.company.key}`}>
+                        {linkedRound.round.title}
+                      </Link>
+                    </dd>
+                  </>
+                ) : null}
+                <dt>Candidature</dt>
+                <dd>
+                  {linked && linkedOpp ? (
+                    <OfferLink bare id={linked.opportunityId} className="tlink-btn">
+                      {linkedOpp.title}
+                    </OfferLink>
+                  ) : interview.applicationId ? (
+                    "Rattachée"
+                  ) : (
+                    <button type="button" className="tlink-btn" onClick={() => setEditing(true)}>Rattacher</button>
+                  )}
+                </dd>
+              </dl>
+            </div>
+            <div className="iv-side-actions">
+              <button type="button" className="btn btn-ghost btn-block" onClick={() => setEditing(true)} disabled={editing}>Modifier</button>
+              <button
+                type="button"
+                className={`btn btn-block ${confirmDelete ? "btn-ghost iv-danger" : "btn-subtle"}`}
+                onClick={() => void remove()}
+                onBlur={() => setConfirmDelete(false)}
+              >
+                {confirmDelete ? "Confirmer la suppression" : "Supprimer l'entretien"}
+              </button>
+              {confirmDelete ? (
+                <p className="iv-danger-note">Ses exercices, captures, réponses et essais seront supprimés. Ta candidature garde son historique.</p>
+              ) : null}
+            </div>
+          </section>
+        </aside>
       </div>
-    </div>
+    </EntretiensFrame>
   );
 }
 
@@ -382,7 +384,7 @@ function Resources({ interviewId, resources, onChange }: { interviewId: string; 
 }
 
 /** Un texte libre enregistré quand on quitte le champ (s'il a changé). */
-function TextCard({
+export function TextCard({
   title,
   icon,
   value,
@@ -391,7 +393,7 @@ function TextCard({
   onSaved,
 }: {
   title: string;
-  icon: "note" | "flag";
+  icon: "note" | "flag" | "check";
   value: string | null;
   placeholder: string;
   save: (v: string) => Promise<{ ok: true } | { ok: false; error: string }>;

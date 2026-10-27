@@ -8,6 +8,8 @@ import "./globals.css";
 // DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 — docs/refonte-aiapply/RAPPORT.md) : chargée
 // APRÈS globals.css, elle en reprend les composants dans la DA de la référence.
 import "../styles/aiapply.css";
+// Entretiens › Questions (27/10) : colonne secondaire d'Entretiens, banque, type d'épreuve.
+import "../styles/questions.css";
 
 // Outfit partout, chiffres compris (choix de Ben du 26/10 : DA « AIApply », la police de la référence) ;
 // JetBrains Mono ne sert plus qu'au code (éditeur des Entretiens, extraits, commandes : `--font-code`).

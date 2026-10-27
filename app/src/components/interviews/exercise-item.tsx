@@ -10,10 +10,12 @@ import { toast } from "sonner";
 import { addAnswerAction, addExerciseAction, deleteAnswerAction, deleteExerciseAction, updateExerciseAction } from "@/lib/interviews/actions";
 import { DIFFICULTIES, DIFFICULTY_LABELS, type Answer, type Capture, type Exercise } from "@/lib/interviews/model";
 import { Icon } from "@/components/ui/icons";
+import { AnswerBody } from "@/components/questions/answer-body";
 import { CaptureStrip } from "./capture-strip";
 import { MetaItems } from "./meta-line";
 
-function List({ title, items }: { title: string; items: string[] }) {
+/** Une liste titrée d'un exercice (règles, pièges, à retravailler), rien si elle est vide. */
+export function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
     <div className="iv-block">
@@ -84,7 +86,11 @@ export function ExerciseItem({
             <Link className="btn btn-ghost btn-sm" href={practiceHref} onClick={(e) => e.stopPropagation()}>
               <Icon name="code" size={14} /> S&apos;entraîner
             </Link>
-          ) : null}
+          ) : (
+            <Link className="btn btn-ghost btn-sm" href={`/entretiens/questions/${exercise.id}`} onClick={(e) => e.stopPropagation()}>
+              <Icon name="play" size={14} /> Réviser
+            </Link>
+          )}
         </span>
       </summary>
       <div className="iv-ex-body">
@@ -143,7 +149,7 @@ export function ExerciseItem({
                       <Icon name="trash" size={14} />
                     </button>
                   </div>
-                  <pre className="iv-code" tabIndex={0} aria-label={`Code : ${a.label ?? "réponse"}`}>{a.code}</pre>
+                  <AnswerBody answer={a} />
                 </div>
               ))}
               {addingAnswer ? (

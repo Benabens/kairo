@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseCompanyProcesses, processOf } from "../company-process";
 import { captureProblem } from "./captures";
 import type { ImportPlan } from "./import";
-import { capturePath, type CaptureMime } from "./model";
+import { capturePath, DEFAULT_ANSWER_LANGUAGE, type CaptureMime } from "./model";
 
 export interface LocalFolder {
   /** Le contenu d'un fichier du dossier importé (chemin relatif), ou null s'il manque. */
@@ -82,6 +82,7 @@ export async function writePlan(
     duration_minutes: iv.durationMinutes,
     outcome: iv.outcome,
     notes: iv.notes,
+    takeaways: iv.takeaways,
   }]);
   const interviewId = interviewIds.get(iv.importKey);
   if (!interviewId) throw new Error("L'entretien n'a pas pu être créé.");
@@ -107,7 +108,17 @@ export async function writePlan(
   const answers = plan.answers.flatMap((a) => {
     const exerciseId = exerciseIds.get(a.exerciseKey);
     return exerciseId
-      ? [{ user_id: userId, exercise_id: exerciseId, import_key: a.importKey, label: a.label, code: a.code, note: a.note, recorded_at: a.recordedAt }]
+      ? [{
+        user_id: userId,
+        exercise_id: exerciseId,
+        import_key: a.importKey,
+        label: a.label,
+        // Toujours posé : un envoi groupé met à NULL la colonne absente d'une ligne.
+        language: a.language ?? DEFAULT_ANSWER_LANGUAGE,
+        code: a.code,
+        note: a.note,
+        recorded_at: a.recordedAt,
+      }]
       : [];
   });
   const answerIds = await ensure(sb, "interview_answer", answers);

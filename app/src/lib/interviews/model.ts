@@ -60,6 +60,11 @@ export const ATTEMPT_STATUS_LABELS: Record<AttemptStatus, string> = {
   no_tests: "Sans test",
 };
 
+/** Le langage d'une réponse quand rien ne le dit (défaut de `interview_answer.language`). */
+export const DEFAULT_ANSWER_LANGUAGE = "python";
+/** Une réponse ORALE gardée en prose (question d'entretien), pas du code. */
+export const PROSE_LANGUAGE = "text";
+
 /** Le type par défaut d'un entretien saisi (formulaire, base, saisie inconnue). */
 export const DEFAULT_KIND: InterviewKind = "technical";
 
