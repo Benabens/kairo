@@ -5,6 +5,7 @@
  * Critères « Fini quand » d'ARCHITECTURE.md § 13 A.
  */
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { after, before, describe, it } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -111,12 +112,22 @@ describe("transport HTTP — authentification et garde-fous", () => {
   });
 
   it("corps > 1 Mo : 413 ; JSON illisible : 400 -32700 ; mauvais Content-Type : 415", async () => {
-    const big = await fetch(srv.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: `"${"x".repeat(1024 * 1024 + 10)}"`,
+    // Le serveur refuse sur la longueur annoncée, sans lire le corps : on n'envoie que les en-têtes
+    // (un `fetch` du corps entier fait la course avec la fermeture → EPIPE en suite complète).
+    const bigStatus = await new Promise<number | undefined>((resolve, reject) => {
+      const req = request(srv.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": String(1024 * 1024 + 10) },
+      });
+      req.on("response", (res) => {
+        res.resume();
+        resolve(res.statusCode);
+        req.destroy();
+      });
+      req.on("error", reject);
+      req.flushHeaders();
     });
-    assert.equal(big.status, 413);
+    assert.equal(bigStatus, 413);
     const bad = await fetch(srv.url, { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
     assert.equal(bad.status, 400);
     assert.equal(((await json(bad)).error as Json).code, -32700);

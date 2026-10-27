@@ -29,6 +29,10 @@ cd ../mcp && npm test                                                           
 
 - [ ] Les trois `OK …` s'affichent, pytest et `npm test` verts. (La 187 n'a été testée que sur
   PGlite 18.6 par la session ; c'est ici qu'elle passe sur un vrai Postgres.)
+- [ ] **Banc du pre-request devant un VRAI PostgREST connecté en `authenticator`** :
+  `mcp/docs/repetition-2026-10-27.md` § 6 → `BANC 187 VERT`. Obligatoire : la répétition du 27/10
+  a trouvé que la 187 d'origine refusait toutes les requêtes anon et service_role (corrigé, § 3 du
+  même rapport) ; le contrôle « Ben ouvre l'app » ci-dessous ne l'aurait pas vu.
 
 ## 2. Migrations en production : 181, 186, puis 187 (Cowork)
 
@@ -40,6 +44,9 @@ Dans cet ordre, une à la fois :
   PostgREST de l'app**. Juste après l'avoir appliquée :
   - [ ] Ben ouvre l'app (Inbox, une fiche, Réglages) : tout se charge. Sinon : retour arrière § 10.2
     immédiatement (deux lignes SQL), puis on cherche.
+  - [ ] Les requêtes **service_role** et **anon** passent aussi (l'app connectée ne les montre pas) :
+    journaux PostgREST (Supabase › Logs › API) sans 403 / 42501 sur les workers dans les 15 min
+    qui suivent, et `railway logs --service kairo-llm-worker` sans erreur de permission.
   - [ ] Vérification en base (SQL editor) :
     ```sql
     select rolname, rolcanlogin, rolinherit from pg_roles where rolname = 'kairo_mcp';      -- f, f

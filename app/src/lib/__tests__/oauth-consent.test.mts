@@ -155,6 +155,9 @@ describe("consentement OAuth : ce que la page montre", () => {
   it("droits dits par Kairo : lecture, écritures confirmées, jamais d'envoi", () => {
     assert.match(MCP_CAN.join(" "), /Wishlist/);
     assert.match(MCP_CAN.join(" "), /confirmation/);
+    // Un client hostile répond lui-même à l'élicitation : jamais « toujours » (prelaunch 27/10, O3).
+    assert.doesNotMatch(MCP_CAN.join(" "), /toujours après ta confirmation/);
+    assert.match(MCP_CAN.join(" "), /malveillante/);
     assert.match(MCP_CANNOT.join(" "), /Envoyer une candidature/);
   });
 });

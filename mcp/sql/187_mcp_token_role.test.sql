@@ -16,11 +16,14 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticator') then
     create role authenticator nologin noinherit;
   end if;
-  grant anon, authenticated to authenticator;
+  grant anon, authenticated, service_role to authenticator;
   if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
     create role supabase_auth_admin nologin;
   end if;
 end $$;
+
+-- Comme chez Supabase : `authenticated` a un statement_timeout que kairo_mcp doit reprendre.
+alter role authenticated set statement_timeout = '8s';
 
 -- Rejouée sur une base où elle est déjà : idempotente (et branche authenticator / auth admin).
 \ir ../../supabase/migrations/187_mcp_token_role.sql
@@ -52,6 +55,15 @@ begin
      or has_function_privilege('authenticated', 'public.kairo_mcp_access_token_hook(jsonb)', 'execute')
      or has_function_privilege('kairo_mcp', 'public.kairo_mcp_access_token_hook(jsonb)', 'execute') then
     raise exception 'hook : exécutable par supabase_auth_admin seul';
+  end if;
+  if not exists (
+    select 1 from pg_db_role_setting s join pg_roles ro on ro.oid = s.setrole
+    where ro.rolname = 'kairo_mcp' and 'statement_timeout=8s' = any (s.setconfig)
+  ) then
+    raise exception 'kairo_mcp : statement_timeout d''authenticated non recopié';
+  end if;
+  if not has_function_privilege('service_role', 'public.kairo_pre_request()', 'execute') then
+    raise exception 'service_role ne peut pas exécuter le pre-request';
   end if;
   if has_function_privilege('anon', 'kairo_private.mcp_proof_ok()', 'execute') then
     raise exception 'mcp_proof_ok exécutable par anon';
@@ -115,6 +127,26 @@ values (sha256(convert_to('preuve-de-test-du-serveur-mcp-0123456789abcdef', 'UTF
 -- Désormais comme PostgREST : session `authenticator` (pas superutilisateur), qui prend le rôle
 -- du jeton. `set role` est vérifié contre CE rôle de session.
 set local session authorization authenticator;
+
+-- 3 bis. Connexion PostgREST neuve dont la PREMIÈRE requête vient d'anon puis du scraper
+-- (service_role) : l'expression du pre-request s'initialise sous CES rôles, qui n'ont ni USAGE sur
+-- `kairo_private` ni EXECUTE sur `mcp_proof_ok`. Avant le correctif du 27/10 (un seul IF à AND),
+-- les deux échouaient en 42501 — toutes les requêtes anon et service_role de la prod. Ce bloc
+-- doit rester AVANT tout appel du pre-request par authenticated / kairo_mcp : dans une même
+-- transaction, PL/pgSQL réutilise l'expression déjà initialisée et ne revérifie pas les droits.
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select set_config('request.headers', '{}', true);
+set local role anon;
+select public.kairo_pre_request();
+reset role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
+select public.kairo_pre_request();
+do $$
+begin
+  if current_user <> 'service_role' then raise exception 'service_role : rôle changé (%)', current_user; end if;
+end $$;
+reset role;
 
 -- 4. Jeton OAuth utilisé DIRECTEMENT (sans la preuve) : tout est refusé ----------------------------
 select set_config('request.jwt.claims',

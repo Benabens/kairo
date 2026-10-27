@@ -12,7 +12,7 @@
  * code + PKCE (l'adresse s'affiche : l'ouvrir, se connecter, « Autoriser »), échange le code sur
  * 127.0.0.1:8766, puis vérifie S3 avec le jeton obtenu :
  *   1. le jeton porte `role: kairo_mcp` et un `client_id` (hook appliqué) ;
- *   2. PostgREST en direct (clé anon + jeton) : REFUSÉ ;
+ *   2. PostgREST en direct (clé anon + jeton) : REFUSÉ ; 2 bis. même chose avec le jeton RENOUVELÉ ;
  *   3. Storage en direct : rien de lisible ;
  *   4. le serveur MCP : `tools/list` accepté ;
  *   5. Auth en direct (`GET /auth/v1/user`) : statut RAPPORTÉ (hors de portée de la base, voir s3.md § 5).
@@ -123,6 +123,29 @@ const rpc = await fetch(`${SUPABASE}/rest/v1/rpc/kairo_has_access`, {
 });
 check(rpc.status === 401 || rpc.status === 403, "2. RPC en direct refusée", `HTTP ${rpc.status}`);
 
+// 2 bis. Jeton RENOUVELÉ (refresh_token) : le hook doit le restreindre aussi. S'il ressortait
+// `authenticated` sans `client_id`, le pre-request ne pourrait plus le reconnaître (répétition du 27/10).
+if (typeof tokens.refresh_token === "string") {
+  const ref = await fetch(meta.token_endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: client.client_id }),
+  });
+  const refreshed = await ref.json();
+  check(ref.ok && typeof refreshed.access_token === "string", "2 bis. jeton renouvelé", ref.ok ? "" : String(refreshed.error ?? ref.status));
+  if (typeof refreshed.access_token === "string") {
+    const rc = JSON.parse(Buffer.from(refreshed.access_token.split(".")[1], "base64url").toString());
+    check(rc.role === "kairo_mcp", "2 bis. jeton renouvelé restreint (role kairo_mcp)", `role = ${rc.role}`);
+    check(typeof rc.client_id === "string" && rc.client_id.length > 0, "2 bis. client_id présent dans le jeton renouvelé");
+    const r2 = await fetch(`${SUPABASE}/rest/v1/application?select=id&limit=1`, {
+      headers: { apikey: ANON, authorization: `Bearer ${refreshed.access_token}` },
+    });
+    check(r2.status === 401 || r2.status === 403, "2 bis. PostgREST en direct refusé (jeton renouvelé)", `HTTP ${r2.status}`);
+  }
+} else {
+  check(false, "2 bis. jeton renouvelé", "pas de refresh_token rendu : le renouvellement n'a pas pu être vérifié");
+}
+
 // 3. Storage en direct : rien de lisible.
 const st = await fetch(`${SUPABASE}/storage/v1/object/list/apply-documents`, {
   method: "POST",
@@ -164,6 +187,14 @@ if (init.ok && session) {
 // 5. Auth en direct : rapporté (voir s3.md § 5), pas un échec de la sonde.
 const user = await fetch(`${SUPABASE}/auth/v1/user`, { headers: { apikey: ANON, authorization: `Bearer ${access}` } });
 console.log(`INFO  5. GET /auth/v1/user avec le jeton OAuth : HTTP ${user.status} (à reporter dans SECURITY-REVIEW.md)`);
+// 5 bis. ÉCRIRE sur le compte Auth (adresse, mot de passe) avec le jeton OAuth = prise de compte
+// possible par un client consenti. Corps sans effet (aucune métadonnée changée) ; un 2xx = ÉCHEC.
+const put = await fetch(`${SUPABASE}/auth/v1/user`, {
+  method: "PUT",
+  headers: { apikey: ANON, authorization: `Bearer ${access}`, "content-type": "application/json" },
+  body: JSON.stringify({ data: {} }),
+});
+check(!put.ok, "5 bis. PUT /auth/v1/user refusé au jeton OAuth (pas de changement d'adresse ou de mot de passe)", `HTTP ${put.status}`);
 
 console.log(`\n${results.every(Boolean) ? "S3 FERMÉ en production" : "S3 NON VÉRIFIÉ : voir les ÉCHEC ci-dessus"}. Révoque « Kairo sonde S3 » dans Réglages › Applications connectées.`);
 process.exit(results.every(Boolean) ? 0 : 1);

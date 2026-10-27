@@ -51,6 +51,24 @@ alter role kairo_mcp nologin noinherit nobypassrls;
 -- vérifié par Postgres contre le rôle de SESSION (`authenticator`, déjà membre d'authenticated),
 -- pas contre kairo_mcp : aucune appartenance à ajouter.
 
+-- PostgREST (v12+) applique les réglages du rôle DU JETON (`kairo_mcp`), pas ceux d'`authenticated`
+-- que le pre-request pose ensuite : sans ceci, une requête MCP n'aurait pas le `statement_timeout`
+-- d'`authenticated` (Supabase : 8 s). On le recopie s'il existe (répétition du 27/10).
+do $$
+declare
+  v text;
+begin
+  select split_part(c, '=', 2) into v
+  from pg_db_role_setting s
+  join pg_roles r on r.oid = s.setrole and r.rolname = 'authenticated'
+  cross join lateral unnest(s.setconfig) c
+  where s.setdatabase = 0 and c like 'statement_timeout=%'
+  limit 1;
+  if v is not null then
+    execute format('alter role kairo_mcp set statement_timeout = %L', v);
+  end if;
+end $$;
+
 -- Résoudre `public.kairo_pre_request()` sous ce rôle (USAGE seul : aucune table n'est accordée
 -- à kairo_mcp ; une RPC passe d'abord par le pre-request, qui refuse sans la preuve).
 grant usage on schema public to kairo_mcp;
@@ -100,6 +118,9 @@ revoke execute on function public.kairo_mcp_access_token_hook(jsonb) from anon, 
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    -- USAGE sur `public` aussi, comme le pose la doc Supabase des hooks : sans lui, le hook échoue
+    -- et un hook en échec bloque TOUTES les connexions (prelaunch du 27/10, O2).
+    execute 'grant usage on schema public to supabase_auth_admin';
     execute 'grant execute on function public.kairo_mcp_access_token_hook(jsonb) to supabase_auth_admin';
   end if;
 end $$;
@@ -177,18 +198,34 @@ begin
       message = 'Jeton réservé au serveur MCP de Kairo.',
       hint = 'Ce jeton OAuth ne sert que par https://mcp.kairocareer.app/mcp.';
   end if;
-  if who = 'authenticated'
-     and nullif(coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id', ''), '') is not null
-     and not kairo_private.mcp_proof_ok() then
-    -- Jeton OAuth resté `authenticated` (hook pas branché, ou renouvellement qu'il n'a pas vu).
-    raise exception using
-      errcode = '42501',
-      message = 'Jeton réservé au serveur MCP de Kairo.',
-      hint = 'Ce jeton OAuth ne sert que par https://mcp.kairocareer.app/mcp.';
+  -- IF IMBRIQUÉS, jamais un seul IF à AND : PL/pgSQL analyse une expression d'un bloc, et le nom
+  -- qualifié `kairo_private.mcp_proof_ok` exige USAGE sur `kairo_private`, que ni `anon` ni
+  -- `service_role` n'ont. Écrit en un seul IF, CHAQUE requête anon et service_role (scraper,
+  -- workers, crons) était refusée en 42501 sur une connexion neuve (répétition du 27/10,
+  -- mcp/docs/repetition-2026-10-27.md § 3). Ici, seul un jeton `authenticated` À `client_id`
+  -- atteint la ligne qui nomme `kairo_private`.
+  if who = 'authenticated' then
+    if nullif(coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id', ''), '') is not null then
+      if not kairo_private.mcp_proof_ok() then
+        -- Jeton OAuth resté `authenticated` (hook pas branché, ou renouvellement qu'il n'a pas vu).
+        raise exception using
+          errcode = '42501',
+          message = 'Jeton réservé au serveur MCP de Kairo.',
+          hint = 'Ce jeton OAuth ne sert que par https://mcp.kairocareer.app/mcp.';
+      end if;
+    end if;
   end if;
 end;
 $$;
 grant execute on function public.kairo_pre_request() to anon, authenticated, kairo_mcp;
+-- service_role passe aussi par PostgREST (scraper, workers) : le droit est dit, pas hérité des
+-- droits par défaut de Supabase.
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.kairo_pre_request() to service_role';
+  end if;
+end $$;
 comment on function public.kairo_pre_request() is
   'PostgREST db-pre-request : rôle kairo_mcp → authenticated seulement avec la preuve du serveur MCP (x-kairo-mcp-proof), sinon refus. 187, mcp/docs/s3.md.';
 

@@ -72,7 +72,9 @@ export function afterLoginPath(cookieValue: string | null | undefined): string {
 /** Ce que le client pourra faire : les outils du serveur MCP (mcp/src/capabilities/tools). */
 export const MCP_CAN = [
   "Lire tes offres, leur note et sa raison, tes candidatures et tes échéances.",
-  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, lancer la préparation de son dossier — toujours après ta confirmation.",
+  // La confirmation est une question que Kairo pose PAR le client : un client honnête te la montre,
+  // un client malveillant peut y répondre seul (prelaunch du 27/10, O3). Ne pas promettre plus.
+  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, lancer la préparation de son dossier. Kairo lui demande ta confirmation pour chaque modification ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
 ] as const;
 
 /** Ce qu'il ne pourra jamais faire. */
