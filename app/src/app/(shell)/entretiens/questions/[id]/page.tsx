@@ -4,6 +4,7 @@ import { BankFrame, QuestionsUnavailable } from "@/components/questions/bank-fra
 import { QuestionFiche } from "@/components/questions/question-fiche";
 import { fetchAnswers, fetchBank } from "@/lib/questions/actions";
 import { applyFilter, filterQuery, neighbours, parseFilter, sortBank } from "@/lib/questions/bank";
+import { isProposal } from "@/lib/questions/model";
 import { TAGS } from "@/lib/questions/tags";
 
 export const metadata: Metadata = { title: "Question" };
@@ -26,7 +27,7 @@ export default async function QuestionRoute({
   const answers = (await fetchAnswers([id]))[id] ?? [];
   const query = filterQuery(filter, sort);
   // À l'ajout : le vocabulaire de Kairo et les compétences que la personne a déjà créées.
-  const created = new Set(bank.questions.flatMap((q) => q.tags.filter((t) => t.origin === "person" && t.reason === null).map((t) => t.label)));
+  const created = new Set(bank.questions.flatMap((q) => q.tags.filter((t) => t.origin === "person" && !isProposal(t)).map((t) => t.label)));
   const suggestions = [...new Set([...TAGS.map((t) => t.label), ...created])].sort((a, b) => a.localeCompare(b, "fr"));
   return (
     <BankFrame bank={bank} filter={filter} sort={sort}>

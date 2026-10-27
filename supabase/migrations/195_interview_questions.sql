@@ -94,8 +94,7 @@ create table if not exists public.interview_tag (
 );
 
 create index if not exists interview_tag_exercise on public.interview_tag (exercise_id);
--- Le plafond compte les lignes du compte : sans cet index, un balayage de toute la table.
-create index if not exists interview_tag_user on public.interview_tag (user_id);
+-- Le plafond compte les lignes du compte : l'index unique (user_id, exercise_id, tag) le sert.
 
 alter table public.interview_tag enable row level security;
 drop policy if exists interview_tag_own on public.interview_tag;

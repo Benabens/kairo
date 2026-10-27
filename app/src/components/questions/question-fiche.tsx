@@ -17,24 +17,11 @@ import { markQuestionAction, saveQuestionTextAction } from "@/lib/questions/acti
 import { REVIEW_LABELS, REVIEW_STATUSES, type Question, type QuestionAnswer, type Review, type ReviewStatus } from "@/lib/questions/model";
 import { Icon } from "@/components/ui/icons";
 import { TextCard } from "@/components/interviews/interview-detail";
+import { List } from "@/components/interviews/exercise-item";
+import { typingIn } from "@/lib/questions/keys";
 import { AnswerBody } from "./answer-body";
 import { KindBadge } from "./badges";
 import { TagEditor } from "./tag-editor";
-
-function typingIn(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return Boolean(el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)));
-}
-
-function List({ title, items }: { title: string; items: string[] }) {
-  if (!items.length) return null;
-  return (
-    <div className="iv-block">
-      <h3>{title}</h3>
-      <ul>{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
-    </div>
-  );
-}
 
 export function QuestionFiche({
   question,
@@ -223,13 +210,12 @@ export function QuestionFiche({
           <section className="dcard">
             <div className="iv-side-body ivq-side">
               <h2 className="ivq-side-h" id="ivq-state-h">Où tu en es</h2>
-              <div className="ivq-states" role="radiogroup" aria-labelledby="ivq-state-h">
+              <div className="ivq-states" role="group" aria-labelledby="ivq-state-h">
                 {REVIEW_STATUSES.map((s, i) => (
                   <button
                     key={s}
                     type="button"
-                    role="radio"
-                    aria-checked={review.status === s}
+                    aria-pressed={review.status === s}
                     className={`s-${s}${review.status === s ? " on" : ""}`}
                     onClick={() => void mark(s)}
                     disabled={!stateAvailable || busy}

@@ -8,31 +8,34 @@
  * (`interview_tag`, migration 195). Aucun modèle d'IA ici, rien de propre à une personne ni à
  * un employeur : les mêmes règles pour tous les comptes.
  */
+import type { InterviewKind } from "../interviews/model";
 
 export interface TagDef {
   key: string;
   label: string;
   /** Autres noms (profil candidat, saisie) : comparés après `normalizeTag`. */
   aliases?: readonly string[];
-  /** Un langage : n'est proposé que par le titre, le format, la signature ou le langage de l'épreuve. */
-  language?: boolean;
+  /** Jamais proposée par le résumé ou la consigne (une prose qui cite « Python » ne fait pas une question de Python). */
+  noProse?: boolean;
+  /** Proposée par le langage déclaré de l'épreuve (« Python (pandas, numpy) »). */
+  fromExam?: boolean;
 }
 
 export const TAGS: readonly TagDef[] = [
-  { key: "python", label: "Python", aliases: ["py"], language: true },
-  { key: "c++", label: "C++", aliases: ["cpp", "cplusplus"], language: true },
-  { key: "c", label: "C", language: true },
-  { key: "java", label: "Java", language: true },
-  { key: "javascript", label: "JavaScript", aliases: ["js", "node", "nodejs"], language: true },
-  { key: "typescript", label: "TypeScript", aliases: ["ts"], language: true },
-  { key: "sql", label: "SQL", aliases: ["postgresql", "postgres", "mysql", "sqlite"], language: true },
+  { key: "python", label: "Python", aliases: ["py"], noProse: true, fromExam: true },
+  { key: "c++", label: "C++", aliases: ["cpp", "cplusplus"], noProse: true, fromExam: true },
+  { key: "c", label: "C", noProse: true, fromExam: true },
+  { key: "java", label: "Java", noProse: true, fromExam: true },
+  { key: "javascript", label: "JavaScript", aliases: ["js", "node", "nodejs"], noProse: true, fromExam: true },
+  { key: "typescript", label: "TypeScript", aliases: ["ts"], noProse: true, fromExam: true },
+  { key: "sql", label: "SQL", aliases: ["postgresql", "postgres", "mysql", "sqlite"], noProse: true, fromExam: true },
   { key: "react", label: "React", aliases: ["reactjs", "next.js", "nextjs"] },
   { key: "frontend", label: "Web front-end", aliases: ["front-end", "web"] },
   { key: "api", label: "API / REST", aliases: ["rest", "http"] },
   { key: "oop", label: "Programmation objet", aliases: ["poo", "programmation-orientee-objet", "object-oriented"] },
   { key: "algorithms", label: "Algorithmes", aliases: ["algorithmique", "algo"] },
   { key: "data-structures", label: "Structures de données", aliases: ["structures-de-donnees"] },
-  { key: "data", label: "Analyse de données", aliases: ["pandas", "numpy", "data-analysis"] },
+  { key: "data", label: "Analyse de données", aliases: ["pandas", "numpy", "data-analysis"], fromExam: true },
   { key: "systems", label: "Systèmes", aliases: ["systemes", "os"] },
   { key: "probability", label: "Probabilités", aliases: ["probabilites", "probas", "stats"] },
   { key: "mental-math", label: "Calcul mental", aliases: ["calcul-mental"] },
@@ -40,7 +43,8 @@ export const TAGS: readonly TagDef[] = [
   { key: "finance", label: "Finance et marchés", aliases: ["marches", "markets", "trading"] },
   { key: "debugging", label: "Débogage", aliases: ["debogage", "debug"] },
   { key: "code-reading", label: "Lecture de code", aliases: ["lecture-de-code"] },
-  { key: "behavioral", label: "Fit / comportemental", aliases: ["fit", "comportemental"] },
+  // Une question de fit parle de toi : sa consigne ne fait pas proposer de compétence technique, ni l'inverse.
+  { key: "behavioral", label: "Fit / comportemental", aliases: ["fit", "comportemental"], noProse: true },
 ];
 
 const BY_KEY = new Map(TAGS.map((t) => [t.key, t]));
@@ -70,6 +74,20 @@ export function vocabularyKey(text: string): string | null {
   return null;
 }
 
+/**
+ * Une compétence tapée par la personne : la clé du vocabulaire s'il la connaît (« PostgreSQL »
+ * → sql, sans libellé : celui de Kairo), sinon la clé de son nom et son nom comme libellé
+ * (« Market making » → market-making). Null si le nom ne donne aucune clé.
+ */
+export function tagFromName(typed: string): { key: string; label: string | null } | null {
+  const name = typed.trim().slice(0, 40);
+  const known = vocabularyKey(name);
+  if (known) return { key: known, label: null };
+  const key = normalizeTag(name);
+  if (!isTagKey(key)) return null;
+  return { key, label: name === key ? null : name };
+}
+
 /** Une clé admise par la base (`interview_tag_tag_check`). */
 export function isTagKey(v: unknown): v is string {
   return typeof v === "string" && /^[a-z0-9][a-z0-9+#.-]{0,39}$/.test(v);
@@ -78,10 +96,6 @@ export function isTagKey(v: unknown): v is string {
 /** Le libellé d'une clé : celui du vocabulaire, sinon celui que la personne a écrit, sinon la clé. */
 export function tagLabel(key: string, personLabel?: string | null): string {
   return BY_KEY.get(key)?.label ?? personLabel ?? key;
-}
-
-export function isVocabulary(key: string): boolean {
-  return BY_KEY.has(key);
 }
 
 interface Rule {
@@ -95,7 +109,12 @@ interface Rule {
 const RULES: readonly Rule[] = [
   { tag: "python", pattern: /\bpython\b|\bpandas\b|\bnumpy\b|\bpd\.dataframe\b/ },
   { tag: "c++", pattern: /c\+\+|\bcpp\b|\bstd::|\bstl\b|\braii\b/ },
-  { tag: "c", pattern: /(?:^|[\s(/,])c(?=$|[\s),/?.;:])|\bmalloc\b|\bcalloc\b/ },
+  // « C » seul est trop court pour être lu partout (« partie c) ») : seulement nommé comme un langage.
+  {
+    tag: "c",
+    pattern:
+      /\bc\/c\+\+|\bc (?:and|et|vs\.?|or|ou|versus) c\+\+|c\+\+ (?:and|et|vs\.?|or|ou|versus) c\b|\blangage c\b|\b(?:in|en) c\b(?![+#])|\bc programming\b|\bmalloc\b|\bcalloc\b/,
+  },
   { tag: "java", pattern: /\bjava\b(?!script)/ },
   { tag: "javascript", pattern: /\bjavascript\b|\bnode\.?js\b/ },
   { tag: "typescript", pattern: /\btypescript\b/ },
@@ -148,7 +167,7 @@ export interface TagSource {
   /** Le langage déclaré de l'épreuve (« Python (pandas, numpy) »). */
   language: string | null;
   /** Le type de l'épreuve : un entretien comportemental fait proposer « Fit / comportemental ». */
-  kind: string;
+  kind: InterviewKind;
 }
 
 export interface Proposal {
@@ -186,16 +205,14 @@ export function proposeTags(q: TagSource): Proposal[] {
   const language = q.language ?? "";
   if (language) {
     for (const rule of RULES) {
-      // Le langage de l'épreuve ne dit que ses langages (et « pandas, numpy » : l'analyse de données).
-      const readsLanguage = Boolean(BY_KEY.get(rule.tag)?.language) || rule.tag === "data";
-      if (out.has(rule.tag) || !readsLanguage) continue;
+      if (out.has(rule.tag) || !BY_KEY.get(rule.tag)?.fromExam) continue;
       const hit = firstMatch(rule.pattern, language);
       if (hit) out.set(rule.tag, `langage de l'épreuve : ${q.language}`);
     }
   }
   if (!out.has("behavioral")) {
     for (const rule of RULES) {
-      if (out.has(rule.tag) || BY_KEY.get(rule.tag)?.language || rule.tag === "behavioral") continue;
+      if (out.has(rule.tag) || BY_KEY.get(rule.tag)?.noProse) continue;
       const hit = firstMatch(rule.pattern, weak);
       if (hit) out.set(rule.tag, `mot « ${hit} » dans la consigne`);
     }
@@ -203,12 +220,17 @@ export function proposeTags(q: TagSource): Proposal[] {
   return [...out].map(([key, reason]) => ({ key, reason }));
 }
 
-/** Les clés du vocabulaire que le profil candidat du compte déclare (ses langages). */
-export function profileTagKeys(languages: readonly string[]): Set<string> {
-  const keys = new Set<string>();
+/**
+ * Les compétences que le profil candidat du compte déclare (ses langages), clé → libellé : la
+ * clé du vocabulaire quand il le connaît (« PostgreSQL » → sql), sinon la clé de son nom
+ * (« Rust » → rust), la même qu'une compétence que la personne créerait sous ce nom.
+ */
+export function profileTags(languages: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
   for (const l of languages) {
-    const key = vocabularyKey(l);
-    if (key) keys.add(key);
+    const known = vocabularyKey(l);
+    const key = known ?? normalizeTag(l);
+    if (isTagKey(key) && !out.has(key)) out.set(key, known ? tagLabel(known) : l.trim().slice(0, 40));
   }
-  return keys;
+  return out;
 }

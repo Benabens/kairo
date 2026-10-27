@@ -285,7 +285,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     Réponse modèle, Notes ; à droite l'état, les compétences, « Écrire le code » pour une question de code, la précédente /
     la suivante dans la liste filtrée). **S'entraîner** : une carte par question, Espace révèle, 1 · 2 · 3 marquent, → passe,
     barre de progression fine ; une question de code s'écrit dans le S'entraîner Python existant (nouvel onglet).
-- **Entretiens › Préparation (20/10/2026, migration 143)** — onglets segmentés « Mes entretiens · Préparation » en tête de page :
+- **Entretiens › Préparation (20/10/2026, migration 143)** — une section de la colonne secondaire d'Entretiens (les onglets segmentés « Mes entretiens · Préparation » du 20/10 sont remplacés par cette colonne le 27/10) :
   - **Deux niveaux qui ne se confondent jamais** : étiquette `.lv` — « Vérifié · source officielle » (bord vert, coche),
     « Vérifié · tu l'as passé le … » (accent), « Non officiel · d'après des retours de candidats » (bord **pointillé** ambre,
     icône personnes). Un tour non officiel = carte `.prep-card.unofficial` : bord pointillé sur fond creusé (`--bg-inset`),

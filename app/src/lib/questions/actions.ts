@@ -12,14 +12,15 @@ import { accountId, serverSupabase } from "../server-supabase";
 import { prose } from "../interviews/input";
 import * as db from "./db";
 import * as demo from "./demo";
-import { isReviewStatus, type QuestionAnswer, type Review, type ReviewStatus } from "./model";
-import { isTagKey, normalizeTag, vocabularyKey } from "./tags";
+import { isReviewStatus, type QuestionAnswer, type Review, type ReviewStatus, type TagState } from "./model";
+import { tagFromName } from "./tags";
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 const INVALID = "Cette question n'existe plus. Recharge la page.";
+const NO_SESSION = "Ta session a expiré : reconnecte-toi.";
 
 async function settle<T>(op: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -41,7 +42,7 @@ export async function fetchBank(): Promise<db.BankRead> {
 
 /** Les réponses gardées de quelques questions (la fiche, une série d'entraînement). */
 export async function fetchAnswers(exerciseIds: string[]): Promise<Record<string, QuestionAnswer[]>> {
-  const ids = exerciseIds.filter(isId).slice(0, 200);
+  const ids = Array.isArray(exerciseIds) ? exerciseIds.filter(isId).slice(0, 200) : [];
   const sb = await serverSupabase();
   if (!sb) return demo.demoAnswers(ids);
   try {
@@ -67,7 +68,7 @@ export async function saveQuestionTextAction(exerciseId: string, field: "modelAn
   if (!sb) return { ok: true, value: demo.demoSaveText(exerciseId, field, text) };
   return settle(async () => {
     const userId = await accountId(sb);
-    if (!userId) throw new Error(INVALID);
+    if (!userId) throw new Error(NO_SESSION);
     return db.saveReviewText(sb, userId, exerciseId, field, text);
   });
 }
@@ -80,15 +81,12 @@ export async function saveQuestionTextAction(exerciseId: string, field: "modelAn
 export async function setQuestionTagAction(
   exerciseId: string,
   name: string,
-  state: "added" | "removed" | "none",
+  state: TagState,
 ): Promise<Result<{ key: string; label: string | null }>> {
   if (!isId(exerciseId) || !["added", "removed", "none"].includes(state)) return { ok: false, error: INVALID };
-  const typed = typeof name === "string" ? name.trim().slice(0, 40) : "";
-  const known = vocabularyKey(typed);
-  const key = known ?? normalizeTag(typed);
-  if (!isTagKey(key)) return { ok: false, error: "Une compétence se nomme avec des lettres ou des chiffres (40 caractères au plus)." };
-  // Un libellé n'est gardé que pour une compétence créée, quand il dit plus que sa clé.
-  const label = known !== null || typed === key ? null : typed;
+  const tag = tagFromName(typeof name === "string" ? name : "");
+  if (!tag) return { ok: false, error: "Une compétence se nomme avec des lettres ou des chiffres (40 caractères au plus)." };
+  const { key, label } = tag;
   const sb = await serverSupabase();
   if (!sb) {
     demo.demoSetTag(exerciseId, key, label, state);
@@ -96,7 +94,7 @@ export async function setQuestionTagAction(
   }
   return settle(async () => {
     const userId = await accountId(sb);
-    if (!userId) throw new Error(INVALID);
+    if (!userId) throw new Error(NO_SESSION);
     await db.setTag(sb, userId, exerciseId, key, label, state);
     return { key, label };
   });

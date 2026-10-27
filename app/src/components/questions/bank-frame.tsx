@@ -1,9 +1,9 @@
 /** Le cadre des pages Questions : la colonne secondaire d'Entretiens et ses compteurs. */
 import type { ReactNode } from "react";
 import { facets, filterTitle } from "@/lib/questions/bank";
-import type { BankRead } from "@/lib/questions/db";
+import { QUESTIONS_UNAVAILABLE, type BankRead } from "@/lib/questions/db";
 import type { BankFilter, BankSort } from "@/lib/questions/model";
-import { profileTagKeys, tagLabel } from "@/lib/questions/tags";
+import { profileTags, tagLabel } from "@/lib/questions/tags";
 import { BankFacets, EntretiensFrame } from "./entretiens-nav";
 
 export function BankFrame({
@@ -17,7 +17,7 @@ export function BankFrame({
   sort: BankSort;
   children: ReactNode;
 }) {
-  const f = facets(bank.questions, profileTagKeys(bank.profileLanguages));
+  const f = facets(bank.questions, profileTags(bank.profileLanguages));
   return (
     <EntretiensFrame
       current="questions"
@@ -34,7 +34,7 @@ export function QuestionsUnavailable() {
   return (
     <EntretiensFrame current="questions">
       <section className="panel">
-        <p className="iv-unavail" role="status">Les questions ne sont pas encore disponibles. Réessaie plus tard.</p>
+        <p className="iv-unavail" role="status">{QUESTIONS_UNAVAILABLE}</p>
       </section>
     </EntretiensFrame>
   );

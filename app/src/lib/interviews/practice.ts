@@ -18,6 +18,11 @@ export function starterCode(ex: { starterCode: string | null; signature: string 
   return `${head}def ${signature}:\n    # Ton code ici\n    raise NotImplementedError\n`;
 }
 
+/** Un exercice de CODE : un code fourni, une signature, ou des tests déjà écrits ; sinon une question orale ou un QCM. */
+export function hasCode(ex: { starterCode: string | null; signature: string | null; tests: string | null }): boolean {
+  return Boolean(ex.starterCode?.trim() || ex.signature?.trim() || ex.tests?.trim());
+}
+
 /** Le navigateur ne lance que du Python (Pyodide). Sans langage noté, on propose Python. */
 export function canPractice(language: string | null): boolean {
   return !language || /python/i.test(language);

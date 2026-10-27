@@ -3,6 +3,7 @@ import { BankFrame, QuestionsUnavailable } from "@/components/questions/bank-fra
 import { QuestionsPage } from "@/components/questions/questions-page";
 import { fetchBank } from "@/lib/questions/actions";
 import { parseFilter } from "@/lib/questions/bank";
+import { profileTags } from "@/lib/questions/tags";
 
 export const metadata: Metadata = { title: "Questions" };
 
@@ -13,7 +14,13 @@ export default async function QuestionsRoute({ searchParams }: { searchParams: P
   const { filter, sort } = parseFilter(params);
   return (
     <BankFrame bank={bank} filter={filter} sort={sort}>
-      <QuestionsPage questions={bank.questions} filter={filter} sort={sort} stateAvailable={bank.stateAvailable} />
+      <QuestionsPage
+        questions={bank.questions}
+        filter={filter}
+        sort={sort}
+        stateAvailable={bank.stateAvailable}
+        profileKeys={[...profileTags(bank.profileLanguages).keys()]}
+      />
     </BankFrame>
   );
 }

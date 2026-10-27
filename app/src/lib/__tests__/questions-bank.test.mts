@@ -14,7 +14,7 @@ import {
   type BankInput,
 } from "../questions/bank.ts";
 import { EMPTY_FILTER, type InterviewRef, type QuestionSource } from "../questions/model.ts";
-import { normalizeTag, profileTagKeys, proposeTags, vocabularyKey } from "../questions/tags.ts";
+import { normalizeTag, profileTags, proposeTags, vocabularyKey } from "../questions/tags.ts";
 
 // Questions INVENTÉES, sur le modèle des formes réelles : une question orale d'entretien, un
 // exercice de test en ligne avec signature, une question de fit, une épreuve sans langage.
@@ -26,7 +26,7 @@ const fit: InterviewRef = { id: "i-fit", company: "Initech", kind: "behavioral",
 function ex(id: string, interviewId: string, position: number, title: string, more: Partial<QuestionSource> = {}): QuestionSource {
   return {
     id, interviewId, position, title, difficulty: null, format: null, summary: null, statement: null,
-    rules: [], pitfalls: [], toPractice: [], signature: null, starterCode: null, oralPrompt: null, ...more,
+    rules: [], pitfalls: [], toPractice: [], signature: null, starterCode: null, oralPrompt: null, tests: null, ...more,
   };
 }
 
@@ -61,6 +61,12 @@ test("les règles proposent une compétence avec sa raison, et seulement sur des
   // Une consigne qui CITE un langage ne fait pas une question de ce langage.
   assert.deepEqual(proposeTags({ title: "Explain your approach", format: null, signature: null, summary: null, statement: "I used Python and SQL.", language: null, kind: "technical" }), []);
   // Des mots courants ne font rien proposer (option, tableau, réseau, mémoire, ts d'un timestamp, l'article « des »).
+  // « C » n'est lu que nommé comme un langage, jamais une lettre de partie (« partie c) »).
+  const c = (title: string) => keys(proposeTags({ title, format: null, signature: null, summary: null, statement: null, language: null, kind: "technical" }));
+  assert.deepEqual(c("Partie c) : la complexité"), ["algorithms"]);
+  assert.deepEqual(c("Options a, b, c"), []);
+  assert.deepEqual(c("Écrire un parser en C"), ["c"]);
+  assert.deepEqual(c("C/C++ : pointeurs"), ["c++", "c"]);
   assert.deepEqual(proposeTags({ title: "Choisir une option du tableau réseau", format: null, signature: null, summary: "O(n) en mémoire", statement: "ts est un timestamp ; des cas limites", language: null, kind: "online_test" }), []);
 });
 
@@ -104,9 +110,10 @@ test("la personne garde, retire et crée ses compétences ; une proposition reti
 
 test("les compteurs mettent les compétences du profil en tête, même sans question", () => {
   const bank = buildBank(input());
-  const f = facets(bank, profileTagKeys(["Python", "C++", "SQL", "Haskell"]));
+  const f = facets(bank, profileTags(["Python", "C++", "PostgreSQL", "Haskell", "python"]));
   assert.equal(f.total, 7);
-  assert.deepEqual(f.mine.map((t) => [t.key, t.count]), [["c++", 1], ["python", 1], ["sql", 0]]);
+  // Un langage hors du vocabulaire garde son nom (la clé d'une compétence que la personne créerait).
+  assert.deepEqual(f.mine.map((t) => [t.key, t.label, t.count]), [["c++", "C++", 1], ["python", "Python", 1], ["haskell", "Haskell", 0], ["sql", "SQL", 0]]);
   assert.ok(!f.others.some((t) => t.key === "python"));
   assert.deepEqual(f.others.slice(0, 1).map((t) => [t.key, t.count]), [["behavioral", 2]]);
   assert.equal(f.untagged, 1);
@@ -148,7 +155,9 @@ test("voisines, question de code, et le filtre dans l'adresse", () => {
   assert.equal(isCodeQuestion(bank.find((q) => q.id === "q4")!), true);
   assert.equal(isCodeQuestion(bank.find((q) => q.id === "q5")!), true);
   assert.equal(isCodeQuestion(bank.find((q) => q.id === "q2")!), false);
-  assert.equal(isCodeQuestion({ starterCode: "int main() {}", signature: null, interview: { ...oa, language: "C++" } }), false);
+  assert.equal(isCodeQuestion({ starterCode: "int main() {}", signature: null, tests: null, interview: { ...oa, language: "C++" } }), false);
+  // Des tests déjà écrits dans S'entraîner suffisent : même règle que la fiche d'un entretien (`hasCode`).
+  assert.equal(isCodeQuestion({ starterCode: null, signature: null, tests: "def test_x():\n    assert True\n", interview: oral }), true);
 
   const parsed = parseFilter(new URLSearchParams("competence=c%2B%2B&type=technical&entreprise=Globex&etat=learning&q=hooks&tri=revoir"));
   assert.deepEqual(parsed, { filter: { tag: "c++", kind: "technical", company: "Globex", status: "learning", q: "hooks" }, sort: "review" });

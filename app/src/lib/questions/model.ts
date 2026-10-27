@@ -39,6 +39,9 @@ export interface TagRow {
   mode: "added" | "removed";
 }
 
+/** Ce que la personne fait d'une compétence d'une question : posée, retirée (une proposition), ou effacée. */
+export type TagState = "added" | "removed" | "none";
+
 /** Une compétence d'une question telle que l'écran la montre. */
 export interface QuestionTag {
   key: string;
@@ -47,6 +50,11 @@ export interface QuestionTag {
   origin: "rule" | "person";
   /** Pourquoi la règle la propose (null quand la personne l'a posée elle-même). */
   reason: string | null;
+}
+
+/** Une règle propose cette compétence (gardée ou non) : la retirer la fait disparaître pour de bon. */
+export function isProposal(t: QuestionTag): boolean {
+  return t.reason !== null;
 }
 
 /** Une réponse gardée d'une question : du code, ou une réponse orale en prose (`text`). */
@@ -74,6 +82,8 @@ export interface QuestionSource {
   signature: string | null;
   starterCode: string | null;
   oralPrompt: string | null;
+  /** Les tests écrits dans « S'entraîner » (une question de code). */
+  tests: string | null;
 }
 
 export interface InterviewRef {

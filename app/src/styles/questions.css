@@ -22,6 +22,7 @@
 .ivq-sections a.on { background: var(--hover); color: var(--ink); }
 .ivq-sections a:focus-visible, .ivq-group a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .ivq-sections .n, .ivq-group .n { margin-left: auto; font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-4); }
+.ivq-sections a.on .n, .ivq-sections a:hover .n { color: var(--ink-3); }   /* sur --hover, ink-4 n'est pas garanti à 4,5:1 */
 .ivq-group { padding-top: 16px; }
 .ivq-group h2 { padding: 0 10px 6px; font-size: 1.15rem; font-weight: 600; color: var(--ink-3); }
 .ivq-group ul { display: flex; flex-direction: column; gap: 1px; }
@@ -57,6 +58,9 @@
 /* Proposée par une règle, pas encore gardée : jamais montrée comme sûre. */
 .ivq-tag.proposed { border-style: dashed; background: transparent; color: var(--ink-3); }
 .ivq-tag.more { border-color: transparent; background: transparent; color: var(--ink-3); }
+/* Une compétence du profil candidat : le bord dit « ton skill set », le pointillé dit toujours « proposée ». */
+.ivq-tag.mine { border-color: var(--accent-line); color: var(--ink); }
+.ivq-tag.mine.proposed { color: var(--ink-2); }
 
 /* ---- Liste ---- */
 .ivq-head { align-items: flex-end; }
@@ -76,7 +80,7 @@
   font-size: 1.25rem; font-weight: 500; color: var(--ink-3); white-space: nowrap; transition: color var(--t-fast);
 }
 .ivq-seg a:hover, .ivq-seg a.on { color: var(--ink); }
-.ivq-seg a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.ivq-seg a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: var(--r-0); background: var(--accent); }
 .ivq-seg a i { font-style: normal; font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--ink-4); }
 .ivq-seg a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; border-radius: var(--r-1); }
 
@@ -87,12 +91,12 @@
 .ivq-right .iv-date { width: 11.6rem; }
 .ivq-keys { margin-top: 12px; font-size: 1.1rem; color: var(--ink-4); }
 
-.ivq kbd, .ivq-practice kbd, .ivq-keys kbd {
+.ivq kbd, .ivq-practice kbd {
   display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px;
   border: 1px solid var(--line); border-radius: var(--r-0); background: var(--bg-panel);
   font-family: var(--font-ui); font-size: 1.1rem; font-weight: 500; line-height: 1; color: var(--ink-3);
 }
-.btn kbd { margin-left: 4px; background: transparent; border-color: currentColor; color: inherit; opacity: 0.8; }
+.ivq .btn kbd, .ivq-practice .btn kbd { margin-left: 4px; background: transparent; border-color: currentColor; color: inherit; opacity: 0.8; }
 
 /* ---- Fiche d'une question ---- */
 .ivq-qhead { margin-bottom: 18px; }
@@ -162,7 +166,7 @@
 .ivq-deck-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .ivq-deck-head h1 span { font-weight: 500; color: var(--ink-3); }
 .ivq-progress { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 1.2rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.ivq-progress .bar { width: 120px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.ivq-progress .bar { width: 120px; height: 4px; overflow: hidden; border-radius: var(--r-0); background: var(--line); }
 .ivq-progress .bar span { display: block; height: 100%; background: var(--accent); transition: width var(--t-med) var(--ease); }
 .ivq-card { gap: 12px; padding: 20px 22px 22px; }
 .ivq-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 1.2rem; color: var(--ink-3); }
@@ -192,7 +196,7 @@
   .ivq-sections { flex-direction: row; gap: 4px; margin-bottom: 10px; padding-bottom: 0; }
   .ivq-sections a { position: relative; height: 36px; padding: 0 8px; border-radius: 0; }
   .ivq-sections a.on, .ivq-sections a:hover { background: none; }
-  .ivq-sections a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+  .ivq-sections a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: var(--r-0); background: var(--accent); }
   .ivq-facets { display: none; }
   .ivq-browse { display: block; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-panel); }
   .ivq-browse > summary {

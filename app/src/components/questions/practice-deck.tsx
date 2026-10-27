@@ -20,11 +20,7 @@ import { MetaItems } from "@/components/interviews/meta-line";
 import { AnswerBody } from "./answer-body";
 import { KindBadge, StateBadge } from "./badges";
 import { TagChips } from "./tag-chips";
-
-function typingIn(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return Boolean(el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)));
-}
+import { onControl, typingIn } from "@/lib/questions/keys";
 
 export function PracticeDeck({
   series,
@@ -72,7 +68,8 @@ export function PracticeDeck({
       if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
       if (e.key === "Escape") router.push(listHref);
       else if (done) return;
-      else if ((e.key === " " || e.key === "Enter") && !shown) setShown(true);
+      // Sur un lien ou un bouton, Entrée et Espace l'actionnent (« Quitter », « Passer »…), pas le raccourci.
+      else if ((e.key === " " || e.key === "Enter") && !shown && !onControl(e.target)) setShown(true);
       else if (shown && ["1", "2", "3"].includes(e.key)) void mark(REVIEW_STATUSES[Number(e.key) - 1]);
       else if (e.key === "ArrowRight") advance();
       else return;
@@ -110,9 +107,16 @@ export function PracticeDeck({
         </nav>
         <header className="ivq-deck-head">
           <h1>S&apos;entraîner{title ? <span> · {title}</span> : null}</h1>
-          <div className="ivq-progress" aria-label={`Question ${Math.min(at + 1, series.length)} sur ${series.length}`}>
-            <span className="mono">{Math.min(at + 1, series.length)} / {series.length}</span>
-            <span className="bar" aria-hidden="true">
+          <div className="ivq-progress">
+            <span className="mono" aria-hidden="true">{Math.min(at + 1, series.length)} / {series.length}</span>
+            <span
+              className="bar"
+              role="progressbar"
+              aria-label="Questions revues dans la série"
+              aria-valuemin={0}
+              aria-valuemax={series.length}
+              aria-valuenow={Math.min(at, series.length)}
+            >
               <span style={{ width: `${(Math.min(at, series.length) / series.length) * 100}%` }} />
             </span>
           </div>

@@ -9,8 +9,8 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { setQuestionTagAction } from "@/lib/questions/actions";
-import type { QuestionTag } from "@/lib/questions/model";
-import { tagLabel, vocabularyKey, normalizeTag } from "@/lib/questions/tags";
+import { isProposal, type QuestionTag, type TagState } from "@/lib/questions/model";
+import { tagFromName, tagLabel } from "@/lib/questions/tags";
 import { Icon } from "@/components/ui/icons";
 
 export function TagEditor({
@@ -34,7 +34,7 @@ export function TagEditor({
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function apply(nameOrKey: string, state: "added" | "removed" | "none", next: () => void, undo: () => void) {
+  async function apply(nameOrKey: string, state: TagState, next: () => void, undo: () => void) {
     setBusy(true);
     next();
     const res = await setQuestionTagAction(exerciseId, nameOrKey, state);
@@ -54,7 +54,7 @@ export function TagEditor({
   function remove(t: QuestionTag) {
     const [beforeTags, beforeRemoved] = [tags, removed];
     // Une proposition des règles (même gardée) se retire pour de bon ; une compétence posée à la main s'efface.
-    const proposed = t.reason !== null;
+    const proposed = isProposal(t);
     void apply(
       t.key,
       proposed ? "removed" : "none",
@@ -89,14 +89,15 @@ export function TagEditor({
     e.preventDefault();
     const typed = name.trim();
     if (!typed) return;
-    const key = vocabularyKey(typed) ?? normalizeTag(typed);
-    if (!key) return toast.error("Une compétence se nomme avec des lettres ou des chiffres.");
+    const named = tagFromName(typed);
+    if (!named) return toast.error("Une compétence se nomme avec des lettres ou des chiffres.");
+    const { key } = named;
     if (tags.some((t) => t.key === key)) {
       setName("");
       return;
     }
     const was = removed.find((t) => t.key === key);
-    const tag: QuestionTag = { key, label: tagLabel(key, vocabularyKey(typed) ? null : typed), origin: "person", reason: was?.reason ?? null };
+    const tag: QuestionTag = { key, label: tagLabel(key, named.label), origin: "person", reason: was?.reason ?? null };
     const [beforeTags, beforeRemoved] = [tags, removed];
     setName("");
     void apply(
@@ -120,7 +121,7 @@ export function TagEditor({
         {tags.map((t) => (
           <li key={t.key} className={t.origin === "rule" ? "proposed" : undefined}>
             <span className={`ivq-tag${t.origin === "rule" ? " proposed" : ""}`}>{t.label}</span>
-            <span className="why">{t.origin === "rule" ? `Proposée : ${t.reason}` : t.reason ? "Gardée" : "Posée par toi"}</span>
+            <span className="why">{t.origin === "rule" ? `Proposée : ${t.reason}` : isProposal(t) ? "Gardée" : "Posée par toi"}</span>
             <span className="ivq-tag-acts">
               {t.origin === "rule" ? (
                 <button type="button" className="btn btn-subtle btn-sm" onClick={() => keep(t)} disabled={busy || disabled} aria-label={`Garder la compétence ${t.label}`}>

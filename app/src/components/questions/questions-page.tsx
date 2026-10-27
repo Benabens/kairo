@@ -12,8 +12,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateShort } from "@/lib/format";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { KIND_LABELS } from "@/lib/interviews/model";
-import { applyFilter, filterQuery, isFiltered, sortBank, UNTAGGED } from "@/lib/questions/bank";
-import { REVIEW_LABELS, type BankFilter, type BankSort, type Question } from "@/lib/questions/model";
+import { applyFilter, filterQuery, isFiltered, SERIES_SIZE, sortBank, UNTAGGED } from "@/lib/questions/bank";
+import { EMPTY_FILTER, REVIEW_LABELS, type BankFilter, type BankSort, type Question } from "@/lib/questions/model";
+import { onControl, typingIn } from "@/lib/questions/keys";
 import { tagLabel } from "@/lib/questions/tags";
 import { Icon } from "@/components/ui/icons";
 import { MetaItems } from "@/components/interviews/meta-line";
@@ -22,12 +23,7 @@ import { TagChips } from "./tag-chips";
 
 const CLOSE = <Icon name="x" size={13} />;
 
-function typingIn(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return Boolean(el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)));
-}
-
-export function reviewedLabel(q: Question): string {
+function reviewedLabel(q: Question): string {
   return q.review.reviewedAt ? `revue le ${formatDateShort(q.review.reviewedAt)}` : "jamais revue";
 }
 
@@ -36,22 +32,27 @@ export function QuestionsPage({
   filter,
   sort,
   stateAvailable,
+  profileKeys,
 }: {
   questions: Question[];
   filter: BankFilter;
   sort: BankSort;
   stateAvailable: boolean;
+  /** Les compétences du profil candidat : mises en avant sur chaque question. */
+  profileKeys: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [q, setQ] = useState(filter.q);
   const [sel, setSel] = useState(-1);
   const search = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLElement>(null);
   const live = { ...filter, q };
   const shown = useMemo(() => sortBank(applyFilter(questions, { ...filter, q }), sort), [questions, filter, q, sort]);
   const query = filterQuery(live, sort);
   const hrefOf = useCallback((id: string) => `/entretiens/questions/${id}${query}`, [query]);
+  const mine = useMemo(() => new Set(profileKeys), [profileKeys]);
+  const seriesCount = Math.min(shown.length, SERIES_SIZE);
 
   // La recherche suit l'adresse (partageable, gardée au retour d'une fiche), sans recharger.
   useEffect(() => {
@@ -85,7 +86,7 @@ export function QuestionsPage({
       } else if (e.key === "k" || e.key === "ArrowUp") {
         e.preventDefault();
         setSel((s) => Math.max(0, s - 1));
-      } else if (e.key === "Enter" && sel >= 0 && shown[sel]) {
+      } else if (e.key === "Enter" && sel >= 0 && shown[sel] && !onControl(e.target)) {
         e.preventDefault();
         router.push(hrefOf(shown[sel].id));
       } else if (e.key === "Escape") {
@@ -119,9 +120,10 @@ export function QuestionsPage({
           </h1>
           <p className="page-sum">Chaque question de tes entretiens et tests, d&apos;où elle vient et où tu en es. Choisis une compétence, puis entraîne-toi.</p>
         </div>
-        {total ? (
-          <Link className="btn btn-primary" href={`/entretiens/questions/entrainement${filterQuery({ ...live, q: "" }, sort)}`}>
-            <Icon name="play" size={14} /> S&apos;entraîner{shown.length !== total ? ` sur ${shown.length}` : ""}
+        {shown.length ? (
+          // La série se tire des questions montrées (filtres ET recherche), à revoir d'abord.
+          <Link className="btn btn-primary" href={`/entretiens/questions/entrainement${query}`}>
+            <Icon name="play" size={14} /> S&apos;entraîner · {seriesCount} question{seriesCount > 1 ? "s" : ""}
           </Link>
         ) : null}
       </header>
@@ -163,7 +165,7 @@ export function QuestionsPage({
       ) : null}
 
       {chips.length ? (
-        <div className="fchips" aria-label="Filtres actifs">
+        <div className="fchips" role="group" aria-label="Filtres actifs">
           {chips.map((c) => (
             <span key={c.key} className="fchip">
               {c.label} <b>{c.value}</b>
@@ -172,7 +174,7 @@ export function QuestionsPage({
               </Link>
             </span>
           ))}
-          <Link className="tiers-reset" href={`${pathname}${filterQuery({ tag: null, kind: null, company: null, status: null, q: "" }, sort)}`} scroll={false}>
+          <Link className="tiers-reset" href={`${pathname}${filterQuery(EMPTY_FILTER, sort)}`} scroll={false}>
             Effacer les filtres
           </Link>
         </div>
@@ -197,12 +199,11 @@ export function QuestionsPage({
           </p>
         </section>
       ) : (
-        <div className="panel feed ivq-list" ref={listRef} role="list" aria-label="Questions">
+        <section className="panel feed ivq-list" ref={listRef} aria-label="Questions">
           {shown.map((x, i) => (
             <Link
               key={x.id}
               data-row
-              role="listitem"
               href={hrefOf(x.id)}
               className={`feed-row iv-row ivq-row${i === sel ? " sel" : ""}`}
               aria-current={i === sel ? "true" : undefined}
@@ -218,20 +219,21 @@ export function QuestionsPage({
                     items={[
                       <b key="c" className="ivq-co">{x.interview.company}</b>,
                       <KindBadge key="k" kind={x.interview.kind} />,
+                      formatDateShort(`${x.interview.heldOn}T12:00:00Z`),
                       `question ${x.rank} sur ${x.of}`,
                       ...(x.format ? [x.format] : []),
                     ]}
                   />
                 </span>
-                {x.tags.length ? <TagChips tags={x.tags} max={4} /> : null}
+                {x.tags.length ? <TagChips tags={x.tags} max={4} mine={mine} /> : null}
               </span>
               <span className="iv-right ivq-right">
                 {stateAvailable ? <StateBadge status={x.review.status} /> : null}
-                <span className="iv-date">{stateAvailable ? reviewedLabel(x) : formatDateShort(`${x.interview.heldOn}T12:00:00Z`)}</span>
+                {stateAvailable ? <span className="iv-date">{reviewedLabel(x)}</span> : null}
               </span>
             </Link>
           ))}
-        </div>
+        </section>
       )}
       {shown.length > 1 ? (
         <p className="ivq-keys" aria-hidden="true">

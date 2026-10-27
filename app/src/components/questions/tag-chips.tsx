@@ -5,14 +5,20 @@
  */
 import type { QuestionTag } from "@/lib/questions/model";
 
-export function TagChips({ tags, max }: { tags: QuestionTag[]; max?: number }) {
+/** `mine` : les compétences du profil candidat, soulignées d'un bord accent (le skill set de la personne). */
+export function TagChips({ tags, max, mine }: { tags: QuestionTag[]; max?: number; mine?: ReadonlySet<string> }) {
   const shown = max ? tags.slice(0, max) : tags;
   const more = tags.length - shown.length;
   return (
     <span className="ivq-tags">
       {shown.map((t) => (
-        <span key={t.key} className={`ivq-tag${t.origin === "rule" ? " proposed" : ""}`} title={t.origin === "rule" && t.reason ? `Proposée : ${t.reason}` : undefined}>
+        <span
+          key={t.key}
+          className={`ivq-tag${t.origin === "rule" ? " proposed" : ""}${mine?.has(t.key) ? " mine" : ""}`}
+          title={t.origin === "rule" && t.reason ? `Proposée : ${t.reason}` : undefined}
+        >
           {t.label}
+          {mine?.has(t.key) ? <span className="sr-only"> (de ton profil)</span> : null}
           {t.origin === "rule" ? <span className="sr-only"> (proposée : {t.reason})</span> : null}
         </span>
       ))}

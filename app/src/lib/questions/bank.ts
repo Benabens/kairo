@@ -4,6 +4,9 @@
  * chercher, ranger, et tirer une série d'entraînement (à revoir d'abord). Aucune lecture ici.
  */
 import { isKind, KIND_LABELS, type InterviewKind } from "../interviews/model";
+import { canPractice, hasCode } from "../interviews/practice";
+import { orgNameKey } from "../reseau/capture";
+import { foldText } from "../search";
 import {
   DEFAULT_STATUS,
   isReviewStatus,
@@ -101,23 +104,18 @@ export function sortBank(list: readonly Question[], sort: BankSort): Question[] 
   return copy.sort(byRecent);
 }
 
-/** Pour chercher : minuscules, sans accents. */
-export function fold(text: string): string {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-}
-
-/** Même entreprise : nom comparé sans casse ni accents ni espaces superflus (jamais par ressemblance). */
+/** Même entreprise : nom normalisé comme partout dans Kairo (`orgNameKey`), jamais par ressemblance. */
 export function sameCompany(a: string, b: string): boolean {
-  return fold(a).replace(/\s+/g, " ").trim() === fold(b).replace(/\s+/g, " ").trim();
+  return orgNameKey(a) === orgNameKey(b);
 }
 
 function haystack(q: Question): string {
-  return fold([q.title, q.statement, q.summary, q.format, q.interview.company, q.interview.title, ...q.tags.map((t) => t.label)].filter(Boolean).join("\n"));
+  return foldText([q.title, q.statement, q.summary, q.format, q.interview.company, q.interview.title, ...q.tags.map((t) => t.label)].filter(Boolean).join("\n"));
 }
 
 /** Chaque mot de la recherche doit se trouver dans la question (titre, consigne, entreprise, compétences…). */
 export function matchesSearch(q: Question, text: string): boolean {
-  const words = fold(text).split(/\s+/).filter(Boolean);
+  const words = foldText(text).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const hay = haystack(q);
   return words.every((w) => hay.includes(w));
@@ -154,7 +152,7 @@ export interface Facets {
   companies: Facet[];
 }
 
-export function facets(list: readonly Question[], profileKeys: ReadonlySet<string>): Facets {
+export function facets(list: readonly Question[], profile: ReadonlyMap<string, string>): Facets {
   const tags = new Map<string, Facet>();
   const kinds = new Map<InterviewKind, number>();
   const companies = new Map<string, Facet>();
@@ -163,7 +161,7 @@ export function facets(list: readonly Question[], profileKeys: ReadonlySet<strin
   for (const q of list) {
     status.set(q.review.status, (status.get(q.review.status) ?? 0) + 1);
     kinds.set(q.interview.kind, (kinds.get(q.interview.kind) ?? 0) + 1);
-    const ck = fold(q.interview.company).replace(/\s+/g, " ").trim();
+    const ck = orgNameKey(q.interview.company);
     const c = companies.get(ck);
     companies.set(ck, { key: q.interview.company, label: q.interview.company, count: (c?.count ?? 0) + 1 });
     if (q.tags.length === 0) untagged++;
@@ -172,12 +170,12 @@ export function facets(list: readonly Question[], profileKeys: ReadonlySet<strin
   const byCount = (a: Facet, b: Facet) => b.count - a.count || a.label.localeCompare(b.label);
   const allTags = [...tags.values()].sort(byCount);
   // Une compétence du profil apparaît même sans question : la banque dit aussi ce qui manque.
-  const mine = [...profileKeys].map((k) => tags.get(k) ?? { key: k, label: tagLabel(k), count: 0 }).sort(byCount);
+  const mine = [...profile].map(([k, label]) => tags.get(k) ?? { key: k, label, count: 0 }).sort(byCount);
   return {
     total: list.length,
     status: REVIEW_STATUSES.map((s) => ({ key: s, label: REVIEW_LABELS[s], count: status.get(s) ?? 0 })),
     mine,
-    others: allTags.filter((t) => !profileKeys.has(t.key)),
+    others: allTags.filter((t) => !profile.has(t.key)),
     untagged,
     kinds: [...kinds].map(([key, count]) => ({ key, label: KIND_LABELS[key], count })).sort(byCount),
     companies: [...companies.values()].sort(byCount),
@@ -207,10 +205,12 @@ export function neighbours(list: readonly Question[], id: string): { prev: Quest
 }
 
 /** Une question de code se retravaille dans « S'entraîner » (Python) ; une question orale, en révélant la réponse. */
-export function isCodeQuestion(q: Pick<Question, "starterCode" | "signature" | "interview">): boolean {
-  const python = !q.interview.language || /python/i.test(q.interview.language);
-  return python && Boolean(q.starterCode?.trim() || q.signature?.trim());
+export function isCodeQuestion(q: Pick<Question, "starterCode" | "signature" | "tests" | "interview">): boolean {
+  return canPractice(q.interview.language) && hasCode(q);
 }
+
+/** Taille d'une série d'entraînement quand l'adresse ne dit rien (`?n=`). */
+export const SERIES_SIZE = 10;
 
 // --- L'adresse : le filtre et le tri tiennent dans la requête (?competence=sql&type=technical…).
 

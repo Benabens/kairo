@@ -21,6 +21,7 @@ import {
   type Review,
   type ReviewStatus,
   type TagRow,
+  type TagState,
 } from "./model";
 
 export const QUESTIONS_UNAVAILABLE = "Les questions ne sont pas encore disponibles. Réessaie plus tard.";
@@ -60,7 +61,10 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 
 const PAGE = 1000;
 
-/** Toutes les lignes d'une table du compte (PostgREST rend au plus 1 000 lignes par appel). */
+/**
+ * Toutes les lignes d'une table du compte (PostgREST rend au plus 1 000 lignes par appel). Pas
+ * `fetchAllRows` (data.ts) : il faut ici le CODE de l'erreur, pour dire « table absente ».
+ */
 async function readAll(sb: SupabaseClient, table: string, cols: string): Promise<{ rows: Row[]; error: { code?: string; message: string } | null }> {
   const rows: Row[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -71,7 +75,7 @@ async function readAll(sb: SupabaseClient, table: string, cols: string): Promise
   }
 }
 
-const EXERCISE_COLS = "id,interview_id,position,title,difficulty,format,summary,statement,rules,pitfalls,to_practice,signature,starter_code,oral_prompt";
+const EXERCISE_COLS = "id,interview_id,position,title,difficulty,format,summary,statement,rules,pitfalls,to_practice,signature,starter_code,oral_prompt,tests";
 const REVIEW_COLS = "id,exercise_id,status,reviewed_at,review_count,model_answer,notes";
 
 function toSource(r: Row): QuestionSource {
@@ -90,6 +94,7 @@ function toSource(r: Row): QuestionSource {
     signature: str(r.signature),
     starterCode: str(r.starter_code),
     oralPrompt: str(r.oral_prompt),
+    tests: str(r.tests),
   };
 }
 
@@ -212,7 +217,7 @@ export async function setTag(
   exerciseId: string,
   tag: string,
   label: string | null,
-  state: "added" | "removed" | "none",
+  state: TagState,
 ): Promise<void> {
   if (state === "none") {
     const { error } = await sb.from("interview_tag").delete().eq("exercise_id", exerciseId).eq("tag", tag);

@@ -14,7 +14,8 @@ import { AnswerBody } from "@/components/questions/answer-body";
 import { CaptureStrip } from "./capture-strip";
 import { MetaItems } from "./meta-line";
 
-function List({ title, items }: { title: string; items: string[] }) {
+/** Une liste titrée d'un exercice (règles, pièges, à retravailler), rien si elle est vide. */
+export function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
     <div className="iv-block">
