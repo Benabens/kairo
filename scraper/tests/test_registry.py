@@ -153,31 +153,26 @@ class RegistryFileTests(unittest.TestCase):
                 "ats:citadel:www.citadel.com",
                 "ats:citadel:www.citadelsecurities.com",
                 "ats:meta:www.metacareers.com",
-                # 26/10 (docs/SOURCES.md § 16, citations : docs/CATALOGUE-PUBLIC.md § Étape 6).
-                # Robots interdits par les conditions du site de l'employeur (`tos_restricted`) ;
-                # Emergent seule n'interdit pas en plus la reprise du contenu.
-                "ats:greenhouse:emergentlabsinc",
-                # Robots ET reprise du contenu interdits : `tos_restricted` + `owner_only` écrit.
-                "ats:greenhouse:chicagotradingcampus",
-                "ats:greenhouse:chicagotrading",
-                "ats:greenhouse:cresta",
-                "ats:greenhouse:veniceai",
-                "ats:ashby:genspark",
-                "ats:ashby:scribe",
-                "ats:ashby:arena",
-                "ats:ashby:paraform",
-                "ats:ashby:owner",
-                "ats:ashby:pocket",
-                "ats:ashby:exa",
-                "ats:ashby:monarchmoney",
-                # Reprise du contenu interdite, sans clause sur les robots : `owner_only`.
-                "ats:greenhouse:tomorrow",
-                "ats:ashby:pliant",
-                "ats:ashby:deepgram",
-                "ats:ashby:microagi",
-                "ats:lever:controlup",
             },
         )
+
+    def test_les_boards_des_startups_ia_sont_ouverts_a_tous(self) -> None:
+        """27/10 : décision de Ben, les conditions du SITE de l'employeur ne valent pas pour son
+        board chez Greenhouse / Ashby / Lever. Les 17 boards du 26/10 que ces conditions
+        avaient fait réserver sont ouverts à tous, sans restriction de passe ; le board campus
+        de CTC est en passe saison comme Five Rings."""
+        collected = {(t.provider, t.slug): t for t in registry.load_file()}
+        for key in (("greenhouse", "emergentlabsinc"), ("greenhouse", "chicagotradingcampus"),
+                    ("greenhouse", "chicagotrading"), ("greenhouse", "cresta"),
+                    ("greenhouse", "veniceai"), ("greenhouse", "tomorrow"),
+                    ("ashby", "genspark"), ("ashby", "scribe"), ("ashby", "arena"),
+                    ("ashby", "paraform"), ("ashby", "owner"), ("ashby", "pocket"),
+                    ("ashby", "exa"), ("ashby", "monarchmoney"), ("ashby", "pliant"),
+                    ("ashby", "deepgram"), ("ashby", "microagi"), ("lever", "controlup")):
+            self.assertFalse(collected[key].owner_only, key)
+            self.assertFalse(collected[key].tos_restricted, key)
+        self.assertTrue(collected[("greenhouse", "chicagotradingcampus")].season)
+        self.assertFalse(collected[("greenhouse", "chicagotrading")].season)
 
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}

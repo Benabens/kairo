@@ -570,9 +570,12 @@ Trading Company. Robots interdits seulement (`tos_restricted`) : Emergent. Repri
 seulement (`owner_only`) : Tomorrow.io, ControlUp, Deepgram, Pliant, microagi. **Ouvertes à
 tous** (12) : Hightouch, AfterQuery, turbopuffer, MaintainX, MeshyAI, Legora, Luxury Presence,
 Payhawk, Decagon, Skild AI, Prime Intellect, TGS. Ces conditions sont celles du SITE de
-l'employeur, les offres étant lues chez le fournisseur : qu'elles s'appliquent au board reste
-une décision de Ben (comme pour Airbus et Goldman Sachs, § 10). Conséquence : le board campus
-de CTC, `tos_restricted`, n'est pas en passe saison (§ 15).
+l'employeur, les offres étant lues chez le fournisseur. **Décision de Ben du 27/10 : elles ne
+valent pas pour le board chez le fournisseur.** Les 17 sources ci-dessus sont donc ouvertes à
+tous (drapeaux retirés du registre, `owner_only` remis à faux en base pour les sources et
+leurs offres le 27/10), et le board campus de CTC passe en passe saison comme Five Rings.
+Airbus, Goldman Sachs et les réserves plus anciennes (Citadel, D. E. Shaw, G-Research,
+Société Générale…) ne sont pas touchées par cette décision.
 
 **Firmes de tête** : Chicago Trading Company (trading quantitatif), TGS Management Company et
 Laurion Capital Management (fonds) entrent dans `scraper/top_firms.yaml`, comme Five Rings et

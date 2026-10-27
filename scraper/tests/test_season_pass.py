@@ -63,6 +63,8 @@ class SeasonBoardsTests(unittest.TestCase):
                 ("greenhouse", "fiveringsllc"),
                 ("greenhouse", "akunacapital"),
                 ("greenhouse", "radixuniversity"),
+                # 27/10 : board campus de CTC, ouvert à tous (décision de Ben).
+                ("greenhouse", "chicagotradingcampus"),
             },
         )
 
