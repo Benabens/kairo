@@ -265,3 +265,20 @@ def test_un_en_tete_forge_sous_celui_de_google_ne_prouve_rien():
         },
     )
     assert gmail.message_of(api).authenticated is None
+
+
+def test_une_demande_a_un_labo_ne_demande_que_l_adresse_saisie():
+    lab = Candidate(
+        application_id="lab",
+        status="saved",
+        company="ETH Zurich",
+        title="Stage de recherche — labo",
+        url=None,
+        keys=(),
+        senders=("ada@inf.ethz.ch",),
+    )
+    joined = " ".join(gmail.queries([lab], datetime(2026, 10, 6, tzinfo=UTC)))
+    assert "from:ada@inf.ethz.ch" in joined
+    assert (
+        "from:ethz.ch" not in joined and "ethzurich" not in joined and '"eth zurich"' not in joined
+    )

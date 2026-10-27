@@ -104,6 +104,18 @@ export default function ConfidentialitePage() {
             du contrat, pour une fonction facultative.
           </li>
           <li>
+            <b>Écrire à un labo</b> — les responsables de labo que vous ajoutez (nom, établissement, page, et
+            leur e-mail et identifiant ORCID ou OpenAlex si vous les donnez), leurs publications publiques, la
+            période que vous demandez et les brouillons écrits pour vous. Pour vous aider à écrire une première
+            prise de contact. Kairo ne cherche jamais un nom lui-même et n&apos;envoie rien : vous copiez le
+            brouillon. Les publications sont lues dans OpenAlex (données ouvertes, OurResearch) avec le seul
+            identifiant du responsable ; rien de vous n&apos;y est envoyé. Pour un brouillon, l&apos;IA lit les
+            publications choisies, la période et les faits de votre profil et des lignes validées de votre CV,
+            jamais vos coordonnées ni celles du responsable. Bases : exécution du contrat (fonction
+            facultative) ; pour les données professionnelles publiques du responsable, intérêt légitime de
+            votre démarche.
+          </li>
+          <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
             client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
             quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt
@@ -195,7 +207,8 @@ export default function ConfidentialitePage() {
         <p>
           La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
           lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances, celle des
-          e-mails de recruteurs, les propositions de « Mon CV » et la relecture de votre CV contre une offre passent par le modèle Claude
+          e-mails de recruteurs, les propositions de « Mon CV », la relecture de votre CV contre une offre et les
+          brouillons « Écrire à un labo » passent par le modèle Claude
           d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan collé n&apos;est
           gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les échéances que
           vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires

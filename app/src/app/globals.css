@@ -3519,6 +3519,57 @@ button.ent-link { padding: 0; }
   .lab-deadline.is-past { text-decoration: none; }
 }
 
+/* Labos › onglets ; Écrire à un labo : une carte par responsable (publications, brouillon, suivi). */
+.lab-head-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.lab-tabs { margin-left: auto; }
+.lc { display: grid; gap: 12px; }
+.lc-intro { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; max-width: 110ch; }
+.lc-intro p { flex: 1 1 420px; font-size: 1.3rem; line-height: 1.5; color: var(--ink-3); }
+.lc-form { padding: 14px 16px; }
+.lc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.lc-field { display: grid; gap: 5px; min-width: 0; align-content: start; }
+.lc-field.is-wide { grid-column: 1 / -1; }
+.lc-field .seg { justify-self: start; }
+.lc-label { font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.lc-label i { font-style: normal; font-weight: 400; color: var(--ink-4); }
+.lc-help { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+.lc-err { font-size: 1.15rem; line-height: 1.45; color: var(--danger); }
+.lc-wait { font-size: 1.2rem; color: var(--ink-2); }
+.lc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.lc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.lc-card { padding: 0; }
+.lc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.lc-who { min-width: 0; display: grid; gap: 2px; }
+.lc-who b { font-size: 1.35rem; font-weight: 600; color: var(--ink); }
+.lc-who span { font-size: 1.2rem; color: var(--ink-3); }
+.lc-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 1.2rem; }
+.lc-step { padding: 12px 16px; border-bottom: 1px solid var(--line-soft); display: grid; gap: 8px; }
+.lc-step:last-child { border-bottom: 0; }
+.lc-step h3 { font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.lc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lc-papers { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lc-paper { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; padding: 6px 8px; border-radius: var(--r-2); cursor: pointer; }
+.lc-paper:hover { background: var(--bg-card); }
+.lc-paper input { margin-top: 3px; }
+.lc-paper > span { display: grid; gap: 2px; min-width: 0; }
+.lc-paper-title { font-size: 1.25rem; color: var(--ink); overflow-wrap: anywhere; }
+.lc-paper-meta { font-size: 1.15rem; color: var(--ink-3); }
+.lc-draft { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-card); max-width: 82ch; }
+.lc-subject { font-size: 1.25rem; color: var(--ink); }
+.lc-subject span, .lc-linkedin span { margin-right: 8px; font-size: 1.15rem; color: var(--ink-3); }
+.lc-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.25rem; line-height: 1.55; color: var(--ink); }
+.lc-draft .lc-actions { margin-top: 2px; }
+.lc-linkedin { font-size: 1.2rem; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.lc-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-3); }
+.lc-inline .field-in { width: auto; height: 27px; }
+.lc-remove { margin-left: auto; }
+@media (max-width: 700px) {
+  .lc-grid { grid-template-columns: minmax(0, 1fr); }
+  .lab-tabs { margin-left: 0; }
+  .lc-head, .lc-step { padding-left: 12px; padding-right: 12px; }
+  .lc-remove { margin-left: 0; }
+}
+
 /* Fiche d'un programme de recherche : faits de la page officielle, chacun avec sa phrase. */
 .research-facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 14px; margin: 10px 0 0; max-width: 72ch; font-size: 1.25rem; line-height: 1.45; color: var(--ink); }
 .research-facts dt { color: var(--ink-3); font-size: 1.2rem; padding-top: 1px; }

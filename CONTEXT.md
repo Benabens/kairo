@@ -40,6 +40,22 @@ _Avoid_ : école devinée
 Ce qu'un programme de recherche demande en plus du formulaire : lettres de recommandation, lettre de motivation (statement of purpose), relevé de notes, nom d'un encadrant. Ce sont des tâches de la personne ; Kairo ne les rédige ni ne les remplit.
 _Avoid_ : pièces jointes
 
+**Responsable de labo** :
+La personne qui dirige un laboratoire et peut y accueillir un stagiaire, telle que le compte l'a trouvée et saisie (nom, établissement, page, et son identifiant ORCID ou OpenAlex s'il le donne). Kairo n'en trouve jamais un lui-même et ne cherche jamais un chercheur par son nom.
+_Avoid_ : prof (en UI), contact (réservé au Réseau), PI
+
+**Demande à un labo** :
+La candidature spontanée d'un compte auprès d'un responsable de labo, pour un stage de recherche d'été à une période qu'il donne. Une carte du Pipeline comme une autre (de Repéré à Candidaté quand la personne l'a envoyée), dont la page du labo tient lieu d'annonce.
+_Avoid_ : candidature spontanée (trop large), cold email
+
+**Publication** (d'un responsable de labo) :
+Un article public de cet auteur, lu dans une base ouverte par son identifiant — jamais par son nom. Seules ses données publiques (titre, année, lien, résumé) sont gardées.
+_Avoid_ : papier
+
+**Brouillon** (d'une demande à un labo) :
+Le premier e-mail court et sa variante LinkedIn, écrits par le modèle mais vérifiés par le code : les publications citées par leur titre exact, rien que des faits du compte, aucun nombre inventé. Kairo ne l'envoie jamais : la personne le copie ou l'ouvre dans sa messagerie.
+_Avoid_ : message, mail (en UI)
+
 ### Entreprises
 
 **Entreprise** :

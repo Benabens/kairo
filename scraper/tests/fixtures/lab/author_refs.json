@@ -1,0 +1,15 @@
+{
+  "_doc": "Témoin partagé : ce que la personne colle comme identifiant d'auteur → l'identifiant lu (ou null). Lu par scraper/tests/test_lab_contact.py (lab_contact.author_ref) et app/src/lib/__tests__/lab-contact.test.mts (authorRef). Un nom n'est jamais un identifiant.",
+  "cases": [
+    { "input": "https://orcid.org/0000-0002-1825-0097", "kind": "orcid", "id": "0000-0002-1825-0097" },
+    { "input": "0000-0002-1825-009X", "kind": "orcid", "id": "0000-0002-1825-009X" },
+    { "input": "  http://www.orcid.org/0000-0002-1825-0097/ ", "kind": "orcid", "id": "0000-0002-1825-0097" },
+    { "input": "https://openalex.org/A5023888391", "kind": "openalex", "id": "A5023888391" },
+    { "input": "https://openalex.org/authors/A5023888391", "kind": "openalex", "id": "A5023888391" },
+    { "input": "A5023888391", "kind": "openalex", "id": "A5023888391" },
+    { "input": "Martin Jaggi", "kind": null, "id": null },
+    { "input": "https://scholar.google.com/citations?user=abc", "kind": null, "id": null },
+    { "input": "0000-0002-1825", "kind": null, "id": null },
+    { "input": "", "kind": null, "id": null }
+  ]
+}

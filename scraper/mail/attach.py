@@ -53,6 +53,9 @@ class Candidate:
     # Les domaines officiels de l'entreprise au dépôt (`proof.index`, sous tous les noms de sa
     # firme dans `top_firms.yaml`) — pour la PREUVE seulement, jamais pour rattacher.
     official: tuple[str, ...] = ()
+    # Demande à un labo (193) : les adresses EXACTES que la personne a saisies. Non vide, elles
+    # sont la seule preuve admise — ni le domaine ni le nom de l'université.
+    senders: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +100,12 @@ def _prefixes(key: str) -> set[str]:
 
 def proof_for(host: str, local: str, c: Candidate) -> str | None:
     """La preuve que l'expéditeur (`host`, partie locale `local`) écrit pour l'employeur de
-    cette candidature (`proof.of`)."""
+    cette candidature (`proof.of`). Demande à un labo (193) : l'adresse EXACTE saisie par la
+    personne, sinon rien — gardée comme `known` (une adresse qu'elle a donnée elle-même) ; sans la
+    partie locale (rejeu de la 196), un labo n'est jamais prouvé."""
+    if c.senders:
+        address = f"{local}@{host}".lower() if host and local else ""
+        return "known" if address and address in c.senders else None
     return proof.of(
         host,
         local,
@@ -116,6 +124,8 @@ def _sender_evidence(msg: Message, c: Candidate) -> str | None:
     """Une preuve de `proof.KINDS` ; sinon 'agenda' (un outil d'agenda : il rattache avec le
     nom, sans prouver), 'label' (le domaine reprend le nom sans le prouver : `.careers`, service
     partagé), 'prefix' (il reprend le début du nom), ou None."""
+    if c.senders:  # demande à un labo : l'adresse saisie, ni plateforme, ni nom, ni préfixe
+        return proof_for(msg.sender_domain, msg.sender_local, c)
     host = msg.sender_domain
     if not host:
         return None

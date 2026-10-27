@@ -76,9 +76,10 @@ def candidates_of(sb, user_id: str) -> list[Candidate]:
                 domains=tuple(d for d in r.get("domains") or [] if d),
                 last_event_at=datetime.fromisoformat(last) if isinstance(last, str) else None,
                 official=tuple(sorted(repo.official_of(keys))),
+                senders=tuple(str(a).strip().lower() for a in r.get("senders") or [] if a),
             )
         )
-    return [c for c in out if c.keys]
+    return [c for c in out if c.keys or c.senders]
 
 
 def _already(sb, user_id: str, channel: str, keys: list[str]) -> set[str]:

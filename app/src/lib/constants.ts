@@ -29,6 +29,7 @@ export const SPACES: SpaceMeta[] = [
       "conference",
       "api_credits",
       "research_program",
+      "lab_request",
     ],
   },
 ];
@@ -67,6 +68,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   api_credits: "Crédits API",
   conference: "Conférence",
   research_program: "Programme de recherche",
+  lab_request: "Demande à un labo",
 };
 
 /* ------------------------------------------------------------------ */
@@ -294,6 +296,7 @@ export const KIND_TAG_LABELS: Record<Kind, string> = {
   api_credits: "Crédits API",
   conference: "Conf",
   research_program: "Recherche",
+  lab_request: "Labo",
 };
 
 /** Libellés lisibles des sources de scraping. */

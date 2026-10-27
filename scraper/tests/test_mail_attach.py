@@ -189,3 +189,23 @@ def test_le_domaine_d_une_entreprise_au_nom_plus_long():
     assert (got.application_id, got.trusted) == ("a-cit", False)
     got = attach(msg("campus@citadel.com", "Online Assessment"), [citadel])
     assert (got.application_id, got.candidates) == (None, ("a-cit",))
+
+
+# Une demande à un labo (migration 193) ne se rattache que par l'adresse EXACTE que la personne a
+# saisie : jamais par le domaine ni le nom de l'université (tout son courrier universitaire).
+LAB = Candidate(
+    application_id="a-lab",
+    status="applied",
+    company="MIT",
+    title="Stage de recherche — CSAIL",
+    url=None,
+    keys=(),
+    senders=("ada@csail.mit.edu",),
+)
+
+
+def test_une_demande_a_un_labo_ne_se_rattache_que_par_l_adresse_saisie():
+    reply = attach(msg("Ada@csail.mit.edu", "Re: Stage de recherche", name="Ada Lovelace"), [LAB])
+    assert reply is not None and reply.application_id == "a-lab" and reply.trusted
+    for other in ("registrar@mit.edu", "news@csail.mit.edu", "noreply@mit.edu"):
+        assert attach(msg(other, "MIT news", "MIT"), [LAB]) is None, other

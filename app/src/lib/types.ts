@@ -24,7 +24,9 @@ export type Kind =
   | "api_credits"
   | "conference"
   /** Programme de recherche d'été en labo (CONTEXT.md), tenu d'après `research_programs.yaml`. */
-  | "research_program";
+  | "research_program"
+  /** Demande à un labo (CONTEXT.md) : offre PRIVÉE du compte, la page du labo comme annonce. */
+  | "lab_request";
 
 /**
  * Statut de candidature — valeurs alignées sur le schéma (SPEC.md §4).
