@@ -263,12 +263,15 @@ Postgres local (`tests/test_research_programs_db.py`, deux comptes, verrou paywa
 
 ## Décisions pour Ben
 
-1. **Sites qui interdisent la reprise (30)** : réservés au propriétaire (règle du 21/10). Les ouvrir à tous
-   (`KAIRO_TOS_RESTRICTED_PUBLIC=1`, puis rouvrir les offres en base) — Kairo n'en montrerait que des faits
-   et de courtes citations avec le lien — ou les garder pour toi ?
+Tranchées le 27/10 (feu vert de mise en prod) : les **30 programmes dont les CGU interdisent la reprise
+restent réservés au propriétaire** ; le **barème ×0,3 / ×0,9 est gardé — défaut, modifiable**
+(`scoring/feasibility.py`, une nouvelle `rank_version`, sans renotation). Restent ouvertes :
+
+1. ~~Sites qui interdisent la reprise (30)~~ : réservés au propriétaire (décidé le 27/10 ; les ouvrir plus
+   tard = `KAIRO_TOS_RESTRICTED_PUBLIC=1`, puis rouvrir les offres en base).
 2. **Les 3 sites qui interdisent l'accès automatisé** (Amgen US, Tel Aviv, KAUST) : laissés éteints, ou lus
    pour toi seul (il faudrait une visibilité par programme, non écrite) ?
-3. **Barème** : non éligible ×0,3, à vérifier ×0,9 — à confirmer.
+3. ~~Barème~~ : non éligible ×0,3, à vérifier ×0,9 — gardé le 27/10, défaut modifiable.
 4. **Nationalité au profil** (liste fermée, base, jamais dans un prompt) : politique de confidentialité
    complétée (§ 2 « Études », date au 26/10) — **texte à relire**.
 5. **11 pages non lisibles** par KairoBot (Oxford, Crick, Harvard PRISE, HUJI ×3, NUS, GSI, Kyoto iCeMS,
