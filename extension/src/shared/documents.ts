@@ -105,9 +105,31 @@ export interface ProfileFileDeps {
  * alors à la personne, jamais un fichier douteux à la place.
  */
 export async function profileFile(kind: ProfileKind, owner: Owner | null | undefined, deps: ProfileFileDeps): Promise<StoredFile | null> {
-  const link = safeLink(await deps.link(kind).catch(() => null), deps.apiBase);
+  return fileAt(kind, owner, await deps.link(kind).catch(() => null), deps);
+}
+
+async function fileAt(kind: ProfileKind, owner: Owner | null | undefined, reply: unknown, deps: Pick<ProfileFileDeps, "apiBase" | "download">): Promise<StoredFile | null> {
+  const link = safeLink(reply, deps.apiBase);
   if (!link) return null;
   const got = await deps.download(link.url).catch(() => null);
   if (!got?.ok || got.bytes.length > MAX_DOCUMENT_BYTES || !isPdf(got.bytes)) return null;
   return { name: uploadName(kind, owner), type: "application/pdf", data: base64(got.bytes) };
+}
+
+export interface AdaptedFileDeps {
+  apiBase: string;
+  /** Ce que `GET /documents/cv?run=<remplissage>` rend ; null : Kairo injoignable. */
+  link: () => Promise<unknown | null>;
+  download: ProfileFileDeps["download"];
+}
+
+/**
+ * Le CV adapté à l'offre de CE remplissage (« Mon CV » adapté) : il passe devant le CV de
+ * l'appareil et celui du profil. null : Kairo n'en a pas (il rend alors le CV du compte, sans
+ * `adapted`) — le reste de la chaîne décide, comme avant.
+ */
+export async function adaptedCvFile(owner: Owner | null | undefined, deps: AdaptedFileDeps): Promise<StoredFile | null> {
+  const reply = await deps.link().catch(() => null);
+  if ((reply as { adapted?: unknown } | null)?.adapted !== true) return null;
+  return fileAt("cv", owner, reply, deps);
 }

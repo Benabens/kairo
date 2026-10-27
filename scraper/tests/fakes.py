@@ -67,7 +67,7 @@ class _FakeTable:
         self._inserted = True
         return self
 
-    def update(self, fields):
+    def update(self, fields, **_options):  # `returning=` : sans effet en mémoire
         self._update = fields
         return self
 

@@ -165,6 +165,23 @@
   --glass-hover:       oklch(100% 0 0 / 0.08);
   --glass-active:      oklch(100% 0 0 / 0.14);
   --glass-ink-active:  var(--glass-ink-strong);
+
+  /* --- Papier : l'aperçu d'un document (le CV adapté, comme le PDF) est une page blanche à texte
+     noir dans LES DEUX thèmes ; seul le chrome autour suit le thème. Ces jetons ne sont donc
+     jamais redéfinis par le thème clair. Teintes = celles du thème clair, mesurées sur blanc :
+     ink-3 5,6:1, accent 6,9:1, ok / warn / danger ≥ 4,5:1 (docs/refonte/contrastes.txt). --- */
+  --paper:             oklch(100% 0 0);
+  --paper-ink:         oklch(0% 0 0);
+  --paper-ink-3:       oklch(49% 0.012 264);
+  --paper-line:        oklch(84% 0.004 264);
+  --paper-hover:       oklch(97.1% 0.002 264);
+  --paper-accent:      oklch(48% 0.17 274);
+  --paper-accent-soft: color-mix(in oklab, var(--paper-accent) 10%, var(--paper));
+  --paper-accent-line: color-mix(in oklab, var(--paper-accent) 45%, var(--paper));
+  --paper-ok:          oklch(50% 0.13 165);
+  --paper-warn:        oklch(55% 0.14 70);
+  --paper-danger:      oklch(52% 0.19 24);
+  --paper-changed:     color-mix(in oklab, var(--paper-ok) 16%, var(--paper));
 }
 
 /* ============================================================

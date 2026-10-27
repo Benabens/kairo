@@ -9,17 +9,14 @@
  * compte ici (démonstration, accès local sans connexion) : le CV fictif, et rien n'est écrit.
  * Rien de ce que contient le CV n'entre dans un journal.
  */
-import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentPath } from "../copilot-documents";
-import { devAuthEnabled } from "../dev-auth";
 import { logEvent } from "../log";
-import { supabaseConfigured } from "../supabase";
-import { createServerSupabase } from "../supabase-server";
 import { deleteLine, readAnswers, readCv, readPrep, requestSheets, saveAnswer, savePrep, saveSheet, saveSplit, savedLines, updateLineText, type CvRow } from "./db";
 import { demoCv } from "./demo";
 import { parsePrep, type Prep } from "./interview";
 import { planSplit } from "./plan";
+import { cvAccount as account, cvFailed, type Done } from "./server";
 import { parseSheet, type Sheet } from "./sheet";
 import type { DraftKind, DraftLine } from "./split";
 
@@ -27,21 +24,7 @@ export type CvMode = "db" | "demo" | "closed";
 export type CvLoad =
   | { ok: true; mode: CvMode; lines: CvRow[]; hasPdf: boolean }
   | { ok: false; error: string };
-export type Done = { ok: true } | { ok: false; error: string };
-
-async function account(): Promise<{ sb: SupabaseClient; userId: string } | null> {
-  if (!supabaseConfigured || devAuthEnabled((await headers()).get("host"))) return null;
-  const sb = await createServerSupabase();
-  const { data } = await sb.auth.getClaims();
-  const userId = (data?.claims as { sub?: string } | undefined)?.sub;
-  return userId ? { sb, userId } : null;
-}
-
-const failed = (err: unknown, fallback: string): { ok: false; error: string } => {
-  // Le message d'une erreur de la base peut citer une valeur : seul son type va au journal.
-  logEvent("warn", "cv.action.failed", { error: err instanceof Error ? err.name : typeof err });
-  return { ok: false, error: err instanceof Error && /^[A-ZÀ-Ü1-9]/.test(err.message) && err.message.length < 140 ? err.message : fallback };
-};
+const failed = (err: unknown, fallback: string) => cvFailed(err, fallback, "cv.action.failed");
 
 export async function loadCv(): Promise<CvLoad> {
   try {

@@ -1690,6 +1690,10 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .sendq-row .score { justify-self: end; }
 /* Hors file : en retrait par la couleur du texte secondaire (contraste tenu), jamais par l'opacité. */
 .sendq-held .sendq-row .t { color: var(--ink-3); font-weight: 400; }
+/* « Adapter mon CV » au bout de la ligne : le filet passe sur la ligne entière. */
+.sendq-cvrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-top: 1px solid var(--line); }
+.sendq-cvrow .sendq-row { border-top: 0; }
+.sendq-cv { margin-right: 12px; }
 .sendq-pair { padding: 12px 16px; border-top: 1px solid var(--line); }
 .sendq-more { padding: 9px 16px; border-top: 1px solid var(--line); font-size: 1.2rem; color: var(--ink-3); }
 .sendq-pair h3 { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; }

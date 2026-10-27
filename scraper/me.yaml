@@ -164,7 +164,8 @@ skills:
     - EPFL course monitor — Python, scraping + pipeline planifié
     - Réseau de neurones from scratch — NumPy
     - Kairo — ce CRM de carrière (Next.js, Python, Supabase, LLM)
-    - Flare AIO — automation retail à l'échelle (2021-2022)
+    - Cortex — préparation d'examens (Next.js, Postgres, pipeline LLM vérifié par exécution de code)
+    - Prédiction d'addiction au jeu — ML from scratch en NumPy (KNN, régressions, MLP)
 
 spoken_languages:
   - { name: français, level: natif }
@@ -177,7 +178,7 @@ spoken_languages:
 documents:
   cv:
     statut: acquis
-    note: CV de juillet 2026 (calibré « stage été 2026 »), à refaire
+    note: CV principal du 21/10/2026 (Brain/CV/CV_Benjamin_Abensur_General.pdf, source cv.py)
   transcript_bac:
     statut: acquis
     note: relevé de notes du bac

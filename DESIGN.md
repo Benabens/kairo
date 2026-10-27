@@ -282,6 +282,20 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   - **S'entraîner** sur un exercice inventé : même écran que pour mes exercices, l'étiquette d'origine sous le titre ; sur
     téléphone le fil d'Ariane se réduit à « Entretiens / l'exercice ».
 - **Mon CV (20/10, `styles/cv.css`)** : deux colonnes ≥ 1100 px — les lignes du CV (`.dcard`, collante, rangées 34 px, puce en retrait, état à droite : « Préparée » `--ok`, « Proposition à relire » accent, « En file », « Quota atteint » `--warn`) et la Fiche (sections en filets, titres 13 / 600). Ce que l'IA propose porte un filet gauche `--accent-line` et le badge PROPOSITION ; un fait sans source vérifiée, le badge À CONFIRMER (ambre pointillé, comme « à préciser ») et sa raison. Formulaires, réponse révélée et diagramme en filets (pas de carte dans la carte). Diagramme Mermaid aux couleurs des tokens, sans ombre. Impression : la page s'ouvre en `?theme=light` (lien plein), sans toucher au thème choisi.
+- **Mon CV adapté à une offre (refonte du 26/10, `styles/cv-jury.css`, `docs/cv-jury/`)** : vue scindée ≥ 1100 px — à gauche le CV
+  en **page A4** à la mise en page du PDF (Times, rubriques en capitales soulignées, organisation en gras, dates à droite, puces ;
+  seule police à empattement de l'app, parce que c'est l'aperçu du document), **toujours page blanche à texte noir comme le PDF, dans les deux
+  thèmes** (jetons `--paper-*` de `tokens.css`, jamais redéfinis par le thème clair ; seul le chrome autour suit le thème —
+  décision de Ben du 26/10), tailles en unités de conteneur avec un plancher de lecture (corps 13 px) ; à droite le panneau du jury,
+  collant, qui défile en lui-même. Une ligne visée porte un **repère de marge** (nombre d'objections, couleur de la plus grave,
+  pointillé = conflit, coche = tout décidé) ; ce qu'une décision a changé est surligné `--paper-changed` (le vert des ajouts
+  du diff, sur blanc), la ligne survolée ou choisie depuis le panneau en `--paper-accent-soft` + anneau `--paper-accent-line` ;
+  repères et focus en teintes `--paper-*` (≥ 5:1 sur la page, deux thèmes). Une ligne se choisit au clic
+  ou au clavier (un seul arrêt de tabulation, ↑ / ↓, Entrée). Panneau : verdict d'une ligne par juge (jamais de score, un clic
+  filtre), bacs en onglets soulignés, objections en rangées à filets (jamais de carte dans la carte), Correction en **diff mot à
+  mot** (`del` barré sur `--danger` 11 %, `ins` sur `--ok` 18 %), conflit = options séparées par « ou » ; pied collant
+  (progression `--ok`, « Générer le PDF »). Dans la DA « AIApply » : panneau, bandeaux et confirmation à rayon `--r-5`, segments en onglets soulignés, Outfit partout sauf l'aperçu (Times). Sous 1100 px : onglets soulignés **Jury · CV**, un panneau à la fois ; sous 640 px le
+  panneau va bord à bord. Raccourcis d'une lettre (j / k / g / e / m) seulement quand le focus est dans la vue (WCAG 2.1.4).
 
 ## Motion
 

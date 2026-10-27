@@ -10,7 +10,7 @@
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
 import { PROVIDERS, runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
-import { isProfileKind, PROFILE_KINDS, profileFile, type DocumentsState, type Owner, type ProfileKind } from "../shared/documents";
+import { adaptedCvFile, isProfileKind, PROFILE_KINDS, profileFile, type DocumentsState, type Owner, type ProfileKind } from "../shared/documents";
 import type { ExternalReply, ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
 import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
@@ -183,12 +183,29 @@ async function deviceFile(kind: FileKind): Promise<StoredFile | null> {
   return ((await chrome.storage.local.get(fileKey(kind)))[fileKey(kind)] as StoredFile | undefined) ?? null;
 }
 
+async function download(url: string): Promise<{ ok: boolean; bytes: Uint8Array }> {
+  const res = await fetch(url, { credentials: "omit", cache: "no-store" });
+  return { ok: res.ok, bytes: new Uint8Array(await res.arrayBuffer()) };
+}
+
 /**
- * Le document à déposer. Celui que la personne a choisi sur cet appareil passe devant ; sinon
- * celui qu'elle a déposé dans Kairo (CV, relevé de notes), lu à la demande par un lien court —
- * jamais gardé ici, jamais écrit dans un journal.
+ * Le document à déposer. Le CV adapté à l'offre de CE remplissage (« Mon CV » adapté) passe
+ * devant tout ; puis celui que la personne a choisi sur cet appareil ; sinon celui qu'elle a
+ * déposé dans Kairo (CV, relevé de notes), lu à la demande par un lien court — jamais gardé
+ * ici, jamais écrit dans un journal.
  */
-async function getFile(kind: FileKind, owner?: Owner): Promise<StoredFile | null> {
+async function getFile(kind: FileKind, owner?: Owner, runId?: string): Promise<StoredFile | null> {
+  if (kind === "cv" && runId) {
+    const adapted = await adaptedCvFile(owner, {
+      apiBase: API_BASE,
+      link: async () => {
+        const reply = await api<unknown>("GET", `/documents/cv?run=${encodeURIComponent(runId)}`);
+        return reply.ok ? reply.data : null;
+      },
+      download,
+    });
+    if (adapted) return adapted;
+  }
   const device = await deviceFile(kind);
   if (device || !isProfileKind(kind)) return device;
   return profileFile(kind, owner, {
@@ -197,10 +214,7 @@ async function getFile(kind: FileKind, owner?: Owner): Promise<StoredFile | null
       const reply = await api<unknown>("GET", `/documents/${wanted}`);
       return reply.ok ? reply.data : null;
     },
-    download: async (url) => {
-      const res = await fetch(url, { credentials: "omit", cache: "no-store" });
-      return { ok: res.ok, bytes: new Uint8Array(await res.arrayBuffer()) };
-    },
+    download,
   });
 }
 
@@ -263,7 +277,7 @@ async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: 
     if (reply.ok && req.method === "POST" && req.path === "/submitted") await tabStore.remove(stashKey(runId));
     return reply;
   }
-  if (req.type === "page.file") return { ok: true, data: await getFile(req.kind, req.owner) };
+  if (req.type === "page.file") return { ok: true, data: await getFile(req.kind, req.owner, runId) };
   if (req.type === "page.stash") {
     if (req.value === null) await tabStore.remove(stashKey(runId));
     else if (req.value !== undefined) await tabStore.set({ [stashKey(runId)]: req.value });

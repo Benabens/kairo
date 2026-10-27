@@ -327,3 +327,55 @@ Le genre d'entretien qu'appelle une offre : quant, développement logiciel, data
 **Entraînement** :
 Une question à la fois : la personne répond, puis voit la réponse qu'elle avait préparée.
 _Avoid_ : quiz, mock
+
+### Mon CV : adapter le CV à une offre
+
+**CV de base** :
+Le Découpage actuel de la personne (ses Lignes non retirées) ; toute Adaptation part de lui, jamais d'une Version adaptée.
+_Avoid_ : CV principal, CV maître, master CV
+
+**Adaptation** :
+Le travail fait sur le CV de base pour UNE offre : Jury, Corrections décidées, Version adaptée et PDF adapté ; une par offre et par compte.
+_Avoid_ : tailoring, CV ciblé, version
+
+**Jury** :
+Les trois Juges qui lisent le CV de base contre une offre, chacun cherchant une raison de rejeter la candidature.
+_Avoid_ : relecture, audit, review
+
+**Juge** :
+Un des trois lecteurs du Jury : le Filtre ATS, le Recruteur (dix secondes) ou le Manager technique.
+_Avoid_ : lecteur, reviewer, persona
+
+**Objection** :
+Ce qu'un Juge reproche à une Ligne pour cette offre : sa Gravité, sa raison en une phrase et une Correction.
+_Avoid_ : remarque, critique, feedback
+
+**Gravité** :
+Le poids d'une Objection : bloquant, important ou mineur.
+
+**Verdict** :
+Ce qu'un Juge dit du CV pour cette offre, en une ligne, d'après sa Gravité la plus haute (« te rejetterait en l'état », « hésiterait », « passerait, à des détails près ») ; jamais un score ni un pourcentage.
+_Avoid_ : score ATS, note, match rate
+
+**Conflit** :
+Sur une même Ligne, des Corrections de Juges différents qui ne peuvent pas entrer ensemble (deux textes, deux déplacements, un retrait face à autre chose) ; c'est la personne qui tranche, jamais Kairo.
+_Avoid_ : désaccord, doublon
+
+**Correction** :
+Le geste proposé sur une Ligne : la reformuler, la préciser, la déplacer ou la retirer — jamais ajouter un fait ni une compétence sans Source.
+_Avoid_ : suggestion, amélioration, fix
+
+**Décision** :
+Ce que la personne fait d'une Correction : la garder, l'écarter ou la modifier ; seule une Correction gardée ou modifiée entre dans la Version adaptée.
+
+**Demande en plus** :
+Ce que la personne écrit elle-même pour cette Adaptation (« remonte ReCHor, mets Jan 2028 ») ; l'IA la traduit en Corrections, et sa parole vaut Source.
+_Avoid_ : prompt, consigne libre
+
+**Version adaptée** :
+Le CV de base auquel on a appliqué les Corrections gardées ou modifiées ; ce que montre l'aperçu.
+_Avoid_ : CV final, nouveau CV
+
+**PDF adapté** :
+Le PDF d'une page de la Version adaptée, à la mise en forme commune à tous les comptes ; rattaché à l'offre, le copilote le dépose à la place du CV pour cette candidature.
+_Avoid_ : CV généré, export

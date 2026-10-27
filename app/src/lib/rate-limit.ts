@@ -31,7 +31,9 @@ export type RateScope =
   /** Recherche de chemins vers une entreprise (migration 148). */
   | "chemins"
   /** « Connecter Gmail » : autorisation Google demandée (migration 177). */
-  | "gmail_connect";
+  | "gmail_connect"
+  /** Composer le PDF adapté à une offre (« Mon CV », migration 179). */
+  | "cv_pdf";
 
 export interface RateDecision {
   allowed: boolean;

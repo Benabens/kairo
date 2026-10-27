@@ -57,6 +57,11 @@ testpaths = ["tests"]
 "tests/test_cv_sheet.py" = ["E501"]
 "tests/test_cv_prep_db.py" = ["E501"]
 "tests/test_cv_sheet_rest.py" = ["E501"]
+# Consignes du Jury de « Mon CV » : une règle par ligne ; ses tests, un cas par ligne.
+"cv_jury.py" = ["E501"]
+"tests/test_cv_jury.py" = ["E501"]
+"tests/test_cv_jury_db.py" = ["E501"]
+"tests/test_cv_jury_rest.py" = ["E501"]
 # Tests SQL « plusieurs comptes » : une requête par ligne, lisible et cherchable telle quelle.
 "tests/test_tenancy_db.py" = ["E501"]
 "tests/test_tenancy_transition_db.py" = ["E501"]

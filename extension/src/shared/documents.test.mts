@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fileKindOf, profileFile, safeLink, uploadName } from "./documents";
+import { adaptedCvFile, fileKindOf, profileFile, safeLink, uploadName } from "./documents";
 
 const API = "https://app.kairocareer.app";
 const PDF = new TextEncoder().encode("%PDF-1.7 banc");
@@ -87,5 +87,19 @@ describe("le document du profil, lu à la demande", () => {
     assert.equal(await profileFile("cv", null, deps(ok(big))), null);
     assert.equal(await profileFile("cv", null, deps(async () => ({ ok: false, bytes: PDF }))), null);
     assert.equal(await profileFile("cv", null, deps(async () => { throw new Error("réseau"); })), null);
+  });
+});
+
+describe("le CV adapté à l'offre du remplissage (Mon CV adapté)", () => {
+  it("Kairo dit qu'il existe : c'est lui qui part, sous le nom de la personne", async () => {
+    const file = await adaptedCvFile({ first: "Ada", last: "Martin" }, { apiBase: API, link: async () => ({ ...link(), adapted: true }), download: ok(PDF) });
+    assert.deepEqual(file, { name: "Ada_Martin_CV.pdf", type: "application/pdf", data: Buffer.from(PDF).toString("base64") });
+  });
+
+  it("pas de CV adapté (Kairo rend le CV du compte, ou rien) : null, et rien n'est téléchargé", async () => {
+    const download = async () => assert.fail("rien à télécharger");
+    assert.equal(await adaptedCvFile(null, { apiBase: API, link: async () => link(), download }), null);
+    assert.equal(await adaptedCvFile(null, { apiBase: API, link: async () => null, download }), null);
+    assert.equal(await adaptedCvFile(null, { apiBase: API, link: async () => ({ url: "http://evil.test/x", adapted: true }), download }), null);
   });
 });

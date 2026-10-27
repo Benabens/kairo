@@ -152,6 +152,37 @@ quota** `cv_sheets_per_month` (20 / 200, défaut à confirmer, hors offre affich
   (`sheet`) n'est jamais remplacé. Un échec (quota, plafond, coupé, panne) se dit sur la ligne
   (`proposal_error`), jamais avec du contenu dans la file ni dans un journal.
 
+## « Mon CV » adapté à une offre : job `cv_jury` (21/10/2026, migration 179)
+
+Vercel n'appelle aucun modèle. « Adapter mon CV à cette offre » appelle `cv_jury_request` (RPC
+bornée, 20 demandes par heure avec la Demande en plus) : la base COPIE le CV de base (les Lignes
+non retirées de `cv_line`, jamais une Version adaptée) dans `cv_adaptation.base` et ouvre (ou
+reprend) le seul job `cv_jury` du compte. **Une passe du Jury = trois appels en même temps = 1 du
+quota `cv_sheets_per_month`** (décision de Ben, 21/10) ; la Demande en plus (deux par passe) est
+un appel de plus, compté dans la dépense mais pas comme un nouveau jury.
+
+- Propriétaire → `claude-cli` (Mac : voie rapide de `--captures`, sinon le LaunchAgent toutes les
+  30 min), trois `claude -p` en parallèle sur un slot à trois (`lane` « cv-jury ») ; tout autre
+  compte → `sdk` (Railway), interrupteur `KAIRO_CV_PUBLIC`, plafond global, plafond et quota du
+  compte vérifiés AVANT la passe. Hors quota : `jury_status` = quota, l'écran garde l'édition à
+  la main et le PDF.
+- Les trois Juges (`scraper/cv_jury.py`) lisent l'offre (titre, entreprise, lieu, texte borné à
+  8 000 caractères), les Lignes étiquetées L1…, les notes de la personne (N…) et les faits de
+  parcours de son profil (P). Jamais l'en-tête ni le PDF ; une coordonnée écrite dans une ligne
+  est masquée ; une note scolaire est remplacée par ⟦G1⟧, ⟦G2⟧… que le modèle recopie et que le
+  code remet (une Correction qui en perd une est écartée). Le worker ne lit pas la colonne
+  `header` (droits par colonne).
+- Ancrage (`cv_jury.ground`) : Correction = `rewrite` / `clarify` / `move` / `remove`, rien
+  d'autre ; nombre, lien ou note absents des Sources (Lignes, notes, profil, Demande en plus —
+  jamais l'offre) → Correction écartée, l'Objection reste avec la raison ; terme nouveau sans
+  Source → « à confirmer » (le bouton dit « Je confirme »), sauf dans une ligne de compétences où
+  il fait écarter la Correction ; un déplacement reste parmi les Lignes du même niveau, ou fait
+  passer une rubrique entière avant une autre. Dédoublonnage : même Ligne, même geste → une
+  Objection, Juges et raisons réunis, Gravité la plus haute.
+- Le worker n'écrit que `objections`, `jury_*`, `request_corrections`, `request_status`,
+  `request_at` ; une passe relancée pendant l'appel n'est pas écrite (garde sur
+  `jury_requested_at`). Le PDF se compose dans l'app, sans modèle (ADR 0003).
+
 ## Schéma
 
 ```

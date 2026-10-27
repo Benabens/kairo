@@ -49,7 +49,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (id: unknown): id is string => typeof id === "string" && UUID.test(id);
 
-function isMissing(error: { code?: string }): boolean {
+/** La table (ou la RPC) n'existe pas encore : sa migration n'est pas appliquée. */
+export function isMissing(error: { code?: string }): boolean {
   return error.code === "PGRST205" || error.code === "42P01" || error.code === "PGRST202";
 }
 

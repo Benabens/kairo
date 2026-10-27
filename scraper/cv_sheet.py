@@ -177,6 +177,8 @@ _CONTACT = re.compile(
     r"|\b0\d(?:[ .-]?\d{2}){4}\b"
 )
 CONTACT_MASK = "[coordonnée retirée]"
+# Lus aussi par le Jury (`cv_jury.py`) : mêmes règles de coordonnées et de liens.
+CONTACT_RX = _CONTACT
 
 
 def scrub(text: str) -> str:
@@ -307,6 +309,9 @@ _URL = re.compile(
     r"(?:https?://|www\.)\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|app|org|net|ch|fr|ai|co|me|eu|tech)(?:/\S*)?",
     re.I,
 )
+
+
+URL_RX = _URL
 
 
 def _str(value: object, limit: int) -> str:
