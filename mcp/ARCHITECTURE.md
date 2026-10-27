@@ -520,6 +520,8 @@ de fixture, captures 1440 / 390 dans `docs/apps/`, poids de chaque vue mesuré.
 | **Phase 3** — évals hors CI (`mcp/evals/`, appels payants) | ≈ 0,70 $ par passe Sonnet ; à relancer quand une description ou un rendu change | — |
 | **Phase 4** — S3 : hook → rôle `kairo_mcp` sans droit + pre-request PostgREST qui ne l'élève qu'avec la preuve du serveur (migration 187) ; serveur qui n'accepte que ce rôle | seule option fermée par défaut partout (Storage, Realtime compris) sans service_role ni politique à doubler ; options comparées dans `docs/s3.md` | oui (`supabase/rollback/187_*`) |
 | **Phase 4** — consentement dans l'app (`/oauth/consent`), réservé aux abonnés (VRAI explicite de `kairo_has_access`, une panne ferme), refus toujours permis ; retour au consentement après la connexion par un cookie strictement validé | même règle que le MCP ; sans retour, une personne déconnectée perdait la demande | oui |
+| **Phase 5b** — 9 outils, 2 modèles de ressource, 1 vue de plus (entretiens, préparation, leviers, courrier, sans suite, Réseau, recandidature), sans migration ; ce qui sort et ce qui ne sort jamais : `docs/capacites.md` § 2 | lectures sous la RLS du compte ; une migration absente est dite (`disponible: false`) | oui |
+| **Phase 5b** — catalogue public de préparation copié dans `src/kairo/generated/` (`npm run sync:prep`, témoin de dérive) | le service MCP est livré sans `app/` | oui |
 
 ## 16. Règles Kairo qui s'appliquent ici (rappel, CLAUDE.md fait foi)
 

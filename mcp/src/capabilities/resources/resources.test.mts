@@ -33,7 +33,7 @@ async function rejectsWith(p: Promise<unknown>, code: number): Promise<void> {
 }
 
 describe("module C : registre et listes", () => {
-  it("publie 2 ressources fixes, 3 modèles, 3 prompts et la capacité completions", async () => {
+  it("publie 2 ressources fixes, 5 modèles, 3 prompts et la capacité completions", async () => {
     const e = await engine();
     assert.deepEqual(
       e.registry.resources.map((r) => r.uri),
@@ -41,7 +41,13 @@ describe("module C : registre et listes", () => {
     );
     assert.deepEqual(
       e.registry.templates.map((t) => t.uriTemplate),
-      ["kairo://candidatures/{id}", "kairo://entreprises/{nom}", "kairo://offres/{id}"],
+      [
+        "kairo://candidatures/{id}",
+        "kairo://entreprises/{nom}",
+        "kairo://entretiens/{id}",
+        "kairo://offres/{id}",
+        "kairo://preparation/{entreprise}",
+      ],
     );
     assert.deepEqual(
       e.registry.prompts.map((p) => p.name),
@@ -56,7 +62,13 @@ describe("module C : registre et listes", () => {
     const list = r.resources as { uri: string; name: string; mimeType: string }[];
     const uris = list.map((x) => x.uri);
     assert.ok(uris.includes("kairo://profil") && uris.includes("kairo://semaine"));
-    for (const prefix of ["kairo://offres/", "kairo://candidatures/", "kairo://entreprises/"]) {
+    for (const prefix of [
+      "kairo://offres/",
+      "kairo://candidatures/",
+      "kairo://entreprises/",
+      "kairo://entretiens/",
+      "kairo://preparation/",
+    ]) {
       const n = uris.filter((u) => u.startsWith(prefix)).length;
       assert.ok(n > 0 && n <= 50, `${prefix} : ${n}`);
     }
@@ -72,10 +84,10 @@ describe("module C : registre et listes", () => {
     assert.equal(r.cacheScope, "private");
   });
 
-  it("resources/templates/list : trois modèles Markdown avec icône et annotations", async () => {
+  it("resources/templates/list : cinq modèles Markdown avec icône et annotations", async () => {
     const r = await (await engine()).handle(envelope("resources/templates/list", { _meta: modernMeta() }, { auth: auth() }));
     const t = r.resourceTemplates as { uriTemplate: string; mimeType: string; icons?: unknown[]; annotations?: { priority?: number } }[];
-    assert.equal(t.length, 3);
+    assert.equal(t.length, 5);
     for (const x of t) {
       assert.equal(x.mimeType, "text/markdown");
       assert.ok(x.icons?.length && typeof x.annotations?.priority === "number", x.uriTemplate);
@@ -317,7 +329,7 @@ describe("module C : client legacy réel (SDK, initialize) — schémas du SDK a
     const { resources } = await c.listResources();
     assert.ok(resources.some((r) => r.uri === "kairo://profil"));
     const { resourceTemplates } = await c.listResourceTemplates();
-    assert.equal(resourceTemplates.length, 3);
+    assert.equal(resourceTemplates.length, 5);
     const read = await c.readResource({ uri: `kairo://offres/${IDS.acmeJob}` });
     assert.match((read.contents[0] as { text: string }).text, /Acme Corp — Backend Engineer/);
     const done = await c.complete({

@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { ResourceContents } from "../../core/capability.js";
 import { definePrompt } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { interviewMarkdown, listInterviews, readInterview } from "../../kairo/entretiens.js";
+import { preparationMarkdown, readPreparation } from "../../kairo/prep.js";
 import {
   applicationMarkdown,
   type CompanyHistory,
@@ -22,6 +24,8 @@ import { embedded, markdownResource, profileResource, REGLES_KAIRO, text } from 
 
 /** Candidatures (et leurs offres) jointes au plus : assez pour citer, pas de quoi noyer le contexte. */
 const JOINTES = 2;
+/** Entretiens passés chez l'entreprise joints au plus (les plus récents). */
+const ENTRETIENS_JOINTS = 3;
 const ENDED = new Set(["rejected", "ghosted", "offer"]);
 
 export default definePrompt({
@@ -29,7 +33,8 @@ export default definePrompt({
   title: "Préparer un entretien",
   description:
     "Plan de préparation d'un entretien chez une entreprise : historique du compte chez elle, candidature et offre concernées, " +
-    "rendez-vous notés, profil de recherche — cités depuis Kairo, rien d'inventé sur la personne.",
+    "rendez-vous notés, entretiens déjà passés chez elle (exercices, ce qu'elle en retient), fiche de préparation du catalogue " +
+    "(tours officiels et retours de candidats, jamais confondus), profil de recherche — cités depuis Kairo, rien d'inventé.",
   icons: KAIRO_ICONS,
   args: z.object({
     entreprise: z.string().min(1).max(200).describe("Nom de l'entreprise (complétion : celles que tu suis dans Kairo)."),
@@ -72,6 +77,15 @@ export default definePrompt({
         }
       }
     }
+    // Entretiens déjà passés chez elle (page Entretiens, 142) et fiche du catalogue (143) : quand ils existent.
+    const pastInterviews = (
+      (await listInterviews(ctx.db, { entreprise: history?.name ?? entreprise, limite: ENTRETIENS_JOINTS })) ?? []
+    ).slice(0, ENTRETIENS_JOINTS);
+    for (const i of pastInterviews) {
+      attachments.push(markdownResource(RESOURCE_URI.entretien(i.id), interviewMarkdown(await readInterview(ctx.db, i.id))));
+    }
+    const prep = await readPreparation(ctx.db, history?.name ?? entreprise);
+    if (prep) attachments.push(markdownResource(RESOURCE_URI.preparation(prep.entreprise), preparationMarkdown(prep)));
     attachments.push(await profileResource(ctx));
 
     // Nom tiers (catalogue) ou saisi : une ligne, bornée, jamais une « phrase » de plus dans la consigne (audit S4).
@@ -84,8 +98,15 @@ export default definePrompt({
       "",
       "Produis, dans cet ordre :",
       "1. Ce qui est déjà acquis : étape atteinte, prochains rendez-vous (date, type, plateforme) — cités tels quels.",
-      "2. Les tours probables et ce que chacun évalue, d'après l'annonce jointe (cite les exigences). Ce qui vient de ta",
-      "   connaissance générale de l'entreprise est marqué « à vérifier », jamais présenté comme un fait de Kairo.",
+      prep
+        ? "2. Les tours, d'après la fiche de préparation jointe : un tour « officiel » se présente comme confirmé (cite sa source) ; un tour " +
+          "« retours de candidats » se présente TOUJOURS comme non officiel. Ajoute ce que l'annonce jointe exige. Ce qui vient de ta " +
+          "connaissance générale est marqué « à vérifier »."
+        : "2. Les tours probables et ce que chacun évalue, d'après l'annonce jointe (cite les exigences). Ce qui vient de ta " +
+          "connaissance générale de l'entreprise est marqué « à vérifier », jamais présenté comme un fait de Kairo.",
+      ...(pastInterviews.length > 0
+        ? ["   Les entretiens déjà passés chez eux (joints) disent ce qui est tombé : appuie-toi sur leurs exercices et leurs pièges."]
+        : []),
       "3. Les questions probables, avec pour chacune l'élément de mon profil à mettre en avant — ou « [à compléter : … ] »",
       "   quand il te manque une expérience précise (ne l'invente pas).",
       "4. Trois questions à poser à l'interlocuteur, propres à cette offre.",

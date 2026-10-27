@@ -6,10 +6,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { Engine } from "../core/engine.js";
-import { envelope, testEngine } from "../testing/context.js";
+import { CAP, capDb } from "../testing/capacites-db.js";
+import { envelope, testAuth, testEngine } from "../testing/context.js";
 import { IDS } from "../testing/fixtures.js";
 import { DEFAULT_CAPS, type FakeHost, openView, showResult } from "./fake-host.mjs";
 import echeancesHtml from "./generated/echeances.js";
+import entretiensHtml from "./generated/entretiens.js";
 import offreHtml from "./generated/offre.js";
 import offresHtml from "./generated/offres.js";
 import pipelineHtml from "./generated/pipeline.js";
@@ -227,6 +229,27 @@ describe("vue pipeline (suivi)", () => {
     ($$(fh, ".seg-btn").find((b) => b.textContent?.startsWith("Non")) as HTMLButtonElement).click();
     await fh.until(() => $(fh, ".empty"), "filtre vide");
     assert.equal($(fh, ".empty")?.textContent, "Aucune candidature pour ce filtre.");
+  });
+});
+
+describe("vue entretiens (entretiens)", () => {
+  it("une carte par entretien, résultat filtrable, « Exercices » rappelle `entretien` et déplie la liste, aucun id à l'écran", async () => {
+    const auth = testAuth(capDb(new Date().toISOString().slice(0, 10)).client);
+    const callAs = (name: string, args: Json) => engine.handle(envelope("tools/call", { name, arguments: args }, { auth }));
+    const fh = await showResult(entretiensHtml, {}, await callAs("entretiens", {}), { callTool: callAs });
+    open.push(fh);
+    await fh.until(() => $$(fh, ".card").length > 0, "cartes");
+    assert.equal($$(fh, ".card").length, 3);
+    assert.ok($(fh, ".card.st-archived"), "refus teinté archivé");
+    assert.doesNotMatch(text(fh), UUID);
+    const btn = $$(fh, ".row-toggle").find((b) => b.textContent?.includes("Exercices (2)")) as HTMLButtonElement;
+    btn.click();
+    await fh.until(() => $$(fh, ".ex").length === 2, "exercices dépliés");
+    assert.match(text(fh), /Carnet d'ordres/);
+    assert.match(text(fh), /Pièges : Ordres annulés deux fois/);
+    assert.doesNotMatch(text(fh), new RegExp(CAP.interviewNova));
+    ($$(fh, ".seg-btn").find((b) => b.textContent?.startsWith("Réussi")) as HTMLButtonElement).click();
+    await fh.until(() => $$(fh, ".card").length === 1, "filtre réussi");
   });
 });
 

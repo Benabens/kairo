@@ -249,7 +249,11 @@ export function createFakeClient(db: FakeDb, opts: FakeClientOptions = {}) {
     const error = opts.fault?.(op, table, payload, db);
     return error ? { rows: [], error } : null;
   };
-  return {
+  const client = {
+    /** Schéma hors `public` (Réseau : `sb.schema("reseau")`) : ses tables vivent sous la clé `reseau.<table>`. */
+    schema(name: string) {
+      return { from: (table: string) => client.from(name === "public" ? table : `${name}.${table}`), rpc: client.rpc };
+    },
     from(table: string) {
       return {
         select(cols: string): FakeQuery<unknown> {
@@ -320,4 +324,5 @@ export function createFakeClient(db: FakeDb, opts: FakeClientOptions = {}) {
       }).select(); // une fonction rend toujours son résultat (pas besoin de `.select()` comme une écriture)
     },
   };
+  return client;
 }

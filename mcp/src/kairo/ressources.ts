@@ -35,6 +35,8 @@ export const RESOURCE_URI = {
   candidature: (id: string) => `kairo://candidatures/${id}`,
   /** Le nom est encodé (RFC 6570, expansion simple) : « L'Oréal » → `L'Or%C3%A9al`. */
   entreprise: (nom: string) => `kairo://entreprises/${encodeURIComponent(nom)}`,
+  entretien: (id: string) => `kairo://entretiens/${id}`,
+  preparation: (nom: string) => `kairo://preparation/${encodeURIComponent(nom)}`,
 } as const;
 
 /** Icône Kairo (servie par l'app, vérifiée le 26/10 : 200, `image/svg+xml`). */

@@ -7,12 +7,13 @@ import { describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
 import { bundleView, generatedModule, VIEW_NAMES, type ViewName } from "./build.js";
 import echeances from "./generated/echeances.js";
+import entretiens from "./generated/entretiens.js";
 import offre from "./generated/offre.js";
 import offres from "./generated/offres.js";
 import pipeline from "./generated/pipeline.js";
 import { inlineSafe, VIEW_CSP } from "./page.js";
 
-const GENERATED: Record<ViewName, string> = { echeances, offre, offres, pipeline };
+const GENERATED: Record<ViewName, string> = { echeances, entretiens, offre, offres, pipeline };
 /** Budget par vue (non compressé) : une vue s'affiche dans une conversation, elle doit rester légère. */
 const BUDGET_BYTES = 40 * 1024;
 

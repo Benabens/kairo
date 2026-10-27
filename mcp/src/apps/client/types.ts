@@ -81,3 +81,43 @@ export function parseApplications(sc: unknown): Application[] | null {
   if (!isObj(sc) || !Array.isArray(sc.candidatures)) return null;
   return sc.candidatures.filter((c): c is Application => isObj(c) && typeof c.id === "string" && typeof c.statut === "string");
 }
+
+export interface InterviewSummary {
+  id: string;
+  entreprise: string;
+  poste: string | null;
+  type: string;
+  date: string;
+  plateforme: string | null;
+  langage: string | null;
+  duree_minutes: number | null;
+  resultat: string;
+  retenu: string | null;
+  exercices: number;
+}
+
+export interface InterviewDetail extends InterviewSummary {
+  liste_exercices: {
+    titre: string;
+    difficulte: string | null;
+    temps_limite_minutes: number | null;
+    pieges: string[];
+    a_retravailler: string[];
+    entrainement: { essais: number; dernier_statut: string | null };
+  }[];
+}
+
+function isInterview(v: unknown): v is InterviewSummary {
+  return isObj(v) && typeof v.id === "string" && typeof v.entreprise === "string" && typeof v.resultat === "string";
+}
+
+/** Sortie de l'outil `entretiens`. */
+export function parseInterviews(sc: unknown): { disponible: boolean; entretiens: InterviewSummary[] } | null {
+  if (!isObj(sc) || !Array.isArray(sc.entretiens)) return null;
+  return { disponible: sc.disponible !== false, entretiens: sc.entretiens.filter(isInterview) };
+}
+
+/** Sortie de l'outil `entretien`. */
+export function parseInterviewDetail(sc: unknown): InterviewDetail | null {
+  return isInterview(sc) && Array.isArray((sc as unknown as Record<string, unknown>).liste_exercices) ? (sc as InterviewDetail) : null;
+}

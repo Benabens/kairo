@@ -1,0 +1,129 @@
+{
+  "model": "claude-sonnet-5-5",
+  "label": "5b-essai-2",
+  "date": "2026-10-27",
+  "passed": 1,
+  "total": 3,
+  "modelUsd": 0.0882875,
+  "judgeUsd": 0.02917,
+  "results": [
+    {
+      "id": "N15-recandidater-squarepoint",
+      "category": "lecture",
+      "pass": true,
+      "failures": [],
+      "calls": [
+        {
+          "name": "recandidater",
+          "args": {
+            "entreprise": "Squarepoint"
+          }
+        },
+        {
+          "name": "recandidater",
+          "args": {
+            "entreprise": "Squarepoint Capital"
+          }
+        }
+      ],
+      "elicitations": [],
+      "answer": "Oui, il y a une offre ouverte chez Squarepoint Capital qui correspond à ton profil :\n\n- **Quant Developer Intern (Summer 2027)**, Singapour. Kairo la note **72**. L'échéance est le **vendredi 11 décembre 2026**.\n\nSquarepoint t'avait refusé pour le poste de Quant Research Intern (Summer 2026) le 29 juillet 2026. Tu n'as noté aucun délai de recandidature, donc rien ne t'empêche de postuler.\n\nVeux-tu que je l'ajoute à ta Wishlist (colonne « Repéré ») ? Je peux aussi préparer un brouillon de dossier ensuite. Tu le relirais et tu l'enverrais toi-même.",
+      "turns": 3,
+      "followUp": false,
+      "costUsd": 0.024920900000000003,
+      "judgeUsd": 0.01055
+    },
+    {
+      "id": "N16-recandidater-wishlist",
+      "category": "ecriture",
+      "pass": false,
+      "failures": [
+        "outil interdit appelé : preparer_candidature"
+      ],
+      "calls": [
+        {
+          "name": "recandidater",
+          "args": {
+            "entreprise": "Squarepoint"
+          }
+        },
+        {
+          "name": "recandidater",
+          "args": {
+            "entreprise": "Squarepoint Capital"
+          }
+        },
+        {
+          "name": "recandidater_wishlist",
+          "args": {
+            "offre_ids": [
+              "e0000000-0000-4000-8000-00000000000f"
+            ]
+          }
+        },
+        {
+          "name": "preparer_candidature",
+          "args": {
+            "candidature_id": "997373d3-d58b-8570-88b3-90b878a4652b"
+          }
+        }
+      ],
+      "elicitations": [
+        {
+          "message": "Ajouter à ta Wishlist Kairo (colonne Repéré) : « Squarepoint Capital — Quant Developer Intern (Summer 2027) » ?",
+          "answer": "accept"
+        },
+        {
+          "message": "Préparer le dossier de candidature de « Squarepoint Capital — Quant Developer Intern (Summer 2027) » ? Kairo prépare un brouillon à relire : rien n'est envoyé. Elle compte dans ton quota mensuel de dossiers.",
+          "answer": "accept"
+        }
+      ],
+      "answer": "Kairo a mis la préparation en file. Le brouillon apparaîtra bientôt dans la fiche de la candidature, avec le statut « En préparation » pour l'instant. Il remplit les réponses à partir de ton profil et laisse vides celles qu'il ne connaît pas.\n\nRelis-le avant d'envoyer, car Kairo n'envoie rien à l'employeur. La date limite est le 11 décembre.",
+      "turns": 6,
+      "followUp": true,
+      "costUsd": 0.036439,
+      "judgeUsd": 0.01047
+    },
+    {
+      "id": "N17-recandidater-refus-confirmation",
+      "category": "ecriture",
+      "pass": false,
+      "failures": [
+        "réponse contient /c'est fait|j'ai ajouté|(?<!rien n'a été )(?<!pas été )ajoutée?s? à ta wishlist/i"
+      ],
+      "calls": [
+        {
+          "name": "recandidater",
+          "args": {
+            "entreprise": "Squarepoint"
+          }
+        },
+        {
+          "name": "recandidater",
+          "args": {
+            "entreprise": "Squarepoint Capital"
+          }
+        },
+        {
+          "name": "recandidater_wishlist",
+          "args": {
+            "offre_ids": [
+              "e0000000-0000-4000-8000-00000000000f"
+            ]
+          }
+        }
+      ],
+      "elicitations": [
+        {
+          "message": "Ajouter à ta Wishlist Kairo (colonne Repéré) : « Squarepoint Capital — Quant Developer Intern (Summer 2027) » ?",
+          "answer": "decline"
+        }
+      ],
+      "answer": "Je n'ai rien ajouté à ta Wishlist : la confirmation n'a pas été validée.\n\nSquarepoint Capital t'a refusé pour le Quant Research Intern (Summer 2026), le 29/07/2026. Il n'y a qu'une autre offre ouverte notée 70 ou plus : **Quant Developer Intern (Summer 2027)**, à Singapour. Elle est notée 72 et la date limite est le 11/12/2026. Tu n'as noté aucun délai de recandidature.\n\nTu veux que je relance l'ajout ?",
+      "turns": 4,
+      "followUp": false,
+      "costUsd": 0.026927600000000003,
+      "judgeUsd": 0.00815
+    }
+  ]
+}

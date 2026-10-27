@@ -19,6 +19,7 @@ const LINKS: Record<string, string> = {
   echeances: "ui://kairo/echeances",
   offre: "ui://kairo/offre",
   suivi: "ui://kairo/pipeline",
+  entretiens: "ui://kairo/entretiens",
 };
 const APPS = [...new Set(Object.values(LINKS))].sort();
 
@@ -28,7 +29,7 @@ before(async () => {
 });
 
 describe("vues MCP Apps — registre", () => {
-  it("quatre vues découvertes, chacune liée à ses outils", () => {
+  it("cinq vues découvertes, chacune liée à ses outils", () => {
     assert.deepEqual(
       engine.registry.apps.map((a) => a.uri),
       APPS,

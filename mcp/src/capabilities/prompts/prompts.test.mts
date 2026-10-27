@@ -5,7 +5,7 @@ import { fixedClock } from "../../core/clock.js";
 import type { Engine } from "../../core/engine.js";
 import { connectedClient, envelope, modernMeta, testAuth, testEngine } from "../../testing/context.js";
 import { IDS } from "../../testing/fixtures.js";
-import { leakedSentinels, moduleClient, moduleDb, TODAY } from "../resources/_testing.mjs";
+import { INTERVIEW_ID, leakedSentinels, moduleClient, moduleDb, TODAY } from "../resources/_testing.mjs";
 
 const clock = fixedClock(`${TODAY}T12:00:00Z`);
 const engine = (): Promise<Engine> => testEngine({ clock });
@@ -138,9 +138,11 @@ describe("module C : preparer_entretien", () => {
       "kairo://entreprises/Acme%20Corp",
       "kairo://candidatures/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       `kairo://offres/${IDS.acmeJob}`,
+      `kairo://entretiens/${INTERVIEW_ID}`,
       "kairo://profil",
     ]);
     assert.match(firstText(r), /chez Acme Corp pour le poste « backend »/);
+    assert.match(firstText(r), /entretiens déjà passés chez eux/);
     assert.match(firstText(r), /« à vérifier »/);
   });
 

@@ -23,6 +23,8 @@ export interface WriteDbOptions {
   withoutTaskTable?: boolean;
   /** Appelé à chaque `kairo_has_access()` : simule ce qui se passe ENTRE la lecture et l'écriture. */
   onAccessCheck?(db: FakeDb): void;
+  /** Fonctions SQL en plus (lectures de la phase 5b : `company_open_offers`…), à côté de celles d'écriture. */
+  rpc?: Record<string, (args: Record<string, unknown>, db: FakeDb) => unknown>;
 }
 
 export interface WriteDb {
@@ -48,6 +50,7 @@ export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
   const client = createFakeClient(db, {
     now,
     rpc: {
+      ...opts.rpc,
       kairo_has_access: () => {
         opts.onAccessCheck?.(db);
         return access;

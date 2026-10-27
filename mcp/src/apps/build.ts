@@ -15,11 +15,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, transform } from "esbuild";
 import { viewDocument } from "./page.js";
 
-export const VIEW_NAMES = ["echeances", "offre", "offres", "pipeline"] as const;
+export const VIEW_NAMES = ["echeances", "entretiens", "offre", "offres", "pipeline"] as const;
 export type ViewName = (typeof VIEW_NAMES)[number];
 
 const TITLES: Record<ViewName, string> = {
   echeances: "Kairo — Échéances",
+  entretiens: "Kairo — Entretiens",
   offre: "Kairo — Fiche de l'offre",
   offres: "Kairo — Offres",
   pipeline: "Kairo — Candidatures",

@@ -29,6 +29,8 @@ export const SENTINELS = {
   workRightNote: "pas de droit au travail déclaré",
 } as const;
 
+export const INTERVIEW_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
 export const ORPHAN_REAPPLY_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 function plusDays(today: string, n: number): string {
@@ -134,6 +136,7 @@ export function moduleDb(today = TODAY): FakeDb {
     ],
     interview: [
       {
+        id: INTERVIEW_ID,
         application_id: APP_IDS.interview,
         company: "Acme Corp",
         role: "Backend",
