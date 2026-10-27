@@ -28,6 +28,12 @@ export default function CookiesPage() {
             <b>Espace affiché</b> (<code>kairo-space</code>) — retient l&apos;espace ouvert en dernier (Offres ou
             Réseau). Un an.
           </li>
+          <li>
+            <b>Provenance d&apos;une inscription par Google</b> (<code>kairo-attr</code>) — seulement si vous
+            arrivez par un lien de campagne et choisissez « Continuer avec Google » : retient le nom de la
+            campagne le temps de l&apos;aller-retour, puis il est effacé au retour. Une heure au plus. Il ne sert
+            qu&apos;à compter les inscriptions par canal, sans vous suivre ailleurs.
+          </li>
         </ul>
       </section>
       <section>
