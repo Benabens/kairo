@@ -263,6 +263,28 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     annoncé aux lecteurs d'écran. Éditeur : zone de saisie native, numéros de ligne, JetBrains Mono **sans ligatures**
     (`->` reste `->`), pas de coloration ; Tab indente, Échap puis Tab sort. « Mes notes et ma réponse (à ouvrir après) » :
     replié par défaut, comme en conditions de test.
+- **Entretiens › Questions (27/10/2026, migration 195, `styles/questions.css`)** — la banque d'entraînement :
+  - **Colonne secondaire** (« sidebar dans la sidebar », 212 px, collante, sans fond) sur Mes entretiens, Questions et
+    Préparation : les trois sections avec leur nombre (remplace les onglets segmentés de la 143) ; dans Questions, des
+    groupes titrés en casse normale (Réviser · Ton profil · Autres compétences · Type d'épreuve · Entreprises), une ligne
+    par entrée avec son nombre, l'entrée active en `--accent-soft` + filet gauche accent. Un clic pose ou retire CE filtre
+    et garde les autres. < 1000 px : les sections en onglets soulignés, le reste replié dans « Parcourir les questions »
+    (entrées en puces).
+  - **Type d'épreuve partout** : étiquette neutre `.ivq-kind` (bord `--line-strong`, texte `ink-2`, le mot en entier) sur
+    chaque rangée d'Entretiens, la fiche d'un entretien, chaque question ; la liste des entretiens se filtre par type
+    (`?type=`) et se range par date ou par type (`?tri=type`), soulignés comme `.seg`.
+  - **État d'une question** `.ivq-state` (point + mot, comme le résultat d'un entretien) : À revoir (ambre, pointillé),
+    En cours (accent), Maîtrisée (vert). Dans la fiche : trois boutons radio (1 · 2 · 3).
+  - **Compétence** `.ivq-tag` : bord plein = gardée ou posée par la personne ; **bord pointillé, texte `ink-3` = proposée
+    par une règle**, avec sa raison (survol, lecteur d'écran, et en clair dans la fiche : « Proposée : mot « useEffect »
+    dans la question ») — jamais une proposition montrée comme sûre. Fiche : Garder · Retirer (la proposition ne revient
+    pas ; « remettre ») · ajouter par son nom (vocabulaire ou nom libre).
+  - **Liste** : rangées `.feed-row` (tuile, question, « entreprise · type · question n sur N · format », compétences, état,
+    dernière révision) ; recherche sur place (/), j / k, Entrée, Échap. **Fiche** : deux colonnes ≥ 1100 px comme la fiche
+    d'un entretien (Énoncé seulement s'il existe, Ta réponse — une réponse orale en prose, du code en bloc —, À retravailler,
+    Réponse modèle, Notes ; à droite l'état, les compétences, « Écrire le code » pour une question de code, la précédente /
+    la suivante dans la liste filtrée). **S'entraîner** : une carte par question, Espace révèle, 1 · 2 · 3 marquent, → passe,
+    barre de progression fine ; une question de code s'écrit dans le S'entraîner Python existant (nouvel onglet).
 - **Entretiens › Préparation (20/10/2026, migration 143)** — onglets segmentés « Mes entretiens · Préparation » en tête de page :
   - **Deux niveaux qui ne se confondent jamais** : étiquette `.lv` — « Vérifié · source officielle » (bord vert, coche),
     « Vérifié · tu l'as passé le … » (accent), « Non officiel · d'après des retours de candidats » (bord **pointillé** ambre,
@@ -332,6 +354,10 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
 - **contact** : une personne du Réseau (jamais « relation », jamais « lead »).
 - **organisation** : là où un contact travaille, étudie ou est membre (côté offre, on dit « entreprise » ; « Lier à une
   organisation » relie les deux par un alias explicite).
+- **question** (banque, 27/10) : un exercice d'un test OU une question posée en entretien, telle que la banque la montre ;
+  **compétence** : ce qu'une question travaille (SQL, Probabilités…), proposée par une règle ou posée par la personne ;
+  **réviser** : marquer où l'on en est (à revoir · en cours · maîtrisée) ; **réponse modèle** : ce que la personne
+  répondrait aujourd'hui, écrit par elle.
 - **entretien** : un entretien OU un test passé (test en ligne, entretien technique, superday…) ; **exercice** : une question
   d'un entretien ; **capture** : une image gardée ; **réponse** : le code rendu ; **essai** : un passage enregistré dans
   « S'entraîner » ; **mes tests** : les tests Python que la personne écrit (`docs/entretiens/COPY.md`).

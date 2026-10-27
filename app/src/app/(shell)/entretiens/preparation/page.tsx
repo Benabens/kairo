@@ -13,5 +13,6 @@ export default async function PreparationPage() {
     const entry = resolveCompany(i.company);
     if (entry) mine.set(entry.key, { entry, count: (mine.get(entry.key)?.count ?? 0) + 1 });
   }
-  return <PrepIndex mine={[...mine.values()]} />;
+  const counts = list.available ? { mine: list.value.length, questions: list.value.reduce((n, i) => n + i.exerciseCount, 0) } : undefined;
+  return <PrepIndex mine={[...mine.values()]} counts={counts} />;
 }

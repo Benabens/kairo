@@ -4,7 +4,7 @@
  * énoncé réel d'entreprise ici.
  */
 import type { AnswerInput, AttemptInput, ExerciseInput, ResourceInput } from "./input";
-import type { Answer, Attempt, Capture, Exercise, Interview, InterviewFields, InterviewRecord, InterviewSummary, Resource } from "./model";
+import { PROSE_LANGUAGE, type Answer, type Attempt, type Capture, type Exercise, type Interview, type InterviewFields, type InterviewRecord, type InterviewSummary, type Resource } from "./model";
 
 const now = () => new Date().toISOString();
 
@@ -63,6 +63,25 @@ const interviews: Interview[] = [
     takeaways: null,
     createdAt: "2026-09-02T18:00:00.000Z",
     updatedAt: "2026-09-02T18:00:00.000Z",
+  },
+  {
+    // Démonstration de la banque de questions : un entretien technique ORAL, inventé.
+    id: "7d1f2a10-0000-4000-8000-000000000004",
+    applicationId: null,
+    prepRoundKey: null,
+    company: "Initech",
+    role: "Software Engineer Intern",
+    title: "Entretien technique",
+    kind: "technical",
+    heldOn: "2026-10-12",
+    platform: "Visio",
+    language: null,
+    durationMinutes: 40,
+    outcome: "pending",
+    notes: "Des questions de cours sur le web et les bases de données, puis un bout de code à lire.",
+    takeaways: null,
+    createdAt: "2026-10-12T18:00:00.000Z",
+    updatedAt: "2026-10-12T18:00:00.000Z",
   },
 ];
 
@@ -125,6 +144,120 @@ const exercises: Exercise[] = [
     timeLimitMinutes: 10,
     readyAt: null,
   },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000f1",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000004",
+    position: 0,
+    title: "Quelle différence entre une jointure interne et une jointure externe ?",
+    difficulty: null,
+    format: "Question orale",
+    summary: null,
+    statement: null,
+    rules: [],
+    pitfalls: [],
+    toPractice: ["Dessiner deux tables et ce que rend chaque jointure, lignes sans correspondance comprises."],
+    signature: null,
+    starterCode: null,
+    oralPrompt: null,
+    tests: null,
+    timeLimitMinutes: null,
+    readyAt: null,
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000f2",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000004",
+    position: 1,
+    title: "Que fait useEffect dans React, et quand se relance-t-il ?",
+    difficulty: null,
+    format: "Question orale",
+    summary: null,
+    statement: null,
+    rules: [],
+    pitfalls: [],
+    toPractice: ["Le tableau de dépendances, et la fonction de nettoyage rendue."],
+    signature: null,
+    starterCode: null,
+    oralPrompt: null,
+    tests: null,
+    timeLimitMinutes: null,
+    readyAt: null,
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000f3",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000004",
+    position: 2,
+    title: "Comment une API REST signale-t-elle une ressource introuvable ?",
+    difficulty: null,
+    format: "Question orale",
+    summary: null,
+    statement: null,
+    rules: [],
+    pitfalls: [],
+    toPractice: ["Les codes de statut courants : 200, 201, 400, 401, 403, 404, 500."],
+    signature: null,
+    starterCode: null,
+    oralPrompt: null,
+    tests: null,
+    timeLimitMinutes: null,
+    readyAt: null,
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000f4",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000004",
+    position: 3,
+    title: "Pourquoi une table de hachage est-elle en O(1) en moyenne ?",
+    difficulty: null,
+    format: "Question orale",
+    summary: null,
+    statement: null,
+    rules: [],
+    pitfalls: [],
+    toPractice: [],
+    signature: null,
+    starterCode: null,
+    oralPrompt: null,
+    tests: null,
+    timeLimitMinutes: null,
+    readyAt: null,
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000f5",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000002",
+    position: 0,
+    title: "Raconte-moi une fois où tu n'étais pas d'accord avec un coéquipier.",
+    difficulty: null,
+    format: "Question orale",
+    summary: null,
+    statement: null,
+    rules: [],
+    pitfalls: [],
+    toPractice: ["Situation, ce que tu as fait, le résultat ; deux minutes."],
+    signature: null,
+    starterCode: null,
+    oralPrompt: null,
+    tests: null,
+    timeLimitMinutes: null,
+    readyAt: null,
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000f6",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000002",
+    position: 1,
+    title: "Pourquoi cette équipe plutôt qu'une autre ?",
+    difficulty: null,
+    format: "Question orale",
+    summary: null,
+    statement: null,
+    rules: [],
+    pitfalls: [],
+    toPractice: [],
+    signature: null,
+    starterCode: null,
+    oralPrompt: null,
+    tests: null,
+    timeLimitMinutes: null,
+    readyAt: null,
+  },
 ];
 
 const answers: Answer[] = [
@@ -137,6 +270,26 @@ const answers: Answer[] = [
     note: null,
     recordedAt: "2026-09-15T18:40:00.000Z",
     createdAt: "2026-09-15T18:40:00.000Z",
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000b1",
+    exerciseId: "7d1f2a10-0000-4000-8000-0000000000f1",
+    label: "Ce que j'ai répondu",
+    language: PROSE_LANGUAGE,
+    code: "La jointure interne ne garde que les lignes qui ont une correspondance ; l'externe garde aussi les autres, avec des valeurs vides.\n",
+    note: null,
+    recordedAt: null,
+    createdAt: "2026-10-12T18:30:00.000Z",
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000b2",
+    exerciseId: "7d1f2a10-0000-4000-8000-0000000000f2",
+    label: "Ce que j'ai répondu",
+    language: PROSE_LANGUAGE,
+    code: "Il lance du code après le rendu. J'ai hésité sur le moment où il se relance.\n",
+    note: null,
+    recordedAt: null,
+    createdAt: "2026-10-12T18:30:00.000Z",
   },
 ];
 
@@ -246,4 +399,9 @@ export function demoAddAttempt(exerciseId: string, input: AttemptInput): Attempt
 export function demoDeleteAttempt(id: string): void {
   const at = attempts.findIndex((x) => x.id === id);
   if (at >= 0) attempts.splice(at, 1);
+}
+
+/** La banque de questions de la démonstration : les entretiens, leurs exercices et leurs réponses. */
+export function demoBankSources(): { interviews: Interview[]; exercises: Exercise[]; answers: Answer[] } {
+  return { interviews: [...interviews], exercises: [...exercises], answers: [...answers] };
 }

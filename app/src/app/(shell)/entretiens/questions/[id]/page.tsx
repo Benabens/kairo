@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { BankFrame, QuestionsUnavailable } from "@/components/questions/bank-frame";
+import { QuestionFiche } from "@/components/questions/question-fiche";
+import { fetchAnswers, fetchBank } from "@/lib/questions/actions";
+import { applyFilter, filterQuery, neighbours, parseFilter, sortBank } from "@/lib/questions/bank";
+import { TAGS } from "@/lib/questions/tags";
+
+export const metadata: Metadata = { title: "Question" };
+
+export default async function QuestionRoute({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ id }, sp, bank] = await Promise.all([params, searchParams, fetchBank()]);
+  if (!bank.available) return <QuestionsUnavailable />;
+  const question = bank.questions.find((q) => q.id === id);
+  if (!question) notFound();
+  const { filter, sort } = parseFilter(sp);
+  // Les voisines : dans la liste d'où l'on vient (ses filtres), sinon dans toute la banque.
+  const listed = sortBank(applyFilter(bank.questions, filter), sort);
+  const { prev, next } = neighbours(listed.some((q) => q.id === id) ? listed : sortBank(bank.questions, sort), id);
+  const answers = (await fetchAnswers([id]))[id] ?? [];
+  const query = filterQuery(filter, sort);
+  // À l'ajout : le vocabulaire de Kairo et les compétences que la personne a déjà créées.
+  const created = new Set(bank.questions.flatMap((q) => q.tags.filter((t) => t.origin === "person" && t.reason === null).map((t) => t.label)));
+  const suggestions = [...new Set([...TAGS.map((t) => t.label), ...created])].sort((a, b) => a.localeCompare(b, "fr"));
+  return (
+    <BankFrame bank={bank} filter={filter} sort={sort}>
+      <QuestionFiche
+        key={question.id}
+        question={question}
+        answers={answers}
+        prev={prev ? { id: prev.id, title: prev.title } : null}
+        next={next ? { id: next.id, title: next.title } : null}
+        listHref={`/entretiens/questions${query}`}
+        query={query}
+        stateAvailable={bank.stateAvailable}
+        suggestions={suggestions}
+      />
+    </BankFrame>
+  );
+}

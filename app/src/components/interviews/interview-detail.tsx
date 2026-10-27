@@ -23,6 +23,7 @@ import { canPractice } from "@/lib/interviews/practice";
 import { roundByKey } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
+import { KindBadge } from "@/components/questions/badges";
 import { ExerciseForm, ExerciseItem } from "./exercise-item";
 import { InterviewForm } from "./interview-form";
 import { CaptureStrip } from "./capture-strip";
@@ -126,9 +127,10 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
               </span>
               <h1>{interview.company}</h1>
             </div>
-            {interview.title || interview.role ? (
-              <p className="iv-sub">{[interview.title, interview.role].filter(Boolean).join(" · ")}</p>
-            ) : null}
+            <p className="iv-sub">
+              <KindBadge kind={interview.kind} />
+              {interview.title || interview.role ? <span>{[interview.title, interview.role].filter(Boolean).join(" · ")}</span> : null}
+            </p>
             {/* Réseau › Chemins : qui, dans ton Réseau ou ton carnet, peut te parler de cette entreprise. */}
             <Link className="btn btn-ghost btn-sm iv-find" href={`/reseau/chemins?${new URLSearchParams({ entreprise: interview.company }).toString()}`}>
               Trouver un contact
@@ -165,7 +167,8 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
                   captures={rec.captures.filter((c) => c.exerciseId === ex.id)}
                   urls={urls}
                   practiceHref={`/entretiens/${interview.id}/entrainement/${ex.id}`}
-                  canPracticeIt={practicable}
+                  // Le code se retravaille dans S'entraîner ; une question sans code, dans la banque (« Réviser »).
+                  canPracticeIt={practicable && Boolean(ex.starterCode?.trim() || ex.signature?.trim() || ex.tests?.trim())}
                   onChanged={(e) => setRec((r) => ({ ...r, exercises: r.exercises.map((x) => (x.id === e.id ? e : x)) }))}
                   onDeleted={(id) => setRec((r) => ({ ...r, exercises: r.exercises.filter((x) => x.id !== id), captures: r.captures.filter((c) => c.exerciseId !== id) }))}
                   onAnswers={(next) => setRec((r) => ({ ...r, answers: [...r.answers.filter((a) => a.exerciseId !== ex.id), ...next] }))}
@@ -382,7 +385,7 @@ function Resources({ interviewId, resources, onChange }: { interviewId: string; 
 }
 
 /** Un texte libre enregistré quand on quitte le champ (s'il a changé). */
-function TextCard({
+export function TextCard({
   title,
   icon,
   value,
@@ -391,7 +394,7 @@ function TextCard({
   onSaved,
 }: {
   title: string;
-  icon: "note" | "flag";
+  icon: "note" | "flag" | "check";
   value: string | null;
   placeholder: string;
   save: (v: string) => Promise<{ ok: true } | { ok: false; error: string }>;

@@ -1,0 +1,244 @@
+/* ==========================================================================
+   Entretiens › Questions (27/10/2026, migration 195) — la colonne secondaire d'Entretiens,
+   la banque de questions, sa fiche, le mode « S'entraîner » par compétence, et l'étiquette du
+   type d'épreuve. Même grammaire que l'Inbox et les Entretiens : rangées `.feed-row`, cartes
+   `.dcard`, tokens seulement (DESIGN.md › Entretiens › Questions).
+   ========================================================================== */
+
+/* ---- Colonne secondaire (la « sidebar dans la sidebar ») ---- */
+.ivq { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 28px; align-items: start; }
+.ivq-main { min-width: 0; }
+.ivq-nav {
+  position: sticky; top: 0; max-height: calc(100dvh - 48px); overflow-y: auto; scrollbar-width: thin;
+  padding: 4px 2px 24px 0;
+}
+.ivq-sections { display: flex; flex-direction: column; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.ivq-sections a, .ivq-group a {
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 30px; padding: 0 10px;
+  border-radius: var(--r-2); font-size: 1.3rem; font-weight: 500; color: var(--ink-2);
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.ivq-sections a:hover, .ivq-group a:hover { background: var(--hover); color: var(--ink); }
+.ivq-sections a.on { background: var(--hover); color: var(--ink); }
+.ivq-sections a:focus-visible, .ivq-group a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.ivq-sections .n, .ivq-group .n { margin-left: auto; font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-4); }
+.ivq-group { padding-top: 16px; }
+.ivq-group h2 { padding: 0 10px 6px; font-size: 1.15rem; font-weight: 600; color: var(--ink-3); }
+.ivq-group ul { display: flex; flex-direction: column; gap: 1px; }
+.ivq-group a { height: 28px; font-size: 1.25rem; font-weight: 400; }
+.ivq-group a .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ivq-group a.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
+.ivq-group a.on .n { color: var(--ink-2); }   /* sur accent-soft, ink-4 ne tient pas 4,5:1 */
+.ivq-group a.dim { color: var(--ink-3); }
+.ivq-browse { display: none; }
+
+/* ---- Étiquettes : type d'épreuve, état d'une question, compétence ---- */
+.ivq-kind {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  font-size: 1.1rem; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+}
+.ivq-state {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--r-1);
+  font-size: 1.15rem; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+}
+.ivq-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sc, var(--ink-4)); }
+.ivq-state.s-to_review { --sc: var(--warn); border-style: dashed; }
+.ivq-state.s-learning { --sc: var(--accent); }
+.ivq-state.s-mastered { --sc: var(--ok); }
+
+.ivq-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.ivq-tag {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--bg-card);
+  font-size: 1.1rem; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+}
+/* Proposée par une règle, pas encore gardée : jamais montrée comme sûre. */
+.ivq-tag.proposed { border-style: dashed; background: transparent; color: var(--ink-3); }
+.ivq-tag.more { border-color: transparent; background: transparent; color: var(--ink-3); }
+
+/* ---- Liste ---- */
+.ivq-head { align-items: flex-end; }
+.ivq-note {
+  margin-bottom: 14px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: var(--r-3);
+  font-size: 1.2rem; line-height: 1.5; color: var(--ink-3);
+}
+.ivq-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.ivq-search { position: relative; display: flex; align-items: center; flex: 1 1 280px; max-width: 520px; }
+.ivq-search > svg { position: absolute; left: 11px; color: var(--ink-3); pointer-events: none; }
+.ivq-search .field-in { padding-left: 32px; padding-right: 36px; }
+.ivq-search .field-in::-webkit-search-cancel-button { display: none; }
+.ivq-search kbd { position: absolute; right: 9px; }
+.ivq-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.ivq-seg a {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px;
+  font-size: 1.25rem; font-weight: 500; color: var(--ink-3); white-space: nowrap; transition: color var(--t-fast);
+}
+.ivq-seg a:hover, .ivq-seg a.on { color: var(--ink); }
+.ivq-seg a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.ivq-seg a i { font-style: normal; font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--ink-4); }
+.ivq-seg a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; border-radius: var(--r-1); }
+
+.ivq-row .f-title { font-weight: 600; }
+.ivq-row .f-meta { flex-wrap: nowrap; }
+.ivq-co { font-weight: 600; color: var(--ink-3); }
+.ivq-row.sel .ivq-co, .ivq-row.sel .ivq-tag.proposed, .ivq-row.sel .ivq-tag.more { color: var(--ink-2); }
+.ivq-right .iv-date { width: 11.6rem; }
+.ivq-keys { margin-top: 12px; font-size: 1.1rem; color: var(--ink-4); }
+
+.ivq kbd, .ivq-practice kbd, .ivq-keys kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px;
+  border: 1px solid var(--line); border-radius: var(--r-0); background: var(--bg-panel);
+  font-family: var(--font-ui); font-size: 1.1rem; font-weight: 500; line-height: 1; color: var(--ink-3);
+}
+.btn kbd { margin-left: 4px; background: transparent; border-color: currentColor; color: inherit; opacity: 0.8; }
+
+/* ---- Fiche d'une question ---- */
+.ivq-qhead { margin-bottom: 18px; }
+.ivq-qhead h1 { max-width: 62ch; font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; text-wrap: balance; }
+.ivq-source { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 1.25rem; color: var(--ink-3); }
+.ivq-source b { font-weight: 600; color: var(--ink); }
+.ivq-source .sep { color: var(--line-strong); }
+.tile.tile-20 { width: 20px; height: 20px; border-radius: var(--r-1); font-size: 0.85rem; }
+.ivq-linkbtn {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  font-size: 1.2rem; font-weight: 500; color: var(--accent-bright); text-decoration: underline; text-underline-offset: 3px;
+}
+.ivq-linkbtn:hover { color: var(--ink); }
+.ivq-linkbtn:disabled { color: var(--ink-4); cursor: default; }
+.ivq-body { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 16px; }
+.ivq-summary { color: var(--ink-2); }
+.ivq-note-inline { font-weight: 400; color: var(--ink-3); }
+
+.ivq-side { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
+.ivq-side-h { font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.ivq-side-h:not(:first-child) { margin-top: 8px; }
+.ivq-states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.ivq-states button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 4px;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card);
+  font-size: 1.2rem; font-weight: 500; color: var(--ink-3); white-space: nowrap;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.ivq-states button:hover:not(:disabled) { color: var(--ink); border-color: var(--line-strong); }
+.ivq-states button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.ivq-states button:disabled { cursor: default; }
+.ivq-states button kbd { min-width: 16px; height: 16px; background: transparent; }
+.ivq-states button.on { color: var(--ink); }
+.ivq-states button.on.s-to_review { border-color: color-mix(in oklab, var(--warn) 60%, var(--line)); background: color-mix(in oklab, var(--warn) 12%, var(--bg-card)); }
+.ivq-states button.on.s-learning { border-color: var(--accent-line); background: var(--accent-soft); }
+.ivq-states button.on.s-mastered { border-color: color-mix(in oklab, var(--ok) 60%, var(--line)); background: color-mix(in oklab, var(--ok) 12%, var(--bg-card)); }
+.ivq-last { font-size: 1.15rem; color: var(--ink-3); }
+
+.ivq-tagedit { display: flex; flex-direction: column; gap: 8px; }
+.ivq-tagrows { display: flex; flex-direction: column; }
+.ivq-tagrows li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tag acts" "why why";
+  align-items: center; gap: 2px 8px; padding: 7px 0; border-bottom: 1px solid var(--line-soft);
+}
+.ivq-tagrows .ivq-tag { grid-area: tag; justify-self: start; }
+.ivq-tagrows .why { grid-area: why; font-size: 1.1rem; line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }
+.ivq-tag-acts { grid-area: acts; display: flex; gap: 2px; }
+.ivq-tag-acts .btn { height: 26px; padding: 0 7px; gap: 4px; }
+.ivq-removed { font-size: 1.15rem; line-height: 1.5; color: var(--ink-3); }
+.ivq-tagadd { display: flex; gap: 6px; }
+.ivq-tagadd .field-in { height: 30px; min-width: 0; }
+.ivq-side-acts { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.ivq-side-acts .btn { justify-content: center; }
+.ivq-pager { display: flex; flex-direction: column; gap: 6px; }
+.ivq-pager a {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: var(--r-3); font-size: 1.2rem; color: var(--ink-2);
+  transition: border-color var(--t-fast), color var(--t-fast);
+}
+.ivq-pager a[rel="next"] { justify-content: flex-end; text-align: right; }
+.ivq-pager a:hover { border-color: var(--line-strong); color: var(--ink); }
+.ivq-pager a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- S'entraîner sur une série ---- */
+.ivq-practice { max-width: 880px; }
+.ivq-deck-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
+.ivq-deck-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
+.ivq-deck-head h1 span { font-weight: 500; color: var(--ink-3); }
+.ivq-progress { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 1.2rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ivq-progress .bar { width: 120px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.ivq-progress .bar span { display: block; height: 100%; background: var(--accent); transition: width var(--t-med) var(--ease); }
+.ivq-card { gap: 12px; padding: 20px 22px 22px; }
+.ivq-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 1.2rem; color: var(--ink-3); }
+.ivq-card-meta b { font-weight: 600; color: var(--ink-2); }
+.ivq-card-meta .ivq-state { margin-left: auto; }
+.ivq-card-title { font-size: 2.1rem; font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; text-wrap: balance; }
+.ivq-card .ivq-tags { margin-top: 0; }
+.ivq-card-text { color: var(--ink-2); }
+.ivq-code-link { align-self: flex-start; }
+.ivq-reveal { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
+.ivq-answer { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.ivq-marks { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.ivq-marks .s-to_review:hover { border-color: color-mix(in oklab, var(--warn) 60%, var(--line)); }
+.ivq-marks .s-learning:hover { border-color: var(--accent-line); }
+.ivq-marks .s-mastered:hover { border-color: color-mix(in oklab, var(--ok) 60%, var(--line)); }
+.ivq-done .iv-prose { color: var(--ink-2); }
+
+/* ---- Liste des entretiens : le type d'épreuve filtre et range ---- */
+.iv-kinds { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+.iv-kinds .ivq-seg { margin-left: 0; }
+.iv-kinds .ivq-seg.sort { margin-left: auto; }
+
+/* ---- Moins de 1000 px : la colonne passe en tête, le reste se replie dans « Parcourir » ---- */
+@media (max-width: 999px) {
+  .ivq { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ivq-nav { position: static; max-height: none; overflow: visible; padding: 0; }
+  .ivq-sections { flex-direction: row; gap: 4px; margin-bottom: 10px; padding-bottom: 0; }
+  .ivq-sections a { position: relative; height: 36px; padding: 0 8px; border-radius: 0; }
+  .ivq-sections a.on, .ivq-sections a:hover { background: none; }
+  .ivq-sections a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+  .ivq-facets { display: none; }
+  .ivq-browse { display: block; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-panel); }
+  .ivq-browse > summary {
+    display: flex; align-items: center; gap: 4px; padding: 10px 14px; cursor: pointer; list-style: none;
+    font-size: 1.25rem; font-weight: 500; color: var(--ink-2);
+  }
+  .ivq-browse > summary::-webkit-details-marker { display: none; }
+  .ivq-browse > summary b { font-weight: 600; color: var(--ink); }
+  .ivq-browse[open] > summary { border-bottom: 1px solid var(--line-soft); }
+  .ivq-browse .ivq-group { padding: 10px 10px 4px; }
+  .ivq-browse .ivq-group h2 { padding: 0 0 6px; }
+  .ivq-browse .ivq-group ul { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .ivq-browse .ivq-group a { height: 30px; border: 1px solid var(--line); }
+  .ivq-browse .ivq-group:last-child { padding-bottom: 12px; }
+}
+@media (max-width: 1099px) {
+  .ivq-states button kbd { display: none; }
+}
+@media (max-width: 640px) {
+  .ivq-sections a { padding: 0 6px; font-size: 1.25rem; white-space: nowrap; }
+  .ivq-sections .n { display: none; }
+  /* Rangées d'Entretiens et de Questions : le résultat (ou l'état) passe SOUS le texte, qui garde la largeur. */
+  .feed-row.iv-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; }
+  .feed-row.iv-row .iv-right { grid-column: 2; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; }
+  .feed-row.iv-row .iv-date { width: auto; text-align: left; }
+  .feed-row.iv-row.ivq-row { grid-template-columns: minmax(0, 1fr); }
+  .feed-row.iv-row.ivq-row .iv-right { grid-column: 1; }
+  .ivq-row .tile { display: none; }
+  .ivq-right .iv-date { display: none; }
+  .iv-kinds .ivq-seg a { padding: 0 6px; font-size: 1.2rem; }
+  .iv-kinds .ivq-seg.sort { margin-left: 0; }
+  .ivq-row .f-meta > span:nth-child(n + 3) { display: none; }   /* rang et format : dans la fiche */
+  .ivq-seg { margin-left: 0; }
+  .ivq-keys { display: none; }
+  .ivq-card { padding: 16px; }
+  .ivq-card-title { font-size: 1.7rem; }
+  .ivq-progress .bar { width: 72px; }
+  .ivq-source { gap: 6px; }
+}
+@media (pointer: coarse) {
+  .ivq-sections a, .ivq-group a, .ivq-seg a, .ivq-states button, .ivq-pager a { min-height: 44px; }
+  .ivq-tag-acts .btn, .ivq-tagadd .field-in, .ivq-tagadd .btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ivq-progress .bar span { transition: none; }
+}
+
+/* Fiche d'un entretien : le type d'épreuve devant l'intitulé. */
+.iv-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
