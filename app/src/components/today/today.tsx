@@ -4,9 +4,12 @@
  * Aujourd'hui (refonte « Kravio », choix de Ben du 17/10/2026) : utile et sobre — « pas de
  * bling-bling, pas de théâtre de productivité ». Aucun chiffre décoratif, aucun graphique.
  * Ce qu'on voit d'un coup d'œil, et chaque ligne mène à sa fiche :
- *   Meilleures offres · À faire · Où j'en suis · Échéances · Agenda · Réseau.
- * Données : la tranche de l'espace lue au serveur (échéances, meilleurs signaux), le store
- * (candidatures, étapes), le Réseau, et la liste « À faire » (use-todos.ts).
+ *   Meilleures offres · Où j'en suis · Échéances · Réseau · Agenda.
+ * « À faire » (relances déduites, tâches écrites) est retiré le 28/10 (« je comprends pas ce que
+ * c'est ») : un rappel de relance vit dans la fiche de la candidature, jamais en liste ; les
+ * tâches déjà écrites restent en base (table `todo`, export du compte), plus affichées.
+ * Données : la tranche de l'espace lue au serveur (meilleurs signaux), le store (candidatures,
+ * étapes), le Réseau, et l'agenda (use-agenda.ts, la source de la page Échéances).
  */
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
@@ -25,7 +28,6 @@ import {
   dayLabel,
   daysBetween,
   DEADLINE_HORIZON,
-  dueActions,
   groupByDay,
   nextDays,
   outcomeCounts,
@@ -46,14 +48,8 @@ import { useSpace } from "@/lib/space";
 import { firstRead } from "@/lib/first-read";
 import { useNetworkStore } from "@/lib/reseau/store";
 import { selectHistoryIndex, selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
-import { autoTasks, type AutoTask, type PrepReminder } from "@/lib/todo";
-import { fetchPrepReminders } from "@/lib/prep/actions";
 import { levierHref } from "@/lib/leviers/levier";
-import type { TodoRead } from "@/lib/todo-db";
 import type { Opportunity, Space } from "@/lib/types";
-import { venueOf } from "@/lib/user";
-import { TodoList } from "./todo-list";
-import { useTodos } from "./use-todos";
 
 const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
 
@@ -72,7 +68,7 @@ const AGENDA_ICON: Record<AgendaKind, IconName> = { interview: "users", test: "n
 const PROGRESS_SHOWN = 7;
 const DEADLINES_SHOWN = 7;
 
-export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | null; todoSeed?: TodoRead | null }) {
+export function Today({ seed = null }: { seed?: TodaySlice | null }) {
   const state = useAppState();
   const store = useAppStore();
   const netStore = useNetworkStore();
@@ -83,7 +79,6 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const nowMs = referenceNowMs();
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  const nowIso = new Date(nowMs).toISOString();
 
   // --- Tranche de l'espace (échéances, meilleurs signaux) : servie avec la page, redemandée
   // au changement d'espace et quand ce qu'on montrait a été trié.
@@ -134,26 +129,10 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
 
   const best = useMemo(() => (slice ? bestOffers(pool, state.applications) : []), [slice, pool, state.applications]);
   const progress = useMemo(() => progressFeed(state.applications, state.events, state.opportunities), [state.applications, state.events, state.opportunities]);
-  const { owner } = state;
-  const actions = useMemo(
-    () => dueActions(state.applications, state.events, state.opportunities, today, venueOf({ owner })),
-    [state.applications, state.events, state.opportunities, today, owner],
-  );
-  // Rappels de préparation (Entretiens, migration 143) : lus une fois, à l'arrivée sur la page.
-  const [prep, setPrep] = useState<PrepReminder[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    fetchPrepReminders()
-      .then((rows) => !cancelled && setPrep(rows))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  const autos = useMemo(() => autoTasks({ actions, today, prep }), [actions, today, prep]);
   // Échéances et Agenda : exactement la source de la page Échéances (docs/adr/0001) — les
-  // échéances du compte, les rappels du Réseau, les leviers —, au jour du fuseau du compte. Les
-  // dates limites des offres n'y sont pas (décision de Ben du 28/10) : l'Inbox les filtre.
+  // échéances du compte, les rappels du Réseau, les leviers, les rappels de préparation —, au jour
+  // du fuseau du compte. Ni les dates limites des offres (l'Inbox les filtre) ni une échéance
+  // passée (décisions de Ben du 28/10).
   const agendaSource = useAgendaEntries();
   const soon = useMemo(() => dueSoon(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
   const agenda = useMemo(() => todayAgenda(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
@@ -162,15 +141,8 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
     if (open.type === "contact") return netStore.openContact(open.id);
     if (open.type === "offer") return store.openDrawer(open.id);
     if (open.type === "levier") return router.push(levierHref(open.id));
+    if (open.type === "page") return router.push(open.href);
     return open.offer ? store.openDrawer(open.offer) : router.push("/echeances");
-  };
-
-  const todos = useTodos(todoSeed, state.user.email ?? "local");
-  const openAuto = (t: AutoTask) => {
-    const target = t.open;
-    if ("href" in target) router.push(target.href);
-    else if (target.focus) store.resume(target.opportunityId, target.focus);
-    else store.openDrawer(target.opportunityId);
   };
 
   return (
@@ -187,20 +159,23 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
         </header>
 
         <div className="today-board">
-          <BestOffers
-            best={best}
-            today={today}
-            loading={loading}
-            failed={failed}
-            empty={unread ? `${unread.title} ${unread.body}` : `Rien de neuf à trier dans ${spaceLabel}.`}
-            rowClass={rowClass}
-            entering={entering}
-            onOpen={(id) => store.openDrawer(id)}
-          />
-          <TodoList todos={todos} autos={autos} today={today} nowIso={nowIso} onOpen={openAuto} />
-          <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
-          <Deadlines items={soon} today={agendaSource.today} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(x) => openEntry(x.origin === "echeance" && x.echeance ? { type: "echeance", id: x.echeance.id, offer: x.open?.type === "offer" ? x.open.id : null } : x.open)} />
-          <TodayNetwork className="tb-network" />
+          <div className="tb-col">
+            <BestOffers
+              best={best}
+              today={today}
+              loading={loading}
+              failed={failed}
+              empty={unread ? `${unread.title} ${unread.body}` : `Rien de neuf à trier dans ${spaceLabel}.`}
+              rowClass={rowClass}
+              entering={entering}
+              onOpen={(id) => store.openDrawer(id)}
+            />
+            <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          </div>
+          <div className="tb-col">
+            <Deadlines items={soon} today={agendaSource.today} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(x) => openEntry(x.origin === "echeance" && x.echeance ? { type: "echeance", id: x.echeance.id, offer: x.open?.type === "offer" ? x.open.id : null } : x.open)} />
+            <TodayNetwork className="tb-network" />
+          </div>
           <Repostuler space={space} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
           <Agenda
             items={agenda}
@@ -426,9 +401,10 @@ function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }
           </p>
         ) : null}
         {shown.map((x, i) => {
+          // Jamais « en retard » ni rouge (une échéance passée n'est plus là) : aujourd'hui se voit, le reste se lit.
           const days = daysBetween(today, x.day!);
-          const tone = days <= 1 ? "danger" : days <= 3 ? "warn" : "";
-          const left = days < 0 ? `en retard de ${-days} j` : days === 0 ? "aujourd'hui" : days === 1 ? "demain" : `${days} j`;
+          const tone = days === 0 ? "warn" : "";
+          const left = days === 0 ? "aujourd'hui" : days === 1 ? "demain" : `${days} j`;
           const time = shortWhen(x);
           const open = () => onOpen(x);
           const offerId = x.open?.type === "offer" ? x.open.id : null;
@@ -466,9 +442,9 @@ function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }
 /** Une entrée de l'agenda : un lien vers la fiche quand elle ouvre une offre, un bouton sinon (rappel, échéance seule). */
 function AgendaTarget({ it, className, title, onOpen, children }: { it: AgendaItem; className: string; title?: string; onOpen: (it: AgendaItem) => void; children: ReactNode }) {
   const offerId = it.open.type === "offer" ? it.open.id : it.open.type === "echeance" ? it.open.offer : null;
-  if (it.open.type === "levier") {
+  if (it.open.type === "levier" || it.open.type === "page") {
     return (
-      <Link className={className} title={title} href={levierHref(it.open.id)}>
+      <Link className={className} title={title} href={it.open.type === "page" ? it.open.href : levierHref(it.open.id)}>
         {children}
       </Link>
     );

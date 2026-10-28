@@ -4,7 +4,7 @@
  * Sidebar « C » de la DA « AIApply » (choix de Ben du 26/10, capture design-refs/aiapply/choix-ben-26-10/
  * 3-sidebar-C.jpg ; docs/refonte-aiapply/RAPPORT.md) : un panneau blanc flottant de 216 px, libellés en
  * ligne — le logo, « Rechercher ⌘K », une entrée par écran, des pastilles violettes là où quelque chose
- * attend (Aujourd'hui : actions en retard ou du jour ; Inbox : signaux nouveaux depuis ton dernier
+ * attend (Aujourd'hui : les échéances du jour ; Inbox : signaux nouveaux depuis ton dernier
  * passage), l'état du scan et l'avatar en pied (menu : thème, Réglages, Aide, déconnexion).
  * ≤ 920 px : rail d'icônes de 64 px, le libellé en bulle au survol et au focus (le nom du lien est porté
  * par `aria-label`, qui commence par le libellé visible). Chaque entrée mène à un écran qui existe.
@@ -13,15 +13,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SPACES } from "@/lib/constants";
-import { dueActions } from "@/lib/dashboard";
 import { inProgressCount } from "@/lib/pipeline-funnel";
-import { formatCount, formatDateShort, formatRelative, referenceNowMs } from "@/lib/format";
+import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
 import { selectInboxCounts, selectLastRun, selectTracked, useAppState } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
 import { supabaseConfigured } from "@/lib/supabase";
 import { setTheme, useTheme } from "@/lib/theme-client";
-import { userInitials, userPrimaryLine, userSecondaryLine, venueOf } from "@/lib/user";
+import { userInitials, userPrimaryLine, userSecondaryLine } from "@/lib/user";
+import { useAgendaEntries } from "@/components/agenda/use-agenda";
+import { upcomingOf } from "@/lib/agenda/agenda";
 import { useClickOutside } from "@/components/reseau/ui";
 import { Switch } from "@/components/ui/switch";
 import { Icon, type IconName } from "@/components/ui/icons";
@@ -60,14 +61,11 @@ export function Sidebar() {
   const primary = userPrimaryLine(state.user, state.profile.headline);
   const secondary = userSecondaryLine(state.user, state.profile.headline);
 
-  // Pastilles : seulement ce qui attend une action (la référence les met en rouge). Aujourd'hui :
-  // les prochaines actions en retard ou du jour (relance, réponse, test, entretien) ; Inbox : les
-  // signaux pertinents arrivés depuis ton dernier passage, dans l'espace courant.
-  const today = new Date(referenceNowMs()).toISOString().slice(0, 10);
-  const dueNow = useMemo(
-    () => dueActions(state.applications, state.events, state.opportunities, today, venueOf(state)).filter((d) => d.next.urgency === "overdue" || d.next.urgency === "today").length,
-    [state, today],
-  );
+  // Pastilles : seulement ce qui attend une action. Aujourd'hui : les échéances du jour, comme le
+  // bloc Échéances les montre (plus de relances déduites ni de « en retard », décisions de Ben du
+  // 28/10) ; Inbox : les signaux pertinents arrivés depuis ton dernier passage, dans l'espace courant.
+  const agenda = useAgendaEntries({ prep: false });
+  const dueNow = useMemo(() => upcomingOf(agenda.entries, agenda.today).filter((x) => x.day === agenda.today).length, [agenda]);
   const fresh = selectInboxCounts(state, space).fresh;
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -105,7 +103,7 @@ export function Sidebar() {
       </button>
 
       <nav className="side-sec" aria-label="Navigation">
-        <RailLink href="/" icon="today" label="Aujourd'hui" active={isActive("/")} badge={dueNow} hint={dueNow > 1 ? "actions pour aujourd'hui" : "action pour aujourd'hui"} />
+        <RailLink href="/" icon="today" label="Aujourd'hui" active={isActive("/")} badge={dueNow} hint={dueNow > 1 ? "échéances aujourd'hui" : "échéance aujourd'hui"} />
         <RailLink href="/inbox" icon="inbox" label="Inbox" active={isActive("/inbox")} badge={fresh} hint={fresh > 1 ? `nouveaux dans ${spaceLabel}` : `nouveau dans ${spaceLabel}`} />
         <RailLink href="/pipeline" icon="pipeline" label={moving ? `Pipeline · ${formatCount(moving)}` : "Pipeline"} active={isActive("/pipeline")} title={`${formatCount(moving)} candidature${moving > 1 ? "s" : ""} en cours (Réponse, Entretien, Offre)`} />
         <RailLink href="/entreprises" icon="table" label="Entreprises" active={isActive("/entreprises")} />

@@ -2429,24 +2429,21 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
    REFONTE « KRAVIO » (17/10/2026 — choix de Ben : docs/refonte/RAPPORT.md)
    Langage commun : cartes (panel + bord 1 px + rayon r-4 = 12), en-tête de carte à icône,
    segment (« Tout · Oui · Non »), rangées agenda dedans — jamais de carte dans une carte.
-   Aujourd'hui = Meilleures offres · À faire · Où j'en suis · Échéances · Agenda · Réseau,
-   sans chiffre décoratif ni graphique. Tokens seulement.
+   Aujourd'hui = Meilleures offres · Où j'en suis · Échéances · Réseau · Agenda (« À faire »
+   retiré le 28/10), sans chiffre décoratif ni graphique. Tokens seulement.
    ============================================================ */
 .dash { max-width: var(--content-max); margin: 0 auto; width: 100%; padding: 28px var(--gutter) 64px; display: flex; flex-direction: column; gap: 18px; }
 .dash-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; text-wrap: balance; }
 .dash-sub { margin-top: 4px; font-size: 1.3rem; color: var(--ink-3); }
 .dash-sub .sep { color: var(--line-strong); margin: 0 8px; }
 
-/* La grille : deux colonnes (7 / 5). À gauche Meilleures offres puis Où j'en suis (qui couvre deux
-   rangées) ; à droite À faire, Échéances, Réseau ; l'agenda prend toute la largeur en bas (sept
-   jours lisibles). L'ordre du DOM est l'ordre de lecture, au téléphone aussi. */
-.today-board { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: stretch; }
-.tb-best { grid-column: 1; }
-.tb-todo { grid-column: 2; }
-.tb-progress { grid-column: 1; grid-row: span 2; }
-.tb-deadlines, .tb-network { grid-column: 2; }
+/* Deux colonnes (7 / 5) qui s'empilent chacune à la hauteur de leurs cartes (retour de Ben du
+   28/10 : une carte ne s'étire jamais sur la hauteur de sa voisine) : à gauche Meilleures offres
+   puis Où j'en suis, à droite Échéances puis Réseau ; Repostuler et l'agenda prennent toute la
+   largeur en bas (sept jours lisibles). L'ordre du DOM est l'ordre de lecture, au téléphone aussi. */
+.today-board { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+.tb-col { min-width: 0; display: flex; flex-direction: column; gap: inherit; }
 .tb-agenda, .tb-reapply { grid-column: 1 / -1; }
-.today-board:not(:has(.tb-network)) .tb-progress { grid-row: auto; }   /* sans Réseau, une seule rangée */
 
 .dcard { min-width: 0; display: flex; flex-direction: column; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); }
 .dcard-head { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -2508,18 +2505,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .ag-line { --lead: 26px; width: 100%; text-align: left; border-top: 0; }
 .ag-kind { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); color: var(--kc, var(--ink-3)); background: var(--bg-panel); }
 
-/* À faire : saisie, puis les lignes ; la case se remplit, la coche se trace, le texte se barre,
-   la ligne se replie (rangée de grille 1fr → 0fr) puis rejoint « Terminées ». */
-.todo-add { display: flex; gap: 8px; padding: 12px 12px 6px 16px; }
-.todo-add .field-in { height: 32px; background: var(--bg-panel); }
-.todo-add .field-in::placeholder { color: var(--ink-3); }
-.todo-list { display: flex; flex-direction: column; padding: 2px 8px 6px; }
-.todo-row { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows var(--t-med) var(--ease), opacity var(--t-enter) var(--ease); }
-/* Le retard ne vaut qu'au départ (la case et la rature se voient d'abord) ; une ligne ajoutée entre tout de suite. */
-.todo-row.leaving { grid-template-rows: 0fr; opacity: 0; transition-delay: 320ms, 280ms; }
-@starting-style { .todo-row { opacity: 0; } }
-.todo-in { min-height: 0; overflow: hidden; display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: var(--r-2); transition: background-color var(--t-fast); }
-.todo-row:hover .todo-in { background: var(--hover); }
+/* La case d'une échéance (`components/ui/check.tsx`) : elle se remplit, la coche se trace. */
 .todo-check { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; }
 .todo-check input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .todo-box {
@@ -2535,32 +2521,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .todo-check input:checked + .todo-box path { stroke-dashoffset: 0; }
 .todo-check input:active + .todo-box { transform: scale(0.88); }
 .todo-check input:focus-visible + .todo-box { outline: 2px solid color-mix(in oklab, var(--accent) 75%, transparent); outline-offset: 2px; }
-.todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 0; text-align: left; color: inherit; }
-:is(button, a).todo-body { cursor: pointer; }
-:is(button, a).todo-body:hover .todo-text { text-decoration-color: var(--accent-bright); }
-.todo-text {
-  font-size: 1.3rem; font-weight: 500; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere;
-  text-decoration: line-through; text-decoration-color: transparent; text-decoration-thickness: 1.5px;
-  transition: text-decoration-color 160ms var(--ease), color 160ms var(--ease);
-}
-button.todo-body .todo-text { text-decoration: underline transparent; text-underline-offset: 3px; }
-.todo-row.is-done .todo-text { color: var(--ink-3); text-decoration: line-through; text-decoration-color: currentColor; }
-.todo-detail { font-size: 1.15rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.todo-auto { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--ink-3); }
-.todo-due { flex: none; font-size: 1.15rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
-.todo-due.warn { color: var(--warn); }
-.todo-due.danger { color: var(--danger); }
-.todo-x { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-1); color: var(--ink-3); opacity: 0; transition: opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast); }
-.todo-row:hover .todo-x, .todo-x:focus-visible { opacity: 1; }
-.todo-x:hover { color: var(--danger); background: color-mix(in oklab, var(--danger) 12%, transparent); }
-.todo-empty { padding: 14px 8px; font-size: 1.25rem; line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
-.todo-done { margin: 0 8px 10px; border-top: 1px solid var(--line-soft); }
-.todo-done summary { display: flex; align-items: center; gap: 8px; padding: 10px 8px 6px; font-size: 1.2rem; font-weight: 500; color: var(--ink-3); cursor: pointer; list-style-position: inside; }
-.todo-done summary:hover { color: var(--ink-2); }
-.todo-done .todo-list { padding: 0 0 4px; }
-@media (hover: none) { .todo-x { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .todo-row, .todo-row.leaving { transition: none; }
   .todo-box path { transition: none; }
 }
 
@@ -2575,7 +2536,7 @@ button.todo-body .todo-text { text-decoration: underline transparent; text-under
 
 @media (max-width: 1100px) {
   .today-board { grid-template-columns: minmax(0, 1fr); }
-  .tb-best, .tb-progress, .tb-todo, .tb-deadlines, .tb-agenda, .tb-network, .tb-reapply { grid-column: 1; grid-row: auto; }
+  .tb-agenda, .tb-reapply { grid-column: 1; }
 }
 @media (max-width: 760px) {
   /* La semaine devient une liste : un jour par ligne, les jours vides se taisent (aujourd'hui reste). */
@@ -2592,7 +2553,6 @@ button.todo-body .todo-text { text-decoration: underline transparent; text-under
   .dcard-head .dcard-hint { display: none; }
   .dcard-head .seg { margin-left: 0; width: 100%; }
   .dcard-head .seg button { flex: 1; }
-  .todo-add { padding: 10px 10px 4px 12px; }
   .dcard-head .seg { gap: 1px; }
   .dcard-head .seg button { padding: 0 6px; }
   .dcard-head .seg button i { margin-left: 4px; }
@@ -3012,14 +2972,22 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
    ============================================================ */
 .ech-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
 .ech-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ech-late { color: var(--danger); }
 .ech-notice { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
 .ech-bar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 4px; }
 .ech-empty { margin-top: 14px; }
+/* Les passées (28/10) : repliées, en bas, un lien discret — jamais de rouge. */
+.ech-past { margin-top: 22px; }
+.ech-past > summary { display: inline-flex; align-items: center; gap: 6px; padding: 4px; font-size: 1.2rem; font-weight: 500; color: var(--ink-3); cursor: pointer; border-radius: var(--r-1); }
+.ech-past > summary::-webkit-details-marker { display: none; }
+.ech-past-chev { transition: transform var(--t-fast) var(--ease); }
+.ech-past[open] .ech-past-chev { transform: rotate(90deg); }
+.ech-past > summary:hover { color: var(--ink-2); }
+.ech-past > summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.ech-past[open] > summary { margin-bottom: 8px; }
+.ech-past .ech-title { color: var(--ink-2); }
 .ech-group { margin-top: 18px; }
 .ech-group > h2 { display: flex; align-items: baseline; gap: 8px; padding: 0 4px 8px; font-size: 1.3rem; font-weight: 600; color: var(--ink); }
 .ech-group > h2 .ech-date { font-size: 1.2rem; font-weight: 400; color: var(--ink-3); }
-.ech-group.ech-retard > h2 { color: var(--danger); }
 .ech-day + .ech-day { margin-top: 10px; }
 .ech-dayhead { padding: 0 4px 6px; font-size: 1.15rem; font-weight: 600; color: var(--ink-2); }
 .ech-rows { padding: 4px; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); }
