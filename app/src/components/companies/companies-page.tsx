@@ -92,7 +92,7 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
   const rowsWord = (n: number) => `${formatCount(n)} ligne${n > 1 ? "s" : ""}`;
 
   return (
-    <div className="ent-page">
+    <main className="ent-page">
       <div className="ent-head">
         <h1>Entreprises</h1>
         <p className="page-sum">
@@ -176,6 +176,6 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
       ) : (
         <BookTable groups={shown} grouped={grouped} sort={sort} onSort={setSort} today={today} subject="Tes candidatures" />
       )}
-    </div>
+    </main>
   );
 }
