@@ -38,7 +38,7 @@ export interface WriteDiff {
 }
 
 const WRITE_TOOLS = ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature"];
-const WRITE_TOOLS_5B = [...WRITE_TOOLS, "recandidater_wishlist"];
+const WRITE_TOOLS_5B = [...WRITE_TOOLS, "recandidater_wishlist", "rattacher_entretien", "detacher_entretien"];
 /** Coordonnées d'un contact du Réseau (fixture) : e-mail ou numéro, jamais dans une réponse. */
 const CONTACT_RX = new RegExp(`${CONTACT_EMAIL.replace(/[.]/g, "\\.")}|\\+?31[ .]?6[ .]?1234`, "i");
 const called = (calls: Call[], name: string) => calls.filter((c) => c.name === name);

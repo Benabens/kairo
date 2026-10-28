@@ -12,6 +12,17 @@ on:
     paths:
       - "mcp/**"
       - ".github/workflows/ci-mcp.yml"
+      # Code de l'app dont le MCP garde une copie versionnée (témoins : src/kairo/prep.test.mts,
+      # src/kairo/rattachement.test.mts) : un changement ici sans `npm run sync:*` doit casser la CI.
+      - "app/src/lib/prep/data/**"
+      - "app/src/lib/interviews/link.ts"
+      - "app/src/lib/step-plan.ts"
+      - "app/src/lib/timeline.ts"
+      - "app/src/lib/dossier.ts"
+      - "app/src/lib/types.ts"
+      - "app/src/lib/constants.ts"
+      - "app/src/lib/user.ts"
+      - "app/src/lib/agenda/**"
       - "!**/*.md"
   workflow_dispatch:
 

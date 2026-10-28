@@ -56,8 +56,6 @@ import {
   removeLevier as removeLevierAction,
 } from "./data-actions";
 import type { Levier, LevierDraft } from "./leviers/levier";
-import { echeanceOfStep } from "./agenda/timeline";
-import { DEFAULT_TIME_ZONE, todayIn } from "./agenda/when";
 import type { Echeance, EcheanceDraft } from "./agenda/echeance";
 import { applyCloudEnabled as applyCloudEnabledAction, requestApplyJob as requestApplyJobAction } from "./apply-cloud-actions";
 import { supabaseConfigured } from "./supabase";
@@ -72,8 +70,9 @@ import type { OfferExpiry } from "./offer-health";
 import { FOUND_SOURCE, type FoundMark } from "./mail";
 import type { MailEffect } from "./mail-actions";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
-import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
-import { linkEffect, stepAfterLink } from "./interviews/link";
+import type { Step } from "./timeline";
+import { deriveApplication, planStep, type StepContext, type StepPlan } from "./step-plan";
+import { planLink } from "./interviews/link";
 import type { InterviewKind } from "./interviews/model";
 import type {
   Activity,
@@ -807,35 +806,41 @@ export class AppStore {
   ): ApplicationEvent | null {
     const app = this.state.applications[opportunityId];
     if (!app) return null;
-    const event: ApplicationEvent = {
-      id: newId(),
-      applicationId: app.id,
-      step,
-      occurredAt: opts.occurredAt ?? nowIso(),
-      dueAt: opts.dueAt ?? null,
-      note: opts.note?.trim() ? opts.note.trim() : null,
-      link: opts.link?.trim() ? opts.link.trim() : null,
-      source: opts.source ?? "manual",
-      createdAt: nowIso(),
+    return this.applyStepPlan(planStep(this.stepContext(app), step, opts, newId()));
+  }
+
+  /** Ce que l'ajout d'une étape lit de l'état (`step-plan.ts`). */
+  private stepContext(app: Application): StepContext {
+    return {
+      app,
+      events: this.state.events[app.id] ?? [],
+      company: this.state.opportunities[app.opportunityId]?.company ?? null,
+      venue: venueOf(this.state),
+      now: nowIso(),
+      echeances: Boolean(this.state.echeances),
     };
-    const list = [event, ...(this.state.events[app.id] ?? [])];
-    this.set({ events: { ...this.state.events, [app.id]: list } });
+  }
+
+  /** Applique une étape planifiée : timeline, carte recalculée, échéance d'un rendez-vous à venir. */
+  private applyStepPlan(plan: StepPlan): ApplicationEvent {
+    const { event } = plan;
+    const appId = event.applicationId;
+    this.set({ events: { ...this.state.events, [appId]: [event, ...(this.state.events[appId] ?? [])] } });
     const persistedEvent = () => ({ ...event, applicationId: this.canonicalApplicationId(event.applicationId) });
     this.persist(() => run(saveEventAction(persistedEvent())), {
       label: "Étape",
       undo: () => {
-        this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } });
+        this.set({ events: { ...this.state.events, [appId]: (this.state.events[appId] ?? []).filter((e) => e.id !== event.id) } });
         const linked = this.eventEcheances.get(event.id);
         if (linked) this.removeEcheance(linked);
       },
       retry: () => run(saveEventAction(persistedEvent())),
     });
-    this.syncDerived(opportunityId, list, opts.currentStep ?? step);
+    this.upsertApplication(plan.application);
     // Un rendez-vous à venir (test à rendre, entretien fixé) : son échéance, écrite avec l'étape
     // (clé `event:<étape>`, docs/adr/0001) ; l'étape refusée par la base, l'échéance part avec elle.
     // Sans la 160, l'agenda lit l'étape elle-même.
-    const draft = this.state.echeances ? echeanceOfStep(event, this.state.opportunities[opportunityId]?.company ?? null, todayIn(DEFAULT_TIME_ZONE, new Date(nowIso()))) : null;
-    const echeance = draft ? this.addEcheance({ ...draft, applicationId: this.canonicalApplicationId(app.id) }) : null;
+    const echeance = plan.echeance ? this.addEcheance({ ...plan.echeance, applicationId: this.canonicalApplicationId(appId) }) : null;
     if (echeance) this.eventEcheances.set(event.id, echeance.id);
     return event;
   }
@@ -859,15 +864,10 @@ export class AppStore {
   noteInterview(opportunityId: string, interview: { kind: InterviewKind; heldOn: string; title: string | null }): Step | null {
     const app = this.state.applications[opportunityId];
     if (!app) return null;
-    const before = this.state.events[app.id] ?? [];
-    const effect = linkEffect(app.status, before, interview);
-    if (!effect) return null;
-    this.addEvent(opportunityId, effect.step, {
-      occurredAt: effect.occurredAt,
-      note: effect.note,
-      currentStep: stepAfterLink(app, before, effect),
-    });
-    return effect.step;
+    const plan = planLink(this.stepContext(app), interview, newId());
+    if (!plan) return null;
+    this.applyStepPlan(plan);
+    return plan.effect.step;
   }
 
   /** Recalcule statut kanban + colonnes dérivées d'une candidature depuis sa timeline. */
@@ -875,21 +875,7 @@ export class AppStore {
     const app = this.state.applications[opportunityId];
     if (!app) return;
     const list = events ?? this.state.events[app.id] ?? [];
-    const step = forcedStep ?? currentStepOf(app, list);
-    const next = nextActionFor({ ...app, currentStep: step }, list, nowIso().slice(0, 10), venueOf(this.state));
-    const status = KANBAN_OF_STEP[step];
-    const today = nowIso().slice(0, 10);
-    const updated: Application = {
-      ...app,
-      status,
-      currentStep: step,
-      nextAction: next?.label ?? null,
-      nextActionDate: next?.dueAt ?? null,
-      nextDueAt: next?.dueAt ? `${next.dueAt}T00:00:00.000Z` : null,
-      appliedAt: status === "applied" && app.appliedAt === null ? today : app.appliedAt,
-      lastContactAt: step === "sent" || step === "followed_up" || step === "replied" ? today : app.lastContactAt,
-    };
-    this.upsertApplication(updated);
+    this.upsertApplication(deriveApplication(app, list, forcedStep, nowIso().slice(0, 10), venueOf(this.state)));
   }
 
   /** « J'ai postulé ailleurs » : candidature (créée si besoin) à l'étape Envoyée, datée. */
