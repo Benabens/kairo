@@ -2,14 +2,18 @@
 
 /**
  * « Mon CV » : chaque ligne du CV et sa Fiche, pour être prêt à parler de tout en entretien.
- * À gauche les lignes, dans l'ordre du CV ; à droite la Fiche de la ligne choisie (dessous sur
- * un écran étroit). Le CV se lit dans le navigateur, le découpage se corrige avant d'être
- * enregistré, les propositions du modèle arrivent par la file.
+ * Refonte du 28/10/2026 (audit `docs/cv-ux/AUDIT.md`, choix de Ben dans le labo cv-ux) : le CV en
+ * page A4 au centre (le composant de « Mon CV adapté à une offre »), la fiche d'une ligne à droite
+ * seulement quand on la choisit (✕ ou Échap la ferme ; sous 1100 px elle monte du bas), une seule
+ * action principale en tête, « Exporter » et « Remplacer le CV » au-dessus du document, et un repère
+ * dans la marge seulement quand une ligne a quelque chose à dire (à relire, prête, en file, à voir).
+ * Le CV se lit dans le navigateur, le découpage se corrige avant d'être enregistré, les
+ * propositions du modèle arrivent par la file.
  */
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { MoreMenu, type MoreItem } from "@/components/modal/more-menu";
 import { Icon } from "@/components/ui/icons";
 import { cvPdfLink } from "@/lib/cv/actions";
 import { MAX_REQUEST, type CvRow } from "@/lib/cv/db";
@@ -17,30 +21,53 @@ import { PRO_ONLY } from "@/lib/paywall";
 import { cvMarkdown } from "@/lib/cv/markdown";
 import { EMPTY_SHEET, firstLine, personText, sheetView, STORY_PARTS } from "@/lib/cv/sheet";
 import { linesFromText, splitCv, type DraftLine } from "@/lib/cv/split";
+import { Paper, paperLineId, type PaperMark } from "./adapt/paper";
 import { readPdf, UnreadablePdf } from "./read-pdf";
 import { SheetPanel } from "./sheet-panel";
 import { KIND_LABEL, SplitEditor } from "./split-editor";
 import { isPending, useCv } from "./use-cv";
 import "@/styles/cv.css";
+import "@/styles/cv-jury.css";
 
-type LineState = { label: string; tone: "idle" | "ok" | "model" | "wait" | "warn" };
+type Tone = "model" | "ok" | "wait" | "warn";
+interface LineState {
+  tone: Tone;
+  /** Ce qu'en lit un lecteur d'écran, après le texte de la ligne. */
+  label: string;
+}
 
-function lineState(line: CvRow, lines: CvRow[]): LineState {
-  if (isPending(line)) return { label: "En file", tone: "wait" };
-  if (line.proposalError === "quota") return { label: "Quota atteint", tone: "warn" };
-  if (line.proposalError === "paywall") return { label: PRO_ONLY, tone: "warn" };
-  if (line.proposalError) return { label: line.proposalError === "error" ? "Échec" : "En pause", tone: "warn" };
+/** Le repère d'une ligne, ou rien : une ligne sans fiche ni proposition n'a rien à dire. */
+function lineState(line: CvRow, lines: CvRow[]): LineState | null {
+  if (isPending(line)) return { tone: "wait", label: "proposition en file" };
+  if (line.proposalError === "quota") return { tone: "warn", label: "quota de propositions atteint" };
+  if (line.proposalError === "paywall") return { tone: "warn", label: PRO_ONLY };
+  if (line.proposalError) return { tone: "warn", label: line.proposalError === "error" ? "proposition échouée" : "propositions en pause" };
   const s = line.sheet;
   const mine = personText(s) || s.links.length || s.questions.length || s.pitfalls.length || s.dontClaim.length || s.diagram;
   const view = sheetView(line, line.proposal, lines);
+  // À relire : ce qui attend une décision (proposition du modèle, lien lu dans le CV) — comme le point des onglets de la fiche.
   const proposed =
     STORY_PARTS.some((p) => view.story[p]?.by === "model") ||
     [view.figures, view.questions, view.pitfalls, view.dontClaim].some((list) => list.some((x) => x.by === "model")) ||
+    view.links.some((x) => x.by !== "you") ||
     view.diagram?.by === "model";
-  if (proposed) return { label: "Proposition à relire", tone: "model" };
-  if (mine) return { label: "Préparée", tone: "ok" };
-  return { label: "Rien encore", tone: "idle" };
+  if (proposed) return { tone: "model", label: "proposition à relire" };
+  if (mine) return { tone: "ok", label: "prête" };
+  return null;
 }
+
+const MARK_ICON: Record<Tone, ReactNode> = {
+  model: null, // un point, dessiné en CSS
+  ok: <Icon name="check" size={11} strokeWidth={2.4} />,
+  wait: <Icon name="clock" size={11} strokeWidth={2.2} />,
+  warn: <Icon name="flag" size={11} strokeWidth={2.2} />,
+};
+const LEGEND: [Tone, string][] = [
+  ["model", "à relire"],
+  ["ok", "prête"],
+  ["wait", "en file"],
+  ["warn", "à voir"],
+];
 
 async function copy(text: string, file: string): Promise<void> {
   try {
@@ -58,29 +85,75 @@ async function copy(text: string, file: string): Promise<void> {
 export function CvPage() {
   const cv = useCv();
   const { state } = cv;
-  const router = useRouter();
   const params = useSearchParams();
+  const [lineId, setLineId] = useState<string | null>(() => params.get("ligne"));
   const [drafts, setDrafts] = useState<DraftLine[] | null>(null);
   const [reading, setReading] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [saving, setSaving] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const pasteRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (pasting) pasteRef.current?.focus();
+  }, [pasting]);
 
   const live = useMemo(() => state.lines.filter((l) => !l.retiredAt), [state.lines]);
   const retired = useMemo(() => state.lines.filter((l) => l.retiredAt), [state.lines]);
-  const selectedId = params.get("ligne") ?? live[0]?.id ?? null;
-  const selected = state.lines.find((l) => l.id === selectedId) ?? live[0] ?? null;
+  const selected = lineId ? (state.lines.find((l) => l.id === lineId) ?? null) : null;
   const toPropose = live.filter((l) => !l.proposal && !isPending(l) && l.kind !== "skills");
   const demo = state.mode === "demo";
+  const states = useMemo(() => new Map(live.map((l) => [l.id, lineState(l, state.lines)] as const)), [live, state.lines]);
+  const tones = new Set([...states.values()].flatMap((s) => (s ? [s.tone] : [])));
+  const review = live.filter((l) => states.get(l.id)?.tone === "model");
 
-  const select = (id: string) => {
-    router.replace(`/cv?ligne=${id}`, { scroll: false });
-    if (window.matchMedia("(max-width: 1099px)").matches) requestAnimationFrame(() => sheetRef.current?.scrollIntoView({ block: "start" }));
+  const kinds = useMemo(() => new Map(live.map((l) => [l.id, KIND_LABEL[l.kind]] as const)), [live]);
+  // Un lecteur d'écran entend le type de la ligne et son état ; la marge ne dessine que l'état.
+  const lineMark = (id: string): PaperMark => {
+    const st = states.get(id);
+    return { tone: st?.tone ?? null, icon: st ? MARK_ICON[st.tone] : null, label: [kinds.get(id), st?.label].filter(Boolean).join(", ") };
   };
 
+  /** La ligne ouverte. L'adresse suit par l'historique natif : une navigation de Next relancerait le rendu
+   *  serveur du shell et rendrait le focus au conteneur de la page (la personne au clavier perdrait sa ligne). */
+  const showLine = useCallback((id: string | null) => {
+    setLineId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("ligne", id);
+    else url.searchParams.delete("ligne");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  const select = showLine;
+  // Sous 1100 px, la fiche monte du bas : une fois ouverte (la page a alors la place de défiler),
+  // la ligne choisie remonte en haut, au-dessus d'elle.
+  const shownId = selected?.id ?? null;
+  useEffect(() => {
+    if (!shownId || !window.matchMedia("(max-width: 1099px)").matches) return;
+    document.getElementById(paperLineId(shownId))?.scrollIntoView({ block: "start" });
+  }, [shownId]);
+  /** Le focus va à une ligne : dans la page A4, ou parmi les lignes hors du CV actuel. */
+  const focusLine = (id: string) => requestAnimationFrame(() => (document.getElementById(paperLineId(id)) ?? document.getElementById(`cv-oldline-${id}`))?.focus());
+  const closeSheet = useCallback(() => {
+    showLine(null);
+    // Le focus revient à la ligne qu'on vient de quitter.
+    if (lineId) focusLine(lineId);
+  }, [showLine, lineId]);
+
+  // Échap ferme la fiche — sauf dans un champ, un menu ou une fenêtre, qui gardent leur Échap.
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable], [role=menu], [role=dialog]")) return;
+      closeSheet();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selected, closeSheet]);
+
   const fileRef = useRef<HTMLInputElement>(null);
+  const chooseFile = () => fileRef.current?.click();
   const readFile = async (file: File | undefined) => {
     if (!file) return;
     setReadError(null);
@@ -95,14 +168,6 @@ export function CvPage() {
       if (fileRef.current) fileRef.current.value = "";
     }
   };
-  const pickFile = (
-    <>
-      <input ref={fileRef} type="file" accept="application/pdf" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readFile(e.currentTarget.files?.[0])} />
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()} disabled={reading}>
-        Lire un PDF de cet appareil
-      </button>
-    </>
-  );
 
   const readMine = async () => {
     setReadError(null);
@@ -147,10 +212,43 @@ export function CvPage() {
     if (ok) setDrafts(null);
   };
 
+  // Une ligne demandée par l'adresse qui n'existe pas (ou plus) : la page s'ouvre sans fiche.
   useEffect(() => {
-    if (!state.ready || !params.get("ligne") || selected) return;
-    router.replace("/cv", { scroll: false });
-  }, [state.ready, params, selected, router]);
+    if (!state.ready || !lineId || selected) return;
+    showLine(null);
+  }, [state.ready, lineId, selected, showLine]);
+
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    void readFile(e.dataTransfer.files?.[0]);
+  };
+  const dropProps = {
+    onDragOver: (e: DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      setDragging(true);
+    },
+    onDragLeave: (e: DragEvent<HTMLDivElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+    },
+    onDrop,
+  };
+
+  const exportItems: MoreItem[] = [
+    // Lien plein (pas de navigation du client) : `?theme=light` s'applique au chargement.
+    { id: "print", label: "Imprimer ou PDF", icon: "printer", href: "/cv/imprimer?theme=light" },
+    {
+      id: "agent",
+      label: "Copier pour un agent IA",
+      icon: "copy",
+      onSelect: () => void copy(cvMarkdown(live, new Map(state.lines.map((l) => [l.id, l.proposal])), { today: new Date().toISOString(), forAgent: true }), "mon-cv.md"),
+    },
+  ];
+  const sourceItems: MoreItem[] = [
+    ...(state.hasPdf ? [{ id: "reread", label: "Relire mon CV déposé", icon: "eye" as const, onSelect: () => void readMine() }] : []),
+    { id: "file", label: "Lire un PDF de cet appareil", icon: "upload", onSelect: chooseFile },
+    { id: "paste", label: "Coller le texte", icon: "pen", onSelect: () => setPasting(true) },
+  ];
 
   const header = (
     <header className="cv-head">
@@ -159,43 +257,28 @@ export function CvPage() {
         <p className="dash-sub">Chaque ligne de ton CV, prête à être racontée en entretien.</p>
       </div>
       {state.lines.length && !drafts && !pasting ? (
-        <div className="cv-toolbar">
-          {state.hasPdf ? (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={readMine} disabled={reading}>
-              <Icon name="eye" size={14} />
-              {reading ? "Lecture…" : "Relire mon CV"}
-            </button>
-          ) : null}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPasting(true)}>
-            <Icon name="pen" size={14} />
-            Coller le texte
-          </button>
-          {pickFile}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => cv.request(toPropose.slice(0, MAX_REQUEST).map((l) => l.id))} disabled={demo || toPropose.length === 0} title={demo ? "La démonstration ne demande pas de proposition à l'IA." : undefined}>
-            <Icon name="zap" size={14} />
-            Proposer les fiches{toPropose.length ? ` (${Math.min(MAX_REQUEST, toPropose.length)})` : ""}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => copy(cvMarkdown(state.lines.filter((l) => !l.retiredAt), new Map(state.lines.map((l) => [l.id, l.proposal])), { today: new Date().toISOString(), forAgent: true }), "mon-cv.md")}
-          >
-            <Icon name="copy" size={14} />
-            Copier pour un agent IA
-          </button>
-          {/* Lien plein (pas de navigation du client) : `?theme=light` s'applique au chargement. */}
-          <a className="btn btn-ghost btn-sm" href="/cv/imprimer?theme=light">
-            <Icon name="printer" size={14} />
-            Imprimer ou PDF
-          </a>
-        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => cv.request(toPropose.slice(0, MAX_REQUEST).map((l) => l.id))}
+          disabled={demo || toPropose.length === 0}
+          title={demo ? "La démonstration ne demande pas de proposition à l'IA." : undefined}
+        >
+          <Icon name="zap" size={14} />
+          Proposer les fiches{toPropose.length ? ` (${Math.min(MAX_REQUEST, toPropose.length)})` : ""}
+        </button>
       ) : null}
     </header>
   );
 
-  let body: React.ReactNode;
+  let body: ReactNode;
   if (!state.ready) {
-    body = <div className="cv-board" aria-busy="true"><div className="dcard sk cv-sk" /><div className="dcard sk cv-sk" /></div>;
+    body = (
+      <div className="cv-layout" aria-busy="true">
+        <div className="dcard sk cvj-sk-paper" />
+        <div className="dcard sk cv-sk-side" />
+      </div>
+    );
   } else if (state.error) {
     body = <p className="dempty" role="alert">{state.error}</p>;
   } else if (state.mode === "closed") {
@@ -206,84 +289,100 @@ export function CvPage() {
     );
   } else if (drafts) {
     body = <SplitEditor initial={drafts} keepsSheets={state.lines.length > 0} saving={saving} onSave={saveDrafts} onCancel={() => setDrafts(null)} />;
-  } else if (state.lines.length === 0 || pasting) {
+  } else if (pasting) {
     body = (
       <div className="dcard cv-empty-card">
-        {pasting ? (
-          <div className="cv-paste">
-            <label className="cv-field">
-              <span>Le texte de ton CV, copié depuis ton éditeur ou ton PDF</span>
-              <textarea className="field-in cv-text" rows={14} value={pasted} onChange={(e) => setPasted(e.currentTarget.value)} />
-            </label>
-            <div className="cv-edit-foot">
-              <button type="button" className="btn btn-ghost" onClick={() => setPasting(false)}>Annuler</button>
-              <button type="button" className="btn btn-primary" onClick={fromText} disabled={!pasted.trim()}>Découper ce texte</button>
-            </div>
+        <div className="cv-paste">
+          <label className="cv-field">
+            <span>Le texte de ton CV, copié depuis ton éditeur ou ton PDF</span>
+            <textarea ref={pasteRef} className="field-in cv-text" rows={14} value={pasted} onChange={(e) => setPasted(e.currentTarget.value)} />
+          </label>
+          <div className="cv-edit-foot">
+            <button type="button" className="btn btn-ghost" onClick={() => setPasting(false)}>
+              Annuler
+            </button>
+            <button type="button" className="btn btn-primary" onClick={fromText} disabled={!pasted.trim()}>
+              Découper ce texte
+            </button>
           </div>
-        ) : state.hasPdf ? (
-          <>
-            <p className="dempty">Ton CV est déposé. Kairo le lit dans ton navigateur et te propose un découpage que tu corriges avant de l&apos;enregistrer.</p>
-            <div className="cv-empty-acts">
-              <button type="button" className="btn btn-primary" onClick={readMine} disabled={reading}>{reading ? "Lecture…" : "Lire mon CV"}</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setPasting(true)}>Coller le texte de mon CV</button>
-              {pickFile}
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="dempty">Ton CV n&apos;est pas encore dans Kairo. Dépose-le en PDF dans Réglages › Copilote : Kairo le découpe ligne par ligne, et tu prépares chaque ligne pour l&apos;entretien.</p>
-            <div className="cv-empty-acts">
-              <Link className="btn btn-primary" href="/reglages#documents">Déposer mon CV</Link>
-              <button type="button" className="btn btn-ghost" onClick={() => setPasting(true)}>Coller le texte de mon CV</button>
-              {pickFile}
-            </div>
-          </>
-        )}
+        </div>
+        {readError ? <p className="cv-status is-warn" role="alert">{readError}</p> : null}
+      </div>
+    );
+  } else if (state.lines.length === 0) {
+    // Premier passage : une seule porte, le PDF déposé ici (lu dans le navigateur, jamais envoyé ni
+    // gardé : le document du copilote reste celui de Réglages › Copilote).
+    body = (
+      <div className={`cv-drop${dragging ? " is-over" : ""}`} {...dropProps}>
+        <Icon name="upload" size={28} strokeWidth={1.5} />
+        <h2>{state.hasPdf ? "Ton CV déposé dans Réglages t'attend" : "Dépose ton CV en PDF"}</h2>
+        <p>Kairo le lit dans ton navigateur et le découpe ligne par ligne ; tu corriges le découpage avant de l&apos;enregistrer.</p>
+        <div className="cv-drop-acts">
+          {state.hasPdf ? (
+            <>
+              <button type="button" className="btn btn-primary" onClick={readMine} disabled={reading}>
+                {reading ? "Lecture…" : "Lire mon CV"}
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={chooseFile} disabled={reading}>
+                Choisir un autre PDF
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={reading}>
+              {reading ? "Lecture…" : "Choisir un PDF"}
+            </button>
+          )}
+          <button type="button" className="btn btn-text" onClick={() => setPasting(true)}>
+            ou colle son texte
+          </button>
+        </div>
         {readError ? <p className="cv-status is-warn" role="alert">{readError}</p> : null}
       </div>
     );
   } else {
-    let section: string | null = null;
     body = (
       <>
         {readError ? <p className="cv-status is-warn" role="alert">{readError}</p> : null}
-        <div className="cv-board">
-          <nav className="dcard cv-lines" aria-label="Les lignes de ton CV">
-            <ol>
-              {live.map((l) => {
-                const title = (l.section ?? "") !== section ? l.section : null;
-                section = l.section ?? "";
-                const st = lineState(l, state.lines);
-                return (
-                  <li key={l.id}>
-                    {title ? <p className="cv-lines-section">{title}</p> : null}
-                    <button type="button" className={`cv-line${l.kind === "bullet" ? " is-bullet" : ""}`} aria-current={selected?.id === l.id ? "true" : undefined} onClick={() => select(l.id)}>
-                      <span className="sr-only">{KIND_LABEL[l.kind]} : </span>
-                      <span className="cv-line-text">{firstLine(l.text)}</span>
-                      <span className={`cv-line-state is-${st.tone}`}>{st.label}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+        <div className={`cv-layout${selected ? " has-sheet" : ""}`}>
+          <section className="cv-doc" aria-labelledby="cv-doc-title">
+            <h2 id="cv-doc-title" className="sr-only">
+              Ton CV
+            </h2>
+            <div className="cv-docbar">
+              <p className="cv-legend">
+                <span>Clique une ligne pour la préparer.</span>
+                {LEGEND.filter(([tone]) => tones.has(tone)).map(([tone, label]) => (
+                  <span key={tone} className="cv-key">
+                    <span className="cv-key-mark" data-tone={tone} aria-hidden="true">
+                      {MARK_ICON[tone]}
+                    </span>
+                    {label}
+                  </span>
+                ))}
+              </p>
+              <div className="cv-docacts">
+                <MoreMenu label="Exporter" items={exportItems} triggerClassName="btn btn-text btn-sm" />
+                <MoreMenu label={reading ? "Lecture…" : "Remplacer le CV"} items={sourceItems} triggerClassName="btn btn-text btn-sm" disabled={reading} />
+              </div>
+            </div>
+            <Paper lines={live} lineMark={lineMark} selected={selected?.id ?? null} onSelect={select} />
             {retired.length ? (
-              <div className="cv-retired">
-                <p className="cv-lines-section">Hors du CV actuel</p>
+              <section className="cv-oldlines" aria-labelledby="cv-oldlines-title">
+                <h3 id="cv-oldlines-title">Hors du CV actuel</h3>
                 <p className="cv-hint">Ces lignes ne sont plus dans ton CV, mais tu les avais préparées : leur fiche est gardée.</p>
-                <ol>
+                <ul>
                   {retired.map((l) => (
                     <li key={l.id}>
-                      <button type="button" className="cv-line" aria-current={selected?.id === l.id ? "true" : undefined} onClick={() => select(l.id)}>
-                        <span className="sr-only">{KIND_LABEL[l.kind]} : </span>
-                        <span className="cv-line-text">{firstLine(l.text)}</span>
+                      <button type="button" id={`cv-oldline-${l.id}`} aria-pressed={selected?.id === l.id} onClick={() => select(l.id)}>
+                        {firstLine(l.text)}
                       </button>
                     </li>
                   ))}
-                </ol>
-              </div>
+                </ul>
+              </section>
             ) : null}
-          </nav>
-          <div ref={sheetRef} className="cv-sheet-wrap">
+          </section>
+          <aside className="cv-side" aria-label={selected ? "Fiche de la ligne" : "Préparer ton CV"}>
             {selected ? (
               <SheetPanel
                 line={selected}
@@ -294,11 +393,40 @@ export function CvPage() {
                 onUpdateText={(text) => void cv.updateText(selected.id, text)}
                 onDelete={() => {
                   void cv.removeLine(selected.id);
-                  router.replace("/cv", { scroll: false });
+                  showLine(null);
+                  requestAnimationFrame(() => document.querySelector<HTMLElement>(".pp [data-pline][tabindex='0']")?.focus());
                 }}
+                onClose={closeSheet}
               />
-            ) : null}
-          </div>
+            ) : (
+              <div className="dcard cv-intro">
+                <h2>Prépare ce que tu en diras</h2>
+                <p>Clique une ligne de ton CV : tu y notes l&apos;histoire, les chiffres et les questions qu&apos;un recruteur te posera dessus.</p>
+                {review.length ? (
+                  <>
+                    <h3>À relire</h3>
+                    <ul className="cv-todo">
+                      {review.map((l) => (
+                        <li key={l.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              select(l.id);
+                              // La carte laisse place à la fiche : le focus passe à la ligne, dans la page.
+                              focusLine(l.id);
+                            }}
+                          >
+                            <span className="cv-key-mark" data-tone="model" aria-hidden="true" />
+                            <span className="cv-todo-text">{firstLine(l.text)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+              </div>
+            )}
+          </aside>
         </div>
       </>
     );
@@ -307,6 +435,7 @@ export function CvPage() {
   return (
     <div className="scroll">
       <main className="dash cv">
+        <input ref={fileRef} type="file" accept="application/pdf" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readFile(e.currentTarget.files?.[0])} />
         {header}
         {demo && state.ready ? <p className="cv-demo">Démonstration : un CV fictif, rien n&apos;est enregistré.</p> : null}
         {body}

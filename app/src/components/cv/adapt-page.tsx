@@ -13,9 +13,10 @@
  * candidature. Sous 1100 px, un panneau à la fois (onglets Jury / CV). Textes : docs/cv-jury/COPY.md.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
+import { tabKeys } from "@/components/ui/tab-keys";
 import { cvPdfLink } from "@/lib/cv/actions";
 import {
   addManual,
@@ -89,17 +90,6 @@ function useNarrow(): boolean {
 }
 
 const reduced = (): boolean => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** Onglets (motif ARIA) : ← / → passent à l'onglet voisin et l'ouvrent ; un seul arrêt de tabulation. */
-function tabKeys(e: ReactKeyboardEvent<HTMLElement>): void {
-  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
-  const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")];
-  const at = tabs.indexOf(document.activeElement as HTMLButtonElement);
-  if (at < 0) return;
-  e.preventDefault();
-  const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (at + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-  tabs[next].focus();
-  tabs[next].click();
-}
 const typing = (el: EventTarget | null): boolean => el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable], [contenteditable] *");
 
 export function AdaptPage({ opportunityId }: { opportunityId: string }) {
