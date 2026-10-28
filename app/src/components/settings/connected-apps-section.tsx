@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { fetchConnectedApps, revokeConnectedAppAction } from "@/lib/oauth-grants-actions";
 import type { ConnectedApp, ConnectedAppsState } from "@/lib/oauth-consent";
+import { useTakePreload } from "./preload";
 
 function fmtDate(iso: string): string {
   const d = new Date(iso);
@@ -17,11 +18,12 @@ function fmtDate(iso: string): string {
 
 export function ConnectedAppsSection() {
   const [state, setState] = useState<ConnectedAppsState | null>(null);
+  const takePreload = useTakePreload("apps");
   const load = () => {
     setState(null);
-    fetchConnectedApps().then(setState, () => setState({ ok: false, error: "Liste des applications illisible pour l'instant." }));
+    (takePreload() ?? fetchConnectedApps()).then(setState, () => setState({ ok: false, error: "Liste des applications illisible pour l'instant." }));
   };
-  useEffect(load, []);
+  useEffect(load, [takePreload]);
 
   return (
     <section className="set-sect" id="applications" aria-labelledby="apps-title">

@@ -24,6 +24,7 @@ import { LlmJobsSection } from "./llm-jobs-section";
 import { MailSection } from "./mail-section";
 import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
+import { SettingsPreloadProvider, type SettingsPreload } from "./preload";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
 import { isStudyLevel, STUDY_LEVELS, type Profile } from "@/lib/types";
 import { Switch } from "@/components/ui/switch";
@@ -61,7 +62,7 @@ const EFFECT_TITLE: Record<Effect, string> = {
 /** Nombre de tags affichés avant le bouton « Afficher les N autres ». */
 const TAG_FOLD = 24;
 
-export function SettingsForm() {
+export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
   const state = useAppState();
   const store = useAppStore();
   const [profile, setProfile] = useState<Profile>(state.profile);
@@ -76,6 +77,7 @@ export function SettingsForm() {
   }
 
   return (
+    <SettingsPreloadProvider preload={preload}>
     <div className="scroll">
       <main className="settings">
         <div className="settings-head">
@@ -368,6 +370,7 @@ export function SettingsForm() {
         {state.owner ? <CoverageSection /> : null}
       </main>
     </div>
+    </SettingsPreloadProvider>
   );
 }
 

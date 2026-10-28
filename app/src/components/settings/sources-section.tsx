@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { fetchSources, followCompany, unfollowCompany } from "@/lib/data-actions";
 import { careersUrl, sourceRows, type SourcesState } from "@/lib/sources";
+import { useTakePreload } from "./preload";
 
 export function SourcesSection() {
   const [state, setState] = useState<SourcesState | null>(null);
@@ -23,10 +24,11 @@ export function SourcesSection() {
   const companyId = useId();
   const errorId = useId();
 
+  const takePreload = useTakePreload("sources");
   const load = useCallback(() => {
     setFailed(false);
-    void fetchSources().then(setState).catch(() => setFailed(true));
-  }, []);
+    void (takePreload() ?? fetchSources()).then(setState).catch(() => setFailed(true));
+  }, [takePreload]);
   useEffect(load, [load]);
 
   if (failed) {
