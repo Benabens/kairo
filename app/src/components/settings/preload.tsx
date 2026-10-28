@@ -35,7 +35,7 @@ export function SettingsPreloadProvider({ preload, children }: { preload?: Setti
   const left = useRef<Taken>({ ...preload });
   // Navigateur seulement : sur le serveur, ce store de module est partagé entre les requêtes.
   if (typeof window !== "undefined" && left.current.documents) {
-    primeDocuments(left.current.documents);
+    primeDocuments(Promise.resolve(left.current.documents));
     delete left.current.documents;
   }
   return <Ctx.Provider value={left}>{children}</Ctx.Provider>;
@@ -48,6 +48,8 @@ export function useTakePreload<K extends keyof SettingsPreload>(key: K): () => S
     if (!left) return undefined;
     const p = left.current[key];
     delete left.current[key];
-    return p;
+    // Reçue du serveur, la promesse est un « thenable » de React dont `.then` ne rend pas de nouvelle
+    // promesse (`.then(…).catch(…)` lèverait) : on en refait une vraie.
+    return p === undefined ? undefined : (Promise.resolve(p) as SettingsPreload[K]);
   }, [left, key]);
 }
