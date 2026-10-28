@@ -226,6 +226,13 @@ def test_le_rejeu_relit_la_citation_gardee():
     assert redecide.verdict(unproven, [card("Waymo")], no_offers) is None
 
 
+def test_le_rejeu_ne_rejoue_pas_un_remerciement_apres_un_test():
+    done = row(reading="assessment", quote="Thank you for completing the HackerRank assessment.")
+    assert redecide.verdict(done, [card("Pinterest")], no_offers) is None
+    invite = row(reading="assessment", quote="Please complete the HackerRank assessment.")
+    assert redecide.verdict(invite, [card("Pinterest")], no_offers).sure is True
+
+
 def test_le_rejeu_d_une_candidature_trouvee():
     drw = row(
         application_id=None,

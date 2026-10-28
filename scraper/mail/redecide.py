@@ -86,6 +86,8 @@ def verdict(
     reading = str(row.get("reading") or "")
     if before not in WHYS or reading not in READINGS:
         return None
+    if reading == "assessment" and read.thanked_for_test(row.get("quote")):
+        return None  # un remerciement après un test : lu « autre » aujourd'hui, rien à appliquer
     sure = read.supports(reading, row.get("quote"))
     host = str(row.get("sender_domain") or "")
     app, company = row.get("application_id"), row.get("found_company")

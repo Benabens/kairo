@@ -321,6 +321,13 @@ def _link(raw: object, msg: Message) -> str | None:
 STEP_OF = {"ack": "sent", "rejection": "rejected", "assessment": "oa", "offer": "offer"}
 
 
+def thanked_for_test(quote: str | None) -> bool:
+    """La citation remercie-t-elle d'un test DÉJÀ passé, sans inviter à un autre ? Lu « autre »
+    (28/10) ; le rejeu ne rejoue pas un tel « test » en attente (`mail/redecide.py`)."""
+    said = _norm(quote or "")
+    return bool(_DONE.search(said)) and not _INVITE.search(said)
+
+
 def supports(reading: str, quote: str | None) -> bool:
     """La citation dit-elle ce que la lecture prétend (mots attendus pour un refus, un test…) ?
     La même règle sert au rejeu d'un message en attente (`mail/redecide.py`) : la citation gardée
@@ -341,8 +348,7 @@ def verify(data: dict, msg: Message) -> Reading:
     # Citation introuvable : la lecture n'est jamais sûre, elle attend la personne (« à vérifier »,
     # brief du 20/10) ; rien n'en part en base que la lecture elle-même.
     quote = found[:MAX_QUOTE] if found else None
-    said = _norm(quote or "")
-    if reading == "assessment" and _DONE.search(said) and not _INVITE.search(said):
+    if reading == "assessment" and thanked_for_test(quote):
         return Reading("other", None, True, None, None)
 
     supported = supports(reading, quote)
