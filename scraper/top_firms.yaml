@@ -20,6 +20,9 @@
 # nouveau ; relevé des noms du catalogue le 20/10/2026 (banques : 21/10).
 # `partial` : ce que la source lue ne porte pas — une reprise sans annonce directe d'une
 # entreprise cible n'est alors jamais présumée retirée par son âge (`offers_health.Unread`).
+# `mail_domains` : les domaines d'où la firme écrit aux candidats quand ils ne reprennent ni son
+# nom ni sa page carrière du registre — chacun vérifié à une source primaire, écrite à côté ;
+# une preuve de l'employeur pour le courrier (`mail/proof.py`, docs/MAILSYNC.md § 1 bis).
 categories:
   quant_trading: Trading quantitatif et tenue de marché
   hedge_fund: Fonds multi-gérants et systématiques
@@ -40,7 +43,10 @@ firms:
   - name: Susquehanna
     category: quant_trading
     aliases: [Susquehanna International Group, Susquehanna, SIG, "Susquehanna International Group, LLP"]
-  - {name: DRW, category: quant_trading, aliases: [DRW, DRW Trading Group]}
+  # `mail_domains` : drwholdings.com redirige (301) vers drw.com, sa page carrière (vérifié le
+  # 28/10/2026) ; ses accusés de réception en partent (authentifiés, boîte de Ben).
+  - {name: DRW, category: quant_trading, aliases: [DRW, DRW Trading Group],
+     mail_domains: [drwholdings.com]}
   - {name: Tower Research, category: quant_trading, aliases: [Tower Research Capital, Tower Research]}
   - {name: XTX Markets, category: quant_trading, aliases: [XTX Markets]}
   - {name: Five Rings, category: quant_trading, aliases: [Five Rings, Five Rings LLC]}

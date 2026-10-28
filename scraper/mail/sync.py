@@ -21,10 +21,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from mail import found, gmail, read
+from mail import found, gmail, proof, read
 from mail.attach import Attachment, Candidate, attach, could_attach
 from mail.message import Message
 from mail.record import found_payload, payload
+from mail.text import key_of
 from scoring.routing import BackendUnavailable, RoutingError
 
 # Lectures par le modèle au plus par passe : le reste attend la suivante (le curseur s'arrête
@@ -48,16 +49,22 @@ class Report:
     stopped: bool = False
     # Arrêtée parce que Gmail limitait encore le débit après toutes les attentes.
     throttled: bool = False
+    # Messages en attente dont le rejeu de fin de passe a changé le sort (196, `redecide`).
+    redecided: int = 0
     cursor: datetime | None = None
     error: str | None = None
     done: list[Message] = field(default_factory=list)
 
 
 def candidates_of(sb, user_id: str) -> list[Candidate]:
+    """Les candidatures du compte (`mail_candidates`), avec ce que le dépôt sait de leur
+    entreprise : domaines officiels et noms d'une même firme (`proof.index`)."""
     rows = sb.rpc("mail_candidates", {"p_user": user_id}).execute().data or []
+    repo = proof.index()
     out = []
     for r in rows:
         last = r.get("last_event_at")
+        keys = tuple(k for k in r.get("keys") or [] if k)
         out.append(
             Candidate(
                 application_id=str(r["application_id"]),
@@ -65,12 +72,23 @@ def candidates_of(sb, user_id: str) -> list[Candidate]:
                 company=str(r.get("company") or ""),
                 title=str(r.get("title") or ""),
                 url=r.get("url"),
-                keys=tuple(k for k in r.get("keys") or [] if k),
+                keys=keys,
                 domains=tuple(d for d in r.get("domains") or [] if d),
                 last_event_at=datetime.fromisoformat(last) if isinstance(last, str) else None,
+                official=tuple(sorted(repo.official_of(keys))),
+                names=tuple(sorted(repo.names_of(keys) - set(keys))),
             )
         )
     return [c for c in out if c.keys]
+
+
+def related(cands: list[Candidate], company: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Les clés d'un employeur cité et les domaines que la personne a appliqués pour lui : ceux
+    de ses cartes au même nom (clé ou alias explicite du Réseau)."""
+    key = key_of(company or "")
+    mine = [c for c in cands if key and key in c.keys]
+    keys = {key, *(k for c in mine for k in c.keys)} - {""}
+    return tuple(sorted(keys)), tuple(sorted({d for c in mine for d in c.domains}))
 
 
 def _already(sb, user_id: str, channel: str, keys: list[str]) -> set[str]:
@@ -149,11 +167,12 @@ def _discover(
     report: Report,
     *,
     dry_run: bool,
-    trusted: bool = False,
+    cands: list[Candidate],
+    attached: Attachment | None = None,
 ) -> bool:
     """Remet une candidature trouvée à la base. Vrai si une carte a été créée ou rejointe (les
-    candidatures du compte sont alors à relire). `trusted` : l'expéditeur est déjà prouvé pour
-    cet employeur par le rattachement (domaine connu de la personne)."""
+    candidatures du compte sont alors à relire). `attached` : le rattachement du message, dont la
+    preuve vaut pour cet employeur (domaine connu de la personne, officiel…)."""
     offers = (
         sb.rpc(
             "mail_offers_of",
@@ -163,17 +182,20 @@ def _discover(
         .data
         or []
     )
-    proof = found.proof_of(m, offers) or ("domain" if trusted else None)
+    keys, known = related(cands, hit.company)
+    kind = found.proof_kind(m, offers, keys=keys, known=known) or (
+        attached.proof if attached is not None and attached.trusted else None
+    )
     offer = found.offer_of(hit.title, offers)
     report.found += 1
-    if hit.reading.sure and proof and hit.title and hit.reading.reading != "offer":
+    if hit.reading.sure and kind and hit.title and hit.reading.reading != "offer":
         report.found_sure += 1
     if dry_run:
         return False
     row = _first(
         sb.rpc(
             "mail_discover",
-            {"p_user": user_id, "p_msg": found_payload(m, hit, offer=offer, proof=proof)},
+            {"p_user": user_id, "p_msg": found_payload(m, hit, offer=offer, proof=kind)},
         )
         .execute()
         .data
@@ -298,8 +320,9 @@ def read_all(
             elif attachment is not None and (mine := _on_card(attachment, cands, hit.title)):
                 _record(sb, user_id, m, mine, hit.reading, report, dry_run=dry_run)
             elif hit.company and hit.reading.reading != "other":
-                trusted = attachment is not None and attachment.trusted
-                if _discover(sb, user_id, m, hit, report, dry_run=dry_run, trusted=trusted):
+                if _discover(
+                    sb, user_id, m, hit, report, dry_run=dry_run, cands=cands, attached=attachment
+                ):
                     cands[:] = candidates_of(sb, user_id)
             elif attachment is not None:
                 _record(sb, user_id, m, attachment, hit.reading, report, dry_run=dry_run)
@@ -377,12 +400,26 @@ def backfill_weeks(
     return Backfill(until=a, done=True)
 
 
+def _settle(sb, user_id: str, report: Report) -> None:
+    """Le rejeu des messages en attente (196) : un domaine que la personne vient d'appliquer,
+    ou une règle plus récente, tranche aussi ceux d'avant. Jamais il ne fait échouer la passe."""
+    from mail import redecide
+
+    try:
+        report.redecided = redecide.settle(sb, user_id)
+    except Exception as exc:  # noqa: BLE001 — dit au journal de la passe, réessayé à la suivante
+        if "Abonnement" not in str(exc) and not report.error:
+            report.error = "E-mails en attente non rejoués : réessai à la prochaine passe"
+
+
 def finish(sb, user_id: str, channel: str, report: Report, *, dry_run: bool = False) -> Report:
-    """Note la passe (`mail_seen`) : jusqu'où, et la dernière erreur en clair."""
+    """Rejoue les messages en attente qu'une règle tranche désormais, puis note la passe
+    (`mail_seen`) : jusqu'où, et la dernière erreur en clair."""
     if report.failed and not report.error:
         s = "s" if report.failed > 1 else ""
         report.error = f"{report.failed} message{s} non lu{s} (réponse du modèle illisible)"
     if not dry_run:
+        _settle(sb, user_id, report)
         sb.rpc(
             "mail_seen",
             {

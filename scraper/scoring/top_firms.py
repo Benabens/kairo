@@ -48,6 +48,10 @@ class Firm:
     # Ce que sa source lue ne porte pas (« programmes campus ») : une reprise d'agrégateur sans
     # annonce directe est alors tenue pour non vérifiable (`offers_health.Unread`).
     partial: str = ""
+    # Domaines d'où la firme écrit aux candidats quand ils ne reprennent pas son nom ni sa page
+    # carrière (`drwholdings.com` pour DRW), chacun vérifié à une source primaire : une preuve
+    # de l'employeur pour le courrier (`mail/proof.py`), rien d'autre.
+    mail_domains: tuple[str, ...] = ()
 
 
 @lru_cache(maxsize=32)
@@ -138,6 +142,7 @@ def load(path: Path = CATALOGUE_PATH) -> Catalogue:
             uncovered=str(item.get("uncovered") or ""),
             manual=str(item.get("manual") or ""),
             partial=str(item.get("partial") or ""),
+            mail_domains=tuple(str(d).strip().lower() for d in item.get("mail_domains") or []),
         )
         for item in data.get("firms") or []
     )

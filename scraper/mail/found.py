@@ -10,8 +10,9 @@ décide (même candidature, créée seule, à vérifier), dans `mail_discover`.
   mots entiers dans le message (casse, accents, ponctuation neutralisés) — sinon jetés. Jamais
   la plateforme qui envoie le message à la place de l'employeur.
 - `proof_of` : l'employeur est PROUVÉ par une plateforme de recrutement ou un relais (leur
-  domaine est authentifié à la réception), ou par le domaine d'une annonce de cet employeur que
-  le compte voit. Un domaine qui reprend seulement le nom ne prouve rien (revue du 20/10).
+  domaine est authentifié à la réception), par le domaine d'une annonce de cet employeur que
+  le compte voit, ou par son propre domaine (officiel au dépôt, ou dont le libellé est son nom,
+  28/10) — `mail/proof.py`. `janestreet.careers` ne prouve rien (revue du 20/10).
 - `offer_of` : l'offre du catalogue seulement si l'annonce est prouvée — un lien du message qui
   porte sa clé d'annonce, ou employeur + intitulé exacts — et seulement s'il n'y en a qu'une.
 """
@@ -20,8 +21,7 @@ from __future__ import annotations
 
 import re
 
-from mail import platforms
-from mail.attach import employer_host
+from mail import platforms, proof
 from mail.message import Message
 from mail.text import compact, contains_words, fold, key_of, squash
 
@@ -114,19 +114,40 @@ def title_of(raw: object, msg: Message, company: str, window: int) -> str | None
     return title if contains_words(_where(msg, window, display=False), key) else None
 
 
-def proof_of(msg: Message, offers: list[dict]) -> str | None:
-    """'platform', 'domain' ou None : l'employeur est-il prouvé par l'expéditeur ?"""
-    host = msg.sender_domain
-    reg = platforms.registrable(host)
-    if not reg:
-        return None
-    if platforms.is_recruiting(host) or platforms.relays_for(host, msg.sender_local):
-        return "platform"
-    if reg in platforms.NOT_EMPLOYER or platforms.is_platform(host):
-        return None
-    if any(employer_host(o.get("url")) == reg for o in offers):
-        return "domain"
-    return None
+def proof_kind(
+    msg: Message,
+    offers: list[dict],
+    *,
+    keys: tuple[str, ...] = (),
+    known: tuple[str, ...] = (),
+) -> str | None:
+    """La preuve de l'employeur cité (`proof.KINDS`) ou None : une plateforme, le domaine d'une
+    annonce de cet employeur que le compte voit, un domaine que la personne a appliqué pour lui
+    (`known`), un domaine officiel du dépôt, ou un domaine qui porte son nom (`keys` : la clé du
+    nom cité et ses alias explicites) — règles de `mail/proof.py`."""
+    return host_kind(msg.sender_domain, msg.sender_local, offers, keys=keys, known=known)
+
+
+def host_kind(
+    host: str,
+    local: str,
+    offers: list[dict],
+    *,
+    keys: tuple[str, ...] = (),
+    known: tuple[str, ...] = (),
+) -> str | None:
+    """`proof_kind` sur le seul expéditeur (le rejeu n'a que le domaine gardé en base)."""
+    names = proof.index().names_of(keys)
+    common = {"known": known, "official": proof.index().official_of(names), "names": names}
+    if any(proof.of(host, local, posting=o.get("url"), **common) == "posting" for o in offers):
+        return "posting"
+    return proof.of(host, local, **common)
+
+
+def proof_of(msg: Message, offers: list[dict], **kw) -> str | None:
+    """'platform', 'domain' ou None : la preuve telle que `mail_message.found_proof` la garde."""
+    kind = proof_kind(msg, offers, **kw)
+    return None if kind is None else "platform" if kind == "platform" else "domain"
 
 
 _YEAR = re.compile(r"^(19|20)\d\d$")
