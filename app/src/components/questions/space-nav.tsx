@@ -78,7 +78,7 @@ function SpaceFrame({
               </details>
             ) : null}
           </nav>
-          <div className="ivq-main">{children}</div>
+          <main className="ivq-main">{children}</main>
         </div>
       </div>
     </div>

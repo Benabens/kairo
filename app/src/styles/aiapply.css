@@ -490,9 +490,9 @@ b, strong { font-weight: 600; }
     background: var(--ink); color: var(--bg-app); font-size: 1.2rem;
     opacity: 0; pointer-events: none; transition: opacity var(--t-fast) var(--ease), translate var(--t-fast) var(--ease);
   }
-  .sbar .side-link:hover .side-label, .sbar .side-link:focus-visible .side-label,
-  .sbar .side-search:hover .side-label, .sbar .side-search:focus-visible .side-label,
-  .sbar .scan-last:hover .side-label { opacity: 1; translate: 0 -50%; }
+  /* Au clavier partout ; au survol seulement avec un pointeur qui survole : sur un écran tactile,
+     :hover reste collé après un tap et la bulle restait sur la page (QA du 27/10, 390 px). */
+  .sbar .side-link:focus-visible .side-label, .sbar .side-search:focus-visible .side-label { opacity: 1; translate: 0 -50%; }
   .rail-badge { position: absolute; top: -3px; left: 50%; translate: -50% 0; min-width: 18px; height: 18px; box-shadow: 0 0 0 2px var(--bg-side); }
   .sbar .side-link:has(.rail-badge) { height: 50px; align-items: flex-end; padding-bottom: 9px; }
   .sbar .scan-last { position: relative; justify-content: center; padding: 6px 0; }
@@ -507,6 +507,10 @@ b, strong { font-weight: 600; }
   .jobs-row .f-body { grid-column: 1 / -1; grid-row: 2; }
   .jobs-row .acts { grid-column: 1 / -1; grid-row: 3; justify-content: flex-start; }
   .jobs-row .acts .like { display: inline-flex; }
+}
+@media (max-width: 920px) and (hover: hover) {
+  .sbar .side-link:hover .side-label, .sbar .side-search:hover .side-label,
+  .sbar .scan-last:hover .side-label { opacity: 1; translate: 0 -50%; }
 }
 @media (max-width: 720px) {
   .fiche { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "meta" "main"; }

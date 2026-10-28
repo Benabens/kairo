@@ -336,7 +336,11 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
         {/* La Wishlist que le copilote sait ouvrir : à enchaîner une par une. */}
         <SendQueue tracked={open} />
 
-        <div className="fl-tiles" role="tablist" aria-label="Étapes du Pipeline" ref={tabsRef} onKeyDown={onTabsKey}>
+        <div className="fl-tiles" ref={tabsRef} onKeyDown={onTabsKey}>
+          {/* Un « tablist » ne contient que des onglets ; les boutons de limite d'en-cours vivent dans les
+              tuiles, à côté de leur onglet. La liste se déclare donc à part et s'approprie ses onglets
+              (`aria-owns`) — QA du 27/10, axe « aria-required-children » (critique). */}
+          <div className="sr-only" role="tablist" aria-label="Étapes du Pipeline" aria-owns={FUNNEL_STEPS.map((s) => tabId(s.id)).join(" ")} />
           {FUNNEL_STEPS.map((s) => {
             const n = counts[s.id];
             const limit = isOpenStep(s.id) ? limitOf(prefs, s.id) : null;
