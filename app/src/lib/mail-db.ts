@@ -83,6 +83,21 @@ export async function readMailForEvents(sb: SupabaseClient, eventIds: string[]):
 }
 
 /**
+ * Un refus reçu par e-mail attend-il la personne pour cette candidature (rattaché, ou parmi les
+ * candidatures possibles) ? La fiche ne propose alors pas de relancer (28/10). Sans la 155 : non.
+ */
+export async function hasPendingRejection(sb: SupabaseClient, applicationId: string): Promise<boolean> {
+  const { data, error } = await sb
+    .from("mail_message")
+    .select("id")
+    .eq("fate", "pending")
+    .eq("reading", "rejection")
+    .or(`application_id.eq.${applicationId},candidates.cs.{${applicationId}}`)
+    .limit(1);
+  return !error && (data ?? []).length > 0;
+}
+
+/**
  * Les candidatures que des messages ont créées (176) : la marque « trouvée dans tes e-mails »
  * de la carte et de la fiche. Jamais bloquant : sans la 176 (ou la 155), aucune marque.
  */

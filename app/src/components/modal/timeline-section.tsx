@@ -21,7 +21,7 @@ import { ACCOUNT_TIME_ZONE } from "@/components/agenda/use-agenda";
 const ECH_DAY = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const ECH_TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ACCOUNT_TIME_ZONE });
 import { canUndo, READING_LABEL, type MailRow } from "@/lib/mail";
-import { fetchMailForEvents, undoMailAction } from "@/lib/mail-actions";
+import { fetchMailForEvents, fetchPendingRejection, undoMailAction } from "@/lib/mail-actions";
 
 const SOURCE_LABEL = { manual: "", runner: "par Kairo", email: "lu dans un e-mail", copilot: "avec le copilote" } as const;
 
@@ -68,6 +68,23 @@ export function TimelineSection({
     };
   }, [mailEventIds]);
 
+  // Jamais « Relancer » quand un refus reçu par e-mail attend sa validation (28/10) : la fiche
+  // mène au Courrier à la place.
+  const relance = next !== null && /relancer/i.test(next.label);
+  const [refusal, setRefusal] = useState<{ for: string; pending: boolean } | null>(null);
+  useEffect(() => {
+    if (!relance) return;
+    let live = true;
+    fetchPendingRejection(app.id).then(
+      (pending) => live && setRefusal({ for: app.id, pending }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [relance, app.id]);
+  const refusalWaits = relance && refusal?.for === app.id && refusal.pending;
+
   const pathname = usePathname();
   const router = useRouter();
   async function undoFromMail(row: MailRow) {
@@ -110,7 +127,12 @@ export function TimelineSection({
   return (
     <div className="m-sect tl-sect" id="parcours">
       <h3>Parcours</h3>
-      {next ? (
+      {refusalWaits ? (
+        <p className="tl-next">
+          <span className="dim">Prochaine action :</span> valider le refus reçu par e-mail
+          <Link className="btn btn-ghost btn-sm" href="/courrier">Courrier</Link>
+        </p>
+      ) : next ? (
         <p className="tl-next">
           <span className="dim">Prochaine action :</span> {next.label}
           {next.dueAt ? <span className="dim"> · {fmtDay(next.dueAt)}</span> : null}
