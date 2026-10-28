@@ -128,22 +128,22 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Rangée agenda** : même grille que l'Inbox, sans panneau propre — `.ag-row-scored` (score puis échéance), `.ag-row-act`
   (bouton), `.ag-row-sm` (tuile compacte). La rangée d'une offre est un vrai lien vers sa fiche (titre étiré, `.has-olink`) ;
   Entrée / Espace au clavier = la fiche, Cmd / Ctrl + Entrée = sa page dans un nouvel onglet.
-- **Aujourd'hui (choix de Ben du 17/10 : « pas de bling-bling, pas de théâtre de productivité »)** : titre « Aujourd'hui » + la date
-  et l'espace ; aucun chiffre décoratif, aucun graphique. Six cartes, dans l'ordre de lecture : **Meilleures offres** (les signaux les
-  mieux notés pas encore triés, jours restants avant la date limite) · **À faire** · **Où j'en suis** (candidatures envoyées, dernières
-  nouvelles d'abord ; l'issue en pastille icône + mot : oui = entretien / offre, non = refus / sans nouvelles, en cours) ·
-  **Échéances** (12 prochains jours : date limite tant qu'on n'a pas postulé, événements) · **Réseau** (encart : signaux 70+ où tu as
-  un contact, trois rappels) · **Agenda** (pleine largeur : semaine en sept colonnes, aujourd'hui en pastille accent, ou liste sur
-  12 jours ; entretiens, tests en ligne, dates limites, rappels — les relances vivent dans À faire). Deux colonnes 7 / 5 ≥ 1100 px,
-  une en dessous ; ≤ 760 px la semaine devient une liste (jours vides tus). Logique pure : `lib/dashboard.ts` (tests).
-- **À faire** : une saisie (« Ajouter une tâche… », Entrée), puis les tâches **auto** (relance due, dossier à valider ou à envoyer,
-  réponse à traiter, offre, test en ligne, entretien du jour ou du lendemain, date limite demain — marquées d'un éclair `ink-3`, elles
-  disparaissent quand la chose est faite) et les tâches écrites. **Case** (pas un interrupteur : on atteste une tâche, règle des
-  interrupteurs du 17/10) : vraie case native invisible au-dessus d'un dessin qui ne capte pas le pointeur ; elle se remplit d'accent,
-  la coche se trace (`stroke-dashoffset`, 180 ms), le texte se barre (couleur de la rature, 160 ms), puis la ligne se replie (rangée de
-  grille 1fr → 0fr, après 320 ms) et rejoint « Terminées » (repliable). Supprimer et cocher une tâche auto : toast avec « Annuler ».
-  Stockage : table `todo` (migration 130, par compte) quand elle existe, sinon ce navigateur (« sur cet appareil ») ; la liste du
-  navigateur passe en base d'elle-même. Logique pure : `lib/todo.ts` (tests).
+- **Aujourd'hui (choix de Ben du 17/10 : « pas de bling-bling, pas de théâtre de productivité » ; 28/10 : « À faire » retiré)** :
+  titre « Aujourd'hui » + la date et l'espace ; aucun chiffre décoratif, aucun graphique. Cinq cartes, dans l'ordre de lecture :
+  **Meilleures offres** (les 5 signaux les mieux notés pas encore triés, jours restants avant la date limite) · **Où j'en suis**
+  (candidatures envoyées, dernières nouvelles d'abord ; l'issue en pastille icône + mot : oui = entretien / offre, non = refus /
+  sans nouvelles, en cours) · **Échéances** (12 prochains jours, la même source que la page Échéances : jamais une date limite
+  d'offre, jamais une échéance passée, ni « en retard » ni rouge ; aujourd'hui en ambre) · **Réseau** (encart : signaux 70+ où tu
+  as un contact, trois rappels) · **Agenda** (pleine largeur : semaine en sept colonnes, aujourd'hui en pastille accent, ou liste
+  sur 12 jours). Deux colonnes 7 / 5 ≥ 1100 px (gauche : Meilleures offres, Où j'en suis ; droite : Échéances, Réseau), chacune
+  empile ses cartes À LEUR HAUTEUR — une carte ne s'étire jamais sur sa voisine (retour du 28/10 : « immense pour rien ») ; une
+  colonne en dessous ; ≤ 760 px la semaine devient une liste (jours vides tus). Logique pure : `lib/dashboard.ts` (tests). Plus de
+  relances déduites sur Aujourd'hui ni dans la pastille de la sidebar (elle compte les échéances du jour) : la relance suggérée vit
+  dans la fiche (« Prochaine action »), jamais en liste, et laisse la place à « valider le refus reçu par e-mail » quand un refus
+  attend. Les tâches écrites dans l'ancien « À faire » restent en base (`todo`, 130 ; export du compte), plus affichées.
+- **Case** d'une échéance (`components/ui/check.tsx`, pas un interrupteur : on atteste, règle des interrupteurs du 17/10) : vraie
+  case native invisible au-dessus d'un dessin qui ne capte pas le pointeur ; elle se remplit d'accent, la coche se trace
+  (`stroke-dashoffset`, 180 ms).
 - **Pipeline en entonnoir** (choix de Ben du 28/10, labo « suivi », il remplace le kanban : « mille cartes dans une colonne ») :
   six **tuiles d'étape** (Wishlist, Candidaté, Réponse, Entretien, Offre, Refusés et sans nouvelles — celle-ci en pointillé) :
   point de statut, nom, compte (« n/limite » quand l'étape a une limite d'en-cours, ambre dès qu'elle est atteinte — un signal,

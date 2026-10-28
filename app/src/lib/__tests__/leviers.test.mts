@@ -218,7 +218,7 @@ const leviers = [
 ];
 
 test("un levier pas commencé ou en cours, daté, est une ligne de l'agenda ; fait, abandonné ou sans date, non", () => {
-  const entries = agendaEntries({ echeances: [], deadlines: [], reminders: [], leviers, today: TODAY });
+  const entries = agendaEntries({ echeances: [], reminders: [], leviers, today: TODAY });
   assert.deepEqual(
     entries.map((x) => [x.id, x.origin, x.label, x.title, x.company, x.day]),
     [
@@ -231,7 +231,7 @@ test("un levier pas commencé ou en cours, daté, est une ligne de l'agenda ; fa
 });
 
 test("Aujourd'hui ouvre le levier ; la liste pour un agent et le .ics le disent", () => {
-  const entries = agendaEntries({ echeances: [], deadlines: [], reminders: [], leviers, today: TODAY });
+  const entries = agendaEntries({ echeances: [], reminders: [], leviers, today: TODAY });
   const items = todayAgenda(entries, TODAY, 12);
   assert.deepEqual(items[1].open, { type: "levier", id: leviers[0].id });
   assert.equal(items[1].kind, "event");
@@ -242,7 +242,7 @@ test("Aujourd'hui ouvre le levier ; la liste pour un agent et le .ics le disent"
 });
 
 test("sans leviers (migration absente), l'agenda est celui d'avant", () => {
-  assert.deepEqual(agendaEntries({ echeances: [], deadlines: [], reminders: [], today: TODAY }), []);
+  assert.deepEqual(agendaEntries({ echeances: [], reminders: [], today: TODAY }), []);
 });
 
 test("un jour qui n'existe pas (31 février) est refusé avant la base", () => {

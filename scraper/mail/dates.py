@@ -6,6 +6,8 @@ complété au hasard :
   passée de moins d'un mois reste dans l'année : « ton entretien du 18 octobre ») ;
 - un jour de semaine seul est le prochain après la réception ; le même jour de semaine que la
   réception est ambigu (aujourd'hui ? dans une semaine ?) : rien ;
+- un délai (« within 7 days », « you have one week », « tu as une semaine », « valid for 72
+  hours ») se compte à partir de la réception ;
 - jour et mois numériques qui peuvent s'échanger (03/04) : rien ; jour de semaine qui contredit
   la date : rien ;
 - l'heure est lue dans le fuseau écrit (EST, CET, GMT…), sinon dans celui du compte.
@@ -53,8 +55,9 @@ _WEEKDAYS = {
 _WEEKDAY = "|".join(sorted(_WEEKDAYS, key=len, reverse=True))
 _NUMBERS = {
     "one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
-    "ten": 10, "fourteen": 14, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5,
-    "sept": 7, "dix": 10, "quinze": 15,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fourteen": 14, "twenty": 20,
+    "thirty": 30, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "sept": 7,
+    "huit": 8, "neuf": 9, "dix": 10, "douze": 12, "quinze": 15, "vingt": 20, "trente": 30,
 }  # fmt: skip
 _COUNT = r"(\d{1,3}|" + "|".join(sorted(_NUMBERS, key=len, reverse=True)) + r")"
 
@@ -82,9 +85,23 @@ _DAY_FIRST = re.compile(
     rf"(?<![\d:])(\d{{1,2}})(?:st|nd|rd|th|er)?\s+(?:of\s+)?({_MONTH})\.?(?![a-z])(?:,?\s+(20\d\d))?"
 )
 _WEEKDAY_RE = re.compile(rf"(?<![a-z])({_WEEKDAY})\.?(?![a-z])")
+# Le délai, compté depuis la réception : « within 7 days », « valid for 72 hours », « dans un
+# délai de 5 jours ouvrés » ; « you have one week to complete », « tu as une semaine » — en jours
+# ou en semaines seulement (« you have 2 hours to complete » est la durée de l'épreuve).
 _RELATIVE = re.compile(
-    rf"(?:within|in the next|in|over the next|dans les|sous|d'ici|en)\s+{_COUNT}\s+"
-    r"(business days?|working days?|jours? ouvres?|hours?|heures?|days?|jours?|weeks?|semaines?)"
+    rf"(?:within|in the next|in|over the next|dans les|sous|d'ici|en|valid for|valable|"
+    rf"expires? after|dans un delai de)\s+{_COUNT}\s+"
+    r"(business days?|working days?|jours? ouvres?|hours?|hrs?|heures?|days?|jours?|weeks?|"
+    r"semaines?)(?![a-z])"
+)
+_HAVE = re.compile(
+    rf"(?:you(?:'ll| will)? have|you have got|tu as|tu auras|vous avez|vous aurez)\s+{_COUNT}\s+"
+    r"(business days?|working days?|jours? ouvres?|days?|jours?|weeks?|semaines?)(?![a-z])"
+)
+# « within 48h », « sous 72h » : des heures — jamais « d'ici 18h » ni « en 2h » (une heure du
+# jour, une durée).
+_RELATIVE_H = re.compile(
+    r"(?:within|in the next|over the next|valid for|sous|dans les)\s+(\d{1,3})\s?h(?![a-z0-9:])"
 )
 _TODAY = re.compile(r"(?<![a-z])(today|tonight|aujourd'hui|ce soir|end of (the )?day)(?![a-z])")
 _TOMORROW = re.compile(r"(?<![a-z])(tomorrow|demain)(?![a-z])")
@@ -201,12 +218,18 @@ def when_of(text: str, received_at: datetime, tz: ZoneInfo = ACCOUNT_TZ) -> When
     zone = (_zone_after(t, clock[2]) if clock else None) or tz
     today = received_at.astimezone(zone).date()
 
-    if rel := _RELATIVE.search(t):
+    if rel_h := _RELATIVE_H.search(t):
+        n = int(rel_h[1])
+        if n <= 0:
+            return None
+        at = (received_at + timedelta(hours=n)).astimezone(UTC)
+        return When(day=at.astimezone(zone).date(), at=at)
+    if rel := _RELATIVE.search(t) or _HAVE.search(t):
         n = _number(rel[1])
         unit = rel[2]
         if n is None or n <= 0:
             return None
-        if unit.startswith(("hour", "heure")):
+        if unit.startswith(("hour", "hr", "heure")):
             at = (received_at + timedelta(hours=n)).astimezone(UTC)
             return When(day=at.astimezone(zone).date(), at=at)
         if unit.startswith(("business", "working", "jours ouvr", "jour ouvr")):
@@ -227,8 +250,10 @@ def when_of(text: str, received_at: datetime, tz: ZoneInfo = ACCOUNT_TZ) -> When
             return None  # « jeudi 23 octobre » alors que le 23 est un vendredi : rien
     elif _TOMORROW.search(t):
         day = today + timedelta(days=1)
-    elif _TODAY.search(t):
-        day = today
+    elif (now := _TODAY.search(t)) and not (
+        now[1].startswith("end of") and _weekday_after(t, today)
+    ):
+        day = today  # « by end of day Friday » est vendredi, pas le jour de réception
     else:
         day = _weekday_after(t, today)
     if day is None:

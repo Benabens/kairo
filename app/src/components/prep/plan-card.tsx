@@ -22,7 +22,7 @@ import {
 } from "@/lib/prep/actions";
 import type { Plan } from "@/lib/prep/db";
 import { REMINDER_LEAD_DAYS, TEST_AFTER_OPENING_DAYS, daysInWords, weekProgress, weekStartOf, type Reminder } from "@/lib/prep/logic";
-import { PREP_REMINDER_LEAD_DAYS } from "@/lib/todo";
+import { forgetPrepReminders } from "@/components/agenda/use-agenda";
 import type { PlanSuggestion } from "@/lib/prep/types";
 import { Icon } from "@/components/ui/icons";
 
@@ -113,6 +113,7 @@ export function PlanCard({
     setPlan({ ...plan, remindOn });
     const res = await setReminderAction(plan.id, remindOn);
     if (!res.ok) toast.error(res.error);
+    forgetPrepReminders();
   }
 
   async function removePlan() {
@@ -151,9 +152,9 @@ export function PlanCard({
             <label htmlFor="plan-remind">Rappel</label>
             <input id="plan-remind" className="field-in" type="date" value={plan.remindOn ?? ""} onChange={(e) => void setReminder(e.target.value)} />
             {plan.remindOn && reminder && plan.remindOn === reminder.date ? (
-              <p className="hint">Le {day(plan.remindOn)} : {reminderReason(reminder)}. Il apparaîtra dans « À faire » {daysInWords(PREP_REMINDER_LEAD_DAYS)} avant.</p>
+              <p className="hint">Le {day(plan.remindOn)} : {reminderReason(reminder)}. Il est rangé dans tes Échéances à ce jour.</p>
             ) : plan.remindOn ? (
-              <p className="hint">Le {day(plan.remindOn)}. Il apparaîtra dans « À faire » {daysInWords(PREP_REMINDER_LEAD_DAYS)} avant.</p>
+              <p className="hint">Le {day(plan.remindOn)}. Il est rangé dans tes Échéances à ce jour.</p>
             ) : reminder ? (
               <p className="hint">
                 Pas de rappel.{" "}

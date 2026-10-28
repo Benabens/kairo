@@ -168,7 +168,7 @@ test("prochaines actions : l'urgence d'abord, avec l'étape", () => {
   ]);
 });
 
-test("agenda sans la 160 : les étapes datées à venir, les dates limites, les rappels — dans la fenêtre, par jour", () => {
+test("agenda sans la 160 : les étapes datées à venir et les rappels — dans la fenêtre, par jour ; jamais la date limite d'une offre", () => {
   const opps = byId([opp("a", { company: "Mistral AI" }), opp("b", { company: "Cohere" }), opp("x", { deadline: "2026-07-15", company: "Figma" })]);
   const apps = { a: app("a", { status: "interview" }), b: app("b", { status: "replied" }) };
   const events = {
@@ -178,7 +178,6 @@ test("agenda sans la 160 : les étapes datées à venir, les dates limites, les 
   const echeances = echeancesFromTimeline({ events, applications: Object.values(apps), companyOf: (id) => opps[id]?.company ?? null, today: TODAY });
   const entries = agendaEntries({
     echeances,
-    deadlines: shortDeadlines(Object.values(opps), apps, TODAY),
     reminders: [{ id: "r1", personId: "p1", title: "Anniversaire de Léa", detail: "", dueDate: "2026-07-19" }, { id: "r2", personId: "p2", title: "Loin", detail: "", dueDate: "2026-08-19" }],
     today: TODAY,
     offerOf: (appId) => Object.values(apps).find((x) => x.id === appId)?.opportunityId ?? null,
@@ -189,11 +188,10 @@ test("agenda sans la 160 : les étapes datées à venir, les dates limites, les 
     [
       ["2026-07-14", "test", "Test en ligne", "Cohere", null],
       ["2026-07-15", "interview", "Entretien technique", "Mistral AI", null],
-      ["2026-07-15", "deadline", "Poste x", "Figma", null],
       ["2026-07-19", "reminder", "Anniversaire de Léa", "", null],
     ],
   );
   assert.deepEqual(items[0].open, { type: "echeance", id: "event:e2", offer: "b" });
-  assert.deepEqual(items[3].open, { type: "contact", id: "p1" });
-  assert.deepEqual(groupByDay(items).map((g) => [g.day, g.items.length]), [["2026-07-14", 1], ["2026-07-15", 2], ["2026-07-19", 1]]);
+  assert.deepEqual(items[2].open, { type: "contact", id: "p1" });
+  assert.deepEqual(groupByDay(items).map((g) => [g.day, g.items.length]), [["2026-07-14", 1], ["2026-07-15", 1], ["2026-07-19", 1]]);
 });

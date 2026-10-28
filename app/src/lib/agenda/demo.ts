@@ -113,6 +113,19 @@ export const DEMO_ECHEANCES: Echeance[] = [
     durationMin: 30,
     doneAt: new Date(MOCK_NOW_MS - 2 * DAY_MS).toISOString(),
   },
+  // Passée sans être cochée (28/10) : elle n'est jamais « en retard », elle va dans « Voir les passées ».
+  {
+    ...base,
+    id: "00000000-0000-4000-8000-000000000007",
+    kind: "test",
+    title: "Test en ligne",
+    company: "Nordlys Capital",
+    timing: "before",
+    precision: "day",
+    dueDay: day(-3),
+    platform: "HackerRank",
+    source: "email",
+  },
 ];
 
 /** Le bilan d'exemple de la démo (le texte d'aide de la boîte « Coller un bilan »). */

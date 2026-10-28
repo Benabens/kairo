@@ -3,17 +3,20 @@
 /**
  * La source de l'agenda, la même pour la page Échéances et pour Aujourd'hui (docs/adr/0001) :
  * les échéances du compte (table `echeance`, 160) — ou, tant qu'elle n'existe pas, les
- * rendez-vous à venir de la timeline lus comme des échéances —, les dates limites du
- * catalogue, les rappels du Réseau et la prochaine échéance des leviers ouverts (185), rangés
- * par `agendaEntries`.
+ * rendez-vous à venir de la timeline lus comme des échéances —, les rappels du Réseau, la
+ * prochaine échéance des leviers ouverts (185) et les rappels de préparation (143), rangés par
+ * `agendaEntries`. Pas les dates limites des offres (décision de Ben du 28/10) : elles restent
+ * dans l'Inbox. Une échéance de candidature close ou plus loin est passée (`settledReason`).
  */
-import { useMemo } from "react";
-import { agendaEntries, type AgendaEntry } from "@/lib/agenda/agenda";
+import { useEffect, useMemo, useState } from "react";
+import { agendaEntries, type AgendaEntry, type AgendaPrep } from "@/lib/agenda/agenda";
 import type { Echeance } from "@/lib/agenda/echeance";
+import { settledReason } from "@/lib/agenda/settled";
 import { echeancesFromTimeline } from "@/lib/agenda/timeline";
 import { DEFAULT_TIME_ZONE, todayIn } from "@/lib/agenda/when";
-import { shortDeadlines, type AgendaReminder, type DeadlineItem } from "@/lib/dashboard";
+import type { AgendaReminder } from "@/lib/dashboard";
 import { referenceNowMs } from "@/lib/format";
+import { fetchPrepReminders } from "@/lib/prep/actions";
 import { selectReminders, useNetworkState } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
 
@@ -50,32 +53,56 @@ export function useAgendaReminders(): AgendaReminder[] {
   );
 }
 
-/** Une date limite du catalogue compte un an à l'avance ; au-delà, elle n'est pas une échéance. */
-const CATALOGUE_HORIZON = 366;
+/* Les rappels de préparation : lus une fois pour la page et la sidebar, relus après une minute
+   ou quand un plan change son rappel (`forgetPrepReminders`). */
+const PREP_TTL_MS = 60_000;
+const NO_PREP: AgendaPrep[] = [];
+let prepRead: { at: number; rows: Promise<AgendaPrep[]> } | null = null;
 
-/**
- * Les dates limites des candidatures suivies (encore au Wishlist) et les dates des événements
- * suivis, lues dans le catalogue — les mêmes pour la page et pour Aujourd'hui. Une offre non
- * suivie est un signal (Inbox, Meilleures offres), pas une échéance.
- */
-export function useTrackedDeadlines(): DeadlineItem[] {
-  const state = useAppState();
-  const today = agendaToday();
-  return useMemo(() => {
-    const tracked = Object.values(state.applications).flatMap((a) => (state.opportunities[a.opportunityId] ? [state.opportunities[a.opportunityId]] : []));
-    return shortDeadlines(tracked, state.applications, today, CATALOGUE_HORIZON);
-  }, [state.applications, state.opportunities, today]);
+function readPrep(): Promise<AgendaPrep[]> {
+  if (!prepRead || Date.now() - prepRead.at > PREP_TTL_MS) {
+    prepRead = { at: Date.now(), rows: fetchPrepReminders().catch(() => NO_PREP) };
+  }
+  return prepRead.rows;
 }
 
-/** L'agenda complet : échéances, dates limites données, rappels du Réseau, leviers ouverts. */
-export function useAgendaEntries(deadlines: DeadlineItem[]): { available: boolean; entries: AgendaEntry[]; today: string } {
+/** Un plan a changé son rappel : la prochaine lecture va le chercher. */
+export function forgetPrepReminders(): void {
+  prepRead = null;
+}
+
+function usePrepReminders(enabled: boolean): AgendaPrep[] {
+  const [rows, setRows] = useState<AgendaPrep[]>(NO_PREP);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void readPrep().then((r) => live && setRows(r));
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return enabled ? rows : NO_PREP;
+}
+
+/** L'agenda complet : échéances, rappels du Réseau, leviers ouverts, rappels de préparation (sauf `prep: false`). */
+export function useAgendaEntries({ prep: withPrep = true }: { prep?: boolean } = {}): { available: boolean; entries: AgendaEntry[]; today: string } {
   const state = useAppState();
   const { available, echeances } = useEcheances();
   const reminders = useAgendaReminders();
+  const prep = usePrepReminders(withPrep);
   const today = agendaToday();
   const entries = useMemo(() => {
-    const offers = new Map(Object.values(state.applications).map((a) => [a.id, a.opportunityId]));
-    return agendaEntries({ echeances, deadlines, reminders, leviers: state.leviers ?? [], today, timeZone: ACCOUNT_TIME_ZONE, offerOf: (id) => offers.get(id) ?? null });
-  }, [echeances, deadlines, reminders, today, state.applications, state.leviers]);
+    const apps = new Map(Object.values(state.applications).map((a) => [a.id, a]));
+    return agendaEntries({
+      echeances,
+      reminders,
+      leviers: state.leviers ?? [],
+      prep,
+      today,
+      timeZone: ACCOUNT_TIME_ZONE,
+      offerOf: (id) => apps.get(id)?.opportunityId ?? null,
+      settledOf: (e) => (e.applicationId ? settledReason(e, apps.get(e.applicationId) ?? null, state.events[e.applicationId] ?? []) : null),
+    });
+  }, [echeances, reminders, prep, today, state.applications, state.events, state.leviers]);
   return { available, entries, today };
 }

@@ -37,7 +37,6 @@ import {
   type ShellReads,
   type TodaySlice,
 } from "./data";
-import { readTodos, type TodoRead } from "./todo-db";
 import { INBOX_PREFS_COOKIE, parseInboxPrefs, type InboxPrefs } from "./inbox";
 import { INBOX_BUFFER, INBOX_PAGE, initialInboxQuery, type InboxQuery, type InboxView } from "./inbox-view";
 import type { Opportunity, Space } from "./types";
@@ -289,11 +288,6 @@ export function getServerInboxSeed(space: Space): Promise<InboxSeed | null> {
 
 export function getServerTodaySlice(space: Space): Promise<TodaySlice | null> {
   return pageRead("today", (sb) => (sb ? supabaseTodaySlice(sb, space) : mockTodaySlice(space)));
-}
-
-/** « À faire » servi avec Aujourd'hui (null : lecture échouée, l'écran la redemande). */
-export function getServerTodos(): Promise<TodoRead | null> {
-  return pageRead("todo", (sb): Promise<TodoRead> | TodoRead => (sb ? readTodos(sb) : { available: false }));
 }
 
 /** Ce que la page d'une offre (`/offres/<id>`) lit avec elle. */

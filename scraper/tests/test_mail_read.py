@@ -280,3 +280,36 @@ def test_l_echeance_va_au_jour_du_compte():
     )
     assert got.due_at == datetime(2026, 10, 26, 3, 59, tzinfo=UTC)
     assert got.due_day == date(2026, 10, 26)  # 04:59 à Zurich
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Thank you for completing the Optiver online assessment.",
+        "Thanks for taking our HackerRank test, we will review your results.",
+        "You have successfully completed the assessment.",
+        "We have received your completed assessment.",
+        "Merci d'avoir passé notre test technique.",
+    ],
+)
+def test_un_remerciement_apres_le_test_n_est_pas_une_invitation(sentence):
+    # Lu « assessment », il poserait un second test sans date (28/10) : c'est « other ».
+    got = read.read(
+        FakeModel(answer(reading="assessment", quote=sentence)),
+        msg(f"Hi,\n{sentence}\nBest,", subject="Thank You from Optiver"),
+        JANE,
+    )
+    assert (got.reading, got.step, got.due_day) == ("other", None, None)
+
+
+def test_un_merci_qui_invite_au_test_suivant_reste_une_invitation():
+    sentence = (
+        "Thank you for completing the first assessment, please complete the second test "
+        "within 5 days."
+    )
+    got = read.read(
+        FakeModel(answer(reading="assessment", quote=sentence, deadline="within 5 days")),
+        msg(f"Hi,\n{sentence}", subject="Thank you for completing the assessment"),
+        JANE,
+    )
+    assert (got.reading, got.step, got.due_day) == ("assessment", "oa", date(2026, 10, 25))

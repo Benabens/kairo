@@ -65,12 +65,12 @@ Réponds par UN objet JSON, sans texte autour :
   "ack" (l'employeur confirme avoir reçu la candidature, sans décision),
   "rejection" (la candidature ne va pas plus loin : refus, poste pourvu, autre profil retenu),
   "assessment" (on demande de passer un test en ligne, un exercice, un entretien vidéo différé, \
-un questionnaire),
+un questionnaire — pas un remerciement après le test : celui-là est "other"),
   "interview" (on propose ou fixe un entretien, un appel, une rencontre, ou on demande des \
 disponibilités pour en fixer un),
   "offer" (on propose le poste),
-  "other" (tout le reste : newsletter, événement, alerte d'emploi, e-mail qui ne parle pas de \
-cette candidature) ;
+  "other" (tout le reste : newsletter, événement, alerte d'emploi, remerciement pour un test \
+déjà passé, e-mail qui ne parle pas de cette candidature) ;
 - "quote" : UNE phrase de l'e-mail, recopiée MOT POUR MOT (300 caractères au plus), qui \
 justifie "reading" ; null pour "other" ;
 - "when" : pour "interview" seulement, les mots exacts de l'e-mail qui donnent la date et \
@@ -222,6 +222,36 @@ class Reading:
     in_process: bool = False
 
 
+# Un test DÉJÀ passé : un remerciement n'est pas une invitation — lu « assessment », il pose un
+# second test sans date (signalé le 28/10). Le remerciement se lit dans la citation vérifiée
+# seule (pas l'objet : « Thank you for completing… » peut coiffer l'invitation au test suivant),
+# verbe ET épreuve dans la même phrase, et jamais quand cette phrase invite aussi.
+_TEST_WORDS = (
+    r"(tests?|assessments?|challenges?|exercises?|exercices?|quiz|questionnaires?|case stud(y|ies)"
+    r"|evaluations?|hackerrank|codesignal|codility|hirevue|video interview)"
+)
+_DONE = re.compile(
+    "|".join(
+        [
+            r"thank(s| you) for (completing|taking|submitting|finishing|doing)\b[^.!?\n]{0,60}?"
+            + _TEST_WORDS,
+            r"(you have|you've) (now )?(successfully )?(completed|submitted|finished)\b"
+            r"[^.!?\n]{0,60}?" + _TEST_WORDS,
+            r"(we have|we've) (now )?(successfully )?received your (completed )?"
+            r"(tests?|assessments?|submission|responses|answers)",
+            r"merci d.avoir (passe|realise|complete|effectue|termine|rendu)\b[^.!?\n]{0,60}?"
+            + _TEST_WORDS,
+        ]
+    )
+)
+
+
+_INVITE = re.compile(
+    r"invit|please (complete|take|do|start)|next (assessment|test|stage|step|round)"
+    r"|(second|another|further) (assessment|test)|(the|this) link|below"
+)
+
+
 def _norm(text: str) -> str:
     return fold(squash(text))
 
@@ -300,6 +330,9 @@ def verify(data: dict, msg: Message) -> Reading:
     # Citation introuvable : la lecture n'est jamais sûre, elle attend la personne (« à vérifier »,
     # brief du 20/10) ; rien n'en part en base que la lecture elle-même.
     quote = found[:MAX_QUOTE] if found else None
+    said = _norm(quote or "")
+    if reading == "assessment" and _DONE.search(said) and not _INVITE.search(said):
+        return Reading("other", None, True, None, None)
 
     supported = (
         quote is not None and re.search("|".join(_SUPPORT[reading]), _norm(quote)) is not None
@@ -376,12 +409,13 @@ Réponds par UN objet JSON, sans texte autour :
 candidature, sans décision),
   "rejection" (la candidature ne va pas plus loin : refus, poste pourvu, autre profil retenu),
   "assessment" (on demande de passer un test en ligne, un exercice, un entretien vidéo différé, \
-un questionnaire),
+un questionnaire — pas un remerciement après le test : celui-là est "other"),
   "interview" (on propose ou fixe un entretien, un appel, une rencontre, ou on demande des \
 disponibilités pour en fixer un),
   "offer" (on propose le poste),
-  "other" (tout le reste : newsletter, alerte d'emploi, offres suggérées, événement, e-mail qui \
-ne parle pas d'une candidature que la personne a envoyée) ;
+  "other" (tout le reste : newsletter, alerte d'emploi, offres suggérées, événement, \
+remerciement pour un test déjà passé, e-mail qui ne parle pas d'une candidature que la \
+personne a envoyée) ;
 - "employer" : le nom de l'entreprise à laquelle la personne a postulé, recopié MOT POUR MOT \
 tel qu'il est écrit dans l'e-mail — jamais la plateforme qui envoie l'e-mail (Greenhouse, \
 Workday, LinkedIn, HackerRank…) ; null s'il n'est pas écrit ou pour "other" ;

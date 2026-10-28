@@ -31,6 +31,7 @@ import {
   readGmail,
   readMail,
   readMailForEvents,
+  hasPendingRejection,
   undoMail,
   type MailState,
 } from "./mail-db";
@@ -144,6 +145,13 @@ export async function fetchMailForEvents(eventIds: string[]): Promise<MailRow[]>
   const ids = eventIds.filter((id) => UUID.test(id));
   const sb = await session();
   return sb ? readMailForEvents(sb, ids) : [];
+}
+
+/** Un refus reçu par e-mail attend-il la personne pour cette candidature ? (fiche : pas de « Relancer ») */
+export async function fetchPendingRejection(applicationId: string): Promise<boolean> {
+  if (!UUID.test(applicationId)) return false;
+  const sb = await session();
+  return sb ? hasPendingRejection(sb, applicationId) : false;
 }
 
 /**

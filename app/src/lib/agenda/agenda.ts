@@ -1,18 +1,21 @@
 /**
  * L'agenda des échéances — module pur, lu à l'identique par la page Échéances et par Aujourd'hui
- * (docs/adr/0001) : les échéances du compte, les dates limites du catalogue, les rappels du
- * Réseau et la prochaine échéance des leviers ouverts (185), rangés dans le temps ; les seaux (en retard, aujourd'hui, demain, cette semaine, plus
- * tard, sans date) ; la liste à puces pour un agent IA et le fichier .ics pour un calendrier.
+ * (docs/adr/0001) : les échéances du compte, les rappels du Réseau, la prochaine échéance des
+ * leviers ouverts (185) et les rappels de préparation (143), rangés dans le temps ; les seaux
+ * (aujourd'hui, demain, cette semaine, plus tard, sans date) ; la liste à puces pour un agent IA et
+ * le fichier .ics pour un calendrier. Décisions de Ben du 28/10 : une échéance PASSÉE (sa date
+ * dépassée, ou sa candidature close ou plus loin, `settled.ts`) sort de la liste — jamais « en
+ * retard » —, et les dates limites des offres n'en sont pas (l'Inbox les filtre).
  */
-import { addDays, daysBetween, type AgendaItem, type AgendaKind, type AgendaReminder, type DeadlineItem } from "../dashboard";
+import { addDays, daysBetween, type AgendaItem, type AgendaKind, type AgendaReminder } from "../dashboard";
 import { KIND_LABEL, type Echeance, type EcheanceKind, type Timing } from "./echeance";
 import { KIND_LABEL as LEVIER_KIND_LABEL, isOpen, type Levier } from "../leviers/levier";
 import { DEFAULT_TIME_ZONE, type Precision } from "./when";
 
 export interface AgendaEntry {
-  /** `e-<échéance>`, `dl-<offre>`, `rm-<rappel>`, `lv-<levier>`. */
+  /** `e-<échéance>`, `rm-<rappel>`, `lv-<levier>`, `pp-<entreprise>`. */
   id: string;
-  origin: "echeance" | "catalogue" | "reseau" | "levier";
+  origin: "echeance" | "reseau" | "levier" | "prepa";
   kind: EcheanceKind;
   /** « Entretien », « Test en ligne », « Date limite », « Début », « Relance »… */
   label: string;
@@ -33,8 +36,17 @@ export interface AgendaEntry {
   /** Rangée au jour prévu, pas à sa date limite. */
   planned: boolean;
   done: boolean;
-  open: { type: "offer"; id: string } | { type: "contact"; id: string } | { type: "levier"; id: string } | null;
+  /** Pourquoi elle est derrière sans être cochée (« Candidature close », « Étape suivante notée »), ou null. */
+  settled: string | null;
+  open: { type: "offer"; id: string } | { type: "contact"; id: string } | { type: "levier"; id: string } | { type: "page"; href: string } | null;
   echeance: Echeance | null;
+}
+
+/** Un rappel de préparation (migration 143) : l'entreprise et le jour choisis dans son plan. */
+export interface AgendaPrep {
+  companyKey: string;
+  name: string;
+  remindOn: string;
 }
 
 const KIND_ORDER: Record<EcheanceKind, number> = { interview: 0, test: 1, candidature: 2, relance: 3, autre: 4 };
@@ -45,10 +57,13 @@ function localTime(iso: string, tz: string): string {
 
 export function agendaEntries(input: {
   echeances: Echeance[];
-  deadlines: DeadlineItem[];
   reminders: AgendaReminder[];
   /** Les leviers du compte : seule la prochaine échéance d'un levier pas commencé ou en cours compte. */
   leviers?: readonly Levier[];
+  /** Les rappels des plans de préparation (Entraînement › Préparation). */
+  prep?: readonly AgendaPrep[];
+  /** Ce qui dit qu'une échéance de candidature est derrière elle (`settledReason`), quand on le sait. */
+  settledOf?: (e: Echeance) => string | null;
   today: string;
   timeZone?: string;
   /** La fiche d'une candidature rattachée (identifiant de l'offre), quand elle est connue. */
@@ -79,33 +94,9 @@ export function agendaEntries(input: {
       note: e.note,
       planned,
       done,
+      settled: done ? null : (input.settledOf?.(e) ?? null),
       open: offer ? { type: "offer", id: offer } : null,
       echeance: e,
-    });
-  }
-  for (const d of input.deadlines) {
-    const label = d.what === "candidature" ? "Date limite" : d.what === "debut" ? "Début" : "Fin";
-    out.push({
-      id: `dl-${d.o.id}`,
-      origin: "catalogue",
-      kind: d.what === "candidature" ? "candidature" : "autre",
-      label,
-      title: d.o.title,
-      company: d.o.company,
-      day: d.day,
-      dueDay: d.day,
-      time: null,
-      timing: "before",
-      precision: "day",
-      durationMin: null,
-      platform: null,
-      language: null,
-      link: null,
-      note: null,
-      planned: false,
-      done: false,
-      open: { type: "offer", id: d.o.id },
-      echeance: null,
     });
   }
   for (const r of input.reminders) {
@@ -129,6 +120,7 @@ export function agendaEntries(input: {
       note: null,
       planned: false,
       done: false,
+      settled: null,
       open: { type: "contact", id: r.personId },
       echeance: null,
     });
@@ -156,7 +148,33 @@ export function agendaEntries(input: {
       note: null,
       planned: false,
       done: false,
+      settled: null,
       open: { type: "levier", id: l.id },
+      echeance: null,
+    });
+  }
+  for (const p of input.prep ?? []) {
+    out.push({
+      id: `pp-${p.companyKey}`,
+      origin: "prepa",
+      kind: "autre",
+      label: "Préparation",
+      title: "Préparer les candidatures",
+      company: p.name,
+      day: p.remindOn,
+      dueDay: p.remindOn,
+      time: null,
+      timing: "at",
+      precision: "day",
+      durationMin: null,
+      platform: null,
+      language: null,
+      link: null,
+      note: null,
+      planned: false,
+      done: false,
+      settled: null,
+      open: { type: "page", href: `/entrainement/preparation/${p.companyKey}` },
       echeance: null,
     });
   }
@@ -175,10 +193,9 @@ export function compareEntries(a: AgendaEntry, b: AgendaEntry): number {
 /* Seaux                                                               */
 /* ------------------------------------------------------------------ */
 
-export type BucketKey = "retard" | "aujourdhui" | "demain" | "semaine" | "plus_tard" | "sans_date";
+export type BucketKey = "aujourdhui" | "demain" | "semaine" | "plus_tard" | "sans_date";
 
 export const BUCKET_LABEL: Record<BucketKey, string> = {
-  retard: "En retard",
   aujourdhui: "Aujourd'hui",
   demain: "Demain",
   semaine: "Cette semaine",
@@ -189,21 +206,39 @@ export const BUCKET_LABEL: Record<BucketKey, string> = {
 /** Jours de `today` à `day` (négatif si `day` est passé). */
 export const daysFrom = daysBetween;
 
-/** « Cette semaine » : jusqu'au dimanche de la semaine en cours (semaine du lundi au dimanche). */
+/**
+ * Passée : sa date est dépassée (le jour même, elle reste jusqu'au soir), ou sa candidature dit
+ * qu'elle est derrière (`settled`). Une échéance passée n'est jamais « en retard » : elle sort de la
+ * liste (« Voir les passées », replié). Une échéance sans date reste.
+ */
+export function isPast(entry: AgendaEntry, today: string): boolean {
+  return !entry.done && (entry.settled !== null || (entry.day !== null && entry.day < today));
+}
+
+/** Ce qui reste à faire : ni coché, ni passé. */
+export function upcomingOf(entries: AgendaEntry[], today: string): AgendaEntry[] {
+  return entries.filter((x) => !x.done && !isPast(x, today));
+}
+
+/** Les passées, la plus récente d'abord. */
+export function pastOf(entries: AgendaEntry[], today: string): AgendaEntry[] {
+  return entries.filter((x) => isPast(x, today)).sort((a, b) => -compareEntries(a, b));
+}
+
+/** « Cette semaine » : jusqu'au dimanche de la semaine en cours (semaine du lundi au dimanche). Une échéance passée n'a pas de seau. */
 export function bucketOf(entry: AgendaEntry, today: string): BucketKey {
   if (!entry.day) return "sans_date";
   const d = daysFrom(today, entry.day);
-  if (d < 0) return "retard";
-  if (d === 0) return "aujourdhui";
+  if (d <= 0) return "aujourdhui";
   if (d === 1) return "demain";
   const toSunday = (7 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7;
   return d <= toSunday ? "semaine" : "plus_tard";
 }
 
-/** Les échéances ouvertes, par seau, dans l'ordre ; un seau vide n'y est pas. */
+/** Les échéances à venir, par seau, dans l'ordre ; un seau vide n'y est pas. */
 export function bucketsOf(entries: AgendaEntry[], today: string): { key: BucketKey; label: string; entries: AgendaEntry[] }[] {
-  const order: BucketKey[] = ["retard", "aujourdhui", "demain", "semaine", "plus_tard", "sans_date"];
-  const open = entries.filter((x) => !x.done);
+  const order: BucketKey[] = ["aujourdhui", "demain", "semaine", "plus_tard", "sans_date"];
+  const open = upcomingOf(entries, today);
   return order
     .map((key) => ({ key, label: BUCKET_LABEL[key], entries: open.filter((x) => bucketOf(x, today) === key) }))
     .filter((b) => b.entries.length > 0);
@@ -213,17 +248,17 @@ export function bucketsOf(entries: AgendaEntry[], today: string): { key: BucketK
 /* Aujourd'hui                                                         */
 /* ------------------------------------------------------------------ */
 
-/** Le bloc Échéances d'Aujourd'hui : ouvertes et datées d'ici `horizon` jours, retard compris. */
+/** Le bloc Échéances d'Aujourd'hui : à venir et datées d'ici `horizon` jours (jamais une passée). */
 export function dueSoon(entries: AgendaEntry[], today: string, horizon: number): AgendaEntry[] {
-  return entries.filter((x) => !x.done && x.day !== null && daysFrom(today, x.day) <= horizon);
+  return upcomingOf(entries, today).filter((x) => x.day !== null && daysFrom(today, x.day) <= horizon);
 }
 
 const AGENDA_KIND: Record<EcheanceKind, AgendaKind> = { interview: "interview", test: "test", candidature: "deadline", relance: "reminder", autre: "event" };
 
 /** L'agenda d'Aujourd'hui (semaine, liste) : les `days` jours qui commencent aujourd'hui. */
 export function todayAgenda(entries: AgendaEntry[], today: string, days: number): AgendaItem[] {
-  return entries
-    .filter((x) => !x.done && x.day !== null && daysFrom(today, x.day) >= 0 && daysFrom(today, x.day) < days)
+  return upcomingOf(entries, today)
+    .filter((x) => x.day !== null && daysFrom(today, x.day) < days)
     .map((x) => ({
       id: x.id,
       day: x.day!,
@@ -234,11 +269,9 @@ export function todayAgenda(entries: AgendaEntry[], today: string, days: number)
       open:
         x.origin === "reseau" && x.open?.type === "contact"
           ? x.open
-          : x.origin === "catalogue" && x.open?.type === "offer"
+          : (x.origin === "levier" && x.open?.type === "levier") || x.open?.type === "page"
             ? x.open
-            : x.origin === "levier" && x.open?.type === "levier"
-              ? x.open
-              : { type: "echeance" as const, id: x.echeance?.id ?? x.id, offer: x.open?.type === "offer" ? x.open.id : null },
+            : { type: "echeance" as const, id: x.echeance?.id ?? x.id, offer: x.open?.type === "offer" ? x.open.id : null },
     }));
 }
 
@@ -306,12 +339,8 @@ function line(x: AgendaEntry, prefix: string | null): string {
 /** La liste à puces Markdown à coller à un agent IA : par jour, heure, quoi, durée, contrainte, lien. */
 export function toMarkdown(entries: AgendaEntry[], today: string, timeZone: string = DEFAULT_TIME_ZONE): string {
   const out = [`# Échéances au ${LONG_DATE.format(new Date(`${today}T12:00:00Z`))} (heure de ${timeZone})`, ""];
-  const open = entries.filter((x) => !x.done);
-  const late = open.filter((x) => x.day && x.day < today);
-  if (late.length) {
-    out.push("## En retard", ...late.map((x) => line(x, longDay(x.day!))), "");
-  }
-  const days = [...new Set(open.filter((x) => x.day && x.day >= today).map((x) => x.day!))].sort();
+  const open = upcomingOf(entries, today);
+  const days = [...new Set(open.filter((x) => x.day).map((x) => x.day!))].sort();
   for (const day of days) {
     const d = daysFrom(today, day);
     const tag = d === 0 ? " (aujourd'hui)" : d === 1 ? " (demain)" : "";
@@ -356,25 +385,19 @@ const dateBasic = (day: string) => day.replace(/-/g, "");
 const nextDay = (day: string) => addDays(day, 1);
 
 /**
- * Le fichier .ics des échéances ouvertes et datées (les rappels du Réseau restent dans le Réseau).
+ * Le fichier .ics des échéances à venir et datées (les rappels du Réseau restent dans le Réseau).
  * Heure dite : à l'instant exact (UTC) ; jour seul ou approximatif : toute la journée. Un
  * rendez-vous dure sa durée (30 min sinon) ; une chose à rendre est marquée à sa date limite.
  */
-export function toIcs(entries: AgendaEntry[], stamp: string): string {
+export function toIcs(entries: AgendaEntry[], stamp: string, today: string): string {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Kairo//Echeances//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
-  for (const x of entries) {
-    if (x.done || !x.dueDay || x.origin === "reseau") continue;
+  for (const x of upcomingOf(entries, today)) {
+    if (!x.dueDay || x.origin === "reseau") continue;
     const at = x.echeance?.dueAt ?? null;
     const approx = x.precision === "approx";
     const who = `${x.title}${x.company ? ` — ${x.company}` : ""}`;
     const summary =
-      (x.origin === "catalogue"
-        ? `${x.kind === "candidature" ? "Date limite de candidature" : x.label} : `
-        : x.origin === "levier"
-          ? `${x.label} : `
-          : x.timing === "before"
-            ? "À rendre : "
-            : "") +
+      (x.origin === "levier" || x.origin === "prepa" ? `${x.label} : ` : x.timing === "before" ? "À rendre : " : "") +
       who +
       (approx ? (at ? " (heure approximative)" : " (date approximative)") : "");
     const description = [
