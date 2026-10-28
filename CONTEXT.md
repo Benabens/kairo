@@ -95,7 +95,7 @@ La liste des offres ouvertes, bien notées pour le compte, des entreprises dont 
 ### Échéances
 
 **Échéance** :
-Ce que la personne doit faire, ou à quoi elle doit être, et quand : un entretien, un test en ligne, une date limite de candidature, une relance qu'elle a programmée, autre chose.
+Ce que la personne doit faire, ou à quoi elle doit être, et quand : un entretien, un test en ligne, une relance qu'elle a programmée, la prochaine étape d'un levier, un rappel de préparation, autre chose. Passée (sa date dépassée, ou sa candidature close ou plus loin), elle sort de la liste : jamais « en retard ». La date limite d'une offre n'en est pas une (28/10 : l'Inbox la filtre).
 _Avoid_: deadline, tâche, rappel (le rappel est celui d'un contact du Réseau)
 
 **Rendez-vous / À rendre** :
@@ -113,7 +113,7 @@ _Avoid_: créneau (réservé à une plage horaire écrite telle quelle dans la n
 La date de l'annonce après laquelle on ne peut plus postuler ; elle vient du catalogue et ne compte que tant que la candidature n'est pas envoyée.
 
 **Relance programmée** :
-Une relance que la personne a datée elle-même ; seule elle est une échéance. La relance suggérée par Kairo après l'envoi reste dans « À faire ».
+Une relance que la personne a datée elle-même ; seule elle est une échéance. La relance suggérée par Kairo après l'envoi vit dans la fiche de la candidature (« Prochaine action »), jamais en liste.
 _Avoid_: relance automatique
 
 **Bilan** :
