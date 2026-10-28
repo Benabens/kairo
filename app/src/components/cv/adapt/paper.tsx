@@ -13,7 +13,7 @@
  * grave, coche quand tout est décidé). Ce qui a changé par une décision est surligné.
  *
  * « Mon CV » (`/cv`) montre la même page, sans en-tête (il n'est jamais enregistré) et avec ses propres
- * repères (`lineMark` : à relire, prête…) à la place des objections.
+ * repères (`lineMark` : à relire, prête…) à la place des objections ; ni survol, ni éclair, ni changements.
  */
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icons";
@@ -21,24 +21,29 @@ import { sectionsOf, type AdaptedLine, type BaseLine, type Header, type LineMark
 import { entryLines, entryParts } from "@/lib/cv/entry";
 import { SEVERITY_LABEL } from "./card";
 
-/** Un repère fourni par la page : ce qu'il montre dans la marge, et ce qu'en lit un lecteur d'écran. */
+/** Un repère fourni par la page : son ton dans la marge (aucun = rien de dessiné), son icône, et ce
+ *  qu'en lit un lecteur d'écran après le texte de la ligne. */
 export interface PaperMark {
-  node: ReactNode;
+  tone: string | null;
+  icon?: ReactNode;
   label: string;
 }
 
+/** L'id d'une ligne de la page, pour y ramener le focus ou la faire venir à l'écran. */
+export const paperLineId = (id: string): string => `pp-${id}`;
+
 interface PaperProps {
-  lines: (BaseLine | AdaptedLine)[];
+  lines: BaseLine[];
   /** L'en-tête du PDF ; sans lui (« Mon CV »), la page commence à la première rubrique. */
   header?: Header;
   marks?: Map<string, LineMark>;
   /** Remplace les repères d'objections (« Mon CV »). */
   lineMark?: (id: string) => PaperMark | null;
   /** La ligne surlignée (survol ou clic sur une objection) et la ligne choisie (inspecteur). */
-  hot: string | null;
+  hot?: string | null;
   selected: string | null;
-  flash: string | null;
-  showChanges: boolean;
+  flash?: string | null;
+  showChanges?: boolean;
   onSelect: (id: string) => void;
 }
 
@@ -50,7 +55,7 @@ function markLabel(m: LineMark | undefined): string {
   return `${what}${m.conflict ? ", conflit entre juges" : ""}${m.open === 0 ? ", tout est décidé" : `, ${m.open} à décider`}`;
 }
 
-export function Paper({ lines, header, marks, lineMark, hot, selected, flash, showChanges, onSelect }: PaperProps) {
+export function Paper({ lines, header, marks, lineMark, hot = null, selected, flash = null, showChanges = false, onSelect }: PaperProps) {
   const root = useRef<HTMLDivElement>(null);
   const home = header ? "header" : (lines[0]?.id ?? "header");
   const [focusId, setFocusId] = useState<string>(home);
@@ -79,7 +84,7 @@ export function Paper({ lines, header, marks, lineMark, hot, selected, flash, sh
   /** Une ligne du CV : un élément qu'on choisit, avec son repère dans la marge. */
   const lineProps = (id: string, change: AdaptedLine["change"]) => {
     return {
-      id: `pp-${id}`,
+      id: paperLineId(id),
       "data-pline": id,
       "data-hot": hot === id || undefined,
       "data-selected": selected === id || undefined,
@@ -97,7 +102,14 @@ export function Paper({ lines, header, marks, lineMark, hot, selected, flash, sh
   };
 
   const mark = (id: string) => {
-    if (lineMark) return lineMark(id)?.node ?? null;
+    if (lineMark) {
+      const own = lineMark(id);
+      return own?.tone ? (
+        <span className="pp-mark" data-tone={own.tone} aria-hidden="true">
+          {own.icon}
+        </span>
+      ) : null;
+    }
     const m = marks?.get(id);
     if (!m) return null;
     return (

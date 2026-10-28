@@ -63,11 +63,11 @@ for (const theme of ["dark", "light"]) {
   await tabs.nth(0).focus();
   await page.keyboard.press("ArrowRight");
   assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
-  assert.match(await page.locator("#cv-tabpanel").innerText(), /Questions probables/);
-  assert.doesNotMatch(await page.locator("#cv-tabpanel").innerText(), /Ce que tu sais/);
+  assert.match(await page.locator("[role=tabpanel]:not([hidden])").innerText(), /Questions probables/);
+  assert.doesNotMatch(await page.locator("[role=tabpanel]:not([hidden])").innerText(), /Ce que tu sais/);
   await page.keyboard.press("ArrowRight");
-  assert.match(await page.locator("#cv-tabpanel").innerText(), /Pièges/);
-  assert.match(await page.locator("#cv-tabpanel").innerText(), /À ne pas affirmer/);
+  assert.match(await page.locator("[role=tabpanel]:not([hidden])").innerText(), /Pièges/);
+  assert.match(await page.locator("[role=tabpanel]:not([hidden])").innerText(), /À ne pas affirmer/);
   await shot(page, `apres-dark-1440-pieges`);
   // L'onglet reste ouvert d'une ligne à l'autre.
   await page.locator(".pp [data-pline]").filter({ hasText: "Carnet" }).click();
@@ -108,9 +108,20 @@ for (const theme of ["dark", "light"]) {
   await shot(page, `apres-dark-1440-menu`);
   await page.getByRole("menuitem", { name: "Coller le texte" }).click();
   await page.waitForSelector(".cv-paste textarea");
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), "TEXTAREA");
+  // Le découpage garde sa mise en page d'une colonne (sa racine s'appelle .cv-split).
+  await page.locator(".cv-paste textarea").fill("FORMATION\nUniversité du Léman — BSc Informatique · Genève · 2024 – 2027\nEXPÉRIENCE\nAtelier Rhône — Analyste de données (stage)\n• Automatisé le rapport hebdomadaire");
+  await page.getByRole("button", { name: "Découper ce texte" }).click();
+  await page.waitForSelector("section.cv-split");
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector("section.cv-split")).display), "grid");
+  await shot(page, `apres-dark-1440-decoupage`);
   await page.getByRole("button", { name: "Annuler" }).click();
   await page.waitForSelector(".pp [data-pline]");
-  ok("Exporter et Remplacer le CV : menus au clavier, « Coller le texte » ouvre le collage");
+  // « Imprimer ou PDF » est un vrai lien.
+  await page.getByRole("button", { name: "Exporter" }).click();
+  assert.equal(await page.getByRole("menuitem", { name: "Imprimer ou PDF" }).evaluate((el) => el.tagName + " " + el.getAttribute("href")), "A /cv/imprimer?theme=light");
+  await page.keyboard.press("Escape");
+  ok("Exporter et Remplacer le CV : menus au clavier, collage au focus, découpage d'une colonne, impression en vrai lien");
   assert.equal(await overflowX(page), false);
   await ctx.close();
 }
@@ -125,7 +136,7 @@ for (const theme of ["dark", "light"]) {
   await page.waitForSelector(".cv-side .cv-sheet");
   await page.waitForTimeout(400);
   const pos = await page.evaluate(() => ({ side: getComputedStyle(document.querySelector(".cv-side")).position, line: document.querySelector(".pp [data-selected]").getBoundingClientRect().top, sheet: document.querySelector(".cv-side").getBoundingClientRect().top }));
-  assert.equal(pos.side, "fixed");
+  assert.equal(pos.side, "sticky");
   assert.ok(pos.line >= 0 && pos.line < pos.sheet, `la ligne (${pos.line}) reste au-dessus de la fiche (${pos.sheet})`);
   assert.equal(await overflowX(page), false);
   await shot(page, `apres-${theme}-390-fiche`);
