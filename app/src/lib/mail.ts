@@ -236,7 +236,7 @@ export function whyText(row: MailRow, ctx: { company: string | null; statusLabel
     case "sender":
       return `Expéditeur non prouvé : vérifie que l'e-mail vient bien de ${row.senderDomain}.`;
     case "domain":
-      return `Domaine inconnu${ctx.company ? ` pour ${ctx.company}` : ""} : vérifie que ${row.senderDomain} est bien le sien. Une fois appliqué, Kairo le reconnaîtra.`;
+      return `Domaine inconnu${ctx.company ? ` pour ${ctx.company}` : ""} : vérifie que ${row.senderDomain} est bien le sien. Une fois appliqué, Kairo le reconnaîtra, pour les suivants comme pour ceux en attente.`;
     case "reading":
       return row.quote
         ? "Lecture incertaine : la phrase citée ne le dit pas clairement."

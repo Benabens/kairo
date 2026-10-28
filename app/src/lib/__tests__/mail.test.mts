@@ -102,7 +102,7 @@ test("pourquoi c'est à vérifier, avec ce qu'il faut regarder", () => {
   assert.equal(whyText(row({ why: "offer" }), ctx), "Une offre se confirme toi-même.");
   assert.equal(
     whyText(row({ why: "domain", sender_domain: "janestreet.careers" }), ctx),
-    "Domaine inconnu pour Jane Street : vérifie que janestreet.careers est bien le sien. Une fois appliqué, Kairo le reconnaîtra.",
+    "Domaine inconnu pour Jane Street : vérifie que janestreet.careers est bien le sien. Une fois appliqué, Kairo le reconnaîtra, pour les suivants comme pour ceux en attente.",
   );
   assert.equal(whyText(row({ why: "reading", quote: null }), ctx), "Lecture incertaine : Kairo n'a pas retrouvé de phrase qui le dise.");
   assert.equal(whyText(row({ why: null }), ctx), null);

@@ -125,11 +125,19 @@ function realPrepStep(app: Application): Step | null {
 }
 
 /** Étape courante : dernier événement, sinon l'état de préparation, sinon l'héritage du kanban. */
+/** Les colonnes d'une issue : posées à la main (glisser la carte, « Refusé » de la fiche), elles n'écrivent pas d'étape. */
+const OUTCOME_STATUSES: ReadonlySet<ApplicationStatus> = new Set(["rejected", "ghosted", "offer"]);
+
 export function currentStepOf(app: Application, events: ApplicationEvent[]): Step {
   const last = latestEvent(events);
   const prep = realPrepStep(app);
   // Un dossier en cours (non envoyé) prime sur un événement « wishlist » antérieur.
   if (prep && prep !== "sent" && (!last || last.step === "wishlist" || last.step.startsWith("prep_"))) return prep;
+  // Une issue posée à la main après la dernière étape (carte glissée en Refusé, étape « Candidaté ») :
+  // la colonne du Pipeline fait foi — sinon Entreprises et Aujourd'hui la disaient encore en cours (28/10).
+  if (last && isStep(last.step) && OUTCOME_STATUSES.has(app.status) && KANBAN_OF_STEP[last.step] !== app.status) {
+    return legacyStepFor(app);
+  }
   if (last && isStep(last.step)) return last.step;
   return prep ?? legacyStepFor(app);
 }
