@@ -5,6 +5,10 @@
  * questions probables, les pièges et ce qu'il ne faut pas affirmer. Ton texte passe toujours
  * devant la proposition du modèle ; une proposition se garde, se modifie ou s'écarte, et dit
  * sa source — ou « à confirmer » quand elle n'en a pas.
+ *
+ * Trois onglets (choix de Ben du 28/10, labo cv-ux) : Raconter (ce que tu sais, histoire, chiffres,
+ * liens, diagramme) · Questions · Pièges (pièges et « à ne pas affirmer »). L'onglet ouvert reste
+ * le même d'une ligne à l'autre ; un point dit qu'un onglet contient des propositions à relire.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icons";
@@ -40,6 +44,7 @@ import {
   type Shown,
   type StoryPart,
 } from "@/lib/cv/sheet";
+import { tabKeys } from "@/components/ui/tab-keys";
 import { MermaidView } from "./mermaid";
 import { KIND_LABEL } from "./split-editor";
 import { isPending } from "./use-cv";
@@ -53,6 +58,14 @@ const STORY_HINT: Record<StoryPart, string> = {
 export const QUESTION_LABEL: Record<QuestionKind, string> = { technical: "Technique", behavioral: "Comportementale" };
 const LINK_LABEL: Record<LinkKind, string> = { code: "Dépôt de code", demo: "Démo", article: "Article", company: "Entreprise", other: "Autre" };
 const FRDATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" });
+type SheetTab = "raconter" | "questions" | "pieges";
+const TABS: [SheetTab, string][] = [
+  ["raconter", "Raconter"],
+  ["questions", "Questions"],
+  ["pieges", "Pièges"],
+];
+/** À relire : ce qui ne vient pas de toi (proposition du modèle, lien lu dans le CV). */
+const toReview = (list: (Shown<unknown> | null | undefined)[]): boolean => list.some((x) => x && x.by !== "you");
 
 const newId = newItemId;
 
@@ -359,6 +372,7 @@ export function SheetPanel({
   onRequest,
   onUpdateText,
   onDelete,
+  onClose,
 }: {
   line: CvRow;
   lines: CvRow[];
@@ -367,12 +381,15 @@ export function SheetPanel({
   onRequest: () => void;
   onUpdateText: (text: string) => void;
   onDelete: () => void;
+  /** Ferme la fiche (le bouton ✕ ; la page s'occupe d'Échap). */
+  onClose?: () => void;
 }) {
   const view = sheetView(line, line.proposal, lines);
   const sheet = line.sheet;
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState<SectionName | "diagram" | null>(null);
   const [editingText, setEditingText] = useState(false);
+  const [tab, setTab] = useState<SheetTab>("raconter");
   useEffect(() => {
     setEditing(null);
     setAdding(null);
@@ -381,6 +398,11 @@ export function SheetPanel({
   const parent = line.parentId ? lines.find((l) => l.id === line.parentId) : null;
   const status = proposalStatus(line);
   const save = (next: Sheet) => onSave(next);
+  const tabInfo: Record<SheetTab, { count: number | null; review: boolean }> = {
+    raconter: { count: null, review: toReview([...STORY_PARTS.map((p) => view.story[p]), ...view.figures, ...view.links, view.diagram]) },
+    questions: { count: view.questions.length, review: toReview(view.questions) },
+    pieges: { count: view.pitfalls.length + view.dontClaim.length, review: toReview([...view.pitfalls, ...view.dontClaim]) },
+  };
 
   /** Un élément modifié : le tien est remplacé ; une proposition devient la tienne et ne revient plus. */
   function close(section: string) {
@@ -419,12 +441,19 @@ export function SheetPanel({
   return (
     <article className="dcard cv-sheet" aria-label={`Fiche : ${firstLine(line.text)}`}>
       <header className="cv-sheet-head">
-        <p className="cv-crumb">
-          {KIND_LABEL[line.kind]}
-          {line.section ? <span className="sep" aria-hidden="true">·</span> : null}
-          {line.section}
-          {line.retiredAt ? <span className="cv-badge cv-badge-muted">Hors du CV actuel</span> : null}
-        </p>
+        <div className="cv-crumb-row">
+          <p className="cv-crumb">
+            {KIND_LABEL[line.kind]}
+            {line.section ? <span className="sep" aria-hidden="true">·</span> : null}
+            {line.section}
+            {line.retiredAt ? <span className="cv-badge cv-badge-muted">Hors du CV actuel</span> : null}
+          </p>
+          {onClose ? (
+            <button type="button" className="iconbtn" onClick={onClose} aria-label="Fermer la fiche" title="Fermer (Échap)">
+              <Icon name="x" size={15} />
+            </button>
+          ) : null}
+        </div>
         {editingText ? (
           <EditBox
             onCancel={() => setEditingText(false)}
@@ -462,193 +491,220 @@ export function SheetPanel({
         ) : null}
       </header>
 
-      <Section name="notes" title="Ce que tu sais" hint="Ce qui n'est pas sur le CV : contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté. L'IA s'en sert comme source.">
-        <SavedText value={sheet.notes} label="Ce que tu sais sur cette ligne" placeholder="Écris en vrac, pour toi." rows={3} className="cv-notes" onSave={(v) => save(setNotes(sheet, v))} />
-      </Section>
+      <div className="jp-trays cv-tabs" role="tablist" aria-label="Parties de la fiche" onKeyDown={tabKeys}>
+        {TABS.map(([key, label]) => (
+          <button key={key} type="button" role="tab" id={`cv-tab-${key}`} aria-controls="cv-tabpanel" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)}>
+            {label}
+            {tabInfo[key].count ? <span className="jp-tray-n">{tabInfo[key].count}</span> : null}
+            {tabInfo[key].review ? (
+              <>
+                <span className="cv-tab-dot" aria-hidden="true" />
+                <span className="sr-only"> (à relire)</span>
+              </>
+            ) : null}
+          </button>
+        ))}
+      </div>
 
-      <Section name="story" title="Histoire" hint="Situation, objectif, ce que tu as fait, résultat : de quoi raconter la ligne en une minute.">
-        <dl className="cv-story">
-          {STORY_PARTS.map((part) => {
-            const s = view.story[part];
-            return (
-              <div key={part} className="cv-story-row">
-                <dt>{STORY_LABEL[part]}</dt>
-                <dd>
-                  {s && s.by === "model" ? (
-                    <div className="cv-item is-model">
-                      <p className="cv-prose">{s.value}</p>
-                      <Marks shown={s} lines={lines} self={line.id} />
-                      <ItemActs
-                        shown={s}
-                        what={STORY_LABEL[part]}
-                        onKeep={() => (save(keep(sheet, s)), focusSection("story"))}
-                        onEdit={() => save(keep(sheet, s))}
-                        onDismiss={() => (save(dismiss(sheet, s.key)), focusSection("story"))}
-                      />
+      <div className="cv-tabpanel" id="cv-tabpanel" role="tabpanel" aria-labelledby={`cv-tab-${tab}`}>
+        {tab === "raconter" ? (
+          <>
+            <Section name="notes" title="Ce que tu sais" hint="Ce qui n'est pas sur le CV : contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté. L'IA s'en sert comme source.">
+              <SavedText value={sheet.notes} label="Ce que tu sais sur cette ligne" placeholder="Écris en vrac, pour toi." rows={3} className="cv-notes" onSave={(v) => save(setNotes(sheet, v))} />
+            </Section>
+
+            <Section name="story" title="Histoire" hint="Situation, objectif, ce que tu as fait, résultat : de quoi raconter la ligne en une minute.">
+              <dl className="cv-story">
+                {STORY_PARTS.map((part) => {
+                  const s = view.story[part];
+                  return (
+                    <div key={part} className="cv-story-row">
+                      <dt>{STORY_LABEL[part]}</dt>
+                      <dd>
+                        {s && s.by === "model" ? (
+                          <div className="cv-item is-model">
+                            <p className="cv-prose">{s.value}</p>
+                            <Marks shown={s} lines={lines} self={line.id} />
+                            <ItemActs
+                              shown={s}
+                              what={STORY_LABEL[part]}
+                              onKeep={() => (save(keep(sheet, s)), focusSection("story"))}
+                              onEdit={() => save(keep(sheet, s))}
+                              onDismiss={() => (save(dismiss(sheet, s.key)), focusSection("story"))}
+                            />
+                          </div>
+                        ) : (
+                          <SavedText value={s?.value ?? ""} label={STORY_LABEL[part]} placeholder={STORY_HINT[part]} onSave={(v) => save(setStory(sheet, part, v))} />
+                        )}
+                      </dd>
                     </div>
-                  ) : (
-                    <SavedText value={s?.value ?? ""} label={STORY_LABEL[part]} placeholder={STORY_HINT[part]} onSave={(v) => save(setStory(sheet, part, v))} />
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      </Section>
+                  );
+                })}
+              </dl>
+            </Section>
 
-      <Section name="figures" title="Chiffres à savoir défendre" action={addButton("figures", "Ajouter un chiffre")}>
-        {view.figures.length === 0 && adding !== "figures" ? <p className="cv-empty">Aucun chiffre sur cette ligne pour l&apos;instant.</p> : null}
-        <ul className="cv-items">
-          {view.figures.map((f) => (
-            <li key={f.key} className={`cv-item${f.by === "model" ? " is-model" : ""}`}>
-              {isEditing("figures", f.key) ? (
-                <FigureForm initial={f.value} onCancel={() => close("figures")} onSave={(v) => keepAs(f, "figures", v)} />
-              ) : (
-                <>
-                  <p className="cv-fig">
-                    <b>{f.value.value}</b>
-                    {f.value.what ? <> — {f.value.what}</> : null}
-                  </p>
-                  {f.value.defend ? <p className="cv-prose cv-sub">Pour le défendre : {f.value.defend}</p> : null}
-                  <Marks shown={f} lines={lines} self={line.id} />
-                  {listActs(f, "figures", `le chiffre ${f.value.value}`)}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-        {adding === "figures" ? <FigureForm initial={{ id: newId(), value: "", what: "", defend: "" }} onCancel={() => close("figures")} onSave={(v) => add("figures", v)} /> : null}
-      </Section>
+            <Section name="figures" title="Chiffres à savoir défendre" action={addButton("figures", "Ajouter un chiffre")}>
+              {view.figures.length === 0 && adding !== "figures" ? <p className="cv-empty">Aucun chiffre sur cette ligne pour l&apos;instant.</p> : null}
+              <ul className="cv-items">
+                {view.figures.map((f) => (
+                  <li key={f.key} className={`cv-item${f.by === "model" ? " is-model" : ""}`}>
+                    {isEditing("figures", f.key) ? (
+                      <FigureForm initial={f.value} onCancel={() => close("figures")} onSave={(v) => keepAs(f, "figures", v)} />
+                    ) : (
+                      <>
+                        <p className="cv-fig">
+                          <b>{f.value.value}</b>
+                          {f.value.what ? <> — {f.value.what}</> : null}
+                        </p>
+                        {f.value.defend ? <p className="cv-prose cv-sub">Pour le défendre : {f.value.defend}</p> : null}
+                        <Marks shown={f} lines={lines} self={line.id} />
+                        {listActs(f, "figures", `le chiffre ${f.value.value}`)}
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {adding === "figures" ? <FigureForm initial={{ id: newId(), value: "", what: "", defend: "" }} onCancel={() => close("figures")} onSave={(v) => add("figures", v)} /> : null}
+            </Section>
 
-      <Section name="links" title="Liens" hint="Kairo ne propose que les liens écrits dans ton CV." action={addButton("links", "Ajouter un lien")}>
-        {view.links.length === 0 && adding !== "links" ? <p className="cv-empty">Aucun lien : dépôt de code, démo, article, page de l&apos;entreprise.</p> : null}
-        <ul className="cv-items">
-          {view.links.map((l) => (
-            <li key={l.key} className={`cv-item${l.by !== "you" ? " is-model" : ""}`}>
-              {isEditing("links", l.key) ? (
-                <LinkForm initial={l.value} onCancel={() => close("links")} onSave={(v) => keepAs(l, "links", v)} />
-              ) : (
-                <>
-                  <p className="cv-link">
-                    <a href={l.value.url} target="_blank" rel="noopener noreferrer">
-                      {l.value.label || l.value.url}
-                    </a>
-                    <span className="cv-kind">{LINK_LABEL[l.value.kind]}</span>
-                  </p>
-                  <Marks shown={l} lines={lines} self={line.id} />
-                  {listActs(l, "links", `le lien ${l.value.label || l.value.url}`)}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-        {adding === "links" ? <LinkForm initial={{ id: newId(), url: "", label: "", kind: "other" }} onCancel={() => close("links")} onSave={(v) => add("links", v)} /> : null}
-      </Section>
+            <Section name="links" title="Liens" hint="Kairo ne propose que les liens écrits dans ton CV." action={addButton("links", "Ajouter un lien")}>
+              {view.links.length === 0 && adding !== "links" ? <p className="cv-empty">Aucun lien : dépôt de code, démo, article, page de l&apos;entreprise.</p> : null}
+              <ul className="cv-items">
+                {view.links.map((l) => (
+                  <li key={l.key} className={`cv-item${l.by !== "you" ? " is-model" : ""}`}>
+                    {isEditing("links", l.key) ? (
+                      <LinkForm initial={l.value} onCancel={() => close("links")} onSave={(v) => keepAs(l, "links", v)} />
+                    ) : (
+                      <>
+                        <p className="cv-link">
+                          <a href={l.value.url} target="_blank" rel="noopener noreferrer">
+                            {l.value.label || l.value.url}
+                          </a>
+                          <span className="cv-kind">{LINK_LABEL[l.value.kind]}</span>
+                        </p>
+                        <Marks shown={l} lines={lines} self={line.id} />
+                        {listActs(l, "links", `le lien ${l.value.label || l.value.url}`)}
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {adding === "links" ? <LinkForm initial={{ id: newId(), url: "", label: "", kind: "other" }} onCancel={() => close("links")} onSave={(v) => add("links", v)} /> : null}
+            </Section>
 
-      <Section name="diagram" title="Diagramme" action={view.diagram ? null : addButton("diagram", "Ajouter un diagramme")}>
-        {view.diagram && !isEditing("diagram", view.diagram.key) ? (
-          <div className={`cv-item${view.diagram.by === "model" ? " is-model" : ""}`}>
-            {view.diagram.value.title ? <p className="cv-fig">{view.diagram.value.title}</p> : null}
-            <MermaidView source={view.diagram.value.mermaid} title={view.diagram.value.title} />
-            <Marks shown={view.diagram} lines={lines} self={line.id} />
-            <ItemActs
-              shown={view.diagram}
-              what="le diagramme"
-              onKeep={() => (save(keep(sheet, view.diagram!)), focusSection("diagram"))}
-              onEdit={() => setEditing({ section: "diagram", id: view.diagram!.key })}
-              onDismiss={() => (save(dismiss(sheet, view.diagram!.key)), focusSection("diagram"))}
-              onRemove={() => (save(setDiagram(sheet, null)), focusSection("diagram"))}
-            />
-          </div>
+            <Section name="diagram" title="Diagramme" action={view.diagram ? null : addButton("diagram", "Ajouter un diagramme")}>
+              {view.diagram && !isEditing("diagram", view.diagram.key) ? (
+                <div className={`cv-item${view.diagram.by === "model" ? " is-model" : ""}`}>
+                  {view.diagram.value.title ? <p className="cv-fig">{view.diagram.value.title}</p> : null}
+                  <MermaidView source={view.diagram.value.mermaid} title={view.diagram.value.title} />
+                  <Marks shown={view.diagram} lines={lines} self={line.id} />
+                  <ItemActs
+                    shown={view.diagram}
+                    what="le diagramme"
+                    onKeep={() => (save(keep(sheet, view.diagram!)), focusSection("diagram"))}
+                    onEdit={() => setEditing({ section: "diagram", id: view.diagram!.key })}
+                    onDismiss={() => (save(dismiss(sheet, view.diagram!.key)), focusSection("diagram"))}
+                    onRemove={() => (save(setDiagram(sheet, null)), focusSection("diagram"))}
+                  />
+                </div>
+              ) : null}
+              {view.diagram && isEditing("diagram", view.diagram.key) ? (
+                <DiagramForm
+                  initial={view.diagram.value}
+                  onCancel={() => close("diagram")}
+                  onSave={(d) => {
+                    save(setDiagram(view.diagram!.by === "model" ? dismiss(sheet, view.diagram!.key) : sheet, d));
+                    close("diagram");
+                  }}
+                />
+              ) : null}
+              {!view.diagram && adding !== "diagram" ? <p className="cv-empty">Utile pour l&apos;architecture d&apos;un projet ou le déroulé d&apos;un événement.</p> : null}
+              {adding === "diagram" ? (
+                <DiagramForm initial={{ title: "", mermaid: "flowchart LR\n  A[Début] --> B[Étape] --> C[Résultat]" }} onCancel={() => close("diagram")} onSave={(d) => {
+                    save(setDiagram(sheet, d));
+                    close("diagram");
+                  }} />
+              ) : null}
+            </Section>
+          </>
         ) : null}
-        {view.diagram && isEditing("diagram", view.diagram.key) ? (
-          <DiagramForm
-            initial={view.diagram.value}
-            onCancel={() => close("diagram")}
-            onSave={(d) => {
-              save(setDiagram(view.diagram!.by === "model" ? dismiss(sheet, view.diagram!.key) : sheet, d));
-              close("diagram");
-            }}
-          />
+        {tab === "questions" ? (
+          <>
+            <Section name="questions" title="Questions probables" action={addButton("questions", "Ajouter une question")}>
+              {view.questions.length === 0 && adding !== "questions" ? <p className="cv-empty">Les questions qu&apos;un recruteur poserait sur cette ligne, avec ta réponse.</p> : null}
+              <ul className="cv-items">
+                {view.questions.map((q) => (
+                  <li key={q.key} className={`cv-item${q.by === "model" ? " is-model" : ""}`}>
+                    {isEditing("questions", q.key) ? (
+                      <QuestionForm initial={q.value} onCancel={() => close("questions")} onSave={(v) => keepAs(q, "questions", v)} />
+                    ) : (
+                      <>
+                        <p className="cv-q">
+                          {q.value.question}
+                          <span className="cv-kind">{QUESTION_LABEL[q.value.kind]}</span>
+                        </p>
+                        {q.value.answer.trim() ? <p className="cv-prose cv-sub">{q.value.answer}</p> : <p className="cv-empty">Pas encore de réponse préparée.</p>}
+                        <Marks shown={q} lines={lines} self={line.id} />
+                        {listActs(q, "questions", `la question « ${q.value.question} »`)}
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {adding === "questions" ? (
+                <QuestionForm initial={{ id: newId(), kind: "technical", question: "", answer: "" }} onCancel={() => close("questions")} onSave={(v) => add("questions", v)} />
+              ) : null}
+            </Section>
+          </>
         ) : null}
-        {!view.diagram && adding !== "diagram" ? <p className="cv-empty">Utile pour l&apos;architecture d&apos;un projet ou le déroulé d&apos;un événement.</p> : null}
-        {adding === "diagram" ? (
-          <DiagramForm initial={{ title: "", mermaid: "flowchart LR\n  A[Début] --> B[Étape] --> C[Résultat]" }} onCancel={() => close("diagram")} onSave={(d) => {
-              save(setDiagram(sheet, d));
-              close("diagram");
-            }} />
+        {tab === "pieges" ? (
+          <>
+            <Section name="pitfalls" title="Pièges" action={addButton("pitfalls", "Ajouter un piège")}>
+              {view.pitfalls.length === 0 && adding !== "pitfalls" ? <p className="cv-empty">Les mots à éviter, et ceux à dire à la place.</p> : null}
+              <ul className="cv-items">
+                {view.pitfalls.map((p) => (
+                  <li key={p.key} className={`cv-item${p.by === "model" ? " is-model" : ""}`}>
+                    {isEditing("pitfalls", p.key) ? (
+                      <PitfallForm initial={p.value} onCancel={() => close("pitfalls")} onSave={(v) => keepAs(p, "pitfalls", v)} />
+                    ) : (
+                      <>
+                        <p className="cv-prose">
+                          Ne dis pas « {p.value.avoid} »{p.value.say ? <>, dis « {p.value.say} »</> : null}.
+                        </p>
+                        {p.value.why ? <p className="cv-prose cv-sub">{p.value.why}</p> : null}
+                        <Marks shown={p} lines={lines} self={line.id} />
+                        {listActs(p, "pitfalls", `le piège « ${p.value.avoid} »`)}
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {adding === "pitfalls" ? <PitfallForm initial={{ id: newId(), avoid: "", say: "", why: "" }} onCancel={() => close("pitfalls")} onSave={(v) => add("pitfalls", v)} /> : null}
+            </Section>
+
+            <Section name="dontClaim" title="À ne pas affirmer" action={addButton("dontClaim", "Ajouter")}>
+              {view.dontClaim.length === 0 && adding !== "dontClaim" ? <p className="cv-empty">Ce que tu serais tenté de dire mais que rien ne permet d&apos;affirmer.</p> : null}
+              <ul className="cv-items">
+                {view.dontClaim.map((d) => (
+                  <li key={d.key} className={`cv-item${d.by === "model" ? " is-model" : ""}`}>
+                    {isEditing("dontClaim", d.key) ? (
+                      <DontClaimForm initial={d.value} onCancel={() => close("dontClaim")} onSave={(v) => keepAs(d, "dontClaim", v)} />
+                    ) : (
+                      <>
+                        <p className="cv-prose">{d.value.text}</p>
+                        {d.value.why ? <p className="cv-prose cv-sub">{d.value.why}</p> : null}
+                        <Marks shown={d} lines={lines} self={line.id} />
+                        {listActs(d, "dontClaim", `« ${d.value.text} »`)}
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {adding === "dontClaim" ? <DontClaimForm initial={{ id: newId(), text: "", why: "" }} onCancel={() => close("dontClaim")} onSave={(v) => add("dontClaim", v)} /> : null}
+            </Section>
+          </>
         ) : null}
-      </Section>
-
-      <Section name="questions" title="Questions probables" action={addButton("questions", "Ajouter une question")}>
-        {view.questions.length === 0 && adding !== "questions" ? <p className="cv-empty">Les questions qu&apos;un recruteur poserait sur cette ligne, avec ta réponse.</p> : null}
-        <ul className="cv-items">
-          {view.questions.map((q) => (
-            <li key={q.key} className={`cv-item${q.by === "model" ? " is-model" : ""}`}>
-              {isEditing("questions", q.key) ? (
-                <QuestionForm initial={q.value} onCancel={() => close("questions")} onSave={(v) => keepAs(q, "questions", v)} />
-              ) : (
-                <>
-                  <p className="cv-q">
-                    {q.value.question}
-                    <span className="cv-kind">{QUESTION_LABEL[q.value.kind]}</span>
-                  </p>
-                  {q.value.answer.trim() ? <p className="cv-prose cv-sub">{q.value.answer}</p> : <p className="cv-empty">Pas encore de réponse préparée.</p>}
-                  <Marks shown={q} lines={lines} self={line.id} />
-                  {listActs(q, "questions", `la question « ${q.value.question} »`)}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-        {adding === "questions" ? (
-          <QuestionForm initial={{ id: newId(), kind: "technical", question: "", answer: "" }} onCancel={() => close("questions")} onSave={(v) => add("questions", v)} />
-        ) : null}
-      </Section>
-
-      <Section name="pitfalls" title="Pièges" action={addButton("pitfalls", "Ajouter un piège")}>
-        {view.pitfalls.length === 0 && adding !== "pitfalls" ? <p className="cv-empty">Les mots à éviter, et ceux à dire à la place.</p> : null}
-        <ul className="cv-items">
-          {view.pitfalls.map((p) => (
-            <li key={p.key} className={`cv-item${p.by === "model" ? " is-model" : ""}`}>
-              {isEditing("pitfalls", p.key) ? (
-                <PitfallForm initial={p.value} onCancel={() => close("pitfalls")} onSave={(v) => keepAs(p, "pitfalls", v)} />
-              ) : (
-                <>
-                  <p className="cv-prose">
-                    Ne dis pas « {p.value.avoid} »{p.value.say ? <>, dis « {p.value.say} »</> : null}.
-                  </p>
-                  {p.value.why ? <p className="cv-prose cv-sub">{p.value.why}</p> : null}
-                  <Marks shown={p} lines={lines} self={line.id} />
-                  {listActs(p, "pitfalls", `le piège « ${p.value.avoid} »`)}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-        {adding === "pitfalls" ? <PitfallForm initial={{ id: newId(), avoid: "", say: "", why: "" }} onCancel={() => close("pitfalls")} onSave={(v) => add("pitfalls", v)} /> : null}
-      </Section>
-
-      <Section name="dontClaim" title="À ne pas affirmer" action={addButton("dontClaim", "Ajouter")}>
-        {view.dontClaim.length === 0 && adding !== "dontClaim" ? <p className="cv-empty">Ce que tu serais tenté de dire mais que rien ne permet d&apos;affirmer.</p> : null}
-        <ul className="cv-items">
-          {view.dontClaim.map((d) => (
-            <li key={d.key} className={`cv-item${d.by === "model" ? " is-model" : ""}`}>
-              {isEditing("dontClaim", d.key) ? (
-                <DontClaimForm initial={d.value} onCancel={() => close("dontClaim")} onSave={(v) => keepAs(d, "dontClaim", v)} />
-              ) : (
-                <>
-                  <p className="cv-prose">{d.value.text}</p>
-                  {d.value.why ? <p className="cv-prose cv-sub">{d.value.why}</p> : null}
-                  <Marks shown={d} lines={lines} self={line.id} />
-                  {listActs(d, "dontClaim", `« ${d.value.text} »`)}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-        {adding === "dontClaim" ? <DontClaimForm initial={{ id: newId(), text: "", why: "" }} onCancel={() => close("dontClaim")} onSave={(v) => add("dontClaim", v)} /> : null}
-      </Section>
+      </div>
 
       {line.retiredAt ? (
         <footer className="cv-sheet-foot">

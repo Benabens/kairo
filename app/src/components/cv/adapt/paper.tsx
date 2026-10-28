@@ -11,17 +11,29 @@
  * Chaque ligne se choisit (clic, ou ↑ / ↓ puis Entrée : un seul arrêt de tabulation pour tout le
  * CV) ; une ligne que vise une Objection porte un repère dans la marge (nombre, couleur de la plus
  * grave, coche quand tout est décidé). Ce qui a changé par une décision est surligné.
+ *
+ * « Mon CV » (`/cv`) montre la même page, sans en-tête (il n'est jamais enregistré) et avec ses propres
+ * repères (`lineMark` : à relire, prête…) à la place des objections.
  */
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icons";
-import { sectionsOf, type AdaptedLine, type Header, type LineMark } from "@/lib/cv/adapt";
+import { sectionsOf, type AdaptedLine, type BaseLine, type Header, type LineMark } from "@/lib/cv/adapt";
 import { entryLines, entryParts } from "@/lib/cv/entry";
 import { SEVERITY_LABEL } from "./card";
 
+/** Un repère fourni par la page : ce qu'il montre dans la marge, et ce qu'en lit un lecteur d'écran. */
+export interface PaperMark {
+  node: ReactNode;
+  label: string;
+}
+
 interface PaperProps {
-  lines: AdaptedLine[];
-  header: Header;
-  marks: Map<string, LineMark>;
+  lines: (BaseLine | AdaptedLine)[];
+  /** L'en-tête du PDF ; sans lui (« Mon CV »), la page commence à la première rubrique. */
+  header?: Header;
+  marks?: Map<string, LineMark>;
+  /** Remplace les repères d'objections (« Mon CV »). */
+  lineMark?: (id: string) => PaperMark | null;
   /** La ligne surlignée (survol ou clic sur une objection) et la ligne choisie (inspecteur). */
   hot: string | null;
   selected: string | null;
@@ -38,11 +50,12 @@ function markLabel(m: LineMark | undefined): string {
   return `${what}${m.conflict ? ", conflit entre juges" : ""}${m.open === 0 ? ", tout est décidé" : `, ${m.open} à décider`}`;
 }
 
-export function Paper({ lines, header, marks, hot, selected, flash, showChanges, onSelect }: PaperProps) {
+export function Paper({ lines, header, marks, lineMark, hot, selected, flash, showChanges, onSelect }: PaperProps) {
   const root = useRef<HTMLDivElement>(null);
-  const [focusId, setFocusId] = useState<string>("header");
-  // La ligne qui avait le focus a été retirée : l'en-tête reprend l'arrêt de tabulation du CV.
-  const stop = focusId === "header" || lines.some((l) => l.id === focusId) ? focusId : "header";
+  const home = header ? "header" : (lines[0]?.id ?? "header");
+  const [focusId, setFocusId] = useState<string>(home);
+  // La ligne qui avait le focus a été retirée : l'en-tête (ou la première ligne) reprend l'arrêt de tabulation du CV.
+  const stop = (header && focusId === "header") || lines.some((l) => l.id === focusId) ? focusId : home;
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(root.current?.querySelectorAll<HTMLElement>("[data-pline]") ?? [])];
@@ -84,7 +97,8 @@ export function Paper({ lines, header, marks, hot, selected, flash, showChanges,
   };
 
   const mark = (id: string) => {
-    const m = marks.get(id);
+    if (lineMark) return lineMark(id)?.node ?? null;
+    const m = marks?.get(id);
     if (!m) return null;
     return (
       <span className="pp-mark" data-worst={m.worst ?? "none"} data-done={m.open === 0 || undefined} data-conflict={m.conflict || undefined} aria-hidden="true">
@@ -94,34 +108,37 @@ export function Paper({ lines, header, marks, hot, selected, flash, showChanges,
   };
   /** Pour un lecteur d'écran, après le texte de la ligne : ce qui a changé, ce que le jury en dit. */
   const said = (id: string, change: AdaptedLine["change"]) => {
-    const m = marks.get(id);
-    const parts = [showChanges && change ? CHANGE[change] : "", m ? markLabel(m) : ""].filter(Boolean);
+    const m = marks?.get(id);
+    const own = lineMark ? (lineMark(id)?.label ?? "") : m ? markLabel(m) : "";
+    const parts = [showChanges && change ? CHANGE[change] : "", own].filter(Boolean);
     return parts.length ? <span className="sr-only">{` (${parts.join(". ")})`}</span> : null;
   };
 
-  const name = header.name.trim();
-  const contacts = header.contacts.map((c) => c.trim()).filter(Boolean);
+  const name = header?.name.trim() ?? "";
+  const contacts = (header?.contacts ?? []).map((c) => c.trim()).filter(Boolean);
   return (
     <div className="pp-wrap">
       <div className="pp" ref={root} onKeyDown={onKey} role="group" aria-label="Aperçu du CV, page A4. Flèches haut et bas pour passer d'une ligne à l'autre, Entrée pour la choisir.">
-        <div
-          className="pp-head"
-          data-pline="header"
-          data-selected={selected === "header" || undefined}
-          data-empty={!name || undefined}
-          role="button"
-          tabIndex={stop === "header" ? 0 : -1}
-          aria-pressed={selected === "header"}
-          onClick={() => {
-            setFocusId("header");
-            onSelect("header");
-          }}
-          onFocus={() => setFocusId("header")}
-        >
-          <span className="sr-only">En-tête du PDF : </span>
-          <p className="pp-name">{name || "Ton nom"}</p>
-          <p className="pp-contacts">{contacts.length ? contacts.join(" · ") : name ? "" : "Tes coordonnées : clique ici pour les écrire"}</p>
-        </div>
+        {header ? (
+          <div
+            className="pp-head"
+            data-pline="header"
+            data-selected={selected === "header" || undefined}
+            data-empty={!name || undefined}
+            role="button"
+            tabIndex={stop === "header" ? 0 : -1}
+            aria-pressed={selected === "header"}
+            onClick={() => {
+              setFocusId("header");
+              onSelect("header");
+            }}
+            onFocus={() => setFocusId("header")}
+          >
+            <span className="sr-only">En-tête du PDF : </span>
+            <p className="pp-name">{name || "Ton nom"}</p>
+            <p className="pp-contacts">{contacts.length ? contacts.join(" · ") : name ? "" : "Tes coordonnées : clique ici pour les écrire"}</p>
+          </div>
+        ) : null}
         {sectionsOf(lines).map((section, si) => (
           <section key={`${section.title ?? ""}-${si}`} className="pp-section">
             {section.title ? <h3 className="pp-sec">{section.title}</h3> : null}
