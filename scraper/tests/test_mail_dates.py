@@ -40,6 +40,17 @@ RECEIVED = datetime(2026, 10, 20, 8, 0, tzinfo=UTC)
         ("jeudi", date(2026, 10, 22)),
         ("tomorrow", date(2026, 10, 21)),
         ("by end of day today", date(2026, 10, 20)),
+        # Le délai donné pour un test (28/10, « tu as une semaine pour faire un HackerRank ») :
+        ("You have one week to complete the assessment", date(2026, 10, 27)),
+        ("you will have 5 days to complete it", date(2026, 10, 25)),
+        ("You'll have 7 days", date(2026, 10, 27)),
+        ("tu as une semaine pour le faire", date(2026, 10, 27)),
+        ("vous avez 10 jours", date(2026, 10, 30)),
+        ("dans un délai de 5 jours ouvrés", date(2026, 10, 27)),
+        ("the link expires after 3 days", date(2026, 10, 23)),
+        ("within eight days", date(2026, 10, 28)),
+        ("within twelve days", date(2026, 11, 1)),
+        ("by end of day Friday", date(2026, 10, 23)),  # vendredi, pas le jour de réception
     ],
 )
 def test_le_jour(text, day):
@@ -57,6 +68,10 @@ def test_le_jour(text, day):
         "",
         "October",
         "le 31 février",
+        "You have 2 hours to complete the test",  # la durée de l'épreuve, pas un délai
+        "You'll have 90 minutes",
+        "d'ici 18h",  # une heure du jour sans jour : rien
+        "by the end of the week",
     ],
 )
 def test_rien_quand_ce_n_est_pas_dit(text):
@@ -83,6 +98,8 @@ def test_dans_72_heures_est_un_instant():
     got = when_of("within 72 hours", RECEIVED)
     assert got.at == datetime(2026, 10, 23, 8, 0, tzinfo=UTC)
     assert got.day == date(2026, 10, 23)
+    for text in ("valid for 72 hours", "within 72 hrs", "within 72h", "sous 72h"):
+        assert when_of(text, RECEIVED) == got, text
 
 
 @pytest.mark.parametrize(
