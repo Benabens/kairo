@@ -986,15 +986,45 @@ let bundleMissingUntil = 0;
 const BUNDLE_RETRY_MS = 10 * 60_000;
 
 /**
+ * La base n'a pas répondu à temps : délai de la requête dépassé (57014), pool de connexions de
+ * PostgREST épuisé (PGRST000-003), base injoignable. Rien à voir avec la requête elle-même.
+ */
+function databaseBusy(error: { code?: string; message: string }): boolean {
+  return error.code === "57014" || /^PGRST00[0-3]$/.test(error.code ?? "") || /statement timeout|fetch failed|ECONNRESET|socket hang up/i.test(error.message);
+}
+
+/**
+ * Le shell n'a pas pu être lu parce que la base est saturée. Le layout montre alors un écran
+ * d'attente qui recharge seul (`ShellWait`), au lieu de relire table par table.
+ */
+export class ShellBusyError extends Error {
+  constructor(message: string) {
+    super(`base saturée : ${message}`);
+    this.name = "ShellBusyError";
+  }
+}
+
+/**
  * Le shell en une lecture (`shell_bundle`, 190) : mêmes lignes que l'ancien chemin, sous la RLS du
- * compte. `null` : la fonction manque ou a échoué — l'appelant relit par l'ancien chemin. Un jeton
- * refusé lève, comme l'ancien chemin l'aurait fait.
+ * compte. `null` : la fonction manque, ou a échoué pour une autre raison que la charge — l'appelant
+ * relit par l'ancien chemin. Un jeton refusé lève, comme l'ancien chemin l'aurait fait.
+ *
+ * Base saturée (QA du 27/10) : relire par l'ancien chemin lançait une vingtaine de requêtes d'un
+ * coup sur une base qui venait de dépasser son délai — elles échouaient à leur tour, après 15 s de
+ * plus. On redemande la lecture groupée UNE fois (la première a remis ses pages en mémoire), puis
+ * `ShellBusyError`.
  */
 export async function readShellBundle(sb: SupabaseClient, lastVisitAt: string = lastVisitIso()): Promise<ShellReads | null> {
   if (Date.now() < bundleMissingUntil) return null;
-  const { data, error } = await sb.rpc("shell_bundle", { p_last_visit: lastVisitAt });
+  const read = () => sb.rpc("shell_bundle", { p_last_visit: lastVisitAt });
+  let { data, error } = await read();
+  if (error && databaseBusy(error)) {
+    console.warn("[kairo/shell] lecture groupée trop lente, second essai :", error.message);
+    ({ data, error } = await read());
+  }
   if (error) {
     if (tokenRefused(error)) throw new Error(error.message);
+    if (databaseBusy(error)) throw new ShellBusyError(error.message);
     // App déployée avant la 190 : on ne redemande pas à chaque rendu (10 min par processus).
     if (isMissingRpc(error)) bundleMissingUntil = Date.now() + BUNDLE_RETRY_MS;
     else console.warn("[kairo/shell] lecture groupée illisible, une lecture par table :", error.message);

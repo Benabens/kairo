@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getServerBootstrap, serverHasAccess, serverSpace } from "@/lib/data-server";
 import { PAYWALL_PATH } from "@/lib/paywall";
-import { ClockSkewWait } from "@/components/shell/clock-skew-wait";
+import { ShellWait } from "@/components/shell/shell-wait";
 import { AppStoreProvider } from "@/lib/store";
 import { SpaceProvider } from "@/lib/space";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -29,9 +29,9 @@ export default async function ShellLayout({
   // drapeau de la base suffit à renvoyer vers le paiement, même si celui de l'app est éteint.
   const [boot, network, space, access] = await Promise.all([getServerBootstrap(), getServerNetwork(), serverSpace(), serverHasAccess()]);
   if (!access) redirect(PAYWALL_PATH);
-  // Jeton frais encore refusé par PostgREST (décalage d'horloge) : on attend
+  // Jeton frais encore refusé par PostgREST (décalage d'horloge), ou base saturée : on attend
   // et on recharge seul — la session est intacte, rien à faire pour Ben.
-  if ("pending" in boot) return <ClockSkewWait />;
+  if ("pending" in boot) return <ShellWait reason={boot.pending} />;
   const initial = boot.data;
   // Nouveau compte : sans profil de recherche, la notation n'a pas de sens — l'accueil d'abord.
   if (!initial.profile.onboarded) redirect("/bienvenue");

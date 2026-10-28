@@ -27,6 +27,7 @@ import {
   mockInboxView,
   mockTodaySlice,
   readShellBundle,
+  ShellBusyError,
   supabaseBootstrapData,
   supabaseInboxView,
   supabaseOfferPageRead,
@@ -93,7 +94,7 @@ async function sessionLooksValid(sb: SupabaseClient): Promise<boolean> {
  * ~15 s de réessais. Le shell affiche alors un état de chargement qui se
  * rafraîchit seul — jamais l'écran d'erreur, jamais de purge, jamais /login.
  */
-export type ServerBootstrap = { data: BootstrapData } | { pending: "clock_skew" };
+export type ServerBootstrap = { data: BootstrapData } | { pending: "clock_skew" | "busy" };
 
 export async function getServerBootstrap(): Promise<ServerBootstrap> {
   try {
@@ -102,6 +103,11 @@ export async function getServerBootstrap(): Promise<ServerBootstrap> {
     if (isClockSkewError(err)) {
       console.warn("[kairo/auth] JWT issued at future après ~15 s : état d'attente rendu, session conservée");
       return { pending: "clock_skew" };
+    }
+    // Base saturée après deux essais de la lecture groupée : l'écran d'attente recharge seul.
+    if (err instanceof ShellBusyError) {
+      console.warn("[kairo/shell]", err.message, ": état d'attente rendu");
+      return { pending: "busy" };
     }
     throw err;
   }
@@ -113,14 +119,22 @@ export async function getServerBootstrap(): Promise<ServerBootstrap> {
  * fixtures, fonction absente ou lecture refusée — chacun repart alors de son ancien chemin (un
  * jeton refusé y lève à nouveau, avec ses réessais).
  */
-const serverShellBundle = cache(async (): Promise<ShellReads | null> => {
+const serverShellBundle = cache(async (): Promise<ShellReads | ShellBusyError | null> => {
   try {
     const sb = await serverReadClient();
     return sb ? await readShellBundle(sb) : null;
-  } catch {
-    return null;
+  } catch (err) {
+    // Base saturée : rendue telle quelle, le layout montre l'écran d'attente (jamais l'ancien chemin).
+    return err instanceof ShellBusyError ? err : null;
   }
 });
+
+/** La lecture groupée de la requête ; base saturée → lève `ShellBusyError`. */
+async function shellBundleOrThrow(): Promise<ShellReads | null> {
+  const bundled = await serverShellBundle();
+  if (bundled instanceof ShellBusyError) throw bundled;
+  return bundled;
+}
 
 export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Bypass dev local : personne ne s'est connecté → on lit avec une vraie session
@@ -131,7 +145,7 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   if (devAuthEnabled((await headers()).get("host"))) {
     const devSupabase = await createDevOwnerSupabase();
     const user: SessionUser = { email: ownerEmail() || DEV_USER.email, name: null };
-    return devSupabase ? supabaseBootstrapData(devSupabase, user, await serverShellBundle()) : mockBootstrapData();
+    return devSupabase ? supabaseBootstrapData(devSupabase, user, await shellBundleOrThrow()) : mockBootstrapData();
   }
 
   // Fixtures UNIQUEMENT sans config.
@@ -144,7 +158,7 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
 
   const sb = await createServerSupabase();
   try {
-    const [user, bundled] = await Promise.all([sessionUser(sb), serverShellBundle()]);
+    const [user, bundled] = await Promise.all([sessionUser(sb), shellBundleOrThrow()]);
     // Lecture groupée réussie : rien à relire. Sinon (absente, ou jeton refusé), l'ancien
     // chemin et ses réessais, comme avant la 190.
     let reads: ShellReads | null = bundled;
@@ -201,7 +215,7 @@ export async function serverHasAccess(): Promise<boolean> {
   try {
     // Lue avec le reste du shell (190) : aucune requête de plus.
     const bundled = await serverShellBundle();
-    if (bundled?.access) return accessFrom(bundled.access);
+    if (bundled && !(bundled instanceof ShellBusyError) && bundled.access) return accessFrom(bundled.access);
     const sb = await serverReadClient();
     if (!sb) return true;
     return accessFrom(await sb.rpc("kairo_has_access"));
