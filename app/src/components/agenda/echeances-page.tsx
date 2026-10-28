@@ -3,8 +3,10 @@
 /**
  * Échéances (20/10/2026, demande de Ben) : tout ce que la personne doit faire, ou à quoi elle
  * doit être, et quand — entretiens, tests en ligne, relances qu'elle a programmées, ses leviers,
- * rappels du Réseau ; lus surtout dans ses e-mails, ou ajoutés par elle. Pas les dates limites
- * des offres (décision de Ben du 28/10 : l'Inbox les filtre). Jour par jour (agenda) ou à la suite (liste) ;
+ * rappels du Réseau, rappels de préparation ; lus surtout dans ses e-mails, ou ajoutés par elle.
+ * Décisions de Ben du 28/10 : pas les dates limites des offres (l'Inbox les filtre) ; une échéance
+ * passée sort de la liste, sans « en retard » ni rouge (« Voir les passées », replié). Jour par
+ * jour (agenda) ou à la suite (liste) ;
  * « Coller un bilan » les met à jour d'un coup (rien n'est écrit sans validation) ; « Copier pour
  * un agent IA » et « Exporter (.ics) » les sortent de Kairo. Même source qu'Aujourd'hui.
  */
@@ -14,9 +16,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
-import { Check } from "@/components/today/todo-list";
+import { Check } from "@/components/ui/check";
 import { OfferLink } from "@/components/ui/offer-link";
-import { bucketOf, bucketsOf, daysFrom, longDay, shortWhen, toIcs, toMarkdown, type AgendaEntry } from "@/lib/agenda/agenda";
+import { bucketsOf, longDay, pastOf, shortWhen, toIcs, toMarkdown, upcomingOf, type AgendaEntry } from "@/lib/agenda/agenda";
 import type { Echeance, EcheanceKind } from "@/lib/agenda/echeance";
 import { addDays } from "@/lib/dashboard";
 import { formatDateShort } from "@/lib/format";
@@ -28,6 +30,7 @@ import { PasteDialog } from "./paste-dialog";
 import { ACCOUNT_TIME_ZONE, useAgendaEntries } from "./use-agenda";
 
 const KIND_ICON: Record<EcheanceKind, IconName> = { interview: "users", test: "note", candidature: "flag", relance: "bell", autre: "today" };
+const ORIGIN_ICON: Partial<Record<AgendaEntry["origin"], IconName>> = { levier: "rise", prepa: "level" };
 
 /** Ce que le moment court tait : pourquoi « à faire », pourquoi « ~ ». */
 function whenTitle(x: AgendaEntry): string | undefined {
@@ -41,7 +44,7 @@ function metaParts(x: AgendaEntry): string[] {
     x.planned && x.dueDay
       ? `date limite ${formatDateShort(`${x.dueDay}T12:00:00Z`)}${x.time ? ` ${x.precision === "approx" ? "~" : ""}${x.time}` : ""}`
       : null;
-  return [x.label, x.company, x.durationMin ? `${x.durationMin} min` : null, x.platform, x.language, due].filter((p): p is string => !!p);
+  return [x.label, x.company, x.durationMin ? `${x.durationMin} min` : null, x.platform, x.language, due, x.settled].filter((p): p is string => !!p);
 }
 
 export function EcheancesPage() {
@@ -54,8 +57,8 @@ export function EcheancesPage() {
   const [editing, setEditing] = useState<Echeance | "new" | null>(null);
 
   const { available, entries, today } = useAgendaEntries();
-  const open = entries.filter((x) => !x.done);
-  const late = open.filter((x) => bucketOf(x, today) === "retard").length;
+  const open = upcomingOf(entries, today);
+  const past = pastOf(entries, today);
   const undated = open.filter((x) => !x.day).length;
   const done = entries.filter((x) => x.done);
 
@@ -64,6 +67,7 @@ export function EcheancesPage() {
     if (x.open?.type === "offer") return store.openDrawer(x.open.id);
     if (x.open?.type === "contact") return netStore.openContact(x.open.id);
     if (x.open?.type === "levier") return router.push(levierHref(x.open.id));
+    if (x.open?.type === "page") return router.push(x.open.href);
   };
   const toggle = (x: AgendaEntry, on: boolean) => x.echeance && store.setEcheanceDone(x.echeance.id, on);
 
@@ -78,7 +82,7 @@ export function EcheancesPage() {
   }
   function exportIcs() {
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-    const blob = new Blob([toIcs(entries, stamp)], { type: "text/calendar;charset=utf-8" });
+    const blob = new Blob([toIcs(entries, stamp, today)], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -96,12 +100,6 @@ export function EcheancesPage() {
             <h1>Échéances</h1>
             <p className="page-sum">
               <b>{open.length} à venir</b>
-              {late ? (
-                <>
-                  <span className="sep">·</span>
-                  <span className="ech-late">{late} en retard</span>
-                </>
-              ) : null}
               {undated ? (
                 <>
                   <span className="sep">·</span>
@@ -147,7 +145,7 @@ export function EcheancesPage() {
           {done.length ? <Switch label={`Afficher les faites (${done.length})`} checked={showDone} onChange={(e) => setShowDone(e.currentTarget.checked)} /> : null}
         </div>
 
-        {open.length === 0 && !(showDone && done.length) ? (
+        {open.length === 0 ? (
           <div className="panel empty ech-empty">
             <b>Aucune échéance à venir.</b>
             <p>
@@ -157,8 +155,22 @@ export function EcheancesPage() {
         ) : view === "agenda" ? (
           <AgendaView entries={open} today={today} onOpen={openEntry} onToggle={toggle} />
         ) : (
-          <ListView entries={open} today={today} onOpen={openEntry} onToggle={toggle} />
+          <ListView entries={open} onOpen={openEntry} onToggle={toggle} />
         )}
+
+        {past.length ? (
+          <details className="ech-past">
+            <summary>
+              <Icon name="chevronRight" size={13} strokeWidth={2} className="ech-past-chev" />
+              Voir les passées <span className="dcount">{past.length}</span>
+            </summary>
+            <div className="ech-rows">
+              {past.map((x) => (
+                <Row key={x.id} x={x} dated onOpen={openEntry} onToggle={toggle} />
+              ))}
+            </div>
+          </details>
+        ) : null}
 
         {showDone && done.length ? (
           <section className="ech-group ech-done" aria-labelledby="ech-done">
@@ -167,7 +179,7 @@ export function EcheancesPage() {
             </h2>
             <div className="ech-rows">
               {done.map((x) => (
-                <Row key={x.id} x={x} today={today} dated onOpen={openEntry} onToggle={toggle} />
+                <Row key={x.id} x={x} dated onOpen={openEntry} onToggle={toggle} />
               ))}
             </div>
           </section>
@@ -183,7 +195,7 @@ function AgendaView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry
   return (
     <>
       {bucketsOf(entries, today).map((b) => {
-        const byDay = b.key === "semaine" || b.key === "plus_tard" || b.key === "retard";
+        const byDay = b.key === "semaine" || b.key === "plus_tard";
         const days = byDay ? [...new Set(b.entries.map((x) => x.day!))] : [null];
         return (
           <section key={b.key} className={`ech-group ech-${b.key}`} aria-labelledby={`ech-${b.key}`}>
@@ -199,7 +211,7 @@ function AgendaView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry
                   {b.entries
                     .filter((x) => !day || x.day === day)
                     .map((x) => (
-                      <Row key={x.id} x={x} today={today} onOpen={onOpen} onToggle={onToggle} />
+                      <Row key={x.id} x={x} onOpen={onOpen} onToggle={onToggle} />
                     ))}
                 </div>
               </div>
@@ -211,12 +223,12 @@ function AgendaView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry
   );
 }
 
-function ListView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry[]; today: string; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
+function ListView({ entries, onOpen, onToggle }: { entries: AgendaEntry[]; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
   return (
     <section className="ech-group" aria-label="Toutes les échéances">
       <div className="ech-rows">
         {entries.map((x) => (
-          <Row key={x.id} x={x} today={today} dated onOpen={onOpen} onToggle={onToggle} />
+          <Row key={x.id} x={x} dated onOpen={onOpen} onToggle={onToggle} />
         ))}
       </div>
     </section>
@@ -225,11 +237,11 @@ function ListView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry[]
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Le corps d'une ligne : la page d'un levier, sinon un bouton qui ouvre l'échéance (formulaire) ou le contact. */
+/** Le corps d'une ligne : la page d'un levier ou d'un plan de préparation, sinon un bouton qui ouvre l'échéance (formulaire) ou le contact. */
 function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: AgendaEntry) => void; children: ReactNode }) {
-  if (x.open?.type === "levier") {
+  if (x.open?.type === "levier" || x.open?.type === "page") {
     return (
-      <Link className="ech-main" href={levierHref(x.open.id)}>
+      <Link className="ech-main" href={x.open.type === "page" ? x.open.href : levierHref(x.open.id)}>
         {children}
       </Link>
     );
@@ -241,17 +253,24 @@ function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: Agend
   );
 }
 
-function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; today: string; dated?: boolean; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
-  const lateBy = x.day && !x.done ? -daysFrom(today, x.dueDay ?? x.day) : 0;
+function Row({ x, dated = false, onOpen, onToggle }: { x: AgendaEntry; dated?: boolean; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
   const source =
-    x.origin === "reseau" ? "Rappel du Réseau" : x.origin === "levier" ? "Levier" : x.echeance?.source === "email" ? "Lue dans un e-mail" : null;
+    x.origin === "reseau"
+      ? "Rappel du Réseau"
+      : x.origin === "levier"
+        ? "Levier"
+        : x.origin === "prepa"
+          ? "Plan de préparation"
+          : x.echeance?.source === "email"
+            ? "Lue dans un e-mail"
+            : null;
   return (
     <div className={`ech-row k-${x.kind}${x.done ? " done" : ""}`}>
       {x.echeance && x.origin === "echeance" ? (
         <Check checked={x.done} label={x.title} onChange={(on) => onToggle(x, on)} />
       ) : (
         <span className="ech-kind" title={source ?? undefined} aria-hidden="true">
-          <Icon name={x.origin === "levier" ? "rise" : KIND_ICON[x.kind]} size={13} strokeWidth={2} />
+          <Icon name={ORIGIN_ICON[x.origin] ?? KIND_ICON[x.kind]} size={13} strokeWidth={2} />
         </span>
       )}
       <span className="ech-when" title={whenTitle(x)}>
@@ -267,11 +286,6 @@ function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; to
               {p}
             </span>
           ))}
-          {lateBy > 0 ? (
-            <span className="ech-late">
-              <span className="sep" aria-hidden="true">·</span>en retard de {lateBy} j
-            </span>
-          ) : null}
         </span>
         {x.note ? <span className="ech-note">{x.note}</span> : null}
       </MainTarget>

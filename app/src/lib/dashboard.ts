@@ -16,8 +16,8 @@ const DAY_MONTH = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "sho
 
 /** Horizon des échéances courtes (jours), le même que la tranche lue au serveur (`TODAY_HORIZON_DAYS`). */
 export const DEADLINE_HORIZON = 12;
-/** Combien de meilleures offres on montre. */
-export const BEST_SHOWN = 6;
+/** Combien de meilleures offres on montre (5 : la carte garde la hauteur de son contenu, retour de Ben du 28/10). */
+export const BEST_SHOWN = 5;
 
 /** Jour civil (Paris) d'un horodatage ; une date ISO seule est gardée telle quelle. */
 export function parisDay(iso: string): string {
@@ -234,8 +234,8 @@ export interface AgendaItem {
   detail: string;
   /** Heure (Paris) quand elle est connue. */
   time: string | null;
-  /** Une échéance (160) s'ouvre sur la fiche de sa candidature, sinon sur la page Échéances ; un levier (185), sur sa page. */
-  open: { type: "offer"; id: string } | { type: "contact"; id: string } | { type: "echeance"; id: string; offer: string | null } | { type: "levier"; id: string };
+  /** Une échéance (160) s'ouvre sur la fiche de sa candidature, sinon sur la page Échéances ; un levier (185), sur sa page ; un rappel de préparation, sur son plan. */
+  open: { type: "offer"; id: string } | { type: "contact"; id: string } | { type: "echeance"; id: string; offer: string | null } | { type: "levier"; id: string } | { type: "page"; href: string };
 }
 
 /** Le rappel du Réseau tel que l'agenda le lit (sous-ensemble de `ReminderItem`). */
