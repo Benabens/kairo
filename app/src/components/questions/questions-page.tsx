@@ -12,8 +12,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateShort } from "@/lib/format";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { KIND_LABELS } from "@/lib/interviews/model";
-import { applyFilter, filterQuery, isFiltered, SERIES_SIZE, sortBank, UNTAGGED } from "@/lib/questions/bank";
+import { applyFilter, filterQuery, isFiltered, SERIES_SIZE, sortBank, topicGroups, UNTAGGED } from "@/lib/questions/bank";
 import { EMPTY_FILTER, REVIEW_LABELS, type BankFilter, type BankSort, type Question } from "@/lib/questions/model";
+import { TRAINING } from "./space-nav";
 import { onControl, typingIn } from "@/lib/questions/keys";
 import { tagLabel } from "@/lib/questions/tags";
 import { Icon } from "@/components/ui/icons";
@@ -22,6 +23,14 @@ import { KindBadge, StateBadge } from "./badges";
 import { TagChips } from "./tag-chips";
 
 const CLOSE = <Icon name="x" size={13} />;
+
+const SORT_LABELS: Record<BankSort, string> = { topic: "Par topic", recent: "Récentes", review: "À revoir d'abord" };
+
+/** « Infosys · 27 oct. » : l'entretien d'un filtre `?entretien=`, tel que la banque le connaît. */
+function interviewLabel(questions: readonly Question[], id: string): string {
+  const ref = questions.find((q) => q.interview.id === id)?.interview;
+  return ref ? `${ref.company} · ${formatDateShort(`${ref.heldOn}T12:00:00Z`)}` : "introuvable";
+}
 
 function reviewedLabel(q: Question): string {
   return q.review.reviewedAt ? `revue le ${formatDateShort(q.review.reviewedAt)}` : "jamais revue";
@@ -48,10 +57,18 @@ export function QuestionsPage({
   const search = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const live = { ...filter, q };
-  const shown = useMemo(() => sortBank(applyFilter(questions, { ...filter, q }), sort), [questions, filter, q, sort]);
-  const query = filterQuery(live, sort);
-  const hrefOf = useCallback((id: string) => `/entretiens/questions/${id}${query}`, [query]);
   const mine = useMemo(() => new Set(profileKeys), [profileKeys]);
+  // Rangées par topic (défaut) : chaque question une fois, sous sa compétence principale ; `shown`
+  // suit l'ordre de l'écran (j / k parcourent les groupes dans l'ordre).
+  const groups = useMemo(() => {
+    const listed = sortBank(applyFilter(questions, { ...filter, q }), sort);
+    return sort === "topic" ? topicGroups(listed, mine, filter.tag) : [{ key: "all", label: "", mine: false, questions: listed }];
+  }, [questions, filter, q, sort, mine]);
+  const shown = useMemo(() => groups.flatMap((g) => g.questions), [groups]);
+  const rank = useMemo(() => new Map(shown.map((x, i) => [x.id, i])), [shown]);
+  const at = (id: string) => rank.get(id) ?? -1;
+  const query = filterQuery(live, sort);
+  const hrefOf = useCallback((id: string) => `${TRAINING}/questions/${id}${query}`, [query]);
   const seriesCount = Math.min(shown.length, SERIES_SIZE);
 
   // La recherche suit l'adresse (partageable, gardée au retour d'une fiche), sans recharger.
@@ -108,6 +125,7 @@ export function QuestionsPage({
     filter.tag ? { key: "competence", label: "Compétence", value: filter.tag === UNTAGGED ? "aucune" : tagLabel(filter.tag), next: { tag: null } } : null,
     filter.kind ? { key: "type", label: "Épreuve", value: KIND_LABELS[filter.kind], next: { kind: null } } : null,
     filter.company ? { key: "entreprise", label: "Entreprise", value: filter.company, next: { company: null } } : null,
+    filter.interview ? { key: "entretien", label: "Entretien", value: interviewLabel(questions, filter.interview), next: { interview: null } } : null,
   ].filter((c): c is NonNullable<typeof c> => c !== null);
 
   const total = questions.length;
@@ -118,11 +136,11 @@ export function QuestionsPage({
           <h1>
             Questions {total ? <span className="n">{shown.length === total ? total : `${shown.length} sur ${total}`}</span> : null}
           </h1>
-          <p className="page-sum">Chaque question de tes entretiens et tests, d&apos;où elle vient et où tu en es. Choisis une compétence, puis entraîne-toi.</p>
+          <p className="page-sum">Les questions qui te sont vraiment tombées, en test en ligne comme en entretien, rangées par topic. Choisis-en un, puis entraîne-toi.</p>
         </div>
         {shown.length ? (
           // La série se tire des questions montrées (filtres ET recherche), à revoir d'abord.
-          <Link className="btn btn-primary" href={`/entretiens/questions/entrainement${query}`}>
+          <Link className="btn btn-primary" href={`${TRAINING}/serie${query}`}>
             <Icon name="play" size={14} /> S&apos;entraîner · {seriesCount} question{seriesCount > 1 ? "s" : ""}
           </Link>
         ) : null}
@@ -155,9 +173,9 @@ export function QuestionsPage({
             <kbd aria-hidden="true">/</kbd>
           </label>
           <div className="ivq-seg" role="group" aria-label="Ranger">
-            {(["recent", "review"] as const).map((s) => (
+            {(["topic", "recent", "review"] as const).map((s) => (
               <Link key={s} href={`${pathname}${filterQuery(live, s)}`} className={sort === s ? "on" : undefined} aria-current={sort === s ? "true" : undefined} scroll={false}>
-                {s === "recent" ? "Récentes" : "À revoir d'abord"}
+                {SORT_LABELS[s]}
               </Link>
             ))}
           </div>
@@ -183,8 +201,8 @@ export function QuestionsPage({
       {total === 0 ? (
         <section className="dcard">
           <p className="dempty">
-            Aucune question pour l&apos;instant. Chaque exercice d&apos;un test et chaque question posée en entretien que tu notes dans Mes
-            entretiens arrive ici, rangé par compétence.
+            Aucune question pour l&apos;instant. Chaque exercice d&apos;un test et chaque question posée en entretien que tu notes dans
+            Entretiens arrive ici, rangé par topic.
           </p>
           <div className="dcard-foot">
             <Link className="btn btn-ghost btn-sm" href="/entretiens">
@@ -200,38 +218,54 @@ export function QuestionsPage({
         </section>
       ) : (
         <section className="panel feed ivq-list" ref={listRef} aria-label="Questions">
-          {shown.map((x, i) => (
-            <Link
-              key={x.id}
-              data-row
-              href={hrefOf(x.id)}
-              className={`feed-row iv-row ivq-row${i === sel ? " sel" : ""}`}
-              aria-current={i === sel ? "true" : undefined}
-              onFocus={() => setSel(i)}
-            >
-              <span className="tile" style={{ ["--th" as string]: companyHue(x.interview.company) }} aria-hidden="true">
-                {companyInitials(x.interview.company)}
-              </span>
-              <span className="f-body">
-                <span className="f-title">{x.title}</span>
-                <span className="f-meta">
-                  <MetaItems
-                    items={[
-                      <b key="c" className="ivq-co">{x.interview.company}</b>,
-                      <KindBadge key="k" kind={x.interview.kind} />,
-                      formatDateShort(`${x.interview.heldOn}T12:00:00Z`),
-                      `question ${x.rank} sur ${x.of}`,
-                      ...(x.format ? [x.format] : []),
-                    ]}
-                  />
-                </span>
-                {x.tags.length ? <TagChips tags={x.tags} max={4} mine={mine} /> : null}
-              </span>
-              <span className="iv-right ivq-right">
-                {stateAvailable ? <StateBadge status={x.review.status} /> : null}
-                {stateAvailable ? <span className="iv-date">{reviewedLabel(x)}</span> : null}
-              </span>
-            </Link>
+          {groups.map((g) => (
+            <div key={g.key} role="group" aria-label={g.label || "Questions"}>
+              {g.label ? (
+                <div className="group-head ivq-topic">
+                  <span aria-hidden="true">{g.label}</span>
+                  <span className="n" aria-hidden="true">{g.questions.length}</span>
+                  {g.mine ? <span className="ivq-mine">ton profil</span> : null}
+                  {g.questions.length > 1 ? (
+                    <Link className="ivq-topic-go" href={`${TRAINING}/serie${filterQuery({ ...live, tag: g.key }, sort)}`}>
+                      S&apos;entraîner<span className="sr-only"> sur {g.label}</span>
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+              {g.questions.map((x) => (
+                <Link
+                  key={x.id}
+                  data-row
+                  href={hrefOf(x.id)}
+                  className={`feed-row iv-row ivq-row${at(x.id) === sel ? " sel" : ""}`}
+                  aria-current={at(x.id) === sel ? "true" : undefined}
+                  onFocus={() => setSel(at(x.id))}
+                >
+                  <span className="tile" style={{ ["--th" as string]: companyHue(x.interview.company) }} aria-hidden="true">
+                    {companyInitials(x.interview.company)}
+                  </span>
+                  <span className="f-body">
+                    <span className="f-title">{x.title}</span>
+                    <span className="f-meta">
+                      <MetaItems
+                        items={[
+                          <b key="c" className="ivq-co">{x.interview.company}</b>,
+                          <KindBadge key="k" kind={x.interview.kind} />,
+                          formatDateShort(`${x.interview.heldOn}T12:00:00Z`),
+                          `question ${x.rank} sur ${x.of}`,
+                          ...(x.format ? [x.format] : []),
+                        ]}
+                      />
+                    </span>
+                    {x.tags.length ? <TagChips tags={x.tags} max={4} mine={mine} /> : null}
+                  </span>
+                  <span className="iv-right ivq-right">
+                    {stateAvailable ? <StateBadge status={x.review.status} /> : null}
+                    {stateAvailable ? <span className="iv-date">{reviewedLabel(x)}</span> : null}
+                  </span>
+                </Link>
+              ))}
+            </div>
           ))}
         </section>
       )}

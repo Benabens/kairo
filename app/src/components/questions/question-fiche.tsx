@@ -70,8 +70,8 @@ export function QuestionFiche({
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
       if (e.key === "Escape") router.push(listHref);
-      else if (e.key === "j" && next) router.push(`/entretiens/questions/${next.id}${query}`);
-      else if (e.key === "k" && prev) router.push(`/entretiens/questions/${prev.id}${query}`);
+      else if (e.key === "j" && next) router.push(`/entrainement/questions/${next.id}${query}`);
+      else if (e.key === "k" && prev) router.push(`/entrainement/questions/${prev.id}${query}`);
       else if (["1", "2", "3"].includes(e.key)) void mark(REVIEW_STATUSES[Number(e.key) - 1]);
       else return;
       e.preventDefault();
@@ -251,7 +251,7 @@ export function QuestionFiche({
                   </Link>
                 ) : null}
                 {firstTag ? (
-                  <Link className="btn btn-ghost" href={`/entretiens/questions/entrainement?competence=${encodeURIComponent(firstTag.key)}`}>
+                  <Link className="btn btn-ghost" href={`/entrainement/serie?competence=${encodeURIComponent(firstTag.key)}`}>
                     <Icon name="play" size={14} /> S&apos;entraîner · {firstTag.label}
                   </Link>
                 ) : null}
@@ -261,12 +261,12 @@ export function QuestionFiche({
 
           <nav className="ivq-pager" aria-label="Questions voisines">
             {prev ? (
-              <Link href={`/entretiens/questions/${prev.id}${query}`} rel="prev">
+              <Link href={`/entrainement/questions/${prev.id}${query}`} rel="prev">
                 <kbd aria-hidden="true">k</kbd> <span>{prev.title}</span>
               </Link>
             ) : <span />}
             {next ? (
-              <Link href={`/entretiens/questions/${next.id}${query}`} rel="next">
+              <Link href={`/entrainement/questions/${next.id}${query}`} rel="next">
                 <span>{next.title}</span> <kbd aria-hidden="true">j</kbd>
               </Link>
             ) : null}

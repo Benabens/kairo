@@ -148,7 +148,7 @@ export function autoTasks(input: { actions: DueAction[]; deadlines: DeadlineItem
       text: "Préparer les candidatures",
       detail: r.name,
       due: r.remindOn,
-      open: { href: `/entretiens/preparation/${r.companyKey}` },
+      open: { href: `/entrainement/preparation/${r.companyKey}` },
     });
   }
   const seen = new Set<string>();

@@ -22,7 +22,6 @@ export function demoBank(): BankRead {
     questions: buildBank({ interviews, exercises, reviews: [...reviews.values()], tagRows: [...tagRows.values()], answerCounts }),
     stateAvailable: true,
     profileLanguages: ["Python", "SQL", "TypeScript"],
-    interviewCount: interviews.length,
   };
 }
 

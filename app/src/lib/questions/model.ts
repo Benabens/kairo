@@ -114,9 +114,12 @@ export interface BankFilter {
   kind: InterviewKind | null;
   company: string | null;
   status: ReviewStatus | null;
+  /** Les questions d'UN entretien (lien « s'entraîner » depuis sa fiche). */
+  interview: string | null;
   q: string;
 }
 
-export const EMPTY_FILTER: BankFilter = { tag: null, kind: null, company: null, status: null, q: "" };
+export const EMPTY_FILTER: BankFilter = { tag: null, kind: null, company: null, status: null, interview: null, q: "" };
 
-export type BankSort = "recent" | "review";
+/** « topic » (défaut) : par compétence, celles du profil d'abord ; « recent » : l'épreuve la plus récente ; « review » : à revoir d'abord. */
+export type BankSort = "topic" | "recent" | "review";

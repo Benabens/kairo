@@ -6,13 +6,13 @@ import Link from "next/link";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { allCompanies, CATALOG, type CompanyEntry } from "@/lib/prep/catalog";
 import { Icon } from "@/components/ui/icons";
-import { EntretiensFrame } from "@/components/questions/entretiens-nav";
+import { TrainingFrame } from "@/components/questions/space-nav";
 
 function CompanyRow({ entry, count }: { entry: CompanyEntry; count?: number }) {
   const sheet = entry.sheet;
   const official = sheet ? sheet.rounds.filter((r) => r.reliability === "official").length : 0;
   return (
-    <Link href={`/entretiens/preparation/${entry.key}`} className="feed-row iv-row prep-row">
+    <Link href={`/entrainement/preparation/${entry.key}`} className="feed-row iv-row prep-row">
       <span className="tile" style={{ ["--th" as string]: companyHue(entry.name) }} aria-hidden="true">
         {companyInitials(entry.name)}
       </span>
@@ -38,10 +38,10 @@ function CompanyRow({ entry, count }: { entry: CompanyEntry; count?: number }) {
   );
 }
 
-export function PrepIndex({ mine, counts }: { mine: { entry: CompanyEntry; count: number }[]; counts?: { mine: number; questions: number } }) {
+export function PrepIndex({ mine, counts }: { mine: { entry: CompanyEntry; count: number }[]; counts?: { questions: number } }) {
   const companies = allCompanies();
   return (
-    <EntretiensFrame current="prep" counts={counts}>
+    <TrainingFrame current="prep" counts={counts}>
       <header className="iv-head">
         <div>
           <h1>Préparation</h1>
@@ -63,7 +63,7 @@ export function PrepIndex({ mine, counts }: { mine: { entry: CompanyEntry; count
             <div className="group-head prep-cat-head">
               <h2 id={`cat-${category.key}`}>{category.name}</h2>
               <span className="n">{members.length}</span>
-              <Link className="prep-cat-more" href={`/entretiens/preparation/categorie/${category.key}`}>Voir la catégorie</Link>
+              <Link className="prep-cat-more" href={`/entrainement/preparation/categorie/${category.key}`}>Voir la catégorie</Link>
             </div>
             {members.map((entry) => <CompanyRow key={entry.key} entry={entry} />)}
           </section>
@@ -74,6 +74,6 @@ export function PrepIndex({ mine, counts }: { mine: { entry: CompanyEntry; count
         Tout ce qui est ici est public et sourcé : ce que disent les entreprises elles-mêmes, et, à part, des retours de
         candidats. Tes entretiens, ton plan et tes essais restent à toi.
       </p>
-    </EntretiensFrame>
+    </TrainingFrame>
   );
 }

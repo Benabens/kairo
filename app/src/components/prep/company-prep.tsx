@@ -70,9 +70,9 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
     <div className="scroll">
       <div className="page iv-page">
         <nav className="iv-crumbs" aria-label="Fil d'Ariane">
-          <Link href="/entretiens">Entretiens</Link>
+          <Link href="/entrainement">Entraînement</Link>
           <span className="slash" aria-hidden="true">/</span>
-          <Link href="/entretiens/preparation">Préparation</Link>
+          <Link href="/entrainement/preparation">Préparation</Link>
           <span className="slash" aria-hidden="true">/</span>
           <span aria-current="page">{entry.name}</span>
         </nav>
@@ -84,7 +84,7 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
             <h1>{entry.name}</h1>
           </div>
           <p className="iv-sub">
-            <Link className="prep-cat-link" href={`/entretiens/preparation/categorie/${category.key}`}>{category.name}</Link>
+            <Link className="prep-cat-link" href={`/entrainement/preparation/categorie/${category.key}`}>{category.name}</Link>
             {sheet ? <> · {sheet.summary}</> : null}
           </p>
         </header>
@@ -137,7 +137,7 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
                     {category.definition}
                   </p>
                   <p className="iv-prose">
-                    <Link className="tlink-btn" href={`/entretiens/preparation/categorie/${category.key}`}>Voir ce qu&apos;on sait de la catégorie</Link>
+                    <Link className="tlink-btn" href={`/entrainement/preparation/categorie/${category.key}`}>Voir ce qu&apos;on sait de la catégorie</Link>
                   </p>
                 </div>
                 <p className="prep-h3 iv-pad-x">Ce qui est commun aux fiches de la catégorie</p>

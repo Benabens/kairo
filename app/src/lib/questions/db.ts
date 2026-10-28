@@ -37,7 +37,6 @@ export type BankRead =
       stateAvailable: boolean;
       /** Les compétences du vocabulaire que le profil candidat déclare (ses langages). */
       profileLanguages: string[];
-      interviewCount: number;
     };
 
 type Row = Record<string, unknown>;
@@ -155,7 +154,6 @@ export async function readBank(sb: SupabaseClient): Promise<BankRead> {
     }),
     stateAvailable: !state,
     profileLanguages: languages,
-    interviewCount: interviews.rows.length,
   };
 }
 

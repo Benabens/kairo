@@ -10,6 +10,7 @@ import {
   parseFilter,
   practiceSeries,
   sortBank,
+  topicGroups,
   UNTAGGED,
   type BankInput,
 } from "../questions/bank.ts";
@@ -160,11 +161,43 @@ test("voisines, question de code, et le filtre dans l'adresse", () => {
   assert.equal(isCodeQuestion({ starterCode: null, signature: null, tests: "def test_x():\n    assert True\n", interview: oral }), true);
 
   const parsed = parseFilter(new URLSearchParams("competence=c%2B%2B&type=technical&entreprise=Globex&etat=learning&q=hooks&tri=revoir"));
-  assert.deepEqual(parsed, { filter: { tag: "c++", kind: "technical", company: "Globex", status: "learning", q: "hooks" }, sort: "review" });
+  assert.deepEqual(parsed, { filter: { tag: "c++", kind: "technical", company: "Globex", status: "learning", interview: null, q: "hooks" }, sort: "review" });
   assert.equal(filterQuery(parsed.filter, parsed.sort), "?competence=c%2B%2B&type=technical&entreprise=Globex&etat=learning&q=hooks&tri=revoir");
   // Une valeur inconnue est ignorée, jamais passée telle quelle à la base.
   assert.deepEqual(parseFilter({ competence: "DROP TABLE", type: "lunch", etat: "oublié" }).filter, EMPTY_FILTER);
   assert.equal(filterQuery(EMPTY_FILTER), "");
+  // Par topic par défaut ; « Récentes » se dit dans l'adresse ; un entretien n'est lu que par son identifiant.
+  assert.equal(parseFilter({}).sort, "topic");
+  assert.equal(parseFilter({ tri: "recentes" }).sort, "recent");
+  assert.equal(filterQuery(EMPTY_FILTER, "recent"), "?tri=recentes");
+  const one = parseFilter({ entretien: "7D1F2A10-0000-4000-8000-000000000004" }).filter;
+  assert.equal(one.interview, "7d1f2a10-0000-4000-8000-000000000004");
+  assert.equal(filterQuery(one), "?entretien=7d1f2a10-0000-4000-8000-000000000004");
+  assert.equal(parseFilter({ entretien: "Infosys" }).filter.interview, null);
+});
+
+test("par topic : chaque question une fois, sous sa compétence principale ; le profil d'abord, « sans compétence » à la fin", () => {
+  const bank = buildBank(input());
+  const groups = topicGroups(bank, new Set(["python", "sql"]), null);
+  assert.deepEqual(
+    groups.map((g) => [g.key, g.mine, g.questions.map((q) => q.id)]),
+    [
+      ["python", true, ["q5"]],
+      ["behavioral", false, ["q1", "q7"]],
+      ["c++", false, ["q3"]],
+      ["code-reading", false, ["q4"]],
+      ["react", false, ["q2"]],
+      [UNTAGGED, false, ["q6"]],
+    ],
+  );
+  assert.equal(groups.flatMap((g) => g.questions).length, bank.length);
+  // Avec une compétence filtrée, c'est elle qui range.
+  assert.deepEqual(topicGroups(applyFilter(bank, { ...EMPTY_FILTER, tag: "data" }), new Set(["python"]), "data").map((g) => g.key), ["data"]);
+});
+
+test("les questions d'un entretien : le filtre par entretien", () => {
+  const bank = buildBank(input());
+  assert.deepEqual(applyFilter(bank, { ...EMPTY_FILTER, interview: "i-oa" }).map((q) => q.id), ["q5"]);
 });
 
 test("un nom de compétence saisi devient une clé ; le vocabulaire reconnaît ses autres noms", () => {

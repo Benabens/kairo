@@ -263,13 +263,22 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     annoncé aux lecteurs d'écran. Éditeur : zone de saisie native, numéros de ligne, JetBrains Mono **sans ligatures**
     (`->` reste `->`), pas de coloration ; Tab indente, Échap puis Tab sort. « Mes notes et ma réponse (à ouvrir après) » :
     replié par défaut, comme en conditions de test.
-- **Entretiens › Questions (27/10/2026, migration 195, `styles/questions.css`)** — la banque d'entraînement :
-  - **Colonne secondaire** (« sidebar dans la sidebar », 212 px, collante, sans fond) sur Mes entretiens, Questions et
-    Préparation : les trois sections avec leur nombre (remplace les onglets segmentés de la 143) ; dans Questions, des
-    groupes titrés en casse normale (Réviser · Ton profil · Autres compétences · Type d'épreuve · Entreprises), une ligne
-    par entrée avec son nombre, l'entrée active en `--accent-soft` + filet gauche accent. Un clic pose ou retire CE filtre
-    et garde les autres. < 1000 px : les sections en onglets soulignés, le reste replié dans « Parcourir les questions »
-    (entrées en puces).
+- **Entraînement (28/10/2026 ; banque de la 195 du 27/10, `styles/questions.css`)** — un espace à part, entrée de sidebar
+  « Entraînement » (icône `level`) juste sous Entretiens : les questions vraiment tombées et la Préparation par entreprise.
+  Entretiens garde l'historique des épreuves et MÈNE à l'Entraînement (`/entrainement`, `/entrainement/questions/<id>`,
+  `/entrainement/serie`, `/entrainement/preparation/…` ; anciennes adresses `/entretiens/questions…` et
+  `/entretiens/preparation…` en 308, filtres gardés).
+  - **Colonne secondaire** (« sidebar dans la sidebar », 212 px, collante, sans fond), une par espace : Entretiens = Mes
+    entretiens + « Questions » qui mène à l'Entraînement (flèche `arrow`, « Questions · <entreprise> » sur la fiche d'un
+    entretien) ; Entraînement = Questions · Préparation, puis dans Questions des groupes titrés en casse normale, **les
+    topics d'abord** (Ton profil · Autres topics · Type d'épreuve · Entreprises · État), une ligne par entrée avec son
+    nombre, l'entrée active en `--accent-soft` + filet gauche accent. Un clic pose ou retire CE filtre et garde les autres.
+    < 1000 px : les sections en onglets soulignés, le reste replié dans « Parcourir les questions » (entrées en puces).
+  - **Liste par topic** (défaut ; aussi « Récentes », « À revoir d'abord ») : chaque question UNE fois, sous sa compétence
+    principale (celle du filtre, sinon la première du profil, sinon sa première) ; en-tête de groupe `.group-head` avec le
+    nombre, la marque « ton profil » et « S'entraîner » à droite ; les topics du profil d'abord, « Sans compétence » à la fin.
+  - **Depuis un entretien** : « S'entraîner sur ces N questions » (en-tête des exercices, `?entretien=<id>`) ; « Réviser »
+    d'une question ouvre sa fiche filtrée sur l'entretien (j / k y restent).
   - **Type d'épreuve partout** : étiquette neutre `.ivq-kind` (bord `--line-strong`, texte `ink-2`, le mot en entier) sur
     chaque rangée d'Entretiens, la fiche d'un entretien, chaque question ; la liste des entretiens se filtre par type
     (`?type=`) et se range par date ou par type (`?tri=type`), soulignés comme `.seg`.

@@ -42,7 +42,7 @@ export function MyExercises({ title, exercises, variants }: { title?: string; ex
                 <span className="hint">
                   {[v.difficulty ? DIFFICULTY_LABELS[v.difficulty] : null, v.timeLimitMinutes ? `${v.timeLimitMinutes} min` : null].filter(Boolean).join(" · ")}
                 </span>
-                <Link className="btn btn-ghost btn-sm" href={`/entretiens/preparation/variantes/${v.id}`}>
+                <Link className="btn btn-ghost btn-sm" href={`/entrainement/preparation/variantes/${v.id}`}>
                   <Icon name="code" size={13} /> S&apos;entraîner
                 </Link>
               </li>

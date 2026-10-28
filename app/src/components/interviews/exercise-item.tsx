@@ -87,7 +87,7 @@ export function ExerciseItem({
               <Icon name="code" size={14} /> S&apos;entraîner
             </Link>
           ) : (
-            <Link className="btn btn-ghost btn-sm" href={`/entretiens/questions/${exercise.id}`} onClick={(e) => e.stopPropagation()}>
+            <Link className="btn btn-ghost btn-sm" href={`/entrainement/questions/${exercise.id}?entretien=${exercise.interviewId}`} onClick={(e) => e.stopPropagation()}>
               <Icon name="play" size={14} /> Réviser
             </Link>
           )}
