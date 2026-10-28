@@ -65,6 +65,9 @@ SHARED_SENDERS = {
     "gitlab.com", "atlassian.net", "atlassian.com", "slack.com", "notion.so", "dropbox.com",
     "docusign.net", "docusign.com", "figma.com", "canva.com", "discord.com", "facebook.com",
     "facebookmail.com", "eventbrite.com", "typeform.com",
+    # Revue de sécurité du 28/10 : invitations iCloud (email.apple.com), demandes d'argent avec un
+    # mot, factures avec un mémo du marchand, boutiques, partages avec un message.
+    "apple.com", "paypal.com", "stripe.com", "shopify.com", "adobe.com",
     # Messagerie acheteur-vendeur des boutiques Amazon (marketplace.amazon.*) ; ses e-mails de
     # recrutement viennent d'amazon.jobs.
     "amazon.com", "amazon.fr", "amazon.de", "amazon.co.uk", "amazon.it", "amazon.es",
@@ -79,7 +82,7 @@ JOB_BOARDS = {
 }  # fmt: skip
 
 # Suffixes publics à deux niveaux les plus courants (gresearch.co.uk → gresearch).
-TWO_LEVEL = {
+_TWO_LEVEL = {
     "co.uk", "ac.uk", "org.uk", "com.au", "co.jp", "co.in", "com.br", "co.kr", "com.sg", "com.hk",
     "co.nz", "com.cn", "co.za", "com.mx", "co.il",
 }  # fmt: skip
@@ -90,7 +93,7 @@ def registrable(host: str) -> str:
     labels = [p for p in (host or "").strip().strip(".").lower().split(".") if p]
     if len(labels) < 2:
         return ".".join(labels)
-    keep = 3 if ".".join(labels[-2:]) in TWO_LEVEL and len(labels) >= 3 else 2
+    keep = 3 if ".".join(labels[-2:]) in _TWO_LEVEL and len(labels) >= 3 else 2
     return ".".join(labels[-keep:])
 
 

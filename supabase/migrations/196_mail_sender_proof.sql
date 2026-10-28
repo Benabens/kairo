@@ -389,8 +389,8 @@ end $$;
 -- -----------------------------------------------------------------------------
 -- (worker) Rejouer la décision de messages en attente pour une preuve (`domain`) ou une lecture
 -- (`reading`) que les règles d'aujourd'hui tranchent. `p_items` : [{id, sure, why, proof}] — la
--- lecture (`sure`, `why` null ou 'reading') et la preuve de l'expéditeur selon le worker ; pour un
--- message en attente d'une preuve, il en faut une. Les messages sont repris dans l'ordre de leur
+-- lecture (`sure`, `why` null ou 'reading') et la preuve de l'expéditeur refaite par le worker ;
+-- sans elle, seule une trouvée qui a déjà la sienne en base (`found_proof`) est rejouée. Les messages sont repris dans l'ordre de leur
 -- date (un accusé fait partir la carte, le refus qui suit s'y applique), sur l'état réel des
 -- candidatures, par la décision de toujours (`mail_decide`, `mail_found_settle`, et la même
 -- candidature retrouvée comme `mail_discover`). Un message qui n'attend plus pour l'une de ces
@@ -445,13 +445,13 @@ begin
       order by m.received_at, m.id
     loop
       select * into v_row from public.mail_message m where m.id = r.id for update;
-      -- Seulement ce qui attend une preuve ou une lecture ; une preuve pour qui attend une preuve,
-      -- une lecture sûre pour qui attend la lecture (sinon rien ne changerait) ; une candidature,
-      -- ou un employeur cité.
+      -- Seulement ce qui attend une preuve ou une lecture ; une candidature, ou un employeur cité ;
+      -- une lecture sûre pour qui attend la lecture (sinon rien ne changerait) ; et toujours une
+      -- preuve : celle que le worker refait pour une carte, ou celle d'une trouvée, en base.
       if v_row.fate <> 'pending' or v_row.why is null or v_row.why not in ('domain', 'reading')
-         or (v_row.why = 'domain' and r.proof is null)
+         or (v_row.application_id is null and v_row.found_company is null)
          or (v_row.why = 'reading' and not r.sure)
-         or (v_row.application_id is null and v_row.found_company is null) then
+         or (r.proof is null and (v_row.application_id is not null or v_row.found_proof is null)) then
         v_out := v_out || jsonb_build_object('id', r.id, 'skipped', true);
         continue;
       end if;
@@ -471,7 +471,8 @@ begin
         v_apps := public.mail_same_candidature(p_user, v_keys, v_row.found_title, v_row.found_offer,
                                                v_row.received_at, v_row.reading);
         if cardinality(v_apps) > 0 then
-          -- Déjà dans Kairo : rattaché comme `mail_discover` le fait (une ligne de la 155).
+          -- Déjà dans Kairo : la ligne devient celle que `mail_discover` remet à `mail_record`
+          -- (candidature(s), sans les champs d'une trouvée), puis la même décision.
           update public.mail_message m set
             application_id = case when cardinality(v_apps) = 1 then v_apps[1] end,
             candidates = v_apps, found_company = null, found_title = null, found_offer = null,

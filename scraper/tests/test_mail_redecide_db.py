@@ -272,7 +272,7 @@ def test_une_lecture_tranchee_par_les_nouveaux_mots_s_applique(db, people):
     app = candidature(cur, alice)
     row = pending_domain(cur, alice, app, why="reading", sender_domain="greenhouse-mail.io")
     assert row["why"] == "reading"
-    out = redecide(cur, alice, [item(row, proof=None)], dry=False)
+    out = redecide(cur, alice, [item(row, proof="platform")], dry=False)
     assert [(o["before"], o["fate"]) for o in out] == [("reading", "applied")]
 
 
@@ -302,6 +302,19 @@ def test_sans_preuve_ou_hors_attente_rien_ne_bouge(db, people):
     assert mail(cur, stale["id"])["why"] == "sender"
 
 
+def test_une_lecture_en_attente_sans_preuve_refaite_n_est_pas_rejouee(db, people):
+    """Revue du 28/10 : une ligne « lecture incertaine » d'avant le 20/10 a pu venir d'un
+    expéditeur non prouvé — sa preuve est refaite, jamais supposée."""
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice)
+    row = pending_domain(cur, alice, app, why="reading", sender_domain="greenhouse-mail.io")
+    assert redecide(cur, alice, [item(row, proof=None)], dry=False) == [
+        {"id": row["id"], "skipped": True}
+    ]
+    assert (mail(cur, row["id"])["why"], state(cur, app)) == ("reading", ("applied", "sent"))
+
+
 def test_le_message_d_un_autre_compte_n_est_jamais_touche(db, people):
     alice, bob = people
     cur = db.cursor()
@@ -319,6 +332,21 @@ def test_une_raison_ou_une_preuve_inventee_est_refusee(db, people):
     refused(db, lambda c: redecide(c, alice, [item(row, proof="lookalike")]), why="Preuve")
     refused(db, lambda c: redecide(c, alice, [item(row, why="stale")]), why="lecture incertaine")
     refused(db, lambda c: redecide(c, alice, {"id": row["id"]}), why="500")
+
+
+def test_la_base_connait_les_preuves_du_worker(db):
+    """Témoin : `mail_message_sender_proof_check` (196) = `proof.KINDS` (worker)."""
+    import re
+
+    from mail import proof
+
+    cur = db.cursor()
+    as_admin(cur)
+    cur.execute(
+        "select pg_get_constraintdef(oid) from pg_constraint "
+        "where conname = 'mail_message_sender_proof_check'"
+    )
+    assert set(re.findall(r"'([a-z]+)'", cur.fetchone()[0])) == set(proof.KINDS)
 
 
 def test_seul_le_worker_rejoue_et_la_decision_reste_interne(db, people):

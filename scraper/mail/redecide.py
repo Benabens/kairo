@@ -13,8 +13,9 @@ La base décide du sort, par la décision de toujours (`mail_redecide` → `mail
 `mail_found_settle`), dans l'ordre des dates, sur l'état réel des candidatures ; annulable dans
 Courrier. Rien du contenu d'un message n'est imprimé ni journalisé : des nombres.
 
-Le même rejeu clôt chaque passe de lecture (`sync.finish`) : un domaine que la personne vient
-d'appliquer pour une entreprise vaut aussi pour les autres e-mails de cette entreprise en attente.
+Le même rejeu peut clore chaque passe de lecture (`sync.finish`, `KAIRO_MAIL_REDECIDE=1`, éteint
+par défaut) : un domaine que la personne vient d'appliquer pour une entreprise vaut alors aussi
+pour les autres e-mails de cette entreprise en attente.
 """
 
 from __future__ import annotations
@@ -23,8 +24,8 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from mail import found, proof, read
-from mail.attach import Candidate
+from mail import found, read
+from mail.attach import Candidate, proof_for, related
 
 WHYS = ("domain", "reading")
 # Les lectures qui peuvent attendre (jamais « autre ») : `read.supports` en connaît les mots.
@@ -44,7 +45,7 @@ class Item:
     before: str  # la raison d'attendre, avant
     sure: bool
     why: str | None  # None, ou 'reading' (la citation ne dit toujours pas la lecture)
-    proof: str | None  # la preuve de l'expéditeur (`proof.KINDS`) ; None : elle était déjà là
+    proof: str | None  # preuve (`proof.KINDS`) ; None : celle, en base, d'une trouvée
     found: bool  # une candidature trouvée (sans carte)
 
     def payload(self) -> dict:
@@ -81,8 +82,6 @@ def verdict(
 ) -> Item | None:
     """Ce que les règles d'aujourd'hui disent d'un message en attente ; None : rien de neuf (pas
     de preuve, lecture toujours incertaine, carte hors des candidatures du compte)."""
-    from mail.sync import related  # import tardif : `sync.finish` importe ce module
-
     before = str(row.get("why") or "")
     reading = str(row.get("reading") or "")
     if before not in WHYS or reading not in READINGS:
@@ -95,21 +94,21 @@ def verdict(
         card = next((c for c in cands if c.application_id == str(app)), None)
         if card is None:
             return None
-        if before == "domain":
-            kind = proof.of(
-                host,
-                posting=card.url,
-                known=card.domains,
-                official=card.official,
-                names=(*card.keys, *card.names),
-            )
+        # Une lecture en attente aussi : sa preuve est refaite, jamais supposée (revue du 28/10).
+        kind = proof_for(host, "", card)
+        if kind is None:
+            return None
     elif company:
         if before == "domain":
-            keys, known = related(cands, str(company))
-            kind = found.host_kind(host, "", offers_of(str(company)), keys=keys, known=known)
+            employer = related(cands, str(company))
+            kind = found.host_kind(host, "", offers_of(str(company)), employer)
+            if kind is None:
+                return None
+        # Une trouvée qui attend sa lecture a sa preuve en base (`found_proof`, 176) : la base
+        # la vérifie.
     else:
         return None
-    if (before == "domain" and kind is None) or (before == "reading" and not sure):
+    if before == "reading" and not sure:
         return None
     return Item(
         id=str(row["id"]),

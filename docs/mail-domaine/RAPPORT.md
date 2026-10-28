@@ -21,18 +21,23 @@ Règle et refus : `docs/MAILSYNC.md` § 1 bis.
 
 1. **Preuve élargie** (`scraper/mail/proof.py`, même règle pour un message rattaché et une
    candidature trouvée) : en plus de `platform`, `posting`, `known`, deux preuves —
-   `official` (page carrière du registre, `mail_domains` vérifié de `top_firms.yaml`) et `name`
-   (libellé du domaine = nom normalisé ou alias explicite, sur `.com/.net/.org/.edu`/code pays).
-   Refus : services grand public, services partagés (`SHARED_SENDERS`), agendas, extensions
-   vitrines (`janestreet.careers` reste refusé), inclusion, début de nom, nom réduit.
+   `official` (page carrière du registre, `mail_domains` vérifié de `top_firms.yaml`, sous tous
+   les noms d'une firme) et `name` (libellé du domaine = nom d'une entreprise où la personne a
+   déjà une carte, ou alias explicite du Réseau, sur `.com/.net/.org/.edu` seulement ; un code pays
+   passe par `mail_domains`). Refus : services grand public, services partagés (`SHARED_SENDERS`),
+   agendas, autres extensions (`janestreet.careers`, `.io`, `.ch`), inclusion, début de nom, nom
+   réduit, et le nom cité seul par une trouvée sans carte (revue de sécurité du 28/10).
+   Le catalogue n'a pas de colonne « domaine de l'entreprise » : il prouve par l'adresse des
+   annonces (`posting`).
    `mail_domains` ajouté pour DRW seulement (`drwholdings.com` → 301 vers `drw.com`, vérifié).
    Deux ATS vus au registre ajoutés aux plateformes (`tal.net` Oleeo, `talent-soft.com`), et
    AmplifyME aux plateformes de test (un test pour Millennium le 13/10).
 2. **Rejeu** (`mail_redecide`, `scraper/mail/redecide.py`, `scraper/mail_redecide.py`) : la
    décision de `mail_record` / `mail_discover` sortie dans `mail_decide` / `mail_found_settle`
    (la même, pas une copie), rejouée dans l'ordre des dates, sur l'état réel ; essai à blanc par
-   point de sauvegarde ; idempotent ; annulable. Aussi en fin de chaque passe (`sync.finish`) :
-   un domaine appliqué à la main tranche les autres e-mails de l'entreprise en attente.
+   point de sauvegarde ; idempotent ; annulable. La preuve est refaite pour chaque message, même
+   en attente de lecture. En fin de passe (`sync.finish`) seulement avec `KAIRO_MAIL_REDECIDE=1`
+   (éteint par défaut : le premier rejeu se voit à blanc puis s'applique à la main).
 3. **Lecture** : quelques mots d'accusé et de refus qui manquaient (« thanks for your
    application », « thank you for submitting », « we'll review », « other applicants »).
 4. **Décision** (aucune preuve relâchée) : un refus sur une carte en Refusé posée à la main (sans
@@ -41,17 +46,17 @@ Règle et refus : `docs/MAILSYNC.md` § 1 bis.
 5. **Entreprises** (`app/src/lib/timeline.ts`, `currentStepOf`) : voir § 4.
 6. **Audit** : `mail_message.sender_proof` (comment l'expéditeur est prouvé) et `redecided_at`.
 
-## 3. Essai à blanc sur la prod (lecture seule, 28/10 vers 16 h)
+## 3. Essai à blanc sur la prod (lecture seule, 29/10, règles après la revue de sécurité)
 
 `uv run python mail_redecide.py --dry-run` (sans la 196 en prod : la preuve et la lecture sont
 calculées, le sort ne l'est pas) :
 
 ```
 propriétaire : 33 en attente (domain 28, reading 5)
-  tranchés : 24 (rejection 9, ack 7, assessment 6, interview 2) · preuve : name 8, official 8, platform 6, déjà prouvé 2 · lecture sûre : 21/24
-  inchangés : 9
+  tranchés : 23 (rejection 9, ack 7, assessment 6, interview 1) · preuve : official 8, name 7, platform 7, déjà prouvé 1 · lecture sûre : 20/23
+  inchangés : 10
   sort : migration 196 absente — la base le décidera à l'application
-— 1 compte(s), 24 tranché(s), 0 sort(s) changé(s) — essai à blanc : rien écrit
+— 1 compte(s), 23 tranché(s), sort non calculé (196 absente) — essai à blanc : rien écrit
 ```
 
 **Sort prévu** — la vraie `mail_redecide` de la 196, rejouée en local sur un instantané minimal de
@@ -72,14 +77,14 @@ second passage ne touche plus rien :
 | imc.com | test | à vérifier : carte déjà en Refusé (`not_live`) |
 | amplifyme.com ×4 / ×2 | tests / « assessment completed » | autre poste chez Millennium / lecture incertaine |
 | infosys.com | entretien | à vérifier : plus ancien que la dernière étape (`stale`) |
-| birthrightisrael.com | entretien (trouvée) | à vérifier : intitulé non écrit |
 | drwholdings.com | accusé (trouvée) | autre poste chez DRW |
 | ashbyhq.com (Mistral) | accusé (lecture) | autre poste chez Mistral |
 | us.greenhouse-mail.io (Waymo) | accusé (lecture) | noté (candidature déjà envoyée) |
 
-Total : **10 appliqués** (8 des 9 refus), 13 à vérifier pour une autre raison, 1 noté.
-**Inchangés (9)** : hudson-trading.com ×2, careers.gs.com, oracle.com (Goldman), taglitbri.global ×2,
-HackerRank IMC (citation introuvable), Resmed et Akuna (lecture toujours incertaine).
+Total : **10 appliqués** (8 des 9 refus), 12 à vérifier pour une autre raison, 1 noté.
+**Inchangés (10)** : hudson-trading.com ×2, careers.gs.com, oracle.com (Goldman), taglitbri.global ×2,
+birthrightisrael.com (trouvée sans carte : le nom cité ne prouve pas), HackerRank IMC (citation
+introuvable), Resmed et Akuna (lecture toujours incertaine).
 
 ## 4. Pourquoi Entreprises n'affichait pas « Refusé »
 
@@ -112,6 +117,17 @@ la cause était la seule § 1 : les refus n'avaient jamais été appliqués.
 - **reading (5)** : 2 tranchés par les mots ajoutés (Mistral, Waymo) ; Akuna et Resmed restent
   incertains (citations hors des mots attendus, non lues ici) ; IMC sans citation retrouvée.
 
+## 5 bis. Relectures
+
+Standards (aucune entorse) et conformité au brief, puis revue de sécurité : corrigés — le nom
+cité seul ne prouve plus une trouvée (une carte créée par n'importe quel domaine signé),
+`name` restreint à `.com/.net/.org/.edu`, PayPal / Apple / Stripe / Shopify / Adobe ajoutés aux
+services partagés, noms de `top_firms.yaml` limités à la recherche des domaines officiels, preuve
+refaite pour une lecture en attente, rejeu de fin de passe éteint par défaut, une seule
+correspondance preuve → `found_proof`, témoin liste des preuves base ↔ worker. Gardés et dits :
+le rejeu des lectures en attente (mêmes garanties que la preuve), les mots ajoutés, les deux
+assouplissements de la décision, `currentStepOf` pour tous ses lecteurs.
+
 ## 6. Tests et CI (locale ; base jetable, stubs + toutes les migrations)
 
 - Scraper : `ruff check .`, suite complète — résultat dans la réponse à Cowork. Nouveaux :
@@ -127,13 +143,11 @@ la cause était la seule § 1 : les refus n'avaient jamais été appliqués.
 
 **Cowork** : appliquer la **196** ; `cd scraper && uv run python mail_redecide.py --dry-run`
 (avec la 196, l'essai donne le sort exact), puis `--apply` ; mettre à jour le checkout du Mac
-(LaunchAgent du courrier) ; Railway suit main. Sans `--apply`, la première passe après la fusion
-le fait (même décision) : fusionner = appliquer.
+(LaunchAgent du courrier) ; Railway suit main. Ensuite seulement, si Ben le veut, allumer le rejeu
+de fin de passe (`KAIRO_MAIL_REDECIDE=1` sur le service Railway et dans le LaunchAgent).
 
 **Ben, à décider** :
-1. La règle `name` sur les codes pays (`mistral.ai`, `gresearch.co.uk`) : risque qu'un tiers
-   enregistre `janestreet.ch` ; la restreindre à `.com/.net/.org/.edu` ? (elle ne couvrirait plus
-   Mistral, G-Research).
+1. Le rejeu de fin de passe (`KAIRO_MAIL_REDECIDE=1`) : l'allumer après le premier `--apply` ?
 2. `hudson-trading.com` (HRT) et `gs.com` (Goldman) : les confirmer → `mail_domains` ; sinon
    appliquer un de leurs e-mails (preuve `known`).
 3. Le refus sur une carte en Wishlist (§ 5, AWS du 16/10, Resmed) : l'appliquer ?

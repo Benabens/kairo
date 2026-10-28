@@ -17,15 +17,15 @@ et seulement jusqu'à la limite de lectures de la passe.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from mail import found, gmail, proof, read
-from mail.attach import Attachment, Candidate, attach, could_attach
+from mail.attach import Attachment, Candidate, attach, could_attach, related
 from mail.message import Message
 from mail.record import found_payload, payload
-from mail.text import key_of
 from scoring.routing import BackendUnavailable, RoutingError
 
 # Lectures par le modèle au plus par passe : le reste attend la suivante (le curseur s'arrête
@@ -58,7 +58,7 @@ class Report:
 
 def candidates_of(sb, user_id: str) -> list[Candidate]:
     """Les candidatures du compte (`mail_candidates`), avec ce que le dépôt sait de leur
-    entreprise : domaines officiels et noms d'une même firme (`proof.index`)."""
+    entreprise : ses domaines officiels au dépôt (`proof.index`)."""
     rows = sb.rpc("mail_candidates", {"p_user": user_id}).execute().data or []
     repo = proof.index()
     out = []
@@ -76,19 +76,9 @@ def candidates_of(sb, user_id: str) -> list[Candidate]:
                 domains=tuple(d for d in r.get("domains") or [] if d),
                 last_event_at=datetime.fromisoformat(last) if isinstance(last, str) else None,
                 official=tuple(sorted(repo.official_of(keys))),
-                names=tuple(sorted(repo.names_of(keys) - set(keys))),
             )
         )
     return [c for c in out if c.keys]
-
-
-def related(cands: list[Candidate], company: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Les clés d'un employeur cité et les domaines que la personne a appliqués pour lui : ceux
-    de ses cartes au même nom (clé ou alias explicite du Réseau)."""
-    key = key_of(company or "")
-    mine = [c for c in cands if key and key in c.keys]
-    keys = {key, *(k for c in mine for k in c.keys)} - {""}
-    return tuple(sorted(keys)), tuple(sorted({d for c in mine for d in c.domains}))
 
 
 def _already(sb, user_id: str, channel: str, keys: list[str]) -> set[str]:
@@ -182,8 +172,7 @@ def _discover(
         .data
         or []
     )
-    keys, known = related(cands, hit.company)
-    kind = found.proof_kind(m, offers, keys=keys, known=known) or (
+    kind = found.proof_kind(m, offers, related(cands, hit.company)) or (
         attached.proof if attached is not None and attached.trusted else None
     )
     offer = found.offer_of(hit.title, offers)
@@ -400,15 +389,23 @@ def backfill_weeks(
     return Backfill(until=a, done=True)
 
 
+# Le rejeu en fin de passe : éteint tant que le premier rejeu n'a pas été vu à blanc puis
+# appliqué à la main (`mail_redecide.py`, brief du 28/10) ; `1` l'allume.
+REDECIDE_ENV = "KAIRO_MAIL_REDECIDE"
+
+
 def _settle(sb, user_id: str, report: Report) -> None:
     """Le rejeu des messages en attente (196) : un domaine que la personne vient d'appliquer,
     ou une règle plus récente, tranche aussi ceux d'avant. Jamais il ne fait échouer la passe."""
     from mail import redecide
 
+    if os.environ.get(REDECIDE_ENV) != "1":
+        return
     try:
         report.redecided = redecide.settle(sb, user_id)
     except Exception as exc:  # noqa: BLE001 — dit au journal de la passe, réessayé à la suivante
-        if "Abonnement" not in str(exc) and not report.error:
+        # 42501 : compte sans accès (paywall) — rien à rejouer pour lui, rien à dire.
+        if getattr(exc, "code", None) != "42501" and not report.error:
             report.error = "E-mails en attente non rejoués : réessai à la prochaine passe"
 
 

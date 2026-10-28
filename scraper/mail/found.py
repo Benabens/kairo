@@ -9,7 +9,7 @@ décide (même candidature, créée seule, à vérifier), dans `mail_discover`.
 - `employer_of`, `title_of` : l'employeur et l'intitulé que le modèle a recopiés, retrouvés en
   mots entiers dans le message (casse, accents, ponctuation neutralisés) — sinon jetés. Jamais
   la plateforme qui envoie le message à la place de l'employeur.
-- `proof_of` : l'employeur est PROUVÉ par une plateforme de recrutement ou un relais (leur
+- `proof_kind` : l'employeur est PROUVÉ par une plateforme de recrutement ou un relais (leur
   domaine est authentifié à la réception), par le domaine d'une annonce de cet employeur que
   le compte voit, ou par son propre domaine (officiel au dépôt, ou dont le libellé est son nom,
   28/10) — `mail/proof.py`. `janestreet.careers` ne prouve rien (revue du 20/10).
@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 
 from mail import platforms, proof
+from mail.attach import Employer
 from mail.message import Message
 from mail.text import compact, contains_words, fold, key_of, squash
 
@@ -114,40 +115,27 @@ def title_of(raw: object, msg: Message, company: str, window: int) -> str | None
     return title if contains_words(_where(msg, window, display=False), key) else None
 
 
-def proof_kind(
-    msg: Message,
-    offers: list[dict],
-    *,
-    keys: tuple[str, ...] = (),
-    known: tuple[str, ...] = (),
-) -> str | None:
+def proof_kind(msg: Message, offers: list[dict], employer: Employer | None = None) -> str | None:
     """La preuve de l'employeur cité (`proof.KINDS`) ou None : une plateforme, le domaine d'une
     annonce de cet employeur que le compte voit, un domaine que la personne a appliqué pour lui
-    (`known`), un domaine officiel du dépôt, ou un domaine qui porte son nom (`keys` : la clé du
-    nom cité et ses alias explicites) — règles de `mail/proof.py`."""
-    return host_kind(msg.sender_domain, msg.sender_local, offers, keys=keys, known=known)
+    (`known`), un domaine officiel du dépôt, ou un domaine qui porte le nom d'une entreprise où la
+    personne a déjà une carte (`attach.Employer`) — règles de `mail/proof.py`."""
+    return host_kind(msg.sender_domain, msg.sender_local, offers, employer)
 
 
 def host_kind(
-    host: str,
-    local: str,
-    offers: list[dict],
-    *,
-    keys: tuple[str, ...] = (),
-    known: tuple[str, ...] = (),
+    host: str, local: str, offers: list[dict], employer: Employer | None = None
 ) -> str | None:
     """`proof_kind` sur le seul expéditeur (le rejeu n'a que le domaine gardé en base)."""
-    names = proof.index().names_of(keys)
-    common = {"known": known, "official": proof.index().official_of(names), "names": names}
+    who = employer or Employer((), (), ())
+    common = {
+        "known": who.known,
+        "official": proof.index().official_of(who.keys),
+        "names": who.names,
+    }
     if any(proof.of(host, local, posting=o.get("url"), **common) == "posting" for o in offers):
         return "posting"
     return proof.of(host, local, **common)
-
-
-def proof_of(msg: Message, offers: list[dict], **kw) -> str | None:
-    """'platform', 'domain' ou None : la preuve telle que `mail_message.found_proof` la garde."""
-    kind = proof_kind(msg, offers, **kw)
-    return None if kind is None else "platform" if kind == "platform" else "domain"
 
 
 _YEAR = re.compile(r"^(19|20)\d\d$")

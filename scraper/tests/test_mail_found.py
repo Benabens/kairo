@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from mail import found, read
+from mail import found, proof, read
 from mail.message import Message
 from mail.record import found_payload
 from scoring import llm
@@ -148,7 +148,7 @@ OFFERS = [
 def test_l_employeur_est_prouve_par_une_plateforme_ou_le_domaine_d_une_annonce(
     sender, offers, expected
 ):
-    assert found.proof_of(msg(sender=sender), offers) == expected
+    assert proof.found_proof(found.proof_kind(msg(sender=sender), offers)) == expected
 
 
 def test_l_offre_n_est_prise_que_si_l_annonce_est_prouvee_et_unique():

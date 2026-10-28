@@ -90,7 +90,8 @@
   "subject": "Birthright Excel First Round Interview",
   "company": "Birthright Israel",
   "found": true,
-  "expected": "name"
+  "expected": null,
+  "why": "trouvée sans carte chez cet employeur : le nom cité par l'expéditeur ne prouve jamais (revue du 28/10)"
  },
  {
   "seen": "2026-10-13",

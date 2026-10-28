@@ -124,10 +124,10 @@ function realPrepStep(app: Application): Step | null {
   return prep;
 }
 
-/** Étape courante : dernier événement, sinon l'état de préparation, sinon l'héritage du kanban. */
 /** Les colonnes d'une issue : posées à la main (glisser la carte, « Refusé » de la fiche), elles n'écrivent pas d'étape. */
 const OUTCOME_STATUSES: ReadonlySet<ApplicationStatus> = new Set(["rejected", "ghosted", "offer"]);
 
+/** Étape courante : dernier événement, sinon l'état de préparation, sinon l'héritage du kanban. */
 export function currentStepOf(app: Application, events: ApplicationEvent[]): Step {
   const last = latestEvent(events);
   const prep = realPrepStep(app);

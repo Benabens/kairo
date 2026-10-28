@@ -17,25 +17,28 @@ ensuite être, dans cet ordre :
 - `official` un domaine de l'entreprise relu à la main dans le dépôt : sa page carrière au
              registre (`registry.yaml` : `careers_url`, `params.domain`, `params.host`) ou un
              `mail_domains` de `top_firms.yaml` (vérifié à une source primaire) ;
-- `name`     le libellé du domaine ÉGAL au nom normalisé de l'entreprise ou à un de ses alias
-             explicites (Réseau du compte, noms d'une même firme de `top_firms.yaml`), mots
-             collés : pinterest.com pour Pinterest, mavensecurities.com pour Maven Securities.
+- `name`     le libellé du domaine ÉGAL au nom normalisé d'une entreprise où la personne a
+             DÉJÀ une candidature, ou à un alias explicite de son Réseau, mots collés :
+             pinterest.com pour Pinterest, mavensecurities.com pour Maven Securities. Jamais le
+             seul nom cité par l'expéditeur (il choisirait le nom ET le domaine) ; les noms d'une
+             même firme de `top_firms.yaml` ne servent qu'à trouver ses domaines `official`.
 
 Jamais une preuve :
 - un service grand public (gmail, outlook… `platforms.NOT_EMPLOYER`) ;
 - un service qui envoie de SON domaine le texte de n'importe lequel de ses utilisateurs
-  (`platforms.SHARED_SENDERS` : invitations Microsoft, notifications GitHub, messages de vendeurs
-  Amazon…), même quand c'est le domaine de l'employeur ;
-- pour `name` seulement : une extension que n'importe qui enregistre au nom d'une marque
-  (`janestreet.careers`, `.jobs`, `.app`… — revue de sécurité du 20/10) : seules `.com`, `.net`,
-  `.org`, `.edu` et les codes pays comptent ; et un libellé qui est lui-même un suffixe (`co`,
-  `com` : le signe d'un suffixe public que `registrable` ne connaît pas) ;
+  (`platforms.SHARED_SENDERS` : invitations Microsoft ou iCloud, notifications GitHub, demandes
+  PayPal, factures Stripe, messages de vendeurs Amazon…), même quand c'est le domaine de
+  l'employeur — liste fermée, forcément incomplète : le risque qui reste est dit dans la doc ;
+- pour `name` seulement : une autre extension que `.com`, `.net`, `.org`, `.edu` — n'importe qui
+  enregistre `janestreet.careers` (revue de sécurité du 20/10), `janestreet.io` ou `janestreet.ch` ;
+  un domaine d'un code pays se prouve par `mail_domains` (vérifié) ; et un libellé qui est
+  lui-même un suffixe (`co`, `com` : un suffixe public que `registrable` ne connaît pas) ;
 - une inclusion (hudson-trading.com pour Hudson River Trading), un début de nom (citadel.com pour
   Citadel Securities), une ressemblance : jamais.
 
-Ce qui reste possible (dit dans la doc) : quelqu'un qui enregistre `janestreet.ch` et signe ses
-e-mails passe la règle `name`. L'effet reste annulable, et la règle `official` couvre les
-employeurs du registre.
+Ce qui reste possible (dit dans la doc) : un service partagé absent de la liste, au nom d'un
+employeur où la personne a une candidature, qui laisse ses utilisateurs écrire un texte libre.
+L'effet reste annulable, et la preuve est gardée (`sender_proof`) pour retrouver ce qu'elle a fait.
 """
 
 from __future__ import annotations
@@ -54,7 +57,7 @@ from mail.text import compact, key_of
 REGISTRY_PATH = Path(__file__).resolve().parents[1] / "registry.yaml"
 KINDS = ("platform", "posting", "known", "official", "name")
 
-# Les extensions où une marque ne se réserve pas d'office : seules celles-ci comptent pour `name`.
+# Les seules extensions où compte `name` (un code pays passe par `mail_domains`, vérifié).
 _HISTORIC = {"com", "net", "org", "edu"}
 # Un libellé qui est lui-même un suffixe public : `registrable` n'a pas su lire le domaine.
 _SUFFIX_WORDS = {"co", "com", "net", "org", "edu", "gov", "gouv", "ac", "or", "ne", "go", "mil"}
@@ -139,10 +142,13 @@ def index() -> Index:
 def _name_domain(reg: str) -> bool:
     """Le domaine peut-il porter la règle `name` (extension historique, libellé lisible) ?"""
     label, _, suffix = reg.partition(".")
-    if not label or label in _SUFFIX_WORDS:
-        return False
-    historic = suffix in _HISTORIC or (len(suffix) == 2 and suffix.isalpha())
-    return historic or suffix in platforms.TWO_LEVEL
+    return bool(label) and label not in _SUFFIX_WORDS and suffix in _HISTORIC
+
+
+def found_proof(kind: str | None) -> str | None:
+    """La preuve telle que `mail_message.found_proof` (176) la garde : platform, ou domain pour
+    toute preuve par le domaine de l'employeur."""
+    return None if kind is None else "platform" if kind == "platform" else "domain"
 
 
 def of(
@@ -156,7 +162,8 @@ def of(
 ) -> str | None:
     """La preuve de l'employeur par le domaine `host` de l'expéditeur, ou None. `posting` :
     l'adresse de l'annonce ; `known` : les domaines appliqués par la personne ; `official` : ceux
-    du dépôt ; `names` : les clés de l'entreprise et de ses alias explicites."""
+    du dépôt ; `names` : les clés d'une entreprise où la personne a une candidature et de ses
+    alias explicites du Réseau — jamais le seul nom cité par le message."""
     if not host:
         return None
     if platforms.is_recruiting(host) or platforms.relays_for(host, local):

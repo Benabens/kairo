@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from mail import found, platforms, proof, redecide
-from mail.attach import Candidate, attach, proof_for
+from mail.attach import Candidate, Employer, attach, proof_for, related
 from mail.message import Message
 from mail.text import key_of
 
@@ -50,7 +50,6 @@ def card(company: str, url: str | None = None, known=(), keys=None, app="a-1") -
         keys=keys,
         domains=tuple(known),
         official=tuple(sorted(repo.official_of(keys))),
-        names=tuple(sorted(repo.names_of(keys) - set(keys))),
     )
 
 
@@ -58,9 +57,10 @@ def card(company: str, url: str | None = None, known=(), keys=None, app="a-1") -
 def test_les_messages_enregistres_ont_la_preuve_attendue(case):
     m = msg(case["sender"], case["subject"])
     if case.get("found"):
-        got = found.proof_kind(m, [], keys=(key_of(case["company"]),), known=())
+        got = found.proof_kind(m, [], Employer((key_of(case["company"]),), (), ()))
     else:
-        got = proof_for(m, card(case["company"], case.get("url"), case.get("known", ())))
+        c = card(case["company"], case.get("url"), case.get("known", ()))
+        got = proof_for(m.sender_domain, m.sender_local, c)
     assert got == case["expected"], case.get("why")
 
 
@@ -78,10 +78,13 @@ def test_un_refus_de_pinterest_se_rattache_et_se_prouve():
         ("mail.pinterest.com", ("pinterest",), "name"),
         ("talent.mavensecurities.com", ("maven securities",), "name"),
         ("maven-securities.com", ("maven securities",), "name"),
-        ("gresearch.co.uk", ("g research",), "name"),
-        ("mistral.ai", ("mistral",), "name"),
         ("mit.edu", ("mit",), "name"),
-        # Jamais : une extension vitrine, une inclusion, un début, un suffixe mal lu.
+        # Jamais : une extension que n'importe qui enregistre (un code pays aussi : il passe par
+        # `mail_domains`, vérifié), une inclusion, un début, un suffixe mal lu.
+        ("gresearch.co.uk", ("g research",), None),
+        ("mistral.ai", ("mistral",), None),
+        ("janestreet.io", ("jane street",), None),
+        ("janestreet.ch", ("jane street",), None),
         ("pinterest.careers", ("pinterest",), None),
         ("pinterest.app", ("pinterest",), None),
         ("pinteresthq.com", ("pinterest",), None),
@@ -94,6 +97,9 @@ def test_un_refus_de_pinterest_se_rattache_et_se_prouve():
         ("google.com", ("google",), None),
         ("github.com", ("github",), None),
         ("notifications.atlassian.net", ("atlassian",), None),
+        ("email.apple.com", ("apple",), None),
+        ("paypal.com", ("paypal",), None),
+        ("stripe.com", ("stripe",), None),
     ],
 )
 def test_la_regle_du_nom(host, names, expected):
@@ -125,6 +131,7 @@ def test_l_index_du_depot():
     assert repo.official_of(["framatome"]) == {"framatome.com"}  # pas talent-soft.com
     assert repo.official_of(["google"]) == set()  # google.com : service grand public
     assert repo.official_of(["microsoft"]) == set()  # microsoft.com : service partagé
+    assert repo.official_of(["apple"]) == set()  # apple.com : invitations iCloud
     assert "imc" in repo.names_of(["imc trading"])
     # Aucun domaine officiel n'est une plateforme, un service grand public ou partagé.
     every = {d for ds in repo.official.values() for d in ds}
@@ -133,6 +140,19 @@ def test_l_index_du_depot():
         for d in every
         if platforms.is_platform(d) or d in platforms.NOT_EMPLOYER | platforms.SHARED_SENDERS
     }
+
+
+def test_une_trouvee_ne_se_prouve_jamais_par_le_seul_nom_qu_elle_cite():
+    """Revue de sécurité du 28/10 : `acmerobotics.com` qui écrit « Thank you for applying to Acme
+    Robotics » choisit le domaine ET le nom — sans carte chez Acme Robotics, rien n'est prouvé ;
+    avec une carte (la personne y a postulé), le domaine qui porte son nom prouve."""
+    m = msg("talent@acmerobotics.com", "Your application to Acme Robotics")
+    assert found.proof_kind(m, [], related([], "Acme Robotics")) is None
+    mine = [card("Acme Robotics")]
+    assert found.proof_kind(m, [], related(mine, "Acme Robotics")) == "name"
+    # Un domaine officiel du dépôt, lui, prouve même sans carte : nul ne l'enregistre à sa place.
+    drw = msg("recruiting@drwholdings.com", "Thank you for applying to DRW")
+    assert found.proof_kind(drw, [], related([], "DRW")) == "official"
 
 
 def test_un_domaine_officiel_rattache_sans_que_le_nom_soit_ecrit():
@@ -193,10 +213,17 @@ def test_le_rejeu_ne_remet_rien_sans_preuve_ni_carte():
 def test_le_rejeu_relit_la_citation_gardee():
     unclear = redecide.verdict(row(quote="Hello"), [card("Pinterest")], no_offers)
     assert (unclear.sure, unclear.why) == (False, "reading")
-    # En attente pour la lecture (l'expéditeur était prouvé) : seulement si elle est sûre.
-    kept = row(why="reading", reading="ack", quote="Thanks for your application to Waymo")
-    assert redecide.verdict(kept, [card("Waymo")], no_offers).proof is None
+    # En attente pour la lecture : seulement si elle est sûre, et sa preuve est REFAITE.
+    kept = row(
+        why="reading",
+        reading="ack",
+        quote="Thanks for your application to Waymo",
+        sender_domain="us.greenhouse-mail.io",
+    )
+    assert redecide.verdict(kept, [card("Waymo")], no_offers).proof == "platform"
     assert redecide.verdict({**kept, "quote": "Hello"}, [card("Waymo")], no_offers) is None
+    unproven = {**kept, "sender_domain": "waymo-careers.example"}
+    assert redecide.verdict(unproven, [card("Waymo")], no_offers) is None
 
 
 def test_le_rejeu_d_une_candidature_trouvee():

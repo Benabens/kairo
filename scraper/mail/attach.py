@@ -27,7 +27,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from urllib.parse import urlsplit
 
 from mail import platforms, proof
 from mail.message import Message
@@ -51,10 +50,9 @@ class Candidate:
     # Domaines connus de l'entreprise : ceux des e-mails que la personne a appliqués elle-même.
     domains: tuple[str, ...] = ()
     last_event_at: datetime | None = None
-    # Ce que le dépôt sait de l'entreprise (`proof.index`) : ses domaines officiels, et les noms
-    # d'une même firme de `top_firms.yaml` — pour la PREUVE seulement, jamais pour rattacher.
+    # Les domaines officiels de l'entreprise au dépôt (`proof.index`, sous tous les noms de sa
+    # firme dans `top_firms.yaml`) — pour la PREUVE seulement, jamais pour rattacher.
     official: tuple[str, ...] = ()
-    names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,18 +69,24 @@ class Attachment:
     proof: str | None = None
 
 
-def employer_host(url: str | None) -> str | None:
-    """Le domaine de l'employeur d'une annonce, quand elle est sur SON site (pas une plateforme)."""
-    if not url:
-        return None
-    try:
-        host = urlsplit(url).hostname or ""
-    except ValueError:
-        return None
-    reg = platforms.registrable(host)
-    if not reg or platforms.is_platform(host) or reg in platforms.NOT_EMPLOYER:
-        return None
-    return reg
+@dataclass(frozen=True, slots=True)
+class Employer:
+    """Un employeur CITÉ par un message rattaché à aucune carte, vu des cartes du compte :
+    `keys` cherchent ses domaines officiels ; `names` (les clés de SES cartes, alias du Réseau
+    compris — vide sans carte) et `known` (domaines appliqués par la personne pour lui) prouvent.
+    Le nom cité seul ne prouve jamais (revue de sécurité du 28/10)."""
+
+    keys: tuple[str, ...]
+    names: tuple[str, ...]
+    known: tuple[str, ...]
+
+
+def related(cands: list[Candidate], company: str | None) -> Employer:
+    key = key_of(company or "")
+    mine = [c for c in cands if key and key in c.keys]
+    names = tuple(sorted({k for c in mine for k in c.keys}))
+    keys = tuple(sorted({key, *names} - {""}))
+    return Employer(keys, names, tuple(sorted({d for c in mine for d in c.domains})))
 
 
 def _prefixes(key: str) -> set[str]:
@@ -91,15 +95,16 @@ def _prefixes(key: str) -> set[str]:
     return {"".join(words[:n]) for n in range(1, len(words) + 1)}
 
 
-def proof_for(msg: Message, c: Candidate) -> str | None:
-    """La preuve que l'expéditeur écrit pour l'employeur de cette candidature (`proof.of`)."""
+def proof_for(host: str, local: str, c: Candidate) -> str | None:
+    """La preuve que l'expéditeur (`host`, partie locale `local`) écrit pour l'employeur de
+    cette candidature (`proof.of`)."""
     return proof.of(
-        msg.sender_domain,
-        msg.sender_local,
+        host,
+        local,
         posting=c.url,
         known=c.domains,
         official=c.official,
-        names=(*c.keys, *c.names),
+        names=c.keys,
     )
 
 
@@ -115,7 +120,7 @@ def _sender_evidence(msg: Message, c: Candidate) -> str | None:
     if not host:
         return None
     reg = platforms.registrable(host)
-    found = proof_for(msg, c)
+    found = proof_for(host, msg.sender_local, c)
     if found is not None:
         return found
     if platforms.is_platform(host):

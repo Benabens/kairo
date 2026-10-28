@@ -104,9 +104,14 @@ def main(argv: list[str] | None = None) -> int:
         total["comptes"] += 1
         total["tranchés"] += len(out.items)
         total["changés"] += out.changed
+        total["sans sort"] += out.results is None
+    changed = (
+        "sort non calculé (196 absente)"
+        if total["sans sort"]
+        else f"{total['changés']} sort(s) changé(s)"
+    )
     print(
-        f"— {total['comptes']} compte(s), {total['tranchés']} tranché(s), "
-        f"{total['changés']} sort(s) changé(s)"
+        f"— {total['comptes']} compte(s), {total['tranchés']} tranché(s), {changed}"
         + (f", {total['échecs']} échec(s)" if total["échecs"] else "")
         + ("" if args.apply else " — essai à blanc : rien écrit")
     )

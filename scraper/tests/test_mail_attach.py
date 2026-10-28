@@ -69,6 +69,7 @@ def test_le_domaine_qui_porte_le_nom_rattache_et_prouve_sauf_sur_une_extension_v
         ("no-reply@mail.janestreet.com", True),
         ("recruiting@janestreet.careers", False),
         ("recruiting@janestreet.jobs", False),
+        ("recruiting@janestreet.ch", False),
     ):
         got = attach(msg(sender, "Your application"), [JANE, OPTIVER])
         assert (got.application_id, got.candidates, got.company) == (
@@ -92,10 +93,11 @@ def test_le_domaine_de_l_annonce_est_prouve():
     got = attach(msg("noreply@twosigma.com", "Application"), [ts])
     assert (got.application_id, got.trusted) == ("a-ts", True)
     assert got.proof == "posting"
-    # Un autre domaine qui porte le nom (code pays) : prouvé par le nom, pas par l'annonce.
+    # Un autre domaine qui reprend le nom, sur un code pays : rattaché, pas prouvé (n'importe
+    # qui enregistre un `.co.uk` ; un domaine vérifié passe par `mail_domains`).
     gr = cand("a-gr", "G-Research", url="https://www.gresearch.com/join-us/123")
     got = attach(msg("recruitment@gresearch.co.uk", "Next steps"), [gr])
-    assert (got.application_id, got.trusted, got.proof) == ("a-gr", True, "name")
+    assert (got.application_id, got.trusted, got.proof) == ("a-gr", False, None)
     # Une annonce hébergée par une plateforme ne donne pas de domaine d'employeur.
     pin = cand("a-pin", "Pinterest", url="https://boards.greenhouse.io/pinterest/jobs/1")
     assert attach(msg("someone@greenhouse.io", "Hello"), [pin]) is None

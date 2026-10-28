@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from mail.attach import Attachment
 from mail.message import Message
+from mail.proof import found_proof
 from mail.read import Found, Reading
 
 
@@ -41,7 +42,7 @@ def found_payload(msg: Message, hit: Found, *, offer: str | None, proof: str | N
         "found_company": hit.company,
         "found_title": hit.title,
         "found_offer": offer,
-        "found_proof": None if proof is None else "platform" if proof == "platform" else "domain",
+        "found_proof": found_proof(proof),
         "sender_proof": proof,
     }
 

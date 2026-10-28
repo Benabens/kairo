@@ -64,38 +64,42 @@ le domaine propre d'un employeur n'était jamais reconnu (ses annonces sont sur 
 | `platform` | une plateforme de recrutement ou de test, ou un relais connu (listes fermées, `mail/platforms.py`) — le nom de l'employeur écrit dans le message |
 | `posting` | le domaine de l'annonce, quand elle est sur le site de l'employeur |
 | `known` | un domaine dont la personne a déjà appliqué un e-mail pour cette entreprise |
-| `official` | un domaine relu à la main au dépôt : la page carrière du registre (`registry.yaml` : `careers_url`, `params.domain`, `params.host`) ou un `mail_domains` de `top_firms.yaml`, vérifié à une source primaire (DRW : `drwholdings.com`, 301 vers `drw.com`) |
-| `name` | le libellé du domaine ÉGAL au nom normalisé de l'entreprise ou à un alias explicite (Réseau du compte, noms d'une même firme de `top_firms.yaml`), mots collés : `pinterest.com`, `mavensecurities.com`, `qube-rt.com` avec l'alias « Qube RT » |
+| `official` | un domaine relu à la main au dépôt, sous tous les noms d'une même firme de `top_firms.yaml` : la page carrière du registre (`registry.yaml` : `careers_url`, `params.domain`, `params.host`) ou un `mail_domains` de `top_firms.yaml`, vérifié à une source primaire (DRW : `drwholdings.com`, 301 vers `drw.com`) — c'est aussi la voie d'un code pays (`gresearch.co.uk`, `mistral.ai`) |
+| `name` | le libellé du domaine ÉGAL au nom normalisé d'une entreprise où la personne a DÉJÀ une carte, ou à un alias explicite de son Réseau, mots collés, sur `.com`, `.net`, `.org`, `.edu` : `pinterest.com`, `mavensecurities.com`, `qube-rt.com` avec l'alias « Qube RT ». Jamais le seul nom cité par l'expéditeur : une candidature trouvée sans carte chez lui ne se prouve pas ainsi (il choisirait le nom ET le domaine — revue de sécurité du 28/10) |
 
 Jamais une preuve (refus, chacun tenu par un test, `tests/test_mail_proof.py`) :
 
 - un service grand public (`gmail.com`, `outlook.com`… `NOT_EMPLOYER`) ;
 - un service qui envoie de SON domaine le texte de n'importe lequel de ses utilisateurs
-  (`SHARED_SENDERS` : invitations Teams et formulaires Microsoft, notifications GitHub, messages de
-  vendeurs Amazon…), même quand c'est le domaine de l'employeur — il rattache (nom écrit),
-  l'effet attend la personne ; un outil d'agenda (Calendly…) non plus ;
-- pour `name` : une extension que n'importe qui enregistre au nom d'une marque (`janestreet.careers`,
-  `.jobs`, `.app`, `.global` — la faille de la revue du 20/10 reste fermée) : seules `.com`, `.net`,
-  `.org`, `.edu` et les codes pays comptent ; un libellé qui est lui-même un suffixe (`co`, `com`) ;
+  (`SHARED_SENDERS` : invitations Teams et iCloud, notifications GitHub, demandes PayPal, factures
+  Stripe, messages de vendeurs Amazon…), même quand c'est le domaine de l'employeur — il rattache
+  (nom écrit), l'effet attend la personne ; un outil d'agenda (Calendly…) non plus ;
+- pour `name` : toute autre extension que `.com/.net/.org/.edu` — n'importe qui enregistre
+  `janestreet.careers` (revue du 20/10), `janestreet.io` ou `janestreet.ch` ; un code pays passe par
+  `mail_domains` ; un libellé qui est lui-même un suffixe (`co`, `com`) ;
 - une inclusion (`pinterestcareers.com` n'est pas `pinterest`), un début de nom (`citadel.com` pour
   Citadel Securities), un nom réduit (`hudson-trading.com` pour Hudson River Trading,
   `careers.gs.com` pour Goldman Sachs), une ressemblance : jamais. Ceux-là s'apprennent en
   appliquant un de leurs e-mails (`known`), ou par un `mail_domains` vérifié.
 
-Risque qui reste, assumé : quelqu'un qui enregistre `janestreet.ch` et signe ses e-mails passe la
-règle `name` (un code pays est ouvert à tous). L'effet reste annulable (Courrier › Annuler) ; la
-preuve est gardée (`mail_message.sender_proof`) pour retrouver tout ce que la règle `name` a
-appliqué si elle devait être resserrée.
+Risque qui reste, assumé : un service partagé absent de la liste (liste fermée, forcément
+incomplète), au nom d'un employeur où la personne a une carte, qui laisse ses utilisateurs écrire
+un texte libre. L'effet reste annulable (Courrier › Annuler) ; la preuve est gardée
+(`mail_message.sender_proof`) pour retrouver tout ce que `name` / `official` ont appliqué.
+Le catalogue n'a pas de colonne « domaine de l'entreprise » : il prouve par l'adresse des annonces
+(`posting`, et pour une trouvée celles de l'employeur que le compte voit).
 
-**Rejeu** (`scraper/mail_redecide.py --dry-run | --apply`, et en fin de chaque passe,
-`sync.finish`) : un message en attente d'une preuve (`domain`) ou d'une lecture (`reading`) que
-les règles d'aujourd'hui tranchent reçoit le sort qu'il aurait eu — la preuve par son domaine
-gardé, la lecture par sa citation gardée (`read.supports`), la décision par la base
+**Rejeu** (`scraper/mail_redecide.py --dry-run | --apply` ; en fin de passe seulement avec
+`KAIRO_MAIL_REDECIDE=1`, éteint par défaut) : un message en attente d'une preuve (`domain`) ou
+d'une lecture (`reading`) que les règles d'aujourd'hui tranchent reçoit le sort qu'il aurait eu —
+la preuve REFAITE par son domaine gardé (aussi pour une lecture en attente : jamais supposée), la
+lecture par sa citation gardée (`read.supports`), la décision par la base
 (`mail_redecide` → `mail_decide` / `mail_found_settle`, les fonctions de `mail_record` et
 `mail_discover`), dans l'ordre des dates, sur l'état réel des candidatures. Annulable comme
-d'habitude ; idempotent ; l'essai à blanc fait puis défait tout dans la base. Appliquer un e-mail
-d'un domaine inconnu le rend `known` : à la passe suivante, les autres e-mails de cette entreprise
-en attente suivent.
+d'habitude ; idempotent ; l'essai à blanc fait tout puis le défait (point de sauvegarde : il prend
+les verrous de ligne le temps de la transaction, rien n'est écrit). Appliquer un e-mail d'un
+domaine inconnu le rend `known` : avec le rejeu de fin de passe allumé, les autres e-mails de cette
+entreprise en attente suivent à la passe suivante.
 
 ## 2. Connecter la boîte Gmail de Ben (pas à pas)
 
