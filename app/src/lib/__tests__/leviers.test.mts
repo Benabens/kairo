@@ -198,8 +198,8 @@ test("les choix viennent de ce que le compte a déjà : candidatures, programmes
 
 test("sert pour → les fiches de Préparation des entreprises du catalogue, par nom exact, une fois", () => {
   assert.deepEqual(prepLinks(["Optiver", "optiver", "Nordlys Capital", "IMC"]), [
-    { name: "Optiver", href: "/entretiens/preparation/optiver" },
-    { name: "IMC", href: "/entretiens/preparation/imc" },
+    { name: "Optiver", href: "/entrainement/preparation/optiver" },
+    { name: "IMC", href: "/entrainement/preparation/imc" },
   ]);
   // Jamais par ressemblance.
   assert.deepEqual(prepLinks(["Optiverse"]), []);

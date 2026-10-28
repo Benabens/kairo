@@ -25,9 +25,9 @@ export default async function VariantPage({ params }: { params: Promise<{ id: st
       language="Python"
       defaultMinutes={minutes}
       crumbs={[
-        { label: "Entretiens", href: "/entretiens" },
-        { label: "Préparation", href: "/entretiens/preparation" },
-        company ? { label: company.name, href: `/entretiens/preparation/${company.key}` } : { label: v.source.company || "Entreprise" },
+        { label: "Entraînement", href: "/entrainement" },
+        { label: "Préparation", href: "/entrainement/preparation" },
+        company ? { label: company.name, href: `/entrainement/preparation/${company.key}` } : { label: v.source.company || "Entreprise" },
         { label: v.title },
       ]}
       meta={[...(v.difficulty ? [DIFFICULTY_LABELS[v.difficulty]] : []), `Sur le modèle de « ${v.source.title} »`]}

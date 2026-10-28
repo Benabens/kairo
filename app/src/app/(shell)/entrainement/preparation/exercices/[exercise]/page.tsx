@@ -27,9 +27,9 @@ export default async function CatalogExercisePage({
       language="Python"
       defaultMinutes={ex.timeLimitMinutes}
       crumbs={[
-        { label: "Entretiens", href: "/entretiens" },
-        { label: "Préparation", href: "/entretiens/preparation" },
-        ...(from ? [{ label: from.name, href: `/entretiens/preparation/${from.key}` }] : []),
+        { label: "Entraînement", href: "/entrainement" },
+        { label: "Préparation", href: "/entrainement/preparation" },
+        ...(from ? [{ label: from.name, href: `/entrainement/preparation/${from.key}` }] : []),
         { label: ex.title },
       ]}
       meta={[DIFFICULTY_LABELS[ex.difficulty], ...ex.tags.map((t) => PRACTICE_TAG_LABELS[t])]}

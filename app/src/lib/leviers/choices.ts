@@ -81,6 +81,6 @@ export function prepLinks(companies: readonly string[]): { name: string; href: s
     const entry = resolveCompany(c);
     if (!entry || seen.has(entry.key)) return [];
     seen.add(entry.key);
-    return [{ name: entry.name, href: `/entretiens/preparation/${entry.key}` }];
+    return [{ name: entry.name, href: `/entrainement/preparation/${entry.key}` }];
   });
 }

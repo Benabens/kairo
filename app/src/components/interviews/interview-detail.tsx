@@ -24,7 +24,7 @@ import { roundByKey } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
 import { KindBadge } from "@/components/questions/badges";
-import { EntretiensFrame } from "@/components/questions/entretiens-nav";
+import { EntretiensFrame, TRAINING } from "@/components/questions/space-nav";
 import { ExerciseForm, ExerciseItem } from "./exercise-item";
 import { InterviewForm } from "./interview-form";
 import { CaptureStrip } from "./capture-strip";
@@ -98,7 +98,7 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
   }, [rec.captures, urls, refreshUrls]);
 
   return (
-    <EntretiensFrame current="mine">
+    <EntretiensFrame company={interview.company}>
       <nav className="iv-crumbs" aria-label="Fil d'Ariane">
         <Link href="/entretiens">Entretiens</Link>
         <span className="slash" aria-hidden="true">/</span>
@@ -146,6 +146,12 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
               <h2 id="iv-ex-h">Exercices</h2>
               <span className="dcount">{rec.exercises.length}</span>
               <span className="iv-push" />
+              {/* Les questions de l'entretien se travaillent dans l'espace Entraînement (série tirée d'elles seules). */}
+              {rec.exercises.length ? (
+                <Link className="btn btn-ghost btn-sm" href={`${TRAINING}/serie?entretien=${interview.id}`}>
+                  <Icon name="play" size={14} /> S&apos;entraîner sur {rec.exercises.length > 1 ? `ces ${rec.exercises.length} questions` : "cette question"}
+                </Link>
+              ) : null}
               {!addingExercise ? (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingExercise(true)}>
                   <Icon name="plus" size={14} /> Ajouter un exercice
@@ -251,7 +257,7 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
                   <>
                     <dt>Tour</dt>
                     <dd>
-                      <Link className="tlink-btn" href={`/entretiens/preparation/${linkedRound.company.key}`}>
+                      <Link className="tlink-btn" href={`/entrainement/preparation/${linkedRound.company.key}`}>
                         {linkedRound.round.title}
                       </Link>
                     </dd>

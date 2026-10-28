@@ -18,9 +18,9 @@ export function CategoryPage({ category }: { category: Category }) {
     <div className="scroll">
       <div className="page iv-page">
         <nav className="iv-crumbs" aria-label="Fil d'Ariane">
-          <Link href="/entretiens">Entretiens</Link>
+          <Link href="/entrainement">Entraînement</Link>
           <span className="slash" aria-hidden="true">/</span>
-          <Link href="/entretiens/preparation">Préparation</Link>
+          <Link href="/entrainement/preparation">Préparation</Link>
           <span className="slash" aria-hidden="true">/</span>
           <span aria-current="page">{category.name}</span>
         </nav>
@@ -48,7 +48,7 @@ export function CategoryPage({ category }: { category: Category }) {
               {members.map((entry) => {
                 const sheet = entry.sheet;
                 return (
-                  <Link key={entry.key} href={`/entretiens/preparation/${entry.key}`} className="ag-row prep-mine prep-cat-row">
+                  <Link key={entry.key} href={`/entrainement/preparation/${entry.key}`} className="ag-row prep-mine prep-cat-row">
                     <span className="t">
                       <b>{entry.name}</b>
                       <span className="hint prep-trail">

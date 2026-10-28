@@ -37,7 +37,7 @@ export default async function QuestionRoute({
         answers={answers}
         prev={prev ? { id: prev.id, title: prev.title } : null}
         next={next ? { id: next.id, title: next.title } : null}
-        listHref={`/entretiens/questions${query}`}
+        listHref={`/entrainement${query}`}
         query={query}
         stateAvailable={bank.stateAvailable}
         suggestions={suggestions}

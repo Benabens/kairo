@@ -179,7 +179,7 @@ export function PracticeDeck({
                 {!(answers[q.id] ?? []).length && !q.review.modelAnswer && !q.toPractice.length ? (
                   <p className="iv-empty-line">
                     Rien de gardé pour cette question : écris ta réponse modèle dans{" "}
-                    <Link href={`/entretiens/questions/${q.id}`}>sa fiche</Link>.
+                    <Link href={`/entrainement/questions/${q.id}`}>sa fiche</Link>.
                   </p>
                 ) : null}
                 <div className="ivq-marks" role="group" aria-label="Où tu en es sur cette question">

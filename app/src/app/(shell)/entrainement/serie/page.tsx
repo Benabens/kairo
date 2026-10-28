@@ -27,8 +27,8 @@ export default async function PracticeRoute({ searchParams }: { searchParams: Pr
       series={series}
       answers={answers}
       title={filterTitle(filter, (k) => tagLabel(k))}
-      listHref={`/entretiens/questions${query}`}
-      againHref={`/entretiens/questions/entrainement${query}`}
+      listHref={`/entrainement${query}`}
+      againHref={`/entrainement/serie${query}`}
       stateAvailable={bank.stateAvailable}
     />
   );

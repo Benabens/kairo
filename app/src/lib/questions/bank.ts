@@ -97,11 +97,47 @@ function byRecent(a: Question, b: Question): number {
   return b.interview.heldOn.localeCompare(a.interview.heldOn) || a.interview.company.localeCompare(b.interview.company) || a.rank - b.rank;
 }
 
-/** « recent » : l'épreuve la plus récente d'abord ; « review » : à revoir, puis en cours, puis maîtrisées. */
+/**
+ * « review » : à revoir, puis en cours, puis maîtrisées ; sinon l'épreuve la plus récente d'abord
+ * (« topic » range ensuite par groupes, `topicGroups`).
+ */
 export function sortBank(list: readonly Question[], sort: BankSort): Question[] {
   const copy = [...list];
   if (sort === "review") return copy.sort((a, b) => STATUS_RANK[a.review.status] - STATUS_RANK[b.review.status] || byRecent(a, b));
   return copy.sort(byRecent);
+}
+
+export interface TopicGroup {
+  key: string;
+  label: string;
+  /** Une compétence du profil candidat. */
+  mine: boolean;
+  questions: Question[];
+}
+
+/**
+ * La liste rangée par topic : chaque question UNE fois, sous sa compétence principale — celle
+ * du filtre s'il y en a un, sinon la première de son profil, sinon sa première ; les topics du
+ * profil d'abord, puis les plus fournis ; « Sans compétence » à la fin.
+ */
+export function topicGroups(list: readonly Question[], profile: ReadonlySet<string>, filterTag: string | null): TopicGroup[] {
+  const groups = new Map<string, TopicGroup>();
+  for (const q of list) {
+    const main = filterTag && q.tags.some((t) => t.key === filterTag)
+      ? q.tags.find((t) => t.key === filterTag)
+      : q.tags.find((t) => profile.has(t.key)) ?? q.tags[0];
+    const key = main?.key ?? UNTAGGED;
+    const group = groups.get(key) ?? { key, label: main?.label ?? "Sans compétence", mine: profile.has(key), questions: [] };
+    group.questions.push(q);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      Number(a.key === UNTAGGED) - Number(b.key === UNTAGGED) ||
+      Number(b.mine) - Number(a.mine) ||
+      b.questions.length - a.questions.length ||
+      a.label.localeCompare(b.label, "fr"),
+  );
 }
 
 /** Même entreprise : nom normalisé comme partout dans Kairo (`orgNameKey`), jamais par ressemblance. */
@@ -128,6 +164,7 @@ export function applyFilter(list: readonly Question[], f: BankFilter): Question[
       (!f.kind || q.interview.kind === f.kind) &&
       (!f.company || sameCompany(q.interview.company, f.company)) &&
       (!f.status || q.review.status === f.status) &&
+      (!f.interview || q.interview.id === f.interview) &&
       matchesSearch(q, f.q),
   );
 }
@@ -222,36 +259,43 @@ function param(p: Params, key: string): string | null {
   return typeof s === "string" && s.trim() ? s.trim().slice(0, 200) : null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SORT_OF: Record<string, BankSort> = { recentes: "recent", revoir: "review" };
+
 export function parseFilter(p: Params): { filter: BankFilter; sort: BankSort } {
   const tag = param(p, "competence");
   const kind = param(p, "type");
   const status = param(p, "etat");
+  const interview = param(p, "entretien");
   return {
     filter: {
       tag: tag && (isTagKey(tag) || tag === UNTAGGED) ? tag : null,
       kind: isKind(kind) ? kind : null,
       company: param(p, "entreprise"),
       status: isReviewStatus(status) ? status : null,
+      interview: interview && UUID.test(interview) ? interview.toLowerCase() : null,
       q: param(p, "q") ?? "",
     },
-    sort: param(p, "tri") === "revoir" ? "review" : "recent",
+    sort: SORT_OF[param(p, "tri") ?? ""] ?? "topic",
   };
 }
 
-export function filterQuery(f: BankFilter, sort: BankSort = "recent"): string {
+export function filterQuery(f: BankFilter, sort: BankSort = "topic"): string {
   const p = new URLSearchParams();
   if (f.tag) p.set("competence", f.tag);
   if (f.kind) p.set("type", f.kind);
   if (f.company) p.set("entreprise", f.company);
   if (f.status) p.set("etat", f.status);
+  if (f.interview) p.set("entretien", f.interview);
   if (f.q.trim()) p.set("q", f.q.trim());
+  if (sort === "recent") p.set("tri", "recentes");
   if (sort === "review") p.set("tri", "revoir");
   const s = p.toString();
   return s ? `?${s}` : "";
 }
 
 export function isFiltered(f: BankFilter): boolean {
-  return Boolean(f.tag || f.kind || f.company || f.status || f.q.trim());
+  return Boolean(f.tag || f.kind || f.company || f.status || f.interview || f.q.trim());
 }
 
 /** Un mot pour la série : « SQL », « Entretien technique », « Infosys », « À revoir »… */

@@ -55,6 +55,17 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Entraînement (28/10/2026) : la banque de questions et la préparation par entreprise ont quitté
+  // Entretiens pour leur propre espace. Les anciennes adresses (liens gardés, À faire, rappels) y
+  // mènent ; la requête (filtres) suit. La plus précise d'abord.
+  async redirects() {
+    return [
+      { source: "/entretiens/questions/entrainement", destination: "/entrainement/serie", permanent: true },
+      { source: "/entretiens/questions/:id", destination: "/entrainement/questions/:id", permanent: true },
+      { source: "/entretiens/questions", destination: "/entrainement", permanent: true },
+      { source: "/entretiens/preparation/:path*", destination: "/entrainement/preparation/:path*", permanent: true },
+    ];
+  },
   async rewrites() {
     return {
       // Capture : au téléphone, /capture sert la page légère hors shell (pas de

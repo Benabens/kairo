@@ -17,7 +17,7 @@ import { Icon } from "@/components/ui/icons";
 import { InterviewForm } from "./interview-form";
 import { MetaItems } from "./meta-line";
 import { KindBadge } from "@/components/questions/badges";
-import { EntretiensFrame } from "@/components/questions/entretiens-nav";
+import { EntretiensFrame } from "@/components/questions/space-nav";
 
 export type InterviewSort = "date" | "type";
 
@@ -72,13 +72,13 @@ export function InterviewsPage({
   };
 
   return (
-    <EntretiensFrame current="mine" counts={initial.available ? { mine: all.length, questions: questionCount } : undefined}>
+    <EntretiensFrame counts={initial.available ? { mine: all.length, questions: questionCount } : undefined}>
       <header className="iv-head">
         <div>
           <h1>
             Entretiens {initial.available && all.length > 0 ? <span className="n">{kind ? `${list.length} sur ${all.length}` : all.length}</span> : null}
           </h1>
-          <p className="page-sum">Tes entretiens et tests passés, du plus récent au plus ancien. Chaque exercice se retravaille dans « S&apos;entraîner ».</p>
+          <p className="page-sum">Tes entretiens et tests passés, du plus récent au plus ancien. Leurs questions se travaillent dans l&apos;Entraînement.</p>
         </div>
         <div className="iv-head-acts">
           {initial.available && !adding ? (

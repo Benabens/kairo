@@ -126,6 +126,42 @@ d'import construit HORS du dépôt (scratchpad de la session, rien de la source 
 - Le profil candidat n'a que des langages : une compétence non technique ne remonte jamais dans « Ton profil ».
 - La politique de confidentialité n'a pas à changer (mêmes données qu'Entretiens, rien de nouveau envoyé à un tiers).
 
+## C. L'espace « Entraînement » (28/10, branche `entrainement`, aucune migration)
+
+Demande de Ben (28/10) : la banque sort d'Entretiens et devient un espace dédié à la préparation des prochains entretiens.
+
+- **Nom : « Entraînement »** (proposé par Ben, gardé) : il dit ce qu'on y fait — retravailler les questions tombées et préparer
+  les suivantes — sans doublonner « Préparation », qui devient une de ses deux sections. « Révisions » faisait scolaire,
+  « Préparation » aurait recouvert la section du même nom.
+- **Sidebar** : une ligne, « Entraînement » (icône à trois barres montantes, `level`), juste sous Entretiens.
+- **Contenu** :
+  - **Questions** (`/entrainement`), rangées **par topic** par défaut : chaque question une fois, sous sa compétence
+    principale. Les topics du profil passent en tête (marque « ton profil »), « S'entraîner » sur chaque topic. On peut
+    aussi ranger par « Récentes » et « À revoir d'abord ».
+  - **Colonne** : Questions · Préparation, puis Ton profil · Autres topics · Type d'épreuve · Entreprises · État, avec leurs
+    nombres.
+  - **Fiche** : `/entrainement/questions/<id>`. **Série** : `/entrainement/serie`.
+- **Préparation par entreprise → dans l'Entraînement** (`/entrainement/preparation/…`) : elle sert à préparer le PROCHAIN
+  entretien (ce qu'on sait des tours de chaque entreprise, ton plan), comme la banque. Entretiens reste l'historique de ce
+  qui s'est passé.
+- **Entretiens** n'héberge plus la banque :
+  - sa colonne garde « Mes entretiens » et un lien « Questions → » vers l'espace. Sur la fiche d'un entretien, ce lien est
+    filtré sur l'entreprise (« Questions · Infosys »).
+  - la fiche d'un entretien a « S'entraîner sur ces N questions » (série tirée de cet entretien seul, `?entretien=<id>`).
+  - « Réviser » ouvre la fiche de la question dans l'espace, filtrée sur l'entretien.
+- **Anciennes adresses** en redirection permanente (308), filtres gardés :
+  - `/entretiens/questions` → `/entrainement` ;
+  - `/entretiens/questions/<id>` → `/entrainement/questions/<id>` ;
+  - `/entretiens/questions/entrainement` → `/entrainement/serie` ;
+  - `/entretiens/preparation/…` → `/entrainement/preparation/…`.
+
+  Les À faire et les suggestions de Leviers déjà en base qui pointent vers l'ancienne Préparation y arrivent donc toujours.
+  Les nouveaux sont écrits avec la nouvelle adresse.
+- **Sidebar, diff minimal** (sessions parallèles sur la refonte) : une ligne dans `sidebar.tsx`, un mot dans
+  `GLOBAL_PATHS` (`topbar.tsx`), une entrée ⌘K (« Aller à l'Entraînement »).
+- **Vérifications** : 28 interactions dans Chrome (Playwright), dont les redirections, la sidebar active, le lien et la série
+  depuis la fiche d'un entretien, le rangement par topic. Captures : `docs/questions/captures/entrainement-*`.
+
 ## Comment c'est construit
 
 Base : `supabase/migrations/195_interview_questions.sql`. Logique pure : `app/src/lib/questions/` (`tags`, `bank`, `model`) ;

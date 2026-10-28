@@ -162,7 +162,7 @@ test("le rappel d'une préparation entre dans « À faire » une semaine avant s
       text: "Préparer les candidatures",
       detail: "Acme Capital",
       due: "2026-07-20",
-      open: { href: "/entretiens/preparation/acme-capital" },
+      open: { href: "/entrainement/preparation/acme-capital" },
     },
   ]);
   assert.equal(at("2026-08-30").length, 1);
