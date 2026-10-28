@@ -9,19 +9,21 @@ import { useEffect, useState } from "react";
 import { GmailConnect } from "@/components/mail/gmail-connect";
 import { fetchGmailState } from "@/lib/mail-actions";
 import type { GmailState } from "@/lib/mail-gmail";
+import { useTakePreload } from "./preload";
 
 export function MailSection() {
   const [state, setState] = useState<GmailState | null>(null);
+  const takePreload = useTakePreload("gmail");
   useEffect(() => {
     let live = true;
-    fetchGmailState().then(
+    (takePreload() ?? fetchGmailState()).then(
       (s) => live && setState(s),
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [takePreload]);
   return (
     <section className="set-sect" id="courrier">
       <h2>Courrier</h2>

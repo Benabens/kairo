@@ -3,7 +3,7 @@
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentPath, documentProblem, type DocumentKind } from "@/lib/copilot-documents";
-import { confirmDocument, loadDocuments, removeDocument } from "@/lib/copilot-documents-actions";
+import { confirmDocument, loadDocuments, removeDocument, type DocumentsLoad } from "@/lib/copilot-documents-actions";
 import { getSupabase, supabaseConfigured } from "@/lib/supabase";
 
 /**
@@ -21,7 +21,14 @@ type State =
 
 let state: State = { status: "loading" };
 let started = false;
+/** Lecture lancée par la page Réglages (`components/settings/preload.tsx`), prise au premier abonnement. */
+let primed: Promise<DocumentsLoad> | null = null;
 const listeners = new Set<() => void>();
+
+/** Réglages : la lecture des documents part avec la page ; sans effet si elle a déjà eu lieu. */
+export function primeDocuments(load: Promise<DocumentsLoad>): void {
+  if (!started && !primed) primed = load;
+}
 
 function set(next: State): void {
   state = next;
@@ -32,7 +39,12 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (!started) {
     started = true;
-    void loadDocuments().then((loaded) => set(loaded.ok ? { status: "ready", userId: loaded.userId, documents: loaded.documents } : { status: "error", error: loaded.error }));
+    const load = primed ?? loadDocuments();
+    primed = null;
+    void load.then(
+      (loaded) => set(loaded.ok ? { status: "ready", userId: loaded.userId, documents: loaded.documents } : { status: "error", error: loaded.error }),
+      () => set({ status: "error", error: "Tes documents n'ont pas pu être lus. Recharge la page." }),
+    );
   }
   return () => void listeners.delete(listener);
 }

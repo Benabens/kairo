@@ -13,6 +13,7 @@ import { AccountExportButton } from "@/components/billing/account-export-button"
 import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
 import { PAYWALL_PATH } from "@/lib/paywall";
 import { PRICES } from "@/lib/plans";
+import { useTakePreload } from "./preload";
 import { LegalFooter } from "@/components/legal/legal-footer";
 
 function fmtDate(iso: string | null): string {
@@ -31,11 +32,12 @@ export function SubscriptionSection() {
   const [s, setS] = useState<BillingSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const takePreload = useTakePreload("billing");
   const load = () => {
     setFailed(false);
-    void fetchBillingSummary().then(setS).catch(() => setFailed(true));
+    void (takePreload() ?? fetchBillingSummary()).then(setS).catch(() => setFailed(true));
   };
-  useEffect(load, []);
+  useEffect(load, [takePreload]);
 
   // Illisible : le dire, avec un chemin de récupération (la section ne disparaît plus en silence).
   if (failed) {
