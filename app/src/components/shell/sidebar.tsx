@@ -14,6 +14,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SPACES } from "@/lib/constants";
 import { dueActions } from "@/lib/dashboard";
+import { inProgressCount } from "@/lib/pipeline-funnel";
 import { formatCount, formatDateShort, formatRelative, referenceNowMs } from "@/lib/format";
 import { selectInboxCounts, selectLastRun, selectTracked, useAppState } from "@/lib/store";
 import { useSpace } from "@/lib/space";
@@ -53,7 +54,8 @@ export function Sidebar() {
   const theme = useTheme();
 
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
-  const tracked = selectTracked(state, space);
+  // Le compteur du Pipeline dit ce qui est en cours avec un employeur, pas le tas des envoyées (28/10/2026).
+  const moving = inProgressCount(selectTracked(state, space).map((o) => o.application!.status));
   // Pied : lu depuis la session et la table `profile`, jamais en dur.
   const primary = userPrimaryLine(state.user, state.profile.headline);
   const secondary = userSecondaryLine(state.user, state.profile.headline);
@@ -105,7 +107,7 @@ export function Sidebar() {
       <nav className="side-sec" aria-label="Navigation">
         <RailLink href="/" icon="today" label="Aujourd'hui" active={isActive("/")} badge={dueNow} hint={dueNow > 1 ? "actions pour aujourd'hui" : "action pour aujourd'hui"} />
         <RailLink href="/inbox" icon="inbox" label="Inbox" active={isActive("/inbox")} badge={fresh} hint={fresh > 1 ? `nouveaux dans ${spaceLabel}` : `nouveau dans ${spaceLabel}`} />
-        <RailLink href="/pipeline" icon="pipeline" label={`Pipeline · ${formatCount(tracked.filter((o) => o.application?.status !== "ignored").length)}`} active={isActive("/pipeline")} />
+        <RailLink href="/pipeline" icon="pipeline" label={moving ? `Pipeline · ${formatCount(moving)}` : "Pipeline"} active={isActive("/pipeline")} title={`${formatCount(moving)} candidature${moving > 1 ? "s" : ""} en cours (Réponse, Entretien, Offre)`} />
         <RailLink href="/entreprises" icon="table" label="Entreprises" active={isActive("/entreprises")} />
         <RailLink href="/echeances" icon="flag" label="Échéances" active={isActive("/echeances")} />
         <RailLink href="/entretiens" icon="interview" label="Entretiens" active={isActive("/entretiens")} />
