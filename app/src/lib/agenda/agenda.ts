@@ -1,18 +1,20 @@
 /**
  * L'agenda des échéances — module pur, lu à l'identique par la page Échéances et par Aujourd'hui
- * (docs/adr/0001) : les échéances du compte, les dates limites du catalogue, les rappels du
- * Réseau et la prochaine échéance des leviers ouverts (185), rangés dans le temps ; les seaux (en retard, aujourd'hui, demain, cette semaine, plus
- * tard, sans date) ; la liste à puces pour un agent IA et le fichier .ics pour un calendrier.
+ * (docs/adr/0001) : les échéances du compte, les rappels du Réseau et la prochaine échéance des
+ * leviers ouverts (185), rangés dans le temps ; les seaux (en retard, aujourd'hui, demain, cette
+ * semaine, plus tard, sans date) ; la liste à puces pour un agent IA et le fichier .ics pour un
+ * calendrier. Les dates limites des offres n'en sont pas (décision de Ben du 28/10) : elles vivent
+ * dans l'Inbox (filtre « date limite proche ») et sur la fiche.
  */
-import { addDays, daysBetween, type AgendaItem, type AgendaKind, type AgendaReminder, type DeadlineItem } from "../dashboard";
+import { addDays, daysBetween, type AgendaItem, type AgendaKind, type AgendaReminder } from "../dashboard";
 import { KIND_LABEL, type Echeance, type EcheanceKind, type Timing } from "./echeance";
 import { KIND_LABEL as LEVIER_KIND_LABEL, isOpen, type Levier } from "../leviers/levier";
 import { DEFAULT_TIME_ZONE, type Precision } from "./when";
 
 export interface AgendaEntry {
-  /** `e-<échéance>`, `dl-<offre>`, `rm-<rappel>`, `lv-<levier>`. */
+  /** `e-<échéance>`, `rm-<rappel>`, `lv-<levier>`. */
   id: string;
-  origin: "echeance" | "catalogue" | "reseau" | "levier";
+  origin: "echeance" | "reseau" | "levier";
   kind: EcheanceKind;
   /** « Entretien », « Test en ligne », « Date limite », « Début », « Relance »… */
   label: string;
@@ -45,7 +47,6 @@ function localTime(iso: string, tz: string): string {
 
 export function agendaEntries(input: {
   echeances: Echeance[];
-  deadlines: DeadlineItem[];
   reminders: AgendaReminder[];
   /** Les leviers du compte : seule la prochaine échéance d'un levier pas commencé ou en cours compte. */
   leviers?: readonly Levier[];
@@ -81,31 +82,6 @@ export function agendaEntries(input: {
       done,
       open: offer ? { type: "offer", id: offer } : null,
       echeance: e,
-    });
-  }
-  for (const d of input.deadlines) {
-    const label = d.what === "candidature" ? "Date limite" : d.what === "debut" ? "Début" : "Fin";
-    out.push({
-      id: `dl-${d.o.id}`,
-      origin: "catalogue",
-      kind: d.what === "candidature" ? "candidature" : "autre",
-      label,
-      title: d.o.title,
-      company: d.o.company,
-      day: d.day,
-      dueDay: d.day,
-      time: null,
-      timing: "before",
-      precision: "day",
-      durationMin: null,
-      platform: null,
-      language: null,
-      link: null,
-      note: null,
-      planned: false,
-      done: false,
-      open: { type: "offer", id: d.o.id },
-      echeance: null,
     });
   }
   for (const r of input.reminders) {
@@ -234,11 +210,9 @@ export function todayAgenda(entries: AgendaEntry[], today: string, days: number)
       open:
         x.origin === "reseau" && x.open?.type === "contact"
           ? x.open
-          : x.origin === "catalogue" && x.open?.type === "offer"
+          : x.origin === "levier" && x.open?.type === "levier"
             ? x.open
-            : x.origin === "levier" && x.open?.type === "levier"
-              ? x.open
-              : { type: "echeance" as const, id: x.echeance?.id ?? x.id, offer: x.open?.type === "offer" ? x.open.id : null },
+            : { type: "echeance" as const, id: x.echeance?.id ?? x.id, offer: x.open?.type === "offer" ? x.open.id : null },
     }));
 }
 
@@ -368,13 +342,7 @@ export function toIcs(entries: AgendaEntry[], stamp: string): string {
     const approx = x.precision === "approx";
     const who = `${x.title}${x.company ? ` — ${x.company}` : ""}`;
     const summary =
-      (x.origin === "catalogue"
-        ? `${x.kind === "candidature" ? "Date limite de candidature" : x.label} : `
-        : x.origin === "levier"
-          ? `${x.label} : `
-          : x.timing === "before"
-            ? "À rendre : "
-            : "") +
+      (x.origin === "levier" ? `${x.label} : ` : x.timing === "before" ? "À rendre : " : "") +
       who +
       (approx ? (at ? " (heure approximative)" : " (date approximative)") : "");
     const description = [

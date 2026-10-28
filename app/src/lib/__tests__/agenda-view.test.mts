@@ -2,8 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { agendaEntries, bucketsOf, toIcs, toMarkdown, type AgendaEntry } from "../agenda/agenda.ts";
 import type { Echeance } from "../agenda/echeance.ts";
-import type { DeadlineItem } from "../dashboard.ts";
-import { NO_APPLY, type Application, type Opportunity } from "../types.ts";
 
 const TODAY = "2026-10-20";
 const TZ = "Europe/Zurich";
@@ -32,23 +30,6 @@ const e = (id: string, over: Partial<Echeance> = {}): Echeance => ({
   ...over,
 });
 
-const opp = (id: string, over: Partial<Opportunity> = {}): Opportunity =>
-  ({ id, space: "stages", kind: "internship", title: `Stage ${id}`, company: `Société ${id}`, url: null, deadline: null, ...over }) as Opportunity;
-const application = (o: Opportunity): Application => ({
-  id: `app-${o.id}`,
-  opportunityId: o.id,
-  status: "saved",
-  appliedAt: null,
-  lastContactAt: null,
-  nextAction: null,
-  nextActionDate: null,
-  notes: null,
-  captures: [],
-  currentStep: null,
-  nextDueAt: null,
-  ...NO_APPLY,
-});
-
 const ECHEANCES: Echeance[] = [
   e("fjord"),
   e("kestrel", { kind: "test", title: "5 épreuves en ligne", company: "Kestrel", timing: "before", dueAt: "2026-10-20T21:59:00.000Z", durationMin: null, platform: null, note: "idéalement 14h–16h30" }),
@@ -59,17 +40,15 @@ const ECHEANCES: Echeance[] = [
   e("gone", { title: "Entretien passé", dueDay: "2026-10-15", dueAt: "2026-10-15T08:00:00.000Z", doneAt: "2026-10-15T09:00:00Z" }),
 ];
 
-const deadlineOpp = opp("dl", { company: "Quarry Partners", title: "Summer Analyst", deadline: "2026-10-23" });
-const DEADLINES: DeadlineItem[] = [{ o: deadlineOpp, app: application(deadlineOpp), day: "2026-10-23", what: "candidature", days: 3 }];
 const REMINDERS = [{ id: "r1", personId: "p1", title: "Relancer Léa", detail: "Léa Martin", dueDate: "2026-10-21" }];
 
-const entries = () => agendaEntries({ echeances: ECHEANCES, deadlines: DEADLINES, reminders: REMINDERS, today: TODAY, timeZone: TZ });
+const entries = () => agendaEntries({ echeances: ECHEANCES, reminders: REMINDERS, today: TODAY, timeZone: TZ });
 
-test("une seule liste : échéances, dates limites du catalogue et rappels du Réseau, dans l'ordre du temps", () => {
+test("une seule liste : échéances et rappels du Réseau, dans l'ordre du temps — jamais la date limite d'une offre", () => {
   const list = entries().filter((x) => !x.done);
   assert.deepEqual(
     list.map((x) => x.id),
-    ["e-late", "e-fjord", "e-kestrel", "e-bright", "rm-r1", "dl-dl", "e-ostrava", "e-larch"],
+    ["e-late", "e-fjord", "e-kestrel", "e-bright", "rm-r1", "e-ostrava", "e-larch"],
   );
 });
 
@@ -84,7 +63,7 @@ test("les seaux : en retard, aujourd'hui, demain, cette semaine, plus tard, sans
   assert.deepEqual(ids("retard"), ["e-late"]);
   assert.deepEqual(ids("aujourdhui"), ["e-fjord", "e-kestrel"]);
   assert.deepEqual(ids("demain"), ["e-bright", "rm-r1"]);
-  assert.deepEqual(ids("semaine"), ["dl-dl"]);
+  assert.deepEqual(ids("semaine"), []);
   assert.deepEqual(ids("plus_tard"), ["e-ostrava"]);
   assert.deepEqual(ids("sans_date"), ["e-larch"]);
   assert.equal(b.some((x) => x.entries.some((y: AgendaEntry) => y.id === "e-gone")), false);
@@ -108,9 +87,6 @@ test("la liste à puces pour un agent IA : par jour, heure, quoi, durée, contra
       "- à faire ce jour · Test en ligne : HackerRank — Brightwater · 80 min · HackerRank · C++ · date limite jeudi 22 octobre vers 11:50 (approximatif) · fin de prolongation",
       "- Relance : Relancer Léa — Léa Martin",
       "",
-      "## Vendredi 23 octobre",
-      "- Date limite : Summer Analyst — Quarry Partners",
-      "",
       "## Vendredi 30 octobre",
       "- vers ce jour (approximatif) · Test en ligne : CodeSignal — Ostrava Labs · 70 min · CodeSignal",
       "",
@@ -127,7 +103,7 @@ test("l'export .ics : un événement par échéance datée, à l'heure du compte
   assert.match(ics, /END:VCALENDAR\r\n$/);
   const events = ics.split("BEGIN:VEVENT").slice(1);
   // Larch (sans date) et l'échéance faite n'y sont pas ; le rappel du Réseau non plus (il vit dans le Réseau).
-  assert.equal(events.length, 6);
+  assert.equal(events.length, 5);
   const fjord = events.find((x) => x.includes("UID:e-fjord@kairocareer.app"))!;
   assert.match(fjord, /DTSTART:20261020T110000Z\r\nDTEND:20261020T113000Z\r\n/);
   assert.match(fjord, /SUMMARY:Entretien Teams — Fjord Trading\r\n/);
@@ -140,7 +116,7 @@ test("l'export .ics : un événement par échéance datée, à l'heure du compte
 
 test("le texte d'un .ics échappe ce qu'il faut et replie les lignes longues", () => {
   const long = e("x", { title: "Entretien; final, avec\nretour", note: "a".repeat(120) });
-  const ics = toIcs(agendaEntries({ echeances: [long], deadlines: [], reminders: [], today: TODAY, timeZone: TZ }), "20261020T080000Z");
+  const ics = toIcs(agendaEntries({ echeances: [long], reminders: [], today: TODAY, timeZone: TZ }), "20261020T080000Z");
   assert.match(ics, /SUMMARY:Entretien\\; final\\, avec\\nretour — Fjord Trading/);
   for (const l of ics.split("\r\n")) assert.ok(new TextEncoder().encode(l).length <= 75, l);
 });
@@ -148,7 +124,7 @@ test("le texte d'un .ics échappe ce qu'il faut et replie les lignes longues", (
 test("Aujourd'hui lit la même source : les échéances proches (retard compris) et l'agenda des jours qui viennent", async () => {
   const { dueSoon, todayAgenda } = await import("../agenda/agenda.ts");
   const soon = dueSoon(entries(), TODAY, 12);
-  assert.deepEqual(soon.map((x) => x.id), ["e-late", "e-fjord", "e-kestrel", "e-bright", "rm-r1", "dl-dl", "e-ostrava"]);
+  assert.deepEqual(soon.map((x) => x.id), ["e-late", "e-fjord", "e-kestrel", "e-bright", "rm-r1", "e-ostrava"]);
   const agenda = todayAgenda(entries(), TODAY, 12);
   assert.deepEqual(
     agenda.map((x) => [x.id, x.day, x.kind, x.time, x.open.type]),
@@ -157,7 +133,6 @@ test("Aujourd'hui lit la même source : les échéances proches (retard compris)
       ["e-kestrel", "2026-10-20", "test", "23:59", "echeance"],
       ["e-bright", "2026-10-21", "test", null, "echeance"],
       ["rm-r1", "2026-10-21", "reminder", null, "contact"],
-      ["dl-dl", "2026-10-23", "deadline", null, "offer"],
       ["e-ostrava", "2026-10-30", "test", null, "echeance"],
     ],
   );
@@ -181,5 +156,5 @@ test("le moment court d'une ligne : heure, « avant », « ~ », « à faire »"
   assert.equal(shortWhen(byId("e-kestrel")), "avant 23:59");
   assert.equal(shortWhen(byId("e-bright")), "à faire");
   assert.equal(shortWhen(byId("e-ostrava")), "~");
-  assert.equal(shortWhen(byId("dl-dl")), null);
+  assert.equal(shortWhen(byId("rm-r1")), null);
 });

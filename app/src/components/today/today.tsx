@@ -17,7 +17,7 @@ import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
 import { PageTools } from "@/components/shell/topbar";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
-import { useAgendaEntries, useTrackedDeadlines } from "@/components/agenda/use-agenda";
+import { useAgendaEntries } from "@/components/agenda/use-agenda";
 import { dueSoon, shortWhen, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
 import { isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import {
@@ -30,7 +30,6 @@ import {
   nextDays,
   outcomeCounts,
   progressFeed,
-  shortDeadlines,
   weekdayLabel,
   type AgendaItem,
   type AgendaKind,
@@ -134,7 +133,6 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
   }, [state.opportunities, slice, space]);
 
   const best = useMemo(() => (slice ? bestOffers(pool, state.applications) : []), [slice, pool, state.applications]);
-  const deadlines = useMemo(() => (slice ? shortDeadlines(pool, state.applications, today) : []), [slice, pool, state.applications, today]);
   const progress = useMemo(() => progressFeed(state.applications, state.events, state.opportunities), [state.applications, state.events, state.opportunities]);
   const { owner } = state;
   const actions = useMemo(
@@ -152,11 +150,11 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
       cancelled = true;
     };
   }, []);
-  const autos = useMemo(() => autoTasks({ actions, deadlines, today, prep }), [actions, deadlines, today, prep]);
+  const autos = useMemo(() => autoTasks({ actions, today, prep }), [actions, today, prep]);
   // Échéances et Agenda : exactement la source de la page Échéances (docs/adr/0001) — les
-  // échéances du compte, les dates limites des candidatures suivies, les rappels du Réseau —,
-  // au jour du fuseau du compte. Les dates limites des signaux restent dans Meilleures offres.
-  const agendaSource = useAgendaEntries(useTrackedDeadlines());
+  // échéances du compte, les rappels du Réseau, les leviers —, au jour du fuseau du compte. Les
+  // dates limites des offres n'y sont pas (décision de Ben du 28/10) : l'Inbox les filtre.
+  const agendaSource = useAgendaEntries();
   const soon = useMemo(() => dueSoon(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
   const agenda = useMemo(() => todayAgenda(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
   const openEntry = (open: AgendaEntry["open"] | AgendaItem["open"]) => {

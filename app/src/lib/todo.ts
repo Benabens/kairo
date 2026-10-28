@@ -4,14 +4,14 @@
  * Deux sortes de lignes :
  * - les tâches que la personne écrit (texte libre, cochées à la main) ;
  * - les tâches AUTO, que Kairo déduit de l'état réel (relance due, dossier prêt à valider ou à
- *   envoyer, réponse à traiter, test en ligne, entretien, date limite demain). Elles ne sont
+ *   envoyer, réponse à traiter, test en ligne, entretien). Elles ne sont
  *   jamais stockées : elles disparaissent d'elles-mêmes quand la chose est faite. Cochée à la main,
  *   une tâche auto est seulement « vue » (sa clé est gardée) ; elle revient si l'échéance change.
  *
  * Stockage : table `todo` (migration 130, par compte) quand elle existe, sinon ce navigateur
  * (`localStorage`) — voir `components/today/use-todos.ts`.
  */
-import { daysBetween, parisDay, type DeadlineItem, type DueAction } from "./dashboard";
+import { daysBetween, parisDay, type DueAction } from "./dashboard";
 
 export const TODO_TEXT_MAX = 280;
 /** Au-delà, l'écriture est refusée (garde-fou d'abus, le même que la base). */
@@ -104,10 +104,10 @@ const PREP_TEXT: Partial<Record<string, string>> = {
  * - relance en retard ou du jour (candidature envoyée ou relancée) ;
  * - dossier prêt : à valider, validé (à envoyer), à corriger ;
  * - réponse reçue, à traiter ; offre reçue, à laquelle répondre ;
- * - test en ligne à rendre d'ici demain ; entretien aujourd'hui ou demain (à préparer) ;
- * - date limite de candidature aujourd'hui ou demain (signal ou Wishlist).
+ * - test en ligne à rendre d'ici demain ; entretien aujourd'hui ou demain (à préparer).
+ * Pas la date limite d'une offre (décision de Ben du 28/10) : elle vit dans l'Inbox.
  */
-export function autoTasks(input: { actions: DueAction[]; deadlines: DeadlineItem[]; today: string; prep?: PrepReminder[] }): AutoTask[] {
+export function autoTasks(input: { actions: DueAction[]; today: string; prep?: PrepReminder[] }): AutoTask[] {
   const { today } = input;
   const out: AutoTask[] = [];
   const soon = (day: string | null) => day !== null && daysBetween(today, day) <= 1;
@@ -130,16 +130,6 @@ export function autoTasks(input: { actions: DueAction[]; deadlines: DeadlineItem
     } else if ((step === "phone_screen" || step === "tech_interview" || step === "final_round") && next.resume === "link" && soon(next.dueAt)) {
       out.push({ ...base, key: `entretien:${a.id}:${next.dueAt}`, text: "Préparer l'entretien", due: next.dueAt });
     }
-  }
-  for (const d of input.deadlines) {
-    if (d.what !== "candidature" || d.days > 1) continue;
-    out.push({
-      key: `limite:${d.o.id}:${d.day}`,
-      text: d.app ? "Envoyer la candidature" : "Postuler ou ignorer",
-      detail: `${d.o.company} · ${d.o.title}`,
-      due: d.day,
-      open: { opportunityId: d.o.id, focus: null },
-    });
   }
   for (const r of input.prep ?? []) {
     if (daysBetween(today, r.remindOn) > PREP_REMINDER_LEAD_DAYS) continue;

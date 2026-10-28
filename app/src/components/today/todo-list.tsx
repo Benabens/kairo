@@ -2,7 +2,7 @@
 
 /**
  * « À faire » (choix de Ben du 17/10) : écrire une ligne, la cocher, rien de fancy.
- * Les tâches AUTO (relance due, dossier prêt, réponse à traiter, date limite demain…) sont en
+ * Les tâches AUTO (relance due, dossier prêt, réponse à traiter…) sont en
  * tête, marquées d'un éclair discret ; elles disparaissent quand la chose est faite. Cocher une
  * tâche : la case se remplit, le texte se barre, la ligne se replie (≈ ½ s) et rejoint
  * « Terminées ». Mouvement réduit : instantané.

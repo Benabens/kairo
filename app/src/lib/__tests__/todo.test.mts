@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dueActions, shortDeadlines } from "../dashboard.ts";
+import { dueActions } from "../dashboard.ts";
 import { autoTasks, cleanTodoText, isAutoKey, openAutoTasks, parseTodoState, splitItems, staleAcks, TODO_TEXT_MAX } from "../todo.ts";
 import { NO_APPLY } from "../types.ts";
 import type { Application, ApplicationEvent, Opportunity } from "../types.ts";
@@ -80,7 +80,7 @@ test("lecture tolérante : ce qui n'a pas la forme est écarté", () => {
   assert.deepEqual(Object.keys(state.acks), ["relance:app-1:2026-07-12"]);
 });
 
-test("tâches auto : relance due, dossier prêt, réponse, offre, test, entretien, date limite demain", () => {
+test("tâches auto : relance due, dossier prêt, réponse, offre, test, entretien — jamais la date limite d'une offre", () => {
   const opps = Object.fromEntries(
     [
       opp("rel", { company: "Hugging Face" }),
@@ -111,8 +111,7 @@ test("tâches auto : relance due, dossier prêt, réponse, offre, test, entretie
     "app-itw": [ev("e2", "app-itw", "tech_interview", "2026-07-13T15:00:00Z")],
   };
   const actions = dueActions(apps, events, opps, TODAY, "local");
-  const deadlines = shortDeadlines(Object.values(opps), apps, TODAY);
-  const tasks = autoTasks({ actions, deadlines, today: TODAY });
+  const tasks = autoTasks({ actions, today: TODAY });
   assert.deepEqual(
     tasks.map((t) => [t.key, t.text, t.due]),
     [
@@ -122,7 +121,6 @@ test("tâches auto : relance due, dossier prêt, réponse, offre, test, entretie
       ["offre:app-off", "Répondre à l'offre", "2026-07-13"],
       ["dossier:app-dos:prep_ready", "Valider le dossier", "2026-07-13"],
       ["test:app-oa:2026-07-14", "Passer le test en ligne", "2026-07-14"],
-      ["limite:sig:2026-07-14", "Postuler ou ignorer", "2026-07-14"],
       ["reponse:app-rep:2026-07-12", "Traiter la réponse", null],
     ],
   );
@@ -154,7 +152,7 @@ test("les clés vues d'une tâche disparue depuis plus de 30 jours sont oubliée
 
 test("le rappel d'une préparation entre dans « À faire » une semaine avant sa date, et y reste tant qu'il n'est pas coché", () => {
   const prep = [{ companyKey: "acme-capital", name: "Acme Capital", remindOn: "2026-07-20" }];
-  const at = (today: string) => autoTasks({ actions: [], deadlines: [], today, prep });
+  const at = (today: string) => autoTasks({ actions: [], today, prep });
   assert.deepEqual(at("2026-07-12"), []);
   assert.deepEqual(at("2026-07-13"), [
     {

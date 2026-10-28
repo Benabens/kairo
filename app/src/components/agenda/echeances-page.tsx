@@ -2,8 +2,9 @@
 
 /**
  * Échéances (20/10/2026, demande de Ben) : tout ce que la personne doit faire, ou à quoi elle
- * doit être, et quand — entretiens, tests en ligne, dates limites de candidature, relances
- * qu'elle a programmées, rappels du Réseau. Jour par jour (agenda) ou à la suite (liste) ;
+ * doit être, et quand — entretiens, tests en ligne, relances qu'elle a programmées, ses leviers,
+ * rappels du Réseau ; lus surtout dans ses e-mails, ou ajoutés par elle. Pas les dates limites
+ * des offres (décision de Ben du 28/10 : l'Inbox les filtre). Jour par jour (agenda) ou à la suite (liste) ;
  * « Coller un bilan » les met à jour d'un coup (rien n'est écrit sans validation) ; « Copier pour
  * un agent IA » et « Exporter (.ics) » les sortent de Kairo. Même source qu'Aujourd'hui.
  */
@@ -24,7 +25,7 @@ import { useNetworkStore } from "@/lib/reseau/store";
 import { useAppStore } from "@/lib/store";
 import { EcheanceForm } from "./echeance-form";
 import { PasteDialog } from "./paste-dialog";
-import { ACCOUNT_TIME_ZONE, useAgendaEntries, useTrackedDeadlines } from "./use-agenda";
+import { ACCOUNT_TIME_ZONE, useAgendaEntries } from "./use-agenda";
 
 const KIND_ICON: Record<EcheanceKind, IconName> = { interview: "users", test: "note", candidature: "flag", relance: "bell", autre: "today" };
 
@@ -52,7 +53,7 @@ export function EcheancesPage() {
   const [pasting, setPasting] = useState(false);
   const [editing, setEditing] = useState<Echeance | "new" | null>(null);
 
-  const { available, entries, today } = useAgendaEntries(useTrackedDeadlines());
+  const { available, entries, today } = useAgendaEntries();
   const open = entries.filter((x) => !x.done);
   const late = open.filter((x) => bucketOf(x, today) === "retard").length;
   const undated = open.filter((x) => !x.day).length;
@@ -131,7 +132,7 @@ export function EcheancesPage() {
 
         {!available ? (
           <p className="ech-notice" role="status">
-            Les échéances arrivent bientôt. En attendant, tu vois ici les entretiens et tests datés de tes candidatures, et leurs dates limites.
+            Les échéances arrivent bientôt. En attendant, tu vois ici les entretiens et tests datés de tes candidatures.
           </p>
         ) : null}
 
@@ -150,7 +151,7 @@ export function EcheancesPage() {
           <div className="panel empty ech-empty">
             <b>Aucune échéance à venir.</b>
             <p>
-              Colle ton bilan de la semaine, ou ajoute un entretien : Kairo les range jour par jour, avec les dates limites de tes candidatures.
+              Colle ton bilan de la semaine, ou ajoute un entretien : Kairo les range jour par jour. Les tests et entretiens lus dans tes e-mails arrivent ici seuls.
             </p>
           </div>
         ) : view === "agenda" ? (
@@ -224,23 +225,13 @@ function ListView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry[]
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/**
- * Le corps d'une ligne : le lien vers la fiche quand la ligne ouvre une offre (date limite d'une
- * candidature, de l'annonce), un bouton quand elle ouvre l'échéance elle-même (formulaire).
- */
+/** Le corps d'une ligne : la page d'un levier, sinon un bouton qui ouvre l'échéance (formulaire) ou le contact. */
 function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: AgendaEntry) => void; children: ReactNode }) {
   if (x.open?.type === "levier") {
     return (
       <Link className="ech-main" href={levierHref(x.open.id)}>
         {children}
       </Link>
-    );
-  }
-  if (!x.echeance && x.open?.type === "offer") {
-    return (
-      <OfferLink bare id={x.open.id} className="ech-main" onOpen={() => onOpen(x)}>
-        {children}
-      </OfferLink>
     );
   }
   return (
@@ -253,15 +244,7 @@ function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: Agend
 function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; today: string; dated?: boolean; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
   const lateBy = x.day && !x.done ? -daysFrom(today, x.dueDay ?? x.day) : 0;
   const source =
-    x.origin === "catalogue"
-      ? "Date limite de l'annonce"
-      : x.origin === "reseau"
-        ? "Rappel du Réseau"
-        : x.origin === "levier"
-          ? "Levier"
-          : x.echeance?.source === "email"
-            ? "Lue dans un e-mail"
-            : null;
+    x.origin === "reseau" ? "Rappel du Réseau" : x.origin === "levier" ? "Levier" : x.echeance?.source === "email" ? "Lue dans un e-mail" : null;
   return (
     <div className={`ech-row k-${x.kind}${x.done ? " done" : ""}`}>
       {x.echeance && x.origin === "echeance" ? (
