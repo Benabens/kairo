@@ -102,9 +102,10 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - Responsive structurel : ≤ 1080 recherche en icône ; ≤ 920 sidebar en rail d'icônes (libellés `.sr-only`, jamais `display:none`) ;
   ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche d'offre en une colonne (le titre d'abord, puis la note, les propriétés sur deux colonnes et les actions), Réglages en une colonne,
   en-tête Pipeline qui s'enroule ; ≤ 640 le sélecteur d'espace (GlassMenu) quitte la topbar et devient un dock fixe bas-centré
-  (les pages réservent 92 px en bas). Le kanban ne défile jamais horizontalement : il se range selon la largeur de SA page
-  (requête de conteneur, pas la fenêtre) — colonnes côte à côte dès 952 px (≥ 170 px chacune, repliables en étiquette de
-  44 px), bandes empilées en dessous (une bande repliée = une ligne ; cartes en une colonne sous 560 px, en grille au-dessus).
+  (les pages réservent 92 px en bas). Le Pipeline ne défile jamais horizontalement : il se range selon la largeur de SA page
+  (requête de conteneur, pas la fenêtre) — six tuiles d'étape côte à côte dès 952 px, trois en dessous, deux sous 720 px ;
+  son tableau perd l'historique par ligne sous 1180 px (il reste sur la ligne de l'entreprise), la date d'envoi sous 900 px,
+  et se lit en blocs (poste, pastille) sous 720 px.
   ≤ 480 : « Annonce » de l'en-tête de la fiche ne garde que sa flèche (le nom reste lu), ⌘K tait l'espace, la page d'une offre
   tait l'espace dans son fil.
 - Écrans tactiles (`pointer: coarse`) : cibles ≥ 44 px (boutons, filtres, chips, liens de navigation), sans changer le rendu souris.
@@ -143,17 +144,18 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   grille 1fr → 0fr, après 320 ms) et rejoint « Terminées » (repliable). Supprimer et cocher une tâche auto : toast avec « Annuler ».
   Stockage : table `todo` (migration 130, par compte) quand elle existe, sinon ce navigateur (« sur cet appareil ») ; la liste du
   navigateur passe en base d'elle-même. Logique pure : `lib/todo.ts` (tests).
-- **Carte kanban** : `--bg-card` + bordure, barre de statut 3 px à gauche (modèle Huntr), titre 13/600 sur 2 lignes,
-  société (prioritaire) · lieu (rogné), badge d'âge mono ou « N j sans action », score. Badge d'état (17/10 : EN PROCESS,
-  RETIRÉE) après la société, jamais rogné : la société se rogne avant lui, le lieu passe à l'infobulle et à la fiche. Survol = `--bg-raised` + `--line-strong`
-  (palier de surface, pas d'ombre). Saisie : la carte reste à sa place, vidée (trait pointillé) — c'est son emplacement ;
-  on tient une copie dans une couche au-dessus de la page (`--z-drag`), soulevée (`--sh-3`), inclinée de 3° autour du point
-  de saisie. L'emplacement de dépose est la carte telle qu'elle arrivera (même contenu, donc même taille), vidée ; il
-  s'ouvre une fois, au rang où le tableau la rangera (la colonne défile pour le montrer s'il est hors de vue). Traits du
-  glisser-déposer au plancher du texte, 4,5:1 (`--drop-line`, `--ghost-line`).
-- **En-tête de colonne** : point, titre (`h2`), compteur mono — « n/limite » quand la colonne a une limite d'en-cours,
-  ambre dès qu'elle est atteinte (un signal, jamais un blocage) —, réglages « ⋯ » (limite, replier). Colonne repliée :
-  étiquette verticale + compteur, toujours cible de dépose.
+- **Pipeline en entonnoir** (choix de Ben du 28/10, labo « suivi », il remplace le kanban : « mille cartes dans une colonne ») :
+  six **tuiles d'étape** (Wishlist, Candidaté, Réponse, Entretien, Offre, Refusés et sans nouvelles — celle-ci en pointillé) :
+  point de statut, nom, compte (« n/limite » quand l'étape a une limite d'en-cours, ambre dès qu'elle est atteinte — un signal,
+  jamais un blocage), ce que l'étape demande (« 46 relances en retard » en rouge, « 1 action pour aujourd'hui » en ambre).
+  Les tuiles sont des onglets (flèches, Début, Fin ; `?col=<étape>` dans l'adresse) et des cibles de dépose ; « ⋯ » règle la
+  limite. Dessous, **la liste de l'étape** = le tableau d'Entreprises (`components/companies/book-table.tsx`, un seul
+  composant pour les deux pages) réduit à l'espace et à l'étape, groupé par entreprise, une ligne de texte par candidature
+  (`.ent-table.dense`). La colonne **Étape** remplace « Étape atteinte » et « Issue » : une **pastille** (point + statut,
+  menu des cinq étapes puis Refusé / Sans nouvelles) et la prochaine action à côté (rouge en retard, ambre aujourd'hui ;
+  un lien quand elle reprend un dossier). La ligne d'une entreprise mène à son **historique dans Entreprises**. Glisser
+  une ligne sur une tuile (souris) la déplace ; au doigt et au clavier, la pastille ; `[` `]` sur une ligne ; rien d'animé.
+  Le filtre cherche dans toutes les étapes. La barre latérale compte ce qui est en cours (Réponse + Entretien + Offre).
 - **Couloirs** (option « Couloirs » : aucun, par espace, par priorité) : un en-tête repliable par couloir, les cellules à la
   même hauteur d'une colonne à l'autre (subgrid), l'en-tête des colonnes collant. Un couloir de deux cartes ou moins
   s'ouvre replié, sauf celui de l'espace courant.
@@ -201,8 +203,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.
 - **Sidebar (refonte du 17/10)** : logo ; **recherche** « Rechercher… ⌘K » (ouvre la palette) ; sections titrées Navigation (Aujourd'hui,
   Inbox, Pipeline, Entretiens, Mon CV, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
-  **le Pipeline se déplie en étapes** (une par colonne, effectif de l'espace, lien `/pipeline?col=` qui montre la colonne) — dépliées
-  sur le Pipeline, repliées ailleurs, un chevron les ouvre. Item actif = carte `--bg-panel` bordée (plus de barre accent). « Dernier
+  le Pipeline compte ce qui est en cours (lien `/pipeline?col=<étape>` pour montrer une étape). Item actif = carte `--bg-panel` bordée (plus de barre accent). « Dernier
   scan … » sans bouton. **Carte du compte** en pied : avatar plat, nom / e-mail, badge du plan (« Owner »), menu (thème clair,
   Réglages, Aide, déconnexion ; Échap le ferme et rend le focus).
 - **Réglages** : chips neutres (`--bg-card` + `--line`) ; le badge d'effet du champ porte seul la couleur ; le « × » d'un mot-clé
@@ -325,12 +326,8 @@ CSS uniquement, une courbe (`--ease` ease-out-quint) et une échelle : `--t-fast
 `--t-modal` 180 · `--t-stagger` 26 ms. Transition de page = crossfade + 6 px ; entrée de liste = fade + 4 px, décalage plafonné
 à 8 items ; rangée triée = glissement latéral 160 ms ; modal = scale 0.98 → 1. Transform/opacity seulement (le flou du voile
 est posé, pas animé). `prefers-reduced-motion` : tout passe en instantané.
-Exceptions, au Pipeline seulement. La carte tenue en main se soulève sur un ressort court (`--spring`, `--t-spring` 290 ms,
-rebond 0,3). L'emplacement de dépose anime sa hauteur (rangée de grille 0fr → 1fr, 160 ms) parce que la colonne doit
-grandir. Deux trajets sont lancés par script, en `transform` seul, et lisent leur durée et leur courbe dans `tokens.css`
-(jamais recopiées en JS ; le build réécrit « 220ms » en « .22s ») : la carte lâchée qui rejoint sa place (`--t-drop`) et
-les cartes voisines qui glissent quand un emplacement se referme (`--t-med`). Rien n'est animé pour un déplacement au clavier.
-Seconde exception, l'interrupteur (`components/ui/switch.tsx`, demande de Ben du 17/10) : ressort court `--ease-spring`
+Le Pipeline n'anime rien (28/10) : une ligne changée d'étape quitte la liste, la tuile change son compte ; la ligne glissée
+s'estompe le temps du trajet. Exception, l'interrupteur (`components/ui/switch.tsx`, demande de Ben du 17/10) : ressort court `--ease-spring`
 (période 220 ms, rebond 0,38 → ≈ 1 px de dépassement sur sa course de 14 px ; `--t-switch` 320 ms, la queue au-delà de 220 ms
 est sous le pixel ; échantillonné par `scripts/design/spring.mjs`). La pastille glisse en `transform` et s'étire en LARGEUR
 du côté où elle va (jamais `scaleX`, qui déformerait ses bouts ronds) : ses deux bords sont deux longueurs animées, le bord
@@ -349,7 +346,7 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
 - **signal** : une offre pas encore triée (Inbox, bloc « À trier » d'Aujourd'hui, toasts « Signal ignoré », raccourcis j/k).
 - **offre** : l'objet en général (Réglages « Exclut des offres », compteurs, ⌘K « Offres », fiche « Fiche de l'offre »).
 - **annonce** : la page d'origine (bouton « Annonce », lien du titre « Ouvrir l'annonce »).
-- **candidature** : une carte du Pipeline (« candidatures actives », « Ajouter une candidature dans Wishlist »).
+- **candidature** : une ligne du Pipeline (« candidatures actives », « Ajouter une candidature dans Wishlist »).
 - « opportunité » ne vit plus que dans le code (`Opportunity`, table `opportunity`).
 - **contact** : une personne du Réseau (jamais « relation », jamais « lead »).
 - **organisation** : là où un contact travaille, étudie ou est membre (côté offre, on dit « entreprise » ; « Lier à une

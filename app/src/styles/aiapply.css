@@ -35,7 +35,7 @@ code, pre, samp, .code-ed, .iv-sig, .iv-code, .pr-test pre, .pr-error, .pr-out p
 
 /* Graisses de la référence : 600 pour les titres (jamais 650-700), 500 pour les libellés. */
 h1, .m-title, .inbox-head h1, .dash-head h1, .board-head h1 { font-weight: 600; letter-spacing: -0.012em; }
-.f-title, .ag-title, .card-title, .dcard-head h2, .m-sect h3, .col-title { font-weight: 500; }
+.f-title, .ag-title, .dcard-head h2, .m-sect h3 { font-weight: 500; }
 b, strong { font-weight: 600; }
 
 /* ---------- Shell : deux panneaux flottants sur le fond ---------- */
@@ -452,13 +452,6 @@ b, strong { font-weight: 600; }
 
 .board-head { padding: 22px var(--gutter) 14px; align-items: center; }
 .board-note { padding-bottom: 0; }
-.col-k { background: var(--bg-inset); border: 0; border-radius: var(--r-5); padding: 12px 10px 10px; }
-.col-k.dragover { background: color-mix(in oklab, var(--accent) 7%, var(--bg-inset)); outline: 1px solid var(--accent-line); }
-.col-count { font-family: var(--font-ui); }
-.card { background: var(--bg-panel); border-color: var(--line); border-radius: var(--r-4); }
-.card:hover { background: var(--bg-panel); border-color: var(--line-strong); }
-:root[data-theme="light"] .card { box-shadow: var(--sh-1); }
-.card-title { font-weight: 500; }
 .arch { border-radius: var(--r-5); }
 
 .set-sect { padding: 18px 22px 20px; }

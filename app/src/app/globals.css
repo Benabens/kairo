@@ -512,12 +512,8 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .offer-retired h3 { display: flex; align-items: center; gap: 8px; }
 .offer-retired p + p { margin-top: 4px; }
 .f-meta .state-badge { height: 16px; margin-left: 6px; }
-/* Carte du Pipeline : le badge ne se rogne jamais ; la société se rogne avant lui, le lieu d'abord. */
-.card-org .state-badge { height: 16px; flex: none; }
 /* Candidature trouvée dans les e-mails (176) : une marque discrète, le détail en infobulle. */
 .card-found { display: inline-flex; flex: none; color: var(--ink-3); }
-.card-org:has(.state-badge) .co { flex: 0 1 auto; }
-.card-org:has(.state-badge) :is(.sep, .where) { display: none; }   /* le lieu reste dans l'infobulle */
 @media (max-width: 560px) { .process-form .process-fields { grid-template-columns: minmax(0, 1fr); } }
 
 /* Historique par entreprise (20/10) : une marque en phrase (pas un badge : casse normale), le
@@ -1003,66 +999,60 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .feed-aside .btn { margin-left: auto; }
 
 /* ============================================================
-   PAGE — Pipeline (kanban)
+   PAGE — Pipeline (entonnoir, choix de Ben du 28/10/2026, labo « suivi »)
    ============================================================ */
-/* Le tableau se range selon la largeur de SA page, pas celle de la fenêtre (la sidebar
-   change de taille) : colonnes côte à côte dès 952 px, bandes empilées en dessous —
-   jamais de défilement horizontal. `.board-scroll` porte le défilement de la page étroite
-   (une règle de conteneur ne peut pas styler son propre conteneur). */
+/* Six tuiles d'étape, puis la liste de l'étape choisie (le tableau d'Entreprises, `book-table.tsx`).
+   La page défile d'un seul tenant ; jamais de défilement horizontal : la tuile se range selon la
+   largeur de SA page (la sidebar change de taille), le tableau perd des colonnes puis se lit en blocs. */
 .board-page { flex: 1; min-height: 0; display: flex; flex-direction: column; container: board / inline-size; }
-.board-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.board-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .board-head { display: flex; align-items: flex-end; gap: 14px; padding: 22px var(--gutter) 15px; flex: none; }
 .board-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .board-note { font-size: 1.3rem; color: var(--ink-3); padding-bottom: 2px; }
 .board-note b { color: var(--ink-2); font-weight: 600; }
 .board-tools { margin-left: auto; display: flex; gap: 8px; }
+.board-tools > * { flex: none; }
 
-.boardwrap { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 var(--gutter) 12px; }
-.board {
-  --col-min: 170px;   /* cinq colonnes ouvertes tiennent dans 898 px */
-  --rail-w: 44px;     /* une colonne repliée */
-  --lane-top: 40px;   /* en-tête des colonnes quand il y a des couloirs */
-  /* Traits du glisser-déposer : ils DISENT où la carte était et où elle va — même plancher
-     que le texte (4,5:1 sur les panneaux, mesuré), pas celui des bordures de repos. */
-  --drop-line: var(--accent-bright);
-  --ghost-line: var(--ink-3);
-  display: grid; gap: 12px; height: 100%; align-items: stretch;
+/* ---- Les tuiles : une par étape, son compte, sa limite d'en-cours, ce qu'elle demande ---- */
+.fl-tiles { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 8px; margin: 2px var(--gutter) 18px; }
+.fl-tile { position: relative; min-width: 0; border-radius: var(--r-4); }
+.fl-tab {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: 100%; min-width: 0;
+  padding: 11px 14px 11px; text-align: left; border-radius: inherit;
+  background: var(--bg-panel); border: 1px solid color-mix(in oklab, var(--line) 45%, var(--line-strong));
+  transition: border-color var(--t-fast), background var(--t-fast);
 }
-.col-k {
-  display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  background: var(--bg-panel);
-  border: 1px solid color-mix(in oklab, var(--line) 45%, var(--line-strong));
-  border-radius: var(--r-4);
-  padding: 11px 10px 10px; transition: border-color var(--t-fast), background var(--t-fast);
-}
-.col-k.dragover { border-color: var(--accent-line); background: color-mix(in oklab, var(--accent) 5%, var(--bg-panel)); }
-.col-top { flex: none; position: relative; }
-.col-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px 12px; flex: none; }
-.col-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--col); flex: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--col) 16%, transparent); }
-.col-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.25rem; font-weight: 600; color: var(--ink); letter-spacing: -0.005em; }
-.col-count {
-  flex: none; white-space: nowrap;
-  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 1.1rem; color: var(--ink-3);
-  background: var(--bg-app); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px 7px;
-  transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast), transform var(--t-med) var(--ease);
-}
-/* Limite d'en-cours atteinte : le compteur passe en ambre — et le dit (« 4/4 »), la couleur ne porte pas l'information seule. */
-.col-count[data-wip="reached"], .col-count[data-wip="over"] {
-  color: var(--warn); border-color: color-mix(in oklab, var(--warn) 42%, var(--line));
-  background: color-mix(in oklab, var(--warn) 9%, var(--bg-app));
-}
-.col-count[data-wip="over"] { font-weight: 600; }
-/* Marges négatives : les deux boutons de 24 px ne grandissent pas l'en-tête. */
-.col-tools { display: flex; align-items: center; gap: 1px; margin: -3px -4px -3px auto; flex: none; }
+.fl-tab:hover { border-color: var(--line-strong); }
+.fl-tab[aria-selected="true"] { border-color: color-mix(in oklab, var(--st) 62%, var(--line-strong)); background: color-mix(in oklab, var(--st) 8%, var(--bg-panel)); }
+.fl-tab:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+/* Une ligne glissée au-dessus : la tuile dit « ici ». */
+.fl-tile[data-over] .fl-tab { border-color: var(--accent-bright); background: color-mix(in oklab, var(--accent) 10%, var(--bg-panel)); }
+.fl-top { display: flex; align-items: center; gap: 7px; max-width: 100%; padding-right: 22px; font-size: 1.25rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-top .st-dot { width: 7px; height: 7px; }
+.fl-count { font-size: 2.6rem; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.fl-count small { margin-left: 2px; font-size: 1.4rem; font-weight: 550; color: var(--ink-3); }
+/* Limite d'en-cours atteinte : le compte passe en ambre — et le dit (« 5/5 »), la couleur ne porte pas l'information seule. */
+.fl-count[data-wip], .fl-count[data-wip] small { color: var(--warn); }
+.fl-note { max-width: 100%; font-size: 1.15rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-note.danger { color: var(--danger); }
+.fl-note.warn { color: var(--warn); }
+.fl-tile.closed .fl-tab { background: transparent; border-style: dashed; }
+.fl-tile.closed .fl-top { padding-right: 0; }
+.fl-tile.closed .fl-count { color: var(--ink-2); }
+.fl-tile.closed .fl-tab[aria-selected="true"] { border-style: solid; }
+/* Le réglage de la limite : en haut à droite de la tuile, son panneau dessous, à sa largeur. */
+.fl-limit { position: absolute; top: 7px; right: 7px; }
+.fl-limit .col-menu { top: 28px; left: auto; right: -7px; width: max(100% + 14px, 220px); }
+.fl-tile:has(.col-menu) { z-index: var(--z-dropdown); }
+@media (pointer: coarse) { .fl-limit { top: 2px; right: 2px; } .fl-limit .col-tool { width: 40px; height: 40px; } }
+
 .col-tool {
   display: grid; place-items: center; width: 24px; height: 24px;
   border-radius: var(--r-1); color: var(--ink-4);
   transition: background var(--t-fast), color var(--t-fast);
 }
 .col-tool:hover, .col-tool[aria-expanded="true"] { background: var(--bg-card); color: var(--ink); }
-.col-fold { display: none; }   /* bandes empilées seulement : replier d'un geste */
-.col-dd { display: contents; }
-/* Réglages d'une colonne : panneau sous l'en-tête, à la largeur de la colonne. */
+/* Le réglage d'une étape (sa limite d'en-cours) : un petit panneau sous son bouton. */
 .col-menu {
   position: absolute; top: 27px; left: 0; right: 0; z-index: var(--z-dropdown);
   display: flex; flex-direction: column; gap: 7px; padding: 10px;
@@ -1074,22 +1064,7 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .col-menu-row .field-in { flex: 1; width: 0; min-width: 0; height: 28px; padding: 0 8px; font-size: 1.2rem; background: var(--bg-card); }
 .col-menu-row .field-in::placeholder { color: var(--ink-3); font-family: var(--font-ui); }
 .col-menu p { font-size: 1.1rem; line-height: 1.4; color: var(--ink-3); text-wrap: pretty; }   /* bg-raised : ink-3 mini */
-.col-menu-item {
-  height: 30px; margin: 1px -4px -4px; padding: 0 8px; border-radius: var(--r-1);
-  text-align: left; font-size: 1.2rem; font-weight: 500; color: var(--ink-2);
-}
-.col-menu-item:hover, .col-menu-item:focus-visible { background: var(--bg-card); color: var(--ink); }
-.col-add {
-  flex: none; display: flex; align-items: center; justify-content: center; gap: 6px;
-  width: calc(100% - 2px); height: 34px; margin: 0 1px 9px;
-  border: 1px dashed color-mix(in oklab, var(--line-strong) 55%, var(--ink-4));
-  border-radius: var(--r-2);
-  color: var(--ink-3); font-size: 1.2rem; font-weight: 500;
-  transition: border-color var(--t-fast), color var(--t-fast), background var(--t-fast);
-}
-.col-add svg { opacity: 0.9; }
-.col-add:hover { border-color: var(--accent); color: var(--accent-bright); background: color-mix(in oklab, var(--accent) 8%, transparent); }
-/* Formulaire d'ajout manuel, à la place du bouton « Ajouter » de la colonne. */
+/* Formulaire d'ajout manuel, sous la barre de la liste (« Ajouter »). */
 .col-addform {
   flex: none; display: flex; flex-direction: column; gap: 6px;
   margin: 0 1px 9px; padding: 9px;
@@ -1100,181 +1075,109 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .col-addform .err { font-size: 1.15rem; color: var(--danger); line-height: 1.4; text-wrap: pretty; }
 .col-addform .hint { font-size: 1.1rem; color: var(--ink-3); line-height: 1.35; text-wrap: pretty; }   /* bg-card */
 .col-addform .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; }
-.col-cards { flex: 1; min-height: 40px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 1px; }
 
-/* ---- Colonne repliée : une étiquette verticale et son compteur. Elle reçoit toujours les cartes. ---- */
-.col-k.rail { padding: 0; overflow: hidden; }
-.rail-btn {
-  flex: 1; display: flex; flex-direction: column; align-items: center; width: 100%; padding: 13px 0;
-  color: var(--ink-2); transition: background var(--t-fast), color var(--t-fast);
-}
-.rail-btn:hover { background: var(--hover); color: var(--ink); }
-/* Survolée par une carte : pas d'emplacement à ouvrir ici, c'est son contour qui dit « ici ». */
-.col-k.rail.dragover { border-color: var(--drop-line); }
-.rail-btn:focus-visible { outline-offset: -3px; border-radius: var(--r-4); }
-.rail-in { position: sticky; top: 13px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.rail-label { writing-mode: vertical-rl; font-size: 1.25rem; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; }
-.rail .col-count { padding: 1px 4px; letter-spacing: -0.03em; }   /* « 12/10 » tient dans l'étiquette */
-.rail .chev { display: none; color: var(--ink-4); }
-/* Une carte déposée sur une colonne repliée disparaît dedans : son compteur le marque —
-   posé d'un coup, il revient à lui en douceur (une transition : elle se reprend en route). */
-.col-k[data-received] .col-count {
-  transform: scale(1.2); color: var(--ink); border-color: var(--accent-line);
-  background: color-mix(in oklab, var(--accent) 38%, var(--bg-app));
-  transition-duration: 0s;
-}
+/* ---- La liste de l'étape : le tableau d'Entreprises, une ligne par candidature ---- */
+.fl-list { flex: none; padding: 0 var(--gutter) 28px; }
+.fl-list-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; }
+.fl-list-head h2 { font-size: 1.5rem; font-weight: 600; color: var(--ink); }
+.fl-list-head h2 span { font-weight: 450; color: var(--ink-3); }
+.fl-hint { margin-left: auto; font-size: 1.15rem; color: var(--ink-3); }
+.fl-hint kbd { font-family: var(--font-mono); font-size: 1.05rem; line-height: 1; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-0); padding: 2px 4px 1px; background: var(--bg-panel); }
+@media (pointer: coarse) { .fl-hint { display: none; } }
+.fl-add { max-width: 520px; margin: 0 0 12px; }
+.fl-add .col-addform { margin: 0; }
+/* La page défile, pas le tableau : l'en-tête du tableau colle en haut de la page, les menus des
+   pastilles débordent librement ; les coins arrondis sont portés par les cellules d'angle. */
+.fl-list .ent-wrap.panel { overflow: visible; min-height: 0; }
+.fl-list .ent-table thead th:last-child { border-top-right-radius: var(--r-4); }
+.fl-list .ent-table thead th:first-child { border-top-left-radius: var(--r-4); }
+.fl-list .ent-table th.ent-th-step { padding: 0 10px; font-weight: 550; }
+.fl-list .ent-table th.ent-th-step .ent-sort { padding: 0; }
+.fl-list .ent-table tbody:last-child > tr:last-child > * { border-bottom: 0; }
 
-.card {
-  position: relative;
-  background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--r-3);
-  padding: 12px 13px 11px 16px; cursor: grab; flex: none;
-  transition: border-color var(--t-fast), background var(--t-fast);
-}
-.card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 var(--r-0) var(--r-0) 0; background: var(--col); }
-.card:hover { border-color: var(--line-strong); background: var(--bg-raised); }   /* élévation = palier de surface, pas d'ombre décorative */
-.card:focus-visible { border-color: var(--accent-line); }
-.card-title { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.008em; line-height: 1.34; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.card-org { display: flex; align-items: center; gap: 7px; margin-top: 9px; font-size: 1.15rem; color: var(--ink-3); min-width: 0; }
-.card-org .tile { width: var(--tile-card); height: var(--tile-card); border-radius: var(--r-0); font-size: 0.8rem; }
-.card-org .co { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.card-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.card-age { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; min-width: 0; white-space: nowrap; font-size: 1.15rem; color: var(--ink-3); }
-.card-age svg { opacity: 0.6; }
+/* Une ligne de texte par candidature (décision 4 du labo) : intitulé, note, lieu et annonce sur la
+   ligne du poste ; la prochaine action à côté de la pastille ; le texte rogné reste dans la page (⌘F). */
+.ent-table.dense { table-layout: fixed; }
+.ent-table.dense thead th:nth-child(1) { width: 150px; }
+.ent-table.dense thead th:nth-child(3) { width: 96px; }
+.ent-table.dense thead th:nth-child(4) { width: 250px; }
+.ent-table.dense thead th:nth-child(5) { width: 92px; }
+.ent-table.dense thead th:nth-child(6) { width: 140px; }
+.ent-table.dense thead th:nth-child(7) { width: 126px; }
+.ent-table.dense th[class^="ent-th-"] { min-width: 0; }
+.ent-table.dense tbody th, .ent-table.dense tbody td { padding-top: 5px; padding-bottom: 5px; }
+.ent-table.dense tr.ent-row > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.ent-table.dense tr.ent-row > td.ent-step { overflow: visible; }
+.ent-table.dense .ent-title { max-width: none; }
+.ent-table.dense tr.ent-row .ent-title .ent-sub { display: inline; margin: 0 0 0 8px; }
+.ent-table.dense tr.ent-row .ent-co-child { padding-left: 0; overflow: hidden; text-overflow: ellipsis; }
+.ent-table.dense tr.ent-row .ent-co-child .ent-aliases { display: none; }
+.ent-table.dense tr.ent-row .ent-blocked .ent-sub { display: none; }
+.ent-table.dense tr.ent-sum > *:not(.ent-co) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ent-table.dense tr.ent-sum .ent-sub { display: none; }
+.ent-table.dense tr.ent-sum .ent-co-in { align-items: center; }
+.ent-table.dense tr.ent-sum .ent-aliases { display: none; }
+.ent-table.dense tr.ent-sum > * { padding-top: 7px; padding-bottom: 7px; }
 
-/* ---- Glisser-déposer ----
-   La carte saisie ne bouge pas : elle reste à sa place, vidée — c'est son emplacement, à sa
-   taille exacte. Ce qu'on tient en main est une copie, dans une couche au-dessus de la page. */
-.card.ghost, .card-slot .card { background: transparent; border-style: dashed; border-color: var(--ghost-line); cursor: grabbing; }
-.card.ghost > *, .card-slot .card > * { visibility: hidden; }
-.card.ghost::before, .card-slot .card::before { content: none; }
-.card.ghost.target, .card-slot[data-open] .card { border-color: var(--drop-line); background: color-mix(in oklab, var(--accent) 6%, transparent); }
-/* Emplacement de dépose dans une autre colonne : la carte telle qu'elle y arrivera (même
-   contenu, donc même taille), vidée. Il s'ouvre une fois, au rang où le tableau la rangera,
-   et ne bouge plus. Hauteur animée (rangée de grille 0fr → 1fr, rien d'autre) : la colonne
-   doit grandir, il n'y a pas d'équivalent en transform — comme pour un accordéon. L'écart
-   de 8 px entre deux cartes est DANS ce qui se replie ; la marge négative, fixe, annule
-   celui que la colonne ajoute après l'emplacement : fermé, il ne prend aucune place. */
-.card-slot {
-  flex: none; display: grid; grid-template-rows: 0fr; margin-bottom: -8px; opacity: 0;
-  transition: grid-template-rows var(--t-sort) var(--ease), opacity var(--t-sort) var(--ease);
+/* La pastille d'étape (un menu) et la prochaine action à côté. */
+.st-dd { display: inline-block; vertical-align: middle; }
+.st-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 8px;
+  border-radius: var(--r-pill); border: 1px solid color-mix(in oklab, var(--st) 40%, var(--line));
+  background: color-mix(in oklab, var(--st) 11%, var(--bg-app));
+  font-size: 1.15rem; font-weight: 550; color: var(--ink); white-space: nowrap;
+  transition: border-color var(--t-fast);
 }
-.card-slot[data-open] { grid-template-rows: 1fr; opacity: 1; }
-.card-slot > div { min-height: 0; overflow: hidden; }
-.card-slot .card { margin-bottom: 8px; }
-/* La carte tenue en main : soulevée (ombre de surface flottante), inclinée de 3°, sur un
-   ressort court. À la dépose (`[data-dropping]`), elle retombe à plat pendant le trajet. */
-.lift-box { width: 100%; height: 100%; }
-.card.lifted {
-  height: 100%; cursor: grabbing;
-  background: var(--bg-raised); border-color: var(--line-strong);
-  transform: rotate(3deg) scale(1.03);
-  transition: transform var(--t-spring) var(--spring);
-}
-.card.lifted::after {
-  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
-  box-shadow: var(--sh-3); transition: opacity var(--t-med) var(--ease);
-}
-@starting-style {
-  .card.lifted { transform: none; }
-  .card.lifted::after { opacity: 0; }
-}
-.drag-layer[data-dropping] .card.lifted { transform: none; transition: transform var(--t-drop) var(--ease); }
-.drag-layer[data-dropping] .card.lifted::after { opacity: 0; transition-duration: var(--t-drop); }
-/* Mouvement réduit : la carte tenue garde son ombre, pas son inclinaison (le reste est instantané, règle globale). */
-@media (prefers-reduced-motion: reduce) { .card.lifted { transform: none; } }
-
-/* ---- Couloirs (par espace ou par priorité) : un en-tête qui replie son couloir ---- */
-.lane-head, .lane-tag { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.lane-head button, .lane-tag button {
-  flex: none; display: inline-flex; align-items: center; gap: 7px;
-  height: 26px; margin-left: -4px; padding: 0 7px 0 4px; border-radius: var(--r-1);
-  font-size: 1.2rem; font-weight: 600; color: var(--ink-2);
-  transition: background var(--t-fast), color var(--t-fast);
-}
-.lane-head button:hover, .lane-tag button:hover { background: var(--hover); color: var(--ink); }
-.lane-head .chev, .lane-tag .chev { color: var(--ink-4); transition: transform var(--t-fast) var(--ease); }
-.lane-head.open .chev, .lane-tag.open .chev { transform: rotate(90deg); }
-.lane-hint, .lane-count { font-size: 1.1rem; font-weight: 500; color: var(--ink-3); }
-.lane-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.15rem; color: var(--ink-3); }
-.lane-rule { flex: 1; min-width: 12px; height: 1px; background: var(--line-soft); }
-.lane-tag { display: none; }
-
-@container board (width >= 952px) {
-  /* Couloirs, colonnes côte à côte. La grille du tableau porte les rangées (un en-tête
-     de couloir, puis ses cellules) et chaque colonne les reprend (subgrid) : un couloir
-     est à la même hauteur d'une colonne à l'autre. Chaque cellule est son propre panneau.
-     Rangées : en-tête des colonnes (hauteur fixe), 2 par couloir, puis le reste de la page. */
-  .board[data-lanes] {
-    height: auto; min-height: 100%; row-gap: 0;
-    grid-template-rows: var(--lane-top) repeat(var(--lane-rows), auto) minmax(0, 1fr);
-  }
-  .board[data-lanes] > .col-k { grid-row: 1 / -1; }
-  /* Une seule piste, tout y est placé à la main : l'en-tête couvre toutes les rangées, un
-     placement automatique enverrait les cellules dans une seconde colonne. */
-  .board[data-lanes] > .col-k:not(.rail) {
-    display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr);
-    background: none; border: 0; border-radius: 0; padding: 0;
-  }
-  .board[data-lanes] .col-top, .board[data-lanes] .col-cards { grid-column: 1; }
-  .board[data-lanes] > .col-k.rail { position: relative; z-index: var(--z-sticky); }   /* d'un seul tenant : les couloirs passent dessous */
-  /* L'en-tête des colonnes reste en vue : sa zone de grille couvre toute la colonne
-     (un élément collant ne sort pas de sa zone), sa hauteur est celle de la première rangée. */
-  .board[data-lanes] .col-top {
-    grid-row: 1 / -1; align-self: start; position: sticky; top: 0; z-index: var(--z-sticky);
-    display: flex; align-items: center; gap: 2px; height: var(--lane-top);
-    background: var(--bg-app);
-  }
-  .board[data-lanes] .col-head { flex: 1; min-width: 0; padding: 0 0 0 4px; }
-  .board[data-lanes] .col-tools { margin: 0 0 0 auto; }
-  /* « Ajouter » devient un bouton d'icône dans l'en-tête ; son formulaire s'ouvre dessous, par-dessus les cartes. */
-  .board[data-lanes] .col-add { order: 1; width: 24px; height: 24px; margin: 0; border: 0; border-radius: var(--r-1); color: var(--ink-4); }
-  .board[data-lanes] .col-add:hover { background: var(--bg-card); color: var(--ink); }
-  .board[data-lanes] .col-add span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .board[data-lanes] .col-addform { position: absolute; top: calc(100% - 4px); left: 0; right: 0; z-index: var(--z-dropdown); margin: 0; box-shadow: var(--sh-2); }
-  .board[data-lanes] .col-menu { top: calc(100% - 4px); }
-  .board[data-lanes] .col-cards {
-    flex: none; min-height: 52px; overflow: visible; padding: 8px;
-    background: var(--bg-panel); border: 1px solid color-mix(in oklab, var(--line) 45%, var(--line-strong)); border-radius: var(--r-3);
-    transition: border-color var(--t-fast), background var(--t-fast);
-  }
-  .board[data-lanes] .col-cards[data-target] { border-color: var(--accent-line); background: color-mix(in oklab, var(--accent) 5%, var(--bg-panel)); }
-  /* Positionné, sans z-index : au-dessus des colonnes (qu'il traverse), sous les en-têtes collants et les étiquettes. */
-  .board[data-lanes] > .lane-head { position: relative; padding: 12px 2px 6px; }
-  @media (pointer: coarse) {
-    .board { --lane-top: 48px; }
-    .board[data-lanes] .col-add { width: 44px; height: 44px; }
-  }
-}
+.st-pill .st-dot { width: 7px; height: 7px; }
+.st-pill svg { color: var(--ink-3); }
+.st-pill:hover, .st-pill[aria-expanded="true"] { border-color: color-mix(in oklab, var(--st) 72%, var(--line)); }
+.st-pill:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.st-menu { min-width: 200px; z-index: var(--z-dropdown); }
+.st-menu button .st-dot { width: 7px; height: 7px; }
+.st-menu button.sep { margin-top: 4px; position: relative; }
+.st-menu button.sep::before { content: ""; position: absolute; left: 6px; right: 6px; top: -3px; height: 1px; background: var(--line); }
+.ent-next { margin-left: 8px; font-size: 1.15rem; color: var(--ink-2); vertical-align: middle; }
+.ent-next.danger { color: var(--danger); }
+.ent-next.warn { color: var(--warn); }
+button.ent-next { padding: 0; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+button.ent-next:hover { text-decoration-color: currentColor; }
+.ent-step .state-badge, .ent-step .card-found { margin-left: 8px; vertical-align: middle; }
+/* Glisser une ligne sur une tuile (souris) : on la saisit n'importe où, elle s'estompe le temps du trajet. */
+@media (pointer: fine) { .fl-list tr[draggable="true"] { cursor: grab; } }
+.fl-list tr.dragging > * { opacity: 0.45; }
 
 @container board (width < 952px) {
-  /* Bandes empilées : la page défile, chaque colonne est une bande, repliée en une ligne.
-     Les cartes restent en une colonne (l'emplacement de dépose s'ouvre comme sur grand écran). */
-  .board-scroll { overflow-y: auto; }
-  .boardwrap { flex: none; overflow: visible; }
-  .board { display: flex; flex-direction: column; gap: 10px; height: auto; }
-  .col-k { flex: none; }
-  .col-fold { display: grid; }
-  .col-cards { flex: none; min-height: 0; overflow: visible; }
-  .rail-btn { flex-direction: row; min-height: 44px; padding: 0 12px; }
-  .rail-btn:focus-visible { border-radius: var(--r-4); }
-  .rail-in { position: static; flex: 1; flex-direction: row; gap: 8px; }
-  .rail-label { writing-mode: horizontal-tb; order: -1; }
-  .rail .col-dot { order: -2; }
-  .rail .chev { display: block; margin-left: auto; transform: rotate(90deg); }
-  .board > .lane-head { display: none; }
-  /* Dans une bande, un couloir ne s'annonce que s'il y a des cartes ; replié, son compte suffit. */
-  .lane-tag { display: flex; margin: 2px 0 6px; }
-  .lane-tag[data-empty], .lane-tag .lane-sum { display: none; }
-  .col-cards + .lane-tag { margin-top: 10px; }
+  .fl-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@container board (width >= 560px) and (width < 952px) {
-  /* Bandes larges (tablette, petite fenêtre) : plusieurs cartes par rangée. Un emplacement
-     fermé y prendrait une case : il n'existe qu'ouvert, et s'ouvre sans transition. */
-  .col-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: start; }
-  .col-rest-empty { grid-column: 1 / -1; }
-  .card-slot { margin-bottom: 0; }
-  .card-slot .card { margin-bottom: 0; }
-  .card-slot:not([data-open]) { display: none; }
+@container board (width < 1180px) {
+  /* Moins large : l'historique de l'entreprise reste sur sa ligne de synthèse, plus sur chaque ligne. */
+  .ent-table.dense th:nth-child(n + 6), .ent-table.dense td:nth-child(n + 6) { display: none; }
+}
+@container board (width < 900px) {
+  .ent-table.dense th:nth-child(n + 5), .ent-table.dense td:nth-child(n + 5) { display: none; }
+  .ent-table.dense th:nth-child(3), .ent-table.dense td:nth-child(3) { display: none; }
+  .fl-hint { margin-left: 0; }
+}
+@container board (width < 720px) {
+  /* Téléphone : une candidature = un bloc (entreprise, poste, pastille), jamais de défilement horizontal. */
+  .fl-list .ent-table, .fl-list .ent-table tbody, .fl-list .ent-table tr { display: block; }
+  .fl-list .ent-table thead, .fl-list .ent-table caption { display: none; }
+  .fl-list .ent-table tr.ent-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 10px 12px; background: var(--bg-card); }
+  .fl-list .ent-table tr.ent-sum > * { display: block; padding: 0; border: 0; background: none; position: static; }
+  .fl-list .ent-table tr.ent-sum > *:nth-child(n + 3) { display: none; }
+  .fl-list .ent-table tr.ent-sum .ent-count { flex-basis: 100%; font-size: 1.15rem; white-space: normal; }
+  .fl-list .ent-table tr.ent-sum > .ent-step { display: block; flex-basis: 100%; font-size: 1.15rem; }
+  .fl-list .ent-table tr.ent-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .fl-list .ent-table tr.ent-row > * { display: none; padding: 0; border: 0; background: none; position: static; max-width: none; white-space: normal; }
+  .fl-list .ent-table tr.ent-row > .ent-title, .fl-list .ent-table tr.ent-row > .ent-step { display: block; }
+  .fl-list .ent-table tr.ent-row .ent-title .ent-sub { display: block; margin: 2px 0 0; }
+  .fl-list .ent-table tr.ent-row > .ent-step { white-space: normal; }
+  .fl-list .ent-table tr.ent-row > .ent-step .ent-next { display: inline; }
+  .fl-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-count { font-size: 2.2rem; }
+  .fl-top, .fl-note { white-space: normal; }
+  .fl-list .toolbar { flex-wrap: wrap; }
+  .fl-list .ent-search { max-width: none; flex-basis: 100%; }
 }
 
 .arch { flex: none; margin: 10px var(--gutter) 18px; }
@@ -1500,15 +1403,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 /* Écrans tactiles : cibles ≥ 44 px (le rendu souris/desktop est inchangé). */
 @media (pointer: coarse) {
   .btn, .filter, .tier, .iconbtn, .side-link, .side-me, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
-  .tiers-reset, .tag-more, .col-add, .block-link, .field-in, .net-select, .side-search, .side-sub, .side-menu-item, .kpi, .upd-btn, .th-btn, .seg button { min-height: 44px; }
+  .tiers-reset, .tag-more, .block-link, .field-in, .net-select, .side-search, .side-sub, .side-menu-item, .kpi, .upd-btn, .th-btn, .seg button { min-height: 44px; }
   .offer-crumbs a { display: inline-flex; align-items: center; min-height: 44px; }
-  /* Pipeline : boutons d'en-tête de colonne et de couloir à 44 px, sans grandir l'en-tête (marges négatives). */
-  .col-tool { width: 44px; height: 44px; }
-  .col-tools { margin: -13px -12px -13px auto; gap: 0; }
-  .lane-head button, .lane-tag button { height: 44px; }
-  .col-menu-item { height: 40px; }
-  /* L'appui long saisit la carte : il ne doit ouvrir ni l'aperçu du lien du titre ni une sélection de texte. */
-  .card { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .elig-met > summary { padding: 14px 0; }   /* 44 px, le triangle natif reste */
   .iconbtn, .side-more, .side-chev { min-width: 44px; }
   .btn-sm { min-height: 40px; }
@@ -1648,12 +1544,6 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .block-empty {
   padding: 16px 4px 8px; font-size: 1.2rem; color: var(--ink-4); line-height: 1.5;
 }
-/* Colonne de pipeline vide au repos (masquée quand une carte la survole : l'emplacement de dépose prend le relais) */
-.col-rest-empty {
-  margin: 2px 1px; padding: 16px 10px; text-align: center;
-  font-size: 1.1rem; color: var(--ink-4);
-}
-.col-k.dragover .col-rest-empty { display: none; }
 /* Réglages (propriétaire) → réussite de Candidater par plateforme : tableaux denses, tokens existants. */
 .stats-period { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
 .stats-period .btn[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
@@ -2406,19 +2296,6 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 /* Lier au Réseau (sur demande, depuis « Plus ») */
 .net-link-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-/* Carte Pipeline : une ligne d'état + lieu */
-/* La société ne se rogne jamais la première : le lieu prend la place qui reste (infobulle = lieu complet). */
-.card-org { gap: 6px; }
-.card-org .co { flex: 0 0 auto; max-width: calc(100% - 30px); }
-.card-org .where { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
-.card-org .sep { color: var(--line-strong); }
-.card-line { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 1.15rem; line-height: 1.4; color: var(--ink-2); min-width: 0; white-space: nowrap; }
-.card-line .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.card-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
-.card-age.late { color: var(--warn); }
-.card-age.late svg { opacity: 1; }
-.card-line.warn .card-dot { background: var(--warn); }
-.card-line.danger .card-dot { background: var(--danger); }
 
 /* Aujourd'hui : la prochaine action porte l'urgence en couleur de texte */
 .ag-next.danger { color: var(--danger); }
@@ -2691,13 +2568,9 @@ button.todo-body .todo-text { text-decoration: underline transparent; text-under
 .settings-head { margin-bottom: 4px; }
 .set-sect { margin-top: 14px; padding: 16px 20px 18px; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); }
 .set-sect .set-sect { margin-top: 18px; padding: 14px 0 0; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-/* Pipeline : la colonne visée par la sidebar se signale un instant. */
-.col-k.col-focus { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
 
-/* Thème clair : le corps des colonnes du Pipeline prend l'inset (cartes blanches dessus), le voile se contente d'un flou léger. */
-:root[data-theme="light"] .col-k { background: var(--bg-inset); }
+/* Thème clair : le voile se contente d'un flou léger. */
 :root[data-theme="light"] .scrim.open { backdrop-filter: blur(4px); }
-:root[data-theme="light"] .card:hover { background: var(--bg-panel); }
 :root[data-theme="light"] .tile { box-shadow: none; }
 
 @media (max-width: 1100px) {

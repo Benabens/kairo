@@ -1,18 +1,19 @@
 /**
- * Règles du tableau du Pipeline — pures (ni React, ni store), testées seules :
- * les réglages du compte (limites d'en-cours, colonnes repliées, couloirs), l'état
- * d'une limite, la découpe en couloirs et le rang où une carte déposée arrive.
+ * Réglages du Pipeline du compte — purs (ni React, ni store), testés seuls : les limites
+ * d'en-cours par étape et l'état d'une limite (elle prévient, elle ne bloque rien).
  *
  * Les réglages vivent dans `pipeline_pref.prefs` (migration 120), un objet JSON par
  * compte. `parsePipelinePrefs` est la seule lecture : tout ce qui n'a pas la bonne
- * forme est écarté, jamais deviné.
+ * forme est écarté, jamais deviné. Les colonnes repliées et les couloirs datent du
+ * kanban (remplacé par l'entonnoir le 28/10/2026, `pipeline-funnel.ts`) : leur forme est
+ * encore lue et réécrite telle quelle, plus rien ne s'en sert.
  */
-import { HIDDEN_TIERS, KANBAN_COLUMNS, SCORE_TIERS, SPACES, tierOf } from "./constants";
-import type { ApplicationStatus, Space } from "./types";
+import { HIDDEN_TIERS, KANBAN_COLUMNS, SCORE_TIERS, SPACES } from "./constants";
+import type { ApplicationStatus } from "./types";
 
 export type LaneMode = "none" | "space" | "priority";
 
-/** Le choix proposé dans l'en-tête du Pipeline, dans cet ordre. */
+/** Les couloirs du kanban (lus pour garder la forme des réglages). */
 export const LANE_MODES: { id: LaneMode; label: string }[] = [
   { id: "none", label: "Aucun" },
   { id: "space", label: "Par espace" },
@@ -25,10 +26,10 @@ export interface PipelinePrefs {
    * (`DEFAULT_WIP_LIMITS`, aucune pour la plupart) ; `null` : aucune, choisi par la personne.
    */
   limits: Partial<Record<ApplicationStatus, number | null>>;
-  /** Colonnes repliées en étiquette. */
+  /** Colonnes repliées en étiquette (kanban, gardé tel quel). */
   collapsed: ApplicationStatus[];
   lanes: LaneMode;
-  /** Couloirs ouverts ou fermés à la main. Absent : la règle (`FEW_CARDS`). */
+  /** Couloirs ouverts ou fermés à la main (kanban, gardé tel quel). */
   laneOpen: Record<string, boolean>;
 }
 
@@ -41,9 +42,6 @@ export const DEFAULT_PIPELINE_PREFS: PipelinePrefs = { limits: {}, collapsed: []
  */
 export const DEFAULT_WIP_LIMITS: Partial<Record<ApplicationStatus, number>> = { replied: 5, interview: 4 };
 export const WIP_LIMIT_MAX = 99;
-
-/** Un couloir de deux cartes ou moins s'ouvre replié (sauf le couloir d'ancrage). */
-export const FEW_CARDS = 2;
 
 const COLUMN_IDS: ApplicationStatus[] = KANBAN_COLUMNS.map((c) => c.status);
 
@@ -80,7 +78,7 @@ export function parsePipelinePrefs(raw: unknown): PipelinePrefs {
   return { limits, collapsed, lanes, laneOpen };
 }
 
-/** La limite d'une colonne : celle de la personne, sinon celle par défaut, sinon aucune. */
+/** La limite d'une étape : celle de la personne, sinon celle par défaut, sinon aucune. */
 export function limitOf(prefs: PipelinePrefs, column: ApplicationStatus): number | null {
   if (column in prefs.limits) return prefs.limits[column] ?? null;
   return DEFAULT_WIP_LIMITS[column] ?? null;
@@ -92,78 +90,10 @@ export function withLimit(prefs: PipelinePrefs, column: ApplicationStatus, limit
   return { ...prefs, limits: { ...prefs.limits, [column]: limit } };
 }
 
-export function withCollapsed(prefs: PipelinePrefs, column: ApplicationStatus, collapsed: boolean): PipelinePrefs {
-  const set = new Set(prefs.collapsed);
-  if (collapsed) set.add(column);
-  else set.delete(column);
-  return { ...prefs, collapsed: COLUMN_IDS.filter((c) => set.has(c)) };
-}
-
-export function withLaneOpen(prefs: PipelinePrefs, lane: string, open: boolean): PipelinePrefs {
-  return { ...prefs, laneOpen: { ...prefs.laneOpen, [lane]: open } };
-}
-
 export type WipState = "none" | "under" | "reached" | "over";
 
-/** Une limite prévient, elle n'empêche rien : atteinte ou dépassée, l'en-tête passe en ambre. */
+/** Une limite prévient, elle n'empêche rien : atteinte ou dépassée, le compte de l'étape passe en ambre. */
 export function wipState(count: number, limit: number | null): WipState {
   if (limit === null) return "none";
   return count < limit ? "under" : count === limit ? "reached" : "over";
-}
-
-export interface Lane<T> {
-  /** `all` (pas de couloirs), `space:<espace>` ou `tier:<palier>`. */
-  id: string;
-  label: string;
-  /** Précision du libellé (la tranche de notes d'un palier). */
-  hint: string | null;
-  cards: T[];
-  open: boolean;
-}
-
-interface LaneCard {
-  space: Space;
-  score: number | null;
-}
-
-
-export function laneIdOf(mode: LaneMode, card: LaneCard): string {
-  if (mode === "space") return `space:${card.space}`;
-  if (mode === "priority") return `tier:${tierOf(card.score)}`;
-  return "all";
-}
-
-/**
- * Découpe des cartes (déjà dans l'ordre du tableau) en couloirs. Un couloir sans carte
- * n'est pas montré. Ouvert par défaut s'il a plus de `FEW_CARDS` cartes ou s'il est le
- * couloir d'ancrage — l'espace courant, sinon le plus fourni ; par priorité, le premier —
- * pour qu'activer les couloirs ne replie jamais tout le tableau.
- */
-export function buildLanes<T extends LaneCard>(
-  mode: LaneMode,
-  cards: T[],
-  current: Space,
-  laneOpen: Record<string, boolean> = {},
-): Lane<T>[] {
-  if (mode === "none") return [{ id: "all", label: "", hint: null, cards, open: true }];
-  const lanes = (mode === "space" ? SPACE_LANES : TIER_LANES)
-    .map((l) => ({ ...l, cards: cards.filter((c) => laneIdOf(mode, c) === l.id) }))
-    .filter((l) => l.cards.length > 0);
-  const biggest = lanes.reduce<(typeof lanes)[number] | null>((best, l) => (best && best.cards.length >= l.cards.length ? best : l), null);
-  const anchor =
-    mode === "space" ? (lanes.find((l) => l.id === `space:${current}`) ?? biggest)?.id : lanes[0]?.id;
-  return lanes.map((l) => ({ ...l, open: laneOpen[l.id] ?? (l.cards.length > FEW_CARDS || l.id === anchor) }));
-}
-
-/**
- * Rang où une carte arrive dans une cellule (colonne × couloir) : les cartes n'ont pas
- * d'ordre à la main, le tableau les range toujours de la même façon — l'emplacement de
- * dépose s'ouvre donc là, une fois, où que soit le pointeur dans la colonne.
- * `order` : toutes les cartes du tableau, dans son ordre ; `cell` : celles de la cellule.
- */
-export function landingIndex(order: readonly string[], cell: readonly string[], id: string): number {
-  const rank = order.indexOf(id);
-  if (rank < 0) return cell.length;
-  const before = new Set(order.slice(0, rank));
-  return cell.filter((c) => before.has(c)).length;
 }
