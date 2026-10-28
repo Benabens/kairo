@@ -10,7 +10,7 @@
  * Le CV se lit dans le navigateur, le découpage se corrige avant d'être enregistré, les
  * propositions du modèle arrivent par la file.
  */
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MoreMenu, type MoreItem } from "@/components/modal/more-menu";
@@ -85,8 +85,8 @@ async function copy(text: string, file: string): Promise<void> {
 export function CvPage() {
   const cv = useCv();
   const { state } = cv;
-  const router = useRouter();
   const params = useSearchParams();
+  const [lineId, setLineId] = useState<string | null>(() => params.get("ligne"));
   const [drafts, setDrafts] = useState<DraftLine[] | null>(null);
   const [reading, setReading] = useState(false);
   const [pasting, setPasting] = useState(false);
@@ -101,8 +101,7 @@ export function CvPage() {
 
   const live = useMemo(() => state.lines.filter((l) => !l.retiredAt), [state.lines]);
   const retired = useMemo(() => state.lines.filter((l) => l.retiredAt), [state.lines]);
-  const selectedId = params.get("ligne");
-  const selected = selectedId ? (state.lines.find((l) => l.id === selectedId) ?? null) : null;
+  const selected = lineId ? (state.lines.find((l) => l.id === lineId) ?? null) : null;
   const toPropose = live.filter((l) => !l.proposal && !isPending(l) && l.kind !== "skills");
   const demo = state.mode === "demo";
   const states = useMemo(() => new Map(live.map((l) => [l.id, lineState(l, state.lines)] as const)), [live, state.lines]);
@@ -116,7 +115,16 @@ export function CvPage() {
     return { tone: st?.tone ?? null, icon: st ? MARK_ICON[st.tone] : null, label: [kinds.get(id), st?.label].filter(Boolean).join(", ") };
   };
 
-  const select = useCallback((id: string) => router.replace(`/cv?ligne=${id}`, { scroll: false }), [router]);
+  /** La ligne ouverte. L'adresse suit par l'historique natif : une navigation de Next relancerait le rendu
+   *  serveur du shell et rendrait le focus au conteneur de la page (la personne au clavier perdrait sa ligne). */
+  const showLine = useCallback((id: string | null) => {
+    setLineId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("ligne", id);
+    else url.searchParams.delete("ligne");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  const select = showLine;
   // Sous 1100 px, la fiche monte du bas : une fois ouverte (la page a alors la place de défiler),
   // la ligne choisie remonte en haut, au-dessus d'elle.
   const shownId = selected?.id ?? null;
@@ -127,10 +135,10 @@ export function CvPage() {
   /** Le focus va à une ligne : dans la page A4, ou parmi les lignes hors du CV actuel. */
   const focusLine = (id: string) => requestAnimationFrame(() => (document.getElementById(paperLineId(id)) ?? document.getElementById(`cv-oldline-${id}`))?.focus());
   const closeSheet = useCallback(() => {
-    router.replace("/cv", { scroll: false });
+    showLine(null);
     // Le focus revient à la ligne qu'on vient de quitter.
-    if (selectedId) focusLine(selectedId);
-  }, [router, selectedId]);
+    if (lineId) focusLine(lineId);
+  }, [showLine, lineId]);
 
   // Échap ferme la fiche — sauf dans un champ, un menu ou une fenêtre, qui gardent leur Échap.
   useEffect(() => {
@@ -204,10 +212,11 @@ export function CvPage() {
     if (ok) setDrafts(null);
   };
 
+  // Une ligne demandée par l'adresse qui n'existe pas (ou plus) : la page s'ouvre sans fiche.
   useEffect(() => {
-    if (!state.ready || !params.get("ligne") || selected) return;
-    router.replace("/cv", { scroll: false });
-  }, [state.ready, params, selected, router]);
+    if (!state.ready || !lineId || selected) return;
+    showLine(null);
+  }, [state.ready, lineId, selected, showLine]);
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -384,7 +393,7 @@ export function CvPage() {
                 onUpdateText={(text) => void cv.updateText(selected.id, text)}
                 onDelete={() => {
                   void cv.removeLine(selected.id);
-                  router.replace("/cv", { scroll: false });
+                  showLine(null);
                   requestAnimationFrame(() => document.querySelector<HTMLElement>(".pp [data-pline][tabindex='0']")?.focus());
                 }}
                 onClose={closeSheet}

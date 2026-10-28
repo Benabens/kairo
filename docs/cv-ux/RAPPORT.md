@@ -57,6 +57,7 @@ Relecture à deux agents (standards et spec) avant la PR :
 9. **Menu dupliqué** : remplacé par `MoreMenu`.
 10. **Page A4.** Les props propres au jury (`hot`, `flash`, `showChanges`) sont facultatives. `paperLineId` est partagé, et le repère se décrit (ton, icône, libellé) au lieu d'être construit par la page.
 11. **DESIGN.md** décrit la nouvelle page.
+12. **Vu sur le build de production** (`next start`) : choisir une ligne passait par `router.replace` (`?ligne=`). Next naviguait alors, rendait le focus au conteneur de la page (au clavier, la personne perdait sa ligne) et relançait le rendu serveur du shell. La ligne ouverte est maintenant un état de la page, et l'adresse suit par l'historique natif, comme le Pipeline (`funnel.tsx`). Le lien `/cv?ligne=…` de la préparation d'entretien marche toujours.
 
 Laissé en l'état (jugements) :
 
@@ -65,13 +66,13 @@ Laissé en l'état (jugements) :
 
 ## Vérifications (28/10)
 
-- **`docs/cv-ux/verifier.mjs`** : 8 parcours dans Chrome, aucune erreur console. Ils couvrent l'arrivée, le clic, les onglets au clavier, Échap et le focus, ↓ Entrée, les menus, le collage, le découpage sur une colonne, l'impression en vrai lien et le téléphone dans les deux thèmes. Commande en tête du fichier.
+- **`docs/cv-ux/verifier.mjs`** : 8 parcours dans Chrome, aucune erreur console. Ils passent en `next dev` et sur le build de production (`next start`). Ils couvrent l'arrivée, le clic, les onglets au clavier, Échap et le focus, ↓ Entrée, les menus, le collage, le découpage sur une colonne, l'impression en vrai lien et le téléphone dans les deux thèmes. Commande en tête du fichier.
 - **Menu « Plus » de la fiche d'une offre** (`/offres/op-001`, démo) : ses actions s'affichent, Échap le ferme et le focus revient au bouton.
-- **`docs/cv-jury/verifier.mjs`** sur la même branche : 19 / 19 (la page du CV adapté partage `Paper` et les onglets).
+- **`docs/cv-jury/verifier.mjs`** sur la même branche : 19 / 19, en dev et en production (la page du CV adapté partage `Paper` et les onglets). En `next start` local, sa dernière vérification (« aucune erreur console ») voit le 404 du script de Vercel Analytics, qui n'existe que sur Vercel.
 - **axe-core (WCAG 2.1 A / AA et bonnes pratiques)** sur `/cv` : 0 violation dans 12 états (arrivée, fiche sur chaque onglet, menu ouvert, téléphone), dans les deux thèmes.
 - **CI `ci-app` rejouée en local**, la seule déclenchée par ces chemins :
-  - base jetable avec les 103 migrations ;
-  - `npm test` : 1 233 réussis, 0 échec, 6 sautés ;
+  - rejouée après le rebase sur main (#108, #109), base jetable avec les 103 migrations ;
+  - `npm test` : 1 239 réussis, 0 échec, 6 sautés ;
   - `tsc` : propre ;
   - `npm run lint` : 0 erreur ; un seul avertissement, dans `public/practice/python-worker.js`, déjà présent ;
   - `npm run build` : vert.

@@ -22,7 +22,8 @@ async function open(w = 1440, h = 900, theme = "dark", path = "/cv") {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: w < 800 ? 2 : 1, isMobile: w < 800, hasTouch: w < 800 });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && !/hydrat/i.test(m.text()) && errors.push(m.text()));
+  // Hors Vercel (`next start` en local), le script de Vercel Analytics répond 404 : ce n'est pas la page.
+  page.on("console", (m) => m.type() === "error" && !/hydrat/i.test(m.text()) && !/_vercel\/insights|status of 404/.test(m.text()) && errors.push(m.text()));
   await page.goto(`${base}${path}${path.includes("?") ? "&" : "?"}theme=${theme}`, { waitUntil: "networkidle" });
   await page.waitForSelector(".pp [data-pline]");
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
@@ -52,7 +53,10 @@ for (const theme of ["dark", "light"]) {
   await page.waitForSelector(".cv-side .cv-sheet");
   assert.match(page.url(), /[?&]ligne=/);
   assert.match(await page.locator(".pp [data-selected]").innerText(), new RegExp(BULLET));
-  ok("clic sur une ligne : sa fiche s'ouvre à droite");
+  // Pas de navigation : le focus reste sur la ligne cliquée (au clavier, ↑ ↓ continuent dans la page).
+  await page.waitForTimeout(400);
+  assert.ok(await page.evaluate(() => document.activeElement?.matches(".pp-line")), "le focus reste sur la ligne");
+  ok("clic sur une ligne : sa fiche s'ouvre à droite, le focus reste sur la ligne");
   await shot(page, `apres-dark-1440-fiche`);
 
   // 3. Onglets : Raconter ouvert, le point « à relire », ← → passent d'un onglet à l'autre.
@@ -80,7 +84,8 @@ for (const theme of ["dark", "light"]) {
   await page.keyboard.press("Escape");
   await page.waitForSelector(".cv-side .cv-intro");
   assert.doesNotMatch(page.url(), /ligne=/);
-  assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ""), /Carnet/);
+  await page.waitForTimeout(400);
+  assert.match(await page.evaluate(() => (document.activeElement?.matches(".pp-line") ? document.activeElement.textContent : "") ?? ""), /Carnet/);
   ok("Échap ferme la fiche, le focus revient à la ligne");
 
   // 5. Au clavier dans la page : ↓ puis Entrée ouvre la ligne suivante ; Échap dans un champ ne ferme pas.
