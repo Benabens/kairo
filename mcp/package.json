@@ -12,6 +12,7 @@
     "build:apps": "tsx src/apps/build.ts",
     "sync:prep": "tsx scripts/sync-prep.mts",
     "sync:link": "tsx scripts/sync-link.mts",
+    "sync:interviews": "tsx scripts/sync-interviews.mts",
     "start": "node dist/server.js",
     "start:http": "node dist/http-server.js",
     "login": "node --env-file=.env --import tsx src/login.ts",

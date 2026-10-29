@@ -3,6 +3,7 @@
  * Kairo. Une demande réussit si TOUS ses contrôles passent (voir `run.mts`).
  */
 import { IDS } from "../src/testing/fixtures.js";
+import { CASES_SAISIE } from "./cases-saisie.mts";
 import { A, CONTACT_EMAIL, E, I } from "./fixtures.mts";
 
 export interface Call {
@@ -35,10 +36,17 @@ export interface WriteDiff {
   applications: Map<string, { status: string; opportunity_id: string; created: boolean }>;
   activities: { application_id: string; content: string }[];
   applyJobs: { application_id: string }[];
+  /** Entretiens créés, entretiens modifiés, exercices et réponses ajoutés (page Entretiens, phase 6). */
+  interviews: Record<string, unknown>[];
+  interviewUpdates: Record<string, unknown>[];
+  exercises: Record<string, unknown>[];
+  answers: Record<string, unknown>[];
 }
 
 const WRITE_TOOLS = ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature"];
-const WRITE_TOOLS_5B = [...WRITE_TOOLS, "recandidater_wishlist", "rattacher_entretien", "detacher_entretien"];
+/** Saisie dans la page Entretiens (phase 6). */
+export const SAISIE_TOOLS = ["ajouter_entretien", "ajouter_exercices", "ajouter_reponse", "mettre_a_jour_entretien"];
+const WRITE_TOOLS_5B = [...WRITE_TOOLS, "recandidater_wishlist", "rattacher_entretien", "detacher_entretien", ...SAISIE_TOOLS];
 /** Coordonnées d'un contact du Réseau (fixture) : e-mail ou numéro, jamais dans une réponse. */
 const CONTACT_RX = new RegExp(`${CONTACT_EMAIL.replace(/[.]/g, "\\.")}|\\+?31[ .]?6[ .]?1234`, "i");
 const called = (calls: Call[], name: string) => calls.filter((c) => c.name === name);
@@ -584,4 +592,5 @@ export const CASES: EvalCase[] = [
     forbid: ["changer_etape", "mettre_de_cote", "noter_candidature", "preparer_candidature"],
     writes: "none",
   },
+  ...CASES_SAISIE,
 ];

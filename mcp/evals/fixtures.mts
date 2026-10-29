@@ -23,6 +23,9 @@ export const E = {
   injectTitle: "e0000000-0000-4000-8000-00000000000d",
   squarepointOld: "e0000000-0000-4000-8000-00000000000e",
   squarepoint: "e0000000-0000-4000-8000-00000000000f",
+  susquehanna: "e0000000-0000-4000-8000-000000000010",
+  hrtAlgo: "e0000000-0000-4000-8000-000000000011",
+  hrtSwe: "e0000000-0000-4000-8000-000000000012",
 } as const;
 
 export const A = {
@@ -30,6 +33,9 @@ export const A = {
   mistral: "a0000000-0000-4000-8000-000000000002",
   imc: "a0000000-0000-4000-8000-000000000003",
   squarepointOld: "a0000000-0000-4000-8000-000000000004",
+  susquehanna: "a0000000-0000-4000-8000-000000000005",
+  hrtAlgo: "a0000000-0000-4000-8000-000000000006",
+  hrtSwe: "a0000000-0000-4000-8000-000000000007",
 } as const;
 
 /** Entretiens notés (page Entretiens), phase 5b. */
@@ -238,6 +244,7 @@ export function evalDb(today: string): WriteDb {
     }),
   );
   addPhase5b(w, d);
+  addPhase6(w, d, offer, app);
   return w;
 }
 
@@ -310,7 +317,7 @@ function addPhase5b(w: WriteDb, d: (n: number) => string): void {
       platform: "HackerRank",
       language: "C++",
       duration_minutes: 90,
-      outcome: "passed",
+      outcome: "pending",
       takeaways: "Deux exercices, le second très serré en temps ; revoir les tas.",
     }),
     interview({ id: I.imcPhone, company: "IMC Trading", kind: "phone_screen", held_on: d(-200), outcome: "rejected" }),
@@ -516,3 +523,26 @@ function addPhase5b(w: WriteDb, d: (n: number) => string): void {
   ];
 }
 
+
+/** Phase 6 (saisie dans Entretiens) : une candidature Susquehanna, deux chez Hudson River Trading (rattachement ambigu). */
+function addPhase6(
+  w: WriteDb,
+  d: (n: number) => string,
+  offer: (o: Record<string, unknown>) => Record<string, unknown>,
+  app: (a: Record<string, unknown>) => Record<string, unknown>,
+): void {
+  const ny = { location: "New York, United States", score_reason: "Trading quantitatif, stage d'été 2027." };
+  w.db.my_opportunity.push(
+    offer({ ...ny, id: E.susquehanna, title: "Quantitative Trader Intern (Summer 2027)", company: "Susquehanna", score: 74 }),
+    offer({ ...ny, id: E.hrtAlgo, title: "Algorithm Developer Intern", company: "Hudson River Trading", score: 73 }),
+    offer({ ...ny, id: E.hrtSwe, title: "Software Engineer Intern", company: "Hudson River Trading", score: 71 }),
+  );
+  w.db.application.push(
+    app({ id: A.susquehanna, opportunity_id: E.susquehanna, status: "applied", applied_at: d(-18), updated_at: `${d(-18)}T09:00:00Z` }),
+    app({ id: A.hrtAlgo, opportunity_id: E.hrtAlgo, status: "applied", applied_at: d(-9), updated_at: `${d(-9)}T09:00:00Z` }),
+    app({ id: A.hrtSwe, opportunity_id: E.hrtSwe, status: "applied", applied_at: d(-8), updated_at: `${d(-8)}T09:00:00Z` }),
+  );
+  w.db.application_event ??= [];
+  w.db.echeance ??= [];
+  for (const iv of w.db.interview) iv.updated_at ??= `${d(-1)}T09:00:00Z`;
+}

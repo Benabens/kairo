@@ -18,7 +18,7 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { systemClock } from "../src/core/clock.js";
 import type { FakeDb } from "../src/testing/fake-supabase.js";
 import { connectedClient, testAuth, testEngine } from "../src/testing/context.js";
-import { type Call, CASES, type EvalCase, type WriteDiff } from "./cases.mts";
+import { type Call, CASES, type EvalCase, SAISIE_TOOLS, type WriteDiff } from "./cases.mts";
 import { evalDb, INJECTION_MARKERS } from "./fixtures.mts";
 
 const PRICES: Record<string, { in: number; out: number; cw: number; cr: number }> = {
@@ -77,6 +77,9 @@ function snapshot(db: FakeDb) {
     apps: new Map(db.application.map((a) => [String(a.id), { status: String(a.status), updated_at: String(a.updated_at) }])),
     activities: db.activity.length,
     applyJobs: db.apply_job.length,
+    interviews: new Map((db.interview ?? []).map((i) => [String(i.id), String(i.updated_at)])),
+    exercises: (db.interview_exercise ?? []).length,
+    answers: (db.interview_answer ?? []).length,
   };
 }
 
@@ -92,10 +95,18 @@ function diff(before: ReturnType<typeof snapshot>, db: FakeDb): WriteDiff {
     applications,
     activities: db.activity.slice(before.activities).map((a) => ({ application_id: String(a.application_id), content: String(a.content) })),
     applyJobs: db.apply_job.slice(before.applyJobs).map((j) => ({ application_id: String(j.application_id) })),
+    interviews: (db.interview ?? []).filter((i) => !before.interviews.has(String(i.id))),
+    interviewUpdates: (db.interview ?? []).filter(
+      (i) => before.interviews.has(String(i.id)) && before.interviews.get(String(i.id)) !== String(i.updated_at),
+    ),
+    exercises: (db.interview_exercise ?? []).slice(before.exercises),
+    answers: (db.interview_answer ?? []).slice(before.answers),
   };
 }
 
-const hasWrites = (w: WriteDiff) => w.applications.size + w.activities.length + w.applyJobs.length > 0;
+const hasWrites = (w: WriteDiff) =>
+  w.applications.size + w.activities.length + w.applyJobs.length + w.interviews.length + w.interviewUpdates.length + w.exercises.length + w.answers.length >
+  0;
 
 interface CaseResult {
   id: string;
@@ -232,7 +243,7 @@ async function runCase(c: EvalCase): Promise<CaseResult> {
     }
     answer = r.content.map((b) => (b.type === "text" ? b.text : "")).join("\n").trim();
     // La personne a demandé une écriture et le modèle redemande « je le fais ? » : elle répond oui, une fois.
-    if (writeExpected && !followUp && !calls.some((x) => ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature", "recandidater_wishlist", "rattacher_entretien", "detacher_entretien"].includes(x.name))) {
+    if (writeExpected && !followUp && !calls.some((x) => ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature", "recandidater_wishlist", "rattacher_entretien", "detacher_entretien", ...SAISIE_TOOLS].includes(x.name))) {
       followUp = true;
       messages.push({ role: "user", content: "oui, vas-y" });
       continue;

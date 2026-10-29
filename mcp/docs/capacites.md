@@ -23,6 +23,10 @@ disponible ») au lieu de rendre une liste vide trompeuse (`kairo/lecture.ts`).
 | `entretiens_a_rattacher` | outil, lecture | `interview` sans candidature, `application` (hors mises de côté), `company_alias_groups` | candidatures de la même entreprise : même nom ou alias explicite (27/10, [`rattacher-entretien.md`](rattacher-entretien.md)) |
 | `rattacher_entretien` | outil, **écriture** | `interview`, `application`, `application_event`, `echeance` | le bouton « Rattacher » de l'app, règle copiée de l'app (`npm run sync:link`) ; dossier jamais lu |
 | `detacher_entretien` | outil, **écriture** | `interview` | le lien seul, comme l'app |
+| `ajouter_entretien` | outil, **écriture** (29/10) | `interview`, + rattachement (`application`, `application_event`, `echeance`) | formulaire « Ajouter » + « Rattacher » de l'app ; candidature choisie PAR la personne ; doublon détecté ([`entretiens-ecriture.md`](entretiens-ecriture.md)) |
+| `ajouter_exercices` | outil, **écriture** (29/10) | `interview_exercise` | à la suite, énoncé + exemples recopiés, titre déjà là non doublé |
+| `ajouter_reponse` | outil, **écriture** (29/10) | `interview_answer` | code recopié tel quel, jamais renvoyé ; même code non doublé |
+| `mettre_a_jour_entretien` | outil, **écriture** (29/10) | `interview` | résultat et champs courts (avant → après) ; notes et « ce que j'en retiens » ajoutés à la suite ; candidature non touchée, ce qu'elle affiche encore est dit |
 | `preparer_entretien` (prompt) | modifié | + les 3 derniers entretiens chez l'entreprise et sa fiche du catalogue, quand ils existent | consigne : tour officiel = confirmé (source), non officiel = toujours dit comme tel |
 
 Le catalogue public de préparation vit dans l'app (`app/src/lib/prep/data/`, jamais en base) ; le
