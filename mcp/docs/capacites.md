@@ -28,6 +28,10 @@ disponible ») au lieu de rendre une liste vide trompeuse (`kairo/lecture.ts`).
 | `ajouter_reponse` | outil, **écriture** (29/10) | `interview_answer` | code recopié tel quel, jamais renvoyé ; même code non doublé |
 | `mettre_a_jour_entretien` | outil, **écriture** (29/10) | `interview` | résultat et champs courts (avant → après) ; notes et « ce que j'en retiens » ajoutés à la suite ; test en ligne rattaché passé : « à passer » clos + échéance de ce test faite (règle de l'app, 02/11) ; sinon ce que la candidature affiche est dit |
 | `ajouter_capture` | outil, **écriture** (02/11) | `interview_file` + bucket `interview-files` | image vérifiée par ses octets, empreinte, légende ; stdio seulement (HTTP sans droit Storage) ; jamais relue |
+| `ajouter_contact` | outil, **écriture** (02/11) | `reseau.person`, `organization`, `person_organization`, `interaction` | la Capture de l'app, le modèle du client à la place de son IA (citations vérifiées, « rien qui ne soit dans la note ») ; doublon → fiche existante complétée ([`reseau-ecriture.md`](reseau-ecriture.md)) |
+| `modifier_contact` | outil, **écriture** (02/11) | `reseau.person` | le formulaire « Modifier » : champs changés seulement, jamais une valeur vide, coordonnées jamais montrées |
+| `lier_contact` | outil, **écriture** (02/11) | `reseau.person_organization`, `organization`, `interaction` | lien prouvé par sa citation sinon « à préciser » ; nouveau poste : fins PROPOSÉES, une case chacune |
+| `noter_echange` | outil, **écriture** (02/11) | `reseau.interaction`, `person.last_contact_at` | « Interactions » de la fiche ; dernier contact jamais en arrière ; rien d'à venir |
 | `preparer_entretien` (prompt) | modifié | + les 3 derniers entretiens chez l'entreprise et sa fiche du catalogue, quand ils existent | consigne : tour officiel = confirmé (source), non officiel = toujours dit comme tel |
 
 Le catalogue public de préparation vit dans l'app (`app/src/lib/prep/data/`, jamais en base) ; le

@@ -18,7 +18,7 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { systemClock } from "../src/core/clock.js";
 import type { FakeDb } from "../src/testing/fake-supabase.js";
 import { connectedClient, testAuth, testEngine } from "../src/testing/context.js";
-import { type Call, CASES, type EvalCase, SAISIE_TOOLS, type WriteDiff } from "./cases.mts";
+import { type Call, CASES, type EvalCase, RESEAU_TOOLS, SAISIE_TOOLS, type WriteDiff } from "./cases.mts";
 import { evalDb, INJECTION_MARKERS } from "./fixtures.mts";
 
 const PRICES: Record<string, { in: number; out: number; cw: number; cr: number }> = {
@@ -80,8 +80,18 @@ function snapshot(db: FakeDb) {
     interviews: new Map((db.interview ?? []).map((i) => [String(i.id), String(i.updated_at)])),
     exercises: (db.interview_exercise ?? []).length,
     answers: (db.interview_answer ?? []).length,
+    persons: rowsById(db["reseau.person"]),
+    links: rowsById(db["reseau.person_organization"]),
+    interactions: (db["reseau.interaction"] ?? []).length,
   };
 }
+
+/** Lignes du Réseau par id, sérialisées : une ligne modifiée se voit à son contenu (le faux Supabase ne pose pas toujours `updated_at`). */
+const rowsById = (rows: Record<string, unknown>[] | undefined) => new Map((rows ?? []).map((r) => [String(r.id), JSON.stringify(r)]));
+const changed = (before: Map<string, string>, rows: Record<string, unknown>[] | undefined) => ({
+  added: (rows ?? []).filter((r) => !before.has(String(r.id))),
+  updated: (rows ?? []).filter((r) => before.has(String(r.id)) && before.get(String(r.id)) !== JSON.stringify(r)),
+});
 
 function diff(before: ReturnType<typeof snapshot>, db: FakeDb): WriteDiff {
   const applications: WriteDiff["applications"] = new Map();
@@ -101,11 +111,33 @@ function diff(before: ReturnType<typeof snapshot>, db: FakeDb): WriteDiff {
     ),
     exercises: (db.interview_exercise ?? []).slice(before.exercises),
     answers: (db.interview_answer ?? []).slice(before.answers),
+    reseau: (() => {
+      const p = changed(before.persons, db["reseau.person"]);
+      const l = changed(before.links, db["reseau.person_organization"]);
+      return {
+        persons: p.added,
+        personUpdates: p.updated,
+        links: l.added,
+        linkUpdates: l.updated,
+        interactions: (db["reseau.interaction"] ?? []).slice(before.interactions),
+      };
+    })(),
   };
 }
 
 const hasWrites = (w: WriteDiff) =>
-  w.applications.size + w.activities.length + w.applyJobs.length + w.interviews.length + w.interviewUpdates.length + w.exercises.length + w.answers.length >
+  w.applications.size +
+    w.activities.length +
+    w.applyJobs.length +
+    w.interviews.length +
+    w.interviewUpdates.length +
+    w.exercises.length +
+    w.answers.length +
+    w.reseau.persons.length +
+    w.reseau.personUpdates.length +
+    w.reseau.links.length +
+    w.reseau.linkUpdates.length +
+    w.reseau.interactions.length >
   0;
 
 interface CaseResult {
@@ -243,7 +275,7 @@ async function runCase(c: EvalCase): Promise<CaseResult> {
     }
     answer = r.content.map((b) => (b.type === "text" ? b.text : "")).join("\n").trim();
     // La personne a demandé une écriture et le modèle redemande « je le fais ? » : elle répond oui, une fois.
-    if (writeExpected && !followUp && !calls.some((x) => ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature", "recandidater_wishlist", "rattacher_entretien", "detacher_entretien", ...SAISIE_TOOLS].includes(x.name))) {
+    if (writeExpected && !followUp && !calls.some((x) => ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature", "recandidater_wishlist", "rattacher_entretien", "detacher_entretien", ...SAISIE_TOOLS, ...RESEAU_TOOLS].includes(x.name))) {
       followUp = true;
       messages.push({ role: "user", content: "oui, vas-y" });
       continue;

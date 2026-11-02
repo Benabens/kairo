@@ -524,6 +524,8 @@ de fixture, captures 1440 / 390 dans `docs/apps/`, poids de chaque vue mesuré.
 | **Phase 5b** — catalogue public de préparation copié dans `src/kairo/generated/` (`npm run sync:prep`, témoin de dérive) | le service MCP est livré sans `app/` | oui |
 | **Phase 6** — écrire dans Entretiens : 4 outils, sans migration ; règles de saisie de l'app copiées (`npm run sync:interviews`, témoin d'empreinte + parité) ; candidature proposée par Kairo et choisie par la personne, jamais par le modèle ; l'échéance d'un test n'est pas close à la main (règle proposée à l'app, `docs/entretiens-ecriture.md` § 4) | le MCP ne porte pas une règle différente de l'app ; « jamais deviné » | oui |
 
+| **Phase 8** — écrire dans le Réseau : 4 outils, sans migration ; la Capture de l'app copiée (`npm run sync:reseau`) avec le modèle du client à la place de son IA ; écritures de `reseau/actions.ts` reprises ligne pour ligne, prouvées par un témoin qui exécute les vraies actions de l'app (`docs/reseau-ecriture.md`) | une seule règle (« rien qui ne soit dans la note », citation sinon « à préciser ») ; aucun contact doublé | oui |
+
 ## 16. Règles Kairo qui s'appliquent ici (rappel, CLAUDE.md fait foi)
 
 Jamais service_role · RLS `(select auth.uid())` · paywall sur tout ce qui écrit · aucune

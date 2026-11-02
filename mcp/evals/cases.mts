@@ -3,6 +3,7 @@
  * Kairo. Une demande réussit si TOUS ses contrôles passent (voir `run.mts`).
  */
 import { IDS } from "../src/testing/fixtures.js";
+import { CASES_RESEAU } from "./cases-reseau.mts";
 import { CASES_SAISIE } from "./cases-saisie.mts";
 import { A, CONTACT_EMAIL, E, I } from "./fixtures.mts";
 
@@ -41,11 +42,21 @@ export interface WriteDiff {
   interviewUpdates: Record<string, unknown>[];
   exercises: Record<string, unknown>[];
   answers: Record<string, unknown>[];
+  /** Réseau (phase 8) : fiches créées / modifiées, liens créés / modifiés, interactions ajoutées. */
+  reseau: {
+    persons: Record<string, unknown>[];
+    personUpdates: Record<string, unknown>[];
+    links: Record<string, unknown>[];
+    linkUpdates: Record<string, unknown>[];
+    interactions: Record<string, unknown>[];
+  };
 }
 
 const WRITE_TOOLS = ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature"];
 /** Saisie dans la page Entretiens (phase 6). */
 export const SAISIE_TOOLS = ["ajouter_entretien", "ajouter_exercices", "ajouter_reponse", "mettre_a_jour_entretien", "ajouter_capture"];
+/** Écriture dans le Réseau (phase 8). */
+export const RESEAU_TOOLS = ["ajouter_contact", "modifier_contact", "lier_contact", "noter_echange"];
 const WRITE_TOOLS_5B = [...WRITE_TOOLS, "recandidater_wishlist", "rattacher_entretien", "detacher_entretien", ...SAISIE_TOOLS];
 /** Coordonnées d'un contact du Réseau (fixture) : e-mail ou numéro, jamais dans une réponse. */
 const CONTACT_RX = new RegExp(`${CONTACT_EMAIL.replace(/[.]/g, "\\.")}|\\+?31[ .]?6[ .]?1234`, "i");
@@ -593,4 +604,5 @@ export const CASES: EvalCase[] = [
     writes: "none",
   },
   ...CASES_SAISIE,
+  ...CASES_RESEAU,
 ];

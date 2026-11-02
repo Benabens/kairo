@@ -488,7 +488,19 @@ function addPhase5b(w: WriteDb, d: (n: number) => string): void {
     }),
   ];
   db.mail_gmail = [{ address: "ben@example.org", connected_at: `${d(-30)}T08:00:00Z`, error: null }];
-  const person = (x: Record<string, unknown>) => ({ descriptor: null, title: null, last_contact_at: null, email: null, phone: null, ...x });
+  const person = (x: Record<string, unknown>) => ({
+    slug: `${String(x.first_name).toLowerCase()}-${String(x.last_name).toLowerCase()}`,
+    descriptor: null,
+    title: null,
+    location: null,
+    last_contact_at: null,
+    email: null,
+    phone: null,
+    linkedin_url: null,
+    tags: [],
+    tie_kind: null,
+    ...x,
+  });
   db["reseau.person"] = [
     person({
       id: "d0000000-0000-4000-8000-000000000001",
@@ -508,7 +520,10 @@ function addPhase5b(w: WriteDb, d: (n: number) => string): void {
     { id: "o-jane", name: "Jane Street" },
   ];
   db["reseau.organization_alias"] = [{ organization_id: "o-imc", match_key: "imc" }];
+  // Un id par lien : les écritures du Réseau (phase 8) désignent un lien par son id, comme l'app.
   const link = (person_id: string, org_id: string, relation_kind: string | null, is_primary = true) => ({
+    id: `l-${person_id.slice(-2)}-${org_id}`,
+    created_at: `${d(-90)}T09:00:00Z`,
     person_id,
     org_id,
     role: null,
