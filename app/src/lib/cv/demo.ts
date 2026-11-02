@@ -3,7 +3,9 @@
  * deux propositions telles que le worker les écrirait. Rien n'est enregistré : l'écran garde
  * les gestes en mémoire le temps de la page.
  */
+import type { ChatState, Thread } from "./chat-db";
 import type { CvRow } from "./db";
+import type { ChatMessage, FicheItem } from "./fiche";
 import { EMPTY_SHEET, setNotes } from "./sheet";
 
 const id = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
@@ -79,4 +81,40 @@ export function demoCv(): CvRow[] {
     },
   };
   return lines;
+}
+
+// --- la Discussion d'une Ligne (refonte du 02/11), en démonstration ------------------------------
+
+const msgId = (n: number) => `00000000-0000-4000-8000-00000000a${String(n).padStart(3, "0")}`;
+
+/** La Discussion fictive de la puce « Automatisé le rapport hebdomadaire » : ce qu'en a dit la personne, un Matériau envoyé depuis Claude, et la Fiche rangée par Kairo. */
+export function demoThread(lineId: string): Thread {
+  if (lineId !== id(4)) return { chat: null, messages: [] };
+  const messages: ChatMessage[] = [
+    { id: msgId(1), author: "kairo", via: null, kind: null, title: null, body: "Sur cette ligne : qu'as-tu fait exactement, toi, et comment as-tu mesuré le résultat ?", createdAt: "2026-11-02T09:00:00Z" },
+    { id: msgId(2), author: "person", via: "voice", kind: null, title: null, body: "J'ai écrit seule le script pandas qui fusionne les CSV des six régions et sort le tableau du lundi. Les 4 heures, c'est ce que mettait mon maître de stage à la main, je l'ai chronométré deux semaines.", createdAt: "2026-11-02T09:01:00Z" },
+    { id: msgId(3), author: "kairo", via: null, kind: null, title: null, body: "Et les 20 minutes : c'est le script seul, ou le script plus ta relecture ?", createdAt: "2026-11-02T09:01:30Z" },
+    { id: msgId(4), author: "person", via: "keyboard", kind: null, title: null, body: "Le script tourne en deux minutes, le reste c'est ma relecture des écarts avec la semaine d'avant.", createdAt: "2026-11-02T09:02:00Z" },
+    { id: msgId(5), author: "claude", via: "mcp", kind: "repo", title: "Dépôt rapport-ventes", body: "Script Python de 240 lignes : lecture des CSV régionaux, contrôles de colonnes, fusion, export Excel ; tests pytest sur trois semaines d'exemples.", createdAt: "2026-11-02T09:03:00Z" },
+    { id: msgId(6), author: "kairo", via: null, kind: null, title: null, body: "Qu'est-ce qui cassait le plus souvent dans les fichiers des régions, et comment ton script le rattrapait-il ?", createdAt: "2026-11-02T09:03:20Z" },
+  ];
+  const src = (n: number, quote: string) => ({ ref: `msg:${msgId(n)}`, quote });
+  const fiche: FicheItem[] = [
+    { key: "context:demo1", part: "context", text: "Chaque semaine, mon maître de stage montait à la main le tableau des ventes des six régions.", sources: [src(2, "fusionne les CSV des six régions"), src(2, "mon maître de stage à la main")] },
+    { key: "did:demo1", part: "did", text: "J'ai écrit seule le script pandas qui fusionne les CSV des six régions et sort le tableau du lundi.", sources: [src(2, "J'ai écrit seule le script pandas")] },
+    { key: "did:demo2", part: "did", text: "J'ai ajouté des contrôles de colonnes et des tests pytest sur trois semaines d'exemples.", sources: [src(5, "contrôles de colonnes"), src(5, "tests pytest sur trois semaines d'exemples")] },
+    { key: "results:demo1", part: "results", text: "De 4 h à 20 minutes par semaine : deux minutes de script, le reste en relecture des écarts.", sources: [src(2, "je l'ai chronométré deux semaines"), src(4, "Le script tourne en deux minutes")] },
+    { key: "stack:demo1", part: "stack", text: "pandas", sources: [src(2, "le script pandas")] },
+    { key: "stack:demo2", part: "stack", text: "pytest", sources: [src(5, "tests pytest")] },
+    { key: "questions:demo1", part: "questions", text: "Comment as-tu mesuré les 4 heures de départ ?", answer: "Je l'ai chronométré pendant deux semaines, quand mon maître de stage le faisait à la main.", sources: [src(2, "je l'ai chronométré deux semaines")] },
+    { key: "questions:demo2", part: "questions", text: "Qu'est-ce que tu vérifies pendant ta relecture ?", answer: "", sources: [] },
+    { key: "pitfalls:demo1", part: "pitfalls", text: "Dire « le rapport prend 20 minutes à générer »", say: "Dire « deux minutes de script, puis ma relecture »", why: "On te demandera le détail : le chiffre exact tient mieux.", sources: [] },
+  ];
+  return { chat: { lineId, status: "done", requestedAt: "2026-11-02T09:03:00Z", answeredAt: "2026-11-02T09:03:20Z", retryAt: null, fiche }, messages };
+}
+
+/** L'état des Discussions de la démonstration (les repères de la page). */
+export function demoChats(): Record<string, ChatState> {
+  const t = demoThread(id(4));
+  return t.chat ? { [id(4)]: t.chat } : {};
 }

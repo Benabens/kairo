@@ -76,9 +76,36 @@ export interface Header {
 
 export type JuryStatus = "queued" | "done" | "quota" | "cap" | "closed" | "error";
 
+/** offer : une Adaptation à une offre ; base : le Crible, sans offre, contre les Cibles (198). */
+export type Scope = "offer" | "base";
+
+/** Les Cibles copiées par la base au moment du Crible (intitulé recherché, mots-clés, entreprises). */
+export interface Targets {
+  headline: string;
+  keywords: string[];
+  companies: { company: string; tier: 1 | 2 }[];
+}
+
+/** everywhere : vaut pour toutes les candidatures ; here : propre à cette offre (ou à ces Cibles). */
+export type BattleScope = "everywhere" | "here";
+export interface BattleStep {
+  id: string;
+  scope: BattleScope | null;
+  why: string;
+}
+
 export interface Adaptation {
   id: string;
+  /** Vide pour le Crible. */
   opportunityId: string;
+  scope: Scope;
+  targets: Targets;
+  /** Le verdict de chaque Juge, dans ses mots (le worker ; absent : celui de la Gravité). */
+  verdicts: Partial<Record<Judge, string>>;
+  /** L'ordre de bataille du chef du jury (les Corrections les plus rentables d'abord). */
+  battle: BattleStep[];
+  /** Le Crible appliqué au CV de base, quand. */
+  appliedAt: string | null;
   base: BaseLine[];
   baseAt: string | null;
   juryStatus: JuryStatus | null;
@@ -185,11 +212,42 @@ export function parseHeader(v: unknown): Header {
   return { name: str(v.name).slice(0, 120), contacts: strings(v.contacts).map((c) => c.slice(0, 120)).slice(0, 8) };
 }
 
+export function parseTargets(v: unknown): Targets {
+  if (!isObj(v)) return { headline: "", keywords: [], companies: [] };
+  return {
+    headline: str(v.headline).slice(0, 200),
+    keywords: strings(v.keywords).slice(0, 30),
+    companies: (Array.isArray(v.companies) ? v.companies : [])
+      .filter(isObj)
+      .filter((c) => str(c.company).trim())
+      .map((c) => ({ company: str(c.company).slice(0, 120), tier: (c.tier === 1 ? 1 : 2) as 1 | 2 }))
+      .slice(0, 60),
+  };
+}
+
+function parseVerdicts(v: unknown): Partial<Record<Judge, string>> {
+  if (!isObj(v)) return {};
+  return Object.fromEntries(JUDGES.filter((j) => typeof v[j] === "string" && (v[j] as string).trim()).map((j) => [j, (v[j] as string).slice(0, 240)]));
+}
+
+function parseBattle(v: unknown): BattleStep[] {
+  return (Array.isArray(v) ? v : [])
+    .filter(isObj)
+    .filter((b) => str(b.id))
+    .map((b): BattleStep => ({ id: str(b.id), scope: b.scope === "everywhere" || b.scope === "here" ? b.scope : null, why: str(b.why).slice(0, 300) }))
+    .slice(0, 6);
+}
+
 export function parseAdaptation(row: Record<string, unknown>): Adaptation {
   const status = (s: unknown): JuryStatus | null => (STATUSES.has(s as JuryStatus) ? (s as JuryStatus) : null);
   return {
     id: str(row.id),
     opportunityId: str(row.opportunity_id),
+    scope: row.scope === "base" ? "base" : "offer",
+    targets: parseTargets(row.targets),
+    verdicts: parseVerdicts(row.verdicts),
+    battle: parseBattle(row.battle),
+    appliedAt: strOrNull(row.applied_at),
     base: parseBase(row.base),
     baseAt: strOrNull(row.base_at),
     juryStatus: status(row.jury_status),
@@ -495,16 +553,18 @@ export function conflictsOf(objections: Objection[]): Map<string, Objection[]> {
   return out;
 }
 
-/** Ce qu'un Juge dit du CV, d'après ses Objections : la plus grave, et combien restent à décider. */
+/** Ce qu'un Juge dit du CV : sa phrase (`said`), la plus grave de ses Objections, et combien restent à décider. */
 export interface Verdict {
   judge: Judge;
+  /** Le verdict dans ses mots (« Passe, mais de justesse sur les mots-clés. ») ; null : celui de la Gravité. */
+  said: string | null;
   worst: Severity | null;
   /** Toutes ses Objections ; celles à décider pas encore décidées ; celles déjà décidées. */
   total: number;
   open: number;
   decided: number;
 }
-export function verdictsOf(a: Pick<Adaptation, "objections" | "requestCorrections" | "decisions">): Verdict[] {
+export function verdictsOf(a: Pick<Adaptation, "objections" | "requestCorrections" | "decisions"> & Partial<Pick<Adaptation, "verdicts">>): Verdict[] {
   const all = [...a.objections, ...a.requestCorrections];
   const judges: Judge[] = [...JUDGES, ...(a.requestCorrections.length ? (["request"] as const) : [])];
   return judges.map((judge) => {
@@ -512,8 +572,50 @@ export function verdictsOf(a: Pick<Adaptation, "objections" | "requestCorrection
     const worst = worstOf(mine);
     const decidable = mine.filter((o) => trayOf(o) !== "none");
     const decided = decidable.filter((o) => isDecided(o, a.decisions[o.id])).length;
-    return { judge, worst, total: mine.length, open: decidable.length - decided, decided };
+    return { judge, said: a.verdicts?.[judge] ?? null, worst, total: mine.length, open: decidable.length - decided, decided };
   });
+}
+
+/** Une étape de l'ordre de bataille, avec son Objection (une étape qui n'en cite aucune est ignorée). */
+export interface BattleShown {
+  objection: Objection;
+  scope: BattleScope | null;
+  why: string;
+  decided: boolean;
+}
+export function battleOf(a: Pick<Adaptation, "objections" | "requestCorrections" | "decisions" | "battle">): BattleShown[] {
+  const all = [...a.objections, ...a.requestCorrections];
+  return a.battle.flatMap((b) => {
+    const objection = all.find((o) => o.id === b.id);
+    return objection ? [{ objection, scope: b.scope, why: b.why, decided: isDecided(objection, a.decisions[objection.id]) }] : [];
+  });
+}
+
+/** Les Cibles en une ligne : « Stage SWE ou quant · C++ · Jane Street, Optiver ». */
+export function targetsSummary(t: Targets): string {
+  return [t.headline.trim(), t.keywords.slice(0, 4).join(", "), t.companies.slice(0, 5).map((c) => c.company).join(", ")].filter(Boolean).join(" · ");
+}
+
+/** Une Ligne du CV de base telle que le Crible appliqué la laisse (RPC `cv_base_apply`). */
+export interface PlannedLine {
+  id: string;
+  position: number;
+  text: string;
+  removed: boolean;
+}
+
+/**
+ * La Version du Crible à appliquer au CV de base : chaque Ligne lue par le Crible, à sa nouvelle
+ * place avec son nouveau texte, et celles qui sortent (retirées, jamais supprimées) à leur place
+ * d'avant. Calculée comme l'aperçu (`adaptedVersion`), à partir des seules Décisions.
+ */
+export function basePlan(a: Pick<Adaptation, "base" | "objections" | "requestCorrections" | "decisions" | "manual">): PlannedLine[] {
+  const version = adaptedVersion(a.base, effectiveCorrections(a));
+  const kept = new Set(version.map((l) => l.id));
+  return [
+    ...version.map((l) => ({ id: l.id, position: l.position, text: l.text, removed: false })),
+    ...a.base.filter((l) => !kept.has(l.id)).map((l) => ({ id: l.id, position: l.position, text: l.text, removed: true })),
+  ];
 }
 
 /** Où en est la personne : les Corrections décidées (gardées, modifiées, écartées) sur celles à décider. */

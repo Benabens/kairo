@@ -221,10 +221,10 @@ test("verdict par Juge et progression : sans score, la plus grave et ce qui rest
   const requestCorrections = [obj("r", "ed", { action: "remove" }, { severity: null, judges: ["request"] })];
   const a = { objections, requestCorrections, decisions: { b: { choice: "dismiss" as const } } };
   assert.deepEqual(verdictsOf(a), [
-    { judge: "ats", worst: "blocking", total: 2, open: 1, decided: 1 },
-    { judge: "recruiter", worst: "minor", total: 1, open: 0, decided: 1 },
-    { judge: "manager", worst: "important", total: 1, open: 0, decided: 0 },
-    { judge: "request", worst: null, total: 1, open: 1, decided: 0 },
+    { judge: "ats", said: null, worst: "blocking", total: 2, open: 1, decided: 1 },
+    { judge: "recruiter", said: null, worst: "minor", total: 1, open: 0, decided: 1 },
+    { judge: "manager", said: null, worst: "important", total: 1, open: 0, decided: 0 },
+    { judge: "request", said: null, worst: null, total: 1, open: 1, decided: 0 },
   ]);
   assert.deepEqual(progressOf(a), { decided: 1, total: 3 });
   assert.deepEqual(verdictsOf({ objections: [], requestCorrections: [], decisions: {} }).map((v) => v.judge), ["ats", "recruiter", "manager"]);

@@ -12,8 +12,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentPath } from "../copilot-documents";
 import { logEvent } from "../log";
+import { readChats, type ChatState } from "./chat-db";
 import { deleteLine, readAnswers, readCv, readPrep, requestSheets, saveAnswer, savePrep, saveSheet, saveSplit, savedLines, updateLineText, type CvRow } from "./db";
-import { demoCv } from "./demo";
+import { demoChats, demoCv } from "./demo";
 import { parsePrep, type Prep } from "./interview";
 import { planSplit } from "./plan";
 import { cvAccount as account, cvFailed, type Done } from "./server";
@@ -22,18 +23,23 @@ import type { DraftKind, DraftLine } from "./split";
 
 export type CvMode = "db" | "demo" | "closed";
 export type CvLoad =
-  | { ok: true; mode: CvMode; lines: CvRow[]; hasPdf: boolean }
+  /** `chats` : l'état de chaque Discussion (198) ; `chatOpen` faux tant que la 198 n'est pas appliquée (l'ancienne fiche reste). */
+  | { ok: true; mode: CvMode; lines: CvRow[]; hasPdf: boolean; chats: Record<string, ChatState>; chatOpen: boolean }
   | { ok: false; error: string };
 const failed = (err: unknown, fallback: string) => cvFailed(err, fallback, "cv.action.failed");
 
 export async function loadCv(): Promise<CvLoad> {
   try {
     const me = await account();
-    if (!me) return { ok: true, mode: "demo", lines: demoCv(), hasPdf: false };
-    const [read, files] = await Promise.all([readCv(me.sb), me.sb.storage.from(DOCUMENT_BUCKET).list(me.userId, { limit: 20 })]);
+    if (!me) return { ok: true, mode: "demo", lines: demoCv(), hasPdf: false, chats: demoChats(), chatOpen: true };
+    const [read, files, chats] = await Promise.all([
+      readCv(me.sb),
+      me.sb.storage.from(DOCUMENT_BUCKET).list(me.userId, { limit: 20 }),
+      readChats(me.sb).catch(() => ({ available: false as const })),
+    ]);
     const hasPdf = (files.data ?? []).some((f) => f.name === DOCUMENTS.cv.stored);
-    if (!read.available) return { ok: true, mode: "closed", lines: [], hasPdf };
-    return { ok: true, mode: "db", lines: read.lines, hasPdf };
+    if (!read.available) return { ok: true, mode: "closed", lines: [], hasPdf, chats: {}, chatOpen: false };
+    return { ok: true, mode: "db", lines: read.lines, hasPdf, chats: chats.available ? Object.fromEntries(chats.chats) : {}, chatOpen: chats.available };
   } catch (err) {
     return failed(err, "Ton CV n'a pas pu être lu. Recharge la page.");
   }

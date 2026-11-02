@@ -2,10 +2,11 @@
  * « Mon CV » adapté, sans base (démonstration, développement local) : le CV FICTIF de la
  * démonstration de Mon CV et un jury tel que le worker l'écrirait. Rien n'est enregistré.
  */
-import type { Adaptation, BaseLine, Objection } from "./adapt";
+import type { Adaptation, BaseLine, Objection, Scope } from "./adapt";
+import type { AdaptedEntry } from "./adapt-db";
 import { demoCv } from "./demo";
 
-export function demoAdaptation(opportunityId: string): Adaptation {
+export function demoAdaptation(opportunityId: string, scope: Scope = "offer"): Adaptation {
   const base: BaseLine[] = demoCv().map((r) => ({ id: r.id, position: r.position, kind: r.kind, section: r.section, parentId: r.parentId, text: r.text }));
   const at = (n: number) => base[n - 1].id;
   const objections: Objection[] = [
@@ -63,8 +64,26 @@ export function demoAdaptation(opportunityId: string): Adaptation {
     },
   ];
   return {
-    id: "00000000-0000-4000-8000-00000000d3e0",
-    opportunityId,
+    id: scope === "base" ? "00000000-0000-4000-8000-00000000c71b" : "00000000-0000-4000-8000-00000000d3e0",
+    opportunityId: scope === "base" ? "" : opportunityId,
+    scope,
+    targets:
+      scope === "base"
+        ? { headline: "Stage data ou développement", keywords: ["Python", "SQL"], companies: [{ company: "Nordlys Bank", tier: 1 }, { company: "Atelier Rhône", tier: 2 }] }
+        : { headline: "", keywords: [], companies: [] },
+    // Ce que le worker écrit depuis le 02/11 : le verdict de chaque Juge dans ses mots, puis l'ordre de bataille.
+    verdicts: {
+      ats: "Passe, mais de justesse sur les mots-clés : Java manque et NumPy n'est cité nulle part.",
+      recruiter: "Hésiterait : ton meilleur projet arrive après le stage.",
+      manager: "Intéressé, mais il va appuyer sur ton million d'ordres par seconde.",
+    },
+    battle: [
+      { id: "o2", scope: "here", why: "Le projet le plus proche du poste doit être vu dans les dix premières secondes." },
+      { id: "o3", scope: "everywhere", why: "Un chiffre que tu sauras expliquer vaut pour toutes tes candidatures." },
+      { id: "o1", scope: "here", why: "C'est le premier filtre : sans les mots de l'offre, personne ne lit le reste." },
+      { id: "o4", scope: "here", why: "Une ligne de gagnée pour ce qui compte ici." },
+    ],
+    appliedAt: null,
     base,
     baseAt: new Date().toISOString(),
     juryStatus: "done",
@@ -99,9 +118,9 @@ export function demoAdaptation(opportunityId: string): Adaptation {
 export type DemoState = "jury" | "attente" | "quota" | "rien" | "nouveau" | "change";
 export const DEMO_STATES: readonly DemoState[] = ["jury", "attente", "quota", "rien", "nouveau", "change"];
 
-export function demoVariant(opportunityId: string, state: DemoState): { adaptation: Adaptation | null; baseChanged: boolean } {
-  const a = demoAdaptation(opportunityId);
-  const empty = { ...a, objections: [], request: "", requestStatus: null, requestCount: 0, requestCorrections: [] };
+export function demoVariant(opportunityId: string, state: DemoState, scope: Scope = "offer"): { adaptation: Adaptation | null; baseChanged: boolean } {
+  const a = demoAdaptation(opportunityId, scope);
+  const empty = { ...a, objections: [], verdicts: {}, battle: [], request: "", requestStatus: null, requestCount: 0, requestCorrections: [] };
   switch (state) {
     case "attente":
       return { adaptation: { ...empty, juryStatus: "queued", juryAt: null }, baseChanged: false };
@@ -118,3 +137,11 @@ export function demoVariant(opportunityId: string, state: DemoState): { adaptati
   }
 }
 
+
+/** Deux CV déjà adaptés, en démonstration (la liste de Mon CV). */
+export function demoAdaptedList(): AdaptedEntry[] {
+  return [
+    { id: "00000000-0000-4000-8000-00000000d3e0", opportunityId: "op-001", title: "Technology Developer Intern", company: "Nordlys Bank", juryStatus: "done", juryAt: "2026-10-28T09:00:00Z", pdfAt: "2026-10-28T09:20:00Z" },
+    { id: "00000000-0000-4000-8000-00000000d3e1", opportunityId: "op-002", title: "Quantitative Research Intern", company: "Harbor Capital", juryStatus: "done", juryAt: "2026-10-30T15:00:00Z", pdfAt: null },
+  ];
+}
