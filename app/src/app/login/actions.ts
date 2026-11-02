@@ -10,10 +10,13 @@ import {
   attributionFromForm,
   toCookie,
 } from "@/lib/attribution";
+import { afterSignIn, codeErrorMessage, readCode } from "@/lib/auth-link";
 import { googleProviderEnabled } from "@/lib/auth-providers";
+import { admitEmailSession } from "@/lib/auth-session";
 import { logEvent } from "@/lib/log";
+import { CONSENT_RETURN_COOKIE } from "@/lib/oauth-consent";
 import { turnstileSiteKey } from "@/lib/captcha";
-import { CAPTCHA_PENDING, magicLinkErrorMessage, SIGNUP_CLOSED } from "@/lib/login-errors";
+import { CAPTCHA_PENDING, LOGIN_URL_ERRORS, magicLinkErrorMessage, SIGNUP_CLOSED } from "@/lib/login-errors";
 import { siteUrl } from "@/lib/site-url";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
@@ -21,6 +24,13 @@ import { createServerSupabase } from "@/lib/supabase-server";
 export interface LoginState {
   ok?: string;
   error?: string;
+  /** Adresse à laquelle le lien et le code viennent de partir. */
+  email?: string;
+  /**
+   * Code accepté : où aller, en VRAIE navigation (`window.location`). Un `redirect()` d'action
+   * rendrait la page dans la même requête, sans le middleware — donc sans le paywall.
+   */
+  redirect?: string;
 }
 
 const NOT_CONFIGURED =
@@ -86,7 +96,49 @@ export async function sendMagicLink(
     return { error: magicLinkErrorMessage(error, open) };
   }
 
-  return { ok: "Lien envoyé. Ouvre ta boîte mail : il expire vite." };
+  return {
+    ok: "C'est envoyé. Ouvre l'e-mail et clique sur le lien, ou entre ici le code qu'il contient. Les deux expirent dans une heure.",
+    email,
+  };
+}
+
+/**
+ * Repli par CODE (lib/auth-link.ts) : le code à 6 chiffres du même e-mail que le lien, pour une
+ * messagerie qui casse le lien ou un e-mail lu sur un autre appareil. Mêmes verrous qu'un lien :
+ * inscriptions fermées vérifiées avant Supabase puis après (lib/auth-session.ts), source de
+ * l'inscription, retour vers le consentement OAuth en attente, paywall au middleware (d'où la
+ * navigation complète, `LoginState.redirect`). Supabase plafonne les vérifications (« Token
+ * verifications », par adresse IP — ici celles de Vercel).
+ */
+export async function verifyEmailCode(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  if (!supabaseConfigured) return { error: NOT_CONFIGURED };
+
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
+  if (!email) return { error: "Entre l'adresse à laquelle le code a été envoyé." };
+  const token = readCode(formData.get("code"));
+  if (!token) return { error: "Entre le code à 6 chiffres reçu par e-mail." };
+  if (!signupOpen()) {
+    if (!ownerEmail()) return { error: NO_ALLOWLIST };
+    if (!mayEnter(email)) return { error: SIGNUP_CLOSED };
+  }
+
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+  if (error) {
+    logEvent("warn", "login.code_refused", { status: error.status, code: error.code });
+    return { error: codeErrorMessage(error) };
+  }
+
+  const store = await cookies();
+  if (!(await admitEmailSession(supabase, data.user, store.get(ATTRIBUTION_COOKIE)?.value))) {
+    return { error: LOGIN_URL_ERRORS.forbidden };
+  }
+  const next = afterSignIn(store.get(CONSENT_RETURN_COOKIE)?.value, String(formData.get("next") ?? ""));
+  store.delete(CONSENT_RETURN_COOKIE);
+  store.delete(ATTRIBUTION_COOKIE);
+  return { redirect: next };
 }
 
 /**

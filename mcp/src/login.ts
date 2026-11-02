@@ -36,7 +36,7 @@ async function persistAndReport(client: SupabaseClient, env: KairoEnv): Promise<
 
 type ParsedLink = { kind: "token_hash"; tokenHash: string; type: string } | { kind: "code"; code: string };
 
-/** Les deux formes de lien de l'app (`app/src/app/auth/confirm/route.ts`) : token_hash ou code. */
+/** Les deux formes de lien de l'app (`app/src/lib/auth-link.ts`, `app/src/app/auth/verify/route.ts`) : token_hash ou code. */
 function parseLinkInput(raw: string): ParsedLink | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;

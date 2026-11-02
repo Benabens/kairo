@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr">
+  <body style="margin:0;padding:24px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1d1d24;">
+    <p>Bonjour,</p>
+    <p>Voici de quoi créer ton compte et entrer dans Kairo. Le lien et le code sont valables une heure et ne servent qu'une fois.</p>
+    <p>
+      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#5b5fd6;color:#ffffff;font-weight:600;text-decoration:none;">Ouvrir Kairo</a>
+    </p>
+    <p>Le lien ouvre la page « Se connecter à Kairo » : un clic sur son bouton termine l'inscription.</p>
+    <p>Sur un autre appareil, ou si le lien ne marche pas, entre ce code sur la page de connexion :</p>
+    <p style="font-size:26px;letter-spacing:6px;font-weight:600;font-family:ui-monospace,Menlo,Consolas,monospace;">{{ .Token }}</p>
+    <p style="color:#5b5b66;font-size:13px;">Si tu n'as rien demandé, ignore ce message : aucun compte n'est ouvert sans ce lien ou ce code.</p>
+    <p style="color:#5b5b66;font-size:13px;">Kairo, édité par Benabens (Benjamin Abensur EI).</p>
+  </body>
+</html>

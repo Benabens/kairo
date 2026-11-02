@@ -1,25 +1,20 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { KairoLockup } from "@/components/shell/brand";
 import { signupOpen } from "@/lib/access";
 import { attributionFromParams } from "@/lib/attribution";
+import { safeNextPath } from "@/lib/auth-link";
 import { googleProviderEnabled } from "@/lib/auth-providers";
 import { turnstileSiteKey } from "@/lib/captcha";
+import { embeddedBrowser, embeddedBrowserNotice } from "@/lib/in-app-browser";
 import { LEGAL_PATHS } from "@/lib/legal";
+import { LINK_ERRORS, LOGIN_URL_ERRORS } from "@/lib/login-errors";
 import { GoogleButton } from "./google-button";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Connexion" };
-
-const URL_ERRORS: Record<string, string> = {
-  forbidden: "Ce compte n'est pas autorisé sur ce Kairo.",
-  invalid: "Lien invalide ou expiré — redemande un lien.",
-  session: "Session expirée ou invalide — reconnecte-toi.",
-  network:
-    "Le service de connexion ne répond pas pour l'instant. Ta session est conservée : recharge la page dans un instant.",
-  oauth: "Connexion Google refusée ou annulée — réessaie, ou demande un lien par email.",
-};
 
 /**
  * Page de connexion (hors shell) : Google ou lien par email. Inscriptions fermées
@@ -31,9 +26,12 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [params, google] = await Promise.all([searchParams, googleProviderEnabled()]);
+  const [params, google, h] = await Promise.all([searchParams, googleProviderEnabled(), headers()]);
   const error = typeof params.error === "string" ? params.error : undefined;
-  const urlError = error ? URL_ERRORS[error] : null;
+  const urlError = error ? LOGIN_URL_ERRORS[error] : null;
+  const next = safeNextPath(typeof params.next === "string" ? params.next : null);
+  // Google refuse les navigateurs intégrés (Outlook, Teams…) : on le dit avant le clic.
+  const embedded = google === false ? null : embeddedBrowser(h.get("user-agent"));
   const open = signupOpen();
   // Source de la visite (utm, ref), venue de la landing : suit l'inscription (migration 191).
   const attribution = open ? attributionFromParams(params) : null;
@@ -47,15 +45,21 @@ export default async function LoginPage({
           <p className="login-lede">
             {open
               ? "Avec Google ou par email, sans mot de passe. Pas encore de compte ? Il est créé à ta première connexion."
-              : "Kairo est un espace personnel : continue avec Google, ou reçois un lien de connexion par email."}
+              : "Kairo est un espace personnel : continue avec Google, ou reçois un lien et un code par email."}
           </p>
         </div>
         {urlError ? <p className="login-msg error" role="alert">{urlError}</p> : null}
+        {embedded ? <p className="login-msg warn" role="note">{embeddedBrowserNotice(embedded)}</p> : null}
         <GoogleButton enabled={google} attribution={attribution} />
         <div className="login-or" role="separator" aria-label="ou">
           <span>ou par email</span>
         </div>
-        <LoginForm captchaSiteKey={turnstileSiteKey()} attribution={attribution} />
+        <LoginForm
+          captchaSiteKey={turnstileSiteKey()}
+          attribution={attribution}
+          codeFirst={error ? LINK_ERRORS.has(error) : false}
+          next={next}
+        />
         {open ? (
           <p className="login-hint">
             En continuant, tu confirmes avoir 16 ans ou plus et tu acceptes les{" "}

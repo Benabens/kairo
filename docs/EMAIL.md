@@ -31,20 +31,22 @@ Aucune boîte de réception n'existe sur le domaine : le gabarit Supabase et les
 
 ## Gabarits Supabase (Authentication → Emails → Templates)
 
-Les gabarits par défaut sont en anglais. À remplacer pour *Magic Link* et *Confirm signup* :
+Source : `supabase/templates/` (*Magic Link*, *Confirm signup*, *Invite*), posés par
+`node scripts/auth/email-templates.mjs --apply` (jeton personnel `SUPABASE_ACCESS_TOKEN`, Cowork ;
+copie de l'existant d'abord, `--restore <copie>` pour revenir). Sans `--apply` : lecture seule
+(gabarits, longueur du code, Site URL, Redirect URLs, Google activé). Le test
+`app/src/lib/__tests__/auth-link.test.mts` vérifie que chaque gabarit mène à ce que la page sait lire.
 
-- Objet : `Ton lien de connexion à Kairo`
-- Corps :
+Chaque e-mail porte **un lien et un code à 6 chiffres** (`{{ .Token }}`, même clé que le lien :
+l'un consommé, l'autre aussi) :
 
-```html
-<p>Bonjour,</p>
-<p>Voici ton lien pour entrer dans Kairo. Il est valable une heure et ne sert qu'une fois.</p>
-<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Ouvrir Kairo</a></p>
-<p>Si tu n'as rien demandé, ignore ce message : personne ne peut entrer sans ce lien.</p>
-<p>Kairo, édité par Benabens (Benjamin Abensur EI).</p>
-```
-
-Le lien pointe vers `/auth/confirm` de l'app (flux déjà en place), jamais vers `{{ .ConfirmationURL }}`.
+- le lien va vers `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email` — une page
+  « Se connecter à Kairo » à UN bouton ; seul ce bouton (POST `/auth/verify`) consomme le jeton.
+  Jamais `{{ .ConfirmationURL }}` ni un lien qui connecte au GET : l'antivirus d'une messagerie
+  (Microsoft Safe Links…) ouvre chaque lien avant la personne (incident du 29/10,
+  `docs/lien-scanner/RAPPORT.md`) ;
+- le code se tape sur `/login` (« J'ai déjà un code ») : lien cassé par la messagerie, e-mail lu
+  sur un autre appareil.
 
 ## Alertes d'offres (`scraper/alerts.py`)
 
