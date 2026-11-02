@@ -235,9 +235,11 @@ Retour arrière : `cd app && vercel rollback` (déploiement précédent) ou
 
 ## Dépannage
 
-- **« Lien invalide ou expiré »** au clic sur le mail : callback absent des
-  *Redirect URLs* Supabase, ou lien ouvert dans un autre navigateur avec le
-  template `code` (préférer le template `token_hash`).
+- **« Ce lien a déjà été utilisé… »** au clic sur le bouton de `/auth/confirm` :
+  lien déjà servi, expiré (une heure), ou remplacé par un lien demandé ensuite.
+  Le code du dernier e-mail reçu marche (`/login`, « J'ai déjà un code »).
+  Gabarits : `node scripts/auth/email-templates.mjs` (lecture seule) doit dire
+  « forme sûre » pour chacun (`docs/EMAIL.md`).
 - **« Session expirée ou invalide »** : refresh token réellement révoqué ou
   jeton illisible ; les cookies `sb-*` ont été purgés. Se reconnecter. Depuis
   le 26/09, un 401 PostgREST « JWT issued at future » (décalage d'horloge

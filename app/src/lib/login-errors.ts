@@ -10,6 +10,26 @@ export interface AuthFailure {
 }
 
 export const SIGNUP_CLOSED = "Les inscriptions ne sont pas encore ouvertes.";
+
+/**
+ * Messages de `/login?error=…`, posés par les retours de connexion (`/auth/verify`, `/auth/callback`,
+ * middleware). `used` / `invalid` / `rate` / `unavailable` : le lien de l'e-mail (lib/auth-link.ts) —
+ * la page ouvre alors directement « Entrer le code reçu ».
+ */
+export const LOGIN_URL_ERRORS: Record<string, string> = {
+  forbidden: "Ce compte n'est pas autorisé sur ce Kairo.",
+  used: "Ce lien a déjà été utilisé (souvent par l'antivirus de ta messagerie) ou a expiré. Entre le code du dernier e-mail reçu, ou demande un nouveau lien.",
+  invalid: "Ce lien est incomplet ou invalide. Entre le code reçu par e-mail, ou demande un nouveau lien.",
+  rate: "Trop de tentatives de connexion. Attends quelques minutes, puis entre le code reçu ou demande un nouveau lien.",
+  unavailable: "Le service de connexion ne répond pas pour l'instant. Rouvre le lien dans un instant, ou entre le code reçu.",
+  session: "Session expirée ou invalide — reconnecte-toi.",
+  network:
+    "Le service de connexion ne répond pas pour l'instant. Ta session est conservée : recharge la page dans un instant.",
+  oauth: "Connexion Google refusée ou annulée — réessaie, ou demande un lien par email.",
+};
+
+/** Erreurs de lien après lesquelles la page de connexion ouvre d'abord le code. */
+export const LINK_ERRORS = new Set(["used", "invalid", "rate", "unavailable"]);
 export const CAPTCHA_PENDING = "La vérification anti-robot n'est pas terminée. Attends un instant et réessaie.";
 
 export function magicLinkErrorMessage(error: AuthFailure, signupOpen: boolean): string {

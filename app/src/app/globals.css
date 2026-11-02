@@ -1436,6 +1436,14 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .login-hint { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
 .login-hint a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .login-hint a:hover { color: var(--ink); }
+.login-msg.warn { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 35%, var(--line)); }
+/* Code de repli (lib/auth-link.ts) : chiffres alignés, lisibles d'un coup d'œil. */
+.login-form .login-code { font-size: 1.6rem; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }
+.login-switch {
+  align-self: center; min-height: 44px; padding: 0 10px; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 1.15rem; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px;
+}
+.login-switch:hover { color: var(--ink); }
 .login-or { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; color: var(--ink-3); }
 .login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
