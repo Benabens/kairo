@@ -1,6 +1,6 @@
 // Généré par `npm run sync:link` depuis app/src/lib/interviews/link.ts (et ce qu'il importe). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 9e594364f3b26bbdf7941a542b1615ce82189ebad034e8f7a04fa4333ebd631a
+// Empreinte du regroupement : 428c9afd18018ac1f5fb7f3854babd26844f2d77ad7cde4a64f42257c90d79a8
 // @ts-nocheck — typé par la façade src/kairo/rattachement.ts.
 
 // ../app/src/lib/constants.ts
@@ -10,7 +10,7 @@ var SPACES = [
   {
     id: "programmes",
     label: "Programmes",
-    kinds: ["scholarship", "excellence_program", "hackathon", "conference", "api_credits"],
+    kinds: ["scholarship", "excellence_program", "hackathon", "conference", "api_credits", "research_program"],
   },
 ];
 var SPACE_IDS = SPACES.map((s) => s.id);
@@ -284,10 +284,14 @@ function realPrepStep(app) {
   if (prep === "prep_approved" && dossierSummary(app)?.state === "to_fix") return "prep_needs_human";
   return prep;
 }
+var OUTCOME_STATUSES = /* @__PURE__ */ new Set(["rejected", "ghosted", "offer"]);
 function currentStepOf(app, events) {
   const last = latestEvent(events);
   const prep = realPrepStep(app);
   if (prep && prep !== "sent" && (!last || last.step === "wishlist" || last.step.startsWith("prep_"))) return prep;
+  if (last && isStep(last.step) && OUTCOME_STATUSES.has(app.status) && KANBAN_OF_STEP[last.step] !== app.status) {
+    return legacyStepFor(app);
+  }
   if (last && isStep(last.step)) return last.step;
   return prep ?? legacyStepFor(app);
 }
