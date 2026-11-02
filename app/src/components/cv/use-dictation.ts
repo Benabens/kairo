@@ -105,10 +105,11 @@ export function useDictation(onFinal: (text: string) => void, lang = "fr-FR") {
     rec.current?.stop();
   }, []);
 
-  const start = useCallback(() => {
+  /** `agreed` : la personne vient d'accepter, dans ce même clic (l'état n'a pas encore suivi). */
+  const start = useCallback((agreed = false) => {
     const C = ctor();
     if (!C || listening) return;
-    if (where !== "local" && !consented) return;
+    if (where !== "local" && !consented && !agreed) return;
     setError(null);
     const r = new C();
     r.lang = lang;

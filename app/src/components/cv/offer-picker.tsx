@@ -30,6 +30,7 @@ export function OfferPicker({ open, onClose }: { open: boolean; onClose: () => v
   const router = useRouter();
   const state = useAppState();
   const dialog = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Opportunity[]>([]);
   const [searching, setSearching] = useState(false);
@@ -43,6 +44,8 @@ export function OfferPicker({ open, onClose }: { open: boolean; onClose: () => v
       setFound([]);
       setActive(0);
       d.showModal();
+      // La fenêtre native met le focus sur son premier élément (« Fermer ») : la recherche d'abord.
+      search.current?.focus();
     } else if (!open && d.open) d.close();
   }, [open]);
 
@@ -125,7 +128,7 @@ export function OfferPicker({ open, onClose }: { open: boolean; onClose: () => v
           <Icon name="search" size={15} />
           <span className="sr-only">Chercher une offre</span>
           <input
-            autoFocus
+            ref={search}
             type="search"
             placeholder="Entreprise ou intitulé"
             value={query}

@@ -248,7 +248,8 @@ export function LinePanel({
           <h3 id="cvl-talk-title">Discussion</h3>
           <p>{demo ? "Démonstration : rien ne part à Kairo." : "Kairo te pose les questions d'un recruteur et range tes réponses dans la fiche."}</p>
         </div>
-        <ol className="cvl-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Discussion sur cette ligne">
+        <div role="log" aria-live="polite" aria-relevant="additions" aria-label="Discussion sur cette ligne">
+        <ol className="cvl-log">
           {legacy.map((s) => (
             <li key={s.label} className="cvl-msg is-source">
               <p className="cvl-who">{s.label}</p>
@@ -272,6 +273,7 @@ export function LinePanel({
             </li>
           ) : null}
         </ol>
+        </div>
         <div ref={logEnd} />
         {status ? (
           <div className="cvl-state" role="status">
@@ -309,7 +311,8 @@ export function LinePanel({
                 onClick={() => {
                   dictation.consent();
                   setAskConsent(false);
-                  window.setTimeout(() => dictation.start(), 0);
+                  // Dans le clic même : le navigateur n'ouvre le micro que sur un geste de la personne.
+                  dictation.start(true);
                 }}
               >
                 Dicter quand même

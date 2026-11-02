@@ -388,3 +388,9 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
 .jb-meta { display: flex; gap: 8px; }
 .jb-scope { font-size: 1.1rem; color: var(--ink-3); }
 @media (pointer: coarse) { .jb-step { min-height: 44px; } }
+
+/* Trois ordres (Par juge · Gravité · Ordre du CV) : sur téléphone, ils passent sous le titre, avec Annuler / Rétablir. */
+@media (max-width: 640px) {
+  .jp-head { flex-wrap: wrap; row-gap: 2px; }
+  .jp-order { order: 3; flex: 1 1 100%; }
+}
