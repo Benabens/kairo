@@ -470,7 +470,16 @@ class FakeModel(llm.LLMClient):
     def _call(self, system: str, user: str, max_out: int, schema: dict | None) -> Completion:
         with self._seen_lock:
             self.seen.append((system, user))
-            self.threads.add(threading.get_ident())
+            if cv_jury.CHIEF_TAG not in system:
+                self.threads.add(threading.get_ident())
+        if cv_jury.CHIEF_TAG in system and not self.fail:
+            # Le chef du jury (02/11) range l'ordre de bataille après les trois Juges.
+            return Completion(
+                text=json.dumps({"battle": []}),
+                input_tokens=2000,
+                output_tokens=200,
+                cost_usd=0.0005,
+            )
         if self.fail:
             raise self.fail
         if self.together is not None:
@@ -564,8 +573,9 @@ class CvJuryJobTests(unittest.TestCase):
         row = self._row()
         self.assertEqual(row["jury_status"], "done")
         self.assertEqual(row["jury_model"], "claude-haiku-5-5")
-        self.assertEqual(len(model.seen), 3)
-        self.assertEqual(len(model.threads), 3)  # les trois Juges en même temps
+        # Les trois Juges en même temps, puis le chef du jury (ordre de bataille, 02/11).
+        self.assertEqual(len(model.seen), 4)
+        self.assertEqual(len(model.threads), 3)
         lines = [
             (o["line"], o["correction"] and o["correction"]["action"]) for o in row["objections"]
         ]

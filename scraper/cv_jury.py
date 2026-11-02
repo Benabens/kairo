@@ -46,6 +46,14 @@ JUDGE_TAG = {
 SEVERITIES = ("blocking", "important", "minor")
 ACTIONS = ("rewrite", "clarify", "move", "remove")
 REQUEST = "request"
+# Le chef du jury : après les trois Juges, il range l'ordre de bataille (complément du 02/11).
+CHIEF_TAG = "[Chef du jury]"
+# « everywhere » : vaut pour toutes les candidatures ; « here » : propre à cette offre (ou à ces
+# Cibles, pour le Crible).
+BATTLE_SCOPES = ("everywhere", "here")
+MAX_BATTLE = 6
+MAX_VERDICT = 200
+BATTLE_OUTPUT_TOKENS = 1200
 
 MAX_OUTPUT_TOKENS = 2500
 REQUEST_OUTPUT_TOKENS = 1500
@@ -54,7 +62,8 @@ CALL_TIMEOUT_S = 180.0
 MAX_OBJECTIONS = 8
 MAX_REQUEST_CORRECTIONS = 10
 MAX_TEXT = 600
-MAX_REASON = 300
+# Le pourquoi d'une Objection : une ou deux phrases concrètes (complément du 02/11).
+MAX_REASON = 420
 MAX_OFFER_CHARS = 8000
 MAX_NOTES_CHARS = 6000
 
@@ -296,48 +305,79 @@ class Sources:
 
 # --- les consignes ---------------------------------------------------------------------------
 
-_READINGS = {
-    "ats": (
-        "Tu es le filtre automatique (ATS) de l'employeur, réglé sur CETTE offre. Tu cherches ce qui "
-        "ferait écarter le CV avant qu'un humain le lise : mots-clés de l'offre (compétences, outils, "
-        "intitulés de poste) absents ou écrits autrement que dans l'offre, intitulés de diplôme ou de "
-        "poste flous, dates sans mois ou incohérentes, rubriques aux noms non standard."
-    ),
-    "recruiter": (
-        "Tu es le recruteur qui lit ce CV en dix secondes pour CE poste. Tu dis ce que tu vois en "
-        "premier, et ce qui te fait passer au suivant : une ligne hors sujet ou mal perçue dans CE "
-        "secteur, l'ordre des rubriques et des entrées (le plus pertinent pour ce poste doit venir "
-        "en premier), une densité qui noie l'essentiel, une phrase trop longue, du jargon."
-    ),
-    "manager": (
-        "Tu es le manager technique qui recevra le candidat en entretien pour CE poste. Tu dis ce que "
-        "tu vas creuser et ce qui te fera douter : un chiffre que le candidat ne pourra pas défendre, "
-        "une compétence listée sans aucune preuve ailleurs dans le CV, un terme vague, un rôle flou "
-        "(seul ou en équipe), une technologie citée sans ce qui a été fait avec."
-    ),
+# Ce que vise la lecture : une offre, ou les Cibles de la personne (le Crible, sans offre).
+_AIM = {
+    "offer": {"target": "CETTE offre", "post": "CE poste", "sector": "CE secteur"},
+    "base": {
+        "target": "les postes que la personne vise (ses Cibles, données plus bas)",
+        "post": "les postes de ses Cibles",
+        "sector": "le secteur de ses Cibles",
+    },
 }
 
 
-def system_prompt(judge: str) -> str:
+def _readings(scope: str) -> dict[str, str]:
+    a = _AIM[scope]
+    return {
+        "ats": (
+            f"Tu es le filtre automatique (ATS) de l'employeur, réglé sur {a['target']}. Tu cherches ce qui "
+            "ferait écarter le CV avant qu'un humain le lise : mots-clés attendus (compétences, outils, "
+            "intitulés de poste) absents ou écrits autrement, intitulés de diplôme ou de poste flous, dates "
+            "sans mois ou incohérentes, rubriques aux noms non standard."
+        ),
+        "recruiter": (
+            f"Tu es le recruteur qui lit ce CV en dix secondes pour {a['post']}. Tu dis ce que tu vois en "
+            "premier, et ce qui te fait passer au suivant : une ligne hors sujet ou mal perçue dans "
+            f"{a['sector']} (ses valeurs, sa culture, ce qu'un recruteur de ce milieu craint), l'ordre des "
+            "rubriques et des entrées (le plus pertinent doit venir en premier), une densité qui noie "
+            "l'essentiel, une phrase trop longue, du jargon."
+        ),
+        "manager": (
+            f"Tu es le manager technique qui recevra le candidat en entretien pour {a['post']}. Tu dis ce que "
+            "tu vas creuser et ce qui te fera douter : un chiffre que le candidat ne pourra pas défendre (sur "
+            "quelles données ? mesuré comment ?), une compétence listée sans aucune preuve ailleurs dans le "
+            "CV, un projet qui décrit des fonctionnalités plutôt que l'ingénierie, un rôle flou (seul ou en "
+            "équipe), une technologie citée sans ce qui a été fait avec."
+        ),
+    }
+
+
+# Ce que le jury fait le 20/10 à la main pour Ben, pour tout le monde (complément du 02/11) :
+# un verdict d'une phrase par Juge, puis des objections au pourquoi concret et propre au secteur.
+_VERDICT_EXAMPLES = {
+    "ats": "« Passe, mais de justesse sur les mots-clés. »",
+    "recruiter": "« Rejet possible, pour une seule ligne. »",
+    "manager": "« Intéressé, mais il va appuyer sur trois points. »",
+}
+
+
+def system_prompt(judge: str, scope: str = "offer") -> str:
+    reading = _readings(scope)[judge]
+    target = _AIM[scope]["target"]
     return "\n".join(
         [
-            f"{JUDGE_TAG[judge]} {_READINGS[judge]} Ton but : trouver les raisons de REJETER cette candidature, les plus graves d'abord.",
+            f"{JUDGE_TAG[judge]} {reading} Ton but : trouver les raisons de REJETER cette candidature, les plus graves d'abord.",
             "",
-            "Sources : les lignes du CV (L1, L2…), ce que la personne a écrit sur certaines lignes (N…) et son profil candidat (P). L'offre n'est PAS une source sur la personne.",
+            "Sources : les lignes du CV (L1, L2…), ce que la personne a écrit sur certaines lignes (N…) et son profil candidat (P). "
+            + ("L'offre n'est PAS une source sur la personne." if scope == "offer" else "Ses Cibles ne sont PAS une source sur la personne : elles disent seulement ce qu'elle vise."),
+            "",
+            "Tu parles à la personne : tu la tutoies, tu es direct, concret, sans jargon de recruteur ni formule creuse.",
             "",
             "Règles, sans exception :",
-            "1. Chaque objection cite UNE ligne (« L4 »), ou null si elle porte sur tout le CV.",
-            "2. Gravité : « blocking » (tu rejettes pour ça), « important », « minor ».",
-            "3. La raison tient en UNE phrase, en français.",
-            "4. UNE correction par objection, parmi quatre : « rewrite » (le nouveau texte de la ligne), « clarify » (la même ligne, plus précise : le nouveau texte), « move » (« before » ou « after » une autre ligne du même niveau : une puce parmi les puces de son entrée, une entrée parmi celles de sa rubrique ; la première entrée d'une rubrique avant la première d'une autre déplace toute la rubrique), « remove ».",
-            "5. Une correction ne fait que reformuler, préciser, réordonner ou retirer ce que disent les sources. N'ajoute aucun fait, aucun nombre, aucun outil, aucun lien, aucun nom qui n'y soit pas. Ne propose jamais d'ajouter une compétence que rien ne prouve : si l'offre demande ce que le CV ne prouve pas, dis-le dans la raison et mets « correction » à null — tu peux en revanche proposer de RETIRER une compétence listée sans preuve.",
-            "6. ⟦G1⟧, ⟦G2⟧… sont des notes scolaires masquées pour toi seul : le vrai CV les montre en clair, n'en fais jamais une objection ; si tu réécris leur ligne, recopie chaque marque telle quelle, à sa place.",
-            "7. Écris le nouveau texte dans la langue de la ligne, au format d'un CV (pas de « je »).",
-            f"8. {MAX_OBJECTIONS} objections au plus, les plus graves d'abord ; aucune si rien ne ferait rejeter.",
+            f"1. « verdict » : ce que tu dirais du CV pour {target}, en UNE phrase claire, comme {_VERDICT_EXAMPLES[judge]} Jamais un score, un pourcentage ni un chiffre inventé.",
+            "2. Chaque objection cite UNE ligne (« L4 »), ou null si elle porte sur tout le CV.",
+            "3. Gravité : « blocking » (tu rejettes pour ça), « important », « minor ».",
+            "4. « reason » : le pourquoi en une ou deux phrases concrètes, propres au secteur et à " + target + " (pas une généralité qui vaudrait pour n'importe quel poste). Exemples du ton attendu : « Pour une banque dont la première valeur affichée est Integrity, ça se lit comme du scalping par bot. » ; « 20 % sur quelles données ? En entretien, on te demandera comment tu l'as mesuré. »",
+            "5. UNE correction par objection, parmi quatre : « rewrite » (le nouveau texte de la ligne), « clarify » (la même ligne, plus précise : le nouveau texte), « move » (« before » ou « after » une autre ligne du même niveau : une puce parmi les puces de son entrée, une entrée parmi celles de sa rubrique ; la première entrée d'une rubrique avant la première d'une autre déplace toute la rubrique), « remove ».",
+            "6. Une correction ne fait que reformuler, préciser, réordonner ou retirer ce que disent les sources. N'ajoute aucun fait, aucun nombre, aucun outil, aucun lien, aucun nom qui n'y soit pas. Ne propose jamais d'ajouter une compétence que rien ne prouve : si ce qui est attendu manque au CV, dis-le dans la raison et mets « correction » à null — tu peux en revanche proposer de RETIRER une compétence listée sans preuve.",
+            "7. ⟦G1⟧, ⟦G2⟧… sont des notes scolaires masquées pour toi seul : le vrai CV les montre en clair, n'en fais jamais une objection ; si tu réécris leur ligne, recopie chaque marque telle quelle, à sa place.",
+            "8. Écris le nouveau texte d'une ligne dans la langue de la ligne, au format d'un CV (pas de « je »).",
+            f"9. {MAX_OBJECTIONS} objections au plus, les plus graves d'abord ; aucune si rien ne ferait rejeter.",
             "",
             "Réponds UNIQUEMENT avec UN objet JSON de cette forme, sans texte autour :",
             json.dumps(
                 {
+                    "verdict": "…",
                     "objections": [
                         {
                             "line": "L4",
@@ -345,7 +385,7 @@ def system_prompt(judge: str) -> str:
                             "reason": "…",
                             "correction": {"action": "rewrite | clarify | move | remove", "text": "…", "before": None, "after": None},
                         }
-                    ]
+                    ],
                 },
                 ensure_ascii=False,
                 separators=(",", ":"),
@@ -411,7 +451,43 @@ def cv_block(src: Sources) -> str:
     return "\n".join(out)
 
 
+def targets_offer(targets: dict | None) -> dict:
+    """Ce que lit le Crible à la place d'une offre : les Cibles copiées par la base."""
+    return {"scope": "base", "targets": targets if isinstance(targets, dict) else {}}
+
+
+def scope_of(offer: dict) -> str:
+    return "base" if offer.get("scope") == "base" else "offer"
+
+
+TIER = {1: "entreprise rêve", 2: "entreprise cible"}
+
+
+def targets_block(targets: dict) -> str:
+    headline = str(targets.get("headline") or "").strip()
+    keywords = [str(k).strip() for k in targets.get("keywords") or [] if str(k).strip()]
+    companies = [
+        f"{str(c.get('company') or '').strip()} ({TIER.get(c.get('tier'), 'entreprise cible')})"
+        for c in targets.get("companies") or []
+        if isinstance(c, dict) and str(c.get("company") or "").strip()
+    ]
+    out = ["Ce que la personne vise (ses Cibles : pas une source sur elle) :"]
+    if headline:
+        out.append(f"Intitulé recherché : {headline}")
+    if keywords:
+        out.append("Mots-clés : " + ", ".join(keywords[:30]))
+    if companies:
+        out.append("Entreprises : " + ", ".join(companies[:40]))
+    if len(out) == 1:
+        out.append(
+            "(la personne n'a pas encore dit ce qu'elle vise : lis le CV pour les postes qu'il décrit lui-même)"
+        )
+    return "\n".join(out)
+
+
 def offer_block(offer: dict) -> str:
+    if scope_of(offer) == "base":
+        return targets_block(offer.get("targets") or {})
     head = " · ".join(
         str(offer.get(k) or "").strip()
         for k in ("title", "company", "location")
@@ -631,24 +707,152 @@ def _answer(comp) -> dict:
     )
 
 
-def run_jury(llm_client, src: Sources) -> tuple[list[dict], int]:
-    """Les trois Juges, en même temps (un appel chacun) ; leurs Objections dédoublonnées. Un
-    Juge qui échoue fait échouer la passe (une exception remonte) : un jury à deux voix n'est
-    pas le jury demandé."""
+def _sentence(value: object, limit: int) -> str:
+    return re.sub(r"\s+", " ", _str(value, limit * 2)).strip()[:limit].strip()
+
+
+def verdict_of(answer: object, src: Sources) -> str | None:
+    """Le verdict d'un Juge, en une phrase ; None s'il manque, parle des marques ⟦G…⟧, cite une
+    coordonnée ou avance un chiffre que ni le CV, ni les notes, ni l'offre ne donnent (l'écran
+    dit alors le verdict tiré de la Gravité)."""
+    text = _sentence(answer.get("verdict") if isinstance(answer, dict) else None, MAX_VERDICT)
+    if not text or "⟦" in text or cv_sheet.CONTACT_RX.search(text):
+        return None
+    if figures.added(text, *src.known_texts(), _offer_text(src.offer)):
+        return None
+    return text
+
+
+def _offer_text(offer: dict) -> str:
+    return offer_block(offer)
+
+
+def battle_system_prompt() -> str:
+    return "\n".join(
+        [
+            f"{CHIEF_TAG} Tu présides un jury de trois lecteurs (Filtre ATS, Recruteur, Manager technique) qui viennent de lire un CV. Tu reçois leurs objections, chacune avec sa correction. Tu en fais l'ORDRE DE BATAILLE : les corrections à faire d'abord, de la plus rentable (ce qui change le plus la décision, pour le moins d'effort) à la moins rentable.",
+            "",
+            "Tu parles à la personne : tu la tutoies, direct, concret, sans jargon.",
+            "",
+            "Règles, sans exception :",
+            f"1. De 3 à {MAX_BATTLE} étapes (moins s'il y a moins d'objections qui ont une correction), chacune cite UNE objection par son identifiant (« o3 »), sans doublon.",
+            "2. « scope » : « everywhere » si la correction vaut pour toutes ses candidatures (honnêteté d'un chiffre, ligne mal écrite), « here » si elle est propre à cette offre ou à ces cibles (un mot-clé de l'offre, l'ordre des rubriques pour ce poste).",
+            "3. « why » : pourquoi c'est rentable, en une phrase courte. N'ajoute aucun fait ni aucun chiffre.",
+            "",
+            "Réponds UNIQUEMENT avec UN objet JSON de cette forme, sans texte autour :",
+            json.dumps({"battle": [{"id": "o3", "scope": "everywhere | here", "why": "…"}]}, ensure_ascii=False, separators=(",", ":")),
+        ]
+    )  # fmt: skip
+
+
+def _gesture(corr: dict | None, src: Sources) -> str:
+    if not corr:
+        return "aucune correction possible"
+    action = corr.get("action")
+    if action == "remove":
+        return "retirer la ligne"
+    if action == "move":
+        anchor = corr.get("before") or corr.get("after")
+        where = "avant" if corr.get("before") else "après"
+        return f"déplacer {where} {src.label.get(anchor, '?')}"
+    return f"nouveau texte : {_one_line(cv_sheet.scrub(str(corr.get('text') or '')))}"
+
+
+def battle_prompt(src: Sources, objections: list[dict]) -> str:
+    """Ce que lit le chef du jury : l'offre (ou les Cibles), les objections fusionnées, et le
+    texte de leurs lignes — jamais une note scolaire ni une coordonnée."""
+    rows = []
+    for o in objections:
+        line = src.by_label.get(src.label.get(o["line"], "")) if o.get("line") else None
+        label = src.label.get(o["line"], "tout le CV") if o.get("line") else "tout le CV"
+        text = cv_sheet.scrub(_one_line(src.masked[line["id"]][0])) if line else ""
+        judges = ", ".join(o.get("judges") or [])
+        reasons = " / ".join(r["reason"] for r in o.get("reasons") or [])
+        rows.append(
+            f"{o['id']} [{o.get('severity') or 'demande'} · {judges} · {label}] « {text} » — {reasons} — {_gesture(o.get('correction'), src)}"
+        )
+    return "\n".join([offer_block(src.offer), "", "Les objections du jury :", *rows])
+
+
+def ground_battle(answer: object, objections: list[dict], src: Sources) -> list[dict]:
+    """L'ordre de bataille du chef : des Objections existantes seulement, sans doublon, six au
+    plus ; une portée inconnue devient None ; un pourquoi qui avance un chiffre sans source est
+    vidé (l'étape reste)."""
+    known = {o["id"] for o in objections}
+    items = answer.get("battle") if isinstance(answer, dict) else None
+    out: list[dict] = []
+    for raw in items if isinstance(items, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        oid = _str(raw.get("id"), 8).lower()
+        if oid not in known or any(b["id"] == oid for b in out):
+            continue
+        scope = raw.get("scope") if raw.get("scope") in BATTLE_SCOPES else None
+        why = cv_sheet.scrub(_sentence(raw.get("why"), 200))
+        if "⟦" in why or figures.added(why, *src.known_texts(), _offer_text(src.offer)):
+            why = ""
+        out.append({"id": oid, "scope": scope, "why": why})
+        if len(out) == MAX_BATTLE:
+            break
+    return out
+
+
+def default_battle(objections: list[dict]) -> list[dict]:
+    """Sans chef (panne) : les Objections qui ont une Correction, dans l'ordre du jury (Gravité
+    d'abord). La portée n'est pas devinée."""
+    return [{"id": o["id"], "scope": None, "why": ""} for o in objections if o.get("correction")][
+        :MAX_BATTLE
+    ]
+
+
+@dataclass
+class Reading:
+    """Ce qu'une passe du Jury écrit : les Objections, le verdict de chaque Juge, l'ordre de
+    bataille, et le nombre d'écarts."""
+
+    objections: list[dict]
+    verdicts: dict[str, str]
+    battle: list[dict]
+    rejected: int
+
+
+def run_jury(llm_client, src: Sources, *, log=None) -> Reading:
+    """Les trois Juges, en même temps (un appel chacun) ; leurs Objections dédoublonnées ; puis le
+    chef du jury range l'ordre de bataille. Un Juge qui échoue fait échouer la passe (une
+    exception remonte) : un jury à deux voix n'est pas le jury demandé. Un chef qui échoue laisse
+    l'ordre au code (`default_battle`)."""
     prompt = user_prompt(src)
+    scope = scope_of(src.offer)
     with ThreadPoolExecutor(max_workers=len(JUDGES)) as pool:
         futures = {
             judge: pool.submit(
-                llm_client.complete_structured, system_prompt(judge), prompt, MAX_OUTPUT_TOKENS
+                llm_client.complete_structured,
+                system_prompt(judge, scope),
+                prompt,
+                MAX_OUTPUT_TOKENS,
             )
             for judge in JUDGES
         }
         answers = {judge: _answer(f.result()) for judge, f in futures.items()}
-    by_judge, rejected = {}, 0
+    by_judge, rejected, verdicts = {}, 0, {}
     for judge, answer in answers.items():
         by_judge[judge], dropped = ground(answer, judge, src)
         rejected += dropped
-    return merge(by_judge, src), rejected
+        verdict = verdict_of(answer, src)
+        if verdict:
+            verdicts[judge] = verdict
+    objections = merge(by_judge, src)
+    battle = default_battle(objections)
+    if any(o.get("correction") for o in objections):
+        try:
+            comp = llm_client.complete_structured(
+                battle_system_prompt(), battle_prompt(src, objections), BATTLE_OUTPUT_TOKENS
+            )
+            battle = ground_battle(_answer(comp), objections, src) or battle
+        except Exception as exc:  # noqa: BLE001 — le jury est lu ; l'ordre reste au code
+            if log:
+                log(f"  · chef du jury muet ({type(exc).__name__}) : ordre de bataille par Gravité")
+    return Reading(objections, verdicts, battle, rejected)
 
 
 def run_request(llm_client, src: Sources, start: int) -> tuple[list[dict], int]:

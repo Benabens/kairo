@@ -443,12 +443,38 @@ def test_un_decoupage_s_enregistre_d_un_coup_puces_rangees(cur, people):
     old = add(cur, "Ligne avec fiche", kind="project", position=2)
     entry, bullet = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
     lines = [
-        {"id": entry, "new": True, "position": 0, "kind": "experience", "section": "Expérience", "text": "Atelier Rhône", "parent_id": ""},
-        {"id": bullet, "new": True, "position": 1, "kind": "bullet", "section": "Expérience", "text": "Rapport automatisé", "parent_id": entry},
-        {"id": kept, "new": False, "position": 2, "kind": "project", "section": "Projets", "text": "Nouvelle formulation", "parent_id": ""},
+        {
+            "id": entry,
+            "new": True,
+            "position": 0,
+            "kind": "experience",
+            "section": "Expérience",
+            "text": "Atelier Rhône",
+            "parent_id": "",
+        },
+        {
+            "id": bullet,
+            "new": True,
+            "position": 1,
+            "kind": "bullet",
+            "section": "Expérience",
+            "text": "Rapport automatisé",
+            "parent_id": entry,
+        },
+        {
+            "id": kept,
+            "new": False,
+            "position": 2,
+            "kind": "project",
+            "section": "Projets",
+            "text": "Nouvelle formulation",
+            "parent_id": "",
+        },
     ]
     cur.execute(SAVE, (json.dumps(lines), [old], [gone]))
-    cur.execute("select text, position, parent_id::text, retired_at is not null from public.cv_line order by position, text")
+    cur.execute(
+        "select text, position, parent_id::text, retired_at is not null from public.cv_line order by position, text"
+    )
     assert cur.fetchall() == [
         ("Atelier Rhône", 0, None, False),
         ("Rapport automatisé", 1, entry, False),
@@ -463,7 +489,17 @@ def test_un_decoupage_ne_touche_jamais_les_lignes_d_un_autre(db, cur, people):
     hers = add(cur, "Ligne d'Alice")
     as_user(cur, bob)
     cur.execute(SAVE, ("[]", [hers], [hers]))
-    lines = [{"id": hers, "new": False, "position": 0, "kind": "project", "section": "", "text": "piratée", "parent_id": ""}]
+    lines = [
+        {
+            "id": hers,
+            "new": False,
+            "position": 0,
+            "kind": "project",
+            "section": "",
+            "text": "piratée",
+            "parent_id": "",
+        }
+    ]
     cur.execute(SAVE, (json.dumps(lines), [], []))
     as_user(cur, alice)
     cur.execute("select text, retired_at from public.cv_line")

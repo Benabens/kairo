@@ -119,10 +119,13 @@ def test_un_message_ouvre_un_tour_de_discussion_par_la_file(cur, people):
     alice, _ = people
     exp, *_ = base_cv(cur, alice)
     as_user(cur, alice)
-    cur.execute(SEND, (exp, "  J'ai écrit le pipeline d'acquisition, seul, en trois mois.  ", "voice"))
+    cur.execute(
+        SEND, (exp, "  J'ai écrit le pipeline d'acquisition, seul, en trois mois.  ", "voice")
+    )
     message = cur.fetchone()[0]
     cur.execute(
-        "select author, via, body, kind, title from public.cv_line_message where id = %s", (message,)
+        "select author, via, body, kind, title from public.cv_line_message where id = %s",
+        (message,),
     )
     assert cur.fetchone() == (
         "person",
@@ -131,7 +134,10 @@ def test_un_message_ouvre_un_tour_de_discussion_par_la_file(cur, people):
         None,
         None,
     )
-    cur.execute("select status, requested_at is not null from public.cv_line_chat where line_id = %s", (exp,))
+    cur.execute(
+        "select status, requested_at is not null from public.cv_line_chat where line_id = %s",
+        (exp,),
+    )
     assert cur.fetchone() == ("queued", True)
     # Un seul job ouvert par compte, quel que soit le nombre de messages ; un compte tiers → API.
     cur.execute(SEND, (exp, "Avec FastAPI et Postgres.", "keyboard"))
@@ -151,7 +157,11 @@ def test_chacun_ne_discute_que_sur_ses_lignes(db, cur, people):
     exp, *_ = base_cv(cur, alice)
     as_user(cur, alice)
     cur.execute(SEND, (exp, "Ce que j'ai fait.", "keyboard"))
-    refused(db, lambda c: (as_user(c, bob), c.execute(SEND, (exp, "Intrus", "keyboard"))), why="ligne inconnue")
+    refused(
+        db,
+        lambda c: (as_user(c, bob), c.execute(SEND, (exp, "Intrus", "keyboard"))),
+        why="ligne inconnue",
+    )
     as_user(cur, bob)
     cur.execute("select count(*) from public.cv_line_message")
     assert cur.fetchone() == (0,)
@@ -159,8 +169,14 @@ def test_chacun_ne_discute_que_sur_ses_lignes(db, cur, people):
     assert cur.fetchone() == (0,)
     cur.execute("delete from public.cv_line_message")
     assert cur.rowcount == 0
-    refused(db, lambda c: (as_anon(c), c.execute(SEND, (exp, "x", "keyboard"))), why="permission denied")
-    refused(db, lambda c: (as_anon(c), c.execute("select * from public.cv_line_message")), why="permission denied")
+    refused(
+        db, lambda c: (as_anon(c), c.execute(SEND, (exp, "x", "keyboard"))), why="permission denied"
+    )
+    refused(
+        db,
+        lambda c: (as_anon(c), c.execute("select * from public.cv_line_message")),
+        why="permission denied",
+    )
 
 
 def test_un_message_ne_s_ecrit_que_par_la_rpc_et_la_fiche_que_par_le_worker(db, cur, people):
@@ -211,8 +227,16 @@ def test_un_message_ne_s_ecrit_que_par_la_rpc_et_la_fiche_que_par_le_worker(db, 
 def test_un_message_vide_trop_long_ou_d_une_voie_inconnue_est_refuse(db, cur, people):
     alice, _ = people
     exp, *_ = base_cv(cur, alice)
-    refused(db, lambda c: (as_user(c, alice), c.execute(SEND, (exp, "   ", "keyboard"))), why="message vide")
-    refused(db, lambda c: (as_user(c, alice), c.execute(SEND, (exp, "x" * 4001, "keyboard"))), why="4 000")
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute(SEND, (exp, "   ", "keyboard"))),
+        why="message vide",
+    )
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute(SEND, (exp, "x" * 4001, "keyboard"))),
+        why="4 000",
+    )
     refused(db, lambda c: (as_user(c, alice), c.execute(SEND, (exp, "ok", "fax"))), why="voie")
 
 
@@ -226,7 +250,11 @@ def test_la_cadence_de_la_discussion_est_bornee(db, cur, people):
     as_user(cur, alice)
     cur.execute(SEND, (exp, "un", "keyboard"))
     cur.execute(SEND, (exp, "deux", "keyboard"))
-    refused(db, lambda c: (as_user(c, alice), c.execute(SEND, (exp, "trois", "keyboard"))), why="trop de messages")
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute(SEND, (exp, "trois", "keyboard"))),
+        why="trop de messages",
+    )
 
 
 def test_sans_abonnement_pas_de_discussion_mais_tout_se_relit(db, cur, people):
@@ -235,7 +263,11 @@ def test_sans_abonnement_pas_de_discussion_mais_tout_se_relit(db, cur, people):
     as_user(cur, bob)
     cur.execute(SEND, (exp, "Avant le verrou.", "keyboard"))
     paywall(cur, True)
-    refused(db, lambda c: (as_user(c, bob), c.execute(SEND, (exp, "Après", "keyboard"))), why="Abonnement")
+    refused(
+        db,
+        lambda c: (as_user(c, bob), c.execute(SEND, (exp, "Après", "keyboard"))),
+        why="Abonnement",
+    )
     refused(
         db,
         lambda c: (as_user(c, bob), c.execute(MATERIAL, (exp, "Repo", "repo", "Résumé"))),
@@ -258,7 +290,10 @@ def test_relancer_un_tour_echoue(db, cur, people):
     as_service(cur)
     cur.execute("update public.cv_line_chat set status = 'error' where line_id = %s", (exp,))
     as_admin(cur)
-    cur.execute("update public.llm_job set status = 'failed' where user_id = %s and kind = 'cv_chat'", (alice,))
+    cur.execute(
+        "update public.llm_job set status = 'failed' where user_id = %s and kind = 'cv_chat'",
+        (alice,),
+    )
     as_user(cur, alice)
     cur.execute(RETRY, (exp,))
     cur.execute("select status from public.cv_line_chat where line_id = %s", (exp,))
@@ -285,9 +320,14 @@ def test_un_materiau_arrive_comme_source_et_relance_la_fiche(db, cur, people):
     alice, bob = people
     exp, *_ = base_cv(cur, alice)
     as_user(cur, alice)
-    cur.execute(MATERIAL, (exp, "Résumé du dépôt nanosynex", "repo", "Pipeline Python, 14 modules, tests pytest."))
+    cur.execute(
+        MATERIAL,
+        (exp, "Résumé du dépôt nanosynex", "repo", "Pipeline Python, 14 modules, tests pytest."),
+    )
     material = cur.fetchone()[0]
-    cur.execute("select author, via, kind, title from public.cv_line_message where id = %s", (material,))
+    cur.execute(
+        "select author, via, kind, title from public.cv_line_message where id = %s", (material,)
+    )
     assert cur.fetchone() == ("claude", "mcp", "repo", "Résumé du dépôt nanosynex")
     cur.execute("select status from public.cv_line_chat where line_id = %s", (exp,))
     assert cur.fetchone() == ("queued",)
@@ -318,8 +358,12 @@ def targets(cur, user: str) -> None:
         "insert into public.profile (user_id, headline, keywords) values (%s, %s, %s)",
         (user, "Stage SWE ou quant", ["C++", "low latency"]),
     )
-    cur.execute("insert into public.company_target (company, tier, position) values ('Jane Street', 1, 0)")
-    cur.execute("insert into public.company_target (company, tier, position) values ('Optiver', 2, 1)")
+    cur.execute(
+        "insert into public.company_target (company, tier, position) values ('Jane Street', 1, 0)"
+    )
+    cur.execute(
+        "insert into public.company_target (company, tier, position) values ('Optiver', 2, 1)"
+    )
 
 
 def test_le_crible_copie_le_cv_de_base_et_les_cibles(cur, people):
@@ -434,9 +478,24 @@ def done_review(cur, user: str) -> tuple[str, list[str]]:
 def version(ids: list[str], **over) -> str:
     """La Version adaptée telle que l'écran l'envoie : chaque Ligne, sa place, son texte."""
     rows = [
-        {"id": ids[0], "position": 0, "text": "NanoSynex — Software Engineering Intern", "removed": False},
-        {"id": ids[1], "position": 1, "text": "Built the Python data-acquisition pipeline", "removed": False},
-        {"id": ids[2], "position": 2, "text": "Simulateur de carnet d'ordres — C++", "removed": False},
+        {
+            "id": ids[0],
+            "position": 0,
+            "text": "NanoSynex — Software Engineering Intern",
+            "removed": False,
+        },
+        {
+            "id": ids[1],
+            "position": 1,
+            "text": "Built the Python data-acquisition pipeline",
+            "removed": False,
+        },
+        {
+            "id": ids[2],
+            "position": 2,
+            "text": "Simulateur de carnet d'ordres — C++",
+            "removed": False,
+        },
         {"id": ids[3], "position": 3, "text": "Languages: Python, C++, SQL", "removed": True},
     ]
     for row in rows:
@@ -460,7 +519,10 @@ def test_appliquer_le_crible_change_le_cv_de_base_et_garde_la_trace(cur, people)
     assert now[ids[1]] == (1, "Built the Python data-acquisition pipeline", False)
     # Retirée, jamais supprimée : sa Fiche et sa Discussion restent (« hors du CV actuel »).
     assert now[ids[3]] == (3, "Languages: Python, C++, SQL", True)
-    cur.execute("select changed, reverted_at, adaptation_id::text from public.cv_base_revision where id = %s", (revision,))
+    cur.execute(
+        "select changed, reverted_at, adaptation_id::text from public.cv_base_revision where id = %s",
+        (revision,),
+    )
     assert cur.fetchone() == (2, None, review)
     cur.execute("select applied_at is not null from public.cv_adaptation where id = %s", (review,))
     assert cur.fetchone() == (True,)
@@ -473,14 +535,18 @@ def test_revenir_en_arriere_sans_ecraser_ce_qui_a_change_depuis(cur, people):
     cur.execute(APPLY, (review, version(ids, **{ids[2]: {"text": "Order-book simulator in C++"}})))
     revision = cur.fetchone()[0]
     # Après l'application, la personne retouche une des lignes changées.
-    cur.execute("update public.cv_line set text = 'Order-book simulator (C++20)' where id = %s", (ids[2],))
+    cur.execute(
+        "update public.cv_line set text = 'Order-book simulator (C++20)' where id = %s", (ids[2],)
+    )
     cur.execute(REVERT, (revision,))
     assert cur.fetchone()[0] == {"restored": 2, "kept": 1}
     now = lines(cur, alice)
     assert now[ids[1]] == (1, "Built the acquisition pipeline in Python", False)
     assert now[ids[3]] == (3, "Languages: Python, C++, SQL", False)
     assert now[ids[2]] == (2, "Order-book simulator (C++20)", False)
-    cur.execute("select reverted_at is not null from public.cv_base_revision where id = %s", (revision,))
+    cur.execute(
+        "select reverted_at is not null from public.cv_base_revision where id = %s", (revision,)
+    )
     assert cur.fetchone() == (True,)
 
 
@@ -498,16 +564,28 @@ def test_on_n_applique_pas_un_crible_lu_sur_un_autre_cv(db, cur, people):
     alice, _ = people
     review, ids = done_review(cur, alice)
     as_user(cur, alice)
-    cur.execute("update public.cv_line set text = 'Changé depuis le crible' where id = %s", (ids[2],))
-    refused(db, lambda c: (as_user(c, alice), c.execute(APPLY, (review, version(ids)))), why="a changé")
+    cur.execute(
+        "update public.cv_line set text = 'Changé depuis le crible' where id = %s", (ids[2],)
+    )
+    refused(
+        db, lambda c: (as_user(c, alice), c.execute(APPLY, (review, version(ids)))), why="a changé"
+    )
 
 
 def test_on_n_applique_que_son_crible_et_toutes_ses_lignes(db, cur, people):
     alice, bob = people
     review, ids = done_review(cur, alice)
-    refused(db, lambda c: (as_user(c, bob), c.execute(APPLY, (review, version(ids)))), why="crible inconnu")
+    refused(
+        db,
+        lambda c: (as_user(c, bob), c.execute(APPLY, (review, version(ids)))),
+        why="crible inconnu",
+    )
     partial = json.dumps(json.loads(version(ids))[:2])
-    refused(db, lambda c: (as_user(c, alice), c.execute(APPLY, (review, partial))), why="toutes les lignes")
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute(APPLY, (review, partial))),
+        why="toutes les lignes",
+    )
     empty_text = version(ids, **{ids[0]: {"text": "  "}})
     refused(db, lambda c: (as_user(c, alice), c.execute(APPLY, (review, empty_text))), why="vide")
     as_user(cur, bob)
@@ -532,7 +610,9 @@ def test_sans_abonnement_ni_crible_ni_application(db, cur, people):
     review, ids = done_review(cur, bob)
     paywall(cur, True)
     refused(db, lambda c: (as_user(c, bob), c.execute(REVIEW)), why="Abonnement")
-    refused(db, lambda c: (as_user(c, bob), c.execute(APPLY, (review, version(ids)))), why="Abonnement")
+    refused(
+        db, lambda c: (as_user(c, bob), c.execute(APPLY, (review, version(ids)))), why="Abonnement"
+    )
     paywall(cur, False)
 
 
@@ -543,7 +623,9 @@ def test_la_migration_se_rejoue_et_se_retire(cur):
     as_admin(cur)
     cur.execute(MIGRATION.read_text())
     cur.execute(ROLLBACK.read_text())
-    cur.execute("select to_regclass('public.cv_line_message'), to_regclass('public.cv_base_revision')")
+    cur.execute(
+        "select to_regclass('public.cv_line_message'), to_regclass('public.cv_base_revision')"
+    )
     assert cur.fetchone() == (None, None)
     cur.execute(
         "select count(*) from information_schema.columns where table_name = 'cv_adaptation' "

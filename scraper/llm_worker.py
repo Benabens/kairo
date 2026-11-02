@@ -58,6 +58,7 @@ from postgrest import ReturnMethod
 
 import agenda_extract
 import capture_extract
+import cv_chat
 import cv_jury
 import cv_sheet
 import db
@@ -380,6 +381,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return run_cv_sheet_job(client, job, backend, log=log)
     if job["kind"] == cv_jury.KIND:
         return run_cv_jury_job(client, job, backend, log=log)
+    if job["kind"] == cv_chat.KIND:
+        return run_cv_chat_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -746,8 +749,13 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
     email = email_of(client, user_id)
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
-        _update(client, job_id, status="failed", finished_at=now().isoformat(),
-                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
+        _update(
+            client,
+            job_id,
+            status="failed",
+            finished_at=now().isoformat(),
+            last_error=f"routage refusé : compte → {wanted}, worker {backend}",
+        )
         log(f"  ✗ {job_id[:8]} courrier refusé (compte → {wanted}, worker {backend})")
         return "failed"
     pending = client.rpc("mail_inbound_pending", {"p_user": user_id, "p_limit": 40}).execute().data
@@ -774,13 +782,24 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
         log(f"  · {job_id[:8]} courrier : plafond atteint — reprise {retry:%Y-%m-%d}")
         return "waiting"
     except routing.RoutingError as e:
-        _update(client, job_id, status="failed", finished_at=now().isoformat(),
-                last_error=str(e).replace(email, "[compte]"))
+        _update(
+            client,
+            job_id,
+            status="failed",
+            finished_at=now().isoformat(),
+            last_error=str(e).replace(email, "[compte]"),
+        )
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
-    if not _claim(client, job_id, status="running", attempts=attempts,
-                  started_at=now().isoformat(), last_error=None,
-                  worker=f"{socket.gethostname()}:{os.getpid()}"):
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=attempts,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
         log(f"  · {job_id[:8]} courrier déjà pris par un autre worker — ignoré")
         return "skipped"
     log(f"  ▶ {job_id[:8]} courrier (compte {str(user_id)[:8]}, {backend})")
@@ -789,14 +808,26 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
         report = mail_resend.run_user(client, route.client, user_id)
     except Exception as exc:  # noqa: BLE001 — réseau, Resend : le job repassera
         retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
-        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
-                last_error=_capture_failure(exc))
+        _update(
+            client,
+            job_id,
+            status="waiting",
+            attempts=attempts,
+            run_after=retry.isoformat(),
+            last_error=_capture_failure(exc),
+        )
         log(f"  · {job_id[:8]} courrier interrompu ({_capture_failure(exc)}) — nouvel essai")
         return "waiting"
     finally:
         try:
-            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
-                                 kind=mail_read.KIND, items=report.read if report else 0)
+            routing.record_usage(
+                client,
+                route,
+                user_id=user_id,
+                job_id=job_id,
+                kind=mail_read.KIND,
+                items=report.read if report else 0,
+            )
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
             log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
     # Un message arrivé pendant la lecture a marqué le job « à refaire » (payload.again).
@@ -814,8 +845,14 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
     rows = client.table("llm_job").select("payload").eq("id", job_id).execute().data
     payload = {k: v for k, v in ((rows[0].get("payload") if rows else None) or {}).items()}
     payload.pop("again", None)
-    _update(client, job_id, status="queued", attempts=attempts - 1,
-            run_after=now().isoformat(), payload=payload)
+    _update(
+        client,
+        job_id,
+        status="queued",
+        attempts=attempts - 1,
+        run_after=now().isoformat(),
+        payload=payload,
+    )
     log(f"  · {job_id[:8]} courrier : nouveaux messages pendant la lecture — relancé")
     return "waiting"
 
@@ -856,8 +893,13 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
     email = email_of(client, user_id)
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
-        _update(client, job_id, status="failed", finished_at=now().isoformat(),
-                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
+        _update(
+            client,
+            job_id,
+            status="failed",
+            finished_at=now().isoformat(),
+            last_error=f"routage refusé : compte → {wanted}, worker {backend}",
+        )
         log(f"  ✗ {job_id[:8]} Gmail refusé (compte → {wanted}, worker {backend})")
         return "failed"
     account = mail_connect.account_of(client, user_id)
@@ -895,13 +937,24 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
         log(f"  · {job_id[:8]} Gmail : plafond atteint — reprise {retry:%Y-%m-%d}")
         return "waiting"
     except routing.RoutingError as e:
-        _update(client, job_id, status="failed", finished_at=now().isoformat(),
-                last_error=str(e).replace(email, "[compte]"))
+        _update(
+            client,
+            job_id,
+            status="failed",
+            finished_at=now().isoformat(),
+            last_error=str(e).replace(email, "[compte]"),
+        )
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
-    if not _claim(client, job_id, status="running", attempts=attempts,
-                  started_at=now().isoformat(), last_error=None,
-                  worker=f"{socket.gethostname()}:{os.getpid()}"):
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=attempts,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
         log(f"  · {job_id[:8]} Gmail déjà pris par un autre worker — ignoré")
         return "skipped"
     log(f"  ▶ {job_id[:8]} Gmail (compte {str(user_id)[:8]}, {backend})")
@@ -910,33 +963,57 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
         outcome = mail_connect.run_account(client, route.client, account, now=now(), limit=limit)
     except Exception as exc:  # noqa: BLE001 — réseau, Gmail : le job repassera
         retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
-        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
-                last_error=_capture_failure(exc))
+        _update(
+            client,
+            job_id,
+            status="waiting",
+            attempts=attempts,
+            run_after=retry.isoformat(),
+            last_error=_capture_failure(exc),
+        )
         log(f"  · {job_id[:8]} Gmail interrompu ({_capture_failure(exc)}) — nouvel essai")
         return "waiting"
     finally:
         try:
-            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
-                                 kind=mail_connect.KIND, items=outcome.read if outcome else 0)
+            routing.record_usage(
+                client,
+                route,
+                user_id=user_id,
+                job_id=job_id,
+                kind=mail_connect.KIND,
+                items=outcome.read if outcome else 0,
+            )
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
             log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
     cost = _gmail_cost(outcome.usage)
     if outcome.retry_after:
         # Gmail limitait encore le débit après ses attentes : ce qui est lu est gardé, le job
         # repart plus tard — ni un échec, ni une reconnexion.
-        _update(client, job_id, status="waiting", attempts=0,
-                run_after=(now() + outcome.retry_after).isoformat(), last_error=outcome.error)
-        log(f"  · {job_id[:8]} Gmail : {outcome.read} lu(s), débit limité par Google — "
-            f"reprise dans {int(outcome.retry_after.total_seconds() // 60)} min{cost}")
+        _update(
+            client,
+            job_id,
+            status="waiting",
+            attempts=0,
+            run_after=(now() + outcome.retry_after).isoformat(),
+            last_error=outcome.error,
+        )
+        log(
+            f"  · {job_id[:8]} Gmail : {outcome.read} lu(s), débit limité par Google — "
+            f"reprise dans {int(outcome.retry_after.total_seconds() // 60)} min{cost}"
+        )
         return "waiting"
     if outcome.more:
-        _update(client, job_id, status="waiting", attempts=0,
-                run_after=(now() + timedelta(seconds=GMAIL_BACKFILL_NEXT_S)).isoformat(),
-                last_error=None)
+        _update(
+            client,
+            job_id,
+            status="waiting",
+            attempts=0,
+            run_after=(now() + timedelta(seconds=GMAIL_BACKFILL_NEXT_S)).isoformat(),
+            last_error=None,
+        )
         log(f"  ↻ {job_id[:8]} Gmail : {outcome.read} lu(s), rattrapage à suivre{cost}")
         return "waiting"
-    _update(client, job_id, status="done", finished_at=now().isoformat(),
-            last_error=outcome.error)
+    _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=outcome.error)
     log(f"  ✓ {job_id[:8]} Gmail : {outcome.read} lu(s){cost}")
     return "done"
 
@@ -946,9 +1023,11 @@ def _gmail_cost(usage: dict | None) -> str:
     if not usage:
         return ""
     calls = usage.get("calls") or {}
-    s = (f" · {sum(calls.values())} appels Gmail ({calls.get('list', 0)} listes, "
-         f"{calls.get('metadata', 0)} en-têtes, {calls.get('full', 0)} entiers), "
-         f"{usage.get('units', 0)} unités")
+    s = (
+        f" · {sum(calls.values())} appels Gmail ({calls.get('list', 0)} listes, "
+        f"{calls.get('metadata', 0)} en-têtes, {calls.get('full', 0)} entiers), "
+        f"{usage.get('units', 0)} unités"
+    )
     if usage.get("throttled"):
         s += f", {usage['throttled']} refus de débit"
     if usage.get("waited_s"):
@@ -1400,7 +1479,7 @@ CV_JURY_LANE = 1  # voie rapide : une Adaptation par passage
 CV_JURY_RUN = 5  # passe ordinaire
 _CV_ADAPT_COLUMNS = (
     "id,user_id,opportunity_id,base,jury_status,jury_requested_at,request,request_status,"
-    "request_count,request_corrections"
+    "request_count,request_corrections,scope,targets"
 )
 
 
@@ -1446,7 +1525,10 @@ def _cv_mark_failed(client, row: dict, reason: str, retry_at=None) -> None:
 
 def _cv_offer(client, row: dict, owner: bool) -> dict | None:
     """L'offre de l'Adaptation, si ce compte la voit (même règle que la 033 : jamais une offre
-    réservée au propriétaire, ni l'offre privée d'un autre compte, lue pour lui)."""
+    réservée au propriétaire, ni l'offre privée d'un autre compte, lue pour lui). Le Crible
+    (198) n'a pas d'offre : il lit les Cibles que la base a copiées."""
+    if row.get("scope") == "base":
+        return cv_jury.targets_offer(row.get("targets"))
     rows = (
         client.table("opportunity")
         .select("id,title,company,location,description,owner_only,added_by")
@@ -1521,7 +1603,7 @@ def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> 
         return False
     route.client.stats = llm.Stats()  # l'usage de CETTE passe, pas celui des précédentes
     try:
-        objections, rejected = cv_jury.run_jury(route.client, src)
+        reading = cv_jury.run_jury(route.client, src, log=log)
     except Exception as exc:  # noqa: BLE001 — l'Adaptation dit l'échec, les autres continuent
         _cv_mark_failed(client, row, "error")
         log(f"  ✗ {job_id[:8]} jury {row['id'][:8]} (compte {who}) : {_capture_failure(exc)}")
@@ -1532,7 +1614,9 @@ def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> 
         client,
         row,
         {
-            "objections": objections,
+            "objections": reading.objections,
+            "verdicts": reading.verdicts,
+            "battle": reading.battle,
             "jury_status": "done",
             "jury_at": now().isoformat(),
             "jury_model": route.client.model,
@@ -1540,8 +1624,8 @@ def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> 
         },
     )
     log(
-        f"  ✓ {job_id[:8]} jury {row['id'][:8]} : {len(objections)} objection(s), "
-        f"{rejected} écart(s)"
+        f"  ✓ {job_id[:8]} jury {row['id'][:8]} : {len(reading.objections)} objection(s), "
+        f"{reading.rejected} écart(s)"
     )
     return True
 
@@ -1687,6 +1771,237 @@ def run_cv_jury_job(
     return "done"
 
 
+# --- « Mon CV » : la Discussion d'une Ligne, job `cv_chat` (migration 198) -----------------------
+#
+# Un job par compte (index de la 018) passe sur ses Discussions en file (`cv_line_chat.status` =
+# queued) : un tour = un appel = 1 du quota « tours de Discussion ». Le tour range la Fiche de la
+# Ligne (colonne du worker) puis ajoute la question suivante de Kairo — seulement si la personne
+# n'a rien envoyé pendant l'appel (garde sur `requested_at` : sinon le tour suivant reprend tout).
+# Ce qui ne peut pas être fait (quota, plafond, service coupé, panne) se dit SUR la Discussion,
+# jamais dans la file avec du contenu. Ni message ni Ligne dans un journal.
+
+CV_CHAT_LANE = 1  # voie rapide : une Discussion par passage, la personne attend sa question
+CV_CHAT_RUN = 10  # passe ordinaire
+_CV_CHAT_LINE_COLUMNS = "id,user_id,position,kind,section,parent_id,text,sheet"
+_CV_CHAT_MESSAGE_COLUMNS = "id,author,kind,title,body,created_at"
+
+
+def _cv_chats_waiting(client, user_id: str) -> list[dict]:
+    rows = (
+        client.table("cv_line_chat")
+        .select("line_id,user_id,status,requested_at,fiche")
+        .eq("user_id", user_id)
+        .eq("status", "queued")
+        .execute()
+        .data
+    )
+    # Des copies : la garde compare à ce qui a été LU, même si la ligne change pendant l'appel.
+    return sorted((dict(r) for r in rows), key=lambda r: str(r.get("requested_at") or ""))
+
+
+def _cv_chat_write(client, chat: dict, fields: dict) -> bool:
+    """Écrit sur la Discussion SI rien n'est arrivé depuis la lecture (même demande). Vrai si
+    l'écriture a eu lieu."""
+    rows = (
+        client.table("cv_line_chat")
+        .update(fields)
+        .eq("line_id", chat["line_id"])
+        .eq("user_id", chat["user_id"])
+        .eq("requested_at", chat["requested_at"])
+        .execute()
+        .data
+    )
+    return bool(rows)
+
+
+def _cv_chat_budget(client, route, user_id: str, job_id: str):
+    """None si l'appel peut partir ; sinon (raison, reprise) — service coupé, plafond, quota."""
+    if route.backend != routing.SDK:
+        return None
+    try:
+        if not plans.cv_public_open():
+            return ("closed", None)
+        routing.check_quota(
+            client,
+            user_id,
+            estimated_usd=plans.estimate_usd(cv_chat.KIND, 1),
+            kind=cv_chat.KIND,
+            items=1,
+            engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+        )
+    except routing.GlobalCapReached:
+        return ("cap", None)
+    except routing.QuotaExceeded as e:
+        return ("quota", e.retry_at)
+    return None
+
+
+def _cv_chat_sources(client, chat: dict, profile: str) -> cv_chat.Sources | None:
+    user_id, line_id = chat["user_id"], chat["line_id"]
+    lines = (
+        client.table("cv_line").select(_CV_CHAT_LINE_COLUMNS).eq("user_id", user_id).execute().data
+    )
+    if not any(r["id"] == line_id for r in lines):
+        return None
+    messages = (
+        client.table("cv_line_message")
+        .select(_CV_CHAT_MESSAGE_COLUMNS)
+        .eq("user_id", user_id)
+        .eq("line_id", line_id)
+        .order("created_at")
+        .execute()
+        .data
+    )
+    line = next(r for r in lines if r["id"] == line_id)
+    sheet = line.get("sheet") if isinstance(line.get("sheet"), dict) else {}
+    person_items = [i for i in sheet.get("items") or [] if isinstance(i, dict)]
+    return cv_chat.Sources.of(
+        lines,
+        line_id,
+        messages,
+        profile=profile,
+        person_items=person_items,
+        fiche=chat.get("fiche") or {},
+    )
+
+
+def _cv_chat_turn(client, route, chat: dict, src, job_id: str, who: str, log) -> None:
+    stop = _cv_chat_budget(client, route, chat["user_id"], job_id)
+    if stop:
+        reason, retry_at = stop
+        _cv_chat_write(
+            client, chat, {"status": reason, "retry_at": retry_at.isoformat() if retry_at else None}
+        )
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : {reason}")
+        return
+    route.client.stats = llm.Stats()
+    try:
+        got = cv_chat.turn(route.client, src)
+    except Exception as exc:  # noqa: BLE001 — la Discussion dit l'échec, les autres continuent
+        _cv_chat_write(client, chat, {"status": "error"})
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : {_capture_failure(exc)}")
+        return
+    finally:
+        try:
+            routing.record_usage(
+                client, route, user_id=chat["user_id"], job_id=job_id, kind=cv_chat.KIND, items=1
+            )
+        except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer le tour
+            log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+    at = now().isoformat()
+    written = _cv_chat_write(
+        client,
+        chat,
+        {
+            "fiche": {"v": 1, "items": got.fiche},
+            "fiche_at": at,
+            "model": route.client.model,
+            "status": "done",
+            "answered_at": at,
+            "retry_at": None,
+        },
+    )
+    if not written:
+        log(
+            f"  · {job_id[:8]} discussion (compte {who}) : message arrivé pendant l'appel, "
+            "tour repris"
+        )
+        return
+    if got.reply:
+        client.table("cv_line_message").insert(
+            {
+                "user_id": chat["user_id"],
+                "line_id": chat["line_id"],
+                "author": "kairo",
+                "body": got.reply,
+            }
+        ).execute()
+    log(
+        f"  ✓ {job_id[:8]} discussion : fiche de {len(got.fiche)} élément(s), "
+        f"{got.rejected} écart(s)"
+    )
+
+
+def run_cv_chat_job(
+    client, job: dict, backend: str, *, log=print, max_chats: int = CV_CHAT_RUN
+) -> str:
+    """Les tours de Discussion en file d'un compte, `max_chats` au plus par passage. Même
+    routage que tout job d'IA (le propriétaire sur son abonnement, un autre compte sur l'API,
+    jamais l'inverse) ; pour l'API, interrupteur `KAIRO_CV_PUBLIC`, plafond global, plafond et
+    quota du compte vérifiés AVANT chaque appel. Rend « queued » quand il reste des tours en
+    file, « done » sinon."""
+    job_id, user_id = job["id"], job["user_id"]
+    rows = (
+        client.table("llm_job")
+        .select("id,user_id,kind,status,attempts")
+        .eq("id", job_id)
+        .execute()
+        .data
+    )
+    job = rows[0] if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} discussion déjà prise — ignorée")
+        return "skipped"
+    who = str(user_id)[:8]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        to = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {to}, worker {backend}"
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
+        for chat in _cv_chats_waiting(client, user_id):
+            _cv_chat_write(client, chat, {"status": "error"})
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : {detail}")
+        return "failed"
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} discussion déjà prise par un autre worker — ignorée")
+        return "skipped"
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+    except (routing.BackendUnavailable, routing.RoutingError) as e:
+        for chat in _cv_chats_waiting(client, user_id):
+            _cv_chat_write(client, chat, {"status": "error"})
+        _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : routage indisponible")
+        return "failed"
+    _bound_capture_call(route.client, timeout=cv_chat.CALL_TIMEOUT_S, lane="cv-chat")
+    profile = _cv_profile(client, user_id, route.backend)
+    done = 0
+    seen: set[str] = set()
+    while done < max_chats:
+        waiting = [c for c in _cv_chats_waiting(client, user_id) if c["line_id"] not in seen]
+        if not waiting:
+            break
+        chat = waiting[0]
+        seen.add(chat["line_id"])
+        done += 1
+        src = _cv_chat_sources(client, chat, profile)
+        if src is None:
+            _cv_chat_write(client, chat, {"status": "error"})
+            continue
+        _cv_chat_turn(client, route, chat, src, job_id, who, log)
+    if _cv_chats_waiting(client, user_id):
+        requeue = {"status": "queued", "started_at": None}
+        client.table("llm_job").update(requeue).eq("id", job_id).eq("status", "running").execute()
+        return "queued"
+    _cv_close(client, job_id, "done")
+    # Un message envoyé juste avant la fermeture n'a vu qu'un job « running » : on en rouvre un.
+    if _cv_chats_waiting(client, user_id):
+        with contextlib.suppress(Exception):
+            client.table("llm_job").insert(
+                {"user_id": user_id, "kind": cv_chat.KIND, "backend": backend, "payload": {}}
+            ).execute()
+    return "done"
+
+
 def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
     """Les jobs des voies rapides (notes, bilans) en file pour CE backend, les plus anciens
     d'abord."""
@@ -1740,6 +2055,11 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_cv_sheet_job(client, job, backend, log=log, max_lines=CV_LANE_LINES)
+            # La Discussion d'une Ligne : la personne attend la question suivante.
+            for job in pick_cv_jobs(client, backend, kind=cv_chat.KIND):
+                if stop.is_set():
+                    break
+                run_cv_chat_job(client, job, backend, log=log, max_chats=CV_CHAT_LANE)
             # Le Jury d'une offre : la personne attend devant l'écran de relecture.
             for job in pick_cv_jobs(client, backend, kind=cv_jury.KIND):
                 if stop.is_set():
@@ -1847,7 +2167,7 @@ def serve(
     boucle les lui laisse."""
     lane: tuple[str, ...] = ()
     if capture_client is not None:
-        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND)
+        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND, cv_chat.KIND)
         threading.Thread(
             target=serve_captures,
             args=(capture_client, backend),
