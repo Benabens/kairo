@@ -25,6 +25,8 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défin
 SQL = Path(__file__).resolve().parents[2] / "supabase"
 MIGRATION = SQL / "migrations/179_cv_jury.sql"
 ROLLBACK = SQL / "rollback/179_cv_jury_down.sql"
+# Les migrations qui dépendent de la 179 se retirent avant elle (ordre inverse).
+LATER_ROLLBACKS = [SQL / "rollback/198_cv_discussion_down.sql"]
 
 ADD = "insert into public.cv_line (position, kind, section, text) values (%s, %s, %s, %s) returning id"
 JURY = "select public.cv_jury_request(%s)::text"
@@ -525,6 +527,8 @@ def test_la_migration_se_rejoue_et_se_retire(cur, people):
     )
     kinds = cur.fetchone()[0]
     assert "'cv_jury'" in kinds and "'cv_sheet'" in kinds
+    for later in LATER_ROLLBACKS:
+        cur.execute(later.read_text())
     cur.execute(ROLLBACK.read_text())
     cur.execute("select to_regclass('public.cv_adaptation')")
     assert cur.fetchone() == (None,)

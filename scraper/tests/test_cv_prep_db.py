@@ -25,6 +25,8 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défin
 SQL = Path(__file__).resolve().parents[2] / "supabase"
 MIGRATION = SQL / "migrations/165_cv_prep.sql"
 ROLLBACK = SQL / "rollback/165_cv_prep_down.sql"
+# Les migrations qui dépendent de la 165 se retirent avant elle (ordre inverse).
+LATER_ROLLBACKS = [SQL / "rollback/198_cv_discussion_down.sql"]
 
 # Ce que fait l'app (app/src/lib/cv/db.ts) : la personne écrit ses lignes sous son jeton.
 ADD = "insert into public.cv_line (position, kind, section, text) values (%s, %s, %s, %s) returning id"
@@ -405,6 +407,8 @@ def test_retour_arriere_puis_migration_a_nouveau(cur, people):
     line = add(cur, "Stage, Atelier Rhône")
     cur.execute(REQUEST, ([line],))
     as_admin(cur)
+    for later in LATER_ROLLBACKS:
+        cur.execute(later.read_text(encoding="utf-8"))
     cur.execute(ROLLBACK.read_text(encoding="utf-8"))
     cur.execute(
         "select to_regclass('public.cv_line') is null, to_regclass('public.cv_interview') is null"
