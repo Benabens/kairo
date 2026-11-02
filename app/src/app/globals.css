@@ -1155,6 +1155,10 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .settings-head { margin-bottom: 8px; }
 .settings-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .settings-head p { font-size: 1.3rem; color: var(--ink-3); margin-top: 5px; }
+/* Réglages en onglets (02/11) : une rubrique à l'écran ; la rangée passe à la ligne au téléphone, jamais de défilement horizontal. */
+.set-tabs { display: flex; flex-wrap: wrap; margin: 14px 0 2px; border-bottom: 1px solid var(--line); }
+.set-tabs button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.set-panel-intro { margin: 16px 2px 0; }
 .set-sect { margin-top: 30px; }
 .set-sect > h2 { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.005em; color: var(--ink-2); margin-bottom: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
 .set-field { padding: 14px 0; border-top: 1px solid var(--line-soft); display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }

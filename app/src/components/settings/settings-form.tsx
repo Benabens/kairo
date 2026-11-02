@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -80,10 +81,68 @@ const EFFECT_TITLE: Record<Effect, string> = {
 /** Nombre de tags affichés avant le bouton « Afficher les N autres ». */
 const TAG_FOLD = 24;
 
+/**
+ * Réglages, rangés en onglets (retour de Ben du 02/11 : « il y a 1 milliard d'infos, je comprends
+ * pas ») : chaque onglet est un sujet, un seul à l'écran. Tous les panneaux restent montés (`hidden`
+ * sur les autres) : les lectures et les ancres de toujours marchent — `#copilote`, `#documents`,
+ * `#ap-title`, `#recherche` (extension, aide), `#sub-title` / `#abonnement` (pastille de quota),
+ * `#etudes` (Labos), `#sources` — l'ancre ouvre l'onglet qui la contient puis y mène.
+ * L'extension reste dans Copilote : le panneau déjà installé dit « Réglages › Copilote ».
+ */
+type TabKey = "profil" | "copilote" | "connexions" | "compte" | "apparence" | "avance";
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "profil", label: "Profil de recherche" },
+  { key: "copilote", label: "Copilote" },
+  { key: "connexions", label: "Connexions" },
+  { key: "compte", label: "Compte & abonnement" },
+  { key: "apparence", label: "Apparence" },
+  { key: "avance", label: "Avancé" },
+];
+
+/** Les ancres connues et leur onglet (certaines n'existent qu'une fois leur section chargée). */
+const ANCHOR_TAB: Record<string, TabKey> = {
+  etudes: "profil",
+  "set-etudes": "profil",
+  sources: "profil",
+  "set-cibles": "profil",
+  "email-du-jour": "profil",
+  documents: "copilote",
+  "cases-de-consentement": "copilote",
+  "reponses-retenues": "copilote",
+  recherche: "copilote",
+  "ap-title": "copilote",
+  courrier: "connexions",
+  applications: "connexions",
+  "sub-title": "compte",
+  abonnement: "compte",
+  inviter: "compte",
+  "set-apparence": "apparence",
+  "candidater-plateformes": "avance",
+  lancement: "avance",
+  couverture: "avance",
+};
+
+function isTabKey(v: string): v is TabKey {
+  return TABS.some((t) => t.key === v);
+}
+
+/** L'onglet d'une ancre : le sien, sinon celui que la carte connaît, sinon celui qui la contient. */
+function tabOfAnchor(anchor: string): TabKey | null {
+  if (isTabKey(anchor)) return anchor;
+  if (ANCHOR_TAB[anchor]) return ANCHOR_TAB[anchor];
+  const panel = document.getElementById(anchor)?.closest<HTMLElement>("[data-tab]");
+  const key = panel?.dataset.tab ?? "";
+  return isTabKey(key) ? key : null;
+}
+
 export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
   const state = useAppState();
   const store = useAppStore();
   const [profile, setProfile] = useState<Profile>(state.profile);
+  const [tab, setTab] = useState<TabKey>("profil");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const ids = useId();
 
   const rank = rankStatus(state.llmJobs);
   const theme = useTheme();
@@ -94,6 +153,65 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
     store.saveProfile(merged);
   }
 
+  // L'ancre de l'adresse ouvre son onglet, puis y mène (une section chargée après la page :
+  // on la guette un moment). Au chargement, et à chaque lien interne vers une autre ancre.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function follow() {
+      clearTimeout(timer);
+      const anchor = decodeURIComponent(window.location.hash.slice(1));
+      if (!anchor) return;
+      const key = tabOfAnchor(anchor);
+      if (!key) return;
+      setTab(key);
+      if (isTabKey(anchor) && anchor !== "copilote") return;
+      let tries = 0;
+      const seek = () => {
+        const el = document.getElementById(anchor);
+        if (el && !el.closest("[hidden]")) return el.scrollIntoView({ block: "start" });
+        if (++tries < 20) timer = setTimeout(seek, 150);
+      };
+      timer = setTimeout(seek, 0);
+    }
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("hashchange", follow);
+    };
+  }, []);
+
+  function choose(key: TabKey) {
+    setTab(key);
+    // L'adresse suit (historique natif, comme le Pipeline) : un lien vers cet onglet se partage.
+    window.history.replaceState(window.history.state, "", `#${key}`);
+  }
+
+  /** Flèches dans la rangée d'onglets (motif des onglets ARIA). */
+  function onTabsKey(e: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const i = TABS.findIndex((t) => t.key === tab);
+    const n = TABS.length;
+    const j = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
+    e.preventDefault();
+    choose(TABS[j].key);
+    tabsRef.current?.querySelector<HTMLElement>(`#${CSS.escape(`${ids}-tab-${TABS[j].key}`)}`)?.focus();
+  }
+
+  const panel = (key: TabKey, children: ReactNode) => (
+    <div
+      key={key}
+      role="tabpanel"
+      id={`${ids}-panel-${key}`}
+      aria-labelledby={`${ids}-tab-${key}`}
+      data-tab={key}
+      hidden={tab !== key}
+      className="set-panel"
+    >
+      {children}
+    </div>
+  );
+
   return (
     <SettingsPreloadProvider preload={preload}>
     <div className="scroll">
@@ -103,291 +221,282 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
           <p>Enregistré automatiquement.</p>
         </div>
 
-        {/* Apparence (refonte 17/10) : sombre par défaut, le clair est fidèle à la référence Kravio. Choix gardé sur cet appareil. */}
-        <section className="set-sect" aria-labelledby="set-apparence">
-          <h2 id="set-apparence">Apparence</h2>
-          <Switch
-            label="Thème clair"
-            hint="Sombre par défaut. Le choix reste sur cet appareil."
-            checked={theme === "light"}
-            onChange={(e) => setTheme(e.currentTarget.checked ? "light" : "dark")}
-          />
-        </section>
-
-        <section className="set-sect">
-          <h2>Profil de notation</h2>
-
-          <Field
-            label="Intitulé"
-            effect="score"
-            help="Ce que l'IA lit pour noter chaque offre : le champ qui pèse le plus."
-          >
-            <AutoTextarea
-              ariaLabel="Intitulé du profil de notation"
-              value={profile.headline}
-              onChange={(v) => patch({ headline: v })}
-            />
-          </Field>
-
-          <Field
-            label="Mots-clés recherchés"
-            effect="score"
-            count={profile.keywords.length}
-            help="Remontent la note. Dans un titre, protègent aussi l'offre d'un mot-clé exclu."
-          >
-            <TagField
-              variant="pos"
-              label="mot-clé recherché"
-              tags={profile.keywords}
-              onAdd={(t) => patch({ keywords: [...profile.keywords, t] })}
-              onRemove={(t) => patch({ keywords: profile.keywords.filter((k) => k !== t) })}
-            />
-          </Field>
-
-          <Field
-            label="Mots-clés exclus"
-            effect="excludes"
-            count={profile.excludeKeywords.length}
-            help="Une offre dont le titre ou l'entreprise contient l'un de ces mots passe à 0 (visible sous « Écartées »)."
-          >
-            <TagField
-              variant="neg"
-              label="mot-clé exclu"
-              tags={profile.excludeKeywords}
-              onAdd={(t) => patch({ excludeKeywords: [...profile.excludeKeywords, t] })}
-              onRemove={(t) => patch({ excludeKeywords: profile.excludeKeywords.filter((k) => k !== t) })}
-            />
-          </Field>
-
-          <Field
-            label="Localisations"
-            effect="score"
-            count={profile.locations.length}
-            help="Léger bonus sur la note de repli ; la recherche reste mondiale."
-          >
-            <TagField
-              variant=""
-              label="localisation"
-              tags={profile.locations}
-              onAdd={(t) => patch({ locations: [...profile.locations, t] })}
-              onRemove={(t) => patch({ locations: profile.locations.filter((k) => k !== t) })}
-            />
-          </Field>
-
-          {state.owner ? (
-            <Field
-              label="Localisations exclues"
-              effect="excludes"
-              help="Pilotée par scraper/profile.yaml : aucune offre n'est écartée pour son lieu."
+        <div className="seg set-tabs" role="tablist" aria-label="Rubriques des réglages" ref={tabsRef} onKeyDown={onTabsKey}>
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              id={`${ids}-tab-${t.key}`}
+              aria-selected={tab === t.key}
+              aria-controls={`${ids}-panel-${t.key}`}
+              tabIndex={tab === t.key ? 0 : -1}
+              className={tab === t.key ? "on" : undefined}
+              onClick={() => choose(t.key)}
             >
-              <p className="set-static">
-                <span className="tag">Aucune</span>
-              </p>
-            </Field>
-          ) : null}
-
-          {/* L'e-mail du jour : chaque compte le demande (éteint par défaut, migration 101) ;
-              il part à son adresse de connexion, après le scan. */}
-          <Field
-            label="E-mail du jour"
-            effect="alerts"
-            help="Les nouvelles offres qui atteignent ton seuil, une fois par jour, par e-mail. Décoche pour ne plus le recevoir."
-          >
-            <Switch
-              label="Recevoir l'e-mail du jour"
-              checked={profile.alertEmail}
-              onChange={(e) => patch({ alertEmail: e.target.checked })}
-            />
-          </Field>
-          {profile.alertEmail ? (
-            <Field
-              label="Seuil de l'e-mail du jour"
-              effect="alerts"
-              help="Note à partir de laquelle une nouvelle offre part dans l'e-mail du jour."
-            >
-              <div className="thr">
-                <input
-                  type="range"
-                  min={50}
-                  max={95}
-                  step={1}
-                  aria-label="Seuil de l'e-mail du jour"
-                  aria-valuetext={`${profile.alertThreshold} sur 95`}
-                  value={profile.alertThreshold}
-                  onChange={(e) => patch({ alertThreshold: Number(e.target.value) })}
-                />
-                <span className="val">{profile.alertThreshold}</span>
-              </div>
-            </Field>
-          ) : null}
-        </section>
-
-        {/* Entreprises cibles (175, docs/RANKING.md § 14) : pour TOUS les comptes. Rien d'office ;
-            un changement de nom ou de niveau enfile le recalcul du classement, sans IA. */}
-        <section className="set-sect" aria-labelledby="set-cibles">
-          <h2 id="set-cibles">Entreprises cibles</h2>
-          <p className="set-intro">
-            Les entreprises que tu vises. Leurs stages et programmes montent dans ton classement, les rêves plus que les cibles.
-            Une offre que tu ne peux pas prendre (doctorat demandé, pays hors de tes listes) ne monte pas : sa raison le dit.
-          </p>
-          {state.targetsAvailable ? (
-            <TargetsPicker value={state.companyTargets} onChange={(list) => store.saveTargets(list)} />
-          ) : (
-            <p className="set-static">{TARGETS_UNAVAILABLE}</p>
-          )}
-        </section>
-
-        {/* Faisabilité (docs/RANKING.md § 2) : pour TOUS les comptes, propriétaire compris. Le
-            barème tourne dans le scraper ; un changement ici enfile le recalcul du classement. */}
-        <section className="set-sect">
-          <h2>Faisabilité</h2>
-          <p className="set-intro">
-            Une offre que tu ne peux pas prendre descend dans le classement ; aucune n&apos;est écartée.
-            Un champ laissé vide ne change aucune note.
-          </p>
-          <div className="runs" aria-live="polite">
-            {rank ? (
-              <div className="run-row" data-tone={rank.tone}>
-                <span className="when">{formatDateShort(rank.at)}</span>
-                <span className="what">{rank.label}</span>
-                <span className="trig">{formatRelative(rank.at)}</span>
-              </div>
-            ) : null}
-          </div>
-
-          <Field
-            label="Pays sans visa"
-            effect="score"
-            count={profile.workCountries.length}
-            help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse. Le copilote y répond aussi « autorisé·e, sans parrainage » quand un formulaire le demande."
-          >
-            <PlaceChoices list="workCountries" places={profile} onChange={patch} />
-          </Field>
-
-          <Field
-            label="Pays avec visa"
-            effect="score"
-            count={profile.visaCountries.length}
-            help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis. Le copilote y répond « parrainage de visa requis »."
-          >
-            <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
-          </Field>
-
-          <Field
-            label="Langues de travail"
-            effect="score"
-            count={profile.languages.length}
-            help="Une annonce écrite dans une autre langue descend."
-          >
-            <LanguageChoices value={profile.languages} onChange={(languages) => patch({ languages })} />
-          </Field>
-
-          <Field
-            label="Niveau d'études"
-            effect="score"
-            help="Une offre qui demande un niveau au-dessus du tien descend."
-          >
-            <select
-              className="field-in"
-              aria-label="Niveau d'études"
-              value={profile.studyLevel ?? ""}
-              onChange={(e) => patch({ studyLevel: isStudyLevel(e.target.value) ? e.target.value : null })}
-            >
-              <option value="">Non renseigné</option>
-              {STUDY_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {STUDY_LEVEL_LABELS[level]}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </section>
-
-        <StudiesSection studies={profile.studies} onChange={(studies) => patch({ studies })} />
-
-        {/* Le calendrier de Ben vient de son fichier local (me.yaml) : rien à saisir ici pour lui. */}
-        {state.owner ? null : (
-          <section className="set-sect">
-            <h2>Ta situation</h2>
-            <Field label="Début au plus tôt" effect="fit" help="Pour repérer les offres qui commencent trop tôt pour toi.">
-              <input
-                type="month"
-                className="field-in"
-                aria-label="Début au plus tôt"
-                value={profile.earliestStart ?? ""}
-                onChange={(e) => patch({ earliestStart: /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) ? e.target.value : null })}
-              />
-            </Field>
-            <Field label="Durée maximale" effect="fit" help="À temps plein, en mois.">
-              <input
-                type="number"
-                className="field-in"
-                aria-label="Durée maximale à temps plein, en mois"
-                inputMode="numeric"
-                min={1}
-                max={24}
-                value={profile.maxFullTimeMonths ?? ""}
-                onChange={(e) => {
-                  const months = Number(e.target.value);
-                  patch({ maxFullTimeMonths: e.target.value !== "" && Number.isInteger(months) && months >= 1 && months <= 24 ? months : null });
-                }}
-              />
-            </Field>
-          </section>
-        )}
-
-        <div id="sources">
-          <SourcesSection />
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        <ApplyProfileSection />
+        {panel(
+          "profil",
+          <>
+            <section className="set-sect">
+              <h2>Ce que tu cherches</h2>
+              <p className="set-intro">Ce que l&apos;IA lit pour noter chaque offre. Seuls les mots-clés exclus écartent des offres ; le reste ne fait que peser sur la note.</p>
 
-        {/* Copilote : pour tous les comptes (décision de Ben du 12/10) — extension, règles de cases. */}
-        <CopilotSection />
+              <Field label="Intitulé" help="Qui tu es et ce que tu cherches, en quelques phrases : le champ qui pèse le plus.">
+                <AutoTextarea ariaLabel="Intitulé du profil de recherche" value={profile.headline} onChange={(v) => patch({ headline: v })} />
+              </Field>
 
-        {/* Courrier : « Connecter Gmail » pour tous les comptes (177). */}
-        <MailSection />
+              <Field label="Mots-clés recherchés" count={profile.keywords.length} help="Remontent la note. Dans un titre, protègent aussi l'offre d'un mot-clé exclu.">
+                <TagField
+                  variant="pos"
+                  label="mot-clé recherché"
+                  tags={profile.keywords}
+                  onAdd={(t) => patch({ keywords: [...profile.keywords, t] })}
+                  onRemove={(t) => patch({ keywords: profile.keywords.filter((k) => k !== t) })}
+                />
+              </Field>
 
-        {/* Serveur MCP : les clients OAuth autorisés (page /oauth/consent), révocables. */}
-        <ConnectedAppsSection />
+              <Field
+                label="Mots-clés exclus"
+                effect="excludes"
+                count={profile.excludeKeywords.length}
+                help="Une offre dont le titre ou l'entreprise contient l'un de ces mots passe à 0 (visible sous « Écartées »)."
+              >
+                <TagField
+                  variant="neg"
+                  label="mot-clé exclu"
+                  tags={profile.excludeKeywords}
+                  onAdd={(t) => patch({ excludeKeywords: [...profile.excludeKeywords, t] })}
+                  onRemove={(t) => patch({ excludeKeywords: profile.excludeKeywords.filter((k) => k !== t) })}
+                />
+              </Field>
 
-        <LlmJobsSection />
+              <Field label="Localisations" count={profile.locations.length} help="Léger bonus sur la note ; la recherche reste mondiale.">
+                <TagField
+                  variant=""
+                  label="localisation"
+                  tags={profile.locations}
+                  onAdd={(t) => patch({ locations: [...profile.locations, t] })}
+                  onRemove={(t) => patch({ locations: profile.locations.filter((k) => k !== t) })}
+                />
+              </Field>
+            </section>
 
-        <SubscriptionSection />
-
-        <InviteSection />
-
-        {/* Administration (propriétaire) : gardée côté serveur et en base, pas par ce test. */}
-        {state.owner ? <LaunchStatsSection /> : null}
-        {state.owner ? <ApplyStatsSection /> : null}
-
-        {state.owner ? (
-        <section className="set-sect">
-          <h2>Historique des scans</h2>
-          <div className="runs">
-            {state.runs.length === 0 && (
-              <p className="block-empty">
-                Aucun scan pour l&apos;instant — lance-en un depuis la barre du haut.
+            {/* Entreprises cibles (175, docs/RANKING.md § 14) : pour TOUS les comptes. Rien d'office ;
+                un changement de nom ou de niveau enfile le recalcul du classement, sans IA. */}
+            <section className="set-sect" aria-labelledby="set-cibles">
+              <h2 id="set-cibles">Entreprises cibles</h2>
+              <p className="set-intro">
+                Les entreprises que tu vises. Leurs stages et programmes montent dans ton classement, les rêves plus que les cibles.
+                Une offre que tu ne peux pas prendre (doctorat demandé, pays hors de tes listes) ne monte pas : sa raison le dit.
               </p>
-            )}
-            {state.runs.slice(0, 8).map((run) => (
-              <div className="run-row" key={run.id}>
-                <span className="when">{formatDateShort(run.startedAt)}</span>
-                <span className="what">
-                  {run.newCount} nouvelle{run.newCount > 1 ? "s" : ""} · {run.scoredCount} notée{run.scoredCount > 1 ? "s" : ""}
-                  {run.alertsSent > 0 ? ` · ${run.alertsSent} alerte${run.alertsSent > 1 ? "s" : ""}` : ""}
-                </span>
-                <span className="trig">
-                  {run.trigger === "manual" ? "manuel" : "auto"} · {formatRelative(run.startedAt)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-        ) : null}
+              {state.targetsAvailable ? (
+                <TargetsPicker value={state.companyTargets} onChange={(list) => store.saveTargets(list)} />
+              ) : (
+                <p className="set-static">{TARGETS_UNAVAILABLE}</p>
+              )}
+            </section>
 
-        {/* Garde-fou de couverture des firmes de tête (propriétaire : le journal des scans lui est réservé). */}
-        {state.owner ? <CoverageSection /> : null}
+            {/* Faisabilité (docs/RANKING.md § 2) : pour TOUS les comptes, propriétaire compris. Le
+                barème tourne dans le scraper ; un changement ici enfile le recalcul du classement. */}
+            <section className="set-sect">
+              <h2>Où et comment tu peux travailler</h2>
+              <p className="set-intro">
+                Une offre que tu ne peux pas prendre descend dans le classement ; aucune n&apos;est écartée. Un champ vide ne change aucune note.
+              </p>
+              {rank ? (
+                <div className="runs" aria-live="polite">
+                  <div className="run-row" data-tone={rank.tone}>
+                    <span className="when">{formatDateShort(rank.at)}</span>
+                    <span className="what">{rank.label}</span>
+                    <span className="trig">{formatRelative(rank.at)}</span>
+                  </div>
+                </div>
+              ) : null}
+
+              <Field
+                label="Pays sans visa"
+                count={profile.workCountries.length}
+                help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse. Le copilote y répond aussi « autorisé·e, sans parrainage »."
+              >
+                <PlaceChoices list="workCountries" places={profile} onChange={patch} />
+              </Field>
+
+              <Field
+                label="Pays avec visa"
+                count={profile.visaCountries.length}
+                help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins. Le copilote y répond « parrainage de visa requis »."
+              >
+                <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
+              </Field>
+
+              <Field label="Langues de travail" count={profile.languages.length} help="Une annonce écrite dans une autre langue descend.">
+                <LanguageChoices value={profile.languages} onChange={(languages) => patch({ languages })} />
+              </Field>
+
+              <Field label="Niveau d'études" help="Une offre qui demande un niveau au-dessus du tien descend.">
+                <select
+                  className="field-in"
+                  aria-label="Niveau d'études"
+                  value={profile.studyLevel ?? ""}
+                  onChange={(e) => patch({ studyLevel: isStudyLevel(e.target.value) ? e.target.value : null })}
+                >
+                  <option value="">Non renseigné</option>
+                  {STUDY_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {STUDY_LEVEL_LABELS[level]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              {/* Le calendrier de Ben vient de son fichier local (me.yaml) : rien à saisir ici pour lui. */}
+              {state.owner ? null : (
+                <>
+                  <Field label="Début au plus tôt" help="Pour repérer les offres qui commencent trop tôt pour toi.">
+                    <input
+                      type="month"
+                      className="field-in"
+                      aria-label="Début au plus tôt"
+                      value={profile.earliestStart ?? ""}
+                      onChange={(e) => patch({ earliestStart: /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) ? e.target.value : null })}
+                    />
+                  </Field>
+                  <Field label="Durée maximale" help="À temps plein, en mois.">
+                    <input
+                      type="number"
+                      className="field-in"
+                      aria-label="Durée maximale à temps plein, en mois"
+                      inputMode="numeric"
+                      min={1}
+                      max={24}
+                      value={profile.maxFullTimeMonths ?? ""}
+                      onChange={(e) => {
+                        const months = Number(e.target.value);
+                        patch({ maxFullTimeMonths: e.target.value !== "" && Number.isInteger(months) && months >= 1 && months <= 24 ? months : null });
+                      }}
+                    />
+                  </Field>
+                </>
+              )}
+            </section>
+
+            <StudiesSection studies={profile.studies} onChange={(studies) => patch({ studies })} />
+
+            {/* L'e-mail du jour : chaque compte le demande (éteint par défaut, migration 101) ;
+                il part à son adresse de connexion, après le scan. */}
+            <section className="set-sect" id="email-du-jour">
+              <h2>E-mail du jour</h2>
+              <Switch
+                label="Recevoir l'e-mail du jour"
+                hint="Les nouvelles offres qui atteignent ton seuil, une fois par jour, après le scan."
+                checked={profile.alertEmail}
+                onChange={(e) => patch({ alertEmail: e.target.checked })}
+              />
+              {profile.alertEmail ? (
+                <Field label="Seuil" help="Note à partir de laquelle une nouvelle offre part dans l'e-mail.">
+                  <div className="thr">
+                    <input
+                      type="range"
+                      min={50}
+                      max={95}
+                      step={1}
+                      aria-label="Seuil de l'e-mail du jour"
+                      aria-valuetext={`${profile.alertThreshold} sur 95`}
+                      value={profile.alertThreshold}
+                      onChange={(e) => patch({ alertThreshold: Number(e.target.value) })}
+                    />
+                    <span className="val">{profile.alertThreshold}</span>
+                  </div>
+                </Field>
+              ) : null}
+            </section>
+
+            <div id="sources">
+              <SourcesSection />
+            </div>
+          </>,
+        )}
+
+        {panel(
+          "copilote",
+          <>
+            <ApplyProfileSection />
+            {/* Copilote : pour tous les comptes (décision de Ben du 12/10) — extension, documents, règles de cases. */}
+            <CopilotSection />
+          </>,
+        )}
+
+        {panel(
+          "connexions",
+          <>
+            {/* Courrier : « Connecter Gmail » pour tous les comptes (177). */}
+            <MailSection />
+            {/* Serveur MCP : les clients OAuth autorisés (page /oauth/consent), révocables. */}
+            <ConnectedAppsSection />
+          </>,
+        )}
+
+        {panel(
+          "compte",
+          <>
+            <SubscriptionSection />
+            <InviteSection />
+          </>,
+        )}
+
+        {panel(
+          "apparence",
+          <section className="set-sect" aria-labelledby="set-apparence">
+            <h2 id="set-apparence">Thème</h2>
+            <Switch
+              label="Thème clair"
+              hint="Sombre par défaut. Le choix reste sur cet appareil."
+              checked={theme === "light"}
+              onChange={(e) => setTheme(e.currentTarget.checked ? "light" : "dark")}
+            />
+          </section>,
+        )}
+
+        {panel(
+          "avance",
+          <>
+            <p className="set-intro set-panel-intro">Ce que Kairo fait en coulisses. Rien à régler ici : c&apos;est pour comprendre un retard ou un chiffre.</p>
+            <LlmJobsSection />
+
+            {/* Administration (propriétaire) : gardée côté serveur et en base, pas par ce test. */}
+            {state.owner ? <LaunchStatsSection /> : null}
+            {state.owner ? <ApplyStatsSection /> : null}
+
+            {state.owner ? (
+              <section className="set-sect">
+                <h2>Historique des scans</h2>
+                <div className="runs">
+                  {state.runs.length === 0 && <p className="block-empty">Aucun scan pour l&apos;instant.</p>}
+                  {state.runs.slice(0, 8).map((run) => (
+                    <div className="run-row" key={run.id}>
+                      <span className="when">{formatDateShort(run.startedAt)}</span>
+                      <span className="what">
+                        {run.newCount} nouvelle{run.newCount > 1 ? "s" : ""} · {run.scoredCount} notée{run.scoredCount > 1 ? "s" : ""}
+                        {run.alertsSent > 0 ? ` · ${run.alertsSent} alerte${run.alertsSent > 1 ? "s" : ""}` : ""}
+                      </span>
+                      <span className="trig">
+                        {run.trigger === "manual" ? "manuel" : "auto"} · {formatRelative(run.startedAt)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {/* Garde-fou de couverture des firmes de tête (propriétaire : le journal des scans lui est réservé). */}
+            {state.owner ? <CoverageSection /> : null}
+          </>,
+        )}
       </main>
     </div>
     </SettingsPreloadProvider>
@@ -503,6 +612,11 @@ function StudiesSection({ studies: given, onChange }: { studies: Studies | null 
 }
 
 /** Ligne de réglage : libellé, badge d'effet (exclut / note / alertes), aide courte. */
+/**
+ * Un champ des réglages. Le badge d'effet n'est montré que quand il dit une exception (épure du
+ * 02/11) : « Exclut des offres », ou un champ qui ne sert qu'aux programmes de recherche ; tout le
+ * reste ne fait que peser sur la note, ce que dit l'intro de la section.
+ */
 function Field({
   label,
   effect,
@@ -511,7 +625,7 @@ function Field({
   children,
 }: {
   label: string;
-  effect: Effect;
+  effect?: Effect;
   count?: number;
   help: string;
   children: ReactNode;
@@ -527,9 +641,11 @@ function Field({
             </span>
           )}
         </b>
-        <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
-          {EFFECT_LABEL[effect]}
-        </span>
+        {effect ? (
+          <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
+            {EFFECT_LABEL[effect]}
+          </span>
+        ) : null}
         <span>{help}</span>
       </div>
       {children}
