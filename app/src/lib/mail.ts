@@ -307,7 +307,8 @@ export function foundLine(rows: MailRow[]): string | null {
   const total = added + toAdd;
   if (total === 0) return null;
   const head = `${total} candidature${total > 1 ? "s" : ""} trouvée${total > 1 ? "s" : ""} dans tes e-mails`;
-  return toAdd > 0 ? `${head} · ${toAdd} à ajouter` : head;
+  // « · 27 à ajouter » ne disait pas à quoi (retour de Ben du 02/11) : la phrase le dit.
+  return toAdd > 0 ? `${head}, dont ${toAdd} pas encore dans ton Pipeline.` : `${head}, toutes dans ton Pipeline.`;
 }
 
 /* ------------------------------------------------------------------ */
