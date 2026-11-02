@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from mail import proof, redecide
 from mail.attach import Candidate, attach
 from mail.message import Message
 
@@ -209,3 +210,24 @@ def test_une_demande_a_un_labo_ne_se_rattache_que_par_l_adresse_saisie():
     assert reply is not None and reply.application_id == "a-lab" and reply.trusted
     for other in ("registrar@mit.edu", "news@csail.mit.edu", "noreply@mit.edu"):
         assert attach(msg(other, "MIT news", "MIT"), [LAB]) is None, other
+
+
+def test_la_reponse_d_un_labo_porte_une_preuve_que_la_base_admet():
+    # La 196 n'admet que les preuves de `proof.KINDS` (`mail_message.sender_proof`) : l'adresse
+    # saisie par la personne est `known`, comme un domaine qu'elle a appliqué elle-même.
+    reply = attach(msg("ada@csail.mit.edu", "Re: Stage de recherche"), [LAB])
+    assert reply is not None and reply.proof == "known" and reply.proof in proof.KINDS
+
+
+def test_le_rejeu_ne_prouve_jamais_un_labo_par_son_seul_domaine():
+    # Le rejeu (196) ne connaît que le domaine de l'expéditeur : sans l'adresse entière, un
+    # message en attente d'une demande à un labo reste en attente.
+    row = {
+        "id": "m-1",
+        "why": "domain",
+        "reading": "rejection",
+        "quote": "Unfortunately we cannot offer you a position",
+        "sender_domain": "csail.mit.edu",
+        "application_id": "a-lab",
+    }
+    assert redecide.verdict(row, [LAB], lambda _company: []) is None

@@ -409,6 +409,9 @@ as $$
            where l ~ '^https://[^\s<>"]+$' and char_length(l) <= 2000
            limit 30) x
   ), hits as (
+    -- Par le nom : les offres vivantes (index `opportunity_company_key_idx`, 152 ; 4 ms au lieu
+    -- de 400 sur le catalogue du 22/10). Par un lien du message : toutes, même retirées (index
+    -- `opportunity_url_key_idx`, 096), toujours de cet employeur.
     select coalesce(o.duplicate_of, o.id) as kept, false as by_link
     from public.opportunity o, keys
     where cardinality(keys.ks) > 0 and o.expired_at is null
