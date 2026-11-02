@@ -162,8 +162,18 @@ export interface ProgressItem {
 }
 
 /**
+ * Quand une étape est arrivée, pour « Où j'en suis » : le jour où elle a eu lieu, jamais celui où
+ * elle a été écrite (bug du 02/11 : « Test en ligne passé · aujourd'hui » pour un test du 29/10,
+ * étape posée par la règle à l'ouverture de la fiche ; refus du 24/10 retrouvés le 02/11 par le
+ * rejeu du Courrier). Une étape datée dans le futur (entretien prévu) compte à sa date de saisie.
+ */
+function eventStamp(e: ApplicationEvent): string {
+  return Date.parse(e.occurredAt) <= Date.parse(e.createdAt) ? e.occurredAt : e.createdAt;
+}
+
+/**
  * Le suivi des candidatures ENVOYÉES, les dernières nouvelles d'abord. La Wishlist n'y est pas
- * (rien n'est parti) ; une étape datée dans le futur (entretien prévu) compte à sa date de saisie.
+ * (rien n'est parti) ; chaque étape compte à sa date réelle (`eventStamp`).
  */
 export function progressFeed(applications: Record<string, Application>, events: Record<string, ApplicationEvent[]>, opportunities: Record<string, Opportunity>): ProgressItem[] {
   const out: ProgressItem[] = [];
@@ -173,7 +183,7 @@ export function progressFeed(applications: Record<string, Application>, events: 
     if (!outcome || !o) continue;
     const evs = events[a.id] ?? [];
     const step: Step = currentStepOf(a, evs);
-    const stamps = [a.appliedAt, a.lastContactAt, ...evs.map((e) => e.createdAt)].filter((x): x is string => !!x);
+    const stamps = [a.appliedAt, a.lastContactAt, ...evs.map(eventStamp)].filter((x): x is string => !!x);
     if (stamps.length === 0) continue;
     const at = stamps.reduce((m, s) => (parisDay(s) > parisDay(m) || (parisDay(s) === parisDay(m) && s > m) ? s : m));
     out.push({ o, a, outcome, label: STEP_LABELS[step], at });
