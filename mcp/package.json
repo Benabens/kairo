@@ -14,6 +14,7 @@
     "sync:link": "tsx scripts/sync-link.mts",
     "sync:interviews": "tsx scripts/sync-interviews.mts",
     "sync:reseau": "tsx scripts/sync-reseau.mts",
+    "sync:cv": "tsx scripts/sync-cv.mts",
     "start": "node dist/server.js",
     "start:http": "node dist/http-server.js",
     "login": "node --env-file=.env --import tsx src/login.ts",
@@ -27,6 +28,7 @@
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@supabase/supabase-js": "^2.110.7",
     "jose": "^6.2.13",
+    "pdf-lib": "1.17.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
