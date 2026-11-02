@@ -58,8 +58,15 @@ function startFake(fake: Fake): Promise<Server> {
       return page(
         res,
         `${error ? `<p class="login-msg error" role="alert">Lien invalide (${error})</p>` : ""}
-        <form method="post" action="/login"><input type="email" name="email" required><p></p><button>Recevoir le lien de connexion</button></form>
-        ${fake.mode === "lien-scanner" ? '<button type="button" onclick="document.getElementById(\'c\').hidden=false">Entrer le code reçu</button><form id="c" hidden method="post" action="/login/code"><input type="email" name="email"><input name="code" autocomplete="one-time-code" inputmode="numeric"><button>Valider</button></form>' : ""}`,
+        ${
+          fake.mode === "29-10"
+            ? '<form method="post" action="/login"><input type="email" name="email" required><button>Recevoir le lien de connexion</button></form>'
+            : // Comme /login depuis le 02/11 : un seul formulaire, le code s'ouvre par « J'ai déjà un code ».
+              `<form method="post" action="/login"><input type="email" name="email" required>
+               <div id="c" hidden><input name="code" autocomplete="one-time-code" inputmode="numeric"><button formaction="/login/code">Se connecter avec le code</button></div>
+               <button>Recevoir un lien et un code</button>
+               <button type="button" onclick="document.getElementById('c').hidden=false">J'ai déjà un code</button></form>`
+        }`,
       );
     }
     if (url.pathname === "/login" && req.method === "POST") {
@@ -77,7 +84,11 @@ function startFake(fake: Fake): Promise<Server> {
         html: `<p><a href="${origin}/auth/confirm?token_hash=${token}&amp;type=email">Ouvrir Kairo</a></p>${codeLine}`,
         text: null,
       });
-      return page(res, '<form><p class="login-msg ok" role="status">Lien envoyé. Ouvre ta boîte mail : il expire vite.</p></form>');
+      const said =
+        fake.mode === "29-10"
+          ? "Lien envoyé. Ouvre ta boîte mail : il expire vite."
+          : "C'est envoyé. Ouvre l'e-mail et clique sur le lien, ou entre ici le code qu'il contient.";
+      return page(res, `<form><p class="login-msg ok" role="status">${said}</p></form>`);
     }
     if (url.pathname === "/login/code" && req.method === "POST") {
       const code = new URLSearchParams(await body(req)).get("code");

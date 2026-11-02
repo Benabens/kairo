@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { decide, digestDue } from "./alerts.js";
 import { loadConfig } from "./config.js";
@@ -184,6 +185,19 @@ describe("e-mail de connexion", () => {
   });
 });
 
+describe("gabarits Supabase du dépôt (supabase/templates, lien-scanner du 02/11)", () => {
+  for (const name of ["magic_link.html", "confirmation.html"]) {
+    it(`${name} : le lien de /auth/confirm et le code se lisent`, () => {
+      const raw = readFileSync(new URL(`../../supabase/templates/${name}`, import.meta.url), "utf8");
+      const html = raw.replaceAll("{{ .SiteURL }}", APP).replaceAll("{{ .TokenHash }}", "pkce_abc123").replaceAll("{{ .Token }}", "482913");
+      const parsed = parseLoginEmail({ html, text: null }, APP);
+      assert.equal(parsed.link, `${APP}/auth/confirm?token_hash=pkce_abc123&type=email`);
+      assert.equal(parsed.linkKind, "app-confirm");
+      assert.equal(parsed.code, "482913");
+    });
+  }
+});
+
 describe("Google : départ vérifié sans se connecter", () => {
   const want = {
     appOrigin: APP,
@@ -215,18 +229,23 @@ describe("Google : départ vérifié sans se connecter", () => {
 });
 
 describe("retours d'authentification", () => {
-  const [code, denied, empty, confirm] = PROBES as [(typeof PROBES)[0], (typeof PROBES)[0], (typeof PROBES)[0], (typeof PROBES)[0]];
-  it("ce que la prod répond le 02/11 passe", () => {
+  type P = (typeof PROBES)[0];
+  const [code, denied, empty, confirm, verify, foreign] = PROBES as [P, P, P, P, P, P];
+  it("ce que la prod répond le 02/11 (après lien-scanner) passe", () => {
     assert.equal(judge(code, 307, `${APP}/login?error=oauth`, APP), null);
     assert.equal(judge(denied, 307, `${APP}/login?error=oauth`, APP), null);
     assert.equal(judge(empty, 307, `${APP}/login?error=invalid`, APP), null);
-    assert.equal(judge(confirm, 307, `${APP}/login?error=invalid`, APP), null);
-  });
-  it("une page intermédiaire 200 est admise pour /auth/confirm seulement ; 5xx jamais", () => {
     assert.equal(judge(confirm, 200, null, APP), null);
+    assert.equal(judge(confirm, 307, `${APP}/login?error=invalid`, APP), null);
+    assert.equal(judge(verify, 303, "/login?error=used", APP), null);
+    assert.equal(judge(foreign, 403, null, APP), null);
+  });
+  it("page 200 admise pour /auth/confirm seulement ; 5xx jamais ; un POST d'un autre site doit être refusé", () => {
     assert.match(judge(code, 200, null, APP) ?? "", /sans redirection/);
     assert.match(judge(code, 500, null, APP) ?? "", /500/);
     assert.match(judge(empty, 307, "https://evil.example/login?error=invalid", APP) ?? "", /renvoie vers/);
+    assert.match(judge(foreign, 303, "/", APP) ?? "", /au lieu de 403/);
+    assert.match(judge(verify, 303, "/", APP) ?? "", /renvoie vers/);
   });
 });
 

@@ -1578,7 +1578,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .health-mark.is-ok { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 36%, var(--line)); background: color-mix(in oklab, var(--ok) 7%, transparent); }
 .health-mark.is-fail { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 44%, var(--line)); background: color-mix(in oklab, var(--danger) 8%, transparent); }
 .health-mark.is-warn { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 36%, var(--line)); background: color-mix(in oklab, var(--warn) 7%, transparent); }
-.health-steps tbody th { white-space: normal; min-width: 220px; }
+.health-steps tbody th { white-space: normal; min-width: 150px; }
 .health-detail { display: block; margin-top: 2px; font-weight: 400; color: var(--ink-3); line-height: 1.45; }
 .health-none { color: var(--ink-3); }
 

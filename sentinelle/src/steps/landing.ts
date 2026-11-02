@@ -4,6 +4,7 @@
  */
 import { newContext, PageWatch, safeUrl, shot } from "../browser.js";
 import type { RunContext } from "../context.js";
+import { SEND_BUTTON } from "../login.js";
 import type { StepResult } from "../types.js";
 
 export async function landing(run: RunContext): Promise<StepResult> {
@@ -36,8 +37,8 @@ export async function landing(run: RunContext): Promise<StepResult> {
       const here = new URL(page.url());
       if (here.pathname !== "/login") problems.push(`« Créer mon compte » mène à ${safeUrl(page.url())} au lieu de /login`);
       if (!(await page.locator("input[type='email']").count())) problems.push("/login sans champ e-mail");
-      if (!(await page.getByRole("button", { name: /recevoir le lien/i }).count()))
-        problems.push("/login sans bouton « Recevoir le lien de connexion »");
+      if (!(await page.getByRole("button", { name: SEND_BUTTON }).count()))
+        problems.push("/login sans bouton « Recevoir un lien et un code »");
       if (!(await page.getByRole("button", { name: /continuer avec google/i }).count()))
         problems.push("/login sans bouton « Continuer avec Google »");
     }

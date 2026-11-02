@@ -17,9 +17,9 @@ fait le § 4.
 |---|---|---|---|
 | `landing` | aucun | chaque heure | kairocareer.app répond (seuil 4 s), « Créer mon compte » et « Connexion » mènent à `/login`, qui montre le champ e-mail, « Recevoir le lien » et « Continuer avec Google ». |
 | `google` | aucun | chaque heure | « Continuer avec Google » passe par `…supabase.co/auth/v1/authorize` (fournisseur google, retour `app.kairocareer.app/auth/callback`, PKCE) puis arrive sur `accounts.google.com` avec le bon client OAuth et la bonne `redirect_uri` ; le cookie du vérificateur PKCE est posé sur l'app ; l'écran de Google affiche « Kairo ». La sentinelle ne saisit et ne clique rien chez Google. |
-| `callback` | aucun | chaque heure | `/auth/callback` (code invalide, consentement refusé, rien) et `/auth/confirm` (jeton invalide) renvoient vers `/login?error=…` avec la bonne raison, jamais un 5xx. Une page 200 est admise pour `/auth/confirm` (la future page « Se connecter »). |
-| `email-link` | **libre** | toutes les 4 h (0 h, 4 h, 8 h… UTC) | `/login` → « Recevoir le lien » → l'e-mail arrive dans la boîte du compte (seuil 120 s) → un **faux scanner** suit le lien (HEAD puis GET, sans cookies, comme Microsoft Safe Links) → la personne clique → elle est connectée et arrive sur `/abonnement`. Avec le `/auth/confirm` d'aujourd'hui, le GET du scanner consomme le jeton : **cette étape est rouge tant que le chantier lien-scanner n'est pas en prod** — c'est le bug du 29/10, nommé dans l'alerte. |
-| `email-code` | **abonné** | toutes les 4 h (2 h, 6 h, 10 h… UTC) | Le code à 6 chiffres de l'e-mail connecte : tapé dans `/login` si la page le propose, sinon vérifié par l'API (avertissement : « /login ne propose pas de champ »). Aujourd'hui l'e-mail n'a pas de code : avertissement, connexion par le lien. `SENTINELLE_REQUIRE_CODE=1` en fait un échec, à poser quand le gabarit avec `{{ .Token }}` sera en place. |
+| `callback` | aucun | chaque heure | `/auth/callback` (code invalide, consentement refusé, rien) renvoie vers `/login?error=…` avec la bonne raison ; `/auth/confirm` (jeton invalide) montre la page « Se connecter à Kairo » (200) ; un POST de `/auth/verify` avec un jeton invalide renvoie vers `/login?error=used`, et le même POST venu d'un autre site est refusé (403). Jamais un 5xx. |
+| `email-link` | **libre** | toutes les 4 h (0 h, 4 h, 8 h… UTC) | `/login` → « Recevoir un lien et un code » → l'e-mail arrive dans la boîte du compte (seuil 120 s) → un **faux scanner** suit le lien (HEAD puis GET, sans cookies, comme Microsoft Safe Links) → la personne ouvre le lien, clique « Se connecter » sur la page `/auth/confirm` → elle est connectée et arrive sur `/abonnement`. Si un GET recommence à consommer le jeton (régression du correctif lien-scanner, `9db25496`, en prod le 02/11), l'étape rougit et l'alerte nomme le bug du 29/10. |
+| `email-code` | **abonné** | toutes les 4 h (2 h, 6 h, 10 h… UTC) | Le code à 6 chiffres de l'e-mail, tapé dans le champ « Code reçu par e-mail » de `/login` puis « Se connecter avec le code », connecte (sinon vérifié par l'API, en avertissement). Si l'e-mail n'a pas de code (gabarits `supabase/templates/` pas encore posés dans Supabase par `scripts/auth/email-templates.mjs`) : avertissement, connexion par le lien. `SENTINELLE_REQUIRE_CODE=1` en fait un échec : à poser dès que le premier passage a trouvé le code. |
 | `checkout` | **libre** | chaque heure | Le compte sans abonnement est gardé sur `/abonnement` ; la page montre 9 € et 79 € ; « S'abonner » ouvre Stripe Checkout en **LIVE** (`cs_live_…`) au bon montant (mensuel les heures paires, annuel les impaires). Arrêt sur la page de Stripe : aucune carte, aucun paiement. |
 | `pages` | **abonné** | chaque heure | Aujourd'hui, Inbox, une fiche d'offre, Pipeline, Entreprises, Entraînement, Courrier, Mon CV s'ouvrent à leur adresse, sans réponse 5xx (Vercel ou Supabase), sans erreur de console, sans l'écran « Quelque chose a lâché », sous 10 s chacun. |
 | `wishlist` | **abonné** | chaque heure | Sur la fiche d'une offre : « Ajouter à la Wishlist » (`application_save` 2xx), puis « Annuler » dans le message (DELETE 2xx), puis la fiche repropose « Ajouter à la Wishlist ». |
@@ -98,8 +98,10 @@ inexistant, migration 197 non appliquée (`supabase migration list --linked`).
    `europe-west4`, pas de domaine, pas de volume. Variables : tableau ci-dessous.
    **Premier lancement à la main** (« Run now ») avec `SENTINELLE_ONLY=email-link,email-code` : il
    INSCRIT les deux comptes par `/login` (la seule fois où l'inscription est testée ; Supabase crée
-   le compte dès l'envoi du lien). Attendu aujourd'hui : `email-link` ROUGE (le faux scanner
-   consomme le jeton, bug du 29/10), `email-code` en avertissement (pas de code dans l'e-mail).
+   le compte dès l'envoi du lien). Attendu : `email-link` vert (le correctif lien-scanner est en
+   prod depuis le 02/11) ; `email-code` vert si les gabarits avec le code sont posés dans Supabase,
+   sinon en avertissement — dans ce cas, lancer `scripts/auth/email-templates.mjs` (chantier
+   lien-scanner), puis poser `SENTINELLE_REQUIRE_CODE=1`.
 6. **Base** (après ce premier lancement) : `scripts/sentinelle/setup.sql`, trois valeurs à
    remplacer (le jeton = la même valeur que `SENTINELLE_RPC_SECRET`, les deux adresses). Il pose
    le jeton, marque les deux comptes internes (budget d'IA → 0 $), donne l'accès à l'abonné sans
@@ -145,8 +147,10 @@ npm run verify                      # typecheck, biome, tests (dont le faux scan
 SENTINELLE_DRY=1 SENTINELLE_ONLY=landing,google,callback npm run run:local   # sans compte, sans envoi
 ```
 
-Mesure du 02/11 contre la prod (essai à blanc, sans compte) : `landing` vert (landing en 1,2 s),
-`google` vert (écran « Kairo »), `callback` vert (4 retours → `/login?error=…`).
+Mesure du 02/11 contre la prod (essai à blanc, sans compte, après le correctif lien-scanner) :
+`landing` vert (landing en 0,8 s), `google` vert (bon client OAuth, écran « Kairo »), `callback`
+vert (5 retours invalides proprement renvoyés, POST d'un autre site refusé en 403). Les étapes
+avec compte n'ont pas pu tourner : les comptes, la boîte et les clés sont à créer (§ 4).
 
 ## 5. Décision de Ben : la boîte mail
 

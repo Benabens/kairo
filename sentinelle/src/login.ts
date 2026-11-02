@@ -12,8 +12,10 @@ import { type RunContext, StepError } from "./context.js";
 import { type LoginEmail, parseLoginEmail } from "./mail.js";
 import type { AccountKey } from "./types.js";
 
-const SEND_BUTTON = /recevoir le lien/i;
-const SENT = /lien envoy/i;
+/** « Recevoir un lien et un code » (depuis le 02/11), « Recevoir le lien de connexion » (avant). */
+export const SEND_BUTTON = /recevoir (le|un) lien/i;
+/** « C'est envoyé… » (depuis le 02/11), « Lien envoyé… » (avant) : le message `ok` du formulaire. */
+const SENT = /envoy/i;
 /** Page intermédiaire d'un lien qui ne se consomme plus en GET (chantier lien-scanner) : un bouton. */
 const CONFIRM_BUTTON = /se connecter|me connecter|continuer|ouvrir kairo|confirmer/i;
 
@@ -41,7 +43,8 @@ export async function requestLoginEmail(run: RunContext, page: Page, account: Ac
   const answer = page.locator("form .login-msg").first();
   await answer.waitFor({ state: "visible", timeout: 30_000 }).catch(() => undefined);
   const said = ((await answer.textContent().catch(() => null)) ?? "").trim();
-  if (!SENT.test(said)) throw new StepError(`/login refuse l'envoi du lien : « ${said.slice(0, 160) || "aucune réponse en 30 s"} »`);
+  const ok = await answer.evaluate((el) => el.classList.contains("ok")).catch(() => false);
+  if (!ok || !SENT.test(said)) throw new StepError(`/login refuse l'envoi du lien : « ${said.slice(0, 160) || "aucune réponse en 30 s"} »`);
   const requestMs = Date.now() - t0;
   const mail = await run.inbox.waitFor(address, since, run.cfg.thresholds.deliveryMs, run.seenMail);
   if (!mail)
@@ -91,7 +94,9 @@ export async function followLink(page: Page, link: string): Promise<{ path: stri
     const button = page.getByRole("button", { name: CONFIRM_BUTTON }).first();
     if (await button.isVisible({ timeout: 3000 }).catch(() => false)) {
       confirmPage = true;
-      await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/auth/"), { timeout: 30_000 }), button.click()]);
+      const left = page.waitForURL((u) => !u.pathname.startsWith("/auth/"), { timeout: 30_000 }).catch(() => undefined);
+      await button.click();
+      await left;
     }
   }
   await page.waitForLoadState("domcontentloaded");
@@ -155,21 +160,29 @@ export async function loginByEmail(
   };
 }
 
-/** Le code de l'e-mail, tapé dans /login si la page le propose. */
+const CODE_INPUT = "input[autocomplete='one-time-code'], input[name='code']";
+
+/**
+ * Le code de l'e-mail, tapé dans /login si la page le propose : le champ est déjà ouvert juste
+ * après l'envoi ; sinon « J'ai déjà un code » l'ouvre. Jamais un bouton qui renverrait un e-mail.
+ */
 async function codeByScreen(page: Page, appUrl: string, address: string, code: string): Promise<boolean> {
-  await page.goto(`${appUrl}/login`, { waitUntil: "domcontentloaded" });
-  const opener = page
-    .getByRole("button", { name: /code/i })
-    .or(page.getByRole("link", { name: /code/i }))
-    .first();
-  if (await opener.isVisible({ timeout: 2000 }).catch(() => false)) await opener.click();
-  const input = page.locator("input[autocomplete='one-time-code'], input[name='code'], input[inputmode='numeric']").first();
+  let input = page.locator(CODE_INPUT).first();
+  if (!new URL(page.url()).pathname.startsWith("/login") || !(await input.isVisible().catch(() => false))) {
+    await page.goto(`${appUrl}/login`, { waitUntil: "domcontentloaded" });
+    const opener = page.getByRole("button", { name: /déjà un code|entrer (le|un) code/i }).first();
+    if (await opener.isVisible({ timeout: 2000 }).catch(() => false)) await opener.click();
+    input = page.locator(CODE_INPUT).first();
+  }
   if (!(await input.isVisible({ timeout: 2000 }).catch(() => false))) return false;
   const email = page.locator("input[type='email']").first();
   if ((await email.isVisible().catch(() => false)) && !(await email.inputValue())) await email.fill(address);
   await input.fill(code);
-  // Le bouton du formulaire du code s'il en a un, sinon Entrée.
-  const submit = input.locator("xpath=ancestor::form[1]").getByRole("button").first();
+  // « Se connecter avec le code » (ou le bouton qui valide), jamais « Recevoir un nouveau lien ».
+  const submit = input
+    .locator("xpath=ancestor::form[1]")
+    .getByRole("button", { name: /se connecter|valider/i })
+    .first();
   const leave = page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30_000 }).catch(() => undefined);
   if (await submit.isVisible().catch(() => false)) await submit.click();
   else await input.press("Enter");
