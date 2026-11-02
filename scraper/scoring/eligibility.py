@@ -273,12 +273,16 @@ def _citizenship(cond: Condition, who: Applicant) -> tuple[str, str]:
     wanted = set(cond.countries)
     if not who.citizenships:
         return _RISK, "ta nationalité n'est pas renseignée (Réglages › Études)"
-    mine = ", ".join(country_name(c) for c in sorted(who.citizenships))
+    # La note dit si la nationalité de la personne figure, jamais laquelle : `fit_gaps` est rendu
+    # au modèle d'un client par le MCP, et une nationalité ne va jamais dans un prompt (192).
     if cond.negated:
         # Fermé aux ressortissants de ces pays : une autre nationalité suffit.
-        return (_OK if who.citizenships - wanted else _OUT), f"toi : {mine}"
+        if who.citizenships - wanted:
+            return _OK, "toi : une de tes nationalités n'est pas exclue"
+        return _OUT, "toi : ta nationalité est exclue"
     if who.citizenships & wanted:
-        return _OK, f"toi : {mine}"
+        return _OK, "toi : ta nationalité y figure"
+    mine = "ta nationalité n'y figure pas"
     if cond.residents:
         # Un résident permanent travaille sans visa là où il réside : des pays sans visa
         # déclarés qui n'en contiennent aucun disent qu'il n'y réside pas.

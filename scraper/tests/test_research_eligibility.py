@@ -231,3 +231,27 @@ def test_plusieurs_phrases_de_niveau_s_additionnent_les_exclusions_restent() -> 
     assert verdict.status == el.ELIGIBLE
     assert el.judge(conditions, ben(study_level="phd")).status == el.NON_ELIGIBLE
     assert el.judge(conditions, ben(study_level="bsc")).status == el.ELIGIBLE
+
+
+def test_la_note_ne_dit_jamais_la_nationalite_de_la_personne() -> None:
+    # La nationalité ne va jamais dans un prompt (192) ; `fit_gaps` est rendu au modèle d'un client
+    # par le MCP (`mcp/src/kairo/eligibility.ts`) : la note dit si elle figure, jamais laquelle.
+    cases = [
+        el.Condition("citizenship", "Applicants must be U.S. citizens.", countries=("US",)),
+        el.Condition("citizenship", "Open to EU nationals.", countries=("FR", "DE", "IT")),
+        el.Condition(
+            "citizenship", "Not open to French nationals.", countries=("FR",), negated=True
+        ),
+        el.Condition("citizenship", "Not open to US nationals.", countries=("US",), negated=True),
+        el.Condition(
+            "citizenship",
+            "U.S. citizens and permanent residents.",
+            countries=("US",),
+            residents=True,
+        ),
+    ]
+    for who in (ben(), ben(citizenships=["FR", "IL"]), ben(work_countries=["CH", "US"])):
+        for cond in cases:
+            note = gap(el.judge([OPEN, cond], who), "nationalite")["note"]
+            for name in ("France", "Israël", "FR", "IL"):
+                assert name not in note, (cond.countries, note)

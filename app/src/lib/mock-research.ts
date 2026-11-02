@@ -473,7 +473,7 @@ const RAW: Raw[] = [
           "status": "manquant",
           "level": "hors_cible",
           "quote": "RISE Germany vermittelt Forschungspraktika für nordamerikanische, britische und irische Bachelorstudierende an Hochschulen und außeruniversitären Forschungseinrichtungen in Deutschland.",
-          "note": "toi : France"
+          "note": "toi : ta nationalité n'y figure pas"
         },
         {
           "requirement": "Niveau d'études : bachelor",
