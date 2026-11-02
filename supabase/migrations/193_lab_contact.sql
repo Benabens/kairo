@@ -383,6 +383,8 @@ as $$
            join public.opportunity o2 on o2.id = a2.opportunity_id
            where mm.user_id = p_user and mm.fate = 'applied' and mm.decided_by = 'person'
              and reseau.organization_match_key(o2.company) = any (m.keys)
+             -- La réponse d'un labo ne fait pas de l'université un domaine connu (193).
+             and o2.kind is distinct from 'lab_request'
            order by 1
          ) end,
          (select max(e.occurred_at) from public.application_event e

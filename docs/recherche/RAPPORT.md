@@ -385,6 +385,19 @@ Tranchées le 27/10 — **défauts, modifiables** :
 
 Reste à relire : la **confidentialité** (§ « Écrire à un labo » et § 4).
 
+## Relecture du rebase sur `main` (02/11)
+
+La 196 (preuve de l'expéditeur, en prod) n'admet que `platform`, `posting`, `known`, `official`, `name` :
+l'adresse saisie pour un labo prouve par `known` (une adresse donnée par la personne ; l'étiquette d'audit
+est partagée avec « domaine appliqué par la personne »), dans `proof_for`, si bien que le rejeu de la 196
+(qui ne connaît que le domaine) ne prouve jamais un labo — une réponse en attente y reste. Deux défauts
+antérieurs au rebase, corrigés test d'abord : une adresse de labo désigne SA demande comme un intitulé cité
+(jamais partagée avec la carte d'un programme du même établissement, jamais envoyée à la découverte, qui
+pouvait créer une seconde carte) ; une réponse de labo appliquée à la main n'apprend plus le domaine de
+l'université aux autres cartes de l'établissement (`mail_candidates`, sous-requête des domaines). Reste,
+sans effet pratique : la carte d'un labo compte encore dans `mail_found_settle` (une candidature trouvée
+dans le même établissement passe en « à vérifier » au lieu d'être créée — prudent).
+
 ## Tests (partie 2)
 
 Rejoués le 27/10 après le rebase sur `recherche` à jour de `main` (la CI GitHub ne démarre toujours pas,

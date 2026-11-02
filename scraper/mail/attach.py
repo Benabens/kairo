@@ -171,6 +171,19 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
             proven[c.application_id] = evidence
     if not sure and not maybe:
         return None
+    # Demande à un labo (193) : l'adresse exacte que la personne a saisie désigne SA demande,
+    # comme un intitulé cité — jamais partagée avec une autre carte de l'établissement.
+    labs = [c for c in sure if c.senders]
+    if labs:
+        chosen = labs[0].application_id if len(labs) == 1 else None
+        return Attachment(
+            application_id=chosen,
+            candidates=tuple(c.application_id for c in labs),
+            company=labs[0].company,
+            trusted=True,
+            titled=chosen is not None,
+            proof=proven[labs[0].application_id],
+        )
     pool = sure or maybe
     titled = [c for c in pool if c.title and contains_words(where, key_of(c.title))]
     if sure and len(sure) > 1 and len(titled) == 1:

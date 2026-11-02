@@ -1,6 +1,9 @@
 -- Retour arrière de la 193 (écrire à un labo). Les responsables de labo, leurs publications et les
 -- brouillons du compte sont EFFACÉS ; les offres privées et candidatures créées restent (Pipeline).
 -- Le type de job `lab_contact` reste admis (inoffensif) ; ses jobs en file sont retirés.
+-- Attention : sans la 193, une candidature `lab_request` restante retrouve l'adresse de la page du
+-- labo et le nom de l'établissement dans le Courrier (155, 176) — elle se rattacherait alors par le
+-- domaine de l'université. La passer en « Ignorée » d'abord si le Courrier tourne.
 delete from public.llm_job where kind = 'lab_contact' and status in ('queued', 'waiting');
 -- Courrier : `mail_candidates` (155) et `mail_offers_of` (176) tels qu'avant la 193.
 drop function if exists public.mail_candidates(uuid);

@@ -289,7 +289,11 @@ def read_all(
             continue
         if report.read >= limit:
             break
-        by_title = attachment is None or (discover and not attachment.titled)
+        # Une demande à un labo (193) ne passe jamais par la découverte : sa réponse est à elle.
+        lab = attachment is not None and any(
+            c.senders for c in cands if c.application_id in attachment.candidates
+        )
+        by_title = attachment is None or (discover and not attachment.titled and not lab)
         try:
             hit = read.find(model, m) if by_title else read.read(model, m, attachment)
         except (BackendUnavailable, RoutingError):

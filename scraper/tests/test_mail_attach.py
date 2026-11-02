@@ -231,3 +231,24 @@ def test_le_rejeu_ne_prouve_jamais_un_labo_par_son_seul_domaine():
         "application_id": "a-lab",
     }
     assert redecide.verdict(row, [LAB], lambda _company: []) is None
+
+
+MSRP = Candidate(
+    application_id="a-msrp",
+    status="applied",
+    company="MIT",
+    title="MIT Summer Research Program",
+    url="https://oge.mit.edu/msrp",
+    keys=("mit",),
+)
+
+
+def test_l_adresse_saisie_designe_la_demande_et_elle_seule():
+    # Une carte de l'établissement dont l'annonce est sur le même domaine (mit.edu) ne partage
+    # jamais la réponse du labo : l'adresse exacte désigne la demande, comme un intitulé cité.
+    reply = attach(msg("ada@csail.mit.edu", "Re: your email"), [MSRP, LAB])
+    assert reply is not None
+    assert (reply.application_id, reply.candidates, reply.titled) == ("a-lab", ("a-lab",), True)
+    # Un autre expéditeur de mit.edu reste à la carte de l'établissement, jamais à la demande.
+    other = attach(msg("admissions@mit.edu", "MIT Summer Research Program"), [MSRP, LAB])
+    assert other is not None and "a-lab" not in other.candidates

@@ -259,3 +259,45 @@ def test_le_courrier_ne_rattache_une_demande_a_un_labo_que_par_l_adresse_saisie(
     assert cur.fetchone() == (None, [], [], ["ada@csail.mit.edu"])
     cur.execute("select count(*) from public.mail_offers_of(%s, 'MIT', '{}')", (alice,))
     assert cur.fetchone()[0] == 0
+
+
+def test_une_reponse_de_labo_appliquee_n_apprend_aucun_domaine_a_l_etablissement(
+    db, people
+) -> None:
+    # Une réponse de labo appliquée à la main ne fait pas du domaine de l'université un domaine
+    # « connu » des autres cartes de l'établissement (jamais par le domaine, RAPPORT partie 2) :
+    # sinon tout message de @mit.edu se rattacherait seul à la carte du programme.
+    alice, _ = people
+    cur = db.cursor()
+    as_admin(cur)
+    ids = {}
+    for title, kind, url in (
+        ("Stage de recherche — CSAIL", "lab_request", "https://csail.mit.edu/lab"),
+        ("MIT Summer Research Program", "research_program", "https://oge.mit.edu/msrp"),
+    ):
+        cur.execute(
+            "insert into public.opportunity (id, title, company, url, kind, space, source, "
+            "dedupe_hash, added_by) values (gen_random_uuid(), %s, 'MIT', %s, %s, 'program', "
+            "'custom:lab', %s, %s) returning id",
+            (title, url, kind, f"manual:{kind}", alice),
+        )
+        offer = cur.fetchone()[0]
+        cur.execute(
+            "insert into public.application (user_id, opportunity_id, status) "
+            "values (%s, %s, 'applied') returning id",
+            (alice, offer),
+        )
+        ids[kind] = cur.fetchone()[0]
+    cur.execute(
+        "insert into public.mail_message (user_id, channel, message_key, received_at, "
+        "sender_domain, reading, fate, step, decided_by, application_id) values "
+        "(%s, 'gmail', repeat('a', 64), now(), 'csail.mit.edu', 'other', 'applied', 'replied', "
+        "'person', %s)",
+        (alice, ids["lab_request"]),
+    )
+    as_service(cur)
+    cur.execute(
+        "select domains from public.mail_candidates(%s) where application_id = %s",
+        (alice, ids["research_program"]),
+    )
+    assert cur.fetchone() == ([],)
