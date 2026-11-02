@@ -1920,6 +1920,17 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .cap-tip { font-size: 1.15rem; color: var(--ink-3); line-height: 1.5; }
 .cap-error { font-size: 1.2rem; color: var(--danger); }
 .cap-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* Note vocale (02/11) : « Dicter » à côté de « Lire la note » ; la ligne d'état dessous, sur toute la largeur. */
+.cap-dict { display: contents; }
+.cap-mic { gap: 6px; }
+.cap-mic.on { color: var(--ink); border-color: color-mix(in oklab, var(--danger) 45%, var(--line-strong)); }
+.cap-rec { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); animation: cap-rec 1.2s ease-in-out infinite; }
+@keyframes cap-rec { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .cap-rec { animation: none; } }
+.cap-dict-line { order: 10; flex-basis: 100%; font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+.cap-dict-line:not(.on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cap-dict-line [role="status"] { color: var(--ink-2); }
+.cap-interim { color: var(--ink-3); font-style: italic; }
 .cap-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 1.15rem; color: var(--ink-3); }
 .cap-cancel { margin-left: auto; }
 .cap-skel { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
