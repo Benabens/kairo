@@ -46,6 +46,7 @@ SPACE_BY_KIND = {"internship": "internship", "job": "job"}
 # du watcher) : le LLM ne connaît que internship/job/program, sa « correction »
 # ne doit jamais les écraser ni les sortir de l'espace Programmes.
 NON_CORRECTABLE_KINDS = {"hackathon", "conference", "api_credits", "scholarship",
+                         "research_program",
                          "excellence_program", "program"}
 
 SPACE_LABELS = {"internship": "Stages", "job": "Jobs", "program": "Programmes"}

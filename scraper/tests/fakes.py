@@ -67,6 +67,18 @@ class _FakeTable:
         self._inserted = True
         return self
 
+    def upsert(self, row, on_conflict: str = "id"):
+        """Remplace la ligne de même clé (`on_conflict`), sinon l'ajoute."""
+        rows = self.store.setdefault(self.name, [])
+        for new in row if isinstance(row, list) else [row]:
+            same = [r for r in rows if r.get(on_conflict) == new.get(on_conflict)]
+            if same:
+                same[0].update(new)
+            else:
+                rows.append(dict(new))
+        self._inserted = True
+        return self
+
     def update(self, fields, **_options):  # `returning=` : sans effet en mémoire
         self._update = fields
         return self

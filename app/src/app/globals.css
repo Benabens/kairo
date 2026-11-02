@@ -3469,3 +3469,64 @@ button.ent-link { padding: 0; }
   .ent-title-btn { display: inline-flex; align-items: center; min-height: 44px; }
   .ent-link { display: inline-flex; align-items: center; min-height: 32px; }
 }
+
+/* ── Labos (26/10/2026) : programmes de recherche d'été et éligibilité du compte
+      (components/labos/labos-page.tsx). Une rangée = un lien vers la fiche (OfferLink étiré). */
+.lab-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 26px var(--gutter) 20px; }
+.lab-head { margin-bottom: 12px; }
+.lab-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
+.lab-head .page-sum { max-width: 90ch; }
+.lab-note { margin: 0 0 12px; max-width: 90ch; padding: 9px 12px; border: 1px solid color-mix(in oklab, var(--warn) 36%, var(--line)); border-radius: var(--r-2); background: color-mix(in oklab, var(--warn) 7%, transparent); font-size: 1.25rem; line-height: 1.45; color: var(--ink-2); }
+.lab-toolbar { margin-bottom: 10px; gap: 8px 16px; }
+.lab-list { list-style: none; margin: 0; padding: 0; }
+.lab-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px 104px minmax(0, 300px) 40px;
+  align-items: start;
+  gap: 4px 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.25rem;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.lab-row:last-child { border-bottom: 0; }
+.lab-row:hover { background: color-mix(in oklab, var(--bg-card) 55%, var(--bg-panel)); }
+.lab-main { min-width: 0; display: grid; gap: 2px; }
+.lab-title { font-size: 1.3rem; font-weight: 550; color: var(--ink); }
+.lab-where { min-width: 0; font-size: 1.2rem; color: var(--ink-3); }
+.lab-tag { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--accent-line); border-radius: var(--r-pill); font-size: 1.1rem; line-height: 18px; color: var(--accent-bright); }
+.lab-k { display: none; }
+.lab-deadline { font-variant-numeric: tabular-nums; color: var(--ink); }
+.lab-deadline.is-unknown { color: var(--ink-3); }
+.lab-deadline.is-past { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.lab-funding { color: var(--ink-2); }
+.lab-elig { min-width: 0; display: grid; justify-items: start; gap: 3px; }
+.lab-elig .elig-verdict { margin-left: 0; }
+.lab-why { font-size: 1.15rem; color: var(--ink-3); }
+.lab-score { justify-self: end; }
+
+/* Étroit : chaque programme en carte, les libellés réapparaissent ; jamais de défilement de côté. */
+@media (max-width: 900px) {
+  .lab-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main score" "deadline deadline" "funding funding" "elig elig"; gap: 6px 12px; padding: 12px; }
+  .lab-main { grid-area: main; }
+  .lab-score { grid-area: score; }
+  .lab-deadline { grid-area: deadline; }
+  .lab-funding { grid-area: funding; }
+  .lab-elig { grid-area: elig; }
+  .lab-k { display: inline; margin-right: 8px; font-size: 1.15rem; color: var(--ink-3); }
+  .lab-deadline.is-past { text-decoration: none; }
+}
+
+/* Fiche d'un programme de recherche : faits de la page officielle, chacun avec sa phrase. */
+.research-facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 14px; margin: 10px 0 0; max-width: 72ch; font-size: 1.25rem; line-height: 1.45; color: var(--ink); }
+.research-facts dt { color: var(--ink-3); font-size: 1.2rem; padding-top: 1px; }
+.research-facts dd { margin: 0; min-width: 0; }
+.research-facts .elig-quote { margin-top: 4px; }
+.research-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.research-tasks b { font-weight: 550; }
+@media (max-width: 600px) {
+  .research-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .research-facts dd { margin-bottom: 8px; }
+}

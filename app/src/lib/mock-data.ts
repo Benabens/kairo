@@ -41,12 +41,12 @@ const DAY_MS = 86_400_000;
 export const MOCK_NOW_MS = BASE_MS;
 
 /** ISO date (YYYY-MM-DD) à `offsetDays` de la base (négatif = passé). */
-function isoDate(offsetDays: number): string {
+export function isoDate(offsetDays: number): string {
   return new Date(BASE_MS + offsetDays * DAY_MS).toISOString().slice(0, 10);
 }
 
 /** ISO datetime à `offsetDays` de la base, heure fixe. */
-function isoDateTime(offsetDays: number, hour = 7, minute = 30): string {
+export function isoDateTime(offsetDays: number, hour = 7, minute = 30): string {
   const d = new Date(BASE_MS + offsetDays * DAY_MS);
   d.setUTCHours(hour, minute, 0, 0);
   return d.toISOString();
@@ -1593,6 +1593,7 @@ export const MOCK_PROFILE: Profile = {
   visaCountries: ["GB"],
   languages: ["fr", "en"],
   onboarded: true,
+  studies: { school: "EPFL", schoolCountry: "CH", citizenships: ["FR"], studyYear: 2 },
 };
 
 /**

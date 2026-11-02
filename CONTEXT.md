@@ -18,6 +18,28 @@ _Avoid_: job, opportunité (en UI)
 La page d'origine d'une offre, chez l'employeur ou une plateforme.
 _Avoid_: posting, lien
 
+### Recherche en labo
+
+**Programme de recherche** :
+Une offre de l'espace Programmes : un séjour d'été dans un laboratoire d'université ou d'institut public, ouvert sur candidature, avec sa page officielle, sa date limite et ses conditions d'éligibilité. Tenu par Kairo d'après un registre de programmes choisis à la main, jamais déduit d'une annonce d'emploi.
+_Avoid_ : stage de recherche (un stage reste un stage), summer school (des cours, pas un labo), programme d'excellence
+
+**Condition d'éligibilité** :
+Ce qu'un programme de recherche exige de qui postule, citée mot pour mot sur sa page officielle : être inscrit dans un établissement précis (ou ne pas l'être), dans un pays, avoir une nationalité ou une résidence, en être à une année d'études, à un niveau. Le droit au travail (visa) n'en est pas une.
+_Avoid_ : critère, prérequis, exigence (réservé aux annonces d'emploi et de stage)
+
+**Éligibilité** (d'un programme de recherche, pour un compte) :
+Éligible, non éligible ou à vérifier : ses conditions confrontées à ce que le compte a déclaré. Non éligible seulement quand une condition citée et le profil se contredisent ; profil muet, établissement non reconnu ou condition que Kairo ne sait pas lire : à vérifier. Un programme non éligible n'est jamais caché, il descend.
+_Avoid_ : admissibilité, verdict (en UI)
+
+**Établissement reconnu** :
+L'école déclarée par le compte, quand elle est égale (sans casse, accents ni ponctuation) à l'un des noms qu'écrit le registre pour un établissement. Sinon elle n'est reconnue comme aucun, jamais par ressemblance.
+_Avoid_ : école devinée
+
+**Dossier académique** :
+Ce qu'un programme de recherche demande en plus du formulaire : lettres de recommandation, lettre de motivation (statement of purpose), relevé de notes, nom d'un encadrant. Ce sont des tâches de la personne ; Kairo ne les rédige ni ne les remplit.
+_Avoid_ : pièces jointes
+
 ### Entreprises
 
 **Entreprise** :

@@ -8,25 +8,36 @@ import {
 } from "@/lib/eligibility";
 import { formatDateShort } from "@/lib/format";
 import { Icon } from "@/components/ui/icons";
+import { RESEARCH_VERDICT_LABEL } from "@/lib/research";
 
 /**
  * Éligibilité du compte pour l'offre : le verdict, ce qui se discute (avec la phrase de
  * l'annonce), puis les points sans difficulté, repliés. Indicatif : rien n'est écarté.
  * N'est rendue que pour une annonce analysée (`eligibility` non nulle).
  */
-export function EligibilitySection({ eligibility }: { eligibility: Eligibility }) {
+/** Un programme de recherche dit « Éligible / À vérifier / Non éligible » (CONTEXT.md). */
+const RESEARCH_LEDE = {
+  ok: "D'après sa page, tu peux postuler.",
+  a_risque: "Un point reste à vérifier avant de postuler.",
+  hors_cible: "D'après sa page, ce programme n'est pas ouvert à ton profil.",
+} as const;
+const RESEARCH_STATUS = { acquis: "Rempli", partiel: "À vérifier", manquant: "Non rempli" } as const;
+
+export function EligibilitySection({ eligibility, research = false }: { eligibility: Eligibility; research?: boolean }) {
   const { open, met } = splitGaps(eligibility);
   const read = eligibility.checkedAt ? ` le ${formatDateShort(eligibility.checkedAt)}` : "";
   return (
     <section className="m-sect elig" aria-labelledby="elig-title">
       <h3 id="elig-title">
         Éligibilité
-        <span className={`elig-verdict is-${eligibility.verdict}`}>{VERDICT_LABEL[eligibility.verdict]}</span>
+        <span className={`elig-verdict is-${eligibility.verdict}`}>
+          {research ? RESEARCH_VERDICT_LABEL[eligibility.verdict] : VERDICT_LABEL[eligibility.verdict]}
+        </span>
       </h3>
-      <p className="elig-lede">{eligibilityLede(eligibility)}</p>
+      <p className="elig-lede">{research ? RESEARCH_LEDE[eligibility.verdict] : eligibilityLede(eligibility)}</p>
       {open.length > 0 ? (
         <ul className="elig-list">
-          {open.map((gap, i) => <GapItem key={i} gap={gap} />)}
+          {open.map((gap, i) => <GapItem key={i} gap={gap} research={research} />)}
         </ul>
       ) : null}
       {met.length > 0 ? (
@@ -37,23 +48,27 @@ export function EligibilitySection({ eligibility }: { eligibility: Eligibility }
             {met.length} point{met.length > 1 ? "s" : ""} sans difficulté
           </summary>
           <ul className="elig-list">
-            {met.map((gap, i) => <GapItem key={i} gap={gap} />)}
+            {met.map((gap, i) => <GapItem key={i} gap={gap} research={research} />)}
           </ul>
         </details>
       ) : null}
       <p className="elig-foot">
-        Lu dans l&apos;annonce{read}, comparé à ton profil. Indicatif : l&apos;offre reste dans ta liste.
+        {research ? (
+          <>Lu sur la page officielle, comparé à ton profil{read} (Réglages › Études). Le programme reste dans ta liste.</>
+        ) : (
+          <>Lu dans l&apos;annonce{read}, comparé à ton profil. Indicatif : l&apos;offre reste dans ta liste.</>
+        )}
       </p>
     </section>
   );
 }
 
-function GapItem({ gap }: { gap: FitGap }) {
+function GapItem({ gap, research }: { gap: FitGap; research: boolean }) {
   return (
     <li className={`elig-item is-${gap.level}`}>
       <div className="elig-row">
         <span className="elig-req">{gap.requirement}</span>
-        <span className="elig-status">{STATUS_LABEL[gap.status]}</span>
+        <span className="elig-status">{research ? RESEARCH_STATUS[gap.status] : STATUS_LABEL[gap.status]}</span>
       </div>
       {gap.note ? <p className="elig-note">{gap.note}</p> : null}
       {gap.quote ? <blockquote className="elig-quote">{gap.quote}</blockquote> : null}

@@ -1550,6 +1550,16 @@ class Planner:
         if _RX_ATTESTATION.search(label) and q.type in _SELECT_TYPES:
             return _f(key, q, "attestation", "", "ben", "high", "attestation")
         flag = "a_remplir" if q.required else "optionnel"
+        dossier = expects.wanted(label, q.description, q.section)
+        if (
+            dossier is not None
+            and dossier.kind == expects.ACADEMIC
+            and dossier.strong
+            and q.type in ("input_text", "textarea", "input_file")
+        ):
+            # Programmes de recherche (26/10) : une lettre de recommandation, un statement of
+            # purpose — une tâche de la personne, jamais rédigée ni remplie à sa place.
+            return {**_to_her(key, q, expects.why(dossier)), "task": {"minutes": None}}
         drill = expects.exercise(label, q.description, q.section)
         if drill is not None and q.type in ("input_text", "textarea", "input_file"):
             # Test réel du 17/10 (point 40) : un exercice à FAIRE (« create a thread… paste the

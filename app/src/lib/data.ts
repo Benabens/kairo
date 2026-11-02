@@ -65,9 +65,11 @@ import type {
   ScrapeRun,
   ScrapeTrigger,
   Space,
+  Studies,
 } from "./types";
 import { profileMakesScoresStale } from "./llm-jobs";
 import { cleanLanguages, cleanPlaces, feasibilityChanged } from "./feasibility";
+import { cleanCitizenships, cleanCountry, cleanSchool, cleanStudyYear, studiesChanged } from "./research";
 import { DEFAULT_PIPELINE_PREFS, parsePipelinePrefs, type PipelinePrefs } from "./pipeline-board";
 import { readPipelinePrefs } from "./pipeline-prefs";
 import { parseCompanyProcesses, type CompanyProcess } from "./company-process";
@@ -121,6 +123,7 @@ const KNOWN_KINDS = new Set<string>([
   "excellence_program",
   "api_credits",
   "conference",
+  "research_program",
 ]);
 
 export interface OpportunityRow {
@@ -315,6 +318,11 @@ interface ProfileRow {
   work_countries?: string[] | null;
   visa_countries?: string[] | null;
   languages?: string[] | null;
+  // Migration 192 (programmes de recherche) — absents tant qu'elle n'est pas appliquée.
+  school?: string | null;
+  school_country?: string | null;
+  citizenships?: string[] | null;
+  study_year?: number | null;
 }
 
 export function toOpportunity(row: OpportunityRow): Opportunity {
@@ -619,6 +627,16 @@ function toProfile(row: ProfileRow): Profile {
     languages: row.languages ?? [],
     // Colonne absente (avant la 030) : le seul profil existant est celui de Ben, complet.
     onboarded: row.onboarded_at === undefined ? true : row.onboarded_at !== null,
+    // Colonnes absentes (avant la 192) : `null`, Réglages dit que ce n'est pas encore là.
+    studies:
+      row.citizenships === undefined
+        ? null
+        : {
+            school: row.school ?? "",
+            schoolCountry: row.school_country ?? null,
+            citizenships: row.citizenships ?? [],
+            studyYear: cleanStudyYear(row.study_year ?? null),
+          },
   };
 }
 
@@ -1546,10 +1564,10 @@ export async function persistProfile(
 ): Promise<ProfileEffects> {
   const { data, error } = await sb
     .from("profile")
-    .select("id,headline,keywords,exclude_keywords,study_level,work_countries,visa_countries,languages")
+    .select("*")
     .limit(1);
   if (error) throw new Error(error.message);
-  const prev = (data as (Pick<ProfileRow, "headline" | "keywords" | "exclude_keywords" | "study_level" | "work_countries" | "visa_countries" | "languages"> & { id: string })[] | null)?.[0];
+  const prev = (data as (ProfileRow & { id: string })[] | null)?.[0];
   const places = { workCountries: cleanPlaces(profile.workCountries), visaCountries: cleanPlaces(profile.visaCountries) };
   const languages = cleanLanguages(profile.languages);
   const fields = {
@@ -1568,6 +1586,8 @@ export async function persistProfile(
     visa_countries: places.visaCountries,
     languages,
     ...(opts.onboarding ? { onboarded_at: new Date().toISOString() } : {}),
+    // Ses études (192) : seulement depuis un écran qui les montre ; jamais vidées en silence.
+    ...(profile.studies ? studiesColumns(profile.studies) : {}),
   };
   if (!prev) {
     // Premier profil de ce compte. `user_id` : la base le pose aussi (défaut), l'écrire
@@ -1581,15 +1601,26 @@ export async function persistProfile(
     { headline: prev.headline ?? "", keywords: prev.keywords ?? [], excludeKeywords: prev.exclude_keywords ?? [] },
     profile,
   );
-  const rerank = feasibilityChanged(
-    {
-      workCountries: prev.work_countries ?? [],
-      visaCountries: prev.visa_countries ?? [],
-      languages: prev.languages ?? [],
-      studyLevel: isStudyLevel(prev.study_level) ? prev.study_level : null,
-    },
-    { ...places, languages, studyLevel: profile.studyLevel },
-  );
+  const rerank =
+    feasibilityChanged(
+      {
+        workCountries: prev.work_countries ?? [],
+        visaCountries: prev.visa_countries ?? [],
+        languages: prev.languages ?? [],
+        studyLevel: isStudyLevel(prev.study_level) ? prev.study_level : null,
+      },
+      { ...places, languages, studyLevel: profile.studyLevel },
+    ) ||
+    (!!profile.studies &&
+      studiesChanged(
+        {
+          school: prev.school ?? "",
+          schoolCountry: prev.school_country ?? null,
+          citizenships: prev.citizenships ?? [],
+          studyYear: prev.study_year ?? null,
+        },
+        profile.studies,
+      ));
   await writeProfileFields(fields, (row) => sb.from("profile").update(row).eq("id", prev.id));
   return { rescore, rerank };
 }
@@ -1601,15 +1632,31 @@ export async function persistProfile(
  */
 export async function writeProfileFields<T extends { alert_email?: boolean }>(
   fields: T,
-  write: (row: Omit<T, "alert_email"> & { alert_email?: boolean }) => PromiseLike<{ error: { message: string } | null }>,
+  write: (row: Partial<T>) => PromiseLike<{ error: { message: string } | null }>,
 ): Promise<void> {
-  let { error } = await write(fields);
-  if (error && error.message.includes("alert_email")) {
-    const rest: Omit<T, "alert_email"> & { alert_email?: boolean } = { ...fields };
-    delete rest.alert_email;
-    ({ error } = await write(rest));
+  let row: Partial<T> = { ...fields };
+  let { error } = await write(row);
+  // Colonnes d'une migration pas encore appliquée (101 : `alert_email` ; 192 : les études) :
+  // le reste du profil s'écrit quand même, ces champs attendent leurs colonnes.
+  for (const missing of OPTIONAL_PROFILE_COLUMNS) {
+    if (!error || !missing.some((c) => error?.message.includes(c))) continue;
+    row = { ...row };
+    for (const c of missing) delete (row as Record<string, unknown>)[c];
+    ({ error } = await write(row));
   }
   if (error) throw new Error(error.message);
+}
+
+const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [["alert_email"], ["school", "school_country", "citizenships", "study_year"]];
+
+/** Les colonnes des études (192), nettoyées comme la base les borne. */
+export function studiesColumns(s: Studies): { school: string | null; school_country: string | null; citizenships: string[]; study_year: number | null } {
+  return {
+    school: cleanSchool(s.school) || null,
+    school_country: cleanCountry(s.schoolCountry),
+    citizenships: cleanCitizenships(s.citizenships),
+    study_year: cleanStudyYear(s.studyYear),
+  };
 }
 
 /* ------------------------------------------------------------------ */

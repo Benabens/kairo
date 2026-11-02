@@ -28,12 +28,14 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
-JobKind = Literal["score", "rescore", "deadlines", "requirements", "apply_plan"]
+JobKind = Literal["score", "rescore", "deadlines", "requirements", "apply_plan", "research_read"]
 JobStatus = Literal["queued", "waiting", "running", "done", "failed"]
 JobBackend = Literal["claude-cli", "sdk"]
 # Même liste que `llm_worker.KINDS` (commandes), le check du RPC 018 et `LlmJobKind` (app) —
 # un test (`tests/test_jobs.py`) vérifie l'alignement Python.
-JOB_KINDS: tuple[JobKind, ...] = ("score", "rescore", "deadlines", "requirements", "apply_plan")
+JOB_KINDS: tuple[JobKind, ...] = (
+    "score", "rescore", "deadlines", "requirements", "apply_plan", "research_read",
+)  # fmt: skip
 OPEN_STATUSES: tuple[JobStatus, ...] = ("queued", "waiting", "running")
 BATCH_MODE_ENV = "KAIRO_LLM_BATCH_MODE"
 JOB_ID_ENV = "KAIRO_LLM_JOB_ID"

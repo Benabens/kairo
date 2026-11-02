@@ -22,7 +22,9 @@ export type Kind =
   | "hackathon"
   | "excellence_program"
   | "api_credits"
-  | "conference";
+  | "conference"
+  /** Programme de recherche d'été en labo (CONTEXT.md), tenu d'après `research_programs.yaml`. */
+  | "research_program";
 
 /**
  * Statut de candidature — valeurs alignées sur le schéma (SPEC.md §4).
@@ -285,7 +287,7 @@ export type ScrapeTrigger = "cron" | "manual";
  * Types de job (`llm_job.kind`, migrations 016 + 100) — même liste que scraper/llm_worker.py.
  * `rerank` : recalcul du classement, le seul qui n'appelle aucune IA (backend `none`).
  */
-export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan" | "rerank";
+export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan" | "rerank" | "research_read";
 export type LlmJobStatus = "queued" | "waiting" | "running" | "done" | "failed";
 export type LlmBackend = "claude-cli" | "sdk" | "none";
 
@@ -365,6 +367,23 @@ export interface Profile {
   languages: string[];
   /** Faux = accueil du nouveau compte à faire : sans profil, la notation n'a pas de sens. */
   onboarded: boolean;
+  /**
+   * Ses études, telles que l'éligibilité des programmes de recherche les lit (migration 192).
+   * `null` : la base n'a pas encore ces colonnes ; absent : l'écran qui enregistre ne les montre
+   * pas (l'accueil) — rien n'est réécrit.
+   */
+  studies?: Studies | null;
+}
+
+export interface Studies {
+  /** L'école où il est inscrit, telle qu'il l'écrit (reconnue par égalité aux noms du registre). */
+  school: string;
+  /** Pays d'inscription, ISO-2. */
+  schoolCountry: string | null;
+  /** Nationalités, ISO-2 (cinq au plus). Jamais dans un prompt ni un journal. */
+  citizenships: string[];
+  /** Année d'études en cours dans son cursus (1 à 8). */
+  studyYear: number | null;
 }
 
 /** Vue jointe pratique pour l'UI : opportunité + sa candidature éventuelle. */

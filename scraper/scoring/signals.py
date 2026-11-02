@@ -28,6 +28,7 @@ import re
 import unicodedata
 from collections import Counter
 
+from .eligibility import RESEARCH_KIND
 from .geo import countries_of, region_of
 
 # À incrémenter quand la lecture change : les annonces sont alors relues (rerank.py).
@@ -820,10 +821,23 @@ def read(offer: dict) -> dict:
         facts["countries"] = list(countries)
     elif region_of(offer.get("location")):
         facts["region"] = region_of(offer.get("location"))
-    language = _language(title, description, countries)
+    # Un programme de recherche n'a au catalogue que le résumé écrit par Kairo, en français : il
+    # ne dit rien de la langue du programme (relecture du 26/10 : tout programme lisait « annonce
+    # en français »).
+    language = (
+        None if offer.get("kind") == RESEARCH_KIND else _language(title, description, countries)
+    )
     if language:
         facts["lang"], facts["lang_sure"] = language
-    facts.update(_level(title, description, requirements, space, countries))
+    if offer.get("kind") == RESEARCH_KIND:
+        # Programme de recherche : qui peut postuler se lit dans SES conditions citées
+        # (`research_programs.py read`), pas dans le texte de sa page — « our PhD students
+        # mentor fellows » n'y est pas une exigence de niveau. Page pas encore lue : rien.
+        research = requirements.get("research")
+        if isinstance(research, dict) and isinstance(research.get("conditions"), list):
+            facts["eligibility"] = research["conditions"]
+    else:
+        facts.update(_level(title, description, requirements, space, countries))
     # « Bachelor Thesis », « Bac+3 » : le titre dit que le bachelor suffit. Rien à retenir
     # comme exigence, mais le niveau n'est pas inconnu pour autant.
     if "level" not in facts and _level_from_title(title) == (True, {}):

@@ -35,6 +35,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -43,6 +44,7 @@ import db
 import personal
 from dedupe import cluster_key, elect, gather
 from scoring import ranking, routing, signals
+from scoring.eligibility import RESEARCH_KIND
 
 ROOT = Path(__file__).resolve().parent
 
@@ -51,11 +53,12 @@ _PROGRESS_EVERY = 3000  # une ligne de journal toutes les N annonces lues
 _PAGE = 1000
 _WRITE = 500
 _MAX_ACCOUNT_PASSES = 3  # profil modifié pendant la passe : rejouée, sans boucler sans fin
-_FACTS_SELECT = "id,title,company,location,space,description,requirements"
+_FACTS_SELECT = "id,kind,title,company,location,space,description,requirements"
 _CLUSTER_SELECT = "id,cluster_key,source,owner_only,scraped_at,location,duplicate_of"
 _READING_SELECT = (
-    "id,title,company,location,space,source,scraped_at,deadline,added_by,signals,duplicate_of,"
-    "score,score_reason,base_score,base_reason,rank_version,rank_flags"
+    "id,kind,title,company,location,space,source,scraped_at,deadline,added_by,signals,"
+    "duplicate_of,score,score_reason,base_score,base_reason,rank_version,rank_flags,"
+    "fit_verdict,fit_gaps"
 )
 _PRIVATE_SELECT = "id,title,location,description,requirements"
 _READING_KEYS = ("score", "score_reason", *ranking.RANK_COLUMNS)
@@ -191,6 +194,29 @@ def plan_readings(
         }
         if expected != current:
             writes.append({"opportunity_id": row["id"], **expected})
+    return writes
+
+
+def plan_eligibility(rows: list[dict], ranker: ranking.Ranker) -> list[dict]:
+    """Programmes de recherche lus → leur éligibilité pour CE compte (`fit_verdict`,
+    `fit_gaps`), là où elle diffère de ce qui est écrit. Sans modèle, sans note : un programme
+    pas encore noté reçoit quand même son éligibilité, l'écran la montre tout de suite."""
+    writes: list[dict] = []
+    for row in rows:
+        if row.get("kind") != RESEARCH_KIND:
+            continue
+        expected = ranker.eligibility(row)
+        if expected is None:
+            continue
+        current = {"fit_verdict": row.get("fit_verdict"), "fit_gaps": row.get("fit_gaps") or []}
+        if expected != current:
+            writes.append(
+                {
+                    "opportunity_id": row["id"],
+                    **expected,
+                    "fit_checked_at": datetime.now(UTC).isoformat(),
+                }
+            )
     return writes
 
 
@@ -358,9 +384,11 @@ def rerank_account(
         if pending is not None:
             rows = pending.apply(rows, "signals", "duplicate_of")
         writes = plan_readings(rows, ranker, fetch_tracked(client, user_id))
+        fits = plan_eligibility(rows, ranker)
         if not dry_run:
             personal.write(client, writes, user_id=user_id)
-        written += len(writes)
+            personal.write(client, fits, user_id=user_id)
+        written += len(writes) + len(fits)
         if dry_run or ranking.load(client, user_id).version == ranker.version:
             break
     if top:

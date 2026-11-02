@@ -143,6 +143,10 @@ def daily(p: Pass, *, trigger: str = "cron", mass_rescore: bool = False) -> None
     p.step("run.py", timeout=85 * MIN)  # 25 à 70 min mesurées en octobre
     p.step("score.py", "--backend", "none", timeout=10 * MIN)
     p.step("ingest.py", "--trigger", trigger, timeout=15 * MIN)
+    # Programmes de recherche (docs/recherche/RAPPORT.md) : leurs pages officielles, une
+    # requête chacune par le client poli ; une page nouvelle ou changée est enfilée pour la
+    # lecture du propriétaire (job `research_read`). Aucune IA ici.
+    p.step("research_programs.py", "sync", timeout=10 * MIN, tolerated=True)
     # Offres mortes (docs/offers-health/RAPPORT.md), avant le classement : une offre retirée ne
     # remonte ni dans l'Inbox ni dans une alerte. Deux étapes : la tête des comptes est
     # interrogée même si la lecture des boards a échoué.

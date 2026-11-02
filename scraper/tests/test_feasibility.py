@@ -308,7 +308,7 @@ class VersionTests(unittest.TestCase):
             }
         )
         self.assertEqual(version(SEEKER), version(same))
-        self.assertTrue(version(SEEKER).startswith("rank-v5-"))
+        self.assertTrue(version(SEEKER).startswith("rank-v6-"))
 
 
 if __name__ == "__main__":
