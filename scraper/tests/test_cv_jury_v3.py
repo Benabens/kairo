@@ -55,6 +55,13 @@ class VerdictTests(unittest.TestCase):
         answer = {"verdict": "Intéressé par les 12 managers, mais il va appuyer.", "objections": []}
         self.assertIsNotNone(cv_jury.verdict_of(answer, sources()))
 
+    def test_a_long_verdict_is_cut_at_a_word_never_mid_word(self) -> None:
+        long = "Passe de justesse : " + "le CV parle peu de dashboards et de visualisation " * 8
+        got = cv_jury.verdict_of({"verdict": long}, sources())
+        self.assertLessEqual(len(got), cv_jury.MAX_VERDICT)
+        self.assertTrue(got.endswith("…"))
+        self.assertIn(got[:-1].rstrip().split(" ")[-1], long.split(" "))
+
     def test_a_missing_or_masked_verdict_is_none(self) -> None:
         self.assertIsNone(cv_jury.verdict_of({"objections": []}, sources()))
         self.assertIsNone(cv_jury.verdict_of({"verdict": "Note ⟦G1⟧ faible"}, sources()))
@@ -69,6 +76,7 @@ class VerdictTests(unittest.TestCase):
             self.assertIn("tutoie", prompt)
             self.assertIn("secteur", prompt)
             self.assertIn("une ou deux phrases", prompt)
+            self.assertIn("25 mots au plus", prompt)
 
 
 class BattleTests(unittest.TestCase):

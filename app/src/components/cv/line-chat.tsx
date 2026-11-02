@@ -231,7 +231,9 @@ export function LinePanel({
         )}
       </header>
 
-      {parts.length ? (
+      {/* Les citations se vérifient contre le fil : tant qu'il n'est pas lu, la fiche attend (sinon tout paraîtrait « à confirmer »). */}
+      {!loaded && (chat?.fiche.length ?? 0) > 0 ? <div className="sk cvl-sk-fiche" aria-hidden="true" /> : null}
+      {loaded && parts.length ? (
         <section className="cvl-fiche" aria-labelledby="cvl-fiche-title">
           <div className="cvl-sec-head">
             <h3 id="cvl-fiche-title">Fiche</h3>

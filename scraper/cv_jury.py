@@ -52,7 +52,7 @@ CHIEF_TAG = "[Chef du jury]"
 # Cibles, pour le Crible).
 BATTLE_SCOPES = ("everywhere", "here")
 MAX_BATTLE = 6
-MAX_VERDICT = 200
+MAX_VERDICT = 240
 BATTLE_OUTPUT_TOKENS = 1200
 
 MAX_OUTPUT_TOKENS = 2500
@@ -364,7 +364,7 @@ def system_prompt(judge: str, scope: str = "offer") -> str:
             "Tu parles à la personne : tu la tutoies, tu es direct, concret, sans jargon de recruteur ni formule creuse.",
             "",
             "Règles, sans exception :",
-            f"1. « verdict » : ce que tu dirais du CV pour {target}, en UNE phrase claire, comme {_VERDICT_EXAMPLES[judge]} Jamais un score, un pourcentage ni un chiffre inventé.",
+            f"1. « verdict » : ce que tu dirais du CV pour {target}, en UNE phrase claire et courte (25 mots au plus), comme {_VERDICT_EXAMPLES[judge]} Jamais un score, un pourcentage ni un chiffre inventé.",
             "2. Chaque objection cite UNE ligne (« L4 »), ou null si elle porte sur tout le CV.",
             "3. Gravité : « blocking » (tu rejettes pour ça), « important », « minor ».",
             "4. « reason » : le pourquoi en une ou deux phrases concrètes, propres au secteur et à " + target + " (pas une généralité qui vaudrait pour n'importe quel poste). Exemples du ton attendu : « Pour une banque dont la première valeur affichée est Integrity, ça se lit comme du scalping par bot. » ; « 20 % sur quelles données ? En entretien, on te demandera comment tu l'as mesuré. »",
@@ -711,11 +711,20 @@ def _sentence(value: object, limit: int) -> str:
     return re.sub(r"\s+", " ", _str(value, limit * 2)).strip()[:limit].strip()
 
 
+def _cut(text: str, limit: int) -> str:
+    """Au plus `limit` caractères, coupés à un mot (jamais en plein mot), « … » si coupé."""
+    if len(text) <= limit:
+        return text
+    head = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return f"{head}…"
+
+
 def verdict_of(answer: object, src: Sources) -> str | None:
     """Le verdict d'un Juge, en une phrase ; None s'il manque, parle des marques ⟦G…⟧, cite une
     coordonnée ou avance un chiffre que ni le CV, ni les notes, ni l'offre ne donnent (l'écran
     dit alors le verdict tiré de la Gravité)."""
-    text = _sentence(answer.get("verdict") if isinstance(answer, dict) else None, MAX_VERDICT)
+    raw = answer.get("verdict") if isinstance(answer, dict) else None
+    text = _cut(re.sub(r"\s+", " ", raw).strip(), MAX_VERDICT) if isinstance(raw, str) else ""
     if not text or "⟦" in text or cv_sheet.CONTACT_RX.search(text):
         return None
     if figures.added(text, *src.known_texts(), _offer_text(src.offer)):
