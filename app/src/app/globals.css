@@ -1071,6 +1071,11 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .ent-table.dense tr.ent-sum .ent-co-in { align-items: center; }
 .ent-table.dense tr.ent-sum .ent-aliases { display: none; }
 .ent-table.dense tr.ent-sum > * { padding-top: 7px; padding-bottom: 7px; }
+/* Pipeline, vue à plat (02/11) : l'entreprise sur chaque ligne, son nom seul, en une ligne coupée proprement. */
+.ent-table.dense:not(.grouped) tr.ent-row .ent-co-in { align-items: center; }
+.ent-table.dense:not(.grouped) tr.ent-row .ent-aliases,
+.ent-table.dense:not(.grouped) tr.ent-row .ent-co-text .ent-sub { display: none; }
+.ent-table.dense:not(.grouped) tr.ent-row .ent-co-text { padding-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* La pastille d'étape (un menu) et la prochaine action à côté. */
 .st-dd { display: inline-block; vertical-align: middle; }

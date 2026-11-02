@@ -613,9 +613,9 @@ function StudiesSection({ studies: given, onChange }: { studies: Studies | null 
 
 /** Ligne de réglage : libellé, badge d'effet (exclut / note / alertes), aide courte. */
 /**
- * Un champ des réglages. Le badge d'effet n'est montré que quand il dit une exception (épure du
- * 02/11) : « Exclut des offres », ou un champ qui ne sert qu'aux programmes de recherche ; tout le
- * reste ne fait que peser sur la note, ce que dit l'intro de la section.
+ * Un champ des réglages. Le badge d'effet n'est montré que pour l'exception (épure du 02/11) :
+ * « Exclut des offres ». Le reste ne fait que peser sur la note, ou ne sert qu'aux programmes de
+ * recherche (section Études) : l'intro de chaque section le dit une fois.
  */
 function Field({
   label,
@@ -641,7 +641,7 @@ function Field({
             </span>
           )}
         </b>
-        {effect ? (
+        {effect === "excludes" ? (
           <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
             {EFFECT_LABEL[effect]}
           </span>
