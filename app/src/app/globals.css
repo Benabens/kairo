@@ -1945,13 +1945,13 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .net-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 
 /* ---- Aujourd'hui : bloc Réseau ---- */
+/* « N autres offres où tu as un contact » : un lien discret sous les offres nommées (02/11). */
 .r-strong {
-  display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 9px 12px;
-  border-radius: var(--r-2); border: 1px solid var(--accent-line); background: var(--accent-soft);
-  font-size: 1.25rem; color: var(--ink);
+  display: inline-flex; align-items: center; gap: 6px; margin: 2px 12px 6px; padding: 4px 0;
+  font-size: 1.2rem; font-weight: 500; color: var(--ink-2);
 }
-.r-strong b { font-family: var(--font-mono); font-weight: 600; color: var(--accent-bright); }
-.r-strong svg { margin-left: auto; color: var(--accent-bright); transition: transform var(--t-fast); }
+.r-strong:hover { color: var(--accent-bright); }
+.r-strong svg { transition: transform var(--t-fast); }
 .r-strong:hover svg { transform: translateX(2px); }
 .r-agrow { --lead: var(--tile); }
 

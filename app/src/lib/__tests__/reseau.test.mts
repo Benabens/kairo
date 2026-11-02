@@ -176,6 +176,10 @@ describe("réseau ↔ offres", () => {
     const tracked = { o1: { id: "a" } as unknown as import("../types").Application };
     assert.deepEqual(N.strongSignalsWithContact({ links, opportunities: opps, applications: tracked, space: "stages" }), []);
   });
+  it("nomme le contact de chaque signal bien noté (le lien le plus fort)", () => {
+    const list = N.strongOffersWithContact({ links, opportunities: opps, applications: {}, space: "stages" });
+    assert.deepEqual(list.map((x) => [x.opportunity.id, x.personId, x.organizationName]), [["o1", "p1", "Société Générale"]]);
+  });
   it("liste les offres d'un contact avec le lien le plus fort", () => {
     const list = N.offersForContact(links, "p1", opps);
     assert.deepEqual(list.map((x) => [x.opportunity.id, x.relation]), [["o3", "current"], ["o1", "current"]]);
