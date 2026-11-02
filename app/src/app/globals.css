@@ -2938,15 +2938,8 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .ech-notice { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
 .ech-bar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 4px; }
 .ech-empty { margin-top: 14px; }
-/* Les passées (28/10) : repliées, en bas, un lien discret — jamais de rouge. */
+/* Les passées (28/10, jamais de rouge) : depuis le 02/11, une section sous la liste, montrée par l'interrupteur du haut. */
 .ech-past { margin-top: 22px; }
-.ech-past > summary { display: inline-flex; align-items: center; gap: 6px; padding: 4px; font-size: 1.2rem; font-weight: 500; color: var(--ink-3); cursor: pointer; border-radius: var(--r-1); }
-.ech-past > summary::-webkit-details-marker { display: none; }
-.ech-past-chev { transition: transform var(--t-fast) var(--ease); }
-.ech-past[open] .ech-past-chev { transform: rotate(90deg); }
-.ech-past > summary:hover { color: var(--ink-2); }
-.ech-past > summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
-.ech-past[open] > summary { margin-bottom: 8px; }
 .ech-past .ech-title { color: var(--ink-2); }
 .ech-group { margin-top: 18px; }
 .ech-group > h2 { display: flex; align-items: baseline; gap: 8px; padding: 0 4px 8px; font-size: 1.3rem; font-weight: 600; color: var(--ink); }
@@ -2978,6 +2971,8 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .ech-side { grid-area: side; display: flex; align-items: center; gap: 6px; padding-top: 5px; }
 .ech-src { font-size: 1.1rem; color: var(--ink-3); white-space: nowrap; }
 .ech-row.done .ech-title { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+/* Cochée, elle reste à sa place jusqu'à sa date (02/11) : estompée par la couleur, jamais par l'opacité (contraste ≥ 4,5). */
+.ech-row.done .ech-when b { color: var(--ink-3); font-weight: 500; }
 .k-candidature { --kc: var(--danger); }
 .k-relance { --kc: var(--st-wishlist); }
 .k-autre { --kc: var(--st-applied); }
