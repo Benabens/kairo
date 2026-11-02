@@ -145,7 +145,8 @@ def test_un_refus_sur_s_applique_seul(db, people):
     assert state(cur, app) == ("rejected", "rejected")
     assert events(cur, app) == [("sent", "manual"), ("rejected", "email")]
     # Rien du corps : les seules colonnes texte sont l'objet, le domaine, la citation, la raison
-    # — et, depuis la 176, l'employeur et l'intitulé CITÉS d'une candidature trouvée, sa preuve.
+    # — et, depuis la 176, l'employeur et l'intitulé CITÉS d'une candidature trouvée, sa preuve ;
+    # depuis la 196, comment l'expéditeur est prouvé (un mot d'une liste fermée).
     cur.execute(
         "select column_name from information_schema.columns where table_schema = 'public' "
         "and table_name = 'mail_message' and data_type = 'text' order by 1"
@@ -166,6 +167,7 @@ def test_un_refus_sur_s_applique_seul(db, people):
         "found_company",
         "found_title",
         "found_proof",
+        "sender_proof",
     }
 
 
@@ -439,22 +441,78 @@ def test_lecture_pas_sure_attend_la_personne(db, people):
 
 
 @pytest.mark.parametrize(
-    ("status", "why"),
+    ("status", "reading", "why"),
     [
-        ("offer", "not_live"),
-        ("rejected", "not_live"),
-        ("ghosted", "not_live"),
-        ("saved", "not_sent"),
+        ("offer", "rejection", "not_live"),
+        ("saved", "rejection", "not_sent"),
+        ("rejected", "assessment", "not_live"),
+        ("ghosted", "interview", "not_live"),
     ],
 )
-def test_une_candidature_qui_n_est_plus_en_cours_ne_bouge_pas_seule(db, people, status, why):
+def test_une_candidature_qui_n_est_plus_en_cours_ne_bouge_pas_seule(
+    db, people, status, reading, why
+):
     alice, _ = people
     cur = db.cursor()
     app = candidature(cur, alice, status=status)
     before = state(cur, app)
-    row = record(cur, alice, message(application_id=app))
+    row = record(
+        cur,
+        alice,
+        message(application_id=app, reading=reading, quote="We would like to invite you to a call"),
+    )
     assert (row["fate"], row["why"]) == ("pending", why)
     assert state(cur, app) == before
+
+
+@pytest.mark.parametrize("status", ["rejected", "ghosted"])
+def test_un_refus_sur_une_carte_close_a_la_main_pose_son_etape_datee(db, people, status):
+    """196 : la colonne Refusé (ou Sans nouvelles) posée à la main n'a pas d'étape datée — la page
+    Entreprises ne voyait pas le refus, ni sa date pour le délai de recandidature."""
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, status=status)
+    row = record(cur, alice, message(application_id=app))
+    assert (row["fate"], row["why"], row["decided_by"]) == ("applied", None, "kairo")
+    assert state(cur, app) == ("rejected", "rejected")
+    assert events(cur, app) == [("sent", "manual"), ("rejected", "email")]
+    # Un second refus (relance du même e-mail, autre jour) : déjà refusée par une étape → noté.
+    again = (NOW + timedelta(minutes=5)).isoformat()
+    later = record(cur, alice, message(application_id=app, received_at=again))
+    assert (later["fate"], later["why"]) == ("noted", None)
+    assert events(cur, app) == [("sent", "manual"), ("rejected", "email")]
+    # Annuler rend la carte comme avant.
+    as_user(cur, alice)
+    cur.execute("select fate from public.mail_undo(%s)", (row["id"],))
+    assert state(cur, app) == (status, "sent")
+
+
+def test_un_accuse_ambigu_entre_candidatures_deja_envoyees_est_seulement_note(db, people):
+    """196 : un accusé ne change rien à une candidature envoyée — choisir laquelle ne servirait à
+    rien. Une des possibles en Wishlist : la personne choisit, comme avant."""
+    alice, _ = people
+    cur = db.cursor()
+    a = candidature(cur, alice, title="Software Engineer Intern")
+    b = candidature(cur, alice, title="Trading Intern", status="rejected")
+    ack = {"reading": "ack", "quote": "Thank you for applying", "step": "sent"}
+    row = record(cur, alice, message(candidates=[a, b], **ack))
+    assert (row["fate"], row["why"], row["application_id"]) == ("noted", None, None)
+    w = candidature(cur, alice, title="Quant Intern", status="saved")
+    row = record(cur, alice, message(candidates=[a, w], **ack))
+    assert (row["fate"], row["why"]) == ("pending", "ambiguous")
+
+
+def test_la_preuve_de_l_expediteur_est_gardee_et_d_une_liste_fermee(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice)
+    row = record(cur, alice, message(application_id=app, sender_proof="name"))
+    assert (row["fate"], row["sender_proof"]) == ("applied", "name")
+    refused(
+        db,
+        lambda c: record(c, alice, message(application_id=app, sender_proof="looks-like")),
+        why="Preuve inconnue",
+    )
 
 
 def test_un_message_plus_ancien_que_la_derniere_etape_attend(db, people):

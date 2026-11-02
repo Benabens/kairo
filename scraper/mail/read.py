@@ -89,18 +89,21 @@ _SUPPORT = {
         "receiv",
         "application (has been |was )?(successfully )?(submitted|sent)",
         "candidature a (bien )?ete (envoyee|transmise)",
-        "thank you for (applying|your application|your interest)",
-        "thanks for applying",
+        # « Thanks for your application », « Thank you for submitting » : vus le 16/10 et le
+        # 26/10 dans la boîte de Ben, laissés « lecture incertaine » (28/10).
+        "thanks? (you )?for (applying|your application|your interest|submitting)",
         "recu",
         "merci (pour|de) (votre|ta) candidature",
         "we will review",
+        "we'?ll (now |soon )?review",
+        "(will be|are|is) (now |currently )?reviewing",
         "nous (allons )?etudier",
     ],
     "rejection": [
         "unfortunately",
         "regret",
         "not (to )?(be )?(mov|proceed|progress|pursu)",
-        "other candidates",
+        "other (candidates|applicants)",
         "not (been )?selected",
         "decided not",
         "will not be",
@@ -318,6 +321,21 @@ def _link(raw: object, msg: Message) -> str | None:
 STEP_OF = {"ack": "sent", "rejection": "rejected", "assessment": "oa", "offer": "offer"}
 
 
+def thanked_for_test(quote: str | None) -> bool:
+    """La citation remercie-t-elle d'un test DÉJÀ passé, sans inviter à un autre ? Lu « autre »
+    (28/10) ; le rejeu ne rejoue pas un tel « test » en attente (`mail/redecide.py`)."""
+    said = _norm(quote or "")
+    return bool(_DONE.search(said)) and not _INVITE.search(said)
+
+
+def supports(reading: str, quote: str | None) -> bool:
+    """La citation dit-elle ce que la lecture prétend (mots attendus pour un refus, un test…) ?
+    La même règle sert au rejeu d'un message en attente (`mail/redecide.py`) : la citation gardée
+    en base est celle qui a été retrouvée dans le message."""
+    words = _SUPPORT.get(reading)
+    return bool(quote and words and re.search("|".join(words), _norm(quote)))
+
+
 def verify(data: dict, msg: Message) -> Reading:
     """La réponse du modèle passée au crible du message. ValueError si elle est hors contrat."""
     reading = data.get("reading")
@@ -330,13 +348,10 @@ def verify(data: dict, msg: Message) -> Reading:
     # Citation introuvable : la lecture n'est jamais sûre, elle attend la personne (« à vérifier »,
     # brief du 20/10) ; rien n'en part en base que la lecture elle-même.
     quote = found[:MAX_QUOTE] if found else None
-    said = _norm(quote or "")
-    if reading == "assessment" and _DONE.search(said) and not _INVITE.search(said):
+    if reading == "assessment" and thanked_for_test(quote):
         return Reading("other", None, True, None, None)
 
-    supported = (
-        quote is not None and re.search("|".join(_SUPPORT[reading]), _norm(quote)) is not None
-    )
+    supported = supports(reading, quote)
     why = None if msg.authenticated is True else "sender"
     if why is None and not supported:
         why = "reading"

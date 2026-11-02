@@ -40,6 +40,20 @@ describe("migration des cartes existantes (miroir du backfill 022)", () => {
   });
 });
 
+describe("étape courante : la colonne d'une issue posée à la main fait foi (28/10)", () => {
+  it("carte glissée en Refusé, Sans nouvelles ou Offre après sa dernière étape : l'issue, sans relance", () => {
+    const sent = [ev("sent", "2026-09-10T10:00:00.000Z")];
+    assert.equal(T.currentStepOf(app({ status: "rejected", appliedAt: "2026-09-10" }), sent), "rejected");
+    assert.equal(T.currentStepOf(app({ status: "ghosted" }), sent), "ghosted");
+    assert.equal(T.currentStepOf(app({ status: "offer" }), [ev("tech_interview", "2026-09-20T10:00:00.000Z")]), "offer");
+    assert.equal(T.nextActionFor(app({ status: "rejected", appliedAt: "2026-09-10" }), sent, TODAY), null);
+    // L'étape de l'issue elle-même, ou une colonne qui n'est pas une issue : la dernière étape, comme avant.
+    assert.equal(T.currentStepOf(app({ status: "rejected" }), [...sent, ev("rejected", "2026-09-20T10:00:00.000Z")]), "rejected");
+    assert.equal(T.currentStepOf(app({ status: "interview" }), [...sent, ev("oa", "2026-09-20T10:00:00.000Z")]), "oa");
+    assert.equal(T.currentStepOf(app({ status: "saved" }), sent), "sent");
+  });
+});
+
 describe("étape courante et prochaine action", () => {
   it("wishlist sans dossier : rien à faire ; dossier brouillon : N champs à régler (dossier)", () => {
     assert.equal(T.nextActionFor(app(), [], TODAY), null);

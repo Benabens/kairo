@@ -6,10 +6,12 @@ a déclaré dans son Réseau, doit être ÉCRIT dans l'e-mail. Tout le reste (we
 alertes d'emploi) n'est pas un e-mail de recruteur : il n'est ni gardé ni lu par le modèle.
 Plusieurs candidatures possibles : la personne choisit (rattachement ambigu).
 
-Revue de sécurité du 20/10 : un domaine qui reprend seulement le nom (`janestreet.com`, mais
-aussi `janestreet.careers`, enregistrable par n'importe qui) dit de quelle candidature il
-s'agit sans PROUVER l'employeur. Prouvé (`trusted`) : une plateforme, le domaine de l'annonce, ou
-un domaine dont la personne a déjà appliqué un e-mail pour cette entreprise.
+Revue de sécurité du 20/10 : un domaine qui reprend seulement le nom (`janestreet.careers`,
+enregistrable par n'importe qui) dit de quelle candidature il s'agit sans PROUVER l'employeur.
+Prouvé (`trusted`, `mail/proof.py`, élargi le 28/10 — les refus de pinterest.com restaient
+« domaine inconnu ») : une plateforme, le domaine de l'annonce, un domaine que la personne a déjà
+appliqué pour cette entreprise, un domaine officiel du dépôt, ou un domaine dont le libellé EST
+le nom de l'entreprise, sur une extension historique (`.com`, codes pays).
 """
 
 from __future__ import annotations
@@ -61,15 +63,21 @@ JANE = cand("a-jane", "Jane Street")
 OPTIVER = cand("a-optiver", "Optiver")
 
 
-def test_le_domaine_qui_reprend_le_nom_rattache_sans_prouver():
-    for sender in ("recruiting@janestreet.com", "recruiting@janestreet.careers"):
+def test_le_domaine_qui_porte_le_nom_rattache_et_prouve_sauf_sur_une_extension_vitrine():
+    for sender, trusted in (
+        ("recruiting@janestreet.com", True),
+        ("no-reply@mail.janestreet.com", True),
+        ("recruiting@janestreet.careers", False),
+        ("recruiting@janestreet.jobs", False),
+        ("recruiting@janestreet.ch", False),
+    ):
         got = attach(msg(sender, "Your application"), [JANE, OPTIVER])
         assert (got.application_id, got.candidates, got.company) == (
             "a-jane",
             ("a-jane",),
             "Jane Street",
         )
-        assert got.trusted is False
+        assert (got.trusted, got.proof) == (trusted, "name" if trusted else None), sender
 
 
 def test_un_domaine_connu_de_la_personne_est_prouve_lui_seul():
@@ -84,10 +92,12 @@ def test_le_domaine_de_l_annonce_est_prouve():
     ts = cand("a-ts", "Two Sigma", url="https://careers.twosigma.com/careers/JobDetail/1")
     got = attach(msg("noreply@twosigma.com", "Application"), [ts])
     assert (got.application_id, got.trusted) == ("a-ts", True)
-    # Un autre domaine qui reprend le nom : rattaché, pas prouvé.
+    assert got.proof == "posting"
+    # Un autre domaine qui reprend le nom, sur un code pays : rattaché, pas prouvé (n'importe
+    # qui enregistre un `.co.uk` ; un domaine vérifié passe par `mail_domains`).
     gr = cand("a-gr", "G-Research", url="https://www.gresearch.com/join-us/123")
     got = attach(msg("recruitment@gresearch.co.uk", "Next steps"), [gr])
-    assert (got.application_id, got.trusted) == ("a-gr", False)
+    assert (got.application_id, got.trusted, got.proof) == ("a-gr", False, None)
     # Une annonce hébergée par une plateforme ne donne pas de domaine d'employeur.
     pin = cand("a-pin", "Pinterest", url="https://boards.greenhouse.io/pinterest/jobs/1")
     assert attach(msg("someone@greenhouse.io", "Hello"), [pin]) is None
@@ -144,11 +154,14 @@ def test_un_alias_declare_dans_le_reseau():
     assert attach(msg("talent@qube-rt.com", "Next steps"), [qrt]) is None
 
 
-def test_un_alias_qui_reprend_le_domaine_le_rattache():
-    """docs/MAILSYNC.md § 6 : « QRT » écrit de qube-rt.com ; l'alias « Qube RT » suffit."""
+def test_un_alias_qui_reprend_le_domaine_le_rattache_et_le_prouve():
+    """docs/MAILSYNC.md § 6 : « QRT » écrit de qube-rt.com ; l'alias « Qube RT » du Réseau suffit
+    — un alias explicite de la personne, mots collés (28/10)."""
     qrt = cand("a-qrt", "QRT", keys=("qrt", "qube rt", "qube research technologies"))
     got = attach(msg("talent@qube-rt.com", "Next steps"), [qrt])
-    assert (got.application_id, got.trusted) == ("a-qrt", False)
+    assert (got.application_id, got.trusted, got.proof) == ("a-qrt", True, "name")
+    # Sans l'alias : le domaine ne reprend pas « qrt », rien ne se rattache.
+    assert attach(msg("talent@qube-rt.com", "Next steps"), [cand("a-qrt", "QRT")]) is None
 
 
 def test_deux_candidatures_chez_le_meme_employeur_l_intitule_departage():

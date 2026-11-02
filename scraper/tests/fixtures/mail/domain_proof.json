@@ -1,0 +1,222 @@
+[
+ {
+  "seen": "2026-10-10",
+  "sender": "no-reply@pinterest.com",
+  "subject": "Your application for Machine Learning Intern 2027 (Zurich) at Pinterest",
+  "company": "Pinterest",
+  "url": "https://www.pinterestcareers.com/jobs/?gh_jid=8214757",
+  "expected": "name"
+ },
+ {
+  "seen": "2026-10-10",
+  "sender": "no-reply@pinterest.com",
+  "subject": "Your application for Software Engineering Intern 2027 (Toronto) at Pinterest",
+  "company": "Pinterest",
+  "url": "https://www.pinterestcareers.com/jobs/?gh_jid=8138039",
+  "expected": "name"
+ },
+ {
+  "seen": "2026-10-27",
+  "sender": "talent@monzo.com",
+  "subject": "Your application to Monzo",
+  "company": "Monzo",
+  "url": "https://www.linkedin.com/jobs/view/4471339525",
+  "expected": "name"
+ },
+ {
+  "seen": "2026-10-17",
+  "sender": "careers@dataiku.com",
+  "subject": "About your application to Dataiku",
+  "company": "DATAIKU",
+  "url": "https://fr.indeed.com/viewjob?jk=69c1b0fcb726ef5d",
+  "expected": "name"
+ },
+ {
+  "seen": "2026-10-22",
+  "sender": "instep@infosys.com",
+  "subject": "Infosys InStep 2027 | Technical Interview | [candidat]",
+  "company": "Infosys",
+  "url": null,
+  "expected": "name"
+ },
+ {
+  "seen": "2026-10-20",
+  "sender": "recruiting@mavensecurities.com",
+  "subject": "Congratulations! Your application has been progressed to the next stage!",
+  "company": "Maven Securities",
+  "url": "https://job-boards.greenhouse.io/mavensecuritiesholdingltd/jobs/1",
+  "expected": "official",
+  "why": "page carrière au registre (mavensecurities.com), avant même le nom"
+ },
+ {
+  "seen": "2026-10-24",
+  "sender": "noreply@imc.com",
+  "subject": "An Update to Your Application at IMC Trading",
+  "company": "IMC Trading",
+  "url": "https://job-boards.eu.greenhouse.io/imc/jobs/4667854101",
+  "expected": "official",
+  "why": "page carrière au registre ; « imc » n'est pas « IMC Trading »"
+ },
+ {
+  "seen": "2026-10-14",
+  "sender": "no-reply@mail.amazon.jobs",
+  "subject": "Vielen Dank für Ihre Bewerbung bei Amazon.",
+  "company": "Amazon Web Services",
+  "url": "https://de.indeed.com/viewjob?jk=ceada378237d0ec4",
+  "expected": "official",
+  "why": "amazon.jobs, page carrière d'Amazon au registre ; AWS est un nom d'Amazon dans top_firms.yaml"
+ },
+ {
+  "seen": "2026-10-24",
+  "sender": "no-reply@mail.amazon.jobs",
+  "subject": "Amazon application: Status update",
+  "company": "Amazon",
+  "url": null,
+  "expected": "official",
+  "why": ".jobs n'est pas une extension historique : seule la page carrière du registre prouve"
+ },
+ {
+  "seen": "2026-10-22",
+  "sender": "recruiting@drwholdings.com",
+  "subject": "Thank you for applying to DRW",
+  "company": "DRW",
+  "found": true,
+  "expected": "official",
+  "why": "mail_domains de top_firms.yaml (301 vers drw.com, vérifié le 28/10)"
+ },
+ {
+  "seen": "2026-10-12",
+  "sender": "excel@birthrightisrael.com",
+  "subject": "Birthright Excel First Round Interview",
+  "company": "Birthright Israel",
+  "found": true,
+  "expected": null,
+  "why": "trouvée sans carte chez cet employeur : le nom cité par l'expéditeur ne prouve jamais (revue du 28/10)"
+ },
+ {
+  "seen": "2026-10-13",
+  "sender": "assessments@amplifyme.com",
+  "subject": "Your Market Making Dataset Assessment Invitation",
+  "company": "Millennium",
+  "found": true,
+  "expected": "platform",
+  "why": "plateforme de test ajoutée le 28/10"
+ },
+ {
+  "seen": "2026-10-13",
+  "sender": "no-reply@hudson-trading.com",
+  "subject": "Thank you for applying to Hudson River Trading!",
+  "company": "Hudson River Trading",
+  "url": null,
+  "expected": null,
+  "why": "« hudson trading » n'est ni le nom ni un alias ; domaine non vérifié à une source primaire (403)"
+ },
+ {
+  "seen": "2026-10-13",
+  "sender": "no-reply@hudson-trading.com",
+  "subject": "Hudson River Trading - Online Assessment",
+  "company": "Hudson River Trading",
+  "url": null,
+  "known": [
+   "hudson-trading.com"
+  ],
+  "expected": "known",
+  "why": "après un premier e-mail appliqué par la personne"
+ },
+ {
+  "seen": "2026-10-22",
+  "sender": "no-reply@careers.gs.com",
+  "subject": "Goldman Sachs: Complete Your Technical Assessment",
+  "company": "Goldman Sachs",
+  "found": true,
+  "expected": null,
+  "why": "« gs » n'est pas « goldman sachs » ; gs.com non vérifié à une source primaire (403)"
+ },
+ {
+  "seen": "2026-10-22",
+  "sender": "no-reply@oracle.com",
+  "subject": "Thank You for Applying to Goldman Sachs",
+  "company": "Goldman Sachs",
+  "found": true,
+  "expected": null,
+  "why": "oracle.com n'est pas la plateforme (oraclecloud.com l'est) ; Oracle est aussi un employeur"
+ },
+ {
+  "seen": "2026-10-15",
+  "sender": "noreply@taglitbri.global",
+  "subject": "Reminder: Schedule Your Excel Fellowship First-Round Interview",
+  "company": "Birthright Israel Excel Fellowship",
+  "found": true,
+  "expected": null
+ },
+ {
+  "sender": "recruiting@janestreet.careers",
+  "subject": "Your application to Jane Street",
+  "company": "Jane Street",
+  "url": null,
+  "expected": null,
+  "why": "extension vitrine : n'importe qui l'enregistre (revue du 20/10)"
+ },
+ {
+  "sender": "noreply@github.com",
+  "subject": "[acme/jobs] Your application to GitHub",
+  "company": "GitHub",
+  "url": null,
+  "expected": null,
+  "why": "notification dont le texte vient de n'importe quel utilisateur"
+ },
+ {
+  "sender": "noreply@email.teams.microsoft.com",
+  "subject": "Microsoft Teams: interview",
+  "company": "Microsoft",
+  "url": null,
+  "expected": null,
+  "why": "service partagé, même si microsoft.com est au registre"
+ },
+ {
+  "sender": "xyz@marketplace.amazon.fr",
+  "subject": "Your application at Amazon",
+  "company": "Amazon",
+  "url": null,
+  "expected": null,
+  "why": "messagerie des vendeurs Amazon"
+ },
+ {
+  "sender": "jane.recruiter@gmail.com",
+  "subject": "Jane Street interview",
+  "company": "Jane Street",
+  "url": null,
+  "expected": null
+ },
+ {
+  "sender": "notifications@calendly.com",
+  "subject": "Jane Street interview",
+  "company": "Jane Street",
+  "url": null,
+  "expected": null,
+  "why": "un outil d'agenda rattache avec le nom, ne prouve jamais"
+ },
+ {
+  "sender": "no-reply@citadel.com",
+  "subject": "Your application",
+  "company": "Citadel Securities",
+  "url": null,
+  "expected": null,
+  "why": "début du nom seulement : jamais une preuve"
+ },
+ {
+  "sender": "careers@pinterestcareers.com",
+  "subject": "Your application",
+  "company": "Pinterest",
+  "url": "https://www.pinterestcareers.com/jobs/?gh_jid=1",
+  "expected": "posting"
+ },
+ {
+  "sender": "no-reply@pinterestcareers.com",
+  "subject": "Your application",
+  "company": "Pinterest",
+  "url": null,
+  "expected": null,
+  "why": "une inclusion du nom n'est jamais une preuve"
+ }
+]

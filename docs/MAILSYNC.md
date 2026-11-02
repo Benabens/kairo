@@ -3,7 +3,8 @@
 Idée #29 de Ben (16/10/2026), brief du 20/10 ; décisions Q4-Q6 du 07/10 (`docs/COPILOT-SPEC.md`
 § 11.2). Glossaire : `CONTEXT.md` § Suivi par e-mail. Décisions : `docs/adr/0001`, `docs/adr/0002`.
 Migrations : **155** (journal, effet, annulation) et **156** (adresse de suivi), en prod depuis le
-20/10 ; **176** (candidatures trouvées, § 7), écrite et testée en local, **non appliquée**.
+20/10 ; **176** (candidatures trouvées, § 7) ; **196** (preuve par le domaine de l'employeur et
+rejeu, § 1 bis — 28/10, écrite et testée en local, **non appliquée**).
 
 ## 1. Ce que ça fait
 
@@ -30,15 +31,17 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
 3. **Sort** (décidé par la base, `mail_record`, d'après l'état RÉEL de la candidature) :
    - **appliqué seul** — refus, test en ligne, entretien : rattachement sûr, citation retrouvée
      qui dit bien la lecture, **expéditeur authentifié** (DMARC, ou DKIM aligné, constaté par
-     Google ou Resend à la réception) ET **prouvé pour l'employeur** (une plateforme, le domaine
-     de l'annonce, ou un **domaine connu** : un domaine dont tu as déjà appliqué un e-mail pour
-     cette entreprise), candidature en cours (Candidaté, Relancé, Réponse, Entretien), e-mail pas
-     plus ancien que sa dernière étape ; accusé de réception d'une candidature en Wishlist (elle
-     passe en Candidaté — Q6 « accusé : toujours ») ;
+     Google ou Resend à la réception) ET **prouvé pour l'employeur** (§ 1 bis), candidature en
+     cours (Candidaté, Relancé, Réponse, Entretien — et, pour un refus, une carte en Refusé sans
+     étape de refus ou en Sans nouvelles, 196), e-mail pas plus ancien que sa dernière étape ;
+     accusé de réception d'une candidature en Wishlist (elle passe en Candidaté — Q6 « accusé :
+     toujours ») ;
    - **à vérifier** — tout le reste qui aurait un effet, dont toute offre ; la raison est dite
      (rattachement ambigu, expéditeur non prouvé, domaine inconnu, lecture incertaine — dont une
      citation introuvable —, candidature close ou pas encore envoyée, e-mail plus ancien) ;
-   - **noté** — « rien à faire », accusé d'une candidature déjà envoyée, étape déjà notée ce jour-là.
+   - **noté** — « rien à faire », accusé d'une candidature déjà envoyée (même quand plusieurs
+     cartes sont possibles, aucune en Wishlist, 196), étape déjà notée ce jour-là, refus d'une
+     carte déjà refusée par une étape.
 4. **Effet** : une étape de la timeline (`application_event`, source `email`) — la colonne du
    Pipeline suit —, « en process » (126) posé sur l'entreprise pour un test ou un entretien
    (jamais par-dessus ce que la personne a écrit), et l'**échéance** dans la table de la page
@@ -46,6 +49,57 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
    seulement quand la table existe). **Annuler** retire les trois.
 5. **Gardé en base** : domaine de l'expéditeur, objet (200), date, la citation (300), l'effet.
    Jamais le corps ni l'adresse de l'expéditeur. Le journal s'efface au bout de 400 jours.
+
+## 1 bis. La preuve de l'employeur (196, 28/10)
+
+Plainte de Ben du 28/10 : « Pinterest et plein d'autres m'ont refusé explicitement et ça n'apparaît
+pas. » Les refus de `pinterest.com` étaient lus et rattachés, mais restaient « domaine inconnu » :
+le domaine propre d'un employeur n'était jamais reconnu (ses annonces sont sur Greenhouse). Règle
+(`scraper/mail/proof.py`, la même pour un message rattaché et une candidature trouvée) : expéditeur
+**authentifié** à la réception, puis son domaine enregistrable (`mail.pinterest.com` →
+`pinterest.com`) est, dans cet ordre :
+
+| Preuve | Ce que c'est |
+|---|---|
+| `platform` | une plateforme de recrutement ou de test, ou un relais connu (listes fermées, `mail/platforms.py`) — le nom de l'employeur écrit dans le message |
+| `posting` | le domaine de l'annonce, quand elle est sur le site de l'employeur |
+| `known` | un domaine dont la personne a déjà appliqué un e-mail pour cette entreprise |
+| `official` | un domaine relu à la main au dépôt, sous tous les noms d'une même firme de `top_firms.yaml` : la page carrière du registre (`registry.yaml` : `careers_url`, `params.domain`, `params.host`) ou un `mail_domains` de `top_firms.yaml`, vérifié à une source primaire (DRW : `drwholdings.com`, 301 vers `drw.com`) — c'est aussi la voie d'un code pays (`gresearch.co.uk`, `mistral.ai`) |
+| `name` | le libellé du domaine ÉGAL au nom normalisé d'une entreprise où la personne a DÉJÀ une carte, ou à un alias explicite de son Réseau, mots collés, sur `.com`, `.net`, `.org`, `.edu` : `pinterest.com`, `mavensecurities.com`, `qube-rt.com` avec l'alias « Qube RT ». Jamais le seul nom cité par l'expéditeur : une candidature trouvée sans carte chez lui ne se prouve pas ainsi (il choisirait le nom ET le domaine — revue de sécurité du 28/10) |
+
+Jamais une preuve (refus, chacun tenu par un test, `tests/test_mail_proof.py`) :
+
+- un service grand public (`gmail.com`, `outlook.com`… `NOT_EMPLOYER`) ;
+- un service qui envoie de SON domaine le texte de n'importe lequel de ses utilisateurs
+  (`SHARED_SENDERS` : invitations Teams et iCloud, notifications GitHub, demandes PayPal, factures
+  Stripe, messages de vendeurs Amazon…), même quand c'est le domaine de l'employeur — il rattache
+  (nom écrit), l'effet attend la personne ; un outil d'agenda (Calendly…) non plus ;
+- pour `name` : toute autre extension que `.com/.net/.org/.edu` — n'importe qui enregistre
+  `janestreet.careers` (revue du 20/10), `janestreet.io` ou `janestreet.ch` ; un code pays passe par
+  `mail_domains` ; un libellé qui est lui-même un suffixe (`co`, `com`) ;
+- une inclusion (`pinterestcareers.com` n'est pas `pinterest`), un début de nom (`citadel.com` pour
+  Citadel Securities), un nom réduit (`hudson-trading.com` pour Hudson River Trading,
+  `careers.gs.com` pour Goldman Sachs), une ressemblance : jamais. Ceux-là s'apprennent en
+  appliquant un de leurs e-mails (`known`), ou par un `mail_domains` vérifié.
+
+Risque qui reste, assumé : un service partagé absent de la liste (liste fermée, forcément
+incomplète), au nom d'un employeur où la personne a une carte, qui laisse ses utilisateurs écrire
+un texte libre. L'effet reste annulable (Courrier › Annuler) ; la preuve est gardée
+(`mail_message.sender_proof`) pour retrouver tout ce que `name` / `official` ont appliqué.
+Le catalogue n'a pas de colonne « domaine de l'entreprise » : il prouve par l'adresse des annonces
+(`posting`, et pour une trouvée celles de l'employeur que le compte voit).
+
+**Rejeu** (`scraper/mail_redecide.py --dry-run | --apply` ; en fin de passe seulement avec
+`KAIRO_MAIL_REDECIDE=1`, éteint par défaut) : un message en attente d'une preuve (`domain`) ou
+d'une lecture (`reading`) que les règles d'aujourd'hui tranchent reçoit le sort qu'il aurait eu —
+la preuve REFAITE par son domaine gardé (aussi pour une lecture en attente : jamais supposée), la
+lecture par sa citation gardée (`read.supports`), la décision par la base
+(`mail_redecide` → `mail_decide` / `mail_found_settle`, les fonctions de `mail_record` et
+`mail_discover`), dans l'ordre des dates, sur l'état réel des candidatures. Annulable comme
+d'habitude ; idempotent ; l'essai à blanc fait tout puis le défait (point de sauvegarde : il prend
+les verrous de ligne le temps de la transaction, rien n'est écrit). Appliquer un e-mail d'un
+domaine inconnu le rend `known` : avec le rejeu de fin de passe allumé, les autres e-mails de cette
+entreprise en attente suivent à la passe suivante.
 
 ## 2. Connecter la boîte Gmail de Ben (pas à pas)
 
@@ -101,10 +155,11 @@ candidature, interview, entretien, assessment…, hors Promotions, Réseaux soci
 (`mail/gmail.py` › `queries`). Le reste de la boîte n'est jamais ouvert ; un message ouvert qui
 ne passe pas la présélection (`found.candidate`) ne part pas au modèle. API Gmail : gratuite.
 
-Premières semaines : un employeur qui écrit de SON domaine (`janestreet.com`) sans passer par
-une plateforme arrive « à vérifier » (domaine inconnu) la première fois ; l'appliquer fait du
-domaine un domaine connu pour l'entreprise, et les suivants s'appliquent seuls. Un domaine qui
-ressemble seulement au nom (`janestreet.careers`) n'est jamais une preuve (revue de sécurité
+Un employeur qui écrit de SON domaine (`janestreet.com`) est prouvé par la règle `name` ou
+`official` (§ 1 bis) ; un domaine qui ne reprend pas exactement son nom (`hudson-trading.com`)
+arrive « à vérifier » (domaine inconnu) la première fois — l'appliquer en fait un domaine connu,
+et les suivants s'appliquent seuls (ceux déjà en attente aussi, à la passe suivante). Un domaine
+qui ressemble seulement au nom (`janestreet.careers`) n'est jamais une preuve (revue de sécurité
 du 20/10).
 
 ## 3. Comptes publics : la décision Google
@@ -215,7 +270,8 @@ suivi lue par le worker Railway) ; rien de codé pour une personne ou un employe
    toujours écrit). Sans employeur écrit ou sans candidature (« autre ») : rien n'est gardé.
 3. **Preuve et offre** (`found.proof_of`, `found.offer_of`, RPC `mail_offers_of`) : employeur
    prouvé = plateforme de recrutement ou de test (pas un agenda : n'importe qui s'en sert), relais
-   connu, ou domaine d'une annonce de cet employeur que le compte voit. Offre du catalogue
+   connu, domaine d'une annonce de cet employeur que le compte voit, ou son propre domaine
+   (`official`, `name`, `known` — § 1 bis, 196). Offre du catalogue
    seulement si l'annonce est prouvée et unique, et un intitulé cité : un lien https du message
    qui a sa clé d'annonce (`kairo_url_key`) et dont l'intitulé contient le cité (deux mots au
    moins ; sans intitulé, un lien de pied de message ne prouve rien), ou employeur + intitulé
@@ -269,7 +325,9 @@ de la personne, retire la carte qu'un e-mail a créée si rien ne l'a touchée.
 
 - Un recruteur qui écrit d'une adresse personnelle (gmail.com…) n'est pas lu (par construction).
 - Une entreprise dont le domaine ne reprend pas le nom (« QRT » / `qube-rt.com`) : il faut, dans
-  le Réseau, un alias qui reprend le domaine (« Qube RT »), ou que le nom soit écrit dans le message.
+  le Réseau, un alias qui reprend le domaine (« Qube RT »), ou que le nom soit écrit dans le message
+  (rattachement), puis l'appliquer une fois (preuve `known`) — ou un `mail_domains` vérifié dans
+  `top_firms.yaml`.
 - Le temps d'un e-mail chez Resend après lecture suit la rétention de Resend (non réglée ici) :
   à regarder avant d'ouvrir l'adresse de suivi.
 - Une échéance n'est écrite que si la table `echeance` (160, session agenda) existe, et la

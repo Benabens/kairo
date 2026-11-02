@@ -12,11 +12,12 @@ Plateforme ou relais : il faut le nom. Domaine qui reprend seulement le DÉBUT d
 (`citadel.com` pour « Citadel Securities ») : candidature possible, sûre seulement avec le nom.
 
 Rattacher n'est pas PROUVER (revue de sécurité du 20/10) : un domaine qui reprend le nom
-(`janestreet.com`, mais aussi `janestreet.careers`, que n'importe qui peut enregistrer) dit de
-quelle candidature il s'agit, pas que l'employeur écrit. Prouvé (`trusted`) : une plateforme ou
-un relais (leur domaine est authentifié à la réception), le domaine de l'annonce, ou un domaine
-dont la personne a déjà appliqué un e-mail pour cette entreprise (`domains`, rendu par
-`mail_candidates`). Sinon l'effet attend la personne (« domaine inconnu »).
+(`janestreet.careers`, que n'importe qui peut enregistrer) dit de quelle candidature il s'agit,
+pas que l'employeur écrit. Prouvé (`trusted`, `mail/proof.py`, élargi le 28/10) : une
+plateforme ou un relais, le domaine de l'annonce, un domaine que la personne a déjà appliqué
+pour cette entreprise (`domains`, rendu par `mail_candidates`), un domaine officiel du dépôt, ou
+un domaine dont le libellé EST le nom de l'entreprise (pinterest.com). Sinon l'effet attend la
+personne (« domaine inconnu »).
 Plusieurs candidatures chez l'employeur : l'intitulé du poste écrit dans le message départage ;
 sinon le rattachement est ambigu et la personne choisit. Un message rattaché à rien n'est pas
 un message de recruteur pour ce compte : il n'est ni gardé, ni lu par le modèle.
@@ -26,9 +27,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from urllib.parse import urlsplit
 
-from mail import platforms
+from mail import platforms, proof
 from mail.message import Message
 from mail.text import compact, contains_words, key_of
 
@@ -50,6 +50,9 @@ class Candidate:
     # Domaines connus de l'entreprise : ceux des e-mails que la personne a appliqués elle-même.
     domains: tuple[str, ...] = ()
     last_event_at: datetime | None = None
+    # Les domaines officiels de l'entreprise au dépôt (`proof.index`, sous tous les noms de sa
+    # firme dans `top_firms.yaml`) — pour la PREUVE seulement, jamais pour rattacher.
+    official: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,20 +65,28 @@ class Attachment:
     # L'intitulé de la candidature choisie est-il écrit dans le message ? Sinon, une seule
     # candidature chez l'employeur ne prouve pas que le message parle d'ELLE (un autre poste ?).
     titled: bool = False
+    # La preuve (`proof.KINDS`) quand l'expéditeur est prouvé ; gardée en base pour l'audit.
+    proof: str | None = None
 
 
-def employer_host(url: str | None) -> str | None:
-    """Le domaine de l'employeur d'une annonce, quand elle est sur SON site (pas une plateforme)."""
-    if not url:
-        return None
-    try:
-        host = urlsplit(url).hostname or ""
-    except ValueError:
-        return None
-    reg = platforms.registrable(host)
-    if not reg or platforms.is_platform(host) or reg in platforms.NOT_EMPLOYER:
-        return None
-    return reg
+@dataclass(frozen=True, slots=True)
+class Employer:
+    """Un employeur CITÉ par un message rattaché à aucune carte, vu des cartes du compte :
+    `keys` cherchent ses domaines officiels ; `names` (les clés de SES cartes, alias du Réseau
+    compris — vide sans carte) et `known` (domaines appliqués par la personne pour lui) prouvent.
+    Le nom cité seul ne prouve jamais (revue de sécurité du 28/10)."""
+
+    keys: tuple[str, ...]
+    names: tuple[str, ...]
+    known: tuple[str, ...]
+
+
+def related(cands: list[Candidate], company: str | None) -> Employer:
+    key = key_of(company or "")
+    mine = [c for c in cands if key and key in c.keys]
+    names = tuple(sorted({k for c in mine for k in c.keys}))
+    keys = tuple(sorted({key, *names} - {""}))
+    return Employer(keys, names, tuple(sorted({d for c in mine for d in c.domains})))
 
 
 def _prefixes(key: str) -> set[str]:
@@ -84,19 +95,38 @@ def _prefixes(key: str) -> set[str]:
     return {"".join(words[:n]) for n in range(1, len(words) + 1)}
 
 
+def proof_for(host: str, local: str, c: Candidate) -> str | None:
+    """La preuve que l'expéditeur (`host`, partie locale `local`) écrit pour l'employeur de
+    cette candidature (`proof.of`)."""
+    return proof.of(
+        host,
+        local,
+        posting=c.url,
+        known=c.domains,
+        official=c.official,
+        names=c.keys,
+    )
+
+
+# Les preuves par le domaine de l'employeur : elles rattachent sans que le nom soit écrit.
+_OWN_DOMAIN = {"posting", "known", "official", "name"}
+
+
 def _sender_evidence(msg: Message, c: Candidate) -> str | None:
-    """'proven' (domaine de l'annonce ou connu), 'platform', 'label' (le domaine reprend le nom),
-    'prefix' (il reprend le début du nom), ou None."""
+    """Une preuve de `proof.KINDS` ; sinon 'agenda' (un outil d'agenda : il rattache avec le
+    nom, sans prouver), 'label' (le domaine reprend le nom sans le prouver : `.careers`, service
+    partagé), 'prefix' (il reprend le début du nom), ou None."""
     host = msg.sender_domain
     if not host:
         return None
     reg = platforms.registrable(host)
-    if platforms.is_platform(host) or platforms.relays_for(host, msg.sender_local):
-        return "platform"
+    found = proof_for(host, msg.sender_local, c)
+    if found is not None:
+        return found
+    if platforms.is_platform(host):
+        return "agenda"
     if reg in platforms.NOT_EMPLOYER:
         return None
-    if reg == employer_host(c.url) or reg in {platforms.registrable(d) for d in c.domains}:
-        return "proven"
     lab = compact(key_of(platforms.label(host)))
     if any(lab == compact(k) for k in c.keys):
         return "label"
@@ -117,16 +147,18 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     where = key_of(" ".join([msg.display_name, msg.subject, msg.text[:NAME_WINDOW]]))
     sure: list[Candidate] = []
     maybe: list[Candidate] = []
-    proven: set[str] = set()
+    proven: dict[str, str] = {}
     for c in candidates:
         evidence = _sender_evidence(msg, c)
         named = any(contains_words(where, k) for k in c.keys)
-        if evidence in ("proven", "label") or (evidence in ("prefix", "platform") and named):
+        if evidence in _OWN_DOMAIN or evidence == "label":
             sure.append(c)
-        elif evidence == "prefix":
+        elif evidence == "prefix" and not named:
             maybe.append(c)
-        if evidence in ("proven", "platform"):
-            proven.add(c.application_id)
+        elif evidence in ("prefix", "platform", "agenda") and named:
+            sure.append(c)
+        if evidence in proof.KINDS:
+            proven[c.application_id] = evidence
     if not sure and not maybe:
         return None
     pool = sure or maybe
@@ -134,10 +166,12 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     if sure and len(sure) > 1 and len(titled) == 1:
         pool = titled
     chosen = pool[0].application_id if sure and len(pool) == 1 else None
+    trusted = all(c.application_id in proven for c in pool)
     return Attachment(
         application_id=chosen,
         candidates=tuple(c.application_id for c in pool),
         company=pool[0].company,
-        trusted=all(c.application_id in proven for c in pool),
+        trusted=trusted,
         titled=chosen is not None and any(c.application_id == chosen for c in titled),
+        proof=proven[pool[0].application_id] if trusted else None,
     )

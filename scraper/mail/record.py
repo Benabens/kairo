@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from mail.attach import Attachment
 from mail.message import Message
+from mail.proof import found_proof
 from mail.read import Found, Reading
 
 
@@ -25,12 +26,15 @@ def payload(msg: Message, attachment: Attachment, reading: Reading) -> dict:
         # Sûr seulement si la lecture l'est ET l'expéditeur est prouvé pour cet employeur.
         "sure": reading.sure and attachment.trusted,
         "why": _why(reading, attachment),
+        # Comment l'expéditeur est prouvé (`proof.KINDS`, migration 196) : pour l'audit.
+        "sender_proof": attachment.proof,
     }
 
 
 def found_payload(msg: Message, hit: Found, *, offer: str | None, proof: str | None) -> dict:
     """Une candidature trouvée (`mail_discover`, migration 176) : la lecture, l'employeur et
-    l'intitulé CITÉS, l'offre prouvée et la preuve de l'employeur. La base décide du reste."""
+    l'intitulé CITÉS, l'offre prouvée et la preuve de l'employeur (`proof.KINDS`, gardée telle
+    quelle depuis la 196 ; `found_proof` n'en garde que platform / domain). La base décide."""
     return {
         **_read(msg, hit.reading),
         "sure": hit.reading.sure,
@@ -38,7 +42,8 @@ def found_payload(msg: Message, hit: Found, *, offer: str | None, proof: str | N
         "found_company": hit.company,
         "found_title": hit.title,
         "found_offer": offer,
-        "found_proof": proof,
+        "found_proof": found_proof(proof),
+        "sender_proof": proof,
     }
 
 

@@ -141,19 +141,37 @@ class _Query:
         self.filters[col] = set(vals)
         return self
 
+    def order(self, *_a, **_k):
+        return self
+
+    def range(self, *_a):
+        return self
+
     def execute(self):
+        if self.filters.get("fate") == "pending":  # le rejeu de fin de passe (196)
+            return type("R", (), {"data": list(self.db.pending)})()
         keys = self.filters.get("message_key", set())
         rows = [{"message_key": k} for k in self.db.seen if k in keys]
         return type("R", (), {"data": rows})()
 
 
 class FakeDb:
-    def __init__(self, seen: set[str] | None = None, *, discovery: bool = True):
+    def __init__(
+        self,
+        seen: set[str] | None = None,
+        *,
+        discovery: bool = True,
+        pending: list[dict] | None = None,
+        redecide: str = "ok",  # 'ok' | 'missing' (196 absente) | 'fail'
+    ):
         self.seen = seen or set()
         self.calls: list[tuple[str, dict]] = []
         self.discovery = discovery
         # Candidatures créées par `mail_discover` : elles entrent dans `mail_candidates`.
         self.created: list[dict] = []
+        # Messages en attente d'une preuve ou d'une lecture, et ce que fait `mail_redecide`.
+        self.pending = pending or []
+        self.redecide = redecide
 
     def table(self, name):
         assert name == "mail_message"
@@ -206,6 +224,19 @@ class FakeDb:
             ]
         elif name == "mail_record":
             data = {"fate": "applied"}
+        elif name == "mail_redecide":
+            if self.redecide == "missing":
+                raise RuntimeError("PGRST202 : fonction absente (196 non appliquée)")
+            if self.redecide == "fail":
+                raise RuntimeError("connexion perdue")
+            if self.redecide == "paywall":
+                exc = RuntimeError("Abonnement Kairo requis : rien ne se rejoue sans lui.")
+                exc.code = "42501"  # comme une APIError de PostgREST
+                raise exc
+            data = [
+                {"id": i["id"], "before": "domain", "fate": "applied", "why": None}
+                for i in (params or {})["p_items"]
+            ]
         return type("Q", (), {"execute": lambda self: type("R", (), {"data": data})()})()
 
 
@@ -499,3 +530,71 @@ def test_le_rattrapage_ne_relit_pas_ce_qu_il_a_deja_lu_dans_la_semaine(tmp_path)
     assert done
     assert all("newsletter" not in u for u in model2.read)  # pas relue à la reprise
     assert len(discovered(db)) == 1
+
+
+# ---------------------------------------------------------------------------------------------
+# Le rejeu de fin de passe (196) : un e-mail laissé « domaine inconnu » que les règles
+# d'aujourd'hui prouvent reçoit son sort ; jamais la passe n'échoue pour lui.
+# ---------------------------------------------------------------------------------------------
+
+WAITING = {
+    "id": "m-old",
+    "user_id": OWNER,
+    "received_at": "2026-10-10T09:00:00+00:00",
+    "reading": "rejection",
+    "quote": "We have decided not to move forward",
+    "sender_domain": "janestreet.com",
+    "application_id": "a-jane",
+    "found_company": None,
+    "why": "domain",
+}
+
+
+def test_le_rejeu_de_fin_de_passe_est_eteint_par_defaut(monkeypatch):
+    """Brief du 28/10 : le premier rejeu se voit à blanc puis s'applique à la main
+    (`mail_redecide.py`) ; la passe ne rejoue que si `KAIRO_MAIL_REDECIDE=1`."""
+    monkeypatch.delenv(sync.REDECIDE_ENV, raising=False)
+    db = FakeDb(pending=[WAITING])
+    report = sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
+    assert report.redecided == 0 and not [n for n, _ in db.calls if n == "mail_redecide"]
+
+
+def test_la_passe_rejoue_les_e_mails_que_la_regle_prouve_desormais(monkeypatch):
+    monkeypatch.setenv(sync.REDECIDE_ENV, "1")
+    db = FakeDb(pending=[WAITING, {**WAITING, "id": "m-hrt", "sender_domain": "hudson.example"}])
+    report = sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
+    sent = [p for n, p in db.calls if n == "mail_redecide"]
+    assert [i["id"] for i in sent[0]["p_items"]] == ["m-old"]  # l'autre n'a pas de preuve
+    assert sent[0]["p_items"][0]["proof"] == "official" and sent[0]["p_dry"] is False
+    assert report.redecided == 1
+    seen = [p for n, p in db.calls if n == "mail_seen"][-1]
+    assert seen["p_error"] is None
+
+
+def test_sans_la_196_le_rejeu_est_saute_en_silence(monkeypatch):
+    monkeypatch.setenv(sync.REDECIDE_ENV, "1")
+    db = FakeDb(pending=[WAITING], redecide="missing")
+    report = sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
+    assert report.redecided == 0 and report.error is None
+
+
+def test_un_rejeu_en_panne_ne_fait_pas_echouer_la_passe(monkeypatch):
+    monkeypatch.setenv(sync.REDECIDE_ENV, "1")
+    db = FakeDb(pending=[WAITING], redecide="fail")
+    report = sync.run(db, FakeBox([REJECT]), FakeModel(), OWNER, since=T0 - timedelta(days=1))
+    assert report.recorded == 1 and report.redecided == 0
+    assert report.error == "E-mails en attente non rejoués : réessai à la prochaine passe"
+
+
+def test_un_compte_sans_acces_n_a_rien_a_rejouer_ni_a_dire(monkeypatch):
+    monkeypatch.setenv(sync.REDECIDE_ENV, "1")
+    db = FakeDb(pending=[WAITING], redecide="paywall")
+    report = sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
+    assert report.redecided == 0 and report.error is None
+
+
+def test_un_essai_a_blanc_ne_rejoue_rien(monkeypatch):
+    monkeypatch.setenv(sync.REDECIDE_ENV, "1")
+    db = FakeDb(pending=[WAITING])
+    sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0, dry_run=True)
+    assert not [n for n, _ in db.calls if n == "mail_redecide"]

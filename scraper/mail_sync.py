@@ -145,6 +145,7 @@ def _counts(report: sync.Report, *, dry_run: bool) -> str:
         f"{report.read} lu(s), {report.recorded} enregistré(s), {report.already} déjà lu(s), "
         f"{report.skipped} hors candidatures, {report.failed} illisible(s)"
         + (trouvees if report.found else "")
+        + (f", {report.redecided} en attente tranché(s) par le rejeu" if report.redecided else "")
         + (
             f" — arrêt : {report.error}"
             if report.throttled

@@ -18,6 +18,8 @@ APPLICANT_TRACKING = {
     "avature.net", "eightfold.ai", "phenompeople.com", "talentsoft.com", "cornerstoneondemand.com",
     "oraclecloud.com", "gem.com", "beamery.com", "paradox.ai", "welcomekit.co", "flatchr.io",
     "join.com", "pinpointhq.com", "rippling.com", "comeet.co", "dover.com",
+    # Vus au registre le 28/10 (pages carrière de Morgan Stanley et Framatome) : Oleeo, Talentsoft.
+    "tal.net", "talent-soft.com",
 }  # fmt: skip
 
 # Plateformes de test en ligne et d'entretien vidéo : le nom affiché sert aussi à l'échéance.
@@ -32,6 +34,8 @@ TEST_PLATFORMS = {
     "modernhire.com": "Modern Hire", "sparkhire.com": "Spark Hire", "hireflix.com": "Hireflix",
     "qualified.io": "Qualified", "codingame.com": "CodinGame", "tests4geeks.com": "Tests4Geeks",
     "imocha.io": "iMocha", "devskiller.com": "DevSkiller", "glider.ai": "Glider",
+    # Évaluations de marchés pour les fonds (vu le 13/10 : un test envoyé pour Millennium).
+    "amplifyme.com": "AmplifyME",
 }  # fmt: skip
 
 SCHEDULING = {"calendly.com", "goodtime.io", "cronofy.com", "doodle.com", "zoom.us"}
@@ -48,6 +52,27 @@ NOT_EMPLOYER = {
     "glassdoor.com", "welcometothejungle.com", "jobteaser.com", "efinancialcareers.com",
     "otta.com", "wellfound.com", "handshake.com", "joinhandshake.com", "google.com",
     "epfl.ch", "kairocareer.app",
+}  # fmt: skip
+
+# Des services qui envoient, de LEUR domaine, un texte écrit par n'importe lequel de leurs
+# utilisateurs : invitation d'agenda ou de réunion, formulaire, notification de dépôt de code ou
+# de document partagé, message d'un vendeur. Un tel e-mail peut dire « nous ne donnerons pas
+# suite » sans venir de l'employeur : son domaine ne prouve jamais rien (`mail/proof.py`), même
+# quand c'est celui de l'employeur (Microsoft, GitHub, Amazon). Il peut se rattacher (nom écrit) ;
+# l'effet attend alors la personne. Liste fermée, relue à la main (28/10/2026).
+SHARED_SENDERS = {
+    "microsoft.com", "office.com", "office365.com", "sharepoint.com", "github.com",
+    "gitlab.com", "atlassian.net", "atlassian.com", "slack.com", "notion.so", "dropbox.com",
+    "docusign.net", "docusign.com", "figma.com", "canva.com", "discord.com", "facebook.com",
+    "facebookmail.com", "eventbrite.com", "typeform.com",
+    # Revue de sécurité du 28/10 : invitations iCloud (email.apple.com), demandes d'argent avec un
+    # mot, factures avec un mémo du marchand, boutiques, partages avec un message.
+    "apple.com", "paypal.com", "stripe.com", "shopify.com", "adobe.com",
+    # Messagerie acheteur-vendeur des boutiques Amazon (marketplace.amazon.*) ; ses e-mails de
+    # recrutement viennent d'amazon.jobs.
+    "amazon.com", "amazon.fr", "amazon.de", "amazon.co.uk", "amazon.it", "amazon.es",
+    "amazon.ca", "amazon.nl", "amazon.se", "amazon.pl", "amazon.com.au", "amazon.co.jp",
+    "amazon.in",
 }  # fmt: skip
 
 # Les plateformes d'offres d'emploi : jamais l'employeur d'une candidature trouvée (176).

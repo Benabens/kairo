@@ -81,6 +81,26 @@ describe("historique par entreprise", () => {
     assert.equal(historyOf("Citadel", index), null);
   });
 
+  it("une carte glissée en Refusé après son envoi est refusée, comme la colonne du Pipeline le dit (28/10)", () => {
+    // Le Pipeline lit la colonne (statut), Entreprises lisait la dernière étape : six cartes de Ben
+    // passées à la main en Refusé y restaient « en cours » (Akuna, Amazon, IMC…) ou en Wishlist.
+    const dragged = app("rejected", { appliedAt: "2026-10-01", lastContactAt: "2026-10-12" });
+    const wish = app("rejected", { lastContactAt: "2026-10-14" });
+    const offer = app("offer", { appliedAt: "2026-09-01" });
+    const index = buildHistoryIndex({
+      entries: [
+        entry("IMC", "Glissée", dragged, [ev(dragged, "sent", "2026-10-01"), ev(dragged, "oa", "2026-10-05")]),
+        entry("IMC", "Depuis la Wishlist", wish, [ev(wish, "wishlist", "2026-10-02")]),
+        entry("IMC", "Offre", offer, [ev(offer, "tech_interview", "2026-09-20")]),
+      ],
+    });
+    const byTitle = Object.fromEntries(historyOf("IMC", index)!.applications.map((p) => [p.title, p]));
+    assert.deepEqual([byTitle["Glissée"].outcome, byTitle["Glissée"].active, byTitle["Glissée"].endedOn], ["rejected", false, "2026-10-12"]);
+    assert.equal(blockLabel(byTitle["Glissée"]), "Refus après le test en ligne");
+    assert.deepEqual([byTitle["Depuis la Wishlist"].outcome, byTitle["Depuis la Wishlist"].sent], ["rejected", true]);
+    assert.equal(byTitle.Offre.outcome, "offer");
+  });
+
   it("une offre ignorée dans l'Inbox n'est pas une candidature ; la Wishlist est dans l'historique, pas dans « déjà postulé »", () => {
     const ignored = app("ignored");
     const wish = app("saved");

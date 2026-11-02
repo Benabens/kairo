@@ -260,6 +260,7 @@ def test_ce_qui_part_en_base_n_a_pas_le_corps():
         "in_process",
         "sure",
         "why",
+        "sender_proof",
     }
 
 
