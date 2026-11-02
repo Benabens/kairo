@@ -238,7 +238,8 @@ année, nationalité française, inscrit en Suisse. Urgent : **MPI Computer Scie
 ## Migration
 
 **192** (`supabase/migrations/192_research_programs.sql`, retour : `supabase/rollback/192_…_down.sql` ;
-numérotée 187, puis renumérotée 192 le 26/10 à la release : 187 est `187_mcp_token_role` sur main, 185, 190 et 191 sont en prod),
+numérotée 187, puis renumérotée 192 le 26/10 à la release : 187 est `187_mcp_token_role` sur main, 185, 190 et 191 sont en prod ;
+**appliquée en prod par Cowork le 02/11** (`supabase db push --include-all`, après 195 et 196 : aucun objet commun, l'ordre est sans effet — rejoué en local dans cet ordre, retour arrière compris)),
 **à appliquer AVANT le déploiement de l'app** : profil (`school`, `school_country`, `citizenships`,
 `study_year`, bornés par trigger), table `research_page` (workers seulement), type de job
 `research_read`, `inbox_view` rejouée (corps de la 125, une ligne : le type connu). Additive ; testée sur
@@ -288,6 +289,15 @@ tsc, eslint (un avertissement préexistant de `main`), 1 244 tests (parité Inbo
 production. MCP : `npm run verify` (typecheck, biome, 427 tests, build). Bout en bout (job « CI · Bout en
 bout » rejoué avec PostgREST v16.4 local, deux comptes) : scraper 53, app 57. Captures 1440 / 390 refaites dans le nouveau design :
 `docs/recherche/*.png`. Neuf relectures de la lecture par un sous-agent, la dernière à « 0 bloquant ».
+
+Rejoués le 02/11 après le rebase sur `main` (44 commits de plus, dont 195 `interview_questions`, 196
+`mail_sender_proof`, la preuve par le domaine du Courrier et le MCP phases 6-7 ; CI GitHub toujours bloquée) :
+Python 3 224 tests (68 ignorés), base comprise (toutes les migrations de `main` + 192) ; ruff. App : tsc,
+eslint (avertissement préexistant), 1 297 tests (parité Inbox SQL/TS), build. MCP : 505 tests — la copie de
+`planLink` (`mcp/src/kairo/generated/link-plan.ts`) régénérée : `research_program` y entre, et elle était déjà
+périmée sur `main` depuis #118 (`timeline.ts`). Bout en bout PostgREST : scraper 53, app 57. Ordre de la prod
+rejoué (tout jusqu'à 196, puis 192, retour arrière, réapplication) : fonctions et colonnes identiques après le
+retour. Captures 1440 / 390 de `/labos` et Réglages › Études : sans défilement horizontal ni erreur console.
 
 ## Seams testés (mp-tdd)
 
