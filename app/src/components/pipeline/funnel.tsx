@@ -2,12 +2,14 @@
 
 /**
  * Le Pipeline en entonnoir (choix de Ben du 28/10/2026, labo « suivi », option C ; il remplace le
- * kanban, qui disait « mille cartes dans une colonne ») : six tuiles d'étape — compte, limite
- * d'en-cours, ce que l'étape demande — puis la liste de l'étape choisie, qui est le tableau
- * d'Entreprises (`BookTable`) réduit à l'espace courant et à cette étape. On change l'étape d'une
- * candidature par sa pastille, au clavier par [ et ], ou en glissant sa ligne sur une tuile.
- * Chaque entreprise mène à son historique (page Entreprises, qui reste la vue de toute une vie de
- * candidatures). Règles : `lib/pipeline-funnel.ts` ; limites d'en-cours : `lib/pipeline-board.ts`.
+ * kanban, qui disait « mille cartes dans une colonne ») : six tuiles d'étape (nom et compte), puis
+ * la liste de l'étape choisie, qui est le tableau d'Entreprises (`BookTable`) réduit à l'espace
+ * courant et à cette étape, une ligne par candidature. On change l'étape d'une candidature par sa
+ * pastille, au clavier par [ et ], ou en glissant sa ligne sur une tuile.
+ * Épuré le 02/11 (retours de Ben) : plus de limites d'en-cours, de « Relancer » ni d'action en
+ * retard, de note sous les tuiles, de consigne, de « En process » ni de groupement par entreprise
+ * (la vue groupée est celle d'Entreprises). La file « À envoyer » ne vit plus qu'à l'étape Wishlist.
+ * Règles : `lib/pipeline-funnel.ts`.
  */
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
@@ -17,72 +19,46 @@ import { BookTable } from "@/components/companies/book-table";
 import { useClickOutside } from "@/components/reseau/ui";
 import { PageTools } from "@/components/shell/topbar";
 import { Icon } from "@/components/ui/icons";
-import { Switch } from "@/components/ui/switch";
 import { bookCsv, buildBook, DEFAULT_SORT, sortBook, type BookGroup, type BookRow, type BookSort } from "@/lib/company-book";
 import type { InterviewTrace } from "@/lib/company-history";
 import { localToday } from "@/lib/company-process";
 import { APPLICATION_STATUS_LABELS, SPACE_LABELS } from "@/lib/constants";
-import { daysSince, daysUntil, formatCount, referenceNowMs } from "@/lib/format";
+import { formatCount } from "@/lib/format";
 import { EXPIRED_BADGE, expiryHeadline } from "@/lib/offer-health";
-import { limitOf, WIP_LIMIT_MAX, wipState, withLimit, type WipState } from "@/lib/pipeline-board";
-import { CLOSED_LABEL, DEFAULT_STEP, FUNNEL_STEPS, funnelCounts, isOpenStep, neighbourStep, parseStep, stepBook, stepOf, tileNote, type FunnelStep, type FunnelStepId, type TileItem } from "@/lib/pipeline-funnel";
+import { CLOSED_LABEL, DEFAULT_STEP, FUNNEL_STEPS, funnelCounts, isOpenStep, neighbourStep, parseStep, stepBook, stepOf, type FunnelStep, type FunnelStepId } from "@/lib/pipeline-funnel";
 import { otherSpacesWithApplications } from "@/lib/pipeline-spaces";
 import { useSpace } from "@/lib/space";
 import { historyIndexWith, selectTracked, useAppState, useAppStore } from "@/lib/store";
-import { currentStepOf, fmtDay, KANBAN_OF_STEP, nextActionFor, STEP_LABELS, type NextAction } from "@/lib/timeline";
-import type { Application, ApplicationEvent, ApplicationStatus, OpportunityWithApplication } from "@/lib/types";
-import { venueOf, type Venue } from "@/lib/user";
-import { ProcessMenu } from "./process-menu";
+import { currentStepOf, fmtDay, KANBAN_OF_STEP, STEP_LABELS } from "@/lib/timeline";
+import type { Application, ApplicationEvent, ApplicationStatus } from "@/lib/types";
 import { SendQueue } from "./send-queue";
 import { AddCardForm } from "./add-form";
 
 /** Le type des données d'une ligne glissée : l'offre de la candidature. */
 const DRAG_TYPE = "application/x-kairo-offer";
 
-/** L'état d'une limite, en un mot : le même pour le lecteur d'écran et le message de dépose. */
-const WIP_WORD: Record<WipState, string> = { none: "", under: "non atteinte", reached: "atteinte", over: "dépassée" };
-
 /** Les issues proposées par la pastille, après les étapes en cours. */
 const CLOSING: ApplicationStatus[] = ["rejected", "ghosted"];
 
 const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n > 1 ? many : one}`;
 
-function stageAge(o: OpportunityWithApplication): number {
-  const a = o.application!;
-  return daysSince(a.lastContactAt ?? a.appliedAt ?? o.scrapedAt);
-}
-
-/** Ce que dit la ligne d'une candidature sous sa pastille : sa prochaine action, comme la carte du kanban la disait. */
-interface Line {
-  text: string;
-  tone: "danger" | "warn" | "";
-  next: NextAction | null;
-}
-
-function lineOf(app: Application, events: ApplicationEvent[], today: string, venue: Venue): Line | null {
+/**
+ * L'étape fine d'une candidature quand elle dit plus que sa pastille (« Test en ligne passé » sous
+ * « Entretien »), en gris : un fait, jamais une action à faire ni un retard (retours de Ben du 02/11 :
+ * « Relancer », « 2 champs à régler », « Valider le dossier », le rouge des retards sont retirés).
+ */
+function subStepOf(app: Application, events: ApplicationEvent[]): string | null {
   if (!isOpenStep(stepOf(app.status)?.id ?? "closed")) return null;
   const step = currentStepOf(app, events);
-  const next = nextActionFor(app, events, today, venue);
-  // La prochaine action, sinon l'étape quand elle dit plus que la pastille (« Test en ligne »).
-  const stepSaysMore = KANBAN_OF_STEP[step] !== app.status || step.startsWith("prep_");
-  const text = next?.label ?? app.nextAction ?? (stepSaysMore ? STEP_LABELS[step] : null);
-  if (!text) return null;
-  // Même règle d'urgence que « Ce qui t'attend » (Aujourd'hui) : en retard = rouge, aujourd'hui = ambre.
-  const legacy = !next && app.nextActionDate ? daysUntil(app.nextActionDate) : null;
-  const tone = next
-    ? next.urgency === "overdue" ? "danger" : next.urgency === "today" ? "warn" : ""
-    : legacy === null ? "" : legacy < 0 ? "danger" : legacy === 0 ? "warn" : "";
-  return { text, tone, next };
+  if (step.startsWith("prep_") || KANBAN_OF_STEP[step] === app.status) return null;
+  return STEP_LABELS[step];
 }
 
 export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; names: string[][] }) {
   const state = useAppState();
   const store = useAppStore();
   const { space, setSpace } = useSpace();
-  const prefs = state.pipelinePrefs;
   const today = localToday();
-  const isoToday = new Date(referenceNowMs()).toISOString().slice(0, 10);
-  const venue = venueOf(state);
 
   // `?col=<étape>` (un lien, la sidebar) choisit l'étape ; une tuile cliquée la réécrit dans l'adresse.
   const asked = parseStep(useSearchParams().get("col"));
@@ -92,7 +68,6 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
   }, [asked]);
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
-  const [grouped, setGrouped] = useState(true);
   const [sort, setSort] = useState<BookSort>(DEFAULT_SORT);
   const [adding, setAdding] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -110,19 +85,9 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
   const statuses = tracked.map((o) => o.application!.status);
   const counts = funnelCounts(statuses);
   const open = tracked.filter((o) => isOpenStep(stepOf(o.application!.status)?.id ?? "closed"));
-  const staleCount = open.filter((o) => stageAge(o) > 7).length;
   const elsewhere = tracked.length === 0
     ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABELS[s.id] }))
     : [];
-
-  // Ce que chaque candidature a à faire : la ligne de sa pastille et l'urgence de sa tuile.
-  const lines = useMemo(() => {
-    const out = new Map<string, Line | null>();
-    for (const o of tracked) out.set(o.id, lineOf(o.application!, state.events[o.application!.id] ?? [], isoToday, venue));
-    return out;
-  }, [tracked, state.events, isoToday, venue]);
-  const itemsOf = (s: FunnelStep): TileItem[] =>
-    tracked.filter((o) => s.statuses.includes(o.application!.status)).map((o) => ({ urgency: lines.get(o.id)?.next?.urgency ?? null }));
 
   // La liste : le tableau d'Entreprises (mêmes règles) réduit à l'espace et à l'étape.
   const { applications, opportunities, events, companyAliasGroups, companyReapplies, postingRules, companyProcesses, offerExpiries } = state;
@@ -152,7 +117,7 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
     window.history.replaceState(window.history.state, "", url);
   }
 
-  /** Change l'étape d'une candidature et dit où en est la limite de l'étape d'arrivée. */
+  /** Change l'étape d'une candidature ; le message est lu par les lecteurs d'écran. */
   function move(oppId: string, to: ApplicationStatus) {
     const app = applications[oppId];
     const opp = opportunities[oppId];
@@ -160,15 +125,10 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
     const prev = app.status;
     const target = stepOf(to);
     if (!target) return;
-    const limit = isOpenStep(target.id) ? limitOf(prefs, target.id) : null;
-    const count = counts[target.id] + 1;
     store.setStatus(oppId, to);
-    // Le compteur passe en ambre : le message le dit aussi (il est lu par les lecteurs d'écran).
-    const wip = wipState(count, limit);
-    const limitNote = wip === "reached" || wip === "over" ? ` · limite d'en-cours ${WIP_WORD[wip]} (${count}/${limit})` : "";
     const label = isOpenStep(target.id) ? target.label : APPLICATION_STATUS_LABELS[to];
     // Une candidature close s'annule d'un geste, comme « Archiver » dans sa fiche.
-    toast(`${opp.company} · passé en ${label}${limitNote}`, isOpenStep(target.id) ? undefined : { action: { label: "Annuler", onClick: () => store.setStatus(oppId, prev) } });
+    toast(`${opp.company} · passé en ${label}`, isOpenStep(target.id) ? undefined : { action: { label: "Annuler", onClick: () => store.setStatus(oppId, prev) } });
   }
 
   /** La ligne quitte la liste : le focus va à la suivante (ou à la précédente, ou à la tuile). */
@@ -264,20 +224,13 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
     const oppId = r.opportunityId!;
     const app = applications[oppId];
     if (!app) return null;
-    const line = lines.get(oppId) ?? null;
+    const sub = subStepOf(app, events[app.id] ?? []);
     const expiry = offerExpiries[oppId] ?? null;
     const found = state.foundMail[app.id] ?? null;
-    const resume = line?.next?.resume === "dossier" || line?.next?.resume === "runner" ? line.next.resume : null;
     return (
       <>
         <StepPill status={app.status} company={opportunities[oppId]?.company ?? r.company} onPick={(to) => { keepFocus(oppId); move(oppId, to); }} />
-        {line ? (
-          resume ? (
-            <button type="button" className={`ent-next ${line.tone}`} onClick={() => store.resume(oppId, resume)}>{line.text}</button>
-          ) : (
-            <span className={`ent-next ${line.tone}`}>{line.text}</span>
-          )
-        ) : null}
+        {sub ? <span className="ent-next">{sub}</span> : null}
         {expiry ? <span className="state-badge retired" title={expiryHeadline(expiry)}>{EXPIRED_BADGE}</span> : null}
         {found ? (
           <span className="card-found" role="img" aria-label="Trouvée dans tes e-mails" title={`Trouvée dans tes e-mails le ${fmtDay(found.receivedAt)} (${found.senderDomain})`}>
@@ -312,12 +265,7 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
       <div className="board-scroll">
         <div className="board-head">
           <h1>Pipeline</h1>
-          <p className="board-note">
-            <b>{plural(open.length, "candidature")}</b> active{open.length > 1 ? "s" : ""} — {SPACE_LABELS[space]}
-            {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
-          </p>
           <div className="board-tools">
-            <ProcessMenu />
             <PageTools scan={false} />
           </div>
         </div>
@@ -333,20 +281,14 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
           </div>
         ) : null}
 
-        {/* La Wishlist que le copilote sait ouvrir : à enchaîner une par une. */}
-        <SendQueue tracked={open} />
-
         <div className="fl-tiles" ref={tabsRef} onKeyDown={onTabsKey}>
-          {/* Un « tablist » ne contient que des onglets ; les boutons de limite d'en-cours vivent dans les
-              tuiles, à côté de leur onglet. La liste se déclare donc à part et s'approprie ses onglets
-              (`aria-owns`) — QA du 27/10, axe « aria-required-children » (critique). */}
+          {/* Un « tablist » ne contient que des onglets : chaque tuile porte aussi la zone de dépose du
+              glisser. La liste se déclare donc à part et s'approprie ses onglets (`aria-owns`) — QA du
+              27/10, axe « aria-required-children » (critique). */}
           <div className="sr-only" role="tablist" aria-label="Étapes du Pipeline" aria-owns={FUNNEL_STEPS.map((s) => tabId(s.id)).join(" ")} />
           {FUNNEL_STEPS.map((s) => {
             const n = counts[s.id];
-            const limit = isOpenStep(s.id) ? limitOf(prefs, s.id) : null;
-            const wip = wipState(n, limit);
-            const note = tileNote(s.id, itemsOf(s));
-            const spoken = `${s.label} : ${plural(n, "candidature")}${limit !== null ? `, limite d'en-cours de ${limit} ${WIP_WORD[wip]}` : ""}. ${note.text}.`;
+            const spoken = `${s.label} : ${plural(n, "candidature")}`;
             return (
               <div
                 key={s.id}
@@ -380,15 +322,8 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
                     <span className="st-dot" />
                     {s.label}
                   </span>
-                  <span className="fl-count" data-wip={wip === "reached" || wip === "over" ? wip : undefined} aria-hidden="true">
-                    {formatCount(n)}
-                    {limit !== null ? <small>/{limit}</small> : null}
-                  </span>
-                  <span className={`fl-note${note.tone ? ` ${note.tone}` : ""}`} aria-hidden="true">{note.text}</span>
+                  <span className="fl-count" aria-hidden="true">{formatCount(n)}</span>
                 </button>
-                {isOpenStep(s.id) ? (
-                  <LimitMenu label={s.label} limit={limit} onLimit={(next) => store.setPipelinePrefs(withLimit(prefs, s.id as ApplicationStatus, next))} />
-                ) : null}
               </div>
             );
           })}
@@ -398,12 +333,12 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
           <div className="fl-list-head">
             <h2>
               {searching ? "Toutes les étapes" : current.label}
-              <span> · {plural(visible, "candidature")}{grouped && visible ? `, ${plural(shown.length, "entreprise")}` : ""}</span>
+              <span> · {plural(visible, "candidature")}</span>
             </h2>
-            <p className="fl-hint">
-              Glisse une ligne sur une étape, ou change sa pastille ; <kbd>[</kbd> <kbd>]</kbd> sur une ligne : l&apos;étape d&apos;à côté.
-            </p>
           </div>
+
+          {/* La Wishlist que le copilote sait ouvrir, à enchaîner une par une : seulement à l'étape Wishlist. */}
+          {step === "saved" && !searching ? <SendQueue tracked={open} /> : null}
 
           <div className="toolbar ent-toolbar">
             <label className="r-search ent-search">
@@ -425,7 +360,6 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
               />
               <kbd className="ent-kbd" aria-hidden="true">/</kbd>
             </label>
-            <Switch label="Grouper par entreprise" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} className="ent-switch" />
             <div className="right">
               {isOpenStep(step) && !searching ? (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(true)} disabled={adding}>
@@ -461,13 +395,12 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
           ) : (
             <BookTable
               groups={shown}
-              grouped={grouped}
+              grouped={false}
               sort={sort}
               onSort={setSort}
               today={today}
               subject={searching ? "Candidatures de toutes les étapes" : current.label}
               step={stepCell}
-              historyLink
               rowProps={rowProps}
               className="dense"
             />
@@ -573,107 +506,6 @@ function StepPill({ status, company, onPick }: { status: ApplicationStatus; comp
               <svg className="check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="m5 13 4 4L19 7" /></svg>
             </button>
           ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * La limite d'en-cours d'une étape (elle prévient, elle ne bloque rien) : petit panneau sous la
- * tuile, fermé par Échap, un clic ailleurs ou la sortie du focus.
- */
-function LimitMenu({ label, limit, onLimit }: { label: string; limit: number | null; onLimit: (limit: number | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const id = useId();
-  useClickOutside(ref, () => setOpen(false), open);
-
-  useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, [open]);
-
-  function toggle() {
-    if (!open) setDraft(limit === null ? "" : String(limit));
-    setOpen((v) => !v);
-  }
-  function close() {
-    setOpen(false);
-    triggerRef.current?.focus();
-  }
-  function setLimitText(value: string) {
-    const digits = value.replace(/\D/g, "").slice(0, 2);
-    setDraft(digits);
-    const n = Number(digits);
-    // Champ vide : aucune limite. Zéro n'est pas une limite : on attend le chiffre suivant.
-    if (digits === "") onLimit(null);
-    else if (n >= 1 && n <= WIP_LIMIT_MAX) onLimit(n);
-  }
-
-  return (
-    <div
-      className="fl-limit"
-      ref={ref}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || !open) return;
-        e.stopPropagation();
-        close();
-      }}
-      onBlur={(e) => {
-        if (open && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-      }}
-    >
-      <button
-        ref={triggerRef}
-        type="button"
-        className="col-tool"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={`Limite d'en-cours de l'étape ${label}`}
-        onClick={toggle}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
-      </button>
-      {open ? (
-        <div className="col-menu" role="dialog" aria-label={`Limite d'en-cours de l'étape ${label}`}>
-          <label htmlFor={id}>Limite d&apos;en-cours</label>
-          <div className="col-menu-row">
-            <input
-              id={id}
-              ref={inputRef}
-              className="field-in mono"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="Aucune"
-              value={draft}
-              aria-describedby={`${id}-hint`}
-              onChange={(e) => setLimitText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                // preventDefault : le keypress qui suit irait au bouton qui reprend le focus, et rouvrirait le panneau.
-                e.preventDefault();
-                close();
-              }}
-            />
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={limit === null}
-              onClick={() => {
-                setLimitText("");
-                // Le bouton se désactive : le focus repart dans le champ, sinon il se perd (et Échap avec).
-                inputRef.current?.focus();
-              }}
-            >
-              Retirer
-            </button>
-          </div>
-          <p id={`${id}-hint`}>Atteinte, le compte passe en ambre. Rien n&apos;est bloqué.</p>
         </div>
       ) : null}
     </div>
