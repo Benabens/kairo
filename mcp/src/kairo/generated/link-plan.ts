@@ -1,6 +1,6 @@
 // Généré par `npm run sync:link` depuis app/src/lib/interviews/link.ts (et ce qu'il importe). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 428c9afd18018ac1f5fb7f3854babd26844f2d77ad7cde4a64f42257c90d79a8
+// Empreinte du regroupement : ff50d4eba2a9f9b2c202e8f0d81e309e47b3028786eb161c9b0090979baabb64
 // @ts-nocheck — typé par la façade src/kairo/rattachement.ts.
 
 // ../app/src/lib/constants.ts
@@ -10,7 +10,7 @@ var SPACES = [
   {
     id: "programmes",
     label: "Programmes",
-    kinds: ["scholarship", "excellence_program", "hackathon", "conference", "api_credits", "research_program"],
+    kinds: ["scholarship", "excellence_program", "hackathon", "conference", "api_credits", "research_program", "lab_request"],
   },
 ];
 var SPACE_IDS = SPACES.map((s) => s.id);
