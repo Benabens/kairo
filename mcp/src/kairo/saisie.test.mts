@@ -78,6 +78,33 @@ describe("saisie des Entretiens — copie des règles de l'app", () => {
     }
   });
 
+  it("captures : mêmes règles que l'app (type lu dans les octets, 5 Mo, chemin imposé)", { skip: absent }, async () => {
+    const app = (await import(pathToFileURL(path.join(APP_LIB, "interviews", "captures.ts")).href)) as Record<string, Fn>;
+    const model = (await import(pathToFileURL(path.join(APP_LIB, "interviews", "model.ts")).href)) as Record<string, unknown>;
+    const c = copy as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const heads = [
+      [0xff, 0xd8, 0xff, 0xe0],
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0],
+      [0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50],
+      [0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20],
+      [0x3c, 0x73, 0x76, 0x67],
+      [],
+    ].map((h) => new Uint8Array(h));
+    for (const head of heads) {
+      assert.equal(c.sniffImage?.(head), app.sniffImage?.(head));
+      for (const type of ["image/jpeg", "image/png", "image/webp", "image/gif", ""])
+        for (const size of [1, 5 * 1024 * 1024, 5 * 1024 * 1024 + 1]) {
+          const file = { name: "x.png", size, type };
+          assert.equal(c.captureProblem?.(file, head), (app.captureProblem as (...a: unknown[]) => unknown)?.(file, head));
+        }
+    }
+    for (const k of ["CAPTURE_MIMES", "CAPTURE_MAX_BYTES", "CAPTURE_BUCKET"])
+      assert.deepEqual((copy as Record<string, unknown>)[k], model[k], k);
+    for (const mime of ["image/jpeg", "image/png", "image/webp"]) {
+      assert.equal(c.capturePath?.("u", "i", "c", mime), (model.capturePath as (...a: unknown[]) => unknown)("u", "i", "c", mime));
+    }
+  });
+
   it("les valeurs de lecture du MCP (`entretiens.ts`) sont celles de l'app", () => {
     assert.deepEqual([...READ_KINDS], [...INTERVIEW_KINDS]);
     assert.deepEqual([...READ_OUTCOMES], [...OUTCOMES]);

@@ -19,6 +19,7 @@ import {
   patchInterviewAction,
 } from "@/lib/interviews/actions";
 import { KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type InterviewRecord, type Outcome, type Resource } from "@/lib/interviews/model";
+import { testDoneSummary } from "@/lib/interviews/outcome";
 import { canPractice, hasCode } from "@/lib/interviews/practice";
 import { roundByKey } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
@@ -70,6 +71,12 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
     if (!res.ok) {
       setRec((r) => ({ ...r, interview: before }));
       toast.error(res.error);
+      return;
+    }
+    // Un test en ligne rattaché dont le résultat est donné : « à passer » se clôt sur sa candidature.
+    if (res.value.applicationId) {
+      const done = store.noteTestOutcome(res.value.applicationId, res.value);
+      if (done) toast.success(testDoneSummary(done));
     }
   }
 

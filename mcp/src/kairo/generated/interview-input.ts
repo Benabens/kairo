@@ -1,6 +1,6 @@
 // Généré par `npm run sync:interviews` depuis app/src/lib/interviews/input.ts et model.ts. Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 8876e718e49073cc42a7cf9e89f37beb4fe76e0b1e349c0649a894f940ebb170
+// Empreinte du regroupement : 272ac1d0ecad8528a3223d1c0828afba4bacc652f3adfa6acb05df18f7a5c639
 // @ts-nocheck — typé par la façade src/kairo/saisie.ts.
 
 // ../app/src/lib/interviews/model.ts
@@ -40,7 +40,15 @@ function isOutcome(v) {
 function isDifficulty(v) {
   return typeof v === "string" && DIFFICULTIES.includes(v);
 }
+var CAPTURE_MIMES = ["image/jpeg", "image/png", "image/webp"];
 var CAPTURE_MAX_BYTES = 5 * 1024 * 1024;
+var CAPTURE_BUCKET = "interview-files";
+function captureExtension(mime) {
+  return mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
+}
+function capturePath(userId, interviewId, captureId, mime) {
+  return `${userId}/${interviewId}/${captureId}.${captureExtension(mime)}`;
+}
 
 // ../app/src/lib/interviews/input.ts
 var raw = (v) => (v && typeof v === "object" ? v : {});
@@ -133,7 +141,27 @@ function parseAnswerInput(input) {
   return { ok: true, value: { label: line(r.label, 200), code: answer, note: prose(r.note, 2e3) } };
 }
 
+// ../app/src/lib/interviews/captures.ts
+function sniffImage(head) {
+  const at = (i, bytes) => bytes.every((b, k) => head[i + k] === b);
+  if (at(0, [255, 216, 255])) return "image/jpeg";
+  if (at(0, [137, 80, 78, 71, 13, 10, 26, 10])) return "image/png";
+  if (at(0, [82, 73, 70, 70]) && at(8, [87, 69, 66, 80])) return "image/webp";
+  return null;
+}
+function captureProblem(file, head) {
+  const sniffed = sniffImage(head);
+  if (!sniffed || sniffed !== file.type) return `« ${file.name} » n'est pas une image JPG, PNG ou WebP.`;
+  if (file.size > CAPTURE_MAX_BYTES) return `« ${file.name} » dépasse 5 Mo.`;
+  return null;
+}
+
 export {
+  CAPTURE_BUCKET,
+  CAPTURE_MAX_BYTES,
+  CAPTURE_MIMES,
+  capturePath,
+  captureProblem,
   DEFAULT_ANSWER_LANGUAGE,
   DEFAULT_KIND,
   DIFFICULTIES,
@@ -147,4 +175,5 @@ export {
   parseExerciseInput,
   parseInterviewInput,
   prose,
+  sniffImage,
 };

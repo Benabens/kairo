@@ -35,6 +35,7 @@ import {
   fetchApplication as fetchApplicationAction,
   fetchLlmJob as fetchLlmJobAction,
   saveEvent as saveEventAction,
+  deleteEvent as deleteEventAction,
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
   savePipelinePrefs as savePipelinePrefsAction,
@@ -74,6 +75,7 @@ import type { Step } from "./timeline";
 import { deriveApplication, planStep, type StepContext, type StepPlan } from "./step-plan";
 import { planLink } from "./interviews/link";
 import type { InterviewKind } from "./interviews/model";
+import { planTestDone, planTestUndone, TEST_DONE_STEP, type TestDonePlan, type TestInterview } from "./interviews/outcome";
 import type {
   Activity,
   Application,
@@ -868,6 +870,48 @@ export class AppStore {
     if (!plan) return null;
     this.applyStepPlan(plan);
     return plan.effect.step;
+  }
+
+  /**
+   * Le test en ligne rattaché est derrière la personne (date passée, ou résultat donné) : l'étape
+   * « Test en ligne passé » entre dans la timeline, la carte se recalcule (« à passer » est clos) et
+   * les échéances de CE test sont marquées faites, jamais supprimées (`interviews/outcome.ts`).
+   * Rend ce qui a été fait, ou null (rien à clore, ou déjà noté ce jour-là).
+   */
+  noteTestOutcome(applicationId: string, interview: TestInterview): TestDonePlan | null {
+    const app = this.applicationById(applicationId);
+    if (!app) return null;
+    const plan = planTestDone(this.stepContext(app), this.echeancesOf(applicationId), interview, newId());
+    if (!plan) return null;
+    this.applyStepPlan(plan);
+    for (const id of plan.close) this.setEcheanceDone(id, true);
+    return plan;
+  }
+
+  /**
+   * Retire l'étape « Test en ligne passé » posée par la règle : la carte se recalcule (le test redevient
+   * « à passer ») et les échéances de ce test sont rouvertes. Seule cette étape se retire ici.
+   */
+  removeTestDone(opportunityId: string, eventId: string): void {
+    const app = this.state.applications[opportunityId];
+    const list = app ? (this.state.events[app.id] ?? []) : [];
+    const event = list.find((e) => e.id === eventId);
+    if (!app || !event || event.step !== TEST_DONE_STEP) return;
+    const reopen = planTestUndone(event, this.echeancesOf(this.canonicalApplicationId(app.id)));
+    const rest = list.filter((e) => e.id !== eventId);
+    this.set({ events: { ...this.state.events, [app.id]: rest } });
+    this.persist(() => run(deleteEventAction(eventId)), {
+      label: "Retrait de l'étape",
+      undo: () => this.set({ events: { ...this.state.events, [app.id]: [event, ...(this.state.events[app.id] ?? [])] } }),
+      retry: () => run(deleteEventAction(eventId)),
+    });
+    this.syncDerived(opportunityId, rest);
+    for (const id of reopen) this.setEcheanceDone(id, false);
+  }
+
+  /** Les échéances d'une candidature (identifiant en base). */
+  private echeancesOf(applicationId: string): Echeance[] {
+    return (this.state.echeances ?? []).filter((e) => e.applicationId !== null && this.canonicalApplicationId(e.applicationId) === applicationId);
   }
 
   /** Recalcule statut kanban + colonnes dérivées d'une candidature depuis sa timeline. */

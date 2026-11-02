@@ -25,6 +25,7 @@ export const LINK_PLAN_OUT = path.join(MCP, "src", "kairo", "generated", "link-p
 /** Ce que le MCP prend à l'app, rien de plus (esbuild ne garde que ce qui est atteint). */
 const ENTRY = [
   'export { planLink, stepOfKind } from "./interviews/link";',
+  'export { planTestDone, testIsBehind, testDoneSummary, TEST_DONE_STEP } from "./interviews/outcome";',
   'export { STEP_LABELS } from "./timeline";',
   'export { toRow as echeanceRow } from "./agenda/echeance";',
 ].join("\n");

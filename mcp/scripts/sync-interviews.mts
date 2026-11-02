@@ -23,9 +23,11 @@ export const INTERVIEW_INPUT_OUT = path.join(MCP, "src", "kairo", "generated", "
 /** Ce que le MCP prend à l'app, rien de plus. */
 const ENTRY = [
   'export { parseInterviewInput, parseExerciseInput, parseAnswerInput, prose } from "./interviews/input";',
+  'export { sniffImage, captureProblem } from "./interviews/captures";',
   "export {",
   "  INTERVIEW_KINDS, OUTCOMES, DIFFICULTIES, KIND_LABELS, OUTCOME_LABELS, DIFFICULTY_LABELS,",
   "  DEFAULT_ANSWER_LANGUAGE, PROSE_LANGUAGE, DEFAULT_KIND,",
+  "  CAPTURE_MIMES, CAPTURE_MAX_BYTES, CAPTURE_BUCKET, capturePath,",
   '} from "./interviews/model";',
 ].join("\n");
 

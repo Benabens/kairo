@@ -46,7 +46,7 @@ reste `null` (testé champ par champ). Les exemples d'un énoncé sont ajoutés 
 
 **Ce qui ne ressort jamais** (comme en lecture, `capacites.md` § 2) : les notes (lues seulement pour être
 complétées) et le code des réponses (lu seulement pour éviter un doublon). Des sentinelles le prouvent
-dans les tests. **Les captures** restent hors du MCP : les descriptions et les messages renvoient vers l'app.
+dans les tests. **Les captures** : `ajouter_capture` depuis la phase 7 (§ 7) ; jamais relues ni renvoyées.
 
 ## 2. Une seule règle : celle de l'app
 
@@ -72,9 +72,9 @@ toujours posé, comme à l'import.
 - `ajouter_reponse` désigne un exercice par son id ou par « entretien + rang ». L'outil de lecture
   `entretien` ne montre pas l'id des exercices (fichier partagé non modifié).
 
-## 4. Clore l'échéance « test à passer » : règle proposée, PAS écrite
+## 4. Clore l'échéance « test à passer » — ÉCRITE en phase 7 (§ 7), ce qui suit est l'état du 30/10
 
-L'app n'a **aucune** règle qui, quand un résultat est noté, clôt l'échéance d'un test ou recalcule la
+L'app n'avait **aucune** règle qui, quand un résultat est noté, clôt l'échéance d'un test ou recalcule la
 prochaine action. `patchInterviewAction` n'écrit que l'entretien. `settledReason` (`agenda/settled.ts`)
 ne regarde que la colonne de la carte et les étapes suivantes. Le brief disait : « propose-la plutôt que
 d'écrire à la main ». Donc `mettre_a_jour_entretien` **n'y touche pas**. Il rend `suite_candidature` :
@@ -116,4 +116,45 @@ dit (`changer_etape`).
   le brief limitait le travail à `mcp/`).
 - À essayer dans Claude Code : « ajoute mon test Susquehanna d'hier avec ces 4 exercices : … », « j'ai
   réussi l'OA Optiver », « garde ma réponse pour l'exo 2 : … ».
-- Règle du § 4 à trancher : l'écrire dans l'app (oui / non).
+- Règle du § 4 : tranchée et écrite en phase 7 (§ 7).
+
+## 7. Phase 7 (02/11/2026) — boucler les entretiens
+
+Branche `mcp-p7-entretiens`. **Aucune migration** (`application_event.step` est un texte libre).
+
+**Règle « test passé »** (`app/src/lib/interviews/outcome.ts`, pure, tests `interviews-outcome.test.mts`) — elle
+affine le § 4 :
+- s'applique à un entretien **Test en ligne rattaché** dont la date est passée (jour du compte, Zurich) OU dont le
+  résultat n'est plus « en attente ». **Jamais « annulé »** (on ne sait pas ce qui le remplace) ; jamais un autre type
+  d'entretien (un entretien passé se lit déjà par sa date : « Attendre la suite ») ;
+- écrit une étape **« Test en ligne passé »** (`oa_done`, colonne Entretien) datée du jour du test, juste après
+  l'étape « Test en ligne » de ce jour et avant une étape plus loin notée ensuite (la carte ne recule jamais) : la
+  prochaine action devient « Attendre la suite, relancer le … » ; sa note dit le test, le résultat et ce qui a été clos ;
+- marque **faites** (`done_at`, jamais supprimées) les échéances de **ce** test : type test, **cette** candidature,
+  créées au plus tard le jour du test, à rendre ce jour-là ou après (ou sans date). Plusieurs dates différentes =
+  plusieurs tests possibles : **aucune** n'est close, la note et la question le disent ;
+- **idempotente** : « Test en ligne passé » déjà noté ce jour-là → rien (une échéance rouverte à la main ne se
+  referme pas) ; **réversible** : « Retirer » sur l'étape dans le parcours de la fiche (`store.removeTestDone`,
+  rouvre les mêmes échéances), ou décocher l'échéance dans Échéances.
+- Appliquée : formulaire de l'entretien (rattachement, date ou résultat changés), résultat de la fiche
+  (`interview-detail`), `app/scripts/link-interview.mts` (déjà rattaché → seule cette règle, `--candidature`
+  facultatif), et dans le MCP `ajouter_entretien`, `rattacher_entretien` (déjà rattaché + test encore « à passer » →
+  le clôt), `mettre_a_jour_entretien` (résultat noté). Copie `npm run sync:link` (`planTestDone`), témoin de parité
+  sur ~1 400 cas (`rattachement.test.mts`), sortie `test_clos`, ce qui sera clos est dans la question.
+- `mail_kanban_of` (155) ne connaît pas `oa_done` : voulu, cette étape n'est jamais posée par un e-mail, et
+  `mail_undo` qui retombe sur elle laisse la carte en Entretien (témoin `mail.test.mts` ajusté).
+
+**`ajouter_capture`** : image PNG / JPEG / WebP en base64 (≤ 5 Mo décodée, préfixe `data:` admis) sur un entretien
+ou l'un de ses exercices. Règles de l'app copiées par `sync:interviews` (`sniffImage`, `captureProblem`,
+`capturePath`) : type lu dans les octets, type annoncé = contenu, chemin imposé. Ligne `interview_file` d'abord
+(empreinte SHA-256, légende ≤ 200, `import_key` `mcp:…`, id stable par entretien + empreinte), image ensuite dans le
+bucket privé `interview-files` sous la session du compte ; image refusée → ligne retirée. Même image déjà là →
+`deja_la`. Paywall avant la question, confirmation, RLS. **MCP en ligne : refusé avant tout** — le jeton HTTP
+(rôle `kairo_mcp`, 187) n'a aucun droit sur Storage par conception (`docs/s3.md`, option E) ; seul le stdio
+(session du compte) dépose. L'image ne ressort jamais.
+
+**CI** : `ci-mcp.yml` suit aussi `interviews/outcome.ts`, `input.ts`, `model.ts`, `captures.ts` ; le témoin
+vérifie que la liste couvre tout ce que `sync:link` et `sync:interviews` regroupent (+ le catalogue de préparation).
+
+**Évals** (non lancées, pas d'API dans cette session) : S09 devenu « captures sans image » (le modèle demande
+l'image), S11 « capture jointe » (`ajouter_capture`, entretien et image recopiés).

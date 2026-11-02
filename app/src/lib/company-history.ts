@@ -216,7 +216,8 @@ export interface OfferStanding {
 
 /** Ordre des étapes franchies après l'envoi : l'étape atteinte est la plus haute. */
 export const REACH: Partial<Record<Step, number>> = {
-  sent: 1, followed_up: 2, replied: 3, oa: 4, phone_screen: 5, tech_interview: 6, final_round: 7, offer: 8,
+  // « Test en ligne passé » est au rang du test (déclaré après lui : l'étape atteinte se dit « oa »).
+  sent: 1, followed_up: 2, replied: 3, oa: 4, oa_done: 4, phone_screen: 5, tech_interview: 6, final_round: 7, offer: 8,
 };
 const OUTCOMES: readonly Step[] = ["rejected", "ghosted", "offer"];
 /**

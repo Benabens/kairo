@@ -9,6 +9,7 @@ import { inline } from "../../kairo/tiers.js";
 import { candidatureRef, confirmer, offerLabel, uuidArg } from "./_ecriture.js";
 import { candidatureOf, linkedApplication } from "./_entretiens.js";
 import { entretienSaisi, entretienSaisiOf, interviewLabel, outcomeLabel } from "./_saisie.js";
+import { planTestPasse, type TestClos, testClos, testQuestion, writeTestPasse } from "./_test-passe.js";
 
 const TEXT_MAX = 20000;
 
@@ -26,9 +27,10 @@ export default defineTool({
   description:
     "Met à jour un entretien noté dans Kairo, comme sa fiche dans l'app : le résultat (réussi, refusé / échoué, sans nouvelles, " +
     "annulé, en attente), la plateforme, le langage, la durée, le poste, et AJOUTE à la suite de ses notes ou de « ce que j'en " +
-    "retiens » (ce qui est déjà écrit n'est jamais remplacé ni effacé). Demande la confirmation avant d'écrire. Ne touche pas à la " +
-    "candidature rattachée : l'outil dit ce qu'elle affiche encore (prochaine action, échéance du test) et ce que la personne peut " +
-    "faire. L'entretien : `entretiens` ou `ajouter_entretien`. Ne remplis que ce que la personne dit.",
+    "retiens » (ce qui est déjà écrit n'est jamais remplacé ni effacé). Demande la confirmation avant d'écrire. Un résultat noté sur " +
+    "un TEST EN LIGNE rattaché clôt « Test en ligne à passer » sur sa candidature et marque faite l'échéance de ce test, comme " +
+    "l'app (étape « Test en ligne passé », réversible dans l'app) ; rien d'autre n'est touché, et l'outil dit ce que la candidature " +
+    "affiche ensuite. L'entretien : `entretiens` ou `ajouter_entretien`. Ne remplis que ce que la personne dit.",
   input: z.object({
     entretien_id: uuidArg("entretien_id").describe("Identifiant de l'entretien (rendu par `entretiens` ou `ajouter_entretien`)."),
     resultat: z
@@ -61,7 +63,8 @@ export default defineTool({
         a_savoir: z.string(),
       })
       .nullable()
-      .describe("Quand un résultat est noté sur un entretien rattaché : ce que la candidature affiche encore. Rien n'y est écrit."),
+      .describe("Quand un résultat est noté sur un entretien rattaché : ce que la candidature affiche ensuite."),
+    test_clos: testClos,
     message: z.string(),
   }),
   // Le résultat et les champs courts sont remplacés (montrés avant / après dans la question) : destructif.
@@ -115,30 +118,49 @@ export default defineTool({
         entretien,
         changements: [],
         suite_candidature: null,
+        test_clos: null as TestClos,
         message: `« ${label} » : rien de différent à écrire.`,
       };
     }
     await assertWriteAccess(ctx.db);
-    if ((await confirmer(ctx, `Mettre à jour « ${label} » ? ${changes.join(" ; ")}.`)) === "refuse") {
+    // Un résultat noté sur un test en ligne rattaché : « à passer » se clôt (règle de l'app), calculé avant la question.
+    const app = "outcome" in patch ? await linkedApplication(ctx.db, row.application_id) : null;
+    const test = app ? await planTestPasse(ctx, { interview: { ...row, outcome: merged.outcome, platform: merged.platform }, app }) : null;
+    const question = `Mettre à jour « ${label} » ? ${changes.join(" ; ")}.${test && app ? ` Sur « ${offerLabel(app.opportunity)} » : ${testQuestion(test)}` : ""}`;
+    if ((await confirmer(ctx, question)) === "refuse") {
       return {
         statut: "refusee" as const,
         entretien,
         changements: changes,
         suite_candidature: null,
+        test_clos: null as TestClos,
         message: "Tu n'as pas confirmé : rien n'a changé.",
       };
     }
     await updateInterview(ctx.db, row.id, readAt, patch);
     ctx.log.info("écriture", { action: "mettre_a_jour_entretien", fields: Object.keys(patch).join(",") });
+    let closed: Awaited<ReturnType<typeof writeTestPasse>> | null = null;
+    let stale = "";
+    if (test && app) {
+      try {
+        closed = await writeTestPasse(ctx, { app, carteLue: app.updated_at, plan: test });
+      } catch (err) {
+        if (!(err instanceof KairoError && err.code === "conflit")) throw err;
+        stale = `Le résultat est noté, mais « ${offerLabel(app.opportunity)} » vient d'être modifiée ailleurs : relance \`rattacher_entretien\` pour clore le test.`;
+      }
+    }
 
     const outcomeSet = "outcome" in patch && merged.outcome !== "pending";
-    const suite = outcomeSet ? await followUp(ctx, row.application_id) : null;
+    const suite = outcomeSet || closed ? await followUp(ctx, row.application_id, closed !== null) : null;
     return {
       statut: "mis_a_jour" as const,
       entretien,
       changements: changes,
       suite_candidature: suite,
-      message: [`« ${label} » mis à jour : ${changes.join(" ; ")}.`, suite?.a_savoir ?? ""].filter(Boolean).join(" "),
+      test_clos: closed?.out ?? null,
+      message: [`« ${label} » mis à jour : ${changes.join(" ; ")}.`, closed?.message ?? "", stale, suite?.a_savoir ?? ""]
+        .filter(Boolean)
+        .join(" "),
     };
   },
 
@@ -148,20 +170,20 @@ export default defineTool({
 });
 
 /**
- * Ce que la candidature rattachée affiche encore après un résultat. L'app n'a PAS de règle qui clôt
- * l'échéance ou recalcule la prochaine action quand un résultat est noté (`docs/entretiens-ecriture.md`
- * § 4, règle proposée) : le MCP ne l'écrit pas à la main, il le dit.
+ * Ce que la candidature rattachée affiche après un résultat (relu après l'écriture). Seul un test en
+ * ligne passé se clôt (règle de l'app, `interviews/outcome.ts`) ; le reste (un entretien, une
+ * échéance d'un autre type) se fait dans l'app : le MCP le dit, il ne l'écrit pas à la main.
  */
-async function followUp(ctx: Ctx, applicationId: string | null) {
+async function followUp(ctx: Ctx, applicationId: string | null, testClosed: boolean) {
   const app = await linkedApplication(ctx.db, applicationId);
   if (!app) return null;
   const echeances = await openEcheancesOf(ctx.db, app.id, ctx.clock.today());
   const next = personText(app.next_action, 200);
   const parts = [
     echeances.length
-      ? `L'échéance ${echeances.map((e) => `« ${inline(e.title, 80)} »${e.due_day ? ` du ${e.due_day}` : ""}`).join(", ")} de « ${offerLabel(app.opportunity)} » reste affichée : Kairo ne la clôt pas seul quand un résultat est noté — coche-la « faite » dans Échéances.`
+      ? `L'échéance ${echeances.map((e) => `« ${inline(e.title, 80)} »${e.due_day ? ` du ${e.due_day}` : ""}`).join(", ")} de « ${offerLabel(app.opportunity)} » reste affichée : si elle est derrière toi, coche-la « faite » dans Échéances.`
       : "",
-    next
+    next && !testClosed
       ? `La carte « ${offerLabel(app.opportunity)} » affiche encore la prochaine action « ${next} » : elle se recalcule quand une étape est ajoutée à son parcours (fiche de la candidature).`
       : "",
   ].filter(Boolean);

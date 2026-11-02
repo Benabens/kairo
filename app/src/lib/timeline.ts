@@ -19,6 +19,8 @@ export type Step =
   | "followed_up"
   | "replied"
   | "oa"
+  /** Le test en ligne d'un entretien rattaché, noté passé (`interviews/outcome.ts`) : « à passer » est clos. */
+  | "oa_done"
   | "phone_screen"
   | "tech_interview"
   | "final_round"
@@ -39,6 +41,7 @@ export const STEP_LABELS: Record<Step, string> = {
   followed_up: "Relancée",
   replied: "Réponse reçue",
   oa: "Test en ligne",
+  oa_done: "Test en ligne passé",
   phone_screen: "Appel de présélection",
   tech_interview: "Entretien technique",
   final_round: "Dernier tour",
@@ -64,6 +67,7 @@ export const KANBAN_OF_STEP: Record<Step, ApplicationStatus> = {
   followed_up: "followed_up",
   replied: "replied",
   oa: "interview",
+  oa_done: "interview",
   phone_screen: "interview",
   tech_interview: "interview",
   final_round: "interview",
@@ -208,6 +212,11 @@ export function nextActionFor(app: Application, events: ApplicationEvent[], toda
     case "oa": {
       const due = last?.dueAt ?? null;
       return mk(due ? `Test en ligne à passer avant le ${fmtDay(due)}` : "Test en ligne à passer", due, "link", last?.link ?? null);
+    }
+    case "oa_done": {
+      // Le test est passé : on attend la suite, comme après un entretien.
+      const due = addDays(last?.occurredAt ?? today, FOLLOW_UP_DAYS);
+      return mk(`Attendre la suite, relancer le ${fmtDay(due)}`, due, "drawer");
     }
     case "phone_screen":
     case "tech_interview":

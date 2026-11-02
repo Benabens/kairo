@@ -22,6 +22,7 @@ const ECH_DAY = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numer
 const ECH_TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ACCOUNT_TIME_ZONE });
 import { canUndo, READING_LABEL, type MailRow } from "@/lib/mail";
 import { fetchMailForEvents, fetchPendingRejection, undoMailAction } from "@/lib/mail-actions";
+import { TEST_DONE_STEP } from "@/lib/interviews/outcome";
 
 const SOURCE_LABEL = { manual: "", runner: "par Kairo", email: "lu dans un e-mail", copilot: "avec le copilote" } as const;
 
@@ -178,6 +179,18 @@ export function TimelineSection({
               {mail[e.id] && canUndo(mail[e.id]) ? (
                 <button type="button" className="btn btn-subtle btn-sm" onClick={() => void undoFromMail(mail[e.id])}>
                   Annuler
+                </button>
+              ) : null}
+              {e.step === TEST_DONE_STEP ? (
+                <button
+                  type="button"
+                  className="btn btn-subtle btn-sm"
+                  onClick={() => {
+                    store.removeTestDone(opp.id, e.id);
+                    toast(`Étape retirée · ${opp.company} : le test redevient à passer`);
+                  }}
+                >
+                  Retirer
                 </button>
               ) : null}
             </div>

@@ -29,6 +29,7 @@ import { inline } from "../../kairo/tiers.js";
 import { candidatureRef, stepLabel as columnLabel, confirmer, offerLabel, uuidArg } from "./_ecriture.js";
 import { candidatureOf, linkedApplication } from "./_entretiens.js";
 import { CAPTURES_HORS_MCP, entretienSaisi, entretienSaisiOf, interviewLabel, outcomeLabel, RIEN_INVENTE } from "./_saisie.js";
+import { planTestPasse, type TestClos, testClos, testQuestion, writeTestPasse } from "./_test-passe.js";
 
 const NE_PAS = "Ne pas rattacher";
 
@@ -93,6 +94,7 @@ export default defineTool({
     echeance_ajoutee: z.boolean(),
     meme_jour: z.array(entretienSaisi).describe("Autres entretiens notés ce jour-là chez cette entreprise (intitulé différent)."),
     exercices_deja_notes: z.number().int().describe("Pour un entretien déjà noté : ses exercices."),
+    test_clos: testClos,
     message: z.string(),
   }),
   // Ajout seulement (aucune valeur remplacée) ; rejouer la même demande ne crée rien de plus (id stable, doublon détecté).
@@ -120,7 +122,14 @@ export default defineTool({
     const keys = new Set(keysOf(fields.company, groups));
     const sameCompany = sameDay.filter((r) => keys.has(companyKey(r.company)));
     const label = interviewLabel({ company: fields.company, kind: fields.kind, held_on: fields.heldOn, title: fields.title });
-    const base = { candidature: null, etape_ajoutee: null, colonne_avant: null, echeance_ajoutee: false, exercices_deja_notes: 0 };
+    const base = {
+      candidature: null,
+      etape_ajoutee: null,
+      colonne_avant: null,
+      echeance_ajoutee: false,
+      exercices_deja_notes: 0,
+      test_clos: null as TestClos,
+    };
 
     // ---- déjà noté (même entreprise, même jour, même intitulé — ou un côté sans intitulé et le même type) : rien en double
     const wanted = titleKey(fields.title);
@@ -182,10 +191,18 @@ export default defineTool({
       : null;
     const linkTo = app && computed?.kind === "plan" ? app : null;
     const plan = computed?.kind === "plan" ? computed.plan : null;
+    // Un test en ligne déjà passé : « à passer » se clôt avec le rattachement (règle de l'app).
+    const test = linkTo
+      ? await planTestPasse(ctx, {
+          interview: { ...virtual, outcome: fields.outcome, platform: fields.platform },
+          app: linkTo,
+          after: plan,
+        })
+      : null;
     await assertWriteAccess(ctx.db);
 
     const step = plan ? `${STEP_LABELS[plan.event.step] ?? plan.event.step} du ${plan.event.occurredAt.slice(0, 10)}` : null;
-    const after = plan?.application.status ?? app?.status ?? null;
+    const after = test?.application.status ?? plan?.application.status ?? app?.status ?? null;
     const details = [
       fields.role ? `poste ${inline(fields.role, 120)}` : null,
       fields.platform ? inline(fields.platform, 60) : null,
@@ -211,6 +228,7 @@ export default defineTool({
         : app
           ? `La carte de « ${offerLabel(app.opportunity)} » dépend de son dossier en préparation : l'entretien sera noté SANS rattachement ; rattache-le ensuite depuis sa fiche dans l'app.`
           : sansCandidature || "Sans rattachement à une candidature.",
+      test ? testQuestion(test) : "",
       meme_jour.length
         ? `Déjà noté ce jour-là chez ${inline(fields.company, 120)} : ${meme_jour.map((m) => `« ${m.intitule ?? m.type} »`).join(", ")} — celui-ci en est un autre.`
         : "",
@@ -222,10 +240,12 @@ export default defineTool({
     // ---- écritures : l'entretien (lien posé à la création, comme le formulaire), puis l'étape (règle de l'app)
     const created = await insertInterview(ctx.db, { ...identity, fields, applicationId: linkTo?.id ?? null });
     if (!created) return alreadyNoted(ctx, { ...virtual, application_id: linkTo?.id ?? null }, base);
-    let written = { etapeAjoutee: false, echeanceAjoutee: false };
-    if (linkTo && plan) {
+    let written = { etapeAjoutee: false, echeanceAjoutee: false, carteLue: linkTo?.updated_at ?? "" };
+    let closed: Awaited<ReturnType<typeof writeTestPasse>> | null = null;
+    if (linkTo && (plan || test)) {
       try {
-        written = await writeLink(ctx.db, { userId: ctx.user.userId, interviewId: identity.id, link: null, app: linkTo, plan });
+        if (plan) written = await writeLink(ctx.db, { userId: ctx.user.userId, interviewId: identity.id, link: null, app: linkTo, plan });
+        if (test) closed = await writeTestPasse(ctx, { app: linkTo, carteLue: written.carteLue, plan: test });
       } catch (err) {
         if (err instanceof KairoError && err.code === "conflit") {
           throw new KairoError(
@@ -238,7 +258,7 @@ export default defineTool({
       }
     }
     ctx.log.info("écriture", { action: "ajouter_entretien", kind: fields.kind, linked: linkTo !== null, step: plan?.event.step ?? null });
-    const next = plan ? personText(plan.application.nextAction, 200) : null;
+    const next = test ? personText(test.application.nextAction, 200) : plan ? personText(plan.application.nextAction, 200) : null;
     const message = [
       `Ajouté à tes entretiens : « ${label} » (résultat : ${outcomeLabel(fields.outcome)}).`,
       choisiParmi
@@ -257,9 +277,10 @@ export default defineTool({
         : app
           ? "Noté sans rattachement (carte dépendante de son dossier) : rattache-le depuis sa fiche dans l'app."
           : "Sans rattachement à une candidature.",
+      closed?.message ?? "",
       next ? `Prochaine action : « ${next} ».` : "",
       written.echeanceAjoutee && plan?.echeance ? `Échéance du ${plan.echeance.dueDay} ajoutée (page Échéances).` : "",
-      "Énoncés : `ajouter_exercices` avec cet entretien. Captures : à ajouter dans l'app.",
+      "Énoncés : `ajouter_exercices` avec cet entretien. Captures : `ajouter_capture`.",
     ];
     return {
       ...base,
@@ -269,6 +290,7 @@ export default defineTool({
       etape_ajoutee: linkTo && plan ? step : null,
       colonne_avant: linkTo ? columnLabel(linkTo.status) : null,
       echeance_ajoutee: written.echeanceAjoutee,
+      test_clos: closed?.out ?? null,
       meme_jour,
       message: message.filter(Boolean).join(" "),
     };
@@ -291,7 +313,14 @@ function uniqueLabels(labels: string[]): string[] {
 
 function refused(meme_jour: z.infer<typeof entretienSaisi>[], base: Record<string, unknown>) {
   return {
-    ...(base as { candidature: null; etape_ajoutee: null; colonne_avant: null; echeance_ajoutee: false; exercices_deja_notes: number }),
+    ...(base as {
+      candidature: null;
+      etape_ajoutee: null;
+      colonne_avant: null;
+      echeance_ajoutee: false;
+      exercices_deja_notes: number;
+      test_clos: null;
+    }),
     statut: "refusee" as const,
     entretien: null,
     meme_jour,
@@ -326,7 +355,7 @@ async function alreadyNoted(
     "Pour le compléter : `ajouter_exercices` (énoncés), `mettre_a_jour_entretien` (résultat, notes).",
   ];
   return {
-    ...(base as { etape_ajoutee: null; colonne_avant: null; echeance_ajoutee: false }),
+    ...(base as { etape_ajoutee: null; colonne_avant: null; echeance_ajoutee: false; test_clos: null }),
     statut: "deja_note" as const,
     entretien: entretienSaisiOf(row),
     candidature: linked ? candidatureOf(linked) : null,

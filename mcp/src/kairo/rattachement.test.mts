@@ -11,8 +11,13 @@ import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { testCtx } from "../testing/context.js";
 import { createFakeClient } from "../testing/fake-supabase.js";
-import { planLink as generatedPlanLink } from "./generated/link-plan.js";
+import {
+  planLink as generatedPlanLink,
+  planTestDone as generatedPlanTestDone,
+  STEP_LABELS as generatedStepLabels,
+} from "./generated/link-plan.js";
 import { type LinkApplicationRow, planLinkFor } from "./rattachement.js";
+import { STEP_LABELS as RESSOURCES_STEP_LABELS } from "./ressources.js";
 
 const MCP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const APP_LIB = path.resolve(MCP, "..", "app", "src", "lib");
@@ -103,13 +108,19 @@ describe("règle du rattachement (copie de l'app)", () => {
   });
 
   it("ci-mcp se lance quand l'un des fichiers copiés de l'app change (filtre de chemins)", { skip: absent }, async () => {
-    const script = pathToFileURL(path.join(MCP, "scripts", "sync-link.mts")).href;
-    const { linkPlanInputs } = (await import(script)) as { linkPlanInputs: () => Promise<string[]> };
+    const load = (f: string) => import(pathToFileURL(path.join(MCP, "scripts", f)).href);
+    const { linkPlanInputs } = (await load("sync-link.mts")) as { linkPlanInputs: () => Promise<string[]> };
+    const { interviewInputInputs } = (await load("sync-interviews.mts")) as { interviewInputInputs: () => Promise<string[]> };
     const workflow = readFileSync(path.resolve(MCP, "..", ".github", "workflows", "ci-mcp.yml"), "utf8");
     const patterns = [...workflow.matchAll(/^\s*-\s*"(app\/[^"]+)"/gm)].map((m) => m[1]);
     const covered = (f: string) => patterns.some((p) => (p.endsWith("/**") ? f.startsWith(p.slice(0, -2)) : f === p));
-    const inputs = await linkPlanInputs();
-    assert.ok(inputs.length > 5);
+    // Les trois copies : la règle du rattachement (+ test passé), la saisie, le catalogue de préparation.
+    const prep = ["app/src/lib/prep/data/categories.ts", "app/src/lib/prep/data/companies.ts", "app/src/lib/prep/data/exercises.ts"];
+    const inputs = [...new Set([...(await linkPlanInputs()), ...(await interviewInputInputs()), ...prep])];
+    assert.ok(inputs.length > 8);
+    for (const f of ["app/src/lib/interviews/outcome.ts", "app/src/lib/interviews/input.ts", "app/src/lib/interviews/model.ts"]) {
+      assert.ok(inputs.includes(f), f);
+    }
     assert.deepEqual(
       inputs.filter((f) => !covered(f)),
       [],
@@ -128,6 +139,54 @@ describe("règle du rattachement (copie de l'app)", () => {
       if (expected) plans++;
     }
     assert.ok(plans > 0);
+  });
+
+  it("règle « test passé » : rend exactement ce que rend planTestDone de l'app, cas par cas", { skip: absent }, async () => {
+    const appModule = (await import(pathToFileURL(path.join(APP_LIB, "interviews", "outcome.ts")).href)) as {
+      planTestDone: (ctx: unknown, echeances: unknown, interview: unknown, eventId: string) => unknown;
+    };
+    const statuses = ["applied", "interview", "rejected", "offer"];
+    const timelines = [
+      [event("sent", "2026-10-10T12:00:00.000Z")],
+      [
+        event("oa", "2026-10-24T08:00:00.000Z", { dueAt: "2026-10-30T00:00:00.000Z", source: "email" }),
+        event("oa", "2026-10-29T12:00:00.000Z"),
+      ],
+      [event("oa", "2026-10-29T08:00:00.000Z"), event("phone_screen", "2026-10-29T12:00:00.000Z")],
+      [event("oa_done", "2026-10-29T12:00:01.000Z")],
+    ];
+    const ech = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      kind: "test",
+      doneAt: null,
+      createdAt: "2026-10-24T08:00:00.000Z",
+      dueDay: "2026-10-30",
+      ...extra,
+    });
+    const echeanceSets = [[], [ech("a"), ech("i", { kind: "interview" })], [ech("a"), ech("b", { dueDay: "2026-11-03" })]];
+    const outcomes = ["pending", "passed", "rejected", "no_news", "cancelled"];
+    const nows = ["2026-10-29T10:00:00.000Z", "2026-10-29T23:30:00.000Z", "2026-10-30T09:00:00.000Z"];
+    let n = 0;
+    let plans = 0;
+    for (const status of statuses)
+      for (const events of timelines)
+        for (const echeances of echeanceSets)
+          for (const outcome of outcomes)
+            for (const now of nows)
+              for (const kind of ["online_test", "technical"]) {
+                const c = { app: app(status), events, company: "Susquehanna", venue: "local", now, echeances: echeances.length > 0 };
+                const iv = { kind, heldOn: "2026-10-29", outcome, title: "CodeSignal GCA", platform: "CodeSignal" };
+                const expected = appModule.planTestDone(structuredClone(c), echeances, iv, "ev-1");
+                assert.deepEqual(generatedPlanTestDone(structuredClone(c), echeances, iv, "ev-1"), expected, JSON.stringify({ c, iv }));
+                n++;
+                if (expected) plans++;
+              }
+    assert.ok(n > 1000 && plans > 50, `${n} cas, ${plans} plans`);
+  });
+
+  it("les libellés d'étape du MCP sont ceux de l'app (dont « Test en ligne passé »)", () => {
+    assert.deepEqual(RESSOURCES_STEP_LABELS, generatedStepLabels);
+    assert.equal(RESSOURCES_STEP_LABELS.oa_done, "Test en ligne passé");
   });
 });
 

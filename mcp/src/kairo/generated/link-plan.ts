@@ -1,6 +1,6 @@
 // Généré par `npm run sync:link` depuis app/src/lib/interviews/link.ts (et ce qu'il importe). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : dfef71db6a6eaf563c36e3e312d866cd693198c250050534a1d1992de4c4ac40
+// Empreinte du regroupement : 9e594364f3b26bbdf7941a542b1615ce82189ebad034e8f7a04fa4333ebd631a
 // @ts-nocheck — typé par la façade src/kairo/rattachement.ts.
 
 // ../app/src/lib/constants.ts
@@ -206,6 +206,7 @@ var STEP_LABELS = {
   followed_up: "Relancée",
   replied: "Réponse reçue",
   oa: "Test en ligne",
+  oa_done: "Test en ligne passé",
   phone_screen: "Appel de présélection",
   tech_interview: "Entretien technique",
   final_round: "Dernier tour",
@@ -226,6 +227,7 @@ var KANBAN_OF_STEP = {
   followed_up: "followed_up",
   replied: "replied",
   oa: "interview",
+  oa_done: "interview",
   phone_screen: "interview",
   tech_interview: "interview",
   final_round: "interview",
@@ -342,6 +344,10 @@ function nextActionFor(app, events, today, venue = "local") {
     case "oa": {
       const due = last?.dueAt ?? null;
       return mk(due ? `Test en ligne à passer avant le ${fmtDay(due)}` : "Test en ligne à passer", due, "link", last?.link ?? null);
+    }
+    case "oa_done": {
+      const due = addDays(last?.occurredAt ?? today, FOLLOW_UP_DAYS);
+      return mk(`Attendre la suite, relancer le ${fmtDay(due)}`, due, "drawer");
     }
     case "phone_screen":
     case "tech_interview":
@@ -534,4 +540,82 @@ function planLink(ctx, interview, eventId) {
   return { ...plan, effect };
 }
 
-export { planLink, STEP_LABELS, stepOfKind, toRow as echeanceRow };
+// ../app/src/lib/interviews/model.ts
+var OUTCOME_LABELS = {
+  pending: "En attente",
+  passed: "Réussi",
+  rejected: "Refusé",
+  no_news: "Sans nouvelles",
+  cancelled: "Annulé",
+};
+var CAPTURE_MAX_BYTES = 5 * 1024 * 1024;
+
+// ../app/src/lib/interviews/outcome.ts
+var TEST_DONE_STEP = "oa_done";
+var AFTER_TEST = ["phone_screen", "tech_interview", "final_round", "offer", "rejected", "ghosted", "ignored"];
+function testIsBehind(i, today) {
+  if (i.kind !== "online_test" || i.outcome === "cancelled") return false;
+  return i.outcome !== "pending" || i.heldOn < today;
+}
+function echeancesOfTest(echeances, heldOn, open, tz = DEFAULT_TIME_ZONE) {
+  const candidates = echeances.filter(
+    (e) =>
+      e.kind === "test" && (e.doneAt === null) === open && dayIn(e.createdAt, tz) <= heldOn && (e.dueDay === null || e.dueDay >= heldOn),
+  );
+  const days = new Set(candidates.map((e) => e.dueDay ?? ""));
+  return days.size > 1 ? { matched: [], ambiguous: candidates.length } : { matched: candidates, ambiguous: 0 };
+}
+function stepInstant(events, heldOn) {
+  const dayEnd = Date.parse(`${heldOn}T23:59:59.999Z`);
+  const tests = events.filter((e) => e.step === "oa" && Date.parse(e.occurredAt) <= dayEnd).map((e) => Date.parse(e.occurredAt));
+  const lo = tests.length ? Math.max(...tests) : Number.NEGATIVE_INFINITY;
+  const later = events.filter((e) => AFTER_TEST.includes(e.step) && Date.parse(e.occurredAt) > lo).map((e) => Date.parse(e.occurredAt));
+  const hi = later.length ? Math.min(...later) : Number.POSITIVE_INFINITY;
+  let t = Date.parse(`${heldOn}T12:00:00.000Z`);
+  if (t <= lo) t = lo + 1e3;
+  if (t >= hi) t = Number.isFinite(lo) ? lo + Math.max(1, Math.floor((hi - lo) / 2)) : hi - 1e3;
+  return new Date(t).toISOString();
+}
+function noteOf(i, closed, ambiguous) {
+  const what = [i.title?.trim() || i.platform?.trim() || null, i.outcome !== "pending" ? OUTCOME_LABELS[i.outcome] : null]
+    .filter(Boolean)
+    .join(" · ");
+  const days = [...new Set(closed.map((e) => e.dueDay))];
+  const done =
+    closed.length === 0
+      ? ""
+      : days.length === 1 && days[0]
+        ? `Échéance du test du ${fmtDay(days[0])} marquée faite.`
+        : `${closed.length > 1 ? `${closed.length} échéances` : "Échéance"} du test marquée${closed.length > 1 ? "s" : ""} faite${closed.length > 1 ? "s" : ""}.`;
+  const left = ambiguous ? `${ambiguous} échéances de test ouvertes à des dates différentes : coche toi-même celle de ce test.` : "";
+  return [what ? `${what}.` : "", done, left].filter(Boolean).join(" ");
+}
+function planTestDone(ctx, echeances, interview, eventId, tz = DEFAULT_TIME_ZONE) {
+  if (!testIsBehind(interview, todayIn(tz, new Date(ctx.now)))) return null;
+  if (ctx.events.some((e) => e.step === TEST_DONE_STEP && e.occurredAt.slice(0, 10) === interview.heldOn)) return null;
+  const { matched, ambiguous } = ctx.echeances ? echeancesOfTest(echeances, interview.heldOn, true, tz) : { matched: [], ambiguous: 0 };
+  const occurredAt = stepInstant(ctx.events, interview.heldOn);
+  const beyond = ctx.events.some((e) => AFTER_TEST.includes(e.step) && Date.parse(e.occurredAt) > Date.parse(occurredAt));
+  const plan = planStep(
+    ctx,
+    TEST_DONE_STEP,
+    {
+      occurredAt,
+      note: noteOf(interview, matched, ambiguous) || null,
+      currentStep: beyond ? currentStepOf(ctx.app, [...ctx.events]) : TEST_DONE_STEP,
+    },
+    eventId,
+  );
+  return { ...plan, close: matched.map((e) => e.id), ambiguous };
+}
+function testDoneSummary(plan) {
+  const n = plan.close.length;
+  return [
+    "Test en ligne passé : la candidature attend la suite",
+    n ? `, ${n > 1 ? `${n} échéances du test marquées faites` : "l'échéance du test est marquée faite"}` : "",
+    plan.ambiguous ? ` ; ${plan.ambiguous} échéances de test restent ouvertes, coche celle de ce test dans Échéances` : "",
+    ". Réversible depuis son parcours (Retirer).",
+  ].join("");
+}
+
+export { planLink, planTestDone, STEP_LABELS, stepOfKind, TEST_DONE_STEP, testDoneSummary, testIsBehind, toRow as echeanceRow };

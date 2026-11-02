@@ -13,7 +13,8 @@ export const RIEN_INVENTE =
   "jamais déduit ni complété.";
 
 export const CAPTURES_HORS_MCP =
-  "Les captures d'écran ne passent pas par le MCP : la personne les ajoute elle-même dans l'app (Entretiens › la fiche › Captures).";
+  "Une capture d'écran (image PNG / JPEG / WebP que la personne a fournie) s'ajoute avec `ajouter_capture` ; elle n'est jamais " +
+  "relue ni renvoyée par le MCP (elle se regarde dans l'app).";
 
 /** « Susquehanna — Test en ligne du 2026-10-29 ». */
 export function interviewLabel(i: { company: string; kind: string; held_on: string; title?: string | null }): string {

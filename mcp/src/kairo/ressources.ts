@@ -190,6 +190,7 @@ export const STEP_LABELS: Record<string, string> = {
   followed_up: "Relancée",
   replied: "Réponse reçue",
   oa: "Test en ligne",
+  oa_done: "Test en ligne passé",
   phone_screen: "Appel de présélection",
   tech_interview: "Entretien technique",
   final_round: "Dernier tour",

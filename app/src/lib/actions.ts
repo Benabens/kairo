@@ -59,9 +59,9 @@ export interface FicheActions {
   more: ActionId[];
 }
 
-const AFTER_SEND: Step[] = ["sent", "followed_up", "replied", "oa", "phone_screen", "tech_interview", "final_round", "offer"];
+const AFTER_SEND: Step[] = ["sent", "followed_up", "replied", "oa", "oa_done", "phone_screen", "tech_interview", "final_round", "offer"];
 const CLOSED: Step[] = ["rejected", "ghosted", "ignored"];
-const INTERVIEW: Step[] = ["oa", "phone_screen", "tech_interview", "final_round"];
+const INTERVIEW: Step[] = ["oa", "oa_done", "phone_screen", "tech_interview", "final_round"];
 
 export function ficheActions(
   opp: Pick<Opportunity, "source" | "url">,

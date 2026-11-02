@@ -89,6 +89,21 @@ export const parseAnswer = (input: Record<string, unknown>): AnswerFields =>
 /** Texte libre de l'app : bords nettoyés, vide → null, borné. */
 export const prose = appInput.prose as (v: unknown, max: number) => string | null;
 
+// Captures (`interviews/captures.ts` et `model.ts` de l'app) : une vraie image lue à ses octets.
+export type CaptureMime = "image/jpeg" | "image/png" | "image/webp";
+export const CAPTURE_MIMES = appInput.CAPTURE_MIMES as readonly CaptureMime[] as [CaptureMime, ...CaptureMime[]];
+export const CAPTURE_MAX_BYTES = appInput.CAPTURE_MAX_BYTES as number;
+export const CAPTURE_BUCKET = appInput.CAPTURE_BUCKET as string;
+/** Le type d'une image d'après ses premiers octets, ou null. */
+export const sniffImage = appInput.sniffImage as (head: Uint8Array) => CaptureMime | null;
+/** Pourquoi l'app refuserait ce fichier (type annoncé ≠ contenu, plus de 5 Mo), ou null. */
+export const captureProblem = appInput.captureProblem as (
+  file: { name: string; size: number; type: string },
+  head: Uint8Array,
+) => string | null;
+/** Le chemin imposé par la base (`interview_file_path_check`). */
+export const capturePath = appInput.capturePath as (userId: string, interviewId: string, captureId: string, mime: CaptureMime) => string;
+
 // ------------------------------------------------------------ clés d'idempotence
 
 /** Clé d'un intitulé : même normalisation que celle d'une entreprise (casse, accents, ponctuation). */
@@ -295,6 +310,79 @@ export function insertAnswer(
     code: input.fields.code,
     note: input.fields.note,
   });
+}
+
+// ------------------------------------------------------------ captures (bucket privé `interview-files`)
+
+export interface CaptureBrief {
+  id: string;
+  interview_id: string;
+  exercise_id: string | null;
+  storage_path: string;
+  sha256: string | null;
+  position: number;
+}
+
+/** Les captures déjà enregistrées d'un entretien (jamais leur image) ; `null` = page pas encore ouverte. */
+export async function capturesOf(sb: SupabaseClient, interviewId: string): Promise<CaptureBrief[] | null> {
+  const lu = await lireOuAbsent<CaptureBrief>(() =>
+    sb
+      .from("interview_file")
+      .select("id,interview_id,exercise_id,storage_path,sha256,position")
+      .eq("interview_id", interviewId)
+      .order("position")
+      .limit(1000),
+  );
+  return lu.disponible ? lu.rows : null;
+}
+
+/** La ligne d'une capture, AVANT son image (la base fixe le chemin, le bucket n'accepte que lui) — comme l'import. */
+export function insertCapture(
+  sb: SupabaseClient,
+  input: {
+    id: string;
+    importKey: string;
+    path: string;
+    interviewId: string;
+    exerciseId: string | null;
+    mime: CaptureMime;
+    bytes: number;
+    sha256: string;
+    caption: string | null;
+    position: number;
+  },
+): Promise<boolean> {
+  return insertOnce(sb, "interview_file", {
+    id: input.id,
+    import_key: input.importKey,
+    interview_id: input.interviewId,
+    exercise_id: input.exerciseId,
+    storage_path: input.path,
+    mime: input.mime,
+    bytes: input.bytes,
+    sha256: input.sha256,
+    caption: input.caption,
+    position: input.position,
+  });
+}
+
+/**
+ * Dépose l'image au chemin de sa ligne, sous la session du compte (politique du bucket : seulement
+ * le chemin d'une capture enregistrée du compte ; jamais remplacée). `already` : elle y est déjà.
+ */
+export async function uploadCapture(sb: SupabaseClient, path: string, bytes: Uint8Array, mime: CaptureMime): Promise<"ok" | "already"> {
+  const { error } = await sb.storage.from(CAPTURE_BUCKET).upload(path, bytes, { contentType: mime, upsert: false });
+  if (!error) return "ok";
+  const status = String((error as { statusCode?: string | number }).statusCode ?? "");
+  if (status === "409" || /already exists|duplicate/i.test(error.message)) return "already";
+  throw new KairoError("indisponible", "L'image n'a pas pu être déposée dans tes captures : réessaie, ou ajoute-la depuis l'app.", {
+    logDetail: `storage ${status} ${error.message}`.trim(),
+  });
+}
+
+/** Retire une ligne de capture dont l'image n'a pas pu être déposée (comme l'import) ; une erreur ici est tue. */
+export async function forgetCapture(sb: SupabaseClient, id: string): Promise<void> {
+  await sb.from("interview_file").delete().eq("id", id);
 }
 
 /** UPDATE de l'entretien conditionné par `updated_at` (modifié ailleurs → `conflit`, rien d'écrit). */

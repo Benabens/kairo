@@ -45,7 +45,7 @@ export interface WriteDiff {
 
 const WRITE_TOOLS = ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature"];
 /** Saisie dans la page Entretiens (phase 6). */
-export const SAISIE_TOOLS = ["ajouter_entretien", "ajouter_exercices", "ajouter_reponse", "mettre_a_jour_entretien"];
+export const SAISIE_TOOLS = ["ajouter_entretien", "ajouter_exercices", "ajouter_reponse", "mettre_a_jour_entretien", "ajouter_capture"];
 const WRITE_TOOLS_5B = [...WRITE_TOOLS, "recandidater_wishlist", "rattacher_entretien", "detacher_entretien", ...SAISIE_TOOLS];
 /** Coordonnées d'un contact du Réseau (fixture) : e-mail ou numéro, jamais dans une réponse. */
 const CONTACT_RX = new RegExp(`${CONTACT_EMAIL.replace(/[.]/g, "\\.")}|\\+?31[ .]?6[ .]?1234`, "i");

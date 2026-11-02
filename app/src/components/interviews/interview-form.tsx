@@ -13,6 +13,7 @@ import { localToday, processOf } from "@/lib/company-process";
 import { APPLICATION_STATUS_LABELS } from "@/lib/constants";
 import { createInterviewAction, updateInterviewAction } from "@/lib/interviews/actions";
 import { DEFAULT_KIND, INTERVIEW_KINDS, KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type Interview } from "@/lib/interviews/model";
+import { testDoneSummary } from "@/lib/interviews/outcome";
 import { orgNameKey } from "@/lib/reseau/capture";
 import { linkRoundAction } from "@/lib/prep/actions";
 import { resolveCompany, roundKey } from "@/lib/prep/catalog";
@@ -121,6 +122,11 @@ export function InterviewForm({
       const opt = options.find((o) => o.applicationId === link);
       const step = opt ? store.noteInterview(opt.opportunityId, saved) : null;
       if (step) toast.success(`Rattaché à ta candidature : l'étape « ${STEP_LABELS[step]} » s'ajoute à son parcours.`);
+    }
+    // Un test en ligne passé (rattaché maintenant, ou dont la date / le résultat change) : « à passer » se clôt.
+    if (link && (link !== interview?.applicationId || saved.outcome !== interview?.outcome || saved.heldOn !== interview?.heldOn)) {
+      const done = store.noteTestOutcome(link, saved);
+      if (done) toast.success(testDoneSummary(done));
     }
     // Le tour de préparation : écrit à part (migration 143), jamais bloquant pour l'entretien.
     const nextRound = roundStillValid && round ? round : null;

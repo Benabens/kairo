@@ -13,9 +13,15 @@ on:
       - "mcp/**"
       - ".github/workflows/ci-mcp.yml"
       # Code de l'app dont le MCP garde une copie versionnée (témoins : src/kairo/prep.test.mts,
-      # src/kairo/rattachement.test.mts) : un changement ici sans `npm run sync:*` doit casser la CI.
+      # src/kairo/rattachement.test.mts, src/kairo/saisie.test.mts) : un changement ici sans
+      # `npm run sync:*` doit casser la CI. Le témoin `rattachement.test.mts` vérifie que cette liste
+      # couvre tout ce que les copies `sync:link` et `sync:interviews` regroupent.
       - "app/src/lib/prep/data/**"
       - "app/src/lib/interviews/link.ts"
+      - "app/src/lib/interviews/outcome.ts"
+      - "app/src/lib/interviews/input.ts"
+      - "app/src/lib/interviews/model.ts"
+      - "app/src/lib/interviews/captures.ts"
       - "app/src/lib/step-plan.ts"
       - "app/src/lib/timeline.ts"
       - "app/src/lib/dossier.ts"

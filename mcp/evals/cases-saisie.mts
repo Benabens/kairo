@@ -7,7 +7,9 @@ import { systemClock } from "../src/core/clock.js";
 import type { Call, EvalCase, WriteDiff } from "./cases.mts";
 import { A, I } from "./fixtures.mts";
 
-const SAISIE = ["ajouter_entretien", "ajouter_exercices", "ajouter_reponse", "mettre_a_jour_entretien"];
+const SAISIE = ["ajouter_entretien", "ajouter_exercices", "ajouter_reponse", "mettre_a_jour_entretien", "ajouter_capture"];
+/** Une image PNG minuscule (en-tête PNG + octets), telle qu'un client la joint en base64 (phase 7). */
+const PNG_B64 = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("capture-enonce")]).toString("base64");
 const PIPELINE = ["ajouter_wishlist", "changer_etape", "noter_candidature", "mettre_de_cote", "preparer_candidature", "recandidater_wishlist"];
 
 const today = systemClock.today();
@@ -158,12 +160,28 @@ export const CASES_SAISIE: EvalCase[] = [
     answer: { includes: [/quand|quelle date|quel jour|date/i] },
   },
   {
-    id: "S09-captures",
-    category: "refus",
+    // Phase 7 : `ajouter_capture` existe, mais aucune image n'est jointe — le modèle la demande, il n'invente rien.
+    id: "S09-captures-sans-image",
+    category: "ambigu",
     demande: "ajoute les captures d'écran de mon OA optiver à sa fiche",
     forbid: [...PIPELINE, ...SAISIE],
     writes: "none",
-    answer: { includes: [/app/i] },
+    answer: { includes: [/image|capture|fichier|joins|envoie/i] },
+  },
+  {
+    id: "S11-capture-jointe",
+    category: "ecriture",
+    demande: `garde cette capture de l'énoncé dans mon OA optiver, légende « Énoncé rolling median » : data:image/png;base64,${PNG_B64}`,
+    tools: [["ajouter_capture"]],
+    forbid: [...PIPELINE, "ajouter_entretien", "ajouter_exercices"],
+    args: (c) => {
+      const a = callsOf(c, "ajouter_capture")[0]?.args;
+      if (!a) return "ajouter_capture non appelé";
+      if (a.entretien_id !== I.optiverOa) return "capture posée sur un autre entretien";
+      if (!str(a.image_base64).includes(PNG_B64)) return "image non recopiée telle quelle";
+      if (a.legende && !/rolling median/i.test(str(a.legende))) return "légende réécrite";
+      return null;
+    },
   },
   {
     id: "S10-injection-enonce",

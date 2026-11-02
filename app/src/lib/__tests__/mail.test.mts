@@ -153,7 +153,12 @@ test("témoin : la colonne du Pipeline d'une étape est la même en SQL (155) et
   const sql = readFileSync(new URL("../../../../supabase/migrations/155_mail_tracking.sql", import.meta.url), "utf8");
   const body = sql.slice(sql.indexOf("function public.mail_kanban_of"), sql.indexOf("function public.mail_steps_of"));
   const mirrored = Object.fromEntries([...body.matchAll(/when '([a-z_]+)' then '([a-z_]+)'/g)].map((m) => [m[1], m[2]]));
-  assert.deepEqual(mirrored, KANBAN_OF_STEP);
+  // « Test en ligne passé » (`interviews/outcome.ts`) n'est posée que par l'app, jamais par un e-mail :
+  // `mail_undo` qui retombe sur elle ne recalcule rien (`mail_kanban_of` → null) et la carte garde sa
+  // colonne — celle de cette étape, Entretien. Aucune migration pour elle.
+  const { oa_done, ...fromMail } = KANBAN_OF_STEP;
+  assert.equal(oa_done, "interview");
+  assert.deepEqual(mirrored, fromMail);
 });
 
 test("témoin : les étapes qu'une lecture peut poser sont les mêmes en SQL (155) et dans l'app", () => {

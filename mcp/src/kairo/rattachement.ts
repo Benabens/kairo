@@ -94,6 +94,43 @@ const planLink = appRule.planLink as (
   eventId: string,
 ) => LinkPlan | null;
 const echeanceRow = appRule.echeanceRow as (d: EcheanceDraft) => Record<string, unknown>;
+/** Ce que la règle « test passé » lit d'une échéance de la candidature (`interviews/outcome.ts` de l'app). */
+export interface EcheanceLike {
+  id: string;
+  kind: string;
+  doneAt: string | null;
+  createdAt: string;
+  dueDay: string | null;
+}
+
+export interface TestInterview {
+  kind: InterviewKind;
+  heldOn: string;
+  outcome: string;
+  title: string | null;
+  platform: string | null;
+}
+
+export interface TestDonePlan {
+  event: AppEvent;
+  application: AppApplication;
+  echeance: EcheanceDraft | null;
+  close: string[];
+  ambiguous: number;
+}
+
+const planTestDone = appRule.planTestDone as (
+  ctx: StepContext,
+  echeances: readonly EcheanceLike[],
+  interview: TestInterview,
+  eventId: string,
+) => TestDonePlan | null;
+/** Le test en ligne est-il derrière la personne (`interviews/outcome.ts` de l'app) ? */
+export const testIsBehind = appRule.testIsBehind as (i: Pick<TestInterview, "kind" | "heldOn" | "outcome">, today: string) => boolean;
+/** La phrase de l'app après un test passé. */
+export const testDoneSummary = appRule.testDoneSummary as (p: Pick<TestDonePlan, "close" | "ambiguous">) => string;
+/** L'étape « Test en ligne passé ». */
+export const TEST_DONE_STEP = appRule.TEST_DONE_STEP as string;
 /** L'étape de timeline d'un type d'entretien (`interviews/link.ts` de l'app). */
 export const stepOfKind = appRule.stepOfKind as (kind: InterviewKind) => string;
 /** Libellés des étapes de la timeline (`timeline.ts` de l'app). */
@@ -109,6 +146,9 @@ export interface InterviewRow {
   title: string | null;
   kind: string;
   held_on: string;
+  /** Lus pour la règle « test passé » (jamais une note). */
+  outcome?: string;
+  platform?: string | null;
 }
 
 export interface LinkApplicationRow {
@@ -130,7 +170,7 @@ export interface LinkApplicationRow {
   opportunity: { id: string; title: string; company: string } | null;
 }
 
-const INTERVIEW_COLUMNS = "id,application_id,company,role,title,kind,held_on";
+const INTERVIEW_COLUMNS = "id,application_id,company,role,title,kind,held_on,outcome,platform";
 /** Jamais `dossier`, `notes` ni `captures`. */
 const APPLICATION_COLUMNS =
   "id,opportunity_id,status,applied_at,last_contact_at,next_action,next_action_date,apply_status,apply_error," +
@@ -311,6 +351,19 @@ export async function planLinkFor(
       { kind, heldOn: interview.held_on, title: interview.title },
       eventId,
     );
+  return withDossierProbe(sb, app.id, compute);
+}
+
+/**
+ * Le calcul de l'app avec la sonde à la place du dossier : si la règle ne l'a pas regardé, c'est le
+ * résultat de l'app ; sinon, sans dossier en base, on recalcule avec « aucun dossier » ; avec un
+ * dossier, on ne calcule pas à moitié → `dossier`.
+ */
+async function withDossierProbe<P>(
+  sb: SupabaseClient,
+  applicationId: string,
+  compute: (dossier: unknown) => P,
+): Promise<{ kind: "plan"; plan: P } | { kind: "dossier" }> {
   const probe = dossierProbe();
   try {
     const plan = compute(probe.dossier);
@@ -318,8 +371,61 @@ export async function planLinkFor(
   } catch (err) {
     if (!probe.touched()) throw err;
   }
-  if (await hasDossier(sb, app.id)) return { kind: "dossier" };
+  if (await hasDossier(sb, applicationId)) return { kind: "dossier" };
   return { kind: "plan", plan: compute(null) };
+}
+
+export type TestDoneComputation = { kind: "plan"; plan: TestDonePlan | null } | { kind: "dossier" };
+
+/** Les échéances de la candidature, telles que la règle les lit ; `null` = table absente (160). */
+async function echeancesOfApp(sb: SupabaseClient, applicationId: string): Promise<EcheanceLike[] | null> {
+  const lu = await lireOuAbsent<{ id: string; kind: string; done_at: string | null; created_at: string; due_day: string | null }>(() =>
+    sb.from("echeance").select("id,kind,done_at,created_at,due_day").eq("application_id", applicationId).limit(500),
+  );
+  if (!lu.disponible) return null;
+  return lu.rows.map((r) => ({ id: r.id, kind: r.kind, doneAt: r.done_at, createdAt: r.created_at, dueDay: r.due_day }));
+}
+
+/**
+ * Ce que l'app écrirait quand le test en ligne rattaché `interview` est derrière la personne
+ * (`planTestDone`, `app/src/lib/interviews/outcome.ts`) : l'étape « Test en ligne passé », la carte
+ * recalculée, les échéances de CE test à marquer faites. `after` : le rattachement calculé dans le
+ * même appel (son étape et sa carte servent de point de départ). `plan: null` = rien à clore.
+ */
+export async function planTestDoneFor(
+  sb: SupabaseClient,
+  input: {
+    userId: string;
+    interview: Pick<InterviewRow, "id" | "kind" | "held_on" | "title"> & { outcome: string; platform: string | null };
+    app: LinkApplicationRow;
+    owner: boolean;
+    now: Date;
+    after?: LinkPlan | null;
+  },
+): Promise<TestDoneComputation> {
+  const { interview, app, after } = input;
+  // Seul un test en ligne est concerné (la règle de l'app le redit, avec le jour du compte).
+  if (interview.kind !== "online_test") return { kind: "plan", plan: null };
+  const kind = interview.kind;
+  const [read, echeances] = await Promise.all([timeline(sb, app.id), echeancesOfApp(sb, app.id)]);
+  const events = after ? [after.event, ...read.filter((e) => e.id !== after.event.id)] : read;
+  const eventId = stableUuid(input.userId, "test_passe", interview.id, app.id, interview.held_on);
+  return withDossierProbe(sb, app.id, (dossier) =>
+    planTestDone(
+      {
+        // Après un rattachement du même appel : sa carte recalculée, avec la sonde à la place du dossier.
+        app: after ? { ...after.application, dossier } : toAppApplication(app, dossier),
+        events,
+        company: app.opportunity?.company ?? null,
+        venue: input.owner ? "local" : "cloud",
+        now: input.now.toISOString(),
+        echeances: echeances !== null,
+      },
+      echeances ?? [],
+      { kind, heldOn: interview.held_on, outcome: interview.outcome, title: interview.title, platform: interview.platform },
+      eventId,
+    ),
+  );
 }
 
 /** L'étape `step` est-elle notée ce jour-là dans la timeline de la candidature ? (pour le dire, jamais le supposer) */
@@ -333,15 +439,48 @@ export interface LinkWriteResult {
   lienEcrit: boolean;
   etapeAjoutee: boolean;
   echeanceAjoutee: boolean;
+  /** `updated_at` de la carte après l'écriture (celui lu quand la carte n'a pas été écrite). */
+  carteLue: string;
 }
 
 /** Une écriture conditionnelle qui n'a touché aucune ligne : quelqu'un a modifié la ligne entre-temps. */
-function oneRowOrConflict(result: { data: unknown; error: { message: string; code?: string } | null }, message: string): void {
+function oneRowOrConflict(
+  result: { data: unknown; error: { message: string; code?: string } | null },
+  message: string,
+): Record<string, unknown> {
   if (result.error) throw writeError(result.error);
-  if (((result.data ?? []) as unknown[]).length === 0) throw new KairoError("conflit", message);
+  const rows = (result.data ?? []) as Record<string, unknown>[];
+  if (rows.length === 0) throw new KairoError("conflit", message);
+  return rows[0] ?? {};
 }
 
 const MODIFIE_AILLEURS = "Cet entretien vient d'être modifié ailleurs : relis-le puis réessaie.";
+
+/** Les colonnes de la carte que la règle recalcule (UPDATE étroit : jamais le dossier ni les notes). */
+const cardPatch = (a: AppApplication) => ({
+  status: a.status,
+  current_step: a.currentStep,
+  next_action: a.nextAction,
+  next_action_date: a.nextActionDate,
+  next_due_at: a.nextDueAt,
+  applied_at: a.appliedAt,
+  last_contact_at: a.lastContactAt,
+});
+
+async function insertEvent(sb: SupabaseClient, applicationId: string, e: AppEvent): Promise<boolean> {
+  const ev = await sb.from("application_event").insert({
+    id: e.id,
+    application_id: applicationId,
+    step: e.step,
+    occurred_at: e.occurredAt,
+    due_at: e.dueAt,
+    note: e.note,
+    link: e.link,
+    source: e.source,
+  });
+  if (ev.error && ev.error.code !== "23505") throw writeError(ev.error);
+  return !ev.error;
+}
 
 /**
  * Écrit le rattachement calculé, dans l'ordre de l'app pour le lien (en premier), puis la carte,
@@ -359,20 +498,15 @@ export async function writeLink(
     q = input.link.expected === null ? q.is("application_id", null) : q.eq("application_id", input.link.expected);
     oneRowOrConflict(await q.select("id"), MODIFIE_AILLEURS);
   }
-  if (!plan) return { lienEcrit: input.link !== null, etapeAjoutee: false, echeanceAjoutee: false };
+  if (!plan) return { lienEcrit: input.link !== null, etapeAjoutee: false, echeanceAjoutee: false, carteLue: app.updated_at };
 
-  const a = plan.application;
-  const patch = {
-    status: a.status,
-    current_step: a.currentStep,
-    next_action: a.nextAction,
-    next_action_date: a.nextActionDate,
-    next_due_at: a.nextDueAt,
-    applied_at: a.appliedAt,
-    last_contact_at: a.lastContactAt,
-  };
-  oneRowOrConflict(
-    await sb.from("application").update(patch).eq("id", app.id).eq("updated_at", app.updated_at).select("id"),
+  const card = oneRowOrConflict(
+    await sb
+      .from("application")
+      .update(cardPatch(plan.application))
+      .eq("id", app.id)
+      .eq("updated_at", app.updated_at)
+      .select("id,updated_at"),
     input.link
       ? "L'entretien est rattaché, mais sa candidature vient d'être modifiée ailleurs : relance le rattachement pour ajouter l'étape."
       : "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie.",
@@ -387,18 +521,44 @@ export async function writeLink(
     if (ech.error && ech.error.code !== "23505") throw writeError(ech.error);
     echeanceAjoutee = !ech.error;
   }
-  const ev = await sb.from("application_event").insert({
-    id: e.id,
-    application_id: app.id,
-    step: e.step,
-    occurred_at: e.occurredAt,
-    due_at: e.dueAt,
-    note: e.note,
-    link: e.link,
-    source: e.source,
-  });
-  if (ev.error && ev.error.code !== "23505") throw writeError(ev.error);
-  return { lienEcrit: input.link !== null, etapeAjoutee: !ev.error, echeanceAjoutee };
+  const etapeAjoutee = await insertEvent(sb, app.id, e);
+  return { lienEcrit: input.link !== null, etapeAjoutee, echeanceAjoutee, carteLue: String(card.updated_at ?? app.updated_at) };
+}
+
+export interface TestDoneWriteResult {
+  etapeAjoutee: boolean;
+  /** Les échéances effectivement marquées faites (une échéance déjà faite n'est pas recomptée). */
+  echeancesCloses: number;
+}
+
+/**
+ * Écrit la règle « test passé » calculée (`planTestDoneFor`), dans l'ordre rejouable : la carte
+ * (UPDATE étroit gardé par `updated_at` — `carteLue` : celui d'après un rattachement du même appel),
+ * les échéances de ce test marquées faites seulement si elles sont encore ouvertes (jamais
+ * supprimées), et l'étape EN DERNIER (id stable : un nouvel appel termine sans rien doubler).
+ */
+export async function writeTestDone(
+  sb: SupabaseClient,
+  input: { app: LinkApplicationRow; carteLue: string; plan: TestDonePlan; now: Date },
+): Promise<TestDoneWriteResult> {
+  const { plan, app } = input;
+  oneRowOrConflict(
+    await sb.from("application").update(cardPatch(plan.application)).eq("id", app.id).eq("updated_at", input.carteLue).select("id"),
+    "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie pour clore le test.",
+  );
+  let echeancesCloses = 0;
+  for (const id of plan.close) {
+    const { data, error } = await sb
+      .from("echeance")
+      .update({ done_at: input.now.toISOString() })
+      .eq("id", id)
+      .eq("application_id", app.id)
+      .is("done_at", null)
+      .select("id");
+    if (error) throw writeError(error);
+    echeancesCloses += ((data ?? []) as unknown[]).length;
+  }
+  return { etapeAjoutee: await insertEvent(sb, app.id, plan.event), echeancesCloses };
 }
 
 /** Détacher : le lien seul (comme « Candidature : Aucune » dans l'app), conditionné par sa valeur lue. */

@@ -26,7 +26,8 @@ disponible ») au lieu de rendre une liste vide trompeuse (`kairo/lecture.ts`).
 | `ajouter_entretien` | outil, **écriture** (29/10) | `interview`, + rattachement (`application`, `application_event`, `echeance`) | formulaire « Ajouter » + « Rattacher » de l'app ; candidature choisie PAR la personne ; doublon détecté ([`entretiens-ecriture.md`](entretiens-ecriture.md)) |
 | `ajouter_exercices` | outil, **écriture** (29/10) | `interview_exercise` | à la suite, énoncé + exemples recopiés, titre déjà là non doublé |
 | `ajouter_reponse` | outil, **écriture** (29/10) | `interview_answer` | code recopié tel quel, jamais renvoyé ; même code non doublé |
-| `mettre_a_jour_entretien` | outil, **écriture** (29/10) | `interview` | résultat et champs courts (avant → après) ; notes et « ce que j'en retiens » ajoutés à la suite ; candidature non touchée, ce qu'elle affiche encore est dit |
+| `mettre_a_jour_entretien` | outil, **écriture** (29/10) | `interview` | résultat et champs courts (avant → après) ; notes et « ce que j'en retiens » ajoutés à la suite ; test en ligne rattaché passé : « à passer » clos + échéance de ce test faite (règle de l'app, 02/11) ; sinon ce que la candidature affiche est dit |
+| `ajouter_capture` | outil, **écriture** (02/11) | `interview_file` + bucket `interview-files` | image vérifiée par ses octets, empreinte, légende ; stdio seulement (HTTP sans droit Storage) ; jamais relue |
 | `preparer_entretien` (prompt) | modifié | + les 3 derniers entretiens chez l'entreprise et sa fiche du catalogue, quand ils existent | consigne : tour officiel = confirmé (source), non officiel = toujours dit comme tel |
 
 Le catalogue public de préparation vit dans l'app (`app/src/lib/prep/data/`, jamais en base) ; le
