@@ -146,5 +146,5 @@ try {
   console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 1;
 } finally {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: "local" }); // local : ne révoque que la session du script (global déconnecterait le MCP, le navigateur, l'extension)
 }

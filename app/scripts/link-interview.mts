@@ -222,6 +222,6 @@ try {
 } catch (err) {
   code = fail(err instanceof Error ? err.message : String(err));
 } finally {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: "local" }); // local : ne révoque que la session du script (global déconnecterait le MCP, le navigateur, l'extension)
 }
 process.exit(code);

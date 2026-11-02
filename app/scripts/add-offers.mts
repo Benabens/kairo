@@ -98,6 +98,6 @@ try {
     }
   }
 } finally {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: "local" }); // local : ne révoque que la session du script (global déconnecterait le MCP, le navigateur, l'extension)
 }
 if (failed) process.exitCode = 1;
