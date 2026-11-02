@@ -1,0 +1,19 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile",
+    "watchPatterns": [
+      "/sentinelle/src/**",
+      "/sentinelle/package.json",
+      "/sentinelle/package-lock.json",
+      "/sentinelle/tsconfig.json",
+      "/sentinelle/Dockerfile"
+    ]
+  },
+  "deploy": {
+    "cronSchedule": "17 * * * *",
+    "restartPolicyType": "NEVER",
+    "numReplicas": 1
+  }
+}

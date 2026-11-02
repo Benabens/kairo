@@ -1786,18 +1786,23 @@ def _all(build) -> list[dict]:
 
 
 def active_accounts(client, today: datetime) -> list[str]:
-    """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, abonnement en cours.
-    Sans abonnement, plus aucune notation par l'IA (paywall du 19/10/2026)."""
+    """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, non interne (la
+    sentinelle, migration 197), abonnement en cours. Sans abonnement, plus aucune notation par
+    l'IA (paywall du 19/10/2026)."""
     owner = routing.owner_email()
     profiles = _all(lambda: client.table("profile").select("user_id,onboarded_at").order("user_id"))
     onboarded = {p["user_id"] for p in profiles if p.get("onboarded_at")}
     if not onboarded:
         return []
     pro = routing.subscribed_users(client, None, today)
+    # Les comptes internes (la sentinelle, migration 197) ne sont jamais notés par l'IA.
+    internal = routing.internal_users(client)
     out: list[str] = []
     users = _all(lambda: client.table("kairo_user_activity").select("id,email").order("id"))
     for u in users:
         if u["id"] not in onboarded or (u.get("email") or "").lower() == owner:
+            continue
+        if str(u["id"]) in internal:
             continue
         if u["id"] in pro:
             out.append(u["id"])

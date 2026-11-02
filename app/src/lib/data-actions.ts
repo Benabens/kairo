@@ -65,6 +65,7 @@ import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
 import { LAUNCH_SINCE, MOCK_LAUNCH_STATS, parseLaunchStats, type LaunchStats } from "./launch-stats";
+import { MOCK_SENTINEL_RUNS, parseRuns, type HealthRun } from "./sentinel-health";
 import type { AiQuota, QueueFacts } from "./send-queue";
 import { aggregatorOf } from "./ats";
 import { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, type OfficialCandidate } from "./official-form";
@@ -1025,6 +1026,31 @@ export async function fetchLaunchStats(): Promise<LaunchStatsResult> {
     return { ok: false, reason: missing ? "unavailable" : "error" };
   }
   return { ok: true, stats: parseLaunchStats(data) };
+}
+
+export type SentinelRunsResult =
+  | { ok: true; runs: HealthRun[] }
+  /** `forbidden` : pas le propriétaire. `unavailable` : la migration 197 n'est pas appliquée. */
+  | { ok: false; reason: "forbidden" | "unavailable" | "error" };
+
+/**
+ * Santé (Réglages, propriétaire) : les 48 derniers passages de la sentinelle (docs/SENTINELLE.md).
+ * Gardé ici (`isOwner`) ET par la RLS de `sentinel_run` (migration 197).
+ */
+export async function fetchSentinelRuns(): Promise<SentinelRunsResult> {
+  const sb = await serverSupabase();
+  if (!sb) return { ok: true, runs: parseRuns(MOCK_SENTINEL_RUNS) };
+  if (!(await isOwner(sb))) return { ok: false, reason: "forbidden" };
+  const { data, error } = await sb
+    .from("sentinel_run")
+    .select("started_at, ok, version, steps")
+    .order("started_at", { ascending: false })
+    .limit(48);
+  if (error) {
+    const missing = ["PGRST205", "42P01"].includes(String((error as { code?: string }).code ?? ""));
+    return { ok: false, reason: missing ? "unavailable" : "error" };
+  }
+  return { ok: true, runs: parseRuns(data) };
 }
 
 export async function fetchBillingSummary(): Promise<BillingSummary> {
