@@ -384,6 +384,18 @@ def _carried(item: dict, src: Sources) -> dict | None:
     return item
 
 
+def _said_again(prev: dict, kept: list[dict]) -> bool:
+    """Un élément précédent que le modèle a redit autrement : même rubrique, même passage cité."""
+    cited = {
+        (r.get("ref"), r.get("quote")) for r in prev.get("sources") or [] if isinstance(r, dict)
+    }
+    return bool(cited) and any(
+        k["part"] == prev["part"]
+        and cited & {(r.get("ref"), r.get("quote")) for r in k.get("sources") or []}
+        for k in kept
+    )
+
+
 def ground(answer: object, src: Sources) -> Turn:
     """La réponse du modèle → la question suivante et la Fiche ancrée (sans doublon).
 
@@ -422,6 +434,7 @@ def ground(answer: object, src: Sources) -> Turn:
         kept.append(item)
         if len(kept) == MAX_ITEMS:
             break
+    fresh = list(kept)  # ce que le modèle a dit à ce tour : seul lui « redit » un élément précédent
     for prev in src.previous_items():
         if len(kept) >= MAX_ITEMS:
             break
@@ -429,8 +442,9 @@ def ground(answer: object, src: Sources) -> Turn:
         if not key or key in gone_keys or key in retired or any(k["key"] == key for k in kept):
             continue
         carried = _carried(prev, src)
-        if carried is not None:
-            kept.append(carried)
+        if carried is None or _said_again(carried, fresh):
+            continue
+        kept.append(carried)
     return Turn(reply, kept, rejected, removed)
 
 

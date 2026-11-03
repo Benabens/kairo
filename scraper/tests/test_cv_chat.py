@@ -388,7 +388,9 @@ class CvChatJobTests(unittest.TestCase):
         self.assertIn("retirés par la personne", model.seen[0][1])
         fiche = self._chat()["fiche"]
         self.assertNotIn("stack:fa", [i["key"] for i in fiche["items"]])
-        self.assertEqual(fiche["removed"], [{"key": "stack:fa", "part": "stack", "text": "FastAPI"}])
+        self.assertEqual(
+            fiche["removed"], [{"key": "stack:fa", "part": "stack", "text": "FastAPI"}]
+        )
 
     def test_a_question_that_cannot_be_written_never_loses_the_fiche(self) -> None:
         table = self.db.table
@@ -539,6 +541,24 @@ class CarryTests(unittest.TestCase):
         self.assertIn("did:old", keys)
         self.assertIn("stack:pg", keys)
         self.assertEqual(len(turn.fiche), 4)
+
+    def test_a_reworded_item_replaces_the_old_one_never_doubles_it(self) -> None:
+        # Même rubrique, même passage cité : c'est le même fait, redit autrement.
+        turn = cv_chat.ground(
+            {
+                "reply": "",
+                "fiche": [
+                    item(
+                        "did",
+                        "J'ai écrit le pipeline seul, de bout en bout.",
+                        ("P1", "J'ai écrit seul le pipeline"),
+                    )
+                ],
+            },
+            self.src(),
+        )
+        did = [i["text"] for i in turn.fiche if i["part"] == "did"]
+        self.assertEqual(did, ["J'ai écrit le pipeline seul, de bout en bout."])
 
     def test_what_the_model_retires_explicitly_goes(self) -> None:
         turn = cv_chat.ground({"reply": "", "fiche": [], "retire": ["stack:pg"]}, self.src())

@@ -61,8 +61,10 @@ cadences `cv_chat` (120 / h) et `cv_material` (60 / h), les RPC `cv_chat_send`, 
 `paywall` et déclencheur `paywall_guard` sur les trois tables ; chaque RPC refuse sans abonnement ; droits par
 colonne (la personne n'écrit jamais au nom de Kairo ou de Claude, ni la Fiche rangée ; le worker n'écrit que la
 Fiche, l'état et ses questions ; il lit les Cibles, jamais l'en-tête du PDF). Aucune fonction n'a d'UPDATE /
-DELETE sans WHERE. Testée sur une base locale montée de 001 à 198 (`test_cv_discussion_db.py`, 23 tests à deux
-comptes, rejouée puis retirée ; les tests SQL de la 165 et de la 179 retirent la 198 d'abord, dans l'ordre inverse).
+DELETE sans WHERE. `cv_base_apply` refuse un CV changé depuis le Crible (texte OU ordre) et un Crible déjà appliqué
+(`applied_at` ; défaire l'application le rend de nouveau applicable, un jury relancé aussi). Testée sur une base
+locale montée de 001 à 198 (`test_cv_discussion_db.py`, 27 tests à deux comptes, rejouée puis retirée ; les tests
+SQL de la 165 et de la 179 retirent la 198 d'abord, dans l'ordre inverse).
 
 ## Ordre de déploiement
 
@@ -87,6 +89,14 @@ comptes, rejouée puis retirée ; les tests SQL de la 165 et de la 179 retirent 
 - **La première question** de chaque ligne vient du code (selon son type), pas de l'IA : instantanée et gratuite.
 - **PDF par le connecteur web** : renvoie vers la page de l'app (le jeton `kairo_mcp` n'a aucun droit sur le
   stockage, décision S3) ; par le stdio de Ben, PDF composé, rangé et lien signé de 5 minutes.
+- **Ce qui sort du MCP est masqué** : une note scolaire ou une coordonnée écrite dans une ligne ou un message sort
+  « [note retirée] » / « [coordonnée retirée] » (mêmes motifs que le jury, témoin partagé) — c'est un modèle qui
+  lit. `decider_jury` refuse un texte qui recopie une marque (la ligne se modifie alors dans l'app).
+- **Les « secteurs » des Cibles** : il n'y a pas de champ « secteur » dans le profil ; les juges le lisent dans
+  l'intitulé recherché, les mots-clés et les entreprises rêve / cible (60 au plus). Un champ dédié serait une
+  migration de plus — à décider.
+- **Le PDF d'une offre se compose avant que tout soit décidé** (ta décision du 26/10, inchangée) : la version
+  montre ce qui est gardé à ce moment-là ; l'ordre de bataille vient avant, dans la page.
 - **Décider depuis Claude** se fait sans question de confirmation (ce sont les choix de la personne, réversibles) ;
   lancer un jury, une demande, un ajout, un PDF demandent confirmation ; appliquer / annuler le Crible exigent
   `confirmer: true` DANS l'appel (brief).
@@ -122,6 +132,43 @@ verdicts et l'ordre de bataille ; garder deux corrections, « Appliquer à mon C
 l'application » ; cliquer la ligne NanoSynex, répondre deux fois dont une à la voix ; depuis Claude :
 « ajoute à ma ligne NanoSynex le résumé de ce dépôt » puis `fiche_ligne`.
 
+## Relectures (mp-code-review, deux axes) et ce qui a changé ensuite
+
+- **Spec** : la Fiche perdait ce que le modèle oubliait de redire d'un tour à l'autre → un élément précédent est
+  repris tant que ses sources tiennent, le modèle retire explicitement (`retire`), et ce que la personne a retiré
+  est gardé (texte compris) pour ne jamais revenir, même reformulé ; la Discussion entière reste Source (le prompt
+  montre les 60 derniers messages dans une borne totale de 30 000 caractères, « (tronqué) » dit). Le résultat du
+  jury MCP montrait une objection commune sous un seul juge → sous chacun, avec SA gravité et SA raison (« aussi :
+  … ») ; à l'écran, une carte sous le premier juge et un rappel sous les autres. Notes et coordonnées masquées dans
+  tout ce que rend le MCP.
+- **Standards** : ordre de bataille limité aux objections qui ont une correction ; gravité gardée par juge quand
+  deux objections se fondent ; « déplacer une entrée avant une puce » = avant l'entrée de cette puce (essai
+  réel) ; la demande en plus dit « pour toutes tes candidatures » sur le Crible ; le plan du Crible garde les
+  places d'origine (deux lignes n'ont plus la même) et compte les déplacements (`changedLines`, partagé avec le
+  MCP comme le message d'annulation) ; budget / usage du worker en une seule fonction ; la question de Kairo qui
+  ne s'écrit pas ne fait plus échouer le tour ; un envoi qui revient après un changement de ligne ne touche pas
+  le nouveau fil ; une panne de lecture des Discussions se dit (plus de retour silencieux à l'ancienne fiche) ; le
+  diagramme de l'ancienne fiche reste affiché.
+- **Coût** : le majorant d'un tour (14 000 / 2 000 tokens, prompt borné) faisait passer un Pro au maximum de tout à
+  4,10 $ avec 150 tours → **100 tours / mois** (3,95 $).
+
+## Latence de la Discussion : piste mesurée (03/11)
+
+Vraie CLI (abonnement), ligne NanoSynex de l'essai, notes du vault en Matériau, fiche de départ de 25 à 28
+éléments, puis un message de plus (« Pas de contrat, pas de stage, non rémunéré, à distance, pour la CEO
+uniquement. 2024, environ 3 mois. ») rangé de deux façons, deux passes :
+
+| Mode | Temps | Réponse | Éléments tirés du nouveau message |
+|---|---|---|---|
+| Fiche entière (en place) | 46,4 s · 51,7 s | ≈ 5 500 caractères | 2 (2ᵉ passe) |
+| Fiche « en delta » (seulement le nouveau ou le changé, le reste reporté) | 9,9 s · 22,1 s | 260 · 764 caractères | 1 (2ᵉ passe) |
+
+Le delta est 2 à 5 fois plus rapide, parce que la sortie fond ; il range un peu moins (un élément de moins sur ce
+message). Le report sans perte et la règle « même rubrique, même passage = le même fait » (ajoutés après la relecture)
+le rendent possible sans risque pour ce qui est déjà rangé. **Pas basculé** : à trancher par Ben (vitesse contre
+exhaustivité) ; une ligne de consigne à changer (`cv_chat.system_prompt`, point B). Rien de la règle « Vercel
+n'appelle jamais un modèle » n'est touché dans un cas comme dans l'autre.
+
 ## Vérifications
 
 <!-- complété après le rejeu de la CI -->
@@ -133,4 +180,4 @@ l'application » ; cliquer la ligne NanoSynex, répondre deux fois dont une à l
 - La dictée dépend du navigateur : Chrome passe par Google sauf reconnaissance sur l'appareil, Safari par Apple,
   Firefox n'a pas de dictée.
 - La Fiche entière est réécrite à chaque tour : sur une ligne très travaillée, un tour par la CLI peut dépasser une
-  minute (mesuré : 88 s à 37 éléments).
+  minute (mesuré : 88 s à 37 éléments). Piste mesurée ci-dessus (fiche « en delta », 2 à 5 fois plus rapide).

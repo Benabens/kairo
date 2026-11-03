@@ -47,5 +47,8 @@ dont les Corrections gardées s'appliquent au CV de base, avec une trace et un r
 - Une reformulation qui change le sens avec des mots cités (« ses mails » → « mes mails ») passe le contrôle des
   citations : la consigne le dit au modèle (essai réel du 03/11), l'écran montre la source de chaque élément et la
   personne corrige d'un clic ; le contrôle reste littéral (même limite que le Jury).
+- Le modèle range la Fiche entière à chaque tour, mais rien ne s'y perd : un élément qu'il ne redit pas est repris
+  tant que ses sources tiennent, il ne part que s'il le retire (`retire`, un message plus récent le contredit) ; ce
+  que la personne a retiré est gardé à part et ne revient jamais, même reformulé (relecture du 03/11).
 - `opportunity_id` de `cv_adaptation` accepte NULL pour le seul Crible (contrainte `cv_adaptation_scope_offer`) ;
   tout code qui lit une Adaptation par son offre l'ignore naturellement.

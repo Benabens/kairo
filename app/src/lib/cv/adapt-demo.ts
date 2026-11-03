@@ -24,8 +24,8 @@ export function demoAdaptation(opportunityId: string, scope: Scope = "offer"): A
       severity: "important",
       judges: ["recruiter", "manager"],
       reasons: [
-        { judge: "recruiter", reason: "Ton projet le plus proche du poste arrive après le stage : il doit venir en premier." },
-        { judge: "manager", reason: "C'est la ligne que je creuserai : mets-la en avant." },
+        { judge: "recruiter", reason: "Ton projet le plus proche du poste arrive après le stage : il doit venir en premier.", severity: "important" },
+        { judge: "manager", reason: "C'est la ligne que je creuserai : mets-la en avant.", severity: "minor" },
       ],
       correction: { action: "move", before: at(3), after: null, scope: "section" },
     },
