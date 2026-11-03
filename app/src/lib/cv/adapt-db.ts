@@ -127,6 +127,7 @@ const RPC_MESSAGE: Record<string, string> = {
   "cv_review:shape": "La version à appliquer est incomplète : recharge la page.",
   "cv_review:revision_unknown": "Cette application n'existe plus : recharge la page.",
   "cv_review:already_reverted": "Cette application est déjà annulée.",
+  "cv_review:already_applied": "Ce jury est déjà appliqué à ton CV : annule l'application pour le rejouer.",
 };
 
 function rpcMessage(error: { code?: string; hint?: string | null; message: string }): string {
@@ -162,9 +163,11 @@ export async function readLastRevision(sb: SupabaseClient): Promise<Revision | n
 }
 
 /**
- * Appliquer le Crible au CV de base : la version calculée à partir de ce que la BASE tient (CV de
- * base copié, objections, décisions, corrections à la main) — jamais une version fournie par
- * l'écran. La base refuse si le CV de base a changé depuis le Crible. Rend la Révision.
+ * Appliquer le Crible au CV de base : le serveur calcule la version à partir de ce que la base
+ * tient (CV de base copié, objections, décisions, corrections à la main), pas de ce que l'écran
+ * affiche. La RPC ne refait pas ce calcul : elle vérifie la forme, que le CV n'a pas bougé depuis le
+ * Crible et qu'il n'est pas déjà appliqué (la personne peut de toute façon écrire ses propres
+ * lignes). Rend la Révision.
  */
 export async function applyReview(sb: SupabaseClient, adaptationId: string): Promise<string> {
   const a = await readById(sb, adaptationId);

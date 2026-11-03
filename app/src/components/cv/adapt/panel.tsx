@@ -447,14 +447,14 @@ export function ApplyBar({
   onRevert: () => void;
   className?: string;
 }) {
-  const applied = Boolean(appliedAt && revision && !revision.revertedAt);
+  // « Annuler » suit la Révision : un jury relancé après une application la laisse annulable.
+  const open = Boolean(revision && !revision.revertedAt);
+  const applied = Boolean(appliedAt) && open;
   const note = applied
     ? `Appliqué à ton CV le ${dayFr(revision!.createdAt)}. Tu peux revenir à l'avant : ce que tu as changé depuis reste.`
-    : revision?.revertedAt && appliedAt
-      ? `Application annulée le ${dayFr(revision.revertedAt)} : ton CV est revenu à l'avant.`
-      : changes === 0
-        ? "Garde au moins une correction pour changer ton CV."
-        : `${changes} ligne${changes > 1 ? "s" : ""} de ton CV changeront. Rien ne change avant que tu confirmes.`;
+    : changes === 0
+      ? "Garde au moins une correction pour changer ton CV."
+      : `${changes} ligne${changes > 1 ? "s" : ""} de ton CV changeront. Rien ne change avant que tu confirmes.`;
   return (
     <div className={`jf${className ? ` ${className}` : ""}`}>
       <div className="jf-row">
@@ -467,12 +467,13 @@ export function ApplyBar({
           </div>
         ) : null}
         <div className="jf-acts">
-          {applied ? (
+          {open ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={onRevert} disabled={busy}>
               <Icon name="undo" size={14} />
-              {busy ? "Annulation…" : "Annuler l'application"}
+              {busy ? "Annulation…" : applied ? "Annuler l'application" : `Annuler l'application du ${dayFr(revision!.createdAt)}`}
             </button>
-          ) : (
+          ) : null}
+          {applied ? null : (
             <button type="button" className="btn btn-primary btn-sm" onClick={onApply} disabled={busy || changes === 0}>
               <Icon name="check" size={14} />
               {busy ? "Application…" : "Appliquer à mon CV de base"}

@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { KairoError } from "../../core/errors.js";
 import { type Adaptation, cvRules, type Judge, type Objection, type Severity } from "../../kairo/cv.js";
-import { inline } from "../../kairo/tiers.js";
+import { shown } from "../../kairo/cv-mask.js";
 import { uuidArg } from "./_ecriture.js";
 
 export const JUDGE_LABEL: Record<Judge, string> = {
@@ -43,7 +43,7 @@ export function perimeterOf(a: Adaptation, offer: { title: string; company: stri
     const t = cvRules.targetsSummary(a.targets);
     return t ? `Tes cibles : ${t}` : "Sans cibles dites : les postes que ton CV décrit";
   }
-  return offer ? `${inline(offer.title)} · ${inline(offer.company)}` : "Une offre retirée de ton catalogue";
+  return offer ? `${shown(offer.title)} · ${shown(offer.company)}` : "Une offre retirée de ton catalogue";
 }
 
 /** Le verdict d'un Juge : sa phrase, sinon celle de sa Gravité la plus haute. */
@@ -68,7 +68,7 @@ const DROPPED: Record<string, string> = {
   skill: "elle ajoutait une compétence que rien dans ton CV ne prouve",
   link: "elle ajoutait un lien qu'aucune source ne donne",
   grade: "elle touchait à une note scolaire",
-  move: "le déplacement sortait la ligne de sa place",
+  move: "le déplacement mettait une puce hors de son entrée, ou une entrée au milieu des puces d'une autre",
   contact: "elle touchait à une coordonnée",
 };
 
@@ -83,10 +83,10 @@ export function correctionText(o: Objection, a: Adaptation): string {
   if (c.action === "move") {
     const anchor = a.base.find((b) => b.id === (c.before ?? c.after));
     const where = c.before ? "avant" : "après";
-    return `${c.scope === "section" ? "Déplacer toute la rubrique" : "Déplacer la ligne"} ${where} « ${inline(anchor?.text ?? "?", 80)} ».`;
+    return `${c.scope === "section" ? "Déplacer toute la rubrique" : "Déplacer la ligne"} ${where} « ${shown(anchor?.text ?? "?", 80)} ».`;
   }
   const unsourced = c.unsourced?.length ? ` (à confirmer : ${c.unsourced.join(", ")})` : "";
-  return `${c.action === "clarify" ? "Préciser" : "Reformuler"} : « ${inline(c.text ?? "", 400)} »${unsourced}.`;
+  return `${c.action === "clarify" ? "Préciser" : "Reformuler"} : « ${shown(c.text ?? "", 400)} »${unsourced}.`;
 }
 
 /** Le premier Juge (dans l'ordre du jury) qui porte une Objection : sous lui qu'elle se range. */

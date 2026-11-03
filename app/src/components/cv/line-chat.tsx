@@ -18,6 +18,7 @@ import { MAX_MESSAGE, type ChatState } from "@/lib/cv/chat-db";
 import type { CvRow } from "@/lib/cv/db";
 import { editShown, FICHE_PARTS, ficheView, MATERIAL_LABEL, openerFor, PART_LABEL, removeShown, sourcesOfThread, type ChatMessage, type FichePart, type ShownItem } from "@/lib/cv/fiche";
 import { firstLine, type Sheet } from "@/lib/cv/sheet";
+import { MermaidView } from "./mermaid";
 import { KIND_LABEL } from "./split-editor";
 import { useDictation } from "./use-dictation";
 
@@ -158,17 +159,24 @@ export function LinePanel({
     setDraft("");
     setVoiced(false);
     setSending(true);
-    const res = await sendMessageAction(line.id, text, via);
+    const sentFrom = line.id;
+    const res = await sendMessageAction(sentFrom, text, via);
     setSending(false);
+    // Une autre ligne s'est ouverte pendant l'envoi : son fil et son brouillon ne sont pas ceux-ci.
+    const here = live.current === sentFrom;
     if (!res.ok) {
-      setMessages((m) => m.filter((x) => x.id !== temp.id));
-      setDraft(text);
+      if (here) {
+        setMessages((m) => m.filter((x) => x.id !== temp.id));
+        setDraft(text);
+      }
       toast.error(res.error);
       return;
     }
-    setMessages((m) => m.map((x) => (x.id === temp.id ? { ...x, id: res.id } : x)));
-    pollUntil.current = 0;
-    onChat(line.id, { ...(chat ?? { lineId: line.id, answeredAt: null, retryAt: null, fiche: [] }), status: "queued", requestedAt: new Date().toISOString() });
+    if (here) {
+      setMessages((m) => m.map((x) => (x.id === temp.id ? { ...x, id: res.id } : x)));
+      pollUntil.current = 0;
+    }
+    onChat(sentFrom, { ...(chat ?? { lineId: sentFrom, answeredAt: null, retryAt: null, fiche: [] }), status: "queued", requestedAt: new Date().toISOString() });
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -242,6 +250,17 @@ export function LinePanel({
           {parts.map((part) => (
             <FicheGroup key={part} part={part} items={view.parts[part]} onEdit={(it, fields) => onSaveSheet(editShown(line.sheet, it, fields))} onRemove={(it) => onSaveSheet(removeShown(line.sheet, it))} />
           ))}
+        </section>
+      ) : null}
+
+      {/* Le diagramme de l'ancienne fiche (165) : rien ne se perd, il reste à sa place. */}
+      {loaded && line.sheet.diagram?.mermaid.trim() ? (
+        <section className="cvl-fiche" aria-labelledby="cvl-diagram-title">
+          <div className="cvl-sec-head">
+            <h3 id="cvl-diagram-title">Diagramme</h3>
+            <p>Celui que tu as dessiné dans l&apos;ancienne fiche.</p>
+          </div>
+          <MermaidView source={line.sheet.diagram.mermaid} title={line.sheet.diagram.title} />
         </section>
       ) : null}
 

@@ -572,6 +572,70 @@ def test_on_n_applique_pas_un_crible_lu_sur_un_autre_cv(db, cur, people):
     )
 
 
+def test_un_crible_ne_s_applique_qu_une_fois_tant_qu_il_n_est_pas_defait(db, cur, people):
+    alice, _ = people
+    review, ids = done_review(cur, alice)
+    keep_all = version(ids, **{ids[1]: {"text": "Built the acquisition pipeline in Python"}, ids[3]: {"removed": False}})
+    as_user(cur, alice)
+    cur.execute(APPLY, (review, keep_all))  # rien de changé : une Révision vide, mais appliqué
+    revision = cur.fetchone()[0]
+    refused(db, lambda c: (as_user(c, alice), c.execute(APPLY, (review, keep_all))), why="déjà appliqué")
+    cur.execute(REVERT, (revision,))
+    cur.execute("select applied_at from public.cv_adaptation where id = %s", (review,))
+    assert cur.fetchone() == (None,)  # redevenu « à appliquer »
+    cur.execute(APPLY, (review, keep_all))  # défait : il se rejoue
+    assert cur.fetchone()[0] != revision
+
+
+def test_un_jury_relance_apres_application_s_applique_a_son_tour(cur, people):
+    alice, _ = people
+    review, ids = done_review(cur, alice)
+    as_user(cur, alice)
+    cur.execute(APPLY, (review, version(ids)))
+    first = cur.fetchone()[0]
+    cur.execute(REVIEW)  # relu sur le CV d'après : même Crible, remis à décider
+    assert cur.fetchone()[0] == review
+    as_service(cur)
+    cur.execute("update public.cv_adaptation set jury_status = 'done' where id = %s", (review,))
+    as_user(cur, alice)
+    plan = json.loads(version(ids, **{ids[2]: {"text": "Order-book simulator in C++"}}))
+    plan = [r for r in plan if r["id"] != ids[3]]  # sortie au premier passage, plus lue
+    cur.execute(APPLY, (review, json.dumps(plan)))
+    second = cur.fetchone()[0]
+    assert second != first
+    assert lines(cur, alice)[ids[2]] == (2, "Order-book simulator in C++", False)
+
+
+def test_un_deplacement_compte_et_se_defait(cur, people):
+    alice, _ = people
+    review, ids = done_review(cur, alice)
+    moved = version(
+        ids,
+        **{
+            ids[1]: {"text": "Built the acquisition pipeline in Python"},
+            ids[2]: {"position": 3},
+            ids[3]: {"position": 2, "removed": False},
+        },
+    )
+    as_user(cur, alice)
+    cur.execute(APPLY, (review, moved))
+    revision = cur.fetchone()[0]
+    cur.execute("select changed from public.cv_base_revision where id = %s", (revision,))
+    assert cur.fetchone() == (2,)
+    assert lines(cur, alice)[ids[2]][0] == 3
+    cur.execute(REVERT, (revision,))
+    assert cur.fetchone()[0] == {"restored": 2, "kept": 0}
+    assert lines(cur, alice)[ids[2]][0] == 2
+
+
+def test_on_n_applique_pas_un_crible_sur_un_cv_reordonne_depuis(db, cur, people):
+    alice, _ = people
+    review, ids = done_review(cur, alice)
+    as_user(cur, alice)
+    cur.execute("update public.cv_line set position = 9 where id = %s", (ids[2],))
+    refused(db, lambda c: (as_user(c, alice), c.execute(APPLY, (review, version(ids)))), why="a changé")
+
+
 def test_on_n_applique_que_son_crible_et_toutes_ses_lignes(db, cur, people):
     alice, bob = people
     review, ids = done_review(cur, alice)

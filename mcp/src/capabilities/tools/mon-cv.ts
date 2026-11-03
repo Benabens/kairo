@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { cvRules, ficheOf, KIND_LABEL, liveLines, readChats, readLines, readMessages } from "../../kairo/cv.js";
-import { inline } from "../../kairo/tiers.js";
+import { shown } from "../../kairo/cv-mask.js";
 
 export default defineTool({
   name: "mon_cv",
@@ -41,7 +41,7 @@ export default defineTool({
           id: l.id,
           type: KIND_LABEL[l.kind] ?? l.kind,
           rubrique: l.section,
-          texte: inline(cvRules.firstLine(l.text), 300),
+          texte: shown(cvRules.firstLine(l.text), 300),
           sous: l.parentId ? (rank.get(l.parentId) ?? null) : null,
           fiche: { elements: view.count, a_confirmer: view.toConfirm, messages: mine.length },
         };

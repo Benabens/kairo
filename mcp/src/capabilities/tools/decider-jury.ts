@@ -2,8 +2,8 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
 import { cvRules, type Decision, readJury, saveChoices } from "../../kairo/cv.js";
+import { carriesMask, shown } from "../../kairo/cv-mask.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
-import { inline } from "../../kairo/tiers.js";
 import { offerArg, requireRead } from "./_cv.js";
 
 const CHOICE = { garder: "keep", ecarter: "dismiss", modifier: "edit" } as const;
@@ -51,10 +51,7 @@ export default defineTool({
     for (const d of input.decisions) {
       const o = all.find((x) => x.id === d.objection);
       if (!o)
-        throw new KairoError(
-          "introuvable",
-          `Pas d'objection « ${inline(d.objection, 8)} » dans ce jury : relis-le avec \`resultat_jury\`.`,
-        );
+        throw new KairoError("introuvable", `Pas d'objection « ${shown(d.objection, 8)} » dans ce jury : relis-le avec \`resultat_jury\`.`);
       if (d.choix === "annuler") {
         choices = cvRules.choose(choices, all, o.id, null);
         continue;
@@ -63,6 +60,12 @@ export default defineTool({
         throw new KairoError("entree_invalide", `${o.id} n'a pas de correction possible : écarte-la, ou corrige la ligne dans l'app.`);
       if (d.choix === "modifier" && !d.texte)
         throw new KairoError("entree_invalide", `Pour modifier ${o.id}, donne le texte de la ligne voulu par la personne (\`texte\`).`);
+      // Les notes et coordonnées sortent masquées de `resultat_jury` : une marque recopiée écraserait la vraie valeur.
+      if (d.choix === "modifier" && d.texte && carriesMask(d.texte))
+        throw new KairoError(
+          "entree_invalide",
+          `Le texte de ${o.id} contient une note ou une coordonnée masquée : modifie cette ligne dans l'app, où elle s'affiche en clair.`,
+        );
       const decision: Decision = {
         choice: CHOICE[d.choix],
         ...(d.texte && d.choix === "modifier" ? { text: d.texte } : {}),

@@ -188,8 +188,8 @@ un appel de plus, compté dans la dépense mais pas comme un nouveau jury.
 Vercel n'appelle aucun modèle. Un message de la Discussion (`cv_chat_send`, 4 000 caractères, clavier ou voix —
 seul le TEXTE de la dictée part, jamais l'audio) ou un Matériau envoyé depuis Claude (`cv_material_add`, MCP,
 20 000 caractères) passe la Discussion de la Ligne en file et ouvre (ou reprend) le seul job `cv_chat` du compte.
-**Un tour = un appel = 1 du quota `cv_chat_turns_per_month`** (150, défaut à confirmer par Ben, hors offre
-affichée ; ≈ 0,002 $ le tour par Haiku 5.5).
+**Un tour = un appel = 1 du quota `cv_chat_turns_per_month`** (100, défaut à confirmer par Ben, hors offre
+affichée ; ≈ 0,003 $ le tour par Haiku 5.5 au majorant).
 
 - Propriétaire → `claude-cli` (voie rapide de `--captures`, une Discussion par passage) ; tout autre compte →
   `sdk` (Railway, même voie rapide), interrupteur `KAIRO_CV_PUBLIC`, plafonds et quota vérifiés AVANT l'appel.

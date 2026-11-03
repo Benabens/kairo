@@ -55,7 +55,7 @@ export interface Objection {
   line: string | null;
   severity: Severity | null;
   judges: Judge[];
-  reasons: { judge: Judge; reason: string }[];
+  reasons: { judge: Judge; reason: string; severity?: Severity }[];
   correction: Correction | null;
   dropped?: { why: string; terms: string[] };
 }
@@ -157,6 +157,8 @@ export const cvRules = rules as unknown as {
   effectiveCorrections(a: Adaptation): unknown[];
   adaptedVersion(base: Adaptation["base"], applied: unknown[]): unknown[];
   basePlan(a: Adaptation): { id: string; position: number; text: string; removed: boolean }[];
+  changedLines(a: Adaptation): { id: string; position: number; text: string; removed: boolean }[];
+  revertMessage(restored: number, kept: number): string;
   digestOf(version: unknown[], header: Adaptation["header"]): string;
   targetsSummary(t: Adaptation["targets"]): string;
   composePdf(version: unknown[], header: Adaptation["header"]): Promise<Uint8Array>;
@@ -308,6 +310,7 @@ const JURY_HINT: Record<string, string> = {
   "cv_review:shape": "La version à appliquer est incomplète : relis le jury avec `resultat_jury`.",
   "cv_review:revision_unknown": "Rien à annuler : aucune application de jury sur ton CV.",
   "cv_review:already_reverted": "Cette application est déjà annulée.",
+  "cv_review:already_applied": "Ce jury est déjà appliqué à ton CV : `annuler_crible` d'abord pour le rejouer.",
 };
 export const juryError = (error: { code?: string; message?: string; hint?: string | null }) => rpcError(error, JURY_HINT);
 

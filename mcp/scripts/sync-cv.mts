@@ -26,7 +26,7 @@ export const CV_RULES_OUT = path.join(MCP, "src", "kairo", "generated", "cv-rule
 const ENTRY = [
   'export { ficheView, parseChatFiche, parseMessages, PART_LABEL, FICHE_PARTS, MATERIAL_LABEL, openerFor } from "./cv/fiche";',
   'export { parseSheet, firstLine } from "./cv/sheet";',
-  'export { parseAdaptation, choose, chooseInConflict, conflictsOf, verdictsOf, battleOf, progressOf, trayOf, needsConfirm, isDecided, effectiveCorrections, adaptedVersion, basePlan, digestOf, targetsSummary, JUDGES, SEVERITIES, isText, panelItems } from "./cv/adapt";',
+  'export { parseAdaptation, choose, chooseInConflict, conflictsOf, verdictsOf, battleOf, progressOf, trayOf, needsConfirm, isDecided, effectiveCorrections, adaptedVersion, basePlan, changedLines, revertMessage, digestOf, targetsSummary, JUDGES, SEVERITIES, isText, panelItems } from "./cv/adapt";',
   'export { composePdf, TooLong } from "./cv/pdf";',
 ].join("\n");
 

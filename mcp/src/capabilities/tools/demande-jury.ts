@@ -2,8 +2,8 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
 import { readJury, sendRequest } from "../../kairo/cv.js";
+import { shown } from "../../kairo/cv-mask.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
-import { inline } from "../../kairo/tiers.js";
 import { offerArg, requireRead } from "./_cv.js";
 import { confirmer } from "./_ecriture.js";
 
@@ -26,7 +26,7 @@ export default defineTool({
     if (!row) throw new KairoError("introuvable", "Pas encore de jury : lance-le avec `lancer_jury`.");
     requireRead(row.adaptation);
     await assertWriteAccess(ctx.db);
-    if ((await confirmer(ctx, `Envoyer au jury ta demande : « ${inline(input.demande, 300)} » ?`)) === "refuse") {
+    if ((await confirmer(ctx, `Envoyer au jury ta demande : « ${shown(input.demande, 300)} » ?`)) === "refuse") {
       return { statut: "refusee" as const, message: "Tu n'as pas confirmé : la demande n'est pas partie." };
     }
     await sendRequest(ctx.db, row.adaptation.id, input.demande);

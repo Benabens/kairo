@@ -749,13 +749,8 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
     email = email_of(client, user_id)
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
-        _update(
-            client,
-            job_id,
-            status="failed",
-            finished_at=now().isoformat(),
-            last_error=f"routage refusé : compte → {wanted}, worker {backend}",
-        )
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
         log(f"  ✗ {job_id[:8]} courrier refusé (compte → {wanted}, worker {backend})")
         return "failed"
     pending = client.rpc("mail_inbound_pending", {"p_user": user_id, "p_limit": 40}).execute().data
@@ -782,24 +777,13 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
         log(f"  · {job_id[:8]} courrier : plafond atteint — reprise {retry:%Y-%m-%d}")
         return "waiting"
     except routing.RoutingError as e:
-        _update(
-            client,
-            job_id,
-            status="failed",
-            finished_at=now().isoformat(),
-            last_error=str(e).replace(email, "[compte]"),
-        )
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=str(e).replace(email, "[compte]"))
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
-    if not _claim(
-        client,
-        job_id,
-        status="running",
-        attempts=attempts,
-        started_at=now().isoformat(),
-        last_error=None,
-        worker=f"{socket.gethostname()}:{os.getpid()}",
-    ):
+    if not _claim(client, job_id, status="running", attempts=attempts,
+                  started_at=now().isoformat(), last_error=None,
+                  worker=f"{socket.gethostname()}:{os.getpid()}"):
         log(f"  · {job_id[:8]} courrier déjà pris par un autre worker — ignoré")
         return "skipped"
     log(f"  ▶ {job_id[:8]} courrier (compte {str(user_id)[:8]}, {backend})")
@@ -808,26 +792,14 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
         report = mail_resend.run_user(client, route.client, user_id)
     except Exception as exc:  # noqa: BLE001 — réseau, Resend : le job repassera
         retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
-        _update(
-            client,
-            job_id,
-            status="waiting",
-            attempts=attempts,
-            run_after=retry.isoformat(),
-            last_error=_capture_failure(exc),
-        )
+        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
+                last_error=_capture_failure(exc))
         log(f"  · {job_id[:8]} courrier interrompu ({_capture_failure(exc)}) — nouvel essai")
         return "waiting"
     finally:
         try:
-            routing.record_usage(
-                client,
-                route,
-                user_id=user_id,
-                job_id=job_id,
-                kind=mail_read.KIND,
-                items=report.read if report else 0,
-            )
+            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
+                                 kind=mail_read.KIND, items=report.read if report else 0)
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
             log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
     # Un message arrivé pendant la lecture a marqué le job « à refaire » (payload.again).
@@ -845,14 +817,8 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
     rows = client.table("llm_job").select("payload").eq("id", job_id).execute().data
     payload = {k: v for k, v in ((rows[0].get("payload") if rows else None) or {}).items()}
     payload.pop("again", None)
-    _update(
-        client,
-        job_id,
-        status="queued",
-        attempts=attempts - 1,
-        run_after=now().isoformat(),
-        payload=payload,
-    )
+    _update(client, job_id, status="queued", attempts=attempts - 1,
+            run_after=now().isoformat(), payload=payload)
     log(f"  · {job_id[:8]} courrier : nouveaux messages pendant la lecture — relancé")
     return "waiting"
 
@@ -893,13 +859,8 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
     email = email_of(client, user_id)
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
-        _update(
-            client,
-            job_id,
-            status="failed",
-            finished_at=now().isoformat(),
-            last_error=f"routage refusé : compte → {wanted}, worker {backend}",
-        )
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=f"routage refusé : compte → {wanted}, worker {backend}")
         log(f"  ✗ {job_id[:8]} Gmail refusé (compte → {wanted}, worker {backend})")
         return "failed"
     account = mail_connect.account_of(client, user_id)
@@ -937,24 +898,13 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
         log(f"  · {job_id[:8]} Gmail : plafond atteint — reprise {retry:%Y-%m-%d}")
         return "waiting"
     except routing.RoutingError as e:
-        _update(
-            client,
-            job_id,
-            status="failed",
-            finished_at=now().isoformat(),
-            last_error=str(e).replace(email, "[compte]"),
-        )
+        _update(client, job_id, status="failed", finished_at=now().isoformat(),
+                last_error=str(e).replace(email, "[compte]"))
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
-    if not _claim(
-        client,
-        job_id,
-        status="running",
-        attempts=attempts,
-        started_at=now().isoformat(),
-        last_error=None,
-        worker=f"{socket.gethostname()}:{os.getpid()}",
-    ):
+    if not _claim(client, job_id, status="running", attempts=attempts,
+                  started_at=now().isoformat(), last_error=None,
+                  worker=f"{socket.gethostname()}:{os.getpid()}"):
         log(f"  · {job_id[:8]} Gmail déjà pris par un autre worker — ignoré")
         return "skipped"
     log(f"  ▶ {job_id[:8]} Gmail (compte {str(user_id)[:8]}, {backend})")
@@ -963,57 +913,33 @@ def run_mail_gmail_job(client, job: dict, backend: str, *, log=print) -> str:
         outcome = mail_connect.run_account(client, route.client, account, now=now(), limit=limit)
     except Exception as exc:  # noqa: BLE001 — réseau, Gmail : le job repassera
         retry = now() + timedelta(minutes=MAIL_RETRY_MIN)
-        _update(
-            client,
-            job_id,
-            status="waiting",
-            attempts=attempts,
-            run_after=retry.isoformat(),
-            last_error=_capture_failure(exc),
-        )
+        _update(client, job_id, status="waiting", attempts=attempts, run_after=retry.isoformat(),
+                last_error=_capture_failure(exc))
         log(f"  · {job_id[:8]} Gmail interrompu ({_capture_failure(exc)}) — nouvel essai")
         return "waiting"
     finally:
         try:
-            routing.record_usage(
-                client,
-                route,
-                user_id=user_id,
-                job_id=job_id,
-                kind=mail_connect.KIND,
-                items=outcome.read if outcome else 0,
-            )
+            routing.record_usage(client, route, user_id=user_id, job_id=job_id,
+                                 kind=mail_connect.KIND, items=outcome.read if outcome else 0)
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
             log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
     cost = _gmail_cost(outcome.usage)
     if outcome.retry_after:
         # Gmail limitait encore le débit après ses attentes : ce qui est lu est gardé, le job
         # repart plus tard — ni un échec, ni une reconnexion.
-        _update(
-            client,
-            job_id,
-            status="waiting",
-            attempts=0,
-            run_after=(now() + outcome.retry_after).isoformat(),
-            last_error=outcome.error,
-        )
-        log(
-            f"  · {job_id[:8]} Gmail : {outcome.read} lu(s), débit limité par Google — "
-            f"reprise dans {int(outcome.retry_after.total_seconds() // 60)} min{cost}"
-        )
+        _update(client, job_id, status="waiting", attempts=0,
+                run_after=(now() + outcome.retry_after).isoformat(), last_error=outcome.error)
+        log(f"  · {job_id[:8]} Gmail : {outcome.read} lu(s), débit limité par Google — "
+            f"reprise dans {int(outcome.retry_after.total_seconds() // 60)} min{cost}")
         return "waiting"
     if outcome.more:
-        _update(
-            client,
-            job_id,
-            status="waiting",
-            attempts=0,
-            run_after=(now() + timedelta(seconds=GMAIL_BACKFILL_NEXT_S)).isoformat(),
-            last_error=None,
-        )
+        _update(client, job_id, status="waiting", attempts=0,
+                run_after=(now() + timedelta(seconds=GMAIL_BACKFILL_NEXT_S)).isoformat(),
+                last_error=None)
         log(f"  ↻ {job_id[:8]} Gmail : {outcome.read} lu(s), rattrapage à suivre{cost}")
         return "waiting"
-    _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=outcome.error)
+    _update(client, job_id, status="done", finished_at=now().isoformat(),
+            last_error=outcome.error)
     log(f"  ✓ {job_id[:8]} Gmail : {outcome.read} lu(s){cost}")
     return "done"
 
@@ -1023,11 +949,9 @@ def _gmail_cost(usage: dict | None) -> str:
     if not usage:
         return ""
     calls = usage.get("calls") or {}
-    s = (
-        f" · {sum(calls.values())} appels Gmail ({calls.get('list', 0)} listes, "
-        f"{calls.get('metadata', 0)} en-têtes, {calls.get('full', 0)} entiers), "
-        f"{usage.get('units', 0)} unités"
-    )
+    s = (f" · {sum(calls.values())} appels Gmail ({calls.get('list', 0)} listes, "
+         f"{calls.get('metadata', 0)} en-têtes, {calls.get('full', 0)} entiers), "
+         f"{usage.get('units', 0)} unités")
     if usage.get("throttled"):
         s += f", {usage['throttled']} refus de débit"
     if usage.get("waited_s"):
@@ -1563,8 +1487,9 @@ def _cv_sheets(client, user_id: str, base: list[dict]) -> dict[str, dict]:
     return {r["id"]: r.get("sheet") or {} for r in rows}
 
 
-def _cv_budget(client, route, user_id: str, job_id: str, items: int):
-    """None si l'appel peut partir ; sinon (raison, reprise) — service coupé, plafond, quota."""
+def _cv_budget(client, route, user_id: str, job_id: str, items: int, kind: str = cv_jury.KIND):
+    """None si l'appel peut partir ; sinon (raison, reprise) — service coupé, plafond, quota.
+    Même règle pour le Jury et la Discussion (`kind` : leur quota)."""
     if route.backend != routing.SDK:
         return None
     try:
@@ -1573,8 +1498,8 @@ def _cv_budget(client, route, user_id: str, job_id: str, items: int):
         routing.check_quota(
             client,
             user_id,
-            estimated_usd=plans.estimate_usd(cv_jury.KIND, 1),
-            kind=cv_jury.KIND,
+            estimated_usd=plans.estimate_usd(kind, 1),
+            kind=kind,
             items=items,
             engaged=routing.engaged_usd(client, exclude_job_id=job_id),
         )
@@ -1585,12 +1510,12 @@ def _cv_budget(client, route, user_id: str, job_id: str, items: int):
     return None
 
 
-def _cv_usage(client, route, user_id: str, job_id: str, items: int, log) -> None:
+def _cv_usage(
+    client, route, user_id: str, job_id: str, items: int, log, kind: str = cv_jury.KIND
+) -> None:
     try:
-        routing.record_usage(
-            client, route, user_id=user_id, job_id=job_id, kind=cv_jury.KIND, items=items
-        )
-    except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer le jury
+        routing.record_usage(client, route, user_id=user_id, job_id=job_id, kind=kind, items=items)
+    except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la passe
         log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
 
 
@@ -1814,28 +1739,6 @@ def _cv_chat_write(client, chat: dict, fields: dict) -> bool:
     return bool(rows)
 
 
-def _cv_chat_budget(client, route, user_id: str, job_id: str):
-    """None si l'appel peut partir ; sinon (raison, reprise) — service coupé, plafond, quota."""
-    if route.backend != routing.SDK:
-        return None
-    try:
-        if not plans.cv_public_open():
-            return ("closed", None)
-        routing.check_quota(
-            client,
-            user_id,
-            estimated_usd=plans.estimate_usd(cv_chat.KIND, 1),
-            kind=cv_chat.KIND,
-            items=1,
-            engaged=routing.engaged_usd(client, exclude_job_id=job_id),
-        )
-    except routing.GlobalCapReached:
-        return ("cap", None)
-    except routing.QuotaExceeded as e:
-        return ("quota", e.retry_at)
-    return None
-
-
 def _cv_chat_sources(client, chat: dict, profile: str) -> cv_chat.Sources | None:
     user_id, line_id = chat["user_id"], chat["line_id"]
     lines = (
@@ -1862,11 +1765,12 @@ def _cv_chat_sources(client, chat: dict, profile: str) -> cv_chat.Sources | None
         profile=profile,
         person_items=person_items,
         fiche=chat.get("fiche") or {},
+        seen=[k for k in sheet.get("seen") or [] if isinstance(k, str)],
     )
 
 
 def _cv_chat_turn(client, route, chat: dict, src, job_id: str, who: str, log) -> None:
-    stop = _cv_chat_budget(client, route, chat["user_id"], job_id)
+    stop = _cv_budget(client, route, chat["user_id"], job_id, 1, kind=cv_chat.KIND)
     if stop:
         reason, retry_at = stop
         _cv_chat_write(
@@ -1882,18 +1786,13 @@ def _cv_chat_turn(client, route, chat: dict, src, job_id: str, who: str, log) ->
         log(f"  ✗ {job_id[:8]} discussion (compte {who}) : {_capture_failure(exc)}")
         return
     finally:
-        try:
-            routing.record_usage(
-                client, route, user_id=chat["user_id"], job_id=job_id, kind=cv_chat.KIND, items=1
-            )
-        except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer le tour
-            log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+        _cv_usage(client, route, chat["user_id"], job_id, 1, log, kind=cv_chat.KIND)
     at = now().isoformat()
     written = _cv_chat_write(
         client,
         chat,
         {
-            "fiche": {"v": 1, "items": got.fiche},
+            "fiche": {"v": 1, "items": got.fiche, "removed": got.removed},
             "fiche_at": at,
             "model": route.client.model,
             "status": "done",
@@ -1908,14 +1807,17 @@ def _cv_chat_turn(client, route, chat: dict, src, job_id: str, who: str, log) ->
         )
         return
     if got.reply:
-        client.table("cv_line_message").insert(
-            {
-                "user_id": chat["user_id"],
-                "line_id": chat["line_id"],
-                "author": "kairo",
-                "body": got.reply,
-            }
-        ).execute()
+        try:
+            client.table("cv_line_message").insert(
+                {
+                    "user_id": chat["user_id"],
+                    "line_id": chat["line_id"],
+                    "author": "kairo",
+                    "body": got.reply,
+                }
+            ).execute()
+        except Exception as exc:  # noqa: BLE001 — la fiche est écrite ; seule la question manque
+            log(f"  ⚠ {job_id[:8]} question de Kairo non écrite ({type(exc).__name__})")
     log(
         f"  ✓ {job_id[:8]} discussion : fiche de {len(got.fiche)} élément(s), "
         f"{got.rejected} écart(s)"

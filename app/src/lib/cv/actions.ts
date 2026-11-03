@@ -35,7 +35,8 @@ export async function loadCv(): Promise<CvLoad> {
     const [read, files, chats] = await Promise.all([
       readCv(me.sb),
       me.sb.storage.from(DOCUMENT_BUCKET).list(me.userId, { limit: 20 }),
-      readChats(me.sb).catch(() => ({ available: false as const })),
+      // Sans la 198 : « pas encore ouverte » (l'ancienne fiche) ; une vraie panne se dit, jamais l'ancienne fiche en silence.
+      readChats(me.sb),
     ]);
     const hasPdf = (files.data ?? []).some((f) => f.name === DOCUMENTS.cv.stored);
     if (!read.available) return { ok: true, mode: "closed", lines: [], hasPdf, chats: {}, chatOpen: false };

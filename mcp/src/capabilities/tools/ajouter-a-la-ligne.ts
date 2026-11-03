@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { addMaterial, cvRules, KIND_LABEL, MATERIAL_KIND, readLines, resolveLine } from "../../kairo/cv.js";
+import { shown } from "../../kairo/cv-mask.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
-import { inline } from "../../kairo/tiers.js";
 import { confirmer, uuidArg } from "./_ecriture.js";
 
 const NATURE_LABEL = {
@@ -19,7 +19,9 @@ export default defineTool({
   description:
     "Ajoute du matériau à une ligne du CV dans Kairo : un texte, des notes, le résumé d'un dépôt de code, d'un document ou d'une " +
     "conversation qui parle de ce projet ou de cette expérience. Il apparaît dans la discussion de la ligne comme une source " +
-    "(« ajouté depuis Claude ») et Kairo met la fiche de la ligne à jour (quelques secondes à une minute). N'y mets que ce que la " +
+    "(« ajouté depuis Claude ») et Kairo met la fiche de la ligne à jour (de quelques secondes à une ou deux minutes). 20 000 " +
+    "caractères au plus ; Kairo lit d'abord le plus récent de la discussion (30 000 caractères en tout) : pour un dépôt ou un long " +
+    "document, envoie un résumé de ce que la personne y a fait plutôt que le texte entier. N'y mets que ce que la " +
     "personne a fait ou dit elle-même, sans rien inventer : chaque chiffre de la fiche devra venir d'une source. Jamais de note " +
     "scolaire ni de coordonnée. La ligne : `ligne_id` ou `numero` (de `mon_cv`). Demande la confirmation avant d'écrire.",
   input: z.object({
@@ -41,10 +43,10 @@ export default defineTool({
   async run(ctx, input) {
     const lines = await readLines(ctx.db);
     const line = resolveLine(lines, input);
-    const label = `[${KIND_LABEL[line.kind] ?? line.kind}] « ${inline(cvRules.firstLine(line.text), 120)} »`;
-    const out = { ligne: { id: line.id, texte: inline(cvRules.firstLine(line.text), 300) } };
+    const label = `[${KIND_LABEL[line.kind] ?? line.kind}] « ${shown(cvRules.firstLine(line.text), 120)} »`;
+    const out = { ligne: { id: line.id, texte: shown(cvRules.firstLine(line.text), 300) } };
     await assertWriteAccess(ctx.db);
-    const what = `${NATURE_LABEL[input.nature]}${input.titre ? ` « ${inline(input.titre, 80)} »` : ""}, ${input.contenu.length.toLocaleString("fr-FR")} caractères`;
+    const what = `${NATURE_LABEL[input.nature]}${input.titre ? ` « ${shown(input.titre, 80)} »` : ""}, ${input.contenu.length.toLocaleString("fr-FR")} caractères`;
     if (
       (await confirmer(ctx, `Ajouter ce ${what} à la ligne ${label} de ton CV ? Kairo s'en servira comme source pour sa fiche.`)) ===
       "refuse"

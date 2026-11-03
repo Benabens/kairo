@@ -40,10 +40,14 @@ FACT_PARTS = ("context", "did", "results")
 MAX_OUTPUT_TOKENS = 3000
 # Un tour : quelques secondes par l'API, jusqu'à une minute ou deux avec `claude -p`.
 CALL_TIMEOUT_S = 150.0
+# Le prompt montre les 60 derniers messages, dans une borne TOTALE (les plus récents d'abord ; un
+# message coupé le dit) ; toute la Discussion reste une Source pour l'ancrage.
 MAX_MESSAGES = 60
 MAX_MESSAGE_CHARS = 4000
-MAX_MATERIAL_CHARS = 12000
-MAX_ITEMS = 40
+MAX_MATERIAL_CHARS = 20000
+MAX_PROMPT_CHARS = 30000
+MAX_ITEMS = 60
+MAX_REMOVED = 60
 MAX_TEXT = 600
 MAX_REPLY = 400
 # Ce que dit Kairo quand sa question avance un chiffre ou une coordonnée qu'aucune Source ne
@@ -75,10 +79,12 @@ class Sources:
 
     line: dict
     family: list[dict]
-    messages: list[dict]
+    messages: list[dict]  # toute la Discussion, dans l'ordre
     profile: str
     person_items: list[dict] = field(default_factory=list)
     fiche: dict = field(default_factory=dict)
+    # Les clés que la personne a retirées de sa Fiche (`cv_line.sheet.seen`).
+    seen: set[str] = field(default_factory=set)
     texts: dict[str, str] = field(
         default_factory=dict
     )  # étiquette → texte masqué (ce que lit le modèle)
@@ -94,6 +100,7 @@ class Sources:
         profile: str = "",
         person_items: list[dict] | None = None,
         fiche: dict | None = None,
+        seen: list[str] | None = None,
     ) -> Sources:
         by_id = {r["id"]: r for r in lines}
         line = by_id[line_id]
@@ -106,10 +113,11 @@ class Sources:
         src = cls(
             line,
             family,
-            sorted(messages, key=lambda m: str(m.get("created_at") or ""))[-MAX_MESSAGES:],
+            sorted(messages, key=lambda m: str(m.get("created_at") or "")),
             _mask(profile),
             list(person_items or []),
             fiche if isinstance(fiche, dict) else {},
+            set(seen or []),
         )
         for i, r in enumerate(family):
             src._add(f"L{i + 1}", f"line:{r['id']}", r["text"])
@@ -137,6 +145,24 @@ class Sources:
         self.texts[label] = _mask(text)
         self.refs[label] = ref
 
+    def label_of(self, ref: str) -> str | None:
+        """L'étiquette d'une référence stable (« msg:… » → « P3 »), pour reprendre une citation."""
+        return next((label for label, r in self.refs.items() if r == ref), None)
+
+    def previous_items(self) -> list[dict]:
+        items = self.fiche.get("items") if isinstance(self.fiche, dict) else None
+        return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+    def removed_items(self) -> list[dict]:
+        """Ce que la personne a retiré de sa Fiche : gardé (texte compris) pour que le modèle ne le
+        remette pas, même reformulé."""
+        kept = self.fiche.get("removed") if isinstance(self.fiche, dict) else None
+        out = [r for r in kept if isinstance(r, dict)] if isinstance(kept, list) else []
+        for it in self.previous_items():
+            if it.get("key") in self.seen and not any(r.get("key") == it.get("key") for r in out):
+                out.append({"key": it.get("key"), "part": it.get("part"), "text": it.get("text")})
+        return out[-MAX_REMOVED:]
+
     def known_texts(self) -> list[str]:
         """Les textes d'où un nombre, un outil ou un lien peut venir (jamais une question de Kairo)."""
         return list(self.texts.values())
@@ -153,6 +179,7 @@ SCHEMA_EXAMPLE = {
         {"part": "questions", "text": "la question d'un recruteur", "answer": "la réponse de la personne, ou \"\"", "sources": [{"ref": "P3", "quote": "…"}]},
         {"part": "pitfalls", "text": "ce qu'il ne faut pas dire", "say": "ce qu'il faut dire à la place", "why": "pourquoi"},
     ],
+    "retire": ["clé d'un élément des tours précédents qu'un message plus récent contredit"],
 }  # fmt: skip
 
 
@@ -174,7 +201,7 @@ def system_prompt() -> str:
             "3. Écris chaque élément à la première personne, comme la personne le dirait, en une ou deux phrases. Garde qui fait quoi et à qui sont les choses : « ses mails » (ceux de quelqu'un d'autre) ne devient jamais « mes mails », « l'équipe a fait » ne devient jamais « j'ai fait ».",
             "4. Range CHAQUE fait de CHAQUE message de la personne (P…) et de chaque ajout (M…), même s'il ne répond pas à ta dernière question : rien de ce qu'elle a dit ne doit manquer à la fiche.",
             "5. Ce qu'elle a écrit elle-même (F…) est définitif : ne le répète pas, ne le contredis pas.",
-            "6. Si deux messages se contredisent, garde le plus récent.",
+            "6. Si deux messages se contredisent, garde le plus récent ; un élément des tours précédents qu'il contredit va dans « retire » (sa clé). Un élément retiré par la personne ne revient jamais, même reformulé.",
             f"7. {MAX_ITEMS} éléments au plus.",
             "",
             "Réponds UNIQUEMENT avec UN objet JSON de cette forme, sans texte autour :",
@@ -192,37 +219,61 @@ def user_prompt(src: Sources) -> str:
         out.append(f"{label} [{kind}] {tag}{_one_line(src.texts[label])}")
     if "N" in src.texts:
         out += ["", f"N (l'ancienne fiche de la personne) : {_one_line(src.texts['N'])}"]
-    out += ["", "La discussion, dans l'ordre :"]
+    out += ["", "La discussion, dans l'ordre (les messages les plus anciens peuvent manquer ici) :"]
+    labels: dict[str, str] = {}
     people = materials = 0
     for m in src.messages:
         if m.get("author") == "person":
             people += 1
-            out.append(f"P{people} (la personne) : {src.texts[f'P{people}']}")
+            labels[m["id"]] = f"P{people}"
         elif m.get("author") == "claude":
             materials += 1
+            labels[m["id"]] = f"M{materials}"
+    # Les plus récents d'abord, dans la borne totale ; puis remis dans l'ordre.
+    shown: list[str] = []
+    budget = MAX_PROMPT_CHARS
+    for m in reversed(src.messages[-MAX_MESSAGES:]):
+        if budget <= 0:
+            break
+        label = labels.get(m["id"])
+        body = src.texts[label] if label else _mask(m["body"])
+        if len(body) > budget:
+            body = body[: max(0, budget)].rstrip() + " … (tronqué)"
+        budget -= len(body)
+        if m.get("author") == "person":
+            shown.append(f"{label} (la personne) : {body}")
+        elif m.get("author") == "claude":
             nature = MATERIAL_KIND.get(str(m.get("kind") or "text"), "texte")
             title = f" « {_mask(m['title'])} »" if m.get("title") else ""
-            out.append(
-                f"M{materials} (ajouté depuis Claude, {nature}{title}) : {src.texts[f'M{materials}']}"
-            )
+            shown.append(f"{label} (ajouté depuis Claude, {nature}{title}) : {body}")
         else:
-            out.append(f"Q (question de Kairo, pas une source) : {_mask(m['body'])}")
-    if len(out) and out[-1] == "La discussion, dans l'ordre :":
-        out.append("(rien encore : pose la première question)")
+            shown.append(f"Q (question de Kairo, pas une source) : {body}")
+    out += list(reversed(shown)) or ["(rien encore : pose la première question)"]
     if src.person_items:
         out += ["", "Ce que la personne a écrit elle-même dans sa fiche (définitif) :"]
         out += [
             f"F{i + 1} [{it.get('part')}] {src.texts[f'F{i + 1}']}"
             for i, it in enumerate(src.person_items)
         ]
-    items = src.fiche.get("items") if isinstance(src.fiche, dict) else None
-    if isinstance(items, list) and items:
-        out += ["", "La fiche rangée au tour précédent (à reprendre et compléter) :"]
+    previous = [it for it in src.previous_items() if it.get("key") not in src.seen]
+    if previous:
         out += [
-            f"- [{it.get('part')}] {_mask(it.get('text'))}"
-            for it in items[:MAX_ITEMS]
-            if isinstance(it, dict)
+            "",
+            "La fiche rangée aux tours précédents. Reprends chaque élément (avec sa source) sauf s'il est contredit par un message plus récent ; pour en retirer un, mets sa clé dans « retire » :",
         ]
+        for it in previous[:MAX_ITEMS]:
+            cites = "; ".join(
+                f"{src.label_of(r.get('ref', '')) or '?'} « {_mask(r.get('quote'))} »"
+                for r in it.get("sources") or []
+                if isinstance(r, dict)
+            )
+            out.append(
+                f"- {it.get('key')} [{it.get('part')}] {_mask(it.get('text'))}{f' (d’après {cites})' if cites else ''}"
+            )
+    removed = src.removed_items()
+    if removed:
+        out += ["", "Éléments retirés par la personne : ne les remets JAMAIS, même reformulés :"]
+        out += [f"- [{r.get('part')}] {_mask(r.get('text'))}" for r in removed]
     if src.profile.strip():
         out += ["", "PR (le profil candidat de la personne) :", src.profile]
     return "\n".join(out)
@@ -236,6 +287,8 @@ class Turn:
     reply: str
     fiche: list[dict]
     rejected: int
+    # Ce que la personne a retiré, gardé pour les tours suivants (jamais remontré).
+    removed: list[dict] = field(default_factory=list)
 
 
 def _str(value: object, limit: int) -> str:
@@ -255,7 +308,8 @@ def _sources(raw: object, src: Sources) -> list[dict]:
     for r in raw if isinstance(raw, list) else []:
         if not isinstance(r, dict):
             continue
-        label = _str(r.get("ref"), 8).upper()
+        raw_ref = _str(r.get("ref"), 80)
+        label = raw_ref.upper() if len(raw_ref) <= 8 else (src.label_of(raw_ref) or "")
         quote = _str(r.get("quote"), 300)
         text = src.texts.get(label)
         if text is None or not quote or _masked(quote) or not cv_sheet.quote_in(text, quote):
@@ -310,8 +364,32 @@ def ground_item(raw: object, src: Sources) -> dict | None:
     return {**out, "sources": sources}
 
 
+def _carried(item: dict, src: Sources) -> dict | None:
+    """Un élément d'un tour précédent, repris tel quel si TOUTES ses citations se retrouvent encore
+    et qu'aucun de ses nombres n'est sorti des sources (un message retiré : il tombe)."""
+    part, text = item.get("part"), item.get("text")
+    if part not in PARTS or not isinstance(text, str) or not text.strip():
+        return None
+    cites = [r for r in item.get("sources") or [] if isinstance(r, dict)]
+    for r in cites:
+        label = src.label_of(str(r.get("ref") or ""))
+        source = src.texts.get(label or "")
+        if source is None or not cv_sheet.quote_in(source, str(r.get("quote") or "")):
+            return None
+    if part not in ("questions", "pitfalls") and not cites:
+        return None
+    said = " ".join(str(item.get(k) or "") for k in ("text", "answer", "say", "why"))
+    if figures.added(said, *src.known_texts()):
+        return None
+    return item
+
+
 def ground(answer: object, src: Sources) -> Turn:
-    """La réponse du modèle → la question suivante et la Fiche ancrée (sans doublon)."""
+    """La réponse du modèle → la question suivante et la Fiche ancrée (sans doublon).
+
+    Rien ne se perd d'un tour à l'autre : un élément précédent que le modèle n'a pas redit est
+    repris si ses sources tiennent encore, sauf s'il le retire (« retire ») ou si la personne l'a
+    retiré (`seen`). Un élément retiré par la personne ne revient pas, même reformulé."""
     answer = answer if isinstance(answer, dict) else {}
     reply = _str(answer.get("reply"), MAX_REPLY)
     if reply and (
@@ -320,6 +398,15 @@ def ground(answer: object, src: Sources) -> Turn:
         or figures.added(reply, *src.known_texts())
     ):
         reply = FALLBACK_REPLY
+    removed = src.removed_items()
+    gone = {(str(r.get("part")), cv_sheet.fold(str(r.get("text") or "")).strip()) for r in removed}
+    gone_keys = {str(r.get("key")) for r in removed} | src.seen
+    raw_retire = answer.get("retire")
+    retired = (
+        {str(k) for k in raw_retire if isinstance(k, str)}
+        if isinstance(raw_retire, list)
+        else set()
+    )
     raw_items = answer.get("fiche")
     kept: list[dict] = []
     rejected = 0
@@ -328,12 +415,23 @@ def ground(answer: object, src: Sources) -> Turn:
         if item is None:
             rejected += 1
             continue
+        if item["key"] in gone_keys or (item["part"], cv_sheet.fold(item["text"]).strip()) in gone:
+            continue
         if any(k["key"] == item["key"] for k in kept):
             continue
         kept.append(item)
         if len(kept) == MAX_ITEMS:
             break
-    return Turn(reply, kept, rejected)
+    for prev in src.previous_items():
+        if len(kept) >= MAX_ITEMS:
+            break
+        key = str(prev.get("key") or "")
+        if not key or key in gone_keys or key in retired or any(k["key"] == key for k in kept):
+            continue
+        carried = _carried(prev, src)
+        if carried is not None:
+            kept.append(carried)
+    return Turn(reply, kept, rejected, removed)
 
 
 def turn(llm_client, src: Sources) -> Turn:

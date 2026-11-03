@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { basePlan, battleOf, parseAdaptation, targetsSummary, verdictsOf, type BaseLine } from "../cv/adapt.ts";
+import { basePlan, battleOf, changedLines, parseAdaptation, revertMessage, targetsSummary, verdictsOf, type BaseLine } from "../cv/adapt.ts";
 
 // Le jury refait le 02/11 (complément de Ben) : verdict rédigé par chaque Juge, ordre de bataille,
 // Crible sans offre, et la Version du Crible appliquée au CV de base.
@@ -72,11 +72,42 @@ test("appliquer le Crible envoie toutes les lignes : la nouvelle version, et ce 
   assert.deepEqual(basePlan(a), [
     { id: "xp", position: 0, text: "NanoSynex — Software Engineering Intern", removed: false },
     { id: "b1", position: 1, text: "Built the Python data-acquisition pipeline", removed: false },
-    { id: "sk", position: 2, text: "Languages: Python, C/C++", removed: false },
-    // Retirée avec son entrée : elles sortent du CV de base, jamais supprimées (« hors du CV actuel »).
+    // Les places d'origine sont reprises dans l'ordre de la version : une ligne qui ne bouge pas garde la sienne.
+    { id: "sk", position: 4, text: "Languages: Python, C/C++", removed: false },
+    // Retirée avec son entrée : elles sortent du CV de base, jamais supprimées (« hors du CV actuel »), à leur place.
     { id: "pr", position: 2, text: "Sneaker Resale Venture", removed: true },
     { id: "p1", position: 3, text: "Bot that bought 300 pairs", removed: true },
   ]);
+  // Deux lignes changent vraiment (un texte, une rubrique retirée avec sa puce) : trois lignes.
+  assert.deepEqual(changedLines(a).map((l) => l.id), ["b1", "pr", "p1"]);
+});
+
+test("une rubrique déplacée reprend les places d'origine dans le nouvel ordre", () => {
+  const a = row({
+    objections: [{ id: "o1", line: "pr", severity: "important", judges: ["recruiter"], reasons: [{ judge: "recruiter", reason: "Le projet d'abord." }], correction: { action: "move", before: "xp", after: null, scope: "section" } }],
+    decisions: { o1: { choice: "keep" } },
+  });
+  assert.deepEqual(basePlan(a).map((l) => [l.id, l.position, l.removed]), [["pr", 0, false], ["p1", 1, false], ["xp", 2, false], ["b1", 3, false], ["sk", 4, false]]);
+  assert.deepEqual(changedLines(a).map((l) => l.id), ["pr", "p1", "xp", "b1"]);
+});
+
+test("chaque Juge garde sa gravité quand deux objections se fondent", () => {
+  const a = row({
+    objections: [{ id: "o1", line: "pr", severity: "blocking", judges: ["ats", "recruiter"], reasons: [{ judge: "ats", reason: "Hors sujet.", severity: "minor" }, { judge: "recruiter", reason: "Scalping par bot.", severity: "blocking" }], correction: { action: "remove" } }],
+  });
+  assert.deepEqual(a.objections[0].reasons.map((r) => [r.judge, r.severity]), [["ats", "minor"], ["recruiter", "blocking"]]);
+  const verdicts = verdictsOf(a);
+  assert.equal(verdicts.find((v) => v.judge === "ats")?.worst, "minor");
+  assert.equal(verdicts.find((v) => v.judge === "recruiter")?.worst, "blocking");
+  // Un témoin d'avant (raisons sans gravité) prend celle de l'objection.
+  assert.equal(verdictsOf(row()).find((v) => v.judge === "recruiter")?.worst, "blocking");
+});
+
+test("revenir à l'avant se dit en clair", () => {
+  assert.equal(revertMessage(3, 0), "Ton CV est revenu à l'avant : 3 lignes reprises.");
+  assert.equal(revertMessage(1, 2), "Ton CV est revenu à l'avant : 1 ligne reprise ; 2 que tu as changées depuis sont gardées.");
+  assert.equal(revertMessage(0, 1), "Rien à reprendre : la ligne que tu as changée depuis est gardée.");
+  assert.equal(revertMessage(0, 0), "Ton CV est revenu à l'avant.");
 });
 
 test("rien de décidé : appliquer ne change rien", () => {

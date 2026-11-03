@@ -76,8 +76,8 @@ comptes, rejouée puis retirée ; les tests SQL de la 165 et de la 179 retirent 
 
 ## Décisions prises par défaut — à confirmer par Ben
 
-- **Quota de la Discussion** : 150 tours / mois pour un compte Pro (≈ 0,002 $ le tour ; un Pro au maximum de tous
-  ses quotas reste sous 4 $, test à jour). Le chef du jury entre dans la même passe (1 du quota des fiches).
+- **Quota de la Discussion** : 100 tours / mois pour un compte Pro (≈ 0,003 $ le tour au majorant, 14 000 / 2 000
+  tokens ; un Pro au maximum de tous ses quotas reste sous 4 $ — à 150 tours il passait à 4,10 $, test à jour). Le chef du jury entre dans la même passe (1 du quota des fiches).
 - **Cibles** = intitulé recherché + mots-clés du profil + entreprises rêve / cible ; sans cibles, le jury lit le CV
   pour les postes qu'il décrit (le bloc le dit et mène à Réglages).
 - **« Proposer les fiches » a disparu de /cv** quand la 198 est là (la Discussion le remplace) ; le job `cv_sheet` et

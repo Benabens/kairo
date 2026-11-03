@@ -476,6 +476,7 @@ declare
   v_after  jsonb;
   v_rev    uuid;
   v_changed integer;
+  v_applied timestamptz;
 begin
   if v_uid is null then
     raise exception 'cv_base_apply : session requise' using errcode = '42501';
@@ -483,23 +484,29 @@ begin
   if not public.kairo_has_access() then
     raise exception 'Abonnement Kairo requis : abonne-toi pour continuer.' using errcode = '42501', hint = 'cv_jury:paywall';
   end if;
-  select base into v_base from public.cv_adaptation
-   where id = p_adaptation and user_id = v_uid and scope = 'base';
+  select base, applied_at into v_base, v_applied from public.cv_adaptation
+   where id = p_adaptation and user_id = v_uid and scope = 'base'
+   for update;
   if not found then
     raise exception 'cv_base_apply : crible inconnu' using errcode = '22023', hint = 'cv_review:unknown';
+  end if;
+  -- Un Crible lu s'applique une fois : pour le rejouer, on défait d'abord son application (un jury
+  -- relancé, lu sur le CV d'après, remet `applied_at` à vide et s'applique de nouveau).
+  if v_applied is not null then
+    raise exception 'cv_base_apply : ce crible est déjà appliqué' using errcode = '22023', hint = 'cv_review:already_applied';
   end if;
   if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) > 300 then
     raise exception 'cv_base_apply : de 1 à 300 lignes' using errcode = '22023', hint = 'cv_review:shape';
   end if;
-  -- Le CV de base n'a pas changé depuis le Crible : mêmes Lignes, mêmes textes.
+  -- Le CV de base n'a pas changé depuis le Crible : mêmes Lignes, mêmes textes, même ordre.
   if exists (
-       (select (b ->> 'id')::uuid, b ->> 'text' from jsonb_array_elements(v_base) b)
+       (select (b ->> 'id')::uuid, b ->> 'text', (b ->> 'position')::integer from jsonb_array_elements(v_base) b)
        except
-       (select l.id, l.text from public.cv_line l where l.user_id = v_uid and l.retired_at is null))
+       (select l.id, l.text, l.position from public.cv_line l where l.user_id = v_uid and l.retired_at is null))
      or exists (
-       (select l.id, l.text from public.cv_line l where l.user_id = v_uid and l.retired_at is null)
+       (select l.id, l.text, l.position from public.cv_line l where l.user_id = v_uid and l.retired_at is null)
        except
-       (select (b ->> 'id')::uuid, b ->> 'text' from jsonb_array_elements(v_base) b)) then
+       (select (b ->> 'id')::uuid, b ->> 'text', (b ->> 'position')::integer from jsonb_array_elements(v_base) b)) then
     raise exception 'cv_base_apply : ton CV de base a changé depuis le crible, relance-le' using errcode = '22023', hint = 'cv_review:base_changed';
   end if;
   v_ids := array(select (b ->> 'id')::uuid from jsonb_array_elements(v_base) b order by 1);
@@ -531,7 +538,8 @@ begin
     from public.cv_line l where l.user_id = v_uid and l.id = any(v_ids);
   select count(*) into v_changed
     from jsonb_array_elements(v_before) b join jsonb_array_elements(v_after) a on a ->> 'id' = b ->> 'id'
-   where a ->> 'text' is distinct from b ->> 'text' or a -> 'retired' is distinct from b -> 'retired';
+   where a ->> 'text' is distinct from b ->> 'text' or a -> 'retired' is distinct from b -> 'retired'
+      or a -> 'position' is distinct from b -> 'position';
 
   insert into public.cv_base_revision (user_id, adaptation_id, before, after, changed)
   values (v_uid, p_adaptation, v_before, v_after, v_changed)
@@ -587,6 +595,9 @@ begin
     end if;
   end loop;
   update public.cv_base_revision set reverted_at = now() where id = p_revision and user_id = v_uid;
+  -- Le Crible redevient « à appliquer » (il se rejoue tel quel si rien n'a bougé depuis).
+  update public.cv_adaptation set applied_at = null
+   where id = v_rev.adaptation_id and user_id = v_uid;
   return jsonb_build_object('restored', v_restored, 'kept', v_kept);
 end $$;
 revoke all on function public.cv_base_revert(uuid) from public, anon;

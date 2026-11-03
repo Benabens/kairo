@@ -1,6 +1,6 @@
 // Généré par `npm run sync:cv` depuis app/src/lib/cv/ (fiche, adapt, pdf et ce qu'ils importent). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 8fd3e5d78a284b6589ac72646a7aefdf76f6df77cdfc92c5da9323963acb8911
+// Empreinte du regroupement : 7042746ac764729428aed67d13e417d4831c63b5c4945c5bcce7178792005c0d
 // @ts-nocheck — typé par la façade src/kairo/cv.ts.
 
 // ../app/src/lib/cv/numbers.ts
@@ -511,7 +511,7 @@ function parseObjection(v) {
   const judges = strings(v.judges).filter((j) => JUDGE_SET.has(j));
   const reasons = (Array.isArray(v.reasons) ? v.reasons : [])
     .filter(isObj3)
-    .map((r) => ({ judge: str3(r.judge), reason: str3(r.reason) }))
+    .map((r) => ({ judge: str3(r.judge), reason: str3(r.reason), ...(SEVERITIES.includes(r.severity) ? { severity: r.severity } : {}) }))
     .filter((r) => JUDGE_SET.has(r.judge) && r.reason);
   const request = judges.includes("request");
   const severity = request ? null : SEVERITIES.includes(v.severity) ? v.severity : "minor";
@@ -794,7 +794,6 @@ function adaptedVersion(base, applied) {
   const flat = sections.flatMap((s) => s.blocks.flatMap((b) => [b.head, ...b.bullets]));
   return flat.map((l, position) => ({ ...l, position, change: l.change ?? (moved.has(l.id) ? "move" : null) }));
 }
-var worstOf = (os) => SEVERITIES.find((s) => os.some((o) => o.severity === s)) ?? null;
 function trayOf(o) {
   if (!o.correction || !o.line) return "none";
   return needsConfirm(o) ? "confirm" : "decide";
@@ -823,7 +822,8 @@ function verdictsOf(a) {
   const judges = [...JUDGES, ...(a.requestCorrections.length ? ["request"] : [])];
   return judges.map((judge) => {
     const mine = all.filter((o) => o.judges.includes(judge));
-    const worst = worstOf(mine);
+    const own = mine.map((o) => o.reasons.find((r) => r.judge === judge)?.severity ?? o.severity);
+    const worst = SEVERITIES.find((s) => own.includes(s)) ?? null;
     const decidable = mine.filter((o) => trayOf(o) !== "none");
     const decided = decidable.filter((o) => isDecided(o, a.decisions[o.id])).length;
     return { judge, said: a.verdicts?.[judge] ?? null, worst, total: mine.length, open: decidable.length - decided, decided };
@@ -851,10 +851,32 @@ function targetsSummary(t) {
 function basePlan(a) {
   const version = adaptedVersion(a.base, effectiveCorrections(a));
   const kept = new Set(version.map((l) => l.id));
+  const out = a.base.filter((l) => !kept.has(l.id));
+  const places = a.base
+    .filter((l) => kept.has(l.id))
+    .map((l) => l.position)
+    .sort((x, y) => x - y);
   return [
-    ...version.map((l) => ({ id: l.id, position: l.position, text: l.text, removed: false })),
-    ...a.base.filter((l) => !kept.has(l.id)).map((l) => ({ id: l.id, position: l.position, text: l.text, removed: true })),
+    ...version.map((l, i) => ({ id: l.id, position: places[i] ?? l.position, text: l.text, removed: false })),
+    ...out.map((l) => ({ id: l.id, position: l.position, text: l.text, removed: true })),
   ];
+}
+function changedLines(a) {
+  const before = new Map(a.base.map((l) => [l.id, l]));
+  return basePlan(a).filter((p) => {
+    const b = before.get(p.id);
+    return !b || p.removed || p.text !== b.text || p.position !== b.position;
+  });
+}
+function revertMessage(restored, kept) {
+  const s = (n) => (n > 1 ? "s" : "");
+  if (!restored && !kept) return "Ton CV est revenu à l'avant.";
+  if (!restored)
+    return kept > 1
+      ? `Rien à reprendre : les ${kept} lignes que tu as changées depuis sont gardées.`
+      : "Rien à reprendre : la ligne que tu as changée depuis est gardée.";
+  const back = `Ton CV est revenu à l'avant : ${restored} ligne${s(restored)} reprise${s(restored)}`;
+  return kept ? `${back} ; ${kept} que tu as changée${s(kept)} depuis ${kept > 1 ? "sont gardées" : "est gardée"}.` : `${back}.`;
 }
 function progressOf(a) {
   const open = [...a.objections, ...a.requestCorrections].filter((o) => trayOf(o) !== "none");
@@ -1153,6 +1175,7 @@ export {
   adaptedVersion,
   basePlan,
   battleOf,
+  changedLines,
   choose,
   chooseInConflict,
   composePdf,
@@ -1175,6 +1198,7 @@ export {
   parseMessages,
   parseSheet,
   progressOf,
+  revertMessage,
   SEVERITIES,
   TooLong,
   targetsSummary,

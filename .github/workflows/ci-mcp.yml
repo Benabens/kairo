@@ -37,6 +37,8 @@ on:
       - "app/src/lib/cv/entry.ts"
       - "app/src/lib/cv/numbers.ts"
       - "app/src/lib/cv/split.ts"
+      # Témoin partagé worker ↔ MCP des masques (notes scolaires, coordonnées) : src/kairo/cv-mask.test.mts.
+      - "scraper/tests/fixtures/cvjury/masks.json"
       - "!**/*.md"
   workflow_dispatch:
 

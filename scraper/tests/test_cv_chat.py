@@ -369,6 +369,42 @@ class CvChatJobTests(unittest.TestCase):
             if m["author"] == "kairo" and m.get("id") != "m1"
         ]
 
+    def test_what_the_person_removed_is_told_to_the_model_and_kept_out(self) -> None:
+        line = next(r for r in self.store["cv_line"] if r["id"] == "b1")
+        line["sheet"] = {**(line.get("sheet") or {}), "seen": ["stack:fa"]}
+        self._chat()["fiche"] = {
+            "v": 1,
+            "items": [
+                {
+                    "key": "stack:fa",
+                    "part": "stack",
+                    "text": "FastAPI",
+                    "sources": [{"ref": "msg:m2", "quote": "en FastAPI et Postgres"}],
+                }
+            ],
+        }
+        model = FakeChat(billed=True)
+        self.assertEqual(self._run(self._job(), model), "done")
+        self.assertIn("retirés par la personne", model.seen[0][1])
+        fiche = self._chat()["fiche"]
+        self.assertNotIn("stack:fa", [i["key"] for i in fiche["items"]])
+        self.assertEqual(fiche["removed"], [{"key": "stack:fa", "part": "stack", "text": "FastAPI"}])
+
+    def test_a_question_that_cannot_be_written_never_loses_the_fiche(self) -> None:
+        table = self.db.table
+
+        def failing(name):
+            got = table(name)
+            if name == "cv_line_message":
+                got.insert = mock.Mock(side_effect=RuntimeError("panne"))
+            return got
+
+        self.db.table = failing
+        self.assertEqual(self._run(self._job(), FakeChat(billed=True)), "done")
+        self.assertEqual(self._chat()["status"], "done")
+        self.assertEqual(len(self._chat()["fiche"]["items"]), 1)
+        self.assertTrue(any("question de Kairo non écrite" in m for m in self.logs))
+
     def test_a_turn_ranges_the_fiche_and_asks_the_next_question(self) -> None:
         model = FakeChat(billed=True)
         self.assertEqual(self._run(self._job(), model), "done")
@@ -447,3 +483,111 @@ class PlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CarryTests(unittest.TestCase):
+    """Relecture du 03/11 : la Fiche ne perd rien d'un tour à l'autre, un élément retiré ne revient
+    pas (même reformulé), un message sorti de la fenêtre du prompt reste une Source, et le prompt a
+    une borne totale."""
+
+    PREVIOUS = {
+        "v": 1,
+        "items": [
+            {
+                "key": "did:old",
+                "part": "did",
+                "text": "J'ai écrit seul le pipeline.",
+                "sources": [{"ref": "msg:m2", "quote": "J'ai écrit seul le pipeline"}],
+            },
+            {
+                "key": "stack:pg",
+                "part": "stack",
+                "text": "Postgres",
+                "sources": [{"ref": "msg:m2", "quote": "en FastAPI et Postgres"}],
+            },
+            {
+                "key": "stack:fa",
+                "part": "stack",
+                "text": "FastAPI",
+                "sources": [{"ref": "msg:m2", "quote": "en FastAPI et Postgres"}],
+            },
+        ],
+    }
+
+    def src(self, seen=(), messages=None):
+        lines_ = lines()
+        lines_[1]["sheet"] = {**lines_[1]["sheet"], "seen": list(seen)}
+        return cv_chat.Sources.of(
+            lines_, "b1", messages or thread(), fiche=self.PREVIOUS, seen=list(seen)
+        )
+
+    def test_what_the_model_forgets_is_kept_if_its_source_still_holds(self) -> None:
+        turn = cv_chat.ground(
+            {
+                "reply": "Et ensuite ?",
+                "fiche": [
+                    item(
+                        "results",
+                        "Ingestion par lots de 500 fichiers.",
+                        ("M1", "ingestion par lots de 500 fichiers"),
+                    )
+                ],
+            },
+            self.src(),
+        )
+        keys = [i["key"] for i in turn.fiche]
+        self.assertIn("did:old", keys)
+        self.assertIn("stack:pg", keys)
+        self.assertEqual(len(turn.fiche), 4)
+
+    def test_what_the_model_retires_explicitly_goes(self) -> None:
+        turn = cv_chat.ground({"reply": "", "fiche": [], "retire": ["stack:pg"]}, self.src())
+        self.assertNotIn("stack:pg", [i["key"] for i in turn.fiche])
+
+    def test_a_removed_item_never_comes_back_even_reworded(self) -> None:
+        src = self.src(seen=["stack:fa"])
+        self.assertIn("FastAPI", cv_chat.user_prompt(src))  # dit au modèle : ne pas le remettre
+        self.assertIn("retirés par la personne", cv_chat.user_prompt(src))
+        turn = cv_chat.ground(
+            {"reply": "", "fiche": [item("stack", "fastapi", ("P1", "en FastAPI et Postgres"))]},
+            src,
+        )
+        self.assertNotIn(
+            "FastAPI",
+            [i["text"] for i in turn.fiche if i["part"] == "stack"]
+            + [i["text"].lower() for i in turn.fiche],
+        )
+        self.assertEqual(turn.removed, [{"key": "stack:fa", "part": "stack", "text": "FastAPI"}])
+
+    def test_an_old_message_out_of_the_prompt_window_is_still_a_source(self) -> None:
+        many = [
+            {
+                "id": f"x{i}",
+                "author": "person",
+                "body": f"Message de remplissage {i}.",
+                "kind": None,
+                "title": None,
+                "created_at": f"2026-11-02T10:{i:02d}:00+00:00",
+            }
+            for i in range(cv_chat.MAX_MESSAGES + 5)
+        ]
+        src = self.src(messages=thread() + many)
+        self.assertNotIn("J'ai écrit seul le pipeline qui lit les CSV", cv_chat.user_prompt(src))
+        turn = cv_chat.ground({"reply": "", "fiche": []}, src)
+        self.assertIn("did:old", [i["key"] for i in turn.fiche])
+
+    def test_the_prompt_has_a_total_bound(self) -> None:
+        big = [
+            {
+                "id": f"big{i}",
+                "author": "claude",
+                "body": "x " * 9000,
+                "kind": "repo",
+                "title": f"Dépôt {i}",
+                "created_at": f"2026-11-02T11:{i:02d}:00+00:00",
+            }
+            for i in range(10)
+        ]
+        prompt = cv_chat.user_prompt(self.src(messages=thread() + big))
+        self.assertLess(len(prompt), cv_chat.MAX_PROMPT_CHARS + 20000)
+        self.assertIn("(tronqué)", prompt)

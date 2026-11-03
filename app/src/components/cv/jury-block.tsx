@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
-import { progressOf, targetsSummary, verdictsOf } from "@/lib/cv/adapt";
+import { progressOf, revertMessage, targetsSummary, verdictsOf } from "@/lib/cv/adapt";
 import { adaptationsListAction, loadReview, pdfLinkAction, revertRevisionAction, startJuryFor, type AdaptLoad } from "@/lib/cv/adapt-actions";
 import type { AdaptedEntry } from "@/lib/cv/adapt-db";
 import { JUDGE_LABEL, JUDGE_ROLE } from "./adapt/card";
@@ -56,7 +56,8 @@ export function JuryBlock({ hasCv, demo }: { hasCv: boolean; demo: boolean }) {
   const review = load?.adaptation ?? null;
   const open = load?.mode !== "closed";
   const line = load ? reviewLine(load) : null;
-  const applied = Boolean(review?.appliedAt && load?.revision && !load.revision.revertedAt);
+  // « Annuler » suit la Révision, pas le Crible : un jury relancé après une application la laisse annulable.
+  const applied = Boolean(load?.revision && !load.revision.revertedAt);
   const wanted = load?.targetsNow ? targetsSummary(load.targetsNow) : "";
 
   const launch = async () => {
@@ -74,7 +75,7 @@ export function JuryBlock({ hasCv, demo }: { hasCv: boolean; demo: boolean }) {
     const got = await revertRevisionAction(load.revision.id);
     setBusy(false);
     if (!got.ok) return void toast.error(got.error);
-    toast.success(got.kept ? `${got.restored} ligne${got.restored > 1 ? "s" : ""} remise${got.restored > 1 ? "s" : ""} comme avant ; ${got.kept} changée${got.kept > 1 ? "s" : ""} depuis, gardée${got.kept > 1 ? "s" : ""}.` : "Ton CV est revenu à l'avant.");
+    toast.success(revertMessage(got.restored, got.kept));
     // Le CV a changé : la page se relit (les lignes, leurs repères).
     window.location.reload();
   };
@@ -126,7 +127,7 @@ export function JuryBlock({ hasCv, demo }: { hasCv: boolean; demo: boolean }) {
               <>
                 {" "}
                 <button type="button" className="btn btn-text btn-sm" onClick={() => void revert()} disabled={busy}>
-                  Annuler l&apos;application
+                  {review?.appliedAt ? "Annuler l'application" : `Annuler l'application du ${dayFr(load?.revision?.createdAt ?? null)}`}
                 </button>
               </>
             ) : null}

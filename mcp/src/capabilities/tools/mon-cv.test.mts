@@ -135,6 +135,39 @@ describe("Le jury depuis Claude", () => {
     assert.ok(!text.includes(HEADER_SECRET) && !JSON.stringify(out).includes(HEADER_SECRET), "l'en-tête du PDF ne sort jamais");
   });
 
+  it("resultat_jury : une objection de deux juges apparaît sous chacun, avec SA gravité et SA raison", async () => {
+    const w = cvDb();
+    const o1 = (review(w).objections as Record<string, unknown>[])[0];
+    o1.judges = ["ats", "recruiter"];
+    o1.reasons = [
+      { judge: "ats", reason: "Hors sujet pour une banque.", severity: "minor" },
+      { judge: "recruiter", reason: "Ça se lit comme du scalping par bot.", severity: "blocking" },
+    ];
+    const out = await resultat.run(ctx(w), {});
+    const ats = out.juges[0].objections.find((o) => o.id === "o1");
+    const recruiter = out.juges[1].objections.find((o) => o.id === "o1");
+    assert.deepEqual([ats?.gravite, ats?.pourquoi, ats?.aussi], ["mineur", ["Hors sujet pour une banque."], ["Recruteur, 10 secondes"]]);
+    assert.deepEqual(
+      [recruiter?.gravite, recruiter?.pourquoi, recruiter?.aussi],
+      ["bloquant", ["Ça se lit comme du scalping par bot."], ["Filtre ATS"]],
+    );
+    assert.match(resultat.render(out), /o1 · 🟡 .*\(aussi : Recruteur, 10 secondes\)/);
+  });
+
+  it("une note scolaire ou une coordonnée ne sort jamais d'un outil, et ne se recopie pas", async () => {
+    const w = cvDb();
+    (w.db.cv_line as Record<string, unknown>[])[4].text = "Coursework: Algorithms (5.5/6) · tresor@echecs.example";
+    (review(w).base as Record<string, unknown>[])[4].text = "Coursework: Algorithms (5.5/6) · tresor@echecs.example";
+    const lines = await monCv.run(ctx(w), {});
+    assert.equal(lines.lignes[4].texte, "Coursework: Algorithms ([note retirée]) · [coordonnée retirée]");
+    const jury = JSON.stringify(await resultat.run(ctx(w), {}));
+    assert.ok(!jury.includes("5.5/6") && !jury.includes("tresor@"), "ni note ni coordonnée dans le résultat du jury");
+    await assert.rejects(
+      decider.run(ctx(w), { decisions: [{ objection: "o2", choix: "modifier", texte: "Algorithms ([note retirée])" }] }),
+      rejectsWith("entree_invalide", /masquée/),
+    );
+  });
+
   it("resultat_jury dit qu'un jury est en file, et qu'il n'y en a pas encore", async () => {
     const queued = await resultat.run(ctx(cvDb({ queued: true })), { offre_id: CVF.offer });
     assert.equal(queued.statut, "en_file");

@@ -37,6 +37,8 @@ import {
   progressOf,
   restoreLine,
   sortItems,
+  changedLines,
+  revertMessage,
   targetsSummary,
   TRAYS,
   verdictsOf,
@@ -66,7 +68,7 @@ import {
   type JuryTarget,
 } from "@/lib/cv/adapt-actions";
 import { splitCv } from "@/lib/cv/split";
-import { ConflictCard, JUDGE_LABEL, JUDGE_ROLE, ObjectionCard, quote } from "./adapt/card";
+import { ConflictCard, JUDGE_LABEL, JUDGE_ROLE, ObjectionCard, quote, SEVERITY_LABEL } from "./adapt/card";
 import { ApplyBar, AskBox, BattleOrder, HeaderInspector, LineInspector, PdfBar, VerdictBand } from "./adapt/panel";
 import { Paper } from "./adapt/paper";
 import { readPdf } from "./read-pdf";
@@ -104,13 +106,6 @@ function useNarrow(): boolean {
     return () => mq.removeEventListener("change", on);
   }, []);
   return narrow;
-}
-
-function revertMessage(restored: number, kept: number): string {
-  if (!kept) return "Ton CV est revenu à l'avant.";
-  const r = `${restored} ligne${restored > 1 ? "s" : ""} remise${restored > 1 ? "s" : ""} comme avant`;
-  const k = `${kept} que tu as changée${kept > 1 ? "s" : ""} depuis ${kept > 1 ? "restent" : "reste"} comme tu l'as laissée${kept > 1 ? "s" : ""}`;
-  return `${r} ; ${k}.`;
 }
 
 const reduced = (): boolean => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -593,7 +588,8 @@ export function AdaptPage({ target }: { target: JuryTarget }) {
   // La Demande en plus appartient à une passe lue (et comptée) : jamais sans jury.
   const canAsk = Boolean(a && !demo && a.juryStatus === "done" && a.requestCount < MAX_REQUESTS && a.requestStatus !== "queued");
   const shown: AdaptedLine[] = useMemo(() => (view === "base" && a ? a.base.map((l) => ({ ...l, change: null })) : version), [view, a, version]);
-  const changedCount = version.filter((l) => l.change).length + removed.length;
+  // Le Crible compte aussi les Lignes déplacées (ce que l'application changera vraiment).
+  const changedCount = a && onBase ? changedLines(a).length : version.filter((l) => l.change).length + removed.length;
   const inspectItems = inspect && inspect !== "header" ? items.filter((x) => x.line === inspect) : [];
   const pdfBar = (className: string) =>
     a && onBase ? (
@@ -679,7 +675,7 @@ export function AdaptPage({ target }: { target: JuryTarget }) {
           >
             <p id="cvj-confirm-text">
               {confirm === "relaunch"
-                ? "Relancer efface les corrections et décisions de ce jury, et repart de ton CV de base actuel."
+                ? `Relancer efface les corrections et décisions de ce jury, et repart de ton CV de base actuel.${onBase && load?.revision && !load.revision.revertedAt ? ` L'application du ${dateFr(load.revision.createdAt)} reste annulable.` : ""}`
                 : confirm === "apply"
                   ? `Appliquer ces corrections à ton CV de base ? ${changedCount} ligne${changedCount > 1 ? "s" : ""} change${changedCount > 1 ? "nt" : ""} ; une ligne retirée passe « hors du CV actuel » avec sa fiche. Tu pourras annuler.`
                   : "Le copilote reprendra ton CV de base pour cette offre."}
@@ -911,7 +907,9 @@ export function AdaptPage({ target }: { target: JuryTarget }) {
                         ) : juried.length && order === "judge" && !judge ? (
                           JUDGES.map((j) => {
                             const mine = juried.filter((x) => firstJudge(x) === j);
-                            if (mine.length === 0) return null;
+                            // Une objection fondue a UNE carte, sous son premier Juge ; les autres la rappellent avec LEUR raison.
+                            const also = juried.filter((x) => firstJudge(x) !== j && x.members.some((m) => m.judges.includes(j)));
+                            if (mine.length === 0 && also.length === 0) return null;
                             const v = verdicts.find((x) => x.judge === j);
                             return (
                               <div key={j} className="jp-group jp-judge">
@@ -919,7 +917,29 @@ export function AdaptPage({ target }: { target: JuryTarget }) {
                                   {JUDGE_LABEL[j]}
                                   {v?.said ? <span className="jp-said"> : {v.said}</span> : null}
                                 </h3>
-                                <ol className="jp-list">{mine.map((x) => renderItem(x))}</ol>
+                                {mine.length ? <ol className="jp-list">{mine.map((x) => renderItem(x))}</ol> : null}
+                                {also.length ? (
+                                  <ul className="jp-also" aria-label={`${JUDGE_LABEL[j]} le dit aussi`}>
+                                    {also.map((x) => {
+                                      const o = x.members.find((m) => m.judges.includes(j)) ?? x.members[0];
+                                      const said = o.reasons.find((r) => r.judge === j);
+                                      const sev = said?.severity ?? o.severity;
+                                      const line = o.line ? a.base.find((l) => l.id === o.line) : undefined;
+                                      return (
+                                        <li key={x.key}>
+                                          <button type="button" className="jp-also-btn" onClick={() => goTo(o.id, o.line)}>
+                                            <span className="jp-also-what">
+                                              {sev ? <span className="jb-sev" data-sev={sev}>{SEVERITY_LABEL[sev]}</span> : null}
+                                              Aussi : {line ? `« ${quote(line.text, 60)} »` : "tout le CV"}
+                                            </span>
+                                            {said ? <span className="jp-also-why">{said.reason}</span> : null}
+                                            <span className="sr-only">, carte sous {JUDGE_LABEL[firstJudge(x) ?? j]}</span>
+                                          </button>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                ) : null}
                               </div>
                             );
                           })

@@ -22,11 +22,8 @@ export default defineTool({
     if (!row) throw new KairoError("introuvable", "Pas encore de jury sans offre : lance-le avec `lancer_jury`.");
     const a = row.adaptation;
     requireRead(a);
-    const plan = cvRules.basePlan(a);
-    const changed = plan.filter((p) => {
-      const b = a.base.find((x) => x.id === p.id);
-      return p.removed || !b || b.text !== p.text || b.position !== p.position;
-    }).length;
+    // Même compte que l'écran : texte, place ou retrait (règle de l'app, copiée par `sync:cv`).
+    const changed = cvRules.changedLines(a).length;
     if (changed === 0) {
       return {
         statut: "rien_a_appliquer" as const,

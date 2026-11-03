@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { cvRules, ficheOf, KIND_LABEL, readChats, readLines, readMessages, resolveLine } from "../../kairo/cv.js";
-import { inline } from "../../kairo/tiers.js";
+import { shown } from "../../kairo/cv-mask.js";
 import { uuidArg } from "./_ecriture.js";
 
 const STATE: Record<string, string> = {
@@ -62,7 +62,7 @@ export default defineTool({
       m.author === "kairo"
         ? "Kairo"
         : m.author === "claude"
-          ? `Ajouté depuis Claude${m.title ? ` (« ${inline(m.title, 80)} »)` : ""}`
+          ? `Ajouté depuis Claude${m.title ? ` (« ${shown(m.title, 80)} »)` : ""}`
           : m.via === "voice"
             ? "Toi, à la voix"
             : "Toi";
@@ -71,15 +71,15 @@ export default defineTool({
       (s): s is string => typeof s === "string" && Boolean(s.trim()),
     );
     return {
-      ligne: { id: line.id, type: KIND_LABEL[line.kind] ?? line.kind, texte: inline(line.text, 600) },
+      ligne: { id: line.id, type: KIND_LABEL[line.kind] ?? line.kind, texte: shown(line.text, 600) },
       etat: (chat?.status ? (STATE[chat.status] ?? "pret") : "pas_commencee") as "pas_commencee",
       fiche: cvRules.FICHE_PARTS.filter((p) => view.parts[p]?.length).map((p) => ({
         rubrique: cvRules.PART_LABEL[p],
         elements: view.parts[p].map((it) => ({
-          texte: inline(it.text, 600),
-          ...(it.answer !== undefined ? { reponse: inline(it.answer, 2000) } : {}),
-          ...(it.say ? { dire_plutot: inline(it.say, 600) } : {}),
-          ...(it.why ? { pourquoi: inline(it.why, 600) } : {}),
+          texte: shown(it.text, 600),
+          ...(it.answer !== undefined ? { reponse: shown(it.answer, 2000) } : {}),
+          ...(it.say ? { dire_plutot: shown(it.say, 600) } : {}),
+          ...(it.why ? { pourquoi: shown(it.why, 600) } : {}),
           ...(it.url ? { lien: it.url } : {}),
           par: it.by === "you" ? ("toi" as const) : it.by === "cv" ? ("cv" as const) : ("kairo" as const),
           sources: [...new Set(it.sources.map((s) => s.label))],
@@ -90,8 +90,8 @@ export default defineTool({
             : null,
         })),
       })),
-      sources_anciennes: legacy.length ? [{ libelle: "Tes notes (ancienne fiche)", texte: inline(legacy.join(" · "), 1200) }] : [],
-      discussion: messages.slice(-12).map((m) => ({ auteur: who(m), texte: inline(m.body, 1200), date: m.createdAt.slice(0, 10) })),
+      sources_anciennes: legacy.length ? [{ libelle: "Tes notes (ancienne fiche)", texte: shown(legacy.join(" · "), 1200) }] : [],
+      discussion: messages.slice(-12).map((m) => ({ auteur: who(m), texte: shown(m.body, 1200), date: m.createdAt.slice(0, 10) })),
     };
   },
 

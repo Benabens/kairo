@@ -86,19 +86,18 @@ class BattleTests(unittest.TestCase):
         return cv_jury.merge(by_judge, src)
 
     def test_the_battle_order_cites_existing_objections_only(self) -> None:
-        objections = self.merged()  # o1 … o4
+        objections = self.merged()  # o1 … o4 (o3 sans correction)
         answer = {
             "battle": [
                 {
-                    "id": "o3",
+                    "id": "o2",
                     "scope": "everywhere",
                     "why": "Le chiffre que tu ne sauras pas défendre.",
                 },
                 {"id": "o9", "scope": "here", "why": "N'existe pas."},
                 {"id": "o1", "scope": "here", "why": "C++ est demandé par l'offre."},
                 {"id": "o1", "scope": "here", "why": "Doublon."},
-                {"id": "o2", "scope": "partout", "why": "Portée inconnue."},
-                {"id": "o4", "scope": "everywhere", "why": "Une coordonnée n'a rien à faire là."},
+                {"id": "o4", "scope": "partout", "why": "Portée inconnue."},
             ]
         }
         battle = cv_jury.ground_battle(answer, objections, sources())
@@ -106,15 +105,22 @@ class BattleTests(unittest.TestCase):
             battle,
             [
                 {
-                    "id": "o3",
+                    "id": "o2",
                     "scope": "everywhere",
                     "why": "Le chiffre que tu ne sauras pas défendre.",
                 },
                 {"id": "o1", "scope": "here", "why": "C++ est demandé par l'offre."},
-                {"id": "o2", "scope": None, "why": "Portée inconnue."},
-                {"id": "o4", "scope": "everywhere", "why": "Une coordonnée n'a rien à faire là."},
+                {"id": "o4", "scope": None, "why": "Portée inconnue."},
             ],
         )
+
+    def test_the_battle_order_only_lists_objections_with_a_correction(self) -> None:
+        objections = self.merged()
+        without = next(o for o in objections if o["correction"] is None)
+        battle = cv_jury.ground_battle(
+            {"battle": [{"id": without["id"], "scope": "here", "why": "x"}]}, objections, sources()
+        )
+        self.assertEqual(battle, [])
 
     def test_six_steps_at_most_and_no_invented_figure(self) -> None:
         objections = [
@@ -124,7 +130,7 @@ class BattleTests(unittest.TestCase):
                 "severity": "minor",
                 "judges": ["ats"],
                 "reasons": [],
-                "correction": None,
+                "correction": {"action": "remove"},
             }
             for i in range(1, 10)
         ]
@@ -151,6 +157,40 @@ class BattleTests(unittest.TestCase):
         self.assertIn("everywhere", system)
 
 
+class MergeSeverityTests(unittest.TestCase):
+    def test_each_judge_keeps_its_own_severity_when_objections_merge(self) -> None:
+        src = sources()
+        ats, _ = cv_jury.ground(
+            {"objections": [objection("L5", "remove", severity="blocking", reason="Hors sujet.")]},
+            "ats",
+            src,
+        )
+        manager, _ = cv_jury.ground(
+            {"objections": [objection("L5", "remove", severity="minor", reason="Peu utile.")]},
+            "manager",
+            src,
+        )
+        merged = cv_jury.merge({"ats": ats, "manager": manager}, src)
+        self.assertEqual(merged[0]["severity"], "blocking")
+        self.assertEqual(
+            [(r["judge"], r["severity"]) for r in merged[0]["reasons"]],
+            [("ats", "blocking"), ("manager", "minor")],
+        )
+
+
+class MoveTests(unittest.TestCase):
+    def test_moving_an_entry_before_a_bullet_means_before_its_entry(self) -> None:
+        # Le recruteur vise une puce de l'entrée devant laquelle il veut passer : la règle prend son entrée.
+        kept, rejected = cv_jury.ground(
+            {"objections": [objection("L6", "move", before="L4")]}, "recruiter", sources()
+        )
+        self.assertEqual(rejected, 0)
+        self.assertEqual(
+            kept[0]["correction"],
+            {"action": "move", "before": "xp", "after": None, "scope": "section"},
+        )
+
+
 class CribleTests(unittest.TestCase):
     def test_the_crible_reads_the_targets_never_an_offer(self) -> None:
         src = sources(offer=cv_jury.targets_offer(TARGETS))
@@ -163,6 +203,8 @@ class CribleTests(unittest.TestCase):
         for judge in cv_jury.JUDGES:
             self.assertIn("ses Cibles", cv_jury.system_prompt(judge, scope="base"))
             self.assertNotIn("CETTE offre", cv_jury.system_prompt(judge, scope="base"))
+        self.assertNotIn("pour cette offre", cv_jury.request_system_prompt("base"))
+        self.assertIn("ne les recopie jamais", cv_jury.system_prompt("recruiter"))
 
     def test_without_targets_the_cv_is_read_for_what_it_describes(self) -> None:
         empty = cv_jury.targets_offer({"headline": "", "keywords": [], "companies": []})

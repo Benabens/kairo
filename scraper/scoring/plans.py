@@ -35,8 +35,9 @@ LIMITS: dict[str, dict[str, int]] = {
         "mail_reads_per_month": 600,
         "cv_sheets_per_month": 200,
         # Tours de la Discussion d'une Ligne (02/11, migration 198) : un message, un tour
-        # (≈ 0,002 $). Défaut à confirmer par Ben, hors offre affichée ; 150 tours ≈ 25 lignes.
-        "cv_chat_turns_per_month": 150,
+        # (≈ 0,003 $ au majorant). Défaut à confirmer par Ben, hors offre affichée ; 100 tours
+        # ≈ 20 lignes travaillées. 150 ferait passer un Pro au maximum de tout au-dessus de 4 $.
+        "cv_chat_turns_per_month": 100,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -106,11 +107,12 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Majorant, non mesuré.
     # + le chef du jury (02/11) : les objections fusionnées et l'offre (≈ 5 000 / 600).
     "cv_jury": (38000, 7100),
-    # Un tour de la Discussion d'une Ligne (02/11, migration 198) : consignes (≈ 1 200 tokens),
-    # la ligne et son entrée, jusqu'à 60 messages et des Matériaux (≈ 12 000 caractères), la
-    # fiche du tour précédent et le profil ; sortie bornée à 3 000, ≈ 1 500 en pratique.
-    # Majorant, non mesuré.
-    "cv_chat": (7000, 1500),
+    # Un tour de la Discussion d'une Ligne (02/11, migration 198) : consignes (≈ 1 500 tokens),
+    # la ligne et son entrée, les messages récents bornés à 30 000 caractères au total
+    # (`cv_chat.MAX_PROMPT_CHARS`, ≈ 8 500 tokens), la fiche du tour précédent (60 éléments au
+    # plus) et ce qui a été retiré, le profil ; sortie bornée à 3 000, ≈ 1 500 mesurés (essai réel
+    # du 03/11). Majorant.
+    "cv_chat": (14000, 2000),
 }
 
 # kind de llm_job → (quota, période)

@@ -364,10 +364,10 @@ def system_prompt(judge: str, scope: str = "offer") -> str:
             "Tu parles à la personne : tu la tutoies, tu es direct, concret, sans jargon de recruteur ni formule creuse.",
             "",
             "Règles, sans exception :",
-            f"1. « verdict » : ce que tu dirais du CV pour {target}, en UNE phrase claire et courte (25 mots au plus), comme {_VERDICT_EXAMPLES[judge]} Jamais un score, un pourcentage ni un chiffre inventé.",
+            f"1. « verdict » : ce que tu dirais du CV pour {target}, en UNE phrase claire et courte (25 mots au plus), du ton de {_VERDICT_EXAMPLES[judge]} (un exemple : ne le recopie jamais). Jamais un score, un pourcentage ni un chiffre inventé.",
             "2. Chaque objection cite UNE ligne (« L4 »), ou null si elle porte sur tout le CV.",
             "3. Gravité : « blocking » (tu rejettes pour ça), « important », « minor ».",
-            "4. « reason » : le pourquoi en une ou deux phrases concrètes, propres au secteur et à " + target + " (pas une généralité qui vaudrait pour n'importe quel poste). Exemples du ton attendu : « Pour une banque dont la première valeur affichée est Integrity, ça se lit comme du scalping par bot. » ; « 20 % sur quelles données ? En entretien, on te demandera comment tu l'as mesuré. »",
+            "4. « reason » : le pourquoi en une ou deux phrases concrètes, propres au secteur et à " + target + " (pas une généralité qui vaudrait pour n'importe quel poste). Exemples du ton attendu (ne les recopie jamais, écris les tiens) : « Pour une banque dont la première valeur affichée est Integrity, ça se lit comme du scalping par bot. » ; « 20 % sur quelles données ? En entretien, on te demandera comment tu l'as mesuré. »",
             "5. UNE correction par objection, parmi quatre : « rewrite » (le nouveau texte de la ligne), « clarify » (la même ligne, plus précise : le nouveau texte), « move » (« before » ou « after » une autre ligne du même niveau : une puce parmi les puces de son entrée, une entrée parmi celles de sa rubrique ; la première entrée d'une rubrique avant la première d'une autre déplace toute la rubrique), « remove ».",
             "6. Une correction ne fait que reformuler, préciser, réordonner ou retirer ce que disent les sources. N'ajoute aucun fait, aucun nombre, aucun outil, aucun lien, aucun nom qui n'y soit pas. Ne propose jamais d'ajouter une compétence que rien ne prouve : si ce qui est attendu manque au CV, dis-le dans la raison et mets « correction » à null — tu peux en revanche proposer de RETIRER une compétence listée sans preuve.",
             "7. ⟦G1⟧, ⟦G2⟧… sont des notes scolaires masquées pour toi seul : le vrai CV les montre en clair, n'en fais jamais une objection ; si tu réécris leur ligne, recopie chaque marque telle quelle, à sa place.",
@@ -394,10 +394,11 @@ def system_prompt(judge: str, scope: str = "offer") -> str:
     )  # fmt: skip
 
 
-def request_system_prompt() -> str:
+def request_system_prompt(scope: str = "offer") -> str:
+    target = "pour cette offre" if scope == "offer" else "pour toutes ses candidatures"
     return "\n".join(
         [
-            "La personne dit ce qu'elle veut changer dans son CV pour cette offre. Traduis sa demande en corrections de lignes, sans rien y ajouter.",
+            f"La personne dit ce qu'elle veut changer dans son CV {target}. Traduis sa demande en corrections de lignes, sans rien y ajouter.",
             "",
             "Sources : les lignes du CV (L1, L2…), ce que la personne a écrit (N…), son profil (P) et sa demande (D). Rien d'autre.",
             "",
@@ -477,7 +478,7 @@ def targets_block(targets: dict) -> str:
     if keywords:
         out.append("Mots-clés : " + ", ".join(keywords[:30]))
     if companies:
-        out.append("Entreprises : " + ", ".join(companies[:40]))
+        out.append("Entreprises : " + ", ".join(companies[:60]))
     if len(out) == 1:
         out.append(
             "(la personne n'a pas encore dit ce qu'elle vise : lis le CV pour les postes qu'il décrit lui-même)"
@@ -529,6 +530,12 @@ def _move(src: Sources, line: dict, raw: dict) -> dict | None:
     target = src.by_label.get(ref)
     if not target or target["id"] == line["id"] or (before and after):
         return None
+    if before and line["kind"] != "bullet" and target["kind"] == "bullet":
+        # Une entrée « avant une puce » : le Juge vise l'entrée de cette puce (essai réel du 03/11) ;
+        # « après une puce » reste ambigu (après l'entrée, ou au milieu ?) : refusé.
+        target = next((r for r in src.lines if r["id"] == target.get("parent_id")), None)
+        if not target or target["id"] == line["id"]:
+            return None
     moved = {
         "action": "move",
         "before": target["id"] if before else None,
@@ -622,7 +629,7 @@ def ground_one(raw: object, judge: str, src: Sources) -> tuple[dict | None, int]
         "line": line["id"] if line else None,
         "severity": severity,
         "judges": [judge],
-        "reasons": [{"judge": judge, "reason": reason}],
+        "reasons": [{"judge": judge, "reason": reason, "severity": severity}],
         "correction": None,
     }
     if not isinstance(corr_raw, dict) or line is None:
@@ -727,13 +734,9 @@ def verdict_of(answer: object, src: Sources) -> str | None:
     text = _cut(re.sub(r"\s+", " ", raw).strip(), MAX_VERDICT) if isinstance(raw, str) else ""
     if not text or "⟦" in text or cv_sheet.CONTACT_RX.search(text):
         return None
-    if figures.added(text, *src.known_texts(), _offer_text(src.offer)):
+    if figures.added(text, *src.known_texts(), offer_block(src.offer)):
         return None
     return text
-
-
-def _offer_text(offer: dict) -> str:
-    return offer_block(offer)
 
 
 def battle_system_prompt() -> str:
@@ -784,10 +787,11 @@ def battle_prompt(src: Sources, objections: list[dict]) -> str:
 
 
 def ground_battle(answer: object, objections: list[dict], src: Sources) -> list[dict]:
-    """L'ordre de bataille du chef : des Objections existantes seulement, sans doublon, six au
+    """L'ordre de bataille du chef : des Objections existantes qui ont une Correction (une étape
+    sans geste ne se fait pas), sans doublon, six au
     plus ; une portée inconnue devient None ; un pourquoi qui avance un chiffre sans source est
     vidé (l'étape reste)."""
-    known = {o["id"] for o in objections}
+    known = {o["id"] for o in objections if o.get("correction")}
     items = answer.get("battle") if isinstance(answer, dict) else None
     out: list[dict] = []
     for raw in items if isinstance(items, list) else []:
@@ -798,7 +802,7 @@ def ground_battle(answer: object, objections: list[dict], src: Sources) -> list[
             continue
         scope = raw.get("scope") if raw.get("scope") in BATTLE_SCOPES else None
         why = cv_sheet.scrub(_sentence(raw.get("why"), 200))
-        if "⟦" in why or figures.added(why, *src.known_texts(), _offer_text(src.offer)):
+        if "⟦" in why or figures.added(why, *src.known_texts(), offer_block(src.offer)):
             why = ""
         out.append({"id": oid, "scope": scope, "why": why})
         if len(out) == MAX_BATTLE:
@@ -867,7 +871,7 @@ def run_jury(llm_client, src: Sources, *, log=None) -> Reading:
 def run_request(llm_client, src: Sources, start: int) -> tuple[list[dict], int]:
     """La Demande en plus → des Corrections ancrées, numérotées d{start}, d{start+1}…"""
     comp = llm_client.complete_structured(
-        request_system_prompt(), request_prompt(src), REQUEST_OUTPUT_TOKENS
+        request_system_prompt(scope_of(src.offer)), request_prompt(src), REQUEST_OUTPUT_TOKENS
     )
     kept, rejected = ground(_answer(comp), REQUEST, src)
     return [{"id": f"d{start + i}", **c} for i, c in enumerate(kept)], rejected

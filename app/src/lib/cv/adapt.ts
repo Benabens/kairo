@@ -36,7 +36,8 @@ export interface Objection {
   /** null : une Correction tirée de la Demande en plus. */
   severity: Severity | null;
   judges: Judge[];
-  reasons: { judge: Judge; reason: string }[];
+  /** Chaque Juge, sa raison et SA Gravité (une Objection fondue garde la plus haute ; témoin d'avant le 03/11 : sans). */
+  reasons: { judge: Judge; reason: string; severity?: Severity }[];
   correction: Correction | null;
   dropped?: { why: DroppedWhy; terms: string[] };
 }
@@ -166,7 +167,7 @@ function parseObjection(v: unknown): Objection | null {
   const judges = strings(v.judges).filter((j): j is Judge => JUDGE_SET.has(j as Judge));
   const reasons = (Array.isArray(v.reasons) ? v.reasons : [])
     .filter(isObj)
-    .map((r) => ({ judge: str(r.judge) as Judge, reason: str(r.reason) }))
+    .map((r) => ({ judge: str(r.judge) as Judge, reason: str(r.reason), ...(SEVERITIES.includes(r.severity as Severity) ? { severity: r.severity as Severity } : {}) }))
     .filter((r) => JUDGE_SET.has(r.judge) && r.reason);
   const request = judges.includes("request");
   const severity = request ? null : SEVERITIES.includes(v.severity as Severity) ? (v.severity as Severity) : "minor";
@@ -569,7 +570,9 @@ export function verdictsOf(a: Pick<Adaptation, "objections" | "requestCorrection
   const judges: Judge[] = [...JUDGES, ...(a.requestCorrections.length ? (["request"] as const) : [])];
   return judges.map((judge) => {
     const mine = all.filter((o) => o.judges.includes(judge));
-    const worst = worstOf(mine);
+    // La Gravité que CE Juge a dite (une Objection fondue porte la plus haute des trois).
+    const own = mine.map((o) => o.reasons.find((r) => r.judge === judge)?.severity ?? o.severity);
+    const worst = SEVERITIES.find((s) => own.includes(s)) ?? null;
     const decidable = mine.filter((o) => trayOf(o) !== "none");
     const decided = decidable.filter((o) => isDecided(o, a.decisions[o.id])).length;
     return { judge, said: a.verdicts?.[judge] ?? null, worst, total: mine.length, open: decidable.length - decided, decided };
@@ -607,15 +610,38 @@ export interface PlannedLine {
 /**
  * La Version du Crible à appliquer au CV de base : chaque Ligne lue par le Crible, à sa nouvelle
  * place avec son nouveau texte, et celles qui sortent (retirées, jamais supprimées) à leur place
- * d'avant. Calculée comme l'aperçu (`adaptedVersion`), à partir des seules Décisions.
+ * d'avant. Calculée comme l'aperçu (`adaptedVersion`), à partir des seules Décisions. Les places
+ * restent celles du CV : les Lignes gardées reprennent, dans l'ordre de la Version, les places
+ * d'origine que les Lignes retirées n'occupent pas — une Ligne qui ne bouge pas garde la sienne,
+ * et deux Lignes n'ont jamais la même.
  */
 export function basePlan(a: Pick<Adaptation, "base" | "objections" | "requestCorrections" | "decisions" | "manual">): PlannedLine[] {
   const version = adaptedVersion(a.base, effectiveCorrections(a));
   const kept = new Set(version.map((l) => l.id));
+  const out = a.base.filter((l) => !kept.has(l.id));
+  const places = a.base.filter((l) => kept.has(l.id)).map((l) => l.position).sort((x, y) => x - y);
   return [
-    ...version.map((l) => ({ id: l.id, position: l.position, text: l.text, removed: false })),
-    ...a.base.filter((l) => !kept.has(l.id)).map((l) => ({ id: l.id, position: l.position, text: l.text, removed: true })),
+    ...version.map((l, i) => ({ id: l.id, position: places[i] ?? l.position, text: l.text, removed: false })),
+    ...out.map((l) => ({ id: l.id, position: l.position, text: l.text, removed: true })),
   ];
+}
+
+/** Les Lignes que l'application du Crible change vraiment (texte, place, ou retirée). */
+export function changedLines(a: Pick<Adaptation, "base" | "objections" | "requestCorrections" | "decisions" | "manual">): PlannedLine[] {
+  const before = new Map(a.base.map((l) => [l.id, l]));
+  return basePlan(a).filter((p) => {
+    const b = before.get(p.id);
+    return !b || p.removed || p.text !== b.text || p.position !== b.position;
+  });
+}
+
+/** Ce que dit le retour à l'avant (RPC `cv_base_revert`) : les Lignes reprises, et celles gardées parce que la personne les a changées depuis. */
+export function revertMessage(restored: number, kept: number): string {
+  const s = (n: number) => (n > 1 ? "s" : "");
+  if (!restored && !kept) return "Ton CV est revenu à l'avant.";
+  if (!restored) return kept > 1 ? `Rien à reprendre : les ${kept} lignes que tu as changées depuis sont gardées.` : "Rien à reprendre : la ligne que tu as changée depuis est gardée.";
+  const back = `Ton CV est revenu à l'avant : ${restored} ligne${s(restored)} reprise${s(restored)}`;
+  return kept ? `${back} ; ${kept} que tu as changée${s(kept)} depuis ${kept > 1 ? "sont gardées" : "est gardée"}.` : `${back}.`;
 }
 
 /** Où en est la personne : les Corrections décidées (gardées, modifiées, écartées) sur celles à décider. */

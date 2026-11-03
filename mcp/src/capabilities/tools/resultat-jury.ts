@@ -1,18 +1,8 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
-import { cvRules, readJury, readOffer } from "../../kairo/cv.js";
-import { inline } from "../../kairo/tiers.js";
-import {
-  correctionText,
-  firstJudge,
-  JUDGE_LABEL,
-  offerArg,
-  perimeterOf,
-  SEVERITY_MARK,
-  SEVERITY_WORD,
-  stateOf,
-  verdictText,
-} from "./_cv.js";
+import { cvRules, type Judge, readJury, readOffer } from "../../kairo/cv.js";
+import { shown } from "../../kairo/cv-mask.js";
+import { correctionText, JUDGE_LABEL, offerArg, perimeterOf, SEVERITY_MARK, SEVERITY_WORD, stateOf, verdictText } from "./_cv.js";
 
 const STATUS: Record<string, "en_file" | "pret" | "quota" | "en_pause" | "fermee" | "echec"> = {
   queued: "en_file",
@@ -41,6 +31,9 @@ const objection = z.object({
   correction: z.string(),
   etat: z.enum(["a_decider", "a_confirmer", "sans_correction", "gardee", "modifiee", "ecartee", "remplacee"]),
   en_conflit_avec: z.array(z.string()).describe("Corrections d'autres juges sur la même ligne qui ne peuvent pas entrer avec celle-ci."),
+  aussi: z
+    .array(z.string())
+    .describe("Les autres juges qui font la même objection (même ligne, même geste) : une seule décision vaut pour tous."),
 });
 
 export default defineTool({
@@ -83,7 +76,7 @@ export default defineTool({
     if (!row) {
       return {
         statut: "pas_lance" as const,
-        perimetre: offerId ? (offer ? `${inline(offer.title)} · ${inline(offer.company)}` : "Offre inconnue") : "Tes cibles",
+        perimetre: offerId ? (offer ? `${shown(offer.title)} · ${shown(offer.company)}` : "Offre inconnue") : "Tes cibles",
         ...empty,
       };
     }
@@ -93,23 +86,29 @@ export default defineTool({
     if (statut !== "pret") return { statut, perimetre, ...empty };
     const all = [...a.objections, ...a.requestCorrections];
     const conflicts = cvRules.conflictsOf(all);
-    const lineText = (id: string | null) => (id ? inline(a.base.find((b) => b.id === id)?.text ?? "(ligne retirée)", 300) : null);
-    const show = (o: (typeof all)[number]) => ({
-      id: o.id,
-      gravite: o.severity ? SEVERITY_WORD[o.severity] : null,
-      ligne: lineText(o.line),
-      pourquoi: o.reasons.map((r) => inline(r.reason, 420)),
-      correction: correctionText(o, a),
-      etat: stateOf(o, a),
-      en_conflit_avec: (o.line ? (conflicts.get(o.line) ?? []) : []).filter((x) => x.id !== o.id).map((x) => x.id),
-    });
+    const lineText = (id: string | null) => (id ? shown(a.base.find((b) => b.id === id)?.text ?? "(ligne retirée)", 300) : null);
+    // Sous un Juge : SA gravité et SA raison ; une objection fondue apparaît sous chacun de ses Juges (« aussi »).
+    const show = (o: (typeof all)[number], judge?: Judge) => {
+      const mine = judge ? o.reasons.filter((r) => r.judge === judge) : o.reasons;
+      const severity = (judge && mine[0]?.severity) || o.severity;
+      return {
+        id: o.id,
+        gravite: severity ? SEVERITY_WORD[severity] : null,
+        ligne: lineText(o.line),
+        pourquoi: (mine.length ? mine : o.reasons).map((r) => shown(r.reason, 420)),
+        correction: correctionText(o, a),
+        etat: stateOf(o, a),
+        en_conflit_avec: (o.line ? (conflicts.get(o.line) ?? []) : []).filter((x) => x.id !== o.id).map((x) => x.id),
+        aussi: judge ? o.judges.filter((j): j is Judge => j !== judge && j !== "request").map((j) => JUDGE_LABEL[j]) : [],
+      };
+    };
     const verdicts = cvRules.verdictsOf(a);
     const juges = (["ats", "recruiter", "manager"] as const).map((j) => {
       const v = verdicts.find((x) => x.judge === j);
       return {
         juge: JUDGE_LABEL[j],
         verdict: verdictText(v?.said ?? null, v?.worst ?? null),
-        objections: a.objections.filter((o) => firstJudge(o) === j).map(show),
+        objections: a.objections.filter((o) => o.judges.includes(j)).map((o) => show(o, j)),
       };
     });
     const scopeLabel = { everywhere: "Toutes tes candidatures", here: a.scope === "base" ? "Tes cibles" : "Cette offre" } as const;
@@ -129,9 +128,9 @@ export default defineTool({
       ta_demande:
         a.request || a.requestCorrections.length
           ? {
-              texte: inline(a.request, 2000),
+              texte: shown(a.request, 2000),
               statut: a.requestStatus,
-              corrections: a.requestCorrections.map(show),
+              corrections: a.requestCorrections.map((o) => show(o)),
               restantes: Math.max(0, 2 - a.requestCount),
             }
           : null,
@@ -139,7 +138,7 @@ export default defineTool({
         rang: i + 1,
         objection: b.objection.id,
         ligne: lineText(b.objection.line),
-        pourquoi: inline(b.why, 300),
+        pourquoi: shown(b.why, 300),
         portee: b.scope ? scopeLabel[b.scope] : null,
         decidee: b.decided,
       })),
@@ -164,8 +163,9 @@ export default defineTool({
     const block = (o: z.infer<typeof objection>) => {
       const sev = o.gravite ? `${MARK[o.gravite]} ` : "";
       const conflict = o.en_conflit_avec.length ? ` — en conflit avec ${o.en_conflit_avec.join(", ")}` : "";
+      const also = o.aussi.length ? ` (aussi : ${o.aussi.join(", ")})` : "";
       return [
-        `  ${o.id} · ${sev}« ${o.ligne ?? "tout le CV"} »`,
+        `  ${o.id} · ${sev}« ${o.ligne ?? "tout le CV"} »${also}`,
         ...o.pourquoi.map((r) => `     Pourquoi : ${r}`),
         `     Correction : ${o.correction}`,
         `     État : ${STATE_LABEL[o.etat]}${conflict}`,

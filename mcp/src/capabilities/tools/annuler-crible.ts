@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
-import { lastRevision, revert } from "../../kairo/cv.js";
+import { cvRules, lastRevision, revert } from "../../kairo/cv.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
 import { confirmationArg } from "./_cv.js";
 
@@ -22,14 +22,12 @@ export default defineTool({
     await assertWriteAccess(ctx.db);
     const got = await revert(ctx.db, last.id);
     ctx.log.info("écriture", { action: "annuler_crible", remises: got.restored, gardees: got.kept });
-    const kept = got.kept
-      ? ` ; ${got.kept} que tu as changée${got.kept > 1 ? "s" : ""} depuis ${got.kept > 1 ? "restent" : "reste"} comme tu l'as laissée${got.kept > 1 ? "s" : ""}`
-      : "";
     return {
       statut: "annule" as const,
       lignes_remises: got.restored,
       gardees: got.kept,
-      message: `Ton CV est revenu à l'avant : ${got.restored} ligne${got.restored > 1 ? "s" : ""} remise${got.restored > 1 ? "s" : ""}${kept}.`,
+      // La phrase de l'écran (règle de l'app, copiée par `sync:cv`).
+      message: cvRules.revertMessage(got.restored, got.kept),
     };
   },
 
