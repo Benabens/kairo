@@ -57,3 +57,6 @@ scripts/moodboard/thumbs/
 scripts/moodboard/*.zip
 scripts/moodboard/*.log
 scripts/moodboard/node_modules
+
+# worktrees des sessions (un dossier par chantier, voir CLAUDE.md)
+/worktrees/
