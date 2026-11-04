@@ -21,7 +21,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json && tsc -p src/apps/client/tsconfig.json",
     "lint": "biome check src",
     "format": "biome check --write src",
-    "verify": "npm run typecheck && npm run lint && npm test && npm run build"
+    "verify": "npm run typecheck && npm run lint && npm test && npm run build",
+    "sync:standing": "tsx scripts/sync-standing.mts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

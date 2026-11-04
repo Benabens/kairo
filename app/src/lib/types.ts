@@ -287,7 +287,7 @@ export type ScrapeTrigger = "cron" | "manual";
  * Types de job (`llm_job.kind`, migrations 016 + 100) — même liste que scraper/llm_worker.py.
  * `rerank` : recalcul du classement, le seul qui n'appelle aucune IA (backend `none`).
  */
-export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan" | "rerank" | "research_read";
+export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan" | "rerank" | "research_read" | "apply_policy_read";
 export type LlmJobStatus = "queued" | "waiting" | "running" | "done" | "failed";
 export type LlmBackend = "claude-cli" | "sdk" | "none";
 

@@ -32,6 +32,7 @@ import {
   readLlmJob,
   removeApplication,
   mockInboxView,
+  mockApplyStanding,
   mockTodaySlice,
   supabaseEligibility,
   supabaseInboxView,
@@ -47,6 +48,7 @@ import {
 import { isSpace, SCORE_TIERS, HIDDEN_TIERS } from "./constants";
 import { DEFAULT_SCORE_FILTER, DUE_OPTIONS, isInboxSort } from "./inbox";
 import type { InboxQuery, InboxView, InboxWindow } from "./inbox-view";
+import { parseStandingMap, type ApplyStanding } from "./apply-standing";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled, checkoutClosedReason } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
@@ -323,6 +325,25 @@ export async function fetchApplyLimits(ids: string[]): Promise<Record<string, { 
     // Illisible : l'historique n'en dit rien.
   }
   return found;
+}
+
+/**
+ * La file à candidater d'une offre (migration 199, `inbox_standing`) : déjà candidaté dans la
+ * firme, drapeau sourcé, adresse directe. null : base sans la 199, ou illisible — la fiche n'en
+ * dit rien. Données d'exemple : la même référence (`apply-standing-local.ts`).
+ */
+export async function fetchApplyStanding(opportunityId: string, today: string): Promise<ApplyStanding | null> {
+  if (typeof opportunityId !== "string" || !/^[0-9a-f-]{36}$|^op-[0-9]+$/i.test(opportunityId)) return null;
+  const day = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return mockApplyStanding([opportunityId], day)[opportunityId] ?? null;
+    const { data, error } = await sb.rpc("inbox_standing", { p_ids: [opportunityId], p_today: day });
+    if (error) return null;
+    return parseStandingMap(data)[opportunityId] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Les organisations du Réseau à plusieurs noms (150), relues après un lien posé ou retiré. */

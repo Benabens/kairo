@@ -28,6 +28,7 @@ import { localToday, processOf } from "@/lib/company-process";
 import { reapplyQuestion, standingOf } from "@/lib/company-history";
 import { entreprisesHref } from "@/lib/company-book";
 import { CompanyHistoryLine } from "@/components/history/company-history";
+import { ApplyQueuePanel } from "@/components/history/apply-queue";
 import { useAdaptedOffers } from "@/components/cv/use-adapted";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
@@ -602,6 +603,7 @@ export function OfferFiche({
 
         <CompanyProcessLine company={opp.company} editRequest={processEdit} />
         <CompanyHistoryLine opp={opp} />
+        <ApplyQueuePanel opp={opp} />
         {expiry ? <RetiredNotice expiry={expiry} /> : expiry === null ? <AgedCopyNotice opp={opp} /> : null}
       </header>
 
