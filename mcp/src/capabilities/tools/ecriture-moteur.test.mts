@@ -88,20 +88,24 @@ describe("écritures par le moteur — 2026-07-28 (MRTR)", () => {
     assert.equal(w.db.application.find((a) => a.id === APP_IDS.interview)?.status, "interview");
   });
 
-  it("client sans élicitation : -32021 MissingRequiredClientCapability, aucune question envoyée, rien d'écrit", async () => {
+  it("client sans élicitation : APERÇU (jamais une erreur, aucune question envoyée), rien d'écrit ; confirme: true → écrit", async () => {
     const engine = await testEngine();
     const w = writeDb(TODAY);
-    await assert.rejects(
-      engine.handle(
-        envelope(
-          "tools/call",
-          { name: "ajouter_wishlist", arguments: { offre_id: IDS.googleStage }, ...meta({}) },
-          { auth: testAuth(w.client) },
-        ),
-      ),
-      (e: { code: number; data: R }) => e.code === -32021 && "elicitation" in (e.data.requiredCapabilities as R),
-    );
+    const auth = testAuth(w.client);
+    const call = (args: R) => engine.handle(envelope("tools/call", { name: "ajouter_wishlist", arguments: args, ...meta({}) }, { auth }));
+    const preview = await call({ offre_id: IDS.googleStage });
+    assert.equal(preview.resultType, "complete");
+    assert.notEqual(preview.isError, true);
+    assert.equal(preview.inputRequests, undefined);
+    assert.equal((preview.structuredContent as R).statut, "apercu");
     assert.equal(w.db.application.length, 3);
+    // `confirme` mal formé (texte, 1…) : toujours un aperçu.
+    assert.equal(((await call({ offre_id: IDS.googleStage, confirme: "true" })).structuredContent as R).statut, "apercu");
+    assert.equal(w.db.application.length, 3);
+
+    const done = await call({ offre_id: IDS.googleStage, confirme: true });
+    assert.equal((done.structuredContent as R).statut, "ajoutee");
+    assert.equal(w.db.application.length, 4);
   });
 
   it("paywall : isError abonnement_requis, sans question", async () => {
@@ -142,12 +146,17 @@ describe("écritures par le moteur — 2025-11-25 (client du SDK, elicitation/cr
     }
   });
 
-  it("client legacy sans élicitation : client_incompatible, rien d'écrit", async () => {
+  it("client legacy sans élicitation : aperçu (pas une erreur), rien d'écrit ; confirme: true → la préparation part", async () => {
     const w = writeDb(TODAY);
     const client = await connectedClient(await testEngine(), { auth: testAuth(w.client) });
-    const r = (await client.callTool({ name: "preparer_candidature", arguments: { candidature_id: APP_IDS.interview } })) as CallToolResult;
-    assert.equal(r.isError, true);
+    const args = { candidature_id: APP_IDS.interview };
+    const r = (await client.callTool({ name: "preparer_candidature", arguments: args })) as CallToolResult;
+    assert.notEqual(r.isError, true);
+    assert.equal((r.structuredContent as R).statut, "apercu");
     assert.equal(w.db.apply_job.length, 0);
+    const ok = (await client.callTool({ name: "preparer_candidature", arguments: { ...args, confirme: true } })) as CallToolResult;
+    assert.notEqual(ok.isError, true);
+    assert.equal(w.db.apply_job.length, 1);
   });
 
   it("tools/list legacy : pas de `execution.taskSupport` (Tasks 2026 = ère moderne seulement)", async () => {

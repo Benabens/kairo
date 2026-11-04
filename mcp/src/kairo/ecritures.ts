@@ -82,7 +82,7 @@ export const WRITABLE_STATUSES = ["saved", "applied", "followed_up", "replied", 
 export type WritableStatus = (typeof WRITABLE_STATUSES)[number];
 
 /** Colonnes d'une candidature lues avant d'écrire — jamais `dossier`, `notes` ni `captures`. */
-const CANDIDATURE_COLUMNS = "id,opportunity_id,status,applied_at,last_contact_at,apply_status,updated_at";
+const CANDIDATURE_COLUMNS = "id,opportunity_id,status,applied_at,last_contact_at,apply_status,apply_error,updated_at";
 const OFFER_BRIEF = "id,title,company,score,expired_at";
 
 export interface OfferBrief {
@@ -100,6 +100,7 @@ export interface CandidatureRow {
   applied_at: string | null;
   last_contact_at: string | null;
   apply_status: string | null;
+  apply_error?: string | null;
   updated_at: string;
   opportunity: OfferBrief | null;
 }
@@ -137,7 +138,7 @@ export async function offerBrief(sb: SupabaseClient, id: string): Promise<OfferB
 export async function createCandidature(
   sb: SupabaseClient,
   input: { id: string; opportunityId: string; status: "saved" | "ignored" },
-): Promise<{ id: string; status: string; created: boolean }> {
+): Promise<{ id: string; status: string; created: boolean; updated_at: string }> {
   const row = {
     id: input.id,
     opportunity_id: input.opportunityId,
@@ -158,11 +159,11 @@ export async function createCandidature(
     current_step: null,
     next_due_at: null,
   };
-  const { data, error } = await sb.rpc("application_save", { p_row: row, p_expected_updated_at: null }).select("id,status");
+  const { data, error } = await sb.rpc("application_save", { p_row: row, p_expected_updated_at: null }).select("id,status,updated_at");
   if (error) throw writeError(error);
-  const saved = (Array.isArray(data) ? data[0] : data) as { id: string; status: string } | null;
+  const saved = (Array.isArray(data) ? data[0] : data) as { id: string; status: string; updated_at: string } | null;
   if (!saved) throw new KairoError("indisponible", "La candidature enregistrée n'a pas pu être relue : réessaie.");
-  return { id: saved.id, status: saved.status, created: saved.id === input.id };
+  return { id: saved.id, status: saved.status, created: saved.id === input.id, updated_at: saved.updated_at };
 }
 
 /**
@@ -175,8 +176,8 @@ export async function updateStatus(
   app: Pick<CandidatureRow, "id" | "applied_at" | "updated_at">,
   status: WritableStatus,
   today: string,
-): Promise<{ updated_at: string }> {
-  const patch = {
+): Promise<{ updated_at: string; patch: Record<string, string> }> {
+  const patch: Record<string, string> = {
     status,
     last_contact_at: today,
     ...(status === "applied" && app.applied_at === null && { applied_at: today }),
@@ -185,7 +186,16 @@ export async function updateStatus(
   if (error) throw writeError(error);
   const [row] = (data ?? []) as { updated_at: string }[];
   if (!row) throw new KairoError("conflit", "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie.");
-  return row;
+  return { updated_at: row.updated_at, patch };
+}
+
+/** Les valeurs d'avant des colonnes qu'a écrites `updateStatus` (de quoi l'annuler). */
+export function statusBefore(
+  app: Pick<CandidatureRow, "status" | "applied_at" | "last_contact_at">,
+  patch: Record<string, string>,
+): Record<string, unknown> {
+  const before: Record<string, unknown> = { status: app.status, applied_at: app.applied_at, last_contact_at: app.last_contact_at };
+  return Object.fromEntries(Object.keys(patch).map((k) => [k, before[k] ?? null]));
 }
 
 /**
@@ -229,17 +239,18 @@ export async function requestPlan(
   sb: SupabaseClient,
   app: Pick<CandidatureRow, "id" | "opportunity_id">,
   owner: boolean,
-): Promise<{ table: JobTable; job: JobRow }> {
+): Promise<{ table: JobTable; job: JobRow; created: boolean }> {
   const queued = await sb.from("application").update({ apply_status: "queued", apply_error: null }).eq("id", app.id).select("id");
   if (queued.error) throw writeError(queued.error);
   if (((queued.data ?? []) as unknown[]).length === 0) throw new KairoError("introuvable", "Candidature introuvable pour ce compte.");
   if (owner) {
     const { data, error } = await sb.rpc("llm_job_enqueue", { p_kind: "apply_plan", p_payload: { opportunity: app.opportunity_id } });
     if (error) throw writeError(error);
-    return { table: "llm_job", job: llmJobRow(Array.isArray(data) ? data[0] : data) };
+    // `llm_job_enqueue` rend le job ouvert s'il y en a déjà un : « créé » ne se sait pas, on ne le prétend pas.
+    return { table: "llm_job", job: llmJobRow(Array.isArray(data) ? data[0] : data), created: false };
   }
   const inserted = await sb.from("apply_job").insert({ application_id: app.id, kind: "plan" }).select(APPLY_JOB_COLUMNS).single();
-  if (!inserted.error) return { table: "apply_job", job: inserted.data as unknown as JobRow };
+  if (!inserted.error) return { table: "apply_job", job: inserted.data as unknown as JobRow, created: true };
   if (inserted.error.code !== "23505") throw writeError(inserted.error);
   const open = await sb
     .from("apply_job")
@@ -251,7 +262,7 @@ export async function requestPlan(
     .maybeSingle();
   if (open.error) throw fromDbError(open.error);
   if (!open.data) throw new KairoError("conflit", "Un travail vient de se terminer pour cette candidature : réessaie.");
-  return { table: "apply_job", job: open.data as unknown as JobRow };
+  return { table: "apply_job", job: open.data as unknown as JobRow, created: false };
 }
 
 function llmJobRow(raw: unknown): JobRow {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
 import { interviewById, isInterviewKind, STEP_LABELS, stepNotedOn, stepOfKind, writeUnlink } from "../../kairo/rattachement.js";
 import { candidatureRef, confirmer, offerLabel, uuidArg } from "./_ecriture.js";
@@ -19,6 +20,7 @@ export default defineTool({
     statut: z.enum(["detache", "deja_detache", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
     entretien: entretienRef,
     ancienne_candidature: candidatureRef.nullable().describe("La candidature dont il est détaché (null si elle n'est plus lisible)."),
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Retire un lien (le parcours de la candidature n'est pas touché) ; rejouer ne change plus rien.
@@ -32,6 +34,7 @@ export default defineTool({
         statut: "deja_detache" as const,
         entretien,
         ancienne_candidature: null,
+        annulation: null,
         message: "Cet entretien n'est rattaché à aucune candidature.",
       };
     }
@@ -48,17 +51,27 @@ export default defineTool({
     const decision = await confirmer(
       ctx,
       `Détacher « ${entretienLabel(interview)} » de ${label} ? Comme dans l'app, ${kept} et la carte garde sa colonne.`,
+      [
+        {
+          objet: `Lien de « ${entretienLabel(interview)} »`,
+          avant: app ? offerLabel(app.opportunity) : "sa candidature",
+          apres: "aucune candidature",
+        },
+      ],
     );
     const ancienne = app ? candidatureOf(app) : null;
     if (decision === "refuse")
-      return { statut: "refusee" as const, entretien, ancienne_candidature: ancienne, message: "Rien n'a changé." };
+      return { statut: "refusee" as const, entretien, ancienne_candidature: ancienne, annulation: null, message: "Rien n'a changé." };
 
-    await writeUnlink(ctx.db, interview.id, interview.application_id);
+    const journal = new Journal();
+    await writeUnlink(ctx.db, interview.id, interview.application_id, journal.unite(entretienLabel(interview), "détaché", "rattaché"));
+    const annulation = await enregistrer(ctx, "detacher_entretien", journal);
     ctx.log.info("écriture", { action: "detacher_entretien" });
     return {
       statut: "detache" as const,
       entretien,
       ancienne_candidature: ancienne,
+      annulation,
       message:
         `Détaché de ${label} : ${kept} et ` +
         `${ancienne ? `la carte reste en ${ancienne.etape}` : "la carte n'est pas touchée"} ; pour la déplacer : \`changer_etape\`.`,
@@ -66,6 +79,6 @@ export default defineTool({
   },
 
   render(out) {
-    return out.message;
+    return `${out.message}${annulationTexte(out.annulation)}`;
   },
 });

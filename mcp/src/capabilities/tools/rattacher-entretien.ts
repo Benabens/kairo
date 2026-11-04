@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, isOwner } from "../../kairo/ecritures.js";
 import { interviewById, linkApplicationById, planLinkFor, STEP_LABELS, writeLink } from "../../kairo/rattachement.js";
 import { personText } from "../../kairo/ressources.js";
@@ -42,6 +43,7 @@ export default defineTool({
       .nullable()
       .describe("La candidature à laquelle il était rattaché avant (elle garde son historique)."),
     test_clos: testClos,
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Recalcule la carte (colonne, prochaine action) ; rejouer le même rattachement ne change plus rien.
@@ -60,6 +62,7 @@ export default defineTool({
       echeance_ajoutee: false,
       ancienne_candidature: null,
       test_clos: null as TestClos,
+      annulation: null,
     };
     const unchanged = (statut: "deja_rattache" | "dossier_en_preparation", message: string) => ({
       ...base,
@@ -127,19 +130,37 @@ export default defineTool({
         ]
           .filter(Boolean)
           .join(" ");
-    const decision = await confirmer(ctx, question);
+    const decision = await confirmer(ctx, question, [
+      ...(already
+        ? []
+        : [
+            {
+              objet: `Lien de « ${entretienLabel(interview)} »`,
+              avant: previous ? offerLabel(previous.opportunity) : "aucune candidature",
+              apres: offerLabel(app.opportunity),
+            },
+          ]),
+      ...(after !== app.status ? [{ objet: offerLabel(app.opportunity), avant: columnLabel(app.status), apres: columnLabel(after) }] : []),
+      ...(plan ? [{ objet: "Parcours de la candidature", avant: null, apres: `+ ${step}` }] : []),
+      ...(test ? [{ objet: "Test en ligne à passer", avant: "à passer", apres: "passé" }] : []),
+    ]);
     if (decision === "refuse") {
       return { ...base, statut: "refusee" as const, candidature: candidatureOf(app), message: "Rien n'a changé." };
     }
 
-    const written = await writeLink(ctx.db, {
-      userId: ctx.user.userId,
-      interviewId: interview.id,
-      link: already ? null : { expected: interview.application_id },
-      app,
-      plan,
-    });
-    const closed = test ? await writeTestPasse(ctx, { app, carteLue: written.carteLue, plan: test }) : null;
+    const journal = new Journal();
+    const unite = journal.unite(
+      `${entretienLabel(interview)} → ${offerLabel(app.opportunity)}`,
+      "rattaché",
+      already ? "étape retirée" : "détaché",
+    );
+    const written = await writeLink(
+      ctx.db,
+      { userId: ctx.user.userId, interviewId: interview.id, link: already ? null : { expected: interview.application_id }, app, plan },
+      unite,
+    );
+    const closed = test ? await writeTestPasse(ctx, { app, carteLue: written.carteLue, plan: test }, unite) : null;
+    const annulation = await enregistrer(ctx, "rattacher_entretien", journal);
     ctx.log.info("écriture", { action: "rattacher_entretien", from: app.status, to: after, step: plan?.event.step ?? null });
     const final = test ?? plan;
     const next = final ? personText(final.application.nextAction, 200) : personText(app.next_action, 200);
@@ -172,11 +193,12 @@ export default defineTool({
       echeance_ajoutee: written.echeanceAjoutee,
       ancienne_candidature: previous ? candidatureOf(previous) : null,
       test_clos: closed?.out ?? null,
+      annulation,
       message: message.filter(Boolean).join(" "),
     };
   },
 
   render(out) {
-    return out.message;
+    return `${out.message}${annulationTexte(out.annulation)}`;
   },
 });

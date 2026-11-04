@@ -25,6 +25,10 @@ du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
 | `noter_candidature` ✍︎ | Ajoute une note à la timeline (n'écrase jamais) | `candidature_id`, `note` |
 | `mettre_de_cote` ✍︎ | Écarte une offre pas encore suivie, comme « Ignorer » | `offre_id` |
 | `preparer_candidature` ✍︎ | Fait préparer le brouillon du dossier (rien n'est envoyé) ; tâche MCP si le client sait | `candidature_id` |
+| `changer_etape_lot` ✍︎ | Déplace jusqu'à 25 candidatures d'un coup : un aperçu, une confirmation, un résultat par ligne | `candidature_ids`, `etape` |
+| `retirer_du_pipeline` ✍︎ | Retire une carte « Repéré » jamais touchée, comme « Retour dans l'Inbox » (sinon refus) | `candidature_id` |
+| `ajouter_offre` ✍︎ | Ajoute une offre par son adresse, jamais lue par Kairo (catalogue reconnu, sinon offre privée) | `url`, `titre`, `entreprise`, `lieu`, `espace` |
+| `annuler` ✍︎ | Défait une écriture précédente par son jeton (7 jours), refuse si la ligne a bougé depuis | `jeton` |
 
 Entretiens, préparation, leviers, courrier, recandidature (phase 5b) : [`docs/capacites.md`](docs/capacites.md) ;
 rattacher un entretien à une candidature (`entretiens_a_rattacher`, `rattacher_entretien` ✍︎,
@@ -32,10 +36,13 @@ rattacher un entretien à une candidature (`entretiens_a_rattacher`, `rattacher_
 ses exercices, ses réponses, son résultat (`ajouter_entretien` ✍︎, `ajouter_exercices` ✍︎, `ajouter_reponse` ✍︎,
 `mettre_a_jour_entretien` ✍︎, `ajouter_capture` ✍︎) : [`docs/entretiens-ecriture.md`](docs/entretiens-ecriture.md).
 
-✍︎ = écrit dans le compte : **chaque écriture est d'abord confirmée par la personne** (élicitation :
-le client affiche une case à cocher), aucune écriture avant le « oui », paywall vérifié avant la
-question, rejeu sans double écriture. Aucun outil n'envoie de candidature. Détail, règles, tâches
-(extension Tasks 2026) et migration 186 : [`docs/ecriture.md`](docs/ecriture.md).
+✍︎ = écrit dans le compte : **chaque écriture est d'abord confirmée par la personne**, aucune écriture
+avant le « oui », paywall vérifié avant la question, rejeu sans double écriture. Un client avec
+élicitation affiche une case à cocher ; un client sans (Cowork) reçoit un **aperçu** (avant → après,
+jamais une erreur) et rappelle avec `confirme: true` après l'accord donné dans la conversation.
+Chaque écriture rend un jeton pour `annuler` : [`docs/confirmation.md`](docs/confirmation.md)
+(migration 201). Aucun outil n'envoie de candidature. Détail, règles, tâches (extension Tasks 2026)
+et migration 186 : [`docs/ecriture.md`](docs/ecriture.md).
 
 Toutes les requêtes lisent la vue `my_opportunity` et la table `application` — jamais de
 recalcul de score ou de classement : la note vient telle quelle de `scraper/scoring/ranking.py`.
