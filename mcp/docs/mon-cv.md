@@ -15,14 +15,18 @@ requise : **198** (sans elle, les outils disent « pas encore ouvert sur ton com
 | `ajouter_a_la_ligne` | `ligne_id` ou `numero`, `nature` (texte · notes · depot · document · conversation), `titre`?, `contenu` (≤ 20 000) | Le matériau entre dans la discussion de la ligne comme source « ajouté depuis Claude » ; Kairo met la fiche à jour (un tour de discussion, en file). | élicitation |
 | `lancer_jury` | `offre_id`? ou `recherche`? (aucun : le jury sans offre, contre les cibles) | Lance le jury (une passe = une fiche du quota). Recherche : candidatures suivies d'abord, puis le catalogue ; plusieurs offres → la liste, rien de lancé. | élicitation |
 | `resultat_jury` | `offre_id`? | Statut (pas lancé, en file, prêt, quota, en pause, fermé, échec) ; verdict d'une phrase par juge ; sous chaque juge, TOUTES ses objections (ligne citée mot pour mot, SA gravité 🔴 / 🟠 / 🟡, SON pourquoi, UNE correction, état, conflits, « aussi » : les autres juges qui la font) ; ta demande ; ordre de bataille (portée : toutes tes candidatures / cette offre / tes cibles) ; progression. | lecture |
-| `decider_jury` | `offre_id`?, `decisions` : [{ `objection`, `choix` (garder · ecarter · modifier · annuler), `texte`?, `je_confirme`? }] | Les décisions de la personne, avec les règles de l'app (un conflit se tranche, « Je confirme » exigé pour un mot sans source). UPDATE étroit gardé par `updated_at` : une décision prise dans l'app entre-temps n'est jamais écrasée. | aucune (ses choix, réversibles) |
+| `decider_jury` | `offre_id`?, `decisions` : [{ `objection`, `choix` (garder · ecarter · modifier · annuler), `texte`?, `je_confirme`? }] | Les décisions de la personne, avec les règles de l'app (un conflit se tranche, « Je confirme » exigé pour un mot sans source). UPDATE étroit gardé par `updated_at` : une décision prise dans l'app entre-temps n'est jamais écrasée. Rend un jeton pour `annuler` (décisions d'avant remises). | élicitation (depuis le 05/11, `mcp-confirme`) |
 | `demande_jury` | `offre_id`?, `demande` (≤ 2 000) | « Ce que je veux en plus », traduit par l'IA en corrections sous « Ta demande » (deux par passe). | élicitation |
 | `pdf_cv_adapte` | `offre_id` | Compose le PDF d'une page (code de l'app, pdf-lib), le range dans `cv-adapted/<compte>/<adaptation>.pdf` pour le copilote, rend un lien signé de 5 minutes. Par le connecteur web : renvoie vers la page de l'app (le jeton `kairo_mcp` n'a aucun droit sur le stockage, décision S3). | élicitation |
-| `appliquer_crible` | `confirmer: true` | Applique au CV de base les corrections gardées du jury sans offre (RPC `cv_base_apply`, Révision gardée ; lignes changées comptées comme l'écran, `changedLines`). Refusé si le CV a changé depuis le jury (texte ou ordre) ou s'il est déjà appliqué. | **dans l'appel** |
-| `annuler_crible` | `confirmer: true` | Revient à l'avant (RPC `cv_base_revert`) sans écraser une ligne changée depuis. | **dans l'appel** |
+| `appliquer_crible` | — | Applique au CV de base les corrections gardées du jury sans offre (RPC `cv_base_apply`, Révision gardée ; lignes changées comptées comme l'écran, `changedLines`). Refusé si le CV a changé depuis le jury (texte ou ordre) ou s'il est déjà appliqué. | élicitation (depuis le 05/11) |
+| `annuler_crible` | — | Revient à l'avant (RPC `cv_base_revert`) sans écraser une ligne changée depuis. | élicitation (depuis le 05/11) |
 
 Les descriptions disent au modèle que le résultat du jury est à montrer tel quel et que rien ne s'applique sans
 la décision de la personne ; `decider_jury` ne s'appelle qu'avec ses choix.
+
+« élicitation » = la confirmation commune des écritures (`docs/confirmation.md`) : un client sans élicitation (Cowork)
+reçoit un aperçu, puis rappelle avec `confirme: true` après l'accord de la personne. L'ancien `confirmer: true` des deux
+outils du crible (pensé pour Cowork avant cette règle) est retiré : un seul moyen de confirmer, toujours avec l'aperçu.
 
 ## Règles tenues
 

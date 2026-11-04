@@ -3,7 +3,8 @@ import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
 import { applyReview, cvRules, readJury } from "../../kairo/cv.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
-import { confirmationArg, requireRead } from "./_cv.js";
+import { requireRead } from "./_cv.js";
+import { confirmer } from "./_ecriture.js";
 
 export default defineTool({
   name: "appliquer_crible",
@@ -11,10 +12,13 @@ export default defineTool({
   description:
     "Applique au CV de base (« Mon CV ») les corrections GARDÉES ou MODIFIÉES du jury sans offre (`decider_jury`) — comme « Appliquer à " +
     "mon CV de base » dans l'app. Une ligne retirée sort du CV actuel avec sa fiche (jamais supprimée). La trace est gardée : " +
-    "`annuler_crible` revient à l'avant. N'appelle cet outil qu'après que la personne a dit oui à CE changement : `confirmer: true` dans " +
-    "l'appel est sa confirmation. Refusé si le CV a changé depuis le jury (relance-le).",
-  input: z.object({ confirmer: confirmationArg }),
-  output: z.object({ statut: z.enum(["applique", "rien_a_appliquer"]), lignes_changees: z.number().int(), message: z.string() }),
+    "`annuler_crible` revient à l'avant. Demande d'abord la confirmation. Refusé si le CV a changé depuis le jury (relance-le).",
+  input: z.object({}),
+  output: z.object({
+    statut: z.enum(["applique", "rien_a_appliquer", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
+    lignes_changees: z.number().int(),
+    message: z.string(),
+  }),
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 
   async run(ctx) {
@@ -32,6 +36,22 @@ export default defineTool({
       };
     }
     await assertWriteAccess(ctx.db);
+    const lignes = `${changed} ligne${changed > 1 ? "s" : ""}`;
+    if (
+      (await confirmer(
+        ctx,
+        `Appliquer à ton CV de base les corrections gardées du jury (${lignes}) ? \`annuler_crible\` revient à l'avant.`,
+        [
+          {
+            objet: "Ton CV de base",
+            avant: "tel qu'aujourd'hui",
+            apres: `${lignes} changée${changed > 1 ? "s" : ""} par tes décisions (trace gardée)`,
+          },
+        ],
+      )) === "refuse"
+    ) {
+      return { statut: "refusee" as const, lignes_changees: 0, message: "Tu n'as pas confirmé : ton CV n'a pas changé." };
+    }
     await applyReview(ctx.db, a);
     ctx.log.info("écriture", { action: "appliquer_crible", lignes: changed });
     return {

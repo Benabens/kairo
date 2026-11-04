@@ -33,9 +33,12 @@ affiche). Cowork n'a pas d'élicitation : le 04/11, six appels à `changer_etape
    - la table est `mcp_undo` (201), avec un jeton par compte, la RLS `(select auth.uid())`, le
      paywall restrictif, et une validité de **7 jours** (plafond posé par la base) ;
    - un jeton ne sert qu'une fois : une fois clos, il est immuable ;
-   - le journal ne contient aucun contenu : les valeurs d'avant d'une modification, les inverses
-     d'une création, et une empreinte sha256 des colonnes écrites. Il ne garde ni une note écrite,
-     ni un code, ni une adresse.
+   - le journal ne garde que de quoi revenir en arrière. Ce qui a été ÉCRIT n'y figure que par son id
+     et une empreinte sha256 (une note, une réponse, un code, un échange ajoutés n'y sont jamais en
+     clair). Ce qu'il faut REMETTRE y est : les valeurs d'avant des colonnes modifiées (une ancienne
+     coordonnée d'un contact, par exemple), et la carte retirée par `retirer_du_pipeline`. Ce sont les
+     données du compte, lisibles par lui seul, et effacées à l'échéance. Le journal du serveur
+     (`ctx.log`) ne reçoit aucun contenu.
 
 Les garde-fous ne changent pas : RLS, paywall vérifié avant la question, `rateLimit` (`mcp_write`),
 règles `planStep` / `planLink` / `planTestDone` copiées par `npm run sync:link`. Aucun outil n'envoie
@@ -81,6 +84,24 @@ Ce qu'une annulation ne défait pas :
 - les effets de déclencheurs qui ne sont pas de l'outil (le copilote clos par la 121 quand la carte
   quitte « Repéré ») ;
 - la préparation d'un propriétaire (`llm_job`), qui ne reçoit pas de jeton.
+
+**Écritures sans jeton**, chacune avec sa raison (liste `SANS_JETON` du test du registre : un nouvel
+outil d'écriture sans `annulation` casse le test tant qu'il n'y est pas inscrit, avec sa raison) :
+
+| outil | pourquoi pas de jeton |
+|---|---|
+| `annuler` | c'est l'annulation |
+| `appliquer_crible` | son inverse existe : `annuler_crible` (règle de l'app : une ligne changée depuis reste) |
+| `annuler_crible` | c'est déjà le retour arrière d'`appliquer_crible` |
+| `lancer_jury`, `demande_jury` | lancent une passe d'IA : le quota est consommé, et la base efface les décisions précédentes |
+| `ajouter_a_la_ligne` | la fiche de la ligne s'en sert aussitôt : retirer la source laisserait la fiche citer un absent |
+| `pdf_cv_adapte` | remplace le PDF par la version actuelle, toujours recomposable |
+
+Les outils de Mon CV (#128, fusionnés pendant ce chantier) suivent la même confirmation :
+`decider_jury` ne demandait rien (« ses choix, réversibles ») et `appliquer_crible` / `annuler_crible`
+prenaient leur propre `confirmer: true`. Sans élicitation, cela donnait une écriture immédiate ou une
+erreur de validation. Les trois passent maintenant par la question commune (aperçu sans aucun texte du
+CV), et `decider_jury` rend un jeton qui remet les décisions d'avant, telles qu'en base.
 
 ## 5. Les nouveaux outils
 
@@ -137,3 +158,6 @@ Ce qu'une annulation ne défait pas :
    registre.
 4. Sans élicitation, un « poste à terminer » du Réseau n'est jamais appliqué.
 5. La préparation d'un propriétaire (`llm_job`) n'a pas de jeton.
+6. Mon CV : `decider_jury`, `appliquer_crible` et `annuler_crible` demandent la confirmation commune
+   (formulaire avec élicitation, aperçu sans), au lieu de « aucune » et « `confirmer: true` dans
+   l'appel ». Pour Claude Code, c'est une case à cocher de plus sur ces trois outils.

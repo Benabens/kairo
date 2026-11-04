@@ -168,6 +168,7 @@ export function cvDb(opts: CvDbOptions = {}): CvDb {
   const access = opts.access ?? true;
   const now = () => new Date().toISOString();
   const db: FakeDb = {
+    mcp_undo: [],
     cv_line: baseLines(),
     cv_line_message: [
       {
@@ -370,10 +371,15 @@ export function cvDb(opts: CvDbOptions = {}): CvDb {
         return { restored, kept: 0 };
       },
     },
-    fault(op, table) {
+    fault(op, table, payload) {
       if (!access && op !== "select" && op !== "rpc")
         return { code: "42501", message: 'new row violates row-level security policy "paywall"' };
-      void table;
+      if (table === "mcp_undo" && op === "insert") {
+        // Déclencheur `mcp_undo_guard` (201) : la base pose les dates, 7 jours au plus.
+        for (const r of payload as Record<string, unknown>[]) {
+          Object.assign(r, { expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), undone_at: null, outcome: null });
+        }
+      }
       return undefined;
     },
   }) as unknown as SupabaseClient & { storage?: unknown };

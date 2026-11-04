@@ -2,7 +2,6 @@
  * Aide commune aux outils « Mon CV » (refonte du 02/11) — fichier privé du dossier (`_*.ts` : jamais
  * chargé comme capacité). Les libellés sont ceux de l'app (docs/cv-jury/COPY.md, docs/cv-v3/COPY.md).
  */
-import { z } from "zod";
 import { KairoError } from "../../core/errors.js";
 import { type Adaptation, cvRules, type Judge, type Objection, type Severity } from "../../kairo/cv.js";
 import { shown } from "../../kairo/cv-mask.js";
@@ -32,10 +31,6 @@ export const offerArg = uuidArg("offre_id")
   .describe(
     "L'offre (identifiant rendu par `suivi`, `chercher`, `meilleures_offres`…). Absent : le jury SANS offre, contre les cibles de la personne (le « crible »).",
   );
-
-export const confirmationArg = z
-  .literal(true)
-  .describe("Confirmation explicite de la personne, dans l'appel : `true` seulement après qu'elle a dit oui à CE changement.");
 
 /** Le périmètre d'un jury, en mots. */
 export function perimeterOf(a: Adaptation, offer: { title: string; company: string } | null): string {

@@ -39,6 +39,7 @@ export const TABLES = [
   "interview_answer",
   "interview_file",
   "echeance",
+  "cv_adaptation",
   "reseau.person",
   "reseau.person_organization",
   "reseau.organization",

@@ -395,16 +395,23 @@ export async function saveChoices(
   sb: SupabaseClient,
   row: JuryRow,
   choices: { decisions: Adaptation["decisions"]; manual: Adaptation["manual"] },
-): Promise<void> {
+): Promise<{ avant: Record<string, unknown>; depuis: string | undefined }> {
+  // Les valeurs telles qu'en base (pas la lecture normalisée) : ce que `annuler` remettra.
+  const before = await sb.from("cv_adaptation").select("decisions,manual").eq("id", row.adaptation.id).maybeSingle();
+  if (before.error) throw writeError(before.error);
+  const raw = (before.data ?? {}) as { decisions?: unknown; manual?: unknown };
+  const avant = { decisions: raw.decisions ?? {}, manual: raw.manual ?? [] };
   const { data, error } = await sb
     .from("cv_adaptation")
     .update({ decisions: choices.decisions, manual: choices.manual })
     .eq("id", row.adaptation.id)
     .eq("updated_at", row.updatedAt)
-    .select("id");
+    .select("id,updated_at");
   if (error) throw writeError(error);
-  if (!data || (data as unknown[]).length === 0)
+  const rows = (data ?? []) as { updated_at?: string }[];
+  if (rows.length === 0)
     throw new KairoError("conflit", "Ce jury vient d'être modifié dans l'app : relis-le avec `resultat_jury`, puis redécide.");
+  return { avant, depuis: rows[0].updated_at };
 }
 
 export async function applyReview(sb: SupabaseClient, a: Adaptation): Promise<string> {

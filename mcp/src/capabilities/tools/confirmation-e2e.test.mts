@@ -333,13 +333,27 @@ describe("AVEC élicitation — comportement inchangé", () => {
   });
 });
 
+/**
+ * Les écritures sans jeton, chacune avec sa raison (`docs/confirmation.md` § 4). Un nouvel outil
+ * d'écriture sans `annulation` casse ce test tant qu'il n'est pas ajouté ici, raison écrite.
+ */
+const SANS_JETON: Record<string, string> = {
+  annuler: "c'est l'annulation",
+  appliquer_crible: "son inverse est `annuler_crible` (règle de l'app : une ligne changée depuis reste)",
+  annuler_crible: "c'est déjà le retour arrière d'`appliquer_crible`",
+  lancer_jury: "lance une passe d'IA (quota consommé, décisions précédentes effacées par la base)",
+  demande_jury: "lance une passe d'IA sur la demande (deux par passe)",
+  ajouter_a_la_ligne: "la fiche de la ligne s'en sert aussitôt : retirer la source laisserait la fiche citer un absent",
+  pdf_cv_adapte: "remplace le PDF par la version actuelle, toujours recomposable",
+};
+
 describe("registre — règles du chantier", () => {
-  it("chaque outil d'écriture rend `annulation` (sauf `annuler` lui-même) ; aucun ne déclare `confirme`", async () => {
+  it("chaque outil d'écriture rend `annulation`, sauf ceux de SANS_JETON ; aucun ne déclare `confirme`", async () => {
     const registry = await discoverRegistry();
     const writes = registry.tools.filter((t) => !t.annotations.readOnlyHint);
     assert.ok(writes.length >= 20);
-    const missing = writes.filter((t) => t.name !== "annuler" && !("annulation" in t.output.shape)).map((t) => t.name);
-    assert.deepEqual(missing, []);
+    const missing = writes.filter((t) => !("annulation" in t.output.shape)).map((t) => t.name);
+    assert.deepEqual(missing.sort(), Object.keys(SANS_JETON).sort());
     for (const t of writes) assert.equal(CONFIRME in t.input.shape, false, t.name);
   });
 });

@@ -6,6 +6,7 @@ import { TEST_USER, testCtx } from "../../testing/context.js";
 import { CVF, type CvDb, cvDb, HEADER_SECRET } from "../../testing/cv-db.js";
 import { NO, YES } from "../../testing/write-db.js";
 import ajouter from "./ajouter-a-la-ligne.js";
+import annulerEcriture from "./annuler.js";
 import annuler from "./annuler-crible.js";
 import appliquer from "./appliquer-crible.js";
 import decider from "./decider-jury.js";
@@ -163,7 +164,9 @@ describe("Le jury depuis Claude", () => {
     const jury = JSON.stringify(await resultat.run(ctx(w), {}));
     assert.ok(!jury.includes("5.5/6") && !jury.includes("tresor@"), "ni note ni coordonnée dans le résultat du jury");
     await assert.rejects(
-      decider.run(ctx(w), { decisions: [{ objection: "o2", choix: "modifier", texte: "Algorithms ([note retirée])" }] }),
+      decider.run(ctx(w, { confirmer: YES }), {
+        decisions: [{ objection: "o2", choix: "modifier", texte: "Algorithms ([note retirée])" }],
+      }),
       rejectsWith("entree_invalide", /masquée/),
     );
   });
@@ -195,10 +198,10 @@ describe("Le jury depuis Claude", () => {
     const w = cvDb();
     // o4 ajoute « ETL », que rien ne prouve : la garder demande que la personne le confirme.
     await assert.rejects(
-      decider.run(ctx(w), { decisions: [{ objection: "o4", choix: "garder" }] }),
+      decider.run(ctx(w, { confirmer: YES }), { decisions: [{ objection: "o4", choix: "garder" }] }),
       rejectsWith("entree_invalide", /Je confirme/),
     );
-    const out = await decider.run(ctx(w), {
+    const out = await decider.run(ctx(w, { confirmer: YES }), {
       decisions: [
         { objection: "o1", choix: "garder" },
         { objection: "o2", choix: "modifier", texte: "Designed the Python acquisition pipeline" },
@@ -212,13 +215,51 @@ describe("Le jury depuis Claude", () => {
     assert.equal(d.o4.choice, "dismiss");
     assert.equal(out.progression, "3 décidées sur 3");
     // Annuler une décision la retire.
-    await decider.run(ctx(w), { decisions: [{ objection: "o1", choix: "annuler" }] });
+    await decider.run(ctx(w, { confirmer: YES }), { decisions: [{ objection: "o1", choix: "annuler" }] });
     assert.equal((review(w).decisions as Record<string, unknown>).o1, undefined);
-    await assert.rejects(decider.run(ctx(w), { decisions: [{ objection: "o9", choix: "garder" }] }), rejectsWith("introuvable"));
     await assert.rejects(
-      decider.run(ctx(cvDb({ access: false })), { decisions: [{ objection: "o1", choix: "garder" }] }),
+      decider.run(ctx(w, { confirmer: YES }), { decisions: [{ objection: "o9", choix: "garder" }] }),
+      rejectsWith("introuvable"),
+    );
+    await assert.rejects(
+      decider.run(ctx(cvDb({ access: false }), { confirmer: YES }), { decisions: [{ objection: "o1", choix: "garder" }] }),
       rejectsWith("abonnement_requis"),
     );
+  });
+
+  it("decider_jury : la question d'abord (avant → après, sans texte du CV), puis un jeton qui remet les décisions d'avant", async () => {
+    const w = cvDb();
+    const args = { decisions: [{ objection: "o1", choix: "garder" as const }] };
+    await assert.rejects(decider.run(ctx(w), args), asksFirst);
+    assert.equal((await decider.run(ctx(w, { confirmer: NO }), args)).statut, "refusee");
+    assert.deepEqual(review(w).decisions, {});
+    const before = JSON.stringify({ decisions: review(w).decisions, manual: review(w).manual });
+    const out = await decider.run(ctx(w, { confirmer: YES }), args);
+    assert.equal(out.statut, "enregistre");
+    assert.equal(typeof out.annulation?.jeton, "string");
+    // Rien ne change : pas de question, pas de jeton.
+    const same = await decider.run(ctx(w), args);
+    assert.deepEqual([same.statut, same.annulation], ["enregistre", null]);
+    const back = await annulerEcriture.run(ctx(w, { confirmer: YES }), { jeton: out.annulation!.jeton });
+    assert.equal(back.statut, "annulee");
+    assert.equal(JSON.stringify({ decisions: review(w).decisions, manual: review(w).manual }), before);
+    // Une décision reprise dans l'app depuis : l'annulation ne l'écrase pas.
+    const again = await decider.run(ctx(w, { confirmer: YES }), args);
+    review(w).updated_at = "2026-11-05T10:00:00.000001Z";
+    const moved = await annulerEcriture.run(ctx(w, { confirmer: YES }), { jeton: again.annulation!.jeton });
+    assert.equal(moved.statut, "rien_a_faire");
+    assert.equal((review(w).decisions as Record<string, { choice: string }>).o1.choice, "keep");
+  });
+
+  it("appliquer_crible et annuler_crible demandent d'abord ; un refus ne change rien", async () => {
+    const w = cvDb();
+    await decider.run(ctx(w, { confirmer: YES }), { decisions: [{ objection: "o1", choix: "garder" }] });
+    await assert.rejects(appliquer.run(ctx(w), {}), asksFirst);
+    assert.equal((await appliquer.run(ctx(w, { confirmer: NO }), {})).statut, "refusee");
+    assert.equal(w.db.cv_line.find((l) => l.id === CVF.b1)?.text, "Built the acquisition pipeline in Python");
+    await appliquer.run(ctx(w, { confirmer: YES }), {});
+    await assert.rejects(annuler.run(ctx(w), {}), asksFirst);
+    assert.equal((await annuler.run(ctx(w, { confirmer: NO }), {})).statut, "refusee");
   });
 
   it("demande_jury envoie la demande libre après confirmation", async () => {
@@ -246,30 +287,30 @@ describe("Le jury depuis Claude", () => {
     assert.match(http.message, /app\.kairocareer\.app\/cv\/offre\//);
   });
 
-  it("appliquer_crible exige la confirmation dans l'appel, change le CV de base, et annuler_crible revient à l'avant", async () => {
+  it("appliquer_crible demande la confirmation, change le CV de base, et annuler_crible revient à l'avant", async () => {
     const w = cvDb();
-    await decider.run(ctx(w), {
+    await decider.run(ctx(w, { confirmer: YES }), {
       decisions: [
         { objection: "o1", choix: "garder" },
         { objection: "o2", choix: "garder" },
       ],
     });
-    const out = await appliquer.run(ctx(w), { confirmer: true });
+    const out = await appliquer.run(ctx(w, { confirmer: YES }), {});
     assert.equal(out.statut, "applique");
     assert.equal(w.db.cv_line.find((l) => l.id === CVF.b1)?.text, "Built the Python data-acquisition pipeline");
     assert.ok(w.db.cv_line.find((l) => l.id === CVF.pr)?.retired_at, "retirée, jamais supprimée");
     assert.ok(w.db.cv_line.some((l) => l.id === CVF.pr));
-    const back = await annuler.run(ctx(w), { confirmer: true });
+    const back = await annuler.run(ctx(w, { confirmer: YES }), {});
     assert.equal(back.statut, "annule");
     assert.equal(w.db.cv_line.find((l) => l.id === CVF.b1)?.text, "Built the acquisition pipeline in Python");
     assert.equal(w.db.cv_line.find((l) => l.id === CVF.pr)?.retired_at, null);
   });
 
   it("appliquer_crible : rien de gardé = rien à appliquer ; CV changé depuis = le dire", async () => {
-    assert.equal((await appliquer.run(ctx(cvDb()), { confirmer: true })).statut, "rien_a_appliquer");
+    assert.equal((await appliquer.run(ctx(cvDb(), { confirmer: YES }), {})).statut, "rien_a_appliquer");
     const w = cvDb();
-    await decider.run(ctx(w), { decisions: [{ objection: "o1", choix: "garder" }] });
+    await decider.run(ctx(w, { confirmer: YES }), { decisions: [{ objection: "o1", choix: "garder" }] });
     w.db.cv_line.find((l) => l.id === CVF.sk)!.text = "Languages: Python";
-    await assert.rejects(appliquer.run(ctx(w), { confirmer: true }), rejectsWith("conflit", /a changé/));
+    await assert.rejects(appliquer.run(ctx(w, { confirmer: YES }), {}), rejectsWith("conflit", /a changé/));
   });
 });
