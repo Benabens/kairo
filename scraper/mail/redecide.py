@@ -13,9 +13,12 @@ La base décide du sort, par la décision de toujours (`mail_redecide` → `mail
 `mail_found_settle`), dans l'ordre des dates, sur l'état réel des candidatures ; annulable dans
 Courrier. Rien du contenu d'un message n'est imprimé ni journalisé : des nombres.
 
-Le même rejeu peut clore chaque passe de lecture (`sync.finish`, `KAIRO_MAIL_REDECIDE=1`, éteint
-par défaut) : un domaine que la personne vient d'appliquer pour une entreprise vaut alors aussi
-pour les autres e-mails de cette entreprise en attente.
+Depuis la 200 (décision 3 de Ben du 04/11 : « plus aucun pending silencieux »), TOUS les
+messages en attente sont réessayés, quelle que soit leur raison (`attempt` → `mail_retry`) :
+compteur d'essais, prochain essai (15 min, 1 h, 6 h, 24 h, 72 h), puis la personne (« À vérifier »).
+Le réessai clôt chaque passe de lecture (`sync.finish`, allumé par défaut, `KAIRO_MAIL_REDECIDE=0`
+l'éteint) : un domaine que la personne vient d'appliquer, une carte ajoutée, vaut aussi pour les
+autres e-mails de cette entreprise en attente. Sans la 200 : le rejeu de la 196, tel quel.
 """
 
 from __future__ import annotations
@@ -23,14 +26,20 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from mail import found, read
 from mail.attach import Candidate, proof_for, related
+from mail.text import contains_words, key_of
 
 WHYS = ("domain", "reading")
 # Les lectures qui peuvent attendre (jamais « autre ») : `read.supports` en connaît les mots.
 READINGS = ("ack", "rejection", "assessment", "interview", "offer")
 COLUMNS = "id,user_id,received_at,reading,quote,sender_domain,application_id,found_company,why"
+# Ce que le réessai de la 200 relit d'un message en attente (jamais le corps : il n'est pas gardé).
+RETRY_COLUMNS = (
+    f"{COLUMNS},subject,candidates,found_title,found_proof,platform,tries,next_try_at,title_guess"
+)
 PAGE = 500
 # Une fonction absente de la base (196 pas appliquée) : PostgREST le dit par ces codes.
 _MISSING = ("PGRST202", "42883")
@@ -73,6 +82,73 @@ def pending(sb, user_id: str | None = None) -> list[dict]:
         if len(got) < PAGE:
             return rows
         start += PAGE
+
+
+def waiting(sb, user_id: str, *, due: bool) -> list[dict]:
+    """TOUS les messages en attente d'un compte (200), du plus ancien au plus récent ; `due` :
+    seulement ceux dont l'essai est dû (jamais ceux qui attendent la personne)."""
+    rows: list[dict] = []
+    start = 0
+    now = datetime.now(UTC).isoformat()
+    while True:
+        query = (
+            sb.table("mail_message")
+            .select(RETRY_COLUMNS)
+            .eq("fate", "pending")
+            .eq("user_id", user_id)
+        )
+        if due:
+            query = query.lte("next_try_at", now)
+        page = query.order("received_at").order("id").range(start, start + PAGE - 1).execute()
+        got = page.data or []
+        rows += got
+        if len(got) < PAGE:
+            return rows
+        start += PAGE
+
+
+def attempt(
+    row: dict, cands: list[Candidate], offers_of: Callable[[str, list[str]], list[dict]]
+) -> dict:
+    """Ce que le worker refait d'un message en attente, quelle que soit sa raison (200) — sans le
+    relire : la preuve de l'expéditeur par son domaine gardé, la lecture par sa citation gardée,
+    la carte dont l'intitulé est écrit dans l'objet, l'intitulé du test ou de l'objet et les alias
+    de l'employeur d'une trouvée. La base décide (`mail_retry`)."""
+    item: dict = {"id": str(row["id"])}
+    reading = str(row.get("reading") or "")
+    quote = row.get("quote")
+    if reading == "assessment" and read.thanked_for_test(quote):
+        item["reading"] = "other"  # un remerciement après un test : rien à appliquer
+        return item
+    sure = reading in READINGS and read.supports(reading, quote)
+    host = str(row.get("sender_domain") or "")
+    company = row.get("found_company")
+    app = row.get("application_id")
+    if company:
+        names = found.firm_names(str(company))
+        kind = found.host_kind(host, "", offers_of(str(company), names), related(cands, company))
+        item |= {"sure": sure, "why": None if sure else "reading", "proof": kind, "names": names}
+        if not row.get("found_title"):
+            item["title"] = found.subject_title(
+                row.get("subject"), str(company), platform=row.get("platform")
+            )
+        return item
+    ids = [str(app)] if app else [str(c) for c in row.get("candidates") or []]
+    cards = [c for c in cands if c.application_id in ids]
+    if not app and cards:
+        where = key_of(" ".join([str(row.get("subject") or ""), str(quote or "")]))
+        titled = [c for c in cards if c.title and contains_words(where, key_of(c.title))]
+        if len(titled) == 1:
+            item["application_id"] = titled[0].application_id
+            cards = titled
+    proofs = [proof_for(host, "", c) for c in cards]
+    kind = proofs[0] if proofs and all(proofs) else None
+    item |= {
+        "sure": sure and kind is not None,
+        "why": "domain" if kind is None else (None if sure else "reading"),
+        "proof": kind,
+    }
+    return item
 
 
 def verdict(
@@ -132,6 +208,8 @@ class Outcome:
     waiting: Counter = field(default_factory=Counter)  # par raison d'attendre
     items: list[Item] = field(default_factory=list)
     results: list[dict] | None = None
+    # Ce que le réessai de la 200 a remis à la base, un par message en attente.
+    attempts: list[dict] = field(default_factory=list)
 
     @property
     def changed(self) -> int:
@@ -143,8 +221,65 @@ class Outcome:
         return sum(1 for r in done if r.get("fate") != "pending" or r.get("why") != r.get("before"))
 
 
+def retry(
+    sb,
+    user_id: str,
+    rows: list[dict] | None = None,
+    *,
+    apply: bool,
+    due: bool = True,
+    new: list[dict] | None = None,
+) -> Outcome:
+    """Le réessai d'un compte (200) : tous ses messages en attente (`due` : ceux dont l'essai est
+    dû), et `new` — des messages relus dans la boîte ({kind, msg}, rattrapage) — intercalés à leur
+    date dans la même transaction. `apply` faux : essai à blanc (la base fait, puis défait).
+    `results` None : la 200 n'est pas appliquée."""
+    from mail.sync import candidates_of
+    from mail.sync import offers_of as firm_offers
+
+    rows = waiting(sb, user_id, due=due) if rows is None else rows
+    out = Outcome(user_id=user_id, waiting=Counter(str(r.get("why")) for r in rows))
+    new = new or []
+    if not rows and not new:
+        out.results = []
+        return out
+    cands = candidates_of(sb, user_id)
+    offers: dict[str, list[dict]] = {}
+
+    def offers_of(company: str, names: list[str]) -> list[dict]:
+        if company not in offers:
+            offers[company] = firm_offers(sb, user_id, company, [], names=names)
+        return offers[company]
+
+    items = [attempt(r, cands, offers_of) for r in rows]
+    out.attempts = items
+    results: list[dict] = []
+    try:
+        data = (
+            sb.rpc(
+                "mail_retry",
+                {
+                    "p_user": user_id,
+                    "p_items": items,
+                    "p_new": new,
+                    "p_dry": not apply,
+                    "p_due": due,
+                },
+            )
+            .execute()
+            .data
+        )
+        results += list(data or [])
+    except Exception as exc:
+        if missing(exc):
+            return out
+        raise
+    out.results = results
+    return out
+
+
 def run(sb, user_id: str, rows: list[dict] | None = None, *, apply: bool) -> Outcome:
-    """Le rejeu d'un compte ; `apply` faux : essai à blanc (la base fait, puis défait)."""
+    """Le rejeu d'un compte (196) ; `apply` faux : essai à blanc (la base fait, puis défait)."""
     from mail.sync import candidates_of
 
     rows = pending(sb, user_id) if rows is None else rows
@@ -195,6 +330,15 @@ def run(sb, user_id: str, rows: list[dict] | None = None, *, apply: bool) -> Out
 
 
 def settle(sb, user_id: str) -> int:
-    """Le rejeu en fin de passe : le nombre de messages dont le sort a changé (la 196 absente :
-    0). Une erreur remonte ; `sync.finish` l'attrape, la passe n'échoue jamais pour lui."""
-    return run(sb, user_id, apply=True).changed
+    """Le réessai en fin de passe : les messages en attente dont l'essai est dû (200) — sans elle,
+    le rejeu de la 196. Rend le nombre de messages dont le sort a changé. Une erreur remonte ;
+    `sync.finish` l'attrape, la passe n'échoue jamais pour lui."""
+    try:
+        out = retry(sb, user_id, apply=True, due=True)
+    except Exception as exc:
+        if not missing(exc):
+            raise
+        out = Outcome(user_id=user_id)
+    if out.results is None:
+        return run(sb, user_id, apply=True).changed
+    return out.changed

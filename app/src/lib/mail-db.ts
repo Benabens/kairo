@@ -19,7 +19,9 @@ const COLUMNS_155 =
   "id,channel,received_at,sender_domain,subject,reading,quote,application_id,candidates,step,step_day,step_at," +
   "due_day,due_at,duration_min,platform,link,in_process,process_id,fate,decided_by,why,event_id";
 // Candidatures trouvées (176) : l'employeur et l'intitulé cités, la candidature créée.
-const COLUMNS = `${COLUMNS_155},found_company,found_title,created_application`;
+const COLUMNS_176 = `${COLUMNS_155},found_company,found_title,created_application`;
+// Réessai et intitulé deviné (200).
+const COLUMNS = `${COLUMNS_176},tries,next_try_at,title_guess`;
 
 function isMissing(error: { code?: string } | null): boolean {
   return !!error && ["PGRST202", "PGRST205", "42P01", "42883"].includes(error.code ?? "");
@@ -30,10 +32,12 @@ function isMissingColumn(error: { code?: string } | null): boolean {
   return !!error && ["42703", "PGRST204"].includes(error.code ?? "");
 }
 
-/** Le journal, avec les colonnes de la 176 quand elle est là. */
+/** Le journal, avec les colonnes de la 200, sinon de la 176, quand elles sont là. */
 async function selectMail<T>(build: (columns: string) => PromiseLike<{ data: T | null; error: { code?: string; message: string } | null }>) {
   const first = await build(COLUMNS);
-  return isMissingColumn(first.error) ? build(COLUMNS_155) : first;
+  if (!isMissingColumn(first.error)) return first;
+  const second = await build(COLUMNS_176);
+  return isMissingColumn(second.error) ? build(COLUMNS_155) : second;
 }
 
 export interface MailState {
@@ -208,3 +212,7 @@ export async function inboundToday(sb: SupabaseClient, todayIso: string): Promis
   const row = data as { day?: unknown; day_count?: unknown } | null;
   return row && row.day === todayIso && typeof row.day_count === "number" ? row.day_count : 0;
 }
+
+/** Confirmer (ou corriger) l'intitulé d'une candidature créée sans intitulé écrit (200). */
+export const confirmFoundTitle = (sb: SupabaseClient, id: string, title: string | null) =>
+  rowAfter(sb, "mail_found_confirm", { p_id: id, p_title: title });

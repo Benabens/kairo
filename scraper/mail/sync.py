@@ -76,6 +76,7 @@ def candidates_of(sb, user_id: str) -> list[Candidate]:
                 domains=tuple(d for d in r.get("domains") or [] if d),
                 last_event_at=datetime.fromisoformat(last) if isinstance(last, str) else None,
                 official=tuple(sorted(repo.official_of(keys))),
+                names=tuple(sorted(repo.names_of(keys))),
             )
         )
     return [c for c in out if c.keys]
@@ -114,6 +115,48 @@ def discovery_on(sb, user_id: str) -> bool:
             return False
         raise
     return True
+
+
+def retry_on(sb, user_id: str) -> bool:
+    """La 200 est-elle appliquée (réessai, alias du catalogue, intitulé deviné) ? Sans elle, aucun
+    intitulé deviné ne part : l'ancienne base créerait la carte sans la marquer « à confirmer ».
+    Un compte sans accès (42501) l'a aussi : rien ne se créera pour lui de toute façon."""
+    try:
+        sb.rpc(
+            "mail_retry", {"p_user": user_id, "p_items": [], "p_new": [], "p_dry": True}
+        ).execute()
+    except Exception as exc:
+        if getattr(exc, "code", None) in _MISSING or any(c in str(exc) for c in _MISSING):
+            return False
+        if getattr(exc, "code", None) == "42501":
+            return True
+        raise
+    return True
+
+
+def offers_of(sb, user_id: str, company: str, links: list[str], *, names: list[str]) -> list[dict]:
+    """Les offres que le compte voit chez l'employeur cité — sous les noms de sa firme au
+    catalogue quand la 200 est là (`mail_firm_offers`), sinon sous le seul nom cité (176)."""
+    if names:
+        try:
+            return (
+                sb.rpc(
+                    "mail_firm_offers",
+                    {"p_user": user_id, "p_company": company, "p_links": links, "p_names": names},
+                )
+                .execute()
+                .data
+                or []
+            )
+        except Exception as exc:
+            if not (getattr(exc, "code", None) in _MISSING or any(c in str(exc) for c in _MISSING)):
+                raise
+    return (
+        sb.rpc("mail_offers_of", {"p_user": user_id, "p_company": company, "p_links": links})
+        .execute()
+        .data
+        or []
+    )
 
 
 def fetch(
@@ -159,36 +202,36 @@ def _discover(
     dry_run: bool,
     cands: list[Candidate],
     attached: Attachment | None = None,
+    guess: bool = False,
+    collect: list[dict] | None = None,
 ) -> bool:
     """Remet une candidature trouvée à la base. Vrai si une carte a été créée ou rejointe (les
     candidatures du compte sont alors à relire). `attached` : le rattachement du message, dont la
-    preuve vaut pour cet employeur (domaine connu de la personne, officiel…)."""
-    offers = (
-        sb.rpc(
-            "mail_offers_of",
-            {"p_user": user_id, "p_company": hit.company, "p_links": list(m.links)[:30]},
-        )
-        .execute()
-        .data
-        or []
-    )
+    preuve vaut pour cet employeur (domaine connu de la personne, officiel…). `guess` (200) :
+    l'intitulé n'est pas écrit, celui du test ou l'objet le remplace, « à confirmer »."""
+    names = found.firm_names(hit.company) if guess else []
+    offers = offers_of(sb, user_id, hit.company or "", list(m.links)[:30], names=names)
     kind = found.proof_kind(m, offers, related(cands, hit.company)) or (
         attached.proof if attached is not None and attached.trusted else None
     )
-    offer = found.offer_of(hit.title, offers)
+    guessed = guess and not hit.title
+    if guessed:
+        hit = replace(
+            hit, title=found.subject_title(m.subject, hit.company, platform=hit.reading.platform)
+        )
+    offer = None if guessed else found.offer_of(hit.title, offers)
     report.found += 1
     if hit.reading.sure and kind and hit.title and hit.reading.reading != "offer":
         report.found_sure += 1
+    msg = found_payload(m, hit, offer=offer, proof=kind)
+    if guess:
+        msg |= {"found_names": names, "title_guess": guessed}
+    if collect is not None:
+        collect.append({"kind": "discover", "msg": msg})
+        return False
     if dry_run:
         return False
-    row = _first(
-        sb.rpc(
-            "mail_discover",
-            {"p_user": user_id, "p_msg": found_payload(m, hit, offer=offer, proof=kind)},
-        )
-        .execute()
-        .data
-    )
+    row = _first(sb.rpc("mail_discover", {"p_user": user_id, "p_msg": msg}).execute().data)
     report.recorded += 1
     if row.get("created_application"):
         report.created += 1
@@ -196,9 +239,19 @@ def _discover(
 
 
 def _record(
-    sb, user_id: str, m: Message, attachment: Attachment, reading, report: Report, *, dry_run: bool
+    sb,
+    user_id: str,
+    m: Message,
+    attachment: Attachment,
+    reading,
+    report: Report,
+    *,
+    dry_run: bool,
+    collect: list[dict] | None = None,
 ) -> None:
-    if not dry_run:
+    if collect is not None:
+        collect.append({"kind": "record", "msg": payload(m, attachment, reading)})
+    elif not dry_run:
         sb.rpc(
             "mail_record", {"p_user": user_id, "p_msg": payload(m, attachment, reading)}
         ).execute()
@@ -237,6 +290,8 @@ def read_all(
     discover: bool = False,
     seen: set[str] | None = None,
     load: Callable[[Message], Message] | None = None,
+    guess: bool | None = None,
+    collect: list[dict] | None = None,
 ) -> Report:
     """Lit des messages déjà récupérés, du plus ancien au plus récent. `report.done` : ceux
     dont on a fini (lus, déjà lus, hors candidatures, illisibles) — pas ceux laissés pour la
@@ -256,8 +311,18 @@ def read_all(
       d'intitulé écrit → comme avant ;
     - rattaché à rien mais il peut parler d'une candidature : trouvé.
     `cands` est relu quand une carte naît ou est rejointe, pour que le message suivant s'y
-    rattache."""
+    rattache.
+
+    `guess` (200, décision de Ben du 04/11) : une candidature trouvée chez un employeur prouvé
+    sans intitulé écrit part quand même, avec celui du test ou l'objet (« à confirmer »), et sous
+    les noms de sa firme au catalogue ; None : selon que la 200 est appliquée.
+
+    `collect` (rejeu d'un compte, `mail_replay.py`) : rien n'est écrit, chaque message lu y est
+    remis tel que la passe l'aurait envoyé ({kind: record | discover, msg}) — la base le décidera
+    avec les messages en attente, dans l'ordre des dates (`mail_retry`)."""
     report.fetched += len(messages)
+    if guess is None:
+        guess = discover and bool(messages) and retry_on(sb, user_id)
     known = _already(sb, user_id, channel, [m.key for m in messages]) | (seen or set())
     for m in messages:
         if m.key in known:
@@ -303,18 +368,45 @@ def read_all(
         report.read += 1
         try:
             if not by_title:
-                _record(sb, user_id, m, attachment, hit, report, dry_run=dry_run)
+                _record(sb, user_id, m, attachment, hit, report, dry_run=dry_run, collect=collect)
             elif attachment is not None and (hit.reading.reading == "other" or not hit.title):
-                _record(sb, user_id, m, attachment, hit.reading, report, dry_run=dry_run)
+                _record(
+                    sb,
+                    user_id,
+                    m,
+                    attachment,
+                    hit.reading,
+                    report,
+                    dry_run=dry_run,
+                    collect=collect,
+                )
             elif attachment is not None and (mine := _on_card(attachment, cands, hit.title)):
-                _record(sb, user_id, m, mine, hit.reading, report, dry_run=dry_run)
+                _record(sb, user_id, m, mine, hit.reading, report, dry_run=dry_run, collect=collect)
             elif hit.company and hit.reading.reading != "other":
                 if _discover(
-                    sb, user_id, m, hit, report, dry_run=dry_run, cands=cands, attached=attachment
+                    sb,
+                    user_id,
+                    m,
+                    hit,
+                    report,
+                    dry_run=dry_run,
+                    cands=cands,
+                    attached=attachment,
+                    guess=guess,
+                    collect=collect,
                 ):
                     cands[:] = candidates_of(sb, user_id)
             elif attachment is not None:
-                _record(sb, user_id, m, attachment, hit.reading, report, dry_run=dry_run)
+                _record(
+                    sb,
+                    user_id,
+                    m,
+                    attachment,
+                    hit.reading,
+                    report,
+                    dry_run=dry_run,
+                    collect=collect,
+                )
         except Exception:  # noqa: BLE001 — la base refuse ce message : compté, la passe continue
             report.failed += 1
         _done(report, m)
@@ -389,17 +481,19 @@ def backfill_weeks(
     return Backfill(until=a, done=True)
 
 
-# Le rejeu en fin de passe : éteint tant que le premier rejeu n'a pas été vu à blanc puis
-# appliqué à la main (`mail_redecide.py`, brief du 28/10) ; `1` l'allume.
+# Le réessai en fin de passe (200, décision 3 de Ben du 04/11) : ALLUMÉ par défaut — chaque
+# e-mail en attente dont l'essai est dû est repris par la décision de toujours, annulable ;
+# `0` l'éteint (interrupteur d'urgence).
 REDECIDE_ENV = "KAIRO_MAIL_REDECIDE"
 
 
 def _settle(sb, user_id: str, report: Report) -> None:
-    """Le rejeu des messages en attente (196) : un domaine que la personne vient d'appliquer,
-    ou une règle plus récente, tranche aussi ceux d'avant. Jamais il ne fait échouer la passe."""
+    """Le réessai des messages en attente (200 ; 196 sans elle) : un domaine que la personne
+    vient d'appliquer, une carte ajoutée ou une règle plus récente tranchent aussi ceux d'avant.
+    Jamais il ne fait échouer la passe."""
     from mail import redecide
 
-    if os.environ.get(REDECIDE_ENV) != "1":
+    if os.environ.get(REDECIDE_ENV, "1") == "0":
         return
     try:
         report.redecided = redecide.settle(sb, user_id)

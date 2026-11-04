@@ -629,10 +629,12 @@
         {
           "name": "Mistral AI",
           "aliases": [
-            "Mistral AI"
+            "Mistral AI",
+            "Mistral"
           ],
           "keys": [
-            "mistral ai"
+            "mistral ai",
+            "mistral"
           ]
         }
       ]

@@ -77,6 +77,7 @@ def _domain_of(value: str | None) -> str | None:
     reg = platforms.registrable(raw)
     if (
         "." not in reg
+        or platforms.is_platform(raw)
         or platforms.is_platform(reg)
         or reg in platforms.NOT_EMPLOYER
         or reg in platforms.SHARED_SENDERS

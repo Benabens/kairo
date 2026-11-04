@@ -185,3 +185,8 @@ Ce que fait la boîte (`scraper/mail/gmail.py`) :
 
 Les erreurs de débit ne vont jamais dans `mail_gmail.error` : Courrier y propose « Reconnecter
 Gmail ». Elles restent dans `mail_source.error` et la file (`llm_job.last_error`).
+
+Conséquence relevée le 04/11 (`docs/MAILSYNC.md` § 1 ter) : la première passe partait de
+« maintenant moins 14 jours » ; neuf échecs de débit l'ont fait partir 16 h 30 après la fin du
+rattrapage — un trou. Elle part désormais de la connexion moins 14 jours (là où le rattrapage
+s'arrête), et une liste n'est plus tronquée à 200 identifiants (2 000 : 20 unités).

@@ -114,11 +114,15 @@ firms:
     uncovered: "plus de board Greenhouse : ses offres passent par Google Careers, lu en partie (20 stages les plus récents)"
   - {name: OpenAI, category: ai_lab, aliases: [OpenAI]}
   - {name: Anthropic, category: ai_lab, aliases: [Anthropic]}
-  - {name: Mistral AI, category: ai_lab, aliases: [Mistral AI]}
+  # « Mistral » : le nom de ses annonces LinkedIn (relevé le 04/11/2026).
+  - {name: Mistral AI, category: ai_lab, aliases: [Mistral AI, Mistral]}
   # ── Banques d'investissement ───────────────────────────────────────────────────
+  # `mail_domains` : www.gs.com redirige (301) vers goldmansachs.com, DMARC p=reject (vérifié le
+  # 04/11/2026) ; ses invitations aux tests partent de careers.gs.com (authentifiées, boîte de Ben).
   - name: Goldman Sachs
     category: bank
     aliases: [Goldman Sachs]
+    mail_domains: [gs.com]
     manual: "ses conditions d'utilisation interdisent tout robot (« retrieve, index, scrape ») ; son robots.txt ne permet que les pages de poste, pas les listes (higher.gs.com, vérifié le 21/10, docs/cibles/COUVERTURE.md) — la règle du 21/10 ne passe jamais outre un robots.txt"
   - name: JPMorgan
     category: bank
