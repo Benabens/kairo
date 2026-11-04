@@ -378,3 +378,22 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
 - **rappel** : une chose à faire pour un contact (anniversaire, relance, événement) ; **rencontre** : ce que la Capture
   enregistre (« Noter une rencontre ») ; **dernier échange** : la date du dernier contact réel (une simple note ne la bouge pas).
 Motion : le stagger d'entrée des listes ne joue qu'au premier montage d'une page (`useEntrance`), jamais au changement d'espace ou de filtre.
+
+## Mon CV, refonte du 02/11/2026 (brief cv-v3)
+
+- **Le jury en tête de /cv** (`components/cv/jury-block.tsx`) : une carte (pas de héros) — titre « Le jury », deux phrases,
+  les trois juges et leur rôle (une ligne sur téléphone), UNE action principale « Passer mon CV au crible du jury »
+  (« Reprendre le jury » quand il existe) et « Adapter à une offre » (sélecteur en `<dialog>` natif : recherche,
+  Wishlist / Pipeline / catalogue, ↑ ↓ Entrée Échap). Dessous, l'état du dernier Crible et ses verdicts, puis « Tes CV adaptés ».
+- **Le panneau d'une ligne** (`components/cv/line-chat.tsx`) remplace les trois onglets : la Fiche en rubriques en haut
+  (étiquettes en casse normale, éléments en texte courant, « À confirmer » en badge, sources dans un `<details>`,
+  Modifier / Retirer au survol et au focus, toujours visibles au doigt ; stack en puces), la Discussion dessous (fil
+  `role="log"`, Kairo sur fond de carte, la personne sur `--accent-soft`, un Matériau au bord pointillé), la saisie
+  collante en bas du panneau (Entrée envoie, Maj + Entrée, micro `aria-pressed`, consentement en `alertdialog` avant
+  la première dictée en ligne). Sous 1100 px, le panneau monte du bas comme avant.
+- **La page du jury** (`/cv/jury` et `/cv/offre/<offre>`, un seul composant) : verdict rédigé de chaque juge en texte
+  courant précédé d'une pastille de gravité ; objections rangées « Par juge » par défaut (puis Gravité, Ordre du CV) ;
+  « Ordre de bataille » numéroté (vraie séquence) puis « Ce que je veux en plus » ; Crible : « Appliquer à mon CV de
+  base » à la place du PDF, confirmation en ligne, « Annuler l'application ».
+- **Gravités** : jetons `--sev-blocking` (rouge = `--danger`), `--sev-important` (orange), `--sev-minor` (jaune), deux
+  thèmes (`tokens.css`) — la couleur double le mot, jamais seule.
