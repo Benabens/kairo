@@ -16,7 +16,6 @@ import { OfferLink } from "@/components/ui/offer-link";
 import { formatDateTime, referenceNowMs } from "@/lib/format";
 import { supabaseConfigured } from "@/lib/supabase";
 import {
-  FATE_BADGE,
   READING_LABEL,
   STEP_CHOICE_LABEL,
   addableInBulk,
@@ -27,6 +26,7 @@ import {
   canUndo,
   confirmCodeShown,
   effectText,
+  fateBadge,
   filterJournal,
   forwardAddress,
   foundLine,
@@ -266,7 +266,7 @@ function MailItem({ row, current, onPick }: { row: MailRow; current: boolean; on
           <Icon name={row.reading === "interview" || row.reading === "assessment" ? "today" : row.reading === "rejection" ? "x-circle" : "mail"} size={12} />
           {READING_LABEL[row.reading]}
         </span>
-        <span className={`mtag${FATE_LABEL_TONE[row.fate] ? ` is-${FATE_LABEL_TONE[row.fate]}` : ""}`}>{FATE_BADGE[row.fate]}</span>
+        <span className={`mtag${FATE_LABEL_TONE[row.fate] ? ` is-${FATE_LABEL_TONE[row.fate]}` : ""}`}>{fateBadge(row)}</span>
       </span>
     </button>
   );
@@ -503,7 +503,7 @@ function MailLine({ row, nowIso, onRow, onGone }: { row: MailRow; nowIso: string
           </div>
         ) : null}
       </div>
-      <span className={`state-badge mail-fate ${FATE_TONE[row.fate]}`}>{FATE_BADGE[row.fate]}</span>
+      <span className={`state-badge mail-fate ${FATE_TONE[row.fate]}`}>{fateBadge(row)}</span>
     </article>
   );
 }

@@ -297,6 +297,11 @@ export const canConfirmTitle = (row: MailRow): boolean => row.fate === "applied"
 /** Kairo réessaie-t-il encore cet e-mail seul (200) ? Sinon, en attente, il attend la personne. */
 export const isRetrying = (row: MailRow): boolean => row.fate === "pending" && row.nextTryAt !== null;
 
+/** Le badge d'un e-mail : son sort, ou « Réessai » tant que Kairo le reprend seul (200). */
+export function fateBadge(row: MailRow): string {
+  return isRetrying(row) ? "Réessai" : FATE_BADGE[row.fate];
+}
+
 /** « Kairo réessaie : essai 2 sur 5, le prochain dans 6 h » ; « Kairo a réessayé 5 fois : à toi de voir ». */
 export function retryText(row: MailRow, nowIso: string): string | null {
   if (row.fate !== "pending") return null;

@@ -13,6 +13,7 @@ import {
   canUndo,
   confirmCodeShown,
   effectText,
+  fateBadge,
   filterJournal,
   forwardAddress,
   gmailFilter,
@@ -308,6 +309,8 @@ test("un e-mail que Kairo réessaie encore est à part ; il attend la personne u
   assert.equal(retryText(tired, now), "Kairo a réessayé 5 fois sans trancher : à toi de voir.");
   assert.equal(retryText(before200, now), null);
   assert.equal(retryText(row(), now), null);
+  assert.equal(fateBadge(retrying), "Réessai");
+  assert.equal(fateBadge(tired), "À vérifier");
   // On peut trancher sans attendre la fin des essais.
   assert.equal(canApply(retrying) && canDismiss(retrying), true);
 });

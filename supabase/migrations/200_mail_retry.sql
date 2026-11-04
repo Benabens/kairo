@@ -710,6 +710,7 @@ begin
           v_done := v_done || jsonb_build_object(
             'message_key', lower(r.item->>'message_key'), 'new', true, 'id', v_new.id,
             'fate', v_new.fate, 'why', v_new.why, 'reading', v_new.reading, 'step', v_new.step,
+            'tries', v_new.tries, 'next_try_at', v_new.next_try_at,
             'application_id', v_new.application_id, 'created_application', v_new.created_application);
         exception when others then
           v_done := v_done || jsonb_build_object(
