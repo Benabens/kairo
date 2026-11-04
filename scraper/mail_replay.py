@@ -232,6 +232,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=400, help="lectures par le modèle au plus")
     parser.add_argument("--no-mailbox", action="store_true", help="réessayer sans relire la boîte")
     parser.add_argument("--fresh", action="store_true", help="relire même si un plan existe")
+    parser.add_argument(
+        "--reuse-plan", action="store_true", help="essai à blanc sur le plan déjà lu (24 h)"
+    )
     parser.add_argument("--details", action="store_true", help="employeurs (propriétaire seul)")
     parser.add_argument(
         "--rehearse-db", help="essai à blanc : décider sur cette copie locale (200 pas en prod)"
@@ -250,7 +253,8 @@ def main(argv: list[str] | None = None) -> int:
         print("--details : réservé au compte du propriétaire")
         return 2
     path = plan_path(user)
-    new: list[dict] | None = None if (args.dry_run or args.fresh) else load_plan(path, user)
+    reuse = args.reuse_plan or (args.apply and not args.fresh)
+    new: list[dict] | None = load_plan(path, user) if reuse else None
     read: sync.Report | None = None
     if new is None and not args.no_mailbox:
         account = connect.account_of(sb, user)
@@ -273,16 +277,20 @@ def main(argv: list[str] | None = None) -> int:
             model = routing.resolve_for_user(email, failure_mode="none").client
             read, new = reread(sb, box, model, user, since, now, limit=args.limit)
             print(f"Gmail : {box.usage()}")
+            # Ce qui a été lu est gardé AVANT la décision : `--apply` (ou `--reuse-plan`) s'en sert.
+            save_plan(path, user, new)
     new = new or []
     if len(new) > MAX_NEW:
         print(f"{len(new)} messages relus : plus de {MAX_NEW}, relance avec un --since plus récent")
         return 2
-    rows = redecide.waiting(sb, user, due=False)
+    try:
+        rows = redecide.waiting(sb, user, due=False)
+    except redecide.Without200:
+        rows = []
     details = _details(sb, user, rows, new) if args.details else {}
     out = redecide.retry(sb, user, rows, apply=args.apply, due=False, new=new)
     print("\n".join(report_lines(out, new, read, apply=args.apply, details=details)))
-    if args.dry_run and not args.rehearse_db:
-        save_plan(path, user, new)
+    if args.dry_run:
         print(f"plan gardé pour --apply (24 h) : {path}")
     elif out.results is not None:
         path.unlink(missing_ok=True)

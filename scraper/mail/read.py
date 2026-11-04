@@ -95,6 +95,10 @@ _SUPPORT = {
         "recu",
         "merci (pour|de) (votre|ta) candidature",
         "we will review",
+        # « Your application for the position listed below was successfully submitted and we
+        # appreciate your patience as we review… » : Oracle HCM pour JPMorgan, 14/10 (04/11).
+        "successfully submitted",
+        "(as|while|once) we review",
         "we'?ll (now |soon )?review",
         "(will be|are|is) (now |currently )?reviewing",
         "nous (allons )?etudier",
@@ -138,6 +142,9 @@ _SUPPORT = {
         "video interview",
         "pymetrics",
         "game",
+        # « a voice-to-voice, take-home interview powered by Chakra » : HackerRank pour
+        # Snowflake, 27/10 (04/11).
+        "take-? ?home",
     ],
     "interview": [
         "interview",

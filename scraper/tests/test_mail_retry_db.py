@@ -435,7 +435,39 @@ def test_la_passe_ne_reessaie_jamais_ce_qui_attend_la_personne(db, people):
     app = candidature(cur, alice)
     row = pending_row(cur, alice, app)
     as_admin(cur)
-    cur.execute("update public.mail_message set next_try_at = null, tries = 5 where id = %s", (row["id"],))
+    cur.execute(
+        "update public.mail_message set next_try_at = null, tries = 5 where id = %s", (row["id"],)
+    )
     assert retry(cur, alice, [{"id": row["id"], "sure": True, "proof": "name"}], dry=False) == [
         {"id": row["id"], "skipped": True}
     ]
+
+
+def test_l_annonce_retiree_d_une_carte_de_la_personne_reste_trouvable(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="JPMorganChase", title="2027 Software Engineer Program")
+    as_admin(cur)
+    cur.execute(
+        "update public.opportunity set expired_at = now(), expired_reason = 'api_gone' where id = "
+        "(select opportunity_id from public.application where id = %s)",
+        (app,),
+    )
+    other = add_offer(cur, title="Quant Intern", company="JPMorganChase")
+    cur.execute(
+        "update public.opportunity set expired_at = now(), expired_reason = 'api_gone' "
+        "where id = %s",
+        (other,),
+    )
+    as_service(cur, alice)
+    cur.execute(
+        "select title from public.mail_firm_offers(%s, %s, '{}', %s)",
+        (alice, "JPMorgan Chase & Co", ["jpmorganchase"]),
+    )
+    assert [r[0] for r in cur.fetchall()] == ["2027 Software Engineer Program"]
+    as_service(cur, bob)
+    cur.execute(
+        "select title from public.mail_firm_offers(%s, %s, '{}', %s)",
+        (bob, "JPMorgan Chase & Co", ["jpmorganchase"]),
+    )
+    assert cur.fetchall() == []

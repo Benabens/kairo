@@ -168,7 +168,13 @@ Ce qui change (décisions de Ben du 04/11) :
    Le réessai clôt chaque passe (Mac et Railway), **allumé par défaut** — sûr : la décision est
    celle de `mail_record` / `mail_discover`, annulable ; `KAIRO_MAIL_REDECIDE=0` l'éteint. Sans la
    200, le rejeu de la 196 tel quel.
-5. Deux affinages de la décision : un accusé prouvé pour la **même annonce** qu'une carte
+5. Relevés pendant l'essai à blanc du 04/11 : une annonce RETIRÉE sur laquelle la personne a une
+   carte reste trouvable par le nom (`mail_firm_offers` — l'annonce JPMorgan a été retirée le
+   02/11, son accusé du 14/10 doit la retrouver) ; un message emporte au plus 10 cartes possibles
+   (`record.MAX_CANDIDATES`, la contrainte de la 155 : un « rien à faire » de Pinterest rattaché à
+   14 cartes était refusé) ; mots de lecture ajoutés : « successfully submitted », « as we
+   review » (accusé), « take-home » (test).
+6. Deux affinages de la décision : un accusé prouvé pour la **même annonce** qu'une carte
    « Ignoré » la fait partir (Candidaté) — la personne y a postulé ; un e-mail plus ancien que la
    dernière étape, ou d'une carte close, dont l'étape est **déjà dans la timeline** ce jour-là ou
    après, est noté au lieu d'attendre ; le même test lu par deux e-mails le même jour aussi.

@@ -164,7 +164,8 @@ $$;
 
 -- -----------------------------------------------------------------------------
 -- (worker) Les offres que le compte voit chez cet employeur, sous tous ses noms : `mail_offers_of`
--- (176) plus les alias du catalogue des firmes (`p_names`) ; le même résultat quand il est vide.
+-- (176) plus les alias du catalogue des firmes (`p_names`) — et, par le nom, une offre RETIRÉE sur
+-- laquelle la personne a une carte (l'accusé du 14/10 de JPMorgan, annonce retirée le 02/11).
 -- -----------------------------------------------------------------------------
 create or replace function public.mail_firm_offers(p_user uuid, p_company text, p_links text[], p_names text[])
 returns table (id uuid, title text, url text, by_link boolean)
@@ -183,6 +184,12 @@ as $$
     select coalesce(o.duplicate_of, o.id) as kept, false as by_link
     from public.opportunity o, keys
     where cardinality(keys.ks) > 0 and o.expired_at is null
+      and public.company_key(o.company) = any (keys.ks)
+    union all
+    select coalesce(o.duplicate_of, o.id), false
+    from public.application a
+    join public.opportunity o on o.id = a.opportunity_id, keys
+    where a.user_id = p_user and cardinality(keys.ks) > 0 and o.expired_at is not null
       and public.company_key(o.company) = any (keys.ks)
     union all
     select coalesce(o.duplicate_of, o.id), true

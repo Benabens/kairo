@@ -178,3 +178,33 @@ def test_l_intitule_devine_est_toujours_ecrit_dans_le_message():
 def test_sans_objet_aucun_intitule_devine():
     assert found.subject_title("", "IMC") is None
     assert found.subject_title(None, "IMC") is None
+
+
+# ---------------------------------------------------------------------------------------------
+# Lectures relevées dans l'essai à blanc du 04/11 (citations retrouvées, anonymes)
+# ---------------------------------------------------------------------------------------------
+
+
+def test_l_accuse_d_oracle_hcm_est_une_lecture_sure():
+    from mail import read
+
+    assert read.supports("ack", REC["jpm_ack_answer"]["quote"])
+
+
+def test_un_entretien_differe_a_rendre_est_un_test():
+    from mail import read
+
+    assert read.supports(
+        "assessment", "This round is a voice-to-voice, take-home interview powered by Chakra."
+    )
+
+
+def test_un_e_mail_n_emporte_jamais_plus_de_dix_cartes_possibles():
+    from mail.attach import Attachment
+    from mail.read import Reading
+    from mail.record import payload
+
+    msg = head(REC["headers"][0])
+    many = Attachment(None, tuple(f"a-{i}" for i in range(14)), "Pinterest")
+    out = payload(msg, many, Reading("other", None, True, None, None))
+    assert out["candidates"] == [f"a-{i}" for i in range(10)]

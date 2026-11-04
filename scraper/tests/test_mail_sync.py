@@ -612,3 +612,28 @@ def test_un_essai_a_blanc_ne_rejoue_rien(monkeypatch):
     db = FakeDb(pending=[WAITING])
     sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0, dry_run=True)
     assert not [n for n, _ in db.calls if n == "mail_redecide"]
+
+
+def test_avant_la_200_la_passe_garde_le_rejeu_de_la_196_sans_erreur(monkeypatch):
+    """La 200 pas encore appliquée : ses colonnes manquent (42703) ; la passe ne le dit pas comme
+    une panne, elle rejoue comme la 196."""
+    monkeypatch.delenv(sync.REDECIDE_ENV, raising=False)
+
+    class NoRetryColumns(FakeDb):
+        def table(self, name):
+            q = super().table(name)
+            original = q.execute
+
+            def execute():
+                if "next_try_at" in q.filters:
+                    exc = RuntimeError("column mail_message.tries does not exist")
+                    exc.code = "42703"
+                    raise exc
+                return original()
+
+            q.execute = execute
+            return q
+
+    db = NoRetryColumns(pending=[WAITING])
+    report = sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
+    assert [n for n, _ in db.calls if n == "mail_redecide"] and report.error is None

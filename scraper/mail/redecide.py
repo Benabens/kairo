@@ -37,9 +37,10 @@ WHYS = ("domain", "reading")
 READINGS = ("ack", "rejection", "assessment", "interview", "offer")
 COLUMNS = "id,user_id,received_at,reading,quote,sender_domain,application_id,found_company,why"
 # Ce que le réessai de la 200 relit d'un message en attente (jamais le corps : il n'est pas gardé).
-RETRY_COLUMNS = (
-    f"{COLUMNS},subject,candidates,found_title,found_proof,platform,tries,next_try_at,title_guess"
-)
+_READ = f"{COLUMNS},subject,candidates,found_title,found_proof,platform"
+RETRY_COLUMNS = f"{_READ},tries,next_try_at,title_guess"
+# Une colonne absente (la 200 pas appliquée) : PostgREST le dit par ce code.
+_MISSING_COLUMN = ("42703",)
 PAGE = 500
 # Une fonction absente de la base (196 pas appliquée) : PostgREST le dit par ces codes.
 _MISSING = ("PGRST202", "42883")
@@ -63,6 +64,14 @@ class Item:
 
 def missing(exc: Exception) -> bool:
     return getattr(exc, "code", None) in _MISSING or any(c in str(exc) for c in _MISSING)
+
+
+class Without200(Exception):
+    """Les colonnes du réessai (200) n'existent pas : la base n'a que le rejeu de la 196."""
+
+
+def _no_column(exc: Exception) -> bool:
+    return getattr(exc, "code", None) in _MISSING_COLUMN
 
 
 def pending(sb, user_id: str | None = None) -> list[dict]:
@@ -90,16 +99,24 @@ def waiting(sb, user_id: str, *, due: bool) -> list[dict]:
     rows: list[dict] = []
     start = 0
     now = datetime.now(UTC).isoformat()
+    columns = RETRY_COLUMNS
     while True:
         query = (
-            sb.table("mail_message")
-            .select(RETRY_COLUMNS)
-            .eq("fate", "pending")
-            .eq("user_id", user_id)
+            sb.table("mail_message").select(columns).eq("fate", "pending").eq("user_id", user_id)
         )
         if due:
             query = query.lte("next_try_at", now)
-        page = query.order("received_at").order("id").range(start, start + PAGE - 1).execute()
+        try:
+            page = query.order("received_at").order("id").range(start, start + PAGE - 1).execute()
+        except Exception as exc:
+            # Sans la 200 : rien n'est dû (la passe garde le rejeu de la 196) ; pour un rejeu
+            # complet (`due` faux, répétition sur une copie), les messages sans leurs essais.
+            if not _no_column(exc):
+                raise
+            if due or columns == _READ:
+                raise Without200() from exc
+            columns = _READ
+            continue
         got = page.data or []
         rows += got
         if len(got) < PAGE:
@@ -237,7 +254,10 @@ def retry(
     from mail.sync import candidates_of
     from mail.sync import offers_of as firm_offers
 
-    rows = waiting(sb, user_id, due=due) if rows is None else rows
+    try:
+        rows = waiting(sb, user_id, due=due) if rows is None else rows
+    except Without200:
+        return Outcome(user_id=user_id)
     out = Outcome(user_id=user_id, waiting=Counter(str(r.get("why")) for r in rows))
     new = new or []
     if not rows and not new:
