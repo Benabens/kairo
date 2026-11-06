@@ -66,8 +66,11 @@ firms:
   - name: Millennium
     category: hedge_fund
     aliases: [Millennium, Millennium Management, Millennium Technology Services]
+  # Cubist est une filiale de Point72 et son site officiel est cubistsystematic.com (pages
+  # About/Careers vérifiées le 07/11/2026) ; ses accusés authentifiés partent de ce domaine.
   - {name: Point72, category: hedge_fund, aliases: [Point72, Point72 Asset Management, Cubist,
-                                                    Cubist Systematic Strategies]}
+                                                    Cubist Systematic Strategies],
+     mail_domains: [cubistsystematic.com]}
   - name: Balyasny
     category: hedge_fund
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
@@ -101,6 +104,9 @@ firms:
   - name: Apple
     category: big_tech
     aliases: [Apple]
+    # Sous-domaine exact des e-mails Apple Recruiting, DMARC aligné ; apple.com reste un service
+    # partagé et n'est jamais prouvé par cette déclaration (vérifié le 07/11/2026).
+    mail_domains: [email.apple.com]
   - name: Amazon
     category: big_tech
     aliases: [Amazon, Amazon.com, Amazon Web Services, Amazon Web Services (AWS), AWS,

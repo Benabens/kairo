@@ -83,6 +83,16 @@ def test_un_refus_cite_mot_pour_mot_est_sur():
     assert got.quote == "we have decided not to move forward with your application"
 
 
+def test_keep_track_of_your_application_n_est_jamais_un_accuse():
+    text = "Keep track of your application. We received your application earlier."
+    got = read.read(
+        FakeModel(answer(reading="ack", quote="We received your application earlier.")),
+        msg(text, subject="Keep track of your application", sender="jobs@mail.amazon.jobs"),
+        JANE,
+    )
+    assert (got.reading, got.quote, got.step) == ("other", None, None)
+
+
 def test_une_citation_introuvable_laisse_la_lecture_a_verifier():
     """Brief du 20/10 : « avec citation vérifiée — sinon à vérifier »."""
     got = read.read(

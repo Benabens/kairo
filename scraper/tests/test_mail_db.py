@@ -488,15 +488,15 @@ def test_un_refus_sur_une_carte_close_a_la_main_pose_son_etape_datee(db, people,
 
 
 def test_un_accuse_ambigu_entre_candidatures_deja_envoyees_est_seulement_note(db, people):
-    """196 : un accusé ne change rien à une candidature envoyée — choisir laquelle ne servirait à
-    rien. Une des possibles en Wishlist : la personne choisit, comme avant."""
+    """Un accusé ne change rien entre cartes actives ; une carte Wishlist ou Refusé peut en
+    revanche démarrer un cycle, donc la personne choisit."""
     alice, _ = people
     cur = db.cursor()
     a = candidature(cur, alice, title="Software Engineer Intern")
     b = candidature(cur, alice, title="Trading Intern", status="rejected")
     ack = {"reading": "ack", "quote": "Thank you for applying", "step": "sent"}
     row = record(cur, alice, message(candidates=[a, b], **ack))
-    assert (row["fate"], row["why"], row["application_id"]) == ("noted", None, None)
+    assert (row["fate"], row["why"], row["application_id"]) == ("pending", "ambiguous", None)
     w = candidature(cur, alice, title="Quant Intern", status="saved")
     row = record(cur, alice, message(candidates=[a, w], **ack))
     assert (row["fate"], row["why"]) == ("pending", "ambiguous")
@@ -570,6 +570,43 @@ def test_accuse_de_reception(db, people):
     )
     assert row["fate"] == "noted"
     assert state(cur, sent) == ("applied", "sent")
+
+
+def test_un_nouvel_accuse_apres_refus_ouvre_un_nouveau_cycle_sur_la_meme_carte(db, people):
+    """Décision du 06/11 : même offre, même carte ; l'étape envoyée postérieure au refus ouvre
+    le nouveau cycle sans dupliquer la candidature."""
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Nordlicht", status="rejected", sent_days_ago=20)
+    as_admin(cur)
+    cur.execute(
+        "insert into public.application_event (application_id, step, occurred_at) "
+        "values (%s, 'rejected', %s)",
+        (app, NOW - timedelta(days=3)),
+    )
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app,
+            reading="ack",
+            quote="Vielen Dank für Ihre Bewerbung.",
+            step="sent",
+            received_at=NOW.isoformat(),
+        ),
+    )
+    assert (row["fate"], row["application_id"]) == ("applied", app)
+    assert state(cur, app) == ("applied", "sent")
+    assert events(cur, app) == [("sent", "manual"), ("rejected", "manual"), ("sent", "email")]
+
+
+def test_un_accuse_sur_une_carte_reperee_la_passe_en_candidate(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Boréal", status="ignored")
+    row = record(cur, alice, message(application_id=app, reading="ack", step="sent"))
+    assert row["fate"] == "applied"
+    assert state(cur, app) == ("applied", "sent")
 
 
 def test_une_offre_se_confirme_toujours_a_la_main(db, people):

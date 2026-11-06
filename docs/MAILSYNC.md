@@ -35,8 +35,9 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
      Google ou Resend à la réception) ET **prouvé pour l'employeur** (§ 1 bis), candidature en
      cours (Candidaté, Relancé, Réponse, Entretien — et, pour un refus, une carte en Refusé sans
      étape de refus ou en Sans nouvelles, 196), e-mail pas plus ancien que sa dernière étape ;
-     accusé de réception d'une candidature en Wishlist (elle passe en Candidaté — Q6 « accusé :
-     toujours ») ;
+     accusé de réception d'une candidature en Wishlist ou Repéré (elle passe en Candidaté — Q6
+     « accusé : toujours »), ou postérieur au refus de la même offre (nouveau cycle sur la MÊME
+     carte, nouvelle étape Candidaté ; jamais une seconde carte) ;
    - **à vérifier** — tout le reste qui aurait un effet, dont toute offre ; la raison est dite
      (rattachement ambigu, expéditeur non prouvé, domaine inconnu, lecture incertaine — dont une
      citation introuvable —, candidature close ou pas encore envoyée, e-mail plus ancien) ;
@@ -67,6 +68,15 @@ le domaine propre d'un employeur n'était jamais reconnu (ses annonces sont sur 
 | `known` | un domaine dont la personne a déjà appliqué un e-mail pour cette entreprise |
 | `official` | un domaine relu à la main au dépôt, sous tous les noms d'une même firme de `top_firms.yaml` : la page carrière du registre (`registry.yaml` : `careers_url`, `params.domain`, `params.host`) ou un `mail_domains` de `top_firms.yaml`, vérifié à une source primaire (DRW : `drwholdings.com`, 301 vers `drw.com`) — c'est aussi la voie d'un code pays (`gresearch.co.uk`, `mistral.ai`) |
 | `name` | le libellé du domaine ÉGAL au nom normalisé d'une entreprise où la personne a DÉJÀ une carte, ou à un alias explicite de son Réseau, mots collés, sur `.com`, `.net`, `.org`, `.edu` : `pinterest.com`, `mavensecurities.com`, `qube-rt.com` avec l'alias « Qube RT ». Jamais le seul nom cité par l'expéditeur : une candidature trouvée sans carte chez lui ne se prouve pas ainsi (il choisirait le nom ET le domaine — revue de sécurité du 28/10) |
+
+Exception étroite : un sous-domaine EXACT d'un service partagé peut être `official` seulement s'il
+est écrit tel quel dans `mail_domains` pour cette firme (`email.apple.com` pour Apple) ; son domaine
+parent (`apple.com`) reste refusé. Point72/Cubist est un seul groupe explicite et
+`cubistsystematic.com` n'est officiel pour lui que parce qu'il est écrit et vérifié au catalogue.
+
+Les accusés sont reconnus par leur citation originale en FR, DE, ES, IT, NL et PT (jamais par une
+traduction). L'objet exact « Keep track of your application » est un e-mail de suivi Amazon, jamais
+un accusé, même si le modèle en recopie une phrase qui parle d'une candidature.
 
 Jamais une preuve (refus, chacun tenu par un test, `tests/test_mail_proof.py`) :
 

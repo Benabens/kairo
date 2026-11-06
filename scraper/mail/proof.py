@@ -86,6 +86,18 @@ def _domain_of(value: str | None) -> str | None:
     return reg
 
 
+def _declared_mail_domain(value: str | None) -> str | None:
+    """Un domaine d'envoi écrit explicitement peut être un sous-domaine précis d'un service
+    partagé. Il ne vaut alors QUE sous cette forme exacte (email.apple.com, jamais apple.com)."""
+    raw = (value or "").strip().lower().rstrip(".")
+    if not raw or "://" in raw or "." not in raw or platforms.is_platform(raw):
+        return None
+    reg = platforms.registrable(raw)
+    if reg in platforms.NOT_EMPLOYER:
+        return None
+    return raw if reg in platforms.SHARED_SENDERS else _domain_of(raw)
+
+
 @dataclass(frozen=True, slots=True)
 class Index:
     """Ce que le dépôt sait des entreprises : leurs domaines officiels et les noms d'une même
@@ -121,7 +133,7 @@ def build(registry_rows: Iterable[dict], firms: Iterable) -> Index:
         keys = {key_of(n) for n in (firm.name, *firm.aliases)} - {""}
         for k in keys:
             names.setdefault(k, set()).update(keys)
-        mail = {d for d in (_domain_of(x) for x in firm.mail_domains) if d}
+        mail = {d for d in (_declared_mail_domain(x) for x in firm.mail_domains) if d}
         for k in keys:
             official.setdefault(k, set()).update(mail)
     return Index(
@@ -169,6 +181,15 @@ def of(
         return None
     if platforms.is_recruiting(host) or platforms.relays_for(host, local):
         return "platform"
+    raw = host.strip().lower().rstrip(".")
+    # Exception étroite : un sous-domaine d'un service partagé n'est officiel que s'il est
+    # écrit tel quel dans `mail_domains`; le domaine parent reste refusé.
+    if (
+        raw != platforms.registrable(raw)
+        and platforms.registrable(raw) in platforms.SHARED_SENDERS
+        and raw in set(official)
+    ):
+        return "official"
     reg = _domain_of(host)
     if reg is None:
         return None

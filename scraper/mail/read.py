@@ -102,6 +102,12 @@ _SUPPORT = {
         "we'?ll (now |soon )?review",
         "(will be|are|is) (now |currently )?reviewing",
         "nous (allons )?etudier",
+        # Accusés multilingues : citations réellement écrites, jamais traduites.
+        "(wir haben|vielen dank).{0,50}(bewerbung|beworben)",
+        "(gracias|hemos recibido).{0,50}(solicitud|candidatura)",
+        "(grazie|abbiamo ricevuto).{0,50}(candidatura|domanda)",
+        "(bedankt|we hebben).{0,50}(sollicitatie|aanmelding)",
+        "(obrigad[oa]|recebemos).{0,50}(candidatura|inscricao)",
     ],
     "rejection": [
         "unfortunately",
@@ -350,6 +356,8 @@ def verify(data: dict, msg: Message) -> Reading:
         raise ValueError("lecture inconnue")
     haystack = _norm("\n".join([msg.subject, msg.text]))
     if reading == "other":
+        return Reading("other", None, True, None, None)
+    if reading == "ack" and _norm(msg.subject) == "keep track of your application":
         return Reading("other", None, True, None, None)
     found = _found(data.get("quote"), haystack)
     # Citation introuvable : la lecture n'est jamais sûre, elle attend la personne (« à vérifier »,
