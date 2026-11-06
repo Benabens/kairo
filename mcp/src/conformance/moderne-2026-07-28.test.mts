@@ -231,10 +231,15 @@ for (const kind of TRANSPORTS) {
         assert.equal((done.structuredContent as Json).statut, "ajoutee");
       });
 
-      it("client sans élicitation → MissingRequiredClientCapabilityError -32021 + requiredCapabilities (HTTP 400)", async () => {
-        const r = await end.send("tools/call", { name: "ajouter_wishlist", arguments: { offre_id: IDS.noDeadline } }, { caps: {} });
-        const e = rpcError(r, -32021, 400, "sans élicitation");
-        assert.deepEqual(e.data?.requiredCapabilities, { elicitation: { form: {} } });
+      it("client sans élicitation → résultat complet « aperçu » (pas d'erreur, pas d'inputRequests), rien d'écrit", async () => {
+        const r = ok(
+          await end.send("tools/call", { name: "ajouter_wishlist", arguments: { offre_id: IDS.noDeadline } }, { caps: {} }),
+          "sans élicitation",
+        );
+        assert.equal(r.resultType, "complete");
+        assert.notEqual(r.isError, true);
+        assert.equal(r.inputRequests, undefined);
+        assert.equal((r.structuredContent as Json).statut, "apercu");
       });
     });
 

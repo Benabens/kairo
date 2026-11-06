@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
+import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
 import {
   brouillon,
@@ -19,7 +21,9 @@ import {
   saveDraft,
 } from "../../kairo/reseau-ecriture.js";
 import { inline } from "../../kairo/tiers.js";
+import { uuidArg } from "./_ecriture.js";
 import {
+  apercuReseau,
   champsFiche,
   changementOf,
   changementPhrase,
@@ -68,6 +72,13 @@ export default defineTool({
         "true seulement si la note raconte un échange réel AUJOURD'HUI (rencontre, appel, message) : date de rencontre et dernier contact.",
       ),
     organisations: z.array(orgSaisie).max(8).optional().describe("Ses organisations (employeur, école, club, événement)."),
+    contact_id: uuidArg("contact_id")
+      .optional()
+      .describe("Seulement la réponse de la personne à « est-ce la même personne ? » : la fiche qu'elle a désignée, à compléter."),
+    nouvelle_fiche: z
+      .boolean()
+      .optional()
+      .describe("Seulement la réponse de la personne à « est-ce la même personne ? » : true = une autre personne, nouvelle fiche."),
   }),
   output: z.object({
     statut: z
@@ -80,6 +91,7 @@ export default defineTool({
     ecrit: z.array(z.string()).describe("Ce qui a été écrit sur la fiche (libellés, jamais une coordonnée)."),
     liens: z.array(changementSchema),
     ecartes: z.array(z.string()).describe("Transmis mais non repris, et pourquoi (absent des mots de la personne, déjà dit…)."),
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Ajout seulement : rien n'est remplacé (une fiche existante n'est complétée que là où elle est vide).
@@ -108,17 +120,35 @@ export default defineTool({
     } else if (strict.length + homonymes.length > 0) {
       const options = [...strict.map((x) => x.person), ...homonymes];
       const labels = unique(options.map((p) => `C'est ${contactLabel(r, p)} : compléter sa fiche`));
-      const choice = await ctx.input.elicit("fiche", {
-        message: `Ton Réseau a déjà ${options.length > 1 ? "des fiches qui pourraient être" : "une fiche qui pourrait être"} « ${inline(name, 120)} ». Est-ce la même personne ? Kairo ne choisit jamais à ta place.`,
-        schema: z.object({
-          fiche: z.enum([...labels, NOUVELLE] as unknown as [string, ...string[]]).describe("La fiche de cette personne."),
-        }),
-      });
-      if (choice.action !== "accept") return refused(fresh.ecartes);
-      const i = labels.indexOf(choice.content.fiche);
-      if (i >= 0) {
-        existing = options[i] ?? null;
-        raison = strict.find((x) => x.person === existing)?.raison ?? "meme_nom";
+      // Client sans élicitation : la réponse de la personne revient en argument (une des fiches proposées, ou une nouvelle).
+      const wanted = input.contact_id?.toLowerCase();
+      const named = wanted ? options.find((p) => p.id === wanted) : undefined;
+      if (input.contact_id && !named) {
+        throw new KairoError(
+          "entree_invalide",
+          "Ce contact n'est pas une des fiches proposées : rappelle sans `contact_id` pour revoir le choix.",
+        );
+      }
+      if (named) {
+        existing = named;
+        raison = strict.find((x) => x.person === named)?.raison ?? "meme_nom";
+      } else if (!input.nouvelle_fiche) {
+        const choice = await ctx.input.elicit("fiche", {
+          message: `Ton Réseau a déjà ${options.length > 1 ? "des fiches qui pourraient être" : "une fiche qui pourrait être"} « ${inline(name, 120)} ». Est-ce la même personne ? Kairo ne choisit jamais à ta place.`,
+          schema: z.object({
+            fiche: z.enum([...labels, NOUVELLE] as unknown as [string, ...string[]]).describe("La fiche de cette personne."),
+          }),
+          choix: [
+            ...options.map((p, i) => ({ libelle: labels[i] ?? contactLabel(r, p), arguments: { contact_id: p.id } })),
+            { libelle: NOUVELLE, arguments: { nouvelle_fiche: true } },
+          ],
+        });
+        if (choice.action !== "accept") return refused(fresh.ecartes);
+        const i = labels.indexOf(choice.content.fiche);
+        if (i >= 0) {
+          existing = options[i] ?? null;
+          raison = strict.find((x) => x.person === existing)?.raison ?? "meme_nom";
+        }
       }
     }
 
@@ -145,11 +175,18 @@ export default defineTool({
     ]
       .filter(Boolean)
       .join(" ");
-    const decision = await confirmerReseau(ctx, question, ends);
+    const decision = await confirmerReseau(ctx, question, ends, apercuReseau(who, existing !== null, ecrit, draft.changes));
     if (!decision.ok) return refused(ecartes);
 
     const final = withEnds(draft, decision.terminer);
-    const saved = await saveDraft(ctx.db, ctx.user.userId, final, today, extras);
+    const journal = new Journal();
+    const unite = journal.unite(
+      who,
+      existing ? "fiche complétée" : "ajouté·e au Réseau",
+      existing ? "fiche d'avant" : "retiré·e du Réseau",
+    );
+    const saved = await saveDraft(ctx.db, ctx.user.userId, final, today, extras, unite);
+    const annulation = await enregistrer(ctx, "ajouter_contact", journal);
     ctx.log.info("écriture", {
       action: "ajouter_contact",
       mode: final.mode,
@@ -177,12 +214,13 @@ export default defineTool({
       ecrit,
       liens,
       ecartes,
+      annulation,
       message: message.filter(Boolean).join(" "),
     };
   },
 
   render(out) {
-    return out.contact ? `${out.message} · contact ${out.contact.id}` : out.message;
+    return `${out.contact ? `${out.message} · contact ${out.contact.id}` : out.message}${annulationTexte(out.annulation)}`;
   },
 });
 
@@ -213,6 +251,7 @@ function refused(ecartes: string[]) {
     ecrit: [],
     liens: [],
     ecartes,
+    annulation: null,
     message: "Tu n'as pas confirmé : rien n'a été écrit dans ton Réseau.",
   };
 }

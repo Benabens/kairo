@@ -97,6 +97,11 @@ class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
     this.filters.push((r) => r[col] !== null && r[col] !== undefined && (r[col] as never) <= (val as never));
     return this;
   }
+
+  lt(col: string, val: unknown): this {
+    this.filters.push((r) => r[col] !== null && r[col] !== undefined && (r[col] as never) < (val as never));
+    return this;
+  }
   is(col: string, val: unknown): this {
     this.filters.push((r) => (val === null ? r[col] === null || r[col] === undefined : r[col] === val));
     return this;
@@ -185,6 +190,8 @@ export interface FakeClientOptions {
   fault?(op: FakeOp, table: string, payload: unknown, db: FakeDb): FakeDbError | undefined;
   /** Horloge des `created_at` / `updated_at` posés par les déclencheurs (défaut : l'heure réelle). */
   now?(): string;
+  /** Clés étrangères `on delete cascade` : les lignes enfants qui partent avec un parent supprimé. */
+  cascade?: Record<string, { table: string; column: string }[]>;
 }
 
 type Outcome = { rows: Row[]; error: FakeDbError | null; scalar?: unknown };
@@ -305,6 +312,10 @@ export function createFakeClient(db: FakeDb, opts: FakeClientOptions = {}) {
             const no = refused("delete", table, null);
             if (no) return no;
             db[table] = tableOf(table).filter((r) => !matched.includes(r));
+            const gone = new Set(matched.map((r) => r.id));
+            for (const child of opts.cascade?.[table] ?? []) {
+              db[child.table] = tableOf(child.table).filter((r) => !gone.has(r[child.column]));
+            }
             return { rows: matched, error: null };
           });
         },

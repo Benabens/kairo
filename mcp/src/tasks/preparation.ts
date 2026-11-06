@@ -11,6 +11,7 @@
 import { z } from "zod";
 import type { Ctx } from "../core/context.js";
 import { KairoError } from "../core/errors.js";
+import { annulationRef } from "../kairo/annulation.js";
 import {
   applyStatusOf,
   assertWriteAccess,
@@ -50,6 +51,7 @@ export const preparationOutput = z.object({
   }),
   dossier: z.string().nullable().describe("État du dossier, en français (Brouillon prêt, À toi de finir…), ou null."),
   message: z.string(),
+  annulation: annulationRef,
 });
 export type PreparationOutput = z.infer<typeof preparationOutput>;
 
@@ -92,7 +94,13 @@ function candidatureOf(app: CandidatureRow): PreparationOutput["candidature"] {
 }
 
 export function refusedOutput(t: PreparationTarget): PreparationOutput {
-  return { statut: "refusee", candidature: candidatureOf(t.app), dossier: label(t.app.apply_status), message: "Rien n'a été lancé." };
+  return {
+    statut: "refusee",
+    candidature: candidatureOf(t.app),
+    dossier: label(t.app.apply_status),
+    message: "Rien n'a été lancé.",
+    annulation: null,
+  };
 }
 
 function label(applyStatus: string | null): string | null {
@@ -100,7 +108,7 @@ function label(applyStatus: string | null): string | null {
 }
 
 /** Lance la préparation (à appeler APRÈS la confirmation). Idempotent : un travail déjà ouvert est rendu tel quel. */
-export async function startPreparation(ctx: Ctx, t: PreparationTarget): Promise<{ table: JobTable; job: JobRow }> {
+export async function startPreparation(ctx: Ctx, t: PreparationTarget): Promise<{ table: JobTable; job: JobRow; created: boolean }> {
   const started = await requestPlan(ctx.db, t.app, t.owner);
   ctx.log.info("écriture", { action: "preparer_candidature", backend: started.table });
   return started;
@@ -122,7 +130,8 @@ const MSG_WORKING_MAC = "Préparation demandée à ton Mac : le dossier apparaî
  * `last_error` d'un `llm_job` peut être technique : jamais renvoyé.
  */
 export async function observePreparation(ctx: Ctx, app: CandidatureRow, table: JobTable, job: JobRow | null): Promise<Observation> {
-  const base = { candidature: candidatureOf(app) };
+  // Le suivi d'un travail ne rend jamais de jeton : seul le lancement (outil synchrone) en rend un.
+  const base = { candidature: candidatureOf(app), annulation: null };
   if (!job) {
     return {
       status: "completed",

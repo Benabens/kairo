@@ -1,12 +1,22 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import type { Changement } from "../../core/interaction.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { cvRules, type Decision, readJury, saveChoices } from "../../kairo/cv.js";
 import { carriesMask, shown } from "../../kairo/cv-mask.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
 import { offerArg, requireRead } from "./_cv.js";
+import { confirmer } from "./_ecriture.js";
 
 const CHOICE = { garder: "keep", ecarter: "dismiss", modifier: "edit" } as const;
+const ETAT: Record<string, string> = { keep: "gardée", dismiss: "écartée", edit: "modifiée (ton texte)" };
+
+/** L'état d'une objection en mots, jamais son texte (l'aperçu ne recopie aucune ligne du CV). */
+function etat(d: unknown): string {
+  const choice = d && typeof d === "object" ? (d as { choice?: unknown }).choice : undefined;
+  return typeof choice === "string" ? (ETAT[choice] ?? "décidée") : "à décider";
+}
 
 export default defineTool({
   name: "decider_jury",
@@ -16,7 +26,8 @@ export default defineTool({
     "ou annuler une décision. N'appelle cet outil qu'avec ce que la personne a choisi elle-même, objection par objection — jamais à sa " +
     "place. Une correction « à confirmer » ajoute un mot que ses sources ne prouvent pas : la garder exige `je_confirme: true`, " +
     "seulement si la personne affirme que c'est vrai. Deux juges qui se contredisent sur une ligne : garder l'une écarte l'autre (règle " +
-    "de l'app). Rien n'est appliqué au CV ici : la version suit les décisions ; ensuite `pdf_cv_adapte` (offre) ou `appliquer_crible`.",
+    "de l'app). Rien n'est appliqué au CV ici : la version suit les décisions ; ensuite `pdf_cv_adapte` (offre) ou `appliquer_crible`. " +
+    "Demande d'abord la confirmation (toutes les décisions de l'appel en une fois).",
   input: z.object({
     offre_id: offerArg,
     decisions: z
@@ -37,7 +48,12 @@ export default defineTool({
       .min(1)
       .max(40),
   }),
-  output: z.object({ statut: z.literal("enregistre"), progression: z.string(), message: z.string() }),
+  output: z.object({
+    statut: z.enum(["enregistre", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
+    progression: z.string(),
+    annulation: annulationRef,
+    message: z.string(),
+  }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
@@ -84,18 +100,55 @@ export default defineTool({
           : cvRules.choose(choices, all, o.id, decision);
     }
     await assertWriteAccess(ctx.db);
-    await saveChoices(ctx.db, row, choices);
+    // Ce qui change, objection par objection (un conflit tranché en change aussi une autre).
+    const before = a.decisions as Record<string, unknown>;
+    const after = choices.decisions as Record<string, unknown>;
+    const apercu: Changement[] = all
+      .filter((o) => JSON.stringify(before[o.id] ?? null) !== JSON.stringify(after[o.id] ?? null))
+      .map((o) => ({ objet: `Correction ${o.id}`, avant: etat(before[o.id]), apres: etat(after[o.id]) }));
+    const progressionOf = (c: typeof choices) => {
+      const p = cvRules.progressOf({ ...a, ...c });
+      return `${p.decided} décidée${p.decided > 1 ? "s" : ""} sur ${p.total}`;
+    };
+    const n = apercu.length;
+    if (n === 0) {
+      return {
+        statut: "enregistre" as const,
+        progression: progressionOf(a),
+        annulation: null,
+        message: `Rien ne change : ces décisions sont déjà enregistrées (${progressionOf(a)}).`,
+      };
+    }
+    if (
+      (await confirmer(
+        ctx,
+        `Enregistrer ${n > 1 ? `ces ${n} décisions` : "cette décision"} sur les corrections du jury ? Rien n'est appliqué à ton CV ici.`,
+        apercu,
+      )) === "refuse"
+    ) {
+      return {
+        statut: "refusee" as const,
+        progression: progressionOf(a),
+        annulation: null,
+        message: "Tu n'as pas confirmé : aucune décision enregistrée.",
+      };
+    }
+    const saved = await saveChoices(ctx.db, row, choices);
+    const journal = new Journal();
+    journal
+      .unite(n > 1 ? `${n} décisions du jury` : "Une décision du jury", "enregistrées", "remises comme avant")
+      .modification("cv_adaptation", a.id, saved.avant, { decisions: choices.decisions, manual: choices.manual }, saved.depuis);
+    const annulation = await enregistrer(ctx, "decider_jury", journal);
     ctx.log.info("écriture", { action: "decider_jury", n: input.decisions.length });
-    const p = cvRules.progressOf({ ...a, ...choices });
-    const progression = `${p.decided} décidée${p.decided > 1 ? "s" : ""} sur ${p.total}`;
+    const progression = progressionOf(choices);
     const next =
       a.scope === "base"
         ? "Quand la personne est prête : `appliquer_crible` (avec sa confirmation)."
         : "Quand la personne est prête : `pdf_cv_adapte`.";
-    return { statut: "enregistre" as const, progression, message: `Décisions enregistrées (${progression}). ${next}` };
+    return { statut: "enregistre" as const, progression, annulation, message: `Décisions enregistrées (${progression}). ${next}` };
   },
 
   render(out) {
-    return out.message;
+    return `${out.message}${annulationTexte(out.annulation)}`;
   },
 });

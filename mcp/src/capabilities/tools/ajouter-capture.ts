@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, stableUuid } from "../../kairo/ecritures.js";
 import { interviewById } from "../../kairo/rattachement.js";
 import {
@@ -81,6 +82,7 @@ export default defineTool({
       })
       .nullable(),
     entretien: z.string().describe("« Entreprise — type du AAAA-MM-JJ »."),
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Ajout seulement ; la même image rejouée ne crée rien de plus (empreinte, id stable).
@@ -134,14 +136,22 @@ export default defineTool({
         statut: "deja_la" as const,
         capture: { ...capture, id: same.id },
         entretien: label,
+        annulation: null,
         message: `Cette image est déjà dans les captures de « ${label} » : rien n'a été ajouté.`,
       };
     }
 
     await assertWriteAccess(ctx.db);
     const question = `Ajouter cette capture (${TYPE_LABEL[mime]}, ${octets(bytes.length)}) à « ${where} »${caption ? `, légende « ${inline(caption, 120)} »` : ""} ? Elle va dans tes captures privées.`;
-    if ((await confirmer(ctx, question)) === "refuse") {
-      return { statut: "refusee" as const, capture: null, entretien: label, message: "Tu n'as pas confirmé : rien n'a été ajouté." };
+    const apercu = [{ objet: `Captures de « ${where} »`, avant: null, apres: `+ ${TYPE_LABEL[mime]}, ${octets(bytes.length)}` }];
+    if ((await confirmer(ctx, question, apercu)) === "refuse") {
+      return {
+        statut: "refusee" as const,
+        capture: null,
+        entretien: label,
+        annulation: null,
+        message: "Tu n'as pas confirmé : rien n'a été ajouté.",
+      };
     }
 
     const path = capturePath(ctx.user.userId, interview.id, id, mime);
@@ -172,11 +182,20 @@ export default defineTool({
     ctx.log.info("écriture", { action: "ajouter_capture", mime, bytes: bytes.length, exercise: exercise !== null, replay: !created });
     // Rejeu complet (ligne et image déjà là) : rien de nouveau ; ligne restée sans image : terminée.
     const replay = !created && uploaded === "already";
+    // Annuler = retirer l'image et sa ligne, tant que sa légende ou son exercice n'ont pas changé.
+    const journal = new Journal();
+    if (!replay) {
+      journal
+        .unite(`Capture (${TYPE_LABEL[mime]})`, `dans « ${where} »`, "retirée")
+        .ajout("interview_file", id, { ecrit: { storage_path: path, sha256, caption, exercise_id: exercise?.id ?? null }, fichier: path });
+    }
+    const annulation = await enregistrer(ctx, "ajouter_capture", journal);
     const { statut: _s, ...capture } = out(replay ? "deja_la" : "ajoutee", same?.exercise_id ?? exercise?.id ?? null);
     return {
       statut: replay ? ("deja_la" as const) : ("ajoutee" as const),
       capture,
       entretien: label,
+      annulation,
       message: replay
         ? `Cette image est déjà dans les captures de « ${label} » : rien n'a été ajouté.`
         : `Capture ajoutée à « ${where} » (${TYPE_LABEL[mime]}, ${octets(bytes.length)}) : elle se regarde dans l'app, sur la fiche de l'entretien.`,
@@ -184,6 +203,6 @@ export default defineTool({
   },
 
   render(out) {
-    return out.message;
+    return `${out.message}${annulationTexte(out.annulation)}`;
   },
 });

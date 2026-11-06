@@ -25,6 +25,7 @@ import type {
   ResourceTemplateDefinition,
   ToolDefinition,
 } from "./capability.js";
+import { CONFIRME } from "./confirmation.js";
 import type { ProtocolExtension } from "./extension.js";
 import { toJsonSchema } from "./schema.js";
 
@@ -76,6 +77,9 @@ function validateTool(t: ToolDefinition, source: string): void {
   if (a.readOnlyHint && a.destructiveHint) throw new RegistryError(`${source} : un outil en lecture seule ne peut pas être destructif.`);
   checkSchemaObject(t.input, "input", source);
   checkSchemaObject(t.output, "output", source);
+  if (!a.readOnlyHint && CONFIRME in t.input.shape) {
+    throw new RegistryError(`${source} : l'argument « ${CONFIRME} » est réservé au moteur (confirmation sans élicitation).`);
+  }
   if (typeof t.run !== "function" || typeof t.render !== "function") throw new RegistryError(`${source} : run() et render() obligatoires.`);
   if (t.cost !== undefined && (!Number.isFinite(t.cost) || t.cost < 0)) throw new RegistryError(`${source} : cost doit être ≥ 0.`);
 }
