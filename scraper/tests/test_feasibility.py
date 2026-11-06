@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 
 from scoring.feasibility import Seeker, rerank, version
+from scoring.top_firms import Target
 
 PROFILE = {
     "work_countries": ["EU", "CH"],
@@ -68,6 +69,14 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(got.flags, ("geo:visa", "visa:refusé"))
         # Dans un pays où le compte travaille déjà, la phrase ne change rien.
         self.assertEqual(rerank(90, BASE, facts("DE", sponsor="refused"), SEEKER).score, 90)
+
+    def test_explicit_refusal_keeps_a_target_visible_in_the_default_inbox(self) -> None:
+        got = rerank(
+            96, BASE, facts("US", sponsor="refused"), SEEKER,
+            target=Target("Meta", 2),
+        )
+        self.assertEqual(got.score, 70)
+        self.assertIn("visa:refusé", got.flags)
 
     def test_the_best_of_several_places_counts(self) -> None:
         got = rerank(

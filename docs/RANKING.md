@@ -33,7 +33,7 @@ Colonnes de `profile` lues par le calcul (migration 090, plus `study_level` de l
 | Colonne | Contenu | Vide = |
 |---|---|---|
 | `work_countries` | pays où le compte travaille sans visa : codes ISO-2, ou le groupe `EU` (UE + EEE) | la règle du lieu est éteinte |
-| `visa_countries` | pays où il partirait avec un visa sponsorisé | tout pays hors `work_countries` est « hors zone » |
+| `visa_countries` | pays où il partirait avec un visa sponsorisé ; sert au badge, pas à baisser la note | les autres pays restent signalés « hors zone », sans pénalité |
 | `languages` | langues parlées, codes ISO 639-1 | la règle de la langue est éteinte |
 | `study_level` | `highschool`, `bsc`, `bsc_final`, `msc`, `phd` | la règle du niveau est éteinte |
 
@@ -120,12 +120,12 @@ tombe jamais à 0 (palier réservé aux offres écartées).
 | Règle | Cas | Facteur | Relevé |
 |---|---|---:|---|
 | Lieu | un des pays de l'annonce est dans `work_countries` | × 1 | |
-| | pays dans `visa_countries` | × 0,55 | `geo:visa` |
-| | … et l'annonce dit sponsoriser | × 0,85 | `visa:sponsorisé` |
+| | pays dans `visa_countries` | × 1 | `geo:visa` |
+| | … et l'annonce dit sponsoriser | × 1 | `visa:sponsorisé` |
 | | … et l'annonce dit ne pas sponsoriser | × 0,2 | `visa:refusé` |
-| | autre pays (« hors zone ») | × 0,2 | `geo:hors-zone` |
-| | … sponsoring proposé | × 0,55 | `visa:sponsorisé` |
-| | … sponsoring refusé | × 0,1 | `visa:refusé` |
+| | autre pays (« hors zone ») | × 1 | `geo:hors-zone` |
+| | … sponsoring proposé | × 1 | `visa:sponsorisé` |
+| | … sponsoring refusé | × 0,2 | `visa:refusé` |
 | | lieu illisible (« In-Office », « Hybrid ») | × 0,9 | `geo:inconnu` |
 | Niveau | demandé un cran au-dessus de celui du compte | × 0,7 | `niveau:trop-haut` |
 | | deux crans (master demandé à un bachelor) | × 0,4 | `niveau:trop-haut` |
