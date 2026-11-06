@@ -5,7 +5,8 @@ Idée #29 de Ben (16/10/2026), brief du 20/10 ; décisions Q4-Q6 du 07/10 (`docs
 Migrations : **155** (journal, effet, annulation) et **156** (adresse de suivi), en prod depuis le
 20/10 ; **176** (candidatures trouvées, § 7) ; **196** (preuve par le domaine de l'employeur et
 rejeu, § 1 bis — en prod) ; **200** (réessai de tous les e-mails en attente, Oracle HCM, alias du
-catalogue, intitulé deviné, § 1 ter — 04/11, écrite et testée en local, **à appliquer par Cowork**).
+catalogue, intitulé deviné, § 1 ter — en prod) ; **202** (accusés après refus, domaines Apple /
+Point72 et citations multilingues — 07/11, écrite et testée en local, **à appliquer par Cowork**).
 
 ## 1. Ce que ça fait
 

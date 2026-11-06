@@ -1,0 +1,10 @@
+[
+  {"case":"point72","sender_domain":"cubistsystematic.com","subject":"Point72 Employment Application - thanks!","company":"Point72","reading":"ack","before":"absent","expected":"official"},
+  {"case":"apple","sender_domain":"email.apple.com","subject":"Thanks for your interest in Apple.","company":"Apple","quote":"We just received your resume for the following role: Verification Intern 123456.","reading":"ack","before":"domain","expected":"official"},
+  {"case":"da_vinci","sender_domain":"davincitrading.com","subject":"Thank you for applying to Da Vinci!","company":"Da Vinci","quote":"We have received your application and will be contacting you as soon as possible.","reading":"ack","before":"noted","expected":"new_cycle"},
+  {"case":"jump","sender_domain":"jumptrading.com","subject":"Thank you for applying to Jump Trading!","company":"Jump Trading","quote":"Your details have been added to our database and are under review.","reading":"ack","before":"spotted","expected":"applied"},
+  {"case":"cloudflare","sender_domain":"cloudflare.com","subject":"Thank You for Applying!","company":"Cloudflare","quote":"Thank you for applying; we have received your application for the Engineering Intern position!","reading":"ack","before":"spotted","expected":"applied"},
+  {"case":"amazon_de","sender_domain":"mail.amazon.jobs","subject":"Vielen Dank für Ihre Bewerbung bei Amazon.","company":"Amazon","quote":"Wir haben deine Bewerbung für die Stelle als System Engineer Praktikum erhalten.","reading":"ack","before":"reading","expected":"ack"},
+  {"case":"amazon_tracking","sender_domain":"mail.amazon.jobs","subject":"Keep track of your application","company":"Amazon","quote":"We received your application earlier.","reading":"ack","before":"ack","expected":"other"},
+  {"case":"jpmorgan","sender_domain":"hackerrankforwork.com","subject":"Your HackerRank JPMorganChase - EMEA SEP - 2027 Invitation","company":"JPMorganChase","quote":"You have been invited to complete a HackerRank assessment.","reading":"assessment","before":"no_title","expected":"applied"}
+]

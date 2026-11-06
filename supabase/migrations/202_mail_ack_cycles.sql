@@ -10,7 +10,7 @@ set search_path = ''
 as $$
 declare
   v_row public.mail_message; v_status text; v_at timestamptz; v_latest timestamptz;
-  v_live boolean; v_known boolean; v_fate text; v_why text := p_why;
+  v_live boolean; v_known boolean; v_fate text; v_why text := p_why; v_rejected_at timestamptz;
 begin
   select * into v_row from public.mail_message m where m.id = p_id for update;
   if not found then raise exception using errcode = '42501', message = 'Message introuvable.'; end if;
@@ -30,6 +30,8 @@ begin
                      v_row.received_at);
     select max(e.occurred_at) into v_latest from public.application_event e
      where e.application_id = v_row.application_id and e.occurred_at <= now();
+    select max(e.occurred_at) into v_rejected_at from public.application_event e
+     where e.application_id = v_row.application_id and e.step = 'rejected' and e.occurred_at <= now();
     v_live := v_status in ('applied', 'followed_up', 'replied', 'interview')
       or (v_row.reading = 'rejection' and v_status in ('rejected', 'ghosted')
           and not exists (select 1 from public.application_event e
@@ -40,7 +42,8 @@ begin
        and (e.occurred_at at time zone 'Europe/Zurich')::date >= (v_at at time zone 'Europe/Zurich')::date);
     if v_row.reading = 'ack' then
       if v_status in ('saved', 'ignored')
-         or (v_status in ('rejected', 'ghosted') and (v_latest is null or v_row.received_at > v_latest)) then
+         or (v_status in ('rejected', 'ghosted') and v_rejected_at is not null
+             and v_row.received_at > v_rejected_at) then
         if v_row.sure then v_fate := 'apply';
         else v_fate := 'pending'; v_why := coalesce(v_why, 'reading'); end if;
       else v_fate := 'noted'; end if;

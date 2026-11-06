@@ -600,6 +600,15 @@ def test_un_nouvel_accuse_apres_refus_ouvre_un_nouveau_cycle_sur_la_meme_carte(d
     assert events(cur, app) == [("sent", "manual"), ("rejected", "manual"), ("sent", "email")]
 
 
+def test_un_accuse_sur_refuse_sans_refus_date_attend_une_verification(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Nordlicht", status="rejected", sent_days_ago=20)
+    row = record(cur, alice, message(application_id=app, reading="ack", step="sent"))
+    assert (row["fate"], row["why"]) == ("noted", None)
+    assert state(cur, app) == ("rejected", "sent")
+
+
 def test_un_accuse_sur_une_carte_reperee_la_passe_en_candidate(db, people):
     alice, _ = people
     cur = db.cursor()

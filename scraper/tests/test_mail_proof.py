@@ -20,6 +20,9 @@ from mail.message import Message
 from mail.text import key_of
 
 CASES = json.loads((Path(__file__).parent / "fixtures/mail/domain_proof.json").read_text())
+MISSED = json.loads(
+    (Path(__file__).parent / "fixtures/mail/missed_applications_0611.json").read_text()
+)
 AT = datetime(2026, 10, 28, 9, 0, tzinfo=UTC)
 
 
@@ -275,6 +278,37 @@ def test_domaines_explicites_point72_et_sous_domaine_apple():
     assert proof.of("cubistsystematic.com", official=point72) == "official"
     assert proof.of("email.apple.com", official=apple) == "official"
     assert proof.of("apple.com", official=apple) is None
+
+
+def test_reponses_enregistrees_anonymisees_du_0611():
+    """En-têtes et citations gardés en prod, identifiants de poste généralisés ; aucun corps ni
+    adresse personnelle. Chaque cas passe par la règle publique qui avait raté sa réponse."""
+    rows = {row["case"]: row for row in MISSED}
+    idx = proof.index()
+    for case in ("point72", "apple"):
+        row = rows[case]
+        official = idx.official_of({key_of(row["company"])})
+        assert proof.of(row["sender_domain"], official=official) == row["expected"]
+    for case in ("da_vinci", "jump", "cloudflare", "amazon_de"):
+        row = rows[case]
+        assert read.supports(row["reading"], row["quote"])
+    tracking = rows["amazon_tracking"]
+    got = read.verify(
+        {
+            "reading": tracking["reading"],
+            "quote": tracking["quote"],
+            "when": None,
+            "deadline": None,
+            "duration": None,
+            "link": None,
+        },
+        Message(
+            channel="gmail", message_id="<recorded@example>", received_at=AT,
+            sender=f"recruiting@{tracking['sender_domain']}", display_name="Recruiting",
+            subject=tracking["subject"], text=tracking["quote"], links=(), authenticated=True,
+        ),
+    )
+    assert got.reading == tracking["expected"]
 
 
 @pytest.mark.parametrize(

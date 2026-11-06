@@ -101,6 +101,7 @@ _SUPPORT = {
         "(as|while|once) we review",
         "we'?ll (now |soon )?review",
         "(will be|are|is) (now |currently )?reviewing",
+        "under review",
         "nous (allons )?etudier",
         # Accusés multilingues : citations réellement écrites, jamais traduites.
         "(wir haben|vielen dank).{0,50}(bewerbung|beworben)",
