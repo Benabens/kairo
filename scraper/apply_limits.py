@@ -9,10 +9,16 @@ l'écrit qu'avec sa preuve : la phrase de l'annonce, mot pour mot (`apply_limit_
 la règle du projet — rien d'inventé, citation vérifiée sinon jeté — tenue aussi par la base
 (migration 111 : un plafond dont la citation n'est pas dans la description est refusé).
 
+Trois tournures : « a maximum of N applications / positions », « limit your applications to
+N », et une seule candidature (« We do not allow multiple applications. », Hudson River
+Trading, 04/11 ; « Please only apply to one job posting. »).
+
 Dans le doute, rien :
-- un plafond PAR PÉRIODE (« within a 6-month period », « per calendar year ») n'est pas lu :
-  le tenir demanderait les dates d'envoi, et le lire comme un plafond tout court bloquerait
-  à tort (Coinbase, Figma, Optiver, Salesforce) ;
+- un plafond PAR PÉRIODE (« within a 6-month period », « per calendar year ») n'est pas lu
+  ici : la colonne n'a pas de période, et le lire comme un plafond tout court bloquerait à tort
+  (Coinbase, Figma, Optiver, Salesforce). Depuis la 199, `apply_policy.py` le lit AVEC sa
+  fenêtre (`company_apply_policy.period`), qui compte les candidatures par date d'envoi ;
+- une règle d'en-cours (« one job at a time ») non plus : ce n'est pas un total ;
 - un total composé (« one primary role and up to 3 additional roles ») non plus ;
 - la phrase doit parler de ce que LA PERSONNE peut envoyer, pas de ce que l'employeur recrute.
 
@@ -65,6 +71,17 @@ _BY_LIMIT = re.compile(
     rf"\blimit\s+your\s+applications?\s+to\s+(?:{_CAP}\s+)?{_N}(?:\s+{_NOUN})?\b",
     re.I,
 )
+# « We do not allow multiple applications. » (Hudson River Trading), « Please only apply to one
+# job posting. », « we ask that you only submit one application » : une seule candidature.
+_ONLY_ONE = re.compile(
+    r"\b(?:do\s+not|don't|cannot|can\s*not)\s+(?:allow|accept|permit|consider)\s+multiple\s+applications\b"
+    r"|\bonly\s+(?:apply|submit)\s+(?:to\s+|for\s+)?(?:the\s+)?one\s+"
+    r"(?:job|role|position|posting|application|internship)s?\b"
+    r"|\b(?:apply|submit)\s+(?:to\s+|for\s+)?only\s+one\s+(?:job|role|position|posting|application)s?\b",
+    re.I,
+)
+# « one job at a time » : une règle d'en-cours, pas un total — hors de portée.
+_AT_A_TIME = re.compile(r"\bat\s+(?:a|any\s+one|one)\s+time\b|\bat\s+once\b|\bsimultaneous", re.I)
 # Un plafond par période : hors de portée (voir l'en-tête).
 _WINDOW = re.compile(
     r"\b(?:within|per|during|every|each|over|in\s+any|in\s+a)\b[^.!?\n<>]{0,24}"
@@ -95,14 +112,15 @@ def _sentence(text: str, start: int, end: int) -> str:
 def extract(description: str | None) -> Limit | None:
     """Le plafond que l'annonce énonce, avec sa citation ; None : elle n'en dit rien de sûr."""
     text = description or ""
-    for pattern in (_BY_SUBJECT, _BY_LIMIT):
+    for pattern in (_BY_SUBJECT, _BY_LIMIT, _ONLY_ONE):
         for match in pattern.finditer(text):
-            raw = match.group("n").lower()
+            raw = match.groupdict().get("n")
+            raw = raw.lower() if raw else "one"
             n = _NUMBER.get(raw) or (int(raw) if raw.isdigit() else 0)
             quote = _sentence(text, match.start(), match.end())
             if not 1 <= n <= MAX_LIMIT or not quote or len(quote) > MAX_QUOTE:
                 continue
-            if _WINDOW.search(quote):
+            if _WINDOW.search(quote) or _AT_A_TIME.search(quote):
                 continue
             # La citation se vérifie mot pour mot dans le texte tel qu'il est en base.
             if quote not in text:
@@ -151,6 +169,7 @@ def sync(client, rows: list[dict], *, log=print) -> int:
 _PREFILTER = (
     r"(maximum of|up to|no more than|at most)\s+\S+\s+(applications?|positions|roles)"
     r"|limit your applications?"
+    r"|multiple applications|only (apply|submit)|(apply|submit) (to |for )?only one"
 )
 
 

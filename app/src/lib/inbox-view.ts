@@ -34,6 +34,7 @@ import {
   type InboxSort,
   type ScoreFilter,
 } from "./inbox";
+import type { ApplyStanding } from "./apply-standing";
 import type { Kind, Opportunity, Space } from "./types";
 
 /** En-têtes de groupes entièrement au-delà de la fenêtre encore affichés. */
@@ -201,6 +202,13 @@ export interface InboxView {
   offset: number;
   /** Lignes `offset … offset + limit` de la suite des groupes dépliés. */
   rows: Opportunity[];
+  /**
+   * La file à candidater (migration 199, `lib/apply-standing.ts`) pour les lignes lues : déjà
+   * candidaté dans la firme, drapeau sourcé, adresse directe. Absente : base sans la 199 (rien
+   * n'est dit). Hors de cette vue de référence (`buildInboxView` ne la calcule pas) : la base la
+   * rend, prouvée par `apply-standing-sql.test.mts`.
+   */
+  standing?: Record<string, ApplyStanding>;
 }
 
 export function nowMsOf(query: Pick<InboxQuery, "today">): number {

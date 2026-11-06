@@ -544,6 +544,24 @@ html:has(.app), body:has(.app) { overflow: hidden; }
   .f-hist .hist-mark { height: auto; padding: 1px 6px; white-space: normal; text-align: left; line-height: 1.35; }
 }
 .ag-meta .hist-mark { height: 16px; line-height: 14px; margin-left: 8px; max-width: calc(100% - 8px); }
+/* La file à candidater (04/11, migration 199) : « déjà candidaté chez X », le drapeau d'une règle
+   SOURCÉE (rouge : interdit, limite atteinte ; warn : attendre), « compte requis ». Sa propre
+   ligne, à toutes les largeurs ; rien n'est masqué, rien ne touche la note. */
+.f-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 5px; min-width: 0; }
+.f-queue .hist-mark { height: 18px; line-height: 16px; min-width: 0; }
+.state-badge.q-flag.red { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 40%, var(--line)); background: color-mix(in oklab, var(--danger) 9%, transparent); }
+.state-badge.q-flag.wait { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, transparent); }
+.state-badge.q-account { color: var(--ink-2); border-color: var(--line-strong); }
+@media (max-width: 560px) {
+  .f-queue .hist-mark { height: auto; padding: 1px 6px; white-space: normal; text-align: left; line-height: 1.35; }
+}
+/* La fiche : le drapeau avec SA phrase, l'adresse directe du formulaire. */
+.queue-panel { display: grid; gap: 6px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); font-size: 1.2rem; color: var(--ink-2); }
+.queue-panel .queue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.queue-panel blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--line-strong); color: var(--ink-2); overflow-wrap: anywhere; }
+.queue-panel.red blockquote { border-left-color: color-mix(in oklab, var(--danger) 60%, var(--line)); }
+.queue-panel .queue-src { color: var(--ink-3); font-size: 1.15rem; overflow-wrap: anywhere; }
+.queue-panel .queue-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--ink-3); }
 .hist-line { margin-top: 8px; }
 .hist-line .hist-mark { height: 22px; line-height: 20px; padding: 0 8px; font-size: 1.2rem; }
 

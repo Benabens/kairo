@@ -41,8 +41,9 @@ function safeUrl(url: string | null | undefined): URL | null {
   }
 }
 
-/** Une adresse où l'on peut candidater : https, sans identifiants, et pas un agrégateur. */
-const isOfficial = (url: string | null | undefined): url is string => safeUrl(url) !== null && aggregatorOf(url) === null && String(url).length <= MAX_URL;
+/** Une adresse où l'on peut candidater : https, sans identifiants, et pas un agrégateur (miroir SQL : `kairo_is_official_url`, 199). */
+export const isOfficialUrl = (url: string | null | undefined): url is string => safeUrl(url) !== null && aggregatorOf(url) === null && String(url).length <= MAX_URL;
+const isOfficial = isOfficialUrl;
 
 /**
  * Pourquoi l'adresse qu'une personne colle n'est pas acceptée ; null : elle l'est. Toujours une

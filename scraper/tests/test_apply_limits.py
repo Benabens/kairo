@@ -66,6 +66,15 @@ def test_the_recorded_millennium_posting_is_read_the_same_way() -> None:
             2,
         ),
         ("You may apply for up to 3 roles.", 3),
+        # Hudson River Trading, ses annonces Greenhouse (relevé du 04/11/2026)
+        ("We do not allow multiple applications.", 1),
+        ("Please only apply to one job posting.", 1),
+        (
+            "Whilst we are happy to consider your application for more than one opening, we ask "
+            "that you only submit one application.",
+            1,
+        ),
+        ("Please apply to only one position.", 1),
     ],
 )
 def test_limits_stated_without_a_time_window_are_read(sentence: str, expected: int) -> None:
@@ -108,6 +117,12 @@ def test_limits_stated_without_a_time_window_are_read(sentence: str, expected: i
         # Un nombre qui n'en est pas un, ou hors de toute vraisemblance.
         "You may submit a maximum of 250 applications.",
         "You may submit a maximum of 0 applications.",
+        # Une règle d'en-cours, pas un total : un refus ne doit pas fermer la firme.
+        "Please only apply to one role at a time.",
+        "Candidates can only submit one application at once.",
+        # Une seule candidature PAR SAISON : `reapply_delays.py` la tient (règle de saison).
+        "We can only accept one application per candidate per recruitment cycle, so please "
+        "ensure you only apply to one role.",
     ],
 )
 def test_in_doubt_nothing_is_read(sentence: str) -> None:

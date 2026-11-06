@@ -27,6 +27,7 @@ import {
   type InboxQuery,
   type InboxView,
 } from "@/lib/inbox-view";
+import { localApplyStanding, MOCK_APPLY_POLICIES } from "@/lib/apply-standing-local";
 import { selectInboxDelta, useAppState, useAppStore } from "@/lib/store";
 import { supabaseConfigured } from "@/lib/supabase";
 
@@ -81,9 +82,16 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
   const local = useMemo(() => {
     if (supabaseConfigured) return null;
     const rows = Object.values(state.opportunities).filter((o) => o.space === query.space && !state.applications[o.id]);
-    return buildInboxView(rows, query, { offset: 0, limit: limit + INBOX_BUFFER });
+    const view = buildInboxView(rows, query, { offset: 0, limit: limit + INBOX_BUFFER });
+    // La file à candidater, par la même référence que la base (lib/apply-standing-local.ts).
+    const standing = localApplyStanding({
+      ids: view.rows.map((o) => o.id), opportunities: state.opportunities, applications: Object.values(state.applications),
+      events: Object.values(state.events).flat(), aliasGroups: state.companyAliasGroups, policies: MOCK_APPLY_POLICIES,
+      reapplies: state.companyReapplies, today: query.today,
+    });
+    return { ...view, standing };
     // `key` résume `query` ; la vue suit le store et la fenêtre.
-  }, [state.opportunities, state.applications, key, limit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.opportunities, state.applications, state.events, state.companyAliasGroups, state.companyReapplies, key, limit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------------- Vue affichée, à jour des tris locaux ---------------- */
   const current = loaded?.key === key ? loaded : null;
@@ -139,7 +147,10 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
           const apps = store.getState().applications;
           const kept = prev.view.rows.filter((o) => !apps[o.id]);
           const known = new Set(kept.map((o) => o.id));
-          return { key, query, tracked, view: { ...view, offset: 0, rows: [...kept, ...view.rows.filter((o) => !known.has(o.id))] } };
+          return {
+            key, query, tracked,
+            view: { ...view, offset: 0, rows: [...kept, ...view.rows.filter((o) => !known.has(o.id))], standing: { ...prev.view.standing, ...view.standing } },
+          };
         });
         setFailed(false);
       } catch (err) {

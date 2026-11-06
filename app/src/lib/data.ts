@@ -43,6 +43,8 @@ import {
   type InboxView,
   type InboxWindow,
 } from "./inbox-view";
+import { parseStandingMap, type ApplyStanding } from "./apply-standing";
+import { localApplyStanding, MOCK_APPLY_POLICIES } from "./apply-standing-local";
 import { supabaseConfigured } from "./supabase";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type { SessionUser } from "./user";
@@ -756,7 +758,7 @@ export function mockBootstrapData(): BootstrapData {
     pipelinePrefs: DEFAULT_PIPELINE_PREFS,
     companyProcesses: [],
     companyAliasGroups: MOCK_ALIAS_GROUPS,
-    companyReapplies: [{ id: "demo-reapply-amazon", company: "Amazon", months: 9, note: null, keys: MOCK_ALIAS_GROUPS[0] }],
+    companyReapplies: MOCK_COMPANY_REAPPLIES,
     companyTargets: [],
     targetsAvailable: true,
     postingRules: {},
@@ -1286,8 +1288,8 @@ export async function supabaseInboxView(sb: SupabaseClient, query: InboxQuery, w
     p_limit: win.limit,
   });
   if (!error) {
-    const view = data as Omit<InboxView, "rows"> & { rows: OpportunityRow[] };
-    return { ...view, rows: view.rows.map(toOpportunity) };
+    const view = data as Omit<InboxView, "rows" | "standing"> & { rows: OpportunityRow[]; standing?: unknown };
+    return { ...view, rows: view.rows.map(toOpportunity), standing: parseStandingMap(view.standing) };
   }
   if (!isMissingRpc(error)) throw new Error(error.message);
   console.warn("[kairo/inbox] RPC inbox_view absente (migration 025) : vue calculée côté serveur");
@@ -1297,7 +1299,19 @@ export async function supabaseInboxView(sb: SupabaseClient, query: InboxQuery, w
 /** Fixtures : la même vue, en mémoire (les candidatures des fixtures sorties de la boîte). */
 export function mockInboxView(query: InboxQuery, win: InboxWindow): InboxView {
   const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
-  return buildInboxView(MOCK_OPPORTUNITIES.filter((o) => o.space === query.space && !tracked.has(o.id)), query, win);
+  const view = buildInboxView(MOCK_OPPORTUNITIES.filter((o) => o.space === query.space && !tracked.has(o.id)), query, win);
+  return { ...view, standing: mockApplyStanding(view.rows.map((o) => o.id), query.today) };
+}
+
+/** Le délai noté par la personne des données d'exemple (150), lu par l'historique et la file. */
+const MOCK_COMPANY_REAPPLIES = [{ id: "demo-reapply-amazon", company: "Amazon", months: 9, note: null, keys: MOCK_ALIAS_GROUPS[0] }];
+
+/** La file à candidater des données d'exemple : la même référence que la base (`apply-standing-local.ts`). */
+export function mockApplyStanding(ids: readonly string[], today: string): Record<string, ApplyStanding> {
+  return localApplyStanding({
+    ids, opportunities: MOCK_OPPORTUNITIES, applications: MOCK_APPLICATIONS, events: MOCK_EVENTS,
+    aliasGroups: MOCK_ALIAS_GROUPS, policies: MOCK_APPLY_POLICIES, reapplies: MOCK_COMPANY_REAPPLIES, today,
+  });
 }
 
 /** Ce qu'Aujourd'hui affiche d'un espace, au-delà des cartes du kanban (déjà dans le store). */

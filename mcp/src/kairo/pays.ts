@@ -1,4 +1,4 @@
-import { ilikePattern } from "./search-words.js";
+import { ilikePattern, likeContains } from "./search-words.js";
 
 /**
  * Résolution du filtre « pays ». `location` est en texte libre et hétérogène (« Baar, Zug,
@@ -247,6 +247,8 @@ export interface CountryFilter {
   name: string;
   /** Expression prête pour `.or()` : préfiltre large, un `ilike` par motif. */
   orExpr: string;
+  /** Le même préfiltre en motifs ILIKE bruts (`%motif%`, jokers échappés), pour une fonction SQL. */
+  likes: string[];
   /** Vérification fine sur un `location` brut — frontière de mot, accents et casse ignorés. */
   matches(location: string): boolean;
 }
@@ -259,6 +261,7 @@ export function resolveCountry(input: string): CountryFilter | null {
   return {
     name: country.name,
     orExpr: country.patterns.map((p) => `location.ilike.${ilikePattern(p)}`).join(","),
+    likes: country.patterns.map((p) => likeContains(p)),
     matches: (location: string) => re.test(fold(location)),
   };
 }
