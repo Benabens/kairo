@@ -3278,6 +3278,8 @@ textarea.lv-in { height: auto; }
 .mail-open:hover { text-decoration-color: currentColor; }
 .mail-subject { margin-top: 2px; }
 .mail-why { margin-top: 6px; font-size: 1.2rem; line-height: 1.45; color: var(--warn); text-wrap: pretty; }
+/* Réessai (200) : où en est Kairo, en clair — l'état, pas une alerte. */
+.mail-retry { margin-top: 4px; font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); text-wrap: pretty; }
 .mail-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .mail-select { width: auto; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
 /* Candidatures trouvées (176) : le compte sous le titre, et l'intitulé à écrire quand l'e-mail ne le dit pas. */

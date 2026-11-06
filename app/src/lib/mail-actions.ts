@@ -21,6 +21,7 @@ import {
   MAIL_UNAVAILABLE,
   addAllFoundMail,
   addFoundMail,
+  confirmFoundTitle,
   applyMail,
   dismissMail,
   forgetGmail,
@@ -226,6 +227,19 @@ export async function addFoundMailAction(id: string, title: string | null, step:
     const sb = await session();
     if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
     return afterEffect(sb, await addFoundMail(sb, id, typed || null, step));
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Confirmer l'intitulé d'une candidature créée sans intitulé écrit (200) ; un intitulé tapé le remplace. */
+export async function confirmFoundTitleAction(id: string, title: string | null): Promise<MailEffectResult> {
+  try {
+    if (!UUID.test(id)) return { ok: false, error: "Message introuvable." };
+    const typed = typeof title === "string" ? title.trim().slice(0, 300) : "";
+    const sb = await session();
+    if (!sb) return { ok: false, error: MAIL_UNAVAILABLE };
+    return afterEffect(sb, await confirmFoundTitle(sb, id, typed || null));
   } catch (err) {
     return failure(err);
   }

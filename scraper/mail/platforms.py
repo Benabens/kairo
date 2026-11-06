@@ -40,6 +40,13 @@ TEST_PLATFORMS = {
 
 SCHEDULING = {"calendly.com", "goodtime.io", "cronofy.com", "doodle.com", "zoom.us"}
 
+# Des plateformes d'ATS hébergées sous le domaine d'un fournisseur qui écrit AUSSI pour lui-même :
+# reconnues par leur sous-domaine, jamais par le domaine enregistrable (`oracle.com` reste celui
+# d'Oracle employeur). Oracle HCM (Recruiting Cloud) écrit pour JPMorgan, Goldman… de
+# `eino.fa.sender@workflow.mail.<centre>.cloud.oracle.com`, au nom affiché de l'employeur
+# (décision de Ben du 04/11/2026 : une plateforme d'ATS comme Workday ou Greenhouse).
+HOSTED_ATS = {"cloud.oracle.com": "Oracle HCM"}
+
 # LinkedIn relaie la décision d'un employeur pour une candidature « simplifiée » ; ses autres
 # envois (alertes, suggestions, messages) ne sont pas d'un recruteur.
 RELAYS = {"linkedin.com": {"jobs-noreply"}}
@@ -102,16 +109,28 @@ def label(host: str) -> str:
     return registrable(host).split(".", 1)[0]
 
 
+def hosted_ats(host: str) -> str | None:
+    """Le suffixe d'une plateforme d'ATS hébergée (`HOSTED_ATS`) dont `host` est un sous-domaine
+    (workflow.mail.us2.cloud.oracle.com → cloud.oracle.com) ; None sinon."""
+    h = (host or "").strip().strip(".").lower()
+    return next((s for s in HOSTED_ATS if h.endswith("." + s)), None)
+
+
 def is_platform(host: str) -> bool:
     reg = registrable(host)
-    return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS or reg in SCHEDULING
+    return (
+        reg in APPLICANT_TRACKING
+        or reg in TEST_PLATFORMS
+        or reg in SCHEDULING
+        or hosted_ats(host) is not None
+    )
 
 
 def is_recruiting(host: str) -> bool:
     """Une plateforme de recrutement ou de test : elle écrit au nom de l'employeur (pas un
     outil d'agenda, que n'importe qui utilise)."""
     reg = registrable(host)
-    return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS
+    return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS or hosted_ats(host) is not None
 
 
 def relays_for(host: str, local: str) -> bool:

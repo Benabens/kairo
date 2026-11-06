@@ -53,6 +53,15 @@ class Candidate:
     # Les domaines officiels de l'entreprise au dépôt (`proof.index`, sous tous les noms de sa
     # firme dans `top_firms.yaml`) — pour la PREUVE seulement, jamais pour rattacher.
     official: tuple[str, ...] = ()
+    # Les noms qui la RECONNAISSENT dans un message (rattacher, retrouver ses cartes) : ses clés et
+    # les alias explicites de sa firme au catalogue (`top_firms.yaml`, décision de Ben du 04/11 :
+    # « JPMorgan Chase & Co. » est JPMorganChase). Jamais pour prouver un domaine (`name` ne lit
+    # que `keys`) : `hrt.com` ne prouve pas Hudson River Trading.
+    names: tuple[str, ...] = ()
+
+    @property
+    def known_as(self) -> tuple[str, ...]:
+        return self.names or self.keys
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +92,9 @@ class Employer:
 
 def related(cands: list[Candidate], company: str | None) -> Employer:
     key = key_of(company or "")
-    mine = [c for c in cands if key and key in c.keys]
+    # Le nom cité et ceux de sa firme au catalogue (alias explicites) ; jamais une ressemblance.
+    called = {key, *proof.index().names.get(key, frozenset())} - {""}
+    mine = [c for c in cands if key and called & set(c.known_as)]
     names = tuple(sorted({k for c in mine for k in c.keys}))
     keys = tuple(sorted({key, *names} - {""}))
     return Employer(keys, names, tuple(sorted({d for c in mine for d in c.domains})))
@@ -150,7 +161,7 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     proven: dict[str, str] = {}
     for c in candidates:
         evidence = _sender_evidence(msg, c)
-        named = any(contains_words(where, k) for k in c.keys)
+        named = any(contains_words(where, k) for k in c.known_as)
         if evidence in _OWN_DOMAIN or evidence == "label":
             sure.append(c)
         elif evidence == "prefix" and not named:

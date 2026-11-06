@@ -170,7 +170,10 @@ def run_account(
     usage = box.usage if isinstance(box, gmail.Mailbox) else lambda: None
     report = sync.Report()
     cursor = _cursor(sb, user)
-    since = (cursor - OVERLAP) if cursor else now - FIRST_PASS
+    # Première passe : depuis la connexion moins `FIRST_PASS`, là où le rattrapage s'arrête —
+    # jamais « maintenant moins 14 jours » : le 22/10, neuf échecs de débit d'affilée ont fait
+    # glisser ce départ de 16 h 30, un trou que personne n'a relu (brief du 04/11).
+    since = (cursor - OVERLAP) if cursor else min(now, account.connected_at) - FIRST_PASS
     try:
         cands = sync.candidates_of(sb, user)
         discover = sync.discovery_on(sb, user)
@@ -258,6 +261,39 @@ def run_account(
     return Outcome(
         report=report, backfill=back, more=not state.done and not back.stopped, usage=usage()
     )
+
+
+# Le jour où la première passe a cessé de partir de « maintenant moins 14 jours » : avant lui,
+# une première passe en retard laissait un trou derrière le rattrapage (brief du 04/11).
+SLIDING_FIRST_PASS_UNTIL = datetime(2026, 11, 5, tzinfo=UTC)
+
+
+def missing_windows(sb, account: Account) -> list[tuple[datetime, datetime]]:
+    """Les fenêtres de la boîte que rien n'a relues, calculées pour CE compte : entre la fin du
+    rattrapage (connexion moins `FIRST_PASS`) et le départ de la première passe régulière — son
+    premier job réussi moins `FIRST_PASS`, quand il a tourné avec l'ancienne règle. Chaque bord
+    prend `OVERLAP` de recouvrement (un message déjà lu n'est jamais relu par le modèle)."""
+    if not account.backfill_until:
+        return []
+    rows = (
+        sb.table("llm_job")
+        .select("started_at")
+        .eq("kind", KIND)
+        .eq("user_id", account.user_id)
+        .eq("status", "done")
+        .order("started_at")
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    first = _dt(rows[0].get("started_at")) if rows else None
+    if first is None or first >= SLIDING_FIRST_PASS_UNTIL:
+        return []
+    start = first - FIRST_PASS
+    if start <= account.backfill_until:
+        return []
+    return [(account.backfill_until - OVERLAP, start + OVERLAP)]
 
 
 def revoke_pending(sb, *, http=None, key: bytes | None = None, limit: int = 50) -> int:

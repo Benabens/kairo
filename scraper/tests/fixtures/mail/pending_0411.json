@@ -1,0 +1,72 @@
+{
+ "_doc": "En-têtes relevés dans la boîte du propriétaire le 04/11/2026 (Gmail : expéditeur, nom affiché, objet, catégorie ; le nom de la personne remplacé par [candidat], codes de vérification retirés). Les corps sont réécrits : seules les phrases qui portent la lecture, l'employeur et l'intitulé sont gardées, sans rien de personnel. `kept_before` : le tri sur les en-têtes d'avant le 04/11 (found.candidate) ; `kept` : celui d'aujourd'hui.",
+ "headers": [
+  {
+   "seen": "2026-10-14T21:44:29Z",
+   "sender": "eino.fa.sender@workflow.mail.us2.cloud.oracle.com",
+   "display": "JPMorgan Chase & Co. Human Resources",
+   "subject": "We received your job application (Job Number: 210776172)",
+   "category": "CATEGORY_UPDATES",
+   "kept_before": false,
+   "kept": true,
+   "why": "Oracle HCM (*.cloud.oracle.com) n'était pas une plateforme, et « your job application » ne passait pas le tri sur l'objet"
+  },
+  {
+   "seen": "2026-10-14T21:44:14Z",
+   "sender": "eino.fa.sender@workflow.mail.us2.cloud.oracle.com",
+   "display": "JPMorgan Chase & Co. Human Resources",
+   "subject": "Final step to complete your job application (Job Number: 210776172)",
+   "category": "CATEGORY_UPDATES",
+   "kept_before": false,
+   "kept": true
+  },
+  {
+   "seen": "2026-10-14T21:44:28Z",
+   "sender": "eino.fa.sender@workflow.mail.us2.cloud.oracle.com",
+   "display": "JPMorgan Chase & Co. Human Resources",
+   "subject": "Confirm your communication preferences",
+   "category": "CATEGORY_UPDATES",
+   "kept_before": false,
+   "kept": true,
+   "why": "plateforme : il part au modèle, qui le lit « autre » (rien n'est gardé)"
+  },
+  {
+   "seen": "2026-10-22T10:35:08Z",
+   "sender": "GSRecruiting@oracle.com",
+   "display": "Goldman Sachs Recruiting",
+   "subject": "Thank You for Applying to Goldman Sachs",
+   "category": "CATEGORY_UPDATES",
+   "kept_before": true,
+   "kept": true,
+   "why": "oracle.com lui-même n'est PAS une plateforme (Oracle y écrit aussi pour lui-même) : gardé par son objet, l'employeur n'est pas prouvé par ce domaine"
+  },
+  {
+   "seen": "2026-10-15T01:07:39Z",
+   "sender": "support@hackerrankforwork.com",
+   "display": "JPMorganChase Hiring Team",
+   "subject": "Your HackerRank JPMorganChase - EMEA SEP - 2027 Invitation",
+   "category": "CATEGORY_UPDATES",
+   "kept_before": true,
+   "kept": true
+  }
+ ],
+ "jpm_ack_text": "[candidat], We're glad that you're interested in a career at JPMorganChase! Your application for the position listed below was successfully submitted and we appreciate your patience as we review all applications for this job opportunity. 2027 Software Engineer Program - Summer Internship - Dublin 210776172 Thanks for taking the time to apply and good luck! Sincerely, JPMorganChase Talent Team",
+ "jpm_ack_answer": {
+  "reading": "ack",
+  "employer": "JPMorgan Chase & Co. Human Resources",
+  "title": "2027 Software Engineer Program - Summer Internship - Dublin",
+  "quote": "Your application for the position listed below was successfully submitted and we appreciate your patience as we review all applications for this job opportunity.",
+  "when": null,
+  "deadline": null,
+  "duration": null,
+  "link": null
+ },
+ "subject_titles": [
+  {"subject": "Your HackerRank JPMorganChase - EMEA SEP - 2027 Invitation", "company": "JPMorganChase", "title": "EMEA SEP 2027"},
+  {"subject": "Your HackerRank IMC Amsterdam SWE 2026/2027 Assessment Invitation", "company": "IMC", "title": "Amsterdam SWE 2026/2027 Assessment"},
+  {"subject": "Thank you for applying to Scale AI", "company": "Scale AI", "title": "Thank you for applying to Scale AI"},
+  {"subject": "Thank you for your application to the Robotics and AI Institute", "company": "Robotics and AI Institute", "title": "Thank you for your application to the Robotics and AI Institute"},
+  {"subject": "Thank You for Applying to Goldman Sachs", "company": "Goldman Sachs", "title": "Thank You for Applying to Goldman Sachs"},
+  {"subject": "Re: Your HackerRank Nordlys Capital Quant Challenge Invitation", "company": "Nordlys Capital", "title": "Quant Challenge"}
+ ]
+}

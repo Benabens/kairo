@@ -129,8 +129,8 @@
   "subject": "Goldman Sachs: Complete Your Technical Assessment",
   "company": "Goldman Sachs",
   "found": true,
-  "expected": null,
-  "why": "« gs » n'est pas « goldman sachs » ; gs.com non vérifié à une source primaire (403)"
+  "expected": "official",
+  "why": "mail_domains de top_firms.yaml depuis le 04/11 : www.gs.com redirige (301) vers goldmansachs.com, DMARC p=reject — jamais par la règle `name` (gs n'est pas goldmansachs)"
  },
  {
   "seen": "2026-10-22",
