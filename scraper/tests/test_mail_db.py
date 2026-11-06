@@ -17,6 +17,7 @@ import json
 import os
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -29,6 +30,9 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défin
 # futur — les tests ne dépendent pas de l'heure à laquelle ils tournent.
 _now = datetime.now(UTC)
 NOW = _now.replace(hour=10, minute=0, second=0, microsecond=0) - timedelta(days=_now.hour < 11)
+MISSED = json.loads(
+    (Path(__file__).parent / "fixtures/mail/missed_applications_0611.json").read_text()
+)
 
 
 @pytest.fixture
@@ -605,8 +609,37 @@ def test_un_accuse_sur_refuse_sans_refus_date_attend_une_verification(db, people
     cur = db.cursor()
     app = candidature(cur, alice, company="Nordlicht", status="rejected", sent_days_ago=20)
     row = record(cur, alice, message(application_id=app, reading="ack", step="sent"))
-    assert (row["fate"], row["why"]) == ("noted", None)
+    assert (row["fate"], row["why"]) == ("pending", "not_live")
     assert state(cur, app) == ("rejected", "sent")
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "with_rejection"),
+    [("da_vinci", "rejected", True), ("jump", "ignored", False),
+     ("cloudflare", "ignored", False), ("amazon_de", "saved", False)],
+)
+def test_accuses_enregistres_font_passer_la_carte_en_candidate(
+    db, people, case, status, with_rejection
+):
+    """Réponses gardées en prod puis anonymisées : domaine, objet et citation réels passent par
+    `mail_record`, donc par la décision persistée, jamais seulement par un helper Python."""
+    alice, _ = people
+    cur = db.cursor()
+    sample = next(row for row in MISSED if row["case"] == case)
+    app = candidature(cur, alice, company=sample["company"], status=status, sent_days_ago=20)
+    if with_rejection:
+        as_admin(cur)
+        cur.execute(
+            "insert into public.application_event (application_id, step, occurred_at) "
+            "values (%s, 'rejected', %s)", (app, NOW - timedelta(days=3)),
+        )
+    row = record(
+        cur, alice, message(application_id=app, sender_domain=sample["sender_domain"],
+                            subject=sample["subject"], reading=sample["reading"],
+                            quote=sample["quote"], step="sent"),
+    )
+    assert row["fate"] == "applied"
+    assert state(cur, app) == ("applied", "sent")
 
 
 def test_un_accuse_sur_une_carte_reperee_la_passe_en_candidate(db, people):

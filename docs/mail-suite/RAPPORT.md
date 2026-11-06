@@ -30,10 +30,12 @@ corps, aucune adresse personnelle).
 
 ## Rejeu prod à blanc
 
-Le réessai base sans relire la boîte a terminé : **56** en attente avant, **4 appliqués**, **1
-noté**, **51** encore en attente, rien écrit. La relecture Gmail complète a été lancée pendant 13
-minutes puis interrompue : `claude-cli` n'a rendu aucune réponse (règle propriétaire respectée :
-aucun basculement vers une API facturée). Elle doit être relancée après disponibilité de Claude.
+Le rejeu prod pertinent (`--fresh --since 2026-11-04 --limit 30`) a terminé : **61** e-mails
+listés, 51 déjà en base, 9 hors candidatures, 1 lu par le modèle, **1 remis à la décision** ; 56
+étaient en attente avant, **4 appliqués**, **1 noté**, 51 encore en attente, rien écrit. Point72,
+absent du journal, a été relu puis **noté sur sa carte existante** grâce à l'alias et au domaine
+explicites. Le premier essai depuis juillet avait rencontré une réponse `claude-cli` bloquée ; il
+a été interrompu sans basculer vers une API facturée, puis la fenêtre des cas du 04/11 a réussi.
 
 État lu / résultat attendu après 202 + rejeu (les états « maintenant » ont pu évoluer depuis le
 brief ; aucune mutation n'a été faite par cette session) :
@@ -45,7 +47,7 @@ brief ; aucune mutation n'a été faite par cette session) :
 | Snowflake | second HackerRank → **noté sur le test existant** (vérifié prod, 27/10) |
 | Goldman Sachs | test `careers.gs.com` → **appliqué** (vérifié prod) |
 | Apple | `domain` → domaine **official** ; autre poste reste à rattacher/ajouter, sans création arbitraire |
-| Point72 | accusé Cubist absent → **lisible et prouvé Point72** à la relecture Gmail |
+| Point72 | accusé Cubist absent → **relu et noté sur la carte Point72** (dry-run prod) |
 | Jump | Repéré → **Candidaté si rattachement unique** ; la carte Systems est déjà `applied` en prod |
 | Cloudflare | Repéré → **Candidaté si rattachement unique** ; la carte Austin est déjà `applied` en prod |
 | Amazon | DE `reading` → **accusé sûr** ; “Keep track…” → **noté `other`** |
@@ -54,8 +56,8 @@ Commande Cowork, après application de la 202 et disponibilité de Claude :
 
 ```sh
 cd ~/Projects/kairo/scraper
-uv run python mail_replay.py --user 18142fb3-2c50-439b-b672-07f75ea2f332 --dry-run --details --fresh
-uv run python mail_replay.py --user 18142fb3-2c50-439b-b672-07f75ea2f332 --apply
+uv run python mail_replay.py --user <user_id> --dry-run --details --fresh --since 2026-11-04
+uv run python mail_replay.py --user <user_id> --apply
 ```
 
 ## Validation
@@ -63,7 +65,8 @@ uv run python mail_replay.py --user 18142fb3-2c50-439b-b672-07f75ea2f332 --apply
 - `scraper/tests/pg/embedded.sh reset` sur port local isolé : migrations 001→202 répétées.
 - Tests ciblés SQL : 83 passés ; lecture/preuve : 97 passés ; `ruff check .` vert.
 - Suite scraper : **3389 passés, 68 ignorés**, 1 avertissement préexistant, 6 min 59 s.
-- Migration **202**, additive, retour arrière dans `supabase/rollback/202_mail_ack_cycles_down.sql` ;
+- Migration **202**, remplacement compatible de `mail_decide` + réarmement ciblé de lignes, sur
+  la base 200 vérifiée en prod ; retour arrière dans `supabase/rollback/202_mail_ack_cycles_down.sql` ;
   non appliquée (Cowork uniquement).
 - Skills lus/appliqués : diagnostic, TDD et revue à deux axes. La revue a fait ajouter la preuve
   stricte d'un refus daté, le statut documentaire de la 202 et les fixtures enregistrées.

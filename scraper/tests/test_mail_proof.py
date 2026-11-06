@@ -309,6 +309,9 @@ def test_reponses_enregistrees_anonymisees_du_0611():
         ),
     )
     assert got.reading == tracking["expected"]
+    jpmorgan = rows["jpmorgan"]
+    assert found.candidate(msg(f"jobs@{jpmorgan['sender_domain']}", jpmorgan["subject"]))
+    assert read.supports(jpmorgan["reading"], jpmorgan["quote"])
 
 
 @pytest.mark.parametrize(

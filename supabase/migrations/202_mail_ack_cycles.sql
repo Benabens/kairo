@@ -46,6 +46,8 @@ begin
              and v_row.received_at > v_rejected_at) then
         if v_row.sure then v_fate := 'apply';
         else v_fate := 'pending'; v_why := coalesce(v_why, 'reading'); end if;
+      elsif v_status in ('rejected', 'ghosted') and v_rejected_at is null then
+        v_fate := 'pending'; v_why := 'not_live';
       else v_fate := 'noted'; end if;
     elsif v_row.reading = 'offer' then v_fate := 'pending'; v_why := 'offer';
     elsif not v_row.sure then v_fate := 'pending'; v_why := coalesce(v_why, 'reading');
