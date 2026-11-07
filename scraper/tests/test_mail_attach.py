@@ -181,6 +181,23 @@ def test_deux_candidatures_sans_intitule_c_est_ambigu():
     assert set(got.candidates) == {"a-swe", "a-trader"}
 
 
+def test_l_identifiant_d_annonce_cite_prime_sur_un_titre_semblable():
+    berlin = cand("a-berlin", "Amazon", "System Engineer Intern", "https://amazon.jobs/en/jobs/10571716/x")
+    dublin = cand("a-dublin", "Amazon", "System Engineer Intern", "https://amazon.jobs/en/jobs/99999999/y")
+    got = attach(
+        msg("jobs@mail.amazon.jobs", "Application update", "System Engineer Intern (ID: 10571716)"),
+        [dublin, berlin],
+    )
+    assert (got.application_id, got.candidates) == ("a-berlin", ("a-berlin",))
+
+
+def test_le_titre_cite_departage_sans_inventer_un_autre_poste():
+    ads = cand("a-ads", "Mirakl", "Software Engineer Intern - Ads")
+    ai = cand("a-ai", "Mirakl", "AI Research Intern")
+    got = attach(msg("jobs@mirakl.com", "Update", "Software Engineer Intern - Ads"), [ai, ads])
+    assert (got.application_id, got.candidates) == ("a-ads", ("a-ads",))
+
+
 def test_le_domaine_d_une_entreprise_au_nom_plus_long():
     """« Citadel Securities » écrit de citadel.com : le domaine reprend le début du nom, donc il
     faut aussi le nom dans l'e-mail pour que le rattachement soit sûr."""
