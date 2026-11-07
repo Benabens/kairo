@@ -1,5 +1,5 @@
 -- Gmail révoqué/expiré : un incident durable et un seul e-mail à la personne.
--- Le corps d'un e-mail Gmail n'entre jamais ici. Retour : rollback/203_mail_gmail_incident_down.sql.
+-- Le corps d'un e-mail Gmail n'entre jamais ici. Retour : rollback/206_mail_gmail_incident_down.sql.
 alter table public.mail_gmail
   add column if not exists incident_started_at timestamptz,
   add column if not exists incident_notified_at timestamptz;
