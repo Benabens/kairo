@@ -40,6 +40,7 @@ export const TABLES = [
   "interview_file",
   "echeance",
   "cv_adaptation",
+  "mail_message",
   "reseau.person",
   "reseau.person_organization",
   "reseau.organization",
@@ -82,6 +83,8 @@ export const OP = z.discriminatedUnion("op", [
   z.object({ op: z.literal("recreer"), table: TABLE, ligne: VALEURS }),
   // inverse d'une préparation demandée : annuler le travail s'il est encore en file
   z.object({ op: z.literal("annuler_travail"), id: UUID }),
+  // inverse exact d'un bouton Courrier : la RPC de l'app sait retirer son étape, son échéance et sa carte intacte.
+  z.object({ op: z.literal("annuler_courrier"), id: UUID, depuis: z.string().optional() }),
 ]);
 export type Op = z.infer<typeof OP>;
 
@@ -174,7 +177,9 @@ export class UniteJournal {
   constructor(private readonly u: Unite) {}
 
   private find(table: Table, id: string): Op | undefined {
-    return this.u.ops.find((o) => o.op !== "annuler_travail" && o.op !== "recreer" && o.table === table && o.id === id);
+    return this.u.ops.find(
+      (o) => o.op !== "annuler_travail" && o.op !== "annuler_courrier" && o.op !== "recreer" && o.table === table && o.id === id,
+    );
   }
 
   /**
@@ -273,6 +278,12 @@ export class UniteJournal {
   /** Un travail de préparation vient d'être mis en file (`apply_job`). */
   travail(id: string): this {
     this.u.ops.push({ op: "annuler_travail", id });
+    return this;
+  }
+
+  /** Un effet Courrier vient d'être posé par `mail_apply` / `mail_found_add`. */
+  courrier(id: string, depuis?: string): this {
+    this.u.ops.push({ op: "annuler_courrier", id, ...(depuis && { depuis }) });
     return this;
   }
 }
@@ -589,6 +600,14 @@ async function verifierOp(sb: SupabaseClient, op: Op, unite: Unite): Promise<Ver
       if (status === "queued") return { kind: "faire" };
       return { kind: "bouge", raison: status ? "la préparation a déjà commencé" : "la préparation n'existe plus" };
     }
+    case "annuler_courrier": {
+      const { data, error } = await sb.from("mail_message").select("id,fate,updated_at").eq("id", op.id).maybeSingle();
+      if (error) throw fromDbError(error);
+      const row = data as { fate?: string; updated_at?: string } | null;
+      if (!row || row.fate === "undone") return { kind: "fait" };
+      if (row.fate !== "applied" || (op.depuis && !memeInstant(row.updated_at, op.depuis))) return { kind: "bouge", raison: MOVED };
+      return { kind: "faire" };
+    }
   }
 }
 
@@ -649,6 +668,11 @@ async function appliquerOp(sb: SupabaseClient, op: Op, u: Unite): Promise<void> 
       const { data, error } = await sb.rpc("apply_job_cancel", { p_job: op.id });
       if (error) throw writeError(error);
       if (data !== true) throw new KairoError("conflit", "la préparation a déjà commencé");
+      return;
+    }
+    case "annuler_courrier": {
+      const { error } = await sb.rpc("mail_found_undo", { p_id: op.id });
+      if (error) throw writeError(error);
       return;
     }
   }

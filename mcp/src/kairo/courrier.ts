@@ -63,9 +63,9 @@ const STEP_FR: Record<string, string> = {
 };
 
 const MAIL_COLUMNS =
-  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,step,step_day,due_day,fate,decided_by,why,found_company,found_title,created_application";
+  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,candidates,step,step_day,due_day,fate,decided_by,why,found_company,found_title,created_application";
 const MAIL_COLUMNS_155 =
-  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,step,step_day,due_day,fate,decided_by,why";
+  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,candidates,step,step_day,due_day,fate,decided_by,why";
 
 interface MailRow {
   id: string;
@@ -76,6 +76,7 @@ interface MailRow {
   reading: string | null;
   quote: string | null;
   application_id: string | null;
+  candidates?: string[] | null;
   step: string | null;
   step_day: string | null;
   due_day: string | null;
@@ -85,6 +86,76 @@ interface MailRow {
   found_company?: string | null;
   found_title?: string | null;
   created_application?: string | null;
+}
+
+export interface CourrierAVerifier {
+  messages: Array<{
+    id: string;
+    recu_le: string;
+    expediteur: string | null;
+    firme: string | null;
+    intitule: string | null;
+    proposition: string;
+    raison: string | null;
+    candidatures: Array<{ id: string; entreprise: string; intitule: string; lieu: string | null; date: string | null }>;
+  }>;
+  curseur_suivant: string | null;
+}
+
+/** La file Courrier « À vérifier », sans objet, citation ni corps du message. */
+export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, curseur?: string): Promise<CourrierAVerifier> {
+  let q = sb
+    .from("mail_message")
+    .select(MAIL_COLUMNS)
+    .eq("fate", "pending")
+    .is("next_try_at", null)
+    .order("received_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (curseur) {
+    const [at, id] = curseur.split("|");
+    if (at && id) q = q.or(`received_at.lt.${at},and(received_at.eq.${at},id.lt.${id})`);
+  }
+  const { data, error } = await q.limit(limite + 1);
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as MailRow[];
+  const shown = rows.slice(0, limite);
+  const ids = [...new Set(shown.flatMap((r) => r.candidates ?? []))];
+  const apps = new Map((await trackedApplications(sb, 500)).filter((a) => ids.includes(a.id)).map((a) => [a.id, a]));
+  const messages = shown.map((r) => ({
+    id: r.id,
+    recu_le: jour(r.received_at) ?? "",
+    expediteur: tiers(r.sender_domain, 120),
+    firme:
+      tiers(r.found_company, 200) ??
+      (() => {
+        const names = [...new Set((r.candidates ?? []).map((id) => apps.get(id)?.opportunity?.company).filter((x): x is string => Boolean(x)))];
+        return names.length === 1 ? inline(names[0]) : null;
+      })(),
+    intitule: tiers(r.found_title, 300),
+    proposition:
+      r.found_company && !r.application_id
+        ? `Créer la candidature${r.step ? ` et la passer en ${STEP_FR[r.step] ?? r.step}` : ""}`
+        : r.step
+          ? `Rattacher et passer en ${STEP_FR[r.step] ?? r.step}`
+          : "Rattacher à une candidature",
+    raison: r.why ? (WHY_FR[r.why] ?? null) : null,
+    candidatures: (r.candidates ?? []).flatMap((id) => {
+      const a = apps.get(id);
+      return a?.opportunity
+        ? [
+            {
+              id,
+              entreprise: inline(a.opportunity.company),
+              intitule: inline(a.opportunity.title),
+              lieu: a.opportunity.location ?? null,
+              date: jour(a.applied_at),
+            },
+          ]
+        : [];
+    }),
+  }));
+  const last = shown.at(-1);
+  return { messages, curseur_suivant: rows.length > limite && last ? `${last.received_at}|${last.id}` : null };
 }
 
 export interface MessageDetecte {
