@@ -16,10 +16,10 @@ du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
 | Outil | Description | Filtres |
 |---|---|---|
 | `inbox` | La file « prochaines offres à candidater » (= l'Inbox) : toutes les offres vivantes sans candidature, triées par note, avec l'adresse directe du formulaire, la plateforme, « compte requis », les candidatures déjà parties dans la firme et la règle de la firme avec sa phrase source ; paginée par curseur (migration 199) | `limite`, `curseur`, `type`, `pays`, `entreprise`, `score_min`, `inclure_deja_candidate` |
-| `meilleures_offres` | Les offres les mieux notées du compte — la même file que `inbox`, sans curseur (base sans la 199 : l'ancienne lecture) | `type`, `pays`, `entreprise`, `score_min`, `limite` |
+| `meilleures_offres` | Les offres les mieux notées du compte — la même file que `inbox`, sans les offres ignorées par défaut | `type`, `pays`, `entreprise`, `score_min`, `limite`, `inclure_ignorees` |
 | `offre` | Détail d'une offre (score, raison, échéance, lien, éligibilité) | `id` |
 | `echeances` | Offres dont la date limite tombe dans les N prochains jours | `jours`, `limite` |
-| `suivi` | Candidatures en cours et dernière réponse (oui/non/en attente) | `limite` |
+| `suivi` | Candidatures en cours et dernière réponse (oui/non/en attente), paginées ; notes omises par défaut | `limite`, `curseur`, `inclure_notes` |
 | `chercher` | Recherche texte libre (titre, entreprise) | `texte`, `limite` |
 | `ajouter_wishlist` ✍︎ | Ajoute une offre au Pipeline (« Repéré »), comme « Suivre » | `offre_id` |
 | `changer_etape` ✍︎ | Déplace une candidature d'étape (Candidaté, Entretien…) | `candidature_id`, `etape` |

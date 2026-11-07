@@ -81,6 +81,11 @@ const client = (withQueue = true) =>
 const run = (db: SupabaseClient, args: Parameters<typeof tool.run>[1]) => tool.run(testCtx({ db }), args);
 
 describe("outil inbox", () => {
+  it("exclut les ignorées", async () => {
+    const normal = await run(client(), { score_min: 0, limite: 100 });
+    assert.ok(!normal.offres.some((o) => o.id === IDS.dropped));
+  });
+
   it("rend la file triée par note, sans les offres déjà candidatées, et pagine par curseur sans trou ni doublon", async () => {
     const db = client();
     const all = await run(db, { limite: 100 });

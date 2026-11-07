@@ -84,6 +84,18 @@ export function itemOf(row: QueueRow, today: string): QueueItem {
   };
 }
 
+/** Ajoute le calcul commun de la RPC aux lignes lues hors `inbox_queue` (offres ignorées incluses). */
+export async function withQueueStanding(sb: SupabaseClient, rows: OpportunityRow[], today = todayIso()): Promise<QueueItem[]> {
+  if (rows.length === 0) return [];
+  const { data, error } = await sb.rpc("inbox_standing", { p_ids: rows.map((row) => row.id), p_today: today });
+  if (error) {
+    if (MISSING_CODES.has(error.code ?? "")) return rows.map((row) => itemOf(row, today));
+    throw fromDbError(error);
+  }
+  const standing = (data ?? {}) as Record<string, unknown>;
+  return rows.map((row) => itemOf({ ...row, standing: standing[row.id] }, today));
+}
+
 /** Le curseur rendu au modèle : la clé de tri de la base, en base64url (opaque, vérifiée au retour). */
 export function encodeCursor(raw: string | null): string | null {
   return raw ? Buffer.from(raw, "utf8").toString("base64url") : null;
