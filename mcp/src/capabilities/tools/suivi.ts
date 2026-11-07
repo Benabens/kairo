@@ -46,8 +46,17 @@ export default defineTool({
       const [, updatedAt, id] = match;
       cursor = { updatedAt, id };
     }
-    const wanted = input.statut?.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
-    const labels = (s: string) => [s, APPLICATION_STATUS_LABELS[s] ?? s].map((v) => v.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase());
+    const wanted = input.statut
+      ?.normalize("NFD")
+      .replace(/\p{M}+/gu, "")
+      .toLowerCase();
+    const labels = (s: string) =>
+      [s, APPLICATION_STATUS_LABELS[s] ?? s].map((v) =>
+        v
+          .normalize("NFD")
+          .replace(/\p{M}+/gu, "")
+          .toLowerCase(),
+      );
     const fetched = await trackedApplications(ctx.db, input.statut ? 500 : limite + 1, cursor);
     const all = wanted ? fetched.filter((r) => labels(r.status).includes(wanted)) : fetched;
     const rows = all.slice(0, limite);

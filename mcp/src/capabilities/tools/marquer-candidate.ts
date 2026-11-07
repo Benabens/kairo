@@ -2,7 +2,15 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
 import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
-import { assertWriteAccess, candidatureForOffer, createCandidature, offerBrief, stableUuid, statusBefore, updateStatus } from "../../kairo/ecritures.js";
+import {
+  assertWriteAccess,
+  candidatureForOffer,
+  createCandidature,
+  offerBrief,
+  stableUuid,
+  statusBefore,
+  updateStatus,
+} from "../../kairo/ecritures.js";
 import { confirmer, offerLabel, uuidArg } from "./_ecriture.js";
 
 export default defineTool({
@@ -14,7 +22,13 @@ export default defineTool({
     date: z.iso.date().optional().describe("Date de candidature AAAA-MM-JJ ; défaut : aujourd'hui."),
     source: z.string().trim().max(120).optional().describe("Origine factuelle indiquée par la personne (facultatif)."),
   }),
-  output: z.object({ statut: z.enum(["candidatee", "deja_candidatee", "refusee"]), candidature_id: z.string(), date: z.string(), message: z.string(), annulation: annulationRef }),
+  output: z.object({
+    statut: z.enum(["candidatee", "deja_candidatee", "refusee"]),
+    candidature_id: z.string(),
+    date: z.string(),
+    message: z.string(),
+    annulation: annulationRef,
+  }),
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   async run(ctx, input) {
     const offer = await offerBrief(ctx.db, input.offre_id);
@@ -22,10 +36,20 @@ export default defineTool({
     const day = input.date ?? ctx.clock.today();
     let app = await candidatureForOffer(ctx.db, input.offre_id);
     if (app?.status === "applied" && app.applied_at === day)
-      return { statut: "deja_candidatee" as const, candidature_id: app.id, date: day, message: "Déjà marquée Candidaté à cette date.", annulation: null };
+      return {
+        statut: "deja_candidatee" as const,
+        candidature_id: app.id,
+        date: day,
+        message: "Déjà marquée Candidaté à cette date.",
+        annulation: null,
+      };
     await assertWriteAccess(ctx.db);
     const label = offerLabel(offer);
-    if ((await confirmer(ctx, `Marquer « ${label} » Candidaté le ${day} ?`, [{ objet: label, avant: app ? app.status : "Hors Pipeline", apres: `Candidaté · ${day}` }])) === "refuse")
+    if (
+      (await confirmer(ctx, `Marquer « ${label} » Candidaté le ${day} ?`, [
+        { objet: label, avant: app ? app.status : "Hors Pipeline", apres: `Candidaté · ${day}` },
+      ])) === "refuse"
+    )
       return { statut: "refusee" as const, candidature_id: app?.id ?? "", date: day, message: "Rien n'a changé.", annulation: null };
     const journal = new Journal();
     const unite = journal.unite(label, "Candidaté", app?.status ?? "Hors Pipeline");
@@ -38,7 +62,13 @@ export default defineTool({
     if (!app) throw new KairoError("indisponible", "La candidature créée n'a pas pu être relue.");
     const saved = await updateStatus(ctx.db, app, "applied", day);
     unite.modification("application", app.id, statusBefore(app, saved.patch), saved.patch, saved.updated_at);
-    return { statut: "candidatee" as const, candidature_id: app.id, date: day, message: `Marquée Candidaté le ${day}.`, annulation: await enregistrer(ctx, "marquer_candidate", journal) };
+    return {
+      statut: "candidatee" as const,
+      candidature_id: app.id,
+      date: day,
+      message: `Marquée Candidaté le ${day}.`,
+      annulation: await enregistrer(ctx, "marquer_candidate", journal),
+    };
   },
   render: (out) => `${out.message}${annulationTexte(out.annulation)}`,
 });

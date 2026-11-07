@@ -27,15 +27,17 @@ const LIGNE = z.object({
   etape_precedente: z.string().nullable(),
   message: z.string(),
 });
-const DEMANDE = z.object({
-  candidature_id: uuidArg("candidature_id").optional(),
-  offre_id: uuidArg("offre_id").optional(),
-  etape: z.string().trim().min(1).describe(ETAPE_DESCRIPTION),
-  date: z.iso.date().optional(),
-}).refine((v) => Boolean(v.candidature_id) !== Boolean(v.offre_id), "Indique candidature_id OU offre_id.");
+const DEMANDE = z
+  .object({
+    candidature_id: uuidArg("candidature_id").optional(),
+    offre_id: uuidArg("offre_id").optional(),
+    etape: z.string().trim().min(1).describe(ETAPE_DESCRIPTION),
+    date: z.iso.date().optional(),
+  })
+  .refine((v) => Boolean(v.candidature_id) !== Boolean(v.offre_id), "Indique candidature_id OU offre_id.");
 type LotTarget = ReturnType<typeof etapeCible> | "retirer";
-const lotTarget = (value: string): LotTarget => /^(retirer|supprimer)$/i.test(value.trim()) ? "retirer" : etapeCible(value);
-const targetLabel = (value: LotTarget) => value === "retirer" ? "Retirée du Pipeline" : stepLabel(value);
+const lotTarget = (value: string): LotTarget => (/^(retirer|supprimer)$/i.test(value.trim()) ? "retirer" : etapeCible(value));
+const targetLabel = (value: LotTarget) => (value === "retirer" ? "Retirée du Pipeline" : stepLabel(value));
 
 export default defineTool({
   name: "changer_etape_lot",
@@ -44,16 +46,23 @@ export default defineTool({
     `Applique jusqu'à ${ANNULATION_MAX_UNITES} changements datés, chacun par candidature_id OU offre_id (carte créée si besoin), ` +
     "en une seule confirmation de la personne : l'aperçu les liste toutes, le résultat dit ce qui s'est passé ligne par " +
     "ligne, et un seul jeton `annuler` défait tout le lot. Comme `changer_etape` pour chacune. N'envoie rien à l'employeur.",
-  input: z.object({
-    lignes: z
-      .array(DEMANDE)
-      .min(1)
-      .max(ANNULATION_MAX_UNITES)
-      .optional()
-      .describe(`Identifiants des candidatures (rendus par \`suivi\`), ${ANNULATION_MAX_UNITES} au plus.`),
-    candidature_ids: z.array(uuidArg("candidature_id")).min(1).max(ANNULATION_MAX_UNITES).optional().describe("Compatibilité : lot vers une même étape."),
-    etape: z.string().trim().min(1).optional().describe(ETAPE_DESCRIPTION),
-  }).refine((v) => Boolean(v.lignes) || Boolean(v.candidature_ids && v.etape), "Indique lignes, ou candidature_ids + etape."),
+  input: z
+    .object({
+      lignes: z
+        .array(DEMANDE)
+        .min(1)
+        .max(ANNULATION_MAX_UNITES)
+        .optional()
+        .describe(`Identifiants des candidatures (rendus par \`suivi\`), ${ANNULATION_MAX_UNITES} au plus.`),
+      candidature_ids: z
+        .array(uuidArg("candidature_id"))
+        .min(1)
+        .max(ANNULATION_MAX_UNITES)
+        .optional()
+        .describe("Compatibilité : lot vers une même étape."),
+      etape: z.string().trim().min(1).optional().describe(ETAPE_DESCRIPTION),
+    })
+    .refine((v) => Boolean(v.lignes) || Boolean(v.candidature_ids && v.etape), "Indique lignes, ou candidature_ids + etape."),
   output: z.object({
     statut: z.enum(["fait", "partiel", "rien_a_faire", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
     etape: z.string(),
@@ -64,13 +73,29 @@ export default defineTool({
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
-    const source: z.infer<typeof DEMANDE>[] = input.lignes ?? (input.candidature_ids ?? []).map((candidature_id) => ({ candidature_id, etape: input.etape as string }));
-    const demandes = source.map((d) => ({ ...d, target: lotTarget(d.etape), date: d.date ?? ctx.clock.today(), dateExplicite: Boolean(d.date) }));
+    const source: z.infer<typeof DEMANDE>[] =
+      input.lignes ?? (input.candidature_ids ?? []).map((candidature_id) => ({ candidature_id, etape: input.etape as string }));
+    const demandes = source.map((d) => ({
+      ...d,
+      target: lotTarget(d.etape),
+      date: d.date ?? ctx.clock.today(),
+      dateExplicite: Boolean(d.date),
+    }));
     const lus: { id: string; app: CandidatureRow | null; offreId?: string; target: LotTarget; date: string; dateExplicite: boolean }[] = [];
     for (const d of demandes) {
-      const app = d.candidature_id ? await candidatureById(ctx.db, d.candidature_id) : await candidatureForOffer(ctx.db, d.offre_id as string);
-      if (!app && d.offre_id && !(await offerBrief(ctx.db, d.offre_id))) throw new KairoError("introuvable", `Offre introuvable : ${d.offre_id}.`);
-      lus.push({ id: app?.id ?? d.candidature_id ?? (d.offre_id as string), app, offreId: d.offre_id, target: d.target, date: d.date, dateExplicite: d.dateExplicite });
+      const app = d.candidature_id
+        ? await candidatureById(ctx.db, d.candidature_id)
+        : await candidatureForOffer(ctx.db, d.offre_id as string);
+      if (!app && d.offre_id && !(await offerBrief(ctx.db, d.offre_id)))
+        throw new KairoError("introuvable", `Offre introuvable : ${d.offre_id}.`);
+      lus.push({
+        id: app?.id ?? d.candidature_id ?? (d.offre_id as string),
+        app,
+        offreId: d.offre_id,
+        target: d.target,
+        date: d.date,
+        dateExplicite: d.dateExplicite,
+      });
     }
 
     type Ligne = z.infer<typeof LIGNE>;
@@ -81,7 +106,14 @@ export default defineTool({
       etape_precedente: app ? stepLabel(app.status) : null,
       message,
     });
-    const aDeplacer = lus.filter((l) => (l.app === null && Boolean(l.offreId) && l.target !== "retirer") || (l.app !== null && (l.target === "retirer" || l.app.status !== l.target || (l.dateExplicite && l.target === "applied" && l.app.applied_at !== l.date))));
+    const aDeplacer = lus.filter(
+      (l) =>
+        (l.app === null && Boolean(l.offreId) && l.target !== "retirer") ||
+        (l.app !== null &&
+          (l.target === "retirer" ||
+            l.app.status !== l.target ||
+            (l.dateExplicite && l.target === "applied" && l.app.applied_at !== l.date))),
+    );
     const fixes = lus
       .filter((l) => !aDeplacer.includes(l))
       .map((l) =>
@@ -95,7 +127,11 @@ export default defineTool({
     await assertWriteAccess(ctx.db);
 
     const n = aDeplacer.length;
-    const apercu = aDeplacer.map(({ app, offreId, target, date }) => ({ objet: app ? offerLabel(app.opportunity) : `offre ${offreId}`, avant: app ? stepLabel(app.status) : "Hors Pipeline", apres: `${targetLabel(target)}${target === "retirer" ? "" : ` · ${date}`}` }));
+    const apercu = aDeplacer.map(({ app, offreId, target, date }) => ({
+      objet: app ? offerLabel(app.opportunity) : `offre ${offreId}`,
+      avant: app ? stepLabel(app.status) : "Hors Pipeline",
+      apres: `${targetLabel(target)}${target === "retirer" ? "" : ` · ${date}`}`,
+    }));
     const decision = await confirmer(
       ctx,
       `Appliquer ${n} changement${n > 1 ? "s" : ""} ?\n${apercu.map((c) => `- ${c.objet} (${c.avant} → ${c.apres})`).join("\n")}`,
@@ -133,7 +169,8 @@ export default defineTool({
           if (acts.error) throw acts.error;
           const del = await ctx.db.from("application").delete().eq("id", app.id).eq("updated_at", app.updated_at).select("id");
           if (del.error) throw writeError(del.error);
-          if (((del.data ?? []) as unknown[]).length === 0) throw new KairoError("conflit", "Cette candidature vient d'être modifiée ailleurs.");
+          if (((del.data ?? []) as unknown[]).length === 0)
+            throw new KairoError("conflit", "Cette candidature vient d'être modifiée ailleurs.");
           const unite = journal.unite(offerLabel(app.opportunity), "Retirée du Pipeline", stepLabel(app.status));
           for (const a of (acts.data ?? []) as Record<string, unknown>[]) unite.retrait("activity", a);
           unite.retrait("application", full.data as Record<string, unknown>);
@@ -141,7 +178,11 @@ export default defineTool({
           continue;
         }
         if (!app && offreId) {
-          const made = await createCandidature(ctx.db, { id: stableUuid(ctx.user.userId, "changer_etape_lot", offreId), opportunityId: offreId, status: "saved" });
+          const made = await createCandidature(ctx.db, {
+            id: stableUuid(ctx.user.userId, "changer_etape_lot", offreId),
+            opportunityId: offreId,
+            status: "saved",
+          });
           app = await candidatureForOffer(ctx.db, offreId);
           if (!app) throw new Error("Candidature créée illisible");
           created = made.created;

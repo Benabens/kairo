@@ -12,7 +12,10 @@ describe("outil marquer_candidate", () => {
     const w = writeDb("2026-11-07");
     const ctx = (answers: Record<string, unknown> = {}) => testCtx({ db: w.client, answers, clock: fixedClock("2026-11-07") });
     await assert.rejects(tool.run(ctx(), { offre_id: IDS.googleStage, date: "2026-10-12" }), (e) => e instanceof InputRequiredSignal);
-    assert.equal(w.db.application.some((a) => a.opportunity_id === IDS.googleStage), false);
+    assert.equal(
+      w.db.application.some((a) => a.opportunity_id === IDS.googleStage),
+      false,
+    );
     const out = await tool.run(ctx({ confirmer: YES }), { offre_id: IDS.googleStage, date: "2026-10-12", source: "saisie" });
     const row = w.db.application.find((a) => a.id === out.candidature_id);
     assert.equal(row?.status, "applied");

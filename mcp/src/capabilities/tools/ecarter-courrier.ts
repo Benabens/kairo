@@ -25,7 +25,9 @@ export default defineTool({
     if (written.error) throw fromDbError(written.error);
     const after = (Array.isArray(written.data) ? written.data[0] : written.data) as Record<string, unknown> | null;
     const journal = new Journal();
-    journal.unite(`message ${message_id}`, "Écarté", "Lu").courrier(message_id, typeof after?.updated_at === "string" ? after.updated_at : undefined, true);
+    journal
+      .unite(`message ${message_id}`, "Écarté", "Lu")
+      .courrier(message_id, typeof after?.updated_at === "string" ? after.updated_at : undefined, true);
     return { statut: "ecarte" as const, message: "Courrier écarté.", annulation: await enregistrer(ctx, "ecarter_courrier", journal) };
   },
   render: (out) => `${out.message}${annulationTexte(out.annulation)}`,

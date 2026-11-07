@@ -22,7 +22,14 @@ export default defineTool({
   output: z.object({
     disponible: z.boolean().describe("false = le Courrier n'est pas encore ouvert sur ce compte."),
     depuis: z.string(),
-    gmail: z.object({ connecte: z.boolean(), connecte_le: z.string().nullable(), derniere_lecture_le: z.string().optional(), a_reconnecter: z.boolean() }).nullable(),
+    gmail: z
+      .object({
+        connecte: z.boolean(),
+        connecte_le: z.string().nullable(),
+        derniere_lecture_le: z.string().optional(),
+        a_reconnecter: z.boolean(),
+      })
+      .nullable(),
     messages: z.array(
       z.object({
         message_id: z.string(),

@@ -76,9 +76,7 @@ export function itemOf(row: QueueRow, today: string): QueueItem {
     ...summaryOf(row),
     video_requise: standing?.badges?.videoRequired === true,
     non_eligible:
-      standing?.badges?.ineligible === true && standing.badges.ineligibleReason
-        ? { phrase: standing.badges.ineligibleReason }
-        : null,
+      standing?.badges?.ineligible === true && standing.badges.ineligibleReason ? { phrase: standing.badges.ineligibleReason } : null,
     apply_url: standing?.apply.url ?? null,
     ats: standing?.apply.platform ?? null,
     compte_requis: standing?.apply.accountRequired ?? false,
