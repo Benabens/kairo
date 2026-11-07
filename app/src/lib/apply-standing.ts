@@ -63,6 +63,8 @@ export interface ApplyStanding {
   appliedCompany: AppliedCompany | null;
   flag: ApplyFlag | null;
   apply: ApplyTarget;
+  /** Faits vérifiés : classement déterministe et formulaire réellement relevé. */
+  badges?: { visaRequired: boolean; videoRequired: boolean };
 }
 
 /* ------------------------------------------------------------------ */
@@ -78,6 +80,7 @@ export interface StandingOffer {
   duplicate_of: string | null;
   apply_limit_quote: string | null;
   reapply_quote: string | null;
+  rank_flags?: string[] | null;
 }
 
 /** Une ligne du catalogue liée à l'offre par `duplicate_of` (sa ligne gardée, ou une copie). */
@@ -104,6 +107,7 @@ export interface StandingApplication {
   title: string | null;
   apply_limit_quote: string | null;
   reapply_quote: string | null;
+  dossier?: unknown;
 }
 
 export interface StandingEvent {
@@ -346,6 +350,17 @@ export function applyStandingOf(src: StandingSources): Record<string, ApplyStand
       appliedCompany: top ? { count: others.length, lastOn: top.sentOn ?? top.lastOn, lastStep: top.step, lastTitle: top.title } : null,
       flag: best,
       apply: applyTarget(o, src.copies),
+      badges: {
+        visaRequired: o.rank_flags?.includes("geo:visa") ?? false,
+        videoRequired: src.applications.some((a) => {
+          if (a.opportunity_id !== o.id || !a.dossier || typeof a.dossier !== "object") return false;
+          const fields = (a.dossier as { fields?: unknown }).fields;
+          return Array.isArray(fields) && fields.some((f) => {
+            if (!f || typeof f !== "object" || (f as { required?: unknown }).required !== true) return false;
+            return (f as { expects?: unknown }).expects === "video";
+          });
+        }),
+      },
     };
   }
   return out;
@@ -382,6 +397,10 @@ export function parseApplyStanding(raw: unknown): ApplyStanding | null {
       via: via === "direct" || via === "catalogue" ? via : null,
       platform: str(ap.platform),
       accountRequired: ap.accountRequired === true,
+    },
+    badges: {
+      visaRequired: (r.badges as Record<string, unknown> | undefined)?.visaRequired === true,
+      videoRequired: (r.badges as Record<string, unknown> | undefined)?.videoRequired === true,
     },
   };
 }
@@ -423,10 +442,12 @@ export interface InboxMark {
   flag: { tone: "red" | "wait"; text: string; detail: string } | null;
   /** « Compte requis (Workday) » — un badge, jamais un filtre. */
   account: string | null;
+  visa: string | null;
+  video: string | null;
 }
 
 const PLATFORM_NAMES: Record<string, string> = {
-  workday: "Workday", oracle: "Oracle", eightfold: "Eightfold", icims: "iCIMS", taleo: "Taleo",
+  amazon: "Amazon", workday: "Workday", oracle: "Oracle", eightfold: "Eightfold", icims: "iCIMS", taleo: "Taleo",
 };
 
 /** Les mots de la file pour une offre : la marque, le drapeau (avec sa phrase), le badge. */
@@ -447,5 +468,9 @@ export function inboxMarkOf(s: ApplyStanding, company: string, today: string): I
     else if (f.until) flag = { tone: "wait", text: `Attendre jusqu'au ${numericDay(f.until, today)}`, detail };
   }
   const account = s.apply.accountRequired ? `Compte requis${s.apply.platform && PLATFORM_NAMES[s.apply.platform] ? ` (${PLATFORM_NAMES[s.apply.platform]})` : ""}` : null;
-  return { applied, flag, account };
+  return {
+    applied, flag, account,
+    visa: s.badges?.visaRequired ? "Visa à obtenir" : null,
+    video: s.badges?.videoRequired ? "Vidéo requise" : null,
+  };
 }

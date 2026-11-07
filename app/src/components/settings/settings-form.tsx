@@ -228,8 +228,14 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
           <h2 id="set-cibles">Entreprises cibles</h2>
           <p className="set-intro">
             Les entreprises que tu vises. Leurs stages et programmes montent dans ton classement, les rêves plus que les cibles.
-            Une offre que tu ne peux pas prendre (doctorat demandé, pays hors de tes listes) ne monte pas : sa raison le dit.
+            Une exigence de niveau ou de langue peut encore les faire descendre.
           </p>
+          <Switch
+            label="Partout dans le monde"
+            hint="Tous les pays sont envisagés avec un visa à obtenir."
+            checked={profile.worldwide}
+            onChange={(e) => patch({ worldwide: e.target.checked })}
+          />
           {state.targetsAvailable ? (
             <TargetsPicker value={state.companyTargets} onChange={(list) => store.saveTargets(list)} />
           ) : (
@@ -242,8 +248,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
         <section className="set-sect">
           <h2>Faisabilité</h2>
           <p className="set-intro">
-            Une offre que tu ne peux pas prendre descend dans le classement ; aucune n&apos;est écartée.
-            Un champ laissé vide ne change aucune note.
+            Le visa à obtenir et le pays ne baissent plus la note ; ils restent indiqués sur l&apos;offre.
           </p>
           <div className="runs" aria-live="polite">
             {rank ? (
@@ -257,18 +262,16 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
 
           <Field
             label="Pays sans visa"
-            effect="score"
             count={profile.workCountries.length}
-            help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse. Le copilote y répond aussi « autorisé·e, sans parrainage » quand un formulaire le demande."
+            help="Là où tu peux travailler sans démarche. Le copilote y répond aussi « autorisé·e, sans parrainage » quand un formulaire le demande."
           >
             <PlaceChoices list="workCountries" places={profile} onChange={patch} />
           </Field>
 
           <Field
             label="Pays avec visa"
-            effect="score"
             count={profile.visaCountries.length}
-            help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis. Le copilote y répond « parrainage de visa requis »."
+            help="Là où tu partirais avec un visa. Le copilote y répond « parrainage de visa requis »."
           >
             <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
           </Field>
@@ -502,7 +505,7 @@ function StudiesSection({ studies: given, onChange }: { studies: Studies | null 
   );
 }
 
-/** Ligne de réglage : libellé, badge d'effet (exclut / note / alertes), aide courte. */
+/** Ligne de réglage : libellé, badge d'effet éventuel, aide courte. */
 function Field({
   label,
   effect,
@@ -511,7 +514,7 @@ function Field({
   children,
 }: {
   label: string;
-  effect: Effect;
+  effect?: Effect;
   count?: number;
   help: string;
   children: ReactNode;
@@ -527,9 +530,11 @@ function Field({
             </span>
           )}
         </b>
-        <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
-          {EFFECT_LABEL[effect]}
-        </span>
+        {effect ? (
+          <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
+            {EFFECT_LABEL[effect]}
+          </span>
+        ) : null}
         <span>{help}</span>
       </div>
       {children}

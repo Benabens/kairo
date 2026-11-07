@@ -32,7 +32,7 @@ class RankerTests(unittest.TestCase):
     def test_both_scores_leave_together(self) -> None:
         got = RANKER.reading(96, "Stage SWE chez Meta.", {"title": "x", "location": "New York, NY"})
         self.assertEqual((got["base_score"], got["base_reason"]), (96, "Stage SWE chez Meta."))
-        self.assertEqual(got["score"], 53)
+        self.assertEqual(got["score"], 96)
         self.assertIn("États-Unis", got["score_reason"])
         self.assertEqual(got["rank_version"], RANKER.version)
         self.assertEqual(got["rank_flags"], ["geo:visa"])
@@ -133,7 +133,7 @@ class WriteKeepsTheInterestScoreTests(unittest.TestCase):
         client = _Recorder()
         reading = RANKER.reading(96, "r", {"title": "x", "location": "New York, NY"})
         personal.write(client, [{"opportunity_id": "o1", **reading}])
-        self.assertEqual(client.rows[0]["score"], 53)
+        self.assertEqual(client.rows[0]["score"], 96)
         self.assertEqual(client.rows[0]["base_score"], 96)
         self.assertEqual(client.rows[0]["rank_version"], RANKER.version)
 
@@ -159,7 +159,7 @@ class IngestionTests(unittest.TestCase):
     def test_each_csv_score_is_an_interest_score(self) -> None:
         payloads = [self._payload()]
         ingest.rank_readings(payloads, RANKER)
-        self.assertEqual((payloads[0]["base_score"], payloads[0]["score"]), (92, 18))
+        self.assertEqual((payloads[0]["base_score"], payloads[0]["score"]), (92, 92))
         self.assertEqual(payloads[0]["rank_version"], RANKER.version)
 
     def test_an_unscored_offer_stays_unscored(self) -> None:
@@ -274,7 +274,7 @@ class IngestionTests(unittest.TestCase):
         }
         ingest.rank_readings([scan], RANKER)
         merged = db._merge(prev, scan)
-        self.assertEqual((merged["base_score"], merged["score"]), (96, 53))
+        self.assertEqual((merged["base_score"], merged["score"]), (96, 96))
 
     def test_scoring_memory_before_the_backfill(self) -> None:
         row = {"title": "T", "company": "C", "location": "L", "url": None, "kind": "internship"}
@@ -320,14 +320,14 @@ class PreselectionTests(unittest.TestCase):
             self._offer("phd", "Paris, France", "Data Intern (PhD)"),
         ]
         kept, dropped = account.rank(offers, profile, RANKER.seeker)
-        # Sans visa, puis avec visa, puis ce que la faisabilité ramène presque à rien. Rien
-        # n'est exclu : le quota du compte borne ce que l'IA lit, pas une lecture de titre.
-        self.assertEqual([r.offer["id"] for r in kept][:2], ["berlin", "ny"])
-        self.assertEqual({r.offer["id"] for r in kept[2:]}, {"seoul", "phd"})
+        # Les lieux ne sont plus pénalisés : à priorité égale, l'ordre de collecte est stable.
+        # Rien n'est exclu : le quota du compte borne ce que l'IA lit, pas une lecture de titre.
+        self.assertEqual([r.offer["id"] for r in kept][:3], ["seoul", "ny", "berlin"])
+        self.assertEqual([r.offer["id"] for r in kept[3:]], ["phd"])
         self.assertEqual(dropped, [])
         self.assertEqual(
             [r.offer["id"] for r in account.preselect(offers, profile, 1, RANKER.seeker)],
-            ["berlin"],
+            ["seoul"],
         )
 
     def test_without_a_declared_profile_everything_is_readable(self) -> None:
@@ -508,7 +508,7 @@ class ReadingPlanTests(unittest.TestCase):
         rows = [reading_row("ny", "New York, NY", score=96, score_reason="Stage chez Meta.")]
         (write,) = rerank.plan_readings(rows, RANKER)
         self.assertEqual((write["base_score"], write["base_reason"]), (96, "Stage chez Meta."))
-        self.assertEqual(write["score"], 53)
+        self.assertEqual(write["score"], 96)
         self.assertEqual(write["rank_version"], RANKER.version)
 
     def test_running_again_writes_nothing(self) -> None:
@@ -681,8 +681,7 @@ class OneScorePerPostingTests(unittest.TestCase):
         ]
         kept = self._plan(rows)["kept"]
         self.assertEqual(kept["base_score"], 90)
-        self.assertEqual(kept["score"], 47)  # médiane 86 (85,5 arrondi), visa × 0,55
-        self.assertIn("intérêt 86", kept["score_reason"])
+        self.assertEqual(kept["score"], 86)  # médiane 86 (85,5 arrondi), sans pénalité visa
         self.assertIn("note médiane de 2 lectures", kept["score_reason"])
 
     def test_readings_that_agree_say_nothing_about_it(self) -> None:

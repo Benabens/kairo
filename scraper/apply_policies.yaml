@@ -49,6 +49,13 @@ groups:
 pages: []
 
 policies:
+  - firm: Virtu Financial
+    rule: limit
+    max: 1
+    scope: firm
+    url: https://job-boards.greenhouse.io/virtu/jobs/8624410002
+    quote: "Please only apply to one internship position. If you are interested in other internship tracks, please select them below:"
+
   - firm: Millennium
     rule: limit
     max: 2

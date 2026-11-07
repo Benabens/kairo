@@ -709,7 +709,7 @@ function FeedRow({
       onClick={rowClick.onClick}
       onAuxClick={rowClick.onAuxClick}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${(queueMark ?? lineMark) ? `, ${(queueMark ?? lineMark)!.text.toLowerCase()}` : ""}${queue?.flag ? `, ${queue.flag.text.toLowerCase()}` : ""}${queue?.account ? `, ${queue.account.toLowerCase()}` : ""}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${(queueMark ?? lineMark) ? `, ${(queueMark ?? lineMark)!.text.toLowerCase()}` : ""}${queue?.flag ? `, ${queue.flag.text.toLowerCase()}` : ""}${queue?.account ? `, ${queue.account.toLowerCase()}` : ""}${queue?.visa ? `, ${queue.visa.toLowerCase()}` : ""}${queue?.video ? `, ${queue.video.toLowerCase()}` : ""}`}
     >
       {/* La note d'abord (choix de Ben du 26/10 : « qu'on voit la note en premier »), comme sur main. */}
       <ScoreBadge score={opp.score} provisional={provisional} />
@@ -736,7 +736,7 @@ function FeedRow({
         {/* Téléphone : la même marque, sur sa ligne (une seule des deux est affichée). */}
         {lineMark ? <div className="f-hist"><HistoryMark mark={lineMark} opportunityId={opp.id} /></div> : null}
         {/* La file à candidater (04/11) : sur sa ligne, à toutes les largeurs — on marque, on ne masque jamais. */}
-        {queue && (queueMark || queue.flag || queue.account) ? (
+        {queue && (queueMark || queue.flag || queue.account || queue.visa || queue.video) ? (
           <div className="f-queue">
             {queueMark ? <HistoryMark mark={queueMark} opportunityId={opp.id} /> : null}
             {queue.flag ? (
@@ -748,6 +748,8 @@ function FeedRow({
             {queue.account ? (
               <span className="state-badge q-account" title="La plateforme demande un compte candidat avant le formulaire.">{queue.account}</span>
             ) : null}
+            {queue.visa ? <span className="state-badge q-account">{queue.visa}</span> : null}
+            {queue.video ? <span className="state-badge q-account">{queue.video}</span> : null}
           </div>
         ) : null}
       </div>

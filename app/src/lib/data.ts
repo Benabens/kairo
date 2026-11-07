@@ -319,6 +319,7 @@ interface ProfileRow {
   // Migration 090 (faisabilité).
   work_countries?: string[] | null;
   visa_countries?: string[] | null;
+  worldwide?: boolean | null;
   languages?: string[] | null;
   // Migration 192 (programmes de recherche) — absents tant qu'elle n'est pas appliquée.
   school?: string | null;
@@ -626,6 +627,7 @@ function toProfile(row: ProfileRow): Profile {
     maxFullTimeMonths: row.max_full_time_months ?? null,
     workCountries: row.work_countries ?? [],
     visaCountries: row.visa_countries ?? [],
+    worldwide: row.worldwide === true,
     languages: row.languages ?? [],
     // Colonne absente (avant la 030) : le seul profil existant est celui de Ben, complet.
     onboarded: row.onboarded_at === undefined ? true : row.onboarded_at !== null,
@@ -925,6 +927,7 @@ export const EMPTY_PROFILE: Profile = {
   maxFullTimeMonths: null,
   workCountries: [],
   visaCountries: [],
+  worldwide: false,
   languages: [],
   onboarded: false,
 };
@@ -1598,6 +1601,7 @@ export async function persistProfile(
     // en base que les listes de l'app ne proposent pas est gardé, jamais retiré en silence.
     work_countries: places.workCountries,
     visa_countries: places.visaCountries,
+    worldwide: profile.worldwide,
     languages,
     ...(opts.onboarding ? { onboarded_at: new Date().toISOString() } : {}),
     // Ses études (192) : seulement depuis un écran qui les montre ; jamais vidées en silence.
@@ -1620,10 +1624,11 @@ export async function persistProfile(
       {
         workCountries: prev.work_countries ?? [],
         visaCountries: prev.visa_countries ?? [],
+        worldwide: prev.worldwide === true,
         languages: prev.languages ?? [],
         studyLevel: isStudyLevel(prev.study_level) ? prev.study_level : null,
       },
-      { ...places, languages, studyLevel: profile.studyLevel },
+      { ...places, worldwide: profile.worldwide, languages, studyLevel: profile.studyLevel },
     ) ||
     (!!profile.studies &&
       studiesChanged(
@@ -1661,7 +1666,7 @@ export async function writeProfileFields<T extends { alert_email?: boolean }>(
   if (error) throw new Error(error.message);
 }
 
-const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [["alert_email"], ["school", "school_country", "citizenships", "study_year"]];
+const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [["alert_email"], ["school", "school_country", "citizenships", "study_year"], ["worldwide"]];
 
 /** Les colonnes des études (192), nettoyées comme la base les borne. */
 export function studiesColumns(s: Studies): { school: string | null; school_country: string | null; citizenships: string[]; study_year: number | null } {

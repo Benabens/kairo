@@ -1372,7 +1372,8 @@ class Planner:
         if asked:
             # Un texte rédigé ne part jamais là où quoi que ce soit dit qu'on attend un lien ou
             # une vidéo — même l'aide ou l'explication de la section (apply/expects.py).
-            return _to_her(key, q, expects.why(asked))
+            field = _to_her(key, q, expects.why(asked))
+            return {**field, **({"expects": expects.VIDEO} if asked.kind == expects.VIDEO else {})}
         ident = _bank_for(q.label, job.get("company"))
         entry = self.bank.get(ident or "")
         gate = {"degree_gate": True} if ident == "degree_program" and q.required else {}
@@ -1621,7 +1622,7 @@ class Planner:
             # Test réel du 13/10 (point 23) : les « Prompts » d'une carte « VIDEO PROMPTS… URL »
             # recevaient un texte rédigé. Une vidéo ne s'écrit pas : ni brouillon, ni fait du
             # profil, ni modèle — la question est à la personne.
-            return _to_her(key, q, expects.why(asked))
+            return {**_to_her(key, q, expects.why(asked)), "expects": expects.VIDEO}
         if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
             # Constat du banc : « If latest field of study is not listed, please specify »
             # recevait la discipline alors qu'elle venait d'être choisie dans la liste.

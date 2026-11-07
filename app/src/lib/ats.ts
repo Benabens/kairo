@@ -27,7 +27,7 @@
 import type { Provider } from "./copilot";
 
 /** Toute plateforme reconnue — plus large que ce que le copilote remplit (`Provider`). */
-export type Platform = Provider | "eightfold" | "icims" | "oracle" | "successfactors" | "teamtailor" | "workable" | "personio" | "taleo";
+export type Platform = Provider | "amazon" | "eightfold" | "icims" | "oracle" | "successfactors" | "teamtailor" | "workable" | "personio" | "taleo";
 
 /** Le nom à montrer d'une plateforme. `generic` : formulaire que Kairo ne connaît pas. */
 export const PLATFORM_LABELS: Record<Platform, string> = {
@@ -37,6 +37,7 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   workday: "Workday",
   smartrecruiters: "SmartRecruiters",
   generic: "Site de l'employeur",
+  amazon: "Amazon",
   eightfold: "Eightfold",
   icims: "iCIMS",
   oracle: "Oracle",
@@ -161,6 +162,7 @@ export function aggregatorOf(url: string | URL | undefined | null): "linkedin" |
 
 /** Hôtes (suffixes) et, pour les domaines d'employeurs, chemins qui signent une plateforme. */
 const PLATFORMS: readonly { platform: Platform; host: RegExp; path?: RegExp }[] = [
+  { platform: "amazon", host: /(^|\.)amazon\.jobs$/ },
   { platform: "greenhouse", host: /(^|\.)greenhouse\.io$/ },
   { platform: "lever", host: /(^|\.)lever\.co$/ },
   { platform: "ashby", host: /(^|\.)ashbyhq\.com$/ },
@@ -224,7 +226,7 @@ export function loginFirst(platform: Platform | null | undefined): boolean {
  * plateforme demande un compte candidat avant le formulaire — celles de `LOGIN_FIRST`, plus iCIMS
  * et Taleo. Miroir SQL : `kairo_account_required` (migration 199).
  */
-const ACCOUNT_REQUIRED: readonly Platform[] = ["icims", "taleo"];
+const ACCOUNT_REQUIRED: readonly Platform[] = ["amazon", "icims", "taleo"];
 
 export function accountRequired(platform: Platform | string | null | undefined): boolean {
   return platform != null && (loginFirst(platform as Platform) || ACCOUNT_REQUIRED.includes(platform as Platform));

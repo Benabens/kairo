@@ -363,6 +363,8 @@ export interface Profile {
   workCountries: string[];
   /** Pays où il partirait avec un visa parrainé par l'employeur (ISO-2 ou `EU`). */
   visaCountries: string[];
+  /** Tous les pays sont envisagés avec visa ; ils portent le badge sans pénalité de zone. */
+  worldwide: boolean;
   /** Langues de travail, ISO 639-1. Vide = langue de l'annonce sans effet sur la note. */
   languages: string[];
   /** Faux = accueil du nouveau compte à faire : sans profil, la notation n'a pas de sens. */

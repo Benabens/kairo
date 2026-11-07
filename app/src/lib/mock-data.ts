@@ -1591,6 +1591,7 @@ export const MOCK_PROFILE: Profile = {
   maxFullTimeMonths: null,
   workCountries: ["EU", "CH"],
   visaCountries: ["GB"],
+  worldwide: false,
   languages: ["fr", "en"],
   onboarded: true,
   studies: { school: "EPFL", schoolCountry: "CH", citizenships: ["FR"], studyYear: 2 },

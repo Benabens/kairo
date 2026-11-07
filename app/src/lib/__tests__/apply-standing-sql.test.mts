@@ -28,6 +28,7 @@ type Sources = import("../apply-standing").StandingSources;
 const URL = process.env.KAIRO_TEST_DB_URL;
 const A = "0a0a0a0a-0000-4000-8000-0000000000a1";
 const B = "0b0b0b0b-0000-4000-8000-0000000000b2";
+const CONSUMER_OFFER = "0a0a0a0a-0000-4000-8000-00000000c202";
 const TAG = "apply-standing-test";
 
 function psql(sql: string, as?: string): string {
@@ -120,12 +121,13 @@ function seed(user: string, r: () => number): void {
 function sources(user: string, ids: string[], today: string): Sources {
   const idList = `array[${ids.map((i) => `'${i}'`).join(",")}]::uuid[]`;
   return {
-    offers: json(`select json_agg(t) from (select id, company, title, url, source, duplicate_of, apply_limit_quote, reapply_quote
-                   from public.opportunity where id = any(${idList})) t`, user) ?? [],
+    offers: json(`select json_agg(t) from (select o.id, o.company, o.title, o.url, o.source, o.duplicate_of, o.apply_limit_quote, o.reapply_quote,
+                   ou.rank_flags from public.opportunity o left join public.opportunity_user ou on ou.opportunity_id = o.id and ou.user_id = auth.uid()
+                   where o.id = any(${idList})) t`, user) ?? [],
     copies: json(`select json_agg(t) from (select id, url, source, duplicate_of, scraped_at from public.opportunity
                    where id in (select duplicate_of from public.opportunity where id = any(${idList})) or duplicate_of = any(${idList})) t`, user) ?? [],
     applications: json(`select json_agg(t) from (select a.id, a.opportunity_id, a.status, a.current_step, a.apply_status, a.applied_at,
-                   a.submitted_at, a.last_contact_at, a.updated_at, o.company, o.title, o.apply_limit_quote, o.reapply_quote
+                   a.submitted_at, a.last_contact_at, a.updated_at, a.dossier, o.company, o.title, o.apply_limit_quote, o.reapply_quote
                    from public.application a join public.opportunity o on o.id = a.opportunity_id where a.user_id = auth.uid()) t`, user) ?? [],
     events: json(`select json_agg(t) from (select application_id, step, occurred_at from public.application_event where user_id = auth.uid()) t`, user) ?? [],
     groups: json(`select json_agg(t) from public.kairo_company_groups() t`, user) ?? [],
@@ -158,6 +160,16 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     const r = rng(1104);
     seed(A, r);
     seed(B, r);
+    psql(`insert into public.opportunity (id, dedupe_hash, space, kind, title, company, location, url, source, added_by, scraped_at)
+            values ('${CONSUMER_OFFER}', '${TAG}:consumer', 'internship', 'internship', 'Consumer mirror', 'Amazon',
+              'Seattle, WA', 'https://www.amazon.jobs/en/jobs/202/intern', 'custom:manual', '${A}', '2026-11-06T12:00:00Z');
+          insert into public.opportunity_user (user_id, opportunity_id, score, score_reason, rank_flags)
+            values ('${A}', '${CONSUMER_OFFER}', 92, 'Stage pertinent.', array['geo:visa']);
+          insert into public.opportunity_user (user_id, opportunity_id, rank_flags)
+            select '${A}', id, array['geo:visa'] from public.opportunity where added_by = '${A}' order by id limit 1;
+          update public.application set dossier = jsonb_build_object('fields', jsonb_build_array(
+            jsonb_build_object('key', 'video', 'kind', 'unknown', 'required', true, 'expects', 'video')))
+            where id = (select id from public.application where user_id = '${A}' order by id limit 1);`);
   });
 
   after(() => {
@@ -170,6 +182,8 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
   it("chaque compte, chaque jour de référence : mêmes marques, mêmes drapeaux, mêmes adresses", () => {
     let flagged = 0;
     let applied = 0;
+    let visa = 0;
+    let video = 0;
     for (const user of [A, B]) {
       const ids = (json<{ id: string }[]>(`select json_agg(t) from (select id from public.opportunity where added_by = '${user}') t`) ?? []).map((x) => x.id);
       assert.ok(ids.length > 50);
@@ -179,11 +193,15 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
         for (const id of ids) assert.deepEqual(sql[id], ref[id], `${user} ${today} ${id}`);
         flagged += Object.values(ref).filter((s) => s.flag).length;
         applied += Object.values(ref).filter((s) => s.appliedCompany).length;
+        visa += Object.values(ref).filter((s) => s.badges?.visaRequired).length;
+        video += Object.values(ref).filter((s) => s.badges?.videoRequired).length;
       }
     }
     // Le tirage exerce bien les règles (sinon la preuve ne prouverait rien).
     assert.ok(flagged > 20, `drapeaux : ${flagged}`);
     assert.ok(applied > 100, `déjà candidaté : ${applied}`);
+    assert.ok(visa > 0, `visa : ${visa}`);
+    assert.ok(video > 0, `vidéo : ${video}`);
   });
 
   it("une règle non vérifiée ne se voit pas ; le Réseau d'un compte ne joue pas pour l'autre", () => {
@@ -193,6 +211,14 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     const groupsB = json<{ match_key: string }[]>(`select json_agg(t) from public.kairo_company_groups() t`, B) ?? [];
     assert.ok(groupsA.some((g) => g.match_key === "orion markets"));
     assert.ok(!groupsB.some((g) => g.match_key === "orion markets"));
+  });
+
+  it("inbox_queue appelle bien le wrapper 203", () => {
+    const queue = json<{ rows: { id: string; standing?: { badges?: { visaRequired?: boolean } } }[] }>(
+      `select public.inbox_queue('2026-11-07', 200)`, A);
+    const consumer = queue.rows.find((row) => row.id === CONSUMER_OFFER);
+    assert.ok(consumer, `offre témoin absente : ${JSON.stringify(queue.rows.map((row) => row.id))}`);
+    assert.equal(consumer.standing?.badges?.visaRequired, true);
   });
 });
 
@@ -204,7 +230,7 @@ describe("miroirs SQL des règles pures", { skip: URL ? false : "KAIRO_TEST_DB_U
   };
   const urls = [...URLS.filter((u): u is string => u !== null), ...vectors.recognized.map((v) => v.url), ...vectors.none, ...vectors.postings.map((v) => v.url),
     "https://www.linkedin.com/jobs/view/1", "https://LINKEDIN.com/x", "https://lnkd.in/abc", "https://www.indeed.co.uk/x", "https://indeed.fr/x",
-    "HTTPS://Jobs.Lever.co/acme/1", "https://a.b.com:8443/x", "https://localhost/x", "https:///x", " https://jobs.lever.co/x "];
+    "https://www.amazon.jobs/en/jobs/123/intern", "HTTPS://Jobs.Lever.co/acme/1", "https://a.b.com:8443/x", "https://localhost/x", "https:///x", " https://jobs.lever.co/x "];
 
   it("plateforme, agrégateur, adresse officielle, compte requis", () => {
     const sources = [null, "custom:manual", "ats:greenhouse:zeta", "ats:taleo:k", "ats:greenhouse:", "ats:nope:x", "linkedin"];

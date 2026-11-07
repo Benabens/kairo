@@ -47,7 +47,7 @@ export function ApplyQueuePanel({ opp }: { opp: Opportunity }) {
   const { flag, apply } = standing;
   // L'adresse directe ne se dit que quand elle n'est pas celle qu'on a déjà sous les yeux.
   const direct = apply.url && apply.via === "catalogue" ? apply.url : null;
-  if (!mark.flag && !direct && !mark.account) return null;
+  if (!mark.flag && !direct && !mark.account && !mark.visa && !mark.video) return null;
   const platform = apply.platform && apply.platform in PLATFORM_LABELS ? PLATFORM_LABELS[apply.platform as Platform] : null;
   return (
     <section className={`queue-panel${mark.flag?.tone === "red" ? " red" : ""}`} aria-label="Avant de candidater">
@@ -70,7 +70,7 @@ export function ApplyQueuePanel({ opp }: { opp: Opportunity }) {
       ) : flag?.source === "person" && flag.quote ? (
         <blockquote>{flag.quote}</blockquote>
       ) : null}
-      {direct || mark.account ? (
+      {direct || mark.account || mark.visa || mark.video ? (
         <div className="queue-apply">
           {direct ? (
             <span>
@@ -79,6 +79,8 @@ export function ApplyQueuePanel({ opp }: { opp: Opportunity }) {
             </span>
           ) : null}
           {mark.account ? <span className="state-badge q-account">{mark.account}</span> : null}
+          {mark.visa ? <span className="state-badge q-account">{mark.visa}</span> : null}
+          {mark.video ? <span className="state-badge q-account">{mark.video}</span> : null}
         </div>
       ) : null}
     </section>

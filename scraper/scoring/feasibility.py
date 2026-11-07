@@ -53,13 +53,15 @@ from .top_firms import Target
 # visa non dit sans effet au niveau « rêve » ; une région (« Europe ») jugée par les pays qu'elle
 # couvre.
 # v6 (26/10/2026) : éligibilité d'un programme de recherche.
-RANK_VERSION = "rank-v6"
+# v7 (06/11/2026) : visa à obtenir et pays hors liste ne baissent plus la note ; seul un refus
+# explicite de sponsoring la baisse, avec un plancher Inbox pour les entreprises cibles.
+RANK_VERSION = "rank-v7"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
 # Lieu : (sans mot de l'annonce sur le visa, sponsoring proposé, sponsoring refusé).
-_VISA_FACTORS = {None: 0.55, "offered": 0.85, "refused": 0.2}
-_OUT_FACTORS = {None: 0.2, "offered": 0.55, "refused": 0.1}
+_VISA_FACTORS = {None: 1.0, "offered": 1.0, "refused": 0.2}
+_OUT_FACTORS = {None: 1.0, "offered": 1.0, "refused": 0.2}
 _PLACE_UNKNOWN_FACTOR = 0.9
 # Niveau demandé au-dessus de celui du compte, par nombre de crans d'écart.
 _LEVEL_GAP_FACTORS = {1: 0.7, 2: 0.4, 3: 0.2}
@@ -218,6 +220,7 @@ class Seeker:
     visa: frozenset[str] = frozenset()
     languages: frozenset[str] = frozenset()
     level: str | None = None
+    worldwide: bool = False
     # Ce que l'éligibilité d'un programme de recherche lit (école, pays d'inscription,
     # nationalités, année : migration 192). None = aucun programme jugé (ancien appelant).
     applicant: el.Applicant | None = None
@@ -235,6 +238,7 @@ class Seeker:
             visa=_countries(row.get("visa_countries")),
             languages=_codes(row.get("languages"), upper=False),
             level=level if level in LEVELS else None,
+            worldwide=row.get("worldwide") is True,
             applicant=el.Applicant.from_profile(row, institutions or {}),
         )
 
@@ -248,6 +252,7 @@ def version(seeker: Seeker, targets: str = "") -> str:
         "visa": sorted(seeker.visa),
         "languages": sorted(seeker.languages),
         "level": seeker.level,
+        "worldwide": seeker.worldwide,
         "targets": hashlib.sha256(targets.encode("utf-8")).hexdigest()[:12] if targets else "",
     }
     who = seeker.applicant
@@ -291,6 +296,8 @@ def _place(
         return 1.0, f"{_COUNTRY_LABEL.get(allowed, allowed)} : sans visa", []
     sponsor = signals.get("sponsor") if signals.get("sponsor") in ("offered", "refused") else None
     with_visa = next((c for c in countries if c in seeker.visa), None)
+    if seeker.worldwide and with_visa is None:
+        with_visa = countries[0]
     country = with_visa or countries[0]
     label = _COUNTRY_LABEL.get(country, country)
     factor = (_VISA_FACTORS if with_visa else _OUT_FACTORS)[sponsor]
@@ -477,6 +484,8 @@ def rerank(
         else:
             notes.insert(0, f"{rule.label} ({target.name}), sans bonus")
     score = max(1, min(100, int(raw + 0.5)))
+    if target and "visa:refusé" in flags:
+        score = max(70, score)
     if score != base_score:
         notes.append(f"intérêt {base_score}")
     tag = _TAG_RE.match(base_reason)
