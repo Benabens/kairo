@@ -14,8 +14,9 @@
 Les nouveaux faits durs (`degree_country`, nationalité, année de diplôme) restent dans
 `requirements`, avec citation trouvée textuellement ou sont jetés. Le classement utilise le profil
 du compte en base via `requirements.profile_for`, y compris pour le propriétaire : jamais
-`me.yaml`. L'année de diplôme est conservée mais reste « à vérifier » tant que le profil ne la
-déclare pas. Le barème est **rank-v8**, volontairement après le rank-v7 de la branche parallèle
+`me.yaml`. La migration additive **203** ajoute `profile.graduation_year` : l'année citée est
+confrontée exactement ; champ vide = « à vérifier ». Le barème est **rank-v8**, volontairement
+après le rank-v7 de la branche parallèle
 `rank-visa`; aucune renotation IA (`score_version`) n'est demandée.
 
 ## Vérification
@@ -31,7 +32,8 @@ déclare pas. Le barème est **rank-v8**, volontairement après le rank-v7 de la
 
 ## Après fusion (Cowork)
 
-Aucune migration. Lancer `cd scraper && uv run python run.py --only boards`, puis
+Appliquer la migration **203** (après la 202 réservée à la PR #133), puis lancer
+`cd scraper && uv run python run.py --only boards`, puis
 `uv run python offers_health.py check --offer db9c0b73-82af-4449-8e72-5aff11c428e6 --dry-run` ;
 relire la raison, puis répéter sans `--dry-run`. Rejouer le classement sans IA avec
 `uv run python rerank.py --all --dry-run`, relire le rapport, puis sans `--dry-run`.
