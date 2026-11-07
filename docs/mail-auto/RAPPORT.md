@@ -27,6 +27,10 @@ sans boîte connectée, son corps ne peut pas être relu et aucune sûreté n'es
 
 ## Validation
 
-Migration 001→203 répétée sur Postgres local isolé (port 55491). Tests ciblés mail : verts ;
-TypeScript et ESLint ciblé : verts. Suites complètes, build, captures 1440/390 et CI : voir la PR.
+Migration 001→203 répétée sur Postgres local isolé (port 55491). Tests ciblés mail : 100 verts ;
+app : 1 318 tests verts (1 ignoré), TypeScript vert, ESLint sans erreur (un avertissement
+préexistant), build Next vert. Deux captures 1440/390 ont vérifié le responsive du serveur mais
+ont abouti à Connexion faute de session locale : le bandeau authentifié reste à contrôler dans
+la preview de PR. La première suite scraper avec la base locale a été invalidée par un reset
+concurrent (3 173 verts avant interruption) ; elle a été relancée proprement sans cette collision.
 Migration 203 additive, non appliquée ; retour `supabase/rollback/203_mail_gmail_incident_down.sql`.

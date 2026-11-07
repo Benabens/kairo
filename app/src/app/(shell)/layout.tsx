@@ -15,7 +15,7 @@ import { OfferUrlSync } from "@/lib/offer-nav";
 import { ContactModal } from "@/components/reseau/contact-modal";
 import { NetworkStoreProvider } from "@/lib/reseau/store";
 import { getServerNetwork } from "@/lib/reseau/server";
-import { GlobalMailAlert } from "@/components/mail/mail-attention";
+import { MailAttentionProvider } from "@/components/mail/mail-attention";
 
 // Données lues à CHAQUE requête : pas de prerender statique qui figerait un
 // snapshot Supabase au moment du build (likes/déplacements doivent survivre
@@ -57,8 +57,9 @@ async function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
           <Sidebar />
           <div className="main">
             <Topbar />
-            <GlobalMailAlert />
-            <PageTransition>{children}</PageTransition>
+            <MailAttentionProvider>
+              <PageTransition>{children}</PageTransition>
+            </MailAttentionProvider>
           </div>
         </div>
         <DetailModal />

@@ -1,43 +1,50 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { fetchMailAttention } from "@/lib/mail-actions";
 import { gmailNeedsReconnect } from "@/lib/mail-gmail";
 import { Icon } from "@/components/ui/icons";
 
 const dismissedKey = (day: string) => `kairo:gmail-reconnect-dismissed:${day}`;
+type Attention = { reconnect: boolean; pending: number } | null;
+const MailAttentionContext = createContext<Attention>(null);
 
-export function GlobalMailAlert() {
+export function MailAttentionProvider({ children }: { children: ReactNode }) {
+  const [attention, setAttention] = useState<Attention>(null);
   const [show, setShow] = useState(false);
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
   useEffect(() => {
-    if (localStorage.getItem(dismissedKey(day))) return;
-    void fetchMailAttention().then((state) => setShow(gmailNeedsReconnect(state.gmail.box)));
+    void fetchMailAttention().then((state) => {
+      const reconnect = gmailNeedsReconnect(state.gmail.box);
+      setAttention({ reconnect, pending: state.pending });
+      setShow(reconnect && !localStorage.getItem(dismissedKey(day)));
+    });
   }, [day]);
-  if (!show) return null;
   return (
-    <aside className="mail-global-alert" role="alert">
-      <Icon name="info" size={16} />
-      <span>Autorisation Gmail retirée ou expirée.</span>
-      <Link href="/courrier">Reconnecter Gmail dans Courrier</Link>
-      <button
-        type="button"
-        className="iconbtn"
-        aria-label="Masquer cette alerte pour aujourd'hui"
-        onClick={() => { localStorage.setItem(dismissedKey(day), "1"); setShow(false); }}
-      >
-        <Icon name="x" size={14} />
-      </button>
-    </aside>
+    <MailAttentionContext.Provider value={attention}>
+      {show ? (
+        <aside className="mail-global-alert" role="alert">
+          <Icon name="info" size={16} />
+          <span>Autorisation Gmail retirée ou expirée.</span>
+          <Link href="/courrier">Reconnecter Gmail dans Courrier</Link>
+          <button
+            type="button"
+            className="iconbtn"
+            aria-label="Masquer cette alerte pour aujourd'hui"
+            onClick={() => { localStorage.setItem(dismissedKey(day), "1"); setShow(false); }}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </aside>
+      ) : null}
+      {children}
+    </MailAttentionContext.Provider>
   );
 }
 
 export function TodayMailAttention() {
-  const [state, setState] = useState<{ reconnect: boolean; pending: number } | null>(null);
-  useEffect(() => {
-    void fetchMailAttention().then((value) => setState({ reconnect: gmailNeedsReconnect(value.gmail.box), pending: value.pending }));
-  }, []);
+  const state = useContext(MailAttentionContext);
   if (!state || (!state.reconnect && state.pending === 0)) return null;
   return (
     <section className="dcard today-mail-attention" aria-label="Courrier à traiter">
