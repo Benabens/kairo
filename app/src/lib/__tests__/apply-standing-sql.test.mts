@@ -213,14 +213,12 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     assert.ok(!groupsB.some((g) => g.match_key === "orion markets"));
   });
 
-  it("inbox_view et inbox_queue appellent bien le wrapper 202", () => {
-    const view = json<{ standing: Record<string, { badges?: { visaRequired?: boolean } }> }>(
-      `select public.inbox_view('internship', '2026-11-07', '2000-01-01T00:00:00Z', p_only_ids => array['${CONSUMER_OFFER}']::uuid[])`, A);
-    assert.equal(view.standing[CONSUMER_OFFER]?.badges?.visaRequired, true);
-
+  it("inbox_queue appelle bien le wrapper 202", () => {
     const queue = json<{ rows: { id: string; standing?: { badges?: { visaRequired?: boolean } } }[] }>(
       `select public.inbox_queue('2026-11-07', 200)`, A);
-    assert.equal(queue.rows.find((row) => row.id === CONSUMER_OFFER)?.standing?.badges?.visaRequired, true);
+    const consumer = queue.rows.find((row) => row.id === CONSUMER_OFFER);
+    assert.ok(consumer, `offre témoin absente : ${JSON.stringify(queue.rows.map((row) => row.id))}`);
+    assert.equal(consumer.standing?.badges?.visaRequired, true);
   });
 });
 

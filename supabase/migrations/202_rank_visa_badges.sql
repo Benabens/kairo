@@ -72,11 +72,20 @@ $$;
 do $$
 declare definition text;
 begin
-  select pg_get_functiondef('public.inbox_standing_201(uuid[],date)'::regprocedure) into definition;
+  select replace(
+    pg_get_functiondef('public.inbox_standing_201(uuid[],date)'::regprocedure),
+    'public.kairo_offer_platform_201(', 'public.kairo_offer_platform('
+  ) into definition;
   execute definition;
-  select pg_get_functiondef('public.inbox_view(text,date,timestamptz,text,text,text[],text[],text[],text,boolean,uuid[],text[],integer,integer)'::regprocedure) into definition;
+  select replace(
+    pg_get_functiondef('public.inbox_view(text,date,timestamptz,text,text,text[],text[],text[],text,boolean,uuid[],text[],integer,integer)'::regprocedure),
+    'public.inbox_standing_201(', 'public.inbox_standing('
+  ) into definition;
   execute definition;
-  select pg_get_functiondef('public.inbox_queue(date,integer,text,text,text,text,integer,boolean,text[])'::regprocedure) into definition;
+  select replace(
+    pg_get_functiondef('public.inbox_queue(date,integer,text,text,text,text,integer,boolean,text[])'::regprocedure),
+    'public.inbox_standing_201(', 'public.inbox_standing('
+  ) into definition;
   execute definition;
 end
 $$;
