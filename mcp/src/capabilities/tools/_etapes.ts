@@ -18,6 +18,8 @@ const ALIASES: Record<string, WritableStatus> = {
   relance: "followed_up",
   replied: "replied",
   reponse: "replied",
+  "test en ligne": "replied",
+  "test en ligne passe": "replied",
   interview: "interview",
   entretien: "interview",
   offer: "offer",

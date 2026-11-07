@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { asKairoError, KairoError } from "../../core/errors.js";
-import { ANNULATION_MAX_UNITES, annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
+import { ANNULATION_MAX_UNITES, annulationRef, annulationTexte, carteTouchee, enregistrer, Journal } from "../../kairo/annulation.js";
 import {
   addActivity,
   assertWriteAccess,
@@ -13,6 +13,7 @@ import {
   stableUuid,
   statusBefore,
   updateStatus,
+  writeError,
 } from "../../kairo/ecritures.js";
 import { confirmer, offerLabel, stepLabel, uuidArg } from "./_ecriture.js";
 import { ETAPE_DESCRIPTION, etapeCible } from "./_etapes.js";
@@ -32,6 +33,9 @@ const DEMANDE = z.object({
   etape: z.string().trim().min(1).describe(ETAPE_DESCRIPTION),
   date: z.iso.date().optional(),
 }).refine((v) => Boolean(v.candidature_id) !== Boolean(v.offre_id), "Indique candidature_id OU offre_id.");
+type LotTarget = ReturnType<typeof etapeCible> | "retirer";
+const lotTarget = (value: string): LotTarget => /^(retirer|supprimer)$/i.test(value.trim()) ? "retirer" : etapeCible(value);
+const targetLabel = (value: LotTarget) => value === "retirer" ? "Retirée du Pipeline" : stepLabel(value);
 
 export default defineTool({
   name: "changer_etape_lot",
@@ -61,8 +65,8 @@ export default defineTool({
 
   async run(ctx, input) {
     const source: z.infer<typeof DEMANDE>[] = input.lignes ?? (input.candidature_ids ?? []).map((candidature_id) => ({ candidature_id, etape: input.etape as string }));
-    const demandes = source.map((d) => ({ ...d, target: etapeCible(d.etape), date: d.date ?? ctx.clock.today(), dateExplicite: Boolean(d.date) }));
-    const lus: { id: string; app: CandidatureRow | null; offreId?: string; target: ReturnType<typeof etapeCible>; date: string; dateExplicite: boolean }[] = [];
+    const demandes = source.map((d) => ({ ...d, target: lotTarget(d.etape), date: d.date ?? ctx.clock.today(), dateExplicite: Boolean(d.date) }));
+    const lus: { id: string; app: CandidatureRow | null; offreId?: string; target: LotTarget; date: string; dateExplicite: boolean }[] = [];
     for (const d of demandes) {
       const app = d.candidature_id ? await candidatureById(ctx.db, d.candidature_id) : await candidatureForOffer(ctx.db, d.offre_id as string);
       if (!app && d.offre_id && !(await offerBrief(ctx.db, d.offre_id))) throw new KairoError("introuvable", `Offre introuvable : ${d.offre_id}.`);
@@ -77,12 +81,12 @@ export default defineTool({
       etape_precedente: app ? stepLabel(app.status) : null,
       message,
     });
-    const aDeplacer = lus.filter((l) => (l.app === null && Boolean(l.offreId)) || (l.app !== null && (l.app.status !== l.target || (l.dateExplicite && l.target === "applied" && l.app.applied_at !== l.date))));
+    const aDeplacer = lus.filter((l) => (l.app === null && Boolean(l.offreId) && l.target !== "retirer") || (l.app !== null && (l.target === "retirer" || l.app.status !== l.target || (l.dateExplicite && l.target === "applied" && l.app.applied_at !== l.date))));
     const fixes = lus
       .filter((l) => !aDeplacer.includes(l))
       .map((l) =>
         l.app
-          ? ligne(l.id, l.app, "deja_a_cette_etape", `Déjà à l'étape ${stepLabel(l.target)}.`)
+          ? ligne(l.id, l.app, "deja_a_cette_etape", `Déjà à l'étape ${targetLabel(l.target)}.`)
           : ligne(l.id, null, "introuvable", "Candidature introuvable pour ce compte."),
       );
     if (aDeplacer.length === 0) {
@@ -91,7 +95,7 @@ export default defineTool({
     await assertWriteAccess(ctx.db);
 
     const n = aDeplacer.length;
-    const apercu = aDeplacer.map(({ app, offreId, target, date }) => ({ objet: app ? offerLabel(app.opportunity) : `offre ${offreId}`, avant: app ? stepLabel(app.status) : "Hors Pipeline", apres: `${stepLabel(target)} · ${date}` }));
+    const apercu = aDeplacer.map(({ app, offreId, target, date }) => ({ objet: app ? offerLabel(app.opportunity) : `offre ${offreId}`, avant: app ? stepLabel(app.status) : "Hors Pipeline", apres: `${targetLabel(target)}${target === "retirer" ? "" : ` · ${date}`}` }));
     const decision = await confirmer(
       ctx,
       `Appliquer ${n} changement${n > 1 ? "s" : ""} ?\n${apercu.map((c) => `- ${c.objet} (${c.avant} → ${c.apres})`).join("\n")}`,
@@ -119,6 +123,23 @@ export default defineTool({
         continue;
       }
       try {
+        if (target === "retirer") {
+          if (!app) throw new KairoError("introuvable", "Candidature introuvable.");
+          const raison = await carteTouchee(ctx.db, app.id);
+          if (raison) throw new KairoError("conflit", raison);
+          const full = await ctx.db.from("application").select("*").eq("id", app.id).maybeSingle();
+          if (full.error) throw full.error;
+          const acts = await ctx.db.from("activity").select("id,application_id,type,content,created_at").eq("application_id", app.id);
+          if (acts.error) throw acts.error;
+          const del = await ctx.db.from("application").delete().eq("id", app.id).eq("updated_at", app.updated_at).select("id");
+          if (del.error) throw writeError(del.error);
+          if (((del.data ?? []) as unknown[]).length === 0) throw new KairoError("conflit", "Cette candidature vient d'être modifiée ailleurs.");
+          const unite = journal.unite(offerLabel(app.opportunity), "Retirée du Pipeline", stepLabel(app.status));
+          for (const a of (acts.data ?? []) as Record<string, unknown>[]) unite.retrait("activity", a);
+          unite.retrait("application", full.data as Record<string, unknown>);
+          faites.push(ligne(id, app, "deplacee", "Retirée du Pipeline."));
+          continue;
+        }
         if (!app && offreId) {
           const made = await createCandidature(ctx.db, { id: stableUuid(ctx.user.userId, "changer_etape_lot", offreId), opportunityId: offreId, status: "saved" });
           app = await candidatureForOffer(ctx.db, offreId);
