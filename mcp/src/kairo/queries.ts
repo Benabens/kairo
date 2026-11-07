@@ -55,11 +55,11 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
   if (country) q = q.or(country.orExpr);
   else if (f.pays) q = q.ilike("location", likeContains(f.pays));
   if (f.entreprise) q = q.ilike("company", likeContains(f.entreprise));
-  const fetchLimit = Math.min(Math.max(f.limite * 5, f.limite), 500);
+  const fetchLimit = f.excludeTracked ? 5_000 : f.limite;
   const { data, error } = await q
     .order("score", { ascending: false, nullsFirst: false })
     .order("scraped_at", { ascending: false })
-    .limit(paysFetchLimit(fetchLimit, country !== null));
+    .limit(country ? fetchLimit : paysFetchLimit(fetchLimit, false));
   if (error) throw fromDbError(error);
   let rows = (data ?? []) as unknown as OpportunityRow[];
   if (f.excludeTracked && rows.length > 0) {
