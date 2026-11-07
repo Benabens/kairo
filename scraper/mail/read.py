@@ -358,7 +358,11 @@ def verify(data: dict, msg: Message) -> Reading:
     haystack = _norm("\n".join([msg.subject, msg.text]))
     if reading == "other":
         return Reading("other", None, True, None, None)
-    if reading == "ack" and _norm(msg.subject) == "keep track of your application":
+    tracking_subjects = {
+        "keep track of your application",
+        "zum status ihrer bewerbung",
+    }
+    if reading == "ack" and _norm(msg.subject) in tracking_subjects:
         return Reading("other", None, True, None, None)
     found = _found(data.get("quote"), haystack)
     # Citation introuvable : la lecture n'est jamais sûre, elle attend la personne (« à vérifier »,

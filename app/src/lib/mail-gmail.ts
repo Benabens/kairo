@@ -63,6 +63,13 @@ export function gmailFull(state: GmailState): boolean {
   return !state.box && !!state.slots && state.slots.used >= state.slots.cap;
 }
 
+export const GMAIL_RECONNECT_ERROR = "Autorisation Gmail retirée ou expirée : reconnecte Gmail dans Courrier";
+
+/** Seule une révocation/expiration déclenche l'alerte globale ; un débit limité reste transitoire. */
+export function gmailNeedsReconnect(box: GmailBox | null): boolean {
+  return box?.error === GMAIL_RECONNECT_ERROR;
+}
+
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
 /** « Rattrapage depuis le 1 juil. : jusqu'au 12 sept. pour l'instant · 120 e-mails relus, 9 candidatures trouvées ». */

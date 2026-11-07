@@ -101,6 +101,15 @@ export async function hasPendingRejection(sb: SupabaseClient, applicationId: str
   return !error && (data ?? []).length > 0;
 }
 
+export async function pendingMailCount(sb: SupabaseClient): Promise<number> {
+  const { count, error } = await sb
+    .from("mail_message")
+    .select("id", { count: "exact", head: true })
+    .eq("fate", "pending")
+    .is("next_try_at", null);
+  return error ? 0 : count ?? 0;
+}
+
 /**
  * Les candidatures que des messages ont créées (176) : la marque « trouvée dans tes e-mails »
  * de la carte et de la fiche. Jamais bloquant : sans la 176 (ou la 155), aucune marque.

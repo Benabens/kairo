@@ -22,8 +22,11 @@ seule la façon d'ouvrir la boîte change.
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+
+import httpx
 
 from apply import sealed
 from mail import gmail, sync
@@ -46,6 +49,51 @@ TOKEN_USE = "gmail_token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 UNCONFIGURED = "Lecture de Gmail non configurée sur ce worker"
 THROTTLED_RETRY = timedelta(minutes=15)
+RESEND_API = "https://api.resend.com/emails"
+DEFAULT_FROM = "Kairo <onboarding@resend.dev>"
+
+
+def notify_reconnect(sb, user_id: str, *, post=httpx.post) -> bool:
+    """Réserve puis envoie une seule alerte par incident. Aucun destinataire n'est journalisé."""
+    try:
+        claim = sb.rpc("mail_gmail_incident_claim", {"p_user": user_id}).execute().data
+    except Exception:  # migration absente : l'incident reste visible dans l'app
+        return False
+    key = os.environ.get("RESEND_API_KEY")
+    if not (isinstance(claim, dict) and claim.get("email") and claim.get("incident") and key):
+        if isinstance(claim, dict) and claim.get("incident"):
+            sb.rpc(
+                "mail_gmail_incident_release",
+                {"p_user": user_id, "p_incident": claim["incident"]},
+            ).execute()
+        return False
+    try:
+        post(
+            RESEND_API,
+            timeout=20,
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Idempotency-Key": f"gmail-expired-{user_id}-{claim['incident']}",
+            },
+            json={
+                "from": os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM,
+                "to": [claim["email"]],
+                "subject": "Reconnecte Gmail dans Kairo",
+                "text": (
+                    "Ton autorisation Gmail a été retirée ou a expiré. "
+                    "Reconnecte Gmail dans Courrier : Kairo rattrapera automatiquement "
+                    "la période manquée.\n\nhttps://app.kairocareer.app/courrier"
+                ),
+            },
+        ).raise_for_status()
+        return True
+    except Exception:  # l'alerte ne doit jamais faire échouer la lecture
+        with suppress(Exception):
+            sb.rpc(
+                "mail_gmail_incident_release",
+                {"p_user": user_id, "p_incident": claim["incident"]},
+            ).execute()
+        return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +213,8 @@ def run_account(
     except (gmail.AuthError, sealed.SealError) as exc:
         error = str(exc) if isinstance(exc, gmail.AuthError) else UNCONFIGURED
         _progress(sb, user, error=error, reconnect=error == RECONNECT)
+        if error == RECONNECT:
+            notify_reconnect(sb, user)
         return Outcome(report=sync.Report(error=error), error=error)
 
     usage = box.usage if isinstance(box, gmail.Mailbox) else lambda: None
@@ -194,6 +244,7 @@ def run_account(
         report.error = RECONNECT
         sync.finish(sb, user, CHANNEL, report)
         _progress(sb, user, error=RECONNECT, reconnect=True)
+        notify_reconnect(sb, user)
         return Outcome(report=report, error=RECONNECT, usage=usage())
     except gmail.RateLimited as exc:
         sync.throttle(report, exc)

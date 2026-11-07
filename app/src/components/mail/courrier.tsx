@@ -315,7 +315,14 @@ function MailLine({ row, nowIso, onRow, onGone }: { row: MailRow; nowIso: string
   const choices = row.candidates.map((id) => {
     const a = Object.values(state.applications).find((x) => x.id === id) ?? null;
     const o = a ? state.opportunities[a.opportunityId] : null;
-    return { id, title: o?.title ?? null, label: o ? `${o.company} · ${o.title}${a ? ` · ${statusLabel(a.status)}` : ""}` : "Candidature" };
+    const sent = a?.appliedAt ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(new Date(a.appliedAt)) : null;
+    return {
+      id,
+      title: o?.title ?? null,
+      label: o
+        ? [o.company, o.title, o.location, sent ? `candidaté le ${sent}` : null, a ? statusLabel(a.status) : null].filter(Boolean).join(" · ")
+        : "Candidature",
+    };
   });
   const steps = stepChoices(row.reading);
 

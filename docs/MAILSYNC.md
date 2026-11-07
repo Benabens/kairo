@@ -7,6 +7,8 @@ Migrations : **155** (journal, effet, annulation) et **156** (adresse de suivi),
 rejeu, § 1 bis — en prod) ; **200** (réessai de tous les e-mails en attente, Oracle HCM, alias du
 catalogue, intitulé deviné, § 1 ter — en prod) ; **202** (accusés après refus, domaines Apple /
 Point72 et citations multilingues — 07/11, écrite et testée en local, **à appliquer par Cowork**).
+**203** ajoute l'incident Gmail et le verrou d'e-mail unique (07/11, testée en local, à appliquer
+par Cowork).
 
 ## 1. Ce que ça fait
 
@@ -22,6 +24,10 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
    l'intitulé écrit dans le message départage, sinon la personne choisit. Un message rattaché à
    rien qui peut parler d'une candidature (accusé, refus, test, entretien) la **trouve** (§ 7) ;
    les autres ne sont ni lus par le modèle ni gardés.
+   Un identifiant d'annonce explicitement cité (`ID`, `Job Number`, `Req`) et retrouvé tel quel
+   dans l'URL officielle d'une seule carte prime sur les intitulés homonymes. Sinon l'intitulé
+   cité dans le corps départage ; jamais un intitulé deviné. Les choix ambigus montrent aussi le
+   lieu et la date de candidature.
 2. **Lecture** (`mail/read.py`) : le modèle (claude-cli pour Ben, l'API avec quota pour les
    autres) dit ce que dit le message et recopie des mots ; le code retrouve chaque mot dans le
    message (sinon jeté : citation introuvable = « rien à faire »), calcule dates et durées
@@ -434,7 +440,10 @@ de la personne, retire la carte qu'un e-mail a créée si rien ne l'a touchée.
   premier e-mail soit lu** (avant `mail_sync.py run` / le LaunchAgent / l'adresse de suivi) ; un
   e-mail appliqué avant elle n'a que son étape.
 - Ménage (file 7 jours, journal 400 jours) : passe d'entretien du worker Railway, tous comptes.
-- Suite possible : bloc « À vérifier » dans Aujourd'hui (après la fusion de la session agenda).
+- Aujourd'hui montre le nombre d'e-mails qui attendent réellement la personne. Une autorisation
+  Gmail expirée est aussi visible dans le shell entier (masquable pour la journée) et déclenche
+  un e-mail Resend une fois par incident ; après reconnexion, la passe repart du curseur avec son
+  recouvrement et rattrape automatiquement la période manquée.
 - Candidatures trouvées (176) : un employeur qui écrit d'un domaine de service grand public
   (`google.com` est dans `NOT_EMPLOYER`) n'est trouvé que par sa plateforme de recrutement ;
   Indeed n'est pas un relais reconnu (format de ses accusés non vérifié) ; l'intitulé comparable

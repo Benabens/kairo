@@ -50,6 +50,7 @@ import { useNetworkStore } from "@/lib/reseau/store";
 import { selectHistoryIndex, selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
 import { levierHref } from "@/lib/leviers/levier";
 import type { Opportunity, Space } from "@/lib/types";
+import { TodayMailAttention } from "@/components/mail/mail-attention";
 
 const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
 
@@ -159,6 +160,7 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
         </header>
 
         <div className="today-board">
+          <TodayMailAttention />
           <div className="tb-col">
             <BestOffers
               best={best}

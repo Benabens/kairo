@@ -309,6 +309,16 @@ def test_reponses_enregistrees_anonymisees_du_0611():
         ),
     )
     assert got.reading == tracking["expected"]
+    german = read.verify(
+        {"reading": "ack", "quote": "Vielen Dank für Ihre Bewerbung."},
+        Message(
+            channel="gmail", message_id="<de@example>", received_at=AT,
+            sender="jobs@mail.amazon.jobs", display_name="Amazon Jobs",
+            subject="Zum Status Ihrer Bewerbung", text="Vielen Dank für Ihre Bewerbung.",
+            links=(), authenticated=True,
+        ),
+    )
+    assert german.reading == "other"
     jpmorgan = rows["jpmorgan"]
     assert found.candidate(msg(f"jobs@{jpmorgan['sender_domain']}", jpmorgan["subject"]))
     assert read.supports(jpmorgan["reading"], jpmorgan["quote"])

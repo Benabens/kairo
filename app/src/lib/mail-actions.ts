@@ -29,6 +29,7 @@ import {
   gmailStillConnected,
   inboundAddress,
   inboundToday,
+  pendingMailCount,
   readGmail,
   readMail,
   readMailForEvents,
@@ -101,6 +102,14 @@ export async function fetchGmailState(): Promise<GmailState> {
   } catch {
     return { ...GMAIL_OFF, configured };
   }
+}
+
+export async function fetchMailAttention(): Promise<{ gmail: GmailState; pending: number }> {
+  const configured = gmailConfig() !== null;
+  const sb = await session();
+  if (!sb) return { gmail: { ...GMAIL_OFF, configured }, pending: 0 };
+  const [gmail, pending] = await Promise.all([readGmail(sb, configured), pendingMailCount(sb)]);
+  return { gmail, pending };
 }
 
 /**
