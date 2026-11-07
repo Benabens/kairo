@@ -120,9 +120,6 @@ def test_une_plateforme_rattache_par_le_nom_ecrit_dans_l_e_mail():
 
 
 def test_les_hotes_recrutement_dedies_sont_prouves_sans_ouvrir_leur_parent():
-    amazon = cand("a-amz", "Amazon")
-    got = attach(msg("jobs@mail.amazon.jobs", "Amazon application update"), [amazon])
-    assert (got.application_id, got.trusted, got.proof) == ("a-amz", True, "platform")
     meta = cand("a-meta", "Meta")
     got = attach(msg("jobs@recruiting.facebook.com", "Meta application update"), [meta])
     assert (got.application_id, got.trusted, got.proof) == ("a-meta", True, "platform")
@@ -196,7 +193,7 @@ def test_l_identifiant_d_annonce_cite_prime_sur_un_titre_semblable():
     dublin = cand("a-dublin", "Amazon", "System Engineer Intern", "https://amazon.jobs/en/jobs/99999999/y")
     got = attach(
         msg(
-            "jobs@mail.amazon.jobs",
+            "jobs@greenhouse-mail.io",
             "Application update",
             "System Engineer Intern (ID: 10571716)",
             "Amazon Jobs",

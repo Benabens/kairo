@@ -80,7 +80,8 @@ def test_un_seul_email_est_reserve_et_envoye_par_incident():
     class IncidentDb:
         def rpc(self, name, params):
             assert (name, params) == ("mail_gmail_incident_claim", {"p_user": OWNER})
-            result = type("R", (), {"data": "person@example.test"})()
+            claim = {"email": "person@example.test", "incident": "2026-11-07T10:00:00Z"}
+            result = type("R", (), {"data": claim})()
             return type("Q", (), {"execute": lambda _self: result})()
 
     sent = []

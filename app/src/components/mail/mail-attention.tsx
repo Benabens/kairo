@@ -10,7 +10,7 @@ const dismissedKey = (day: string) => `kairo:gmail-reconnect-dismissed:${day}`;
 
 export function GlobalMailAlert() {
   const [show, setShow] = useState(false);
-  const day = new Date().toISOString().slice(0, 10);
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
   useEffect(() => {
     if (localStorage.getItem(dismissedKey(day))) return;
     void fetchMailAttention().then((state) => setShow(gmailNeedsReconnect(state.gmail.box)));
@@ -43,7 +43,11 @@ export function TodayMailAttention() {
     <section className="dcard today-mail-attention" aria-label="Courrier à traiter">
       <Link href="/courrier" className="today-mail-attention-link">
         <Icon name={state.reconnect ? "info" : "mail"} size={16} />
-        <span>{state.reconnect ? "Reconnecter Gmail" : `${state.pending} e-mail${state.pending > 1 ? "s" : ""} à vérifier`}</span>
+        <span>
+          {state.reconnect ? "Reconnecter Gmail" : null}
+          {state.reconnect && state.pending ? " · " : null}
+          {state.pending ? `${state.pending} e-mail${state.pending > 1 ? "s" : ""} à vérifier` : null}
+        </span>
         <Icon name="arrow" size={14} />
       </Link>
     </section>

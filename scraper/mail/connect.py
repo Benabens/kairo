@@ -22,6 +22,7 @@ seule la façon d'ouvrir la boîte change.
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -55,20 +56,28 @@ DEFAULT_FROM = "Kairo <onboarding@resend.dev>"
 def notify_reconnect(sb, user_id: str, *, post=httpx.post) -> bool:
     """Réserve puis envoie une seule alerte par incident. Aucun destinataire n'est journalisé."""
     try:
-        to = sb.rpc("mail_gmail_incident_claim", {"p_user": user_id}).execute().data
+        claim = sb.rpc("mail_gmail_incident_claim", {"p_user": user_id}).execute().data
     except Exception:  # migration absente : l'incident reste visible dans l'app
         return False
     key = os.environ.get("RESEND_API_KEY")
-    if not (isinstance(to, str) and to and key):
+    if not (isinstance(claim, dict) and claim.get("email") and claim.get("incident") and key):
+        if isinstance(claim, dict) and claim.get("incident"):
+            sb.rpc(
+                "mail_gmail_incident_release",
+                {"p_user": user_id, "p_incident": claim["incident"]},
+            ).execute()
         return False
     try:
         post(
             RESEND_API,
             timeout=20,
-            headers={"Authorization": f"Bearer {key}"},
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Idempotency-Key": f"gmail-expired-{user_id}-{claim['incident']}",
+            },
             json={
                 "from": os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM,
-                "to": [to],
+                "to": [claim["email"]],
                 "subject": "Reconnecte Gmail dans Kairo",
                 "text": (
                     "Ton autorisation Gmail a été retirée ou a expiré. "
@@ -79,6 +88,11 @@ def notify_reconnect(sb, user_id: str, *, post=httpx.post) -> bool:
         ).raise_for_status()
         return True
     except Exception:  # l'alerte ne doit jamais faire échouer la lecture
+        with suppress(Exception):
+            sb.rpc(
+                "mail_gmail_incident_release",
+                {"p_user": user_id, "p_incident": claim["incident"]},
+            ).execute()
         return False
 
 
