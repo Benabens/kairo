@@ -42,6 +42,17 @@ describe("outil changer_etape", () => {
     assert.equal(row(w, APP_IDS.ignored).applied_at, TODAY);
   });
 
+  it("accepte une date passée fournie par la personne", async () => {
+    const w = writeDb(TODAY);
+    row(w, APP_IDS.ignored).status = "saved";
+    await tool.run(testCtx({ db: w.client, answers: { confirmer: YES }, clock: fixedClock(TODAY) }), {
+      candidature_id: APP_IDS.ignored,
+      etape: "applied",
+      date: "2025-12-03",
+    });
+    assert.equal(row(w, APP_IDS.ignored).applied_at, "2025-12-03");
+  });
+
   it("même étape : rien à faire, aucune question", async () => {
     const w = writeDb(TODAY);
     const out = await call(w, APP_IDS.interview, "entretien");

@@ -66,7 +66,7 @@ export default defineTool({
     for (const d of demandes) {
       const app = d.candidature_id ? await candidatureById(ctx.db, d.candidature_id) : await candidatureForOffer(ctx.db, d.offre_id as string);
       if (!app && d.offre_id && !(await offerBrief(ctx.db, d.offre_id))) throw new KairoError("introuvable", `Offre introuvable : ${d.offre_id}.`);
-      lus.push({ id: app?.id ?? d.offre_id as string, app, offreId: d.offre_id, target: d.target, date: d.date, dateExplicite: d.dateExplicite });
+      lus.push({ id: app?.id ?? d.candidature_id ?? (d.offre_id as string), app, offreId: d.offre_id, target: d.target, date: d.date, dateExplicite: d.dateExplicite });
     }
 
     type Ligne = z.infer<typeof LIGNE>;
