@@ -9,9 +9,10 @@
 ## Validation
 
 - `cd mcp && npm run verify` : vert, 625 tests ; le scénario moteur sans élicitation prouve aperçu → `confirme: true` → `annuler`.
-- Postgres local : migrations complètes, migration 205, rollback 205 puis réapplication : verts. Le différentiel `kairo_same_posting` SQL = `samePosting` TypeScript et le cas « refus sur la copie directe » passent.
+- Postgres local : `tests/pg/embedded.sh` complet, rollback 205 puis réapplication : verts. Le différentiel `kairo_same_posting` SQL = `samePosting` TypeScript et le cas « refus sur la copie directe » passent.
+- Performance sous le rôle `authenticated`, base locale de 10 000 offres et 1 000 candidatures, 7 passages chauds : médiane `inbox_view` 8,69 ms avant / 9,09 ms après (+4,7 %). La 205 matérialise les racines puis fait une jointure sur `coalesce(duplicate_of,id)` ; aucun appel de fonction par ligne dans l'anti-jointure.
 - App : `tsc --noEmit` et eslint ciblé verts. La suite différentielle existante garde un échec hors périmètre déjà présent (SQL rend `badges`, référence TypeScript de main non), tandis que les deux nouveaux tests passent.
 
 ## Migration et exploitation
 
-Migration 205 additive, non appliquée : Cowork doit l'appliquer avant le code MCP. Elle ne dépend ni de 203 (`rank-visa`) ni de 204 (`eligibilite`), seulement des migrations déjà en prod 199-202. Le compte de test de production n'a pas été lu : cette session ne disposait pas d'un jeton utilisateur et n'a pas contourné la RLS avec la service-role.
+Migration 205 additive, non appliquée : Cowork doit l'appliquer avant le code MCP. Ses définitions complètes de l'Inbox partent de l'état de `origin/main` après 203 (`rank-visa`) ; elle dépend donc de 203, pas de 204 ni de 206. Le compte de test de production n'a pas été lu : cette session ne disposait pas d'un jeton utilisateur et n'a pas contourné la RLS avec la service-role.
