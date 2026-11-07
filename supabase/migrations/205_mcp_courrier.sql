@@ -1,4 +1,4 @@
--- MCP Courrier : rouvrir un message écarté pour l'annulation commune, et tenir une annonce
+-- 205 — MCP Courrier : rouvrir un message écarté pour l'annulation commune, et tenir une annonce
 -- déjà suivie hors de l'Inbox même si la candidature porte sur sa copie directe/agrégateur.
 
 create or replace function public.kairo_paywall_guard(p_action text)
@@ -64,7 +64,7 @@ begin
     'and not exists (select 1 from public.application a where a.opportunity_id = o.id and a.user_id = (select public.kairo_uid()))',
     'and not exists (select 1 from public.application a where a.user_id = (select public.kairo_uid()) and public.kairo_same_posting(a.opportunity_id, o.id))');
   if v_new = v_def and position('public.kairo_same_posting(a.opportunity_id, o.id)' in v_def) = 0 then
-    raise exception '203: anti-jointure inbox_view introuvable';
+    raise exception '205: anti-jointure inbox_view introuvable';
   end if;
   if v_new <> v_def then execute v_new; end if;
 
@@ -76,7 +76,7 @@ begin
   v_new := replace(v_new, 'left join mine m on m.opportunity_id = o.id',
                            'left join mine m on m.opportunity_id = coalesce(o.duplicate_of, o.id)');
   if v_new = v_def and position('coalesce(o.duplicate_of, o.id)' in v_def) = 0 then
-    raise exception '203: anti-jointure inbox_queue introuvable';
+    raise exception '205: anti-jointure inbox_queue introuvable';
   end if;
   if v_new <> v_def then execute v_new; end if;
 end $$;

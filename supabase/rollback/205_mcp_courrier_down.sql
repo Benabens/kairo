@@ -1,4 +1,4 @@
--- Retour arrière de 203 : remettre les anti-jointures exactes de la 199 d'origine.
+-- Retour arrière de 205 : remettre les anti-jointures exactes de la 199 d'origine.
 do $$
 declare v_def text;
 begin
