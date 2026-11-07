@@ -43,6 +43,7 @@ export function localApplyStanding(input: {
   const offerRow = (o: Opportunity) => ({
     id: o.id, company: o.company, title: o.title, url: o.url ?? null, source: o.source ?? null, duplicate_of: null,
     apply_limit_quote: null, reapply_quote: null,
+    rank_flags: [],
   });
   return applyStandingOf({
     offers: input.ids.flatMap((id) => (byId.has(id) ? [offerRow(byId.get(id)!)] : [])),
@@ -54,6 +55,7 @@ export function localApplyStanding(input: {
             id: a.id, opportunity_id: a.opportunityId, status: a.status, current_step: a.currentStep ?? null, apply_status: a.applyStatus,
             applied_at: a.appliedAt, submitted_at: a.submittedAt, last_contact_at: a.lastContactAt, updated_at: a.updatedAt ?? "",
             company: o.company, title: o.title, apply_limit_quote: null, reapply_quote: null,
+            dossier: a.dossier,
           }]
         : [];
     }),

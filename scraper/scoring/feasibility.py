@@ -220,6 +220,7 @@ class Seeker:
     visa: frozenset[str] = frozenset()
     languages: frozenset[str] = frozenset()
     level: str | None = None
+    worldwide: bool = False
     # Ce que l'éligibilité d'un programme de recherche lit (école, pays d'inscription,
     # nationalités, année : migration 192). None = aucun programme jugé (ancien appelant).
     applicant: el.Applicant | None = None
@@ -237,6 +238,7 @@ class Seeker:
             visa=_countries(row.get("visa_countries")),
             languages=_codes(row.get("languages"), upper=False),
             level=level if level in LEVELS else None,
+            worldwide=row.get("worldwide") is True,
             applicant=el.Applicant.from_profile(row, institutions or {}),
         )
 
@@ -250,6 +252,7 @@ def version(seeker: Seeker, targets: str = "") -> str:
         "visa": sorted(seeker.visa),
         "languages": sorted(seeker.languages),
         "level": seeker.level,
+        "worldwide": seeker.worldwide,
         "targets": hashlib.sha256(targets.encode("utf-8")).hexdigest()[:12] if targets else "",
     }
     who = seeker.applicant
@@ -293,6 +296,8 @@ def _place(
         return 1.0, f"{_COUNTRY_LABEL.get(allowed, allowed)} : sans visa", []
     sponsor = signals.get("sponsor") if signals.get("sponsor") in ("offered", "refused") else None
     with_visa = next((c for c in countries if c in seeker.visa), None)
+    if seeker.worldwide and with_visa is None:
+        with_visa = countries[0]
     country = with_visa or countries[0]
     label = _COUNTRY_LABEL.get(country, country)
     factor = (_VISA_FACTORS if with_visa else _OUT_FACTORS)[sponsor]

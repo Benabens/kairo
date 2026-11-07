@@ -120,12 +120,13 @@ function seed(user: string, r: () => number): void {
 function sources(user: string, ids: string[], today: string): Sources {
   const idList = `array[${ids.map((i) => `'${i}'`).join(",")}]::uuid[]`;
   return {
-    offers: json(`select json_agg(t) from (select id, company, title, url, source, duplicate_of, apply_limit_quote, reapply_quote
-                   from public.opportunity where id = any(${idList})) t`, user) ?? [],
+    offers: json(`select json_agg(t) from (select o.id, o.company, o.title, o.url, o.source, o.duplicate_of, o.apply_limit_quote, o.reapply_quote,
+                   ou.rank_flags from public.opportunity o left join public.opportunity_user ou on ou.opportunity_id = o.id and ou.user_id = auth.uid()
+                   where o.id = any(${idList})) t`, user) ?? [],
     copies: json(`select json_agg(t) from (select id, url, source, duplicate_of, scraped_at from public.opportunity
                    where id in (select duplicate_of from public.opportunity where id = any(${idList})) or duplicate_of = any(${idList})) t`, user) ?? [],
     applications: json(`select json_agg(t) from (select a.id, a.opportunity_id, a.status, a.current_step, a.apply_status, a.applied_at,
-                   a.submitted_at, a.last_contact_at, a.updated_at, o.company, o.title, o.apply_limit_quote, o.reapply_quote
+                   a.submitted_at, a.last_contact_at, a.updated_at, a.dossier, o.company, o.title, o.apply_limit_quote, o.reapply_quote
                    from public.application a join public.opportunity o on o.id = a.opportunity_id where a.user_id = auth.uid()) t`, user) ?? [],
     events: json(`select json_agg(t) from (select application_id, step, occurred_at from public.application_event where user_id = auth.uid()) t`, user) ?? [],
     groups: json(`select json_agg(t) from public.kairo_company_groups() t`, user) ?? [],

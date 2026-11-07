@@ -661,7 +661,18 @@ America, Nomura, HSBC), sous les noms relevés au catalogue des offres.
 
 À confirmer par Ben : les valeurs du niveau 2 (0,75 / 0,92 / × 0,8).
 
-## 15. Programmes de recherche (rank-v6, 26/10)
+## 15. Visa et zones (rank-v7, 06/11)
+
+Le visa à obtenir et un pays absent des listes ne baissent plus la note d'intérêt. Ils restent
+lisibles (`geo:visa`, `geo:hors-zone`) dans l'Inbox et la fiche. « Partout dans le monde » fait
+considérer tout pays hors `work_countries` comme un visa à obtenir. Seule une phrase explicite de
+refus de sponsoring garde × 0,2 ; pour une entreprise cible, le résultat ne descend pas sous 70.
+Changer ces champs enfile le job `rerank`, sans changer `score_version` ni appeler l'IA.
+
+Mesure à blanc du 07/11 sur le propriétaire : Meta Software Engineering Intern, Bellevue,
+51 → 92 ; offres ≥ 70, 907 → 3 740. `rerank.py --all` applique le nouveau barème après fusion.
+
+## 16. Programmes de recherche (rank-v6, 26/10)
 
 Un programme de recherche (`kind = research_program`, `docs/recherche/RAPPORT.md`) reçoit sa note
 d'intérêt de l'IA comme toute offre. La faisabilité y ajoute son **éligibilité** pour le compte

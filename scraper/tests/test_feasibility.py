@@ -55,6 +55,10 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(rerank(93, BASE, facts("HK"), SEEKER).score, 93)
         self.assertEqual(rerank(92, BASE, facts("IL"), SEEKER).score, 92)
 
+    def test_worldwide_turns_every_foreign_country_into_visa_to_obtain(self) -> None:
+        got = rerank(92, BASE, facts("TW"), Seeker.from_profile({**PROFILE, "worldwide": True}))
+        self.assertEqual((got.score, got.flags), (92, ("geo:visa",)))
+
     def test_explicit_sponsorship_lifts_most_of_the_penalty(self) -> None:
         visa = rerank(96, BASE, facts("US", sponsor="offered"), SEEKER)
         self.assertEqual(visa.score, 96)

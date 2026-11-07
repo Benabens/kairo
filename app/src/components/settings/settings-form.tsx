@@ -242,8 +242,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
         <section className="set-sect">
           <h2>Faisabilité</h2>
           <p className="set-intro">
-            Une offre que tu ne peux pas prendre descend dans le classement ; aucune n&apos;est écartée.
-            Un champ laissé vide ne change aucune note.
+            Le visa à obtenir et le pays ne baissent plus la note ; ils restent indiqués sur l&apos;offre.
           </p>
           <div className="runs" aria-live="polite">
             {rank ? (
@@ -255,11 +254,18 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
             ) : null}
           </div>
 
+          <Switch
+            label="Partout dans le monde"
+            hint="Tous les pays sont envisagés avec un visa à obtenir."
+            checked={profile.worldwide}
+            onChange={(e) => patch({ worldwide: e.target.checked })}
+          />
+
           <Field
             label="Pays sans visa"
             effect="score"
             count={profile.workCountries.length}
-            help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse. Le copilote y répond aussi « autorisé·e, sans parrainage » quand un formulaire le demande."
+            help="Là où tu peux travailler sans démarche. Le copilote y répond aussi « autorisé·e, sans parrainage » quand un formulaire le demande."
           >
             <PlaceChoices list="workCountries" places={profile} onChange={patch} />
           </Field>
@@ -268,7 +274,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
             label="Pays avec visa"
             effect="score"
             count={profile.visaCountries.length}
-            help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis. Le copilote y répond « parrainage de visa requis »."
+            help="Là où tu partirais avec un visa. Le copilote y répond « parrainage de visa requis »."
           >
             <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
           </Field>
