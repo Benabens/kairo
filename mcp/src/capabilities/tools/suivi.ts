@@ -12,7 +12,9 @@ export default defineTool({
   description:
     "Candidatures en cours du compte (hors ignorées) avec leur statut, la dernière réponse et les dates, les plus récentes d'abord.",
   input: z.object({
-    limite: z.number().int().min(1).max(200).optional().describe("Nombre de candidatures au plus (défaut 50, max 200)."),
+    limite: z.number().int().min(1).max(50).optional().describe("Candidatures par page (défaut 25, max 50)."),
+    curseur: z.string().max(300).optional().describe("`curseur_suivant` de la page précédente, tel quel."),
+    inclure_notes: z.boolean().optional().describe("Défaut false : omet les notes complètes. true : les inclut."),
   }),
   output: z.object({
     candidatures: z.array(
@@ -23,16 +25,24 @@ export default defineTool({
         candidate_le: z.string().nullable(),
         dernier_contact_le: z.string().nullable(),
         prochaine_echeance: z.string().nullable(),
-        notes: z.string().nullable(),
+        notes: z.string().nullable().optional(),
         offre: offreRef.nullable().describe("null si l'offre n'est plus visible pour ce compte."),
       }),
     ),
     total_renvoye: z.number().int(),
+    curseur_suivant: z.string().nullable(),
   }),
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
-    const rows = await trackedApplications(ctx.db, input.limite ?? 50);
+    const limite = input.limite ?? 25;
+    const all = await trackedApplications(ctx.db, 200);
+    let start = 0;
+    if (input.curseur) {
+      const id = Buffer.from(input.curseur, "base64url").toString("utf8");
+      start = all.findIndex((r) => r.id === id) + 1;
+    }
+    const rows = all.slice(start, start + limite);
     const candidatures = rows.map((r) => ({
       id: r.id,
       statut: APPLICATION_STATUS_LABELS[r.status] ?? r.status,
@@ -41,7 +51,7 @@ export default defineTool({
       dernier_contact_le: r.last_contact_at,
       prochaine_echeance: r.next_action_date ?? r.next_due_at,
       // Texte libre de la personne : sans e-mail ni téléphone (comme le module C, audit S12).
-      notes: personText(r.notes),
+      ...(input.inclure_notes ? { notes: personText(r.notes) } : {}),
       offre: r.opportunity
         ? {
             id: r.opportunity.id,
@@ -52,12 +62,13 @@ export default defineTool({
           }
         : null,
     }));
-    return { candidatures, total_renvoye: candidatures.length };
+    const more = start + rows.length < all.length;
+    return { candidatures, total_renvoye: candidatures.length, curseur_suivant: more && rows.length ? Buffer.from(rows.at(-1)!.id).toString("base64url") : null };
   },
 
   render(out) {
     if (out.candidatures.length === 0) return "Aucune candidature suivie.";
-    return out.candidatures
+    const lines = out.candidatures
       .map((c, i) => {
         const o = c.offre;
         const titre = o ? `${o.entreprise} — ${o.titre}` : "(offre indisponible)";
@@ -70,6 +81,7 @@ export default defineTool({
         const reponse = String(c.reponse).replace(/_/g, " ");
         return `${i + 1}. ${titre} — ${c.statut} (réponse : ${reponse})${dates ? ` — ${dates}` : ""} · candidature ${c.id}${o ? ` · offre ${o.id}` : ""}`;
       })
-      .join("\n");
+    if (out.curseur_suivant) lines.push(`(suite : rappelle \`suivi\` avec curseur = ${out.curseur_suivant})`);
+    return lines.join("\n");
   },
 });

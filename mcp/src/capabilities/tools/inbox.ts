@@ -66,6 +66,7 @@ export default defineTool({
       entreprise: input.entreprise,
       scoreMin: input.score_min ?? 1,
       inclureDejaCandidate: input.inclure_deja_candidate ?? true,
+      inclureIgnorees: false,
     });
     if (!page.disponible) return { disponible: false, offres: [] as QueueItem[], total_renvoye: 0, curseur_suivant: null };
     return { disponible: true, offres: page.items, total_renvoye: page.items.length, curseur_suivant: page.curseur_suivant };

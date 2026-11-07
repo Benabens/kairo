@@ -40,6 +40,7 @@ export interface BestOpportunitiesFilters {
   entreprise?: string;
   scoreMin: number;
   limite: number;
+  inclureIgnorees?: boolean;
 }
 
 /**
@@ -58,7 +59,13 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
     .order("scraped_at", { ascending: false })
     .limit(paysFetchLimit(f.limite, country !== null));
   if (error) throw fromDbError(error);
-  const rows = (data ?? []) as unknown as OpportunityRow[];
+  let rows = (data ?? []) as unknown as OpportunityRow[];
+  if (!f.inclureIgnorees && rows.length > 0) {
+    const { data: ignored, error: ignoredError } = await sb.from("application").select("opportunity_id").eq("status", "ignored");
+    if (ignoredError) throw fromDbError(ignoredError);
+    const ids = new Set(((ignored ?? []) as { opportunity_id: string }[]).map((a) => a.opportunity_id));
+    rows = rows.filter((row) => !ids.has(row.id));
+  }
   return filterByCountry(rows, country, f.limite);
 }
 

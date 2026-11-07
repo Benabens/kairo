@@ -34,6 +34,7 @@ export default defineTool({
       .max(100)
       .optional()
       .describe("Nombre d'offres au plus (défaut 20, max 100). Mets le nombre demandé : « top 5 » → 5, « la meilleure » → 1."),
+    inclure_ignorees: z.boolean().optional().describe("Défaut false : écarte les offres mises de côté. true : les inclut."),
   }),
   output: z.object({ offres: z.array(opportunitySummary.extend(queueFields.partial().shape)), total_renvoye: z.number().int() }),
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -52,9 +53,11 @@ export default defineTool({
     }
     const filters = { kind, pays: input.pays, entreprise: input.entreprise, scoreMin: input.score_min ?? 1, limite: input.limite ?? 20 };
     // La file de l'Inbox (199) ; une base qui ne l'a pas encore : la lecture d'avant.
-    const page = await readQueue(ctx.db, { ...filters, inclureDejaCandidate: true });
+    const page = input.inclure_ignorees
+      ? ({ disponible: false } as const)
+      : await readQueue(ctx.db, { ...filters, inclureDejaCandidate: true, inclureIgnorees: false });
     if (page.disponible) return { offres: page.items, total_renvoye: page.items.length };
-    const offres = (await bestOpportunities(ctx.db, filters)).map(summaryOf);
+    const offres = (await bestOpportunities(ctx.db, { ...filters, inclureIgnorees: input.inclure_ignorees ?? false })).map(summaryOf);
     return { offres, total_renvoye: offres.length };
   },
 

@@ -112,6 +112,7 @@ export interface QueueFilters {
   entreprise?: string;
   scoreMin: number;
   inclureDejaCandidate: boolean;
+  inclureIgnorees: boolean;
   today?: string;
 }
 
