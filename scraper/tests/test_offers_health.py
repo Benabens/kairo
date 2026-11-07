@@ -14,6 +14,7 @@ Deux règles :
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 from offers_health import (
@@ -21,6 +22,7 @@ from offers_health import (
     aggregator_verdict,
     board_absence_verdict,
     board_plan,
+    current_listings,
     run_boards,
     run_head,
 )
@@ -32,6 +34,14 @@ from tests.fakes import FakeDb
 from tests.test_liveness import LINEAR, PINELY, fixture, route
 
 SCAN = date(2026, 10, 17)
+
+
+def test_un_snapshot_d_un_ancien_scan_ne_prouve_aucune_absence(tmp_path):
+    path = tmp_path / "opportunities_old.listing.json"
+    path.write_text(json.dumps({"scanned_at": "2026-10-16T06:00:00Z", "boards": {
+        "ats:ashby:blocktech": {"complete": True, "urls": ["https://example.test/1"]}
+    }}))
+    assert current_listings(path, today=SCAN) == {}
 
 
 def offer(oid: str, url: str, *, expired: str | None = None) -> dict:

@@ -317,11 +317,13 @@ def latest_listing() -> Path | None:
     return found[-1] if found else None
 
 
-def current_listings(path: Path | None = None) -> dict[str, Listing]:
+def current_listings(path: Path | None = None, *, today: date | None = None) -> dict[str, Listing]:
     path = path or latest_listing()
     if path is None or not path.exists():
         return {}
     doc = json.loads(path.read_text(encoding="utf-8"))
+    if _day(doc.get("scanned_at")) != (today or date.today()):
+        return {}
     return {
         source: Listing(bool(raw.get("complete")), tuple(raw.get("urls") or ()))
         for source, raw in (doc.get("boards") or {}).items()

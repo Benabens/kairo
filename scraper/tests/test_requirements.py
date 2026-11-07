@@ -17,8 +17,10 @@ from requirements import (
     normalize,
     parse_response,
     validate,
+    with_direct_text,
 )
 from scoring import llm
+from tests.fakes import FakeDb
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TODAY = date(2026, 9, 17)
@@ -71,6 +73,20 @@ class ParseTests(unittest.TestCase):
 
 
 class ValidateTests(unittest.TestCase):
+    def test_aggregator_uses_its_known_direct_copy_text(self) -> None:
+        db = FakeDb({"opportunity": [{
+            "id": "direct",
+            "duplicate_of": None,
+            "source": "ats:ashby:acme",
+            "url": "https://jobs.ashbyhq.com/acme/0b610536-94c4-4a42-b937-c163ea2cc8a1",
+            "description": "Only final-year Master students may apply.",
+        }]})
+        row = {"id": "indeed", "duplicate_of": "direct", "description": "truncated"}
+        self.assertEqual(
+            with_direct_text(db, [row])[0]["description"],
+            "Only final-year Master students may apply.",
+        )
+
     def test_booking_hard_eligibility_is_kept_only_with_verbatim_quotes(self) -> None:
         text = (
             "Be enrolled in a Dutch University in a Bachelor or a Master. "

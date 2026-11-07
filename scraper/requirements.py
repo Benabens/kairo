@@ -64,6 +64,7 @@ import fit
 import personal
 from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
+from dedupe import direct_posting
 from scoring import jobs, limiter, llm, routing
 from scoring.backends import Completion
 from scoring.eligibility import RESEARCH_KIND
@@ -74,7 +75,7 @@ LOG_PATH = ROOT / "output" / "requirements.jsonl"
 _PAGE = 100
 _WRITE_RETRIES = 3
 _WRITE_BACKOFF = 2.0
-_SELECT = "id,title,company,kind,source,url,deadline,posted_at,score,description"
+_SELECT = "id,title,company,kind,source,url,deadline,posted_at,score,description,duplicate_of"
 _FIT_SELECT = "id,title,company,kind,requirements,description"
 # Texte envoyé au LLM : tête + queue quand l'annonce est trop longue (les
 # exigences et les documents demandés sont souvent en fin d'annonce).
@@ -746,6 +747,44 @@ def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date, recheck:
     return q
 
 
+def with_direct_text(client, rows: list[dict]) -> list[dict]:
+    """Une reprise d'agrégateur est analysée sur sa copie directe connue (`duplicate_of`, dans
+    les deux sens), jamais sur un texte tronqué. Sans copie directe, son texte reste inchangé."""
+    if not rows:
+        return rows
+    ids = [str(r["id"]) for r in rows]
+    direct_ids = [str(r["duplicate_of"]) for r in rows if r.get("duplicate_of")]
+    found: list[dict] = []
+    if direct_ids:
+        found += (
+            client.table("opportunity")
+            .select("id,duplicate_of,source,url,description")
+            .in_("id", direct_ids)
+            .execute()
+            .data
+            or []
+        )
+    found += (
+        client.table("opportunity")
+        .select("id,duplicate_of,source,url,description")
+        .in_("duplicate_of", ids)
+        .execute()
+        .data
+        or []
+    )
+    by_id = {str(r["id"]): r for r in rows}
+    for copy in found:
+        if not copy.get("description") or not direct_posting(copy.get("source"), copy.get("url")):
+            continue
+        target = str(copy.get("duplicate_of") or "")
+        if target in by_id:
+            by_id[target] = {**by_id[target], "description": copy["description"]}
+        for row in rows:
+            if str(row.get("duplicate_of") or "") == str(copy.get("id")):
+                by_id[str(row["id"])] = {**row, "description": copy["description"]}
+    return [by_id[str(r["id"])] for r in rows]
+
+
 def fetch_candidates(
     client,
     *,
@@ -760,7 +799,7 @@ def fetch_candidates(
     score. `recheck` : aussi celles déjà analysées (nouveaux champs du schéma)."""
     today = today or date.today()
     if ids:
-        return (
+        rows = (
             client.table(personal.VIEW)
             .select(_SELECT)
             .in_("id", ids)
@@ -768,6 +807,7 @@ def fetch_candidates(
             .execute()
             .data
         )
+        return with_direct_text(client, rows)
     rows: list[dict] = []
     while limit <= 0 or len(rows) < limit:
         hi = len(rows) + _PAGE - 1 if limit <= 0 else min(len(rows) + _PAGE, limit) - 1
@@ -789,7 +829,7 @@ def fetch_candidates(
         rows.extend(page)
         if len(page) < _PAGE:
             break
-    return rows
+    return with_direct_text(client, rows)
 
 
 _PROFILE_COLUMNS = (
@@ -831,7 +871,8 @@ def _head(client, columns: str, *, kinds: tuple[str, ...], top: int, today: date
         q = q.is_("added_by", "null")
     if kinds:
         q = q.in_("kind", list(kinds))
-    return q.order("score", desc=True).order("id").limit(max(0, top)).execute().data
+    rows = q.order("score", desc=True).order("id").limit(max(0, top)).execute().data
+    return with_direct_text(client, rows)
 
 
 def fetch_top(
