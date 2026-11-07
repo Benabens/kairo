@@ -52,7 +52,10 @@ firms:
   - {name: Five Rings, category: quant_trading, aliases: [Five Rings, Five Rings LLC]}
   - {name: Radix Trading, category: quant_trading, aliases: [Radix Trading, Radix Trading LLC]}
   - {name: Virtu, category: quant_trading, aliases: [Virtu Financial, Virtu]}
-  - {name: Flow Traders, category: quant_trading, aliases: [Flow Traders]}
+  # Les invitations authentifiées au test Flow Traders sont envoyées par la plateforme dédiée
+  # tradinginterview.com (réponse enregistrée du 02/11, décision de Ben du 07/11).
+  - {name: Flow Traders, category: quant_trading, aliases: [Flow Traders],
+     mail_domains: [tradinginterview.com]}
   - {name: Da Vinci, category: quant_trading, aliases: [Da Vinci, Da Vinci Derivatives, Da Vinci Trading]}
   - {name: Maven Securities, category: quant_trading, aliases: [Maven Securities]}
   - {name: Akuna Capital, category: quant_trading, aliases: [Akuna Capital]}
@@ -66,8 +69,11 @@ firms:
   - name: Millennium
     category: hedge_fund
     aliases: [Millennium, Millennium Management, Millennium Technology Services]
+  # Cubist est une filiale de Point72 et son site officiel est cubistsystematic.com (pages
+  # About/Careers vérifiées le 07/11/2026) ; ses accusés authentifiés partent de ce domaine.
   - {name: Point72, category: hedge_fund, aliases: [Point72, Point72 Asset Management, Cubist,
-                                                    Cubist Systematic Strategies]}
+                                                    Cubist Systematic Strategies],
+     mail_domains: [cubistsystematic.com]}
   - name: Balyasny
     category: hedge_fund
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
@@ -101,6 +107,9 @@ firms:
   - name: Apple
     category: big_tech
     aliases: [Apple]
+    # Sous-domaine exact des e-mails Apple Recruiting, DMARC aligné ; apple.com reste un service
+    # partagé et n'est jamais prouvé par cette déclaration (vérifié le 07/11/2026).
+    mail_domains: [email.apple.com]
   - name: Amazon
     category: big_tech
     aliases: [Amazon, Amazon.com, Amazon Web Services, Amazon Web Services (AWS), AWS,

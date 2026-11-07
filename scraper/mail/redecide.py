@@ -153,11 +153,14 @@ def attempt(
     ids = [str(app)] if app else [str(c) for c in row.get("candidates") or []]
     cards = [c for c in cands if c.application_id in ids]
     if not app and cards:
-        where = key_of(" ".join([str(row.get("subject") or ""), str(quote or "")]))
-        titled = [c for c in cards if c.title and contains_words(where, key_of(c.title))]
-        if len(titled) == 1:
-            item["application_id"] = titled[0].application_id
-            cards = titled
+        if len(cards) == 1:
+            item["application_id"] = cards[0].application_id
+        else:
+            where = key_of(" ".join([str(row.get("subject") or ""), str(quote or "")]))
+            titled = [c for c in cards if c.title and contains_words(where, key_of(c.title))]
+            if len(titled) == 1:
+                item["application_id"] = titled[0].application_id
+                cards = titled
     proofs = [proof_for(host, "", c) for c in cards]
     kind = proofs[0] if proofs and all(proofs) else None
     item |= {

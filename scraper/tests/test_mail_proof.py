@@ -14,12 +14,15 @@ from pathlib import Path
 
 import pytest
 
-from mail import found, platforms, proof, redecide
+from mail import found, platforms, proof, read, redecide
 from mail.attach import Candidate, Employer, attach, proof_for, related
 from mail.message import Message
 from mail.text import key_of
 
 CASES = json.loads((Path(__file__).parent / "fixtures/mail/domain_proof.json").read_text())
+MISSED = json.loads(
+    (Path(__file__).parent / "fixtures/mail/missed_applications_0611.json").read_text()
+)
 AT = datetime(2026, 10, 28, 9, 0, tzinfo=UTC)
 
 
@@ -131,7 +134,7 @@ def test_l_index_du_depot():
     assert repo.official_of(["framatome"]) == {"framatome.com"}  # pas talent-soft.com
     assert repo.official_of(["google"]) == set()  # google.com : service grand public
     assert repo.official_of(["microsoft"]) == set()  # microsoft.com : service partagé
-    assert repo.official_of(["apple"]) == set()  # apple.com : invitations iCloud
+    assert repo.official_of(["apple"]) == {"email.apple.com"}  # exact ; apple.com reste partagé
     assert "imc" in repo.names_of(["imc trading"])
     # Aucun domaine officiel n'est une plateforme, un service grand public ou partagé.
     every = {d for ds in repo.official.values() for d in ds}
@@ -266,3 +269,61 @@ def test_les_mots_d_un_accuse_et_d_un_refus(quote, reading):
 
     assert read.supports(reading, quote)
     assert not read.supports("rejection" if reading == "ack" else "assessment", quote)
+
+
+def test_domaines_explicites_point72_et_sous_domaine_apple():
+    idx = proof.index()
+    point72 = idx.official_of({key_of("Point72")})
+    apple = idx.official_of({key_of("Apple")})
+    assert proof.of("cubistsystematic.com", official=point72) == "official"
+    assert proof.of("email.apple.com", official=apple) == "official"
+    assert proof.of("apple.com", official=apple) is None
+
+
+def test_reponses_enregistrees_anonymisees_du_0611():
+    """En-têtes et citations gardés en prod, identifiants de poste généralisés ; aucun corps ni
+    adresse personnelle. Chaque cas passe par la règle publique qui avait raté sa réponse."""
+    rows = {row["case"]: row for row in MISSED}
+    idx = proof.index()
+    for case in ("point72", "apple"):
+        row = rows[case]
+        official = idx.official_of({key_of(row["company"])})
+        assert proof.of(row["sender_domain"], official=official) == row["expected"]
+    for case in ("da_vinci", "jump", "cloudflare", "amazon_de"):
+        row = rows[case]
+        assert read.supports(row["reading"], row["quote"])
+    tracking = rows["amazon_tracking"]
+    got = read.verify(
+        {
+            "reading": tracking["reading"],
+            "quote": tracking["quote"],
+            "when": None,
+            "deadline": None,
+            "duration": None,
+            "link": None,
+        },
+        Message(
+            channel="gmail", message_id="<recorded@example>", received_at=AT,
+            sender=f"recruiting@{tracking['sender_domain']}", display_name="Recruiting",
+            subject=tracking["subject"], text=tracking["quote"], links=(), authenticated=True,
+        ),
+    )
+    assert got.reading == tracking["expected"]
+    jpmorgan = rows["jpmorgan"]
+    assert found.candidate(msg(f"jobs@{jpmorgan['sender_domain']}", jpmorgan["subject"]))
+    assert read.supports(jpmorgan["reading"], jpmorgan["quote"])
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "Merci pour votre candidature.",
+        "Vielen Dank für Ihre Bewerbung bei Nordlicht.",
+        "Gracias por tu candidatura.",
+        "Grazie per la tua candidatura.",
+        "Bedankt voor je sollicitatie.",
+        "Obrigado pela sua candidatura.",
+    ],
+)
+def test_accuses_multilingues_cites_mot_pour_mot(quote):
+    assert read.supports("ack", quote)
