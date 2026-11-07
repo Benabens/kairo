@@ -55,6 +55,7 @@ _SPACE_RE = re.compile(r"\s+")
 # seulement : les mêmes mots au fil d'une annonce vivante ne comptent pas.
 _GONE_RE = re.compile(
     r"(?i)\b(?:page not found|job not found|posting not found|"
+    r"(?:job|position|role|posting|vacancy|opening) (?:does not|doesn't) exist|"
     r"(?:job|position|role|posting|vacancy|opening) (?:is |has been )?(?:no longer|closed|filled)|"
     r"no longer (?:available|accepting applications|open)|position has been filled|"
     r"(?:job|posting) has expired|page introuvable|offre introuvable|"
@@ -148,6 +149,11 @@ def _check(http: PoliteHttp, url: str, target: BoardTarget | None) -> Verdict:
                 body,
             ):
                 return Verdict("expired", "api_gone", f"le site {site} ne connaît plus l'annonce")
+            if target.provider == "workday" and status in (401, 403):
+                # Certains tenants ferment leur API CXS mais servent encore la page publique,
+                # qui porte le message explicite de retrait. Un défi sur cette page restera
+                # `unknown` via `PoliteHttp` / `read_page`.
+                return read_page(url, http.get(url))
             return Verdict("unknown", evidence=f"HTTP {status}")
         # « Liste vide » : l'API répond, mais plus rien pour cette annonce (ni titre ni texte).
         if not found.title.strip() and not (found.description or "").strip():
