@@ -37,14 +37,15 @@ export default defineTool({
 
   async run(ctx, input) {
     const limite = input.limite ?? 25;
-    let all = await trackedApplications(ctx.db, 1000);
+    let cursor: { updatedAt: string; id: string } | undefined;
     if (input.curseur) {
       const raw = Buffer.from(input.curseur, "base64url").toString("utf8");
       const match = /^(\d{4}-\d\d-\d\dT[^|]{5,35})\|([0-9a-f-]{36})$/.exec(raw);
       if (!match) throw new KairoError("entree_invalide", "Curseur illisible : repars de la première page (sans curseur).");
       const [, updatedAt, id] = match;
-      all = all.filter((r) => r.updated_at < updatedAt || (r.updated_at === updatedAt && r.id > id));
+      cursor = { updatedAt, id };
     }
+    const all = await trackedApplications(ctx.db, limite + 1, cursor);
     const rows = all.slice(0, limite);
     const candidatures = rows.map((r) => ({
       id: r.id,

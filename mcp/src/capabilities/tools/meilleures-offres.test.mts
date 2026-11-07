@@ -25,7 +25,7 @@ describe("outil meilleures_offres", () => {
   it("rend les offres pertinentes triées par score, avec un total cohérent", async () => {
     const out = await run(client(), {});
     assert.equal(out.total_renvoye, out.offres.length);
-    assert.deepEqual(out.offres.map((o) => o.id).slice(0, 2), [IDS.googleStage, IDS.acmeJob]);
+    assert.deepEqual(out.offres.map((o) => o.id).slice(0, 2), [IDS.googleStage, IDS.eligibilityCase]);
   });
 
   it("résout un type en français ou en anglais", async () => {

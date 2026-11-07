@@ -116,6 +116,12 @@ class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
     return this;
   }
   or(expr: string): this {
+    const cursor = /^updated_at\.lt\.([^,]+),and\(updated_at\.eq\.([^,]+),id\.gt\.([^)]+)\)$/.exec(expr);
+    if (cursor) {
+      const [, before, same, afterId] = cursor;
+      this.filters.push((r) => r.updated_at < before || (r.updated_at === same && r.id > afterId));
+      return this;
+    }
     const conds = parseOrExpr(expr);
     this.filters.push((r) => conds.some((c) => typeof r[c.col] === "string" && likePatternToRegex(c.pattern).test(r[c.col] as string)));
     return this;

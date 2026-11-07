@@ -55,7 +55,7 @@ export default defineTool({
     // La file de l'Inbox (199) ; une base qui ne l'a pas encore : la lecture d'avant.
     const page = input.inclure_ignorees
       ? ({ disponible: false } as const)
-      : await readQueue(ctx.db, { ...filters, inclureDejaCandidate: true, inclureIgnorees: false });
+      : await readQueue(ctx.db, { ...filters, inclureDejaCandidate: true });
     if (page.disponible) return { offres: page.items, total_renvoye: page.items.length };
     const offres = (await bestOpportunities(ctx.db, { ...filters, inclureIgnorees: input.inclure_ignorees ?? false })).map(summaryOf);
     return { offres, total_renvoye: offres.length };

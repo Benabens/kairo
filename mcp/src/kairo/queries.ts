@@ -54,19 +54,28 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
   if (country) q = q.or(country.orExpr);
   else if (f.pays) q = q.ilike("location", likeContains(f.pays));
   if (f.entreprise) q = q.ilike("company", likeContains(f.entreprise));
+  const fetchLimit = Math.min(Math.max(f.limite * 5, f.limite), 500);
   const { data, error } = await q
     .order("score", { ascending: false, nullsFirst: false })
     .order("scraped_at", { ascending: false })
-    .limit(paysFetchLimit(f.limite, country !== null));
+    .limit(paysFetchLimit(fetchLimit, country !== null));
   if (error) throw fromDbError(error);
   let rows = (data ?? []) as unknown as OpportunityRow[];
-  if (!f.inclureIgnorees && rows.length > 0) {
-    const { data: ignored, error: ignoredError } = await sb.from("application").select("opportunity_id").eq("status", "ignored");
-    if (ignoredError) throw fromDbError(ignoredError);
-    const ids = new Set(((ignored ?? []) as { opportunity_id: string }[]).map((a) => a.opportunity_id));
+  if (rows.length > 0) {
+    let applications = sb
+      .from("application")
+      .select("opportunity_id,status")
+      .in(
+        "opportunity_id",
+        rows.map((row) => row.id),
+      );
+    if (f.inclureIgnorees) applications = applications.neq("status", "ignored");
+    const { data: tracked, error: trackedError } = await applications;
+    if (trackedError) throw fromDbError(trackedError);
+    const ids = new Set(((tracked ?? []) as { opportunity_id: string }[]).map((a) => a.opportunity_id));
     rows = rows.filter((row) => !ids.has(row.id));
   }
-  return filterByCountry(rows, country, f.limite);
+  return filterByCountry(rows, country, f.limite).slice(0, f.limite);
 }
 
 /** Détail d'une offre — null si absente ou hors de la lecture du compte (RLS). */
@@ -103,15 +112,20 @@ export async function upcomingDeadlines(sb: SupabaseClient, f: DeadlineFilters):
 }
 
 /** Candidatures suivies (hors « ignorées »), avec leur offre jointe — même lecture que le Pipeline. */
-export async function trackedApplications(sb: SupabaseClient, limite: number): Promise<TrackedApplicationRow[]> {
+export async function trackedApplications(
+  sb: SupabaseClient,
+  limite: number,
+  cursor?: { updatedAt: string; id: string },
+): Promise<TrackedApplicationRow[]> {
   const embed = `${APPLICATION_COLUMNS}, opportunity:${OPPORTUNITY_VIEW}!opportunity_id(${LIST_COLUMNS})`;
-  const { data, error } = await sb
+  let q = sb
     .from("application")
     .select(embed)
     .neq("status", "ignored")
     .order("updated_at", { ascending: false })
-    .order("id", { ascending: true })
-    .limit(limite);
+    .order("id", { ascending: true });
+  if (cursor) q = q.or(`updated_at.lt.${cursor.updatedAt},and(updated_at.eq.${cursor.updatedAt},id.gt.${cursor.id})`);
+  const { data, error } = await q.limit(limite);
   if (error) throw fromDbError(error);
   return (data ?? []) as unknown as TrackedApplicationRow[];
 }

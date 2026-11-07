@@ -9,7 +9,7 @@
 ## Mesures en lecture seule — compte de test, 07/11
 
 - Les 12 premières lignes de `inbox_queue` ne contiennent actuellement aucune candidature `ignored` : **12 avant, 12 après**. L'écart signalé (7/12) venait donc du chemin historique de `meilleures_offres`, pas de la RPC 199 actuelle.
-- Une page allégée de `suivi` de 25 lignes pèse **5 042 caractères** sur les champs de suivi avant ajout des offres, très sous la cible de 20 000 caractères ; les notes complètes ne sont plus présentes par défaut.
+- Une réponse structurée complète de `suivi` (25 lignes, références d'offres comprises) pèse **9 561 caractères**, sous la cible de 20 000 caractères ; les notes complètes ne sont plus présentes par défaut.
 
 ## Migration
 
