@@ -36,8 +36,9 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
      Google ou Resend à la réception) ET **prouvé pour l'employeur** (§ 1 bis), candidature en
      cours (Candidaté, Relancé, Réponse, Entretien — et, pour un refus, une carte en Refusé sans
      étape de refus ou en Sans nouvelles, 196), e-mail pas plus ancien que sa dernière étape ;
-     accusé de réception d'une candidature en Wishlist ou Repéré (elle passe en Candidaté — Q6
-     « accusé : toujours »), ou postérieur au refus de la même offre (nouveau cycle sur la MÊME
+     accusé de réception **ou invitation à un test** d'une candidature en Wishlist ou Repéré
+     (elle passe en Candidaté, et l'invitation ajoute l'étape test — décision du 07/11), ou accusé
+     postérieur au refus de la même offre (nouveau cycle sur la MÊME
      carte, nouvelle étape Candidaté ; jamais une seconde carte) ;
    - **à vérifier** — tout le reste qui aurait un effet, dont toute offre ; la raison est dite
      (rattachement ambigu, expéditeur non prouvé, domaine inconnu, lecture incertaine — dont une

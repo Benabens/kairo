@@ -23,6 +23,9 @@ Lecture prod uniquement (`supabase db query --linked`) et Gmail uniquement via
    forcé à `other`, test dédié sur la réponse enregistrée.
 7. **JPMorgan HackerRank** : vérifié en prod le 07/11 : le message « EMEA SEP 2027 » auparavant
    `no_title` est `applied`, rattaché à sa carte par la 200 (#131). Aucun correctif supplémentaire.
+8. **Flow Traders** : l'invitation OA authentifiée de `tradinginterview.com` restait en attente :
+   le domaine est maintenant explicite, une invitation prouvée vaut envoi, et l'intitulé court
+   « Trading Internship » rejoint en mots entiers l'unique carte « Summer Trading Internship ».
 
 Les réponses observées sont enregistrées et anonymisées dans
 `scraper/tests/fixtures/mail/missed_applications_0611.json` (domaine, objet, citation, jamais le
@@ -51,6 +54,10 @@ brief ; aucune mutation n'a été faite par cette session) :
 | Jump | Repéré → **Candidaté si rattachement unique** ; la carte Systems est déjà `applied` en prod |
 | Cloudflare | Repéré → **Candidaté si rattachement unique** ; la carte Austin est déjà `applied` en prod |
 | Amazon | DE `reading` → **accusé sûr** ; “Keep track…” → **noté `other`** |
+| Flow Traders | Repéré + invitation OA → **Candidaté + test en ligne** (rejeu local à blanc) |
+
+Le rejeu de la ligne Flow anonymisée contre Postgres local + 202 rend bien
+`domain → applied`, sans écriture (`--dry-run --rehearse-db`).
 
 Commande Cowork, après application de la 202 et disponibilité de Claude :
 
@@ -64,8 +71,10 @@ uv run python mail_replay.py --user <user_id> --apply
 
 - `scraper/tests/pg/embedded.sh reset` sur port local isolé : migrations 001→202 répétées.
 - Tests ciblés SQL : 83 passés ; lecture/preuve : 97 passés ; `ruff check .` vert.
+- Ajout Flow : 174 tests courrier/preuve/firmes passés sur Postgres local ; `ruff check .` vert.
 - Suite scraper : **3389 passés, 68 ignorés**, 1 avertissement préexistant, 6 min 59 s.
-- Migration **202**, remplacement compatible de `mail_decide` + réarmement ciblé de lignes, sur
+- Migration **202**, remplacement compatible de `mail_decide` + rapprochement d'intitulés en
+  mots entiers + réarmement ciblé de lignes, sur
   la base 200 vérifiée en prod ; retour arrière dans `supabase/rollback/202_mail_ack_cycles_down.sql` ;
   non appliquée (Cowork uniquement).
 - Skills lus/appliqués : diagnostic, TDD et revue à deux axes. La revue a fait ajouter la preuve

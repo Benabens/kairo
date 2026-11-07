@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from mail import found, gmail, platforms, proof
+from mail import found, gmail, platforms, proof, redecide
 from mail.message import Message
 
 REC = json.loads((Path(__file__).parent / "fixtures/mail/pending_0411.json").read_text())
@@ -95,6 +95,7 @@ def card(company: str, title: str = "Software Engineer Intern", app: str = "a-1"
         title=title,
         url=None,
         keys=keys,
+        official=tuple(sorted(proof.index().official_of(keys))),
         names=tuple(sorted(proof.index().names_of(keys))),
     )
 
@@ -208,3 +209,19 @@ def test_un_e_mail_n_emporte_jamais_plus_de_dix_cartes_possibles():
     many = Attachment(None, tuple(f"a-{i}" for i in range(14)), "Pinterest")
     out = payload(msg, many, Reading("other", None, True, None, None))
     assert out["candidates"] == [f"a-{i}" for i in range(10)]
+
+
+def test_le_rejeu_flow_traders_choisit_son_unique_carte_reperee():
+    sample = next(row for row in json.loads(
+        (Path(__file__).parent / "fixtures/mail/missed_applications_0611.json").read_text()
+    ) if row["case"] == "flow_traders")
+    candidate = card(sample["company"], sample["title"], status="saved")
+    item = redecide.attempt(
+        {"id": "00000000-0000-0000-0000-000000000001", "reading": sample["reading"],
+         "quote": sample["quote"], "sender_domain": sample["sender_domain"],
+         "subject": sample["subject"], "application_id": None,
+         "candidates": [candidate.application_id], "found_company": None},
+        [candidate], lambda _company, _names: [],
+    )
+    assert item["application_id"] == candidate.application_id
+    assert (item["sure"], item["proof"], item["why"]) == (True, "official", None)

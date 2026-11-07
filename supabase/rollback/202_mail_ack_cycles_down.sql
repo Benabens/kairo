@@ -1,5 +1,38 @@
 -- Restaure la fonction de décision de la migration 200. Les lignes déjà rejouées restent
 -- annulables depuis Courrier ; aucun effet utilisateur n'est supprimé silencieusement.
+create or replace function public.mail_same_candidature(
+  p_user uuid, p_keys text[], p_title text, p_offer uuid, p_at timestamptz, p_reading text
+) returns uuid[]
+language sql stable
+set search_path = ''
+as $$
+  select coalesce(array_agg(x.id order by x.updated_at desc), '{}')
+  from (
+    select a.id, a.updated_at
+    from public.application a
+    join public.opportunity o on o.id = a.opportunity_id
+    where a.user_id = p_user
+      and (
+        (p_offer is not null
+         and (a.opportunity_id = p_offer or o.duplicate_of = p_offer
+              or a.opportunity_id = (select o2.duplicate_of from public.opportunity o2 where o2.id = p_offer)))
+        or (a.status <> 'ignored'
+            and public.mail_post_key(p_title) <> ''
+            and public.company_key(o.company) = any (p_keys)
+            and public.mail_post_key(o.title) = public.mail_post_key(p_title)
+            and (a.status = 'saved'
+                 or abs(coalesce(a.applied_at, (a.created_at at time zone 'Europe/Zurich')::date)
+                        - (p_at at time zone 'Europe/Zurich')::date) <= 31
+                 or (p_reading <> 'ack'
+                     and coalesce(a.applied_at, (a.created_at at time zone 'Europe/Zurich')::date)
+                         between ((p_at at time zone 'Europe/Zurich') - interval '6 months')::date
+                             and (p_at at time zone 'Europe/Zurich')::date)))
+      )
+    order by a.updated_at desc
+    limit 10
+  ) x
+$$;
+
 create or replace function public.mail_decide(p_id uuid, p_why text)
 returns public.mail_message
 language plpgsql

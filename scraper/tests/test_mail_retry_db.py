@@ -240,6 +240,31 @@ def test_sans_abonnement_rien_ne_se_reessaie(db, people):
 # ---------------------------------------------------------------------------------------------
 
 
+def test_flow_traders_l_invitation_au_test_fait_partir_la_carte_reperee(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(
+        cur, alice, company="Flow Traders", title="Summer Trading Internship", status="saved"
+    )
+    row = discover(
+        cur,
+        alice,
+        sender_domain="tradinginterview.com",
+        subject="Your Flow Traders Application: Invite to complete online assessment",
+        quote=(
+            "If you are still interested in the Trading Internship role, "
+            "the next step is to complete our assessment"
+        ),
+        found_company="Flow Traders",
+        found_title="Trading Internship 2027",
+        found_proof="domain",
+        sender_proof="official",
+    )
+    assert (row["fate"], row["application_id"], row["step"]) == ("applied", app, "oa")
+    assert state(cur, app) == ("interview", "oa")
+    assert [s for s, _ in events(cur, app)] == ["oa"]
+
+
 def test_jpmorgan_l_accuse_oracle_hcm_fait_partir_la_carte_ignoree_puis_le_test_s_y_rattache(
     db, people
 ):

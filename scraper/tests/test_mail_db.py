@@ -642,6 +642,22 @@ def test_accuses_enregistres_font_passer_la_carte_en_candidate(
     assert state(cur, app) == ("applied", "sent")
 
 
+def test_invitation_test_enregistree_fait_partir_une_carte_reperee(db, people):
+    """Décision Ben 07/11 : un OA prouvé vaut candidature envoyée et ajoute l'étape test."""
+    alice, _ = people
+    cur = db.cursor()
+    sample = next(row for row in MISSED if row["case"] == "flow_traders")
+    app = candidature(cur, alice, company=sample["company"], title=sample["title"], status="saved")
+    row = record(
+        cur, alice, message(application_id=app, sender_domain=sample["sender_domain"],
+                            subject=sample["subject"], reading=sample["reading"],
+                            quote=sample["quote"], step="oa", sender_proof="official"),
+    )
+    assert (row["fate"], row["application_id"]) == ("applied", app)
+    assert state(cur, app) == ("interview", "oa")
+    assert events(cur, app) == [("oa", "email")]
+
+
 def test_un_accuse_sur_une_carte_reperee_la_passe_en_candidate(db, people):
     alice, _ = people
     cur = db.cursor()

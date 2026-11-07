@@ -1,6 +1,48 @@
--- Accusés de candidature : une carte Repéré/Wishlist devient Candidaté ; après un refus, un
--- accusé plus récent ouvre un nouveau cycle sur la même carte. Les accusés concernés déjà notés
--- sont remis dans le rejeu, sans créer de seconde carte.
+-- Accusés et invitations à un test : une carte Repéré/Wishlist devient Candidatée. Un intitulé
+-- cité peut être la version courte de celui de la carte (au moins deux mots entiers), comme dans
+-- le worker : « Trading Internship » rejoint « Summer Trading Internship » sans rapprochement flou.
+
+create or replace function public.mail_same_candidature(
+  p_user uuid, p_keys text[], p_title text, p_offer uuid, p_at timestamptz, p_reading text
+) returns uuid[]
+language sql stable
+set search_path = ''
+as $$
+  select coalesce(array_agg(x.id order by x.updated_at desc), '{}')
+  from (
+    select a.id, a.updated_at
+    from public.application a
+    join public.opportunity o on o.id = a.opportunity_id
+    cross join lateral (
+      select public.mail_post_key(o.title) card, public.mail_post_key(p_title) cited
+    ) k
+    where a.user_id = p_user
+      and (
+        (p_offer is not null
+         and (a.opportunity_id = p_offer or o.duplicate_of = p_offer
+              or a.opportunity_id = (select o2.duplicate_of from public.opportunity o2 where o2.id = p_offer)))
+        or (a.status <> 'ignored'
+            and k.cited <> '' and public.company_key(o.company) = any (p_keys)
+            and (k.card = k.cited
+                 or (cardinality(string_to_array(k.cited, ' ')) >= 2
+                     and (' ' || k.card || ' ') like ('% ' || k.cited || ' %'))
+                 or (cardinality(string_to_array(k.card, ' ')) >= 2
+                     and (' ' || k.cited || ' ') like ('% ' || k.card || ' %')))
+            and (a.status = 'saved'
+                 or abs(coalesce(a.applied_at, (a.created_at at time zone 'Europe/Zurich')::date)
+                        - (p_at at time zone 'Europe/Zurich')::date) <= 31
+                 or (p_reading <> 'ack'
+                     and coalesce(a.applied_at, (a.created_at at time zone 'Europe/Zurich')::date)
+                         between ((p_at at time zone 'Europe/Zurich') - interval '6 months')::date
+                             and (p_at at time zone 'Europe/Zurich')::date)))
+      )
+    order by a.updated_at desc
+    limit 10
+  ) x
+$$;
+
+-- Après un refus, un accusé plus récent ouvre un nouveau cycle sur la même carte. Les accusés
+-- concernés déjà notés sont remis dans le rejeu, sans créer de seconde carte.
 
 create or replace function public.mail_decide(p_id uuid, p_why text)
 returns public.mail_message
@@ -50,6 +92,9 @@ begin
         v_fate := 'pending'; v_why := 'not_live';
       else v_fate := 'noted'; end if;
     elsif v_row.reading = 'offer' then v_fate := 'pending'; v_why := 'offer';
+    elsif v_row.reading = 'assessment' and v_status in ('saved', 'ignored') then
+      if v_row.sure then v_fate := 'apply';
+      else v_fate := 'pending'; v_why := coalesce(v_why, 'reading'); end if;
     elsif not v_row.sure then v_fate := 'pending'; v_why := coalesce(v_why, 'reading');
     elsif v_status in ('saved', 'ignored') then v_fate := 'pending'; v_why := 'not_sent';
     elsif v_row.reading = 'rejection' and v_status = 'rejected' and not v_live then v_fate := 'noted';

@@ -52,7 +52,10 @@ firms:
   - {name: Five Rings, category: quant_trading, aliases: [Five Rings, Five Rings LLC]}
   - {name: Radix Trading, category: quant_trading, aliases: [Radix Trading, Radix Trading LLC]}
   - {name: Virtu, category: quant_trading, aliases: [Virtu Financial, Virtu]}
-  - {name: Flow Traders, category: quant_trading, aliases: [Flow Traders]}
+  # Les invitations authentifiées au test Flow Traders sont envoyées par la plateforme dédiée
+  # tradinginterview.com (réponse enregistrée du 02/11, décision de Ben du 07/11).
+  - {name: Flow Traders, category: quant_trading, aliases: [Flow Traders],
+     mail_domains: [tradinginterview.com]}
   - {name: Da Vinci, category: quant_trading, aliases: [Da Vinci, Da Vinci Derivatives, Da Vinci Trading]}
   - {name: Maven Securities, category: quant_trading, aliases: [Maven Securities]}
   - {name: Akuna Capital, category: quant_trading, aliases: [Akuna Capital]}
