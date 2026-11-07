@@ -227,7 +227,7 @@ def test_workday_dit_explicitement_que_l_annonce_n_existe_plus():
         route(
             "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/job/",
             422,
-            body='{"errorCode":"JOB_POSTING_NOT_FOUND","message":"Job Posting doesn\'t exist"}',
+            body=fixture("workday_job_doesnt_exist.json"),
         )
     )
     verdict = check_offer(http, WORKDAY_URL, source=NVIDIA.source, target=NVIDIA)

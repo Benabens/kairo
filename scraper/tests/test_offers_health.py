@@ -139,10 +139,11 @@ def test_sans_copie_directe_l_age_decide():
 def test_reprise_absente_du_board_complet_au_meme_titre_et_lieu_est_expiree():
     row = head_row(company="BlockTech", title="Software Engineer | Internship | Summer '27",
                    location="Amsterdam, North Holland, Netherlands")
+    board = json.loads(fixture("blocktech_board.json"))
     verdict = board_absence_verdict(
         row,
         BoardTarget("ashby", "BlockTech", "blocktech"),
-        [{"title": "Software Engineer | Internship | Summer '27", "location": "Singapore"}],
+        board["jobs"],
         complete=True,
     )
     assert (verdict.state, verdict.reason) == ("expired", "absent_from_employer_board")
