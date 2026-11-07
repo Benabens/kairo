@@ -57,7 +57,9 @@ export default defineTool({
       ? ({ disponible: false } as const)
       : await readQueue(ctx.db, { ...filters, inclureDejaCandidate: true });
     if (page.disponible) return { offres: page.items, total_renvoye: page.items.length };
-    const offres = (await bestOpportunities(ctx.db, { ...filters, inclureIgnorees: input.inclure_ignorees ?? false })).map(summaryOf);
+    const offres = (
+      await bestOpportunities(ctx.db, { ...filters, inclureIgnorees: input.inclure_ignorees ?? false, excludeTracked: true })
+    ).map(summaryOf);
     return { offres, total_renvoye: offres.length };
   },
 

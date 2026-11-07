@@ -41,6 +41,7 @@ export interface BestOpportunitiesFilters {
   scoreMin: number;
   limite: number;
   inclureIgnorees?: boolean;
+  excludeTracked?: boolean;
 }
 
 /**
@@ -61,7 +62,7 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
     .limit(paysFetchLimit(fetchLimit, country !== null));
   if (error) throw fromDbError(error);
   let rows = (data ?? []) as unknown as OpportunityRow[];
-  if (rows.length > 0) {
+  if (f.excludeTracked && rows.length > 0) {
     let applications = sb
       .from("application")
       .select("opportunity_id,status")
