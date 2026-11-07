@@ -15,11 +15,11 @@ returns text
 language sql immutable
 set search_path = pg_catalog, public
 as $$
-  select case
-    when lower(coalesce(substring(btrim(coalesce(p_url, '')) from '^[Hh][Tt][Tt][Pp][Ss]?://(?:[^/\\?#]*@)?([^/\\:?#@]+)'), ''))
-         ~ '(^|\.)amazon\.jobs$' then 'amazon'
-    else public.kairo_offer_platform_201(p_source, p_url)
-  end
+  select coalesce(
+    public.kairo_offer_platform_201(p_source, p_url),
+    case when lower(coalesce(substring(btrim(coalesce(p_url, '')) from '^[Hh][Tt][Tt][Pp][Ss]?://(?:[^/\\?#]*@)?([^/\\:?#@]+)'), ''))
+              ~ '(^|\.)amazon\.jobs$' then 'amazon' end
+  )
 $$;
 
 create or replace function public.kairo_account_required(p_platform text)
@@ -46,7 +46,7 @@ with base as materialized (
   select o.id,
          coalesce('geo:visa' = any (ou.rank_flags), false) as visa_required,
          coalesce((
-           select bool_or(coalesce((f ->> 'required')::boolean, false) and f ->> 'kind' = 'video')
+           select bool_or(coalesce((f ->> 'required')::boolean, false) and f ->> 'expects' = 'video')
            from public.application a
            cross join lateral jsonb_array_elements(
              case when jsonb_typeof(a.dossier -> 'fields') = 'array' then a.dossier -> 'fields' else '[]'::jsonb end
@@ -67,8 +67,21 @@ select coalesce(jsonb_object_agg(
 from badge b cross join base
 $$;
 
+-- Un renommage conserve les dépendances par OID. Recréer les corps consommateurs les relie aux
+-- nouvelles fonctions publiques (sinon inbox_view continuerait d'appeler `_201`).
+do $$
+declare definition text;
+begin
+  select pg_get_functiondef('public.inbox_standing_201(uuid[],date)'::regprocedure) into definition;
+  execute definition;
+  select pg_get_functiondef('public.inbox_view(text,date,timestamptz,text,text,text[],text[],text[],text,boolean,uuid[],text[],integer,integer)'::regprocedure) into definition;
+  execute definition;
+  select pg_get_functiondef('public.inbox_queue(date,integer,text,text,text,text,integer,boolean,text[])'::regprocedure) into definition;
+  execute definition;
+end
+$$;
+
 revoke all on function public.kairo_offer_platform(text, text) from public, anon;
 grant execute on function public.kairo_offer_platform(text, text) to authenticated, service_role;
 revoke all on function public.inbox_standing(uuid[], date) from public, anon;
 grant execute on function public.inbox_standing(uuid[], date) to authenticated, service_role;
-

@@ -355,7 +355,11 @@ export function applyStandingOf(src: StandingSources): Record<string, ApplyStand
         videoRequired: src.applications.some((a) => {
           if (a.opportunity_id !== o.id || !a.dossier || typeof a.dossier !== "object") return false;
           const fields = (a.dossier as { fields?: unknown }).fields;
-          return Array.isArray(fields) && fields.some((f) => f && typeof f === "object" && (f as { kind?: unknown }).kind === "video" && (f as { required?: unknown }).required === true);
+          return Array.isArray(fields) && fields.some((f) => {
+            if (!f || typeof f !== "object" || (f as { required?: unknown }).required !== true) return false;
+            const row = f as { expects?: unknown; extras?: { expects?: unknown } };
+            return row.expects === "video" || row.extras?.expects === "video";
+          });
         }),
       },
     };

@@ -228,8 +228,14 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
           <h2 id="set-cibles">Entreprises cibles</h2>
           <p className="set-intro">
             Les entreprises que tu vises. Leurs stages et programmes montent dans ton classement, les rêves plus que les cibles.
-            Une offre que tu ne peux pas prendre (doctorat demandé, pays hors de tes listes) ne monte pas : sa raison le dit.
+            Une exigence de niveau ou de langue peut encore les faire descendre.
           </p>
+          <Switch
+            label="Partout dans le monde"
+            hint="Tous les pays sont envisagés avec un visa à obtenir."
+            checked={profile.worldwide}
+            onChange={(e) => patch({ worldwide: e.target.checked })}
+          />
           {state.targetsAvailable ? (
             <TargetsPicker value={state.companyTargets} onChange={(list) => store.saveTargets(list)} />
           ) : (
@@ -254,16 +260,8 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
             ) : null}
           </div>
 
-          <Switch
-            label="Partout dans le monde"
-            hint="Tous les pays sont envisagés avec un visa à obtenir."
-            checked={profile.worldwide}
-            onChange={(e) => patch({ worldwide: e.target.checked })}
-          />
-
           <Field
             label="Pays sans visa"
-            effect="score"
             count={profile.workCountries.length}
             help="Là où tu peux travailler sans démarche. Le copilote y répond aussi « autorisé·e, sans parrainage » quand un formulaire le demande."
           >
@@ -272,7 +270,6 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
 
           <Field
             label="Pays avec visa"
-            effect="score"
             count={profile.visaCountries.length}
             help="Là où tu partirais avec un visa. Le copilote y répond « parrainage de visa requis »."
           >

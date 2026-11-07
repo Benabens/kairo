@@ -159,6 +159,11 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     const r = rng(1104);
     seed(A, r);
     seed(B, r);
+    psql(`insert into public.opportunity_user (user_id, opportunity_id, rank_flags)
+            select '${A}', id, array['geo:visa'] from public.opportunity where added_by = '${A}' order by id limit 1;
+          update public.application set dossier = jsonb_build_object('fields', jsonb_build_array(
+            jsonb_build_object('key', 'video', 'kind', 'unknown', 'required', true, 'expects', 'video')))
+            where id = (select id from public.application where user_id = '${A}' order by id limit 1);`);
   });
 
   after(() => {
@@ -171,6 +176,8 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
   it("chaque compte, chaque jour de référence : mêmes marques, mêmes drapeaux, mêmes adresses", () => {
     let flagged = 0;
     let applied = 0;
+    let visa = 0;
+    let video = 0;
     for (const user of [A, B]) {
       const ids = (json<{ id: string }[]>(`select json_agg(t) from (select id from public.opportunity where added_by = '${user}') t`) ?? []).map((x) => x.id);
       assert.ok(ids.length > 50);
@@ -180,11 +187,15 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
         for (const id of ids) assert.deepEqual(sql[id], ref[id], `${user} ${today} ${id}`);
         flagged += Object.values(ref).filter((s) => s.flag).length;
         applied += Object.values(ref).filter((s) => s.appliedCompany).length;
+        visa += Object.values(ref).filter((s) => s.badges?.visaRequired).length;
+        video += Object.values(ref).filter((s) => s.badges?.videoRequired).length;
       }
     }
     // Le tirage exerce bien les règles (sinon la preuve ne prouverait rien).
     assert.ok(flagged > 20, `drapeaux : ${flagged}`);
     assert.ok(applied > 100, `déjà candidaté : ${applied}`);
+    assert.ok(visa > 0, `visa : ${visa}`);
+    assert.ok(video > 0, `vidéo : ${video}`);
   });
 
   it("une règle non vérifiée ne se voit pas ; le Réseau d'un compte ne joue pas pour l'autre", () => {
@@ -205,7 +216,7 @@ describe("miroirs SQL des règles pures", { skip: URL ? false : "KAIRO_TEST_DB_U
   };
   const urls = [...URLS.filter((u): u is string => u !== null), ...vectors.recognized.map((v) => v.url), ...vectors.none, ...vectors.postings.map((v) => v.url),
     "https://www.linkedin.com/jobs/view/1", "https://LINKEDIN.com/x", "https://lnkd.in/abc", "https://www.indeed.co.uk/x", "https://indeed.fr/x",
-    "HTTPS://Jobs.Lever.co/acme/1", "https://a.b.com:8443/x", "https://localhost/x", "https:///x", " https://jobs.lever.co/x "];
+    "https://www.amazon.jobs/en/jobs/123/intern", "HTTPS://Jobs.Lever.co/acme/1", "https://a.b.com:8443/x", "https://localhost/x", "https:///x", " https://jobs.lever.co/x "];
 
   it("plateforme, agrégateur, adresse officielle, compte requis", () => {
     const sources = [null, "custom:manual", "ats:greenhouse:zeta", "ats:taleo:k", "ats:greenhouse:", "ats:nope:x", "linkedin"];

@@ -49,6 +49,7 @@ class AVideoIsNeverWrittenTests(unittest.TestCase):
         for key in ("p1", "p2"):
             left_to_her(self, f[key])
             self.assertIn("vidéo", f[key]["advice"]["why"])
+            self.assertEqual(f[key]["expects"], expects.VIDEO)
             self.assertEqual(f[key]["flag"], "a_remplir")
         self.assertIn("VIDEO PROMPTS", f["p1"]["advice"]["why"])
 
