@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { rng } from "./inbox-fixture.mts";
 
-const { applyStandingOf, windowStart } = await import("../apply-standing");
+const { applyStandingOf, samePosting, windowStart } = await import("../apply-standing");
 const { aggregatorOf, platformOfOffer, accountRequired } = await import("../ats");
 const { addWait, postKey } = await import("../company-history");
 const { isOfficialUrl } = await import("../official-form");
@@ -219,6 +219,35 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     const consumer = queue.rows.find((row) => row.id === CONSUMER_OFFER);
     assert.ok(consumer, `offre témoin absente : ${JSON.stringify(queue.rows.map((row) => row.id))}`);
     assert.equal(consumer.standing?.badges?.visaRequired, true);
+  });
+
+  it("une copie directe et sa reprise sont la même annonce en SQL et en TypeScript", () => {
+    const pairs = json<Array<{ a: string; ad: string | null; b: string; bd: string | null; same: boolean }>>(
+      `select json_agg(json_build_object('a', a.id, 'ad', a.duplicate_of, 'b', b.id, 'bd', b.duplicate_of,
+         'same', public.kairo_same_posting(a.id, b.id)))
+       from public.opportunity a join public.opportunity b on b.id = a.duplicate_of
+       where a.dedupe_hash like '${TAG}:%' limit 30`,
+      A,
+    );
+    assert.ok(pairs.length > 0, "le tirage doit contenir des copies");
+    for (const p of pairs) assert.equal(p.same, samePosting({ id: p.a, duplicate_of: p.ad }, { id: p.b, duplicate_of: p.bd }));
+  });
+
+  it("un refus sur la copie directe retire aussi la reprise de inbox_queue", () => {
+    const direct = "0a0a0a0a-0000-4000-8000-00000000d001";
+    const reprise = "0a0a0a0a-0000-4000-8000-00000000d002";
+    const app = "0a0a0a0a-0000-4000-8000-00000000d003";
+    psql(`insert into public.opportunity
+      (id,dedupe_hash,space,kind,title,company,location,url,source,description,added_by,scraped_at,duplicate_of)
+      values
+      ('${direct}','${TAG}:direct','internship','internship','Quant Intern','Delta','London','https://delta.example/jobs/1','ats:greenhouse:delta','x','${A}',now(),null),
+      ('${reprise}','${TAG}:reprise','internship','internship','Quant Intern','Delta','London','https://linkedin.com/jobs/view/1','linkedin','x','${A}',now(),'${direct}');
+      insert into public.opportunity_user (user_id,opportunity_id,score,score_reason) values
+        ('${A}','${direct}',90,'test'),('${A}','${reprise}',89,'test');
+      insert into public.application (id,user_id,opportunity_id,status,current_step,applied_at)
+        values ('${app}','${A}','${direct}','rejected','rejected','2026-10-01');`);
+    const out = json<{ rows: Array<{ id: string }> }>(`select public.inbox_queue('2026-11-07', 200)`, A);
+    assert.ok(!out.rows.some((r) => r.id === reprise), "la reprise d'une offre refusée ne doit pas revenir à candidater");
   });
 });
 

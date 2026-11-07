@@ -654,6 +654,18 @@ grant execute on function public.inbox_standing(uuid[], date) to authenticated, 
 -- -----------------------------------------------------------------------------
 -- 6. Inbox : corps de la 192, une clé de plus (`standing`, lignes de la fenêtre seulement).
 -- -----------------------------------------------------------------------------
+create or replace function public.kairo_same_posting(p_left uuid, p_right uuid)
+returns boolean language sql stable security invoker
+set search_path = pg_catalog, public
+as $$
+  select coalesce(l.duplicate_of, l.id) = coalesce(r.duplicate_of, r.id)
+  from public.opportunity l, public.opportunity r
+  where l.id = p_left and r.id = p_right
+$$;
+
+revoke all on function public.kairo_same_posting(uuid, uuid) from public, anon;
+grant execute on function public.kairo_same_posting(uuid, uuid) to authenticated, service_role;
+
 create or replace function public.inbox_view(
   p_space      text,
   p_today      date,
@@ -719,7 +731,7 @@ box as materialized (
   left join public.opportunity_user ou
     on ou.opportunity_id = o.id and ou.user_id = (select public.kairo_uid())
   where o.space = p_space
-    and not exists (select 1 from public.application a where a.opportunity_id = o.id and a.user_id = (select public.kairo_uid()))
+    and not exists (select 1 from public.application a where a.user_id = (select public.kairo_uid()) and public.kairo_same_posting(a.opportunity_id, o.id))
     and o.expired_at is null  -- 125 : une annonce retirée n'est plus à trier
 ),
 -- Filtres : palier coché, puis type, source, contact et échéance (inbox.ts `matchesDue`).
@@ -937,7 +949,9 @@ applied_firms as materialized (
 -- Les offres suivies par le compte : une anti-jointure par hachage (le plan générique d'une
 -- fonction SQL la ferait sinon en boucle, offre par offre).
 mine as materialized (
-  select a.opportunity_id from public.application a where a.user_id = (select public.kairo_uid())
+  select coalesce(o.duplicate_of, o.id) as opportunity_id
+  from public.application a join public.opportunity o on o.id = a.opportunity_id
+  where a.user_id = (select public.kairo_uid())
 ),
 -- La boîte : vivante, notée, sans candidature du compte, aux filtres simples.
 base as materialized (
@@ -946,7 +960,7 @@ base as materialized (
   from public.opportunity o
   join public.opportunity_user ou
     on ou.opportunity_id = o.id and ou.user_id = (select public.kairo_uid())
-  left join mine m on m.opportunity_id = o.id
+  left join mine m on m.opportunity_id = coalesce(o.duplicate_of, o.id)
   where m.opportunity_id is null
     and o.expired_at is null
     and ou.score is not null and ou.score >= coalesce(p_score_min, 1)

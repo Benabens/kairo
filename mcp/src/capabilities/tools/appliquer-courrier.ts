@@ -71,11 +71,7 @@ export default defineTool({
 
     const journal = new Journal();
     const unite = journal.unite(label, apres, "À vérifier");
-    if (action === "ignorer") {
-      unite.modification("mail_message", input.id, { fate: "pending" }, { fate: "dismissed" }, String(after.updated_at ?? ""));
-    } else {
-      unite.courrier(input.id, typeof after.updated_at === "string" ? after.updated_at : undefined);
-    }
+    unite.courrier(input.id, typeof after.updated_at === "string" ? after.updated_at : undefined, action === "ignorer");
     const annulation = await enregistrer(ctx, "appliquer_courrier", journal);
     return {
       statut: action === "ignorer" ? ("ignore" as const) : ("applique" as const),

@@ -142,6 +142,12 @@ export function capDb(today = TODAY, opts: CapDbOptions = {}): WriteDb {
             Object.assign(row, { fate: "undone", updated_at: new Date().toISOString() });
             return row;
           },
+          mail_reopen: (args, db) => {
+            const row = db.mail_message.find((m) => m.id === args.p_id);
+            if (!row) return { error: { code: "42501", message: "Message introuvable." } };
+            Object.assign(row, { fate: "pending", updated_at: new Date().toISOString() });
+            return row;
+          },
         },
   });
   const db = w.db;

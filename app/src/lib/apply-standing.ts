@@ -92,6 +92,11 @@ export interface StandingCopy {
   scraped_at: string;
 }
 
+/** Même annonce à travers sa ligne gardée et sa copie directe/agrégateur (miroir de `kairo_same_posting`). */
+export function samePosting(a: Pick<StandingCopy, "id" | "duplicate_of">, b: Pick<StandingCopy, "id" | "duplicate_of">): boolean {
+  return (a.duplicate_of ?? a.id) === (b.duplicate_of ?? b.id);
+}
+
 export interface StandingApplication {
   id: string;
   opportunity_id: string;
