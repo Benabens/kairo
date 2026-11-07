@@ -32,5 +32,6 @@ app : 1 318 tests verts (1 ignoré), TypeScript vert, ESLint sans erreur (un ave
 préexistant), build Next vert. Deux captures 1440/390 ont vérifié le responsive du serveur mais
 ont abouti à Connexion faute de session locale : le bandeau authentifié reste à contrôler dans
 la preview de PR. La première suite scraper avec la base locale a été invalidée par un reset
-concurrent (3 173 verts avant interruption) ; elle a été relancée proprement sans cette collision.
+concurrent (3 173 verts avant interruption) ; la relance propre est verte : 2 526 tests et
+401 sous-tests réussis, 944 ignorés.
 Migration 203 additive, non appliquée ; retour `supabase/rollback/203_mail_gmail_incident_down.sql`.
