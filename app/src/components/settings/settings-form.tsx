@@ -505,7 +505,7 @@ function StudiesSection({ studies: given, onChange }: { studies: Studies | null 
   );
 }
 
-/** Ligne de réglage : libellé, badge d'effet (exclut / note / alertes), aide courte. */
+/** Ligne de réglage : libellé, badge d'effet éventuel, aide courte. */
 function Field({
   label,
   effect,
@@ -514,7 +514,7 @@ function Field({
   children,
 }: {
   label: string;
-  effect: Effect;
+  effect?: Effect;
   count?: number;
   help: string;
   children: ReactNode;
@@ -530,9 +530,11 @@ function Field({
             </span>
           )}
         </b>
-        <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
-          {EFFECT_LABEL[effect]}
-        </span>
+        {effect ? (
+          <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
+            {EFFECT_LABEL[effect]}
+          </span>
+        ) : null}
         <span>{help}</span>
       </div>
       {children}
