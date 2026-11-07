@@ -143,7 +143,9 @@ def _check(http: PoliteHttp, url: str, target: BoardTarget | None) -> Verdict:
                 return Verdict("expired", "api_gone", f"le site {site} ne connaît plus l'annonce")
             body = exc.response.text[:2000]
             if target.provider == "workday" and re.search(
-                r"(?i)(?:job[_ ]posting[_ ]not[_ ]found|job posting does(?:n['’]t| not) exist)", body
+                r"(?i)(?:job[_ ]posting[_ ]not[_ ]found|"
+                r"job posting does(?:n['’]t| not) exist)",
+                body,
             ):
                 return Verdict("expired", "api_gone", f"le site {site} ne connaît plus l'annonce")
             return Verdict("unknown", evidence=f"HTTP {status}")

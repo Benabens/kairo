@@ -16,7 +16,14 @@ from __future__ import annotations
 
 from datetime import date
 
-from offers_health import Unread, aggregator_verdict, board_absence_verdict, board_plan, run_boards, run_head
+from offers_health import (
+    Unread,
+    aggregator_verdict,
+    board_absence_verdict,
+    board_plan,
+    run_boards,
+    run_head,
+)
 from scoring import top_firms
 from sources.ats import Listing
 from sources.boards.core import BoardTarget
