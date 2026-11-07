@@ -101,6 +101,44 @@ class PlaceTests(unittest.TestCase):
 
 
 class LevelTests(unittest.TestCase):
+    def test_a_hard_enrollment_country_requirement_closes_the_score(self) -> None:
+        seeker = Seeker.from_profile({**PROFILE, "school_country": "CH"})
+        got = rerank(
+            88,
+            BASE,
+            facts(
+                "NL",
+                eligibility=[{
+                    "kind": "enrolled_country",
+                    "quote": "Be enrolled in a Dutch University in a Bachelor or a Master",
+                    "countries": ["NL"],
+                }],
+            ),
+            seeker,
+        )
+        self.assertEqual(got.score, 26)
+        self.assertEqual(got.flags, ("eligibilite:non",))
+        self.assertIn("non éligible", got.reason)
+        self.assertIn("Réservé aux étudiants inscrits : Pays-Bas", got.reason)
+        self.assertIn("Be enrolled in a Dutch University", got.reason)
+
+    def test_a_hard_requirement_with_an_incomplete_profile_stays_to_verify(self) -> None:
+        got = rerank(
+            88,
+            BASE,
+            facts(
+                "NL",
+                eligibility=[{
+                    "kind": "enrolled_country",
+                    "quote": "Be enrolled in a Dutch University",
+                    "countries": ["NL"],
+                }],
+            ),
+            SEEKER,
+        )
+        self.assertEqual(got.score, 79)
+        self.assertEqual(got.flags, ("eligibilite:à-vérifier",))
+
     def test_a_master_asked_from_a_bachelor_student(self) -> None:
         got = rerank(
             88, BASE, facts("FR", level="msc", level_sure=True, level_quote="fin d’études"), SEEKER
@@ -321,7 +359,7 @@ class VersionTests(unittest.TestCase):
             }
         )
         self.assertEqual(version(SEEKER), version(same))
-        self.assertTrue(version(SEEKER).startswith("rank-v7-"))
+        self.assertTrue(version(SEEKER).startswith("rank-v8-"))
 
 
 if __name__ == "__main__":

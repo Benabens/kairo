@@ -71,7 +71,14 @@ import type {
 } from "./types";
 import { profileMakesScoresStale } from "./llm-jobs";
 import { cleanLanguages, cleanPlaces, feasibilityChanged } from "./feasibility";
-import { cleanCitizenships, cleanCountry, cleanSchool, cleanStudyYear, studiesChanged } from "./research";
+import {
+  cleanCitizenships,
+  cleanCountry,
+  cleanGraduationYear,
+  cleanSchool,
+  cleanStudyYear,
+  studiesChanged,
+} from "./research";
 import { DEFAULT_PIPELINE_PREFS, parsePipelinePrefs, type PipelinePrefs } from "./pipeline-board";
 import { readPipelinePrefs } from "./pipeline-prefs";
 import { parseCompanyProcesses, type CompanyProcess } from "./company-process";
@@ -326,6 +333,7 @@ interface ProfileRow {
   school_country?: string | null;
   citizenships?: string[] | null;
   study_year?: number | null;
+  graduation_year?: number | null;
 }
 
 export function toOpportunity(row: OpportunityRow): Opportunity {
@@ -640,6 +648,7 @@ function toProfile(row: ProfileRow): Profile {
             schoolCountry: row.school_country ?? null,
             citizenships: row.citizenships ?? [],
             studyYear: cleanStudyYear(row.study_year ?? null),
+            graduationYear: cleanGraduationYear(row.graduation_year ?? null),
           },
   };
 }
@@ -1637,6 +1646,7 @@ export async function persistProfile(
           schoolCountry: prev.school_country ?? null,
           citizenships: prev.citizenships ?? [],
           studyYear: prev.study_year ?? null,
+          graduationYear: prev.graduation_year ?? null,
         },
         profile.studies,
       ));
@@ -1666,15 +1676,21 @@ export async function writeProfileFields<T extends { alert_email?: boolean }>(
   if (error) throw new Error(error.message);
 }
 
-const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [["alert_email"], ["school", "school_country", "citizenships", "study_year"], ["worldwide"]];
+const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [
+  ["alert_email"],
+  ["school", "school_country", "citizenships", "study_year"],
+  ["worldwide"],
+  ["graduation_year"],
+];
 
 /** Les colonnes des études (192), nettoyées comme la base les borne. */
-export function studiesColumns(s: Studies): { school: string | null; school_country: string | null; citizenships: string[]; study_year: number | null } {
+export function studiesColumns(s: Studies): { school: string | null; school_country: string | null; citizenships: string[]; study_year: number | null; graduation_year: number | null } {
   return {
     school: cleanSchool(s.school) || null,
     school_country: cleanCountry(s.schoolCountry),
     citizenships: cleanCitizenships(s.citizenships),
     study_year: cleanStudyYear(s.studyYear),
+    graduation_year: cleanGraduationYear(s.graduationYear ?? null),
   };
 }
 

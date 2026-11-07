@@ -1,0 +1,13 @@
+{
+  "description": "Be enrolled in a Dutch University in a Bachelor or a Master. Graduate in summer 2028.",
+  "response": {
+    "degree_country": {
+      "value": "NL",
+      "quote": "Be enrolled in a Dutch University in a Bachelor or a Master"
+    },
+    "graduation_year": {
+      "value": 2028,
+      "quote": "Graduate in summer 2028"
+    }
+  }
+}

@@ -42,6 +42,7 @@ from typing import Any
 from dedupe import direct_posting
 from liveness import Verdict, check_offer, is_aggregator
 from scoring import ranking, top_firms
+from scoring.geo import city_keys
 from sources.ats import Listing
 from sources.boards import posting_id_of
 from sources.boards.core import BoardTarget
@@ -199,6 +200,75 @@ def aggregator_verdict(
     return Verdict("open")
 
 
+_COMPLETE_BOARD_PROVIDERS = frozenset({"greenhouse", "lever", "ashby"})
+
+
+def board_absence_verdict(
+    row: dict,
+    target: BoardTarget,
+    listed: list[dict],
+    *,
+    complete: bool,
+    partial: bool = False,
+) -> Verdict:
+    """Preuve de retrait d'une reprise : le board entier de l'employeur est lu et aucune
+    annonce au même intitulé ET au même lieu n'y figure. Une couverture partielle ne conclut
+    jamais. L'égalité est déterministe (titre normalisé, villes exactes), sans fuzzy."""
+    if partial or not complete:
+        return Verdict("unknown", evidence="board employeur partiel : absence non concluante")
+    title = " ".join(str(row.get("title") or "").casefold().split())
+    places = set(city_keys(str(row.get("location") or "")))
+    if not title or not places:
+        return Verdict("unknown", evidence="titre ou lieu insuffisant pour comparer au board")
+    for item in listed:
+        other_title = " ".join(str(item.get("title") or "").casefold().split())
+        if other_title == title and places & set(city_keys(str(item.get("location") or ""))):
+            return Verdict("open")
+    return Verdict(
+        "expired",
+        "absent_from_employer_board",
+        f"absente du board complet de {target.name} au même titre et lieu",
+    )
+
+
+def _target_for_row(row: dict, targets: dict[str, BoardTarget]) -> BoardTarget | None:
+    key = top_firms.name_key(row.get("company"))
+    return next((t for t in targets.values() if top_firms.name_key(t.name) == key), None)
+
+
+def _board_absence(
+    client: Any,
+    row: dict,
+    targets: dict[str, BoardTarget],
+    listings: dict[str, Listing],
+) -> Verdict | None:
+    target = _target_for_row(row, targets)
+    listing = listings.get(target.source) if target is not None else None
+    if (
+        target is None
+        or target.provider not in _COMPLETE_BOARD_PROVIDERS
+        or listing is None
+        or not listing.complete
+        or not listing.urls
+    ):
+        return None
+    firm = top_firms.load().firm_of(row.get("company"))
+    partial = bool(firm and firm.partial)
+    listed = (
+        client.table("opportunity")
+        .select("title,location,url")
+        .eq("source", target.source)
+        .is_("expired_at", "null")
+        .execute()
+        .data
+    ) or []
+    keys = {_key(url, target.provider) for url in listing.urls}
+    listed = [r for r in listed if _key(r.get("url") or "", target.provider) in keys]
+    if not listed:
+        return None
+    return board_absence_verdict(row, target, listed, complete=True, partial=partial)
+
+
 # --------------------------------------------------------------------------- #
 # Passes (service_role)
 # --------------------------------------------------------------------------- #
@@ -245,6 +315,19 @@ def _expiry_item(row: dict, verdict: Verdict) -> dict[str, str]:
 def latest_listing() -> Path | None:
     found = sorted(OUTPUT_DIR.glob("opportunities_*.listing.json"))
     return found[-1] if found else None
+
+
+def current_listings(path: Path | None = None, *, today: date | None = None) -> dict[str, Listing]:
+    path = path or latest_listing()
+    if path is None or not path.exists():
+        return {}
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if _day(doc.get("scanned_at")) != (today or date.today()):
+        return {}
+    return {
+        source: Listing(bool(raw.get("complete")), tuple(raw.get("urls") or ()))
+        for source, raw in (doc.get("boards") or {}).items()
+    }
 
 
 def run_boards(
@@ -298,15 +381,18 @@ def _direct_copies(client: Any, row: dict) -> list[dict]:
 
 def _verdict(
     client: Any, http: Any, row: dict, targets: dict[str, BoardTarget], *, today: date,
-    max_age: int, unread: Unread | None = None,
+    max_age: int, unread: Unread | None = None, listings: dict[str, Listing] | None = None,
 ) -> Verdict:
     """Le verdict d'une offre : une reprise d'agrégateur n'est jamais lue (sa copie directe ou
     son âge), toute autre annonce est interrogée (`liveness.check_offer`)."""
     source = row.get("source") or ""
     if is_aggregator(row.get("url"), source):
-        return aggregator_verdict(
-            row, _direct_copies(client, row), today=today, max_age=max_age, unread=unread
-        )
+        direct = _direct_copies(client, row)
+        if not direct:
+            absent = _board_absence(client, row, targets, listings or {})
+            if absent is not None and absent.state != "unknown":
+                return absent
+        return aggregator_verdict(row, direct, today=today, max_age=max_age, unread=unread)
     return check_offer(http, row.get("url") or "", source=source, target=targets.get(source))
 
 
@@ -353,6 +439,7 @@ def run_head(
     today: date | None = None,
     max_age: int = AGGREGATOR_MAX_AGE_DAYS,
     dry_run: bool = False,
+    listings: dict[str, Listing] | None = None,
 ) -> Counter:
     today = today or date.today()
     unread = load_unread(client, targets.values())
@@ -365,7 +452,8 @@ def run_head(
     checked: list[str] = []
     for row in (rows or [])[:limit]:
         verdict = _verdict(
-            client, http, row, targets, today=today, max_age=max_age, unread=unread
+            client, http, row, targets, today=today, max_age=max_age, unread=unread,
+            listings=listings,
         )
         report[verdict.state] += 1
         if verdict.state == "expired":
@@ -381,7 +469,8 @@ def run_head(
 
 
 def run_check(client: Any, http: Any, offer_id: str, targets: dict[str, BoardTarget],
-              *, max_age: int = AGGREGATOR_MAX_AGE_DAYS, dry_run: bool = False) -> Verdict:
+              *, max_age: int = AGGREGATOR_MAX_AGE_DAYS, dry_run: bool = False,
+              listings: dict[str, Listing] | None = None) -> Verdict:
     found = (
         client.table("opportunity").select("id,url,source,company,title,posted_at,scraped_at,"
                                            "duplicate_of,added_by,expired_at")
@@ -394,7 +483,8 @@ def run_check(client: Any, http: Any, offer_id: str, targets: dict[str, BoardTar
         return Verdict("expired", evidence="déjà expirée")
     unread = load_unread(client, targets.values())
     verdict = _verdict(
-        client, http, row, targets, today=date.today(), max_age=max_age, unread=unread
+        client, http, row, targets, today=date.today(), max_age=max_age, unread=unread,
+        listings=listings,
     )
     if verdict.state == "expired":
         _expire(client, [_expiry_item(row, verdict)], dry_run)
@@ -445,12 +535,12 @@ def main(argv: list[str] | None = None) -> int:
                   f"({args.per_account} par compte)")
             report = run_head(client, http, targets, per_account=args.per_account,
                               limit=args.limit, max_age=args.aggregator_days,
-                              dry_run=args.dry_run)
+                              dry_run=args.dry_run, listings=current_listings())
         else:
             if not args.offer:
                 ap.error("--offer est requis pour la passe check")
             verdict = run_check(client, http, args.offer, targets, max_age=args.aggregator_days,
-                                dry_run=args.dry_run)
+                                dry_run=args.dry_run, listings=current_listings())
             print(f"{args.offer} : {verdict.state} {verdict.reason or ''} {verdict.evidence}")
             return 0
     took = (datetime.now() - started).total_seconds()

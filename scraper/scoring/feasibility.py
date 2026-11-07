@@ -55,7 +55,8 @@ from .top_firms import Target
 # v6 (26/10/2026) : éligibilité d'un programme de recherche.
 # v7 (06/11/2026) : visa à obtenir et pays hors liste ne baissent plus la note ; seul un refus
 # explicite de sponsoring la baisse, avec un plancher Inbox pour les entreprises cibles.
-RANK_VERSION = "rank-v7"
+# v8 (07/11/2026) : critères durs cités confrontés au profil, par-dessus les règles visa v7.
+RANK_VERSION = "rank-v8"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
@@ -264,6 +265,7 @@ def version(seeker: Seeker, targets: str = "") -> str:
             who.school_country,
             sorted(who.citizenships),
             who.study_year,
+            who.graduation_year,
         ]
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return f"{RANK_VERSION}-{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:12]}"
@@ -399,7 +401,13 @@ def _eligibility(
     verdict = el.judge(el.conditions_from(raw), seeker.applicant)
     if verdict.status == el.NON_ELIGIBLE:
         first = next(g for g in verdict.gaps if g["niveau"] == "hors_cible")
-        return _NOT_ELIGIBLE_FACTOR, f"non éligible : {first['exigence']}", ["eligibilite:non"]
+        quote = str(first.get("citation") or "").strip()
+        cited = f" — « {quote} »" if quote else ""
+        return (
+            _NOT_ELIGIBLE_FACTOR,
+            f"non éligible : {first['exigence']}{cited}",
+            ["eligibilite:non"],
+        )
     if verdict.status == el.A_VERIFIER:
         return _ELIGIBILITY_UNSURE_FACTOR, "éligibilité à vérifier", ["eligibilite:à-vérifier"]
     return 1.0, None, ["eligibilite:ok"]

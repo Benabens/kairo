@@ -293,7 +293,14 @@ def me_from_profile(row: dict | None) -> dict:
     row = row or {}
     return {
         "declared_in_app": True,
-        "identity": {"study_level": row.get("study_level") or None},
+        "identity": {
+            "study_level": row.get("study_level") or None,
+            "school": row.get("school") or None,
+            "enrollment_country": row.get("school_country") or None,
+            "citizenships": row.get("citizenships") or [],
+            "study_year": row.get("study_year"),
+            "graduation_year": row.get("graduation_year"),
+        },
         "availability": {
             "earliest_start": row.get("earliest_start") or None,
             "max_full_time_months": row.get("max_full_time_months") or None,

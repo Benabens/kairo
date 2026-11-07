@@ -42,6 +42,7 @@ CONDITION_KINDS = (
     "enrolled_country",  # réservé aux étudiants inscrits dans un pays
     "citizenship",  # réservé aux citoyens (et résidents permanents) d'un pays
     "study_year",  # année d'études
+    "graduation_year",
     "study_level",  # niveau (bachelor, master, doctorat)
 )
 
@@ -136,6 +137,7 @@ class Applicant:
     work_countries: frozenset[str] = frozenset()
     study_level: str | None = None
     study_year: int | None = None
+    graduation_year: int | None = None
     # Le registre, pour nommer les établissements : hors de l'égalité et de l'empreinte.
     institutions: dict[str, Institution] = field(default_factory=dict, compare=False, hash=False)
 
@@ -156,6 +158,11 @@ class Applicant:
             ),
             study_level=row.get("study_level") or None,
             study_year=int(year) if isinstance(year, int) and year > 0 else None,
+            graduation_year=(
+                int(row["graduation_year"])
+                if isinstance(row.get("graduation_year"), int)
+                else None
+            ),
             institutions=institutions,
         )
 
@@ -326,6 +333,16 @@ def _years(cond: Condition, who: Applicant) -> tuple[str, str]:
     return _OK, note
 
 
+def _graduation(cond: Condition, who: Applicant) -> tuple[str, str]:
+    if who.graduation_year is None:
+        return _RISK, "ton année de diplôme n'est pas renseignée (Réglages › Études)"
+    year = who.graduation_year
+    ok = (cond.year_min is None or year >= cond.year_min) and (
+        cond.year_max is None or year <= cond.year_max
+    )
+    return (_OK if ok else _OUT), f"toi : diplôme prévu en {year}"
+
+
 _LEVEL_LABEL = {"bsc": "bachelor", "msc": "master", "phd": "doctorat"}
 # `bsc_final` (dernière année de bachelor) est un bachelor.
 _LEVEL_OF = {"bsc": "bsc", "bsc_final": "bsc", "msc": "msc", "phd": "phd"}
@@ -386,6 +403,8 @@ def _requirement(cond: Condition, who: Applicant) -> tuple[str, str]:
         return "inscription", f"Réservé aux étudiants inscrits : {where}"
     if cond.kind == "study_year":
         return "annee", f"Année d'études : {_years_label(cond)}"
+    if cond.kind == "graduation_year":
+        return "annee_diplome", f"Année de diplôme : {_years_label(cond)}"
     if cond.kind == "study_level":
         levels = " ou ".join(_LEVEL_LABEL.get(lv, lv) for lv in cond.levels) or "?"
         if cond.negated:
@@ -401,6 +420,7 @@ _RULES = {
     "citizenship": _citizenship,
     "enrolled_country": _enrolled,
     "study_year": _years,
+    "graduation_year": _graduation,
     "study_level": _level,
 }
 _RANK = {_OUT: 0, _RISK: 1, _OK: 2}
