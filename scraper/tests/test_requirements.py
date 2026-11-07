@@ -88,6 +88,22 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(req["graduation_year"]["value"], 2028)
         self.assertEqual(dropped, [])
 
+    def test_graduation_year_and_citizenship_must_match_their_quotes(self) -> None:
+        text = "Applicants must be US citizens. Graduate in summer 2028."
+        req, dropped = validate(
+            _row(text),
+            {
+                "graduation_year": {"value": 2027, "quote": "Graduate in summer 2028"},
+                "citizenship_countries": {
+                    "value": ["CA"],
+                    "quote": "Applicants must be US citizens",
+                },
+            },
+        )
+        self.assertIsNone(req["graduation_year"]["value"])
+        self.assertIsNone(req["citizenship_countries"]["value"])
+        self.assertEqual(len(dropped), 2)
+
     def test_sony_object_is_fully_cited_and_kept(self) -> None:
         req, dropped = validate(_row(), SONY_OBJ)
         self.assertEqual(dropped, [])

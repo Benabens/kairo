@@ -299,6 +299,7 @@ def me_from_profile(row: dict | None) -> dict:
             "enrollment_country": row.get("school_country") or None,
             "citizenships": row.get("citizenships") or [],
             "study_year": row.get("study_year"),
+            "graduation_year": row.get("graduation_year"),
         },
         "availability": {
             "earliest_start": row.get("earliest_start") or None,

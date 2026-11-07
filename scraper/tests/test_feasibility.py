@@ -120,6 +120,7 @@ class LevelTests(unittest.TestCase):
         self.assertEqual(got.flags, ("eligibilite:non",))
         self.assertIn("non éligible", got.reason)
         self.assertIn("Réservé aux étudiants inscrits : Pays-Bas", got.reason)
+        self.assertIn("Be enrolled in a Dutch University", got.reason)
 
     def test_a_hard_requirement_with_an_incomplete_profile_stays_to_verify(self) -> None:
         got = rerank(

@@ -855,9 +855,10 @@ def read(offer: dict) -> dict:
         graduation = requirements.get("graduation_year") or {}
         if graduation.get("value") and graduation.get("quote"):
             conditions.append({
-                "kind": "study_year",
+                "kind": "graduation_year",
                 "quote": graduation["quote"],
-                "readable": False,
+                "year_min": graduation["value"],
+                "year_max": graduation["value"],
             })
         if conditions:
             facts["eligibility"] = conditions

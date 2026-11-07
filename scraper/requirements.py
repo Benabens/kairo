@@ -485,11 +485,24 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
         "value",
         lambda v: v if isinstance(v, int) and 2020 <= v <= 2100 else None,
     )
+    grad = out["graduation_year"]
+    if grad["value"] and not re.search(rf"(?<!\d){grad['value']}(?!\d)", grad["quote"]):
+        dropped.append(f"graduation_year={grad['value']!r} : année absente de la citation")
+        out["graduation_year"] = {"value": None, "quote": ""}
     raw_cit = obj.get("citizenship_countries")
     raw_cit = raw_cit if isinstance(raw_cit, dict) else {}
     countries = [_country(v) for v in raw_cit.get("value") or []]
     countries = [v for v in countries if v]
     cit_quote = _cited(raw_cit.get("quote"), folded) if countries else None
+    named = {
+        code
+        for name, code in _COUNTRY_CODE.items()
+        if re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", cit_quote or "")
+    }
+    if countries and not set(countries) <= named:
+        dropped.append("citizenship_countries : pays absent de la citation")
+        countries = []
+        cit_quote = None
     if countries and cit_quote is None:
         dropped.append("citizenship_countries : citation absente ou introuvable")
         countries = []
@@ -781,7 +794,7 @@ def fetch_candidates(
 
 _PROFILE_COLUMNS = (
     "study_level,earliest_start,max_full_time_months,work_countries,languages,"
-    "school,school_country,citizenships,study_year"
+    "school,school_country,citizenships,study_year,graduation_year"
 )
 
 
