@@ -184,6 +184,7 @@ export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, 
 }
 
 export interface MessageDetecte {
+  message_id: string;
   recu_le: string;
   canal: "Gmail" | "adresse de suivi";
   domaine_expediteur: string | null;
@@ -204,7 +205,7 @@ export interface Courrier {
   disponible: boolean;
   depuis: string;
   messages: MessageDetecte[];
-  gmail: { connecte: boolean; connecte_le: string | null; a_reconnecter: boolean } | null;
+  gmail: { connecte: boolean; connecte_le: string | null; derniere_lecture_le?: string; a_reconnecter: boolean } | null;
 }
 
 /** Texte tiers d'un e-mail : une ligne, bornée, sans coordonnées. */
@@ -230,12 +231,12 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
   // Base sans la 176 : on relit sans les colonnes des candidatures trouvées (comme l'app, `mail-db.ts`).
   let lu = await lireOuAbsent<MailRow>(query(MAIL_COLUMNS));
   if (!lu.disponible) lu = await lireOuAbsent<MailRow>(query(MAIL_COLUMNS_155));
-  const gmail = await lireOuAbsent<{ connected_at: string | null; error: string | null; reconnect?: boolean | null }>(() =>
-    sb.from("mail_gmail").select("connected_at,error").limit(1),
+  const gmail = await lireOuAbsent<{ connected_at: string | null; error: string | null; last_synced_at?: string | null; reconnect?: boolean | null }>(() =>
+    sb.from("mail_gmail").select("connected_at,error,last_synced_at").limit(1),
   );
   const g = gmail.rows[0];
   const gmailState = gmail.disponible
-    ? { connecte: Boolean(g?.connected_at), connecte_le: jour(g?.connected_at), a_reconnecter: Boolean(g?.error) }
+    ? { connecte: Boolean(g?.connected_at), connecte_le: jour(g?.connected_at), ...(jour(g?.last_synced_at) ? { derniere_lecture_le: jour(g?.last_synced_at) as string } : {}), a_reconnecter: Boolean(g?.error) }
     : null;
   if (!lu.disponible) return { disponible: false, depuis, messages: [], gmail: gmailState };
 
@@ -257,6 +258,7 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
     const appId = r.application_id ?? r.created_application ?? null;
     const app = appId ? apps.get(appId) : undefined;
     return {
+      message_id: r.id,
       recu_le: jour(r.received_at) ?? "",
       canal: r.channel === "gmail" ? "Gmail" : "adresse de suivi",
       domaine_expediteur: tiers(r.sender_domain, 120),

@@ -1,12 +1,15 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
-import { asKairoError } from "../../core/errors.js";
+import { asKairoError, KairoError } from "../../core/errors.js";
 import { ANNULATION_MAX_UNITES, annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import {
   addActivity,
   assertWriteAccess,
   type CandidatureRow,
   candidatureById,
+  candidatureForOffer,
+  createCandidature,
+  offerBrief,
   stableUuid,
   statusBefore,
   updateStatus,
@@ -23,22 +26,30 @@ const LIGNE = z.object({
   etape_precedente: z.string().nullable(),
   message: z.string(),
 });
+const DEMANDE = z.object({
+  candidature_id: uuidArg("candidature_id").optional(),
+  offre_id: uuidArg("offre_id").optional(),
+  etape: z.string().trim().min(1).describe(ETAPE_DESCRIPTION),
+  date: z.iso.date().optional(),
+}).refine((v) => Boolean(v.candidature_id) !== Boolean(v.offre_id), "Indique candidature_id OU offre_id.");
 
 export default defineTool({
   name: "changer_etape_lot",
   title: "Changer l'étape de plusieurs candidatures",
   description:
-    `Déplace jusqu'à ${ANNULATION_MAX_UNITES} candidatures du Pipeline vers UNE même étape (Candidaté, Refusé, Sans nouvelles…), ` +
+    `Applique jusqu'à ${ANNULATION_MAX_UNITES} changements datés, chacun par candidature_id OU offre_id (carte créée si besoin), ` +
     "en une seule confirmation de la personne : l'aperçu les liste toutes, le résultat dit ce qui s'est passé ligne par " +
     "ligne, et un seul jeton `annuler` défait tout le lot. Comme `changer_etape` pour chacune. N'envoie rien à l'employeur.",
   input: z.object({
-    candidature_ids: z
-      .array(uuidArg("candidature_id"))
+    lignes: z
+      .array(DEMANDE)
       .min(1)
       .max(ANNULATION_MAX_UNITES)
+      .optional()
       .describe(`Identifiants des candidatures (rendus par \`suivi\`), ${ANNULATION_MAX_UNITES} au plus.`),
-    etape: z.string().trim().min(1).describe(ETAPE_DESCRIPTION),
-  }),
+    candidature_ids: z.array(uuidArg("candidature_id")).min(1).max(ANNULATION_MAX_UNITES).optional().describe("Compatibilité : lot vers une même étape."),
+    etape: z.string().trim().min(1).optional().describe(ETAPE_DESCRIPTION),
+  }).refine((v) => Boolean(v.lignes) || Boolean(v.candidature_ids && v.etape), "Indique lignes, ou candidature_ids + etape."),
   output: z.object({
     statut: z.enum(["fait", "partiel", "rien_a_faire", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
     etape: z.string(),
@@ -48,12 +59,15 @@ export default defineTool({
   }),
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
-  async run(ctx, { candidature_ids, etape }) {
-    const target = etapeCible(etape);
-    const cible = stepLabel(target);
-    const ids = [...new Set(candidature_ids.map((id) => id.toLowerCase()))];
-    const lus: { id: string; app: CandidatureRow | null }[] = [];
-    for (const id of ids) lus.push({ id, app: await candidatureById(ctx.db, id) });
+  async run(ctx, input) {
+    const source: z.infer<typeof DEMANDE>[] = input.lignes ?? (input.candidature_ids ?? []).map((candidature_id) => ({ candidature_id, etape: input.etape as string }));
+    const demandes = source.map((d) => ({ ...d, target: etapeCible(d.etape), date: d.date ?? ctx.clock.today(), dateExplicite: Boolean(d.date) }));
+    const lus: { id: string; app: CandidatureRow | null; offreId?: string; target: ReturnType<typeof etapeCible>; date: string; dateExplicite: boolean }[] = [];
+    for (const d of demandes) {
+      const app = d.candidature_id ? await candidatureById(ctx.db, d.candidature_id) : await candidatureForOffer(ctx.db, d.offre_id as string);
+      if (!app && d.offre_id && !(await offerBrief(ctx.db, d.offre_id))) throw new KairoError("introuvable", `Offre introuvable : ${d.offre_id}.`);
+      lus.push({ id: app?.id ?? d.offre_id as string, app, offreId: d.offre_id, target: d.target, date: d.date, dateExplicite: d.dateExplicite });
+    }
 
     type Ligne = z.infer<typeof LIGNE>;
     const ligne = (id: string, app: CandidatureRow | null, statut: Ligne["statut"], message: string): Ligne => ({
@@ -63,30 +77,30 @@ export default defineTool({
       etape_precedente: app ? stepLabel(app.status) : null,
       message,
     });
-    const aDeplacer = lus.filter((l): l is { id: string; app: CandidatureRow } => l.app !== null && l.app.status !== target);
+    const aDeplacer = lus.filter((l) => (l.app === null && Boolean(l.offreId)) || (l.app !== null && (l.app.status !== l.target || (l.dateExplicite && l.target === "applied" && l.app.applied_at !== l.date))));
     const fixes = lus
-      .filter((l) => !aDeplacer.includes(l as { id: string; app: CandidatureRow }))
+      .filter((l) => !aDeplacer.includes(l))
       .map((l) =>
         l.app
-          ? ligne(l.id, l.app, "deja_a_cette_etape", `Déjà à l'étape ${cible}.`)
+          ? ligne(l.id, l.app, "deja_a_cette_etape", `Déjà à l'étape ${stepLabel(l.target)}.`)
           : ligne(l.id, null, "introuvable", "Candidature introuvable pour ce compte."),
       );
     if (aDeplacer.length === 0) {
-      return { statut: "rien_a_faire" as const, etape: cible, lignes: fixes, message: "Rien à déplacer.", annulation: null };
+      return { statut: "rien_a_faire" as const, etape: "plusieurs", lignes: fixes, message: "Rien à déplacer.", annulation: null };
     }
     await assertWriteAccess(ctx.db);
 
     const n = aDeplacer.length;
-    const apercu = aDeplacer.map(({ app }) => ({ objet: offerLabel(app.opportunity), avant: stepLabel(app.status), apres: cible }));
+    const apercu = aDeplacer.map(({ app, offreId, target, date }) => ({ objet: app ? offerLabel(app.opportunity) : `offre ${offreId}`, avant: app ? stepLabel(app.status) : "Hors Pipeline", apres: `${stepLabel(target)} · ${date}` }));
     const decision = await confirmer(
       ctx,
-      `Passer ${n} candidature${n > 1 ? "s" : ""} en ${cible} ?\n${apercu.map((c) => `- ${c.objet} (${c.avant})`).join("\n")}`,
+      `Appliquer ${n} changement${n > 1 ? "s" : ""} ?\n${apercu.map((c) => `- ${c.objet} (${c.avant} → ${c.apres})`).join("\n")}`,
       apercu,
     );
     if (decision === "refuse") {
       return {
         statut: "refusee" as const,
-        etape: cible,
+        etape: "plusieurs",
         lignes: [...aDeplacer.map(({ id, app }) => ligne(id, app, "refusee", "Rien n'a changé.")), ...fixes],
         message: "Rien n'a changé.",
         annulation: null,
@@ -96,18 +110,29 @@ export default defineTool({
     const journal = new Journal();
     const faites: Ligne[] = [];
     let stop: string | null = null;
-    for (const { id, app } of aDeplacer) {
+    for (const demande of aDeplacer) {
+      const { id, offreId, target, date } = demande;
+      let app = demande.app;
+      let created = false;
       if (stop) {
         faites.push(ligne(id, app, "erreur", stop));
         continue;
       }
-      const label = offerLabel(app.opportunity);
-      const before = stepLabel(app.status);
       try {
-        const saved = await updateStatus(ctx.db, app, target, ctx.clock.today());
-        const unite = journal
-          .unite(label, cible, before)
-          .modification("application", app.id, statusBefore(app, saved.patch), saved.patch, saved.updated_at);
+        if (!app && offreId) {
+          const made = await createCandidature(ctx.db, { id: stableUuid(ctx.user.userId, "changer_etape_lot", offreId), opportunityId: offreId, status: "saved" });
+          app = await candidatureForOffer(ctx.db, offreId);
+          if (!app) throw new Error("Candidature créée illisible");
+          created = made.created;
+        }
+        if (!app) throw new Error("Candidature introuvable");
+        const label = offerLabel(app.opportunity);
+        const before = stepLabel(app.status);
+        const saved = await updateStatus(ctx.db, app, target, date);
+        const cible = stepLabel(target);
+        const unite = journal.unite(label, cible, created ? "Hors Pipeline" : before);
+        if (created) unite.ajout("application", app.id, { intacte: true });
+        unite.modification("application", app.id, statusBefore(app, saved.patch), saved.patch, saved.updated_at);
         const content = `Passé en ${cible}.`;
         const activityId = stableUuid(ctx.user.userId, "changer_etape", app.id, target, saved.updated_at);
         if (await addActivity(ctx.db, { id: activityId, applicationId: app.id, type: "status_change", content })) {
@@ -127,13 +152,13 @@ export default defineTool({
     }
     const annulation = await enregistrer(ctx, "changer_etape_lot", journal);
     const ok = faites.filter((l) => l.statut === "deplacee").length;
-    ctx.log.info("écriture", { action: "changer_etape_lot", to: target, demandees: ids.length, deplacees: ok });
+    ctx.log.info("écriture", { action: "changer_etape_lot", demandees: demandes.length, deplacees: ok });
     const done = ok === aDeplacer.length;
     return {
       statut: ok === 0 ? ("rien_a_faire" as const) : done ? ("fait" as const) : ("partiel" as const),
-      etape: cible,
+      etape: "plusieurs",
       lignes: [...faites, ...fixes],
-      message: `${ok} candidature${ok > 1 ? "s" : ""} passée${ok > 1 ? "s" : ""} en ${cible}${ok < aDeplacer.length ? ` (${aDeplacer.length - ok} non déplacée${aDeplacer.length - ok > 1 ? "s" : ""}, voir lignes)` : ""}.`,
+      message: `${ok} candidature${ok > 1 ? "s" : ""} mise${ok > 1 ? "s" : ""} à jour${ok < aDeplacer.length ? ` (${aDeplacer.length - ok} non déplacée${aDeplacer.length - ok > 1 ? "s" : ""}, voir lignes)` : ""}.`,
       annulation,
     };
   },
