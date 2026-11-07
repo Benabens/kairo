@@ -13,7 +13,7 @@
 - Virtu Financial : règle 1 candidature, phrase exacte retrouvée sur son formulaire Greenhouse :
   « Please only apply to one internship position. If you are interested in other internship
   tracks, please select them below: ».
-- Migration additive 202 et rollback : colonne de profil et wrappers compatibles des fonctions
+- Migration additive 203 et rollback : colonne de profil et wrappers compatibles des fonctions
   199 ; aucune application en production par cette session.
 
 ## Mesure en lecture seule et essai à blanc
@@ -31,6 +31,6 @@ Engineering Intern, Bellevue : **51 → 92**. Offres ≥ 70 : **907 → 3 740**.
 
 ## Après fusion (Cowork)
 
-1. Appliquer la migration 202.
+1. Appliquer la migration 203.
 2. `cd scraper && uv run python apply_policy.py seed --apply`.
 3. `cd scraper && uv run python rerank.py --all` (aucune renotation IA).

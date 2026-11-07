@@ -213,7 +213,7 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     assert.ok(!groupsB.some((g) => g.match_key === "orion markets"));
   });
 
-  it("inbox_queue appelle bien le wrapper 202", () => {
+  it("inbox_queue appelle bien le wrapper 203", () => {
     const queue = json<{ rows: { id: string; standing?: { badges?: { visaRequired?: boolean } } }[] }>(
       `select public.inbox_queue('2026-11-07', 200)`, A);
     const consumer = queue.rows.find((row) => row.id === CONSUMER_OFFER);

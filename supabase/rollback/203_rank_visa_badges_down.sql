@@ -1,3 +1,4 @@
+-- Retour arrière de la migration 203.
 do $$
 declare definition text;
 begin

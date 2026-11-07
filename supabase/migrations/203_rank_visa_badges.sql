@@ -1,4 +1,4 @@
--- 202 — Zones mondiales et badges vérifiés de l'Inbox (07/11/2026).
+-- 203 — Zones mondiales et badges vérifiés de l'Inbox (07/11/2026).
 -- Additive pour les données. Les wrappers gardent les signatures publiques de la 199.
 
 alter table public.profile
