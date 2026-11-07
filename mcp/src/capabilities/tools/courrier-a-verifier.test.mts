@@ -33,6 +33,12 @@ describe("appliquer_courrier sans elicitation", () => {
       return r.structuredContent as Record<string, unknown>;
     };
     const id = "c9000000-0000-4000-8000-000000000002";
+    const question = await call("appliquer_courrier", { id });
+    assert.equal(question.statut, "question");
+    assert.deepEqual(
+      (question.choix as Array<{ arguments: Record<string, unknown> }>).map((c) => c.arguments),
+      [{ action: "rattacher", candidature_id: CAP.appTracked }, { action: "ignorer" }],
+    );
     const preview = await call("appliquer_courrier", { id, candidature_id: CAP.appTracked, action: "rattacher" });
     assert.equal(preview.statut, "apercu");
     assert.equal(w.db.mail_message.find((m) => m.id === id)?.fate, "pending");

@@ -18,4 +18,5 @@ begin
 end $$;
 
 drop function if exists public.mail_reopen(uuid);
+drop function if exists public.kairo_paywall_guard(text);
 drop function if exists public.kairo_same_posting(uuid, uuid);

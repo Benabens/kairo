@@ -7,6 +7,7 @@ import { inline } from "../../kairo/tiers.js";
 import { confirmer, offerLabel, uuidArg } from "./_ecriture.js";
 
 const ACTIONS = ["rattacher", "creer", "ignorer"] as const;
+type CourrierChoice = { key: string; label: string; action: (typeof ACTIONS)[number]; id?: string };
 
 export default defineTool({
   name: "appliquer_courrier",
@@ -38,15 +39,50 @@ export default defineTool({
     if (!row) throw new KairoError("introuvable", "Courrier introuvable pour ce compte.");
     if (row.fate !== "pending") throw new KairoError("conflit", "Ce courrier n'est plus dans la file À vérifier.");
 
-    const action = input.action ?? (row.found_company && !input.candidature_id ? "creer" : input.candidature_id ? "rattacher" : null);
-    if (!action) throw new KairoError("entree_invalide", "Choisis une candidature et l'action rattacher, ou choisis ignorer.");
-    if (action === "rattacher" && !input.candidature_id) throw new KairoError("entree_invalide", "Choisis la candidature à rattacher.");
+    await assertWriteAccess(ctx.db);
+    let action = input.action ?? null;
+    let candidatureId = input.candidature_id;
+    if (!action) {
+      const ids = Array.isArray(row.candidates) ? row.candidates.filter((id): id is string => typeof id === "string") : [];
+      const apps = await Promise.all(ids.map(async (id) => ({ id, app: await candidatureById(ctx.db, id) })));
+      const choices: CourrierChoice[] = [
+        ...apps.flatMap(({ id, app }) =>
+          app?.opportunity
+            ? [{ key: `rattacher:${id}`, label: `Rattacher à ${offerLabel(app.opportunity)}`, action: "rattacher" as const, id }]
+            : [],
+        ),
+        ...(row.found_company && row.found_title
+          ? [
+              {
+                key: "creer",
+                label: `Créer ${inline(String(row.found_company))} — ${inline(String(row.found_title))}`,
+                action: "creer" as const,
+              },
+            ]
+          : []),
+        { key: "ignorer", label: "Ignorer ce courrier", action: "ignorer" as const },
+      ];
+      const keys = choices.map((c) => c.key) as [string, ...string[]];
+      const picked = await ctx.input.elicit("action", {
+        message: "Que veux-tu faire de ce courrier à vérifier ?",
+        schema: z.object({ decision: z.enum(keys) }),
+        choix: choices.map((c) => ({ libelle: c.label, arguments: { action: c.action, ...(c.id && { candidature_id: c.id }) } })),
+      });
+      if (picked.action !== "accept")
+        return { statut: "refusee" as const, action: "ignorer" as const, message: "Rien n'a changé.", annulation: null };
+      const choice = choices.find((c) => c.key === picked.content.decision);
+      if (!choice) return { statut: "refusee" as const, action: "ignorer" as const, message: "Rien n'a changé.", annulation: null };
+      action = choice.action;
+      candidatureId = choice.id;
+    }
+    if (action === "rattacher" && !candidatureId) throw new KairoError("entree_invalide", "Choisis la candidature à rattacher.");
     if (action === "creer" && !row.found_company)
       throw new KairoError("entree_invalide", "Ce courrier ne propose pas de nouvelle candidature.");
+    if (action === "creer" && !row.found_title)
+      throw new KairoError("entree_invalide", "L'e-mail ne cite pas l'intitulé : ajoute-le d'abord dans le Courrier Kairo.");
 
-    const app = input.candidature_id ? await candidatureById(ctx.db, input.candidature_id) : null;
-    if (input.candidature_id && !app) throw new KairoError("introuvable", "Candidature introuvable pour ce compte.");
-    await assertWriteAccess(ctx.db);
+    const app = candidatureId ? await candidatureById(ctx.db, candidatureId) : null;
+    if (candidatureId && !app) throw new KairoError("introuvable", "Candidature introuvable pour ce compte.");
     const label = app?.opportunity
       ? offerLabel(app.opportunity)
       : `${inline(String(row.found_company ?? row.sender_domain ?? "Courrier"))} — ${inline(String(row.found_title ?? "candidature"))}`;
@@ -63,7 +99,7 @@ export default defineTool({
         ? { p_id: input.id }
         : action === "creer"
           ? { p_id: input.id, p_title: null, p_step: null }
-          : { p_id: input.id, p_application: input.candidature_id, p_step: null };
+          : { p_id: input.id, p_application: candidatureId, p_step: null };
     const written = await ctx.db.rpc(fn, args);
     if (written.error) throw fromDbError(written.error);
     const after = (Array.isArray(written.data) ? written.data[0] : written.data) as Record<string, unknown> | null;

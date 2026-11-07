@@ -1,6 +1,20 @@
 -- MCP Courrier : rouvrir un message écarté pour l'annulation commune, et tenir une annonce
 -- déjà suivie hors de l'Inbox même si la candidature porte sur sa copie directe/agrégateur.
 
+create or replace function public.kairo_paywall_guard(p_action text)
+returns void
+language plpgsql stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null and not public.kairo_has_access() then
+    raise exception using errcode = '42501', message = 'Abonnement Kairo requis : abonne-toi pour continuer.';
+  end if;
+end $$;
+
+revoke all on function public.kairo_paywall_guard(text) from public, anon, authenticated;
+
 create or replace function public.mail_reopen(p_id uuid)
 returns public.mail_message
 language plpgsql
@@ -9,9 +23,7 @@ set search_path = ''
 as $$
 declare v_msg public.mail_message;
 begin
-  if not public.kairo_has_access() then
-    raise exception using errcode = '42501', message = 'Abonnement Kairo requis : abonne-toi pour continuer.';
-  end if;
+  perform public.kairo_paywall_guard('mail_reopen');
   update public.mail_message m set fate = 'pending', updated_at = now()
    where m.id = p_id and m.user_id = (select auth.uid()) and m.fate = 'dismissed'
   returning * into v_msg;

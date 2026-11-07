@@ -120,7 +120,28 @@ export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, 
   const rows = (data ?? []) as unknown as MailRow[];
   const shown = rows.slice(0, limite);
   const ids = [...new Set(shown.flatMap((r) => r.candidates ?? []))];
-  const apps = new Map((await trackedApplications(sb, 500)).filter((a) => ids.includes(a.id)).map((a) => [a.id, a]));
+  const appResult =
+    ids.length === 0 ? { data: [], error: null } : await sb.from("application").select("id,opportunity_id,applied_at").in("id", ids);
+  if (appResult.error) throw appResult.error;
+  const appRows = (appResult.data ?? []) as Array<{
+    id: string;
+    opportunity_id: string;
+    applied_at: string | null;
+  }>;
+  const offerIds = [...new Set(appRows.map((a) => a.opportunity_id))];
+  const offerResult =
+    offerIds.length === 0
+      ? { data: [], error: null }
+      : await sb.from("my_opportunity").select("id,title,company,location").in("id", offerIds);
+  if (offerResult.error) throw offerResult.error;
+  const offerRows = (offerResult.data ?? []) as Array<{
+    id: string;
+    title: string;
+    company: string;
+    location: string | null;
+  }>;
+  const offers = new Map(offerRows.map((o) => [o.id, o]));
+  const apps = new Map(appRows.map((a) => [a.id, { ...a, opportunity: offers.get(a.opportunity_id) ?? null }]));
   const messages = shown.map((r) => ({
     id: r.id,
     recu_le: jour(r.received_at) ?? "",
@@ -135,11 +156,13 @@ export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, 
       })(),
     intitule: tiers(r.found_title, 300),
     proposition:
-      r.found_company && !r.application_id
-        ? `Créer la candidature${r.step ? ` et la passer en ${STEP_FR[r.step] ?? r.step}` : ""}`
-        : r.step
-          ? `Rattacher et passer en ${STEP_FR[r.step] ?? r.step}`
-          : "Rattacher à une candidature",
+      r.found_company && !r.found_title
+        ? "Intitulé requis dans Kairo avant de créer la candidature"
+        : r.found_company && !r.application_id
+          ? `Créer la candidature${r.step ? ` et la passer en ${STEP_FR[r.step] ?? r.step}` : ""}`
+          : r.step
+            ? `Rattacher et passer en ${STEP_FR[r.step] ?? r.step}`
+            : "Rattacher à une candidature",
     raison: r.why ? (WHY_FR[r.why] ?? null) : null,
     candidatures: (r.candidates ?? []).flatMap((id) => {
       const a = apps.get(id);
