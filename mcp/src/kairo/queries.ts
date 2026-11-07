@@ -117,6 +117,7 @@ export async function trackedApplications(
   sb: SupabaseClient,
   limite: number,
   cursor?: { updatedAt: string; id: string },
+  status?: string,
 ): Promise<TrackedApplicationRow[]> {
   const embed = `${APPLICATION_COLUMNS}, opportunity:${OPPORTUNITY_VIEW}!opportunity_id(${LIST_COLUMNS})`;
   let q = sb
@@ -126,6 +127,7 @@ export async function trackedApplications(
     .order("updated_at", { ascending: false })
     .order("id", { ascending: true });
   if (cursor) q = q.or(`updated_at.lt.${cursor.updatedAt},and(updated_at.eq.${cursor.updatedAt},id.gt.${cursor.id})`);
+  if (status) q = q.eq("status", status);
   const { data, error } = await q.limit(limite);
   if (error) throw fromDbError(error);
   return (data ?? []) as unknown as TrackedApplicationRow[];

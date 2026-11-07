@@ -50,15 +50,19 @@ export default defineTool({
       ?.normalize("NFD")
       .replace(/\p{M}+/gu, "")
       .toLowerCase();
-    const labels = (s: string) =>
-      [s, APPLICATION_STATUS_LABELS[s] ?? s].map((v) =>
-        v
-          .normalize("NFD")
-          .replace(/\p{M}+/gu, "")
-          .toLowerCase(),
-      );
-    const fetched = await trackedApplications(ctx.db, input.statut ? 500 : limite + 1, cursor);
-    const all = wanted ? fetched.filter((r) => labels(r.status).includes(wanted)) : fetched;
+    const status = wanted
+      ? Object.entries(APPLICATION_STATUS_LABELS).find(([key, label]) =>
+          [key, label].some(
+            (v) =>
+              v
+                .normalize("NFD")
+                .replace(/\p{M}+/gu, "")
+                .toLowerCase() === wanted,
+          ),
+        )?.[0]
+      : undefined;
+    if (wanted && !status) throw new KairoError("entree_invalide", `Étape inconnue : « ${input.statut} ».`);
+    const all = await trackedApplications(ctx.db, limite + 1, cursor, status);
     const rows = all.slice(0, limite);
     const candidatures = rows.map((r) => ({
       id: r.id,

@@ -35,7 +35,7 @@ export default defineTool({
     if (!app) throw new KairoError("introuvable", "Candidature introuvable pour ce compte.");
     const offre = app.opportunity ? { id: app.opportunity.id, titre: app.opportunity.title, entreprise: app.opportunity.company } : null;
     const before = stepLabel(app.status);
-    if (app.status === target) {
+    if (app.status === target && (!date || target !== "applied" || app.applied_at === date)) {
       return {
         statut: "deja_a_cette_etape" as const,
         candidature: { id: app.id, etape: before, offre },

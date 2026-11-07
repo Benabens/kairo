@@ -2,15 +2,8 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
 import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
-import {
-  assertWriteAccess,
-  candidatureForOffer,
-  createCandidature,
-  offerBrief,
-  stableUuid,
-  statusBefore,
-  updateStatus,
-} from "../../kairo/ecritures.js";
+import { assertWriteAccess, candidatureForOffer, createCandidature, isOwner, offerBrief, stableUuid } from "../../kairo/ecritures.js";
+import { linkApplicationById, planManualStepFor, writeLink } from "../../kairo/rattachement.js";
 import { confirmer, offerLabel, uuidArg } from "./_ecriture.js";
 
 export default defineTool({
@@ -60,8 +53,16 @@ export default defineTool({
       app = await candidatureForOffer(ctx.db, input.offre_id);
     }
     if (!app) throw new KairoError("indisponible", "La candidature créée n'a pas pu être relue.");
-    const saved = await updateStatus(ctx.db, app, "applied", day);
-    unite.modification("application", app.id, statusBefore(app, saved.patch), saved.patch, saved.updated_at);
+    const linked = await linkApplicationById(ctx.db, app.id);
+    const plan = await planManualStepFor(ctx.db, {
+      userId: ctx.user.userId,
+      app: linked,
+      step: "sent",
+      day,
+      owner: await isOwner(ctx.db),
+      now: `${day}T12:00:00.000Z`,
+    });
+    await writeLink(ctx.db, { userId: ctx.user.userId, interviewId: "", link: null, app: linked, plan }, unite);
     return {
       statut: "candidatee" as const,
       candidature_id: app.id,

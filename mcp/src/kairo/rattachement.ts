@@ -94,6 +94,12 @@ const planLink = appRule.planLink as (
   interview: { kind: InterviewKind; heldOn: string; title: string | null },
   eventId: string,
 ) => LinkPlan | null;
+const planStep = appRule.planStep as (
+  ctx: StepContext,
+  step: string,
+  opts: { occurredAt?: string },
+  eventId: string,
+) => Omit<LinkPlan, "effect">;
 const echeanceRow = appRule.echeanceRow as (d: EcheanceDraft) => Record<string, unknown>;
 /** Ce que la règle « test passé » lit d'une échéance de la candidature (`interviews/outcome.ts` de l'app). */
 export interface EcheanceLike {
@@ -353,6 +359,30 @@ export async function planLinkFor(
       eventId,
     );
   return withDossierProbe(sb, app.id, compute);
+}
+
+/** Étape manuelle calculée par l'unique `planStep` de l'app (aucune dérivation recopiée). */
+export async function planManualStepFor(
+  sb: SupabaseClient,
+  input: { userId: string; app: LinkApplicationRow; step: string; day: string; owner: boolean; now: string },
+): Promise<LinkPlan> {
+  const [events, echeances] = await Promise.all([timeline(sb, input.app.id), echeancesAvailable(sb)]);
+  const occurredAt = `${input.day}T12:00:00.000Z`;
+  const eventId = stableUuid(input.userId, "changer_etape", input.app.id, input.step, input.day);
+  const planned = planStep(
+    {
+      app: toAppApplication(input.app, null),
+      events,
+      company: input.app.opportunity?.company ?? null,
+      venue: input.owner ? "local" : "cloud",
+      now: input.now,
+      echeances,
+    },
+    input.step,
+    { occurredAt },
+    eventId,
+  );
+  return { ...planned, effect: { step: input.step, occurredAt, note: null, moveCard: true } };
 }
 
 /**

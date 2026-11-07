@@ -198,6 +198,7 @@ export interface MessageDetecte {
   par: "Kairo" | "toi" | null;
   a_verifier_parce_que: string | null;
   candidature: { id: string; titre: string; entreprise: string } | null;
+  candidatures_candidates: { id: string; titre: string; entreprise: string; lieu: string | null; date: string | null }[];
   decouverte: { entreprise: string; intitule: string | null; carte_creee: boolean } | null;
 }
 
@@ -255,11 +256,18 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
   const appIds = [
     ...new Set(rows.flatMap((r) => [r.application_id, r.created_application]).filter((x): x is string => typeof x === "string")),
   ];
-  const apps = new Map<string, { titre: string; entreprise: string }>();
+  const candidateIds = rows.flatMap((r) => r.candidates ?? []).filter((x): x is string => typeof x === "string");
+  appIds.push(...candidateIds.filter((id) => !appIds.includes(id)));
+  const apps = new Map<string, { titre: string; entreprise: string; lieu: string | null; date: string | null }>();
   if (appIds.length > 0) {
     for (const a of await trackedApplications(sb, 500)) {
       if (appIds.includes(a.id) && a.opportunity)
-        apps.set(a.id, { titre: inline(a.opportunity.title), entreprise: inline(a.opportunity.company) });
+        apps.set(a.id, {
+          titre: inline(a.opportunity.title),
+          entreprise: inline(a.opportunity.company),
+          lieu: a.opportunity.location ?? null,
+          date: jour(a.applied_at),
+        });
     }
   }
   const messages = rows.map((r): MessageDetecte => {
@@ -279,7 +287,11 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
       decision: FATE_FR[r.fate ?? "pending"] ?? "à vérifier",
       par: r.decided_by === "kairo" ? "Kairo" : r.decided_by === "person" ? "toi" : null,
       a_verifier_parce_que: r.fate === "pending" && r.why ? (WHY_FR[r.why] ?? null) : null,
-      candidature: appId && app ? { id: appId, ...app } : null,
+      candidature: appId && app ? { id: appId, titre: app.titre, entreprise: app.entreprise } : null,
+      candidatures_candidates: (r.candidates ?? []).flatMap((id) => {
+        const candidate = apps.get(id);
+        return candidate ? [{ id, ...candidate }] : [];
+      }),
       decouverte: r.found_company
         ? {
             entreprise: tiers(r.found_company, 200) ?? "",

@@ -180,7 +180,7 @@ export async function updateStatus(
   const patch: Record<string, string> = {
     status,
     last_contact_at: today,
-    ...(status === "applied" && app.applied_at === null && { applied_at: today }),
+    ...(status === "applied" && { applied_at: today }),
   };
   const { data, error } = await sb.from("application").update(patch).eq("id", app.id).eq("updated_at", app.updated_at).select("updated_at");
   if (error) throw writeError(error);
