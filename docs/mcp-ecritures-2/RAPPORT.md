@@ -14,4 +14,4 @@ Aucune règle ajoutée : les recherches du 07/11 sur les pages officielles Vonto
 ## Validation
 
 - Pas de migration ni d'écriture en production.
-- Tests ciblés des écritures et de l'aperçu/confirmation/annulation sans élicitation verts ; `npm run verify` à consigner après la passe finale.
+- `cd mcp && npm run verify` vert : 627 tests, typecheck, Biome et build.
