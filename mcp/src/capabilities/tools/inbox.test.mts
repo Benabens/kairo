@@ -45,7 +45,7 @@ const STANDING: Record<string, unknown> = {
 
 /** `inbox_queue`, simulée : la boîte, l'ordre et le curseur de la fonction SQL. */
 function queue(args: Record<string, unknown>, db: FakeDb) {
-  const tracked = new Set((db.application ?? []).filter((a) => a.status !== "ignored").map((a) => String(a.opportunity_id)));
+  const tracked = new Set((db.application ?? []).map((a) => String(a.opportunity_id)));
   const prov = (r: Row) => (r.score_reason ?? "").startsWith("[heuristique]");
   const box = ((db.my_opportunity ?? []) as Row[])
     .filter((r) => r.expired_at == null && r.score !== null && r.score >= Number(args.p_score_min ?? 1) && !tracked.has(r.id))
