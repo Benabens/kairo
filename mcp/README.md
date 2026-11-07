@@ -20,6 +20,8 @@ du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
 | `offre` | Détail d'une offre (score, raison, échéance, lien, éligibilité) | `id` |
 | `echeances` | Offres dont la date limite tombe dans les N prochains jours | `jours`, `limite` |
 | `suivi` | Candidatures en cours et dernière réponse (oui/non/en attente), paginées ; notes omises par défaut | `limite`, `curseur`, `inclure_notes` |
+| `courrier_a_verifier` | File Courrier « À vérifier », sans corps d'e-mail, avec proposition et candidatures possibles | `limite`, `curseur` |
+| `appliquer_courrier` ✍︎ | Rattache, crée ou écarte par les mêmes RPC que les boutons du Courrier | `id`, `candidature_id`, `action` |
 | `chercher` | Recherche texte libre (titre, entreprise) | `texte`, `limite` |
 | `ajouter_wishlist` ✍︎ | Ajoute une offre au Pipeline (« Repéré »), comme « Suivre » | `offre_id` |
 | `changer_etape` ✍︎ | Déplace une candidature d'étape (Candidaté, Entretien…) | `candidature_id`, `etape` |

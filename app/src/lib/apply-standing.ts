@@ -92,6 +92,11 @@ export interface StandingCopy {
   scraped_at: string;
 }
 
+/** Même annonce à travers sa ligne gardée et sa copie directe/agrégateur (miroir de `kairo_same_posting`). */
+export function samePosting(a: Pick<StandingCopy, "id" | "duplicate_of">, b: Pick<StandingCopy, "id" | "duplicate_of">): boolean {
+  return (a.duplicate_of ?? a.id) === (b.duplicate_of ?? b.id);
+}
+
 export interface StandingApplication {
   id: string;
   opportunity_id: string;
@@ -214,11 +219,11 @@ function applyTarget(o: StandingOffer, copies: readonly StandingCopy[]): ApplyTa
   const own = (o.url ?? "").trim();
   if (own !== "" && aggregatorOf(own) === null) target = { url: own, source: o.source, via: "direct" };
   else {
-    const kept = o.duplicate_of ? copies.find((c) => c.id === o.duplicate_of && isOfficialUrl(c.url)) : undefined;
+    const kept = o.duplicate_of ? copies.find((c) => samePosting(o, c) && isOfficialUrl(c.url)) : undefined;
     const copy = kept
       ? kept
       : copies
-          .filter((c) => c.duplicate_of === o.id && isOfficialUrl(c.url))
+          .filter((c) => samePosting(o, c) && isOfficialUrl(c.url))
           .sort((a, b) => Number((b.source ?? "").startsWith("ats:")) - Number((a.source ?? "").startsWith("ats:")) || b.scraped_at.localeCompare(a.scraped_at) || a.id.localeCompare(b.id))[0];
     if (copy) target = { url: (copy.url ?? "").trim(), source: copy.source, via: "catalogue" };
   }
