@@ -8,6 +8,9 @@ import file from "./courrier-a-verifier.js";
 describe("courrier_a_verifier", () => {
   it("rend la file paginee sans jamais rendre le corps ou l'objet de l'e-mail", async () => {
     const w = capDb();
+    const pending = w.db.mail_message.find((m) => m.id === "c9000000-0000-4000-8000-000000000002");
+    assert.ok(pending);
+    w.db.mail_message.push({ ...pending, id: "c9000000-0000-4000-8000-000000000005", received_at: "2026-01-08T07:00:00Z" });
     const first = await file.run(testCtx({ db: w.client, clock: fixedClock(TODAY) }), { limite: 1 });
     assert.equal(first.messages.length, 1);
     assert.equal(first.messages[0].expediteur, "talent-mail.example");

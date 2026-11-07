@@ -128,7 +128,9 @@ export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, 
     firme:
       tiers(r.found_company, 200) ??
       (() => {
-        const names = [...new Set((r.candidates ?? []).map((id) => apps.get(id)?.opportunity?.company).filter((x): x is string => Boolean(x)))];
+        const names = [
+          ...new Set((r.candidates ?? []).map((id) => apps.get(id)?.opportunity?.company).filter((x): x is string => Boolean(x))),
+        ];
         return names.length === 1 ? inline(names[0]) : null;
       })(),
     intitule: tiers(r.found_title, 300),

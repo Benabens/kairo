@@ -470,17 +470,6 @@ export function capDb(today = TODAY, opts: CapDbOptions = {}): WriteDb {
       quote: "Ancienne citation",
       fate: "dismissed",
     }),
-    mail({
-      id: "c9000000-0000-4000-8000-000000000005",
-      received_at: `${d(-4)}T08:00:00Z`,
-      sender_domain: "unknown.example",
-      subject: "Another application",
-      reading: "ack",
-      quote: "Thank you for applying",
-      next_try_at: null,
-      fate: "pending",
-      why: "ambiguous",
-    }),
   ];
   db.mail_gmail = [{ address: CAP_SENTINELS.gmailAddress, connected_at: `${d(-15)}T08:00:00Z`, error: null }];
 
