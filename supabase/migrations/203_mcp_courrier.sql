@@ -9,7 +9,9 @@ set search_path = ''
 as $$
 declare v_msg public.mail_message;
 begin
-  perform public.kairo_paywall_guard('mail_reopen');
+  if not public.kairo_has_access() then
+    raise exception using errcode = '42501', message = 'Abonnement Kairo requis : abonne-toi pour continuer.';
+  end if;
   update public.mail_message m set fate = 'pending', updated_at = now()
    where m.id = p_id and m.user_id = (select auth.uid()) and m.fate = 'dismissed'
   returning * into v_msg;
