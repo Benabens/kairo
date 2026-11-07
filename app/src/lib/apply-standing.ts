@@ -357,8 +357,7 @@ export function applyStandingOf(src: StandingSources): Record<string, ApplyStand
           const fields = (a.dossier as { fields?: unknown }).fields;
           return Array.isArray(fields) && fields.some((f) => {
             if (!f || typeof f !== "object" || (f as { required?: unknown }).required !== true) return false;
-            const row = f as { expects?: unknown; extras?: { expects?: unknown } };
-            return row.expects === "video" || row.extras?.expects === "video";
+            return (f as { expects?: unknown }).expects === "video";
           });
         }),
       },

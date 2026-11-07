@@ -28,6 +28,7 @@ type Sources = import("../apply-standing").StandingSources;
 const URL = process.env.KAIRO_TEST_DB_URL;
 const A = "0a0a0a0a-0000-4000-8000-0000000000a1";
 const B = "0b0b0b0b-0000-4000-8000-0000000000b2";
+const CONSUMER_OFFER = "0a0a0a0a-0000-4000-8000-00000000c202";
 const TAG = "apply-standing-test";
 
 function psql(sql: string, as?: string): string {
@@ -159,7 +160,12 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     const r = rng(1104);
     seed(A, r);
     seed(B, r);
-    psql(`insert into public.opportunity_user (user_id, opportunity_id, rank_flags)
+    psql(`insert into public.opportunity (id, dedupe_hash, space, kind, title, company, location, url, source, added_by, scraped_at)
+            values ('${CONSUMER_OFFER}', '${TAG}:consumer', 'internship', 'internship', 'Consumer mirror', 'Amazon',
+              'Seattle, WA', 'https://www.amazon.jobs/en/jobs/202/intern', 'custom:manual', '${A}', '2026-11-06T12:00:00Z');
+          insert into public.opportunity_user (user_id, opportunity_id, score, score_reason, rank_flags)
+            values ('${A}', '${CONSUMER_OFFER}', 92, 'Stage pertinent.', array['geo:visa']);
+          insert into public.opportunity_user (user_id, opportunity_id, rank_flags)
             select '${A}', id, array['geo:visa'] from public.opportunity where added_by = '${A}' order by id limit 1;
           update public.application set dossier = jsonb_build_object('fields', jsonb_build_array(
             jsonb_build_object('key', 'video', 'kind', 'unknown', 'required', true, 'expects', 'video')))
@@ -205,6 +211,16 @@ describe("inbox_standing (SQL) = applyStandingOf (TypeScript)", { skip: URL ? fa
     const groupsB = json<{ match_key: string }[]>(`select json_agg(t) from public.kairo_company_groups() t`, B) ?? [];
     assert.ok(groupsA.some((g) => g.match_key === "orion markets"));
     assert.ok(!groupsB.some((g) => g.match_key === "orion markets"));
+  });
+
+  it("inbox_view et inbox_queue appellent bien le wrapper 202", () => {
+    const view = json<{ standing: Record<string, { badges?: { visaRequired?: boolean } }> }>(
+      `select public.inbox_view('internship', '2026-11-07', '2000-01-01T00:00:00Z', p_only_ids => array['${CONSUMER_OFFER}']::uuid[])`, A);
+    assert.equal(view.standing[CONSUMER_OFFER]?.badges?.visaRequired, true);
+
+    const queue = json<{ rows: { id: string; standing?: { badges?: { visaRequired?: boolean } } }[] }>(
+      `select public.inbox_queue('2026-11-07', 200)`, A);
+    assert.equal(queue.rows.find((row) => row.id === CONSUMER_OFFER)?.standing?.badges?.visaRequired, true);
   });
 });
 
