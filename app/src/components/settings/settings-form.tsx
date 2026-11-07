@@ -501,6 +501,21 @@ function StudiesSection({ studies: given, onChange }: { studies: Studies | null 
           ))}
         </select>
       </Field>
+      <Field label="Année de diplôme" effect="score" help="L'année prévue, sans la déduire de ton cursus.">
+        <input
+          className="field-in"
+          aria-label="Année de diplôme"
+          inputMode="numeric"
+          min={2020}
+          max={2100}
+          type="number"
+          value={studies.graduationYear ?? ""}
+          onChange={(e) => {
+            const year = Number(e.target.value);
+            set({ graduationYear: year >= 2020 && year <= 2100 ? year : null });
+          }}
+        />
+      </Field>
     </section>
   );
 }
