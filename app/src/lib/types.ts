@@ -386,7 +386,7 @@ export interface Studies {
   citizenships: string[];
   /** Année d'études en cours dans son cursus (1 à 8). */
   studyYear: number | null;
-  /** Année de diplôme prévue, déclarée (migration 203). */
+  /** Année de diplôme prévue, déclarée (migration 204). */
   graduationYear?: number | null;
 }
 
