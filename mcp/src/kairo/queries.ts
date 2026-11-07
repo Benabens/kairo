@@ -110,6 +110,7 @@ export async function trackedApplications(sb: SupabaseClient, limite: number): P
     .select(embed)
     .neq("status", "ignored")
     .order("updated_at", { ascending: false })
+    .order("id", { ascending: true })
     .limit(limite);
   if (error) throw fromDbError(error);
   return (data ?? []) as unknown as TrackedApplicationRow[];

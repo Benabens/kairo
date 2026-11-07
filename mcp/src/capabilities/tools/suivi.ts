@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
+import { KairoError } from "../../core/errors.js";
 import { APPLICATION_STATUS_LABELS, reponseOf } from "../../kairo/labels.js";
 import { trackedApplications } from "../../kairo/queries.js";
 import { personText } from "../../kairo/ressources.js";
@@ -36,13 +37,15 @@ export default defineTool({
 
   async run(ctx, input) {
     const limite = input.limite ?? 25;
-    const all = await trackedApplications(ctx.db, 200);
-    let start = 0;
+    let all = await trackedApplications(ctx.db, 1000);
     if (input.curseur) {
-      const id = Buffer.from(input.curseur, "base64url").toString("utf8");
-      start = all.findIndex((r) => r.id === id) + 1;
+      const raw = Buffer.from(input.curseur, "base64url").toString("utf8");
+      const match = /^(\d{4}-\d\d-\d\dT[^|]{5,35})\|([0-9a-f-]{36})$/.exec(raw);
+      if (!match) throw new KairoError("entree_invalide", "Curseur illisible : repars de la première page (sans curseur).");
+      const [, updatedAt, id] = match;
+      all = all.filter((r) => r.updated_at < updatedAt || (r.updated_at === updatedAt && r.id > id));
     }
-    const rows = all.slice(start, start + limite);
+    const rows = all.slice(0, limite);
     const candidatures = rows.map((r) => ({
       id: r.id,
       statut: APPLICATION_STATUS_LABELS[r.status] ?? r.status,
@@ -62,25 +65,29 @@ export default defineTool({
           }
         : null,
     }));
-    const more = start + rows.length < all.length;
-    return { candidatures, total_renvoye: candidatures.length, curseur_suivant: more && rows.length ? Buffer.from(rows.at(-1)!.id).toString("base64url") : null };
+    const more = rows.length < all.length;
+    const last = rows.at(-1);
+    return {
+      candidatures,
+      total_renvoye: candidatures.length,
+      curseur_suivant: more && last ? Buffer.from(`${last.updated_at}|${last.id}`).toString("base64url") : null,
+    };
   },
 
   render(out) {
     if (out.candidatures.length === 0) return "Aucune candidature suivie.";
-    const lines = out.candidatures
-      .map((c, i) => {
-        const o = c.offre;
-        const titre = o ? `${o.entreprise} — ${o.titre}` : "(offre indisponible)";
-        const dates = [
-          c.candidate_le ? `candidaté le ${String(c.candidate_le).slice(0, 10)}` : null,
-          c.prochaine_echeance ? `prochaine échéance ${String(c.prochaine_echeance).slice(0, 10)}` : null,
-        ]
-          .filter(Boolean)
-          .join(", ");
-        const reponse = String(c.reponse).replace(/_/g, " ");
-        return `${i + 1}. ${titre} — ${c.statut} (réponse : ${reponse})${dates ? ` — ${dates}` : ""} · candidature ${c.id}${o ? ` · offre ${o.id}` : ""}`;
-      })
+    const lines = out.candidatures.map((c, i) => {
+      const o = c.offre;
+      const titre = o ? `${o.entreprise} — ${o.titre}` : "(offre indisponible)";
+      const dates = [
+        c.candidate_le ? `candidaté le ${String(c.candidate_le).slice(0, 10)}` : null,
+        c.prochaine_echeance ? `prochaine échéance ${String(c.prochaine_echeance).slice(0, 10)}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const reponse = String(c.reponse).replace(/_/g, " ");
+      return `${i + 1}. ${titre} — ${c.statut} (réponse : ${reponse})${dates ? ` — ${dates}` : ""} · candidature ${c.id}${o ? ` · offre ${o.id}` : ""}`;
+    });
     if (out.curseur_suivant) lines.push(`(suite : rappelle \`suivi\` avec curseur = ${out.curseur_suivant})`);
     return lines.join("\n");
   },
