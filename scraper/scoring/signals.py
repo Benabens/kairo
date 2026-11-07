@@ -837,6 +837,30 @@ def read(offer: dict) -> dict:
         if isinstance(research, dict) and isinstance(research.get("conditions"), list):
             facts["eligibility"] = research["conditions"]
     else:
+        conditions: list[dict] = []
+        degree_country = requirements.get("degree_country") or {}
+        if degree_country.get("value") and degree_country.get("quote"):
+            conditions.append({
+                "kind": "enrolled_country",
+                "quote": degree_country["quote"],
+                "countries": [degree_country["value"]],
+            })
+        citizenship = requirements.get("citizenship_countries") or {}
+        if citizenship.get("value") and citizenship.get("quote"):
+            conditions.append({
+                "kind": "citizenship",
+                "quote": citizenship["quote"],
+                "countries": citizenship["value"],
+            })
+        graduation = requirements.get("graduation_year") or {}
+        if graduation.get("value") and graduation.get("quote"):
+            conditions.append({
+                "kind": "study_year",
+                "quote": graduation["quote"],
+                "readable": False,
+            })
+        if conditions:
+            facts["eligibility"] = conditions
         facts.update(_level(title, description, requirements, space, countries))
     # « Bachelor Thesis », « Bac+3 » : le titre dit que le bachelor suffit. Rien à retenir
     # comme exigence, mais le niveau n'est pas inconnu pour autant.

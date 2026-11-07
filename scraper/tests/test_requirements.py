@@ -71,6 +71,23 @@ class ParseTests(unittest.TestCase):
 
 
 class ValidateTests(unittest.TestCase):
+    def test_booking_hard_eligibility_is_kept_only_with_verbatim_quotes(self) -> None:
+        text = (
+            "Be enrolled in a Dutch University in a Bachelor or a Master. "
+            "Graduate in summer 2028."
+        )
+        obj = {
+            "degree_country": {
+                "value": "NL",
+                "quote": "Be enrolled in a Dutch University in a Bachelor or a Master",
+            },
+            "graduation_year": {"value": 2028, "quote": "Graduate in summer 2028"},
+        }
+        req, dropped = validate(_row(text), obj)
+        self.assertEqual(req["degree_country"]["value"], "NL")
+        self.assertEqual(req["graduation_year"]["value"], 2028)
+        self.assertEqual(dropped, [])
+
     def test_sony_object_is_fully_cited_and_kept(self) -> None:
         req, dropped = validate(_row(), SONY_OBJ)
         self.assertEqual(dropped, [])

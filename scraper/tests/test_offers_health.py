@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from offers_health import Unread, aggregator_verdict, board_plan, run_boards, run_head
+from offers_health import Unread, aggregator_verdict, board_absence_verdict, board_plan, run_boards, run_head
 from scoring import top_firms
 from sources.ats import Listing
 from sources.boards.core import BoardTarget
@@ -117,6 +117,28 @@ def test_sans_copie_directe_l_age_decide():
     # Republiée : la date de l'annonce (plus récente que la première vue) fait foi.
     reposted = head_row(posted_at="2026-10-06", scraped_at="2026-07-23T06:10:00+00:00")
     assert aggregator_verdict(reposted, [], today=SCAN).state == "open"
+
+
+def test_reprise_absente_du_board_complet_au_meme_titre_et_lieu_est_expiree():
+    row = head_row(company="BlockTech", title="Software Engineer | Internship | Summer '27",
+                   location="Amsterdam, North Holland, Netherlands")
+    verdict = board_absence_verdict(
+        row,
+        BoardTarget("ashby", "BlockTech", "blocktech"),
+        [{"title": "Software Engineer | Internship | Summer '27", "location": "Singapore"}],
+        complete=True,
+    )
+    assert (verdict.state, verdict.reason) == ("expired", "absent_from_employer_board")
+    assert "titre et lieu" in verdict.evidence
+
+
+def test_absence_d_un_board_partiel_ne_prouve_jamais_un_retrait():
+    row = head_row(company="BlockTech", title="Software Engineer | Internship | Summer '27",
+                   location="Amsterdam")
+    verdict = board_absence_verdict(
+        row, BoardTarget("ashby", "BlockTech", "blocktech"), [], complete=True, partial=True
+    )
+    assert verdict.state == "unknown"
 
 
 JANE_STREET = BoardTarget("greenhouse", "Jane Street", "janestreet")

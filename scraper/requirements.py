@@ -103,6 +103,8 @@ PROMPT = (
     ' "commitment": {"value": "full_time|part_time|null", "quote": "..."},\n'
     ' "degree_country": {"value": "<code pays ISO-2 (US, CA, GB, CH...) où le candidat doit '
     'être inscrit / poursuivre son diplôme>|null", "quote": "..."},\n'
+    ' "graduation_year": {"value": <AAAA>|null, "quote": "..."},\n'
+    ' "citizenship_countries": {"value": ["<code pays ISO-2>"]|null, "quote": "..."},\n'
     ' "work_authorization": {"value": "required_no_sponsorship|sponsorship_available|null", '
     '"country": "<code pays ISO-2>|null", "quote": "..."},\n'
     ' "languages": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
@@ -173,6 +175,10 @@ REQUIREMENTS_ITEM_SCHEMA: dict = {
         "start_window": _quoted("value", _nullable("string")),
         "commitment": _quoted("value", _nullable("string")),
         "degree_country": _quoted("value", _nullable("string")),
+        "graduation_year": _quoted("value", _nullable("integer")),
+        "citizenship_countries": _quoted(
+            "value", {"anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]}
+        ),
         "work_authorization": _quoted(
             "value", _nullable("string"), {"country": _nullable("string")}
         ),
@@ -184,7 +190,8 @@ REQUIREMENTS_ITEM_SCHEMA: dict = {
     },
     "required": [
         "id", "study_level", "enrollment_required", "duration_months", "start_window",
-        "commitment", "degree_country", "work_authorization", "languages", "domains",
+        "commitment", "degree_country", "graduation_year", "citizenship_countries",
+        "work_authorization", "languages", "domains",
         "tools", "documents", "spoken_languages",
     ],
     "additionalProperties": False,
@@ -473,6 +480,20 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
             f"degree_country={out['degree_country']['value']!r} : la citation ne parle pas d'études"
         )
         out["degree_country"] = {"value": None, "quote": ""}
+    scalar(
+        "graduation_year",
+        "value",
+        lambda v: v if isinstance(v, int) and 2020 <= v <= 2100 else None,
+    )
+    raw_cit = obj.get("citizenship_countries")
+    raw_cit = raw_cit if isinstance(raw_cit, dict) else {}
+    countries = [_country(v) for v in raw_cit.get("value") or []]
+    countries = [v for v in countries if v]
+    cit_quote = _cited(raw_cit.get("quote"), folded) if countries else None
+    if countries and cit_quote is None:
+        dropped.append("citizenship_countries : citation absente ou introuvable")
+        countries = []
+    out["citizenship_countries"] = {"value": countries or None, "quote": cit_quote or ""}
     # Droit au travail : exigé sans sponsoring = bloquant (citation parlant de
     # sponsoring / autorisation / permis / visa), sponsoring proposé = ok.
     scalar("work_authorization", "value", lambda v: v if v in _WORK_AUTH else None)
@@ -758,15 +779,16 @@ def fetch_candidates(
     return rows
 
 
-_PROFILE_COLUMNS = "study_level,earliest_start,max_full_time_months,work_countries,languages"
+_PROFILE_COLUMNS = (
+    "study_level,earliest_start,max_full_time_months,work_countries,languages,"
+    "school,school_country,citizenships,study_year"
+)
 
 
 def profile_for(client) -> dict:
     """Le profil d'éligibilité du compte pour lequel `client` agit : le fichier `me.yaml`
     pour le propriétaire (c'est le sien), ce que le compte a déclaré dans l'app pour tout
     autre — jamais le fichier du propriétaire prêté à quelqu'un d'autre."""
-    if getattr(client, "kairo_is_owner", False):
-        return fit.load_me()
     rows = (
         client.table("profile")
         .select(_PROFILE_COLUMNS)

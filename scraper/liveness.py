@@ -141,6 +141,11 @@ def _check(http: PoliteHttp, url: str, target: BoardTarget | None) -> Verdict:
             status = exc.response.status_code
             if status in (404, 410):
                 return Verdict("expired", "api_gone", f"le site {site} ne connaît plus l'annonce")
+            body = exc.response.text[:2000]
+            if target.provider == "workday" and re.search(
+                r"(?i)(?:job[_ ]posting[_ ]not[_ ]found|job posting does(?:n['’]t| not) exist)", body
+            ):
+                return Verdict("expired", "api_gone", f"le site {site} ne connaît plus l'annonce")
             return Verdict("unknown", evidence=f"HTTP {status}")
         # « Liste vide » : l'API répond, mais plus rien pour cette annonce (ni titre ni texte).
         if not found.title.strip() and not (found.description or "").strip():
