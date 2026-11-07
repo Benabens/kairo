@@ -47,6 +47,10 @@ SCHEDULING = {"calendly.com", "goodtime.io", "cronofy.com", "doodle.com", "zoom.
 # (décision de Ben du 04/11/2026 : une plateforme d'ATS comme Workday ou Greenhouse).
 HOSTED_ATS = {"cloud.oracle.com": "Oracle HCM"}
 
+# Hôtes de recrutement dédiés sous un domaine par ailleurs partagé. L'hôte exact est relu à la
+# main ; son parent ne devient jamais une plateforme (Amazon marketplace, Facebook grand public).
+EXACT_ATS = {"mail.amazon.jobs": "Amazon Jobs", "recruiting.facebook.com": "Meta Recruiting"}
+
 # LinkedIn relaie la décision d'un employeur pour une candidature « simplifiée » ; ses autres
 # envois (alertes, suggestions, messages) ne sont pas d'un recruteur.
 RELAYS = {"linkedin.com": {"jobs-noreply"}}
@@ -119,7 +123,8 @@ def hosted_ats(host: str) -> str | None:
 def is_platform(host: str) -> bool:
     reg = registrable(host)
     return (
-        reg in APPLICANT_TRACKING
+        host.lower().strip(".") in EXACT_ATS
+        or reg in APPLICANT_TRACKING
         or reg in TEST_PLATFORMS
         or reg in SCHEDULING
         or hosted_ats(host) is not None
@@ -130,7 +135,12 @@ def is_recruiting(host: str) -> bool:
     """Une plateforme de recrutement ou de test : elle écrit au nom de l'employeur (pas un
     outil d'agenda, que n'importe qui utilise)."""
     reg = registrable(host)
-    return reg in APPLICANT_TRACKING or reg in TEST_PLATFORMS or hosted_ats(host) is not None
+    return (
+        host.lower().strip(".") in EXACT_ATS
+        or reg in APPLICANT_TRACKING
+        or reg in TEST_PLATFORMS
+        or hosted_ats(host) is not None
+    )
 
 
 def relays_for(host: str, local: str) -> bool:

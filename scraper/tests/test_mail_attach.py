@@ -119,6 +119,16 @@ def test_une_plateforme_rattache_par_le_nom_ecrit_dans_l_e_mail():
     assert (got.application_id, got.trusted) == ("a-jane", True)
 
 
+def test_les_hotes_recrutement_dedies_sont_prouves_sans_ouvrir_leur_parent():
+    amazon = cand("a-amz", "Amazon")
+    got = attach(msg("jobs@mail.amazon.jobs", "Amazon application update"), [amazon])
+    assert (got.application_id, got.trusted, got.proof) == ("a-amz", True, "platform")
+    meta = cand("a-meta", "Meta")
+    got = attach(msg("jobs@recruiting.facebook.com", "Meta application update"), [meta])
+    assert (got.application_id, got.trusted, got.proof) == ("a-meta", True, "platform")
+    assert attach(msg("someone@facebook.com", "Meta application update"), [meta]) is None
+
+
 def test_une_plateforme_sans_nom_d_entreprise_n_est_rattachee_a_rien():
     assert attach(msg("no-reply@greenhouse.io", "Thank you for applying"), [JANE, OPTIVER]) is None
 
@@ -185,7 +195,12 @@ def test_l_identifiant_d_annonce_cite_prime_sur_un_titre_semblable():
     berlin = cand("a-berlin", "Amazon", "System Engineer Intern", "https://amazon.jobs/en/jobs/10571716/x")
     dublin = cand("a-dublin", "Amazon", "System Engineer Intern", "https://amazon.jobs/en/jobs/99999999/y")
     got = attach(
-        msg("jobs@mail.amazon.jobs", "Application update", "System Engineer Intern (ID: 10571716)"),
+        msg(
+            "jobs@mail.amazon.jobs",
+            "Application update",
+            "System Engineer Intern (ID: 10571716)",
+            "Amazon Jobs",
+        ),
         [dublin, berlin],
     )
     assert (got.application_id, got.candidates) == ("a-berlin", ("a-berlin",))
