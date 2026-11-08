@@ -16,6 +16,7 @@ export default defineTool({
     limite: z.number().int().min(1).max(50).optional().describe("Candidatures par page (défaut 25, max 50)."),
     curseur: z.string().max(300).optional().describe("`curseur_suivant` de la page précédente, tel quel."),
     inclure_notes: z.boolean().optional().describe("Défaut false : omet les notes complètes. true : les inclut."),
+    statut: z.string().trim().optional().describe("Filtre par étape, en français ou valeur Kairo."),
   }),
   output: z.object({
     candidatures: z.array(
@@ -45,7 +46,23 @@ export default defineTool({
       const [, updatedAt, id] = match;
       cursor = { updatedAt, id };
     }
-    const all = await trackedApplications(ctx.db, limite + 1, cursor);
+    const wanted = input.statut
+      ?.normalize("NFD")
+      .replace(/\p{M}+/gu, "")
+      .toLowerCase();
+    const status = wanted
+      ? Object.entries(APPLICATION_STATUS_LABELS).find(([key, label]) =>
+          [key, label].some(
+            (v) =>
+              v
+                .normalize("NFD")
+                .replace(/\p{M}+/gu, "")
+                .toLowerCase() === wanted,
+          ),
+        )?.[0]
+      : undefined;
+    if (wanted && !status) throw new KairoError("entree_invalide", `Étape inconnue : « ${input.statut} ».`);
+    const all = await trackedApplications(ctx.db, limite + 1, cursor, status);
     const rows = all.slice(0, limite);
     const candidatures = rows.map((r) => ({
       id: r.id,

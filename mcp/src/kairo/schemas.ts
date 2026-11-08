@@ -28,6 +28,8 @@ export const opportunitySummary = z.object({
  * règle de la firme — seulement avec sa phrase source. Partagé par `inbox` et `meilleures_offres`.
  */
 export const queueFields = z.object({
+  video_requise: z.boolean().describe("Un champ vidéo obligatoire a été réellement relevé dans le dossier."),
+  non_eligible: z.object({ phrase: z.string() }).nullable().describe("Verdict de la même RPC et sa phrase ; null sinon."),
   apply_url: z
     .string()
     .nullable()

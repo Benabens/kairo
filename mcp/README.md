@@ -13,6 +13,11 @@ du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
 
 ## Outils exposés
 
+Écritures de suivi : `marquer_candidate` crée ou déplace une carte directement en Candidaté ;
+`changer_etape` accepte une date passée ; `changer_etape_lot` accepte des lignes hétérogènes
+(`candidature_id` ou `offre_id`, étape et date), y compris `retirer` pour une carte Repéré intacte.
+Un lot demande une seule confirmation et rend un seul jeton `annuler`.
+
 | Outil | Description | Filtres |
 |---|---|---|
 | `inbox` | La file « prochaines offres à candidater » (= l'Inbox) : toutes les offres vivantes sans candidature, triées par note, avec l'adresse directe du formulaire, la plateforme, « compte requis », les candidatures déjà parties dans la firme et la règle de la firme avec sa phrase source ; paginée par curseur (migration 199) | `limite`, `curseur`, `type`, `pays`, `entreprise`, `score_min`, `inclure_deja_candidate` |

@@ -17,6 +17,7 @@ export default defineTool({
   input: z.object({
     candidature_id: uuidArg("candidature_id").describe("Identifiant de la candidature (rendu par `suivi`)."),
     etape: z.string().trim().min(1).describe(ETAPE_DESCRIPTION),
+    date: z.iso.date().optional().describe("Date réelle de l'étape (AAAA-MM-JJ), y compris passée ; défaut : aujourd'hui."),
   }),
   output: z.object({
     statut: z.enum(["deplacee", "deja_a_cette_etape", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
@@ -28,13 +29,13 @@ export default defineTool({
   // Écrase l'étape précédente (tracée dans la timeline) ; rejouer la même étape ne change plus rien.
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
-  async run(ctx, { candidature_id, etape }) {
+  async run(ctx, { candidature_id, etape, date }) {
     const target = etapeCible(etape);
     const app = await candidatureById(ctx.db, candidature_id);
     if (!app) throw new KairoError("introuvable", "Candidature introuvable pour ce compte.");
     const offre = app.opportunity ? { id: app.opportunity.id, titre: app.opportunity.title, entreprise: app.opportunity.company } : null;
     const before = stepLabel(app.status);
-    if (app.status === target) {
+    if (app.status === target && (!date || target !== "applied" || app.applied_at === date)) {
       return {
         statut: "deja_a_cette_etape" as const,
         candidature: { id: app.id, etape: before, offre },
@@ -60,7 +61,7 @@ export default defineTool({
     }
 
     // Garde `updated_at` : si la candidature a bougé depuis la lecture, `conflit` et rien d'écrit.
-    const saved = await updateStatus(ctx.db, app, target, ctx.clock.today());
+    const saved = await updateStatus(ctx.db, app, target, date ?? ctx.clock.today());
     const journal = new Journal();
     const unite = journal
       .unite(label, stepLabel(target), before)

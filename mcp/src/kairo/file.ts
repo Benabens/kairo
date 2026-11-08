@@ -31,6 +31,7 @@ export interface ApplyStanding {
     source: "posting" | "careers" | "person";
   } | null;
   apply: { url: string | null; via: "direct" | "catalogue" | null; platform: string | null; accountRequired: boolean };
+  badges?: { videoRequired?: boolean; ineligible?: boolean; ineligibleReason?: string | null };
 }
 
 interface InboxMark {
@@ -49,6 +50,8 @@ export interface QueueRow extends OpportunityRow {
 
 /** Une ligne de la file, telle que l'outil la rend. */
 export interface QueueItem extends OpportunitySummary {
+  video_requise: boolean;
+  non_eligible: { phrase: string } | null;
   apply_url: string | null;
   ats: string | null;
   compte_requis: boolean;
@@ -71,6 +74,9 @@ export function itemOf(row: QueueRow, today: string): QueueItem {
   const f = standing?.flag ?? null;
   return {
     ...summaryOf(row),
+    video_requise: standing?.badges?.videoRequired === true,
+    non_eligible:
+      standing?.badges?.ineligible === true && standing.badges.ineligibleReason ? { phrase: standing.badges.ineligibleReason } : null,
     apply_url: standing?.apply.url ?? null,
     ats: standing?.apply.platform ?? null,
     compte_requis: standing?.apply.accountRequired ?? false,
@@ -181,6 +187,8 @@ export function queueExtra(o: QueueItem): string {
   }
   if (o.drapeau) parts.push(`${o.drapeau.texte}${o.drapeau.phrase_source ? ` — « ${o.drapeau.phrase_source} »` : ""}`);
   if (o.compte_requis) parts.push(`compte requis${o.ats ? ` (${o.ats})` : ""}`);
+  if (o.video_requise) parts.push("vidéo requise");
+  if (o.non_eligible) parts.push(`non éligible — ${o.non_eligible.phrase}`);
   parts.push(o.apply_url ? `formulaire : ${o.apply_url}` : "formulaire direct inconnu");
   return parts.join(" · ");
 }
