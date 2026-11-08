@@ -205,8 +205,8 @@ export function scoreReasonText(reason: string): string {
   const clean = reason.startsWith(HEURISTIC_PREFIX) ? reason.slice(HEURISTIC_PREFIX.length).trim() : reason;
   // Anciennes notes anglaises restent en base jusqu'à leur prochaine lecture. Ne pas les
   // exposer telles quelles : l'information fiable est la note, la raison sera régénérée.
-  const english = /\b(?:strong|good|excellent|relevant|fit|role|position|skills?|experience|candidate|internship|location|requires?|matches?)\b/i;
-  return english.test(clean) ? "Raison détaillée en cours de mise à jour en français." : clean;
+  const englishWords = clean.match(/\b(?:strong|good|excellent|relevant|fit|role|skills?|candidate|internship|requires?|matches?|degree|seeking)\b/gi) ?? [];
+  return englishWords.length >= 2 ? "Raison détaillée en cours de mise à jour en français." : clean;
 }
 
 /**
