@@ -173,6 +173,11 @@ export default function ConfidentialitePage() {
             l&apos;efface.
           </li>
           <li>
+            <b>Dictée.</b> Si vous dictez une note au lieu de la taper, c&apos;est la reconnaissance vocale de
+            votre navigateur qui transcrit votre voix (dans Chrome, par le service de Google ; dans Safari,
+            par celui d&apos;Apple). Kairo ne reçoit jamais le son, seulement le texte que vous envoyez.
+          </li>
+          <li>
             <b>Import de vos contacts (carnet).</b> Le fichier est lu dans votre navigateur ; Kairo n&apos;en
             garde que le nom, l&apos;entreprise, le poste, la date de mise en relation, l&apos;adresse du profil
             LinkedIn et l&apos;e-mail — jamais un téléphone, une adresse postale, un anniversaire ou une note.

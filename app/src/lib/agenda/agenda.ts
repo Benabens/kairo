@@ -220,6 +220,23 @@ export function upcomingOf(entries: AgendaEntry[], today: string): AgendaEntry[]
   return entries.filter((x) => !x.done && !isPast(x, today));
 }
 
+/**
+ * La liste de la page Échéances (retour de Ben du 02/11) : ce qui reste à faire, PLUS ce qui est
+ * coché tant que sa date n'est pas dépassée (cochée, elle reste à sa place, estompée ; elle ne
+ * part qu'après sa date). Une cochée sans date n'a rien à attendre : elle part tout de suite.
+ */
+export function listedOf(entries: AgendaEntry[], today: string): AgendaEntry[] {
+  return entries.filter((x) => (x.done ? x.day !== null && x.day >= today : !isPast(x, today)));
+}
+
+/** Ce que la liste ne montre pas : les passées et les cochées derrière nous, la plus récente d'abord, les sans date à la fin. */
+export function behindOf(entries: AgendaEntry[], today: string): AgendaEntry[] {
+  const listed = new Set(listedOf(entries, today).map((x) => x.id));
+  return entries
+    .filter((x) => !listed.has(x.id))
+    .sort((a, b) => (a.day === null) !== (b.day === null) ? (a.day === null ? 1 : -1) : -compareEntries(a, b));
+}
+
 /** Les passées, la plus récente d'abord. */
 export function pastOf(entries: AgendaEntry[], today: string): AgendaEntry[] {
   return entries.filter((x) => isPast(x, today)).sort((a, b) => -compareEntries(a, b));

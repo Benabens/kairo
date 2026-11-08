@@ -269,8 +269,8 @@ test("« Tout ajouter » : celles qui ont leur intitulé, jamais une offre (mêm
 test("le compte des candidatures trouvées, et l'onglet « Trouvées »", () => {
   const added = found({ id: "x1", fate: "applied", application_id: "a", created_application: "a" });
   const rows = [row(), added, found({ id: "x2" }), found({ id: "x3", found_title: null, why: "no_title" })];
-  assert.equal(foundLine(rows), "3 candidatures trouvées dans tes e-mails · 2 à ajouter");
-  assert.equal(foundLine([added]), "1 candidature trouvée dans tes e-mails");
+  assert.equal(foundLine(rows), "3 candidatures trouvées dans tes e-mails, dont 2 pas encore dans ton Pipeline.");
+  assert.equal(foundLine([added]), "1 candidature trouvée dans tes e-mails, toutes dans ton Pipeline.");
   assert.equal(foundLine([row()]), null);
   assert.equal(filterJournal(rows, "found").length, 3);
   assert.equal(journalCounts(rows).found, 3);

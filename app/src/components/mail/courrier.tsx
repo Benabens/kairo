@@ -30,6 +30,7 @@ import {
   filterJournal,
   forwardAddress,
   foundLine,
+  foundSummary,
   gmailFilter,
   isFound,
   isFoundToAdd,
@@ -80,6 +81,8 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
   const counts = journalCounts(rows);
   const found = foundLine(rows);
   const bulk = rows.filter(addableInBulk).length;
+  // Celles qu'un clic ne peut pas ajouter (intitulé absent, candidature déjà suivie chez l'employeur…).
+  const toChoose = foundSummary(rows).toAdd - bulk;
   const [tab, setTab] = useState<JournalTab>(counts.pending > 0 ? "pending" : "all");
   const shown = filterJournal(rows, tab);
   // L'heure réelle ; en démonstration, celle des fixtures (sinon « il y a 99 j »).
@@ -154,9 +157,20 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
                 <span>{found}</span>
               </span>
               {bulk > 0 ? (
-                <button type="button" className="btn btn-primary btn-sm btn-pill" disabled={adding} onClick={() => void addAll()}>
-                  Tout ajouter ({bulk})
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm btn-pill"
+                  disabled={adding}
+                  title="Celles dont l'e-mail donne l'entreprise et l'intitulé du poste : chacune devient une candidature du Pipeline, datée de son e-mail."
+                  onClick={() => void addAll()}
+                >
+                  {adding ? "Ajout…" : `Ajouter ${bulk === 1 ? "1 candidature" : `ces ${bulk} candidatures`} au Pipeline`}
                 </button>
+              ) : null}
+              {toChoose > 0 ? (
+                <span className="mail-found-rest">
+                  {toChoose === 1 ? "1 autre demande" : `${toChoose} autres demandent`} un choix de ta part : ouvre-{toChoose === 1 ? "la" : "les"} dans la liste (« Trouvées »).
+                </span>
               ) : null}
             </div>
           ) : null}
