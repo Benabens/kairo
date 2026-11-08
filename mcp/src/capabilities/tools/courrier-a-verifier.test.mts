@@ -4,6 +4,7 @@ import { fixedClock } from "../../core/clock.js";
 import { CAP, capDb, TODAY } from "../../testing/capacites-db.js";
 import { envelope, modernMeta, testAuth, testCtx, testEngine } from "../../testing/context.js";
 import file from "./courrier-a-verifier.js";
+import { readCourrier } from "../../kairo/courrier.js";
 
 describe("courrier_a_verifier", () => {
   it("rend la file paginee sans jamais rendre le corps ou l'objet de l'e-mail", async () => {
@@ -28,9 +29,14 @@ describe("courrier_a_verifier", () => {
     assert.ok(pending);
     pending.next_try_at = "2026-01-09T12:00:00Z";
     const out = await file.run(testCtx({ db: w.client, clock: fixedClock(TODAY) }), { limite: 20 });
+    const journal = await readCourrier(w.client, { jours: 365, decision: "a_verifier", limite: 20 }, TODAY);
     assert.deepEqual(
       out.messages.map((m) => m.id),
       [pending.id],
+    );
+    assert.deepEqual(
+      out.messages.map((m) => m.id),
+      journal.messages.map((m) => m.message_id),
     );
   });
 });

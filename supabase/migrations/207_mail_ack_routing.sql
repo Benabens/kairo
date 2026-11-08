@@ -7,6 +7,14 @@ alter table public.mail_message add constraint mail_message_why_check check (why
   ('ambiguous', 'sender', 'domain', 'reading', 'not_live', 'not_sent', 'stale', 'offer',
    'no_title', 'other_post', 'limit', 'incomplete'));
 
+create or replace function public.mail_is_incomplete_subject(p_subject text) returns boolean
+language sql immutable
+set search_path = ''
+as $$
+  select extensions.unaccent(lower(coalesce(p_subject, ''))) ~
+    '(application is incomplete|candidature (est )?incomplete|bewerbung ist unvollstandig|solicitud esta incompleta|candidatura e incompleta|sollicitatie is onvolledig|candidatura esta incompleta)'
+$$;
+
 create or replace function public.mail_decide(p_id uuid, p_why text)
 returns public.mail_message
 language plpgsql
@@ -19,8 +27,7 @@ declare
 begin
   select * into v_row from public.mail_message m where m.id = p_id for update;
   if not found then raise exception using errcode = '42501', message = 'Message introuvable.'; end if;
-  if btrim(regexp_replace(lower(v_row.subject), '[^a-z0-9]+', ' ', 'g')) =
-       'your amazon job application is incomplete' and v_row.application_id is not null then
+  if public.mail_is_incomplete_subject(v_row.subject) and v_row.application_id is not null then
     select a.status into v_status from public.application a where a.id = v_row.application_id;
     update public.application a set status = 'saved', current_step = 'wishlist', applied_at = null
       where a.id = v_row.application_id;
@@ -152,14 +159,15 @@ end $$;
 
 revoke all on function public.mail_decide(uuid, text), public.mail_found_settle(uuid, text)
   from public, anon, authenticated, service_role;
+revoke all on function public.mail_is_incomplete_subject(text)
+  from public, anon, authenticated, service_role;
 
 -- Les anciennes décisions « noté » ne sont normalement pas rejouées. Réarme seulement les
 -- trois formes corrigées par cette migration ; le worker recalcule ensuite le rattachement.
 update public.mail_message m set fate = 'pending', why = 'ambiguous', tries = 0,
   next_try_at = now(), updated_at = now()
 where m.reading = 'ack' and m.fate = 'noted' and (
-  btrim(regexp_replace(lower(m.subject), '[^a-z0-9]+', ' ', 'g')) =
-    'your amazon job application is incomplete'
+  public.mail_is_incomplete_subject(m.subject)
   or coalesce(m.subject, '') ~* '\mJR[0-9]{5,}\M'
   or btrim(lower(m.subject)) = 'application received'
 );
