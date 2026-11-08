@@ -77,7 +77,8 @@ le domaine propre d'un employeur n'était jamais reconnu (ses annonces sont sur 
 | `official` | un domaine relu à la main au dépôt, sous tous les noms d'une même firme de `top_firms.yaml` : la page carrière du registre (`registry.yaml` : `careers_url`, `params.domain`, `params.host`) ou un `mail_domains` de `top_firms.yaml`, vérifié à une source primaire (DRW : `drwholdings.com`, 301 vers `drw.com`) — c'est aussi la voie d'un code pays (`gresearch.co.uk`, `mistral.ai`) |
 | `name` | le libellé du domaine ÉGAL au nom normalisé d'une entreprise où la personne a DÉJÀ une carte, ou à un alias explicite de son Réseau, mots collés, sur `.com`, `.net`, `.org`, `.edu` : `pinterest.com`, `mavensecurities.com`, `qube-rt.com` avec l'alias « Qube RT ». Jamais le seul nom cité par l'expéditeur : une candidature trouvée sans carte chez lui ne se prouve pas ainsi (il choisirait le nom ET le domaine — revue de sécurité du 28/10) |
 
-Exception étroite : un sous-domaine EXACT d'un service partagé peut être `official` seulement s'il
+Un domaine officiel d'une firme prouve aussi tous ses sous-domaines authentifiés et alignés DMARC
+(`chicagotrading.com` → `mail.chicagotrading.com`). Exception étroite : un sous-domaine EXACT d'un service partagé peut être `official` seulement s'il
 est écrit tel quel dans `mail_domains` pour cette firme (`email.apple.com` pour Apple) ; son domaine
 parent (`apple.com`) reste refusé. Point72/Cubist est un seul groupe explicite et
 `cubistsystematic.com` n'est officiel pour lui que parce qu'il est écrit et vérifié au catalogue.
@@ -394,9 +395,10 @@ suivi lue par le worker Railway) ; rien de codé pour une personne ou un employe
      (Candidaté, Refusé, test en ligne, entretien), **datée du message**, marque « trouvée dans
      tes e-mails » (carte du Pipeline, fiche) et Annuler ;
    - **à vérifier** sinon, avec sa raison (expéditeur non prouvé, employeur non prouvé, lecture
-     incertaine, offre, **autre poste chez un employeur déjà suivi** — « Rattacher » à une de ses
-     cartes ou « Ajouter comme nouvelle candidature » —, intitulé non écrit, plafond d'offres
-     privées atteint) : Courrier › « Ajouter au Pipeline » (intitulé à écrire s'il manque, type
+     incertaine, offre, intitulé non écrit, plafond d'offres privées atteint). Un **accusé**
+     authentifié et prouvé qui cite mot pour mot un autre intitulé chez un employeur déjà suivi
+     crée au contraire sa propre candidature ; l'offre du catalogue est retenue par intitulé et
+     identifiant cité, sinon une offre privée est créée. Courrier › « Ajouter au Pipeline » (intitulé à écrire s'il manque, type
      d'entretien), « Tout ajouter » (celles qui ont leur intitulé et aucune carte possible, de la
      plus ancienne à la plus récente ; une offre se confirme une par une), ou « Écarter ».
    - Un compte **sans accès** (paywall) : rien n'est créé, même par le worker (`mail_has_access`).
@@ -427,6 +429,9 @@ comme plateforme ; « rien de supprimé » lu comme « rien supprimé par Kairo 
 de la personne, retire la carte qu'un e-mail a créée si rien ne l'a touchée.
 
 ## 6. Limites connues, suite
+
+« Your Amazon job application is incomplete! » remet la carte en Repéré et laisse dans
+Aujourd'hui / Courrier l'alerte « candidature non terminée » ; la règle est déterministe.
 
 - Un recruteur qui écrit d'une adresse personnelle (gmail.com…) n'est pas lu (par construction).
 - Une entreprise dont le domaine ne reprend pas le nom (« QRT » / `qube-rt.com`) : il faut, dans

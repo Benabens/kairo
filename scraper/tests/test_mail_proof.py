@@ -127,7 +127,9 @@ def test_l_ordre_des_preuves():
 
 def test_un_domaine_officiel_accepte_tous_ses_sous_domaines():
     assert proof.of("mail.chicagotrading.com", official=("chicagotrading.com",)) == "official"
-    assert proof.of("alerts.jobs.chicagotrading.com", official=("chicagotrading.com",)) == "official"
+    assert (
+        proof.of("alerts.jobs.chicagotrading.com", official=("chicagotrading.com",)) == "official"
+    )
 
 
 def test_l_index_du_depot():
@@ -169,6 +171,24 @@ def test_un_domaine_officiel_rattache_sans_que_le_nom_soit_ecrit():
     imc = card("IMC Trading")
     got = attach(msg("noreply@imc.com", "An update"), [imc])
     assert (got.application_id, got.trusted, got.proof) == ("a-1", True, "official")
+
+
+def test_un_numero_jr_cite_prime_sur_un_intitule_proche():
+    wrong = card(
+        "NVIDIA",
+        "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/JR1000000",
+        app="wrong",
+    )
+    right = card(
+        "NVIDIA",
+        "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/JR2029184",
+        app="right",
+    )
+    m = msg(
+        "noreply@nvidia.com", "Application received — JR2029184 Software Engineering Intern - 2027"
+    )
+    got = attach(m, [wrong, right])
+    assert got.application_id == "right"
 
 
 def test_un_service_partage_rattache_sans_prouver():
@@ -310,19 +330,30 @@ def test_reponses_enregistrees_anonymisees_du_0611():
             "link": None,
         },
         Message(
-            channel="gmail", message_id="<recorded@example>", received_at=AT,
-            sender=f"recruiting@{tracking['sender_domain']}", display_name="Recruiting",
-            subject=tracking["subject"], text=tracking["quote"], links=(), authenticated=True,
+            channel="gmail",
+            message_id="<recorded@example>",
+            received_at=AT,
+            sender=f"recruiting@{tracking['sender_domain']}",
+            display_name="Recruiting",
+            subject=tracking["subject"],
+            text=tracking["quote"],
+            links=(),
+            authenticated=True,
         ),
     )
     assert got.reading == tracking["expected"]
     german = read.verify(
         {"reading": "ack", "quote": "Vielen Dank für Ihre Bewerbung."},
         Message(
-            channel="gmail", message_id="<de@example>", received_at=AT,
-            sender="jobs@mail.amazon.jobs", display_name="Amazon Jobs",
-            subject="Zum Status Ihrer Bewerbung", text="Vielen Dank für Ihre Bewerbung.",
-            links=(), authenticated=True,
+            channel="gmail",
+            message_id="<de@example>",
+            received_at=AT,
+            sender="jobs@mail.amazon.jobs",
+            display_name="Amazon Jobs",
+            subject="Zum Status Ihrer Bewerbung",
+            text="Vielen Dank für Ihre Bewerbung.",
+            links=(),
+            authenticated=True,
         ),
     )
     assert german.reading == "other"

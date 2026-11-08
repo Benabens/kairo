@@ -15,7 +15,7 @@ export const READINGS = ["ack", "rejection", "assessment", "interview", "offer",
 export type MailReading = (typeof READINGS)[number];
 export const FATES = ["applied", "pending", "noted", "dismissed", "undone"] as const;
 export type MailFate = (typeof FATES)[number];
-export const WHYS = ["ambiguous", "sender", "domain", "reading", "not_live", "not_sent", "stale", "offer", "no_title", "other_post", "limit"] as const;
+export const WHYS = ["ambiguous", "sender", "domain", "reading", "not_live", "not_sent", "stale", "offer", "no_title", "other_post", "limit", "incomplete"] as const;
 export type MailWhy = (typeof WHYS)[number];
 
 export interface MailRow {
@@ -196,6 +196,7 @@ export function effectText(row: MailRow): string {
 }
 
 function stepEffect(row: MailRow): string {
+  if (row.why === "incomplete") return "Candidature non terminée · remise en Repéré";
   const step = stepOf(row);
   switch (step) {
     case "rejected":

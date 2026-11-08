@@ -386,10 +386,10 @@ def test_un_accuse_prouve_d_un_autre_poste_cree_sa_propre_candidature(db, people
     assert row["fate"] == "applied"
     assert row["created_application"] == row["application_id"]
     assert row["application_id"] != swe
-    assert [c[:3] for c in cards(cur, alice)] == [
+    assert {c[:3] for c in cards(cur, alice)} == {
         ("Nordlys Capital", "Software Engineer Intern", "applied"),
         ("Nordlys Capital", "Quant Research Intern", "applied"),
-    ]
+    }
 
 
 def test_un_accuse_sans_intitule_chez_un_employeur_ambigu_attend_avec_les_choix(db, people):

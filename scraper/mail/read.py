@@ -352,6 +352,11 @@ def supports(reading: str, quote: str | None) -> bool:
 
 def verify(data: dict, msg: Message) -> Reading:
     """La réponse du modèle passée au crible du message. ValueError si elle est hors contrat."""
+    if _norm(msg.subject).rstrip(" !.") == "your amazon job application is incomplete":
+        return Reading(
+            "ack", msg.subject[:MAX_QUOTE], msg.authenticated is True,
+            None if msg.authenticated is True else "sender", "sent"
+        )
     reading = data.get("reading")
     if reading not in READINGS:
         raise ValueError("lecture inconnue")

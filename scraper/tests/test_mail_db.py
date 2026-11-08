@@ -576,6 +576,29 @@ def test_accuse_de_reception(db, people):
     assert state(cur, sent) == ("applied", "sent")
 
 
+def test_amazon_incomplete_remet_la_carte_en_repere_et_alerte(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Amazon")
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app,
+            reading="ack",
+            step="sent",
+            subject="Your Amazon job application is incomplete!",
+            sender_domain="mail.amazon.jobs",
+        ),
+    )
+    assert (row["fate"], row["why"], row["decided_by"]) == (
+        "pending",
+        "incomplete",
+        "kairo",
+    )
+    assert state(cur, app) == ("ignored", "wishlist")
+
+
 def test_un_nouvel_accuse_apres_refus_ouvre_un_nouveau_cycle_sur_la_meme_carte(db, people):
     """Décision du 06/11 : même offre, même carte ; l'étape envoyée postérieure au refus ouvre
     le nouveau cycle sans dupliquer la candidature."""
