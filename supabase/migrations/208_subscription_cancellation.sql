@@ -3,8 +3,7 @@ alter table public.subscription
   add column if not exists cancel_at_period_end boolean not null default false,
   add column if not exists cancel_at timestamptz;
 
-drop function if exists public.billing_apply(text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb);
-create or replace function public.billing_apply(
+create or replace function public.billing_apply_v2(
   p_secret text, p_event_id text, p_event_type text, p_user_id uuid,
   p_customer text, p_subscription text, p_plan text, p_status text,
   p_period_end timestamptz, p_trial_end timestamptz, p_limits jsonb,
@@ -32,5 +31,5 @@ begin
     updated_at=now();
   return true;
 end $$;
-revoke all on function public.billing_apply(text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb,boolean,timestamptz) from public;
-grant execute on function public.billing_apply(text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb,boolean,timestamptz) to anon, authenticated, service_role;
+revoke all on function public.billing_apply_v2(text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb,boolean,timestamptz) from public;
+grant execute on function public.billing_apply_v2(text,text,text,uuid,text,text,text,timestamptz,timestamptz,jsonb,boolean,timestamptz) to anon, authenticated, service_role;

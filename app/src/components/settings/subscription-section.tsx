@@ -98,7 +98,7 @@ export function SubscriptionSection() {
             <div className="set-field">
               <div className="lab"><b>Quotas</b><span>Consommé aujourd&apos;hui / ce mois-ci. La notation par l&apos;IA s&apos;arrête au plafond ; le reste de Kairo continue.</span></div>
               <p className="set-static sub-quotas">
-                <span>{s.quota.usage.scoresToday} / {s.quota.limits.llm_scores_per_day} offres notées <span className="dim">aujourd&apos;hui</span></span>
+                <span>{s.quota.usage.scoresToday} utilisées · {s.quota.scoresRemaining} restantes <span className="dim">sur le quota IA du jour</span></span>
                 <span>{s.quota.usage.dossiersMonth} / {s.quota.limits.apply_dossiers_per_month} dossiers <span className="dim">ce mois-ci</span></span>
               </p>
             </div>

@@ -43,7 +43,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   // Le compte est celui que Kairo a écrit chez Stripe en ouvrant le paiement. Pas de repli
   // par adresse e-mail : payer AUTRE CHOSE avec l'adresse d'un compte ne donne pas Kairo Pro.
   const userId = update.userId;
-  const { data, error } = await sb.rpc("billing_apply", {
+  const v2 = await sb.rpc("billing_apply_v2", {
     p_secret: secret,
     p_event_id: update.eventId,
     p_event_type: update.eventType,
@@ -58,6 +58,16 @@ export async function POST(request: Request): Promise<NextResponse> {
     p_trial_end: update.trialEnd,
     p_limits: update.limits,
   });
+  // Déploiement sans fenêtre cassée : avant la migration 208, l'ancienne RPC reste utilisable.
+  const legacy = v2.error && /PGRST202|function .*billing_apply_v2.*not found/i.test(`${v2.error.code ?? ""} ${v2.error.message}`)
+    ? await sb.rpc("billing_apply", {
+        p_secret: secret, p_event_id: update.eventId, p_event_type: update.eventType,
+        p_user_id: userId, p_customer: update.customerId, p_subscription: update.subscriptionId,
+        p_plan: update.plan, p_status: update.status, p_period_end: update.currentPeriodEnd,
+        p_trial_end: update.trialEnd, p_limits: update.limits,
+      })
+    : v2;
+  const { data, error } = legacy;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   // `applied` n'est vrai qu'une fois par événement (billing_event) : un seul e-mail, même si Stripe rejoue.
   let mailed = false;

@@ -61,7 +61,7 @@ export function jobHeadline(job: LlmJob): string {
     const target = job.progress?.remaining != null
       ? scored + job.progress.remaining
       : (job.estimated ?? null);
-    if (target != null && target > 0) return `${plural(target, "offre à renoter", "offres à renoter")}`;
+    if (target != null && target > 0) return `${plural(target, "offre dans ce recalcul", "offres dans ce recalcul")}`;
     return "Re-notation des offres";
   }
   if (job.status === "done" && scored > 0) {

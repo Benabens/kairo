@@ -27,8 +27,10 @@ def test_every_strict_worker_schema_stays_below_haiku_guard() -> None:
         assert strict_schema_supported(schema), f"{kind}: {size} > {MAX_STRICT_SCHEMA_BYTES}"
 
 
-def test_requirements_uses_prompt_json_instead_of_oversized_grammar() -> None:
+def test_backend_refuses_oversized_grammar_before_network() -> None:
     assert not strict_schema_supported(REQUIREMENTS_SCHEMA)
     backend = SDKBackend("claude-haiku-5-5", client=object())
-    params = backend.request_params("system", "user", 1000, REQUIREMENTS_SCHEMA)
-    assert "output_config" not in params
+    import pytest
+
+    with pytest.raises(ValueError, match="schéma strict trop grand"):
+        backend.request_params("system", "user", 1000, REQUIREMENTS_SCHEMA)

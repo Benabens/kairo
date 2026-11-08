@@ -34,3 +34,10 @@ conserve `cancel_at_period_end` et `cancel_at`; Réglages affiche « se termine 
 - `uv run ruff check scoring/backends.py tests/test_strict_schemas.py`
 - `uv run pytest -q tests/test_strict_schemas.py tests/test_requirements.py` : 29 réussis
 - app : `npm test`, `npx tsc --noEmit`, `npx eslint src`, `npm run build` réussis
+- scraper complet : ruff réussi ; 2 546 tests réussis, 944 ignorés, 401 sous-tests réussis
+
+## Compteurs
+
+Le quota du jour expose désormais `scoresRemaining`, source unique utilisée par le shell et
+Réglages. Les autres nombres sont explicitement nommés : « offres dans ce recalcul » pour le job,
+« sans note dans le catalogue » pour l'Inbox ; ils ne sont plus présentés comme le quota restant.

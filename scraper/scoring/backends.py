@@ -324,7 +324,12 @@ class SDKBackend:
             "system": self.system_param(system),
             "messages": [{"role": "user", "content": user}],
         }
-        if strict_schema_supported(schema):
+        if schema is not None and not strict_schema_supported(schema):
+            raise ValueError(
+                f"schéma strict trop grand ({len(json.dumps(schema, separators=(',', ':')).encode())} "
+                f"octets > {MAX_STRICT_SCHEMA_BYTES})"
+            )
+        if schema is not None:
             params["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
         if self.spec.disable_thinking:
             # Notation, extraction : pas de réflexion (elle se paie en tokens de sortie et
@@ -336,8 +341,7 @@ class SDKBackend:
         self, system: str, user: str, max_out: int, schema: dict | None = None
     ) -> Completion:
         resp = self.client.messages.create(**self.request_params(system, user, max_out, schema))
-        effective_schema = schema if strict_schema_supported(schema) else None
-        return self.completion_from_message(resp, effective_schema)
+        return self.completion_from_message(resp, schema)
 
     def completion_from_message(
         self, resp: Any, schema: dict | None = None, discount: float = 1.0
