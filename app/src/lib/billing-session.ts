@@ -28,6 +28,7 @@ export interface SubscriptionRow {
   subscribed: boolean;
   status: string;
   stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
   currentPeriodEnd: string | null;
   trialEnd: string | null;
   limits: Record<string, unknown> | null;
@@ -45,7 +46,7 @@ export async function subscriptionOf(
 ): Promise<SubscriptionRow> {
   const { data, error } = await sb
     .from("subscription")
-    .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits")
+    .select("plan,status,stripe_customer_id,stripe_subscription_id,current_period_end,trial_end,limits")
     .eq("user_id", userId)
     .maybeSingle();
   if (error && strict) throw new Error(`abonnement illisible : ${error.message}`);
@@ -56,6 +57,7 @@ export async function subscriptionOf(
     subscribed: running,
     status: data?.status ?? "none",
     stripeCustomerId: data?.stripe_customer_id ?? null,
+    stripeSubscriptionId: data?.stripe_subscription_id ?? null,
     currentPeriodEnd: data?.current_period_end ?? null,
     trialEnd: data?.trial_end ?? null,
     // Les limites Stripe ne valent que pour un abonnement en cours.

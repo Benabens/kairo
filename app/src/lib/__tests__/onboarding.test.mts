@@ -36,8 +36,13 @@ describe("parseOnboarding : l'e-mail du jour", () => {
     assert.equal(got.ok && got.profile.alertThreshold, EMPTY_PROFILE.alertThreshold);
   });
 
-  it("un formulaire en erreur n'enregistre rien, case cochée ou non", () => {
-    const got = parseOnboarding({ ...input, headline: "", alertEmail: true }, EMPTY_PROFILE);
+  it("seul le niveau d'études est requis ; un niveau absent n'enregistre rien", () => {
+    const got = parseOnboarding({ ...input, headline: "", studyLevel: "", alertEmail: true }, EMPTY_PROFILE);
     assert.equal(got.ok, false);
+  });
+
+  it("permet de compléter le reste plus tard", () => {
+    const got = parseOnboarding({ ...input, headline: "", keywords: [], locations: [] }, EMPTY_PROFILE);
+    assert.equal(got.ok, true);
   });
 });

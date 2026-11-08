@@ -86,7 +86,7 @@ describe("la date limite, telle qu'on la dit", () => {
     const undated = parseResearch({ research: { deadline: { date: null, quote: "Deadline: March 1" } } });
     assert.equal(deadlineLine(null, undated, today), "Date à vérifier sur la page");
     assert.equal(deadlineLine(null, parseResearch({ research: {} }), today), "Non publiée");
-    assert.equal(deadlineLine(null, null, today), "Page pas encore lue");
+    assert.equal(deadlineLine(null, null, today), "Date à vérifier sur la page officielle");
   });
 });
 
