@@ -7,7 +7,7 @@ import { type HealthRun, type HealthStatus, secondsLabel, STATUS_LABELS, stepHea
 
 const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
   forbidden: "Cette section est réservée au propriétaire de Kairo.",
-  unavailable: "Pas encore disponible sur ce serveur : la migration 197 n'est pas appliquée.",
+  unavailable: "Pas encore disponible sur ce serveur : la migration 210 n'est pas appliquée.",
   error: "Les passages n'ont pas pu être lus. Recharge la page.",
 };
 

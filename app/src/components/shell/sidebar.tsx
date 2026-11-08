@@ -7,7 +7,8 @@
  * attend (Aujourd'hui : les échéances du jour ; Inbox : signaux nouveaux depuis ton dernier
  * passage), l'état du scan et l'avatar en pied (menu : thème, Réglages, Aide, déconnexion).
  * ≤ 920 px : rail d'icônes de 64 px, le libellé en bulle au survol et au focus (le nom du lien est porté
- * par `aria-label`, qui commence par le libellé visible). Chaque entrée mène à un écran qui existe.
+ * par `aria-label`, qui commence par le libellé visible). Chaque entrée mène à un écran qui existe,
+ * jamais à une section d'un autre écran.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -123,12 +124,9 @@ export function Sidebar() {
         ) : null}
       </nav>
 
-      <span className="rail-sep" aria-hidden="true" />
-      <nav className="side-sec" aria-label="Analyse">
-        {/* Les deux écrans d'analyse vivent dans Réglages (sections) : on y mène directement. */}
-        <RailLink href="/reglages#candidater-plateformes" icon="chart" label="Candidatures" active={false} title="Réussite du copilote par plateforme (Réglages)" />
-        <RailLink href="/reglages#sources" icon="sources" label="Sources" active={false} title="Entreprises suivies et historique des scans (Réglages)" />
-      </nav>
+      {/* Plus de rubrique « Analyse » (retour de Ben du 02/11 : « Candidatures » et « Sources » ne
+          disaient pas où elles menaient — deux sections de Réglages) : Entreprises suivies vit dans
+          Réglages › Profil de recherche, la réussite par plateforme dans Réglages › Avancé. */}
 
       <div className="side-foot">
         <nav className="side-sec" aria-label="Support">

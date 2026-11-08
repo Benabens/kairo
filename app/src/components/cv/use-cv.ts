@@ -16,6 +16,7 @@ import {
   updateLineAction,
   type CvMode,
 } from "@/lib/cv/actions";
+import type { ChatState } from "@/lib/cv/chat-db";
 import type { CvRow } from "@/lib/cv/db";
 import type { Sheet } from "@/lib/cv/sheet";
 import type { DraftLine } from "@/lib/cv/split";
@@ -28,12 +29,15 @@ export interface CvState {
   mode: CvMode;
   hasPdf: boolean;
   lines: CvRow[];
+  /** L'état de la Discussion de chaque Ligne (198) ; `chatOpen` faux sans la 198 : l'ancienne fiche reste. */
+  chats: Record<string, ChatState>;
+  chatOpen: boolean;
 }
 
 export const isPending = (l: CvRow): boolean => Boolean(l.requestedAt) && (!l.proposalAt || l.proposalAt < l.requestedAt!);
 
 export function useCv() {
-  const [state, setState] = useState<CvState>({ ready: false, error: null, mode: "demo", hasPdf: false, lines: [] });
+  const [state, setState] = useState<CvState>({ ready: false, error: null, mode: "demo", hasPdf: false, lines: [], chats: {}, chatOpen: false });
   const live = useRef(state);
   live.current = state;
 
@@ -54,7 +58,7 @@ export function useCv() {
       }));
       return;
     }
-    if (got.ok) setState({ ready: true, error: null, mode: got.mode, hasPdf: got.hasPdf, lines: got.lines });
+    if (got.ok) setState({ ready: true, error: null, mode: got.mode, hasPdf: got.hasPdf, lines: got.lines, chats: got.chats, chatOpen: got.chatOpen });
     else setState((s) => ({ ...s, ready: true, error: got.error }));
   }, []);
 
@@ -127,15 +131,25 @@ export function useCv() {
         toast.error(res.error);
         return false;
       }
-      setState({ ready: true, error: null, mode: res.mode, hasPdf: res.hasPdf, lines: res.lines });
+      setState({ ready: true, error: null, mode: res.mode, hasPdf: res.hasPdf, lines: res.lines, chats: res.chats, chatOpen: res.chatOpen });
       toast.success(`Découpage enregistré : ${res.lines.filter((l) => !l.retiredAt).length} lignes.`);
       return true;
     },
     [],
   );
 
+  /** La Discussion d'une Ligne a changé (lue, en file, répondue) : son repère suit. */
+  const setChat = useCallback((lineId: string, chat: ChatState | null) => {
+    setState((s) => {
+      const chats = { ...s.chats };
+      if (chat) chats[lineId] = chat;
+      else delete chats[lineId];
+      return { ...s, chats };
+    });
+  }, []);
+
   /** Démonstration : le découpage reste à l'écran, rien n'est écrit. */
   const setDemoLines = useCallback((lines: CvRow[]) => setState((s) => ({ ...s, lines })), []);
 
-  return { state, reload, saveSheet, updateText, removeLine, request, saveSplit, setDemoLines };
+  return { state, reload, saveSheet, updateText, removeLine, request, saveSplit, setDemoLines, setChat };
 }

@@ -16,24 +16,27 @@ import { OfferLink } from "@/components/ui/offer-link";
 import { formatDateTime, referenceNowMs } from "@/lib/format";
 import { supabaseConfigured } from "@/lib/supabase";
 import {
-  FATE_BADGE,
   READING_LABEL,
   STEP_CHOICE_LABEL,
   addableInBulk,
   canAdd,
+  canConfirmTitle,
   canApply,
   canDismiss,
   canUndo,
   confirmCodeShown,
   effectText,
+  fateBadge,
   filterJournal,
   forwardAddress,
   foundLine,
+  foundSummary,
   gmailFilter,
   isFound,
   isFoundToAdd,
   journalCounts,
   needsTitle,
+  retryText,
   sourceLine,
   statusLabel,
   stepChoices,
@@ -46,6 +49,7 @@ import {
   addAllFoundMailAction,
   addFoundMailAction,
   applyMailAction,
+  confirmFoundTitleAction,
   dismissMailAction,
   forgetMailAction,
   inboundAddressAction,
@@ -63,6 +67,7 @@ const FATE_TONE: Record<MailRow["fate"], string> = { applied: "mail-ok", pending
 
 const TABS: { id: JournalTab; label: string }[] = [
   { id: "pending", label: "À vérifier" },
+  { id: "retrying", label: "Kairo réessaie" },
   { id: "found", label: "Trouvées" },
   { id: "applied", label: "Appliqués" },
   { id: "all", label: "Tout" },
@@ -76,6 +81,8 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
   const counts = journalCounts(rows);
   const found = foundLine(rows);
   const bulk = rows.filter(addableInBulk).length;
+  // Celles qu'un clic ne peut pas ajouter (intitulé absent, candidature déjà suivie chez l'employeur…).
+  const toChoose = foundSummary(rows).toAdd - bulk;
   const [tab, setTab] = useState<JournalTab>(counts.pending > 0 ? "pending" : "all");
   const shown = filterJournal(rows, tab);
   // L'heure réelle ; en démonstration, celle des fixtures (sinon « il y a 99 j »).
@@ -150,9 +157,20 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
                 <span>{found}</span>
               </span>
               {bulk > 0 ? (
-                <button type="button" className="btn btn-primary btn-sm btn-pill" disabled={adding} onClick={() => void addAll()}>
-                  Tout ajouter ({bulk})
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm btn-pill"
+                  disabled={adding}
+                  title="Celles dont l'e-mail donne l'entreprise et l'intitulé du poste : chacune devient une candidature du Pipeline, datée de son e-mail."
+                  onClick={() => void addAll()}
+                >
+                  {adding ? "Ajout…" : `Ajouter ${bulk === 1 ? "1 candidature" : `ces ${bulk} candidatures`} au Pipeline`}
                 </button>
+              ) : null}
+              {toChoose > 0 ? (
+                <span className="mail-found-rest">
+                  {toChoose === 1 ? "1 autre demande" : `${toChoose} autres demandent`} un choix de ta part : ouvre-{toChoose === 1 ? "la" : "les"} dans la liste (« Trouvées »).
+                </span>
               ) : null}
             </div>
           ) : null}
@@ -209,7 +227,7 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
 
               <section ref={paneRef} className={`mail-pane${current ? " has-mail" : ""}`} aria-label="Volet de lecture" aria-live="polite">
                 {current ? (
-                  <MailLine key={current.id} row={current} onRow={replace} onGone={(id) => { remove(id); setPicked(null); }} />
+                  <MailLine key={current.id} row={current} nowIso={nowIso} onRow={replace} onGone={(id) => { remove(id); setPicked(null); }} />
                 ) : (
                   <>
                     <div className="mail-none">
@@ -262,7 +280,7 @@ function MailItem({ row, current, onPick }: { row: MailRow; current: boolean; on
           <Icon name={row.reading === "interview" || row.reading === "assessment" ? "today" : row.reading === "rejection" ? "x-circle" : "mail"} size={12} />
           {READING_LABEL[row.reading]}
         </span>
-        <span className={`mtag${FATE_LABEL_TONE[row.fate] ? ` is-${FATE_LABEL_TONE[row.fate]}` : ""}`}>{FATE_BADGE[row.fate]}</span>
+        <span className={`mtag${FATE_LABEL_TONE[row.fate] ? ` is-${FATE_LABEL_TONE[row.fate]}` : ""}`}>{fateBadge(row)}</span>
       </span>
     </button>
   );
@@ -273,6 +291,7 @@ function emptyText(tab: JournalTab, owner: boolean, screen: MailScreen): string 
     return "Aucune candidature trouvée pour l'instant. Dès qu'un accusé, un refus, un test ou un entretien parle d'une candidature absente de ton Pipeline, elle apparaît ici.";
   }
   if (tab === "pending") return "Rien à vérifier. Les e-mails sûrs s'appliquent seuls : ils sont dans « Appliqués ».";
+  if (tab === "retrying") return "Aucun e-mail en cours de réessai. Celui que Kairo ne peut pas trancher tout de suite est repris plusieurs fois, puis il t'attend dans « À vérifier ».";
   if (tab === "applied") return "Aucun e-mail n'a encore changé une candidature.";
   if (owner && !screen.sources.some((s) => s.channel === "gmail")) return "Aucun e-mail lu : ta boîte Gmail n'est pas encore connectée.";
   if (owner) return "Aucun e-mail de recruteur lu pour l'instant. Kairo lit ta boîte toutes les 15 minutes.";
@@ -288,7 +307,7 @@ function useCandidature(appId: string | null): { app: Application | null; opp: O
   return { app, opp: app ? state.opportunities[app.opportunityId] ?? null : null };
 }
 
-function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) => void; onGone: (id: string) => void }) {
+function MailLine({ row, nowIso, onRow, onGone }: { row: MailRow; nowIso: string; onRow: (r: MailRow) => void; onGone: (id: string) => void }) {
   const store = useAppStore();
   const state = useAppState();
   const { app, opp } = useCandidature(row.applicationId ?? row.candidates[0] ?? null);
@@ -297,6 +316,10 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
   const [step, setStep] = useState<string>(row.step ?? stepChoices(row.reading)[0] ?? "");
   const [title, setTitle] = useState("");
   const titleId = useId();
+  const [fixed, setFixed] = useState(row.foundTitle ?? "");
+  const fixedId = useId();
+  const retry = retryText(row, nowIso);
+  const changedTitle = fixed.trim() !== "" && fixed.trim() !== row.foundTitle;
   // Une candidature trouvée pas encore dans le Pipeline parle d'ELLE, pas d'une carte possible.
   const shown = isFoundToAdd(row) ? null : opp;
   const company = shown?.company ?? row.foundCompany ?? row.senderDomain;
@@ -306,7 +329,14 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
   const choices = row.candidates.map((id) => {
     const a = Object.values(state.applications).find((x) => x.id === id) ?? null;
     const o = a ? state.opportunities[a.opportunityId] : null;
-    return { id, title: o?.title ?? null, label: o ? `${o.company} · ${o.title}${a ? ` · ${statusLabel(a.status)}` : ""}` : "Candidature" };
+    const sent = a?.appliedAt ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(new Date(a.appliedAt)) : null;
+    return {
+      id,
+      title: o?.title ?? null,
+      label: o
+        ? [o.company, o.title, o.location, sent ? `candidaté le ${sent}` : null, a ? statusLabel(a.status) : null].filter(Boolean).join(" · ")
+        : "Candidature",
+    };
   });
   const steps = stepChoices(row.reading);
 
@@ -360,6 +390,17 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
       },
       "Impossible d'ajouter",
     );
+  const confirmTitle = () =>
+    run(
+      () => confirmFoundTitleAction(row.id, changedTitle ? fixed : null),
+      (r) => {
+        if (!r.ok) return;
+        onRow(r.row);
+        void store.adoptMailEffect(r);
+        toast.success(`Intitulé confirmé · ${company}`);
+      },
+      "Impossible de confirmer",
+    );
   const dismiss = () =>
     run(() => dismissMailAction(row.id), (r) => r.ok && onRow(r.row), "Impossible d'écarter");
   const forget = () =>
@@ -397,6 +438,26 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
         {row.subject ? <div className="ag-meta mail-subject">Objet : {row.subject}</div> : null}
         {row.quote ? <blockquote className="r-quote">« {row.quote} »</blockquote> : null}
         {why ? <p className="mail-why">{why}</p> : null}
+        {retry ? <p className="mail-retry">{retry}</p> : null}
+        {canConfirmTitle(row) ? (
+          <div className="mail-acts">
+            <label className="sr-only" htmlFor={fixedId}>Intitulé du poste (pris du test ou de l&apos;objet de l&apos;e-mail)</label>
+            <input
+              id={fixedId}
+              className="field-in mail-title"
+              placeholder="Intitulé du poste"
+              maxLength={300}
+              value={fixed}
+              onChange={(e) => setFixed(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !busy) confirmTitle();
+              }}
+            />
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={confirmTitle}>
+              {changedTitle ? "Corriger l'intitulé" : "Confirmer l'intitulé"}
+            </button>
+          </div>
+        ) : null}
         {row.link && row.fate === "applied" ? (
           <a className="block-link mail-link" href={row.link} target="_blank" rel="noopener noreferrer">
             {row.reading === "assessment" ? "Ouvrir le test" : "Ouvrir le lien"}
@@ -463,7 +524,7 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
           </div>
         ) : null}
       </div>
-      <span className={`state-badge mail-fate ${FATE_TONE[row.fate]}`}>{FATE_BADGE[row.fate]}</span>
+      <span className={`state-badge mail-fate ${FATE_TONE[row.fate]}`}>{fateBadge(row)}</span>
     </article>
   );
 }

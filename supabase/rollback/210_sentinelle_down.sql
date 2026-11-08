@@ -1,5 +1,5 @@
--- Retour arrière de la 197 (sentinelle) : la `launch_stats` de la 191 revient telle quelle, puis
--- tout ce que la 197 a créé disparaît. Les lignes `llm_quota` à 0 $ posées pour les comptes
+-- Retour arrière de la 210 (sentinelle) : la `launch_stats` de la 191 revient telle quelle, puis
+-- tout ce que la 210 a créé disparaît. Les lignes `llm_quota` à 0 $ posées pour les comptes
 -- internes RESTENT (un plafond à 0 ne coûte rien ; les retirer est un acte explicite).
 
 create or replace function public.launch_stats(p_since date default date '2026-10-11')

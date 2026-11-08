@@ -1,5 +1,5 @@
 -- =============================================================================
--- 197 — Sentinelle : comptes internes et passages du moniteur de parcours (02/11/2026,
+-- 210 — Sentinelle : comptes internes et passages du moniteur de parcours (02/11/2026,
 --   docs/SENTINELLE.md). Demande de Ben : des parcours synthétiques qui tournent seuls en prod
 --   (service cron Railway `kairo-sentinelle`, toutes les heures) et préviennent quand quelque
 --   chose casse — cas réel du 29/10 : un ami n'a pas pu se connecter et personne ne l'a su.
@@ -26,7 +26,7 @@
 -- Suppose : 016 (`llm_quota`), 030 (`kairo_is_owner`, `kairo_owner_id`), 140 (`kairo_has_access`,
 -- verrou `paywall`), 191 (`launch_stats`, `signup_attribution`). ADDITIVE et rejouable. L'app et
 -- les workers marchent sans elle (Santé dit « migration non appliquée », personne n'est interne).
--- Retour arrière : supabase/rollback/197_sentinelle_down.sql (remet la `launch_stats` de la 191).
+-- Retour arrière : supabase/rollback/210_sentinelle_down.sql (remet la `launch_stats` de la 191).
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -254,4 +254,4 @@ revoke all on function public.launch_stats(date) from public, anon;
 grant execute on function public.launch_stats(date) to authenticated;
 
 comment on function public.launch_stats(date) is
-  'Compteur de lancement : inscriptions par jour et par source, accueil fini, activés, actifs à J7. Des agrégats seulement. Propriétaire uniquement. Comptes internes (sentinelle) exclus (197).';
+  'Compteur de lancement : inscriptions par jour et par source, accueil fini, activés, actifs à J7. Des agrégats seulement. Propriétaire uniquement. Comptes internes (sentinelle) exclus (210).';

@@ -5,5 +5,5 @@ export const metadata: Metadata = { title: "Adapter mon CV" };
 
 export default async function AdaptCvPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <AdaptPage opportunityId={id} />;
+  return <AdaptPage target={{ kind: "offer", opportunityId: id }} />;
 }

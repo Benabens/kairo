@@ -133,6 +133,10 @@
     {
       "url": "https://jobs.smartrecruiters.com/Acme/744000012345678-software-engineer-intern",
       "provider": "smartrecruiters"
+    },
+    {
+      "url": "https://acme.taleo.net/careersection/2/jobdetail.ftl?job=12345",
+      "provider": "taleo"
     }
   ]
 }

@@ -1,0 +1,107 @@
+# Les règles de candidature des firmes, lues sur LEURS pages (carrières, FAQ, annonces) —
+# l'amorce de `company_apply_policy` (migration 199, docs/REGLES.md § Inbox, file à candidater).
+#
+# Une règle = UNE phrase source, recopiée mot pour mot, et l'adresse de la page qui la porte.
+# `apply_policy.py seed` relit chaque page par le client poli (`PoliteHttp` : robots.txt,
+# `KairoBot/1.0`, jamais un défi contourné) et n'écrit que les règles dont la phrase s'y
+# retrouve (forme repliée : casse, ponctuation et espaces neutralisés) — sinon rien n'est écrit,
+# et la raison est dite. Une recommandation (« we recommend », « we suggest », « typically »)
+# n'est pas une règle : elle n'entre pas ici. Les plafonds et délais lus dans les annonces du
+# catalogue (`opportunity.apply_limit`, `reapply_wait`, migrations 111 et 151) ne se recopient
+# pas ici : `apply_policy.py sync` les reprend.
+#
+# Champs (même sens que la table) :
+#   firm     le nom de la firme (rapproché par `company_alias`, noms EXPLICITES seulement)
+#   rule     limit | after_application | after_rejection | after_test
+#   max      limit : le nombre de candidatures accepté
+#   period   limit : fenêtre de comptage — durée ISO (P30D, P1Y) ou `cycle` (« per recruitment
+#            cycle / season », sans date dite : 12 mois glissants, convention écrite) ; absent =
+#            toutes les candidatures
+#   cooldown after_* : le délai, durée ISO ; absent avec after_rejection = « pas cette saison »
+#   scope    firm (toute la firme) | post (le même poste : même intitulé, sans l'année)
+#   url      la page lue ; quote : la phrase
+#
+# Relevé du 04/11/2026 (session inbox-file). Écartées, avec leur raison : Jane Street (« we
+# usually recommend waiting »), Citadel et Citadel Securities (« Typically, candidates are only
+# able to interview for one role at a time »), NVIDIA (« no official limit »), Five Rings
+# (« strongly encourage »), Flow Traders (question d'un formulaire, pas une règle), Da Vinci
+# (« same assessment » : périmètre illisible), D. E. Shaw, Meta et Morgan Stanley (disent
+# qu'il n'y a pas de limite). Aucune phrase officielle trouvée : Goldman Sachs, Amazon,
+# Microsoft, Apple, Palantir, Stripe, Jump, Two Sigma, SIG, Point72, DRW, Tower, Bloomberg.
+# Pages illisibles par le client poli le 04/11 (jamais contournées) : Hudson River Trading (défi
+# anti-robot sur hudsonrivertrading.com — sa règle « We do not allow multiple applications. » est
+# lue dans ses ANNONCES Greenhouse, `apply_limits.py`), Squarepoint (robots.txt de
+# boards.greenhouse.io/embed), XTX Markets (page en JavaScript), IMC et Akuna (annonces retirées,
+# 404) — leurs phrases ne sont pas écrites.
+
+# Firmes réunies sous un même employeur pour l'historique et les règles (alias EXPLICITES, en
+# plus des noms de top_firms.yaml) — choix réversibles, écrits ici avec leur raison.
+groups:
+  - firm: Citadel
+    names: [Citadel, Citadel LLC, Citadel Securities]
+    why: "décision de Ben du 04/11/2026 (brief inbox-file) : une candidature chez l'une compte chez l'autre ; réversible"
+  - firm: ByteDance
+    names: [ByteDance, TikTok]
+    why: "leurs annonces : « Candidates may apply to a maximum of two positions across Our Company and its affiliates globally. »"
+
+# Pages carrières que le job `apply_policy_read` relit (en plus de l'adresse de chaque règle
+# ci-dessous) : une page officielle de la firme, lisible sans JavaScript, robots.txt respecté.
+pages: []
+
+policies:
+  - firm: Virtu Financial
+    rule: limit
+    max: 1
+    scope: firm
+    url: https://job-boards.greenhouse.io/virtu/jobs/8624410002
+    quote: "Please only apply to one internship position. If you are interested in other internship tracks, please select them below:"
+
+  - firm: Millennium
+    rule: limit
+    max: 2
+    scope: firm
+    url: https://www.mlp.com/careers/students/
+    quote: "Please note that individuals may only submit up to two (2) applications, including applications for different locations."
+
+  - firm: Google
+    rule: limit
+    max: 3
+    period: P30D
+    scope: firm
+    url: https://support.google.com/googlecareers/answer/6095391?hl=en
+    quote: "You can apply to up to three jobs within a rolling 30 day window."
+
+  - firm: Google
+    rule: after_application
+    cooldown: P90D
+    scope: post
+    url: https://support.google.com/googlecareers/answer/6095391?hl=en
+    quote: "You must wait 90 days before re-applying for the same job."
+
+  - firm: Optiver
+    rule: after_rejection
+    cooldown: P8M
+    scope: post
+    url: https://www.optiver.com/join-us/stories/optiver-europe-recruitment-faq/
+    quote: "At Optiver, we have an 8-month waiting period for candidates following an unsuccessful application for a similar role."
+
+  - firm: JPMorgan
+    rule: after_rejection
+    scope: post
+    url: https://www.jpmorganchase.com/careers/how-we-hire/faqs
+    quote: "If you meet the eligibility requirements, you can submit a new application for the same program in future program years."
+
+  - firm: G-Research
+    rule: limit
+    max: 1
+    scope: firm
+    url: https://www.gresearch.com/vacancies/quant-research-internship/
+    quote: "Please only apply for one internship position, choosing the role that best matches your skills and interests."
+
+  - firm: Databricks
+    rule: limit
+    max: 1
+    period: P30D
+    scope: firm
+    url: https://www.databricks.com/company/careers/university-recruiting---engineering/software-engineer---new-grad-distributed-data-systems-2027-start-6865704002
+    quote: "We can only consider one application in 30 days."

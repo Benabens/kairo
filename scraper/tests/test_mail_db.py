@@ -17,6 +17,7 @@ import json
 import os
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -29,6 +30,9 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défin
 # futur — les tests ne dépendent pas de l'heure à laquelle ils tournent.
 _now = datetime.now(UTC)
 NOW = _now.replace(hour=10, minute=0, second=0, microsecond=0) - timedelta(days=_now.hour < 11)
+MISSED = json.loads(
+    (Path(__file__).parent / "fixtures/mail/missed_applications_0611.json").read_text()
+)
 
 
 @pytest.fixture
@@ -488,15 +492,15 @@ def test_un_refus_sur_une_carte_close_a_la_main_pose_son_etape_datee(db, people,
 
 
 def test_un_accuse_ambigu_entre_candidatures_deja_envoyees_est_seulement_note(db, people):
-    """196 : un accusé ne change rien à une candidature envoyée — choisir laquelle ne servirait à
-    rien. Une des possibles en Wishlist : la personne choisit, comme avant."""
+    """Un accusé ne change rien entre cartes actives ; une carte Wishlist ou Refusé peut en
+    revanche démarrer un cycle, donc la personne choisit."""
     alice, _ = people
     cur = db.cursor()
     a = candidature(cur, alice, title="Software Engineer Intern")
     b = candidature(cur, alice, title="Trading Intern", status="rejected")
     ack = {"reading": "ack", "quote": "Thank you for applying", "step": "sent"}
     row = record(cur, alice, message(candidates=[a, b], **ack))
-    assert (row["fate"], row["why"], row["application_id"]) == ("noted", None, None)
+    assert (row["fate"], row["why"], row["application_id"]) == ("pending", "ambiguous", None)
     w = candidature(cur, alice, title="Quant Intern", status="saved")
     row = record(cur, alice, message(candidates=[a, w], **ack))
     assert (row["fate"], row["why"]) == ("pending", "ambiguous")
@@ -570,6 +574,120 @@ def test_accuse_de_reception(db, people):
     )
     assert row["fate"] == "noted"
     assert state(cur, sent) == ("applied", "sent")
+
+
+def test_amazon_incomplete_remet_la_carte_en_repere_et_alerte(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Amazon")
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app,
+            reading="ack",
+            step="sent",
+            subject="Your Amazon job application is incomplete!",
+            sender_domain="mail.amazon.jobs",
+        ),
+    )
+    assert (row["fate"], row["why"], row["decided_by"]) == (
+        "pending",
+        "incomplete",
+        "kairo",
+    )
+    assert state(cur, app) == ("saved", "wishlist")
+
+
+def test_un_nouvel_accuse_apres_refus_ouvre_un_nouveau_cycle_sur_la_meme_carte(db, people):
+    """Décision du 06/11 : même offre, même carte ; l'étape envoyée postérieure au refus ouvre
+    le nouveau cycle sans dupliquer la candidature."""
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Nordlicht", status="rejected", sent_days_ago=20)
+    as_admin(cur)
+    cur.execute(
+        "insert into public.application_event (application_id, step, occurred_at) "
+        "values (%s, 'rejected', %s)",
+        (app, NOW - timedelta(days=3)),
+    )
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app,
+            reading="ack",
+            quote="Vielen Dank für Ihre Bewerbung.",
+            step="sent",
+            received_at=NOW.isoformat(),
+        ),
+    )
+    assert (row["fate"], row["application_id"]) == ("applied", app)
+    assert state(cur, app) == ("applied", "sent")
+    assert events(cur, app) == [("sent", "manual"), ("rejected", "manual"), ("sent", "email")]
+
+
+def test_un_accuse_sur_refuse_sans_refus_date_attend_une_verification(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Nordlicht", status="rejected", sent_days_ago=20)
+    row = record(cur, alice, message(application_id=app, reading="ack", step="sent"))
+    assert (row["fate"], row["why"]) == ("pending", "not_live")
+    assert state(cur, app) == ("rejected", "sent")
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "with_rejection"),
+    [("da_vinci", "rejected", True), ("jump", "ignored", False),
+     ("cloudflare", "ignored", False), ("amazon_de", "saved", False)],
+)
+def test_accuses_enregistres_font_passer_la_carte_en_candidate(
+    db, people, case, status, with_rejection
+):
+    """Réponses gardées en prod puis anonymisées : domaine, objet et citation réels passent par
+    `mail_record`, donc par la décision persistée, jamais seulement par un helper Python."""
+    alice, _ = people
+    cur = db.cursor()
+    sample = next(row for row in MISSED if row["case"] == case)
+    app = candidature(cur, alice, company=sample["company"], status=status, sent_days_ago=20)
+    if with_rejection:
+        as_admin(cur)
+        cur.execute(
+            "insert into public.application_event (application_id, step, occurred_at) "
+            "values (%s, 'rejected', %s)", (app, NOW - timedelta(days=3)),
+        )
+    row = record(
+        cur, alice, message(application_id=app, sender_domain=sample["sender_domain"],
+                            subject=sample["subject"], reading=sample["reading"],
+                            quote=sample["quote"], step="sent"),
+    )
+    assert row["fate"] == "applied"
+    assert state(cur, app) == ("applied", "sent")
+
+
+def test_invitation_test_enregistree_fait_partir_une_carte_reperee(db, people):
+    """Décision Ben 07/11 : un OA prouvé vaut candidature envoyée et ajoute l'étape test."""
+    alice, _ = people
+    cur = db.cursor()
+    sample = next(row for row in MISSED if row["case"] == "flow_traders")
+    app = candidature(cur, alice, company=sample["company"], title=sample["title"], status="saved")
+    row = record(
+        cur, alice, message(application_id=app, sender_domain=sample["sender_domain"],
+                            subject=sample["subject"], reading=sample["reading"],
+                            quote=sample["quote"], step="oa", sender_proof="official"),
+    )
+    assert (row["fate"], row["application_id"]) == ("applied", app)
+    assert state(cur, app) == ("interview", "oa")
+    assert events(cur, app) == [("oa", "email")]
+
+
+def test_un_accuse_sur_une_carte_reperee_la_passe_en_candidate(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = candidature(cur, alice, company="Boréal", status="ignored")
+    row = record(cur, alice, message(application_id=app, reading="ack", step="sent"))
+    assert row["fate"] == "applied"
+    assert state(cur, app) == ("applied", "sent")
 
 
 def test_une_offre_se_confirme_toujours_a_la_main(db, people):

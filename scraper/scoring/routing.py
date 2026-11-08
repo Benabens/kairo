@@ -255,9 +255,9 @@ def paying_subscription(client, user_id: str, now: datetime | None = None) -> di
 
 
 def internal_users(client) -> set[str]:
-    """Les comptes internes de Kairo (la sentinelle, migration 197, docs/SENTINELLE.md) : ni
+    """Les comptes internes de Kairo (la sentinelle, migration 210, docs/SENTINELLE.md) : ni
     notation du jour par l'IA, ni e-mail du jour, quel que soit leur abonnement. Désignés par
-    leur identifiant (jamais une adresse). Avant la 197 (table absente) : aucun."""
+    leur identifiant (jamais une adresse). Avant la 210 (table absente) : aucun."""
     try:
         rows = client.table("kairo_internal_account").select("user_id").execute().data or []
     except Exception as exc:  # noqa: BLE001

@@ -147,6 +147,10 @@ class _Query:
     def range(self, *_a):
         return self
 
+    def lte(self, col, val):
+        self.filters[col] = ("<=", val)
+        return self
+
     def execute(self):
         if self.filters.get("fate") == "pending":  # le rejeu de fin de passe (196)
             return type("R", (), {"data": list(self.db.pending)})()
@@ -163,6 +167,7 @@ class FakeDb:
         discovery: bool = True,
         pending: list[dict] | None = None,
         redecide: str = "ok",  # 'ok' | 'missing' (196 absente) | 'fail'
+        retry: str = "missing",  # 'ok' | 'missing' (200 absente)
     ):
         self.seen = seen or set()
         self.calls: list[tuple[str, dict]] = []
@@ -172,6 +177,7 @@ class FakeDb:
         # Messages en attente d'une preuve ou d'une lecture, et ce que fait `mail_redecide`.
         self.pending = pending or []
         self.redecide = redecide
+        self.retry = retry
 
     def table(self, name):
         assert name == "mail_message"
@@ -180,6 +186,8 @@ class FakeDb:
     def rpc(self, name, params=None):
         self.calls.append((name, params or {}))
         data: object = None
+        if name in ("mail_retry", "mail_firm_offers") and self.retry == "missing":
+            raise RuntimeError("PGRST202 : fonction absente (200 non appliquée)")
         if name in ("mail_offers_of", "mail_discover") and not self.discovery:
             raise RuntimeError("PGRST202 : fonction absente (176 non appliquée)")
         if name == "mail_discover":
@@ -550,13 +558,19 @@ WAITING = {
 }
 
 
-def test_le_rejeu_de_fin_de_passe_est_eteint_par_defaut(monkeypatch):
-    """Brief du 28/10 : le premier rejeu se voit à blanc puis s'applique à la main
-    (`mail_redecide.py`) ; la passe ne rejoue que si `KAIRO_MAIL_REDECIDE=1`."""
+def test_le_reessai_de_fin_de_passe_est_allume_par_defaut_et_s_eteint_a_zero(monkeypatch):
+    """Décision 3 de Ben du 04/11 (« plus aucun pending silencieux ») : la passe réessaie par
+    défaut ; `KAIRO_MAIL_REDECIDE=0` l'éteint (interrupteur d'urgence)."""
     monkeypatch.delenv(sync.REDECIDE_ENV, raising=False)
     db = FakeDb(pending=[WAITING])
+    sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
+    assert [n for n, _ in db.calls if n == "mail_redecide"]
+    monkeypatch.setenv(sync.REDECIDE_ENV, "0")
+    db = FakeDb(pending=[WAITING])
     report = sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
-    assert report.redecided == 0 and not [n for n, _ in db.calls if n == "mail_redecide"]
+    assert report.redecided == 0 and not [
+        n for n, _ in db.calls if n in ("mail_redecide", "mail_retry")
+    ]
 
 
 def test_la_passe_rejoue_les_e_mails_que_la_regle_prouve_desormais(monkeypatch):
@@ -598,3 +612,28 @@ def test_un_essai_a_blanc_ne_rejoue_rien(monkeypatch):
     db = FakeDb(pending=[WAITING])
     sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0, dry_run=True)
     assert not [n for n, _ in db.calls if n == "mail_redecide"]
+
+
+def test_avant_la_200_la_passe_garde_le_rejeu_de_la_196_sans_erreur(monkeypatch):
+    """La 200 pas encore appliquée : ses colonnes manquent (42703) ; la passe ne le dit pas comme
+    une panne, elle rejoue comme la 196."""
+    monkeypatch.delenv(sync.REDECIDE_ENV, raising=False)
+
+    class NoRetryColumns(FakeDb):
+        def table(self, name):
+            q = super().table(name)
+            original = q.execute
+
+            def execute():
+                if "next_try_at" in q.filters:
+                    exc = RuntimeError("column mail_message.tries does not exist")
+                    exc.code = "42703"
+                    raise exc
+                return original()
+
+            q.execute = execute
+            return q
+
+    db = NoRetryColumns(pending=[WAITING])
+    report = sync.run(db, FakeBox([]), FakeModel(), OWNER, since=T0)
+    assert [n for n, _ in db.calls if n == "mail_redecide"] and report.error is None

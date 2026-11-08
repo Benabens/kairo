@@ -433,8 +433,8 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(
             first["reasons"],
             [
-                {"judge": "ats", "reason": "Hors sujet."},
-                {"judge": "manager", "reason": "Indéfendable."},
+                {"judge": "ats", "reason": "Hors sujet.", "severity": "minor"},
+                {"judge": "manager", "reason": "Indéfendable.", "severity": "blocking"},
             ],
         )
         self.assertEqual(merged[1]["line"], "sk")
@@ -470,7 +470,16 @@ class FakeModel(llm.LLMClient):
     def _call(self, system: str, user: str, max_out: int, schema: dict | None) -> Completion:
         with self._seen_lock:
             self.seen.append((system, user))
-            self.threads.add(threading.get_ident())
+            if cv_jury.CHIEF_TAG not in system:
+                self.threads.add(threading.get_ident())
+        if cv_jury.CHIEF_TAG in system and not self.fail:
+            # Le chef du jury (02/11) range l'ordre de bataille après les trois Juges.
+            return Completion(
+                text=json.dumps({"battle": []}),
+                input_tokens=2000,
+                output_tokens=200,
+                cost_usd=0.0005,
+            )
         if self.fail:
             raise self.fail
         if self.together is not None:
@@ -564,8 +573,9 @@ class CvJuryJobTests(unittest.TestCase):
         row = self._row()
         self.assertEqual(row["jury_status"], "done")
         self.assertEqual(row["jury_model"], "claude-haiku-5-5")
-        self.assertEqual(len(model.seen), 3)
-        self.assertEqual(len(model.threads), 3)  # les trois Juges en même temps
+        # Les trois Juges en même temps, puis le chef du jury (ordre de bataille, 02/11).
+        self.assertEqual(len(model.seen), 4)
+        self.assertEqual(len(model.threads), 3)
         lines = [
             (o["line"], o["correction"] and o["correction"]["action"]) for o in row["objections"]
         ]
@@ -713,6 +723,15 @@ class WitnessTests(unittest.TestCase):
         by_judge = {j: cv_jury.ground(ANSWERS[j], j, src)[0] for j in cv_jury.JUDGES}
         written = json.loads((FIXTURES / "objections.json").read_text(encoding="utf-8"))
         self.assertEqual(cv_jury.merge(by_judge, src), written["objections"])
+
+
+class MaskWitnessTests(unittest.TestCase):
+    def test_what_leaves_for_a_model_is_masked_the_same_by_the_mcp(self) -> None:
+        """Le témoin que le MCP relit (src/kairo/cv-mask.test.mts) : les mêmes notes et coordonnées
+        retirées des sorties de ses outils « Mon CV » que dans ce que lit le Jury."""
+        written = json.loads((FIXTURES / "masks.json").read_text(encoding="utf-8"))
+        for case in written["cases"]:
+            self.assertEqual(cv_jury.mask_notes_text(case["text"]), case["masked"], case["text"])
 
 
 class PlanTests(unittest.TestCase):

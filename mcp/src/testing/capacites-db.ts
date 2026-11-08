@@ -113,6 +113,41 @@ export function capDb(today = TODAY, opts: CapDbOptions = {}): WriteDb {
               keys: ["nova trading", "nova trading bv"],
             },
           ],
+          mail_apply: (args, db) => {
+            const row = db.mail_message.find((m) => m.id === args.p_id);
+            if (!row) return { error: { code: "42501", message: "Message introuvable." } };
+            Object.assign(row, {
+              fate: "applied",
+              application_id: args.p_application,
+              decided_by: "person",
+              updated_at: new Date().toISOString(),
+            });
+            return row;
+          },
+          mail_found_add: (args, db) => {
+            const row = db.mail_message.find((m) => m.id === args.p_id);
+            if (!row) return { error: { code: "42501", message: "Message introuvable." } };
+            Object.assign(row, { fate: "applied", decided_by: "person", updated_at: new Date().toISOString() });
+            return row;
+          },
+          mail_dismiss: (args, db) => {
+            const row = db.mail_message.find((m) => m.id === args.p_id);
+            if (!row) return { error: { code: "42501", message: "Message introuvable." } };
+            Object.assign(row, { fate: "dismissed", updated_at: new Date().toISOString() });
+            return row;
+          },
+          mail_found_undo: (args, db) => {
+            const row = db.mail_message.find((m) => m.id === args.p_id);
+            if (!row) return { error: { code: "42501", message: "Message introuvable." } };
+            Object.assign(row, { fate: "undone", updated_at: new Date().toISOString() });
+            return row;
+          },
+          mail_reopen: (args, db) => {
+            const row = db.mail_message.find((m) => m.id === args.p_id);
+            if (!row) return { error: { code: "42501", message: "Message introuvable." } };
+            Object.assign(row, { fate: "pending", updated_at: new Date().toISOString() });
+            return row;
+          },
         },
   });
   const db = w.db;
@@ -386,7 +421,7 @@ export function capDb(today = TODAY, opts: CapDbOptions = {}): WriteDb {
   });
   db.mail_message = [
     mail({
-      id: "m1",
+      id: "c9000000-0000-4000-8000-000000000001",
       received_at: `${d(-2)}T08:00:00Z`,
       sender_domain: "novatrading.com",
       subject: "Your application to Nova Trading",
@@ -399,19 +434,22 @@ export function capDb(today = TODAY, opts: CapDbOptions = {}): WriteDb {
       decided_by: "kairo",
     }),
     mail({
-      id: "m2",
+      id: "c9000000-0000-4000-8000-000000000002",
       received_at: `${d(-1)}T08:00:00Z`,
       sender_domain: "talent-mail.example",
       subject: "Next steps — online assessment",
       reading: "assessment",
       quote: `Please complete the test by Friday. Questions: ${CAP_SENTINELS.email}`,
       application_id: null,
+      candidates: [CAP.appTracked],
+      next_try_at: null,
+      updated_at: `${d(-1)}T09:00:00Z`,
       due_day: d(4),
       fate: "pending",
       why: "domain",
     }),
     mail({
-      id: "m3",
+      id: "c9000000-0000-4000-8000-000000000003",
       received_at: `${d(-3)}T08:00:00Z`,
       sender_domain: "greenhouse.io",
       subject: "Thank you for applying to Orbit Labs",
@@ -424,7 +462,7 @@ export function capDb(today = TODAY, opts: CapDbOptions = {}): WriteDb {
       created_application: null,
     }),
     mail({
-      id: "m4",
+      id: "c9000000-0000-4000-8000-000000000004",
       received_at: `${d(-40)}T08:00:00Z`,
       sender_domain: "old.example",
       subject: "Ancien message",

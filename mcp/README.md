@@ -13,18 +13,30 @@ du compte (`docs/TENANCY.md`) — exactement comme le client navigateur de l'app
 
 ## Outils exposés
 
+Écritures de suivi : `marquer_candidate` crée ou déplace une carte directement en Candidaté ;
+`changer_etape` accepte une date passée ; `changer_etape_lot` accepte des lignes hétérogènes
+(`candidature_id` ou `offre_id`, étape et date), y compris `retirer` pour une carte Repéré intacte.
+Un lot demande une seule confirmation et rend un seul jeton `annuler`.
+
 | Outil | Description | Filtres |
 |---|---|---|
-| `meilleures_offres` | Les offres les mieux notées du compte | `type`, `pays`, `entreprise`, `score_min`, `limite` |
+| `inbox` | La file « prochaines offres à candidater » (= l'Inbox) : toutes les offres vivantes sans candidature, triées par note, avec l'adresse directe du formulaire, la plateforme, « compte requis », les candidatures déjà parties dans la firme et la règle de la firme avec sa phrase source ; paginée par curseur (migration 199) | `limite`, `curseur`, `type`, `pays`, `entreprise`, `score_min`, `inclure_deja_candidate` |
+| `meilleures_offres` | Les offres les mieux notées du compte — la même file que `inbox`, sans les offres ignorées par défaut | `type`, `pays`, `entreprise`, `score_min`, `limite`, `inclure_ignorees` |
 | `offre` | Détail d'une offre (score, raison, échéance, lien, éligibilité) | `id` |
 | `echeances` | Offres dont la date limite tombe dans les N prochains jours | `jours`, `limite` |
-| `suivi` | Candidatures en cours et dernière réponse (oui/non/en attente) | `limite` |
+| `suivi` | Candidatures en cours et dernière réponse (oui/non/en attente), paginées ; notes omises par défaut | `limite`, `curseur`, `inclure_notes` |
+| `courrier_a_verifier` | File Courrier « À vérifier », sans corps d'e-mail, avec proposition et candidatures possibles | `limite`, `curseur` |
+| `appliquer_courrier` ✍︎ | Rattache, crée ou écarte par les mêmes RPC que les boutons du Courrier | `id`, `candidature_id`, `action` |
 | `chercher` | Recherche texte libre (titre, entreprise) | `texte`, `limite` |
 | `ajouter_wishlist` ✍︎ | Ajoute une offre au Pipeline (« Repéré »), comme « Suivre » | `offre_id` |
 | `changer_etape` ✍︎ | Déplace une candidature d'étape (Candidaté, Entretien…) | `candidature_id`, `etape` |
 | `noter_candidature` ✍︎ | Ajoute une note à la timeline (n'écrase jamais) | `candidature_id`, `note` |
 | `mettre_de_cote` ✍︎ | Écarte une offre pas encore suivie, comme « Ignorer » | `offre_id` |
 | `preparer_candidature` ✍︎ | Fait préparer le brouillon du dossier (rien n'est envoyé) ; tâche MCP si le client sait | `candidature_id` |
+| `changer_etape_lot` ✍︎ | Déplace jusqu'à 25 candidatures d'un coup : un aperçu, une confirmation, un résultat par ligne | `candidature_ids`, `etape` |
+| `retirer_du_pipeline` ✍︎ | Retire une carte « Repéré » jamais touchée, comme « Retour dans l'Inbox » (sinon refus) | `candidature_id` |
+| `ajouter_offre` ✍︎ | Ajoute une offre par son adresse, jamais lue par Kairo (catalogue reconnu, sinon offre privée) | `url`, `titre`, `entreprise`, `lieu`, `espace` |
+| `annuler` ✍︎ | Défait une écriture précédente par son jeton (7 jours), refuse si la ligne a bougé depuis | `jeton` |
 
 Entretiens, préparation, leviers, courrier, recandidature (phase 5b) : [`docs/capacites.md`](docs/capacites.md) ;
 rattacher un entretien à une candidature (`entretiens_a_rattacher`, `rattacher_entretien` ✍︎,
@@ -32,10 +44,13 @@ rattacher un entretien à une candidature (`entretiens_a_rattacher`, `rattacher_
 ses exercices, ses réponses, son résultat (`ajouter_entretien` ✍︎, `ajouter_exercices` ✍︎, `ajouter_reponse` ✍︎,
 `mettre_a_jour_entretien` ✍︎, `ajouter_capture` ✍︎) : [`docs/entretiens-ecriture.md`](docs/entretiens-ecriture.md).
 
-✍︎ = écrit dans le compte : **chaque écriture est d'abord confirmée par la personne** (élicitation :
-le client affiche une case à cocher), aucune écriture avant le « oui », paywall vérifié avant la
-question, rejeu sans double écriture. Aucun outil n'envoie de candidature. Détail, règles, tâches
-(extension Tasks 2026) et migration 186 : [`docs/ecriture.md`](docs/ecriture.md).
+✍︎ = écrit dans le compte : **chaque écriture est d'abord confirmée par la personne**, aucune écriture
+avant le « oui », paywall vérifié avant la question, rejeu sans double écriture. Un client avec
+élicitation affiche une case à cocher ; un client sans (Cowork) reçoit un **aperçu** (avant → après,
+jamais une erreur) et rappelle avec `confirme: true` après l'accord donné dans la conversation.
+Chaque écriture rend un jeton pour `annuler` : [`docs/confirmation.md`](docs/confirmation.md)
+(migration 201). Aucun outil n'envoie de candidature. Détail, règles, tâches (extension Tasks 2026)
+et migration 186 : [`docs/ecriture.md`](docs/ecriture.md).
 
 Toutes les requêtes lisent la vue `my_opportunity` et la table `application` — jamais de
 recalcul de score ou de classement : la note vient telle quelle de `scraper/scoring/ranking.py`.

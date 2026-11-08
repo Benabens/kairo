@@ -1,5 +1,5 @@
 """Un programme de recherche au classement : sa note d'intérêt (l'IA, comme toute offre) est
-corrigée par son éligibilité pour le compte (rank-v6) — non éligible descend avec sa raison,
+corrigée par son éligibilité pour le compte (rank-v7) — non éligible descend avec sa raison,
 à vérifier un peu, jamais caché ; le visa reste à la règle du lieu. La passe du compte
 (`rerank.py`) écrit l'éligibilité dans sa lecture (`fit_verdict`, `fit_gaps`)."""
 
@@ -65,7 +65,7 @@ def test_une_offre_qui_n_est_pas_un_programme_ne_change_pas() -> None:
 
 
 def test_le_barème_et_le_profil_changent_la_version() -> None:
-    assert feasibility.RANK_VERSION == "rank-v6"
+    assert feasibility.RANK_VERSION == "rank-v9"
     assert feasibility.version(seeker()) != feasibility.version(seeker(citizenships=["US"]))
     assert feasibility.version(seeker()) != feasibility.version(seeker(study_year=3))
     # L'école compte par l'établissement reconnu : la même école, autrement écrite, non.

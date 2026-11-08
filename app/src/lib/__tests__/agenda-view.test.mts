@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agendaEntries, bucketsOf, isPast, pastOf, toIcs, toMarkdown, upcomingOf, type AgendaEntry } from "../agenda/agenda.ts";
+import { agendaEntries, behindOf, bucketsOf, isPast, listedOf, pastOf, toIcs, toMarkdown, upcomingOf, type AgendaEntry } from "../agenda/agenda.ts";
 import type { Echeance } from "../agenda/echeance.ts";
 
 const TODAY = "2026-10-20";
@@ -170,6 +170,24 @@ test("une échéance passée n'est jamais « en retard » : elle sort de la list
   const brightOn = (today: string) => agendaEntries({ echeances: ECHEANCES, reminders: [], today, timeZone: TZ }).find((x) => x.id === "e-bright")!;
   assert.equal(isPast(brightOn("2026-10-22"), "2026-10-22"), false);
   assert.equal(isPast(brightOn("2026-10-23"), "2026-10-23"), true);
+});
+
+test("cochée, une échéance reste dans la liste jusqu'à sa date, puis part avec les passées (retour de Ben du 02/11)", () => {
+  const extra: Echeance[] = [
+    ...ECHEANCES,
+    e("soon", { title: "Test coché d'avance", dueDay: "2026-10-23", dueAt: null, doneAt: "2026-10-19T09:00:00Z" }),
+    e("todaydone", { title: "Coché le jour même", dueDay: TODAY, dueAt: null, doneAt: "2026-10-20T07:00:00Z" }),
+    e("nodate", { title: "Sans date, cochée", dueDay: null, dueAt: null, precision: "none", doneAt: "2026-10-18T09:00:00Z" }),
+  ];
+  const all = agendaEntries({ echeances: extra, reminders: REMINDERS, today: TODAY, timeZone: TZ });
+  const listed = listedOf(all, TODAY).map((x) => x.id);
+  assert.ok(listed.includes("e-soon"), "cochée, à venir : elle reste");
+  assert.ok(listed.includes("e-todaydone"), "cochée le jour même : elle reste jusqu'au soir");
+  assert.ok(!listed.includes("e-gone") && !listed.includes("e-nodate") && !listed.includes("e-late"));
+  // Les compteurs, Aujourd'hui et les exports ne comptent toujours que ce qui reste à faire.
+  assert.ok(!upcomingOf(all, TODAY).some((x) => x.done));
+  // Les passées : date dépassée (cochée ou non), cochée sans date ; la plus récente d'abord.
+  assert.deepEqual(behindOf(all, TODAY).map((x) => x.id), ["e-late", "e-gone", "e-nodate"]);
 });
 
 test("une échéance que sa candidature dit derrière elle est passée, avec sa raison", () => {

@@ -23,7 +23,10 @@ from . import signals as signals_reader
 # Colonnes de `profile` lues par le classement (migrations 030 et 090), et celles de
 # l'éligibilité des programmes de recherche (192) — sans la migration, les premières seules.
 BASE_PROFILE_COLUMNS = "work_countries,visa_countries,languages,study_level"
-PROFILE_COLUMNS = f"{BASE_PROFILE_COLUMNS},school,school_country,citizenships,study_year"
+PROFILE_COLUMNS = (
+    f"{BASE_PROFILE_COLUMNS},school,school_country,citizenships,study_year,graduation_year,"
+    "earliest_start"
+)
 # Colonnes d'`opportunity_user` écrites par le classement, en plus de `score` / `score_reason`.
 RANK_COLUMNS = ("base_score", "base_reason", "rank_version", "rank_flags")
 

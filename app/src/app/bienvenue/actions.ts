@@ -37,6 +37,7 @@ export async function completeOnboarding(_prev: WelcomeState, formData: FormData
     maxFullTimeMonths: String(formData.get("maxFullTimeMonths") ?? ""),
     workCountries: formData.getAll("workCountries").map(String),
     visaCountries: formData.getAll("visaCountries").map(String),
+    worldwide: formData.get("worldwide") === "on",
     languages: formData.getAll("languages").map(String),
     // Une case non cochée n'est pas envoyée par le navigateur : absente = non.
     alertEmail: formData.get("alertEmail") === "on",

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 const { MOCK_SENTINEL_RUNS, parseRuns, secondsLabel, stepHealth } = await import("../sentinel-health");
 
-describe("Santé : passages de la sentinelle (migration 197)", () => {
+describe("Santé : passages de la sentinelle (migration 210)", () => {
   it("lit les lignes de sentinel_run et ignore ce qui est illisible", () => {
     const runs = parseRuns([
       ...MOCK_SENTINEL_RUNS,

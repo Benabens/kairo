@@ -23,7 +23,7 @@ const {
 const { STUDY_LEVELS } = await import("../types");
 
 const scraper = (file: string) => readFileSync(new URL(`../../../../scraper/scoring/${file}`, import.meta.url), "utf8");
-const base = { workCountries: ["EU", "CH"], visaCountries: ["US"], languages: ["fr", "en"], studyLevel: "bsc" as const };
+const base = { workCountries: ["EU", "CH"], visaCountries: ["US"], worldwide: false, languages: ["fr", "en"], studyLevel: "bsc" as const };
 
 describe("ce qu'un compte peut déclarer", () => {
   it("le groupe UE + EEE, puis tous les pays par leur nom français", () => {
@@ -96,6 +96,7 @@ describe("feasibilityChanged : quand le classement est à recalculer", () => {
   it("pays, langues ou niveau modifiés", () => {
     assert.equal(feasibilityChanged(base, { ...base, workCountries: ["EU"] }), true);
     assert.equal(feasibilityChanged(base, { ...base, visaCountries: [] }), true);
+    assert.equal(feasibilityChanged(base, { ...base, worldwide: true }), true);
     assert.equal(feasibilityChanged(base, { ...base, languages: ["fr", "en", "de"] }), true);
     assert.equal(feasibilityChanged(base, { ...base, studyLevel: "msc" }), true);
     assert.equal(feasibilityChanged(base, { ...base, studyLevel: null }), true);

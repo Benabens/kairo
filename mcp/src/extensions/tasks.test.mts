@@ -233,11 +233,13 @@ describe("extension Tasks — clients et bases qui ne l'ont pas", () => {
     assert.equal(await rpcCode(send("tasks/update", { taskId: "00000000-0000-4000-8000-000000000000", inputResponses: {} })), -32602);
   });
 
-  it("client sans élicitation : pas de tâche (elle porterait une question) → -32021", async () => {
+  it("client sans élicitation : pas de tâche (elle porterait une question) → aperçu synchrone, rien d'écrit", async () => {
     const { w, send } = await harness({}, { extensions: { [TASKS]: {} } });
-    const code = await rpcCode(send("tools/call", { name: "preparer_candidature", arguments: { candidature_id: APP_IDS.interview } }));
-    assert.equal(code, -32021);
+    const r = await send("tools/call", { name: "preparer_candidature", arguments: { candidature_id: APP_IDS.interview } });
+    assert.equal(r.resultType, "complete");
+    assert.equal((r.structuredContent as R).statut, "apercu");
     assert.equal(w.db.mcp_task.length, 0);
+    assert.equal(w.db.apply_job.length, 0);
   });
 
   it("base sans la migration 186 (mcp_task absente) : exécution synchrone, rien de cassé", async () => {

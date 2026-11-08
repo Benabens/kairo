@@ -25,8 +25,10 @@ un message de recruteur pour ce compte : il n'est ni gardé, ni lu par le modèl
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
+from urllib.parse import unquote, urlsplit
 
 from mail import platforms, proof
 from mail.message import Message
@@ -35,6 +37,28 @@ from mail.text import compact, contains_words, key_of
 # Le nom se cherche dans le début du texte (en-tête de la lettre, première phrase) : une
 # signature ou un pied de page qui cite d'autres entreprises n'y entre pas.
 NAME_WINDOW = 4000
+_POSTING_ID = re.compile(
+    r"(?i)\b(?:job\s*(?:id|number|no\.?|#)|req(?:uisition)?\s*"
+    r"(?:id|number|no\.?|#)?|id)\s*[:#-]?\s*([a-z0-9][a-z0-9._-]{3,})\b"
+    r"|\b(jr\d{5,})\b"
+)
+
+
+def _posting_ids(text: str) -> set[str]:
+    return {next(g for g in m.groups() if g).lower() for m in _POSTING_ID.finditer(text or "")}
+
+
+def _url_has_id(url: str | None, wanted: set[str]) -> bool:
+    if not url or not wanted:
+        return False
+    try:
+        haystack = unquote(urlsplit(url).path + "?" + urlsplit(url).query).lower()
+    except ValueError:
+        return False
+    return any(
+        re.search(rf"(?<![a-z0-9]){re.escape(value)}(?![a-z0-9])", haystack)
+        for value in wanted
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +77,15 @@ class Candidate:
     # Les domaines officiels de l'entreprise au dépôt (`proof.index`, sous tous les noms de sa
     # firme dans `top_firms.yaml`) — pour la PREUVE seulement, jamais pour rattacher.
     official: tuple[str, ...] = ()
+    # Les noms qui la RECONNAISSENT dans un message (rattacher, retrouver ses cartes) : ses clés et
+    # les alias explicites de sa firme au catalogue (`top_firms.yaml`, décision de Ben du 04/11 :
+    # « JPMorgan Chase & Co. » est JPMorganChase). Jamais pour prouver un domaine (`name` ne lit
+    # que `keys`) : `hrt.com` ne prouve pas Hudson River Trading.
+    names: tuple[str, ...] = ()
+
+    @property
+    def known_as(self) -> tuple[str, ...]:
+        return self.names or self.keys
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +116,9 @@ class Employer:
 
 def related(cands: list[Candidate], company: str | None) -> Employer:
     key = key_of(company or "")
-    mine = [c for c in cands if key and key in c.keys]
+    # Le nom cité et ceux de sa firme au catalogue (alias explicites) ; jamais une ressemblance.
+    called = {key, *proof.index().names.get(key, frozenset())} - {""}
+    mine = [c for c in cands if key and called & set(c.known_as)]
     names = tuple(sorted({k for c in mine for k in c.keys}))
     keys = tuple(sorted({key, *names} - {""}))
     return Employer(keys, names, tuple(sorted({d for c in mine for d in c.domains})))
@@ -150,7 +185,7 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     proven: dict[str, str] = {}
     for c in candidates:
         evidence = _sender_evidence(msg, c)
-        named = any(contains_words(where, k) for k in c.keys)
+        named = any(contains_words(where, k) for k in c.known_as)
         if evidence in _OWN_DOMAIN or evidence == "label":
             sure.append(c)
         elif evidence == "prefix" and not named:
@@ -162,6 +197,12 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
     if not sure and not maybe:
         return None
     pool = sure or maybe
+    # Un identifiant d'annonce explicitement cité est plus précis qu'un intitulé homonyme ou
+    # qu'un lieu absent du message. Il doit être présent tel quel dans l'URL officielle gardée.
+    posting_ids = _posting_ids(" ".join([msg.subject, msg.text[:NAME_WINDOW]]))
+    by_posting = [c for c in pool if _url_has_id(c.url, posting_ids)]
+    if len(by_posting) == 1:
+        pool = by_posting
     titled = [c for c in pool if c.title and contains_words(where, key_of(c.title))]
     if sure and len(sure) > 1 and len(titled) == 1:
         pool = titled

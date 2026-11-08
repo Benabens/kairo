@@ -6,7 +6,7 @@ Google, et personne ne l'a su. La sentinelle est un service cron Railway (`kairo
 projet `kairo` existant) qui parcourt Kairo comme une personne, mesure, et prévient Ben par
 e-mail au **deuxième échec de suite** d'une étape.
 
-Code : `sentinelle/` (Node 22, Playwright 1.63, Chromium sans écran). Base : migration **197**
+Code : `sentinelle/` (Node 22, Playwright 1.63, Chromium sans écran). Base : migration **210**
 (`kairo_internal_account`, `sentinel_run`, `sentinel_record`, `launch_stats` sans les comptes
 internes). Écran : Réglages › **Santé** (propriétaire). Rien n'est en prod tant que Cowork n'a pas
 fait le § 4.
@@ -53,9 +53,9 @@ l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est to
 - **Deux comptes dédiés, jamais celui de Ben** : `libre` (sans abonnement : paywall, Checkout) et
   `abonne` (accès accordé EN BASE par Cowork : écrans, Wishlist). Ils sont **internes**
   (`kairo_internal_account`, par identifiant) :
-  - hors du compteur de lancement (`launch_stats`, réécrite par la 197) ;
+  - hors du compteur de lancement (`launch_stats`, réécrite par la 210) ;
   - **aucune IA payante** : leur `llm_quota` passe à 0 $ dès qu'ils sont marqués (déclencheur de
-    la 197 ; tous les chemins payants du worker passent par ce plafond), le worker ne les enfile
+    la 210 ; tous les chemins payants du worker passent par ce plafond), le worker ne les enfile
     pas pour la notation du jour (`routing.internal_users`, `llm_worker.active_accounts`), et
     l'accueil de l'abonné est marqué fait en base (finir `/bienvenue` enfilerait une notation) ;
   - jamais l'e-mail du jour (`alerts.asked`) ; aucun autre e-mail marketing n'existe ;
@@ -76,11 +76,11 @@ l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est to
 ## 4. Mise en service — ce que fait Cowork, dans l'ordre
 
 Rien n'est créé par la session. Vérifier d'abord l'existant : `railway service list`, bucket
-inexistant, migration 197 non appliquée (`supabase migration list --linked`).
+inexistant, migration 210 non appliquée (`supabase migration list --linked`).
 
-1. **Migration 197** : l'appliquer (additive, rejouable ; testée sur Postgres local :
+1. **Migration 210** : l'appliquer (additive, rejouable ; testée sur Postgres local :
    `scraper/tests/test_sentinelle_db.py`, `test_paywall_db.py`, `test_signup_attribution_db.py`,
-   `test_safeupdate_db.py`), puis `supabase migration repair --status applied 197 --linked` si
+   `test_safeupdate_db.py`), puis `supabase migration repair --status applied 210 --linked` si
    elle passe par le MCP.
 2. **Boîte mail** (décision de Ben, § 5 ; défaut recommandé) : Resend › Receiving → noter
    l'adresse gérée du compte, de la forme `<id>.resend.app`. Les deux adresses de la sentinelle
@@ -204,14 +204,14 @@ finissent l'accueil, laissent Kairo construire LEUR Inbox (donc de l'IA, plafonn
 contraire à la règle « aucune IA » de cette phase), et un rapport quotidien « comment Kairo aurait
 marché pour cet étudiant ». Ce qui est prêt pour les brancher : étapes indépendantes
 (`sentinelle/src/steps/`), rythme par étape (`schedule.ts`), comptes nommés (`AccountKey`),
-budget d'IA par compte interne (`llm_quota` posé par la 197, à relever pour un persona).
+budget d'IA par compte interne (`llm_quota` posé par la 210, à relever pour un persona).
 
 ## 8. Fichiers
 
 - `sentinelle/` : le service (`src/main.ts` passage, `src/steps/*` étapes, `login.ts` lien,
   faux scanner, code, `mail.ts` boîte Resend, `alerts.ts` + `schedule.ts` + `state.ts` décisions
   pures, `store.ts` bucket chiffré, `notify.ts` e-mails et base) ; `Dockerfile`, `railway.json`.
-- `supabase/migrations/197_sentinelle.sql`, `supabase/rollback/197_sentinelle_down.sql`,
+- `supabase/migrations/210_sentinelle.sql`, `supabase/rollback/210_sentinelle_down.sql`,
   `scripts/sentinelle/setup.sql`.
 - `scraper/scoring/routing.py` (`internal_users`), `scraper/llm_worker.py`
   (`active_accounts`), `scraper/alerts.py` (`asked`) ; tests `test_internal_accounts.py`,

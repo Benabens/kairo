@@ -10,6 +10,7 @@
 import { z } from "zod";
 import type { Ctx } from "../../core/context.js";
 import { KairoError } from "../../core/errors.js";
+import type { Changement } from "../../core/interaction.js";
 import { APPLICATION_STATUS_LABELS } from "../../kairo/labels.js";
 import { inline } from "../../kairo/tiers.js";
 
@@ -23,9 +24,16 @@ export type Decision = "confirme" | "refuse";
 /**
  * Demande la confirmation. `accept` + case cochée → « confirme » ; tout le reste (case décochée,
  * `decline`, `cancel`) → « refuse » : rien n'est écrit. Réponse invalide → reposée par le moteur.
+ * Client sans élicitation : `confirme: true` vaut la case cochée ; sans lui, le moteur rend un
+ * aperçu (`apercu` : avant → après, ligne par ligne) et l'outil s'arrête ici (core/confirmation.ts).
  */
-export async function confirmer(ctx: Ctx, message: string): Promise<Decision> {
-  const r = await ctx.input.elicit("confirmer", { message, schema: CONFIRMATION });
+export async function confirmer(ctx: Ctx, message: string, apercu?: Changement[]): Promise<Decision> {
+  const r = await ctx.input.elicit("confirmer", {
+    message,
+    schema: CONFIRMATION,
+    confirmation: { accepte: { confirmer: true } },
+    ...(apercu && { apercu }),
+  });
   return r.action === "accept" && r.content.confirmer === true ? "confirme" : "refuse";
 }
 

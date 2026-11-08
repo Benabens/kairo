@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   FILTER_DOMAINS,
+  MAX_TRIES,
   WHYS,
   addableInBulk,
   canAdd,
   canApply,
+  canConfirmTitle,
   canDismiss,
   canUndo,
   confirmCodeShown,
   effectText,
+  fateBadge,
   filterJournal,
   forwardAddress,
   gmailFilter,
@@ -21,6 +24,7 @@ import {
   parseFoundMarks,
   parseMailRow,
   parseMailRows,
+  retryText,
   sourceLine,
   stepChoices,
   whyText,
@@ -121,7 +125,7 @@ test("ce qu'on peut faire d'une ligne", () => {
 
 test("le journal se lit par onglet : à vérifier, appliqués, tout", () => {
   const rows = [row(), row({ id: "a", fate: "pending", why: "sender" }), row({ id: "b", fate: "noted", reading: "other", quote: null })];
-  assert.deepEqual(journalCounts(rows), { pending: 1, found: 0, applied: 1, all: 3 });
+  assert.deepEqual(journalCounts(rows), { pending: 1, retrying: 0, found: 0, applied: 1, all: 3 });
   assert.deepEqual(filterJournal(rows, "pending").map((r) => r.fate), ["pending"]);
   assert.equal(filterJournal(rows, "all").length, 3);
 });
@@ -265,8 +269,8 @@ test("« Tout ajouter » : celles qui ont leur intitulé, jamais une offre (mêm
 test("le compte des candidatures trouvées, et l'onglet « Trouvées »", () => {
   const added = found({ id: "x1", fate: "applied", application_id: "a", created_application: "a" });
   const rows = [row(), added, found({ id: "x2" }), found({ id: "x3", found_title: null, why: "no_title" })];
-  assert.equal(foundLine(rows), "3 candidatures trouvées dans tes e-mails · 2 à ajouter");
-  assert.equal(foundLine([added]), "1 candidature trouvée dans tes e-mails");
+  assert.equal(foundLine(rows), "3 candidatures trouvées dans tes e-mails, dont 2 pas encore dans ton Pipeline.");
+  assert.equal(foundLine([added]), "1 candidature trouvée dans tes e-mails, toutes dans ton Pipeline.");
   assert.equal(foundLine([row()]), null);
   assert.equal(filterJournal(rows, "found").length, 3);
   assert.equal(journalCounts(rows).found, 3);
@@ -282,9 +286,39 @@ test("la marque d'une candidature trouvée, par candidature", () => {
   assert.deepEqual(parseFoundMarks(null), {});
 });
 
-test("témoin : les raisons d'attendre la personne sont celles que la base admet (176)", () => {
-  const sql = readFileSync(new URL("../../../../supabase/migrations/176_mail_discovery.sql", import.meta.url), "utf8");
+test("témoin : les raisons d'attendre la personne sont celles que la base admet (207)", () => {
+  const sql = readFileSync(new URL("../../../../supabase/migrations/207_mail_ack_routing.sql", import.meta.url), "utf8");
   const check = sql.slice(sql.indexOf("add constraint mail_message_why_check"));
   const listed = [...check.slice(0, check.indexOf(";")).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
   assert.deepEqual([...listed].sort(), [...WHYS].sort());
+});
+
+
+/* Réessai (200, décision 3 de Ben du 04/11 : « plus aucun pending silencieux ») */
+
+test("un e-mail que Kairo réessaie encore est à part ; il attend la personne une fois les essais finis", () => {
+  const retrying = row({ id: "r", fate: "pending", why: "domain", tries: 1, next_try_at: "2026-10-20T14:00:00+00:00" });
+  const tired = row({ id: "t", fate: "pending", why: "domain", tries: MAX_TRIES, next_try_at: null });
+  const before200 = row({ id: "o", fate: "pending", why: "domain" });
+  const rows = [row(), retrying, tired, before200];
+  assert.deepEqual(journalCounts(rows), { pending: 2, retrying: 1, found: 0, applied: 1, all: 4 });
+  assert.deepEqual(filterJournal(rows, "retrying").map((r) => r.id), ["r"]);
+  assert.deepEqual(filterJournal(rows, "pending").map((r) => r.id), ["t", "o"]);
+  const now = "2026-10-20T08:00:00+00:00";
+  assert.equal(retryText(retrying, now), "Kairo réessaie seul : essai 2 sur 5, dans 6 h. Tu peux trancher avant.");
+  assert.equal(retryText(tired, now), "Kairo a réessayé 5 fois sans trancher : à toi de voir.");
+  assert.equal(retryText(before200, now), null);
+  assert.equal(retryText(row(), now), null);
+  assert.equal(fateBadge(retrying), "Réessai");
+  assert.equal(fateBadge(tired), "À vérifier");
+  // On peut trancher sans attendre la fin des essais.
+  assert.equal(canApply(retrying) && canDismiss(retrying), true);
+});
+
+test("une candidature créée sans intitulé écrit se dit « à confirmer » et se confirme", () => {
+  const made = found({ fate: "applied", why: null, application_id: "a", created_application: "a", found_title: "EMEA SEP 2027", title_guess: true, reading: "assessment", step: "oa" });
+  assert.equal(effectText(made), "Ajoutée au Pipeline · Test en ligne · intitulé à confirmer");
+  assert.equal(canConfirmTitle(made), true);
+  assert.equal(canConfirmTitle(found({ fate: "applied", created_application: "a", title_guess: false })), false);
+  assert.equal(canConfirmTitle(found({ fate: "pending", title_guess: true })), false);
 });

@@ -1,6 +1,6 @@
 /**
  * Réglages (propriétaire) › Santé — module pur. Lit les passages de la sentinelle
- * (`sentinel_run`, migration 197, docs/SENTINELLE.md) : un passage par heure, chaque étape avec
+ * (`sentinel_run`, migration 210, docs/SENTINELLE.md) : un passage par heure, chaque étape avec
  * son statut, son nom, sa durée et sa phrase. Rien d'un compte n'y figure.
  * Testé par `__tests__/sentinel-health.test.mts`.
  */

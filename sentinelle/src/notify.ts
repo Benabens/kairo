@@ -1,6 +1,6 @@
 /**
  * Les deux sorties vers l'extérieur : l'e-mail à Ben (Resend, `KAIRO_ALERT_TO`, jamais codée ici)
- * et la ligne d'historique en base (`sentinel_record`, migration 197 : clé anon + jeton partagé,
+ * et la ligne d'historique en base (`sentinel_record`, migration 210 : clé anon + jeton partagé,
  * jamais la service-role). En `SENTINELLE_DRY=1`, rien ne part : le passage dit ce qu'il aurait envoyé.
  */
 import type { Config } from "./config.js";

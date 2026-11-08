@@ -120,10 +120,19 @@ export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }
 
       {/* Faisabilité : facultatif. Vide, aucune offre n'est pénalisée pour son lieu ou sa langue. */}
       <Field
+        name="worldwide"
+        label="Zones de recherche"
+        optional
+        help="Le pays ne baisse jamais la note ; ce choix indique simplement que tu envisages tous les pays avec un visa."
+      >
+        {(ids) => <Switch {...ids} name="worldwide" data-field="worldwide" label="Partout dans le monde" />}
+      </Field>
+
+      <Field
         name="workCountries"
         label="Pays sans visa"
         optional
-        help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse ; aucune offre n'est écartée."
+        help="Là où tu peux travailler sans démarche."
       >
         {(ids) => (
           <PlaceChoices
@@ -141,7 +150,7 @@ export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }
         name="visaCountries"
         label="Pays avec visa"
         optional
-        help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis."
+        help="Là où tu partirais avec un visa."
       >
         {(ids) => (
           <PlaceChoices
@@ -271,7 +280,7 @@ function Field({
   children,
 }: {
   /** Les listes fermées (pays, langues) ne peuvent pas être refusées : pas d'erreur pour elles. */
-  name: OnboardingField | "workCountries" | "visaCountries" | "languages" | "alertEmail" | "targets" | "connectGmail";
+  name: OnboardingField | "workCountries" | "visaCountries" | "worldwide" | "languages" | "alertEmail" | "targets" | "connectGmail";
   label: string;
   help: string;
   error?: string;

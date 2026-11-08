@@ -14,12 +14,15 @@ from pathlib import Path
 
 import pytest
 
-from mail import found, platforms, proof, redecide
+from mail import found, platforms, proof, read, redecide
 from mail.attach import Candidate, Employer, attach, proof_for, related
 from mail.message import Message
 from mail.text import key_of
 
 CASES = json.loads((Path(__file__).parent / "fixtures/mail/domain_proof.json").read_text())
+MISSED = json.loads(
+    (Path(__file__).parent / "fixtures/mail/missed_applications_0611.json").read_text()
+)
 AT = datetime(2026, 10, 28, 9, 0, tzinfo=UTC)
 
 
@@ -122,6 +125,13 @@ def test_l_ordre_des_preuves():
     assert proof.of("calendly.com", known=("calendly.com",)) is None
 
 
+def test_un_domaine_officiel_accepte_tous_ses_sous_domaines():
+    assert proof.of("mail.chicagotrading.com", official=("chicagotrading.com",)) == "official"
+    assert (
+        proof.of("alerts.jobs.chicagotrading.com", official=("chicagotrading.com",)) == "official"
+    )
+
+
 def test_l_index_du_depot():
     repo = proof.index()
     assert repo.official_of(["imc trading"]) == {"imc.com"}
@@ -131,7 +141,9 @@ def test_l_index_du_depot():
     assert repo.official_of(["framatome"]) == {"framatome.com"}  # pas talent-soft.com
     assert repo.official_of(["google"]) == set()  # google.com : service grand public
     assert repo.official_of(["microsoft"]) == set()  # microsoft.com : service partagé
-    assert repo.official_of(["apple"]) == set()  # apple.com : invitations iCloud
+    assert repo.official_of(["apple"]) == {"email.apple.com"}  # exact ; apple.com reste partagé
+    assert platforms.is_recruiting("jobalerts.thalesgroup.com")
+    assert not platforms.is_recruiting("email.apple.com")
     assert "imc" in repo.names_of(["imc trading"])
     # Aucun domaine officiel n'est une plateforme, un service grand public ou partagé.
     every = {d for ds in repo.official.values() for d in ds}
@@ -159,6 +171,24 @@ def test_un_domaine_officiel_rattache_sans_que_le_nom_soit_ecrit():
     imc = card("IMC Trading")
     got = attach(msg("noreply@imc.com", "An update"), [imc])
     assert (got.application_id, got.trusted, got.proof) == ("a-1", True, "official")
+
+
+def test_un_numero_jr_cite_prime_sur_un_intitule_proche():
+    wrong = card(
+        "NVIDIA",
+        "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/JR1000000",
+        app="wrong",
+    )
+    right = card(
+        "NVIDIA",
+        "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/JR2029184",
+        app="right",
+    )
+    m = msg(
+        "noreply@nvidia.com", "Application received — JR2029184 Software Engineering Intern - 2027"
+    )
+    got = attach(m, [wrong, right])
+    assert got.application_id == "right"
 
 
 def test_un_service_partage_rattache_sans_prouver():
@@ -266,3 +296,82 @@ def test_les_mots_d_un_accuse_et_d_un_refus(quote, reading):
 
     assert read.supports(reading, quote)
     assert not read.supports("rejection" if reading == "ack" else "assessment", quote)
+
+
+def test_domaines_explicites_point72_et_sous_domaine_apple():
+    idx = proof.index()
+    point72 = idx.official_of({key_of("Point72")})
+    apple = idx.official_of({key_of("Apple")})
+    assert proof.of("cubistsystematic.com", official=point72) == "official"
+    assert proof.of("email.apple.com", official=apple) == "official"
+    assert proof.of("apple.com", official=apple) is None
+
+
+def test_reponses_enregistrees_anonymisees_du_0611():
+    """En-têtes et citations gardés en prod, identifiants de poste généralisés ; aucun corps ni
+    adresse personnelle. Chaque cas passe par la règle publique qui avait raté sa réponse."""
+    rows = {row["case"]: row for row in MISSED}
+    idx = proof.index()
+    for case in ("point72", "apple"):
+        row = rows[case]
+        official = idx.official_of({key_of(row["company"])})
+        assert proof.of(row["sender_domain"], official=official) == row["expected"]
+    for case in ("da_vinci", "jump", "cloudflare", "amazon_de"):
+        row = rows[case]
+        assert read.supports(row["reading"], row["quote"])
+    tracking = rows["amazon_tracking"]
+    got = read.verify(
+        {
+            "reading": tracking["reading"],
+            "quote": tracking["quote"],
+            "when": None,
+            "deadline": None,
+            "duration": None,
+            "link": None,
+        },
+        Message(
+            channel="gmail",
+            message_id="<recorded@example>",
+            received_at=AT,
+            sender=f"recruiting@{tracking['sender_domain']}",
+            display_name="Recruiting",
+            subject=tracking["subject"],
+            text=tracking["quote"],
+            links=(),
+            authenticated=True,
+        ),
+    )
+    assert got.reading == tracking["expected"]
+    german = read.verify(
+        {"reading": "ack", "quote": "Vielen Dank für Ihre Bewerbung."},
+        Message(
+            channel="gmail",
+            message_id="<de@example>",
+            received_at=AT,
+            sender="jobs@mail.amazon.jobs",
+            display_name="Amazon Jobs",
+            subject="Zum Status Ihrer Bewerbung",
+            text="Vielen Dank für Ihre Bewerbung.",
+            links=(),
+            authenticated=True,
+        ),
+    )
+    assert german.reading == "other"
+    jpmorgan = rows["jpmorgan"]
+    assert found.candidate(msg(f"jobs@{jpmorgan['sender_domain']}", jpmorgan["subject"]))
+    assert read.supports(jpmorgan["reading"], jpmorgan["quote"])
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "Merci pour votre candidature.",
+        "Vielen Dank für Ihre Bewerbung bei Nordlicht.",
+        "Gracias por tu candidatura.",
+        "Grazie per la tua candidatura.",
+        "Bedankt voor je sollicitatie.",
+        "Obrigado pela sua candidatura.",
+    ],
+)
+def test_accuses_multilingues_cites_mot_pour_mot(quote):
+    assert read.supports("ack", quote)

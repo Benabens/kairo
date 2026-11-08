@@ -34,6 +34,10 @@ LIMITS: dict[str, dict[str, int]] = {
         "agenda_extractions_per_month": 300,
         "mail_reads_per_month": 600,
         "cv_sheets_per_month": 200,
+        # Tours de la Discussion d'une Ligne (02/11, migration 198) : un message, un tour
+        # (≈ 0,003 $ au majorant). Défaut à confirmer par Ben, hors offre affichée ; 100 tours
+        # ≈ 20 lignes travaillées. 150 ferait passer un Pro au maximum de tout au-dessus de 4 $.
+        "cv_chat_turns_per_month": 100,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -101,7 +105,14 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # 8 000 caractères, le CV étiqueté, les notes et le profil ≈ 8 000 tokens chacun ; sortie
     # bornée à 2 500, ≈ 1 500 en pratique) et jusqu'à deux Demandes en plus (≈ 4 500 / 1 000).
     # Majorant, non mesuré.
-    "cv_jury": (33000, 6500),
+    # + le chef du jury (02/11) : les objections fusionnées et l'offre (≈ 5 000 / 600).
+    "cv_jury": (38000, 7100),
+    # Un tour de la Discussion d'une Ligne (02/11, migration 198) : consignes (≈ 1 500 tokens),
+    # la ligne et son entrée, les messages récents bornés à 30 000 caractères au total
+    # (`cv_chat.MAX_PROMPT_CHARS`, ≈ 8 500 tokens), la fiche du tour précédent (60 éléments au
+    # plus) et ce qui a été retiré, le profil ; sortie bornée à 3 000, ≈ 1 500 mesurés (essai réel
+    # du 03/11). Majorant.
+    "cv_chat": (14000, 2000),
 }
 
 # kind de llm_job → (quota, période)
@@ -119,6 +130,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     # Le Jury d'une offre compte dans le même quota que les fiches (décision de Ben, 21/10 :
     # une passe = 1 ; la Demande en plus ne compte pas de nouvelle passe).
     "cv_jury": ("cv_sheets_per_month", "month"),
+    "cv_chat": ("cv_chat_turns_per_month", "month"),
 }
 
 

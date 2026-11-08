@@ -44,6 +44,30 @@ export function strongSignalsWithContact(input: {
   return out.sort(compareByScore);
 }
 
+/** Une offre bien notée et le contact qui y mène (encart Réseau d'Aujourd'hui). */
+export interface StrongOffer {
+  opportunity: Opportunity;
+  personId: string;
+  organizationName: string;
+}
+
+/**
+ * Les signaux bien notés où tu as un contact, chacun avec SON contact (le lien le plus fort,
+ * `relationRank`) : l'encart Réseau d'Aujourd'hui les nomme au lieu de les compter (retour de
+ * Ben du 02/11 : « signaux bien notés… soit on met rien »).
+ */
+export function strongOffersWithContact(input: Parameters<typeof strongSignalsWithContact>[0]): StrongOffer[] {
+  const best = new Map<string, NetworkLink>();
+  for (const l of input.links) {
+    const prev = best.get(l.opportunityId);
+    if (!prev || relationRank(l.relation) < relationRank(prev.relation)) best.set(l.opportunityId, l);
+  }
+  return strongSignalsWithContact(input).map((o) => {
+    const l = best.get(o.id)!;
+    return { opportunity: o, personId: l.personId, organizationName: l.organizationName };
+  });
+}
+
 export interface ContactOffer {
   opportunity: Opportunity;
   organizationName: string;

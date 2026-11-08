@@ -1,5 +1,5 @@
-"""Comptes internes (la sentinelle, migration 197, docs/SENTINELLE.md) : jamais notés par l'IA
-chaque jour, jamais d'e-mail du jour, même avec un abonnement en cours. Sans la 197 (table
+"""Comptes internes (la sentinelle, migration 210, docs/SENTINELLE.md) : jamais notés par l'IA
+chaque jour, jamais d'e-mail du jour, même avec un abonnement en cours. Sans la 210 (table
 absente), rien ne change pour personne."""
 
 from __future__ import annotations
@@ -94,7 +94,7 @@ def test_the_sentinel_is_never_scored_by_ai_nor_sent_the_daily_email():
     assert [user for user, _ in alerts.asked(client)] == [ALICE]
 
 
-def test_before_migration_197_nobody_is_internal_and_nothing_changes():
+def test_before_migration_210_nobody_is_internal_and_nothing_changes():
     client = _client(_Missing("Could not find the table 'public.kairo_internal_account' in cache"))
     assert routing.internal_users(client) == set()
     scored = llm_worker.active_accounts(client, datetime(2026, 11, 2, tzinfo=UTC))

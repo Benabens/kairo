@@ -1,4 +1,4 @@
-"""Tests SQL — migration 197 : la sentinelle (docs/SENTINELLE.md).
+"""Tests SQL — migration 210 : la sentinelle (docs/SENTINELLE.md).
 
 `sentinel_record` : clé anon + jeton partagé seulement, contenu rebâti champ par champ, purge à
 90 jours. `sentinel_run` : lu par le propriétaire seul. `kairo_internal_account` : fermé à tous
@@ -26,8 +26,8 @@ DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
-MIGRATION = (SQL / "migrations" / "197_sentinelle.sql").read_text(encoding="utf-8")
-ROLLBACK = (SQL / "rollback" / "197_sentinelle_down.sql").read_text(encoding="utf-8")
+MIGRATION = (SQL / "migrations" / "210_sentinelle.sql").read_text(encoding="utf-8")
+ROLLBACK = (SQL / "rollback" / "210_sentinelle_down.sql").read_text(encoding="utf-8")
 SECRET = "s" * 40
 
 

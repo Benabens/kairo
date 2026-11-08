@@ -7,7 +7,9 @@ clair à Courrier, sans exception. Faux Gmail, faux modèle, fausse base ; aucun
 from __future__ import annotations
 
 import base64
+import os
 from datetime import UTC, date, datetime, timedelta
+from unittest import mock
 
 import pytest
 
@@ -72,6 +74,31 @@ def test_le_client_web_et_la_cle_sont_ceux_du_worker():
         "client_id": "id",
         "client_secret": "s",
     }
+
+
+def test_un_seul_email_est_reserve_et_envoye_par_incident():
+    class IncidentDb:
+        def rpc(self, name, params):
+            assert (name, params) == ("mail_gmail_incident_claim", {"p_user": OWNER})
+            claim = {"email": "person@example.test", "incident": "2026-11-07T10:00:00Z"}
+            result = type("R", (), {"data": claim})()
+            return type("Q", (), {"execute": lambda _self: result})()
+
+    sent = []
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+    def post(url, **kwargs):
+        sent.append((url, kwargs))
+        return Response()
+
+    with mock.patch.dict(os.environ, {"RESEND_API_KEY": "re_test"}):
+        assert connect.notify_reconnect(IncidentDb(), OWNER, post=post)
+    assert len(sent) == 1
+    assert sent[0][1]["json"]["to"] == ["person@example.test"]
+    assert "rattrapera automatiquement" in sent[0][1]["json"]["text"]
 
 
 def test_le_jeton_ne_se_descelle_que_pour_son_compte_et_avec_sa_cle():

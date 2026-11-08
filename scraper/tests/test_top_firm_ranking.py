@@ -110,12 +110,12 @@ class TargetTests(unittest.TestCase):
         self.assertGreaterEqual(got["score"], 95)
         self.assertEqual(got["score"], RANKER.reading(92, "", QT_EUROPE)["score"])
         self.assertIn("geo:visa", got["rank_flags"])  # le visa reste dit
-        self.assertLess(WITHOUT.reading(92, "", SWE_EUROPE)["score"], 60)  # avant : 51
+        self.assertEqual(WITHOUT.reading(92, "", SWE_EUROPE)["score"], 92)
 
     def test_a_copy_without_text_is_no_longer_sunk(self) -> None:
         before = WITHOUT.reading(92, "Stage QR chez Citadel Securities.", QR_COPY_US)
         got = RANKER.reading(92, "Stage QR chez Citadel Securities.", QR_COPY_US)
-        self.assertEqual(before["score"], 46)  # la note du 20/10 en prod
+        self.assertEqual(before["score"], 83)  # description absente × 0,9 ; aucun malus visa
         self.assertGreaterEqual(got["score"], 85)
         self.assertLess(got["score"], RANKER.reading(92, "", QT_EUROPE)["score"])
         # Un refus écrit reste un refus, même chez une entreprise de rêve.
@@ -203,8 +203,8 @@ class TierTests(unittest.TestCase):
             self.assertLess(target, dream, offer["title"])
 
     def test_a_target_in_a_visa_country_climbs_above_the_inbox_threshold(self) -> None:
-        # Le cas du brief : 91 d'intérêt, Londres (visa à obtenir) — 50 aujourd'hui.
-        self.assertEqual(WITHOUT.reading(91, "", GS_LONDON)["score"], 50)
+        # Le cas du brief : 91 d'intérêt, Londres (visa à obtenir) — aucun malus visa.
+        self.assertEqual(WITHOUT.reading(91, "", GS_LONDON)["score"], 91)
         target = TARGET.reading(91, "", GS_LONDON)
         self.assertGreaterEqual(target["score"], 70)  # le seuil de l'Inbox par défaut
         self.assertIn("geo:visa", target["rank_flags"])  # le visa reste dit
@@ -257,7 +257,7 @@ class RegionTests(unittest.TestCase):
     def test_l_asie_est_hors_de_portee_pour_ce_compte(self) -> None:
         asia = RANKER.reading(88, "", {**REGION_EUROPE, "location": "Asia",
                                         "title": "Software Engineer – Intern (Asia)"})
-        self.assertLess(asia["score"], 25)
+        self.assertEqual(asia["score"], 79)  # région imprécise × 0,9 ; aucun malus géographique
         self.assertIn("geo:hors-zone", asia["rank_flags"])
         self.assertNotIn("entreprise:rêve", asia["rank_flags"])
 

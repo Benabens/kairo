@@ -12,7 +12,7 @@ export interface Config {
   supabaseUrl: string | null;
   /** Clé publique (anon) : la même que celle du navigateur. Jamais la service-role. */
   supabaseAnonKey: string | null;
-  /** Jeton partagé avec `sentinel_record` (migration 197). */
+  /** Jeton partagé avec `sentinel_record` (migration 210). */
   rpcSecret: string | null;
   accounts: Record<AccountKey, string | null>;
   /** Clé Resend qui ENVOIE les alertes. */

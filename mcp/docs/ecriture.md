@@ -3,6 +3,11 @@
 > Session headless du 26/10/2026 (branche `mcp-v2-B`, partie de main après le socle #85).
 > Brief : `mcp/ARCHITECTURE.md` § 13 « Module B ». Rien n'est déployé, aucune migration appliquée.
 
+> **Depuis le 04/11 (`mcp-confirme`)** : sans élicitation, la question devient un aperçu et
+> `confirme: true`, chaque écriture rend un jeton pour `annuler`, et trois outils s'ajoutent
+> (`changer_etape_lot`, `retirer_du_pipeline`, `ajouter_offre`). Voir [`confirmation.md`](confirmation.md) :
+> un client sans élicitation ne reçoit plus `client_incompatible` / -32021 sur une écriture.
+
 ## 1. Ce qui est fait
 
 Cinq outils d'écriture, découverts par le registre comme les cinq outils de lecture :

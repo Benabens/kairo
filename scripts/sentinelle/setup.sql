@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Sentinelle : mise en place en base (Cowork, UNE fois, docs/SENTINELLE.md § 4, étape 6).
--- À lancer APRÈS la migration 197 et APRÈS le premier passage de la sentinelle (qui crée ses
+-- À lancer APRÈS la migration 210 et APRÈS le premier passage de la sentinelle (qui crée ses
 -- deux comptes en s'inscrivant par /login). Remplacer les trois valeurs entre chevrons.
 -- Rejouable : chaque instruction ne fait rien si c'est déjà fait.
 -- =============================================================================
@@ -10,7 +10,7 @@
 insert into public.sentinel_secret (value) values ('<SENTINELLE_RPC_SECRET>') on conflict do nothing;
 
 -- 2. Les deux comptes deviennent internes : hors compteur de lancement, aucun e-mail du jour,
---    et leur budget d'IA passe à 0 $ (déclencheur de la 197). Par identifiant, retrouvé une fois
+--    et leur budget d'IA passe à 0 $ (déclencheur de la 210). Par identifiant, retrouvé une fois
 --    ici depuis l'adresse ; le code ne lit jamais une adresse.
 insert into public.kairo_internal_account (user_id, label)
 select u.id, v.label
