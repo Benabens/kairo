@@ -28,7 +28,10 @@ describe("courrier_a_verifier", () => {
     assert.ok(pending);
     pending.next_try_at = "2026-01-09T12:00:00Z";
     const out = await file.run(testCtx({ db: w.client, clock: fixedClock(TODAY) }), { limite: 20 });
-    assert.deepEqual(out.messages.map((m) => m.id), [pending.id]);
+    assert.deepEqual(
+      out.messages.map((m) => m.id),
+      [pending.id],
+    );
   });
 });
 
