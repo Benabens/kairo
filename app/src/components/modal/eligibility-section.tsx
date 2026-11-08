@@ -96,7 +96,7 @@ export function FitQualifications({ eligibility }: { eligibility: Eligibility | 
     return (
       <section className="fit-qual" aria-labelledby="fit-qual-title">
         <h3 id="fit-qual-title">Exigences</h3>
-        <p className="fit-dim">L&apos;annonce n&apos;a pas encore été lue en détail : rien à comparer à ton profil pour l&apos;instant.</p>
+        <p className="fit-dim" role="status">Exigences indisponibles pour l&apos;instant. La lecture sera relancée automatiquement.</p>
       </section>
     );
   }

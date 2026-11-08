@@ -43,6 +43,17 @@ from . import models
 CLI_TIMEOUT_S = 240
 CLI_CWD_ENV = "KAIRO_LLM_CWD"
 DEFAULT_CLI_CWD = os.path.expanduser("~/.kairo/llm-cwd")
+# Haiku 5.5 refuse les grammaires compilées trop grandes avant de lire le prompt.
+# Les schémas au-delà de cette borne repassent en JSON guidé par le prompt ; leurs
+# validateurs métier restent obligatoires (notamment citations des exigences).
+MAX_STRICT_SCHEMA_BYTES = 3000
+
+
+def strict_schema_supported(schema: dict | None) -> bool:
+    if schema is None:
+        return False
+    encoded = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+    return len(encoded.encode("utf-8")) <= MAX_STRICT_SCHEMA_BYTES
 # Flags d'isolement d'une session `claude -p` (voir le module).
 CLI_ISOLATION_FLAGS: tuple[str, ...] = (
     "--setting-sources", "project",
@@ -313,7 +324,7 @@ class SDKBackend:
             "system": self.system_param(system),
             "messages": [{"role": "user", "content": user}],
         }
-        if schema is not None:
+        if strict_schema_supported(schema):
             params["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
         if self.spec.disable_thinking:
             # Notation, extraction : pas de réflexion (elle se paie en tokens de sortie et
@@ -325,7 +336,8 @@ class SDKBackend:
         self, system: str, user: str, max_out: int, schema: dict | None = None
     ) -> Completion:
         resp = self.client.messages.create(**self.request_params(system, user, max_out, schema))
-        return self.completion_from_message(resp, schema)
+        effective_schema = schema if strict_schema_supported(schema) else None
+        return self.completion_from_message(resp, effective_schema)
 
     def completion_from_message(
         self, resp: Any, schema: dict | None = None, discount: float = 1.0
