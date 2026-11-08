@@ -336,20 +336,13 @@ def test_un_alias_du_reseau_reconnait_l_employeur(db, people):
     assert len(cards(cur, alice)) == 1
 
 
-def test_un_accuse_d_un_autre_mois_attend_la_personne_sans_nouvelle_carte(db, people):
+def test_un_accuse_d_un_autre_mois_cree_la_nouvelle_candidature(db, people):
     alice, _ = people
     cur = db.cursor()
     old = candidature(cur, alice, "Nordlys Capital", "Quant Research Intern", days_ago=60)
     row = discover(cur, alice, found())
-    # Plus d'un mois d'écart : pas la même candidature à coup sûr, mais l'employeur a déjà une
-    # carte — la personne choisit (la rattacher, ou l'ajouter en plus), jamais créée seule.
-    assert (row["fate"], row["why"], row["candidates"]) == ("pending", "other_post", [old])
-    assert len(cards(cur, alice)) == 1
-    as_user(cur, alice)
-    cur.execute(
-        "select created_application is not null from public.mail_found_add(%s)", (row["id"],)
-    )
-    assert cur.fetchone() == (True,)
+    assert (row["fate"], row["why"]) == ("applied", None)
+    assert row["created_application"] != old
     assert len(cards(cur, alice)) == 2
 
 

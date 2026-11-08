@@ -22,7 +22,7 @@ begin
   if btrim(regexp_replace(lower(v_row.subject), '[^a-z0-9]+', ' ', 'g')) =
        'your amazon job application is incomplete' and v_row.application_id is not null then
     select a.status into v_status from public.application a where a.id = v_row.application_id;
-    update public.application a set status = 'ignored', current_step = 'wishlist', applied_at = null
+    update public.application a set status = 'saved', current_step = 'wishlist', applied_at = null
       where a.id = v_row.application_id;
     update public.mail_message m set fate = 'pending', why = 'incomplete', decided_by = 'kairo',
       before = jsonb_build_object('status', v_status), next_try_at = null, updated_at = now()
@@ -152,4 +152,15 @@ end $$;
 
 revoke all on function public.mail_decide(uuid, text), public.mail_found_settle(uuid, text)
   from public, anon, authenticated, service_role;
+
+-- Les anciennes décisions « noté » ne sont normalement pas rejouées. Réarme seulement les
+-- trois formes corrigées par cette migration ; le worker recalcule ensuite le rattachement.
+update public.mail_message m set fate = 'pending', why = 'ambiguous', tries = 0,
+  next_try_at = now(), updated_at = now()
+where m.reading = 'ack' and m.fate = 'noted' and (
+  btrim(regexp_replace(lower(m.subject), '[^a-z0-9]+', ' ', 'g')) =
+    'your amazon job application is incomplete'
+  or coalesce(m.subject, '') ~* '\mJR[0-9]{5,}\M'
+  or btrim(lower(m.subject)) = 'application received'
+);
 notify pgrst, 'reload schema';

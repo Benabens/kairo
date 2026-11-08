@@ -596,7 +596,7 @@ def test_amazon_incomplete_remet_la_carte_en_repere_et_alerte(db, people):
         "incomplete",
         "kairo",
     )
-    assert state(cur, app) == ("ignored", "wishlist")
+    assert state(cur, app) == ("saved", "wishlist")
 
 
 def test_un_nouvel_accuse_apres_refus_ouvre_un_nouveau_cycle_sur_la_meme_carte(db, people):
