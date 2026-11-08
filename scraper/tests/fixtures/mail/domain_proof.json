@@ -218,5 +218,13 @@
   "url": null,
   "expected": null,
   "why": "une inclusion du nom n'est jamais une preuve"
+ },
+ {
+  "sender": "no-reply@jobalerts.thalesgroup.com",
+  "subject": "Mise à jour de votre candidature",
+  "company": "Thales",
+  "url": null,
+  "expected": "platform",
+  "why": "hôte exact du service de recrutement Thales ; le parent n'est pas une plateforme"
  }
 ]

@@ -135,6 +135,8 @@ def test_l_index_du_depot():
     assert repo.official_of(["google"]) == set()  # google.com : service grand public
     assert repo.official_of(["microsoft"]) == set()  # microsoft.com : service partagé
     assert repo.official_of(["apple"]) == {"email.apple.com"}  # exact ; apple.com reste partagé
+    assert platforms.is_recruiting("jobalerts.thalesgroup.com")
+    assert not platforms.is_recruiting("email.apple.com")
     assert "imc" in repo.names_of(["imc trading"])
     # Aucun domaine officiel n'est une plateforme, un service grand public ou partagé.
     every = {d for ds in repo.official.values() for d in ds}
