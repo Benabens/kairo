@@ -125,6 +125,11 @@ def test_l_ordre_des_preuves():
     assert proof.of("calendly.com", known=("calendly.com",)) is None
 
 
+def test_un_domaine_officiel_accepte_tous_ses_sous_domaines():
+    assert proof.of("mail.chicagotrading.com", official=("chicagotrading.com",)) == "official"
+    assert proof.of("alerts.jobs.chicagotrading.com", official=("chicagotrading.com",)) == "official"
+
+
 def test_l_index_du_depot():
     repo = proof.index()
     assert repo.official_of(["imc trading"]) == {"imc.com"}

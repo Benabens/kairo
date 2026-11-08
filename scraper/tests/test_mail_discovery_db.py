@@ -378,23 +378,32 @@ def test_la_carte_en_wishlist_passe_en_candidate(db, people):
     assert cards(cur, alice)[0][2] == "applied"
 
 
-def test_un_autre_poste_chez_le_meme_employeur_se_choisit_rattacher_ou_ajouter(db, people):
+def test_un_accuse_prouve_d_un_autre_poste_cree_sa_propre_candidature(db, people):
     alice, _ = people
     cur = db.cursor()
     swe = candidature(cur, alice, "Nordlys Capital", "Software Engineer Intern")
     row = discover(cur, alice, found())
-    assert (row["fate"], row["why"], row["candidates"]) == ("pending", "other_post", [swe])
-    assert len(cards(cur, alice)) == 1
-    # « Tout ajouter » ne la prend pas : c'est un choix.
-    as_user(cur, alice)
-    cur.execute("select count(*) from public.mail_found_add_all()")
-    assert cur.fetchone() == (0,)
-    # La rattacher à la carte existante (règles de la 155) : aucune nouvelle carte.
-    cur.execute(
-        "select fate, application_id::text from public.mail_apply(%s, %s)", (row["id"], swe)
+    assert row["fate"] == "applied"
+    assert row["created_application"] == row["application_id"]
+    assert row["application_id"] != swe
+    assert [c[:3] for c in cards(cur, alice)] == [
+        ("Nordlys Capital", "Software Engineer Intern", "applied"),
+        ("Nordlys Capital", "Quant Research Intern", "applied"),
+    ]
+
+
+def test_un_accuse_sans_intitule_chez_un_employeur_ambigu_attend_avec_les_choix(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    old = candidature(cur, alice, "Nordlys Capital", "Quant Trader", days_ago=90)
+    recent = candidature(cur, alice, "Nordlys Capital", "Software Engineer C++", days_ago=2)
+    row = discover(cur, alice, found(found_title=None, title_guess=False))
+    assert (row["fate"], row["why"], row["application_id"]) == (
+        "pending",
+        "ambiguous",
+        None,
     )
-    assert cur.fetchone() == ("applied", swe)
-    assert len(cards(cur, alice)) == 1
+    assert set(row["candidates"]) == {old, recent}
 
 
 def test_le_meme_message_relu_ne_cree_rien_de_plus(db, people):
