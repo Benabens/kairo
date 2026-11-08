@@ -359,7 +359,22 @@ class VersionTests(unittest.TestCase):
             }
         )
         self.assertEqual(version(SEEKER), version(same))
-        self.assertTrue(version(SEEKER).startswith("rank-v8-"))
+        self.assertTrue(version(SEEKER).startswith("rank-v9-"))
+
+    def test_rank_v9_reads_hard_dates_and_contract_type(self) -> None:
+        seeker = Seeker.from_profile({**PROFILE, "earliest_start": "2027-02"})
+        hard = facts("IE", eligibility=[
+            {"kind": "available_from", "quote": "must start January 15th 2027", "start": "2027-01"},
+            {
+                "kind": "contract_type",
+                "quote": "Contrat de professionnalisation",
+                "value": "work_study",
+            },
+        ])
+        got = rerank(88, BASE, hard, seeker)
+        self.assertIn("eligibilite:non", got.flags)
+        self.assertIn("must start January 15th 2027", got.reason)
+        self.assertTrue(version(seeker).startswith("rank-v9-"))
 
 
 if __name__ == "__main__":

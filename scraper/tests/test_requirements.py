@@ -94,6 +94,16 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(req["graduation_year"]["value"], 2028)
         self.assertEqual(dropped, [])
 
+    def test_final_master_and_work_study_are_kept_only_with_verbatim_quotes(self) -> None:
+        text = "You are in the final year of a Master's degree. Contrat de professionnalisation."
+        req, dropped = validate(_row(text), {
+            "study_stage": {"value": "final_master", "quote": "final year of a Master's degree"},
+            "contract_type": {"value": "work_study", "quote": "Contrat de professionnalisation"},
+        })
+        self.assertEqual(req["study_stage"]["value"], "final_master")
+        self.assertEqual(req["contract_type"]["value"], "work_study")
+        self.assertEqual(dropped, [])
+
     def test_graduation_year_and_citizenship_must_match_their_quotes(self) -> None:
         text = "Applicants must be US citizens. Graduate in summer 2028."
         req, dropped = validate(

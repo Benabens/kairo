@@ -65,7 +65,7 @@ def test_une_offre_qui_n_est_pas_un_programme_ne_change_pas() -> None:
 
 
 def test_le_barème_et_le_profil_changent_la_version() -> None:
-    assert feasibility.RANK_VERSION == "rank-v8"
+    assert feasibility.RANK_VERSION == "rank-v9"
     assert feasibility.version(seeker()) != feasibility.version(seeker(citizenships=["US"]))
     assert feasibility.version(seeker()) != feasibility.version(seeker(study_year=3))
     # L'école compte par l'établissement reconnu : la même école, autrement écrite, non.

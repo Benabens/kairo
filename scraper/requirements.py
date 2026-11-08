@@ -106,6 +106,8 @@ PROMPT = (
     'être inscrit / poursuivre son diplôme>|null", "quote": "..."},\n'
     ' "graduation_year": {"value": <AAAA>|null, "quote": "..."},\n'
     ' "citizenship_countries": {"value": ["<code pays ISO-2>"]|null, "quote": "..."},\n'
+    ' "study_stage": {"value": "final_master|null", "quote": "..."},\n'
+    ' "contract_type": {"value": "work_study|null", "quote": "..."},\n'
     ' "work_authorization": {"value": "required_no_sponsorship|sponsorship_available|null", '
     '"country": "<code pays ISO-2>|null", "quote": "..."},\n'
     ' "languages": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
@@ -124,6 +126,9 @@ PROMPT = (
     '"visa sponsorship available"), null si rien n\'est dit. Une simple obligation de '
     'présence ("located in the US for the duration") n\'est NI un pays de diplôme NI un '
     'droit au travail : null.'
+    ' "study_stage" vaut "final_master" seulement si la citation exige explicitement la '
+    'dernière année de master. "contract_type" vaut "work_study" seulement pour une alternance, '
+    'un apprentissage ou un contrat de professionnalisation explicitement cité.'
 )
 
 # Complément pour les LOTS : plusieurs annonces par appel, réponse indexée par id.
@@ -180,6 +185,8 @@ REQUIREMENTS_ITEM_SCHEMA: dict = {
         "citizenship_countries": _quoted(
             "value", {"anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]}
         ),
+        "study_stage": _quoted("value", _nullable("string")),
+        "contract_type": _quoted("value", _nullable("string")),
         "work_authorization": _quoted(
             "value", _nullable("string"), {"country": _nullable("string")}
         ),
@@ -192,6 +199,7 @@ REQUIREMENTS_ITEM_SCHEMA: dict = {
     "required": [
         "id", "study_level", "enrollment_required", "duration_months", "start_window",
         "commitment", "degree_country", "graduation_year", "citizenship_countries",
+        "study_stage", "contract_type",
         "work_authorization", "languages", "domains",
         "tools", "documents", "spoken_languages",
     ],
@@ -256,6 +264,39 @@ def apply_text_rules(req: dict, description: str | None) -> dict:
         found = degree_country_rule(description)
         if found:
             req = dict(req, degree_country=found)
+    text = description or ""
+    stage = req.get("study_stage") or {}
+    if not stage.get("value"):
+        found = re.search(
+            r"(?i)\b(?:final|last|derni[eè]re)\s+(?:academic\s+)?(?:year|ann[ée]e)"
+            r"[^.\n]{0,45}\b(?:master(?:'s)?|msc)\b|"
+            r"\b(?:master(?:'s)?|msc)\b[^.\n]{0,45}"
+            r"(?:final|last|derni[eè]re)\s+(?:academic\s+)?(?:year|ann[ée]e)\b",
+            text,
+        )
+        if found:
+            req = dict(
+                req,
+                study_stage={
+                    "value": "final_master",
+                    "quote": " ".join(found.group(0).split()),
+                },
+            )
+    contract = req.get("contract_type") or {}
+    if not contract.get("value"):
+        found = re.search(
+            r"(?i)\b(?:contrat\s+de\s+professionnalisation|alternance|apprentissage|"
+            r"work[- ]study\s+(?:contract|programme?))\b",
+            text,
+        )
+        if found:
+            req = dict(
+                req,
+                contract_type={
+                    "value": "work_study",
+                    "quote": " ".join(found.group(0).split()),
+                },
+            )
     return req
 
 
@@ -508,6 +549,8 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
         dropped.append("citizenship_countries : citation absente ou introuvable")
         countries = []
     out["citizenship_countries"] = {"value": countries or None, "quote": cit_quote or ""}
+    scalar("study_stage", "value", lambda v: v if v == "final_master" else None)
+    scalar("contract_type", "value", lambda v: v if v == "work_study" else None)
     # Droit au travail : exigé sans sponsoring = bloquant (citation parlant de
     # sponsoring / autorisation / permis / visa), sponsoring proposé = ok.
     scalar("work_authorization", "value", lambda v: v if v in _WORK_AUTH else None)
