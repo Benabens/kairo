@@ -399,6 +399,51 @@ def test_un_accuse_sans_intitule_chez_un_employeur_ambigu_attend_avec_les_choix(
     assert set(row["candidates"]) == {old, recent}
 
 
+def lab_request(cur, user: str, company: str, title: str) -> str:
+    """Une demande à un labo (211) au Pipeline, en Repéré : offre privée `lab_request`."""
+    as_admin(cur)
+    cur.execute(
+        "insert into public.opportunity (id, title, company, url, kind, space, source, "
+        "dedupe_hash, added_by) values (gen_random_uuid(), %s, %s, 'https://csail.mit.edu/lab', "
+        "'lab_request', 'program', 'custom:lab', 'manual:lab', %s) returning id",
+        (title, company, user),
+    )
+    app = str(uuid.uuid4())
+    cur.execute(
+        "insert into public.application (id, user_id, opportunity_id, status, current_step) "
+        "values (%s, %s, %s, 'saved', 'wishlist')",
+        (app, user, cur.fetchone()[0]),
+    )
+    return app
+
+
+@pytest.mark.parametrize("title", [None, "Stage de recherche — CSAIL"])
+def test_une_demande_a_un_labo_ne_recoit_jamais_un_accuse_par_le_nom_de_l_etablissement(
+    db, people, title
+):
+    # 211 : seule carte de l'établissement, la demande au labo ne se rattache que par l'adresse
+    # exacte saisie — ni par le nom (découverte, 207), ni par le même intitulé (202).
+    alice, _ = people
+    cur = db.cursor()
+    lab = lab_request(cur, alice, "MIT", "Stage de recherche — CSAIL")
+    row = discover(
+        cur,
+        alice,
+        found(
+            found_company="MIT",
+            found_title=title,
+            title_guess=False,
+            subject="Thank you for applying to MIT",
+            quote="Thank you for applying to MIT.",
+        ),
+    )
+    assert row["application_id"] != lab
+    assert lab not in (row["candidates"] or [])
+    as_admin(cur)
+    cur.execute("select status from public.application where id = %s", (lab,))
+    assert cur.fetchone() == ("saved",)
+
+
 def test_le_meme_message_relu_ne_cree_rien_de_plus(db, people):
     alice, _ = people
     cur = db.cursor()

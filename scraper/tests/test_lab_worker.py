@@ -251,6 +251,8 @@ def test_les_brouillons_sont_reserves_au_proprietaire_au_depart(job_world) -> No
     assert job_world.store["lab_contact"][0]["papers_requested_at"] is None
     assert plans.lab_public_open({}) is False
     assert plans.lab_public_open({plans.LAB_PUBLIC_ENV: "1"}) is True
+    # Même lecture que l'écran (`draftsOpen` : « 1 » seulement).
+    assert plans.lab_public_open({plans.LAB_PUBLIC_ENV: "true"}) is False
 
 
 def test_un_job_sur_le_mauvais_backend_est_refuse(job_world) -> None:

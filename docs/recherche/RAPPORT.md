@@ -394,9 +394,13 @@ est partagée avec « domaine appliqué par la personne »), dans `proof_for`, s
 antérieurs au rebase, corrigés test d'abord : une adresse de labo désigne SA demande comme un intitulé cité
 (jamais partagée avec la carte d'un programme du même établissement, jamais envoyée à la découverte, qui
 pouvait créer une seconde carte) ; une réponse de labo appliquée à la main n'apprend plus le domaine de
-l'université aux autres cartes de l'établissement (`mail_candidates`, sous-requête des domaines). Reste,
-sans effet pratique : la carte d'un labo compte encore dans `mail_found_settle` (une candidature trouvée
-dans le même établissement passe en « à vérifier » au lieu d'être créée — prudent).
+l'université aux autres cartes de l'établissement (`mail_candidates`, sous-requête des domaines).
+Relecture du 08/11 (après la 200, la 202 et la 207 de main) : la découverte rattachait un accusé sans
+intitulé à la seule carte de l'établissement — la demande au labo, qui passait en Candidaté — et la même
+candidature la retrouvait par l'intitulé. `mail_found_settle`, `mail_same_candidature` et
+`mail_firm_offers` ignorent désormais une demande à un labo (211, test
+`test_une_demande_a_un_labo_ne_recoit_jamais_un_accuse_par_le_nom_de_l_etablissement`, rouge sans le
+correctif).
 
 ## Tests (partie 2)
 

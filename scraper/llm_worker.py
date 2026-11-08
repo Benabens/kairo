@@ -1960,15 +1960,16 @@ def _lab_pending(client, user_id: str) -> bool:
 def _lab_fail_all(client, user_id: str, reason: str) -> None:
     """Routage refusé ou indisponible : chaque demande le dit, rien ne reste en file."""
     for draft in lab_worker.queued_drafts(client, user_id):
-        client.table("lab_draft").update({"status": "failed", "error": reason}).eq(
-            "id", draft["id"]
-        ).execute()
+        lab_worker.set_draft(client, user_id, draft["id"], {"status": "failed", "error": reason})
     asked = client.table("lab_contact").select("id,papers_requested_at").eq("user_id", user_id)
     for contact in asked.execute().data or []:
         if contact.get("papers_requested_at"):
-            client.table("lab_contact").update(
-                {"papers_requested_at": None, "papers_error": reason}
-            ).eq("id", contact["id"]).execute()
+            lab_worker.set_contact(
+                client,
+                user_id,
+                contact["id"],
+                {"papers_requested_at": None, "papers_error": reason},
+            )
 
 
 def run_lab_job(client, job: dict, backend: str, *, log=print, get_json=None) -> str:

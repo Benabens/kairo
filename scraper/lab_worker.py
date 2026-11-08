@@ -102,9 +102,7 @@ def papers_pass(client, user_id: str, *, get_json: Callable[[str], object], now:
         ref = lc.author_ref(contact.get("author_ref"))
         closing = {"papers_requested_at": None, "papers_at": now.isoformat()}
         if ref is None:
-            client.table("lab_contact").update({**closing, "papers_error": "no_author"}).eq(
-                "id", contact["id"]
-            ).execute()
+            set_contact(client, user_id, contact["id"], {**closing, "papers_error": "no_author"})
             continue
         try:
             if ref[0] == "orcid":
@@ -112,32 +110,22 @@ def papers_pass(client, user_id: str, *, get_json: Callable[[str], object], now:
                 ids = lc.author_ids(get_json(lc.author_url(ref)))
                 if len(ids) != 1:
                     why = "ambiguous" if ids else "not_found"
-                    client.table("lab_contact").update({**closing, "papers_error": why}).eq(
-                        "id", contact["id"]
-                    ).execute()
+                    set_contact(client, user_id, contact["id"], {**closing, "papers_error": why})
                     continue
                 ref = ("openalex", ids[0])
             papers = lc.parse_works(get_json(lc.works_url(ref)))
         except Exception:  # noqa: BLE001 — une panne d'OpenAlex est dite, rien n'est effacé
-            client.table("lab_contact").update({**closing, "papers_error": "error"}).eq(
-                "id", contact["id"]
-            ).execute()
+            set_contact(client, user_id, contact["id"], {**closing, "papers_error": "error"})
             continue
         if not papers:
-            client.table("lab_contact").update({**closing, "papers_error": "not_found"}).eq(
-                "id", contact["id"]
-            ).execute()
+            set_contact(client, user_id, contact["id"], {**closing, "papers_error": "not_found"})
             continue
         try:
             _replace_papers(client, user_id, contact["id"], papers, now)
         except Exception:  # noqa: BLE001 — base qui refuse : dit, les publications d'avant restent
-            client.table("lab_contact").update({**closing, "papers_error": "error"}).eq(
-                "id", contact["id"]
-            ).execute()
+            set_contact(client, user_id, contact["id"], {**closing, "papers_error": "error"})
             continue
-        client.table("lab_contact").update({**closing, "papers_error": None}).eq(
-            "id", contact["id"]
-        ).execute()
+        set_contact(client, user_id, contact["id"], {**closing, "papers_error": None})
     return done
 
 
@@ -176,21 +164,29 @@ def _replace_papers(client, user_id: str, contact_id: str, papers, now: datetime
         if row["work_id"] in known:
             client.table("lab_paper").update(
                 {"position": row["position"], "fetched_at": row["fetched_at"]}
-            ).eq("id", known[row["work_id"]]).execute()
+            ).eq("id", known[row["work_id"]]).eq("user_id", user_id).execute()
     stale = [pid for wid, pid in known.items() if wid not in {r["work_id"] for r in fresh}]
     if stale:
-        client.table("lab_paper").delete().in_("id", stale).execute()
+        client.table("lab_paper").delete().in_("id", stale).eq("user_id", user_id).execute()
 
 
-def _close_draft(client, draft_id: str, fields: dict) -> None:
+def set_contact(client, user_id: str, contact_id: str, fields: dict) -> None:
+    """Écrit l'état d'un responsable, toujours borné au compte pour lequel le worker agit."""
+    client.table("lab_contact").update(fields).eq("id", contact_id).eq("user_id", user_id).execute()
+
+
+def set_draft(client, user_id: str, draft_id: str, fields: dict) -> None:
+    """Écrit l'état d'un brouillon, toujours borné au compte pour lequel le worker agit."""
+    client.table("lab_draft").update(fields).eq("id", draft_id).eq("user_id", user_id).execute()
+
+
+def _close_draft(client, user_id: str, draft_id: str, fields: dict) -> None:
     """L'état final d'un brouillon. Une base qui refuse (texte trop long…) : « failed / error »,
     sans jamais faire tomber le job ni mettre le texte au journal."""
     try:
-        client.table("lab_draft").update(fields).eq("id", draft_id).execute()
+        set_draft(client, user_id, draft_id, fields)
     except Exception:  # noqa: BLE001
-        client.table("lab_draft").update({"status": "failed", "error": "error"}).eq(
-            "id", draft_id
-        ).execute()
+        set_draft(client, user_id, draft_id, {"status": "failed", "error": "error"})
 
 
 def queued_drafts(client, user_id: str) -> list[dict]:
@@ -215,9 +211,7 @@ def drafts_pass(
         if before_call is not None:
             stop = before_call()
             if stop:
-                client.table("lab_draft").update({"status": "failed", "error": stop}).eq(
-                    "id", draft["id"]
-                ).execute()
+                set_draft(client, user_id, draft["id"], {"status": "failed", "error": stop})
                 done.append(draft["id"])
                 continue
         contacts = (
@@ -239,9 +233,7 @@ def drafts_pass(
         )
         chosen = [r for w in draft.get("papers") or [] for r in papers_rows if r["work_id"] == w]
         if not contacts or not chosen:
-            client.table("lab_draft").update({"status": "failed", "error": "error"}).eq(
-                "id", draft["id"]
-            ).execute()
+            set_draft(client, user_id, draft["id"], {"status": "failed", "error": "error"})
             done.append(draft["id"])
             continue
         contact = contacts[0]
@@ -261,19 +253,16 @@ def drafts_pass(
                 parse_response(complete(system, user)), papers, facts=facts, period=period
             )
         except lc.DraftRejected:
-            client.table("lab_draft").update({"status": "failed", "error": "rejected"}).eq(
-                "id", draft["id"]
-            ).execute()
+            set_draft(client, user_id, draft["id"], {"status": "failed", "error": "rejected"})
             done.append(draft["id"])
             continue
         except Exception:  # noqa: BLE001 — réponse illisible ou panne : dit, rien de montré
-            client.table("lab_draft").update({"status": "failed", "error": "error"}).eq(
-                "id", draft["id"]
-            ).execute()
+            set_draft(client, user_id, draft["id"], {"status": "failed", "error": "error"})
             done.append(draft["id"])
             continue
         _close_draft(
             client,
+            user_id,
             draft["id"],
             {
                 "status": "ready",

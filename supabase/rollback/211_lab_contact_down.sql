@@ -2,7 +2,7 @@
 -- brouillons du compte sont EFFACÉS ; les offres privées et candidatures créées restent (Pipeline).
 -- Le type de job `lab_contact` reste admis (inoffensif) ; ses jobs en file sont retirés.
 -- Attention : sans la 211, une candidature `lab_request` restante retrouve l'adresse de la page du
--- labo et le nom de l'établissement dans le Courrier (155, 176) — elle se rattacherait alors par le
+-- labo et le nom de l’établissement dans le Courrier (155, 176, 200, 202, 207) — elle se rattacherait alors par le
 -- domaine de l'université. La passer en « Ignorée » d'abord si le Courrier tourne.
 delete from public.llm_job where kind = 'lab_contact' and status in ('queued', 'waiting');
 -- Courrier : `mail_candidates` (155) et `mail_offers_of` (176) tels qu'avant la 211.
@@ -92,6 +92,156 @@ as $$
 $$;
 revoke all on function public.mail_offers_of(uuid, text, text[]) from public, anon, authenticated;
 grant execute on function public.mail_offers_of(uuid, text, text[]) to service_role;
+-- Courrier par le nom : `mail_found_settle` (207), `mail_same_candidature` (202) et
+-- `mail_firm_offers` (200) tels qu'avant la 211.
+create or replace function public.mail_found_settle(p_id uuid, p_why text)
+returns public.mail_message
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row public.mail_message; v_keys text[]; v_others uuid[]; v_same uuid[]; v_pick uuid;
+  v_why text; v_cited boolean;
+begin
+  select * into v_row from public.mail_message m where m.id = p_id for update;
+  if not found or v_row.found_company is null then
+    raise exception using errcode = '42501', message = 'Message introuvable.';
+  end if;
+  v_keys := public.mail_found_keys(v_row.user_id, v_row.found_company, v_row.found_keys);
+  v_others := array(
+    select a.id from public.application a join public.opportunity o on o.id = a.opportunity_id
+     where a.user_id = v_row.user_id and a.status <> 'ignored' and public.company_key(o.company) = any (v_keys)
+     order by a.updated_at desc limit 10);
+  update public.mail_message m set candidates = v_others where m.id = p_id;
+  v_cited := v_row.found_title is not null and not v_row.title_guess;
+  v_same := array(select x from unnest(v_others) x where exists (
+    select 1 from public.application_event e where e.application_id = x and e.step = v_row.step
+      and (e.occurred_at at time zone 'Europe/Zurich')::date = (v_row.received_at at time zone 'Europe/Zurich')::date));
+  if cardinality(v_same) = 1 then
+    v_pick := v_same[1];
+  elsif not v_cited and cardinality(v_others) > 0 then
+    v_same := array(select x from unnest(v_others) x where exists (
+      select 1 from public.application_event e where e.application_id = x and e.step = v_row.step
+        and (e.occurred_at at time zone 'Europe/Zurich')::date >= (v_row.received_at at time zone 'Europe/Zurich')::date));
+    v_pick := case when cardinality(v_same) = 1 then v_same[1]
+                   when cardinality(v_others) = 1 then v_others[1] end;
+    if v_pick is null then
+      update public.mail_message m set application_id = null, candidates = v_others,
+        found_company = null, found_title = null, found_offer = null, found_proof = null,
+        title_guess = false, sure = m.sure and m.found_proof is not null where m.id = p_id;
+      return public.mail_decide(p_id, 'ambiguous');
+    end if;
+  end if;
+  if v_pick is not null then
+    update public.mail_message m set application_id = v_pick, candidates = v_others,
+      found_company = null, found_title = null, found_offer = null, found_proof = null,
+      title_guess = false, sure = m.sure and m.found_proof is not null where m.id = p_id;
+    return public.mail_decide(p_id, case when p_why = 'sender' then 'sender'
+      when v_row.found_proof is null then 'domain' else p_why end);
+  end if;
+  v_why := case
+    when p_why = 'sender' then 'sender'
+    when v_row.found_proof is null then 'domain'
+    when not v_row.sure then coalesce(p_why, 'reading')
+    when v_row.reading = 'offer' then 'offer'
+    -- Un accusé sûr avec son intitulé est une nouvelle candidature, même chez une firme suivie.
+    when cardinality(v_others) > 0 and not (v_row.reading = 'ack' and v_cited) then 'other_post'
+    when v_row.found_title is null then 'no_title'
+  end;
+  if v_why is null then
+    begin
+      return public.mail_found_create(p_id, v_row.found_title, v_row.step, 'kairo');
+    exception when raise_exception then
+      if sqlerrm not like 'Tu as atteint la limite%' then raise; end if;
+      v_why := 'limit';
+    end;
+  end if;
+  update public.mail_message m set fate = 'pending', why = v_why, updated_at = now()
+   where m.id = p_id returning * into v_row;
+  return v_row;
+end $$;
+revoke all on function public.mail_found_settle(uuid, text) from public, anon, authenticated, service_role;
+create or replace function public.mail_same_candidature(
+  p_user uuid, p_keys text[], p_title text, p_offer uuid, p_at timestamptz, p_reading text
+) returns uuid[]
+language sql stable
+set search_path = ''
+as $$
+  select coalesce(array_agg(x.id order by x.updated_at desc), '{}')
+  from (
+    select a.id, a.updated_at
+    from public.application a
+    join public.opportunity o on o.id = a.opportunity_id
+    cross join lateral (
+      select public.mail_post_key(o.title) card, public.mail_post_key(p_title) cited
+    ) k
+    where a.user_id = p_user
+      and (
+        (p_offer is not null
+         and (a.opportunity_id = p_offer or o.duplicate_of = p_offer
+              or a.opportunity_id = (select o2.duplicate_of from public.opportunity o2 where o2.id = p_offer)))
+        or (a.status <> 'ignored'
+            and k.cited <> '' and public.company_key(o.company) = any (p_keys)
+            and (k.card = k.cited
+                 or (cardinality(string_to_array(k.cited, ' ')) >= 2
+                     and (' ' || k.card || ' ') like ('% ' || k.cited || ' %'))
+                 or (cardinality(string_to_array(k.card, ' ')) >= 2
+                     and (' ' || k.cited || ' ') like ('% ' || k.card || ' %')))
+            and (a.status = 'saved'
+                 or abs(coalesce(a.applied_at, (a.created_at at time zone 'Europe/Zurich')::date)
+                        - (p_at at time zone 'Europe/Zurich')::date) <= 31
+                 or (p_reading <> 'ack'
+                     and coalesce(a.applied_at, (a.created_at at time zone 'Europe/Zurich')::date)
+                         between ((p_at at time zone 'Europe/Zurich') - interval '6 months')::date
+                             and (p_at at time zone 'Europe/Zurich')::date)))
+      )
+    order by a.updated_at desc
+    limit 10
+  ) x
+$$;
+revoke all on function public.mail_same_candidature(uuid, text[], text, uuid, timestamptz, text) from public, anon, authenticated, service_role;
+create or replace function public.mail_firm_offers(p_user uuid, p_company text, p_links text[], p_names text[])
+returns table (id uuid, title text, url text, by_link boolean)
+language sql stable
+security definer
+set search_path = ''
+as $$
+  with keys as (
+    select public.mail_found_keys(p_user, p_company, p_names) as ks
+  ), links as (
+    select coalesce(array_agg(distinct public.kairo_url_key(x.l)), '{}') as ls
+    from (select l from unnest(coalesce(p_links, '{}'::text[])) l
+           where l ~ '^https://[^\s<>"]+$' and char_length(l) <= 2000
+           limit 30) x
+  ), hits as (
+    select coalesce(o.duplicate_of, o.id) as kept, false as by_link
+    from public.opportunity o, keys
+    where cardinality(keys.ks) > 0 and o.expired_at is null
+      and public.company_key(o.company) = any (keys.ks)
+    union all
+    select coalesce(o.duplicate_of, o.id), false
+    from public.application a
+    join public.opportunity o on o.id = a.opportunity_id, keys
+    where a.user_id = p_user and cardinality(keys.ks) > 0 and o.expired_at is not null
+      and public.company_key(o.company) = any (keys.ks)
+    union all
+    select coalesce(o.duplicate_of, o.id), true
+    from public.opportunity o, keys, links
+    where cardinality(keys.ks) > 0 and cardinality(links.ls) > 0
+      and o.url_key = any (links.ls) and public.company_key(o.company) = any (keys.ks)
+  ), kept as (
+    select h.kept, bool_or(h.by_link) as by_link from hits h group by h.kept
+  )
+  select o.id, o.title, o.url, h.by_link
+  from kept h
+  join public.opportunity o on o.id = h.kept
+  where public.mail_offer_visible(p_user, o.id)
+  order by h.by_link desc, o.scraped_at desc, o.id
+  limit 500
+$$;
+revoke all on function public.mail_firm_offers(uuid, text, text[], text[]) from public, anon, authenticated;
+grant execute on function public.mail_firm_offers(uuid, text, text[], text[]) to service_role;
 drop function if exists public.lab_request_draft(uuid, text[]);
 drop function if exists public.lab_request_papers(uuid);
 drop function if exists public.lab_open_job(uuid);

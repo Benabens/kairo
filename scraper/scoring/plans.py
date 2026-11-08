@@ -222,9 +222,9 @@ def cv_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
 
 def lab_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
     """`KAIRO_LAB_PUBLIC` : les brouillons « Écrire à un labo » des comptes publics sont-ils
-    écrits par le worker ? Fermé sauf « 1 » (ou true / on / yes) explicite."""
-    raw = ((env if env is not None else os.environ).get(LAB_PUBLIC_ENV) or "").strip().lower()
-    return raw in ("1", "true", "on", "yes")
+    écrits par le worker ? Fermé sauf « 1 » explicite — la même lecture que l'écran
+    (`draftsOpen`, `NEXT_PUBLIC_KAIRO_LAB_PUBLIC`) : jamais ouvert d'un côté et fermé de l'autre."""
+    return ((env if env is not None else os.environ).get(LAB_PUBLIC_ENV) or "").strip() == "1"
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

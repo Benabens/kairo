@@ -117,8 +117,8 @@ export default function ConfidentialitePage() {
             prise de contact. Kairo ne cherche jamais un nom lui-même et n&apos;envoie rien : vous copiez le
             brouillon. Les publications sont lues dans OpenAlex (données ouvertes, OurResearch) avec le seul
             identifiant du responsable ; rien de vous n&apos;y est envoyé. Pour un brouillon, l&apos;IA lit les
-            publications choisies, la période et les faits de votre profil et des lignes validées de votre CV,
-            jamais vos coordonnées ni celles du responsable. Bases : exécution du contrat (fonction
+            publications choisies, le nom du responsable (pour l&apos;adresser), la période et les faits de
+            votre profil et des lignes validées de votre CV, jamais vos coordonnées ni celles du responsable. Bases : exécution du contrat (fonction
             facultative) ; pour les données professionnelles publiques du responsable, intérêt légitime de
             votre démarche.
           </li>
