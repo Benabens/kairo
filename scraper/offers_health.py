@@ -200,7 +200,7 @@ def aggregator_verdict(
     return Verdict("open")
 
 
-_COMPLETE_BOARD_PROVIDERS = frozenset({"greenhouse", "lever", "ashby"})
+_COMPLETE_BOARD_PROVIDERS = frozenset({"greenhouse", "lever", "ashby", "amazon"})
 
 
 def board_absence_verdict(
