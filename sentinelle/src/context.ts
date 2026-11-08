@@ -31,6 +31,8 @@ export class RunContext {
     readonly state: State,
     readonly inbox: ResendInbox | null,
     readonly now: Date,
+    /** État relu et réécrit d'un passage à l'autre : sans lui, le plafond sur 24 h ne compte rien. */
+    readonly durable: boolean = true,
   ) {}
 
   /** Peut-on demander un e-mail de connexion de plus ? (quota Resend partagé avec les vrais comptes) */
@@ -76,9 +78,20 @@ export class RunContext {
         await page.close();
       }
     }
-    if (!this.inbox) throw new StepError("pas de session gardée et pas de clé de lecture Resend pour se reconnecter", "skip");
-    if (!this.emailAllowed())
-      throw new StepError(`session perdue et plafond de ${this.cfg.emailDailyMax} e-mails de connexion sur 24 h atteint`);
+    const refused = !this.inbox
+      ? new StepError("pas de session gardée et pas de clé de lecture Resend pour se reconnecter", "skip")
+      : !this.durable
+        ? new StepError(
+            "état non durable : pas de reconnexion par e-mail à chaque passage (le plafond sur 24 h ne compterait rien)",
+            "skip",
+          )
+        : !this.emailAllowed()
+          ? new StepError(`session perdue et plafond de ${this.cfg.emailDailyMax} e-mails de connexion sur 24 h atteint`)
+          : null;
+    if (refused) {
+      await ctx.close();
+      throw refused;
+    }
     const outcome = await loginByEmail(this, ctx, account, { scanner: false });
     if (!outcome.loggedIn) {
       await ctx.close();

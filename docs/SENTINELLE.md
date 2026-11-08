@@ -15,7 +15,7 @@ fait le § 4.
 
 | Étape | Compte | Rythme | Vert si… |
 |---|---|---|---|
-| `landing` | aucun | chaque heure | kairocareer.app répond (seuil 4 s), « Créer mon compte » et « Connexion » mènent à `/login`, qui montre le champ e-mail, « Recevoir le lien » et « Continuer avec Google ». |
+| `landing` | aucun | chaque heure | kairocareer.app répond (seuil 4 s), « Créer mon compte » et « Connexion » mènent à `/login`, qui montre le champ e-mail, « Recevoir un lien et un code » et « Continuer avec Google ». |
 | `google` | aucun | chaque heure | « Continuer avec Google » passe par `…supabase.co/auth/v1/authorize` (fournisseur google, retour `app.kairocareer.app/auth/callback`, PKCE) puis arrive sur `accounts.google.com` avec le bon client OAuth et la bonne `redirect_uri` ; le cookie du vérificateur PKCE est posé sur l'app ; l'écran de Google affiche « Kairo ». La sentinelle ne saisit et ne clique rien chez Google. |
 | `callback` | aucun | chaque heure | `/auth/callback` (code invalide, consentement refusé, rien) renvoie vers `/login?error=…` avec la bonne raison ; `/auth/confirm` (jeton invalide) montre la page « Se connecter à Kairo » (200) ; un POST de `/auth/verify` avec un jeton invalide renvoie vers `/login?error=used`, et le même POST venu d'un autre site est refusé (403). Jamais un 5xx. |
 | `email-link` | **libre** | toutes les 4 h (0 h, 4 h, 8 h… UTC) | `/login` → « Recevoir un lien et un code » → l'e-mail arrive dans la boîte du compte (seuil 120 s) → un **faux scanner** suit le lien (HEAD puis GET, sans cookies, comme Microsoft Safe Links) → la personne ouvre le lien, clique « Se connecter » sur la page `/auth/confirm` → elle est connectée et arrive sur `/abonnement`. Si un GET recommence à consommer le jeton (régression du correctif lien-scanner, `9db25496`, en prod le 02/11), l'étape rougit et l'alerte nomme le bug du 29/10. |
@@ -23,7 +23,7 @@ fait le § 4.
 | `checkout` | **libre** | chaque heure | Le compte sans abonnement est gardé sur `/abonnement` ; la page montre 9 € et 79 € ; « S'abonner » ouvre Stripe Checkout en **LIVE** (`cs_live_…`) au bon montant (mensuel les heures paires, annuel les impaires). Arrêt sur la page de Stripe : aucune carte, aucun paiement. |
 | `pages` | **abonné** | chaque heure | Aujourd'hui, Inbox, une fiche d'offre, Pipeline, Entreprises, Entraînement, Courrier, Mon CV s'ouvrent à leur adresse, sans réponse 5xx (Vercel ou Supabase), sans erreur de console, sans l'écran « Quelque chose a lâché », sous 10 s chacun. |
 | `wishlist` | **abonné** | chaque heure | Sur la fiche d'une offre : « Ajouter à la Wishlist » (`application_save` 2xx), puis « Annuler » dans le message (DELETE 2xx), puis la fiche repropose « Ajouter à la Wishlist ». |
-| `history` | — | chaque heure | Le passage est enregistré en base (`sentinel_record`). Avertissement si l'état n'est pas durable (bucket ou clé absents). |
+| `history` | — | chaque heure | Le passage est enregistré en base (`sentinel_record`). Avertissement si l'état n'est pas durable (bucket ou clé absents) : sans lui, ni série d'échecs (donc ni alerte), ni session gardée, et aucune reconnexion par e-mail hors des étapes `email-*` (le plafond sur 24 h ne compterait rien) ; le résumé ne part qu'à son heure. |
 
 Après un premier échec, une étape « toutes les 4 h » rejoue **une fois** l'heure suivante, pour
 que « deux échecs de suite » prenne une heure et pas huit. Au-delà, elle reprend son rythme.
@@ -44,7 +44,8 @@ l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est to
   (au vert / passages, échecs, avertissements, médiane, max), ce qui est encore en panne, les
   e-mails de connexion consommés.
 - **Historique** : table `sentinel_run` (90 jours), lue dans Réglages › Santé : état et durée
-  médiane de chaque étape, 24 derniers passages. Ni capture ni adresse de page en base.
+  médiane de chaque étape, 24 derniers passages. Ni capture ni adresse complète en base : le détail d'un échec cite au plus l'origine et le
+  chemin d'une page (jamais de paramètre, d'ancre ni de jeton : `safeUrl`).
 - Sortie du processus : 0 même quand Kairo est en panne (c'est l'alerte qui le dit) ; 1 seulement
   si la sentinelle n'a pas pu tourner (Railway affiche alors le cron en échec).
 
@@ -94,7 +95,8 @@ inexistant, migration 210 non appliquée (`supabase migration list --linked`).
    `${{nom.VARIABLE}}` ne doivent pas se confondre.
 5. **Service cron** `kairo-sentinelle` (projet `kairo`) : source `Benabens/kairo`, branche `main`,
    répertoire racine `/sentinelle`, fichier de config `/sentinelle/railway.json` (Dockerfile,
-   cron `17 * * * *`, restart policy **NEVER**, watch patterns `sentinelle/**`), région
+   cron `17 * * * *`, restart policy **NEVER**, watch patterns de `railway.json` : `src/**`, `package*.json`, `tsconfig.json`, `Dockerfile`
+   sous `/sentinelle`), région
    `europe-west4`, pas de domaine, pas de volume. Variables : tableau ci-dessous.
    **Premier lancement à la main** (« Run now ») avec `SENTINELLE_ONLY=email-link,email-code` : il
    INSCRIT les deux comptes par `/login` (la seule fois où l'inscription est testée ; Supabase crée
@@ -137,7 +139,17 @@ Optionnelles (défauts du code) : `SENTINELLE_EMAIL_EVERY_H` (4), `SENTINELLE_EM
 `SENTINELLE_DEADLINE_MIN` (12), `SENTINELLE_REQUIRE_CODE` (0), `SENTINELLE_OFFER_ID` (une offre
 fixe pour la fiche et la Wishlist ; sinon la plus récente que le compte voit),
 `SENTINELLE_CONSOLE_IGNORE` (expression régulière d'erreurs de console connues),
-`SENTINELLE_ONLY` (liste d'étapes), `SENTINELLE_DRY=1` (rien n'est envoyé ni enregistré).
+`SENTINELLE_ONLY` (liste d'étapes), `SENTINELLE_DRY=1` (rien n'est envoyé ni enregistré),
+`SENTINELLE_RESEND_READ_KEY` (clé de lecture séparée ; défaut : `RESEND_API_KEY`),
+`KAIRO_LANDING_URL` / `KAIRO_APP_URL` (défauts : les adresses de prod ; pour un essai local),
+`SENTINELLE_GOOGLE_REDIRECT_URI` (défaut : `SUPABASE_URL/auth/v1/callback`),
+`BUCKET_REGION` (défaut `auto`), `KAIRO_ALERT_FROM` (défaut ci-dessus).
+
+Aucune variable absente n'empêche le démarrage : l'étape qui en dépend passe en « skip » ou en
+avertissement (sans `SENTINELLE_GOOGLE_CLIENT_ID`, `google` reste en avertissement ; sans
+`SUPABASE_*` / `SENTINELLE_RPC_SECRET`, rien n'est enregistré en base ; sans `RESEND_API_KEY`,
+ni connexion par e-mail ni alerte ; sans bucket ou clé d'état, mode non durable ci-dessus). Une
+valeur invalide arrête le passage (sortie 1).
 
 ### Essai en local
 
@@ -157,7 +169,9 @@ avec compte n'ont pas pu tourner : les comptes, la boîte et les clés sont à c
 Chez Resend, **chaque e-mail reçu compte dans le quota comme un e-mail envoyé** (offre gratuite :
 100 par jour, 3 000 par mois, partagés avec les liens de connexion des vrais comptes). Une
 connexion par e-mail de la sentinelle coûte donc 2. Au rythme par défaut (un e-mail toutes les
-2 h, lien et code alternés) : **12 par jour** sur 100.
+2 h, lien et code alternés) : 12 e-mails, soit **24 unités par jour** sur 100 ; au plus 32 au
+plafond de 16 e-mails (`SENTINELLE_EMAIL_DAILY_MAX`, reconnexions comprises), plus les alertes
+et le résumé envoyés.
 
 | Option | Coût | DNS | Remarque |
 |---|---|---|---|
@@ -218,3 +232,4 @@ budget d'IA par compte interne (`llm_quota` posé par la 210, à relever pour un
   `test_sentinelle_db.py`.
 - App : `lib/sentinel-health.ts`, `components/settings/health-section.tsx`,
   `lib/data-actions.ts` (`fetchSentinelRuns`).
+- CI : `.github/workflows/ci-sentinelle.yml` (`npm run verify` de `sentinelle/`, Chromium compris).

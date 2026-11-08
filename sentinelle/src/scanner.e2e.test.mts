@@ -206,4 +206,17 @@ describe("faux scanner devant le lien de connexion", {
   it("chaque e-mail demandé compte dans le plafond", () => {
     assert.ok(run.loginEmails >= 4);
   });
+
+  it("état non durable : une session perdue ne se refait pas par e-mail (le plafond ne compterait rien)", async () => {
+    const amnesic = new RunContext(run.cfg, browser, emptyState(), run.inbox, new Date(), false);
+    const before = fake.mails.length;
+    await assert.rejects(amnesic.session("libre"), (err: Error & { status?: string }) => {
+      assert.equal(err.status, "skip");
+      assert.match(err.message, /état non durable/);
+      return true;
+    });
+    assert.equal(fake.mails.length, before, "aucun e-mail demandé");
+    assert.equal(amnesic.loginEmails, 0);
+    await amnesic.close();
+  });
 });

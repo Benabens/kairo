@@ -77,11 +77,12 @@ export async function main(cfg: Config = loadConfig()): Promise<number> {
   });
   const memory = state ?? (await storeFor({ ...cfg, bucket: null }).load());
   const plan = planRun(cfg, memory, started);
-  log("run.start", { steps: plan.steps, version: cfg.version, durable: store.durable && state !== null });
+  const durable = store.durable && state !== null;
+  log("run.start", { steps: plan.steps, version: cfg.version, durable });
 
   const results: StepResult[] = Object.entries(plan.skipped).map(([id, why]) => ({ id: id as StepId, status: "skip", ms: 0, detail: why }));
   const browser = await launchBrowser();
-  const run = new RunContext(cfg, browser, memory, cfg.resendReadKey ? new ResendInbox(cfg.resendReadKey) : null, started);
+  const run = new RunContext(cfg, browser, memory, cfg.resendReadKey ? new ResendInbox(cfg.resendReadKey) : null, started, durable);
   try {
     for (const id of plan.steps) {
       const result = await runStep(id, run, deadline);
@@ -115,7 +116,7 @@ export async function main(cfg: Config = loadConfig()): Promise<number> {
           },
     (err: Error): StepResult => ({ id: "history", status: "fail", ms: 0, detail: `historique non enregistré : ${err.message}` }),
   );
-  if (!store.durable || state === null) {
+  if (!durable) {
     history.status = history.status === "fail" ? "fail" : "warn";
     history.detail += " État non durable (bucket ou clé absents, ou illisibles) : séries d'échecs et sessions oubliées à chaque passage.";
   }
@@ -130,7 +131,8 @@ export async function main(cfg: Config = loadConfig()): Promise<number> {
     ...(decision.alerts.length ? [alertMail(decision.alerts, failures, cfg.appUrl, new Date())] : []),
     ...(decision.recovered.length ? [recoveredMail(decision.recovered, cfg.appUrl)] : []),
   ];
-  if (digestDue(memory, new Date(), cfg.digestHourUtc)) {
+  // Sans état durable, digestDay est oublié : le résumé ne part qu'à son heure, pas à chaque passage.
+  if (digestDue(memory, new Date(), cfg.digestHourUtc) && (durable || new Date().getUTCHours() === cfg.digestHourUtc)) {
     outbox.push(digestMail(memory, new Date(), cfg.appUrl));
     memory.digestDay = new Date().toISOString().slice(0, 10);
   }
