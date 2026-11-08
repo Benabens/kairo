@@ -5,7 +5,7 @@
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
 export const LEGAL_UPDATED = "2026-11-02";
-export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
+export const CONTACT_EMAIL = "ben@kairocareer.app";
 export const PUBLISHER = "Benjamin Abensur";
 
 /** La landing : un autre site, qui renvoie vers ces pages (son nom, pas l'adresse de l'app, qui vient de `siteUrl()`). */

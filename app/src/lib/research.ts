@@ -89,7 +89,7 @@ export function deadlineLine(deadline: string | null, facts: ResearchFacts | nul
     if (left < 0) return `${formatDay(deadline)} · close`;
     return `${formatDay(deadline)} · ${left === 0 ? "aujourd'hui" : `dans ${left} j`}`;
   }
-  if (!facts) return "Page pas encore lue";
+  if (!facts) return "Date à vérifier sur la page officielle";
   const past = facts.deadline?.past;
   if (past) return `Close depuis le ${formatDay(past)} · prochaine date pas encore publiée`;
   if (facts.deadline) return "Date à vérifier sur la page";

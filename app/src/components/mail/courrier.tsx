@@ -242,7 +242,7 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
                         <ForwardCard initial={initial} domain={initial.forward.domain} line={sourceLine(forward, nowIso)} nowIso={nowIso} />
                       ) : !state.owner ? (
                         <section className="dcard">
-                          <p className="dempty">L&apos;adresse de suivi n&apos;est pas encore ouverte : bientôt, tu pourras faire suivre tes e-mails de recruteurs à Kairo.</p>
+                          <p className="dempty">L&apos;adresse de suivi n&apos;est pas disponible. Connecte Gmail pour suivre les réponses de recruteurs.</p>
                         </section>
                       ) : null}
                     </div>

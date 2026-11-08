@@ -56,7 +56,7 @@ export function GmailConnect({ state, line }: { state: GmailState; line?: string
   }, [following]);
 
   if (!state.available || !state.configured) {
-    return <p className="dim">La connexion Gmail n&apos;est pas encore ouverte. En attendant, l&apos;adresse de suivi fait le même travail.</p>;
+    return null;
   }
 
   async function disconnect() {

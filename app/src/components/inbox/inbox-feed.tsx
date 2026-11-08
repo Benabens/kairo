@@ -430,7 +430,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                 <b>{formatCount(newTotal)}</b> {newTotal > 1 ? "nouveaux" : "nouveau"} depuis ton dernier passage
               </>
             ) : (
-              "Rien de nouveau depuis ton dernier passage"
+              unread === null ? "Tes nouveaux signaux apparaîtront ici" : "Rien de nouveau depuis ton dernier passage"
             )}
           </p>
           <PageTools />
