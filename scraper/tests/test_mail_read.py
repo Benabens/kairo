@@ -93,6 +93,35 @@ def test_keep_track_of_your_application_n_est_jamais_un_accuse():
     assert (got.reading, got.quote, got.step) == ("other", None, None)
 
 
+def test_amazon_candidature_incomplete_est_un_signal_deterministe():
+    subject = "Your Amazon job application is incomplete!"
+    got = read.read(
+        FakeModel(answer(reading="other", quote=None)),
+        msg(
+            "Finish it from your candidate account.",
+            subject=subject,
+            sender="jobs@mail.amazon.jobs",
+        ),
+        JANE,
+    )
+    assert (got.reading, got.quote, got.step, got.sure) == ("ack", subject, "sent", True)
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Votre candidature est incomplète",
+        "Ihre Bewerbung ist unvollständig",
+        "Su solicitud está incompleta",
+        "La tua candidatura è incompleta",
+        "Je sollicitatie is onvolledig",
+        "A sua candidatura está incompleta",
+    ],
+)
+def test_une_candidature_incomplete_est_reconnue_dans_les_langues_du_courrier(subject):
+    assert read.incomplete_application(subject)
+
+
 def test_une_citation_introuvable_laisse_la_lecture_a_verifier():
     """Brief du 20/10 : « avec citation vérifiée — sinon à vérifier »."""
     got = read.read(

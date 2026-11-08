@@ -50,6 +50,7 @@ const WHY_FR: Record<string, string> = {
   no_title: "intitulé du poste non cité",
   other_post: "autre poste chez un employeur déjà suivi",
   limit: "plafond atteint",
+  incomplete: "candidature non terminée",
 };
 const STEP_FR: Record<string, string> = {
   sent: "Envoyée",
@@ -108,7 +109,6 @@ export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, 
     .from("mail_message")
     .select(MAIL_COLUMNS)
     .eq("fate", "pending")
-    .is("next_try_at", null)
     .order("received_at", { ascending: false })
     .order("id", { ascending: false });
   if (curseur) {

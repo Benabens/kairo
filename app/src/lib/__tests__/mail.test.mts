@@ -286,8 +286,8 @@ test("la marque d'une candidature trouvée, par candidature", () => {
   assert.deepEqual(parseFoundMarks(null), {});
 });
 
-test("témoin : les raisons d'attendre la personne sont celles que la base admet (176)", () => {
-  const sql = readFileSync(new URL("../../../../supabase/migrations/176_mail_discovery.sql", import.meta.url), "utf8");
+test("témoin : les raisons d'attendre la personne sont celles que la base admet (207)", () => {
+  const sql = readFileSync(new URL("../../../../supabase/migrations/207_mail_ack_routing.sql", import.meta.url), "utf8");
   const check = sql.slice(sql.indexOf("add constraint mail_message_why_check"));
   const listed = [...check.slice(0, check.indexOf(";")).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
   assert.deepEqual([...listed].sort(), [...WHYS].sort());

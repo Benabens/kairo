@@ -1,5 +1,5 @@
-"""Rejouer le courrier d'UN compte avec les règles d'aujourd'hui (migration 200, brief
-« mail-pending » du 04/11/2026, docs/MAILSYNC.md § 1 ter) :
+"""Rejouer le courrier d'UN compte avec les règles d'aujourd'hui (migrations 200 et 207,
+briefs « mail-pending » du 04/11 et « courrier-acks » du 08/11, docs/MAILSYNC.md § 1 ter) :
 
 1. relire sa boîte Gmail connectée, semaine par semaine, depuis le début de son rattrapage (ou
    `--since`) — les messages que les anciens filtres écartaient (Oracle HCM, objets « your job

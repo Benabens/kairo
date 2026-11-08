@@ -273,6 +273,18 @@ def _norm(text: str) -> str:
     return fold(squash(text))
 
 
+_INCOMPLETE_APPLICATION = re.compile(
+    r"\b(application is incomplete|candidature (est )?incomplete|bewerbung ist unvollstandig"
+    r"|solicitud esta incompleta|candidatura e incompleta|sollicitatie is onvolledig"
+    r"|candidatura esta incompleta)\b"
+)
+
+
+def incomplete_application(subject: str | None) -> bool:
+    """Objet multilingue qui dit explicitement que la candidature n'est pas terminée."""
+    return bool(_INCOMPLETE_APPLICATION.search(_norm(subject or "").rstrip(" !.")))
+
+
 def _found(words: object, haystack: str) -> str | None:
     """Les mots recopiés, s'ils sont dans le message (normalisés) ; sinon None."""
     if not isinstance(words, str) or not words.strip():
@@ -352,6 +364,11 @@ def supports(reading: str, quote: str | None) -> bool:
 
 def verify(data: dict, msg: Message) -> Reading:
     """La réponse du modèle passée au crible du message. ValueError si elle est hors contrat."""
+    if incomplete_application(msg.subject):
+        return Reading(
+            "ack", msg.subject[:MAX_QUOTE], msg.authenticated is True,
+            None if msg.authenticated is True else "sender", "sent"
+        )
     reading = data.get("reading")
     if reading not in READINGS:
         raise ValueError("lecture inconnue")

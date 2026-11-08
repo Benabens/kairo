@@ -399,7 +399,7 @@ def test_une_candidature_trouvee_prouvee_est_creee_comme_mail_discover_l_aurait_
     assert state(cur, after["created_application"]) == ("applied", "sent")
 
 
-def test_une_trouvee_sans_intitule_ou_chez_un_employeur_suivi_attend_avec_sa_raison(db, people):
+def test_une_trouvee_sans_intitule_attend_et_un_accuse_titre_cree_sa_carte(db, people):
     alice, _ = people
     cur = db.cursor()
     untitled = found_domain(cur, alice, found_title=None)
@@ -407,7 +407,7 @@ def test_une_trouvee_sans_intitule_ou_chez_un_employeur_suivi_attend_avec_sa_rai
     other = found_domain(cur, alice, found_company="Fjell", subject="Thanks — Fjell")
     out = redecide(cur, alice, [item(untitled), item(other)], dry=False)
     whys = {o["id"]: o["why"] for o in out}
-    assert whys == {untitled["id"]: "no_title", other["id"]: "other_post"}
+    assert whys == {untitled["id"]: "no_title", other["id"]: None}
 
 
 def test_une_trouvee_dont_la_carte_existe_desormais_s_y_rattache(db, people):

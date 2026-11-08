@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fixedClock } from "../../core/clock.js";
+import { readCourrier } from "../../kairo/courrier.js";
 import { CAP, capDb, TODAY } from "../../testing/capacites-db.js";
 import { envelope, modernMeta, testAuth, testCtx, testEngine } from "../../testing/context.js";
 import file from "./courrier-a-verifier.js";
@@ -20,6 +21,23 @@ describe("courrier_a_verifier", () => {
     ]);
     assert.ok(first.curseur_suivant);
     assert.doesNotMatch(JSON.stringify(first), /CORPS-EMAIL|Next steps/);
+  });
+
+  it("lit exactement la meme file pending que courrier, y compris pendant un reessai", async () => {
+    const w = capDb();
+    const pending = w.db.mail_message.find((m) => m.id === "c9000000-0000-4000-8000-000000000002");
+    assert.ok(pending);
+    pending.next_try_at = "2026-01-09T12:00:00Z";
+    const out = await file.run(testCtx({ db: w.client, clock: fixedClock(TODAY) }), { limite: 20 });
+    const journal = await readCourrier(w.client, { jours: 365, decision: "a_verifier", limite: 20 }, TODAY);
+    assert.deepEqual(
+      out.messages.map((m) => m.id),
+      [pending.id],
+    );
+    assert.deepEqual(
+      out.messages.map((m) => m.id),
+      journal.messages.map((m) => m.message_id),
+    );
   });
 });
 

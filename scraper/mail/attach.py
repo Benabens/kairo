@@ -40,11 +40,12 @@ NAME_WINDOW = 4000
 _POSTING_ID = re.compile(
     r"(?i)\b(?:job\s*(?:id|number|no\.?|#)|req(?:uisition)?\s*"
     r"(?:id|number|no\.?|#)?|id)\s*[:#-]?\s*([a-z0-9][a-z0-9._-]{3,})\b"
+    r"|\b(jr\d{5,})\b"
 )
 
 
 def _posting_ids(text: str) -> set[str]:
-    return {m.group(1).lower() for m in _POSTING_ID.finditer(text or "")}
+    return {next(g for g in m.groups() if g).lower() for m in _POSTING_ID.finditer(text or "")}
 
 
 def _url_has_id(url: str | None, wanted: set[str]) -> bool:
