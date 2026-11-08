@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fixedClock } from "../../core/clock.js";
+import { readCourrier } from "../../kairo/courrier.js";
 import { CAP, capDb, TODAY } from "../../testing/capacites-db.js";
 import { envelope, modernMeta, testAuth, testCtx, testEngine } from "../../testing/context.js";
 import file from "./courrier-a-verifier.js";
-import { readCourrier } from "../../kairo/courrier.js";
 
 describe("courrier_a_verifier", () => {
   it("rend la file paginee sans jamais rendre le corps ou l'objet de l'e-mail", async () => {
