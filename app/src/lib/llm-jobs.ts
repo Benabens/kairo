@@ -33,6 +33,7 @@ const KIND_LABEL: Record<LlmJob["kind"], string> = {
   apply_plan: "Dossier de candidature",
   rerank: "Classement",
   research_read: "Pages des programmes de recherche",
+  apply_policy_read: "Règles de candidature des firmes",
 };
 
 export const BACKEND_LABEL: Record<LlmJob["backend"], string> = {

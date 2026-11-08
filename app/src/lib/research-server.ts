@@ -16,7 +16,7 @@ export async function readLabos(): Promise<ProgramView[] | null> {
   return readResearchPrograms(sb);
 }
 
-/** « Écrire à un labo » : les responsables du compte, leurs publications et brouillons (193). */
+/** « Écrire à un labo » : les responsables du compte, leurs publications et brouillons (211). */
 export async function readLabContactsPage(): Promise<LabRead> {
   const sb = await serverSupabase();
   if (!sb) return { contacts: MOCK_LAB_CONTACTS };

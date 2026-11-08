@@ -1,5 +1,5 @@
 /**
- * Écrire à un labo (CONTEXT.md, migration 193) — module pur : ce que la personne saisit d'un
+ * Écrire à un labo (CONTEXT.md, migration 211) — module pur : ce que la personne saisit d'un
  * responsable de labo, ce que le worker en a lu (publications OpenAlex, brouillons vérifiés par
  * le code), et ce que l'écran en dit. Kairo ne trouve jamais un nom lui-même : tout vient de la
  * personne, et rien ne part sans elle (elle copie, ou ouvre sa messagerie).
@@ -103,7 +103,7 @@ export type LabField = keyof LabContactRaw;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** La saisie, bornée comme la base la borne (migration 193) ; sinon le message de chaque champ. */
+/** La saisie, bornée comme la base la borne (migration 211) ; sinon le message de chaque champ. */
 export function labContactInput(raw: LabContactRaw): { ok: true; value: LabContactValue } | { ok: false; errors: Partial<Record<LabField, string>> } {
   const errors: Partial<Record<LabField, string>> = {};
   const firstName = squash(raw.firstName);

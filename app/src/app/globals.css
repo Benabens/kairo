@@ -487,17 +487,6 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 /* ink-3 : le fond teinté de l'encadré est trop clair pour ink-4 (DESIGN.md, contrastes). */
 .process-confirm .dim, .offer-retired .dim { color: var(--ink-3); }
 .process-confirm .process-acts { flex-direction: column; gap: 6px; }
-/* Pipeline › En process : liste et ajout dans le même panneau (pas un menu : il porte un formulaire). */
-.process-menu { width: min(340px, calc(100vw - 32px)); padding: 10px 12px; }
-.process-list { display: grid; gap: 6px; margin-bottom: 10px; }
-.process-list li { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-2); }
-.process-list .process-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.process-empty, .process-help { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
-.process-empty { margin-bottom: 10px; }
-.process-help { margin-top: 8px; }
-.process-add { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 1.2rem; color: var(--ink-3); }
-.process-add .btn { grid-column: 2; justify-self: start; }
-.process-menu.r-menu { max-height: min(480px, 70vh); }
 /* Dans ce panneau, les boutons ne sont pas des entrées de menu (pleine largeur) : lien et bouton d'envoi gardent leur forme. */
 .process-menu button.tlink-btn { flex: none; width: auto; height: auto; min-height: 24px; padding: 0 2px; background: none; }
 .process-menu .process-add button[type="submit"] { width: auto; justify-content: center; }
@@ -544,6 +533,24 @@ html:has(.app), body:has(.app) { overflow: hidden; }
   .f-hist .hist-mark { height: auto; padding: 1px 6px; white-space: normal; text-align: left; line-height: 1.35; }
 }
 .ag-meta .hist-mark { height: 16px; line-height: 14px; margin-left: 8px; max-width: calc(100% - 8px); }
+/* La file à candidater (04/11, migration 199) : « déjà candidaté chez X », le drapeau d'une règle
+   SOURCÉE (rouge : interdit, limite atteinte ; warn : attendre), « compte requis ». Sa propre
+   ligne, à toutes les largeurs ; rien n'est masqué, rien ne touche la note. */
+.f-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 5px; min-width: 0; }
+.f-queue .hist-mark { height: 18px; line-height: 16px; min-width: 0; }
+.state-badge.q-flag.red { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 40%, var(--line)); background: color-mix(in oklab, var(--danger) 9%, transparent); }
+.state-badge.q-flag.wait { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, transparent); }
+.state-badge.q-account { color: var(--ink-2); border-color: var(--line-strong); }
+@media (max-width: 560px) {
+  .f-queue .hist-mark { height: auto; padding: 1px 6px; white-space: normal; text-align: left; line-height: 1.35; }
+}
+/* La fiche : le drapeau avec SA phrase, l'adresse directe du formulaire. */
+.queue-panel { display: grid; gap: 6px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); font-size: 1.2rem; color: var(--ink-2); }
+.queue-panel .queue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.queue-panel blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--line-strong); color: var(--ink-2); overflow-wrap: anywhere; }
+.queue-panel.red blockquote { border-left-color: color-mix(in oklab, var(--danger) 60%, var(--line)); }
+.queue-panel .queue-src { color: var(--ink-3); font-size: 1.15rem; overflow-wrap: anywhere; }
+.queue-panel .queue-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--ink-3); }
 .hist-line { margin-top: 8px; }
 .hist-line .hist-mark { height: 22px; line-height: 20px; padding: 0 8px; font-size: 1.2rem; }
 
@@ -1008,12 +1015,10 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .board-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .board-head { display: flex; align-items: flex-end; gap: 14px; padding: 22px var(--gutter) 15px; flex: none; }
 .board-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
-.board-note { font-size: 1.3rem; color: var(--ink-3); padding-bottom: 2px; }
-.board-note b { color: var(--ink-2); font-weight: 600; }
 .board-tools { margin-left: auto; display: flex; gap: 8px; }
 .board-tools > * { flex: none; }
 
-/* ---- Les tuiles : une par étape, son compte, sa limite d'en-cours, ce qu'elle demande ---- */
+/* ---- Les tuiles : une par étape, son nom et son compte (épurées le 02/11) ---- */
 .fl-tiles { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 8px; margin: 2px var(--gutter) 18px; }
 .fl-tile { position: relative; min-width: 0; border-radius: var(--r-4); }
 .fl-tab {
@@ -1027,43 +1032,12 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .fl-tab:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 /* Une ligne glissée au-dessus : la tuile dit « ici ». */
 .fl-tile[data-over] .fl-tab { border-color: var(--accent-bright); background: color-mix(in oklab, var(--accent) 10%, var(--bg-panel)); }
-.fl-top { display: flex; align-items: center; gap: 7px; max-width: 100%; padding-right: 22px; font-size: 1.25rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-top { display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 1.25rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-top .st-dot { width: 7px; height: 7px; }
 .fl-count { font-size: 2.6rem; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.fl-count small { margin-left: 2px; font-size: 1.4rem; font-weight: 550; color: var(--ink-3); }
-/* Limite d'en-cours atteinte : le compte passe en ambre — et le dit (« 5/5 »), la couleur ne porte pas l'information seule. */
-.fl-count[data-wip], .fl-count[data-wip] small { color: var(--warn); }
-.fl-note { max-width: 100%; font-size: 1.15rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fl-note.danger { color: var(--danger); }
-.fl-note.warn { color: var(--warn); }
 .fl-tile.closed .fl-tab { background: transparent; border-style: dashed; }
-.fl-tile.closed .fl-top { padding-right: 0; }
 .fl-tile.closed .fl-count { color: var(--ink-2); }
 .fl-tile.closed .fl-tab[aria-selected="true"] { border-style: solid; }
-/* Le réglage de la limite : en haut à droite de la tuile, son panneau dessous, à sa largeur. */
-.fl-limit { position: absolute; top: 7px; right: 7px; }
-.fl-limit .col-menu { top: 28px; left: auto; right: -7px; width: max(100% + 14px, 220px); }
-.fl-tile:has(.col-menu) { z-index: var(--z-dropdown); }
-@media (pointer: coarse) { .fl-limit { top: 2px; right: 2px; } .fl-limit .col-tool { width: 40px; height: 40px; } }
-
-.col-tool {
-  display: grid; place-items: center; width: 24px; height: 24px;
-  border-radius: var(--r-1); color: var(--ink-4);
-  transition: background var(--t-fast), color var(--t-fast);
-}
-.col-tool:hover, .col-tool[aria-expanded="true"] { background: var(--bg-card); color: var(--ink); }
-/* Le réglage d'une étape (sa limite d'en-cours) : un petit panneau sous son bouton. */
-.col-menu {
-  position: absolute; top: 27px; left: 0; right: 0; z-index: var(--z-dropdown);
-  display: flex; flex-direction: column; gap: 7px; padding: 10px;
-  background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: var(--r-2);
-  box-shadow: var(--sh-2);
-}
-.col-menu label { font-size: 1.15rem; font-weight: 600; color: var(--ink-2); }
-.col-menu-row { display: flex; align-items: center; gap: 6px; }
-.col-menu-row .field-in { flex: 1; width: 0; min-width: 0; height: 28px; padding: 0 8px; font-size: 1.2rem; background: var(--bg-card); }
-.col-menu-row .field-in::placeholder { color: var(--ink-3); font-family: var(--font-ui); }
-.col-menu p { font-size: 1.1rem; line-height: 1.4; color: var(--ink-3); text-wrap: pretty; }   /* bg-raised : ink-3 mini */
 /* Formulaire d'ajout manuel, sous la barre de la liste (« Ajouter »). */
 .col-addform {
   flex: none; display: flex; flex-direction: column; gap: 6px;
@@ -1081,9 +1055,6 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .fl-list-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; }
 .fl-list-head h2 { font-size: 1.5rem; font-weight: 600; color: var(--ink); }
 .fl-list-head h2 span { font-weight: 450; color: var(--ink-3); }
-.fl-hint { margin-left: auto; font-size: 1.15rem; color: var(--ink-3); }
-.fl-hint kbd { font-family: var(--font-mono); font-size: 1.05rem; line-height: 1; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-0); padding: 2px 4px 1px; background: var(--bg-panel); }
-@media (pointer: coarse) { .fl-hint { display: none; } }
 .fl-add { max-width: 520px; margin: 0 0 12px; }
 .fl-add .col-addform { margin: 0; }
 /* La page défile, pas le tableau : l'en-tête du tableau colle en haut de la page, les menus des
@@ -1118,6 +1089,11 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .ent-table.dense tr.ent-sum .ent-co-in { align-items: center; }
 .ent-table.dense tr.ent-sum .ent-aliases { display: none; }
 .ent-table.dense tr.ent-sum > * { padding-top: 7px; padding-bottom: 7px; }
+/* Pipeline, vue à plat (02/11) : l'entreprise sur chaque ligne, son nom seul, en une ligne coupée proprement. */
+.ent-table.dense:not(.grouped) tr.ent-row .ent-co-in { align-items: center; }
+.ent-table.dense:not(.grouped) tr.ent-row .ent-aliases,
+.ent-table.dense:not(.grouped) tr.ent-row .ent-co-text .ent-sub { display: none; }
+.ent-table.dense:not(.grouped) tr.ent-row .ent-co-text { padding-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* La pastille d'étape (un menu) et la prochaine action à côté. */
 .st-dd { display: inline-block; vertical-align: middle; }
@@ -1136,11 +1112,8 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .st-menu button .st-dot { width: 7px; height: 7px; }
 .st-menu button.sep { margin-top: 4px; position: relative; }
 .st-menu button.sep::before { content: ""; position: absolute; left: 6px; right: 6px; top: -3px; height: 1px; background: var(--line); }
+/* L'étape fine sous la pastille (« Test en ligne passé ») : un fait, en gris, jamais une action. */
 .ent-next { margin-left: 8px; font-size: 1.15rem; color: var(--ink-2); vertical-align: middle; }
-.ent-next.danger { color: var(--danger); }
-.ent-next.warn { color: var(--warn); }
-button.ent-next { padding: 0; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-button.ent-next:hover { text-decoration-color: currentColor; }
 .ent-step .state-badge, .ent-step .card-found { margin-left: 8px; vertical-align: middle; }
 /* Glisser une ligne sur une tuile (souris) : on la saisit n'importe où, elle s'estompe le temps du trajet. */
 @media (pointer: fine) { .fl-list tr[draggable="true"] { cursor: grab; } }
@@ -1156,7 +1129,6 @@ button.ent-next:hover { text-decoration-color: currentColor; }
 @container board (width < 900px) {
   .ent-table.dense th:nth-child(n + 5), .ent-table.dense td:nth-child(n + 5) { display: none; }
   .ent-table.dense th:nth-child(3), .ent-table.dense td:nth-child(3) { display: none; }
-  .fl-hint { margin-left: 0; }
 }
 @container board (width < 720px) {
   /* Téléphone : une candidature = un bloc (entreprise, poste, pastille), jamais de défilement horizontal. */
@@ -1170,12 +1142,14 @@ button.ent-next:hover { text-decoration-color: currentColor; }
   .fl-list .ent-table tr.ent-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   .fl-list .ent-table tr.ent-row > * { display: none; padding: 0; border: 0; background: none; position: static; max-width: none; white-space: normal; }
   .fl-list .ent-table tr.ent-row > .ent-title, .fl-list .ent-table tr.ent-row > .ent-step { display: block; }
+  /* Vue à plat (le Pipeline depuis le 02/11) : pas de ligne de synthèse, l'entreprise reste sur la ligne. */
+  .fl-list .ent-table:not(.grouped) tr.ent-row > .ent-co { display: block; }
   .fl-list .ent-table tr.ent-row .ent-title .ent-sub { display: block; margin: 2px 0 0; }
   .fl-list .ent-table tr.ent-row > .ent-step { white-space: normal; }
   .fl-list .ent-table tr.ent-row > .ent-step .ent-next { display: inline; }
   .fl-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fl-count { font-size: 2.2rem; }
-  .fl-top, .fl-note { white-space: normal; }
+  .fl-top { white-space: normal; }
   .fl-list .toolbar { flex-wrap: wrap; }
   .fl-list .ent-search { max-width: none; flex-basis: 100%; }
 }
@@ -1204,6 +1178,10 @@ button.ent-next:hover { text-decoration-color: currentColor; }
 .settings-head { margin-bottom: 8px; }
 .settings-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .settings-head p { font-size: 1.3rem; color: var(--ink-3); margin-top: 5px; }
+/* Réglages en onglets (02/11) : une rubrique à l'écran ; la rangée passe à la ligne au téléphone, jamais de défilement horizontal. */
+.set-tabs { display: flex; flex-wrap: wrap; margin: 14px 0 2px; border-bottom: 1px solid var(--line); }
+.set-tabs button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.set-panel-intro { margin: 16px 2px 0; }
 .set-sect { margin-top: 30px; }
 .set-sect > h2 { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.005em; color: var(--ink-2); margin-bottom: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
 .set-field { padding: 14px 0; border-top: 1px solid var(--line-soft); display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -1945,13 +1923,13 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .net-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 
 /* ---- Aujourd'hui : bloc Réseau ---- */
+/* « N autres offres où tu as un contact » : un lien discret sous les offres nommées (02/11). */
 .r-strong {
-  display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 9px 12px;
-  border-radius: var(--r-2); border: 1px solid var(--accent-line); background: var(--accent-soft);
-  font-size: 1.25rem; color: var(--ink);
+  display: inline-flex; align-items: center; gap: 6px; margin: 2px 12px 6px; padding: 4px 0;
+  font-size: 1.2rem; font-weight: 500; color: var(--ink-2);
 }
-.r-strong b { font-family: var(--font-mono); font-weight: 600; color: var(--accent-bright); }
-.r-strong svg { margin-left: auto; color: var(--accent-bright); transition: transform var(--t-fast); }
+.r-strong:hover { color: var(--accent-bright); }
+.r-strong svg { transition: transform var(--t-fast); }
 .r-strong:hover svg { transform: translateX(2px); }
 .r-agrow { --lead: var(--tile); }
 
@@ -1965,6 +1943,17 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .cap-tip { font-size: 1.15rem; color: var(--ink-3); line-height: 1.5; }
 .cap-error { font-size: 1.2rem; color: var(--danger); }
 .cap-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* Note vocale (02/11) : « Dicter » à côté de « Lire la note » ; la ligne d'état dessous, sur toute la largeur. */
+.cap-dict { display: contents; }
+.cap-mic { gap: 6px; }
+.cap-mic.on { color: var(--ink); border-color: color-mix(in oklab, var(--danger) 45%, var(--line-strong)); }
+.cap-rec { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); animation: cap-rec 1.2s ease-in-out infinite; }
+@keyframes cap-rec { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .cap-rec { animation: none; } }
+.cap-dict-line { order: 10; flex-basis: 100%; font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+.cap-dict-line:not(.on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cap-dict-line [role="status"] { color: var(--ink-2); }
+.cap-interim { color: var(--ink-3); font-style: italic; }
 .cap-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 1.15rem; color: var(--ink-3); }
 .cap-cancel { margin-left: auto; }
 .cap-skel { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
@@ -2454,6 +2443,14 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
    puis Où j'en suis, à droite Échéances puis Réseau ; Repostuler et l'agenda prennent toute la
    largeur en bas (sept jours lisibles). L'ordre du DOM est l'ordre de lecture, au téléphone aussi. */
 .today-board { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+.mail-global-alert { display: flex; align-items: center; gap: 9px; min-height: 42px; margin: 8px var(--gutter) 0; padding: 7px 10px 7px 13px; color: var(--ink-2); background: var(--bg-panel); border: 1px solid var(--warn); border-radius: var(--r-3); font-size: 1.25rem; }
+.mail-global-alert > svg { color: var(--warn); flex: none; }
+.mail-global-alert a { color: var(--accent-bright); font-weight: 600; }
+.mail-global-alert .iconbtn { margin-left: auto; flex: none; }
+.today-mail-attention { grid-column: 1 / -1; }
+.today-mail-attention-link { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 14px; color: var(--ink-2); }
+.today-mail-attention-link svg:first-child { color: var(--warn); }
+.today-mail-attention-link svg:last-child { margin-left: auto; color: var(--ink-3); }
 .tb-col { min-width: 0; display: flex; flex-direction: column; gap: inherit; }
 .tb-agenda, .tb-reapply { grid-column: 1 / -1; }
 
@@ -2987,15 +2984,8 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .ech-notice { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
 .ech-bar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 4px; }
 .ech-empty { margin-top: 14px; }
-/* Les passées (28/10) : repliées, en bas, un lien discret — jamais de rouge. */
+/* Les passées (28/10, jamais de rouge) : depuis le 02/11, une section sous la liste, montrée par l'interrupteur du haut. */
 .ech-past { margin-top: 22px; }
-.ech-past > summary { display: inline-flex; align-items: center; gap: 6px; padding: 4px; font-size: 1.2rem; font-weight: 500; color: var(--ink-3); cursor: pointer; border-radius: var(--r-1); }
-.ech-past > summary::-webkit-details-marker { display: none; }
-.ech-past-chev { transition: transform var(--t-fast) var(--ease); }
-.ech-past[open] .ech-past-chev { transform: rotate(90deg); }
-.ech-past > summary:hover { color: var(--ink-2); }
-.ech-past > summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
-.ech-past[open] > summary { margin-bottom: 8px; }
 .ech-past .ech-title { color: var(--ink-2); }
 .ech-group { margin-top: 18px; }
 .ech-group > h2 { display: flex; align-items: baseline; gap: 8px; padding: 0 4px 8px; font-size: 1.3rem; font-weight: 600; color: var(--ink); }
@@ -3027,6 +3017,8 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .ech-side { grid-area: side; display: flex; align-items: center; gap: 6px; padding-top: 5px; }
 .ech-src { font-size: 1.1rem; color: var(--ink-3); white-space: nowrap; }
 .ech-row.done .ech-title { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+/* Cochée, elle reste à sa place jusqu'à sa date (02/11) : estompée par la couleur, jamais par l'opacité (contraste ≥ 4,5). */
+.ech-row.done .ech-when b { color: var(--ink-3); font-weight: 500; }
 .k-candidature { --kc: var(--danger); }
 .k-relance { --kc: var(--st-wishlist); }
 .k-autre { --kc: var(--st-applied); }
@@ -3260,12 +3252,15 @@ textarea.lv-in { height: auto; }
 .mail-open:hover { text-decoration-color: currentColor; }
 .mail-subject { margin-top: 2px; }
 .mail-why { margin-top: 6px; font-size: 1.2rem; line-height: 1.45; color: var(--warn); text-wrap: pretty; }
+/* Réessai (200) : où en est Kairo, en clair — l'état, pas une alerte. */
+.mail-retry { margin-top: 4px; font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); text-wrap: pretty; }
 .mail-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .mail-select { width: auto; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
 /* Candidatures trouvées (176) : le compte sous le titre, et l'intitulé à écrire quand l'e-mail ne le dit pas. */
 .mail-found { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 1.3rem; color: var(--ink-2); }
 .mail-found-line { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
 .mail-found .dcard-ico { flex: none; align-self: center; color: var(--ink-3); }
+.mail-found-rest { flex-basis: 100%; font-size: 1.2rem; color: var(--ink-3); }
 .mail-title { width: 220px; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
 /* « Connecter Gmail » (177) : l'avis au retour de Google, la boîte, ce que Google va montrer. */
 .mail-notice { margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }

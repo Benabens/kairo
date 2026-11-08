@@ -42,6 +42,8 @@ import { firstRead, inboxEmptyState } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { IN_PROCESS_BADGE, processLine, processOf, type CompanyProcess } from "@/lib/company-process";
 import type { OfferMark } from "@/lib/company-history";
+import { inboxMarkOf, type ApplyStanding } from "@/lib/apply-standing";
+import { referenceDay } from "@/components/history/apply-queue";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
 import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
@@ -554,6 +556,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                       fresh={selectIsNew(state, o)}
                       process={processOf(o.company, state.companyProcesses)}
                       mark={markOf(o)}
+                      standing={view?.standing?.[o.id] ?? null}
                       sel={o.id === selId}
                       leaving={leaving}
                       onOpen={() => store.openDrawer(o.id)}
@@ -638,6 +641,7 @@ function FeedRow({
   fresh,
   process,
   mark,
+  standing,
   sel,
   leaving,
   onOpen,
@@ -654,6 +658,8 @@ function FeedRow({
   process: CompanyProcess | null;
   /** Ses autres candidatures dans l'entreprise (historique) : dit sur la ligne, sans toucher à la note. */
   mark: OfferMark | null;
+  /** La file à candidater (migration 199) : déjà candidaté dans la firme, drapeau sourcé, compte requis. */
+  standing: ApplyStanding | null;
   sel: boolean;
   leaving: Leaving | null;
   onOpen: () => void;
@@ -684,6 +690,13 @@ function FeedRow({
       : fresh
         ? { tone: "accent", text: "Nouveau", title: "Nouveau depuis ton dernier passage" }
         : { tone: "", text: "À trier", title: undefined };
+  // La file à candidater : quand la base la rend, elle remplace la marque d'historique de la ligne
+  // (même clic : la fiche ouverte sur l'historique) et dit le drapeau et le compte requis.
+  const queue = standing ? inboxMarkOf(standing, opp.company, referenceDay()) : null;
+  const queueMark: OfferMark | null = queue?.applied
+    ? { text: queue.applied, tone: appliedTone(standing!.appliedCompany!.lastStep), detail: mark?.detail ?? queue.applied }
+    : null;
+  const lineMark = standing ? null : mark;
 
   return (
     <article
@@ -696,7 +709,7 @@ function FeedRow({
       onClick={rowClick.onClick}
       onAuxClick={rowClick.onAuxClick}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${(queueMark ?? lineMark) ? `, ${(queueMark ?? lineMark)!.text.toLowerCase()}` : ""}${queue?.flag ? `, ${queue.flag.text.toLowerCase()}` : ""}${queue?.account ? `, ${queue.account.toLowerCase()}` : ""}${queue?.visa ? `, ${queue.visa.toLowerCase()}` : ""}${queue?.video ? `, ${queue.video.toLowerCase()}` : ""}`}
     >
       {/* La note d'abord (choix de Ben du 26/10 : « qu'on voit la note en premier »), comme sur main. */}
       <ScoreBadge score={opp.score} provisional={provisional} />
@@ -718,10 +731,27 @@ function FeedRow({
         </div>
         <div className="f-meta">
           {opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
-          {mark ? <HistoryMark mark={mark} opportunityId={opp.id} /> : null}
+          {lineMark ? <HistoryMark mark={lineMark} opportunityId={opp.id} /> : null}
         </div>
         {/* Téléphone : la même marque, sur sa ligne (une seule des deux est affichée). */}
-        {mark ? <div className="f-hist"><HistoryMark mark={mark} opportunityId={opp.id} /></div> : null}
+        {lineMark ? <div className="f-hist"><HistoryMark mark={lineMark} opportunityId={opp.id} /></div> : null}
+        {/* La file à candidater (04/11) : sur sa ligne, à toutes les largeurs — on marque, on ne masque jamais. */}
+        {queue && (queueMark || queue.flag || queue.account || queue.visa || queue.video) ? (
+          <div className="f-queue">
+            {queueMark ? <HistoryMark mark={queueMark} opportunityId={opp.id} /> : null}
+            {queue.flag ? (
+              <span className={`state-badge q-flag ${queue.flag.tone}`} title={queue.flag.detail}>
+                {queue.flag.text}
+                <span className="sr-only">. {queue.flag.detail}</span>
+              </span>
+            ) : null}
+            {queue.account ? (
+              <span className="state-badge q-account" title="La plateforme demande un compte candidat avant le formulaire.">{queue.account}</span>
+            ) : null}
+            {queue.visa ? <span className="state-badge q-account">{queue.visa}</span> : null}
+            {queue.video ? <span className="state-badge q-account">{queue.video}</span> : null}
+          </div>
+        ) : null}
       </div>
       {opp.deadline ? (
         <span className={`due f-due ${tone}`}>
@@ -750,6 +780,12 @@ function FeedRow({
       </div>
     </article>
   );
+}
+
+/** Le ton de la marque « déjà candidaté » : en cours (accent), terminée (passé), offre (vert). */
+function appliedTone(step: string): OfferMark["tone"] {
+  if (step === "offer") return "ready";
+  return step === "rejected" || step === "ghosted" ? "past" : "active";
 }
 
 /** Ferme un menu au clic en dehors de `ref`. */

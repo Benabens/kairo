@@ -1,4 +1,4 @@
-"""Tests SQL de la migration 193 (écrire à un labo).
+"""Tests SQL de la migration 211 (écrire à un labo).
 
 Chaque compte tient SES responsables de labo, lit SES publications et SES brouillons ; il n'écrit
 jamais ce que le worker écrit (publications, brouillons, état des demandes) ; une demande de

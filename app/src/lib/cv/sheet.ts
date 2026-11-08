@@ -83,6 +83,8 @@ export interface Sheet {
   dontClaim: DontClaim[];
   /** Propositions déjà traitées (gardées, modifiées ou écartées) : elles ne reviennent plus. */
   seen: string[];
+  /** Ce que la personne écrit dans la Fiche rangée par la Discussion (02/11, lu par `fiche.ts`). */
+  items: unknown[];
 }
 
 /** Ce que le modèle propose (colonne `cv_line.proposal`, écrite par le worker seul). */
@@ -114,6 +116,7 @@ export const EMPTY_SHEET: Sheet = {
   pitfalls: [],
   dontClaim: [],
   seen: [],
+  items: [],
 };
 
 export const LIMITS = {
@@ -182,6 +185,7 @@ export function parseSheet(raw: unknown): Sheet {
     pitfalls: list(raw.pitfalls).filter(isObj).map((p) => ({ id: withId(p), ...pitfall(p) })).filter((p) => p.id && p.avoid),
     dontClaim: list(raw.dontClaim).filter(isObj).map((x) => ({ id: withId(x), ...dontClaim(x) })).filter((x) => x.id && x.text),
     seen: (Array.isArray(raw.seen) ? raw.seen : []).filter((s): s is string => typeof s === "string").slice(-LIMITS.seen),
+    items: Array.isArray(raw.items) ? raw.items.slice(0, 60) : [],
   };
 }
 

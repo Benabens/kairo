@@ -1,40 +1,47 @@
 "use client";
 
 /**
- * Aujourd'hui — l'encart « Réseau » (un clin d'œil, pas une page) : les signaux bien notés de
- * l'espace chez une organisation où tu as un contact (vers l'Inbox filtrée), puis les trois
- * rappels les plus proches (en retard, du jour, de la semaine), « Fait » ou « Ouvrir ». Rien
- * d'autre : le Réseau a sa page. Sans Réseau lisible ou sans contact, l'encart ne s'affiche pas.
+ * Aujourd'hui — l'encart « Réseau » (un clin d'œil, pas une page) : les offres bien notées de
+ * l'espace chez une organisation où tu as un contact, NOMMÉES avec ce contact (retour de Ben du
+ * 02/11 : un compteur « signaux bien notés » ne disait rien), puis les trois rappels les plus
+ * proches (en retard, du jour, de la semaine), « Fait » ou « Ouvrir ». Rien à dire : l'encart
+ * n'est pas là (ni phrase de remplissage, ni carte vide).
  */
 import Link from "next/link";
 import { useId, useMemo } from "react";
 import { toast } from "sonner";
-import { openOnKey } from "@/components/ui/atoms";
+import { openOnKey, ScoreBadge, Tile } from "@/components/ui/atoms";
+import { OfferLink, offerRowHandlers } from "@/components/ui/offer-link";
 import { Icon } from "@/components/ui/icons";
 import { formatCount } from "@/lib/format";
-import { strongSignalsWithContact, STRONG_SCORE } from "@/lib/reseau/network-offers";
+import { isProvisionalScore } from "@/lib/constants";
+import { strongOffersWithContact } from "@/lib/reseau/network-offers";
 import { isDerivedReminder } from "@/lib/reseau/reminders";
 import { selectContact, selectReminders, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
-import { useAppState } from "@/lib/store";
+import { useAppState, useAppStore } from "@/lib/store";
 import { Avatar } from "./ui";
 
 const SHOWN = 3;
+/** Offres nommées dans l'encart ; au-delà, un lien vers l'Inbox filtrée. */
+const OFFERS_SHOWN = 3;
 
 export function TodayNetwork({ className = "" }: { className?: string }) {
   const titleId = useId();
   const net = useNetworkState();
   const store = useNetworkStore();
+  const app = useAppStore();
   const state = useAppState();
   const { space } = useSpace();
   const reminders = useMemo(() => selectReminders(net).filter((r) => r.section !== "later"), [net]);
   const strong = useMemo(
-    () => strongSignalsWithContact({ links: net.links, opportunities: state.opportunities, applications: state.applications, space }),
-    [net.links, state.opportunities, state.applications, space],
+    () => (net.linksAvailable ? strongOffersWithContact({ links: net.links, opportunities: state.opportunities, applications: state.applications, space }) : []),
+    [net.linksAvailable, net.links, state.opportunities, state.applications, space],
   );
-  if (!net.available || net.contacts.length === 0) return null;
+  const offers = strong.filter((x) => selectContact(net, x.personId)).slice(0, OFFERS_SHOWN);
   const shown = reminders.slice(0, SHOWN);
-  const hasStrong = net.linksAvailable && strong.length > 0;
+  if (!net.available || net.contacts.length === 0 || (offers.length === 0 && shown.length === 0)) return null;
+  const more = strong.length - offers.length;
 
   return (
     <section className={`dcard ${className}`.trim()} aria-labelledby={titleId}>
@@ -48,10 +55,28 @@ export function TodayNetwork({ className = "" }: { className?: string }) {
         </Link>
       </div>
       <div className="agenda dlist">
-        {hasStrong ? (
+        {offers.map(({ opportunity: o, personId, organizationName }) => {
+          const c = selectContact(net, personId)!;
+          const open = () => app.openDrawer(o.id);
+          return (
+            <div key={o.id} className="ag-row ag-row-scored has-olink" tabIndex={0} {...offerRowHandlers(o.id, open)}>
+              <Tile company={o.company} />
+              <div className="ag-body">
+                <div className="ag-title"><OfferLink id={o.id} url={o.url} onOpen={open} stretch focusable={false}>{o.title}</OfferLink></div>
+                <div className="ag-meta">
+                  {o.company}
+                  <span className="sep">·</span>
+                  {`ton contact : ${c.name}`}
+                  {organizationName && organizationName !== o.company ? ` (${organizationName})` : null}
+                </div>
+              </div>
+              <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
+            </div>
+          );
+        })}
+        {more > 0 ? (
           <Link className="r-strong" href="/inbox?reseau=1">
-            <b>{formatCount(strong.length)}</b>
-            {strong.length > 1 ? ` signaux bien notés (${STRONG_SCORE}+) où tu as un contact` : ` signal bien noté (${STRONG_SCORE}+) où tu as un contact`}
+            {more > 1 ? `${formatCount(more)} autres offres où tu as un contact` : "1 autre offre où tu as un contact"}
             <Icon name="arrow" size={13} strokeWidth={2} />
           </Link>
         ) : null}
@@ -97,7 +122,6 @@ export function TodayNetwork({ className = "" }: { className?: string }) {
             </div>
           );
         })}
-        {!hasStrong && shown.length === 0 ? <p className="dempty">Personne à relancer cette semaine.</p> : null}
       </div>
     </section>
   );

@@ -18,11 +18,24 @@ def _iso(value) -> str | None:
     return value.isoformat() if value is not None else None
 
 
+# Candidatures possibles d'un message, au plus (`mail_message_candidates_check`, 155) : les plus
+# récemment touchées (`mail_candidates` les rend dans cet ordre). Un « rien à faire » de Pinterest
+# rattaché à 14 cartes était refusé par la base (essai à blanc du 04/11).
+MAX_CANDIDATES = 10
+
+
+def _candidates(attachment: Attachment) -> list[str]:
+    """Les candidatures possibles, la choisie d'abord (la base l'y ajouterait sinon)."""
+    chosen = attachment.application_id
+    rest = [c for c in attachment.candidates if c != chosen]
+    return ([chosen] if chosen else []) + rest[: MAX_CANDIDATES - (1 if chosen else 0)]
+
+
 def payload(msg: Message, attachment: Attachment, reading: Reading) -> dict:
     return {
         **_read(msg, reading),
         "application_id": attachment.application_id,
-        "candidates": list(attachment.candidates),
+        "candidates": _candidates(attachment),
         # Sûr seulement si la lecture l'est ET l'expéditeur est prouvé pour cet employeur.
         "sure": reading.sure and attachment.trusted,
         "why": _why(reading, attachment),

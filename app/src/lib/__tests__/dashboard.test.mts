@@ -153,6 +153,31 @@ test("où j'en suis : oui, non, en cours — les dernières nouvelles d'abord, s
   assert.deepEqual(outcomeCounts(feed), { yes: 2, no: 1, pending: 1 });
 });
 
+test("où j'en suis : une étape écrite après coup compte au jour où elle est arrivée, jamais au jour de sa saisie", () => {
+  // Cas réel du 02/11 : le test Susquehanna passé le 29/10, son étape « Test en ligne passé » posée
+  // par la règle le 02/11 (fiche ouverte) ; un refus du 24/10 retrouvé le 02/11 par le rejeu du Courrier.
+  const opps = byId([opp("sig"), opp("amz")]);
+  const apps = {
+    sig: app("sig", { status: "interview", appliedAt: "2026-10-16" }),
+    amz: app("amz", { status: "rejected", appliedAt: "2026-10-22", lastContactAt: "2026-10-22" }),
+  };
+  const events = {
+    "app-sig": [
+      ev("t0", "app-sig", "oa", "2026-10-29T12:00:00Z", { createdAt: "2026-10-29T22:53:49Z" }),
+      ev("t1", "app-sig", "oa_done", "2026-10-29T12:00:01Z", { createdAt: "2026-11-02T17:21:46Z" }),
+    ],
+    "app-amz": [ev("r1", "app-amz", "rejected", "2026-10-24T06:52:16Z", { source: "email", createdAt: "2026-11-02T16:41:30Z" })],
+  };
+  const feed = progressFeed(apps, events, opps);
+  assert.deepEqual(
+    feed.map((p) => [p.o.id, p.label, p.at.slice(0, 10)]),
+    [
+      ["sig", "Test en ligne passé", "2026-10-29"],
+      ["amz", "Refus", "2026-10-24"],
+    ],
+  );
+});
+
 test("prochaines actions : l'urgence d'abord, avec l'étape", () => {
   const apps = {
     "op-1": app("op-1", { status: "applied", appliedAt: "2026-06-20" }), // relance due le 30/06 : en retard

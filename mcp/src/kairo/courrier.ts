@@ -50,6 +50,7 @@ const WHY_FR: Record<string, string> = {
   no_title: "intitulé du poste non cité",
   other_post: "autre poste chez un employeur déjà suivi",
   limit: "plafond atteint",
+  incomplete: "candidature non terminée",
 };
 const STEP_FR: Record<string, string> = {
   sent: "Envoyée",
@@ -63,9 +64,9 @@ const STEP_FR: Record<string, string> = {
 };
 
 const MAIL_COLUMNS =
-  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,step,step_day,due_day,fate,decided_by,why,found_company,found_title,created_application";
+  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,candidates,step,step_day,due_day,fate,decided_by,why,found_company,found_title,created_application";
 const MAIL_COLUMNS_155 =
-  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,step,step_day,due_day,fate,decided_by,why";
+  "id,channel,received_at,sender_domain,subject,reading,quote,application_id,candidates,step,step_day,due_day,fate,decided_by,why";
 
 interface MailRow {
   id: string;
@@ -76,6 +77,7 @@ interface MailRow {
   reading: string | null;
   quote: string | null;
   application_id: string | null;
+  candidates?: string[] | null;
   step: string | null;
   step_day: string | null;
   due_day: string | null;
@@ -87,7 +89,102 @@ interface MailRow {
   created_application?: string | null;
 }
 
+export interface CourrierAVerifier {
+  messages: Array<{
+    id: string;
+    recu_le: string;
+    expediteur: string | null;
+    firme: string | null;
+    intitule: string | null;
+    proposition: string;
+    raison: string | null;
+    candidatures: Array<{ id: string; entreprise: string; intitule: string; lieu: string | null; date: string | null }>;
+  }>;
+  curseur_suivant: string | null;
+}
+
+/** La file Courrier « À vérifier », sans objet, citation ni corps du message. */
+export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, curseur?: string): Promise<CourrierAVerifier> {
+  let q = sb
+    .from("mail_message")
+    .select(MAIL_COLUMNS)
+    .eq("fate", "pending")
+    .order("received_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (curseur) {
+    const [at, id] = curseur.split("|");
+    if (at && id) q = q.or(`received_at.lt.${at},and(received_at.eq.${at},id.lt.${id})`);
+  }
+  const { data, error } = await q.limit(limite + 1);
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as MailRow[];
+  const shown = rows.slice(0, limite);
+  const ids = [...new Set(shown.flatMap((r) => r.candidates ?? []))];
+  const appResult =
+    ids.length === 0 ? { data: [], error: null } : await sb.from("application").select("id,opportunity_id,applied_at").in("id", ids);
+  if (appResult.error) throw appResult.error;
+  const appRows = (appResult.data ?? []) as Array<{
+    id: string;
+    opportunity_id: string;
+    applied_at: string | null;
+  }>;
+  const offerIds = [...new Set(appRows.map((a) => a.opportunity_id))];
+  const offerResult =
+    offerIds.length === 0
+      ? { data: [], error: null }
+      : await sb.from("my_opportunity").select("id,title,company,location").in("id", offerIds);
+  if (offerResult.error) throw offerResult.error;
+  const offerRows = (offerResult.data ?? []) as Array<{
+    id: string;
+    title: string;
+    company: string;
+    location: string | null;
+  }>;
+  const offers = new Map(offerRows.map((o) => [o.id, o]));
+  const apps = new Map(appRows.map((a) => [a.id, { ...a, opportunity: offers.get(a.opportunity_id) ?? null }]));
+  const messages = shown.map((r) => ({
+    id: r.id,
+    recu_le: jour(r.received_at) ?? "",
+    expediteur: tiers(r.sender_domain, 120),
+    firme:
+      tiers(r.found_company, 200) ??
+      (() => {
+        const names = [
+          ...new Set((r.candidates ?? []).map((id) => apps.get(id)?.opportunity?.company).filter((x): x is string => Boolean(x))),
+        ];
+        return names.length === 1 ? inline(names[0]) : null;
+      })(),
+    intitule: tiers(r.found_title, 300),
+    proposition:
+      r.found_company && !r.found_title
+        ? "Intitulé requis dans Kairo avant de créer la candidature"
+        : r.found_company && !r.application_id
+          ? `Créer la candidature${r.step ? ` et la passer en ${STEP_FR[r.step] ?? r.step}` : ""}`
+          : r.step
+            ? `Rattacher et passer en ${STEP_FR[r.step] ?? r.step}`
+            : "Rattacher à une candidature",
+    raison: r.why ? (WHY_FR[r.why] ?? null) : null,
+    candidatures: (r.candidates ?? []).flatMap((id) => {
+      const a = apps.get(id);
+      return a?.opportunity
+        ? [
+            {
+              id,
+              entreprise: inline(a.opportunity.company),
+              intitule: inline(a.opportunity.title),
+              lieu: a.opportunity.location ?? null,
+              date: jour(a.applied_at),
+            },
+          ]
+        : [];
+    }),
+  }));
+  const last = shown.at(-1);
+  return { messages, curseur_suivant: rows.length > limite && last ? `${last.received_at}|${last.id}` : null };
+}
+
 export interface MessageDetecte {
+  message_id: string;
   recu_le: string;
   canal: "Gmail" | "adresse de suivi";
   domaine_expediteur: string | null;
@@ -101,6 +198,7 @@ export interface MessageDetecte {
   par: "Kairo" | "toi" | null;
   a_verifier_parce_que: string | null;
   candidature: { id: string; titre: string; entreprise: string } | null;
+  candidatures_candidates: { id: string; titre: string; entreprise: string; lieu: string | null; date: string | null }[];
   decouverte: { entreprise: string; intitule: string | null; carte_creee: boolean } | null;
 }
 
@@ -108,7 +206,7 @@ export interface Courrier {
   disponible: boolean;
   depuis: string;
   messages: MessageDetecte[];
-  gmail: { connecte: boolean; connecte_le: string | null; a_reconnecter: boolean } | null;
+  gmail: { connecte: boolean; connecte_le: string | null; derniere_lecture_le?: string; a_reconnecter: boolean } | null;
 }
 
 /** Texte tiers d'un e-mail : une ligne, bornée, sans coordonnées. */
@@ -134,12 +232,20 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
   // Base sans la 176 : on relit sans les colonnes des candidatures trouvées (comme l'app, `mail-db.ts`).
   let lu = await lireOuAbsent<MailRow>(query(MAIL_COLUMNS));
   if (!lu.disponible) lu = await lireOuAbsent<MailRow>(query(MAIL_COLUMNS_155));
-  const gmail = await lireOuAbsent<{ connected_at: string | null; error: string | null; reconnect?: boolean | null }>(() =>
-    sb.from("mail_gmail").select("connected_at,error").limit(1),
-  );
+  const gmail = await lireOuAbsent<{
+    connected_at: string | null;
+    error: string | null;
+    last_synced_at?: string | null;
+    reconnect?: boolean | null;
+  }>(() => sb.from("mail_gmail").select("connected_at,error,last_synced_at").limit(1));
   const g = gmail.rows[0];
   const gmailState = gmail.disponible
-    ? { connecte: Boolean(g?.connected_at), connecte_le: jour(g?.connected_at), a_reconnecter: Boolean(g?.error) }
+    ? {
+        connecte: Boolean(g?.connected_at),
+        connecte_le: jour(g?.connected_at),
+        ...(jour(g?.last_synced_at) ? { derniere_lecture_le: jour(g?.last_synced_at) as string } : {}),
+        a_reconnecter: Boolean(g?.error),
+      }
     : null;
   if (!lu.disponible) return { disponible: false, depuis, messages: [], gmail: gmailState };
 
@@ -150,17 +256,25 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
   const appIds = [
     ...new Set(rows.flatMap((r) => [r.application_id, r.created_application]).filter((x): x is string => typeof x === "string")),
   ];
-  const apps = new Map<string, { titre: string; entreprise: string }>();
+  const candidateIds = rows.flatMap((r) => r.candidates ?? []).filter((x): x is string => typeof x === "string");
+  appIds.push(...candidateIds.filter((id) => !appIds.includes(id)));
+  const apps = new Map<string, { titre: string; entreprise: string; lieu: string | null; date: string | null }>();
   if (appIds.length > 0) {
     for (const a of await trackedApplications(sb, 500)) {
       if (appIds.includes(a.id) && a.opportunity)
-        apps.set(a.id, { titre: inline(a.opportunity.title), entreprise: inline(a.opportunity.company) });
+        apps.set(a.id, {
+          titre: inline(a.opportunity.title),
+          entreprise: inline(a.opportunity.company),
+          lieu: a.opportunity.location ?? null,
+          date: jour(a.applied_at),
+        });
     }
   }
   const messages = rows.map((r): MessageDetecte => {
     const appId = r.application_id ?? r.created_application ?? null;
     const app = appId ? apps.get(appId) : undefined;
     return {
+      message_id: r.id,
       recu_le: jour(r.received_at) ?? "",
       canal: r.channel === "gmail" ? "Gmail" : "adresse de suivi",
       domaine_expediteur: tiers(r.sender_domain, 120),
@@ -173,7 +287,11 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
       decision: FATE_FR[r.fate ?? "pending"] ?? "à vérifier",
       par: r.decided_by === "kairo" ? "Kairo" : r.decided_by === "person" ? "toi" : null,
       a_verifier_parce_que: r.fate === "pending" && r.why ? (WHY_FR[r.why] ?? null) : null,
-      candidature: appId && app ? { id: appId, ...app } : null,
+      candidature: appId && app ? { id: appId, titre: app.titre, entreprise: app.entreprise } : null,
+      candidatures_candidates: (r.candidates ?? []).flatMap((id) => {
+        const candidate = apps.get(id);
+        return candidate ? [{ id, ...candidate }] : [];
+      }),
       decouverte: r.found_company
         ? {
             entreprise: tiers(r.found_company, 200) ?? "",

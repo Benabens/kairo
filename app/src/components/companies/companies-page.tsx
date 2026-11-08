@@ -10,11 +10,13 @@
  * Ctrl+F « amazon » trouve aussi la ligne « AWS ». En-tête et colonne Entreprise figés, la zone du
  * tableau défile dans les deux sens. Les règles : `lib/company-book.ts` ; aucune n'est propre à cet
  * écran, aucune ne touche la note.
+ * Épurée le 02/11 (retours de Ben) : toujours groupée par entreprise (la vue à plat est celle du
+ * Pipeline), candidatures envoyées seulement (la Wishlist vit dans le Pipeline), plus de consigne
+ * « ⌘F » ni de compte de lignes hors filtre.
  */
 import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icons";
-import { Switch } from "@/components/ui/switch";
 import { BookTable } from "@/components/companies/book-table";
 import { bookCsv, buildBook, DEFAULT_SORT, filterBook, onlyCompany, sortBook, type BookSort } from "@/lib/company-book";
 import type { InterviewTrace } from "@/lib/company-history";
@@ -38,8 +40,6 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
   const [company, setCompany] = useState(initialCompany);
   const deferred = useDeferredValue(query);
   const [sort, setSort] = useState<BookSort>(DEFAULT_SORT);
-  const [grouped, setGrouped] = useState(true);
-  const [wishlist, setWishlist] = useState(false);
   const filterRef = useRef<HTMLInputElement>(null);
 
   // Le filtre suit l'adresse quand on arrive depuis une offre (« Voir dans Entreprises », ⌘K).
@@ -65,8 +65,8 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
     [applications, opportunities, events, companyAliasGroups, companyReapplies, postingRules, interviews],
   );
   const book = useMemo(
-    () => buildBook({ index, offers: opportunities, interviews, processes: companyProcesses, names, expiries: offerExpiries }, { wishlist }),
-    [index, opportunities, interviews, companyProcesses, names, offerExpiries, wishlist],
+    () => buildBook({ index, offers: opportunities, interviews, processes: companyProcesses, names, expiries: offerExpiries }, { wishlist: false }),
+    [index, opportunities, interviews, companyProcesses, names, offerExpiries],
   );
   const scoped = useMemo(() => (company.trim() ? onlyCompany(book, company, index.groups) : book), [book, company, index]);
   const shown = useMemo(() => sortBook(filterBook(scoped, deferred), sort), [scoped, deferred, sort]);
@@ -89,7 +89,7 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
   }
 
   const companies = shown.length;
-  const rowsWord = (n: number) => `${formatCount(n)} ligne${n > 1 ? "s" : ""}`;
+  const appsWord = (n: number) => `${formatCount(n)} candidature${n > 1 ? "s" : ""}`;
 
   return (
     <main className="ent-page">
@@ -99,10 +99,6 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
           <b>{formatCount(sent)} candidature{sent > 1 ? "s" : ""} envoyée{sent > 1 ? "s" : ""}</b>
           <span className="sep">·</span>
           {formatCount(book.length)} entreprise{book.length > 1 ? "s" : ""}
-          <span className="ent-hint">
-            <span className="sep">·</span>
-            Tout est dans la page : <kbd>⌘F</kbd> ou <kbd>Ctrl F</kbd> trouve une entreprise, un poste, un refus.
-          </span>
         </p>
       </div>
 
@@ -126,17 +122,14 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
           />
           <kbd className="ent-kbd" aria-hidden="true">/</kbd>
         </label>
-        <Switch label="Grouper par entreprise" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} className="ent-switch" />
-        <Switch label="Avec la Wishlist" checked={wishlist} onChange={(e) => setWishlist(e.target.checked)} className="ent-switch" />
         <div className="right">
+          {/* Le résultat d'un filtre seulement : sans filtre, le chapeau dit déjà tout. */}
           <span role="status">
             {filtering ? (
               <>
-                <b>{rowsWord(visible)}</b> sur {formatCount(total)} · {formatCount(companies)} entreprise{companies > 1 ? "s" : ""}
+                <b>{appsWord(visible)}</b> sur {formatCount(total)} · {formatCount(companies)} entreprise{companies > 1 ? "s" : ""}
               </>
-            ) : (
-              <b>{rowsWord(total)}</b>
-            )}
+            ) : null}
           </span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={exportCsv} disabled={visible === 0}>
             <Icon name="copy" size={13} />
@@ -158,7 +151,7 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
       {total === 0 ? (
         <div className="panel ent-empty">
           <p><b>Aucune candidature envoyée pour l&apos;instant.</b></p>
-          <p>Quand une candidature du Pipeline passe en « Candidaté », elle arrive ici avec son entreprise, son étape et son issue.{wishlist ? "" : " La Wishlist s'affiche avec l'interrupteur au-dessus."}</p>
+          <p>Quand une candidature du Pipeline passe en « Candidaté », elle arrive ici avec son entreprise, son étape et son issue.</p>
           <Link className="tlink-btn" href="/pipeline">Ouvrir le Pipeline</Link>
         </div>
       ) : scoped.length === 0 ? (
@@ -174,7 +167,7 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
           <button type="button" className="tlink-btn" onClick={() => { setQuery(""); filterRef.current?.focus(); }}>Effacer le filtre</button>
         </div>
       ) : (
-        <BookTable groups={shown} grouped={grouped} sort={sort} onSort={setSort} today={today} subject="Tes candidatures" />
+        <BookTable groups={shown} grouped sort={sort} onSort={setSort} today={today} subject="Tes candidatures" />
       )}
     </main>
   );

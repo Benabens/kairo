@@ -96,6 +96,8 @@ function link(id: string, person_id: string, org_id: string, relation_kind: stri
     source_kind: "saisie",
     source_ref: null,
     created_at: "2025-12-01T09:00:00Z",
+    // `person_organization_set_updated_at` : la garde d'une annulation (201).
+    updated_at: "2025-12-01T09:00:00Z",
     ...x,
   };
 }
@@ -149,6 +151,7 @@ export function reseauFixtures(): FakeDb {
       link("d4000000-0000-4000-8000-000000000004", P.sam, O.nova, null),
     ],
     "reseau.interaction": [],
+    mcp_undo: [],
     my_opportunity: [{ id: OPTIVER_OFFER, title: "Trader Intern", company: "Optiver", score: 80, expired_at: null }],
     application: [
       {
@@ -207,6 +210,11 @@ export function reseauDb(opts: ReseauDbOptions = {}, db: FakeDb = reseauFixtures
         }
       }
       if (table === "reseau.interaction" && op === "insert" && opts.failInteraction) return err("XX000", "panne simulée");
+      if (table === "mcp_undo" && op === "insert") {
+        // Déclencheur `mcp_undo_guard` (201) : la base pose les dates, 7 jours au plus.
+        for (const r of rows)
+          Object.assign(r, { expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), undone_at: null, outcome: null });
+      }
       if (table === "reseau.person_organization" && (op === "insert" || op === "update")) {
         for (const r of rows) {
           if ("relation_kind" in r && r.relation_kind !== null && !RELATIONS.has(String(r.relation_kind))) {

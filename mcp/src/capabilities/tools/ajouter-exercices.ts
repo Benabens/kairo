@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, ENFANTS_EXERCICE, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, stableUuid } from "../../kairo/ecritures.js";
 import { interviewById } from "../../kairo/rattachement.js";
 import {
@@ -60,6 +61,7 @@ export default defineTool({
     entretien: entretienSaisi,
     ajoutes: z.array(z.object({ id: z.string().describe("Pour `ajouter_reponse`."), titre: z.string(), numero: z.number().int() })),
     deja_la: z.array(z.string()).describe("Titres déjà présents dans cet entretien : non ajoutés."),
+    annulation: annulationRef,
     message: z.string(),
   }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -106,6 +108,7 @@ export default defineTool({
         entretien,
         ajoutes: [],
         deja_la: skipped,
+        annulation: null,
         message: `Ces exercices sont déjà dans « ${label} » : rien n'a été ajouté.`,
       };
     }
@@ -131,21 +134,24 @@ export default defineTool({
     ]
       .filter(Boolean)
       .join(" ");
-    if ((await confirmer(ctx, question)) === "refuse") {
+    const apercu = planned.map((p, i) => ({ objet: `Exercices de « ${label} »`, avant: null, apres: `+ ${describe(p.fields, i)}` }));
+    if ((await confirmer(ctx, question, apercu)) === "refuse") {
       return {
         statut: "refusee" as const,
         entretien,
         ajoutes: [],
         deja_la: skipped,
+        annulation: null,
         message: "Tu n'as pas confirmé : rien n'a été ajouté.",
       };
     }
 
     const ajoutes: { id: string; titre: string; numero: number }[] = [];
+    const nouveaux: { id: string; titre: string }[] = [];
     for (const [i, p] of planned.entries()) {
       const id = stableUuid(ctx.user.userId, "ajouter_exercices", interview.id, p.key);
-      // Rejeu (id déjà là) : l'exercice est écrit, on le compte avec les autres.
-      await insertExercise(ctx.db, {
+      // Rejeu (id déjà là) : l'exercice est écrit, on le compte avec les autres (mais ce n'est pas cet appel qui l'a créé).
+      const created = await insertExercise(ctx.db, {
         id,
         importKey: mcpImportKey("exercise", interview.id, p.key),
         interviewId: interview.id,
@@ -153,13 +159,33 @@ export default defineTool({
         fields: p.fields,
       });
       ajoutes.push({ id, titre: inline(p.fields.title, 200), numero: existing.length + i + 1 });
+      if (created) nouveaux.push({ id, titre: inline(p.fields.title, 120) });
     }
+    // Une unité par exercice : celui qui a reçu une réponse ou une capture depuis reste, les autres partent.
+    const journal = new Journal();
+    if (nouveaux.length) {
+      const lus = await ctx.db
+        .from("interview_exercise")
+        .select("id,updated_at")
+        .in(
+          "id",
+          nouveaux.map((n) => n.id),
+        );
+      const depuis = new Map(((lus.data ?? []) as { id: string; updated_at: string }[]).map((r) => [r.id, r.updated_at]));
+      for (const n of nouveaux) {
+        journal
+          .unite(n.titre, `dans « ${label} »`, "retiré")
+          .ajout("interview_exercise", n.id, { depuis: depuis.get(n.id), sans_enfants: ENFANTS_EXERCICE });
+      }
+    }
+    const annulation = await enregistrer(ctx, "ajouter_exercices", journal);
     ctx.log.info("écriture", { action: "ajouter_exercices", count: ajoutes.length });
     return {
       statut: "ajoute" as const,
       entretien,
       ajoutes,
       deja_la: skipped,
+      annulation,
       message: [
         `${ajoutes.length} exercice${ajoutes.length > 1 ? "s" : ""} ajouté${ajoutes.length > 1 ? "s" : ""} à « ${label} ».`,
         skipped.length ? `Déjà là : ${skipped.join(", ")}.` : "",
@@ -172,6 +198,6 @@ export default defineTool({
 
   render(out) {
     const rows = out.ajoutes.map((a) => `${a.numero}. ${a.titre} · exercice ${a.id}`);
-    return [out.message, ...rows].join("\n");
+    return [`${out.message}${annulationTexte(out.annulation)}`, ...rows].join("\n");
   },
 });

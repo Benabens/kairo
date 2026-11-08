@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { addActivity, assertWriteAccess, candidatureForOffer, createCandidature, offerBrief, stableUuid } from "../../kairo/ecritures.js";
 import { readRecandidatures } from "../../kairo/recandidature.js";
 import { companyKey } from "../../kairo/ressources.js";
@@ -13,7 +14,7 @@ export default defineTool({
     "Ajoute à la Wishlist (colonne « Repéré ») une ou plusieurs offres d'une entreprise qui a refusé la personne — les ids " +
     "rendus par `recandidater`. Une seule confirmation pour le lot, qui rappelle le délai de recandidature noté s'il n'est pas " +
     "écoulé. Sans effet sur une offre déjà suivie. N'envoie aucune candidature et ne prépare aucun dossier " +
-    "(`preparer_candidature` seulement si la personne le demande).",
+    "(`preparer_candidature` seulement si la personne le demande). Rend un jeton `annuler` pour tout le lot.",
   input: z.object({
     offre_ids: z.array(uuidArg("offre_ids")).min(1).max(10).describe("Identifiants des offres (rendus par `recandidater`), 10 au plus."),
   }),
@@ -22,6 +23,7 @@ export default defineTool({
     ajoutees: z.array(candidatureRef),
     deja_suivies: z.array(candidatureRef),
     message: z.string(),
+    annulation: annulationRef,
   }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 
@@ -58,6 +60,7 @@ export default defineTool({
         ajoutees: [],
         deja_suivies: already,
         message: "Toutes ces offres sont déjà dans ton Pipeline.",
+        annulation: null,
       };
     }
     await assertWriteAccess(ctx.db);
@@ -67,16 +70,22 @@ export default defineTool({
       ? ` Attention : délai que tu as noté pas encore écoulé chez ${early.map((c) => `${c.entreprise} (possible dès le ${c.delai?.possible_des})`).join(", ")}.`
       : "";
     const list = offers.map((o) => `« ${offerLabel(o.offer)} »`).join(", ");
-    const decision = await confirmer(ctx, `Ajouter à ta Wishlist Kairo (colonne Repéré) : ${list} ?${warning}`);
+    const decision = await confirmer(
+      ctx,
+      `Ajouter à ta Wishlist Kairo (colonne Repéré) : ${list} ?${warning}`,
+      offers.map((o) => ({ objet: offerLabel(o.offer), avant: "pas dans ton Pipeline", apres: "Repéré (Wishlist)" })),
+    );
     if (decision === "refuse")
       return {
         statut: "refusee" as const,
         ajoutees: [],
         deja_suivies: already,
         message: "Tu n'as pas confirmé : rien n'a été ajouté à ta Wishlist.",
+        annulation: null,
       };
 
     const added = [];
+    const journal = new Journal();
     for (const { offer } of offers) {
       const saved = await createCandidature(ctx.db, {
         id: stableUuid(ctx.user.userId, "ajouter_wishlist", offer.id),
@@ -88,14 +97,16 @@ export default defineTool({
         already.push(ref);
         continue;
       }
-      await addActivity(ctx.db, {
-        id: stableUuid(ctx.user.userId, "recandidater_wishlist:activity", saved.id),
-        applicationId: saved.id,
-        type: "status_change",
-        content: `Ajouté à la Wishlist depuis un assistant (MCP) : recandidature après un refus (${offer.score === null ? "pas encore notée" : `note ${offer.score}`}).`,
-      });
+      const unite = journal.unite(offerLabel(offer), "Repéré (Wishlist)", "pas dans ton Pipeline");
+      unite.ajout("application", saved.id, { depuis: saved.updated_at, intacte: true });
+      const content = `Ajouté à la Wishlist depuis un assistant (MCP) : recandidature après un refus (${offer.score === null ? "pas encore notée" : `note ${offer.score}`}).`;
+      const activityId = stableUuid(ctx.user.userId, "recandidater_wishlist:activity", saved.id);
+      if (await addActivity(ctx.db, { id: activityId, applicationId: saved.id, type: "status_change", content })) {
+        unite.ajout("activity", activityId, { ecrit: { type: "status_change", content } });
+      }
       added.push(ref);
     }
+    const annulation = await enregistrer(ctx, "recandidater_wishlist", journal);
     ctx.log.info("écriture", { action: "recandidater_wishlist", created: added.length });
     return {
       statut: added.length > 0 ? ("ajoutees" as const) : ("deja_suivies" as const),
@@ -105,13 +116,14 @@ export default defineTool({
         added.length > 0
           ? `${added.length} offre${added.length > 1 ? "s" : ""} ajoutée${added.length > 1 ? "s" : ""} à ta Wishlist.`
           : "Déjà dans ton Pipeline.",
+      annulation,
     };
   },
 
   render(out) {
     const line = (c: z.infer<typeof candidatureRef>) =>
       `- ${c.offre ? `${c.offre.entreprise} — ${c.offre.titre}` : "(offre)"} — ${c.etape} · candidature ${c.id}`;
-    const parts = [out.message];
+    const parts = [`${out.message}${annulationTexte(out.annulation)}`];
     if (out.ajoutees.length) parts.push("Ajoutées :", ...out.ajoutees.map(line));
     if (out.deja_suivies.length) parts.push("Déjà suivies :", ...out.deja_suivies.map(line));
     return parts.join("\n");

@@ -289,7 +289,7 @@ export type ScrapeTrigger = "cron" | "manual";
  * Types de job (`llm_job.kind`, migrations 016 + 100) — même liste que scraper/llm_worker.py.
  * `rerank` : recalcul du classement, le seul qui n'appelle aucune IA (backend `none`).
  */
-export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan" | "rerank" | "research_read";
+export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan" | "rerank" | "research_read" | "apply_policy_read";
 export type LlmJobStatus = "queued" | "waiting" | "running" | "done" | "failed";
 export type LlmBackend = "claude-cli" | "sdk" | "none";
 
@@ -365,6 +365,8 @@ export interface Profile {
   workCountries: string[];
   /** Pays où il partirait avec un visa parrainé par l'employeur (ISO-2 ou `EU`). */
   visaCountries: string[];
+  /** Tous les pays sont envisagés avec visa ; ils portent le badge sans pénalité de zone. */
+  worldwide: boolean;
   /** Langues de travail, ISO 639-1. Vide = langue de l'annonce sans effet sur la note. */
   languages: string[];
   /** Faux = accueil du nouveau compte à faire : sans profil, la notation n'a pas de sens. */
@@ -386,6 +388,8 @@ export interface Studies {
   citizenships: string[];
   /** Année d'études en cours dans son cursus (1 à 8). */
   studyYear: number | null;
+  /** Année de diplôme prévue, déclarée (migration 204). */
+  graduationYear?: number | null;
 }
 
 /** Vue jointe pratique pour l'UI : opportunité + sa candidature éventuelle. */

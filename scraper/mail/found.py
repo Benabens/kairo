@@ -29,7 +29,8 @@ from mail.text import compact, contains_words, fold, key_of, squash
 # Les objets qui parlent d'une candidature (minuscules, sans accents). Large exprès : le modèle
 # lit ensuite, et un message qui ne parle d'aucune candidature n'est pas gardé.
 _SUBJECT = re.compile(
-    r"\b(your application|application (to|for|received|update|status|submitted|was sent)"
+    r"\b(your (job )?application|job application|application (to|for|received|update|status"
+    r"|submitted|was sent)"
     r"|thanks? (you )?for (applying|your application|your interest)|applying (to|for)"
     r"|applied (to|for)|(votre|ta) candidature|candidature (au|a|pour|chez|de|d)\b|postul"
     r"|bewerbung|interview|entretien|assessment|coding (challenge|test|exercise)|online test"
@@ -42,7 +43,7 @@ _SUBJECT = re.compile(
 _SUFFIX = re.compile(
     r"(?i)[\s,|:\-–—]*\b(university recruiting|campus recruiting|early careers?"
     r"|graduate recruitment|talent acquisition|talent team|recruiting team|recruitment team"
-    r"|hiring team|people team"
+    r"|hiring team|people team|human resources|ressources humaines"
     r"|recruiting|recruitment|recrutement|careers?|carrieres|talent|team|hr|rh|jobs|no-?reply)\s*$"
 )
 _PREFIX = re.compile(r"(?i)^\s*(the|l'|la|le|les)\s+")
@@ -73,6 +74,9 @@ def _sender_names(msg: Message) -> set[str]:
     if not (platforms.is_platform(host) or platforms.relays_for(host, msg.sender_local)):
         return set()
     names = {key_of(platforms.label(host)).split(" ")[0]}
+    hosted = platforms.hosted_ats(host)
+    if hosted:
+        names.add(compact(key_of(platforms.HOSTED_ATS[hosted])))
     named = platforms.TEST_PLATFORMS.get(platforms.registrable(host))
     if named:
         names.add(compact(key_of(named)))
@@ -136,6 +140,66 @@ def host_kind(
     if any(proof.of(host, local, posting=o.get("url"), **common) == "posting" for o in offers):
         return "posting"
     return proof.of(host, local, **common)
+
+
+def firm_names(company: str | None) -> list[str]:
+    """Les clés des noms de la firme de l'employeur cité au catalogue (`top_firms.yaml` : alias
+    EXPLICITES, relus à la main), lui compris ; vide hors catalogue. Remises à la base
+    (`found_names`, migration 200) pour qu'elle retrouve ses cartes sous un autre nom."""
+    return sorted(proof.index().names.get(key_of(company or ""), frozenset()))
+
+
+# L'intitulé DEVINÉ (migration 200, décision 2 de Ben du 04/11) : un employeur prouvé dont le
+# message n'écrit pas l'intitulé d'un poste — l'invitation à un test (« Your HackerRank IMC
+# Amsterdam SWE 2026/2027 Assessment Invitation »), un accusé sans poste (« Thank you for applying
+# to Scale AI »). La candidature est créée quand même, son intitulé « à confirmer ».
+_REPLY = re.compile(r"(?i)^\s*(re|fwd?|tr|aw|wg)\s*:\s*")
+_PIECES = re.compile(r"[^\s\-–—|:·,;!?()\[\]«»\"]+")
+_EDGE_START = {"your", "the", "re", "fwd", "fw"}
+_EDGE_END = {"invitation", "invite", "reminder"}
+_GENERIC = {
+    "thank", "thanks", "you", "for", "your", "application", "applications", "applying", "applied",
+    "apply", "to", "at", "the", "a", "an", "of", "with", "and", "in", "on", "update", "updates",
+    "status", "confirmation", "confirm", "received", "receipt", "we", "have", "has", "next", "step",
+    "steps", "complete", "completed", "invitation", "invite", "invited", "reminder", "important",
+    "interest", "job", "is", "are", "our", "re", "fwd", "fw", "votre", "ta", "candidature", "merci",
+    "pour", "de", "chez", "la", "le", "les",
+}  # fmt: skip
+
+
+def subject_title(
+    subject: str | None, company: str | None, *, platform: str | None = None
+) -> str | None:
+    """L'intitulé d'une candidature trouvée sans intitulé écrit : l'objet sans l'employeur (et
+    les noms de sa firme au catalogue), la plateforme, ni les mots d'invitation — « EMEA SEP 2027 »
+    pour « Your HackerRank JPMorganChase - EMEA SEP - 2027 Invitation » ; s'il ne reste que des
+    mots d'accusé, l'objet tel quel. Toujours des mots écrits dans l'objet ; None sans objet."""
+    text = squash(subject or "")
+    while (stripped := _REPLY.sub("", text)) != text:
+        text = stripped
+    text = text.strip()
+    if not text:
+        return None
+    pieces = _PIECES.findall(text)
+    keys = [key_of(p) for p in pieces]
+    employer = {key_of(company or ""), *proof.index().names.get(key_of(company or ""), ())}
+    named = {compact(key_of(n)) for n in [*platforms.TEST_PLATFORMS.values(), platform or ""]}
+    keep = [True] * len(pieces)
+    for i in range(len(pieces)):
+        for j in range(len(pieces), i, -1):
+            if " ".join(k for k in keys[i:j] if k) in employer - {""}:
+                keep[i:j] = [False] * (j - i)
+                break
+        if keep[i] and compact(keys[i]) in named - {""}:
+            keep[i] = False
+    rest = [p for p, k in zip(pieces, keep, strict=True) if k and key_of(p)]
+    while rest and key_of(rest[0]) in _EDGE_START:
+        rest.pop(0)
+    while rest and key_of(rest[-1]) in _EDGE_END:
+        rest.pop()
+    meaningful = any(w not in _GENERIC for p in rest for w in key_of(p).split())
+    title = " ".join(rest) if meaningful else text
+    return title[:300]
 
 
 _YEAR = re.compile(r"^(19|20)\d\d$")

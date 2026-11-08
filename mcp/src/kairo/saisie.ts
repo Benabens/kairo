@@ -385,16 +385,18 @@ export async function forgetCapture(sb: SupabaseClient, id: string): Promise<voi
   await sb.from("interview_file").delete().eq("id", id);
 }
 
-/** UPDATE de l'entretien conditionné par `updated_at` (modifié ailleurs → `conflit`, rien d'écrit). */
+/** UPDATE de l'entretien conditionné par `updated_at` (modifié ailleurs → `conflit`, rien d'écrit) ; rend le nouveau. */
 export async function updateInterview(
   sb: SupabaseClient,
   id: string,
   expectedUpdatedAt: string,
   patch: Record<string, unknown>,
-): Promise<void> {
-  const { data, error } = await sb.from("interview").update(patch).eq("id", id).eq("updated_at", expectedUpdatedAt).select("id");
+): Promise<string | undefined> {
+  const { data, error } = await sb.from("interview").update(patch).eq("id", id).eq("updated_at", expectedUpdatedAt).select("id,updated_at");
   if (error) throw saisieError(error);
-  if (((data ?? []) as unknown[]).length === 0) {
+  const rows = (data ?? []) as { updated_at?: string }[];
+  if (rows.length === 0) {
     throw new KairoError("conflit", "Cet entretien vient d'être modifié ailleurs : relis-le puis réessaie.");
   }
+  return rows[0]?.updated_at || undefined;
 }

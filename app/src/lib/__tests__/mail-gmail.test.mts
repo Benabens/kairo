@@ -7,6 +7,7 @@ import {
   backfillLine,
   connectResult,
   gmailFull,
+  gmailNeedsReconnect,
   parseGmailBox,
   parseSlots,
   scopeIsReadOnly,
@@ -103,6 +104,12 @@ test("la boîte connectée et son rattrapage, en clair", () => {
   assert.equal(backfillLine({ ...box, backfillDoneAt: "2026-10-22T11:00:00Z" }), "Rattrapage depuis le 1 juil. : terminé · 120 e-mails relus, 9 candidatures trouvées");
   assert.equal(backfillLine({ ...box, backfillUntil: null, backfillRead: 0, backfillFound: 0 }), "Rattrapage depuis le 1 juil. : il démarre à la première lecture");
   assert.equal(parseGmailBox({ address: "x" }), null);
+});
+
+test("l'incident Gmail expiré est reconnu pour le bandeau global", () => {
+  const box = parseGmailBox({ connected_at: "2026-11-07T08:00:00Z", error: "Autorisation Gmail retirée ou expirée : reconnecte Gmail dans Courrier" });
+  assert.equal(gmailNeedsReconnect(box), true);
+  assert.equal(gmailNeedsReconnect({ ...box!, error: "débit limité" }), false);
 });
 
 test("complète : plus de place et pas déjà connectée", () => {

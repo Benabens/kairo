@@ -27,6 +27,7 @@ const ENTRY = [
   'export { planLink, stepOfKind } from "./interviews/link";',
   'export { planTestDone, testIsBehind, testDoneSummary, TEST_DONE_STEP } from "./interviews/outcome";',
   'export { STEP_LABELS } from "./timeline";',
+  'export { planStep } from "./step-plan";',
   'export { toRow as echeanceRow } from "./agenda/echeance";',
 ].join("\n");
 

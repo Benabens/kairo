@@ -30,6 +30,15 @@ drop_db() { psql "$VERIFY_DB_URL" -Xq -c "drop database if exists $DB" >/dev/nul
 trap drop_db EXIT
 
 psql "$TARGET" -Xq -v ON_ERROR_STOP=1 -f "$HERE/prelude.sql"
+# Rôles visés par les droits du dump, créés vides sur le serveur d'essai : un rôle ajouté par
+# une migration (kairo_mcp, 187, le 27/10) faisait échouer la restauration d'essai, donc toute
+# la sauvegarde de la nuit, jusqu'au 08/11. Lus dans le dump, jamais listés à la main.
+pg_restore --schema-only -f - "$DIR/kairo-data.dump" 2>/dev/null \
+  | grep -E '^(GRANT|REVOKE) ' | grep -oE ' (TO|FROM) [a-z_][a-z0-9_]*' | awk '{print $2}' | sort -u \
+  | while read -r role; do
+      [ "$role" = "public" ] && continue
+      psql "$TARGET" -Xq -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = '$role') then execute format('create role %I nologin', '$role'); end if; end \$\$" >/dev/null 2>&1 || true
+    done
 # Comptes : le déclencheur d'inscription posé sur auth.users appelle une fonction de
 # `public` qui n'existe pas encore à cet instant — avertissement attendu, d'où `|| true`.
 # Le contrôle qui compte est la comparaison des lignes plus bas.

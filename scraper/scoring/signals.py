@@ -28,13 +28,15 @@ import re
 import unicodedata
 from collections import Counter
 
+import fit
+
 from .eligibility import RESEARCH_KIND
 from .geo import countries_of, region_of
 
 # À incrémenter quand la lecture change : les annonces sont alors relues (rerank.py).
 # 2 (13/10/2026) : tournures françaises du niveau, stage de six mois en France, type de
 # contrat d'une annonce rangée en stage (`role`). 4 (21/10) : une région à la place d'un lieu.
-VERSION = 4
+VERSION = 5
 
 _TEXT_EXPECTED = frozenset({"internship", "job"})  # espaces où une annonce a un texte
 _LEVEL_RANK = {"bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
@@ -837,6 +839,52 @@ def read(offer: dict) -> dict:
         if isinstance(research, dict) and isinstance(research.get("conditions"), list):
             facts["eligibility"] = research["conditions"]
     else:
+        conditions: list[dict] = []
+        degree_country = requirements.get("degree_country") or {}
+        if degree_country.get("value") and degree_country.get("quote"):
+            conditions.append({
+                "kind": "enrolled_country",
+                "quote": degree_country["quote"],
+                "countries": [degree_country["value"]],
+            })
+        citizenship = requirements.get("citizenship_countries") or {}
+        if citizenship.get("value") and citizenship.get("quote"):
+            conditions.append({
+                "kind": "citizenship",
+                "quote": citizenship["quote"],
+                "countries": citizenship["value"],
+            })
+        graduation = requirements.get("graduation_year") or {}
+        if graduation.get("value") and graduation.get("quote"):
+            conditions.append({
+                "kind": "graduation_year",
+                "quote": graduation["quote"],
+                "year_min": graduation["value"],
+                "year_max": graduation["value"],
+            })
+        stage = requirements.get("study_stage") or {}
+        if stage.get("value") == "final_master" and stage.get("quote"):
+            conditions.append({
+                "kind": "study_stage", "quote": stage["quote"], "value": "final_master"
+            })
+        start = requirements.get("start_window") or {}
+        parsed_start = fit.parse_window(start.get("value"))
+        if parsed_start and start.get("quote"):
+            conditions.append({
+                "kind": "available_from", "quote": start["quote"],
+                "start": f"{parsed_start[0][0]:04d}-{parsed_start[0][1]:02d}",
+            })
+        contract = requirements.get("contract_type") or {}
+        if (
+            space == "internship"
+            and contract.get("value") == "work_study"
+            and contract.get("quote")
+        ):
+            conditions.append({
+                "kind": "contract_type", "quote": contract["quote"], "value": "work_study"
+            })
+        if conditions:
+            facts["eligibility"] = conditions
         facts.update(_level(title, description, requirements, space, countries))
     # « Bachelor Thesis », « Bac+3 » : le titre dit que le bachelor suffit. Rien à retenir
     # comme exigence, mais le niveau n'est pas inconnu pour autant.

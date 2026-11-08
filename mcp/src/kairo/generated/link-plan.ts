@@ -1,6 +1,6 @@
 // Généré par `npm run sync:link` depuis app/src/lib/interviews/link.ts (et ce qu'il importe). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : ff50d4eba2a9f9b2c202e8f0d81e309e47b3028786eb161c9b0090979baabb64
+// Empreinte du regroupement : 839617d2b035e6cbd7bd56774cb3eb986391824c1c79ce9e5331c52ae3649a4f
 // @ts-nocheck — typé par la façade src/kairo/rattachement.ts.
 
 // ../app/src/lib/constants.ts
@@ -622,4 +622,4 @@ function testDoneSummary(plan) {
   ].join("");
 }
 
-export { planLink, planTestDone, STEP_LABELS, stepOfKind, TEST_DONE_STEP, testDoneSummary, testIsBehind, toRow as echeanceRow };
+export { planLink, planStep, planTestDone, STEP_LABELS, stepOfKind, TEST_DONE_STEP, testDoneSummary, testIsBehind, toRow as echeanceRow };

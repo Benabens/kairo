@@ -191,6 +191,7 @@ class PlanCapTests(unittest.TestCase):
                 plans.estimate_usd(kind, lim["cv_sheets_per_month"])
                 for kind in ("cv_sheet", "cv_jury")
             )
+            + plans.estimate_usd("cv_chat", lim["cv_chat_turns_per_month"])
         )
         self.assertLess(worst, plans.spend_cap_usd(plans.PRO))
 

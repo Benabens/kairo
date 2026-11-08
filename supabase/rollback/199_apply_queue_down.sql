@@ -1,106 +1,11 @@
--- Retour arrière de la 193 (écrire à un labo). Les responsables de labo, leurs publications et les
--- brouillons du compte sont EFFACÉS ; les offres privées et candidatures créées restent (Pipeline).
--- Le type de job `lab_contact` reste admis (inoffensif) ; ses jobs en file sont retirés.
--- Attention : sans la 193, une candidature `lab_request` restante retrouve l'adresse de la page du
--- labo et le nom de l'établissement dans le Courrier (155, 176) — elle se rattacherait alors par le
--- domaine de l'université. La passer en « Ignorée » d'abord si le Courrier tourne.
-delete from public.llm_job where kind = 'lab_contact' and status in ('queued', 'waiting');
--- Courrier : `mail_candidates` (155) et `mail_offers_of` (176) tels qu'avant la 193.
-drop function if exists public.mail_candidates(uuid);
-create or replace function public.mail_candidates(p_user uuid)
-returns table (
-  application_id uuid, status text, current_step text, company text, title text, url text,
-  keys text[], domains text[], last_event_at timestamptz
-)
-language sql stable
-security definer
-set search_path = ''
-as $$
-  with mine as (
-    select a.id, a.status, a.current_step, a.updated_at, o.company, o.title, o.url,
-           array(
-             select distinct k from (
-               select reseau.organization_match_key(o.company) as k
-               union
-               select other.match_key
-               from reseau.organization_alias named
-               join reseau.organization_alias other
-                 on other.organization_id = named.organization_id and other.owner_id = named.owner_id
-               where named.owner_id = p_user
-                 and named.match_key = reseau.organization_match_key(o.company)
-             ) ks
-             where k <> ''
-             order by k
-           ) as keys
-    from public.application a
-    join public.opportunity o on o.id = a.opportunity_id
-    where a.user_id = p_user and a.status <> 'ignored'
-  )
-  select m.id, m.status, m.current_step, m.company, m.title, m.url, m.keys,
-         array(
-           select distinct mm.sender_domain
-           from public.mail_message mm
-           join public.application a2 on a2.id = mm.application_id
-           join public.opportunity o2 on o2.id = a2.opportunity_id
-           where mm.user_id = p_user and mm.fate = 'applied' and mm.decided_by = 'person'
-             and reseau.organization_match_key(o2.company) = any (m.keys)
-           order by 1
-         ),
-         (select max(e.occurred_at) from public.application_event e
-           where e.application_id = m.id and e.occurred_at <= now())
-  from mine m
-  order by m.updated_at desc
-  limit 500
-$$;
-revoke all on function public.mail_candidates(uuid) from public, anon, authenticated;
-grant execute on function public.mail_candidates(uuid) to service_role;
-create or replace function public.mail_offers_of(p_user uuid, p_company text, p_links text[] default '{}')
-returns table (id uuid, title text, url text, by_link boolean)
-language sql stable
-security definer
-set search_path = ''
-as $$
-  with keys as (
-    select public.mail_keys_of(p_user, p_company) as ks
-  ), links as (
-    select coalesce(array_agg(distinct public.kairo_url_key(x.l)), '{}') as ls
-    from (select l from unnest(coalesce(p_links, '{}'::text[])) l
-           where l ~ '^https://[^\s<>"]+$' and char_length(l) <= 2000
-           limit 30) x
-  ), hits as (
-    -- Par le nom : les offres vivantes (index `opportunity_company_key_idx`, 152 ; 4 ms au lieu
-    -- de 400 sur le catalogue du 22/10). Par un lien du message : toutes, même retirées (index
-    -- `opportunity_url_key_idx`, 096), toujours de cet employeur.
-    select coalesce(o.duplicate_of, o.id) as kept, false as by_link
-    from public.opportunity o, keys
-    where cardinality(keys.ks) > 0 and o.expired_at is null
-      and public.company_key(o.company) = any (keys.ks)
-    union all
-    select coalesce(o.duplicate_of, o.id), true
-    from public.opportunity o, keys, links
-    where cardinality(keys.ks) > 0 and cardinality(links.ls) > 0
-      and o.url_key = any (links.ls) and public.company_key(o.company) = any (keys.ks)
-  ), kept as (
-    select h.kept, bool_or(h.by_link) as by_link from hits h group by h.kept
-  )
-  select o.id, o.title, o.url, h.by_link
-  from kept h
-  join public.opportunity o on o.id = h.kept
-  where public.mail_offer_visible(p_user, o.id)
-  order by h.by_link desc, o.scraped_at desc, o.id
-  limit 500
-$$;
-revoke all on function public.mail_offers_of(uuid, text, text[]) from public, anon, authenticated;
-grant execute on function public.mail_offers_of(uuid, text, text[]) to service_role;
-drop function if exists public.lab_request_draft(uuid, text[]);
-drop function if exists public.lab_request_papers(uuid);
-drop function if exists public.lab_open_job(uuid);
-drop table if exists public.lab_draft;
-drop table if exists public.lab_paper;
-drop trigger if exists lab_contact_guard on public.lab_contact;
-drop table if exists public.lab_contact;
-drop function if exists public.lab_contact_guard();
-delete from public.rate_limit_rule where scope in ('lab_papers', 'lab_draft');
+-- Retour arrière de la 199 (file à candidater). Les règles des firmes, les noms du catalogue et
+-- l'état du job de lecture sont EFFACÉS (rejouables : `apply_policy.py aliases|sync|seed --apply`).
+-- `inbox_view` reprend le corps de la 192 (sans `standing`), `company_alias_groups` celui de la 150
+-- (Réseau du compte seul). Le type de job `apply_policy_read` reste admis (inoffensif) ; ses jobs
+-- en file sont retirés. Rien d'un compte n'est touché (candidatures, Réseau, délais notés).
+delete from public.llm_job where kind = 'apply_policy_read' and status in ('queued', 'waiting');
+
+drop function if exists public.inbox_queue(date, integer, text, text, text, text, integer, boolean, text[]);
 
 create or replace function public.inbox_view(
   p_space      text,
@@ -319,9 +224,43 @@ $$;
 revoke all on function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer) from public, anon;
 grant execute on function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer) to authenticated, service_role;
 
--- 190 (vitesse) : ses tris en mémoire. `create or replace` remet la configuration de la
--- fonction à zéro ; sans ceci, la 193 appliquée après la 190 rendrait l'Inbox lente.
+-- 190 (vitesse) : ses tris en mémoire.
 alter function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer)
   set work_mem = '16MB';
+
+
+create or replace function public.company_alias_groups()
+returns table (organization_id uuid, keys text[])
+language sql stable security invoker
+set search_path = pg_catalog, public, reseau
+as $$
+  select a.organization_id, array_agg(distinct a.match_key order by a.match_key) as keys
+  from reseau.organization_alias a
+  where a.owner_id = (select auth.uid())
+  group by a.organization_id
+  having count(distinct a.match_key) > 1
+$$;
+
+revoke all on function public.company_alias_groups() from public, anon;
+grant execute on function public.company_alias_groups() to authenticated;
+
+drop function if exists public.inbox_standing(uuid[], date);
+drop function if exists public.company_apply_policy_sync_postings(jsonb);
+drop function if exists public.company_apply_policy_put(jsonb);
+drop function if exists public.kairo_company_groups();
+drop function if exists public.kairo_account_required(text);
+drop function if exists public.kairo_offer_platform(text, text);
+drop function if exists public.kairo_is_official_url(text);
+drop function if exists public.kairo_is_aggregator(text);
+drop function if exists public.kairo_url_host(text);
+drop function if exists public.kairo_post_key(text);
+drop function if exists public.kairo_window_start(date, text);
+drop function if exists public.kairo_add_wait(date, text);
+drop function if exists public.kairo_wait_interval(text);
+drop table if exists public.company_policy_read;
+drop table if exists public.company_apply_policy;
+drop function if exists public.company_apply_policy_normalize();
+drop table if exists public.company_alias;
+drop function if exists public.company_alias_normalize();
 
 notify pgrst, 'reload schema';

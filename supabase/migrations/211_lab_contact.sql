@@ -1,6 +1,7 @@
 -- =============================================================================
--- 193 — Recherche en labo, partie 2 : écrire à un labo (26/10/2026, docs/recherche/RAPPORT.md).
---   Écrite comme 188, renumérotée 193 le 26/10 (après la 192, ex-187, de la partie 1).
+-- 211 — Recherche en labo, partie 2 : écrire à un labo (26/10/2026, docs/recherche/RAPPORT.md).
+--   Écrite comme 188, renumérotée 193 le 26/10 (après la 192, ex-187, de la partie 1),
+--   puis 211 le 08/11 (la 207 de main était en prod ; 208-210 prises par des branches ouvertes).
 --
 -- La personne ajoute un responsable de labo (CONTEXT.md) — son nom, son établissement, la page
 -- qu'elle donne, et pour lire ses publications l'identifiant ORCID ou OpenAlex qu'elle colle.
@@ -28,7 +29,7 @@
 -- ADDITIVE : trois tables, deux fonctions, un type de job, une fonction réécrite à l'identique sauf
 -- la liste des types. Rejouable. Suppose 192. À appliquer AVANT le déploiement de l'app (sans
 -- elle, l'onglet « Écrire à un labo » dit qu'il n'est pas encore ouvert).
--- Retour arrière : supabase/rollback/193_lab_contact_down.sql.
+-- Retour arrière : supabase/rollback/211_lab_contact_down.sql.
 -- =============================================================================
 
 create table if not exists public.lab_contact (
@@ -53,7 +54,7 @@ create table if not exists public.lab_contact (
 );
 
 comment on table public.lab_contact is
-  'Responsables de labo ajoutés par le compte (193) — jamais trouvés par Kairo — et leur demande à un labo (offre privée lab_request).';
+  'Responsables de labo ajoutés par le compte (211) — jamais trouvés par Kairo — et leur demande à un labo (offre privée lab_request).';
 
 create index if not exists lab_contact_user_idx on public.lab_contact (user_id, created_at desc);
 create unique index if not exists lab_contact_one_per_person on public.lab_contact
@@ -106,7 +107,7 @@ create table if not exists public.lab_paper (
 );
 
 comment on table public.lab_paper is
-  'Publications publiques d''un responsable de labo, lues dans OpenAlex (CC0) par le worker (193).';
+  'Publications publiques d''un responsable de labo, lues dans OpenAlex (CC0) par le worker (211).';
 
 create index if not exists lab_paper_contact_idx on public.lab_paper (lab_contact_id, position);
 create index if not exists lab_paper_user_idx on public.lab_paper (user_id);
@@ -128,7 +129,7 @@ create table if not exists public.lab_draft (
 );
 
 comment on table public.lab_draft is
-  'Brouillons de prise de contact avec un labo (193) : écrits par le worker, vérifiés par le code, jamais envoyés par Kairo.';
+  'Brouillons de prise de contact avec un labo (211) : écrits par le worker, vérifiés par le code, jamais envoyés par Kairo.';
 
 create index if not exists lab_draft_contact_idx on public.lab_draft (lab_contact_id, created_at desc);
 create index if not exists lab_draft_user_day_idx on public.lab_draft (user_id, created_at);
@@ -193,8 +194,8 @@ grant select, insert, update, delete on public.lab_contact, public.lab_paper, pu
 -- --- cadence ------------------------------------------------------------------------------------
 
 insert into public.rate_limit_rule (scope, max_hits, window_seconds, note) values
-  ('lab_papers', 30, 3600, 'Écrire à un labo : lectures de publications demandées (193)'),
-  ('lab_draft', 20, 3600, 'Écrire à un labo : brouillons demandés (193)')
+  ('lab_papers', 30, 3600, 'Écrire à un labo : lectures de publications demandées (211)'),
+  ('lab_draft', 20, 3600, 'Écrire à un labo : brouillons demandés (211)')
 on conflict (scope) do nothing;
 
 -- --- le type de job `lab_contact` (même règle que la 177) -----------------------------------
@@ -383,7 +384,7 @@ as $$
            join public.opportunity o2 on o2.id = a2.opportunity_id
            where mm.user_id = p_user and mm.fate = 'applied' and mm.decided_by = 'person'
              and reseau.organization_match_key(o2.company) = any (m.keys)
-             -- La réponse d'un labo ne fait pas de l'université un domaine connu (193).
+             -- La réponse d'un labo ne fait pas de l'université un domaine connu (211).
              and o2.kind is distinct from 'lab_request'
            order by 1
          ) end,
@@ -430,7 +431,7 @@ as $$
   from kept h
   join public.opportunity o on o.id = h.kept
   where public.mail_offer_visible(p_user, o.id)
-    and o.kind is distinct from 'lab_request'  -- 193 : la page d'un labo ne prouve pas un employeur
+    and o.kind is distinct from 'lab_request'  -- 211 : la page d'un labo ne prouve pas un employeur
   order by h.by_link desc, o.scraped_at desc, o.id
   limit 500
 $$;
@@ -438,7 +439,8 @@ revoke all on function public.mail_offers_of(uuid, text, text[]) from public, an
 grant execute on function public.mail_offers_of(uuid, text, text[]) to service_role;
 
 -- -----------------------------------------------------------------------------
--- Inbox : le type `lab_request` est connu (corps de la 192, liste des types étendue).
+-- Inbox : le type `lab_request` est connu (corps de la 205, la dernière en prod au 08/11 ; liste
+-- des types étendue, rien d'autre).
 -- -----------------------------------------------------------------------------
 create or replace function public.inbox_view(
   p_space      text,
@@ -461,6 +463,13 @@ language sql stable security invoker
 set search_path = pg_catalog, public
 as $$
 with
+-- Racines déjà suivies : calculées une fois, puis jointes à la boîte.
+mine as materialized (
+  select distinct coalesce(o.duplicate_of, o.id) as posting_id
+  from public.application a
+  join public.opportunity o on o.id = a.opportunity_id
+  where a.user_id = (select public.kairo_uid())
+),
 -- Boîte de l'espace : tout ce qui n'a pas de candidature ni n'est retiré, avec les valeurs dérivées.
 box as materialized (
   select
@@ -504,8 +513,9 @@ box as materialized (
   from public.opportunity o
   left join public.opportunity_user ou
     on ou.opportunity_id = o.id and ou.user_id = (select public.kairo_uid())
+  left join mine m on m.posting_id = coalesce(o.duplicate_of, o.id)
   where o.space = p_space
-    and not exists (select 1 from public.application a where a.opportunity_id = o.id and a.user_id = (select public.kairo_uid()))
+    and m.posting_id is null
     and o.expired_at is null  -- 125 : une annonce retirée n'est plus à trier
 ),
 -- Filtres : palier coché, puis type, source, contact et échéance (inbox.ts `matchesDue`).
@@ -636,6 +646,10 @@ select jsonb_build_object(
     from headers where not beyond or beyond_rank <= 6),
   'beyondHidden', (select count(*) from headers where beyond and beyond_rank > 6),
   'offset', p_offset,
+  -- 199 : la file à candidater — pour les lignes de la fenêtre, déjà candidaté dans la firme,
+  -- drapeau sourcé, adresse directe (`inbox_standing`, référence lib/apply-standing.ts).
+  'standing', public.inbox_standing(
+    array(select s.id from sequence s where s.idx > p_offset and s.idx <= p_offset + p_limit), p_today),
   -- Lignes de la fenêtre : mêmes colonnes que le reste de l'app (data.ts OPPORTUNITY_COLUMNS).
   'rows', (
     select coalesce(jsonb_agg(jsonb_build_object(
@@ -658,7 +672,7 @@ revoke all on function public.inbox_view(text, date, timestamptz, text, text, te
 grant execute on function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer) to authenticated, service_role;
 
 -- 190 (vitesse) : ses tris en mémoire. `create or replace` remet la configuration de la
--- fonction à zéro ; sans ceci, la 193 appliquée après la 190 rendrait l'Inbox lente.
+-- fonction à zéro ; sans ceci, la 211 appliquée après la 190 rendrait l'Inbox lente.
 alter function public.inbox_view(text, date, timestamptz, text, text, text[], text[], text[], text, boolean, uuid[], text[], integer, integer)
   set work_mem = '16MB';
 

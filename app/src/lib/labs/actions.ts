@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Écrire à un labo — actions serveur (migration 193). Vercel n'appelle jamais un modèle ni
+ * Écrire à un labo — actions serveur (migration 211). Vercel n'appelle jamais un modèle ni
  * OpenAlex : il écrit la demande, le worker la lit (job `lab_contact`). Tout passe sous la
  * session du compte (RLS, verrou du paywall, cadence des RPC) ; aucun contenu au journal.
  */

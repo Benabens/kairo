@@ -13,5 +13,6 @@ COPY dump.sh verify.sh prelude.sql nightly.sh ./
 
 # initdb refuse root : tout tourne sous l'utilisateur `postgres` de l'image.
 USER postgres
+# Reconstruit le 08/11/2026 : snapshot Railway de 02ee84c illisible (build sans journal), builder DOCKERFILE explicite.
 # Pas le docker-entrypoint.sh de l'image (il démarrerait un serveur) : la passe, puis la sortie.
 ENTRYPOINT ["/backup/nightly.sh"]

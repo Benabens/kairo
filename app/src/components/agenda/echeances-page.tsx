@@ -5,8 +5,9 @@
  * doit être, et quand — entretiens, tests en ligne, relances qu'elle a programmées, ses leviers,
  * rappels du Réseau, rappels de préparation ; lus surtout dans ses e-mails, ou ajoutés par elle.
  * Décisions de Ben du 28/10 : pas les dates limites des offres (l'Inbox les filtre) ; une échéance
- * passée sort de la liste, sans « en retard » ni rouge (« Voir les passées », replié). Jour par
- * jour (agenda) ou à la suite (liste) ;
+ * passée sort de la liste, sans « en retard » ni rouge. Retours du 02/11 : une seule vue, la liste ;
+ * cochée, une échéance reste à sa place, estompée, jusqu'à sa date (`listedOf`) ; un seul
+ * interrupteur, « Afficher les passées », remplace « Afficher les faites » et le repli du bas ;
  * « Coller un bilan » les met à jour d'un coup (rien n'est écrit sans validation) ; « Copier pour
  * un agent IA » et « Exporter (.ics) » les sortent de Kairo. Même source qu'Aujourd'hui.
  */
@@ -18,9 +19,8 @@ import { Icon, type IconName } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { Check } from "@/components/ui/check";
 import { OfferLink } from "@/components/ui/offer-link";
-import { bucketsOf, longDay, pastOf, shortWhen, toIcs, toMarkdown, upcomingOf, type AgendaEntry } from "@/lib/agenda/agenda";
+import { behindOf, listedOf, shortWhen, toIcs, toMarkdown, upcomingOf, type AgendaEntry } from "@/lib/agenda/agenda";
 import type { Echeance, EcheanceKind } from "@/lib/agenda/echeance";
-import { addDays } from "@/lib/dashboard";
 import { formatDateShort } from "@/lib/format";
 import { levierHref } from "@/lib/leviers/levier";
 import { useNetworkStore } from "@/lib/reseau/store";
@@ -51,16 +51,15 @@ export function EcheancesPage() {
   const store = useAppStore();
   const router = useRouter();
   const netStore = useNetworkStore();
-  const [view, setView] = useState<"agenda" | "liste">("agenda");
-  const [showDone, setShowDone] = useState(false);
+  const [showPast, setShowPast] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [editing, setEditing] = useState<Echeance | "new" | null>(null);
 
   const { available, entries, today } = useAgendaEntries();
   const open = upcomingOf(entries, today);
-  const past = pastOf(entries, today);
+  const listed = listedOf(entries, today);
+  const past = behindOf(entries, today);
   const undated = open.filter((x) => !x.day).length;
-  const done = entries.filter((x) => x.done);
 
   const openEntry = (x: AgendaEntry) => {
     if (x.echeance && available) return setEditing(x.echeance);
@@ -99,13 +98,7 @@ export function EcheancesPage() {
           <div>
             <h1>Échéances</h1>
             <p className="page-sum">
-              <b>{open.length} à venir</b>
-              {undated ? (
-                <>
-                  <span className="sep">·</span>
-                  {undated} sans date
-                </>
-              ) : null}
+              {open.length === 0 ? "Rien à venir" : `${open.length} à venir${undated ? `, dont ${undated} sans date` : ""}`}
             </p>
           </div>
           <div className="ech-actions">
@@ -134,51 +127,30 @@ export function EcheancesPage() {
           </p>
         ) : null}
 
-        <div className="ech-bar">
-          <div className="seg" role="group" aria-label="Vue">
-            {(["agenda", "liste"] as const).map((v) => (
-              <button key={v} type="button" className={view === v ? "on" : undefined} aria-pressed={view === v} onClick={() => setView(v)}>
-                {v === "agenda" ? "Jour par jour" : "Liste"}
-              </button>
-            ))}
+        {past.length ? (
+          <div className="ech-bar">
+            <Switch label={`Afficher les passées (${past.length})`} checked={showPast} onChange={(e) => setShowPast(e.currentTarget.checked)} />
           </div>
-          {done.length ? <Switch label={`Afficher les faites (${done.length})`} checked={showDone} onChange={(e) => setShowDone(e.currentTarget.checked)} /> : null}
-        </div>
+        ) : null}
 
-        {open.length === 0 ? (
+        {listed.length === 0 ? (
           <div className="panel empty ech-empty">
             <b>Aucune échéance à venir.</b>
             <p>
-              Colle ton bilan de la semaine, ou ajoute un entretien : Kairo les range jour par jour. Les tests et entretiens lus dans tes e-mails arrivent ici seuls.
+              Colle ton bilan de la semaine, ou ajoute un entretien. Les tests et entretiens lus dans tes e-mails arrivent ici seuls.
             </p>
           </div>
-        ) : view === "agenda" ? (
-          <AgendaView entries={open} today={today} onOpen={openEntry} onToggle={toggle} />
         ) : (
-          <ListView entries={open} onOpen={openEntry} onToggle={toggle} />
+          <ListView label="Échéances à venir" entries={listed} onOpen={openEntry} onToggle={toggle} />
         )}
 
-        {past.length ? (
-          <details className="ech-past">
-            <summary>
-              <Icon name="chevronRight" size={13} strokeWidth={2} className="ech-past-chev" />
-              Voir les passées <span className="dcount">{past.length}</span>
-            </summary>
-            <div className="ech-rows">
-              {past.map((x) => (
-                <Row key={x.id} x={x} dated onOpen={openEntry} onToggle={toggle} />
-              ))}
-            </div>
-          </details>
-        ) : null}
-
-        {showDone && done.length ? (
-          <section className="ech-group ech-done" aria-labelledby="ech-done">
-            <h2 id="ech-done">
-              Faites <span className="dcount">{done.length}</span>
+        {showPast && past.length ? (
+          <section className="ech-group ech-past" aria-labelledby="ech-past">
+            <h2 id="ech-past">
+              Passées <span className="dcount">{past.length}</span>
             </h2>
             <div className="ech-rows">
-              {done.map((x) => (
+              {past.map((x) => (
                 <Row key={x.id} x={x} dated onOpen={openEntry} onToggle={toggle} />
               ))}
             </div>
@@ -191,41 +163,9 @@ export function EcheancesPage() {
   );
 }
 
-function AgendaView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry[]; today: string; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
+function ListView({ label, entries, onOpen, onToggle }: { label: string; entries: AgendaEntry[]; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
   return (
-    <>
-      {bucketsOf(entries, today).map((b) => {
-        const byDay = b.key === "semaine" || b.key === "plus_tard";
-        const days = byDay ? [...new Set(b.entries.map((x) => x.day!))] : [null];
-        return (
-          <section key={b.key} className={`ech-group ech-${b.key}`} aria-labelledby={`ech-${b.key}`}>
-            <h2 id={`ech-${b.key}`}>
-              {b.label}
-              {b.key === "aujourdhui" || b.key === "demain" ? <span className="ech-date">{longDay(b.key === "aujourdhui" ? today : addDays(today, 1))}</span> : null}
-              <span className="dcount">{b.entries.length}</span>
-            </h2>
-            {days.map((day) => (
-              <div key={day ?? "all"} className="ech-day" role={day ? "group" : undefined} aria-label={day ? longDay(day) : undefined}>
-                {day ? <p className="ech-dayhead" aria-hidden="true">{cap(longDay(day))}</p> : null}
-                <div className="ech-rows">
-                  {b.entries
-                    .filter((x) => !day || x.day === day)
-                    .map((x) => (
-                      <Row key={x.id} x={x} onOpen={onOpen} onToggle={onToggle} />
-                    ))}
-                </div>
-              </div>
-            ))}
-          </section>
-        );
-      })}
-    </>
-  );
-}
-
-function ListView({ entries, onOpen, onToggle }: { entries: AgendaEntry[]; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
-  return (
-    <section className="ech-group" aria-label="Toutes les échéances">
+    <section className="ech-group" aria-label={label}>
       <div className="ech-rows">
         {entries.map((x) => (
           <Row key={x.id} x={x} dated onOpen={onOpen} onToggle={onToggle} />
@@ -234,8 +174,6 @@ function ListView({ entries, onOpen, onToggle }: { entries: AgendaEntry[]; onOpe
     </section>
   );
 }
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Le corps d'une ligne : la page d'un levier ou d'un plan de préparation, sinon un bouton qui ouvre l'échéance (formulaire) ou le contact. */
 function MainTarget({ x, onOpen, children }: { x: AgendaEntry; onOpen: (x: AgendaEntry) => void; children: ReactNode }) {

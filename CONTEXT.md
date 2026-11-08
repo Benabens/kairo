@@ -326,11 +326,19 @@ _Avoid_ : parsing, extraction
 Une Ligne qui a une Fiche mais n'est plus dans le CV actuel ; elle est gardée tant que la personne ne la supprime pas.
 
 **Fiche** :
-Tout ce qui prépare une Ligne : Histoire, Chiffres, Liens, Diagramme, Questions, Pièges, À ne pas affirmer, Notes.
-_Avoid_ : carte, note de préparation
+Tout ce que la personne sait d'une Ligne, rangé en rubriques : Contexte, Ce que j'ai fait, Résultats, Stack, Liens, Questions probables, Pièges ; chaque fait renvoie à sa Source.
+_Avoid_ : carte, note de préparation, formulaire
+
+**Discussion** :
+L'échange, au clavier ou à la voix, entre la personne et Kairo sur une Ligne : Kairo pose les questions d'un recruteur, relance sur les chiffres et le rôle exact, et range ce qu'elle dit dans la Fiche.
+_Avoid_ : chat, conversation, entretien (un Entretien est un vrai rendez-vous)
+
+**Matériau** :
+Ce que la personne verse sur une Ligne sans le dire dans la Discussion : un texte, des notes, le résumé d'un dépôt de code, d'un document ou d'une conversation, envoyé depuis Claude ; une Source au même titre que ce qu'elle dit.
+_Avoid_ : pièce jointe, document (un Document est un fichier du copilote)
 
 **Histoire** :
-Le récit d'une Ligne en quatre temps (situation, objectif, ce que la personne a fait, résultat).
+L'ancienne forme de la Fiche (situation, objectif, ce que la personne a fait, résultat) ; ce qui y est écrit se relit dans les rubriques Contexte, Ce que j'ai fait et Résultats.
 _Avoid_ : storytelling, pitch
 
 **Chiffre** :
@@ -340,7 +348,7 @@ Un nombre de la Ligne et la façon de le défendre ; il vient toujours du CV ou 
 Ce que la personne sait d'une Ligne et qui n'est pas sur le CV ; une Source au même titre que le CV.
 
 **Source** :
-La Ligne du CV, la saisie de la personne ou son profil candidat d'où vient un fait, avec le passage qui le dit.
+Ce d'où vient un fait : la Ligne du CV, ce que la personne a dit dans la Discussion ou écrit elle-même, un Matériau, ou son profil candidat — avec le passage qui le dit. Une question de Kairo n'est jamais une Source.
 
 **Proposition** :
 Ce que l'IA a écrit et que la personne n'a ni repris ni écarté ; elle ne remplace jamais un texte de la personne.
@@ -377,8 +385,20 @@ Le travail fait sur le CV de base pour UNE offre : Jury, Corrections décidées,
 _Avoid_ : tailoring, CV ciblé, version
 
 **Jury** :
-Les trois Juges qui lisent le CV de base contre une offre, chacun cherchant une raison de rejeter la candidature.
+Les trois Juges qui lisent le CV de base contre une offre, ou contre les Cibles de la personne, chacun cherchant une raison de rejeter la candidature.
 _Avoid_ : relecture, audit, review
+
+**Cibles** :
+Ce que la personne vise, tel que son profil le dit : l'intitulé recherché, ses mots-clés, ses entreprises rêve et cible.
+_Avoid_ : objectifs, préférences, filtres
+
+**Crible** :
+Une passe du Jury sur le CV de base contre les Cibles, sans offre ; ses Corrections gardées ne vont pas dans un PDF mais dans le CV de base, quand la personne confirme.
+_Avoid_ : audit, revue, Adaptation (une Adaptation vise une offre)
+
+**Révision** :
+La trace d'un Crible appliqué au CV de base : les Lignes avant et après ; elle permet de revenir à l'avant sans écraser ce que la personne a changé depuis.
+_Avoid_ : historique, sauvegarde, version
 
 **Juge** :
 Un des trois lecteurs du Jury : le Filtre ATS, le Recruteur (dix secondes) ou le Manager technique.
@@ -411,7 +431,7 @@ Ce que la personne écrit elle-même pour cette Adaptation (« remonte ReCHor, m
 _Avoid_ : prompt, consigne libre
 
 **Version adaptée** :
-Le CV de base auquel on a appliqué les Corrections gardées ou modifiées ; ce que montre l'aperçu.
+Le CV de base auquel on a appliqué les Corrections gardées ou modifiées, pour une offre ou pour le Crible ; ce que montre l'aperçu.
 _Avoid_ : CV final, nouveau CV
 
 **PDF adapté** :

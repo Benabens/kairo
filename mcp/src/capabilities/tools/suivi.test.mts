@@ -14,6 +14,16 @@ function client() {
 }
 
 describe("outil suivi", () => {
+  it("pagine par curseur stable et n'expose les notes que sur demande", async () => {
+    const first = await run(client(), { limite: 1 });
+    assert.equal(first.candidatures.length, 1);
+    assert.equal(first.candidatures[0]?.notes, undefined);
+    assert.ok(first.curseur_suivant);
+    const second = await run(client(), { limite: 1, curseur: first.curseur_suivant ?? undefined, inclure_notes: true });
+    assert.notEqual(second.candidatures[0]?.id, first.candidatures[0]?.id);
+    assert.ok("notes" in (second.candidatures[0] ?? {}));
+  });
+
   it("exclut les candidatures ignorées et traduit le statut", async () => {
     const out = await run(client(), {});
     assert.ok(!out.candidatures.some((c) => c.id === APP_IDS.ignored));

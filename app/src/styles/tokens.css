@@ -70,6 +70,10 @@
   --danger: oklch(68% 0.17 22);
   --warn:   oklch(79% 0.125 72);
   --ok:     oklch(74% 0.15 152);
+  /* Gravité d'une objection du jury (02/11) : rouge, orange, jaune — la couleur dit la gravité, le mot aussi. */
+  --sev-blocking:  var(--danger);
+  --sev-important: oklch(74% 0.15 50);
+  --sev-minor:     oklch(84% 0.13 95);
 
   /* --- Score 0-100 : palier coloré, le chiffre est toujours donné --- */
   --score-hi:  oklch(74% 0.15 152);
@@ -240,6 +244,9 @@
   --danger: oklch(53% 0.2 25);
   --warn:   oklch(54% 0.16 55);
   --ok:     oklch(50% 0.14 150);
+  --sev-blocking:  var(--danger);
+  --sev-important: oklch(49% 0.17 45);
+  --sev-minor:     oklch(47% 0.12 85);
   --score-hi:  oklch(50% 0.14 150);
   --score-mid: oklch(50% 0.13 250);
   --score-low: oklch(55% 0.14 74);

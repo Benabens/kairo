@@ -272,6 +272,8 @@ sources:
   # ── Ashby ────────────────────────────────────────────────────────────────────
   - {company: OpenAI, provider: ashby, slug: openai}
   - {company: Linear, provider: ashby, slug: linear}
+  - {company: BlockTech, provider: ashby, slug: blocktech,
+     careers_url: "https://www.block-tech.io/open-roles"}
   - {company: Ramp, provider: ashby, slug: ramp}
   - {company: Perplexity, provider: ashby, slug: perplexity}
   - {company: Cursor, provider: ashby, slug: cursor}

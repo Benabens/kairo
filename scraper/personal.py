@@ -47,7 +47,7 @@ PERSONAL_COLUMNS = (
 # rule_action NULL — un ajout manuel, par exemple) n'est pas écartée.
 NOT_DROPPED = "rule_action.is.null,rule_action.neq.drop"
 
-# Une demande à un labo (offre privée `lab_request`, migration 193) n'a pas d'annonce : elle n'est
+# Une demande à un labo (offre privée `lab_request`, migration 211) n'a pas d'annonce : elle n'est
 # jamais notée par l'IA (décision de Ben du 27/10), ni pour un compte, ni pour le propriétaire.
 UNSCORED_KIND = "lab_request"
 

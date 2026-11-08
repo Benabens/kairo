@@ -43,6 +43,8 @@ import {
   type InboxView,
   type InboxWindow,
 } from "./inbox-view";
+import { parseStandingMap, type ApplyStanding } from "./apply-standing";
+import { localApplyStanding, MOCK_APPLY_POLICIES } from "./apply-standing-local";
 import { supabaseConfigured } from "./supabase";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type { SessionUser } from "./user";
@@ -69,7 +71,14 @@ import type {
 } from "./types";
 import { profileMakesScoresStale } from "./llm-jobs";
 import { cleanLanguages, cleanPlaces, feasibilityChanged } from "./feasibility";
-import { cleanCitizenships, cleanCountry, cleanSchool, cleanStudyYear, studiesChanged } from "./research";
+import {
+  cleanCitizenships,
+  cleanCountry,
+  cleanGraduationYear,
+  cleanSchool,
+  cleanStudyYear,
+  studiesChanged,
+} from "./research";
 import { DEFAULT_PIPELINE_PREFS, parsePipelinePrefs, type PipelinePrefs } from "./pipeline-board";
 import { readPipelinePrefs } from "./pipeline-prefs";
 import { parseCompanyProcesses, type CompanyProcess } from "./company-process";
@@ -318,12 +327,14 @@ interface ProfileRow {
   // Migration 090 (faisabilité).
   work_countries?: string[] | null;
   visa_countries?: string[] | null;
+  worldwide?: boolean | null;
   languages?: string[] | null;
   // Migration 192 (programmes de recherche) — absents tant qu'elle n'est pas appliquée.
   school?: string | null;
   school_country?: string | null;
   citizenships?: string[] | null;
   study_year?: number | null;
+  graduation_year?: number | null;
 }
 
 export function toOpportunity(row: OpportunityRow): Opportunity {
@@ -625,6 +636,7 @@ function toProfile(row: ProfileRow): Profile {
     maxFullTimeMonths: row.max_full_time_months ?? null,
     workCountries: row.work_countries ?? [],
     visaCountries: row.visa_countries ?? [],
+    worldwide: row.worldwide === true,
     languages: row.languages ?? [],
     // Colonne absente (avant la 030) : le seul profil existant est celui de Ben, complet.
     onboarded: row.onboarded_at === undefined ? true : row.onboarded_at !== null,
@@ -637,6 +649,7 @@ function toProfile(row: ProfileRow): Profile {
             schoolCountry: row.school_country ?? null,
             citizenships: row.citizenships ?? [],
             studyYear: cleanStudyYear(row.study_year ?? null),
+            graduationYear: cleanGraduationYear(row.graduation_year ?? null),
           },
   };
 }
@@ -757,7 +770,7 @@ export function mockBootstrapData(): BootstrapData {
     pipelinePrefs: DEFAULT_PIPELINE_PREFS,
     companyProcesses: [],
     companyAliasGroups: MOCK_ALIAS_GROUPS,
-    companyReapplies: [{ id: "demo-reapply-amazon", company: "Amazon", months: 9, note: null, keys: MOCK_ALIAS_GROUPS[0] }],
+    companyReapplies: MOCK_COMPANY_REAPPLIES,
     companyTargets: [],
     targetsAvailable: true,
     postingRules: {},
@@ -924,6 +937,7 @@ export const EMPTY_PROFILE: Profile = {
   maxFullTimeMonths: null,
   workCountries: [],
   visaCountries: [],
+  worldwide: false,
   languages: [],
   onboarded: false,
 };
@@ -1287,8 +1301,8 @@ export async function supabaseInboxView(sb: SupabaseClient, query: InboxQuery, w
     p_limit: win.limit,
   });
   if (!error) {
-    const view = data as Omit<InboxView, "rows"> & { rows: OpportunityRow[] };
-    return { ...view, rows: view.rows.map(toOpportunity) };
+    const view = data as Omit<InboxView, "rows" | "standing"> & { rows: OpportunityRow[]; standing?: unknown };
+    return { ...view, rows: view.rows.map(toOpportunity), standing: parseStandingMap(view.standing) };
   }
   if (!isMissingRpc(error)) throw new Error(error.message);
   console.warn("[kairo/inbox] RPC inbox_view absente (migration 025) : vue calculée côté serveur");
@@ -1298,7 +1312,19 @@ export async function supabaseInboxView(sb: SupabaseClient, query: InboxQuery, w
 /** Fixtures : la même vue, en mémoire (les candidatures des fixtures sorties de la boîte). */
 export function mockInboxView(query: InboxQuery, win: InboxWindow): InboxView {
   const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
-  return buildInboxView(MOCK_OPPORTUNITIES.filter((o) => o.space === query.space && !tracked.has(o.id)), query, win);
+  const view = buildInboxView(MOCK_OPPORTUNITIES.filter((o) => o.space === query.space && !tracked.has(o.id)), query, win);
+  return { ...view, standing: mockApplyStanding(view.rows.map((o) => o.id), query.today) };
+}
+
+/** Le délai noté par la personne des données d'exemple (150), lu par l'historique et la file. */
+const MOCK_COMPANY_REAPPLIES = [{ id: "demo-reapply-amazon", company: "Amazon", months: 9, note: null, keys: MOCK_ALIAS_GROUPS[0] }];
+
+/** La file à candidater des données d'exemple : la même référence que la base (`apply-standing-local.ts`). */
+export function mockApplyStanding(ids: readonly string[], today: string): Record<string, ApplyStanding> {
+  return localApplyStanding({
+    ids, opportunities: MOCK_OPPORTUNITIES, applications: MOCK_APPLICATIONS, events: MOCK_EVENTS,
+    aliasGroups: MOCK_ALIAS_GROUPS, policies: MOCK_APPLY_POLICIES, reapplies: MOCK_COMPANY_REAPPLIES, today,
+  });
 }
 
 /** Ce qu'Aujourd'hui affiche d'un espace, au-delà des cartes du kanban (déjà dans le store). */
@@ -1585,6 +1611,7 @@ export async function persistProfile(
     // en base que les listes de l'app ne proposent pas est gardé, jamais retiré en silence.
     work_countries: places.workCountries,
     visa_countries: places.visaCountries,
+    worldwide: profile.worldwide,
     languages,
     ...(opts.onboarding ? { onboarded_at: new Date().toISOString() } : {}),
     // Ses études (192) : seulement depuis un écran qui les montre ; jamais vidées en silence.
@@ -1607,10 +1634,11 @@ export async function persistProfile(
       {
         workCountries: prev.work_countries ?? [],
         visaCountries: prev.visa_countries ?? [],
+        worldwide: prev.worldwide === true,
         languages: prev.languages ?? [],
         studyLevel: isStudyLevel(prev.study_level) ? prev.study_level : null,
       },
-      { ...places, languages, studyLevel: profile.studyLevel },
+      { ...places, worldwide: profile.worldwide, languages, studyLevel: profile.studyLevel },
     ) ||
     (!!profile.studies &&
       studiesChanged(
@@ -1619,6 +1647,7 @@ export async function persistProfile(
           schoolCountry: prev.school_country ?? null,
           citizenships: prev.citizenships ?? [],
           studyYear: prev.study_year ?? null,
+          graduationYear: prev.graduation_year ?? null,
         },
         profile.studies,
       ));
@@ -1648,15 +1677,21 @@ export async function writeProfileFields<T extends { alert_email?: boolean }>(
   if (error) throw new Error(error.message);
 }
 
-const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [["alert_email"], ["school", "school_country", "citizenships", "study_year"]];
+const OPTIONAL_PROFILE_COLUMNS: readonly (readonly string[])[] = [
+  ["alert_email"],
+  ["school", "school_country", "citizenships", "study_year"],
+  ["worldwide"],
+  ["graduation_year"],
+];
 
 /** Les colonnes des études (192), nettoyées comme la base les borne. */
-export function studiesColumns(s: Studies): { school: string | null; school_country: string | null; citizenships: string[]; study_year: number | null } {
+export function studiesColumns(s: Studies): { school: string | null; school_country: string | null; citizenships: string[]; study_year: number | null; graduation_year: number | null } {
   return {
     school: cleanSchool(s.school) || null,
     school_country: cleanCountry(s.schoolCountry),
     citizenships: cleanCitizenships(s.citizenships),
     study_year: cleanStudyYear(s.studyYear),
+    graduation_year: cleanGraduationYear(s.graduationYear ?? null),
   };
 }
 

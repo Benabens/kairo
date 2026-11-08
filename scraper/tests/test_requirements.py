@@ -16,9 +16,12 @@ from requirements import (
     months_from_quote,
     normalize,
     parse_response,
+    stale_schema,
     validate,
+    with_direct_text,
 )
 from scoring import llm
+from tests.fakes import FakeDb
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TODAY = date(2026, 9, 17)
@@ -69,8 +72,65 @@ class ParseTests(unittest.TestCase):
         self.assertTrue(cut.endswith("ZZZZ"))
         self.assertNotIn("MIDDLE", cut)
 
+    def test_only_old_requirement_schemas_need_the_backfill(self) -> None:
+        old = {"requirements": {"graduation_year": {"value": 2028}}}
+        current = {"requirements": {
+            "schema_version": 2,
+            "graduation_year": {}, "citizenship_countries": {},
+            "study_stage": {}, "contract_type": {},
+        }}
+        self.assertTrue(stale_schema(old))
+        self.assertFalse(stale_schema(current))
+
 
 class ValidateTests(unittest.TestCase):
+    def test_aggregator_uses_its_known_direct_copy_text(self) -> None:
+        db = FakeDb({"opportunity": [{
+            "id": "direct",
+            "duplicate_of": None,
+            "source": "ats:ashby:acme",
+            "url": "https://jobs.ashbyhq.com/acme/0b610536-94c4-4a42-b937-c163ea2cc8a1",
+            "description": "Only final-year Master students may apply.",
+        }]})
+        row = {"id": "indeed", "duplicate_of": "direct", "description": "truncated"}
+        self.assertEqual(
+            with_direct_text(db, [row])[0]["description"],
+            "Only final-year Master students may apply.",
+        )
+
+    def test_booking_hard_eligibility_is_kept_only_with_verbatim_quotes(self) -> None:
+        recorded = json.loads((FIXTURES / "eligibility/booking_2027.json").read_text())
+        req, dropped = validate(_row(recorded["description"]), recorded["response"])
+        self.assertEqual(req["degree_country"]["value"], "NL")
+        self.assertEqual(req["graduation_year"]["value"], 2028)
+        self.assertEqual(dropped, [])
+
+    def test_final_master_and_work_study_are_kept_only_with_verbatim_quotes(self) -> None:
+        text = "You are in the final year of a Master's degree. Contrat de professionnalisation."
+        req, dropped = validate(_row(text), {
+            "study_stage": {"value": "final_master", "quote": "final year of a Master's degree"},
+            "contract_type": {"value": "work_study", "quote": "Contrat de professionnalisation"},
+        })
+        self.assertEqual(req["study_stage"]["value"], "final_master")
+        self.assertEqual(req["contract_type"]["value"], "work_study")
+        self.assertEqual(dropped, [])
+
+    def test_graduation_year_and_citizenship_must_match_their_quotes(self) -> None:
+        text = "Applicants must be US citizens. Graduate in summer 2028."
+        req, dropped = validate(
+            _row(text),
+            {
+                "graduation_year": {"value": 2027, "quote": "Graduate in summer 2028"},
+                "citizenship_countries": {
+                    "value": ["CA"],
+                    "quote": "Applicants must be US citizens",
+                },
+            },
+        )
+        self.assertIsNone(req["graduation_year"]["value"])
+        self.assertIsNone(req["citizenship_countries"]["value"])
+        self.assertEqual(len(dropped), 2)
+
     def test_sony_object_is_fully_cited_and_kept(self) -> None:
         req, dropped = validate(_row(), SONY_OBJ)
         self.assertEqual(dropped, [])

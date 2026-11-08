@@ -1,6 +1,6 @@
 /**
  * Écrire à un labo — lectures sous la session du compte (RLS `user_id = auth.uid()`, verrou du
- * paywall, migration 193). Jamais bloquant : la base sans la 193 le dit (`missing`), une autre
+ * paywall, migration 211). Jamais bloquant : la base sans la 211 le dit (`missing`), une autre
  * erreur aussi (`failed`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -101,7 +101,7 @@ export function labContactFromRow(r: ContactRow): LabContact {
   };
 }
 
-/** Table absente (migration 193 pas encore appliquée) : PostgREST le dit par l'un de ces codes. */
+/** Table absente (migration 211 pas encore appliquée) : PostgREST le dit par l'un de ces codes. */
 function isMissing(error: { code?: string; message?: string }): boolean {
   return error.code === "42P01" || error.code === "PGRST205" || /could not find the table|does not exist/i.test(error.message ?? "");
 }

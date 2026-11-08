@@ -167,6 +167,12 @@ export function cleanStudyYear(year: number | null | undefined): number | null {
   return typeof year === "number" && Number.isInteger(year) && year >= 1 && year <= 8 ? year : null;
 }
 
+export function cleanGraduationYear(year: number | null | undefined): number | null {
+  return typeof year === "number" && Number.isInteger(year) && year >= 2020 && year <= 2100
+    ? year
+    : null;
+}
+
 export function cleanCountry(code: string | null | undefined): string | null {
   const c = String(code ?? "").trim().toUpperCase();
   return /^[A-Z]{2}$/.test(c) ? c : null;
@@ -180,6 +186,7 @@ export function studiesChanged(prev: Studies, next: Studies): boolean {
     cleanSchool(prev.school).toLowerCase() !== cleanSchool(next.school).toLowerCase() ||
     cleanCountry(prev.schoolCountry) !== cleanCountry(next.schoolCountry) ||
     cleanStudyYear(prev.studyYear) !== cleanStudyYear(next.studyYear) ||
+    cleanGraduationYear(prev.graduationYear) !== cleanGraduationYear(next.graduationYear) ||
     a.length !== b.length ||
     a.some((c) => !b.includes(c))
   );

@@ -400,7 +400,10 @@ class Mailbox:
         r.raise_for_status()
         return r.json()
 
-    def list_ids(self, query: str, limit: int = 200) -> list[str]:
+    # Jusqu'à 2 000 identifiants par requête (4 pages, 20 unités) : à 200, une requête plus large
+    # perdait ses messages les plus ANCIENS (Gmail rend les plus récents d'abord) et le curseur
+    # passait par-dessus (brief du 04/11).
+    def list_ids(self, query: str, limit: int = 2000) -> list[str]:
         ids: list[str] = []
         page: str | None = None
         while len(ids) < limit:
@@ -474,7 +477,10 @@ def queries(
     atoms: list[str] = [
         f"from:{d}"
         for d in sorted(
-            platforms.APPLICANT_TRACKING | set(platforms.TEST_PLATFORMS) | platforms.SCHEDULING
+            platforms.APPLICANT_TRACKING
+            | set(platforms.TEST_PLATFORMS)
+            | platforms.SCHEDULING
+            | set(platforms.HOSTED_ATS)
         )
     ]
     atoms += [
@@ -486,7 +492,7 @@ def queries(
     domains: set[str] = set()
     senders: set[str] = set()
     for c in candidates:
-        if c.senders:  # demande à un labo : l'adresse saisie, rien d'autre (193)
+        if c.senders:  # demande à un labo : l'adresse saisie, rien d'autre (211)
             senders |= set(c.senders)
             continue
         for key in c.keys:

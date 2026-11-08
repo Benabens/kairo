@@ -1,7 +1,7 @@
 /**
  * Écrire à un labo (partie 2 du chantier « Recherche ») — fonctions pures de l'app : l'identifiant
  * d'auteur collé (même règle que le worker, témoin partagé), la saisie d'un responsable de labo
- * (mêmes bornes que la base, migration 193), le lien vers la messagerie, l'état d'une demande.
+ * (mêmes bornes que la base, migration 211), le lien vers la messagerie, l'état d'une demande.
  * Lancer : `npm test`.
  */
 import assert from "node:assert/strict";

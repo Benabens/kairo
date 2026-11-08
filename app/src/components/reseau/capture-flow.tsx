@@ -21,6 +21,8 @@ import { FACT_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
 import { FACT_LABELS, ORG_KIND_LABELS, todayIso } from "@/lib/reseau/labels";
 import { Icon } from "./ui";
 import { Switch } from "@/components/ui/switch";
+import { DictationButton } from "./dictation";
+import { appendDictation, NOTE_MAX } from "@/lib/reseau/dictation";
 
 type Phase = "write" | "reading" | "review" | "saving" | "saved";
 type Source = CaptureReading["source"];
@@ -297,6 +299,8 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
           <button type="submit" className="btn btn-primary" disabled={phase === "reading" || !note.trim()}>
             {phase === "reading" ? "Lecture…" : "Lire la note"}
           </button>
+          {/* Note vocale (02/11) : la dictée du navigateur remplit la note, qui part ensuite comme du texte. */}
+          <DictationButton disabled={phase === "reading"} onText={(text) => setNote((prev) => appendDictation(prev, text, NOTE_MAX))} />
           <span className="cap-hint">
             ⌘↵ · rien n&apos;est enregistré avant ta validation
           </span>

@@ -336,7 +336,7 @@ Glossaire : `CONTEXT.md` › responsable de labo, demande à un labo, publicatio
   cadence par défaut) ; « Ajouter au Réseau » (fiche avec ce qu'elle a saisi, aucun lien d'organisation
   deviné) ; une réponse se rattache à la demande dans Courrier **par l'adresse exacte que la personne a
   saisie, et rien d'autre** — jamais par le domaine ni le nom de l'université, qui ramèneraient tout son
-  courrier universitaire (`mail_candidates.senders`, 193) ; sans adresse, aucun rattachement.
+  courrier universitaire (`mail_candidates.senders`, 211) ; sans adresse, aucun rattachement.
 - **Garde-fous** : 8 brouillons par jour et par compte (base), cadence `rate_limit_hit` (30 lectures, 20
   brouillons / h), quota mensuel `lab_drafts_per_month` = 60 (comptes facturés, `scoring/plans.py`),
   plafonds global et par compte avant chaque appel, interrupteur `KAIRO_LAB_PUBLIC` — **fermé par
@@ -356,7 +356,7 @@ worker filtrées par compte, publications jamais effacées par une insertion ref
 
 ## Migration
 
-**193** (`supabase/migrations/193_lab_contact.sql`, retour `supabase/rollback/193_lab_contact_down.sql`),
+**211** (`supabase/migrations/211_lab_contact.sql`, retour `supabase/rollback/211_lab_contact_down.sql`),
 **après la 192 et AVANT le déploiement de l'app** : `lab_contact`, `lab_paper`, `lab_draft` (RLS
 `(select auth.uid())`, paywall, droits par colonne : le compte n'écrit jamais ce qu'écrit le worker), RPC
 `lab_request_papers` / `lab_request_draft` / `lab_open_job`, type de job `lab_contact` (ajouté à ceux en
@@ -401,8 +401,8 @@ dans le même établissement passe en « à vérifier » au lieu d'être créée
 ## Tests (partie 2)
 
 Rejoués le 27/10 après le rebase sur `recherche` à jour de `main` (la CI GitHub ne démarre toujours pas,
-facturation) : Python 3 134 tests (base Postgres locale, migrations de `main` + 192 + 193 ; retour arrière de
-la 193 rejoué puis réappliqué), dont `test_lab_contact.py` 27, `test_lab_worker.py` 14 (dont « brouillons
+facturation) : Python 3 134 tests (base Postgres locale, migrations de `main` + 192 + 211 ; retour arrière de
+la 211 rejoué puis réappliqué), dont `test_lab_contact.py` 27, `test_lab_worker.py` 14 (dont « brouillons
 réservés au propriétaire au départ »), `test_lab_contact_db.py` 9, Courrier 4 nouveaux, demande à un labo
 jamais notée (compte public et rattrapage du propriétaire) ; ruff. Témoin partagé Python / TS des
 identifiants (`scraper/tests/fixtures/lab/author_refs.json`). App : tsc, eslint (un avertissement préexistant

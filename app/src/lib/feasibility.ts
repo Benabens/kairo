@@ -93,7 +93,7 @@ export function withPlace(places: Places, list: PlaceList, code: string): Places
   return next;
 }
 
-export type FeasibilityFields = Pick<Profile, PlaceList | "languages" | "studyLevel">;
+export type FeasibilityFields = Pick<Profile, PlaceList | "worldwide" | "languages" | "studyLevel">;
 
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((v) => b.includes(v));
@@ -106,6 +106,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 export function feasibilityChanged(prev: FeasibilityFields, next: FeasibilityFields): boolean {
   return (
     prev.studyLevel !== next.studyLevel ||
+    prev.worldwide !== next.worldwide ||
     !sameSet(cleanPlaces(prev.workCountries), cleanPlaces(next.workCountries)) ||
     !sameSet(cleanPlaces(prev.visaCountries), cleanPlaces(next.visaCountries)) ||
     !sameSet(cleanLanguages(prev.languages), cleanLanguages(next.languages))

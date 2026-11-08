@@ -1,4 +1,4 @@
-"""Le job `lab_contact` (migration 193) : les deux passes, sans routage ni quota.
+"""Le job `lab_contact` (migration 211) : les deux passes, sans routage ni quota.
 
 `llm_worker.run_lab_job` les appelle après avoir vérifié le routage (propriétaire → abonnement,
 autre compte → API, jamais l'inverse), pris le job et, pour l'API, le quota du compte et les

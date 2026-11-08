@@ -93,8 +93,15 @@ export default function ConfidentialitePage() {
             votre CV à une offre : une copie des lignes de votre CV, ce que l&apos;IA y relève contre cette
             offre, vos décisions, et l&apos;en-tête du PDF (le nom et les coordonnées que vous y écrivez), qui ne
             sert qu&apos;au PDF et n&apos;est jamais envoyé à l&apos;IA ; le PDF est rangé dans un espace privé de
-            votre compte et joint par le copilote à votre candidature à cette offre. Base : exécution du
-            contrat.
+            votre compte et joint par le copilote à votre candidature à cette offre. La discussion d&apos;une
+            ligne : ce que vous écrivez ou dictez à son sujet, ce que vous y ajoutez depuis Claude par le
+            connecteur Kairo, et la fiche que l&apos;IA en tire (chaque élément renvoie à ce que vous avez dit) ;
+            seul le texte nous parvient : la dictée est faite par votre navigateur, sur votre appareil quand il
+            le permet, sinon par son service de reconnaissance vocale (Google pour Chrome, Apple pour Safari),
+            ce que la page vous dit avant la première dictée. Pour relire votre CV contre vos cibles (sans
+            offre) : votre intitulé recherché, vos mots-clés et vos entreprises cibles, et, si vous appliquez
+            les corrections, une trace de vos lignes avant et après, pour pouvoir revenir en arrière. Base :
+            exécution du contrat.
           </li>
           <li>
             <b>Études</b> — l&apos;école où vous êtes inscrit, son pays, vos nationalités et votre année
@@ -178,6 +185,11 @@ export default function ConfidentialitePage() {
             l&apos;efface.
           </li>
           <li>
+            <b>Dictée.</b> Si vous dictez une note au lieu de la taper, c&apos;est la reconnaissance vocale de
+            votre navigateur qui transcrit votre voix (dans Chrome, par le service de Google ; dans Safari,
+            par celui d&apos;Apple). Kairo ne reçoit jamais le son, seulement le texte que vous envoyez.
+          </li>
+          <li>
             <b>Import de vos contacts (carnet).</b> Le fichier est lu dans votre navigateur ; Kairo n&apos;en
             garde que le nom, l&apos;entreprise, le poste, la date de mise en relation, l&apos;adresse du profil
             LinkedIn et l&apos;e-mail — jamais un téléphone, une adresse postale, un anniversaire ou une note.
@@ -207,7 +219,7 @@ export default function ConfidentialitePage() {
         <p>
           La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
           lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances, celle des
-          e-mails de recruteurs, les propositions de « Mon CV », la relecture de votre CV contre une offre et les
+          e-mails de recruteurs, les propositions et la discussion de « Mon CV », la relecture de votre CV contre une offre ou contre vos cibles et les
           brouillons « Écrire à un labo » passent par le modèle Claude
           d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan collé n&apos;est
           gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les échéances que

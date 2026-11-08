@@ -21,3 +21,35 @@ export const opportunitySummary = z.object({
   echeance: z.string().nullable().describe("Date limite de candidature AAAA-MM-JJ, ou null."),
   lien: z.string(),
 });
+
+/**
+ * Ce que la file à candidater (migration 199, `kairo/file.ts`) ajoute à une offre : l'adresse directe
+ * du formulaire, la plateforme, « compte requis », les candidatures déjà parties dans la firme, et la
+ * règle de la firme — seulement avec sa phrase source. Partagé par `inbox` et `meilleures_offres`.
+ */
+export const queueFields = z.object({
+  video_requise: z.boolean().describe("Un champ vidéo obligatoire a été réellement relevé dans le dossier."),
+  non_eligible: z.object({ phrase: z.string() }).nullable().describe("Verdict de la même RPC et sa phrase ; null sinon."),
+  apply_url: z
+    .string()
+    .nullable()
+    .describe("Adresse DIRECTE du formulaire (jamais LinkedIn/Indeed quand une copie directe est connue) ; null : à trouver."),
+  ats: z.string().nullable().describe("Plateforme de candidature (greenhouse, workday, oracle…) ; null : inconnue."),
+  compte_requis: z
+    .boolean()
+    .describe("La plateforme demande un compte candidat (Workday, Oracle, iCIMS, Taleo, Eightfold) — une info, jamais un filtre."),
+  deja_candidate_entreprise: z
+    .object({ nb: z.number().int(), date: z.string().nullable(), statut: z.string(), dernier_poste: z.string() })
+    .nullable()
+    .describe("Candidatures déjà parties dans la même firme (nom + alias explicites) : nombre, date et statut de la dernière."),
+  drapeau: z
+    .object({
+      type: z.enum(["interdit", "limite_atteinte", "attendre"]),
+      texte: z.string(),
+      phrase_source: z.string().nullable(),
+      source_url: z.string().nullable(),
+      jusqu_au: z.string().nullable(),
+    })
+    .nullable()
+    .describe("Règle de la firme qui s'applique, TOUJOURS avec sa phrase source ; null : aucune règle connue, l'offre est candidatable."),
+});

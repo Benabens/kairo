@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import type { Ctx } from "../../core/context.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, depuisDe, ENFANTS_ENTRETIEN, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, isOwner } from "../../kairo/ecritures.js";
 import {
   type InterviewRow,
@@ -95,6 +96,7 @@ export default defineTool({
     meme_jour: z.array(entretienSaisi).describe("Autres entretiens notés ce jour-là chez cette entreprise (intitulé différent)."),
     exercices_deja_notes: z.number().int().describe("Pour un entretien déjà noté : ses exercices."),
     test_clos: testClos,
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Ajout seulement (aucune valeur remplacée) ; rejouer la même demande ne crée rien de plus (id stable, doublon détecté).
@@ -129,6 +131,7 @@ export default defineTool({
       echeance_ajoutee: false,
       exercices_deja_notes: 0,
       test_clos: null as TestClos,
+      annulation: null,
     };
 
     // ---- déjà noté (même entreprise, même jour, même intitulé — ou un côté sans intitulé et le même type) : rien en double
@@ -166,6 +169,11 @@ export default defineTool({
               .enum([...labels, NE_PAS] as unknown as [string, ...string[]])
               .describe("La candidature de ce test ou de cet entretien."),
           }),
+          // Client sans élicitation : la personne choisit dans la conversation, l'assistant rappelle avec son choix.
+          choix: [
+            ...cands.map((a, i) => ({ libelle: labels[i] ?? offerLabel(a.opportunity), arguments: { candidature_id: a.id } })),
+            { libelle: NE_PAS, arguments: { sans_candidature: true } },
+          ],
         });
         if (choice.action !== "accept") return refused(meme_jour, base);
         const i = labels.indexOf(choice.content.candidature);
@@ -235,17 +243,32 @@ export default defineTool({
     ]
       .filter(Boolean)
       .join(" ");
-    if ((await confirmer(ctx, question)) === "refuse") return refused(meme_jour, base);
+    const apercu = [
+      { objet: "Tes entretiens", avant: null, apres: `+ ${label}` },
+      ...(linkTo ? [{ objet: `Lien de « ${label} »`, avant: null, apres: offerLabel(linkTo.opportunity) }] : []),
+      ...(app && after && after !== app.status
+        ? [{ objet: offerLabel(app.opportunity), avant: columnLabel(app.status), apres: columnLabel(after) }]
+        : []),
+      ...(linkTo && plan ? [{ objet: "Parcours de la candidature", avant: null, apres: `+ ${step}` }] : []),
+      ...(test ? [{ objet: "Test en ligne à passer", avant: "à passer", apres: "passé" }] : []),
+    ];
+    if ((await confirmer(ctx, question, apercu)) === "refuse") return refused(meme_jour, base);
 
     // ---- écritures : l'entretien (lien posé à la création, comme le formulaire), puis l'étape (règle de l'app)
     const created = await insertInterview(ctx.db, { ...identity, fields, applicationId: linkTo?.id ?? null });
     if (!created) return alreadyNoted(ctx, { ...virtual, application_id: linkTo?.id ?? null }, base);
+    // Annuler = retirer l'entretien et ce que son rattachement a écrit, tant que rien n'y a été ajouté.
+    const journal = new Journal();
+    const unite = journal
+      .unite(label, "noté", "retiré de tes entretiens")
+      .ajout("interview", identity.id, { depuis: await depuisDe(ctx.db, "interview", identity.id), sans_enfants: ENFANTS_ENTRETIEN });
     let written = { etapeAjoutee: false, echeanceAjoutee: false, carteLue: linkTo?.updated_at ?? "" };
     let closed: Awaited<ReturnType<typeof writeTestPasse>> | null = null;
     if (linkTo && (plan || test)) {
       try {
-        if (plan) written = await writeLink(ctx.db, { userId: ctx.user.userId, interviewId: identity.id, link: null, app: linkTo, plan });
-        if (test) closed = await writeTestPasse(ctx, { app: linkTo, carteLue: written.carteLue, plan: test });
+        if (plan)
+          written = await writeLink(ctx.db, { userId: ctx.user.userId, interviewId: identity.id, link: null, app: linkTo, plan }, unite);
+        if (test) closed = await writeTestPasse(ctx, { app: linkTo, carteLue: written.carteLue, plan: test }, unite);
       } catch (err) {
         if (err instanceof KairoError && err.code === "conflit") {
           throw new KairoError(
@@ -257,6 +280,7 @@ export default defineTool({
         throw err;
       }
     }
+    const annulation = await enregistrer(ctx, "ajouter_entretien", journal);
     ctx.log.info("écriture", { action: "ajouter_entretien", kind: fields.kind, linked: linkTo !== null, step: plan?.event.step ?? null });
     const next = test ? personText(test.application.nextAction, 200) : plan ? personText(plan.application.nextAction, 200) : null;
     const message = [
@@ -291,13 +315,14 @@ export default defineTool({
       colonne_avant: linkTo ? columnLabel(linkTo.status) : null,
       echeance_ajoutee: written.echeanceAjoutee,
       test_clos: closed?.out ?? null,
+      annulation,
       meme_jour,
       message: message.filter(Boolean).join(" "),
     };
   },
 
   render(out) {
-    return out.entretien ? `${out.message} · entretien ${out.entretien.id}` : out.message;
+    return `${out.entretien ? `${out.message} · entretien ${out.entretien.id}` : out.message}${annulationTexte(out.annulation)}`;
   },
 });
 
@@ -320,6 +345,7 @@ function refused(meme_jour: z.infer<typeof entretienSaisi>[], base: Record<strin
       echeance_ajoutee: false;
       exercices_deja_notes: number;
       test_clos: null;
+      annulation: null;
     }),
     statut: "refusee" as const,
     entretien: null,
@@ -355,7 +381,7 @@ async function alreadyNoted(
     "Pour le compléter : `ajouter_exercices` (énoncés), `mettre_a_jour_entretien` (résultat, notes).",
   ];
   return {
-    ...(base as { etape_ajoutee: null; colonne_avant: null; echeance_ajoutee: false; test_clos: null }),
+    ...(base as { etape_ajoutee: null; colonne_avant: null; echeance_ajoutee: false; test_clos: null; annulation: null }),
     statut: "deja_note" as const,
     entretien: entretienSaisiOf(row),
     candidature: linked ? candidatureOf(linked) : null,

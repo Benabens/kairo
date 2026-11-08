@@ -120,6 +120,13 @@ def test_une_plateforme_rattache_par_le_nom_ecrit_dans_l_e_mail():
     assert (got.application_id, got.trusted) == ("a-jane", True)
 
 
+def test_les_hotes_recrutement_dedies_sont_prouves_sans_ouvrir_leur_parent():
+    meta = cand("a-meta", "Meta")
+    got = attach(msg("jobs@recruiting.facebook.com", "Meta application update"), [meta])
+    assert (got.application_id, got.trusted, got.proof) == ("a-meta", True, "platform")
+    assert attach(msg("someone@facebook.com", "Meta application update"), [meta]) is None
+
+
 def test_une_plateforme_sans_nom_d_entreprise_n_est_rattachee_a_rien():
     assert attach(msg("no-reply@greenhouse.io", "Thank you for applying"), [JANE, OPTIVER]) is None
 
@@ -182,6 +189,28 @@ def test_deux_candidatures_sans_intitule_c_est_ambigu():
     assert set(got.candidates) == {"a-swe", "a-trader"}
 
 
+def test_l_identifiant_d_annonce_cite_prime_sur_un_titre_semblable():
+    berlin = cand("a-berlin", "Amazon", "System Engineer Intern", "https://amazon.jobs/en/jobs/10571716/x")
+    dublin = cand("a-dublin", "Amazon", "System Engineer Intern", "https://amazon.jobs/en/jobs/99999999/y")
+    got = attach(
+        msg(
+            "jobs@greenhouse-mail.io",
+            "Application update",
+            "System Engineer Intern (ID: 10571716)",
+            "Amazon Jobs",
+        ),
+        [dublin, berlin],
+    )
+    assert (got.application_id, got.candidates) == ("a-berlin", ("a-berlin",))
+
+
+def test_le_titre_cite_departage_sans_inventer_un_autre_poste():
+    ads = cand("a-ads", "Mirakl", "Software Engineer Intern - Ads")
+    ai = cand("a-ai", "Mirakl", "AI Research Intern")
+    got = attach(msg("jobs@mirakl.com", "Update", "Software Engineer Intern - Ads"), [ai, ads])
+    assert (got.application_id, got.candidates) == ("a-ads", ("a-ads",))
+
+
 def test_le_domaine_d_une_entreprise_au_nom_plus_long():
     """« Citadel Securities » écrit de citadel.com : le domaine reprend le début du nom, donc il
     faut aussi le nom dans l'e-mail pour que le rattachement soit sûr."""
@@ -192,7 +221,7 @@ def test_le_domaine_d_une_entreprise_au_nom_plus_long():
     assert (got.application_id, got.candidates) == (None, ("a-cit",))
 
 
-# Une demande à un labo (migration 193) ne se rattache que par l'adresse EXACTE que la personne a
+# Une demande à un labo (migration 211) ne se rattache que par l'adresse EXACTE que la personne a
 # saisie : jamais par le domaine ni le nom de l'université (tout son courrier universitaire).
 LAB = Candidate(
     application_id="a-lab",

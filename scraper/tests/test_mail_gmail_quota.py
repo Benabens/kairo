@@ -236,11 +236,27 @@ def test_les_en_tetes_coutent_20_unites_et_ne_demandent_que_le_tri():
 
 def test_une_liste_de_200_tient_en_une_page():
     def answer(request):
-        assert request.url.params["maxResults"] == "200"
+        assert request.url.params["maxResults"] == "500"
         return httpx.Response(200, json={"messages": [{"id": f"m{i}"} for i in range(200)]})
 
     box, _, sent = mailbox(answer)
     assert len(box.list_ids("after:1")) == 200 and len(sent) == 1 and box.units == 5
+
+
+def test_une_liste_de_plus_de_200_n_est_plus_tronquee():
+    """Brief du 04/11 : à 200 identifiants, une requête large perdait ses messages les plus
+    anciens (Gmail rend les plus récents d'abord) et le curseur passait par-dessus."""
+    pages = iter([[f"a{i}" for i in range(500)], [f"b{i}" for i in range(150)]])
+
+    def answer(request):
+        ids = next(pages)
+        body = {"messages": [{"id": i} for i in ids]}
+        if ids[0] == "a0":
+            body["nextPageToken"] = "p2"
+        return httpx.Response(200, json=body)
+
+    box, _, sent = mailbox(answer)
+    assert len(box.list_ids("after:1")) == 650 and len(sent) == 2 and box.units == 10
 
 
 # ---------------------------------------------------------------------------------------------
