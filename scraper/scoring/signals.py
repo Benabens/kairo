@@ -865,7 +865,7 @@ def read(offer: dict) -> dict:
         stage = requirements.get("study_stage") or {}
         if stage.get("value") == "final_master" and stage.get("quote"):
             conditions.append({
-                "kind": "study_level", "quote": stage["quote"], "levels": ["msc"]
+                "kind": "study_stage", "quote": stage["quote"], "value": "final_master"
             })
         start = requirements.get("start_window") or {}
         parsed_start = fit.parse_window(start.get("value"))
@@ -875,7 +875,11 @@ def read(offer: dict) -> dict:
                 "start": f"{parsed_start[0][0]:04d}-{parsed_start[0][1]:02d}",
             })
         contract = requirements.get("contract_type") or {}
-        if contract.get("value") == "work_study" and contract.get("quote"):
+        if (
+            space == "internship"
+            and contract.get("value") == "work_study"
+            and contract.get("quote")
+        ):
             conditions.append({
                 "kind": "contract_type", "quote": contract["quote"], "value": "work_study"
             })

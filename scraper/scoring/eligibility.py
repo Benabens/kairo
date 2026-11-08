@@ -44,6 +44,7 @@ CONDITION_KINDS = (
     "study_year",  # année d'études
     "graduation_year",
     "study_level",  # niveau (bachelor, master, doctorat)
+    "study_stage",  # ex. dernière année de master
     "available_from",  # début imposé, confronté à la première disponibilité du compte
     "contract_type",  # alternance / contrat de professionnalisation dans l'espace stages
 )
@@ -367,6 +368,16 @@ def _contract_type(cond: Condition, who: Applicant) -> tuple[str, str]:
     return _RISK, "type de contrat à vérifier"
 
 
+def _study_stage(cond: Condition, who: Applicant) -> tuple[str, str]:
+    if cond.value != "final_master":
+        return _RISK, "étape du cursus à vérifier"
+    level = _LEVEL_OF.get(who.study_level or "")
+    if level is None or who.study_year is None:
+        return _RISK, "ton niveau ou ton année d'études n'est pas renseigné (Réglages › Études)"
+    note = f"toi : {_LEVEL_LABEL[level]}, {_ordinal(who.study_year)}"
+    return ((_OK if level == "msc" and who.study_year >= 2 else _OUT), note)
+
+
 _LEVEL_LABEL = {"bsc": "bachelor", "msc": "master", "phd": "doctorat"}
 # `bsc_final` (dernière année de bachelor) est un bachelor.
 _LEVEL_OF = {"bsc": "bsc", "bsc_final": "bsc", "msc": "msc", "phd": "phd"}
@@ -435,6 +446,8 @@ def _requirement(cond: Condition, who: Applicant) -> tuple[str, str]:
             shut = [lbl for lv, lbl in _LEVEL_LABEL.items() if lv not in cond.levels]
             return "niveau", f"Niveau d'études : pas de {' ni de '.join(shut) or '?'}"
         return "niveau", f"Niveau d'études : {levels}"
+    if cond.kind == "study_stage":
+        return "niveau", "Dernière année de master"
     if cond.kind == "available_from":
         return "disponibilite", f"Disponible au début imposé : {cond.start}"
     if cond.kind == "contract_type":
@@ -450,13 +463,14 @@ _RULES = {
     "study_year": _years,
     "graduation_year": _graduation,
     "study_level": _level,
+    "study_stage": _study_stage,
     "available_from": _available_from,
     "contract_type": _contract_type,
 }
 _RANK = {_OUT: 0, _RISK: 1, _OK: 2}
 _UNREADABLE = "Kairo ne sait pas lire cette condition : à vérifier sur la page"
 # Une condition remplie qui dit aussi à qui le programme est ouvert.
-_OPENS = {"open", "home_institution", "enrolled_country"}
+_OPENS = {"open", "home_institution", "enrolled_country", "study_stage", "available_from"}
 
 
 def judge(conditions: list[Condition], who: Applicant) -> Verdict:

@@ -17,11 +17,11 @@
 
 Booking avait `degree_country=NL`, mais #135 n'avait pas incrémenté la version des faits : le
 rerank de 23:05 a conservé les `signals` v4 sans `eligibility`. La version passe à 5 et le barème
-à rank-v9. Les anciennes extractions doivent être rejouées car `requirements_checked_at` ne
-versionne pas le schéma : `requirements.py --days 0 --kind all --recheck`, puis `rerank.py --all`.
+à rank-v9. `requirements.py --stale-schema` sélectionne uniquement les extractions auxquelles il
+manque une clé du schéma courant ; lancer `--days 0 --kind all --stale-schema`, puis `rerank.py --all`.
 
-Mesure du 07/11 : 15 611 annonces avec texte, environ 3 123 lots de cinq. Propriétaire : 0 $
-marginal via `claude-cli` (abonnement) ; équivalent API Haiku 5.5 estimé à 4,67 $ (2,33 $ en
+Mesure du 08/11 : 14 929 anciennes extractions, environ 2 986 lots de cinq. Propriétaire : 0 $
+marginal via `claude-cli` (abonnement) ; équivalent API Haiku 5.5 estimé à 4,46 $ (2,23 $ en
 Message Batches), voie payante interdite pour le propriétaire.
 
 ## Vérification
@@ -29,4 +29,5 @@ Message Batches), voie payante interdite pour le propriétaire.
 Production : `SELECT` uniquement. Le 08/11, `offers_health.py check --dry-run` rend encore
 `open` pour Amazon RIVR et BlockTech : le dernier listing local ne constitue pas un scan frais.
 Après fusion, lancer d'abord `run.py --only boards`, puis vérifier ces deux identifiants à blanc.
-Tests ciblés : 193 réussis ; ruff réussi. Aucun appel LLM ni écriture distante.
+Le test enregistré du board BlockTech complet rend bien `absent_from_employer_board`; la variante
+partielle reste `unknown`. Tests ciblés réussis ; ruff réussi. Aucun appel LLM ni écriture distante.

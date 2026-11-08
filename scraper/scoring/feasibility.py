@@ -266,6 +266,7 @@ def version(seeker: Seeker, targets: str = "") -> str:
             sorted(who.citizenships),
             who.study_year,
             who.graduation_year,
+            who.earliest_start,
         ]
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return f"{RANK_VERSION}-{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:12]}"

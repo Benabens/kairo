@@ -376,6 +376,22 @@ class VersionTests(unittest.TestCase):
         self.assertIn("must start January 15th 2027", got.reason)
         self.assertTrue(version(seeker).startswith("rank-v9-"))
 
+    def test_final_master_means_master_and_final_year(self) -> None:
+        condition = [{
+            "kind": "study_stage", "quote": "final year of a Master's degree",
+            "value": "final_master",
+        }]
+        bachelor = Seeker.from_profile({**PROFILE, "study_year": 3})
+        first_master = Seeker.from_profile({**PROFILE, "study_level": "msc", "study_year": 1})
+        final_master = Seeker.from_profile({**PROFILE, "study_level": "msc", "study_year": 2})
+        for seeker in (bachelor, first_master):
+            self.assertIn(
+                "eligibilite:non", rerank(88, BASE, facts(eligibility=condition), seeker).flags
+            )
+        self.assertIn(
+            "eligibilite:ok", rerank(88, BASE, facts(eligibility=condition), final_master).flags
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
