@@ -44,6 +44,9 @@ CONDITION_KINDS = (
     "study_year",  # année d'études
     "graduation_year",
     "study_level",  # niveau (bachelor, master, doctorat)
+    "study_stage",  # ex. dernière année de master
+    "available_from",  # début imposé, confronté à la première disponibilité du compte
+    "contract_type",  # alternance / contrat de professionnalisation dans l'espace stages
 )
 
 
@@ -98,6 +101,8 @@ class Condition:
     # Niveau : la phrase EXCLUT (« PhD students are not eligible ») — `levels` est alors ce qui
     # reste admis. Les phrases qui admettent s'additionnent, celles qui excluent s'imposent.
     negated: bool = False
+    start: str = ""
+    value: str = ""
 
 
 def conditions_from(raw: list) -> list[Condition]:
@@ -121,6 +126,8 @@ def conditions_from(raw: list) -> list[Condition]:
                 levels=tuple(item.get("levels") or ()),
                 readable=bool(item.get("readable", True)),
                 negated=bool(item.get("negated")),
+                start=str(item.get("start") or ""),
+                value=str(item.get("value") or ""),
             )
         )
     return out
@@ -138,6 +145,7 @@ class Applicant:
     study_level: str | None = None
     study_year: int | None = None
     graduation_year: int | None = None
+    earliest_start: str = ""
     # Le registre, pour nommer les établissements : hors de l'égalité et de l'empreinte.
     institutions: dict[str, Institution] = field(default_factory=dict, compare=False, hash=False)
 
@@ -163,6 +171,7 @@ class Applicant:
                 if isinstance(row.get("graduation_year"), int)
                 else None
             ),
+            earliest_start=str(row.get("earliest_start") or ""),
             institutions=institutions,
         )
 
@@ -343,6 +352,32 @@ def _graduation(cond: Condition, who: Applicant) -> tuple[str, str]:
     return (_OK if ok else _OUT), f"toi : diplôme prévu en {year}"
 
 
+def _available_from(cond: Condition, who: Applicant) -> tuple[str, str]:
+    if not who.earliest_start:
+        return _RISK, "ta première disponibilité n'est pas renseignée (Réglages)"
+    return (
+        (_OK, f"toi : disponible dès {who.earliest_start}")
+        if who.earliest_start <= cond.start
+        else (_OUT, f"toi : disponible dès {who.earliest_start}")
+    )
+
+
+def _contract_type(cond: Condition, who: Applicant) -> tuple[str, str]:
+    if cond.value == "work_study":
+        return _OUT, "alternance incompatible avec une recherche de stage"
+    return _RISK, "type de contrat à vérifier"
+
+
+def _study_stage(cond: Condition, who: Applicant) -> tuple[str, str]:
+    if cond.value != "final_master":
+        return _RISK, "étape du cursus à vérifier"
+    level = _LEVEL_OF.get(who.study_level or "")
+    if level is None or who.study_year is None:
+        return _RISK, "ton niveau ou ton année d'études n'est pas renseigné (Réglages › Études)"
+    note = f"toi : {_LEVEL_LABEL[level]}, {_ordinal(who.study_year)}"
+    return ((_OK if level == "msc" and who.study_year >= 2 else _OUT), note)
+
+
 _LEVEL_LABEL = {"bsc": "bachelor", "msc": "master", "phd": "doctorat"}
 # `bsc_final` (dernière année de bachelor) est un bachelor.
 _LEVEL_OF = {"bsc": "bsc", "bsc_final": "bsc", "msc": "msc", "phd": "phd"}
@@ -411,6 +446,12 @@ def _requirement(cond: Condition, who: Applicant) -> tuple[str, str]:
             shut = [lbl for lv, lbl in _LEVEL_LABEL.items() if lv not in cond.levels]
             return "niveau", f"Niveau d'études : pas de {' ni de '.join(shut) or '?'}"
         return "niveau", f"Niveau d'études : {levels}"
+    if cond.kind == "study_stage":
+        return "niveau", "Dernière année de master"
+    if cond.kind == "available_from":
+        return "disponibilite", f"Disponible au début imposé : {cond.start}"
+    if cond.kind == "contract_type":
+        return "contrat", "Contrat en alternance / professionnalisation"
     return "ouverture", "Ouvert aux étudiants d'autres universités"
 
 
@@ -422,11 +463,14 @@ _RULES = {
     "study_year": _years,
     "graduation_year": _graduation,
     "study_level": _level,
+    "study_stage": _study_stage,
+    "available_from": _available_from,
+    "contract_type": _contract_type,
 }
 _RANK = {_OUT: 0, _RISK: 1, _OK: 2}
 _UNREADABLE = "Kairo ne sait pas lire cette condition : à vérifier sur la page"
 # Une condition remplie qui dit aussi à qui le programme est ouvert.
-_OPENS = {"open", "home_institution", "enrolled_country"}
+_OPENS = {"open", "home_institution", "enrolled_country", "study_stage", "available_from"}
 
 
 def judge(conditions: list[Condition], who: Applicant) -> Verdict:

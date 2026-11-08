@@ -75,7 +75,17 @@ LOG_PATH = ROOT / "output" / "requirements.jsonl"
 _PAGE = 100
 _WRITE_RETRIES = 3
 _WRITE_BACKOFF = 2.0
-_SELECT = "id,title,company,kind,source,url,deadline,posted_at,score,description,duplicate_of"
+_SELECT = (
+    "id,title,company,kind,source,url,deadline,posted_at,score,description,duplicate_of,requirements"
+)
+SCHEMA_VERSION = 2
+
+
+def stale_schema(row: dict) -> bool:
+    """Une extraction d'avant les critères durs ajoutés à rank-v8/v9."""
+    return (row.get("requirements") or {}).get("schema_version") != SCHEMA_VERSION
+
+
 _FIT_SELECT = "id,title,company,kind,requirements,description"
 # Texte envoyé au LLM : tête + queue quand l'annonce est trop longue (les
 # exigences et les documents demandés sont souvent en fin d'annonce).
@@ -106,6 +116,8 @@ PROMPT = (
     'être inscrit / poursuivre son diplôme>|null", "quote": "..."},\n'
     ' "graduation_year": {"value": <AAAA>|null, "quote": "..."},\n'
     ' "citizenship_countries": {"value": ["<code pays ISO-2>"]|null, "quote": "..."},\n'
+    ' "study_stage": {"value": "final_master|null", "quote": "..."},\n'
+    ' "contract_type": {"value": "work_study|null", "quote": "..."},\n'
     ' "work_authorization": {"value": "required_no_sponsorship|sponsorship_available|null", '
     '"country": "<code pays ISO-2>|null", "quote": "..."},\n'
     ' "languages": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
@@ -124,6 +136,9 @@ PROMPT = (
     '"visa sponsorship available"), null si rien n\'est dit. Une simple obligation de '
     'présence ("located in the US for the duration") n\'est NI un pays de diplôme NI un '
     'droit au travail : null.'
+    ' "study_stage" vaut "final_master" seulement si la citation exige explicitement la '
+    'dernière année de master. "contract_type" vaut "work_study" seulement pour une alternance, '
+    'un apprentissage ou un contrat de professionnalisation explicitement cité.'
 )
 
 # Complément pour les LOTS : plusieurs annonces par appel, réponse indexée par id.
@@ -180,6 +195,8 @@ REQUIREMENTS_ITEM_SCHEMA: dict = {
         "citizenship_countries": _quoted(
             "value", {"anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]}
         ),
+        "study_stage": _quoted("value", _nullable("string")),
+        "contract_type": _quoted("value", _nullable("string")),
         "work_authorization": _quoted(
             "value", _nullable("string"), {"country": _nullable("string")}
         ),
@@ -192,6 +209,7 @@ REQUIREMENTS_ITEM_SCHEMA: dict = {
     "required": [
         "id", "study_level", "enrollment_required", "duration_months", "start_window",
         "commitment", "degree_country", "graduation_year", "citizenship_countries",
+        "study_stage", "contract_type",
         "work_authorization", "languages", "domains",
         "tools", "documents", "spoken_languages",
     ],
@@ -256,6 +274,39 @@ def apply_text_rules(req: dict, description: str | None) -> dict:
         found = degree_country_rule(description)
         if found:
             req = dict(req, degree_country=found)
+    text = description or ""
+    stage = req.get("study_stage") or {}
+    if not stage.get("value"):
+        found = re.search(
+            r"(?i)\b(?:final|last|derni[eè]re)\s+(?:academic\s+)?(?:year|ann[ée]e)"
+            r"[^.\n]{0,45}\b(?:master(?:'s)?|msc)\b|"
+            r"\b(?:master(?:'s)?|msc)\b[^.\n]{0,45}"
+            r"(?:final|last|derni[eè]re)\s+(?:academic\s+)?(?:year|ann[ée]e)\b",
+            text,
+        )
+        if found:
+            req = dict(
+                req,
+                study_stage={
+                    "value": "final_master",
+                    "quote": " ".join(found.group(0).split()),
+                },
+            )
+    contract = req.get("contract_type") or {}
+    if not contract.get("value"):
+        found = re.search(
+            r"(?i)\b(?:contrat\s+de\s+professionnalisation|alternance|apprentissage|"
+            r"work[- ]study\s+(?:contract|programme?))\b",
+            text,
+        )
+        if found:
+            req = dict(
+                req,
+                contract_type={
+                    "value": "work_study",
+                    "quote": " ".join(found.group(0).split()),
+                },
+            )
     return req
 
 
@@ -508,6 +559,8 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
         dropped.append("citizenship_countries : citation absente ou introuvable")
         countries = []
     out["citizenship_countries"] = {"value": countries or None, "quote": cit_quote or ""}
+    scalar("study_stage", "value", lambda v: v if v == "final_master" else None)
+    scalar("contract_type", "value", lambda v: v if v == "work_study" else None)
     # Droit au travail : exigé sans sponsoring = bloquant (citation parlant de
     # sponsoring / autorisation / permis / visa), sponsoring proposé = ok.
     scalar("work_authorization", "value", lambda v: v if v in _WORK_AUTH else None)
@@ -564,6 +617,7 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
     out["documents"] = docs
     out = apply_text_rules(out, row.get("description"))
     out, notes = normalize(out)
+    out["schema_version"] = SCHEMA_VERSION
     dropped.extend(notes)
     return out, dropped
 
@@ -733,11 +787,23 @@ def check_rows(
 # --------------------------------------------------------------------------- #
 # Base
 # --------------------------------------------------------------------------- #
-def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date, recheck: bool = False):
+def _scope(
+    q,
+    *,
+    days: int | None,
+    kinds: tuple[str, ...],
+    today: date,
+    recheck: bool = False,
+    stale_only: bool = False,
+):
     q = personal.without_copies(q.or_(personal.NOT_DROPPED).not_.is_("description", "null"))
     q = q.neq("kind", NOT_HERE_KIND)
     if not recheck:
         q = q.is_("requirements_checked_at", "null")
+    if stale_only:
+        q = q.or_(
+            f"requirements.is.null,requirements->>schema_version.neq.{SCHEMA_VERSION}"
+        )
     if days is not None:
         q = q.gte("deadline", today.isoformat()).lte(
             "deadline", (today + timedelta(days=days)).isoformat()
@@ -794,6 +860,7 @@ def fetch_candidates(
     ids: list[str] | None = None,
     today: date | None = None,
     recheck: bool = False,
+    stale_only: bool = False,
 ) -> list[dict]:
     """Annonces jamais analysées dans le périmètre — deadline la plus proche d'abord, puis
     score. `recheck` : aussi celles déjà analysées (nouveaux champs du schéma)."""
@@ -817,6 +884,7 @@ def fetch_candidates(
             kinds=kinds,
             today=today,
             recheck=recheck,
+            stale_only=stale_only,
         )
         page = (
             q.order("deadline", desc=False, nullsfirst=False)
@@ -826,10 +894,10 @@ def fetch_candidates(
             .execute()
             .data
         )
-        rows.extend(page)
+        rows.extend(with_direct_text(client, page))
         if len(page) < _PAGE:
             break
-    return with_direct_text(client, rows)
+    return rows
 
 
 _PROFILE_COLUMNS = (
@@ -929,11 +997,19 @@ def count_candidates(
     kinds: tuple[str, ...],
     today: date | None = None,
     recheck: bool = False,
+    stale_only: bool = False,
 ) -> int | None:
     try:
         q = client.table(personal.VIEW).select("id", count="exact", head=True)
         return (
-            _scope(q, days=days, kinds=kinds, today=today or date.today(), recheck=recheck)
+            _scope(
+                q,
+                days=days,
+                kinds=kinds,
+                today=today or date.today(),
+                recheck=recheck,
+                stale_only=stale_only,
+            )
             .execute()
             .count
         )
@@ -1108,6 +1184,11 @@ def main() -> None:
         help="ré-analyse aussi les annonces déjà vues (schéma d'exigences enrichi)",
     )
     ap.add_argument(
+        "--stale-schema",
+        action="store_true",
+        help="ré-analyse seulement les annonces lues avant le schéma courant des exigences",
+    )
+    ap.add_argument(
         "--refit",
         action="store_true",
         help="recalcule verdicts et écarts depuis les exigences stockées",
@@ -1154,15 +1235,28 @@ def main() -> None:
         kinds_label = "/".join(kinds) or "tous types"
         scope = f"{kinds_label}, tête du classement ({head} offre(s) avec texte)"
     else:
-        total = count_candidates(client, days=days, kinds=kinds, recheck=args.recheck)
+        recheck = args.recheck or args.stale_schema
+        total = count_candidates(
+            client,
+            days=days,
+            kinds=kinds,
+            recheck=recheck,
+            stale_only=args.stale_schema,
+        )
         rows = fetch_candidates(
-            client, days=days, kinds=kinds, limit=args.limit, ids=ids, recheck=args.recheck
+            client,
+            days=days,
+            kinds=kinds,
+            limit=args.limit,
+            ids=ids,
+            recheck=recheck,
+            stale_only=args.stale_schema,
         )
         horizon = f"< {days} j" if days else "sans borne"
         scope = f"{'/'.join(kinds) or 'tous types'}, deadline {horizon}"
     print(
         f"▸ exigences : {total if total is not None else '?'} annonce(s) "
-        f"{'à ré-analyser' if args.recheck else 'jamais analysée(s)'} "
+        f"{'à ré-analyser' if args.recheck or args.stale_schema else 'jamais analysée(s)'} "
         f"({scope}) "
         f"→ {len(rows)} ce run · {'facturé (API)' if llm_client.billed else 'gratuit'} — "
         f"{llm_client.mode}, modèle {args.model}"

@@ -359,7 +359,38 @@ class VersionTests(unittest.TestCase):
             }
         )
         self.assertEqual(version(SEEKER), version(same))
-        self.assertTrue(version(SEEKER).startswith("rank-v8-"))
+        self.assertTrue(version(SEEKER).startswith("rank-v9-"))
+
+    def test_rank_v9_reads_hard_dates_and_contract_type(self) -> None:
+        seeker = Seeker.from_profile({**PROFILE, "earliest_start": "2027-02"})
+        hard = facts("IE", eligibility=[
+            {"kind": "available_from", "quote": "must start January 15th 2027", "start": "2027-01"},
+            {
+                "kind": "contract_type",
+                "quote": "Contrat de professionnalisation",
+                "value": "work_study",
+            },
+        ])
+        got = rerank(88, BASE, hard, seeker)
+        self.assertIn("eligibilite:non", got.flags)
+        self.assertIn("must start January 15th 2027", got.reason)
+        self.assertTrue(version(seeker).startswith("rank-v9-"))
+
+    def test_final_master_means_master_and_final_year(self) -> None:
+        condition = [{
+            "kind": "study_stage", "quote": "final year of a Master's degree",
+            "value": "final_master",
+        }]
+        bachelor = Seeker.from_profile({**PROFILE, "study_year": 3})
+        first_master = Seeker.from_profile({**PROFILE, "study_level": "msc", "study_year": 1})
+        final_master = Seeker.from_profile({**PROFILE, "study_level": "msc", "study_year": 2})
+        for seeker in (bachelor, first_master):
+            self.assertIn(
+                "eligibilite:non", rerank(88, BASE, facts(eligibility=condition), seeker).flags
+            )
+        self.assertIn(
+            "eligibilite:ok", rerank(88, BASE, facts(eligibility=condition), final_master).flags
+        )
 
 
 if __name__ == "__main__":

@@ -150,6 +150,17 @@ def test_reprise_absente_du_board_complet_au_meme_titre_et_lieu_est_expiree():
     assert "titre et lieu" in verdict.evidence
 
 
+def test_amazon_absente_de_sa_recherche_complete_est_expiree():
+    row = head_row(company="Amazon.com", title="Robotics Wireless & Network Engineer Intern, RIVR",
+                   location="Zürich, ZH, CH")
+    verdict = board_absence_verdict(
+        row, BoardTarget("amazon", "Amazon", "amazon.jobs"),
+        [{"title": "Software Development Engineer Intern", "location": "Zürich", "url": "https://www.amazon.jobs/en/jobs/1/x"}],
+        complete=True,
+    )
+    assert (verdict.state, verdict.reason) == ("expired", "absent_from_employer_board")
+
+
 def test_absence_d_un_board_partiel_ne_prouve_jamais_un_retrait():
     row = head_row(company="BlockTech", title="Software Engineer | Internship | Summer '27",
                    location="Amsterdam")

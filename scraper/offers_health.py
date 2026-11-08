@@ -200,7 +200,7 @@ def aggregator_verdict(
     return Verdict("open")
 
 
-_COMPLETE_BOARD_PROVIDERS = frozenset({"greenhouse", "lever", "ashby"})
+_COMPLETE_BOARD_PROVIDERS = frozenset({"greenhouse", "lever", "ashby", "amazon"})
 
 
 def board_absence_verdict(
@@ -233,7 +233,17 @@ def board_absence_verdict(
 
 def _target_for_row(row: dict, targets: dict[str, BoardTarget]) -> BoardTarget | None:
     key = top_firms.name_key(row.get("company"))
-    return next((t for t in targets.values() if top_firms.name_key(t.name) == key), None)
+    catalogue = top_firms.load()
+    firm = catalogue.firm_of(row.get("company"))
+    return next(
+        (
+            target
+            for target in targets.values()
+            if top_firms.name_key(target.name) == key
+            or (firm is not None and catalogue.firm_of(target.name) == firm)
+        ),
+        None,
+    )
 
 
 def _board_absence(

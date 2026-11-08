@@ -49,7 +49,10 @@ HOSTED_ATS = {"cloud.oracle.com": "Oracle HCM"}
 
 # Hôtes de recrutement dédiés sous un domaine par ailleurs partagé. L'hôte exact est relu à la
 # main ; son parent ne devient jamais une plateforme (Amazon marketplace, Facebook grand public).
-EXACT_ATS = {"recruiting.facebook.com": "Meta Recruiting"}
+EXACT_ATS = {
+    "recruiting.facebook.com": "Meta Recruiting",
+    "jobalerts.thalesgroup.com": "Thales Recruiting",
+}
 
 # LinkedIn relaie la décision d'un employeur pour une candidature « simplifiée » ; ses autres
 # envois (alertes, suggestions, messages) ne sont pas d'un recruteur.
