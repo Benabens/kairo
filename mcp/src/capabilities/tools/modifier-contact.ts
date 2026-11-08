@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess } from "../../kairo/ecritures.js";
 import {
   type ContactPatch,
@@ -67,6 +68,7 @@ export default defineTool({
       .array(z.string())
       .describe("Champs écrits : « poste ajouté », « ville corrigée », « e-mail ajouté »… (jamais une coordonnée)."),
     ecartes: z.array(z.string()),
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Une correction remplace une valeur de la fiche (montrée avant) : destructif au sens de la spec. Rejouer = même état.
@@ -121,11 +123,18 @@ export default defineTool({
 
     const ecrit: string[] = [];
     const shown: string[] = [];
+    const apercu: { objet: string; avant: string | null; apres: string | null }[] = [];
     for (const f of FIELDS) {
       if (!(f.key in row)) continue;
       const before = p[f.key];
       const verb = before ? (f.key === "location" ? "corrigée" : "corrigé") : f.key === "location" ? "ajoutée" : "ajouté";
       ecrit.push(`${f.label} ${verb}`);
+      // Une coordonnée ne s'affiche jamais en clair, même dans l'aperçu.
+      apercu.push(
+        f.shown
+          ? { objet: f.label, avant: before ? inline(before, 80) : null, apres: inline(row[f.key], 80) }
+          : { objet: f.label, avant: before ? "renseigné" : null, apres: before ? "remplacé" : "ajouté" },
+      );
       if (f.shown)
         shown.push(
           before ? `${f.label} : « ${inline(before, 80)} » → « ${inline(row[f.key], 80)} »` : `${f.label} : « ${inline(row[f.key], 80)} »`,
@@ -135,6 +144,7 @@ export default defineTool({
     }
     if (row.tie_kind) {
       ecrit.push(`pour toi : ${TIE_LABELS[row.tie_kind as keyof typeof TIE_LABELS]}`);
+      apercu.push({ objet: "Pour toi", avant: null, apres: TIE_LABELS[row.tie_kind as keyof typeof TIE_LABELS] });
       shown.push(
         `pour toi : ${TIE_LABELS[row.tie_kind as keyof typeof TIE_LABELS]}${row.tie_label ? ` (« ${inline(row.tie_label, 60)} »)` : ""}`,
       );
@@ -145,6 +155,7 @@ export default defineTool({
         contact: contactRef(r, p.id),
         ecrit: [],
         ecartes,
+        annulation: null,
         message: `La fiche de ${contactLabel(r, p)} dit déjà cela : rien n'a été écrit.${ecartes.length ? ` Non repris : ${ecartes.join(" ; ")}.` : ""}`,
       };
     }
@@ -159,18 +170,30 @@ export default defineTool({
     ]
       .filter(Boolean)
       .join(" ");
-    const decision = await confirmerReseau(ctx, question, []);
+    const decision = await confirmerReseau(
+      ctx,
+      question,
+      [],
+      [{ objet: contactLabel(r, p), avant: null, apres: "fiche modifiée" }, ...apercu],
+    );
     if (!decision.ok) {
       return {
         statut: "refusee" as const,
         contact: contactRef(r, p.id),
         ecrit: [],
         ecartes,
+        annulation: null,
         message: "Tu n'as pas confirmé : la fiche est inchangée.",
       };
     }
 
-    await updatePerson(ctx.db, p.id, row);
+    // Annuler = remettre les valeurs d'avant (celles lues avant la question), tant que la fiche n'a pas rebougé.
+    const journal = new Journal();
+    await updatePerson(ctx.db, p.id, row, {
+      unite: journal.unite(contactLabel(r, p), "fiche modifiée", "valeurs d'avant"),
+      avant: p as unknown as Record<string, unknown>,
+    });
+    const annulation = await enregistrer(ctx, "modifier_contact", journal);
     ctx.log.info("écriture", { action: "modifier_contact", fields: Object.keys(row).length, corrections });
     const after = (await readReseau(ctx.db)) ?? r;
     const jobHint = "title" in row ? " Si son organisation a changé aussi : `lier_contact` (nouveau poste)." : "";
@@ -179,6 +202,7 @@ export default defineTool({
       contact: contactRef(after, p.id),
       ecrit,
       ecartes,
+      annulation,
       message: `Fiche de ${contactLabel(after, personOf(after, p.id))} modifiée : ${ecrit.join(", ")}.${jobHint}${
         ecartes.length ? ` Non repris : ${ecartes.join(" ; ")}.` : ""
       }`,
@@ -186,7 +210,7 @@ export default defineTool({
   },
 
   render(out) {
-    return `${out.message} · contact ${out.contact.id}`;
+    return `${out.message} · contact ${out.contact.id}${annulationTexte(out.annulation)}`;
   },
 });
 

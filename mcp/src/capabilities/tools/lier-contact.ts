@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, candidatureById } from "../../kairo/ecritures.js";
 import {
   affiliationsOf,
@@ -20,6 +21,7 @@ import {
 import { inline } from "../../kairo/tiers.js";
 import { uuidArg } from "./_ecriture.js";
 import {
+  apercuReseau,
   changementOf,
   changementPhrase,
   changementSchema,
@@ -80,6 +82,7 @@ export default defineTool({
     changements: z.array(changementSchema),
     a_preciser: z.boolean().describe("true : le lien est enregistré sans type (tes mots ne le disent pas), à préciser plus tard."),
     ecartes: z.array(z.string()),
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Une requalification remplace le type d'un lien (« y travaille » → « y a travaillé ») : destructif au sens de la spec.
@@ -141,6 +144,7 @@ export default defineTool({
         changements: [],
         a_preciser: false,
         ecartes: l.ecartes,
+        annulation: null,
         message: `${contactLabel(r, p)} est déjà lié·e à ${inline(org.name, 120)} (${now || "lien enregistré"}) : rien n'a été écrit.${
           org.relation === null && linked.some((a) => a.relation === null)
             ? " Le lien reste « à préciser » tant que tes mots ne le disent pas (citation)."
@@ -162,7 +166,8 @@ export default defineTool({
     ]
       .filter(Boolean)
       .join(" ");
-    const decision = await confirmerReseau(ctx, question, ends);
+    const who = contactLabel(r, p);
+    const decision = await confirmerReseau(ctx, question, ends, apercuReseau(who, true, [], draft.changes));
     if (!decision.ok) {
       return {
         statut: "refusee" as const,
@@ -170,11 +175,21 @@ export default defineTool({
         changements: [],
         a_preciser: false,
         ecartes: l.ecartes,
+        annulation: null,
         message: "Tu n'as pas confirmé : la fiche est inchangée.",
       };
     }
     const final = withEnds(draft, decision.terminer);
-    await saveDraft(ctx.db, ctx.user.userId, final, today);
+    const journal = new Journal();
+    await saveDraft(
+      ctx.db,
+      ctx.user.userId,
+      final,
+      today,
+      undefined,
+      journal.unite(`${who} — ${inline(org.name, 120)}`, "lié·e", "liens d'avant"),
+    );
+    const annulation = await enregistrer(ctx, "lier_contact", journal);
     const changements = final.changes.map(changementOf);
     const unset = final.changes.some((c) => c.type === "add" && c.relation === null);
     ctx.log.info("écriture", {
@@ -190,6 +205,7 @@ export default defineTool({
       changements,
       a_preciser: unset,
       ecartes: l.ecartes,
+      annulation,
       message: [
         `Fiche de ${contactLabel(after, personOf(after, p.id))} : ${changements
           .map((c) =>
@@ -205,6 +221,6 @@ export default defineTool({
   },
 
   render(out) {
-    return `${out.message} · contact ${out.contact.id}`;
+    return `${out.message} · contact ${out.contact.id}${annulationTexte(out.annulation)}`;
   },
 });

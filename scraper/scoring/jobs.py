@@ -28,13 +28,22 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
-JobKind = Literal["score", "rescore", "deadlines", "requirements", "apply_plan", "research_read"]
+JobKind = Literal[
+    "score",
+    "rescore",
+    "deadlines",
+    "requirements",
+    "apply_plan",
+    "research_read",
+    "apply_policy_read",
+]
 JobStatus = Literal["queued", "waiting", "running", "done", "failed"]
 JobBackend = Literal["claude-cli", "sdk"]
 # Même liste que `llm_worker.KINDS` (commandes), le check du RPC 018 et `LlmJobKind` (app) —
 # un test (`tests/test_jobs.py`) vérifie l'alignement Python.
 JOB_KINDS: tuple[JobKind, ...] = (
     "score", "rescore", "deadlines", "requirements", "apply_plan", "research_read",
+    "apply_policy_read",
 )  # fmt: skip
 OPEN_STATUSES: tuple[JobStatus, ...] = ("queued", "waiting", "running")
 BATCH_MODE_ENV = "KAIRO_LLM_BATCH_MODE"
@@ -95,7 +104,8 @@ class MemoryJobStore:
 
     def find_open(self, user_id: str, kind: str) -> Job | None:
         opened = [
-            j for j in self.jobs.values()
+            j
+            for j in self.jobs.values()
             if j.user_id == user_id and j.kind == kind and j.status in OPEN_STATUSES
         ]
         opened.sort(key=lambda j: _epoch(j.created_at))
@@ -173,9 +183,15 @@ class SupabaseJobStore:
 
     def find_open(self, user_id: str, kind: str) -> Job | None:
         rows = (
-            self._table().select(_JOB_COLUMNS)
-            .eq("user_id", user_id).eq("kind", kind).in_("status", list(OPEN_STATUSES))
-            .order("created_at").limit(1).execute().data
+            self._table()
+            .select(_JOB_COLUMNS)
+            .eq("user_id", user_id)
+            .eq("kind", kind)
+            .in_("status", list(OPEN_STATUSES))
+            .order("created_at")
+            .limit(1)
+            .execute()
+            .data
         )
         return job_from_row(rows[0]) if rows else None
 
@@ -202,8 +218,13 @@ class SupabaseJobStore:
 
     def recent(self, user_id: str, limit: int) -> list[Job]:
         rows = (
-            self._table().select(_JOB_COLUMNS).eq("user_id", user_id)
-            .order("created_at", desc=True).limit(limit).execute().data
+            self._table()
+            .select(_JOB_COLUMNS)
+            .eq("user_id", user_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+            .data
         )
         return [job_from_row(r) for r in rows]
 
@@ -265,7 +286,11 @@ class JobQueue:
 
 
 _USAGE_COUNTERS = (
-    "calls", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"
+    "calls",
+    "input_tokens",
+    "output_tokens",
+    "cache_read_tokens",
+    "cache_write_tokens",
 )
 
 

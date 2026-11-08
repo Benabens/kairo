@@ -351,3 +351,54 @@ textarea.field-in.cv-text.ja-text { flex: 1; min-width: 0; min-height: 36px; res
   .jp-trays { gap: 0; padding: 0 6px; }
   .jp-trays button { gap: 4px; padding: 0 6px; font-size: 1.2rem; }
 }
+
+/* =============================================================================
+   Le jury refait le 02/11 (complément de Ben) : le verdict de chaque Juge dans ses mots, les
+   objections rangées sous leur Juge, l'ordre de bataille, les trois gravités en couleur.
+   ============================================================================= */
+.jv-word.is-said { font-size: 1.25rem; font-weight: 500; line-height: 1.45; color: var(--ink); white-space: normal; text-wrap: pretty; }
+.jv-dot { display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; vertical-align: middle; background: var(--ink-3); }
+.jv-dot[data-tone="danger"] { background: var(--sev-blocking); }
+.jv-dot[data-tone="warn"] { background: var(--sev-important); }
+.jv-dot[data-tone="ok"] { background: var(--ok); }
+.jv-cell:has(.is-said) { align-items: start; }
+.cv-badge.jc-sev.is-blocking { color: var(--sev-blocking); border-color: color-mix(in oklab, var(--sev-blocking) 60%, transparent); }
+.cv-badge.jc-sev.is-important { color: var(--sev-important); border-color: color-mix(in oklab, var(--sev-important) 60%, transparent); }
+.cv-badge.jc-sev.is-minor { color: var(--sev-minor); border-color: color-mix(in oklab, var(--sev-minor) 60%, transparent); }
+.jp-judge + .jp-judge { margin-top: 12px; }
+.jp-said { font-weight: 400; color: var(--ink-2); }
+/* Une objection fondue sous un autre Juge : rappelée par ce Juge, avec SA raison et SA gravité. */
+.jp-also { list-style: none; margin: 4px 0 0; padding: 0 10px; display: flex; flex-direction: column; gap: 2px; }
+.jp-also-btn { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 6px; border-radius: var(--r-2); text-align: left; color: var(--ink); }
+.jp-also-btn:hover { background: var(--hover); }
+.jp-also-btn:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.jp-also-what { font-size: 1.2rem; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.jp-also-why { font-size: 1.2rem; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+@media (pointer: coarse) { .jp-also-btn { min-height: 44px; } }
+
+.jb { margin: 14px 0 4px; padding: 12px 12px 10px; border: 1px solid var(--line); border-radius: var(--r-3); }
+.jb-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.jb-head h3 { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+.jb-head p { font-size: 1.15rem; color: var(--ink-3); }
+.jb-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.jb-step { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 6px 6px; border-radius: var(--r-2); text-align: left; color: var(--ink); }
+.jb-step:hover { background: var(--hover); }
+.jb-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 1px solid var(--line-strong); font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.jb-list .is-done .jb-n { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 55%, transparent); }
+.jb-list .is-done .jb-line { color: var(--ink-3); }
+.jb-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.jb-line { font-size: 1.25rem; line-height: 1.45; text-wrap: pretty; }
+.jb-sev { margin-right: 6px; font-size: 1.1rem; font-weight: 600; }
+.jb-sev[data-sev="blocking"] { color: var(--sev-blocking); }
+.jb-sev[data-sev="important"] { color: var(--sev-important); }
+.jb-sev[data-sev="minor"] { color: var(--sev-minor); }
+.jb-why { font-size: 1.2rem; line-height: 1.45; color: var(--ink-2); }
+.jb-meta { display: flex; gap: 8px; }
+.jb-scope { font-size: 1.1rem; color: var(--ink-3); }
+@media (pointer: coarse) { .jb-step { min-height: 44px; } }
+
+/* Trois ordres (Par juge · Gravité · Ordre du CV) : sur téléphone, ils passent sous le titre, avec Annuler / Rétablir. */
+@media (max-width: 640px) {
+  .jp-head { flex-wrap: wrap; row-gap: 2px; }
+  .jp-order { order: 3; flex: 1 1 100%; }
+}

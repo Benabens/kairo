@@ -183,6 +183,39 @@ un appel de plus, compté dans la dépense mais pas comme un nouveau jury.
   `request_at` ; une passe relancée pendant l'appel n'est pas écrite (garde sur
   `jury_requested_at`). Le PDF se compose dans l'app, sans modèle (ADR 0003).
 
+## « Mon CV » : Discussion d'une Ligne (job `cv_chat`) et jury sans offre (02/11/2026, migration 198)
+
+Vercel n'appelle aucun modèle. Un message de la Discussion (`cv_chat_send`, 4 000 caractères, clavier ou voix —
+seul le TEXTE de la dictée part, jamais l'audio) ou un Matériau envoyé depuis Claude (`cv_material_add`, MCP,
+20 000 caractères) passe la Discussion de la Ligne en file et ouvre (ou reprend) le seul job `cv_chat` du compte.
+**Un tour = un appel = 1 du quota `cv_chat_turns_per_month`** (100, défaut à confirmer par Ben, hors offre
+affichée ; ≈ 0,003 $ le tour par Haiku 5.5 au majorant).
+
+- Propriétaire → `claude-cli` (voie rapide de `--captures`, une Discussion par passage) ; tout autre compte →
+  `sdk` (Railway, même voie rapide), interrupteur `KAIRO_CV_PUBLIC`, plafonds et quota vérifiés AVANT l'appel.
+- Le modèle lit la Ligne, son entrée et ses puces (L…), ce que la personne a dit (P…), les Matériaux (M…), son
+  ancienne fiche (N), ce qu'elle a écrit dans sa Fiche (F…, définitif), la Fiche du tour précédent, ses faits
+  de parcours (PR) — notes scolaires et coordonnées masquées partout. Les questions de Kairo sont dans le fil
+  mais ne sont jamais des Sources.
+- `scraper/cv_chat.py` ancre la réponse : un fait sans citation retrouvée mot pour mot est jeté ; un nombre, un
+  outil (stack) ou un lien absents des Sources aussi ; une réponse à une question probable n'est gardée que
+  sourcée ; la question suivante qui avance un chiffre inventé est remplacée par une question neutre.
+  L'écran et le MCP revérifient chaque citation (`app/src/lib/cv/fiche.ts`, copié par `sync:cv`).
+- Le worker n'écrit que `cv_line_chat` (fiche, état) et ajoute la question de Kairo — seulement si rien n'est
+  arrivé pendant l'appel (garde sur `requested_at`) ; il ne touche jamais `cv_line.sheet` (la personne).
+- **Latence mesurée** (essai réel du 03/11, CLI sur le Mac du propriétaire) : 12 à 28 s par tour, 88 s quand la
+  Fiche dépasse 35 éléments avec un Matériau. Par l'API (Haiku 5.5, comptes publics) : quelques secondes plus
+  l'attente de la voie rapide (2 s). L'écran montre « Kairo range ta fiche… » et la personne peut continuer à
+  écrire. La règle « Vercel n'appelle pas de modèle » n'est pas cassée ; si la latence du propriétaire gêne,
+  piste à mesurer : ne renvoyer que les nouveaux éléments (la Fiche entière est réécrite à chaque tour).
+- **Le Crible** (jury sans offre) suit le job `cv_jury` existant : même quota (une passe = 1), même ancrage ; les
+  Cibles (intitulé, mots-clés, entreprises rêve et cible, copiées par la RPC) remplacent l'offre et ne sont jamais
+  une Source. **Chef du jury** (les deux jurys) : un quatrième appel, après les trois Juges, range l'ordre de
+  bataille (3 à 6 corrections, portée « toutes les candidatures » / « ici ») ; il ne cite que des Objections
+  existantes ; s'il échoue, l'ordre est celui de la Gravité. Le verdict d'une phrase de chaque Juge est gardé
+  s'il n'avance aucun chiffre absent du CV et de l'offre (coupé au mot au-delà de 240 caractères). Essai réel
+  (03/11) : 113 à 123 s pour le Crible et une offre, l'un après l'autre.
+
 ## Schéma
 
 ```

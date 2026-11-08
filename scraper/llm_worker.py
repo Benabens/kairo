@@ -58,6 +58,7 @@ from postgrest import ReturnMethod
 
 import agenda_extract
 import capture_extract
+import cv_chat
 import cv_jury
 import cv_sheet
 import db
@@ -78,7 +79,13 @@ MAX_PASSES = 40
 # Jobs dus relus avant d'en choisir `limit` : assez large pour qu'un abonné passe devant.
 PICK_POOL = 100
 # Scripts qui écrivent un JSON d'usage (--usage-json) ; score.py / apply_plan.py non.
-USAGE_KINDS: tuple[str, ...] = ("rescore", "deadlines", "requirements", "research_read")
+USAGE_KINDS: tuple[str, ...] = (
+    "rescore",
+    "deadlines",
+    "requirements",
+    "research_read",
+    "apply_policy_read",
+)
 
 # Un autre compte n'a que `rescore` (OWNER_ONLY_KINDS plus bas, llm_job_enqueue 032) : le
 # worker sdk lance alors la notation DU COMPTE (account_score.py), jamais rescore.py, qui
@@ -104,6 +111,10 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
     # Pages des programmes de recherche (migration 192) : un travail du catalogue, fait pour le
     # propriétaire sur son abonnement (`research_programs.py`).
     "research_read": (["research_programs.py", "read"], ("limit",)),
+    # Règles de candidature des firmes (migration 199) : pages carrières et annonces directes des
+    # firmes de tête, lues pour le propriétaire sur son abonnement (`apply_policy.py`) — le modèle
+    # cite, le code vérifie la phrase dans la page.
+    "apply_policy_read": (["apply_policy.py", "read"], ("limit",)),
 }
 
 
@@ -116,7 +127,13 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
 # worker lit les exigences des annonces en tête de SON classement, avec SON profil
 # (`requirements.py --top`), dans un budget que le worker décide. Le compte ne peut toujours
 # pas enfiler ce job lui-même (RPC `llm_job_enqueue`) : c'est le worker qui le crée.
-OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "apply_plan", "research_read")
+OWNER_ONLY_KINDS: tuple[str, ...] = (
+    "score",
+    "deadlines",
+    "apply_plan",
+    "research_read",
+    "apply_policy_read",
+)
 
 
 # Jobs SANS IA (migration 100, backend `none`) : le recalcul du classement d'un compte après
@@ -380,6 +397,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return run_cv_sheet_job(client, job, backend, log=log)
     if job["kind"] == cv_jury.KIND:
         return run_cv_jury_job(client, job, backend, log=log)
+    if job["kind"] == cv_chat.KIND:
+        return run_cv_chat_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -1400,7 +1419,7 @@ CV_JURY_LANE = 1  # voie rapide : une Adaptation par passage
 CV_JURY_RUN = 5  # passe ordinaire
 _CV_ADAPT_COLUMNS = (
     "id,user_id,opportunity_id,base,jury_status,jury_requested_at,request,request_status,"
-    "request_count,request_corrections"
+    "request_count,request_corrections,scope,targets"
 )
 
 
@@ -1446,7 +1465,10 @@ def _cv_mark_failed(client, row: dict, reason: str, retry_at=None) -> None:
 
 def _cv_offer(client, row: dict, owner: bool) -> dict | None:
     """L'offre de l'Adaptation, si ce compte la voit (même règle que la 033 : jamais une offre
-    réservée au propriétaire, ni l'offre privée d'un autre compte, lue pour lui)."""
+    réservée au propriétaire, ni l'offre privée d'un autre compte, lue pour lui). Le Crible
+    (198) n'a pas d'offre : il lit les Cibles que la base a copiées."""
+    if row.get("scope") == "base":
+        return cv_jury.targets_offer(row.get("targets"))
     rows = (
         client.table("opportunity")
         .select("id,title,company,location,description,owner_only,added_by")
@@ -1481,8 +1503,9 @@ def _cv_sheets(client, user_id: str, base: list[dict]) -> dict[str, dict]:
     return {r["id"]: r.get("sheet") or {} for r in rows}
 
 
-def _cv_budget(client, route, user_id: str, job_id: str, items: int):
-    """None si l'appel peut partir ; sinon (raison, reprise) — service coupé, plafond, quota."""
+def _cv_budget(client, route, user_id: str, job_id: str, items: int, kind: str = cv_jury.KIND):
+    """None si l'appel peut partir ; sinon (raison, reprise) — service coupé, plafond, quota.
+    Même règle pour le Jury et la Discussion (`kind` : leur quota)."""
     if route.backend != routing.SDK:
         return None
     try:
@@ -1491,8 +1514,8 @@ def _cv_budget(client, route, user_id: str, job_id: str, items: int):
         routing.check_quota(
             client,
             user_id,
-            estimated_usd=plans.estimate_usd(cv_jury.KIND, 1),
-            kind=cv_jury.KIND,
+            estimated_usd=plans.estimate_usd(kind, 1),
+            kind=kind,
             items=items,
             engaged=routing.engaged_usd(client, exclude_job_id=job_id),
         )
@@ -1503,12 +1526,12 @@ def _cv_budget(client, route, user_id: str, job_id: str, items: int):
     return None
 
 
-def _cv_usage(client, route, user_id: str, job_id: str, items: int, log) -> None:
+def _cv_usage(
+    client, route, user_id: str, job_id: str, items: int, log, kind: str = cv_jury.KIND
+) -> None:
     try:
-        routing.record_usage(
-            client, route, user_id=user_id, job_id=job_id, kind=cv_jury.KIND, items=items
-        )
-    except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer le jury
+        routing.record_usage(client, route, user_id=user_id, job_id=job_id, kind=kind, items=items)
+    except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la passe
         log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
 
 
@@ -1521,7 +1544,7 @@ def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> 
         return False
     route.client.stats = llm.Stats()  # l'usage de CETTE passe, pas celui des précédentes
     try:
-        objections, rejected = cv_jury.run_jury(route.client, src)
+        reading = cv_jury.run_jury(route.client, src, log=log)
     except Exception as exc:  # noqa: BLE001 — l'Adaptation dit l'échec, les autres continuent
         _cv_mark_failed(client, row, "error")
         log(f"  ✗ {job_id[:8]} jury {row['id'][:8]} (compte {who}) : {_capture_failure(exc)}")
@@ -1532,7 +1555,9 @@ def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> 
         client,
         row,
         {
-            "objections": objections,
+            "objections": reading.objections,
+            "verdicts": reading.verdicts,
+            "battle": reading.battle,
             "jury_status": "done",
             "jury_at": now().isoformat(),
             "jury_model": route.client.model,
@@ -1540,8 +1565,8 @@ def _cv_jury_pass(client, route, row: dict, src, job_id: str, who: str, log) -> 
         },
     )
     log(
-        f"  ✓ {job_id[:8]} jury {row['id'][:8]} : {len(objections)} objection(s), "
-        f"{rejected} écart(s)"
+        f"  ✓ {job_id[:8]} jury {row['id'][:8]} : {len(reading.objections)} objection(s), "
+        f"{reading.rejected} écart(s)"
     )
     return True
 
@@ -1687,6 +1712,214 @@ def run_cv_jury_job(
     return "done"
 
 
+# --- « Mon CV » : la Discussion d'une Ligne, job `cv_chat` (migration 198) -----------------------
+#
+# Un job par compte (index de la 018) passe sur ses Discussions en file (`cv_line_chat.status` =
+# queued) : un tour = un appel = 1 du quota « tours de Discussion ». Le tour range la Fiche de la
+# Ligne (colonne du worker) puis ajoute la question suivante de Kairo — seulement si la personne
+# n'a rien envoyé pendant l'appel (garde sur `requested_at` : sinon le tour suivant reprend tout).
+# Ce qui ne peut pas être fait (quota, plafond, service coupé, panne) se dit SUR la Discussion,
+# jamais dans la file avec du contenu. Ni message ni Ligne dans un journal.
+
+CV_CHAT_LANE = 1  # voie rapide : une Discussion par passage, la personne attend sa question
+CV_CHAT_RUN = 10  # passe ordinaire
+_CV_CHAT_LINE_COLUMNS = "id,user_id,position,kind,section,parent_id,text,sheet"
+_CV_CHAT_MESSAGE_COLUMNS = "id,author,kind,title,body,created_at"
+
+
+def _cv_chats_waiting(client, user_id: str) -> list[dict]:
+    rows = (
+        client.table("cv_line_chat")
+        .select("line_id,user_id,status,requested_at,fiche")
+        .eq("user_id", user_id)
+        .eq("status", "queued")
+        .execute()
+        .data
+    )
+    # Des copies : la garde compare à ce qui a été LU, même si la ligne change pendant l'appel.
+    return sorted((dict(r) for r in rows), key=lambda r: str(r.get("requested_at") or ""))
+
+
+def _cv_chat_write(client, chat: dict, fields: dict) -> bool:
+    """Écrit sur la Discussion SI rien n'est arrivé depuis la lecture (même demande). Vrai si
+    l'écriture a eu lieu."""
+    rows = (
+        client.table("cv_line_chat")
+        .update(fields)
+        .eq("line_id", chat["line_id"])
+        .eq("user_id", chat["user_id"])
+        .eq("requested_at", chat["requested_at"])
+        .execute()
+        .data
+    )
+    return bool(rows)
+
+
+def _cv_chat_sources(client, chat: dict, profile: str) -> cv_chat.Sources | None:
+    user_id, line_id = chat["user_id"], chat["line_id"]
+    lines = (
+        client.table("cv_line").select(_CV_CHAT_LINE_COLUMNS).eq("user_id", user_id).execute().data
+    )
+    if not any(r["id"] == line_id for r in lines):
+        return None
+    messages = (
+        client.table("cv_line_message")
+        .select(_CV_CHAT_MESSAGE_COLUMNS)
+        .eq("user_id", user_id)
+        .eq("line_id", line_id)
+        .order("created_at")
+        .execute()
+        .data
+    )
+    line = next(r for r in lines if r["id"] == line_id)
+    sheet = line.get("sheet") if isinstance(line.get("sheet"), dict) else {}
+    person_items = [i for i in sheet.get("items") or [] if isinstance(i, dict)]
+    return cv_chat.Sources.of(
+        lines,
+        line_id,
+        messages,
+        profile=profile,
+        person_items=person_items,
+        fiche=chat.get("fiche") or {},
+        seen=[k for k in sheet.get("seen") or [] if isinstance(k, str)],
+    )
+
+
+def _cv_chat_turn(client, route, chat: dict, src, job_id: str, who: str, log) -> None:
+    stop = _cv_budget(client, route, chat["user_id"], job_id, 1, kind=cv_chat.KIND)
+    if stop:
+        reason, retry_at = stop
+        _cv_chat_write(
+            client, chat, {"status": reason, "retry_at": retry_at.isoformat() if retry_at else None}
+        )
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : {reason}")
+        return
+    route.client.stats = llm.Stats()
+    try:
+        got = cv_chat.turn(route.client, src)
+    except Exception as exc:  # noqa: BLE001 — la Discussion dit l'échec, les autres continuent
+        _cv_chat_write(client, chat, {"status": "error"})
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : {_capture_failure(exc)}")
+        return
+    finally:
+        _cv_usage(client, route, chat["user_id"], job_id, 1, log, kind=cv_chat.KIND)
+    at = now().isoformat()
+    written = _cv_chat_write(
+        client,
+        chat,
+        {
+            "fiche": {"v": 1, "items": got.fiche, "removed": got.removed},
+            "fiche_at": at,
+            "model": route.client.model,
+            "status": "done",
+            "answered_at": at,
+            "retry_at": None,
+        },
+    )
+    if not written:
+        log(
+            f"  · {job_id[:8]} discussion (compte {who}) : message arrivé pendant l'appel, "
+            "tour repris"
+        )
+        return
+    if got.reply:
+        try:
+            client.table("cv_line_message").insert(
+                {
+                    "user_id": chat["user_id"],
+                    "line_id": chat["line_id"],
+                    "author": "kairo",
+                    "body": got.reply,
+                }
+            ).execute()
+        except Exception as exc:  # noqa: BLE001 — la fiche est écrite ; seule la question manque
+            log(f"  ⚠ {job_id[:8]} question de Kairo non écrite ({type(exc).__name__})")
+    log(
+        f"  ✓ {job_id[:8]} discussion : fiche de {len(got.fiche)} élément(s), "
+        f"{got.rejected} écart(s)"
+    )
+
+
+def run_cv_chat_job(
+    client, job: dict, backend: str, *, log=print, max_chats: int = CV_CHAT_RUN
+) -> str:
+    """Les tours de Discussion en file d'un compte, `max_chats` au plus par passage. Même
+    routage que tout job d'IA (le propriétaire sur son abonnement, un autre compte sur l'API,
+    jamais l'inverse) ; pour l'API, interrupteur `KAIRO_CV_PUBLIC`, plafond global, plafond et
+    quota du compte vérifiés AVANT chaque appel. Rend « queued » quand il reste des tours en
+    file, « done » sinon."""
+    job_id, user_id = job["id"], job["user_id"]
+    rows = (
+        client.table("llm_job")
+        .select("id,user_id,kind,status,attempts")
+        .eq("id", job_id)
+        .execute()
+        .data
+    )
+    job = rows[0] if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} discussion déjà prise — ignorée")
+        return "skipped"
+    who = str(user_id)[:8]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        to = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {to}, worker {backend}"
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
+        for chat in _cv_chats_waiting(client, user_id):
+            _cv_chat_write(client, chat, {"status": "error"})
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : {detail}")
+        return "failed"
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} discussion déjà prise par un autre worker — ignorée")
+        return "skipped"
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+    except (routing.BackendUnavailable, routing.RoutingError) as e:
+        for chat in _cv_chats_waiting(client, user_id):
+            _cv_chat_write(client, chat, {"status": "error"})
+        _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
+        log(f"  ✗ {job_id[:8]} discussion (compte {who}) : routage indisponible")
+        return "failed"
+    _bound_capture_call(route.client, timeout=cv_chat.CALL_TIMEOUT_S, lane="cv-chat")
+    profile = _cv_profile(client, user_id, route.backend)
+    done = 0
+    seen: set[str] = set()
+    while done < max_chats:
+        waiting = [c for c in _cv_chats_waiting(client, user_id) if c["line_id"] not in seen]
+        if not waiting:
+            break
+        chat = waiting[0]
+        seen.add(chat["line_id"])
+        done += 1
+        src = _cv_chat_sources(client, chat, profile)
+        if src is None:
+            _cv_chat_write(client, chat, {"status": "error"})
+            continue
+        _cv_chat_turn(client, route, chat, src, job_id, who, log)
+    if _cv_chats_waiting(client, user_id):
+        requeue = {"status": "queued", "started_at": None}
+        client.table("llm_job").update(requeue).eq("id", job_id).eq("status", "running").execute()
+        return "queued"
+    _cv_close(client, job_id, "done")
+    # Un message envoyé juste avant la fermeture n'a vu qu'un job « running » : on en rouvre un.
+    if _cv_chats_waiting(client, user_id):
+        with contextlib.suppress(Exception):
+            client.table("llm_job").insert(
+                {"user_id": user_id, "kind": cv_chat.KIND, "backend": backend, "payload": {}}
+            ).execute()
+    return "done"
+
+
 def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
     """Les jobs des voies rapides (notes, bilans) en file pour CE backend, les plus anciens
     d'abord."""
@@ -1740,6 +1973,11 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_cv_sheet_job(client, job, backend, log=log, max_lines=CV_LANE_LINES)
+            # La Discussion d'une Ligne : la personne attend la question suivante.
+            for job in pick_cv_jobs(client, backend, kind=cv_chat.KIND):
+                if stop.is_set():
+                    break
+                run_cv_chat_job(client, job, backend, log=log, max_chats=CV_CHAT_LANE)
             # Le Jury d'une offre : la personne attend devant l'écran de relecture.
             for job in pick_cv_jobs(client, backend, kind=cv_jury.KIND):
                 if stop.is_set():
@@ -1847,7 +2085,7 @@ def serve(
     boucle les lui laisse."""
     lane: tuple[str, ...] = ()
     if capture_client is not None:
-        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND)
+        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND, cv_chat.KIND)
         threading.Thread(
             target=serve_captures,
             args=(capture_client, backend),

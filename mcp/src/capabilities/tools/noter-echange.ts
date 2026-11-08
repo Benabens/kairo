@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, stableUuid } from "../../kairo/ecritures.js";
 import {
   clean,
@@ -52,6 +53,7 @@ export default defineTool({
     contact: contactRefSchema,
     echange: z.object({ type: z.string(), date: z.string(), titre: z.string() }),
     dernier_contact_le: z.string().nullable(),
+    annulation: annulationRef,
     message: z.string(),
   }),
   // Ajout seulement ; la même demande rejouée bute sur un id stable (rien en double).
@@ -83,6 +85,7 @@ export default defineTool({
         contact: contactRef(r, p.id),
         echange,
         dernier_contact_le: p.last_contact_at,
+        annulation: null,
         message: `Déjà noté sur la fiche de ${contactLabel(r, p)} : ${label}. Rien n'a été ajouté en double.`,
       };
     }
@@ -95,18 +98,36 @@ export default defineTool({
     ]
       .filter(Boolean)
       .join(" ");
-    const decision = await confirmerReseau(ctx, question, []);
+    const decision = await confirmerReseau(
+      ctx,
+      question,
+      [],
+      [
+        { objet: `Fiche de ${contactLabel(r, p)}`, avant: null, apres: `+ ${label}${content ? " (avec ton texte)" : ""}` },
+        ...(moves ? [{ objet: "Dernier contact", avant: p.last_contact_at, apres: day }] : []),
+      ],
+    );
     if (!decision.ok) {
       return {
         statut: "refusee" as const,
         contact: contactRef(r, p.id),
         echange,
         dernier_contact_le: p.last_contact_at,
+        annulation: null,
         message: "Tu n'as pas confirmé : rien n'a été noté.",
       };
     }
 
-    const done = await insertInteraction(ctx.db, ctx.user.userId, p.id, { id, kind: input.type, title, content, happenedAt: day }, today);
+    const journal = new Journal();
+    const done = await insertInteraction(
+      ctx.db,
+      ctx.user.userId,
+      p.id,
+      { id, kind: input.type, title, content, happenedAt: day },
+      today,
+      journal.unite(`${label} — ${contactLabel(r, p)}`, "noté", "retiré de sa fiche"),
+    );
+    const annulation = await enregistrer(ctx, "noter_echange", journal);
     ctx.log.info("écriture", {
       action: "noter_echange",
       kind: input.type,
@@ -120,6 +141,7 @@ export default defineTool({
       contact: contactRef(after, p.id),
       echange,
       dernier_contact_le: last,
+      annulation,
       message: done.created
         ? `Noté sur la fiche de ${contactLabel(after, personOf(after, p.id))} : ${label}.${done.lastContactMoved ? ` Dernier contact : ${day}.` : ""} Kairo n'a contacté personne.`
         : `Déjà noté : ${label}. Rien n'a été ajouté en double.`,
@@ -127,6 +149,6 @@ export default defineTool({
   },
 
   render(out) {
-    return `${out.message} · contact ${out.contact.id}`;
+    return `${out.message} · contact ${out.contact.id}${annulationTexte(out.annulation)}`;
   },
 });

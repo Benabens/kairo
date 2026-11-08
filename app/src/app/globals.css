@@ -533,6 +533,24 @@ html:has(.app), body:has(.app) { overflow: hidden; }
   .f-hist .hist-mark { height: auto; padding: 1px 6px; white-space: normal; text-align: left; line-height: 1.35; }
 }
 .ag-meta .hist-mark { height: 16px; line-height: 14px; margin-left: 8px; max-width: calc(100% - 8px); }
+/* La file à candidater (04/11, migration 199) : « déjà candidaté chez X », le drapeau d'une règle
+   SOURCÉE (rouge : interdit, limite atteinte ; warn : attendre), « compte requis ». Sa propre
+   ligne, à toutes les largeurs ; rien n'est masqué, rien ne touche la note. */
+.f-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 5px; min-width: 0; }
+.f-queue .hist-mark { height: 18px; line-height: 16px; min-width: 0; }
+.state-badge.q-flag.red { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 40%, var(--line)); background: color-mix(in oklab, var(--danger) 9%, transparent); }
+.state-badge.q-flag.wait { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, transparent); }
+.state-badge.q-account { color: var(--ink-2); border-color: var(--line-strong); }
+@media (max-width: 560px) {
+  .f-queue .hist-mark { height: auto; padding: 1px 6px; white-space: normal; text-align: left; line-height: 1.35; }
+}
+/* La fiche : le drapeau avec SA phrase, l'adresse directe du formulaire. */
+.queue-panel { display: grid; gap: 6px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); font-size: 1.2rem; color: var(--ink-2); }
+.queue-panel .queue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.queue-panel blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--line-strong); color: var(--ink-2); overflow-wrap: anywhere; }
+.queue-panel.red blockquote { border-left-color: color-mix(in oklab, var(--danger) 60%, var(--line)); }
+.queue-panel .queue-src { color: var(--ink-3); font-size: 1.15rem; overflow-wrap: anywhere; }
+.queue-panel .queue-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--ink-3); }
 .hist-line { margin-top: 8px; }
 .hist-line .hist-mark { height: 22px; line-height: 20px; padding: 0 8px; font-size: 1.2rem; }
 
@@ -2425,6 +2443,14 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
    puis Où j'en suis, à droite Échéances puis Réseau ; Repostuler et l'agenda prennent toute la
    largeur en bas (sept jours lisibles). L'ordre du DOM est l'ordre de lecture, au téléphone aussi. */
 .today-board { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+.mail-global-alert { display: flex; align-items: center; gap: 9px; min-height: 42px; margin: 8px var(--gutter) 0; padding: 7px 10px 7px 13px; color: var(--ink-2); background: var(--bg-panel); border: 1px solid var(--warn); border-radius: var(--r-3); font-size: 1.25rem; }
+.mail-global-alert > svg { color: var(--warn); flex: none; }
+.mail-global-alert a { color: var(--accent-bright); font-weight: 600; }
+.mail-global-alert .iconbtn { margin-left: auto; flex: none; }
+.today-mail-attention { grid-column: 1 / -1; }
+.today-mail-attention-link { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 14px; color: var(--ink-2); }
+.today-mail-attention-link svg:first-child { color: var(--warn); }
+.today-mail-attention-link svg:last-child { margin-left: auto; color: var(--ink-3); }
 .tb-col { min-width: 0; display: flex; flex-direction: column; gap: inherit; }
 .tb-agenda, .tb-reapply { grid-column: 1 / -1; }
 
@@ -3226,6 +3252,8 @@ textarea.lv-in { height: auto; }
 .mail-open:hover { text-decoration-color: currentColor; }
 .mail-subject { margin-top: 2px; }
 .mail-why { margin-top: 6px; font-size: 1.2rem; line-height: 1.45; color: var(--warn); text-wrap: pretty; }
+/* Réessai (200) : où en est Kairo, en clair — l'état, pas une alerte. */
+.mail-retry { margin-top: 4px; font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); text-wrap: pretty; }
 .mail-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .mail-select { width: auto; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
 /* Candidatures trouvées (176) : le compte sous le titre, et l'intitulé à écrire quand l'e-mail ne le dit pas. */

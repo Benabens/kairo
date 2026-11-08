@@ -2,6 +2,10 @@
 
 /**
  * « Mon CV » : chaque ligne du CV et sa Fiche, pour être prêt à parler de tout en entretien.
+ * Refonte du 02/11/2026 (brief cv-v3) : le jury en tête (le Crible sans offre, « Adapter à une
+ * offre », les CV adaptés), et cliquer une ligne ouvre sa Discussion — la Fiche rangée par Kairo au
+ * dessus, la discussion au clavier ou à la voix dessous — à la place des formulaires. Sans la
+ * migration 198, l'ancienne fiche reste (onglets Raconter · Questions · Pièges).
  * Refonte du 28/10/2026 (audit `docs/cv-ux/AUDIT.md`, choix de Ben dans le labo cv-ux) : le CV en
  * page A4 au centre (le composant de « Mon CV adapté à une offre »), la fiche d'une ligne à droite
  * seulement quand on la choisit (✕ ou Échap la ferme ; sous 1100 px elle monte du bas), une seule
@@ -11,6 +15,7 @@
  * propositions du modèle arrivent par la file.
  */
 import { useSearchParams } from "next/navigation";
+import type { ChatState } from "@/lib/cv/chat-db";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MoreMenu, type MoreItem } from "@/components/modal/more-menu";
@@ -22,6 +27,8 @@ import { cvMarkdown } from "@/lib/cv/markdown";
 import { EMPTY_SHEET, firstLine, personText, sheetView, STORY_PARTS } from "@/lib/cv/sheet";
 import { linesFromText, splitCv, type DraftLine } from "@/lib/cv/split";
 import { Paper, paperLineId, type PaperMark } from "./adapt/paper";
+import { JuryBlock } from "./jury-block";
+import { LinePanel } from "./line-chat";
 import { readPdf, UnreadablePdf } from "./read-pdf";
 import { SheetPanel } from "./sheet-panel";
 import { KIND_LABEL, SplitEditor } from "./split-editor";
@@ -34,6 +41,20 @@ interface LineState {
   tone: Tone;
   /** Ce qu'en lit un lecteur d'écran, après le texte de la ligne. */
   label: string;
+}
+
+/**
+ * Le repère d'une ligne quand la Discussion est ouverte (198) : un tour en file, un tour qui n'a pas
+ * abouti, ou une Fiche qui a du contenu. Rien sinon.
+ */
+function chatState(line: CvRow, chat: ChatState | undefined): LineState | null {
+  if (chat?.status === "queued") return { tone: "wait", label: "Kairo prépare sa question" };
+  if (chat?.status === "quota") return { tone: "warn", label: "quota de discussion atteint" };
+  if (chat?.status === "error" || chat?.status === "cap" || chat?.status === "closed") return { tone: "warn", label: "discussion en pause" };
+  const s = line.sheet;
+  const mine = personText(s) || s.links.length || s.questions.length || s.pitfalls.length || s.dontClaim.length || s.items.length;
+  if (mine || (chat?.fiche.length ?? 0) > 0) return { tone: "ok", label: "fiche commencée" };
+  return null;
 }
 
 /** Le repère d'une ligne, ou rien : une ligne sans fiche ni proposition n'a rien à dire. */
@@ -66,6 +87,11 @@ const LEGEND: [Tone, string][] = [
   ["model", "à relire"],
   ["ok", "prête"],
   ["wait", "en file"],
+  ["warn", "à voir"],
+];
+const CHAT_LEGEND: [Tone, string][] = [
+  ["ok", "fiche commencée"],
+  ["wait", "Kairo prépare sa question"],
   ["warn", "à voir"],
 ];
 
@@ -104,7 +130,11 @@ export function CvPage() {
   const selected = lineId ? (state.lines.find((l) => l.id === lineId) ?? null) : null;
   const toPropose = live.filter((l) => !l.proposal && !isPending(l) && l.kind !== "skills");
   const demo = state.mode === "demo";
-  const states = useMemo(() => new Map(live.map((l) => [l.id, lineState(l, state.lines)] as const)), [live, state.lines]);
+  const chatOpen = state.chatOpen;
+  const states = useMemo(
+    () => new Map(live.map((l) => [l.id, chatOpen ? chatState(l, state.chats[l.id]) : lineState(l, state.lines)] as const)),
+    [live, state.lines, state.chats, chatOpen],
+  );
   const tones = new Set([...states.values()].flatMap((s) => (s ? [s.tone] : [])));
   const review = live.filter((l) => states.get(l.id)?.tone === "model");
 
@@ -256,7 +286,7 @@ export function CvPage() {
         <h1>Mon CV</h1>
         <p className="dash-sub">Chaque ligne de ton CV, prête à être racontée en entretien.</p>
       </div>
-      {state.lines.length && !drafts && !pasting ? (
+      {state.lines.length && !drafts && !pasting && !chatOpen ? (
         <button
           type="button"
           className="btn btn-primary btn-sm"
@@ -350,8 +380,8 @@ export function CvPage() {
             </h2>
             <div className="cv-docbar">
               <p className="cv-legend">
-                <span>Clique une ligne pour la préparer.</span>
-                {LEGEND.filter(([tone]) => tones.has(tone)).map(([tone, label]) => (
+                <span>{chatOpen ? "Clique une ligne pour en parler avec Kairo." : "Clique une ligne pour la préparer."}</span>
+                {(chatOpen ? CHAT_LEGEND : LEGEND).filter(([tone]) => tones.has(tone)).map(([tone, label]) => (
                   <span key={tone} className="cv-key">
                     <span className="cv-key-mark" data-tone={tone} aria-hidden="true">
                       {MARK_ICON[tone]}
@@ -383,7 +413,23 @@ export function CvPage() {
             ) : null}
           </section>
           <aside className="cv-side" aria-label={selected ? "Fiche de la ligne" : "Préparer ton CV"}>
-            {selected ? (
+            {selected && chatOpen ? (
+              <LinePanel
+                line={selected}
+                lines={state.lines}
+                chat={state.chats[selected.id] ?? null}
+                demo={demo}
+                onChat={cv.setChat}
+                onSaveSheet={(sheet) => void cv.saveSheet(selected.id, sheet)}
+                onUpdateText={(text) => void cv.updateText(selected.id, text)}
+                onDelete={() => {
+                  void cv.removeLine(selected.id);
+                  showLine(null);
+                  requestAnimationFrame(() => document.querySelector<HTMLElement>(".pp [data-pline][tabindex='0']")?.focus());
+                }}
+                onClose={closeSheet}
+              />
+            ) : selected ? (
               <SheetPanel
                 line={selected}
                 lines={state.lines}
@@ -398,6 +444,12 @@ export function CvPage() {
                 }}
                 onClose={closeSheet}
               />
+            ) : chatOpen ? (
+              <div className="dcard cv-intro">
+                <h2>Parle de tes lignes à Kairo</h2>
+                <p>Clique une ligne de ton CV : Kairo te pose les questions d&apos;un recruteur, à l&apos;écrit ou à la voix, et range tes réponses dans sa fiche — contexte, ce que tu as fait, résultats, stack, questions probables, pièges.</p>
+                <p className="cv-hint">Depuis Claude, le connecteur Kairo peut aussi y ajouter le résumé d&apos;un dépôt, d&apos;un document ou d&apos;une conversation.</p>
+              </div>
             ) : (
               <div className="dcard cv-intro">
                 <h2>Prépare ce que tu en diras</h2>
@@ -438,6 +490,7 @@ export function CvPage() {
         <input ref={fileRef} type="file" accept="application/pdf" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readFile(e.currentTarget.files?.[0])} />
         {header}
         {demo && state.ready ? <p className="cv-demo">Démonstration : un CV fictif, rien n&apos;est enregistré.</p> : null}
+        {state.ready && !state.error && state.mode !== "closed" && !drafts && !pasting ? <JuryBlock hasCv={live.length > 0} demo={demo} /> : null}
         {body}
       </main>
     </div>

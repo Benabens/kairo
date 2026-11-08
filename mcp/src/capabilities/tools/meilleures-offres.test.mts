@@ -15,10 +15,17 @@ function client() {
 }
 
 describe("outil meilleures_offres", () => {
+  it("exclut les offres ignorées par défaut et permet de les inclure explicitement", async () => {
+    const normal = await run(client(), { score_min: 0 });
+    assert.ok(!normal.offres.some((o) => o.id === IDS.dropped));
+    const avecIgnorees = await run(client(), { score_min: 0, inclure_ignorees: true });
+    assert.ok(avecIgnorees.offres.some((o) => o.id === IDS.dropped));
+  });
+
   it("rend les offres pertinentes triées par score, avec un total cohérent", async () => {
     const out = await run(client(), {});
     assert.equal(out.total_renvoye, out.offres.length);
-    assert.deepEqual(out.offres.map((o) => o.id).slice(0, 2), [IDS.googleStage, IDS.acmeJob]);
+    assert.deepEqual(out.offres.map((o) => o.id).slice(0, 2), [IDS.googleStage, IDS.eligibilityCase]);
   });
 
   it("résout un type en français ou en anglais", async () => {

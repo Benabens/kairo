@@ -17,10 +17,19 @@ import { userTag } from "../observability/logger.js";
 import { logTracer, type Span, type Tracer } from "../observability/tracing.js";
 import { type CachePolicy, type Completer, MCP_APP_MIME, type ResourceContents, type ToolDefinition } from "./capability.js";
 import { type Clock, systemClock } from "./clock.js";
+import {
+  confirmationMode,
+  isWriteTool,
+  previewResult,
+  publishedDescription,
+  publishedInputSchema,
+  publishedOutputSchema,
+  splitConfirme,
+} from "./confirmation.js";
 import type { Ctx } from "./context.js";
 import { asKairoError, JSONRPC, KairoError, toMcpError } from "./errors.js";
 import type { JsonObject } from "./extension.js";
-import { answersBroker, InputRequiredSignal } from "./interaction.js";
+import { answersBroker, argumentBroker, type InputBroker, InputRequiredSignal, PreviewSignal } from "./interaction.js";
 import {
   type ClientView,
   clientHasExtension,
@@ -38,7 +47,6 @@ import {
 import type { Quota } from "./quota.js";
 import type { Registry } from "./registry.js";
 import { requestFingerprint, type StateSealer } from "./request-state.js";
-import { toJsonSchema } from "./schema.js";
 
 /** Une requête telle que le transport la remet au moteur. */
 export interface Envelope {
@@ -161,7 +169,15 @@ export function createEngine(opts: EngineOptions): Engine {
 
   // ------------------------------------------------------------ contexte
 
-  function makeCtx(env: Envelope, auth: AuthContext, client: ClientView, span: Span, log: Logger, answers: Record<string, unknown>): Ctx {
+  function makeCtx(
+    env: Envelope,
+    auth: AuthContext,
+    client: ClientView,
+    span: Span,
+    log: Logger,
+    answers: Record<string, unknown>,
+    broker: InputBroker = answersBroker(answers),
+  ): Ctx {
     const meta = metaOf(env.params);
     return {
       user: auth.principal,
@@ -172,7 +188,7 @@ export function createEngine(opts: EngineOptions): Engine {
       clock,
       signal: env.signal,
       request: { id: env.id, method: env.method, client, meta },
-      input: answersBroker(answers),
+      input: broker,
       charge: (action, cost) => quota.take(auth.principal.userId, action, cost),
       async progress(progress, total, message) {
         const token = meta.progressToken;
@@ -306,9 +322,9 @@ export function createEngine(opts: EngineOptions): Engine {
     return {
       name: t.name,
       title: t.title,
-      description: t.description,
-      inputSchema: toJsonSchema(t.input, "input"),
-      outputSchema: toJsonSchema(t.output, "output"),
+      description: publishedDescription(t, confirmationMode(client)),
+      inputSchema: publishedInputSchema(t, confirmationMode(client)),
+      outputSchema: publishedOutputSchema(t, confirmationMode(client)),
       annotations: { title: t.title, ...t.annotations },
       ...(t.icons && { icons: t.icons }),
       ...(t.taskSupport && client.era === "modern" && { execution: { taskSupport: t.taskSupport } }),
@@ -338,7 +354,11 @@ export function createEngine(opts: EngineOptions): Engine {
     if (!tool) throw new McpError(JSONRPC.INVALID_PARAMS, `Outil inconnu : ${name}`);
     span.setAttribute("gen_ai.tool.name", name);
     const toolLog = log.child({ tool: name });
-    const parsed = tool.input.safeParse(params.arguments ?? {});
+    // Outil d'écriture : `confirme` est retiré des arguments quel que soit le mode (ignoré quand le
+    // client sait éliciter : la question reste obligatoire). core/confirmation.ts.
+    const write = isWriteTool(tool);
+    const split = splitConfirme(params.arguments ?? {});
+    const parsed = tool.input.safeParse(write ? split.args : (params.arguments ?? {}));
     if (!parsed.success) return toolError(new KairoError("entree_invalide", `Arguments refusés — ${zodIssues(parsed.error)}`));
     try {
       await chargeFirstRound(env, auth, client, { name, arguments: params.arguments ?? {} }, `tool:${name}`, tool.cost ?? 1);
@@ -352,6 +372,32 @@ export function createEngine(opts: EngineOptions): Engine {
           execute: (signal) => executeTool(signal ? { ...ctx, signal } : ctx, tool, parsed.data),
         });
         if (replaced) return replaced;
+      }
+      if (write && confirmationMode(client) === "argument") {
+        // Client sans élicitation : `confirme: true` vaut l'accord donné dans la conversation ; sans
+        // lui, l'outil s'arrête à sa question (aucune écriture avant elle) et on rend l'aperçu.
+        const ctx = makeCtx(env, auth, client, span, toolLog, {}, argumentBroker(split.confirmed));
+        try {
+          return await executeTool(ctx, tool, parsed.data);
+        } catch (err) {
+          if (!(err instanceof PreviewSignal)) throw err;
+          span.setAttribute("mcp.preview", err.kind);
+          if (err.kind === "question" && err.choix.length === 0) {
+            // Question qu'aucun argument ne peut remplacer : même refus qu'avant (-32021 en 2026-07-28).
+            if (client.era === "modern") {
+              throw missingClientCapability(
+                { elicitation: { form: {} } },
+                "Kairo a besoin d'une réponse de ta part, mais ce client MCP n'a pas déclaré l'élicitation (formulaire).",
+              );
+            }
+            throw new KairoError(
+              "client_incompatible",
+              "Kairo a besoin d'une réponse de ta part, mais ce client MCP ne sait pas poser de question (élicitation).",
+            );
+          }
+          toolLog.info("aperçu", { kind: err.kind });
+          return previewResult(tool, err);
+        }
       }
       const r = await interactive(env, auth, client, span, toolLog, { name, arguments: params.arguments ?? {} }, (ctx) =>
         executeTool(ctx, tool, parsed.data),

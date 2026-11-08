@@ -10,6 +10,7 @@
 import { z } from "zod";
 import type { Ctx } from "../../core/context.js";
 import { KairoError } from "../../core/errors.js";
+import type { Changement } from "../../core/interaction.js";
 import {
   type AffiliationChange,
   type CaptureDraft,
@@ -226,6 +227,7 @@ export async function confirmerReseau(
   ctx: Ctx,
   message: string,
   ends: Extract<AffiliationChange, { type: "end" }>[],
+  apercu?: Changement[],
 ): Promise<{ ok: false } | { ok: true; terminer: Set<string> }> {
   const shape: Record<string, z.ZodBoolean | z.ZodOptional<z.ZodBoolean>> = {
     confirmer: z.boolean().describe("Coche pour confirmer. Laisser décoché = ne rien faire."),
@@ -239,10 +241,38 @@ export async function confirmerReseau(
         `Terminer son poste chez ${inline(e.orgName, 80)} (fin le ${e.endDate}) — ${inline(e.because, 120)}. Décoché = le poste reste.`,
       );
   });
-  const r = await ctx.input.elicit("confirmer", { message, schema: z.object(shape) });
+  // Client sans élicitation : `confirme: true` ne coche QUE la confirmation — un poste proposé
+  // terminé reste en place (jamais appliqué sans elle ; l'aperçu le dit, la fiche de l'app le fait).
+  const r = await ctx.input.elicit("confirmer", {
+    message,
+    schema: z.object(shape),
+    confirmation: { accepte: { confirmer: true } },
+    ...(apercu && { apercu }),
+  });
   if (r.action !== "accept" || (r.content as Record<string, unknown>).confirmer !== true) return { ok: false };
   const content = r.content as Record<string, unknown>;
   return { ok: true, terminer: new Set(ends.filter((_, i) => content[`terminer_${i + 1}`] === true).map((e) => e.linkId)) };
+}
+
+/**
+ * L'aperçu d'une écriture dans le Réseau (client sans élicitation) : la fiche, ce qui s'y écrit, chaque
+ * lien. Un poste proposé terminé n'y est jamais appliqué (`confirme` ne coche que la confirmation).
+ */
+export function apercuReseau(who: string, existing: boolean, ecrit: string[], changes: AffiliationChange[]): Changement[] {
+  return [
+    {
+      objet: who,
+      avant: existing ? "dans ton Réseau" : null,
+      apres: existing ? "fiche complétée (champs vides seulement)" : "ajouté·e à ton Réseau",
+    },
+    ...(ecrit.length ? [{ objet: "Fiche", avant: null, apres: ecrit.join(" · ") }] : []),
+    ...changes.map((ch) => {
+      const c = changementOf(ch);
+      return ch.type === "end"
+        ? { objet: `Poste chez ${c.organisation}`, avant: c.avant, apres: "inchangé (à terminer depuis sa fiche dans l'app)" }
+        : { objet: c.organisation, avant: c.avant, apres: c.apres };
+    }),
+  ];
 }
 
 /** Les postes proposés terminés : seulement ceux que la personne a cochés. */

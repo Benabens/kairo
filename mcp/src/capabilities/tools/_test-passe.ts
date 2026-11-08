@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import type { Ctx } from "../../core/context.js";
+import type { UniteJournal } from "../../kairo/annulation.js";
 import { isOwner } from "../../kairo/ecritures.js";
 import {
   type LinkApplicationRow,
@@ -64,8 +65,9 @@ export function testQuestion(plan: TestDonePlan): string {
 export async function writeTestPasse(
   ctx: Ctx,
   input: { app: LinkApplicationRow; carteLue: string; plan: TestDonePlan },
+  journal?: UniteJournal,
 ): Promise<{ out: NonNullable<TestClos>; message: string }> {
-  const written = await writeTestDone(ctx.db, { ...input, now: ctx.clock.now() });
+  const written = await writeTestDone(ctx.db, { ...input, now: ctx.clock.now() }, journal);
   ctx.log.info("écriture", { action: "test_passe", closed: written.echeancesCloses, ambiguous: input.plan.ambiguous });
   const out = {
     etape: `Test en ligne passé du ${input.plan.event.occurredAt.slice(0, 10)}`,

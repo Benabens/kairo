@@ -1,0 +1,1 @@
+Ajouté à la ligne [Expérience] « NanoSynex (Technion medtech spin-off), AI & Automation (project-based), reporting to the CEO · Remote · Jun – Sep 2024 » (« ajouté depuis Claude » dans sa discussion). Kairo met la fiche à jour : relis-la avec `fiche_ligne` dans une minute.

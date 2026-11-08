@@ -1,0 +1,41 @@
+{
+ "_": "Témoin partagé worker ↔ MCP : ce que scraper/cv_jury.mask_notes_text rend (tests/test_cv_jury.py) et ce que mcp/src/kairo/cv-mask.ts rend (cv-mask.test.mts) pour ce qui sort vers un modèle. Régénéré par le test Python s'il change.",
+ "cases": [
+  {
+   "text": "Coursework: Algorithms (5.5/6), Machine Learning (5.75/6), Databases",
+   "masked": "Coursework: Algorithms ([note retirée]), Machine Learning ([note retirée]), Databases"
+  },
+  {
+   "text": "GPA 3.9/4.0 · Top 5% of the class",
+   "masked": "GPA [note retirée] · [note retirée] of the class"
+  },
+  {
+   "text": "42/42 testbenches passed, 24/7 uptime, 3/5 sensors",
+   "masked": "42/42 testbenches passed, 24/7 uptime, [note retirée] sensors"
+  },
+  {
+   "text": "Baccalauréat, mention très bien (18.2/20)",
+   "masked": "Baccalauréat, [note retirée] ([note retirée])"
+  },
+  {
+   "text": "First Class Honours, Dean's List 2024, summa cum laude",
+   "masked": "[note retirée], [note retirée] 2024, [note retirée]"
+  },
+  {
+   "text": "Ranked 3/120 · classement : 12",
+   "masked": "[note retirée] · [note retirée]"
+  },
+  {
+   "text": "5.75 de moyenne en BA2",
+   "masked": "[note retirée] en BA2"
+  },
+  {
+   "text": "Contact : tresor@echecs.example, +41 79 123 45 67, 06 12 34 56 78",
+   "masked": "Contact : [coordonnée retirée], [coordonnée retirée], [coordonnée retirée]"
+  },
+  {
+   "text": "Built the acquisition pipeline in Python (2025), 500 files per batch",
+   "masked": "Built the acquisition pipeline in Python (2025), 500 files per batch"
+  }
+ ]
+}

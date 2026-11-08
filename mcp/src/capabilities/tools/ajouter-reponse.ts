@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
+import { type AnnulationRef, annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, stableUuid } from "../../kairo/ecritures.js";
 import { interviewById } from "../../kairo/rattachement.js";
 import {
@@ -55,6 +56,7 @@ export default defineTool({
     entretien: z.string().describe("« Entreprise — type du AAAA-MM-JJ »."),
     langage: z.string(),
     lignes: z.number().int(),
+    annulation: annulationRef,
     message: z.string(),
   }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -70,6 +72,7 @@ export default defineTool({
       entretien: label,
       langage: language,
       lignes: lineCount(fields.code),
+      annulation: null as AnnulationRef,
     };
     const where = `l'exercice « ${inline(exercise.title, 120)} » de « ${label} »`;
     if ((await answerCodesOf(ctx.db, exercise.id)).some((a) => sameCode(a.code, fields.code))) {
@@ -77,23 +80,33 @@ export default defineTool({
     }
     await assertWriteAccess(ctx.db);
     const what = `${language}, ${out.lignes} ligne${out.lignes > 1 ? "s" : ""}${fields.label ? `, « ${inline(fields.label, 80)} »` : ""}`;
-    if ((await confirmer(ctx, `Garder ta réponse (${what}) sur ${where} ?`)) === "refuse") {
+    const apercu = [{ objet: `Réponses de « ${inline(exercise.title, 120)} »`, avant: null, apres: `+ ${what}` }];
+    if ((await confirmer(ctx, `Garder ta réponse (${what}) sur ${where} ?`, apercu)) === "refuse") {
       return { ...out, statut: "refusee" as const, message: "Tu n'as pas confirmé : rien n'a été ajouté." };
     }
     const digest = createHash("sha256").update(fields.code.replace(/\s+$/, "")).digest("hex");
-    await insertAnswer(ctx.db, {
-      id: stableUuid(ctx.user.userId, "ajouter_reponse", exercise.id, digest),
+    const id = stableUuid(ctx.user.userId, "ajouter_reponse", exercise.id, digest);
+    const created = await insertAnswer(ctx.db, {
+      id,
       importKey: mcpImportKey("answer", exercise.id, digest),
       exerciseId: exercise.id,
       language,
       fields,
     });
+    // Pas d'`updated_at` sur une réponse : sa garde est l'empreinte de ce qui a été écrit (jamais le code lui-même).
+    const journal = new Journal();
+    if (created) {
+      journal
+        .unite(`Réponse (${what})`, `sur « ${inline(exercise.title, 120)} »`, "retirée")
+        .ajout("interview_answer", id, { ecrit: { label: fields.label, language, code: fields.code, note: fields.note } });
+    }
+    const annulation = await enregistrer(ctx, "ajouter_reponse", journal);
     ctx.log.info("écriture", { action: "ajouter_reponse" });
-    return { ...out, statut: "ajoute" as const, message: `Réponse gardée (${what}) sur ${where}.` };
+    return { ...out, annulation, statut: "ajoute" as const, message: `Réponse gardée (${what}) sur ${where}.` };
   },
 
   render(out) {
-    return out.message;
+    return `${out.message}${annulationTexte(out.annulation)}`;
   },
 });
 

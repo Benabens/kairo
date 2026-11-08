@@ -4,7 +4,11 @@ Idée #29 de Ben (16/10/2026), brief du 20/10 ; décisions Q4-Q6 du 07/10 (`docs
 § 11.2). Glossaire : `CONTEXT.md` § Suivi par e-mail. Décisions : `docs/adr/0001`, `docs/adr/0002`.
 Migrations : **155** (journal, effet, annulation) et **156** (adresse de suivi), en prod depuis le
 20/10 ; **176** (candidatures trouvées, § 7) ; **196** (preuve par le domaine de l'employeur et
-rejeu, § 1 bis — 28/10, écrite et testée en local, **non appliquée**).
+rejeu, § 1 bis — en prod) ; **200** (réessai de tous les e-mails en attente, Oracle HCM, alias du
+catalogue, intitulé deviné, § 1 ter — en prod) ; **202** (accusés après refus, domaines Apple /
+Point72 et citations multilingues — 07/11, écrite et testée en local, **à appliquer par Cowork**).
+**203** ajoute l'incident Gmail et le verrou d'e-mail unique (07/11, testée en local, à appliquer
+par Cowork).
 
 ## 1. Ce que ça fait
 
@@ -20,6 +24,10 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
    l'intitulé écrit dans le message départage, sinon la personne choisit. Un message rattaché à
    rien qui peut parler d'une candidature (accusé, refus, test, entretien) la **trouve** (§ 7) ;
    les autres ne sont ni lus par le modèle ni gardés.
+   Un identifiant d'annonce explicitement cité (`ID`, `Job Number`, `Req`) et retrouvé tel quel
+   dans l'URL officielle d'une seule carte prime sur les intitulés homonymes. Sinon l'intitulé
+   cité dans le corps départage ; jamais un intitulé deviné. Les choix ambigus montrent aussi le
+   lieu et la date de candidature.
 2. **Lecture** (`mail/read.py`) : le modèle (claude-cli pour Ben, l'API avec quota pour les
    autres) dit ce que dit le message et recopie des mots ; le code retrouve chaque mot dans le
    message (sinon jeté : citation introuvable = « rien à faire »), calcule dates et durées
@@ -34,8 +42,10 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
      Google ou Resend à la réception) ET **prouvé pour l'employeur** (§ 1 bis), candidature en
      cours (Candidaté, Relancé, Réponse, Entretien — et, pour un refus, une carte en Refusé sans
      étape de refus ou en Sans nouvelles, 196), e-mail pas plus ancien que sa dernière étape ;
-     accusé de réception d'une candidature en Wishlist (elle passe en Candidaté — Q6 « accusé :
-     toujours ») ;
+     accusé de réception **ou invitation à un test** d'une candidature en Wishlist ou Repéré
+     (elle passe en Candidaté, et l'invitation ajoute l'étape test — décision du 07/11), ou accusé
+     postérieur au refus de la même offre (nouveau cycle sur la MÊME
+     carte, nouvelle étape Candidaté ; jamais une seconde carte) ;
    - **à vérifier** — tout le reste qui aurait un effet, dont toute offre ; la raison est dite
      (rattachement ambigu, expéditeur non prouvé, domaine inconnu, lecture incertaine — dont une
      citation introuvable —, candidature close ou pas encore envoyée, e-mail plus ancien) ;
@@ -67,6 +77,15 @@ le domaine propre d'un employeur n'était jamais reconnu (ses annonces sont sur 
 | `official` | un domaine relu à la main au dépôt, sous tous les noms d'une même firme de `top_firms.yaml` : la page carrière du registre (`registry.yaml` : `careers_url`, `params.domain`, `params.host`) ou un `mail_domains` de `top_firms.yaml`, vérifié à une source primaire (DRW : `drwholdings.com`, 301 vers `drw.com`) — c'est aussi la voie d'un code pays (`gresearch.co.uk`, `mistral.ai`) |
 | `name` | le libellé du domaine ÉGAL au nom normalisé d'une entreprise où la personne a DÉJÀ une carte, ou à un alias explicite de son Réseau, mots collés, sur `.com`, `.net`, `.org`, `.edu` : `pinterest.com`, `mavensecurities.com`, `qube-rt.com` avec l'alias « Qube RT ». Jamais le seul nom cité par l'expéditeur : une candidature trouvée sans carte chez lui ne se prouve pas ainsi (il choisirait le nom ET le domaine — revue de sécurité du 28/10) |
 
+Exception étroite : un sous-domaine EXACT d'un service partagé peut être `official` seulement s'il
+est écrit tel quel dans `mail_domains` pour cette firme (`email.apple.com` pour Apple) ; son domaine
+parent (`apple.com`) reste refusé. Point72/Cubist est un seul groupe explicite et
+`cubistsystematic.com` n'est officiel pour lui que parce qu'il est écrit et vérifié au catalogue.
+
+Les accusés sont reconnus par leur citation originale en FR, DE, ES, IT, NL et PT (jamais par une
+traduction). L'objet exact « Keep track of your application » est un e-mail de suivi Amazon, jamais
+un accusé, même si le modèle en recopie une phrase qui parle d'une candidature.
+
 Jamais une preuve (refus, chacun tenu par un test, `tests/test_mail_proof.py`) :
 
 - un service grand public (`gmail.com`, `outlook.com`… `NOT_EMPLOYER`) ;
@@ -89,8 +108,8 @@ un texte libre. L'effet reste annulable (Courrier › Annuler) ; la preuve est g
 Le catalogue n'a pas de colonne « domaine de l'entreprise » : il prouve par l'adresse des annonces
 (`posting`, et pour une trouvée celles de l'employeur que le compte voit).
 
-**Rejeu** (`scraper/mail_redecide.py --dry-run | --apply` ; en fin de passe seulement avec
-`KAIRO_MAIL_REDECIDE=1`, éteint par défaut) : un message en attente d'une preuve (`domain`) ou
+**Rejeu** (196 ; remplacé par le réessai de la 200, § 1 ter, quand elle est appliquée —
+`scraper/mail_redecide.py --dry-run | --apply` reste pour tous les comptes) : un message en attente d'une preuve (`domain`) ou
 d'une lecture (`reading`) que les règles d'aujourd'hui tranchent reçoit le sort qu'il aurait eu —
 la preuve REFAITE par son domaine gardé (aussi pour une lecture en attente : jamais supposée), la
 lecture par sa citation gardée (`read.supports`), la décision par la base
@@ -100,6 +119,92 @@ d'habitude ; idempotent ; l'essai à blanc fait tout puis le défait (point de s
 les verrous de ligne le temps de la transaction, rien n'est écrit). Appliquer un e-mail d'un
 domaine inconnu le rend `known` : avec le rejeu de fin de passe allumé, les autres e-mails de cette
 entreprise en attente suivent à la passe suivante.
+
+## 1 ter. Plus aucun e-mail en attente en silence (200, 04/11)
+
+Demande de Ben du 04/11 (brief « mail-pending ») : des e-mails de JPMorgan jamais lus, un trou dans
+la relecture, 61 e-mails « à vérifier » jamais repris. Constat et causes (prod, lecture seule) :
+
+- **Jamais lus** — les trois e-mails d'Oracle HCM pour JPMorgan du 14/10
+  (`eino.fa.sender@workflow.mail.us2.cloud.oracle.com`, « JPMorgan Chase & Co. Human Resources »)
+  étaient bien rendus par Gmail (objet « application »), puis **écartés sur leurs en-têtes**
+  (`sync.read_all` › `found.candidate`) : `oracle.com` n'était pas une plateforme (la liste avait
+  `oraclecloud.com`, le domaine des liens, pas celui de l'expéditeur), et le tri sur l'objet
+  ne connaissait pas « your **job** application ». Rien n'en partait au modèle ni en base.
+- **Le trou** — la première passe partait de « maintenant moins 14 jours » ; le premier job
+  (connexion le 22/10 à 19:27) a échoué 9 fois sur le débit de Gmail (§ 8 de MAIL-CONNECT) et n'a
+  réussi que le 23/10 à 11:57 : il a lu depuis le 09/10 11:57, alors que le rattrapage s'arrêtait
+  au 08/10 19:27 (connexion − 14 jours). Trou de **16 h 30**, rien d'autre : le 08/10→22/10 a été
+  relu par cette première passe (89 e-mails gardés du 09/10 au 22/10). `backfill_read = 36`,
+  `backfill_found = 0` pour juillet→08/10 ne sont pas une panne : le rattrapage n'a lu que ce que
+  les filtres d'alors laissaient passer — 33 e-mails gardés, dont 22 « rien à faire » (surtout
+  des lettres de UBS et de Stripe : une carte chez eux suffit à tout rattacher) et seulement 11
+  de candidatures (Pinterest, Jane Street, Cloudflare), toutes rattachées à des cartes
+  existantes, donc aucune « trouvée ». Ben a
+  postulé surtout à partir d'octobre. Corrigé : la première passe part de la connexion moins
+  14 jours (`connect.run_account`), et une liste Gmail n'est plus tronquée à 200 identifiants
+  (2 000, `Mailbox.list_ids` : au-delà, les plus anciens étaient perdus et le curseur passait
+  par-dessus).
+- **61 en attente** — le rejeu de la 196 ne reprenait que deux raisons (`domain`, `reading`),
+  une fois, et il était éteint par défaut.
+
+Ce qui change (décisions de Ben du 04/11) :
+
+1. **Oracle HCM = plateforme d'ATS** (`platforms.HOSTED_ATS`) : un sous-domaine de
+   `cloud.oracle.com`, reconnu comme Greenhouse ou Workday — expéditeur authentifié + nom de
+   l'employeur écrit (le nom affiché « JPMorgan Chase & Co. Human Resources » suffit ; « Human
+   Resources » est retiré du nom cité). `oracle.com` lui-même n'en est PAS une : Oracle y écrit
+   aussi pour lui-même (Goldman écrit de `GSRecruiting@oracle.com` : ses e-mails se rattachent à
+   la carte par le nom, sans prouver l'expéditeur). Aucune exception « nom affiché seul » pour un
+   service grand public.
+2. **Alias EXPLICITES du catalogue des firmes** (`top_firms.yaml`) : « JPMorgan Chase & Co. »,
+   « JPMorganChase », « J.P. Morgan » sont JPMorgan ; « IMC » est « IMC Trading ». Ils
+   rattachent (nom écrit, `Candidate.names`) et retrouvent les cartes d'un employeur cité (le
+   worker les remet à la base, `found_names` → `mail_message.found_keys`) ; ils ne prouvent jamais
+   un domaine (`name` ne lit que les noms des cartes et du Réseau : `hrt.com` ne prouve pas HRT).
+   Ajouts du 04/11 : `mail_domains: [gs.com]` pour Goldman Sachs (www.gs.com → 301
+   goldmansachs.com, DMARC p=reject), l'alias « Mistral » de Mistral AI (ses annonces LinkedIn).
+3. **Firme prouvée, pas d'intitulé** : chez un employeur où la personne a des cartes, le message
+   les rejoint (une seule → elle ; celle qui porte déjà l'étape ce jour-là ou après ; sinon la
+   personne choisit) ; sans carte, la candidature est **créée quand même** — intitulé = celui du
+   test, sinon l'objet de l'e-mail (`found.subject_title` : « EMEA SEP 2027 » pour « Your
+   HackerRank JPMorganChase - EMEA SEP - 2027 Invitation »), statut de l'étape lue (test reçu =
+   « Test en ligne », colonne En process), marquée **« intitulé à confirmer »**
+   (`mail_message.title_guess`) : Courrier › « Confirmer l'intitulé » / « Corriger l'intitulé »
+   (`mail_found_confirm`, l'offre privée née du message est renommée). Un intitulé deviné ne
+   désigne jamais une carte ni une annonce. Toujours : expéditeur authentifié, employeur prouvé,
+   citation retrouvée, accès (paywall), Annuler.
+4. **Réessai de TOUS les e-mails en attente** (`mail_retry`, `mail/redecide.py` › `attempt` /
+   `retry`) : compteur d'essais (`tries`), prochain essai (`next_try_at`), dernier (`tried_at`) ;
+   premier essai 15 min après l'arrivée en attente, puis 1 h, 6 h, 24 h, 72 h ; au 5e essai — tout
+   de suite pour une offre ou un expéditeur non authentifié — l'e-mail attend la personne.
+   Courrier : « Kairo réessaie » (avec l'essai en cours et le prochain) et « À vérifier » (ce qui
+   attend la personne, avec la raison et les actions : rattacher, ajouter, écarter). Un geste de
+   la personne dans Courrier, ou une candidature ajoutée, redonne un essai à ceux qui
+   l'attendaient. Le worker refait sans relire le message : preuve par le domaine gardé, lecture
+   par la citation gardée, carte dont l'intitulé est écrit dans l'objet, intitulé deviné, alias.
+   Le réessai clôt chaque passe (Mac et Railway), **allumé par défaut** — sûr : la décision est
+   celle de `mail_record` / `mail_discover`, annulable ; `KAIRO_MAIL_REDECIDE=0` l'éteint. Sans la
+   200, le rejeu de la 196 tel quel.
+5. Relevés pendant l'essai à blanc du 04/11 : une annonce RETIRÉE sur laquelle la personne a une
+   carte reste trouvable par le nom (`mail_firm_offers` — l'annonce JPMorgan a été retirée le
+   02/11, son accusé du 14/10 doit la retrouver) ; un message emporte au plus 10 cartes possibles
+   (`record.MAX_CANDIDATES`, la contrainte de la 155 : un « rien à faire » de Pinterest rattaché à
+   14 cartes était refusé) ; mots de lecture ajoutés : « successfully submitted », « as we
+   review » (accusé), « take-home » (test).
+6. Deux affinages de la décision : un accusé prouvé pour la **même annonce** qu'une carte
+   « Ignoré » la fait partir (Candidaté) — la personne y a postulé ; un e-mail plus ancien que la
+   dernière étape, ou d'une carte close, dont l'étape est **déjà dans la timeline** ce jour-là ou
+   après, est noté au lieu d'attendre ; le même test lu par deux e-mails le même jour aussi.
+
+**Rejeu d'un compte** (`scraper/mail_replay.py --user <id> --dry-run | --apply`) : relit la boîte
+connectée depuis le début du rattrapage (ou `--since`) avec les règles d'aujourd'hui — un message
+déjà en base n'est jamais relu par le modèle —, dit les fenêtres jamais relues
+(`connect.missing_windows`, calculées par compte), puis remet le tout à la base EN UNE FOIS avec
+les e-mails en attente, dans l'ordre des dates (`mail_retry` : un accusé relu fait partir la carte,
+le test en attente qui suit s'y rattache). L'essai à blanc garde ce qu'il a lu
+(`~/.config/kairo/mail-replay-<x>.json`, 0600, 24 h) ; `--apply` applique ce plan-là.
+`--rehearse-db` : décider sur une copie locale quand la 200 n'est pas encore en prod.
 
 ## 2. Connecter la boîte Gmail de Ben (pas à pas)
 
@@ -285,7 +390,7 @@ suivi lue par le worker Railway) ; rien de codé pour une personne ou un employe
      entretien ou offre, envoyée jusqu'à six mois avant ; ou la même annonce) : le message s'y
      rattache selon les règles de la § 1, **jamais une seconde carte** ;
    - **créée seule** : expéditeur authentifié ET employeur prouvé ET citation retrouvée ET
-     intitulé écrit ET pas une offre → la candidature naît à l'étape que le message prouve
+     intitulé écrit (depuis la 200 : ou deviné, « à confirmer », § 1 ter) ET pas une offre → la candidature naît à l'étape que le message prouve
      (Candidaté, Refusé, test en ligne, entretien), **datée du message**, marque « trouvée dans
      tes e-mails » (carte du Pipeline, fiche) et Annuler ;
    - **à vérifier** sinon, avec sa raison (expéditeur non prouvé, employeur non prouvé, lecture
@@ -335,7 +440,10 @@ de la personne, retire la carte qu'un e-mail a créée si rien ne l'a touchée.
   premier e-mail soit lu** (avant `mail_sync.py run` / le LaunchAgent / l'adresse de suivi) ; un
   e-mail appliqué avant elle n'a que son étape.
 - Ménage (file 7 jours, journal 400 jours) : passe d'entretien du worker Railway, tous comptes.
-- Suite possible : bloc « À vérifier » dans Aujourd'hui (après la fusion de la session agenda).
+- Aujourd'hui montre le nombre d'e-mails qui attendent réellement la personne. Une autorisation
+  Gmail expirée est aussi visible dans le shell entier (masquable pour la journée) et déclenche
+  un e-mail Resend une fois par incident ; après reconnexion, la passe repart du curseur avec son
+  recouvrement et rattrape automatiquement la période manquée.
 - Candidatures trouvées (176) : un employeur qui écrit d'un domaine de service grand public
   (`google.com` est dans `NOT_EMPLOYER`) n'est trouvé que par sa plateforme de recrutement ;
   Indeed n'est pas un relais reconnu (format de ses accusés non vérifié) ; l'intitulé comparable

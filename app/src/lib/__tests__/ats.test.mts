@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const { postingOf, platformOf, platformOfSource, platformOfOffer, loginFirst, profileStepAfterLogin, FILLED_BY_COPILOT, postingFromRef } = await import("../ats");
+const { postingOf, platformOf, platformOfSource, platformOfOffer, loginFirst, accountRequired, profileStepAfterLogin, FILLED_BY_COPILOT, postingFromRef } = await import("../ats");
 const vectors = JSON.parse(readFileSync(new URL("../fixtures/ats-vectors.json", import.meta.url), "utf8")) as {
   postings: { url: string; provider: string; ref: string; formUrl: string; stage: string }[];
   none: string[];
@@ -83,5 +83,7 @@ describe("la plateforme d'une offre : ce que dit sa source d'abord, son adresse 
     assert.deepEqual(["greenhouse", "lever", "ashby", "generic", null].map((p) => loginFirst(p as never)), [false, false, false, false, false]);
     // Eightfold : après la connexion, « crée ton profil » — un clic de la personne (test réel du 13/10).
     assert.deepEqual(["eightfold", "workday", "oracle", "greenhouse", null].map((p) => profileStepAfterLogin(p as never)), [true, false, false, false, false]);
+    assert.equal(platformOfOffer({ source: "custom:amazon", url: "https://www.amazon.jobs/en/jobs/123/intern" }), "amazon");
+    assert.equal(accountRequired("amazon"), true);
   });
 });

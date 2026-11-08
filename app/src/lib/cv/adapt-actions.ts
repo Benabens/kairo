@@ -11,16 +11,51 @@
  */
 import { logEvent } from "../log";
 import { rateLimit, retryDelayLabel } from "../rate-limit";
-import { adaptedVersion, digestOf, effectiveCorrections, parseAdaptation, type Adaptation, type Header } from "./adapt";
-import { deleteAdaptation, headerFromProfile, pdfLink, readAdaptation, readAdaptationById, readAdaptedOffers, readBaseNow, readOffer, requestJury, requestMore, saveChoices, saveHeader, storePdf } from "./adapt-db";
-import { DEMO_STATES, demoAdaptation, demoVariant, type DemoState } from "./adapt-demo";
+import { adaptedVersion, digestOf, effectiveCorrections, parseAdaptation, parseTargets, type Adaptation, type Header, type Targets } from "./adapt";
+import {
+  applyReview,
+  deleteAdaptation,
+  headerFromProfile,
+  pdfLink,
+  readAdaptation,
+  readAdaptationById,
+  readAdaptations,
+  readAdaptedOffers,
+  readBaseNow,
+  readLastRevision,
+  readOffer,
+  readReview,
+  requestJury,
+  requestMore,
+  requestReview,
+  revertRevision,
+  saveChoices,
+  saveHeader,
+  storePdf,
+  type AdaptedEntry,
+  type Revision,
+} from "./adapt-db";
+import { DEMO_STATES, demoAdaptation, demoAdaptedList, demoVariant, type DemoState } from "./adapt-demo";
 import { isUuid } from "./db";
 import { composePdf, TooLong } from "./pdf";
 import { cvAccount as account, cvFailed, type CvAccount, type Done } from "./server";
 
 export type AdaptMode = "db" | "demo" | "closed";
+/** Ce que le jury lit : une offre, ou les Cibles de la personne (le Crible, 198). */
+export type JuryTarget = { kind: "offer"; opportunityId: string } | { kind: "base" };
 export type AdaptLoad =
-  | { ok: true; mode: AdaptMode; offer: { title: string; company: string } | null; adaptation: Adaptation | null; baseCount: number; baseChanged: boolean; headerDefault: Header }
+  | {
+      ok: true;
+      mode: AdaptMode;
+      offer: { title: string; company: string } | null;
+      adaptation: Adaptation | null;
+      baseCount: number;
+      baseChanged: boolean;
+      headerDefault: Header;
+      /** Le Crible : les Cibles d'aujourd'hui (avant tout jury), et la dernière application au CV de base. */
+      targetsNow: Targets | null;
+      revision: Revision | null;
+    }
   | { ok: false; error: string };
 const failed = (err: unknown, fallback: string) => cvFailed(err, fallback, "cv.adapt.failed");
 
@@ -39,7 +74,7 @@ export async function loadAdaptation(opportunityId: string, demo?: string): Prom
       const offer = { title: "Technology Developer Intern", company: "Nordlys Bank" };
       const state: DemoState = DEMO_STATES.includes(demo as DemoState) ? (demo as DemoState) : "jury";
       const { adaptation, baseChanged } = demoVariant(String(opportunityId), state);
-      return { ok: true, mode: "demo", offer, adaptation, baseCount: 10, baseChanged, headerDefault: { name: "Camille Martin", contacts: [] } };
+      return { ok: true, mode: "demo", offer, adaptation, baseCount: 10, baseChanged, headerDefault: { name: "Camille Martin", contacts: [] }, targetsNow: null, revision: null };
     }
     const [read, now, header, offer] = await Promise.all([
       readAdaptation(me.sb, String(opportunityId)),
@@ -47,10 +82,96 @@ export async function loadAdaptation(opportunityId: string, demo?: string): Prom
       headerFromProfile(me.sb, me.userId).catch(() => ({ name: "", contacts: [] })),
       readOffer(me.sb, String(opportunityId)),
     ]);
-    if (!read.available) return { ok: true, mode: "closed", offer, adaptation: null, baseCount: now.length, baseChanged: false, headerDefault: header };
-    return { ok: true, mode: "db", offer, adaptation: read.adaptation, baseCount: now.length, baseChanged: changedSince(read.adaptation, now), headerDefault: header };
+    if (!read.available) return { ok: true, mode: "closed", offer, adaptation: null, baseCount: now.length, baseChanged: false, headerDefault: header, targetsNow: null, revision: null };
+    return { ok: true, mode: "db", offer, adaptation: read.adaptation, baseCount: now.length, baseChanged: changedSince(read.adaptation, now), headerDefault: header, targetsNow: null, revision: null };
   } catch (err) {
     return failed(err, "L'adaptation n'a pas pu être lue. Recharge la page.");
+  }
+}
+
+/** Les Cibles d'aujourd'hui (profil, entreprises rêve et cible), comme la base les copiera. */
+async function targetsNow(me: CvAccount): Promise<Targets> {
+  const [profile, companies] = await Promise.all([
+    me.sb.from("profile").select("headline,keywords").order("created_at").limit(1).maybeSingle(),
+    me.sb.from("company_target").select("company,tier,position").order("tier").order("position").limit(60),
+  ]);
+  return parseTargets({ headline: profile.data?.headline ?? "", keywords: profile.data?.keywords ?? [], companies: companies.data ?? [] });
+}
+
+/** Le Crible (jury sans offre, contre les Cibles) : `demo` comme pour une offre. */
+export async function loadReview(demo?: string): Promise<AdaptLoad> {
+  try {
+    const me = await account();
+    if (!me) {
+      const state: DemoState = DEMO_STATES.includes(demo as DemoState) ? (demo as DemoState) : "jury";
+      const { adaptation, baseChanged } = demoVariant("", state, "base");
+      return { ok: true, mode: "demo", offer: null, adaptation, baseCount: 10, baseChanged, headerDefault: { name: "", contacts: [] }, targetsNow: demoAdaptation("", "base").targets, revision: null };
+    }
+    const [read, now, targets, revision] = await Promise.all([readReview(me.sb), readBaseNow(me.sb), targetsNow(me).catch(() => parseTargets({})), readLastRevision(me.sb)]);
+    const empty: Header = { name: "", contacts: [] };
+    if (!read.available) return { ok: true, mode: "closed", offer: null, adaptation: null, baseCount: now.length, baseChanged: false, headerDefault: empty, targetsNow: targets, revision: null };
+    // Appliqué : le CV de base a changé PARCE QUE le Crible y est entré — ce n'est pas un « CV changé depuis ».
+    const changed = changedSince(read.adaptation, now) && !read.adaptation?.appliedAt;
+    return { ok: true, mode: "db", offer: null, adaptation: read.adaptation, baseCount: now.length, baseChanged: changed, headerDefault: empty, targetsNow: targets, revision };
+  } catch (err) {
+    return failed(err, "Le jury n'a pas pu être lu. Recharge la page.");
+  }
+}
+
+export async function loadJury(target: JuryTarget, demo?: string): Promise<AdaptLoad> {
+  return target.kind === "base" ? loadReview(demo) : loadAdaptation(target.opportunityId, demo);
+}
+
+export async function startJuryFor(target: JuryTarget): Promise<AdaptLoad> {
+  if (target.kind === "offer") return startJuryAction(target.opportunityId);
+  try {
+    const me = await account();
+    if (!me) return { ok: false, error: "La démonstration ne lance pas de jury." };
+    await requestReview(me.sb);
+    logEvent("info", "cv.review.requested", {});
+    return loadReview();
+  } catch (err) {
+    return failed(err, "Le jury n'a pas pu être lancé. Réessaie.");
+  }
+}
+
+export type ApplyResult = { ok: true; load: AdaptLoad } | { ok: false; error: string };
+
+/** « Appliquer à mon CV de base » : la version que la base tient, une Révision pour revenir. */
+export async function applyReviewAction(adaptationId: string): Promise<ApplyResult> {
+  try {
+    const me = await account();
+    if (!me) return { ok: false, error: "La démonstration ne change pas de CV." };
+    await applyReview(me.sb, String(adaptationId));
+    logEvent("info", "cv.review.applied", {});
+    return { ok: true, load: await loadReview() };
+  } catch (err) {
+    return failed(err, "Ton CV de base n'a pas été changé. Réessaie.");
+  }
+}
+
+export type RevertResult = { ok: true; restored: number; kept: number } | { ok: false; error: string };
+
+export async function revertRevisionAction(revisionId: string): Promise<RevertResult> {
+  try {
+    const me = await account();
+    if (!me) return { ok: false, error: "La démonstration ne change pas de CV." };
+    const got = await revertRevision(me.sb, String(revisionId));
+    logEvent("info", "cv.review.reverted", { restored: got.restored, kept: got.kept });
+    return { ok: true, ...got };
+  } catch (err) {
+    return failed(err, "L'application n'a pas été annulée. Réessaie.");
+  }
+}
+
+/** Les CV déjà adaptés à une offre (liste de Mon CV). */
+export async function adaptationsListAction(): Promise<AdaptedEntry[]> {
+  try {
+    const me = await account();
+    if (!me) return demoAdaptedList();
+    return await readAdaptations(me.sb);
+  } catch {
+    return [];
   }
 }
 

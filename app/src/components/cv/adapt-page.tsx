@@ -21,6 +21,7 @@ import { cvPdfLink } from "@/lib/cv/actions";
 import {
   addManual,
   adaptedVersion,
+  battleOf,
   choose,
   chooseInConflict,
   conflictsOf,
@@ -36,6 +37,9 @@ import {
   progressOf,
   restoreLine,
   sortItems,
+  changedLines,
+  revertMessage,
+  targetsSummary,
   TRAYS,
   verdictsOf,
   type Adaptation,
@@ -49,10 +53,23 @@ import {
   type PanelItem,
   type Tray,
 } from "@/lib/cv/adapt";
-import { composePdfAction, deleteAdaptationAction, loadAdaptation, pdfLinkAction, requestMoreAction, saveChoicesAction, saveHeaderAction, startJuryAction, type AdaptLoad } from "@/lib/cv/adapt-actions";
+import {
+  applyReviewAction,
+  composePdfAction,
+  deleteAdaptationAction,
+  loadJury,
+  pdfLinkAction,
+  requestMoreAction,
+  revertRevisionAction,
+  saveChoicesAction,
+  saveHeaderAction,
+  startJuryFor,
+  type AdaptLoad,
+  type JuryTarget,
+} from "@/lib/cv/adapt-actions";
 import { splitCv } from "@/lib/cv/split";
-import { ConflictCard, JUDGE_LABEL, JUDGE_ROLE, ObjectionCard, quote } from "./adapt/card";
-import { AskBox, HeaderInspector, LineInspector, PdfBar, VerdictBand } from "./adapt/panel";
+import { ConflictCard, JUDGE_LABEL, JUDGE_ROLE, ObjectionCard, quote, SEVERITY_LABEL } from "./adapt/card";
+import { ApplyBar, AskBox, BattleOrder, HeaderInspector, LineInspector, PdfBar, VerdictBand } from "./adapt/panel";
 import { Paper } from "./adapt/paper";
 import { readPdf } from "./read-pdf";
 import "@/styles/cv.css";
@@ -68,10 +85,12 @@ const DWELL_MS = 280;
 
 /** L'état du jury, en une phrase. Le CV de base changé depuis le jury se dit à part (`BASE_CHANGED`). */
 function statusLine(a: Adaptation): { text: string; tone: "wait" | "warn" } | null {
+  // Le Crible n'a pas de PDF : la correction à la main y change le CV de base, sur confirmation.
+  const still = a.scope === "base" ? "Tu peux corriger ton CV à la main en attendant." : "Tu peux corriger ton CV à la main et générer le PDF.";
   if (a.juryStatus === "queued") return { text: "Le jury lit ton CV. Compte une à deux minutes ; tu peux quitter la page, tout est gardé. En attendant, tu peux corriger une ligne à la main.", tone: "wait" };
-  if (a.juryStatus === "quota") return { text: `Quota du mois atteint : pas de nouveau jury avant le ${dateFr(a.juryRetryAt)}. Tu peux corriger ton CV à la main et générer le PDF.`, tone: "warn" };
-  if (a.juryStatus === "cap") return { text: "Le jury est en pause pour tout Kairo. Corrige ton CV à la main en attendant : le PDF se génère quand même.", tone: "warn" };
-  if (a.juryStatus === "closed") return { text: "Le jury n'est pas ouvert sur ton compte pour l'instant. Corrige ton CV à la main : le PDF se génère quand même.", tone: "warn" };
+  if (a.juryStatus === "quota") return { text: `Quota du mois atteint : pas de nouveau jury avant le ${dateFr(a.juryRetryAt)}. ${still}`, tone: "warn" };
+  if (a.juryStatus === "cap") return { text: `Le jury est en pause pour tout Kairo. ${still}`, tone: "warn" };
+  if (a.juryStatus === "closed") return { text: `Le jury n'est pas ouvert sur ton compte pour l'instant. ${still}`, tone: "warn" };
   if (a.juryStatus === "error") return { text: "Le jury n'a pas pu lire ton CV. Relance-le ; si ça recommence, corrige à la main.", tone: "warn" };
   return null;
 }
@@ -92,20 +111,31 @@ function useNarrow(): boolean {
 const reduced = (): boolean => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const typing = (el: EventTarget | null): boolean => el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable], [contenteditable] *");
 
-export function AdaptPage({ opportunityId }: { opportunityId: string }) {
+/** Le premier Juge (dans l'ordre du jury) qui porte une Objection : sous lui qu'elle se range. */
+const firstJudge = (x: PanelItem): Judge | null => JUDGES.find((j) => x.members.some((m) => m.judges.includes(j))) ?? null;
+
+/**
+ * La page du jury, pour une offre (`/cv/offre/<offre>` : Version adaptée puis PDF) ou pour le CV de
+ * base contre les Cibles (`/cv/jury`, le Crible : ses Corrections gardées s'appliquent au CV de base,
+ * sur confirmation). Même jury, mêmes cartes, même relecture.
+ */
+export function AdaptPage({ target }: { target: JuryTarget }) {
+  const onBase = target.kind === "base";
+  const opportunityId = target.kind === "offer" ? target.opportunityId : "";
   const [load, setLoad] = useState<Extract<AdaptLoad, { ok: true }> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [a, setA] = useState<Adaptation | null>(null);
-  const [busy, setBusy] = useState<"jury" | "more" | "pdf" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"jury" | "more" | "pdf" | "delete" | "apply" | null>(null);
   const [request, setRequest] = useState("");
-  const [confirm, setConfirm] = useState<"relaunch" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState<"relaunch" | "delete" | "apply" | null>(null);
   const [pdf, setPdf] = useState<{ url: string; digest: string } | null>(null);
   const [overflow, setOverflow] = useState<string | null>(null);
   // La relecture : ce que montre le CV, le bac, le filtre et le tri du panneau, ce qui est surligné.
   const [view, setView] = useState<"adapted" | "base">("adapted");
   const [tray, setTray] = useState<Tray>("decide");
   const [judge, setJudge] = useState<Judge | null>(null);
-  const [order, setOrder] = useState<"severity" | "cv">("severity");
+  // Par juge d'abord (le rendu du 20/10 : chaque Juge, son verdict, puis ses objections).
+  const [order, setOrder] = useState<"judge" | "severity" | "cv">("judge");
   const [hover, setHover] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
@@ -128,7 +158,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
 
   const refresh = useCallback(
     async (full: boolean) => {
-      const got = await loadAdaptation(opportunityId, new URLSearchParams(window.location.search).get("etat") ?? undefined);
+      const got = await loadJury(onBase ? { kind: "base" } : { kind: "offer", opportunityId }, new URLSearchParams(window.location.search).get("etat") ?? undefined);
       if (!got.ok) {
         if (full) setLoadError(got.error);
         return;
@@ -141,7 +171,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
           : { ...got.adaptation, decisions: prev.decisions, manual: prev.manual, header: prev.header },
       );
     },
-    [opportunityId],
+    [onBase, opportunityId],
   );
 
   useEffect(() => {
@@ -254,7 +284,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
   const startJury = async () => {
     setBusy("jury");
     setConfirm(null);
-    const got = await startJuryAction(opportunityId);
+    const got = await startJuryFor(onBase ? { kind: "base" } : { kind: "offer", opportunityId });
     setBusy(null);
     if (!got.ok) return void toast.error(got.error);
     pollUntil.current = 0;
@@ -310,6 +340,36 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
     const got = await pdfLinkAction(a.id);
     if (!got.ok) return void toast.error(got.error);
     window.open(got.url, "_blank", "noopener");
+  };
+
+  /** « Appliquer à mon CV de base » (Crible) : la base calcule la version d'après ses décisions et garde la trace. */
+  const apply = async () => {
+    if (!a) return;
+    setBusy("apply");
+    setConfirm(null);
+    // Les dernières décisions sont écrites avant que la base calcule la version.
+    await saves.current;
+    const got = await applyReviewAction(a.id);
+    setBusy(null);
+    if (!got.ok) return void toast.error(got.error);
+    if (got.load.ok) {
+      setLoad(got.load);
+      setA(got.load.adaptation);
+    }
+    setHist({ past: [], future: [] });
+    setSaid("Appliqué à ton CV de base.");
+    toast.success("Appliqué à ton CV de base. Tu peux annuler ici ou depuis Mon CV.");
+  };
+
+  const revert = async () => {
+    const revision = load?.revision;
+    if (!revision) return;
+    setBusy("apply");
+    const got = await revertRevisionAction(revision.id);
+    setBusy(null);
+    if (!got.ok) return void toast.error(got.error);
+    toast.success(revertMessage(got.restored, got.kept));
+    await refresh(true);
   };
 
   const remove = async () => {
@@ -396,7 +456,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
   };
   const listed = sortItems(
     items.filter((x) => byJudge(x, judge) && itemTray(x) === tray),
-    order,
+    order === "judge" ? "severity" : order,
     a?.base ?? [],
   );
   const requested = listed.filter(isRequest);
@@ -494,7 +554,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
   });
 
   /** Ouvrir la confirmation en ligne (relancer, supprimer) : le focus y va, Échap la ferme et le rend. */
-  const openConfirm = (what: "relaunch" | "delete") => {
+  const openConfirm = (what: "relaunch" | "delete" | "apply") => {
     confirmFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setConfirm(what);
   };
@@ -508,14 +568,43 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
 
   const offer = load?.offer;
   const status = a ? statusLine(a) : null;
+  const battle = useMemo(() => (a && a.juryStatus === "done" ? battleOf(a) : []), [a]);
+  const wanted = a?.scope === "base" ? targetsSummary(a.targets) : load?.targetsNow ? targetsSummary(load.targetsNow) : "";
+  /** Aller à une Objection depuis l'ordre de bataille : son bac, sa carte, sa ligne. */
+  const goTo = (objectionId: string, line: string | null) => {
+    const item = items.find((x) => x.members.some((m) => m.id === objectionId));
+    if (!item) return;
+    setJudge(null);
+    setInspect(null);
+    setTray(itemTray(item));
+    if (line) showLine(line);
+    window.requestAnimationFrame(() => {
+      const card = document.querySelector<HTMLElement>(`[data-card~="${objectionId}"]`);
+      card?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+      card?.focus();
+    });
+  };
   const pdfStale = Boolean(a?.pdfAt && a.pdfDigest !== digest);
   // La Demande en plus appartient à une passe lue (et comptée) : jamais sans jury.
   const canAsk = Boolean(a && !demo && a.juryStatus === "done" && a.requestCount < MAX_REQUESTS && a.requestStatus !== "queued");
   const shown: AdaptedLine[] = useMemo(() => (view === "base" && a ? a.base.map((l) => ({ ...l, change: null })) : version), [view, a, version]);
-  const changedCount = version.filter((l) => l.change).length + removed.length;
+  // Le Crible compte aussi les Lignes déplacées (ce que l'application changera vraiment).
+  const changedCount = a && onBase ? changedLines(a).length : version.filter((l) => l.change).length + removed.length;
   const inspectItems = inspect && inspect !== "header" ? items.filter((x) => x.line === inspect) : [];
   const pdfBar = (className: string) =>
-    a ? (
+    a && onBase ? (
+      <ApplyBar
+        className={className}
+        decided={progress.decided}
+        total={progress.total}
+        changes={changedCount}
+        appliedAt={a.appliedAt}
+        revision={load?.revision ?? null}
+        busy={busy === "apply"}
+        onApply={() => openConfirm("apply")}
+        onRevert={() => void revert()}
+      />
+    ) : a ? (
       <PdfBar
         className={className}
         decided={progress.decided}
@@ -543,8 +632,10 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                 Mon CV
               </Link>
             </p>
-            <h1>Adapter mon CV à cette offre</h1>
-            {offer ? (
+            <h1>{onBase ? "Le jury sur ton CV" : "Adapter mon CV à cette offre"}</h1>
+            {onBase ? (
+              <p className="dash-sub">{wanted ? `Contre tes cibles : ${wanted}` : "Sans cibles dites : le jury lit ton CV pour les postes qu'il décrit."}</p>
+            ) : offer ? (
               <p className="dash-sub">
                 {offer.title}
                 <span className="sep" aria-hidden="true">·</span>
@@ -557,10 +648,12 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => openConfirm("relaunch")} disabled={busy !== null || a.juryStatus === "queued"}>
                 Relancer le jury
               </button>
-              <button type="button" className="btn btn-subtle btn-sm cv-danger" onClick={() => openConfirm("delete")} disabled={busy !== null}>
-                <Icon name="trash" size={14} />
-                Supprimer cette adaptation
-              </button>
+              {onBase ? null : (
+                <button type="button" className="btn btn-subtle btn-sm cv-danger" onClick={() => openConfirm("delete")} disabled={busy !== null}>
+                  <Icon name="trash" size={14} />
+                  Supprimer cette adaptation
+                </button>
+              )}
             </div>
           ) : null}
         </header>
@@ -571,7 +664,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
             ref={confirmBox}
             className="cvj-confirm"
             role="alertdialog"
-            aria-label={confirm === "relaunch" ? "Relancer le jury" : "Supprimer cette adaptation"}
+            aria-label={confirm === "relaunch" ? "Relancer le jury" : confirm === "apply" ? "Appliquer à mon CV de base" : "Supprimer cette adaptation"}
             aria-describedby="cvj-confirm-text"
             onKeyDown={(e) => {
               if (e.key === "Escape") {
@@ -580,13 +673,24 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
               }
             }}
           >
-            <p id="cvj-confirm-text">{confirm === "relaunch" ? "Relancer efface les corrections et décisions de ce jury, et repart de ton CV de base actuel." : "Le copilote reprendra ton CV de base pour cette offre."}</p>
+            <p id="cvj-confirm-text">
+              {confirm === "relaunch"
+                ? `Relancer efface les corrections et décisions de ce jury, et repart de ton CV de base actuel.${onBase && load?.revision && !load.revision.revertedAt ? ` L'application du ${dateFr(load.revision.createdAt)} reste annulable.` : ""}`
+                : confirm === "apply"
+                  ? `Appliquer ces corrections à ton CV de base ? ${changedCount} ligne${changedCount > 1 ? "s" : ""} change${changedCount > 1 ? "nt" : ""} ; une ligne retirée passe « hors du CV actuel » avec sa fiche. Tu pourras annuler.`
+                  : "Le copilote reprendra ton CV de base pour cette offre."}
+            </p>
             <div className="jc-acts is-end">
               <button type="button" className="btn btn-ghost btn-sm" onClick={closeConfirm}>
                 Annuler
               </button>
-              <button type="button" className={`btn btn-sm ${confirm === "delete" ? "btn-ghost cvj-danger" : "btn-primary"}`} onClick={() => void (confirm === "relaunch" ? startJury() : remove())} disabled={busy !== null}>
-                {confirm === "relaunch" ? "Relancer" : "Supprimer"}
+              <button
+                type="button"
+                className={`btn btn-sm ${confirm === "delete" ? "btn-ghost cvj-danger" : "btn-primary"}`}
+                onClick={() => void (confirm === "relaunch" ? startJury() : confirm === "apply" ? apply() : remove())}
+                disabled={busy !== null}
+              >
+                {confirm === "relaunch" ? "Relancer" : confirm === "apply" ? "Appliquer à mon CV de base" : "Supprimer"}
               </button>
             </div>
           </div>
@@ -611,7 +715,17 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
           <section className="dcard cvj-start" aria-labelledby="cvj-start">
             <div className="cvj-start-text">
               <h2 id="cvj-start">Trois juges, et c&apos;est toi qui tranches</h2>
-              <p>Ils lisent ton CV de base contre cette offre et cherchent une raison de te rejeter. Chaque objection vise une ligne et propose une correction ; tu la gardes, la modifies ou l&apos;écartes. Rien n&apos;est changé sans toi, et rien n&apos;est inventé : une correction qui ajouterait un chiffre ou une compétence sans preuve est mise de côté.</p>
+              <p>
+                {onBase ? "Ils lisent ton CV de base contre ce que tu vises et cherchent une raison de te rejeter." : "Ils lisent ton CV de base contre cette offre et cherchent une raison de te rejeter."} Chaque objection vise une ligne et propose une correction ; tu la gardes, la modifies ou l&apos;écartes. Rien n&apos;est changé sans toi, et rien n&apos;est inventé : une correction qui ajouterait un chiffre ou une compétence sans preuve est mise de côté.
+              </p>
+              {onBase ? (
+                <p className="cv-hint">
+                  {wanted ? `Tes cibles : ${wanted}.` : "Tu n'as pas encore dit ce que tu vises : le jury lira ton CV pour les postes qu'il décrit."}{" "}
+                  <Link className="cv-back" href="/reglages">
+                    {wanted ? "Les changer dans Réglages" : "Ajoute tes cibles dans Réglages"}
+                  </Link>
+                </p>
+              ) : null}
             </div>
             <ol className="cvj-judges">
               {JUDGES.map((j) => (
@@ -674,7 +788,7 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                 <div className="cvj-doc-bar">
                   <div className="seg" role="group" aria-label="Version montrée">
                     <button type="button" className={view === "adapted" ? "on" : ""} aria-pressed={view === "adapted"} onClick={() => setView("adapted")}>
-                      Version adaptée
+                      {onBase ? "Après corrections" : "Version adaptée"}
                     </button>
                     <button type="button" className={view === "base" ? "on" : ""} aria-pressed={view === "base"} onClick={() => setView("base")}>
                       CV de base
@@ -685,10 +799,10 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                       ? "Ton CV tel que le jury l'a lu."
                       : changedCount === 0
                         ? "Rien de changé pour l'instant. Choisis une ligne pour la corriger à la main."
-                        : `${changedCount} ligne${changedCount > 1 ? "s" : ""} changée${changedCount > 1 ? "s" : ""}, surlignée${changedCount > 1 ? "s" : ""}. C'est ce que le PDF montrera.`}
+                        : `${changedCount} ligne${changedCount > 1 ? "s" : ""} changée${changedCount > 1 ? "s" : ""}, surlignée${changedCount > 1 ? "s" : ""}. ${onBase ? "C'est ce que deviendra ton CV de base, si tu l'appliques." : "C'est ce que le PDF montrera."}`}
                   </p>
                 </div>
-                <Paper lines={shown} header={shownHeader(a)} marks={marks} hot={hover ?? pinned} selected={inspect} flash={flash} showChanges={view === "adapted"} onSelect={selectLine} />
+                <Paper lines={shown} header={onBase ? undefined : shownHeader(a)} marks={marks} hot={hover ?? pinned} selected={inspect} flash={flash} showChanges={view === "adapted"} onSelect={selectLine} />
                 {view === "adapted" && removedTop.length ? (
                   <div className="cvj-removed">
                     <h3>Retirées de la version adaptée</h3>
@@ -715,6 +829,9 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                   <h2 id="cvj-side-title">Le jury</h2>
                   {inspect || items.length === 0 ? null : (
                     <div className="seg jp-order" role="group" aria-label="Ordre des objections">
+                      <button type="button" className={order === "judge" ? "on" : ""} aria-pressed={order === "judge"} onClick={() => setOrder("judge")}>
+                        Par juge
+                      </button>
                       <button type="button" className={order === "severity" ? "on" : ""} aria-pressed={order === "severity"} onClick={() => setOrder("severity")}>
                         Gravité
                       </button>
@@ -774,19 +891,6 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                               : "Le jury a raison, mais rien dans tes sources ne permet de corriger sans inventer. Si c'est vrai, écris-le dans Mon CV, ou corrige la ligne toi-même."}
                           </p>
                         ) : null}
-                        {tray === "decide" && a.juryStatus === "done" ? (
-                          <AskBox
-                            value={request}
-                            onChange={setRequest}
-                            onSend={() => void sendRequest()}
-                            canAsk={canAsk && busy === null}
-                            sending={busy === "more"}
-                            demo={demo}
-                            juryStatus={a.juryStatus}
-                            requestStatus={a.requestStatus}
-                            requestCount={a.requestCount}
-                          />
-                        ) : null}
                         {tray === "decide" && (requested.length || a.requestStatus === "queued") ? (
                           <div className="jp-group">
                             <h3 className="jp-group-title">Ta demande{a.request ? <span className="jp-request"> : « {quote(a.request, 80)} »</span> : null}</h3>
@@ -800,6 +904,45 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                             <div className="sk jp-sk" />
                             <div className="sk jp-sk" />
                           </div>
+                        ) : juried.length && order === "judge" && !judge ? (
+                          JUDGES.map((j) => {
+                            const mine = juried.filter((x) => firstJudge(x) === j);
+                            // Une objection fondue a UNE carte, sous son premier Juge ; les autres la rappellent avec LEUR raison.
+                            const also = juried.filter((x) => firstJudge(x) !== j && x.members.some((m) => m.judges.includes(j)));
+                            if (mine.length === 0 && also.length === 0) return null;
+                            const v = verdicts.find((x) => x.judge === j);
+                            return (
+                              <div key={j} className="jp-group jp-judge">
+                                <h3 className="jp-group-title">
+                                  {JUDGE_LABEL[j]}
+                                  {v?.said ? <span className="jp-said"> : {v.said}</span> : null}
+                                </h3>
+                                {mine.length ? <ol className="jp-list">{mine.map((x) => renderItem(x))}</ol> : null}
+                                {also.length ? (
+                                  <ul className="jp-also" aria-label={`${JUDGE_LABEL[j]} le dit aussi`}>
+                                    {also.map((x) => {
+                                      const o = x.members.find((m) => m.judges.includes(j)) ?? x.members[0];
+                                      const said = o.reasons.find((r) => r.judge === j);
+                                      const sev = said?.severity ?? o.severity;
+                                      const line = o.line ? a.base.find((l) => l.id === o.line) : undefined;
+                                      return (
+                                        <li key={x.key}>
+                                          <button type="button" className="jp-also-btn" onClick={() => goTo(o.id, o.line)}>
+                                            <span className="jp-also-what">
+                                              {sev ? <span className="jb-sev" data-sev={sev}>{SEVERITY_LABEL[sev]}</span> : null}
+                                              Aussi : {line ? `« ${quote(line.text, 60)} »` : "tout le CV"}
+                                            </span>
+                                            {said ? <span className="jp-also-why">{said.reason}</span> : null}
+                                            <span className="sr-only">, carte sous {JUDGE_LABEL[firstJudge(x) ?? j]}</span>
+                                          </button>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                ) : null}
+                              </div>
+                            );
+                          })
                         ) : juried.length ? (
                           <ol className="jp-list">{juried.map((x) => renderItem(x))}</ol>
                         ) : (
@@ -816,6 +959,20 @@ export function AdaptPage({ opportunityId }: { opportunityId: string }) {
                           </p>
                         )}
                       </div>
+                      {tray === "decide" && a.juryStatus === "done" && !judge ? <BattleOrder steps={battle} scope={a.scope} base={a.base} onGo={goTo} /> : null}
+                      {tray === "decide" && a.juryStatus === "done" ? (
+                        <AskBox
+                          value={request}
+                          onChange={setRequest}
+                          onSend={() => void sendRequest()}
+                          canAsk={canAsk && busy === null}
+                          sending={busy === "more"}
+                          demo={demo}
+                          juryStatus={a.juryStatus}
+                          requestStatus={a.requestStatus}
+                          requestCount={a.requestCount}
+                        />
+                      ) : null}
                       {items.length ? (
                         <p className="jp-keys" aria-hidden="true">
                           <kbd>j</kbd> <kbd>k</kbd> d&apos;une objection à l&apos;autre · <kbd>g</kbd> garder · <kbd>e</kbd> écarter · <kbd>m</kbd> modifier · <kbd>⌘Z</kbd> annuler

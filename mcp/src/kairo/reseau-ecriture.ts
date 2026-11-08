@@ -20,6 +20,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { KairoError } from "../core/errors.js";
+import { ENFANTS_CONTACT, ENFANTS_ORGANISATION, RESEAU_DATEES, type UniteJournal } from "./annulation.js";
 import { writeError } from "./ecritures.js";
 import * as rules from "./generated/reseau-rules.js";
 import { lireOuAbsent } from "./lecture.js";
@@ -608,20 +609,30 @@ export interface Extras {
   tie: { kind: TieKind; label: string | null } | null;
 }
 
-async function ensureOrg(sb: SupabaseClient, ownerId: string, name: string, kind: OrgKind, cache: Map<string, string>, undo: Undo[]) {
+async function ensureOrg(
+  sb: SupabaseClient,
+  ownerId: string,
+  name: string,
+  kind: OrgKind,
+  cache: Map<string, string>,
+  undo: Undo[],
+  journal?: UniteJournal,
+) {
   const key = orgNameKey(name);
   if (!key) throw new KairoError("entree_invalide", "Nom d'organisation vide.");
   const found = cache.get(key);
   if (found) return found;
   const t = sb.schema("reseau");
+  const row = { name: clean(name, 120), kind: ORG_KINDS.includes(kind) ? kind : "entreprise" };
   const created = await exec<{ id: string }>(() =>
     t
       .from("organization")
-      .insert({ owner_id: ownerId, name: clean(name, 120), kind: ORG_KINDS.includes(kind) ? kind : "entreprise" })
+      .insert({ owner_id: ownerId, ...row })
       .select("id")
       .single(),
   );
   undo.push(() => t.from("organization").delete().eq("id", created.id));
+  journal?.ajout("reseau.organization", created.id, { ecrit: row, sans_enfants: ENFANTS_ORGANISATION });
   cache.set(key, created.id);
   return created.id;
 }
@@ -644,9 +655,10 @@ async function insertLink(
   a: AffiliationInput,
   cache: Map<string, string>,
   undo: Undo[],
+  journal?: UniteJournal,
 ) {
   if (a.relation !== null && !RELATION_KINDS.includes(a.relation)) throw new KairoError("entree_invalide", "Type de lien invalide.");
-  const orgId = a.orgId ?? (a.orgName ? await ensureOrg(sb, ownerId, a.orgName, a.orgKind, cache, undo) : null);
+  const orgId = a.orgId ?? (a.orgName ? await ensureOrg(sb, ownerId, a.orgName, a.orgKind, cache, undo, journal) : null);
   if (!orgId) throw new KairoError("entree_invalide", "Organisation manquante.");
   const t = sb.schema("reseau");
   let isPrimary = false;
@@ -674,16 +686,21 @@ async function insertLink(
       .single(),
   );
   undo.push(() => t.from("person_organization").delete().eq("id", row.id));
+  // Garde : son `updated_at` final (`relire`, en fin d'écriture).
+  journal?.ajout("reseau.person_organization", row.id);
   return row.id;
 }
 
-async function ensurePrimary(sb: SupabaseClient, personId: string) {
+async function ensurePrimary(sb: SupabaseClient, personId: string, journal?: UniteJournal) {
   const t = sb.schema("reseau");
   const links = await exec<{ id: string; relation_kind: string | null; is_primary: boolean }[]>(() =>
     t.from("person_organization").select("id, relation_kind, is_primary").eq("person_id", personId).order("created_at"),
   );
   const promote = primaryToSet(links);
-  if (promote) await exec(() => t.from("person_organization").update({ is_primary: true }).eq("id", promote));
+  if (promote) {
+    await exec(() => t.from("person_organization").update({ is_primary: true }).eq("id", promote));
+    journal?.modification("reseau.person_organization", promote, { is_primary: false }, { is_primary: true });
+  }
 }
 
 /** Changements de liens VALIDÉS par la personne (`applyChanges`), chacun annulable. */
@@ -694,10 +711,22 @@ async function applyChanges(
   changes: AffiliationChange[],
   day: string,
   undo: Undo[],
+  journal?: UniteJournal,
 ) {
   const t = sb.schema("reseau");
   const rows = await exec<{ id: string; name: string }[]>(() => t.from("organization").select("id, name"));
   const cache = new Map(rows.map((o) => [orgNameKey(o.name), o.id]));
+  /** Lit l'état d'avant du lien (inverse en cas d'échec), écrit `patch`, le note au journal. */
+  const rewrite = async (linkId: string, patch: Record<string, unknown>) => {
+    const before = await restore(linkId);
+    await exec(() => t.from("person_organization").update(patch).eq("id", linkId).eq("person_id", personId));
+    journal?.modification(
+      "reseau.person_organization",
+      linkId,
+      Object.fromEntries(Object.keys(patch).map((k) => [k, before[k as keyof typeof before] ?? null])),
+      patch,
+    );
+  };
   const restore = async (linkId: string) => {
     const prev = await exec<Record<string, unknown> | null>(() =>
       t
@@ -715,33 +744,20 @@ async function applyChanges(
       evidence: prev.evidence ?? null,
     };
     undo.push(() => t.from("person_organization").update(before).eq("id", linkId));
+    return before;
   };
   for (const ch of changes) {
     if (!ch.include) continue;
     if (ch.type === "end") {
-      await restore(ch.linkId);
-      await exec(() =>
-        t
-          .from("person_organization")
-          .update({ relation_kind: "past", end_date: isoDay(ch.endDate) ?? day, is_primary: false })
-          .eq("id", ch.linkId)
-          .eq("person_id", personId),
-      );
+      await rewrite(ch.linkId, { relation_kind: "past", end_date: isoDay(ch.endDate) ?? day, is_primary: false });
     } else if (ch.type === "retype") {
       if (!RELATION_KINDS.includes(ch.to)) throw new KairoError("entree_invalide", "Type de lien invalide.");
-      await restore(ch.linkId);
-      await exec(() =>
-        t
-          .from("person_organization")
-          .update({
-            relation_kind: ch.to,
-            end_date: isoDay(ch.endDate),
-            is_primary: false,
-            ...(ch.evidence ? { evidence: clean(ch.evidence, 400) } : {}),
-          })
-          .eq("id", ch.linkId)
-          .eq("person_id", personId),
-      );
+      await rewrite(ch.linkId, {
+        relation_kind: ch.to,
+        end_date: isoDay(ch.endDate),
+        is_primary: false,
+        ...(ch.evidence ? { evidence: clean(ch.evidence, 400) } : {}),
+      });
     }
   }
   for (const ch of changes) {
@@ -762,9 +778,10 @@ async function applyChanges(
       },
       cache,
       undo,
+      journal,
     );
   }
-  await ensurePrimary(sb, personId);
+  await ensurePrimary(sb, personId, journal);
 }
 
 /**
@@ -782,6 +799,7 @@ export async function saveDraft(
   draft: CaptureDraft,
   day: string,
   extras: Extras = { linkedin: null, tie: null },
+  journal?: UniteJournal,
 ): Promise<{ id: string; slug: string }> {
   const blocker = draftBlocker(draft);
   if (blocker) throw new KairoError("entree_invalide", blocker);
@@ -831,6 +849,7 @@ export async function saveDraft(
       const previous = Object.fromEntries(Object.keys(update).map((k) => [k, p[k] ?? null]));
       await exec(() => t.from("person").update(update).eq("id", personId));
       undo.push(() => t.from("person").update(previous).eq("id", personId));
+      journal?.modification("reseau.person", personId, previous, update);
     } else {
       const first = clean(draft.firstName, 80);
       const last = clean(draft.lastName, 80);
@@ -867,9 +886,10 @@ export async function saveDraft(
       slug = inserted.slug;
       // Défaire la fiche défait tout ce qui y pend (liens, interactions : cascade).
       undo.push(() => t.from("person").delete().eq("id", personId));
+      journal?.ajout("reseau.person", personId, { sans_enfants: ENFANTS_CONTACT });
     }
 
-    await applyChanges(sb, ownerId, personId, draft.changes, day, undo);
+    await applyChanges(sb, ownerId, personId, draft.changes, day, undo, journal);
 
     // La trace datée : une rencontre (nouveau), un échange (existant) ou une note (info lue).
     const interaction =
@@ -878,21 +898,17 @@ export async function saveDraft(
         : draft.isInteraction
           ? { kind: "note", title: "Capture" }
           : { kind: "note", title: jobChange ? "Changement de poste" : "Capture · info" };
+    const trace = { kind: interaction.kind, title: interaction.title, content: summary ?? cleanText(draft.note, 4000), happened_at: day };
     const inter = await exec<{ id: string }>(() =>
       t
         .from("interaction")
-        .insert({
-          owner_id: ownerId,
-          person_id: personId,
-          kind: interaction.kind,
-          title: interaction.title,
-          content: summary ?? cleanText(draft.note, 4000),
-          happened_at: day,
-        })
+        .insert({ owner_id: ownerId, person_id: personId, ...trace })
         .select("id")
         .single(),
     );
     undo.push(() => t.from("interaction").delete().eq("id", inter.id));
+    journal?.ajout("reseau.interaction", inter.id, { ecrit: trace });
+    await journal?.relire(sb, RESEAU_DATEES);
   } catch (err) {
     for (const u of undo.reverse()) {
       try {
@@ -940,10 +956,20 @@ export function patchRow(patch: ContactPatch): Record<string, string> {
   return Object.fromEntries(Object.entries(row).filter((e): e is [string, string] => e[1] !== null));
 }
 
-export async function updatePerson(sb: SupabaseClient, personId: string, row: Record<string, unknown>): Promise<void> {
+/** `avant` : les valeurs lues avant la question (colonnes de `row`), pour le journal d'annulation. */
+export async function updatePerson(
+  sb: SupabaseClient,
+  personId: string,
+  row: Record<string, unknown>,
+  journal?: { unite: UniteJournal; avant: Record<string, unknown> },
+): Promise<void> {
   if (Object.keys(row).length === 0) return;
-  const done = await exec<unknown>(() => sb.schema("reseau").from("person").update(row).eq("id", personId).select("id").maybeSingle());
+  const avant = Object.fromEntries(Object.keys(row).map((k) => [k, journal?.avant[k] ?? null]));
+  const done = await exec<{ updated_at?: string } | null>(() =>
+    sb.schema("reseau").from("person").update(row).eq("id", personId).select("id,updated_at").maybeSingle(),
+  );
   if (!done) throw new KairoError("introuvable", "Contact introuvable dans ton Réseau.");
+  journal?.unite.modification("reseau.person", personId, avant, row, done.updated_at || undefined);
 }
 
 /**
@@ -957,6 +983,7 @@ export async function insertInteraction(
   personId: string,
   input: { id: string; kind: InteractionKind; title: string | null; content: string | null; happenedAt: string | null },
   day: string,
+  journal?: UniteJournal,
 ): Promise<{ created: boolean; happened: string; lastContactMoved: boolean }> {
   const t = sb.schema("reseau");
   const kind = INTERACTION_KINDS.includes(input.kind) ? input.kind : "note";
@@ -971,13 +998,24 @@ export async function insertInteraction(
     if (ins.error.code === "23505" && /pkey|\(id\)/i.test(ins.error.message)) return { created: false, happened, lastContactMoved: false };
     throw reseauError(ins.error);
   }
+  journal?.ajout("reseau.interaction", input.id, { ecrit: { kind, title, content, happened_at: happened } });
   let moved = false;
   if (kind !== "note") {
     const p = await exec<{ last_contact_at: string | null } | null>(() =>
       t.from("person").select("last_contact_at").eq("id", personId).maybeSingle(),
     );
     if (p && (!p.last_contact_at || p.last_contact_at < happened)) {
-      await exec(() => t.from("person").update({ last_contact_at: happened }).eq("id", personId));
+      const avant = p.last_contact_at; // lu AVANT l'écriture
+      const done = await exec<{ updated_at?: string } | null>(() =>
+        t.from("person").update({ last_contact_at: happened }).eq("id", personId).select("id,updated_at").maybeSingle(),
+      );
+      journal?.modification(
+        "reseau.person",
+        personId,
+        { last_contact_at: avant },
+        { last_contact_at: happened },
+        done?.updated_at || undefined,
+      );
       moved = true;
     }
   }

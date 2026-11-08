@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 
 from scoring.feasibility import Seeker, rerank, version
+from scoring.top_firms import Target
 
 PROFILE = {
     "work_countries": ["EU", "CH"],
@@ -38,29 +39,33 @@ class PlaceTests(unittest.TestCase):
         for country in ("FR", "NL", "IE", "NO", "CH"):
             self.assertEqual(rerank(80, BASE, facts(country), SEEKER).score, 80, country)
 
-    def test_a_visa_country_is_heavily_penalised(self) -> None:
+    def test_a_visa_country_keeps_its_score_and_is_badged(self) -> None:
         got = rerank(96, BASE, facts("US"), SEEKER)  # Meta, New York
-        self.assertEqual(got.score, 53)
+        self.assertEqual(got.score, 96)
         self.assertEqual(got.flags, ("geo:visa",))
         self.assertIn("États-Unis", got.reason)
         self.assertIn("visa", got.reason)
 
-    def test_an_unrealistic_country_is_all_but_excluded(self) -> None:
+    def test_an_unlisted_country_is_badged_but_not_penalised(self) -> None:
         got = rerank(92, BASE, facts("TW"), SEEKER)  # NVIDIA, Taipei
-        self.assertEqual(got.score, 18)
+        self.assertEqual(got.score, 92)
         self.assertEqual(got.flags, ("geo:hors-zone",))
         self.assertIn("Taïwan", got.reason)
-        self.assertLess(rerank(92, BASE, facts("CN"), SEEKER).score, 20)  # NVIDIA, Shanghai
-        self.assertLess(rerank(93, BASE, facts("HK"), SEEKER).score, 20)  # SIG, Hong Kong
-        self.assertLess(rerank(92, BASE, facts("IL"), SEEKER).score, 20)  # Google, Tel-Aviv
+        self.assertEqual(rerank(92, BASE, facts("CN"), SEEKER).score, 92)
+        self.assertEqual(rerank(93, BASE, facts("HK"), SEEKER).score, 93)
+        self.assertEqual(rerank(92, BASE, facts("IL"), SEEKER).score, 92)
+
+    def test_worldwide_turns_every_foreign_country_into_visa_to_obtain(self) -> None:
+        got = rerank(92, BASE, facts("TW"), Seeker.from_profile({**PROFILE, "worldwide": True}))
+        self.assertEqual((got.score, got.flags), (92, ("geo:visa",)))
 
     def test_explicit_sponsorship_lifts_most_of_the_penalty(self) -> None:
         visa = rerank(96, BASE, facts("US", sponsor="offered"), SEEKER)
-        self.assertEqual(visa.score, 82)
+        self.assertEqual(visa.score, 96)
         self.assertEqual(visa.flags, ("geo:visa", "visa:sponsorisé"))
         self.assertIn("sponsorisé", visa.reason)
         far = rerank(92, BASE, facts("TW", sponsor="offered"), SEEKER)
-        self.assertEqual(far.score, 51)
+        self.assertEqual(far.score, 92)
 
     def test_explicit_refusal_closes_the_door(self) -> None:
         got = rerank(96, BASE, facts("US", sponsor="refused"), SEEKER)
@@ -68,6 +73,14 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(got.flags, ("geo:visa", "visa:refusé"))
         # Dans un pays où le compte travaille déjà, la phrase ne change rien.
         self.assertEqual(rerank(90, BASE, facts("DE", sponsor="refused"), SEEKER).score, 90)
+
+    def test_explicit_refusal_keeps_a_target_visible_in_the_default_inbox(self) -> None:
+        got = rerank(
+            96, BASE, facts("US", sponsor="refused"), SEEKER,
+            target=Target("Meta", 2),
+        )
+        self.assertEqual(got.score, 70)
+        self.assertIn("visa:refusé", got.flags)
 
     def test_the_best_of_several_places_counts(self) -> None:
         got = rerank(
@@ -88,6 +101,44 @@ class PlaceTests(unittest.TestCase):
 
 
 class LevelTests(unittest.TestCase):
+    def test_a_hard_enrollment_country_requirement_closes_the_score(self) -> None:
+        seeker = Seeker.from_profile({**PROFILE, "school_country": "CH"})
+        got = rerank(
+            88,
+            BASE,
+            facts(
+                "NL",
+                eligibility=[{
+                    "kind": "enrolled_country",
+                    "quote": "Be enrolled in a Dutch University in a Bachelor or a Master",
+                    "countries": ["NL"],
+                }],
+            ),
+            seeker,
+        )
+        self.assertEqual(got.score, 26)
+        self.assertEqual(got.flags, ("eligibilite:non",))
+        self.assertIn("non éligible", got.reason)
+        self.assertIn("Réservé aux étudiants inscrits : Pays-Bas", got.reason)
+        self.assertIn("Be enrolled in a Dutch University", got.reason)
+
+    def test_a_hard_requirement_with_an_incomplete_profile_stays_to_verify(self) -> None:
+        got = rerank(
+            88,
+            BASE,
+            facts(
+                "NL",
+                eligibility=[{
+                    "kind": "enrolled_country",
+                    "quote": "Be enrolled in a Dutch University",
+                    "countries": ["NL"],
+                }],
+            ),
+            SEEKER,
+        )
+        self.assertEqual(got.score, 79)
+        self.assertEqual(got.flags, ("eligibilite:à-vérifier",))
+
     def test_a_master_asked_from_a_bachelor_student(self) -> None:
         got = rerank(
             88, BASE, facts("FR", level="msc", level_sure=True, level_quote="fin d’études"), SEEKER
@@ -150,7 +201,7 @@ class LanguageTests(unittest.TestCase):
 
     def test_naver_cloud_seoul_in_korean(self) -> None:
         got = rerank(92, BASE, facts("KR", lang="ko"), SEEKER)
-        self.assertEqual(got.score, 6)
+        self.assertEqual(got.score, 28)
         self.assertEqual(got.flags, ("geo:hors-zone", "langue:non-parlée"))
         self.assertIn("Corée du Sud", got.reason)
         self.assertIn("coréen", got.reason)
@@ -183,7 +234,7 @@ class ContractTypeTests(unittest.TestCase):
 
     def test_it_adds_to_the_other_rules(self) -> None:
         got = rerank(90, BASE, facts("US", role="unmarked"), SEEKER)  # visa × poste salarié
-        self.assertEqual(got.score, 25)
+        self.assertEqual(got.score, 45)
         self.assertEqual(got.flags, ("geo:visa", "type:à-vérifier"))
 
     def test_an_internship_is_left_alone(self) -> None:
@@ -225,7 +276,7 @@ class ScoreBoundsTests(unittest.TestCase):
         self.assertEqual(got.score, 1)
 
     def test_the_interest_note_is_shown_when_the_score_moved(self) -> None:
-        self.assertIn("intérêt 96", rerank(96, BASE, facts("US"), SEEKER).reason)
+        self.assertNotIn("intérêt 96", rerank(96, BASE, facts("US"), SEEKER).reason)
         self.assertNotIn("intérêt", rerank(90, BASE, facts("DE"), SEEKER).reason)
 
     def test_a_leading_marker_stays_in_front(self) -> None:
@@ -308,7 +359,38 @@ class VersionTests(unittest.TestCase):
             }
         )
         self.assertEqual(version(SEEKER), version(same))
-        self.assertTrue(version(SEEKER).startswith("rank-v6-"))
+        self.assertTrue(version(SEEKER).startswith("rank-v9-"))
+
+    def test_rank_v9_reads_hard_dates_and_contract_type(self) -> None:
+        seeker = Seeker.from_profile({**PROFILE, "earliest_start": "2027-02"})
+        hard = facts("IE", eligibility=[
+            {"kind": "available_from", "quote": "must start January 15th 2027", "start": "2027-01"},
+            {
+                "kind": "contract_type",
+                "quote": "Contrat de professionnalisation",
+                "value": "work_study",
+            },
+        ])
+        got = rerank(88, BASE, hard, seeker)
+        self.assertIn("eligibilite:non", got.flags)
+        self.assertIn("must start January 15th 2027", got.reason)
+        self.assertTrue(version(seeker).startswith("rank-v9-"))
+
+    def test_final_master_means_master_and_final_year(self) -> None:
+        condition = [{
+            "kind": "study_stage", "quote": "final year of a Master's degree",
+            "value": "final_master",
+        }]
+        bachelor = Seeker.from_profile({**PROFILE, "study_year": 3})
+        first_master = Seeker.from_profile({**PROFILE, "study_level": "msc", "study_year": 1})
+        final_master = Seeker.from_profile({**PROFILE, "study_level": "msc", "study_year": 2})
+        for seeker in (bachelor, first_master):
+            self.assertIn(
+                "eligibilite:non", rerank(88, BASE, facts(eligibility=condition), seeker).flags
+            )
+        self.assertIn(
+            "eligibilite:ok", rerank(88, BASE, facts(eligibility=condition), final_master).flags
+        )
 
 
 if __name__ == "__main__":

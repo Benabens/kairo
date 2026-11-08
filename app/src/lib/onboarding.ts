@@ -34,6 +34,7 @@ export interface OnboardingInput {
   /** Pays sans visa, pays avec visa, langues de travail : codes, tous facultatifs. */
   workCountries: string[];
   visaCountries: string[];
+  worldwide: boolean;
   languages: string[];
   /** La personne a coché « Recevoir l'e-mail du jour » (décochée par défaut). */
   alertEmail: boolean;
@@ -99,6 +100,7 @@ export function parseOnboarding(
       maxFullTimeMonths: months,
       workCountries,
       visaCountries: cleanPlaces(input.visaCountries).filter((code) => !workCountries.includes(code)),
+      worldwide: input.worldwide === true,
       languages: cleanLanguages(input.languages),
       alertEmail: input.alertEmail === true,
       onboarded: true,

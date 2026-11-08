@@ -7,8 +7,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icons";
-import { contactsOf, MAX_REQUESTS, type AdaptedLine, type BaseLine, type Header, type JuryStatus, type Judge, type ManualCorrection, type Verdict } from "@/lib/cv/adapt";
-import { JUDGE_LABEL, JUDGE_ROLE, quote } from "./card";
+import { contactsOf, MAX_REQUESTS, type AdaptedLine, type BaseLine, type BattleShown, type Header, type JuryStatus, type Judge, type ManualCorrection, type Scope, type Verdict } from "@/lib/cv/adapt";
+import { JUDGE_LABEL, JUDGE_ROLE, quote, SEVERITY_LABEL } from "./card";
 
 const newId = (): string => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
@@ -33,12 +33,22 @@ function verdictCount(v: Verdict, status: JuryStatus | null): string {
   return "Aucune objection";
 }
 
-/** Le verdict de chaque Juge en une ligne — jamais un score. Un clic filtre le panneau sur ce Juge. */
+/** Le ton d'un verdict : celui de la Gravité la plus haute du Juge (la couleur dit la gravité, le texte dit le reste). */
+function verdictTone(v: Verdict, status: JuryStatus | null): "danger" | "warn" | "ok" | "idle" {
+  if (v.judge === "request" || status !== "done") return "idle";
+  return v.worst === "blocking" ? "danger" : v.worst === "important" ? "warn" : "ok";
+}
+
+/**
+ * Le verdict de chaque Juge en une phrase — la sienne quand il l'a dite (« Passe, mais de justesse sur
+ * les mots-clés »), sinon celle de sa Gravité ; jamais un score. Un clic filtre le panneau sur ce Juge.
+ */
 export function VerdictBand({ verdicts, status, judge, onJudge }: { verdicts: Verdict[]; status: JuryStatus | null; judge: Judge | null; onJudge: (j: Judge | null) => void }) {
   return (
     <div className="jv" role="group" aria-label="Le verdict de chaque juge. Choisir un juge filtre ses objections.">
       {verdicts.map((v) => {
-        const word = verdictWord(v, status);
+        const fallback = verdictWord(v, status);
+        const word = v.said && status === "done" ? { text: v.said, tone: verdictTone(v, status) } : fallback;
         const count = verdictCount(v, status);
         const on = judge === v.judge;
         return (
@@ -52,9 +62,18 @@ export function VerdictBand({ verdicts, status, judge, onJudge }: { verdicts: Ve
             title={v.judge !== "request" ? `${JUDGE_LABEL[v.judge]} : ${JUDGE_ROLE[v.judge].toLowerCase()}` : undefined}
           >
             <span className="jv-who">{SHORT[v.judge]}</span>
-            <span className="jv-word" data-tone={word.tone}>
-              {word.text}
-            </span>
+            {v.said && status === "done" ? (
+              // Sa phrase, en texte courant ; la pastille dit la gravité (et le mot, pour un lecteur d'écran).
+              <span className="jv-word is-said">
+                <span className="jv-dot" data-tone={word.tone} aria-hidden="true" />
+                {word.text}
+                <span className="sr-only"> ({fallback.text})</span>
+              </span>
+            ) : (
+              <span className="jv-word" data-tone={word.tone}>
+                {word.text}
+              </span>
+            )}
             {count ? <span className="jv-count">{count}</span> : null}
           </button>
         );
@@ -349,6 +368,120 @@ export function PdfBar({
       <p className={`jf-note${stale || overflow ? " is-warn" : ""}${left > 0 && !hasPdf && !stale && !overflow ? " is-quiet" : ""}`} role={overflow ? "alert" : undefined}>
         {overflow ?? note}
       </p>
+    </div>
+  );
+}
+
+const SCOPE_LABEL: Record<Scope, Record<"everywhere" | "here", string>> = {
+  offer: { everywhere: "Toutes tes candidatures", here: "Cette offre" },
+  base: { everywhere: "Toutes tes candidatures", here: "Tes cibles" },
+};
+
+/**
+ * L'ordre de bataille du chef du jury : les corrections à faire d'abord, de la plus rentable à la moins
+ * rentable, et si chacune vaut partout ou seulement ici. Une étape mène à sa carte et à sa ligne.
+ */
+export function BattleOrder({ steps, scope, base, onGo }: { steps: BattleShown[]; scope: Scope; base: BaseLine[]; onGo: (objectionId: string, line: string | null) => void }) {
+  if (steps.length === 0) return null;
+  const left = steps.filter((s) => !s.decided).length;
+  return (
+    <section className="jb" aria-labelledby="jb-title">
+      <div className="jb-head">
+        <h3 id="jb-title">Ordre de bataille</h3>
+        <p>{left === 0 ? "Tout est décidé." : "Les corrections les plus rentables d'abord."}</p>
+      </div>
+      <ol className="jb-list">
+        {steps.map((step, i) => {
+          const o = step.objection;
+          const line = o.line ? base.find((b) => b.id === o.line) : undefined;
+          return (
+            <li key={o.id} className={step.decided ? "is-done" : undefined}>
+              <button type="button" className="jb-step" onClick={() => onGo(o.id, o.line)}>
+                <span className="jb-n" aria-hidden="true">
+                  {step.decided ? <Icon name="check" size={12} strokeWidth={2.4} /> : i + 1}
+                </span>
+                <span className="jb-body">
+                  <span className="jb-line">
+                    {o.severity ? <span className="jb-sev" data-sev={o.severity}>{SEVERITY_LABEL[o.severity]}</span> : null}
+                    {line ? `« ${quote(line.text, 70)} »` : "Tout le CV"}
+                  </span>
+                  {step.why ? <span className="jb-why">{step.why}</span> : null}
+                  <span className="jb-meta">
+                    {step.scope ? <span className="jb-scope">{SCOPE_LABEL[scope][step.scope]}</span> : null}
+                    {step.decided ? <span className="sr-only">, décidée</span> : null}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+const dayFr = (iso: string): string => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+
+/**
+ * La fin de parcours du Crible : ce qui est décidé, puis « Appliquer à mon CV de base » (confirmation
+ * explicite, posée par la page) ; une fois appliqué, la trace et « Annuler l'application ».
+ */
+export function ApplyBar({
+  decided,
+  total,
+  changes,
+  appliedAt,
+  revision,
+  busy,
+  onApply,
+  onRevert,
+  className,
+}: {
+  decided: number;
+  total: number;
+  changes: number;
+  appliedAt: string | null;
+  revision: { id: string; createdAt: string; revertedAt: string | null } | null;
+  busy: boolean;
+  onApply: () => void;
+  onRevert: () => void;
+  className?: string;
+}) {
+  // « Annuler » suit la Révision : un jury relancé après une application la laisse annulable.
+  const open = Boolean(revision && !revision.revertedAt);
+  const applied = Boolean(appliedAt) && open;
+  const note = applied
+    ? `Appliqué à ton CV le ${dayFr(revision!.createdAt)}. Tu peux revenir à l'avant : ce que tu as changé depuis reste.`
+    : changes === 0
+      ? "Garde au moins une correction pour changer ton CV."
+      : `${changes} ligne${changes > 1 ? "s" : ""} de ton CV changeront. Rien ne change avant que tu confirmes.`;
+  return (
+    <div className={`jf${className ? ` ${className}` : ""}`}>
+      <div className="jf-row">
+        {total > 0 ? (
+          <div className="jf-progress">
+            <span className="jf-count">
+              <b>{decided}</b> décidée{decided > 1 ? "s" : ""} sur {total}
+            </span>
+            <progress className="jf-bar" max={total} value={decided} aria-label={`${decided} corrections décidées sur ${total}`} />
+          </div>
+        ) : null}
+        <div className="jf-acts">
+          {open ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onRevert} disabled={busy}>
+              <Icon name="undo" size={14} />
+              {busy ? "Annulation…" : applied ? "Annuler l'application" : `Annuler l'application du ${dayFr(revision!.createdAt)}`}
+            </button>
+          ) : null}
+          {applied ? null : (
+            <button type="button" className="btn btn-primary btn-sm" onClick={onApply} disabled={busy || changes === 0}>
+              <Icon name="check" size={14} />
+              {busy ? "Application…" : "Appliquer à mon CV de base"}
+            </button>
+          )}
+        </div>
+      </div>
+      <p className={`jf-note${changes === 0 && !applied ? " is-quiet" : ""}`}>{note}</p>
     </div>
   );
 }

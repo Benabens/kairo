@@ -14,6 +14,7 @@
     "sync:link": "tsx scripts/sync-link.mts",
     "sync:interviews": "tsx scripts/sync-interviews.mts",
     "sync:reseau": "tsx scripts/sync-reseau.mts",
+    "sync:cv": "tsx scripts/sync-cv.mts",
     "start": "node dist/server.js",
     "start:http": "node dist/http-server.js",
     "login": "node --env-file=.env --import tsx src/login.ts",
@@ -21,12 +22,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json && tsc -p src/apps/client/tsconfig.json",
     "lint": "biome check src",
     "format": "biome check --write src",
-    "verify": "npm run typecheck && npm run lint && npm test && npm run build"
+    "verify": "npm run typecheck && npm run lint && npm test && npm run build",
+    "sync:standing": "tsx scripts/sync-standing.mts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@supabase/supabase-js": "^2.110.7",
     "jose": "^6.2.13",
+    "pdf-lib": "1.17.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

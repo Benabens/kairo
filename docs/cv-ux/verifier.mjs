@@ -1,3 +1,6 @@
+// REMPLACÉ le 02/11 par docs/cv-v3/verifier.mjs : la fiche en trois onglets (Raconter · Questions · Pièges)
+// a laissé place à la Discussion d'une ligne. Ce vérificateur ne vaut plus que pour une base SANS la
+// migration 198 (l'ancienne fiche reste alors) ; la démonstration montre désormais la Discussion.
 // Vérification de la page « Mon CV » (refonte du 28/10, choix de Ben dans le labo cv-ux) dans Chrome :
 // chaque geste, sur les données de démonstration (sans .env.local, rien n'est enregistré).
 //

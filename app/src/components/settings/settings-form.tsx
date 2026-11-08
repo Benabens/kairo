@@ -292,8 +292,14 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
               <h2 id="set-cibles">Entreprises cibles</h2>
               <p className="set-intro">
                 Les entreprises que tu vises. Leurs stages et programmes montent dans ton classement, les rêves plus que les cibles.
-                Une offre que tu ne peux pas prendre (doctorat demandé, pays hors de tes listes) ne monte pas : sa raison le dit.
+                Une exigence de niveau ou de langue peut encore les faire descendre.
               </p>
+              <Switch
+                label="Partout dans le monde"
+                hint="Tous les pays sont envisagés avec un visa à obtenir."
+                checked={profile.worldwide}
+                onChange={(e) => patch({ worldwide: e.target.checked })}
+              />
               {state.targetsAvailable ? (
                 <TargetsPicker value={state.companyTargets} onChange={(list) => store.saveTargets(list)} />
               ) : (
@@ -306,7 +312,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
             <section className="set-sect">
               <h2>Où et comment tu peux travailler</h2>
               <p className="set-intro">
-                Une offre que tu ne peux pas prendre descend dans le classement ; aucune n&apos;est écartée. Un champ vide ne change aucune note.
+                Le visa à obtenir et le pays ne baissent plus la note ; ils restent indiqués sur l&apos;offre.
               </p>
               {rank ? (
                 <div className="runs" aria-live="polite">
@@ -321,7 +327,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
               <Field
                 label="Pays sans visa"
                 count={profile.workCountries.length}
-                help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse. Le copilote y répond aussi « autorisé·e, sans parrainage »."
+                help="Là où tu peux travailler sans démarche. Le copilote y répond aussi « autorisé·e, sans parrainage »."
               >
                 <PlaceChoices list="workCountries" places={profile} onChange={patch} />
               </Field>
@@ -329,7 +335,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
               <Field
                 label="Pays avec visa"
                 count={profile.visaCountries.length}
-                help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins. Le copilote y répond « parrainage de visa requis »."
+                help="Là où tu partirais avec un visa. Le copilote y répond « parrainage de visa requis »."
               >
                 <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
               </Field>
@@ -607,11 +613,25 @@ function StudiesSection({ studies: given, onChange }: { studies: Studies | null 
           ))}
         </select>
       </Field>
+      <Field label="Année de diplôme" effect="score" help="L'année prévue, sans la déduire de ton cursus.">
+        <input
+          className="field-in"
+          aria-label="Année de diplôme"
+          inputMode="numeric"
+          min={2020}
+          max={2100}
+          type="number"
+          value={studies.graduationYear ?? ""}
+          onChange={(e) => {
+            const year = Number(e.target.value);
+            set({ graduationYear: year >= 2020 && year <= 2100 ? year : null });
+          }}
+        />
+      </Field>
     </section>
   );
 }
 
-/** Ligne de réglage : libellé, badge d'effet (exclut / note / alertes), aide courte. */
 /**
  * Un champ des réglages. Le badge d'effet n'est montré que pour l'exception (épure du 02/11) :
  * « Exclut des offres ». Le reste ne fait que peser sur la note, ou ne sert qu'aux programmes de

@@ -52,7 +52,18 @@ export interface MailRow {
   foundCompany: string | null;
   foundTitle: string | null;
   createdApplication: string | null;
+  /**
+   * Réessai (200) : `tries` essais automatiques déjà faits ; `nextTryAt` le prochain — null : il
+   * attend la personne (« À vérifier »). `titleGuess` : l'intitulé de la candidature trouvée est
+   * celui du test ou l'objet de l'e-mail, à confirmer.
+   */
+  tries: number;
+  nextTryAt: string | null;
+  titleGuess: boolean;
 }
+
+/** Essais automatiques d'un e-mail en attente avant qu'il attende la personne (MIROIR de `mail_retry`, 200). */
+export const MAX_TRIES = 5;
 
 export interface MailSource {
   channel: "gmail" | "forward";
@@ -104,6 +115,9 @@ export function parseMailRow(raw: unknown): MailRow | null {
     foundCompany: str(r.found_company),
     foundTitle: str(r.found_title),
     createdApplication: str(r.created_application),
+    tries: typeof r.tries === "number" && Number.isFinite(r.tries) ? r.tries : 0,
+    nextTryAt: str(r.next_try_at),
+    titleGuess: r.title_guess === true,
   };
 }
 
@@ -221,7 +235,7 @@ function foundEffect(row: MailRow): string {
     step === "sent" || step === "rejected"
       ? `en ${APPLICATION_STATUS_LABELS[step === "sent" ? "applied" : "rejected"]}`
       : `· ${step === "offer" ? "Offre reçue" : stepEffect(row)}`;
-  if (row.fate === "applied") return `Ajoutée au Pipeline ${what}`;
+  if (row.fate === "applied") return `Ajoutée au Pipeline ${what}${row.titleGuess ? " · intitulé à confirmer" : ""}`;
   return `${row.fate === "pending" ? "À ajouter" : "Pas ajoutée"} ${what}`;
 }
 
@@ -277,6 +291,36 @@ export const isFoundToAdd = (row: MailRow): boolean =>
   row.reading !== "other" &&
   (row.fate === "pending" || row.fate === "dismissed" || row.fate === "undone");
 
+/** Une candidature créée sans intitulé écrit (200) : l'intitulé du test ou de l'objet, à confirmer ou corriger. */
+export const canConfirmTitle = (row: MailRow): boolean => row.fate === "applied" && row.titleGuess && row.createdApplication !== null;
+
+/** Kairo réessaie-t-il encore cet e-mail seul (200) ? Sinon, en attente, il attend la personne. */
+export const isRetrying = (row: MailRow): boolean => row.fate === "pending" && row.nextTryAt !== null;
+
+/** Le badge d'un e-mail : son sort, ou « Réessai » tant que Kairo le reprend seul (200). */
+export function fateBadge(row: MailRow): string {
+  return isRetrying(row) ? "Réessai" : FATE_BADGE[row.fate];
+}
+
+/** « Kairo réessaie : essai 2 sur 5, le prochain dans 6 h » ; « Kairo a réessayé 5 fois : à toi de voir ». */
+export function retryText(row: MailRow, nowIso: string): string | null {
+  if (row.fate !== "pending") return null;
+  if (row.nextTryAt) {
+    const next = row.tries + 1;
+    return `Kairo réessaie seul : essai ${next} sur ${MAX_TRIES}, ${until(row.nextTryAt, nowIso)}. Tu peux trancher avant.`;
+  }
+  if (row.tries > 0) return `Kairo a réessayé ${row.tries} fois sans trancher : à toi de voir.`;
+  return null;
+}
+
+function until(iso: string, nowIso: string): string {
+  const minutes = Math.round((Date.parse(iso) - Date.parse(nowIso)) / 60_000);
+  if (minutes <= 1) return "à la prochaine lecture";
+  if (minutes < 60) return `dans ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `dans ${hours} h` : `dans ${Math.round(hours / 24)} j`;
+}
+
 export const canUndo = (row: MailRow): boolean => row.fate === "applied";
 export const canDismiss = (row: MailRow): boolean => row.fate === "pending";
 export const canAdd = isFoundToAdd;
@@ -315,10 +359,12 @@ export function foundLine(rows: MailRow[]): string | null {
 /* Journal                                                             */
 /* ------------------------------------------------------------------ */
 
-export type JournalTab = "pending" | "found" | "applied" | "all";
+/** « À vérifier » : ce qui attend la personne ; « Kairo réessaie » : ce qu'il reprend encore seul (200). */
+export type JournalTab = "pending" | "retrying" | "found" | "applied" | "all";
 
 export function filterJournal(rows: MailRow[], tab: JournalTab): MailRow[] {
-  if (tab === "pending") return rows.filter((r) => r.fate === "pending");
+  if (tab === "pending") return rows.filter((r) => r.fate === "pending" && !isRetrying(r));
+  if (tab === "retrying") return rows.filter(isRetrying);
   if (tab === "found") return rows.filter(isFound);
   if (tab === "applied") return rows.filter((r) => r.fate === "applied");
   return rows;
@@ -326,7 +372,8 @@ export function filterJournal(rows: MailRow[], tab: JournalTab): MailRow[] {
 
 export function journalCounts(rows: MailRow[]): Record<JournalTab, number> {
   return {
-    pending: rows.filter((r) => r.fate === "pending").length,
+    pending: rows.filter((r) => r.fate === "pending" && !isRetrying(r)).length,
+    retrying: rows.filter(isRetrying).length,
     found: rows.filter(isFound).length,
     applied: rows.filter((r) => r.fate === "applied").length,
     all: rows.length,

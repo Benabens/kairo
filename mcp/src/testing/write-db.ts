@@ -7,7 +7,9 @@
  * - `apply_job` (051) : statut posé à `queued`, un seul travail ouvert par candidature (23505),
  *   `apply_job_cancel` seulement tant qu'il est en file ;
  * - `llm_job_enqueue('apply_plan')` (100) : propriétaire seulement, un job ouvert par type ;
- * - `mcp_task` (186) : présente ou absente (base sans la migration).
+ * - `mcp_task` (186) et `mcp_undo` (201) : présentes ou absentes (base sans la migration) ;
+ * - offres privées (095) : l'insertion dans `opportunity` apparaît dans `my_opportunity`, et
+ *   `kairo_find_offer_by_url` (096) retrouve une annonce par son adresse sans suivi ni casse.
  *
  * La RLS n'est pas simulée (un seul compte ici) : elle est prouvée par le test SQL de la 186 et
  * par ceux de l'app. Ce banc prouve la logique des outils : ce qui est écrit, quand, et combien de fois.
@@ -21,6 +23,8 @@ export interface WriteDbOptions {
   owner?: boolean;
   /** Base sans la migration 186 : `mcp_task` n'existe pas (PostgREST `PGRST205`). */
   withoutTaskTable?: boolean;
+  /** Base sans la migration 201 : `mcp_undo` n'existe pas (les écritures rendent `annulation: null`). */
+  withoutUndoTable?: boolean;
   /** Appelé à chaque `kairo_has_access()` : simule ce qui se passe ENTRE la lecture et l'écriture. */
   onAccessCheck?(db: FakeDb): void;
   /** Fonctions SQL en plus (lectures de la phase 5b : `company_open_offers`…), à côté de celles d'écriture. */
@@ -36,6 +40,17 @@ export interface WriteDb {
 
 const OPEN = new Set(["queued", "running"]);
 
+/** Clé d'annonce grossière d'une adresse (la vraie est `kairo_url_key`, 096) : hôte sans www, chemin sans `/` final. */
+function urlKey(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    return `${u.hostname.replace(/^www\./, "").toLowerCase()}${u.pathname.replace(/\/+$/, "").toLowerCase()}`;
+  } catch {
+    return null;
+  }
+}
+
 export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
   const db = buildFixtures(today);
   db.application = db.application.map((a) => ({ apply_status: null, apply_error: null, ...a }));
@@ -43,12 +58,20 @@ export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
   db.apply_job = [];
   db.llm_job = [];
   if (!opts.withoutTaskTable) db.mcp_task = [];
+  if (!opts.withoutUndoTable) db.mcp_undo = [];
   let access = opts.access ?? true;
   const owner = opts.owner ?? false;
   const now = () => new Date().toISOString();
 
   const client = createFakeClient(db, {
     now,
+    cascade: {
+      application: [{ table: "activity", column: "application_id" }],
+      opportunity: [
+        { table: "application", column: "opportunity_id" },
+        { table: "my_opportunity", column: "id" },
+      ],
+    },
     rpc: {
       ...opts.rpc,
       kairo_has_access: () => {
@@ -56,12 +79,17 @@ export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
         return access;
       },
       kairo_is_owner: () => owner,
+      kairo_find_offer_by_url: (args) => {
+        const key = urlKey(args.p_url);
+        const hit = key ? db.my_opportunity.find((o) => urlKey(o.url) === key) : undefined;
+        return hit ? String(hit.id) : null;
+      },
       application_save: (args) => {
         const row = args.p_row as Record<string, unknown>;
         const existing = db.application.find((a) => a.opportunity_id === row.opportunity_id);
         if (existing && existing.id !== row.id) return [existing];
         if (!access) return { error: { code: "42501", message: 'new row violates row-level security policy "paywall"' } };
-        const saved = { ...row, updated_at: now() };
+        const saved = { created_at: now(), ...row, updated_at: now() };
         db.application.push(saved);
         return [saved];
       },
@@ -94,8 +122,24 @@ export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
       if (table === "mcp_task" && opts.withoutTaskTable) {
         return { code: "PGRST205", message: "Could not find the table 'public.mcp_task' in the schema cache" };
       }
+      if (table === "mcp_undo" && opts.withoutUndoTable) {
+        return { code: "PGRST205", message: "Could not find the table 'public.mcp_undo' in the schema cache" };
+      }
       if (!access && op !== "select" && op !== "rpc" && table !== "mcp_task") {
         return { code: "42501", message: 'new row violates row-level security policy "paywall"' };
+      }
+      if (table === "mcp_undo" && op === "insert") {
+        // Déclencheur `mcp_undo_guard` (201) : la base pose les dates, 7 jours au plus.
+        for (const r of payload as Record<string, unknown>[]) {
+          Object.assign(r, { expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), undone_at: null, outcome: null });
+        }
+      }
+      if (table === "opportunity" && op === "insert") {
+        // Offre privée (095) : visible du compte par `my_opportunity`, sans note ni retrait.
+        for (const r of payload as Record<string, unknown>[]) {
+          if (base.opportunity?.some((o) => o.id === r.id)) continue; // 23505 posé par l'insertion
+          base.my_opportunity.push({ score: null, score_reason: null, expired_at: null, description: null, deadline: null, ...r });
+        }
       }
       if (table === "apply_job" && op === "insert") {
         // Déclencheur `apply_job_guard` : la base pose le statut ; index `apply_job_one_active`.

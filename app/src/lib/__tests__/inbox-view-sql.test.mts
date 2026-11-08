@@ -68,7 +68,13 @@ function sqlView(q: Query, win: Win, as: string) {
       p_only_new => ${q.onlyNew}, p_only_ids => ${arr(q.onlyIds, "uuid")}, p_collapsed => ${arr(q.collapsed, "text")},
       p_offset => ${win.offset}, p_limit => ${win.limit})`, as),
   );
-  return { ...out, rows: (out.rows as Row[]).map(toOpportunity) };
+  // 199 : `standing` (la file à candidater) se prouve à part (apply-standing-sql.test.mts) ; ici,
+  // elle couvre exactement les lignes de la fenêtre, et rien d'autre.
+  const { standing, ...rest } = out as { standing?: Record<string, unknown>; rows: Row[] };
+  if (standing !== undefined) {
+    assert.deepEqual(Object.keys(standing).sort(), (out.rows as Row[]).map((r) => r.id).sort(), "standing = lignes de la fenêtre");
+  }
+  return { ...rest, rows: (out.rows as Row[]).map(toOpportunity) };
 }
 
 /** Compare en disant OÙ ça diverge (une égalité profonde sur 120 lignes est illisible). */

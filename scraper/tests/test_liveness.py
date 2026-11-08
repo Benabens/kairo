@@ -222,6 +222,32 @@ def test_une_api_qui_ne_rend_plus_rien_pour_l_annonce():
     assert (verdict.state, verdict.reason) == ("expired", "api_gone")
 
 
+def test_workday_dit_explicitement_que_l_annonce_n_existe_plus():
+    http, _ = replay(
+        route(
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/job/",
+            422,
+            body=fixture("workday_job_doesnt_exist.json"),
+        )
+    )
+    verdict = check_offer(http, WORKDAY_URL, source=NVIDIA.source, target=NVIDIA)
+    assert (verdict.state, verdict.reason) == ("expired", "api_gone")
+
+
+def test_workday_api_fermee_relit_la_page_publique_enregistree():
+    page = "<html><body><h1>This job doesn't exist</h1></body></html>"
+    http, seen = replay(
+        route(
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/job/",
+            403,
+        ),
+        route(WORKDAY_URL, 200, body=page),
+    )
+    verdict = check_offer(http, WORKDAY_URL, source=NVIDIA.source, target=NVIDIA)
+    assert (verdict.state, verdict.reason) == ("expired", "not_found_page")
+    assert len(seen) == 2
+
+
 def test_une_reponse_illisible_d_un_connecteur_ne_dit_rien():
     http, _ = replay(
         route(

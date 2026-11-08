@@ -52,7 +52,7 @@ export function droppedText(o: Objection): string {
     case "grade":
       return "La correction touchait à une note scolaire : Kairo ne la réécrit jamais.";
     case "move":
-      return "Le déplacement proposé sortait la ligne de sa rubrique.";
+      return "Le déplacement proposé ne tient pas dans ton CV : une puce reste dans son entrée, et une entrée ne se range pas au milieu des puces d'une autre.";
     case "contact":
       return "La correction ajoutait une coordonnée : elles ne vont que dans l'en-tête du PDF.";
     default:

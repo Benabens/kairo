@@ -23,6 +23,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromDbError, KairoError } from "../core/errors.js";
+import type { UniteJournal } from "./annulation.js";
 import { OPPORTUNITY_VIEW } from "./columns.js";
 import { stableUuid, writeError } from "./ecritures.js";
 import { INTERVIEW_KINDS } from "./entretiens.js";
@@ -93,6 +94,12 @@ const planLink = appRule.planLink as (
   interview: { kind: InterviewKind; heldOn: string; title: string | null },
   eventId: string,
 ) => LinkPlan | null;
+const planStep = appRule.planStep as (
+  ctx: StepContext,
+  step: string,
+  opts: { occurredAt?: string },
+  eventId: string,
+) => Omit<LinkPlan, "effect">;
 const echeanceRow = appRule.echeanceRow as (d: EcheanceDraft) => Record<string, unknown>;
 /** Ce que la règle « test passé » lit d'une échéance de la candidature (`interviews/outcome.ts` de l'app). */
 export interface EcheanceLike {
@@ -354,6 +361,30 @@ export async function planLinkFor(
   return withDossierProbe(sb, app.id, compute);
 }
 
+/** Étape manuelle calculée par l'unique `planStep` de l'app (aucune dérivation recopiée). */
+export async function planManualStepFor(
+  sb: SupabaseClient,
+  input: { userId: string; app: LinkApplicationRow; step: string; day: string; owner: boolean; now: string },
+): Promise<LinkPlan> {
+  const [events, echeances] = await Promise.all([timeline(sb, input.app.id), echeancesAvailable(sb)]);
+  const occurredAt = `${input.day}T12:00:00.000Z`;
+  const eventId = stableUuid(input.userId, "changer_etape", input.app.id, input.step, input.day);
+  const planned = planStep(
+    {
+      app: toAppApplication(input.app, null),
+      events,
+      company: input.app.opportunity?.company ?? null,
+      venue: input.owner ? "local" : "cloud",
+      now: input.now,
+      echeances,
+    },
+    input.step,
+    { occurredAt },
+    eventId,
+  );
+  return { ...planned, effect: { step: input.step, occurredAt, note: null, moveCard: true } };
+}
+
 /**
  * Le calcul de l'app avec la sonde à la place du dossier : si la règle ne l'a pas regardé, c'est le
  * résultat de l'app ; sinon, sans dossier en base, on recalcule avec « aucun dossier » ; avec un
@@ -467,9 +498,19 @@ const cardPatch = (a: AppApplication) => ({
   last_contact_at: a.lastContactAt,
 });
 
-async function insertEvent(sb: SupabaseClient, applicationId: string, e: AppEvent): Promise<boolean> {
-  const ev = await sb.from("application_event").insert({
-    id: e.id,
+/** Les valeurs d'avant de la carte, pour les colonnes que `cardPatch` écrit (journal d'annulation). */
+const cardBefore = (r: LinkApplicationRow) => ({
+  status: r.status,
+  current_step: r.current_step,
+  next_action: r.next_action,
+  next_action_date: r.next_action_date,
+  next_due_at: r.next_due_at,
+  applied_at: r.applied_at,
+  last_contact_at: r.last_contact_at,
+});
+
+async function insertEvent(sb: SupabaseClient, applicationId: string, e: AppEvent, journal?: UniteJournal): Promise<boolean> {
+  const row = {
     application_id: applicationId,
     step: e.step,
     occurred_at: e.occurredAt,
@@ -477,8 +518,11 @@ async function insertEvent(sb: SupabaseClient, applicationId: string, e: AppEven
     note: e.note,
     link: e.link,
     source: e.source,
-  });
+  };
+  const ev = await sb.from("application_event").insert({ id: e.id, ...row });
   if (ev.error && ev.error.code !== "23505") throw writeError(ev.error);
+  // Déjà là (rejeu) : ce n'est pas cette écriture qui l'a posée, l'annuler ne la retire pas.
+  if (!ev.error) journal?.ajout("application_event", e.id, { ecrit: row });
   return !ev.error;
 }
 
@@ -491,12 +535,21 @@ async function insertEvent(sb: SupabaseClient, applicationId: string, e: AppEven
 export async function writeLink(
   sb: SupabaseClient,
   input: { userId: string; interviewId: string; link: { expected: string | null } | null; app: LinkApplicationRow; plan: LinkPlan | null },
+  journal?: UniteJournal,
 ): Promise<LinkWriteResult> {
   const { plan, app } = input;
+  const avant = cardBefore(app); // lu AVANT toute écriture
   if (input.link) {
     let q = sb.from("interview").update({ application_id: app.id }).eq("id", input.interviewId);
     q = input.link.expected === null ? q.is("application_id", null) : q.eq("application_id", input.link.expected);
-    oneRowOrConflict(await q.select("id"), MODIFIE_AILLEURS);
+    const lien = oneRowOrConflict(await q.select("id,updated_at"), MODIFIE_AILLEURS);
+    journal?.modification(
+      "interview",
+      input.interviewId,
+      { application_id: input.link.expected },
+      { application_id: app.id },
+      lien.updated_at ? String(lien.updated_at) : undefined,
+    );
   }
   if (!plan) return { lienEcrit: input.link !== null, etapeAjoutee: false, echeanceAjoutee: false, carteLue: app.updated_at };
 
@@ -511,17 +564,18 @@ export async function writeLink(
       ? "L'entretien est rattaché, mais sa candidature vient d'être modifiée ailleurs : relance le rattachement pour ajouter l'étape."
       : "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie.",
   );
+  journal?.modification("application", app.id, avant, cardPatch(plan.application), String(card.updated_at ?? "") || undefined);
   const e = plan.event;
   let echeanceAjoutee = false;
   if (plan.echeance) {
-    const row = echeanceRow({ ...plan.echeance, applicationId: app.id });
-    const ech = await sb
-      .from("echeance")
-      .insert({ id: stableUuid(input.userId, "rattacher_entretien:echeance", e.id), ...row, done_at: null });
+    const row = { ...echeanceRow({ ...plan.echeance, applicationId: app.id }), done_at: null };
+    const id = stableUuid(input.userId, "rattacher_entretien:echeance", e.id);
+    const ech = await sb.from("echeance").insert({ id, ...row });
     if (ech.error && ech.error.code !== "23505") throw writeError(ech.error);
     echeanceAjoutee = !ech.error;
+    if (echeanceAjoutee) journal?.ajout("echeance", id, { ecrit: row });
   }
-  const etapeAjoutee = await insertEvent(sb, app.id, e);
+  const etapeAjoutee = await insertEvent(sb, app.id, e, journal);
   return { lienEcrit: input.link !== null, etapeAjoutee, echeanceAjoutee, carteLue: String(card.updated_at ?? app.updated_at) };
 }
 
@@ -540,31 +594,55 @@ export interface TestDoneWriteResult {
 export async function writeTestDone(
   sb: SupabaseClient,
   input: { app: LinkApplicationRow; carteLue: string; plan: TestDonePlan; now: Date },
+  journal?: UniteJournal,
 ): Promise<TestDoneWriteResult> {
   const { plan, app } = input;
-  oneRowOrConflict(
-    await sb.from("application").update(cardPatch(plan.application)).eq("id", app.id).eq("updated_at", input.carteLue).select("id"),
+  const avant = cardBefore(app); // lu AVANT l'écriture
+  const card = oneRowOrConflict(
+    await sb
+      .from("application")
+      .update(cardPatch(plan.application))
+      .eq("id", app.id)
+      .eq("updated_at", input.carteLue)
+      .select("id,updated_at"),
     "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie pour clore le test.",
   );
+  // Après un rattachement du même appel, le journal garde les valeurs d'avant le rattachement.
+  journal?.modification("application", app.id, avant, cardPatch(plan.application), String(card.updated_at ?? "") || undefined);
   let echeancesCloses = 0;
+  const doneAt = input.now.toISOString();
   for (const id of plan.close) {
     const { data, error } = await sb
       .from("echeance")
-      .update({ done_at: input.now.toISOString() })
+      .update({ done_at: doneAt })
       .eq("id", id)
       .eq("application_id", app.id)
       .is("done_at", null)
       .select("id");
     if (error) throw writeError(error);
-    echeancesCloses += ((data ?? []) as unknown[]).length;
+    const n = ((data ?? []) as unknown[]).length;
+    if (n) journal?.modification("echeance", id, { done_at: null }, { done_at: doneAt });
+    echeancesCloses += n;
   }
-  return { etapeAjoutee: await insertEvent(sb, app.id, plan.event), echeancesCloses };
+  return { etapeAjoutee: await insertEvent(sb, app.id, plan.event, journal), echeancesCloses };
 }
 
 /** Détacher : le lien seul (comme « Candidature : Aucune » dans l'app), conditionné par sa valeur lue. */
-export async function writeUnlink(sb: SupabaseClient, interviewId: string, expectedLink: string): Promise<void> {
-  oneRowOrConflict(
-    await sb.from("interview").update({ application_id: null }).eq("id", interviewId).eq("application_id", expectedLink).select("id"),
+export async function writeUnlink(sb: SupabaseClient, interviewId: string, expectedLink: string, journal?: UniteJournal): Promise<void> {
+  const row = oneRowOrConflict(
+    await sb
+      .from("interview")
+      .update({ application_id: null })
+      .eq("id", interviewId)
+      .eq("application_id", expectedLink)
+      .select("id,updated_at"),
     MODIFIE_AILLEURS,
+  );
+  journal?.modification(
+    "interview",
+    interviewId,
+    { application_id: expectedLink },
+    { application_id: null },
+    row.updated_at ? String(row.updated_at) : undefined,
   );
 }

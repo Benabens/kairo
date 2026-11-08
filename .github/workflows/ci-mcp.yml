@@ -15,7 +15,8 @@ on:
       # Code de l'app dont le MCP garde une copie versionnée (témoins : src/kairo/prep.test.mts,
       # src/kairo/rattachement.test.mts, src/kairo/saisie.test.mts) : un changement ici sans
       # `npm run sync:*` doit casser la CI. Le témoin `rattachement.test.mts` vérifie que cette liste
-      # couvre tout ce que les copies `sync:link` et `sync:interviews` regroupent.
+      # couvre tout ce que les copies `sync:link` et `sync:interviews` regroupent ; `src/kairo/cv.test.mts`,
+      # ce que `sync:cv` regroupe (Mon CV : fiche, jury, PDF adapté).
       - "app/src/lib/prep/data/**"
       - "app/src/lib/interviews/link.ts"
       - "app/src/lib/interviews/outcome.ts"
@@ -29,6 +30,15 @@ on:
       - "app/src/lib/constants.ts"
       - "app/src/lib/user.ts"
       - "app/src/lib/agenda/**"
+      - "app/src/lib/cv/fiche.ts"
+      - "app/src/lib/cv/sheet.ts"
+      - "app/src/lib/cv/adapt.ts"
+      - "app/src/lib/cv/pdf.ts"
+      - "app/src/lib/cv/entry.ts"
+      - "app/src/lib/cv/numbers.ts"
+      - "app/src/lib/cv/split.ts"
+      # Témoin partagé worker ↔ MCP des masques (notes scolaires, coordonnées) : src/kairo/cv-mask.test.mts.
+      - "scraper/tests/fixtures/cvjury/masks.json"
       - "!**/*.md"
   workflow_dispatch:
 
