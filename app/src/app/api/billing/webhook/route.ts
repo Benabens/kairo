@@ -53,6 +53,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     p_plan: update.plan,
     p_status: update.status,
     p_period_end: update.currentPeriodEnd,
+    p_cancel_at_period_end: update.cancelAtPeriodEnd,
+    p_cancel_at: update.cancelAt,
     p_trial_end: update.trialEnd,
     p_limits: update.limits,
   });
