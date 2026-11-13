@@ -71,6 +71,13 @@ describe("demande à un labo", () => {
     assert.equal(mailtoHref(null, { subject: "s", body: "b" }), null);
   });
 
+  it("l'adresse ne peut pas ajouter un destinataire ni un champ au lien", () => {
+    // Passe EMAIL_RE (un seul @, pas d'espace) : c'est le cas réel.
+    const href = mailtoHref("ada@epfl.ch?cc=evil.com&body=autre", { subject: "s", body: "b" }) ?? "";
+    assert.equal(href, "mailto:ada@epfl.ch%3Fcc%3Devil.com%26body%3Dautre?subject=s&body=b");
+    assert.equal(mailtoHref("a@b@c.d", { subject: "s", body: "b" }), null);
+  });
+
   it("au plus trois publications", () => {
     assert.equal(MAX_PAPERS, 3);
   });

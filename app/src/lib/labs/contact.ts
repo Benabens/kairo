@@ -153,7 +153,10 @@ export function labRequestTitle(c: { labName: string | null; firstName: string; 
 /** Le brouillon ouvert dans la messagerie de la personne : rien ne part sans elle. */
 export function mailtoHref(email: string | null, draft: { subject: string; body: string }): string | null {
   if (!email) return null;
-  return `mailto:${email}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
+  // L'adresse est saisie par la personne : ni « ? » ni « & » ni « # » ne doit y ajouter un destinataire ou un champ.
+  const [local, domain, ...rest] = email.split("@");
+  if (!local || !domain || rest.length) return null;
+  return `mailto:${encodeURIComponent(local)}@${encodeURIComponent(domain)}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
 }
 
 export type LabState = "no_author" | "papers" | "reading" | "choose" | "writing" | "ready" | "failed";

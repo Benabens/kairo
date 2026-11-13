@@ -178,14 +178,20 @@ DRAFT_SCHEMA: dict = {
 }
 
 
+def _inert(text: str) -> str:
+    """Un titre ou un résumé vient d'OpenAlex (un tiers) : ses chevrons deviennent ‹ › pour
+    qu'il ne ferme jamais la balise <publications> ni n'en ouvre une autre."""
+    return text.replace("<", "‹").replace(">", "›")
+
+
 def build_prompt(
     papers: list[Paper], *, facts: str, period: str, prof: str, language: str = "fr"
 ) -> tuple[str, str]:
     """Le prompt du brouillon : rien d'autre que les publications choisies, les faits de la
     personne (profil et lignes validées de son CV, sans coordonnées) et la période."""
     listed = "\n".join(
-        f"[P{i}] {p.title} ({p.year or 'année non dite'}) — résumé : "
-        f"{p.abstract or 'non disponible'}"
+        f"[P{i}] {_inert(p.title)} ({p.year or 'année non dite'}) — résumé : "
+        f"{_inert(p.abstract) or 'non disponible'}"
         for i, p in enumerate(papers, 1)
     )
     lang = "français" if language == "fr" else "anglais"
