@@ -317,3 +317,15 @@ describe("rapports", () => {
     assert.equal(step.ms, 1);
   });
 });
+
+describe("scrubUrls", () => {
+  it("une erreur de Playwright ne garde jamais le jeton du lien de connexion", async () => {
+    const { scrubUrls } = await import("./browser.js");
+    const link =
+      "https://ealoldcwufvzytyhonpi.supabase.co/auth/v1/verify?token_hash=pkce_abc123&type=magiclink&redirect_to=https://app.kairocareer.app/auth/confirm?next=/";
+    const raw = `page.goto: net::ERR_ABORTED at ${link}\nCall log:\n  - navigating to "${link}", waiting until "domcontentloaded"`;
+    const out = scrubUrls(raw);
+    assert.doesNotMatch(out, /token_hash|pkce_abc123|magiclink/);
+    assert.match(out, /^page\.goto: net::ERR_ABORTED at https:\/\/ealoldcwufvzytyhonpi\.supabase\.co\/auth\/v1\/verify\n/);
+  });
+});

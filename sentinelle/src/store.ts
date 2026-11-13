@@ -1,8 +1,9 @@
 /**
  * L'état chiffré, dans le bucket Railway `kairo-sentinelle-state` (S3, adresses « virtual-hosted »,
  * identifiants par références de variables : personne ne les recopie). Sans bucket ou sans clé,
- * un état en mémoire : le passage tourne, mais n'alerte qu'au premier échec de chaque passage
- * (aucune série connue) et refait ses sessions par e-mail — c'est dit dans l'étape `history`.
+ * un état en mémoire : le passage tourne, mais chaque passage repart d'une série vide, donc
+ * n'alerte jamais avec `SENTINELLE_FAILS_BEFORE_ALERT` ≥ 2 (seul le résumé du jour, à son heure,
+ * montre les échecs) et refait ses sessions par e-mail — c'est dit dans l'étape `history`.
  */
 import { AwsClient } from "aws4fetch";
 import type { Config } from "./config.js";

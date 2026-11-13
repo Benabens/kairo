@@ -47,6 +47,12 @@ export function safeUrl(raw: string): string {
   }
 }
 
+/** Toute adresse d'un texte réduite par `safeUrl`. La première ligne d'une erreur de Playwright
+ * (`page.goto: … at https://…`) porte l'adresse entière : le lien de connexion et son jeton. */
+export function scrubUrls(text: string): string {
+  return text.replace(/https?:\/\/[^\s"'<>()]+/g, (u) => safeUrl(u));
+}
+
 export class PageWatch {
   readonly consoleErrors: string[] = [];
   readonly serverErrors: string[] = [];

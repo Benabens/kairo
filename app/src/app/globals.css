@@ -1552,7 +1552,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .stats .why { min-width: 200px; color: var(--ink-3); line-height: 1.45; }
 .stats tfoot th, .stats tfoot td { border-top: 1px solid var(--line); color: var(--ink); }
 /* Réglages (propriétaire) → Santé : état des étapes de la sentinelle (docs/SENTINELLE.md). */
-.health-mark { display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 1.1rem; line-height: 1.6; white-space: nowrap; color: var(--ink-2); }
+.health-mark { display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: 1.1rem; line-height: 1.6; white-space: nowrap; color: var(--ink-2); }
 .health-mark.is-ok { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 36%, var(--line)); background: color-mix(in oklab, var(--ok) 7%, transparent); }
 .health-mark.is-fail { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 44%, var(--line)); background: color-mix(in oklab, var(--danger) 8%, transparent); }
 .health-mark.is-warn { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 36%, var(--line)); background: color-mix(in oklab, var(--warn) 7%, transparent); }

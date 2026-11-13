@@ -8,7 +8,7 @@
  * sortie 1 seulement quand la sentinelle elle-même n'a pas pu tourner.
  */
 import { decide, digestDue } from "./alerts.js";
-import { launchBrowser } from "./browser.js";
+import { launchBrowser, scrubUrls } from "./browser.js";
 import { type Config, loadConfig } from "./config.js";
 import { RunContext, StepError } from "./context.js";
 import { ResendInbox } from "./mail.js";
@@ -56,11 +56,13 @@ async function runStep(id: StepId, run: RunContext, deadline: number): Promise<S
       budget,
     );
   });
+  // Un détail part au journal, en base et dans l'alerte : aucune adresse n'y garde ses paramètres.
   try {
-    return await Promise.race([fn(run), timeout]);
+    const result = await Promise.race([fn(run), timeout]);
+    return { ...result, detail: scrubUrls(result.detail) };
   } catch (err) {
-    if (err instanceof StepError) return { id, status: err.status, ms: Date.now() - t0, detail: err.message };
-    const msg = err instanceof Error ? err.message.split("\n")[0]?.slice(0, 240) : String(err);
+    if (err instanceof StepError) return { id, status: err.status, ms: Date.now() - t0, detail: scrubUrls(err.message) };
+    const msg = scrubUrls(err instanceof Error ? (err.message.split("\n")[0] ?? "") : String(err)).slice(0, 240);
     return { id, status: "fail", ms: Date.now() - t0, detail: `erreur de la sentinelle : ${msg}` };
   } finally {
     clearTimeout(timer);
