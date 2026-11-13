@@ -68,6 +68,9 @@ export async function POST(request: Request): Promise<NextResponse> {
       })
     : v2;
   const { data, error } = legacy;
+  // Compte supprimé (route /api/account/delete) : la résiliation qu'elle a demandée revient ici
+  // sans compte à mettre à jour. Rien à appliquer ; un 500 ferait rejouer Stripe pendant 3 jours.
+  if (error?.code === "23503") return NextResponse.json({ received: true, applied: false, type: event.type, user: userId, reason: "compte supprimé" });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   // `applied` n'est vrai qu'une fois par événement (billing_event) : un seul e-mail, même si Stripe rejoue.
   let mailed = false;

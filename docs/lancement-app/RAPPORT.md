@@ -5,12 +5,14 @@
 - Compte : « Supprimer mon compte » dans Réglages et sur `/abonnement`, export proposé, confirmation par `SUPPRIMER`, résiliation Stripe, suppression des fichiers, données du seul `user_id`, puis du compte Auth. La route reste côté serveur ; la RPC vérifie `auth.uid()` et n'expose aucune clé privilégiée (la service-role reste interdite sur Vercel).
 - CV collé : une entrée déjà datée ferme son bloc ; l'expérience ou le projet suivant reste une ligne distincte. Trois CV fictifs anonymisés couvrent français, anglais et projets.
 - Premier passage : seul le niveau d'études est requis, « Plus tard » est visible ; les textes d'ancien compte et de retour dans l'Inbox ne sont plus montrés à tort.
-- Pipeline : l'ancienneté part de la création/dernière mise à jour de la carte, jamais de l'âge de l'annonce.
+- ~~Pipeline : l'ancienneté part de la création/dernière mise à jour de la carte~~ : annoncé le 08/11 mais absent du diff (relecture du 13/11) ; reste à faire si le défaut de la QA existe encore.
 - Textes : contact unique `ben@kairocareer.app`, raison anglaise masquée en attendant sa régénération française, fonctions indisponibles non promises, Labos renvoie vers la page officielle, fil d'Ariane « Offre », retour Checkout explicite.
 
 ## Migration
 
-`208_account_delete.sql` et retour arrière associé. Fonction `security definer`, appel authentifié sans paramètre d'identité, `auth.uid()` obligatoire, suppression dynamique limitée aux tables par compte de `public` et `reseau`, toujours avec `where user_id = $1`. **Non appliquée.** Numéro revérifié après l'arrivée de la migration 207 sur `origin/main`.
+`209_account_delete.sql` (208 au départ : renumérotée le 13/11, la 208 est celle de #145) et `supabase/rollback/209_account_delete_down.sql`. Fonction `security definer`, appel authentifié sans paramètre d'identité, `auth.uid()` obligatoire, suppression dynamique limitée aux tables par compte de `public` et `reseau`, toujours avec `where user_id = $1` ; les tables du Réseau (`owner_id`) partent par la cascade d'`auth.users` (vérifié en prod en lecture seule : toutes les clés vers `auth.users` sont en cascade). Pas de `kairo_paywall_guard` : exception voulue, un compte sans abonnement peut partir. Elle ajoute aussi `apply_captures_self_delete` : les captures de l'exécuteur s'effacent par leur compte (la base refuse d'effacer le stockage en SQL, déclencheur `protect_objects_delete`). **Non appliquée**, additive ; à appliquer AVANT la fusion (la route l'appelle).
+
+Corrigé le 13/11 : fichiers des sous-dossiers (`interview-files`, `apply-captures` rangent par `<compte>/<id>/…`) et pages de 1 000 ; `apply-captures` effacé ; abonnement déjà terminé ou inconnu de Stripe sans blocage ; toute erreur rend un JSON ; le webhook rend 200 (pas 500 rejoué 3 jours) quand l'événement vise un compte supprimé (23503). Tests : `scraper/tests/test_account_delete_db.py` (deux comptes, paywall allumé), `app/src/lib/__tests__/account-delete.test.mts`.
 
 ## Validation
 

@@ -12,10 +12,10 @@ export function DeleteAccountSection() {
   async function remove() {
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/account/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmation: word }) });
-    const json = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setError(json.error ?? "La suppression n'a pas abouti.");
+    const res = await fetch("/api/account/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmation: word }) }).catch(() => null);
+    const json = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
+    if (!res?.ok) {
+      setError(json?.error ?? "La suppression n'a pas abouti.");
       setBusy(false);
       return;
     }

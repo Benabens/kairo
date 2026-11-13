@@ -1,10 +1,17 @@
 import "server-only";
 import { NextResponse } from "next/server";
+import { ACCOUNT_BUCKETS, cancelIfRunning, ENDED_STATUSES, listFilesUnder } from "@/lib/account-delete";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
 import { billingEnabled, stripe } from "@/lib/billing-server";
+import { CONTACT_EMAIL } from "@/lib/legal";
 import { createServerSupabase } from "@/lib/supabase-server";
 
-/** Suppression définitive : secret et opérations privilégiées restent exclusivement au serveur. */
+const failed = (what: string, status = 500) =>
+  NextResponse.json({ error: `${what} Écris à ${CONTACT_EMAIL}.` }, { status });
+
+/** Suppression définitive : secret et opérations privilégiées restent exclusivement au serveur.
+ * Ordre : abonnement résilié, puis fichiers, puis données et compte (RPC 209). Un échec arrête
+ * tout avant la RPC : le compte reste ouvert et la suppression peut être relancée. */
 export async function POST(request: Request): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { confirmation?: unknown } | null;
   if (body?.confirmation !== "SUPPRIMER") return NextResponse.json({ error: "Confirmation incorrecte." }, { status: 400 });
@@ -13,22 +20,36 @@ export async function POST(request: Request): Promise<Response> {
   const me = await billingIdentity(sb);
   if (!me) return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
 
-  const sub = await subscriptionOf(sb, me.userId, { strict: true });
-  if (sub.stripeSubscriptionId && !billingEnabled()) {
-    return NextResponse.json({ error: "La résiliation est indisponible. Écris à ben@kairocareer.app." }, { status: 503 });
+  let sub;
+  try {
+    sub = await subscriptionOf(sb, me.userId, { strict: true });
+  } catch {
+    return failed("Ton abonnement n'a pas pu être lu.");
   }
-  if (sub.stripeSubscriptionId) await stripe().subscriptions.cancel(sub.stripeSubscriptionId);
+  if (sub.stripeSubscriptionId && billingEnabled()) {
+    try {
+      await cancelIfRunning(stripe().subscriptions, sub.stripeSubscriptionId);
+    } catch {
+      return failed("Ton abonnement n'a pas pu être résilié.", 502);
+    }
+  } else if (sub.stripeSubscriptionId && !ENDED_STATUSES.has(sub.status)) {
+    // Stripe injoignable d'ici : on ne supprime pas un compte dont l'abonnement court peut-être.
+    return failed("La résiliation est indisponible.", 503);
+  }
 
-  for (const bucketName of ["apply-documents", "cv-adapted", "interview-files"]) {
+  for (const bucketName of ACCOUNT_BUCKETS) {
     const bucket = sb.storage.from(bucketName);
-    const { data: files, error: listError } = await bucket.list(me.userId, { limit: 1000 });
-    if (listError) return NextResponse.json({ error: "Les fichiers n'ont pas pu être effacés. Écris à ben@kairocareer.app." }, { status: 500 });
-    if (files?.length) {
-      const { error: removeError } = await bucket.remove(files.map((file) => `${me.userId}/${file.name}`));
-      if (removeError) return NextResponse.json({ error: "Les fichiers n'ont pas pu être effacés. Écris à ben@kairocareer.app." }, { status: 500 });
+    try {
+      const paths = await listFilesUnder(bucket, me.userId);
+      for (let i = 0; i < paths.length; i += 1000) {
+        const { error } = await bucket.remove(paths.slice(i, i + 1000));
+        if (error) throw new Error(error.message);
+      }
+    } catch {
+      return failed("Les fichiers n'ont pas pu être effacés.");
     }
   }
   const { error: dataError } = await sb.rpc("kairo_delete_own_account");
-  if (dataError) return NextResponse.json({ error: "Les données n'ont pas pu être effacées. Écris à ben@kairocareer.app." }, { status: 500 });
+  if (dataError) return failed("Les données n'ont pas pu être effacées.");
   return NextResponse.json({ ok: true });
 }
