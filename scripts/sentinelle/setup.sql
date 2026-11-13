@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sentinelle : mise en place en base (Cowork, UNE fois, docs/SENTINELLE.md § 4, étape 6).
+-- Sentinelle : mise en place en base (Ben, UNE fois : il porte le secret ; docs/SENTINELLE.md § 4, étape 6).
 -- À lancer APRÈS la migration 210 et APRÈS le premier passage de la sentinelle (qui crée ses
 -- deux comptes en s'inscrivant par /login). Remplacer les trois valeurs entre chevrons.
 -- Rejouable : chaque instruction ne fait rien si c'est déjà fait.

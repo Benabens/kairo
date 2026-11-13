@@ -76,8 +76,11 @@ l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est to
 
 ## 4. Mise en service — ce que fait Cowork, dans l'ordre
 
-Rien n'est créé par la session. Vérifier d'abord l'existant : `railway service list`, bucket
-inexistant, migration 210 non appliquée (`supabase migration list --linked`).
+Rien n'est créé par la session. **Les secrets ne sont créés ni par une session ni par Cowork :
+Ben les crée et les colle lui-même** (clé Resend, `SENTINELLE_RPC_SECRET`,
+`SENTINELLE_STATE_KEY`, étapes marquées « Ben »). Cowork fait tout le reste. Vérifier d'abord
+l'existant : `railway service list`, bucket inexistant, migration 210 non appliquée
+(`supabase migration list --linked`).
 
 1. **Migration 210** : l'appliquer (additive, rejouable ; testée sur Postgres local :
    `scraper/tests/test_sentinelle_db.py`, `test_paywall_db.py`, `test_signup_attribution_db.py`,
@@ -87,9 +90,11 @@ inexistant, migration 210 non appliquée (`supabase migration list --linked`).
    l'adresse gérée du compte, de la forme `<id>.resend.app`. Les deux adresses de la sentinelle
    sont `libre@<id>.resend.app` et `abonne@<id>.resend.app`. Aucun DNS, aucun webhook (la
    sentinelle lit par l'API).
-3. **Clé Resend** : Resend › API Keys › créer `kairo-sentinelle`, **Full access** (la lecture des
+3. **Clé Resend (Ben)** : Resend › API Keys › créer `kairo-sentinelle`, **Full access** (la lecture des
    e-mails reçus n'existe pas en « Sending access »). Elle sert aux deux usages
-   (`RESEND_API_KEY`).
+   (`RESEND_API_KEY`). Ben la colle dans les variables du service (étape 5), avec les deux autres
+   secrets : `SENTINELLE_RPC_SECRET` (`openssl rand -hex 32`) et `SENTINELLE_STATE_KEY`
+   (`openssl rand -base64 32`). Cowork crée le service sans elles, puis Ben les ajoute.
 4. **Bucket Railway** `kairo-sentinelle-state` dans le projet `kairo`, région `ams` (comme
    `kairo-backups`). Pas `kairo-sentinelle` : c'est le nom du service, et les références
    `${{nom.VARIABLE}}` ne doivent pas se confondre.
@@ -104,8 +109,8 @@ inexistant, migration 210 non appliquée (`supabase migration list --linked`).
    prod depuis le 02/11) ; `email-code` vert si les gabarits avec le code sont posés dans Supabase,
    sinon en avertissement — dans ce cas, lancer `scripts/auth/email-templates.mjs` (chantier
    lien-scanner), puis poser `SENTINELLE_REQUIRE_CODE=1`.
-6. **Base** (après ce premier lancement) : `scripts/sentinelle/setup.sql`, trois valeurs à
-   remplacer (le jeton = la même valeur que `SENTINELLE_RPC_SECRET`, les deux adresses). Il pose
+6. **Base (Ben, il porte le secret)** (après ce premier lancement) : `scripts/sentinelle/setup.sql`
+   dans l'éditeur SQL Supabase, trois valeurs à remplacer (le jeton = la même valeur que `SENTINELLE_RPC_SECRET`, les deux adresses). Il pose
    le jeton, marque les deux comptes internes (budget d'IA → 0 $), donne l'accès à l'abonné sans
    Stripe, marque son accueil fait, et affiche un contrôle (deux lignes, budget 0, abonné `pro`
    `active` sans Stripe, accueil fait).
@@ -118,13 +123,13 @@ inexistant, migration 210 non appliquée (`supabase migration list --linked`).
 |---|---|---|
 | `SUPABASE_URL` | `https://ealoldcwufvzytyhonpi.supabase.co` | publique |
 | `SUPABASE_ANON_KEY` | la clé anon (publique, celle du navigateur) | Supabase › Project Settings › API, ou `NEXT_PUBLIC_SUPABASE_ANON_KEY` de Vercel — **jamais la service-role** |
-| `SENTINELLE_RPC_SECRET` | `openssl rand -hex 32` (secret) | généré par Cowork ; la même valeur va dans `setup.sql` |
+| `SENTINELLE_RPC_SECRET` | `openssl rand -hex 32` (secret) | **généré par Ben** ; la même valeur va dans `setup.sql` |
 | `SENTINELLE_LIBRE_EMAIL` | `libre@<id>.resend.app` | § 4.2 |
 | `SENTINELLE_ABONNE_EMAIL` | `abonne@<id>.resend.app` | § 4.2 |
-| `RESEND_API_KEY` | clé `kairo-sentinelle` (secret) | § 4.3 |
+| `RESEND_API_KEY` | clé `kairo-sentinelle` (secret) | **créée par Ben**, § 4.3 |
 | `KAIRO_ALERT_TO` | l'adresse d'alerte de Ben | la même que sur `kairo-scan` (`${{kairo-scan.KAIRO_ALERT_TO}}`) |
 | `KAIRO_ALERT_FROM` | `Kairo <alertes@kairocareer.app>` | comme `kairo-scan` |
-| `SENTINELLE_STATE_KEY` | `openssl rand -base64 32` (secret) | généré par Cowork ; perdue = la sentinelle repart de zéro, rien d'autre |
+| `SENTINELLE_STATE_KEY` | `openssl rand -base64 32` (secret) | **généré par Ben** ; perdue = la sentinelle repart de zéro, rien d'autre |
 | `BUCKET_ENDPOINT` | `${{kairo-sentinelle-state.ENDPOINT}}` | référence au bucket |
 | `BUCKET_NAME` | `${{kairo-sentinelle-state.BUCKET}}` | référence |
 | `BUCKET_ACCESS_KEY_ID` | `${{kairo-sentinelle-state.ACCESS_KEY_ID}}` | référence |
