@@ -74,6 +74,8 @@ export function SubscriptionSection() {
   };
 
   const managed = s.subscribed || s.hasCustomer;
+  // Stripe peut fixer une date de fin (`cancel_at`) sans le drapeau « fin de période » : même fin.
+  const ending = s.cancelAtPeriodEnd || Boolean(s.cancelAt);
   return (
     <section className="set-sect" aria-labelledby="sub-title">
       <h2 id="sub-title">Abonnement</h2>
@@ -88,8 +90,8 @@ export function SubscriptionSection() {
             <div className="lab"><b>Plan</b><span>Kairo Pro : {PRICES.monthlyEur} € par mois ou {PRICES.yearlyEur} € par an, sans engagement.</span></div>
             <p className="set-static">
               {s.subscribed ? <b>Kairo Pro</b> : <b>Sans abonnement</b>}
-              {s.subscribed && s.cancelAtPeriodEnd && (s.cancelAt ?? s.currentPeriodEnd) ? <span className="dim">· se termine le {fmtDate(s.cancelAt ?? s.currentPeriodEnd)}</span> : null}
-              {s.subscribed && !s.cancelAtPeriodEnd && s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
+              {s.subscribed && ending && (s.cancelAt ?? s.currentPeriodEnd) ? <span className="dim">· se termine le {fmtDate(s.cancelAt ?? s.currentPeriodEnd)}</span> : null}
+              {s.subscribed && !ending && s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
               {s.status === "past_due" ? <span className="dim">· paiement en attente</span> : null}
               {!s.subscribed ? <span className="dim">· l&apos;IA de Kairo est réservée aux abonnés</span> : null}
             </p>
@@ -117,7 +119,7 @@ export function SubscriptionSection() {
             <p className="set-static">
               {managed ? (
                 <button className="btn btn-ghost" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/portal")} title={s.stripeEnabled ? "" : "bientôt"}>
-                  {s.stripeEnabled ? (s.cancelAtPeriodEnd ? "Reprendre" : "Gérer l'abonnement") : "Gérer — bientôt"}
+                  {s.stripeEnabled ? (ending ? "Reprendre" : "Gérer l'abonnement") : "Gérer — bientôt"}
                 </button>
               ) : (
                 <Link className="btn btn-primary" href={PAYWALL_PATH}>Voir l&apos;abonnement</Link>
