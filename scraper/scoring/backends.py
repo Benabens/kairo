@@ -325,10 +325,8 @@ class SDKBackend:
             "messages": [{"role": "user", "content": user}],
         }
         if schema is not None and not strict_schema_supported(schema):
-            raise ValueError(
-                f"schéma strict trop grand ({len(json.dumps(schema, separators=(',', ':')).encode())} "
-                f"octets > {MAX_STRICT_SCHEMA_BYTES})"
-            )
+            size = len(json.dumps(schema, separators=(",", ":")).encode())
+            raise ValueError(f"schéma strict trop grand ({size} o > {MAX_STRICT_SCHEMA_BYTES})")
         if schema is not None:
             params["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
         if self.spec.disable_thinking:

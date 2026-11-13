@@ -25,7 +25,12 @@ même `where`. Estimation prudente : **≤ 0,01 $ par annonce effectivement relu
 
 ## Résiliation
 
-Migration additive `208_subscription_cancellation.sql`, non appliquée, avec rollback. Le webhook
+Migration additive `208_subscription_cancellation.sql`, non appliquée, avec rollback. Rejouée sur
+Postgres local le 13/11 : la version du 08/11 échouait au `grant` (signature à 12 types au lieu de
+13), corrigée ; application, rollback et réapplication passent ; deux appels identiques → le
+second rend `false`, `null` garde la valeur, `false` remet `cancel_at` à null. Le code a un repli
+(webhook vers `billing_apply` sur PGRST202, lecture sans `cancel_at`) : la migration peut passer
+avant ou après la fusion, avant de préférence. Le webhook
 conserve `cancel_at_period_end` et `cancel_at`; Réglages affiche « se termine le … » et « Reprendre »
 (même portail Stripe). Le test enregistré `subscription.updated` couvre le mapping.
 
