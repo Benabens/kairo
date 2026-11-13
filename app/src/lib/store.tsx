@@ -1006,6 +1006,12 @@ export class AppStore {
       }
     } catch (err) {
       console.error("[store] lecture de l'éligibilité échouée", err);
+      const current = this.state.opportunities[opportunityId];
+      if (current && current.eligibility === undefined) {
+        this.set({
+          opportunities: { ...this.state.opportunities, [opportunityId]: { ...current, eligibility: null } },
+        });
+      }
     }
   }
 

@@ -34,6 +34,8 @@ const subEvent = {
       trial_end: 1_800_000_000,
       metadata: { app: "kairo", user_id: "18142fb3-0000-4000-8000-000000000000" },
       items: { data: [{ current_period_end: 1_801_000_000, price: { product: { id: "kairo_pro", metadata: { llm_scores_per_day: "100", api_spend_cap_usd_per_month: "4" } } } }] },
+      cancel_at_period_end: true,
+      cancel_at: 1_801_000_000,
     },
   },
 };
@@ -57,6 +59,8 @@ describe("webhook Stripe : signature et mapping", () => {
     assert.equal(up.plan, "pro");
     assert.equal(up.status, "trialing");
     assert.equal(up.currentPeriodEnd, new Date(1_801_000_000 * 1000).toISOString());
+    assert.equal(up.cancelAtPeriodEnd, true);
+    assert.equal(up.cancelAt, new Date(1_801_000_000 * 1000).toISOString());
     assert.equal(up.limits?.llm_scores_per_day, "100");
   });
 

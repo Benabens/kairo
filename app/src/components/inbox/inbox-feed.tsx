@@ -629,7 +629,7 @@ function asideParts(a: { belowTiers: number; dropped: number; unscored: number; 
   const parts: string[] = [];
   if (a.belowTiers) parts.push(`${formatCount(a.belowTiers)} hors du filtre Score`);
   if (a.dropped) parts.push(`${formatCount(a.dropped)} écartées par les règles`);
-  if (a.unscored) parts.push(`${formatCount(a.unscored)} pas encore notées`);
+  if (a.unscored) parts.push(`${formatCount(a.unscored)} sans note dans le catalogue`);
   if (a.others) parts.push(`${formatCount(a.others)} par type, source, échéance ou nouveauté`);
   return parts;
 }

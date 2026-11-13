@@ -88,7 +88,8 @@ export function SubscriptionSection() {
             <div className="lab"><b>Plan</b><span>Kairo Pro : {PRICES.monthlyEur} € par mois ou {PRICES.yearlyEur} € par an, sans engagement.</span></div>
             <p className="set-static">
               {s.subscribed ? <b>Kairo Pro</b> : <b>Sans abonnement</b>}
-              {s.subscribed && s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
+              {s.subscribed && s.cancelAtPeriodEnd && (s.cancelAt ?? s.currentPeriodEnd) ? <span className="dim">· se termine le {fmtDate(s.cancelAt ?? s.currentPeriodEnd)}</span> : null}
+              {s.subscribed && !s.cancelAtPeriodEnd && s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
               {s.status === "past_due" ? <span className="dim">· paiement en attente</span> : null}
               {!s.subscribed ? <span className="dim">· l&apos;IA de Kairo est réservée aux abonnés</span> : null}
             </p>
@@ -97,7 +98,7 @@ export function SubscriptionSection() {
             <div className="set-field">
               <div className="lab"><b>Quotas</b><span>Consommé aujourd&apos;hui / ce mois-ci. La notation par l&apos;IA s&apos;arrête au plafond ; le reste de Kairo continue.</span></div>
               <p className="set-static sub-quotas">
-                <span>{s.quota.usage.scoresToday} / {s.quota.limits.llm_scores_per_day} offres notées <span className="dim">aujourd&apos;hui</span></span>
+                <span>{s.quota.usage.scoresToday} utilisées · {s.quota.scoresRemaining} restantes <span className="dim">sur le quota IA du jour</span></span>
                 <span>{s.quota.usage.dossiersMonth} / {s.quota.limits.apply_dossiers_per_month} dossiers <span className="dim">ce mois-ci</span></span>
               </p>
             </div>
@@ -116,7 +117,7 @@ export function SubscriptionSection() {
             <p className="set-static">
               {managed ? (
                 <button className="btn btn-ghost" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/portal")} title={s.stripeEnabled ? "" : "bientôt"}>
-                  {s.stripeEnabled ? "Gérer l'abonnement" : "Gérer — bientôt"}
+                  {s.stripeEnabled ? (s.cancelAtPeriodEnd ? "Reprendre" : "Gérer l'abonnement") : "Gérer — bientôt"}
                 </button>
               ) : (
                 <Link className="btn btn-primary" href={PAYWALL_PATH}>Voir l&apos;abonnement</Link>
