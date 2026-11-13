@@ -83,7 +83,13 @@ export async function addLabContact(raw: LabContactRaw): Promise<LabAddResult> {
     await sb.from("lab_contact").delete().eq("id", id);
     return { ok: false, error: "La demande n'a pas pu entrer au Pipeline : rien n'a été ajouté. Réessaie." };
   }
-  await sb.from("lab_contact").update({ opportunity_id: added.opportunity.id }).eq("id", id);
+  const { error: linkError } = await sb.from("lab_contact").update({ opportunity_id: added.opportunity.id }).eq("id", id);
+  if (linkError) {
+    // Tout ou rien : la carte créée pour ce responsable (fresh) repart avec lui.
+    await sb.from("opportunity").delete().eq("id", added.opportunity.id);
+    await sb.from("lab_contact").delete().eq("id", id);
+    return { ok: false, error: "La demande n'a pas pu entrer au Pipeline : rien n'a été ajouté. Réessaie." };
+  }
   const contact = await readLabContact(sb, id);
   if (!contact) return { ok: false, error: "Ajouté, mais la relecture a échoué : recharge la page." };
   return { ok: true, contact, added };
