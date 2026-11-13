@@ -32,4 +32,4 @@ begin
   return true;
 end $$;
 revoke all on function public.billing_apply_v2(text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb,boolean,timestamptz) from public;
-grant execute on function public.billing_apply_v2(text,text,text,uuid,text,text,text,timestamptz,timestamptz,jsonb,boolean,timestamptz) to anon, authenticated, service_role;
+grant execute on function public.billing_apply_v2(text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb,boolean,timestamptz) to anon, authenticated, service_role;
