@@ -11,6 +11,7 @@ import {
   describeRedirect,
   loadConsent,
   parseAuthorizationId,
+  recognizedClient,
   type ConsentView,
 } from "@/lib/oauth-consent";
 import { PAYWALL_PATH } from "@/lib/paywall";
@@ -70,6 +71,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
 
 function ConsentCard({ view, canApprove }: { view: ConsentView; canApprove: boolean }) {
   const { client, redirect: back } = view;
+  const recognized = recognizedClient(back.full);
   return (
     <main className="login-wrap">
       <div className="login-card panel paywall consent">
@@ -93,6 +95,13 @@ function ConsentCard({ view, canApprove }: { view: ConsentView; canApprove: bool
           )}
           <div className="consent-client-text">
             <b>{client.name}</b>
+            {recognized ? (
+              <span className="consent-badge" title="Adresse de retour officielle, vérifiée par Kairo">
+                Application reconnue · {recognized}
+              </span>
+            ) : (
+              <span className="consent-badge is-unverified">Application non vérifiée</span>
+            )}
             {client.site ? <span>Site déclaré : {client.site}</span> : null}
             <span>
               Retour vers <b>{back.where}</b>

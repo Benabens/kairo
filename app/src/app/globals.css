@@ -3350,6 +3350,8 @@ textarea.lv-in { height: auto; }
 .consent-client-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); }
 .consent-client-text > b { font-size: 1.35rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .consent-client-text span b { color: var(--ink-2); font-weight: 550; }
+.consent-client-text .consent-badge { align-self: flex-start; padding: 1px 8px; border-radius: 999px; font-size: 1.1rem; font-weight: 550; color: var(--ok); border: 1px solid color-mix(in oklab, var(--ok) 38%, var(--line)); background: color-mix(in oklab, var(--ok) 8%, transparent); }
+.consent-client-text .consent-badge.is-unverified { color: var(--ink-3); border-color: var(--line); background: transparent; }
 .consent-uri { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); overflow-wrap: anywhere; }
 .consent-rights { display: flex; flex-direction: column; gap: 8px; }
 .consent-rights h2 { font-size: 1.3rem; font-weight: 600; color: var(--ink); }

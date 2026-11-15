@@ -130,6 +130,23 @@ export function describeRedirect(uri: string): RedirectView {
   }
 }
 
+/**
+ * Adresses de retour exactes des clients Claude hébergés par Anthropic. Le nom et le logo sont
+ * déclarés par l'application (enregistrement dynamique) ; l'adresse de retour, elle, est vérifiée
+ * par Supabase : c'est la seule chose qui permet de reconnaître le client. Claude Code (retour en
+ * localhost) n'est pas reconnaissable ainsi et reste « non vérifié ».
+ */
+const RECOGNIZED_REDIRECTS: Record<string, string> = {
+  "https://claude.ai/api/mcp/auth_callback": "Claude (claude.ai)",
+  "https://claude.com/api/mcp/auth_callback": "Claude (claude.com)",
+};
+
+/** Libellé du client reconnu à son adresse de retour exacte, ou null. */
+export function recognizedClient(redirectUri: string | null | undefined): string | null {
+  if (!redirectUri) return null;
+  return Object.prototype.hasOwnProperty.call(RECOGNIZED_REDIRECTS, redirectUri) ? RECOGNIZED_REDIRECTS[redirectUri] : null;
+}
+
 /** Logo seulement en https ; sinon la page montre l'initiale. */
 export function safeLogo(uri: string | null | undefined): string | null {
   if (!uri) return null;

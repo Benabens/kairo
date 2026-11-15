@@ -18,6 +18,7 @@ const {
   consentAccess,
   consentPath,
   consentReturnPath,
+  recognizedClient,
   decideConsent,
   describeRedirect,
   describeScopes,
@@ -277,5 +278,25 @@ describe("applications connectées", () => {
     assert.deepEqual(calls, ["revoke:9f0c1e1a-3b8e-4f7a-9d55-0c8f2b6a1e11"]);
     assert.equal((await revokeConnectedApp(sb, "x' or 1=1")).ok, false);
     assert.equal((await revokeConnectedApp(fakeSb({ revoke: { data: null, error: { message: "x" } } }).sb, "9f0c1e1a-3b8e-4f7a-9d55-0c8f2b6a1e11")).ok, false);
+  });
+});
+
+describe("recognizedClient", () => {
+  it("reconnaît claude.ai et claude.com à l'adresse exacte", () => {
+    assert.equal(recognizedClient("https://claude.ai/api/mcp/auth_callback"), "Claude (claude.ai)");
+    assert.equal(recognizedClient("https://claude.com/api/mcp/auth_callback"), "Claude (claude.com)");
+  });
+  it("refuse tout le reste (sous-chemin, http, autre hôte, localhost, vide)", () => {
+    for (const u of [
+      "https://claude.ai/api/mcp/auth_callback/x",
+      "http://claude.ai/api/mcp/auth_callback",
+      "https://claude.ai.evil.com/api/mcp/auth_callback",
+      "https://claude.ai/api/mcp/auth_callback?x=1",
+      "http://localhost:53682/callback",
+      "",
+      null,
+      "__proto__",
+      "constructor",
+    ]) assert.equal(recognizedClient(u), null, String(u));
   });
 });
