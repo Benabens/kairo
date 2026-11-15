@@ -1,6 +1,6 @@
 // Généré par `npm run sync:standing` depuis app/src/lib/apply-standing.ts (et ce qu'il importe). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 23633ac1dc454f3949901fe682f861ea3d2bd0636b898602332579ef56eedabc
+// Empreinte du regroupement : b78fe5e30dc7d04c62970d7ad5c4a33dab36032b16095823ac60f32baf031fb8
 // @ts-nocheck — typé par la façade src/kairo/file.ts.
 
 // ../app/src/lib/ats.ts
@@ -227,7 +227,8 @@ function inboxMarkOf(s, company, today) {
   const f = s.flag;
   if (f) {
     const from = f.source === "person" ? "Délai noté par toi" : f.source === "careers" ? "Page de la firme" : "Annonce de la firme";
-    const said = f.quote ? ` : « ${f.quote} »` : f.months ? ` : ${waitWords(`P${f.months}M`)} entre deux candidatures` : "";
+    const quote = f.quote?.trim().replace(/^[.·•]\s+/, "") ?? null;
+    const said = quote ? ` : « ${quote} »` : f.months ? ` : ${waitWords(`P${f.months}M`)} entre deux candidatures` : "";
     const detail = `${from}${said}`;
     if (f.kind === "limit") flag = { tone: "red", text: `Limite atteinte ${f.count ?? f.max}/${f.max}`, detail };
     else if (f.kind === "forbidden") flag = { tone: "red", text: "Interdit cette saison", detail };

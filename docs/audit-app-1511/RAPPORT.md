@@ -52,6 +52,13 @@ les rendre paresseux serait une refonte de contrat hors de cette correction cibl
   aucun échec observé au moment du rapport).
 - SQL : répétition intégrale des migrations 001–215 sur Postgres local isolé ; rollback 215 puis
   réapplication passés ; index et deux alias contrôlés.
+- Réparation des échéances : `repair-echeances.sql` répété sur des fixtures locales équivalentes
+  (HRT `1|70`, Birthright `3 événements|3 e-mails|0 carte en trop`, JPMorgan `1 échéance`). Le
+  script n'a pas été exécuté en production. `JPMorganChase → JPMorgan` existe déjà explicitement
+  dans `company_alias` (`source=top_firms`) : aucune modification de la migration 215.
+- Affichage des échéances sans date : oui, la déduplication doit aussi les couvrir, mais seulement
+  avec la preuve `même application + même type + même titre normalisé`. Deux titres distincts le
+  même jour ou sans date restent visibles ; aucune ressemblance d'entreprise n'est utilisée.
 - Mobile Playwright, viewport 390×844 : Aujourd'hui, Inbox et fiche à 390 px sans débordement ni
   erreur console. Les anciens `e2e-inbox.mts` / `e2e-today.mts` échouent avant comparaison car ils
   lisent encore `opportunity.score`, retiré au profit de `opportunity_user` ; ce test obsolète n'a

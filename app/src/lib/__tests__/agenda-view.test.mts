@@ -62,6 +62,16 @@ test("une même candidature n'affiche qu'une échéance par type et par jour", (
   assert.deepEqual(list.map((x) => x.id), ["e-hrt-3", "e-hrt-1"]);
 });
 
+test("sans date, même candidature + type + titre est un doublon ; un autre titre reste", () => {
+  const duplicates = [
+    e("birthright-1", { kind: "interview", applicationId: "app-birthright", dueDay: null, dueAt: null, title: "Entretien à fixer" }),
+    e("birthright-2", { kind: "interview", applicationId: "app-birthright", dueDay: null, dueAt: null, title: "  entretien   À FIXER " }),
+    e("birthright-rh", { kind: "interview", applicationId: "app-birthright", dueDay: null, dueAt: null, title: "Entretien RH" }),
+  ];
+  const list = agendaEntries({ echeances: duplicates, reminders: [], today: TODAY, timeZone: TZ });
+  assert.deepEqual(list.map((x) => x.id), ["e-birthright-1", "e-birthright-rh"]);
+});
+
 test("une échéance à rendre avec un jour prévu se range au jour prévu", () => {
   const bright = entries().find((x) => x.id === "e-bright")!;
   assert.deepEqual([bright.day, bright.dueDay], ["2026-10-21", "2026-10-22"]);
