@@ -202,7 +202,11 @@ export function isProvisionalScore(o: Pick<Opportunity, "score" | "scoreReason">
 
 /** Raison lisible : sans le marqueur technique (le badge « provisoire » le porte). */
 export function scoreReasonText(reason: string): string {
-  return reason.startsWith(HEURISTIC_PREFIX) ? reason.slice(HEURISTIC_PREFIX.length).trim() : reason;
+  const clean = reason.startsWith(HEURISTIC_PREFIX) ? reason.slice(HEURISTIC_PREFIX.length).trim() : reason;
+  // Anciennes notes anglaises restent en base jusqu'à leur prochaine lecture. Ne pas les
+  // exposer telles quelles : l'information fiable est la note, la raison sera régénérée.
+  const englishWords = clean.match(/\b(?:strong|good|excellent|relevant|fit|role|skills?|candidate|internship|requires?|matches?|degree|seeking)\b/gi) ?? [];
+  return englishWords.length >= 2 ? "Raison détaillée en cours de mise à jour en français." : clean;
 }
 
 /**

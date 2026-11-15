@@ -28,6 +28,7 @@ export interface SubscriptionRow {
   subscribed: boolean;
   status: string;
   stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   cancelAt: string | null;
@@ -47,13 +48,13 @@ export async function subscriptionOf(
 ): Promise<SubscriptionRow> {
   let { data, error } = await sb
     .from("subscription")
-    .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits,cancel_at_period_end,cancel_at")
+    .select("plan,status,stripe_customer_id,stripe_subscription_id,current_period_end,trial_end,limits,cancel_at_period_end,cancel_at")
     .eq("user_id", userId)
     .maybeSingle();
   if (error && /cancel_at/.test(error.message)) {
     ({ data, error } = await sb
       .from("subscription")
-      .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits")
+      .select("plan,status,stripe_customer_id,stripe_subscription_id,current_period_end,trial_end,limits")
       .eq("user_id", userId)
       .maybeSingle());
   }
@@ -65,6 +66,7 @@ export async function subscriptionOf(
     subscribed: running,
     status: data?.status ?? "none",
     stripeCustomerId: data?.stripe_customer_id ?? null,
+    stripeSubscriptionId: data?.stripe_subscription_id ?? null,
     currentPeriodEnd: data?.current_period_end ?? null,
     cancelAtPeriodEnd: data?.cancel_at_period_end === true,
     cancelAt: data?.cancel_at ?? null,

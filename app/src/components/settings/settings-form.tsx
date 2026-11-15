@@ -40,6 +40,7 @@ import { LlmJobsSection } from "./llm-jobs-section";
 import { MailSection } from "./mail-section";
 import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
+import { DeleteAccountSection } from "./delete-account-section";
 import { SettingsPreloadProvider, type SettingsPreload } from "./preload";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
 import { isStudyLevel, STUDY_LEVELS, type Profile, type Studies } from "@/lib/types";
@@ -451,6 +452,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
           "compte",
           <>
             <SubscriptionSection />
+            <DeleteAccountSection />
             <InviteSection />
           </>,
         )}

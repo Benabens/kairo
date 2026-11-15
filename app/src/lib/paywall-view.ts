@@ -80,7 +80,7 @@ export function paywallView(input: PaywallInput): PaywallView {
     lede: input.closed
       ? "Kairo trouve les stages qui te correspondent, prépare tes candidatures et suit ton réseau. Sans engagement\u00a0: tu résilies quand tu veux."
       : "L'IA de Kairo est réservée aux abonnés\u00a0: les notes des offres, l'éligibilité, le copilote de candidature et la Capture.",
-    note: input.closed ? "Tu avais déjà un compte\u00a0? Tout est conservé\u00a0: candidatures, Réseau, réglages. Tu les retrouves dès ton abonnement." : null,
+    note: input.closed && input.status !== "none" ? "Tes candidatures, ton Réseau et tes réglages sont conservés. Tu les retrouves dès ton abonnement." : null,
     notice,
     action,
   });

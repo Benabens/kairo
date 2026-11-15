@@ -72,6 +72,22 @@ Baccalauréat général, mention très bien, 2024`;
   ]);
 });
 
+test("trois CV collés gardent une ligne par expérience ou projet", () => {
+  const cases = [
+    `EXPÉRIENCE\nAtelier Alpha — Analyste · 2024 – 2025\nStudio Bêta — Développeuse · 2023 – 2024`,
+    `WORK EXPERIENCE\nNorth Lab — Research intern, Jun 2025 – Aug 2025\nSouth Lab — Teaching assistant, Sep 2024 – May 2025`,
+    `PROJETS\nOrbite — visualisation de données · 2025\nSillage — moteur de recherche · 2024`,
+  ];
+  assert.deepEqual(
+    cases.map((cv) => splitCv(linesFromText(cv)).map((line) => line.text)),
+    [
+      ["Atelier Alpha — Analyste · 2024 – 2025", "Studio Bêta — Développeuse · 2023 – 2024"],
+      ["North Lab — Research intern, Jun 2025 – Aug 2025", "South Lab — Teaching assistant, Sep 2024 – May 2025"],
+      ["Orbite — visualisation de données · 2025", "Sillage — moteur de recherche · 2024"],
+    ],
+  );
+});
+
 test("une ligne vide sépare deux entrées", () => {
   const text = `PROJETS
 Carnet, simulateur

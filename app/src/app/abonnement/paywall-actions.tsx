@@ -82,6 +82,7 @@ export function PaywallActions({ action }: { action: PaywallView["action"] }) {
 /** Retour du paiement : le webhook met quelques secondes. Arrivé : Kairo s'ouvre. */
 function Confirming() {
   const [late, setLate] = useState(false);
+  const [active, setActive] = useState(false);
 
   useEffect(() => {
     let tries = 0;
@@ -90,7 +91,10 @@ function Confirming() {
       tries += 1;
       subscriptionArrived()
         .then((ok) => {
-          if (ok) window.location.assign("/");
+          if (ok) {
+            setActive(true);
+            timer = setTimeout(() => window.location.assign("/"), 900);
+          }
           else if (tries < CONFIRM_TRIES) timer = setTimeout(poll, CONFIRM_EVERY_MS);
           else setLate(true);
         })
@@ -103,6 +107,7 @@ function Confirming() {
     return () => clearTimeout(timer);
   }, []);
 
+  if (active) return <p className="login-msg ok" role="status">Abonnement actif. Ouverture de Kairo…</p>;
   if (late) {
     return (
       <p className="login-msg error" role="alert">

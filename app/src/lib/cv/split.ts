@@ -88,6 +88,7 @@ const BULLET = /^(?:[•●▪◦‣⁃∙·▸►■□➢✓✔]\s*|[-–—*]
 const PAGE_NUMBER = /^(?:\d{1,2}|\d+\s*\/\s*\d+|page\s+\d+(?:\s*(?:sur|of|\/)\s*\d+)?)$/i;
 /** Une puce qui finit ainsi continue à la ligne suivante. */
 const OPEN_END = /(?:[,;:(/&+\-–]|\b(?:à|a|de|des|du|d'|et|avec|pour|en|sur|par|la|le|les|un|une|the|and|of|with|to|for|in|on|an|by|from))$/i;
+const ENTRY_DATE = /\b(?:19|20)\d{2}\b|\b(?:jan|feb|fév|fev|mar|apr|avr|may|mai|jun|juin|jul|juil|aug|aoû|aou|sep|sept|oct|nov|dec|déc)[a-zé]*\b|\b(?:present|aujourd'hui|en cours|ongoing)\b/i;
 
 /** Un titre de rubrique a la forme d'un titre : court, sans chiffre, sans phrase. */
 function headingShaped(text: string): boolean {
@@ -215,7 +216,9 @@ export function splitCv(input: VisualLine[]): DraftLine[] {
     }
     // Une entrée tient sur deux lignes au plus (organisation, puis rôle et dates).
     const current = entry === null ? null : out[entry];
-    if (current && last === entry && current.parts.length < 2 && !line.gapBefore) {
+    // Deux lignes peuvent former une entrée (organisation, puis rôle + dates), mais une
+    // ligne déjà datée est complète : le prochain intitulé ouvre une nouvelle entrée.
+    if (current && last === entry && current.parts.length < 2 && !line.gapBefore && !ENTRY_DATE.test(current.parts.join(" "))) {
       current.parts.push(text);
       continue;
     }

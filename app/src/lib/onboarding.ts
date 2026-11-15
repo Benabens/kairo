@@ -2,8 +2,8 @@
  * Accueil d'un nouveau compte : ce que le formulaire demande, et ce qui le rend valide.
  *
  * Le profil de recherche est le minimum sans lequel la notation n'a pas de sens : une
- * phrase qui dit ce que la personne cherche, et son niveau d'études (pour signaler les
- * offres réservées à un autre niveau). Le reste affine et se complète dans Réglages.
+ * niveau d'études (pour signaler les offres réservées à un autre niveau). Le reste affine
+ * le classement et se complète dans Réglages.
  * Fonctions pures : mêmes règles côté formulaire et côté action serveur.
  */
 import { cleanLanguages, cleanPlaces } from "./feasibility";
@@ -67,7 +67,7 @@ export function parseOnboarding(
 ): { ok: true; profile: Profile } | { ok: false; errors: OnboardingErrors } {
   const errors: OnboardingErrors = {};
   const headline = input.headline.replace(/\s+/g, " ").trim();
-  if (headline.length < HEADLINE_MIN) {
+  if (headline.length > 0 && headline.length < HEADLINE_MIN) {
     errors.headline = `Décris ce que tu cherches en une phrase (${HEADLINE_MIN} caractères au moins).`;
   } else if (headline.length > HEADLINE_MAX) {
     errors.headline = `Trop long : ${HEADLINE_MAX} caractères au plus.`;
