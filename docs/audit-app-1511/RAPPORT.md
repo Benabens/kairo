@@ -3,14 +3,14 @@
 ## Résultat
 
 Les 14 constats ont été reproduits ou vérifiés sur le code et, lorsque nécessaire, par des
-`SELECT` sur le compte de test. Aucune écriture n'a été faite en production. La migration 215
+`SELECT` sur le compte de test. Aucune écriture n'a été faite en production. La migration 216 (ex-215, renumérotée : 215 = perf_rpc de #158)
 reste locale et doit être appliquée par Cowork après fusion.
 
 ## Correctifs
 
 - **Inbox / vitesse.** Deux clics rapprochés pouvaient lancer deux Server Actions non annulables.
   Les lectures sont désormais sérialisées, « Afficher plus » est désactivé pendant la lecture et
-  l'état de chargement couvre aussi la pagination. La migration 215 ajoute l'index couvrant
+  l'état de chargement couvre aussi la pagination. La migration 216 (ex-215, renumérotée : 215 = perf_rpc de #158) ajoute l'index couvrant
   `(opportunity_id, user_id) include (score, score_reason)` adapté au plan RLS observé.
 - **Visa Meta.** « Must obtain work authorization … at the time of hire » ne prouve plus un refus
   de sponsoring. Seules les formulations explicitement négatives gardent `visa:refusé`.
@@ -34,7 +34,7 @@ Mesures authentifiées avant correction (session du compte de test, production e
 
 | Mesure | Avant | Après / effet attendu |
 |---|---:|---:|
-| `inbox_view`, curseur 600 | 1 251–1 269 ms, 43 547 buffers partagés | index 215 à mesurer après fusion ; plan local et rollback validés |
+| `inbox_view`, curseur 600 | 1 251–1 269 ms, 43 547 buffers partagés | index 216 à mesurer après fusion ; plan local et rollback validés |
 | `inbox_queue`, 120 lignes | 1 429 ms | même index couvrant la jointure compte/offre |
 | lectures Inbox simultanées après deux clics | 2 | 1 (sérialisation client + bouton bloqué) |
 | `shell_bundle` | ~857 ms, 1 316 Ko JSON | inchangé : le dossier des candidatures domine ; refonte différée |
@@ -50,12 +50,12 @@ les rendre paresseux serait une refonte de contrat hors de cette correction cibl
   préexistant) ; build Next.js 15.5.28 passé.
 - Scraper : Ruff passé ; tests ciblés visa/exigences 73 passés ; suite complète lancée (longue,
   aucun échec observé au moment du rapport).
-- SQL : répétition intégrale des migrations 001–215 sur Postgres local isolé ; rollback 215 puis
+- SQL : répétition intégrale des migrations 001–215 sur Postgres local isolé ; rollback 216 (ex-215) puis
   réapplication passés ; index et deux alias contrôlés.
 - Réparation des échéances : `repair-echeances.sql` répété sur des fixtures locales équivalentes
   (HRT `1|70`, Birthright `3 événements|3 e-mails|0 carte en trop`, JPMorgan `1 échéance`). Le
   script n'a pas été exécuté en production. `JPMorganChase → JPMorgan` existe déjà explicitement
-  dans `company_alias` (`source=top_firms`) : aucune modification de la migration 215.
+  dans `company_alias` (`source=top_firms`) : aucune modification de la migration 216.
 - Affichage des échéances sans date : oui, la déduplication doit aussi les couvrir, mais seulement
   avec la preuve `même application + même type + même titre normalisé`. Deux titres distincts le
   même jour ou sans date restent visibles ; aucune ressemblance d'entreprise n'est utilisée.
@@ -68,7 +68,7 @@ les rendre paresseux serait une refonte de contrat hors de cette correction cibl
 
 ```sh
 supabase migration list --linked
-supabase db push --linked                 # applique 215, après contrôle du diff
+supabase db push --linked                 # 216 déjà appliquée par Cowork le 15/11, après contrôle du diff
 cd scraper
 uv run python requirements.py --refit
 uv run python requirements_report.py
