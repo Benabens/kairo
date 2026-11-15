@@ -123,6 +123,15 @@ test("les compteurs mettent les compétences du profil en tête, même sans ques
   assert.deepEqual(f.status.map((s) => [s.label, s.count]), [["À revoir", 7], ["En cours", 0], ["Maîtrisée", 0]]);
 });
 
+test("le compteur d'une compétence est celui de son groupe principal", () => {
+  const bank = buildBank(input());
+  const profile = profileTags(["Python", "C++"]);
+  const counts = new Map(facets(bank, profile).mine.map((f) => [f.key, f.count]));
+  const grouped = new Map(topicGroups(bank, new Set(profile.keys()), null).map((g) => [g.key, g.questions.length]));
+  assert.equal(counts.get("c++"), grouped.get("c++"));
+  assert.equal(counts.get("python"), grouped.get("python"));
+});
+
 test("filtrer par compétence, type d'épreuve, entreprise, état et texte", () => {
   const bank = buildBank(input({ reviews: [{ exerciseId: "q3", status: "mastered", reviewedAt: "2026-10-27T10:00:00Z", reviewCount: 2, modelAnswer: null, notes: null }] }));
   const ids = (f: Partial<typeof EMPTY_FILTER>) => applyFilter(bank, { ...EMPTY_FILTER, ...f }).map((q) => q.id);

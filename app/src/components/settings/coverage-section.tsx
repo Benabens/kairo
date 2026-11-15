@@ -1,6 +1,6 @@
 "use client";
 
-import { latestCoverage, type CoverageGap, type CoverageGapKind } from "@/lib/coverage";
+import { coverageFirm, coverageReason, latestCoverage, type CoverageGap, type CoverageGapKind } from "@/lib/coverage";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState } from "@/lib/store";
 
@@ -48,10 +48,10 @@ export function CoverageSection() {
               data-tone={gap.kind === "stale" ? "error" : undefined}
               key={gap.firm}
             >
-              <span className="when" title={gap.firm}>{gap.firm}</span>
+              <span className="when" title={coverageFirm(gap.firm)}>{coverageFirm(gap.firm)}</span>
               <span className="what">
                 {KIND_LABELS[gap.kind]}
-                {gap.reason}
+                {coverageReason(gap.reason)}
               </span>
               <span className="trig">{counts(gap)}</span>
             </div>

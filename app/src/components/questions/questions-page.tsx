@@ -24,7 +24,7 @@ import { TagChips } from "./tag-chips";
 
 const CLOSE = <Icon name="x" size={13} />;
 
-const SORT_LABELS: Record<BankSort, string> = { topic: "Par topic", recent: "Récentes", review: "À revoir d'abord" };
+const SORT_LABELS: Record<BankSort, string> = { topic: "Par compétence", recent: "Récentes", review: "À revoir d'abord" };
 
 /** « Infosys · 27 oct. » : l'entretien d'un filtre `?entretien=`, tel que la banque le connaît. */
 function interviewLabel(questions: readonly Question[], id: string): string {
@@ -136,7 +136,7 @@ export function QuestionsPage({
           <h1>
             Questions {total ? <span className="n">{shown.length === total ? total : `${shown.length} sur ${total}`}</span> : null}
           </h1>
-          <p className="page-sum">Les questions qui te sont vraiment tombées, en test en ligne comme en entretien, rangées par topic. Choisis-en un, puis entraîne-toi.</p>
+          <p className="page-sum">Les questions qui te sont vraiment tombées, en test en ligne comme en entretien, rangées par compétence. Choisis-en une, puis entraîne-toi.</p>
         </div>
         {shown.length ? (
           // La série se tire des questions montrées (filtres ET recherche), à revoir d'abord.
@@ -202,7 +202,7 @@ export function QuestionsPage({
         <section className="dcard">
           <p className="dempty">
             Aucune question pour l&apos;instant. Chaque exercice d&apos;un test et chaque question posée en entretien que tu notes dans
-            Entretiens arrive ici, rangé par topic.
+            Entretiens arrive ici, rangé par compétence.
           </p>
           <div className="dcard-foot">
             <Link className="btn btn-ghost btn-sm" href="/entretiens">
