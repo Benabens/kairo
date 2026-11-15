@@ -112,8 +112,12 @@ export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, 
     .order("received_at", { ascending: false })
     .order("id", { ascending: false });
   if (curseur) {
+    // Le curseur part dans un filtre PostgREST : un horodatage et un UUID, rien d'autre (phase 9 :
+    // virgules ou parenthèses fabriquées ne réécrivent plus le filtre). Invalide = première page.
     const [at, id] = curseur.split("|");
-    if (at && id) q = q.or(`received_at.lt.${at},and(received_at.eq.${at},id.lt.${id})`);
+    const okAt = /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?$/.test(at ?? "");
+    const okId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? "");
+    if (okAt && okId) q = q.or(`received_at.lt.${at},and(received_at.eq.${at},id.lt.${id})`);
   }
   const { data, error } = await q.limit(limite + 1);
   if (error) throw error;
@@ -172,7 +176,7 @@ export async function readCourrierAVerifier(sb: SupabaseClient, limite: number, 
               id,
               entreprise: inline(a.opportunity.company),
               intitule: inline(a.opportunity.title),
-              lieu: a.opportunity.location ?? null,
+              lieu: a.opportunity.location ? inline(a.opportunity.location, 120) : null,
               date: jour(a.applied_at),
             },
           ]
@@ -265,7 +269,7 @@ export async function readCourrier(sb: SupabaseClient, f: FiltresCourrier, today
         apps.set(a.id, {
           titre: inline(a.opportunity.title),
           entreprise: inline(a.opportunity.company),
-          lieu: a.opportunity.location ?? null,
+          lieu: a.opportunity.location ? inline(a.opportunity.location, 120) : null,
           date: jour(a.applied_at),
         });
     }

@@ -12,7 +12,58 @@ base de répétition, puis la checklist `docs/mise-en-service.md` (sonde S3 de b
 conception et options : `docs/s3.md`). La fermeture se confirme en production par
 `scripts/oauth-probe.mjs` (mise-en-service § 9) ; un seul échec de la sonde = pas d'ouverture.
 
-## 1. Constats corrigés dans cette branche
+## Phase 9 (15/11/2026, branche `mcp-lancement`) — capacités ajoutées après la phase 3
+
+Périmètre relu : Mon CV (jury, crible, discussion, PDF), Courrier (à vérifier, appliquer, écarter),
+Inbox / file à candidater, Réseau (contacts, échanges, liens), Entretiens (écriture, captures,
+rattacher), Pipeline en lot, `annuler` (migration 201), leviers, recandidater. Pour chacun : paywall, RLS
+(`my_opportunity`, jamais le catalogue), confirmation avant toute écriture (lot compris), données
+sensibles dans la sortie et le journal, texte tiers neutralisé, `mcp_write`, annotations.
+
+### Corrigé
+
+| # | Gravité | Problème | Correctif | Test |
+|---|---|---|---|---|
+| P9-1 | **moyenne** | **Stdio hors paywall** : le `gate` ne protégeait que le HTTP. Un compte stdio sans abonnement listait et lisait tout (seules les écritures vérifiaient `kairo_has_access`) | `auth/stdio/access.ts` : `hasAccess()` (RPC `kairo_has_access`, cache 5 min) sur la session stdio, et `server.ts` sert `gateEngine(engine)` comme le HTTP. Base muette → laisse passer (le stdio de Ben ne casse pas sur une panne ; chaque écriture revérifie) | `auth/stdio/access.test.mts` (3) |
+| P9-2 | moyenne | **`annuler` refusait de défaire** une carte créée directement en Candidaté (`marquer_candidate`, `changer_etape_lot` sur une offre hors Pipeline) : `a_bouge`, parce que `applied_at` / `status` posés par la même unité étaient pris pour une modification d'ailleurs | Journal : l'op `supprimer` retient les colonnes qu'elle a posées (`posees`) ; `carteTouchee` ignore ces colonnes et les lignes rattachées créées par la même unité | `marquer-candidate.test.mts`, `confirmation-e2e.test.mts` (14/14) |
+| P9-3 | basse | `ajouter_capture` publié en HTTP alors qu'il lit un fichier du Mac (échouait après validation et quota, et un corps de capture > 1 Mo rendait 413) | `ToolDefinition.transports` : servi en stdio seulement, absent de `tools/list` en HTTP, appel direct → `indisponible` avec la marche à suivre ; garde d'exécution gardée | `engine` (filtre), tests existants |
+| P9-4 | basse | Texte tiers **brut** dans la file à candidater (entreprise, phrase source, ATS, phrase d'inéligibilité, URL), le lieu du Courrier, les rendus de `recandidater_wishlist`, `retirer_du_pipeline`, `ajouter_offre` | `inline()` partout | `tiers.test.mts`, tests d'outils |
+| P9-5 | basse | Curseur de `courrier_a_verifier` interpolé dans un filtre PostgREST `.or()` sans validation (injection de filtre limitée au compte) | Curseur = horodatage ISO + UUID validés, sinon `entree_invalide` | `courrier` |
+| P9-6 | basse | `ecarter_courrier` écartait un message déjà traité, et l'aperçu montrait l'UUID du message | Refus si `fate ≠ pending` (`conflit`) ; aperçu « courrier de <domaine> du <date> » ; erreurs d'écriture par `writeError` (aussi `appliquer_courrier`) | tests Courrier |
+| P9-7 | basse | Aperçu de `changer_etape_lot` : « offre <uuid> » pour une carte à créer | Libellé de l'offre (`offerLabel`) | e2e lot |
+| P9-8 | basse | Mon CV : refus du paywall SQL (`…:paywall`) rendu en « interne » ; offre lue dans le catalogue partagé au lieu de `my_opportunity` | `abonnement_requis` ; `OPPORTUNITY_VIEW` | `cv-db.ts` |
+| P9-9 | basse | `pdf_cv_adapte` : la confirmation ne disait pas quelles coordonnées seraient imprimées ; panne du quota `cv_pdf` silencieuse | En-tête lu avant la question, la confirmation nomme les TYPES (e-mail, téléphone, LinkedIn…), jamais les valeurs ; `rate_limit.unavailable` journalisé | tests CV |
+| P9-10 | basse | `fiche_ligne` : lien rendu sans contrôle (`mailto:`, saut de ligne) et valeurs manquantes non masquées ; liens d'entretien et de levier idem | http(s) sans blanc ni caractère de contrôle seulement, passés au masque `shown()` ; même filtre dans `kairo/entretiens.ts`, `kairo/leviers.ts` | tests CV / entretiens |
+| P9-12 | basse | `regle_entreprise` (arrivé sur `main` pendant la phase 9) relançait les erreurs PostgREST brutes : un refus du paywall SQL devenait « interne » | `fromDbError` / `writeError` | verify |
+| P9-11 | info | `ajouter_entretien` posait la question « à quelle candidature » à un compte sans abonnement ; annotation `destructiveHint: false` alors qu'il peut remplacer | `assertWriteAccess` avant toute question ; `destructiveHint: true` | `ajouter-entretien.test.mts` |
+
+### Vérifié correct (sans changement)
+- Toutes les écritures ajoutées depuis la phase 3 passent par `confirmer()` (élicitation ou `confirme`),
+  lot compris : un seul aperçu qui liste chaque carte, puis une seule écriture.
+- Toutes ont `readOnlyHint: false`, donc `mcp_write` ; `kairo_has_access()` avant la question.
+- Aucune réponse EEO / visa / droit au travail rendue ; coordonnées du CV jamais rendues (`shown()`) ;
+  e-mails et téléphones retirés des notes de la personne (`personText`) ; contenu des courriels jamais
+  rendu (domaine, date, citation courte de preuve seulement) ; aucun argument ni contenu au journal.
+- Lecture des offres par `my_opportunity` partout (grep : aucune lecture de `opportunity` ; seule écriture,
+  l'offre privée d'`ajouter_offre`, sous RLS et défaite par `annuler`).
+
+### Reste ouvert (décidé, non corrigé ici)
+
+| # | Gravité | Problème | Pourquoi / ce qu'il faudrait | Qui |
+|---|---|---|---|---|
+| P9-a | basse | Un lot `changer_etape_lot` (jusqu'à 25 cartes) compte **une** écriture dans `mcp_write` | `rate_limit_hit` n'a pas de coût ; il faudrait une migration `p_cost`. Le lot reste confirmé carte par carte dans un seul aperçu | session MCP |
+| P9-b | basse | Masque téléphone : le format suisse `079 123 45 67` passe dans `personText` | Fixture partagée avec le worker Python (`masks.json`) : à corriger des deux côtés ensemble | session MCP + scraper |
+| P9-c | basse (RGPD) | `mcp_undo` garde les anciennes valeurs d'un contact modifié, en clair (RLS du compte). Effacé avec le compte (`on delete cascade`), mais un jeton échu n'est supprimé qu'à la **prochaine écriture MCP du même compte** : sans nouvelle écriture, il reste au-delà de 7 jours | Purge des échus par le cron de sauvegarde ou `pg_cron` (petite migration). Politique de confidentialité : « sept jours » dit (phase 9) | session MCP / Cowork |
+| P9-d | info | Lien signé du PDF (5 min) visible dans la conversation | stdio seulement (HTTP : PDF généré dans l'app) ; durée courte, assumé | — |
+| P9-e | info | `courrier_a_verifier` rend une citation courte du courriel (déjà masquée) | Règle « citation vérifiée » de l'app : c'est la preuve du rapprochement | — |
+| P9-f | info | `modifier_contact` rend un descripteur paraphrasé, pas les valeurs | Voulu | — |
+| P9-g | info | `marquer_candidate` / lot acceptent une offre retirée | Enregistrer une candidature passée sur une offre close est légitime | — |
+| P9-h | info | `ajouter_a_la_ligne` : pas de jeton d'idempotence durable (`requestState` à usage unique, en mémoire) | Suffit avec une seule instance (même limite que § 2) | session MCP |
+
+**Stdio de Ben** : inchangé pour un compte propriétaire (`kairo_has_access()` vrai) ; vérifié par
+`access.test.mts` et la suite stdio réelle (`conformance/legacy-*`, `moderne-*`).
+
+## 1. Constats corrigés dans cette branche (phase 3)
 
 | # | Gravité | Problème | Correctif | Test |
 |---|---|---|---|---|

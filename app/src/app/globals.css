@@ -1656,6 +1656,9 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .set-consent a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .legal code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.92em; color: var(--ink-2); }
 .legal section > p + p, .legal section > ul + p, .legal section > p + ul { margin-top: 8px; }
+/* Une adresse ou une commande à copier (aide) : un clic sélectionne tout. */
+.legal pre { margin: 8px 0; padding: 9px 12px; background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--r-2); overflow-x: auto; }
+.legal pre code { font-size: 1.2rem; white-space: pre; user-select: all; color: var(--ink); }
 @media (max-width: 640px) { .legal { padding: 22px 18px; } }
 
 /* ============ Timeline des candidatures ============ */

@@ -61,6 +61,14 @@ export interface ToolDefinition<I extends z.ZodObject = z.ZodObject, O extends z
   cost?: number;
   /** Extension Tasks (module B) : l'outil peut-il rendre une tâche au lieu d'un résultat ? */
   taskSupport?: "forbidden" | "optional" | "required";
+  /**
+   * Transports qui servent l'outil (défaut : tous). Ailleurs, il n'est pas dans `tools/list` et un
+   * appel direct rend `indisponible` avec `unavailable`, avant toute validation et tout quota (phase 9 :
+   * `ajouter_capture`, stdio seulement).
+   */
+  transports?: ReadonlyArray<"stdio-session" | "http-bearer">;
+  /** Message d'un appel hors de `transports` : quoi faire à la place, en français. */
+  unavailable?: string;
   /** Logique. Jette `KairoError` pour une erreur métier. Aucun effet de bord avant le dernier `ctx.input.elicit`. */
   run(ctx: Ctx, args: z.output<I>): Promise<z.input<O>>;
   /** Texte lisible (bloc `content`) tiré de la sortie validée. Jamais un id brut. */

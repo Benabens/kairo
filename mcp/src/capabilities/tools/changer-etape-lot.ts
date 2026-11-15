@@ -93,17 +93,27 @@ export default defineTool({
       date: d.date ?? ctx.clock.today(),
       dateExplicite: Boolean(d.date),
     }));
-    const lus: { id: string; app: CandidatureRow | null; offreId?: string; target: LotTarget; date: string; dateExplicite: boolean }[] = [];
+    const lus: {
+      id: string;
+      app: CandidatureRow | null;
+      offreId?: string;
+      offreLabel?: string;
+      target: LotTarget;
+      date: string;
+      dateExplicite: boolean;
+    }[] = [];
     for (const d of demandes) {
       const app = d.candidature_id
         ? await candidatureById(ctx.db, d.candidature_id)
         : await candidatureForOffer(ctx.db, d.offre_id as string);
-      if (!app && d.offre_id && !(await offerBrief(ctx.db, d.offre_id)))
-        throw new KairoError("introuvable", `Offre introuvable : ${d.offre_id}.`);
+      const offre = !app && d.offre_id ? await offerBrief(ctx.db, d.offre_id) : null;
+      if (!app && d.offre_id && !offre) throw new KairoError("introuvable", `Offre introuvable : ${d.offre_id}.`);
       lus.push({
         id: app?.id ?? d.candidature_id ?? (d.offre_id as string),
         app,
         offreId: d.offre_id,
+        // Ce que la personne lit dans l'aperçu : « Entreprise — Intitulé », jamais un identifiant (phase 9).
+        ...(offre && { offreLabel: offerLabel(offre) }),
         target: d.target,
         date: d.date,
         dateExplicite: d.dateExplicite,
@@ -139,8 +149,8 @@ export default defineTool({
     await assertWriteAccess(ctx.db);
 
     const n = aDeplacer.length;
-    const apercu = aDeplacer.map(({ app, offreId, target, date }) => ({
-      objet: app ? offerLabel(app.opportunity) : `offre ${offreId}`,
+    const apercu = aDeplacer.map(({ app, offreLabel, target, date }) => ({
+      objet: app ? offerLabel(app.opportunity) : (offreLabel ?? "(offre)"),
       avant: app ? stepLabel(app.status) : "Hors Pipeline",
       apres: `${targetLabel(target)}${target === "retirer" ? "" : ` · ${date}`}`,
     }));

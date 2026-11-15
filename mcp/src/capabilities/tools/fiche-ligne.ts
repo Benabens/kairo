@@ -80,12 +80,13 @@ export default defineTool({
           ...(it.answer !== undefined ? { reponse: shown(it.answer, 2000) } : {}),
           ...(it.say ? { dire_plutot: shown(it.say, 600) } : {}),
           ...(it.why ? { pourquoi: shown(it.why, 600) } : {}),
-          ...(it.url ? { lien: it.url } : {}),
+          // Une adresse http(s) sans blanc, masquée comme le reste ; un `mailto:` ou un saut de ligne n'en est pas une (phase 9).
+          ...(it.url && /^https?:\/\/[^\s\p{Cc}]+$/iu.test(it.url) ? { lien: shown(it.url, 500) } : {}),
           par: it.by === "you" ? ("toi" as const) : it.by === "cv" ? ("cv" as const) : ("kairo" as const),
           sources: [...new Set(it.sources.map((s) => s.label))],
           a_confirmer: it.toConfirm
             ? it.missing.length
-              ? `Aucune source ne donne ${it.missing.map((n) => `« ${n} »`).join(", ")}`
+              ? `Aucune source ne donne ${it.missing.map((n) => `« ${shown(n, 60)} »`).join(", ")}`
               : "Plus de source vérifiée pour ce fait"
             : null,
         })),

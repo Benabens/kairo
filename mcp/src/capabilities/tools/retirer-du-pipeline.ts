@@ -3,6 +3,7 @@ import { defineTool } from "../../core/capability.js";
 import { fromDbError, KairoError } from "../../core/errors.js";
 import { annulationRef, annulationTexte, carteTouchee, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, candidatureById, writeError } from "../../kairo/ecritures.js";
+import { inline } from "../../kairo/tiers.js";
 import { candidatureRef, confirmer, offerLabel, stepLabel, uuidArg } from "./_ecriture.js";
 
 export default defineTool({
@@ -89,6 +90,6 @@ export default defineTool({
 
   render(out) {
     const o = out.candidature.offre;
-    return `${o ? `${out.message} — ${o.entreprise} — ${o.titre}` : out.message}${annulationTexte(out.annulation)}`;
+    return `${o ? `${out.message} — ${inline(o.entreprise)} — ${inline(o.titre)}` : out.message}${annulationTexte(out.annulation)}`;
   },
 });

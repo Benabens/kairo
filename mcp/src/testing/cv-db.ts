@@ -242,6 +242,8 @@ export function cvDb(opts: CvDbOptions = {}): CvDb {
     company_target: [{ user_id: TEST_USER, company: "Jane Street", tier: 1, position: 0 }],
     apply_profile: [{ user_id: TEST_USER, data: { identity: { first_name: "Camille", last_name: "Martin", email: HEADER_SECRET } } }],
   };
+  // L'app et le MCP lisent les offres par la vue du compte (docs/TENANCY.md) : mêmes lignes ici.
+  db.my_opportunity = db.opportunity;
   const uploads = new Map<string, Uint8Array>();
   const live = () => db.cv_line.filter((l) => !l.retired_at);
   const enqueue = (kind: string) => {

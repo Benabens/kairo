@@ -16,6 +16,7 @@ import * as words from "./generated/apply-standing.js";
 import { MISSING_CODES } from "./lecture.js";
 import { resolveCountry } from "./pays.js";
 import { likeContains } from "./search-words.js";
+import { inline } from "./tiers.js";
 
 /** Ce que `standing` porte (miroir du type de l'app, `lib/apply-standing.ts`). */
 export interface ApplyStanding {
@@ -178,17 +179,21 @@ export async function readQueue(sb: SupabaseClient, f: QueueFilters): Promise<Qu
   return { disponible: true, items, curseur_suivant: more ? encodeCursor(cursor) : null };
 }
 
-/** Une ligne lisible par le modèle : la marque, le drapeau AVEC sa phrase, l'adresse directe. */
+/**
+ * Une ligne lisible par le modèle : la marque, le drapeau AVEC sa phrase, l'adresse directe. Tout ce
+ * qui vient d'un site tiers (entreprise, phrase de l'annonce ou de la page carrières, adresse) passe
+ * par `inline()` : un saut de ligne ou un « scrapé ne fabrique pas une consigne de plus (phase 9).
+ */
 export function queueExtra(o: QueueItem): string {
   const parts: string[] = [];
   if (o.deja_candidate_entreprise) {
     const a = o.deja_candidate_entreprise;
-    parts.push(`déjà candidaté chez ${o.entreprise} (${[a.nb, a.date, a.statut].filter(Boolean).join(", ")})`);
+    parts.push(`déjà candidaté chez ${inline(o.entreprise, 120)} (${[a.nb, a.date, a.statut].filter(Boolean).join(", ")})`);
   }
-  if (o.drapeau) parts.push(`${o.drapeau.texte}${o.drapeau.phrase_source ? ` — « ${o.drapeau.phrase_source} »` : ""}`);
-  if (o.compte_requis) parts.push(`compte requis${o.ats ? ` (${o.ats})` : ""}`);
+  if (o.drapeau) parts.push(`${o.drapeau.texte}${o.drapeau.phrase_source ? ` — « ${inline(o.drapeau.phrase_source, 300)} »` : ""}`);
+  if (o.compte_requis) parts.push(`compte requis${o.ats ? ` (${inline(o.ats, 40)})` : ""}`);
   if (o.video_requise) parts.push("vidéo requise");
-  if (o.non_eligible) parts.push(`non éligible — ${o.non_eligible.phrase}`);
-  parts.push(o.apply_url ? `formulaire : ${o.apply_url}` : "formulaire direct inconnu");
+  if (o.non_eligible) parts.push(`non éligible — ${inline(o.non_eligible.phrase, 300)}`);
+  parts.push(o.apply_url ? `formulaire : ${inline(o.apply_url, 2000)}` : "formulaire direct inconnu");
   return parts.join(" · ");
 }

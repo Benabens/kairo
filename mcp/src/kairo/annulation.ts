@@ -65,6 +65,8 @@ export const OP = z.discriminatedUnion("op", [
     empreinte: z.string().optional(),
     /** Candidature : seulement si rien ne l'a touchée depuis (règle de l'Annuler de la 176). */
     intacte: z.boolean().optional(),
+    /** Colonnes que CETTE écriture a changées après la création (étape, date d'envoi) : pas « touchée depuis ». */
+    posees: z.array(z.string().max(64)).max(40).optional(),
     /** Seulement si aucune ligne de ces tables ([table, colonne]) ne s'y rattache — hors celles que l'unité retire. */
     sans_enfants: z.array(CHILD).max(12).optional(),
     /** Capture : l'image au chemin de la ligne (bucket privé `interview-files`) part avec elle. */
@@ -224,6 +226,7 @@ export class UniteJournal {
     const prev = this.find(table, id);
     if (prev?.op === "supprimer") {
       // Ajoutée PUIS modifiée dans la même écriture : l'inverse reste la suppression, garde mise à jour.
+      if (prev.intacte) prev.posees = [...new Set([...(prev.posees ?? []), ...Object.keys(apres)])];
       if (depuis) {
         prev.depuis = depuis;
         delete prev.colonnes;
@@ -453,6 +456,13 @@ export async function carteTouchee(
   sb: SupabaseClient,
   applicationId: string,
   propres: ReadonlySet<string> = new Set(),
+  /**
+   * Ce que l'écriture annulée a elle-même posé sur la carte qu'elle a créée (phase 9) : les colonnes
+   * qu'elle a changées (gardées par son `restaurer`, vérifié à part) et ses lignes rattachées (étape de
+   * timeline, échéance) — ce n'est pas « touchée depuis ». Sans cela, `marquer_candidate` ou un lot
+   * qui crée la carte directement en Candidaté ne s'annulait jamais (« n'est plus dans Repéré »).
+   */
+  siennes: { colonnes?: ReadonlySet<string>; lignes?: ReadonlyMap<string, ReadonlySet<string>> } = {},
 ): Promise<string | null> {
   const { data, error } = await sb
     .from("application")
@@ -462,8 +472,10 @@ export async function carteTouchee(
   if (error) throw fromDbError(error);
   const a = data as Record<string, unknown> | null;
   if (!a) return "elle n'est plus dans ton Pipeline";
-  if (a.status !== "saved") return "elle n'est plus dans Repéré";
-  if (a.applied_at || a.submitted_at || a.approved_at) return "elle a été marquée envoyée";
+  const sienne = (col: string) => siennes.colonnes?.has(col) === true;
+  if (a.status !== "saved" && !sienne("status")) return "elle n'est plus dans Repéré";
+  if ((a.applied_at && !sienne("applied_at")) || (a.submitted_at && !sienne("submitted_at")) || (a.approved_at && !sienne("approved_at")))
+    return "elle a été marquée envoyée";
   if (a.apply_status) return "un dossier de candidature a été demandé ou préparé";
   if (typeof a.notes === "string" && a.notes.trim()) return "elle porte une note";
   if (a.dossier !== null && a.dossier !== undefined) return "elle a un dossier";
@@ -487,12 +499,17 @@ export async function carteTouchee(
     ["mail_message", "created_application", "elle vient du Courrier : annule-la depuis Courrier"],
   ];
   for (const [table, col, raison] of rattaches) {
-    const r = await sb.from(table).select("id").eq(col, applicationId).limit(1);
+    const own = siennes.lignes?.get(table);
+    const r = await sb
+      .from(table)
+      .select("id")
+      .eq(col, applicationId)
+      .limit(own ? 50 : 1);
     if (r.error) {
       if (missingTable(r.error)) continue; // table absente de cette base : rien n'y est rattaché
       throw fromDbError(r.error);
     }
-    if (((r.data ?? []) as unknown[]).length > 0) return raison;
+    if (((r.data ?? []) as { id: string }[]).some((x) => !own?.has(x.id))) return raison;
   }
   return null;
 }
@@ -554,7 +571,17 @@ async function verifierOp(sb: SupabaseClient, op: Op, unite: Unite): Promise<Ver
       if (op.depuis && !memeInstant(row.updated_at, op.depuis)) return { kind: "bouge", raison: MOVED };
       if (op.empreinte && op.colonnes && empreinte(row, op.colonnes) !== op.empreinte) return { kind: "bouge", raison: MOVED };
       if (op.intacte) {
-        const raison = await carteTouchee(sb, op.id, propres);
+        // Ce que CETTE unité a posé sur la carte (ses `restaurer` gardent, eux, « rien depuis »).
+        const colonnes = new Set([
+          ...(op.posees ?? []),
+          ...unite.ops.flatMap((o) => (o.op === "restaurer" && o.table === "application" && o.id === op.id ? Object.keys(o.valeurs) : [])),
+        ]);
+        const lignes = new Map<string, Set<string>>();
+        for (const o of unite.ops) {
+          if (o.op !== "supprimer" || o.table === "application") continue;
+          lignes.set(o.table, (lignes.get(o.table) ?? new Set()).add(o.id));
+        }
+        const raison = await carteTouchee(sb, op.id, propres, { colonnes, lignes });
         if (raison) return { kind: "bouge", raison };
       }
       if (op.table === "opportunity") {

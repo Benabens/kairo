@@ -318,6 +318,10 @@ export function createEngine(opts: EngineOptions): Engine {
 
   // ------------------------------------------------------------ outils
 
+  function servedOver(t: ToolDefinition, via: AuthContext["principal"]["via"]): boolean {
+    return !t.transports || t.transports.includes(via);
+  }
+
   function publishTool(t: ToolDefinition, client: ClientView): JsonObject {
     return {
       name: t.name,
@@ -353,6 +357,10 @@ export function createEngine(opts: EngineOptions): Engine {
     // Outil inconnu = erreur de protocole (spec) ; tout le reste = résultat `isError` lisible.
     if (!tool) throw new McpError(JSONRPC.INVALID_PARAMS, `Outil inconnu : ${name}`);
     span.setAttribute("gen_ai.tool.name", name);
+    // Outil absent de ce transport (pas dans sa `tools/list`) : refus lisible, ni validation ni quota.
+    if (!servedOver(tool, auth.principal.via)) {
+      return toolError(new KairoError("indisponible", tool.unavailable ?? "Cet outil n'est pas disponible avec ce client Kairo."));
+    }
     const toolLog = log.child({ tool: name });
     // Outil d'écriture : `confirme` est retiré des arguments quel que soit le mode (ignoré quand le
     // client sait éliciter : la question reste obligatoire). core/confirmation.ts.
@@ -502,9 +510,10 @@ export function createEngine(opts: EngineOptions): Engine {
           },
           cache: { ttlMs: 60 * 60_000, scope: "public" },
         };
-      case "tools/list":
-        requireAuth(env);
-        return { result: { tools: registry.tools.map((t) => publishTool(t, client)) } };
+      case "tools/list": {
+        const via = requireAuth(env).principal.via;
+        return { result: { tools: registry.tools.filter((t) => servedOver(t, via)).map((t) => publishTool(t, client)) } };
+      }
       case "tools/call":
         return { result: await callTool(env, requireAuth(env), client, span, log) };
       case "resources/list": {

@@ -16,6 +16,10 @@ describe("pages légales", () => {
     assert.equal(isPublicPath("/api/billing/webhook"), true, "Stripe poste sans session");
     assert.equal(isPublicPath("/api/billing/checkout"), false, "les autres routes billing exigent la session");
     assert.equal(isPublicPath("/inbox"), false);
+    // « Connecter Kairo à Claude » se lit avant d'avoir un compte ; le reste de l'aide, non.
+    assert.equal(isPublicPath("/aide/claude"), true);
+    assert.equal(isPublicPath("/aide/extension"), false);
+    assert.equal(isPublicPath("/aide/claudex"), false);
   });
 
   it("chaque lien du pied mène à une page qui existe, et chaque page est liée", () => {

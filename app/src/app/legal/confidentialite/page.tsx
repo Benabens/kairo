@@ -235,6 +235,17 @@ export default function ConfidentialitePage() {
           affiché dans le Courrier et vous l&apos;annulez d&apos;un clic. Kairo ne répond jamais
           à un e-mail et ne suit aucun lien qu&apos;il contient.
         </p>
+        <p id="assistant-connecte">
+          <b>Assistant connecté (serveur MCP).</b> Si vous connectez Kairo à un assistant comme Claude
+          (voir <Link href="/aide/claude">Connecter Kairo à Claude</Link>), cet assistant lit, à votre demande et dans
+          votre conversation, les données de votre compte dont il a besoin : offres, candidatures,
+          échéances, Réseau, Mon CV. Ce que vous lui confiez relève alors des conditions de l&apos;assistant
+          que vous avez choisi, pas de Kairo. Il n&apos;écrit rien sans votre confirmation et ne reçoit jamais
+          vos coordonnées imprimées sur le CV ni vos réponses aux questions sensibles des formulaires.
+          Pour pouvoir annuler une modification faite depuis l&apos;assistant, Kairo garde l&apos;état
+          d&apos;avant pendant sept jours. Vous retirez l&apos;accès à tout moment dans Réglages › Applications
+          connectées.
+        </p>
         <p id="google-limited-use">
           L&apos;utilisation et le transfert à toute autre application des informations reçues des API
           Google par Kairo respectent la{" "}

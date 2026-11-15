@@ -11,6 +11,8 @@
  *   contrat `Quota.take(userId, …)` du socle ne lui passe pas ce client (demande au socle, § rapport).
  *
  * La version du protocole est vérifiée AVANT le paywall (-32022 reste -32022).
+ * Depuis la phase 9, le stdio passe aussi par cette garde (`server.ts`, `auth/stdio/access.ts`) :
+ * tout compte qui porte `hasAccess()` est gardé, quel que soit le transport.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isHttpAuthContext } from "../../auth/http/resolver.js";

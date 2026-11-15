@@ -95,7 +95,7 @@ export async function listLeviers(sb: SupabaseClient, f: FiltresLeviers, today: 
       type: LEVIER_KIND_FR[r.kind] ?? "Autre",
       statut: LEVIER_STATUS_FR[r.status] ?? r.status,
       prochaine_echeance: day || what ? { jour: day, quoi: what, jours_restants: day ? daysBetween(today, day) : null } : null,
-      lien: r.link && /^https?:\/\//i.test(r.link) ? r.link.slice(0, 2000) : null,
+      lien: r.link && /^https?:\/\/[^\s\p{Cc}]+$/iu.test(r.link) ? r.link.slice(0, 2000) : null,
       note: personText(r.note, 600),
       sert_pour_entreprises: chaines(r.for_companies).map((c) => inline(c, 120)),
       sert_pour_candidatures: Array.isArray(r.for_applications) ? r.for_applications.length : 0,

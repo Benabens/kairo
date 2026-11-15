@@ -7,7 +7,9 @@ import { opportunitySummary, PAYS_DESCRIPTION } from "../../kairo/schemas.js";
 export default defineTool({
   name: "chercher",
   title: "Recherche libre",
-  description: "Recherche texte libre sur les offres du compte (titre, entreprise), retirées et écartées comprises, triées par note.",
+  description:
+    "Recherche texte libre sur les offres du compte (titre, entreprise), retirées et écartées comprises, triées par note. " +
+    "Pour la file des prochaines offres à candidater, `inbox` (elle exclut les offres déjà suivies ou retirées).",
   input: z.object({
     texte: z.string().min(2).max(200).describe("Texte libre — chaque mot doit apparaître dans le titre ou l'entreprise."),
     pays: z.string().max(100).optional().describe(PAYS_DESCRIPTION),

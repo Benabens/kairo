@@ -11,7 +11,8 @@ export default defineTool({
   name: "suivi",
   title: "Suivi des candidatures",
   description:
-    "Candidatures en cours du compte (hors ignorées) avec leur statut, la dernière réponse et les dates, les plus récentes d'abord.",
+    "Candidatures en cours du compte (hors ignorées) avec leur statut, la dernière réponse et les dates, les plus récentes d'abord. " +
+    "Pas pour les offres pas encore suivies (`inbox`) ni pour les relances à faire (`candidatures_sans_suite`).",
   input: z.object({
     limite: z.number().int().min(1).max(50).optional().describe("Candidatures par page (défaut 25, max 50)."),
     curseur: z.string().max(300).optional().describe("`curseur_suivant` de la page précédente, tel quel."),

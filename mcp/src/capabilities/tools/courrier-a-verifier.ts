@@ -5,7 +5,9 @@ import { readCourrierAVerifier } from "../../kairo/courrier.js";
 export default defineTool({
   name: "courrier_a_verifier",
   title: "Courrier à vérifier",
-  description: "La file Courrier qui attend ta décision, paginée. Ne rend jamais le corps de l'e-mail.",
+  description:
+    "La file Courrier qui attend la décision de la personne, paginée. Ne rend jamais le corps de l'e-mail. Pour décider : " +
+    "`appliquer_courrier` ou `ecarter_courrier` ; pour tout le courrier lu (pas seulement à vérifier), `courrier`.",
   input: z.object({
     limite: z.number().int().min(1).max(50).optional(),
     curseur: z.string().max(300).optional(),

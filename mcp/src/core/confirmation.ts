@@ -41,12 +41,14 @@ const CONFIRME_ARG = z
       "premier appel sans cet argument. Absent ou false = aperçu seulement, rien n'est écrit.",
   );
 
-/** Ajouté à la description d'un outil d'écriture pour un client sans élicitation. */
+/**
+ * Ajouté à la description d'un outil d'écriture pour un client sans élicitation. Court : la règle
+ * complète est dans les instructions du serveur, dans l'argument `confirme` et dans chaque aperçu
+ * (`pour_continuer`) — la répéter en entier sur 31 outils coûtait ~16 Ko de `tools/list` (phase 9).
+ */
 export const ARGUMENT_MODE_NOTE =
-  "\n\nCE CLIENT NE SAIT PAS POSER DE QUESTION : appelé sans `confirme`, l'outil n'écrit RIEN et rend un aperçu " +
-  "(ce qui sera fait, sur quelles lignes, avant → après). Montre cet aperçu à la personne et demande-lui son accord " +
-  "explicite. Seulement après un « oui » de sa part dans la conversation, rappelle l'outil avec exactement les mêmes " +
-  "arguments et `confirme: true`. Ne mets jamais `confirme: true` de toi-même, ni sur un accord donné pour autre chose.";
+  "\n\nSans `confirme: true` : aperçu seulement, rien n'est écrit. Montre-le, attends le « oui » explicite de la " +
+  "personne, puis rappelle avec les mêmes arguments et `confirme: true` — jamais de toi-même.";
 
 /** Sortie publiée d'un aperçu (un outil d'écriture, client sans élicitation, appelé sans `confirme: true`). */
 export const APERCU = z.object({
@@ -63,6 +65,19 @@ export const APERCU = z.object({
     .describe("Question : chaque réponse possible et les arguments à AJOUTER à l'appel pour la donner."),
   pour_continuer: z.string().describe("Ce que le modèle doit faire ensuite."),
 });
+
+/**
+ * Branche « aperçu » de l'`outputSchema` publié : le strict nécessaire pour qu'un client qui valide
+ * `structuredContent` reconnaisse un aperçu (champs requis, sans `additionalProperties: false`).
+ * Le schéma complet (`APERCU`) reste celui que le serveur applique avant d'envoyer ; le publier en
+ * entier sur chaque outil d'écriture coûtait ~55 Ko de `tools/list` (phase 9).
+ */
+const APERCU_PUBLIE: JsonSchema = {
+  type: "object",
+  description: "Aperçu (rien n'a été écrit) ou question à choix : voir `pour_continuer`.",
+  properties: { statut: { type: "string", enum: ["apercu", "question"] } },
+  required: ["statut", "outil", "message", "changements", "choix", "pour_continuer"],
+};
 
 const inputCache = new WeakMap<z.ZodObject, JsonSchema>();
 const outputCache = new WeakMap<z.ZodObject, JsonSchema>();
@@ -88,8 +103,7 @@ export function publishedOutputSchema(t: ToolDefinition, mode: ConfirmationMode)
   let hit = outputCache.get(t.output);
   if (!hit) {
     const { $schema, ...ownBody } = own;
-    const { $schema: _a, ...previewBody } = toJsonSchema(APERCU, "output");
-    hit = { $schema, type: "object", anyOf: [ownBody, previewBody] };
+    hit = { $schema, type: "object", anyOf: [ownBody, APERCU_PUBLIE] };
     outputCache.set(t.output, hit);
   }
   return hit;

@@ -227,7 +227,8 @@ export async function readInterview(sb: SupabaseClient, id: string): Promise<Ent
     };
   });
   const liens = links.rows
-    .filter((l) => /^https?:\/\//i.test(l.url))
+    // Une adresse sans blanc ni caractère de contrôle : un saut de ligne ne fabrique pas une ligne de plus (phase 9).
+    .filter((l) => /^https?:\/\/[^\s\p{Cc}]+$/iu.test(l.url))
     .map((l) => ({ titre: inline(l.title, 200), url: l.url.slice(0, 2000), note: personText(l.note, 300) }));
   return { ...resume(row, liste_exercices.length), liste_exercices, liens };
 }

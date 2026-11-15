@@ -10,8 +10,8 @@ export default defineTool({
   title: "Entretiens et tests passés",
   description:
     "Historique des entretiens et tests en ligne PASSÉS que la personne a notés dans Kairo (page Entretiens) : entreprise, type, " +
-    "date, plateforme, résultat, ce qu'elle en retient, nombre d'exercices. Pour les rendez-vous À VENIR, utiliser `echeances` ou " +
-    "`suivi` ; pour le détail des exercices d'un entretien, `entretien`.",
+    "date, plateforme, résultat, ce qu'elle en retient, nombre d'exercices. Pas pour les rendez-vous À VENIR (les " +
+    "candidatures à l'étape Entretien sont dans `suivi`) ; pour le détail des exercices d'un entretien, `entretien`.",
   input: z.object({
     entreprise: z.string().max(200).optional().describe("Nom de l'entreprise (égalité de nom normalisé)."),
     resultat: z

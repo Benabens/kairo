@@ -15,6 +15,7 @@ import {
   stableUuid,
   writeError,
 } from "../../kairo/ecritures.js";
+import { inline } from "../../kairo/tiers.js";
 import { candidatureRef, confirmer, offerLabel, refuseExpired, stepLabel } from "./_ecriture.js";
 
 /**
@@ -253,7 +254,7 @@ export default defineTool({
   render(out) {
     const o = out.offre;
     const id = out.candidature ? ` · candidature ${out.candidature.id}` : "";
-    return `${o ? `${out.message} — ${o.entreprise} — ${o.titre}` : out.message}${id}${annulationTexte(out.annulation)}`;
+    return `${o ? `${out.message} — ${inline(o.entreprise)} — ${inline(o.titre)}` : out.message}${id}${annulationTexte(out.annulation)}`;
   },
 });
 

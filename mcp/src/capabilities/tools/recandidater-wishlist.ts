@@ -5,6 +5,7 @@ import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kair
 import { addActivity, assertWriteAccess, candidatureForOffer, createCandidature, offerBrief, stableUuid } from "../../kairo/ecritures.js";
 import { readRecandidatures } from "../../kairo/recandidature.js";
 import { companyKey } from "../../kairo/ressources.js";
+import { inline } from "../../kairo/tiers.js";
 import { candidatureRef, confirmer, offerLabel, refuseExpired, stepLabel, uuidArg } from "./_ecriture.js";
 
 export default defineTool({
@@ -122,7 +123,7 @@ export default defineTool({
 
   render(out) {
     const line = (c: z.infer<typeof candidatureRef>) =>
-      `- ${c.offre ? `${c.offre.entreprise} — ${c.offre.titre}` : "(offre)"} — ${c.etape} · candidature ${c.id}`;
+      `- ${c.offre ? `${inline(c.offre.entreprise)} — ${inline(c.offre.titre)}` : "(offre)"} — ${c.etape} · candidature ${c.id}`;
     const parts = [`${out.message}${annulationTexte(out.annulation)}`];
     if (out.ajoutees.length) parts.push("Ajoutées :", ...out.ajoutees.map(line));
     if (out.deja_suivies.length) parts.push("Déjà suivies :", ...out.deja_suivies.map(line));

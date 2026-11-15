@@ -10,6 +10,24 @@ import { confirmer, uuidArg } from "./_ecriture.js";
 const LINK_SECONDS = 300;
 const APP = "https://app.kairocareer.app";
 
+/** Le TYPE de chaque coordonnée de l'en-tête (« e-mail », « téléphone »…), jamais sa valeur. */
+function contactKinds(contacts: string[]): string[] {
+  const kinds = contacts.map((c) =>
+    /@/.test(c)
+      ? "e-mail"
+      : /linkedin\./i.test(c)
+        ? "LinkedIn"
+        : /github\./i.test(c)
+          ? "GitHub"
+          : /^(https?:\/\/|www\.)|\.[a-z]{2,}(\/|$)/i.test(c)
+            ? "un lien"
+            : (c.match(/\d/g) ?? []).length >= 8
+              ? "téléphone"
+              : "une ligne de contact",
+  );
+  return [...new Set(kinds)];
+}
+
 export default defineTool({
   name: "pdf_cv_adapte",
   title: "Mon CV : composer le PDF adapté à une offre",
@@ -45,21 +63,27 @@ export default defineTool({
     }
     await assertWriteAccess(ctx.db);
     const label = `${inline(offer.title, 120)} · ${inline(offer.company, 80)}`;
-    if (
-      (await confirmer(
-        ctx,
-        `Composer le PDF de ton CV adapté à « ${label} » ? Le copilote le joindra à cette candidature, à la place de ton CV.`,
-      )) === "refuse"
-    ) {
-      return { statut: "refusee" as const, lien: null, expire_dans_s: null, message: "Tu n'as pas confirmé : aucun PDF composé." };
-    }
+    // L'en-tête est lu AVANT la question (lecture seule) : la personne sait quelles coordonnées seront
+    // imprimées, jamais leurs valeurs (phase 9 — sans en-tête enregistré, c'est son profil candidat).
     const header = await headerFor(ctx.db, a);
     if (!header.name.trim())
       throw new KairoError(
         "entree_invalide",
         `L'en-tête du PDF n'a pas de nom : écris-le dans l'app (${page}, en-tête du CV), puis recommence.`,
       );
+    const imprime = contactKinds(header.contacts);
+    if (
+      (await confirmer(
+        ctx,
+        `Composer le PDF de ton CV adapté à « ${label} » ? Le copilote le joindra à cette candidature, à la place de ton CV. ` +
+          `En-tête imprimé : ton nom${imprime.length ? ` et ${imprime.join(", ")}` : ", sans coordonnées"} (à changer dans l'app, ${page}).`,
+      )) === "refuse"
+    ) {
+      return { statut: "refusee" as const, lien: null, expire_dans_s: null, message: "Tu n'as pas confirmé : aucun PDF composé." };
+    }
     const rl = await ctx.db.rpc("rate_limit_hit", { p_scope: "cv_pdf" });
+    // Base muette : on compose quand même (même règle que l'app, docs/ABUSE-LIMITS.md § 2), mais on le dit au journal.
+    if (rl.error && rl.error.code !== "22023") ctx.log.warn("rate_limit.unavailable", { scope: "cv_pdf", code: rl.error.code ?? null });
     const hit = Array.isArray(rl.data) ? (rl.data[0] as { allowed?: boolean } | undefined) : (rl.data as { allowed?: boolean } | null);
     if (hit && hit.allowed === false)
       throw new KairoError("quota_depasse", "Trop de PDF composés en une heure : réessaie un peu plus tard.");

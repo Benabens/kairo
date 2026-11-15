@@ -118,6 +118,44 @@ Docs : `docs/http.md` § 2, `ARCHITECTURE.md` § 8.
    que les sessions legacy vivent sur une seule instance.
 6. **Vrais clients** (Claude Code, Claude Desktop, claude.ai) : non testés ici (Ben, ARCHITECTURE § 14.3).
 
+## 5 bis. Phase 9 (15/11/2026, branche `mcp-lancement`)
+
+**Suite officielle rejouée** (même version, même banc, 50 outils) : `--suite all` 127 / 69,
+`--requirements 2026-07-28` 108 / 61, `--requirements 2025-11-25` 44 / 23 — identique au 26/10 ;
+`wire-schema-valid` 59 / 0. Les échecs sont toujours ceux du § 3 (outils de référence absents,
+`subscriptions/listen` sauté faute de `listChanged`). Aucun écart nouveau.
+
+**Sonde publique sans jeton** (`scripts/public-probe.mjs`, nouveau) contre `https://mcp.kairocareer.app/mcp`
+le 15/11 : **20 / 20**. Vérifie : `/healthz` ; PRM (`resource`, `authorization_servers`, CORS) sur le
+chemin et à la racine ; 401 + `WWW-Authenticate: Bearer resource_metadata=…` ; `invalid_token` sur un
+jeton bidon ; `nosniff` + HSTS ; aucun détail interne dans le corps 401 ; Origin étrangère → 403 ; Host
+étranger → 403/404 ; corps > 1 Mo → 413 ; `text/plain` → 415 ; JSON cassé → 400 ; GET / DELETE / PUT →
+405 `Allow: POST` ; `server/discover` 2026 anonyme servi ; `tools/list` 2026 sans jeton → 401 ;
+`Mcp-Method` contredit → -32020 ; `_meta` sans `clientCapabilities` → -32602 ; version inconnue → -32022.
+Contre le banc local (mode ouvert, sans authentification) : 16 / 20, les 4 écarts attendus (pas de 401,
+ressource `mcp.test`).
+
+**Charge légère** (`src/conformance/charge.test.mts`, dans `verify`) : vrai serveur HTTP, vrai
+vérificateur JWT, quota câblé comme `http-server.ts`.
+- 50 `tools/call` concurrents : 50 × 200, chaque réponse porte l'id de sa requête (aucun mélange) ;
+- 10 vagues de 50 (`meilleures_offres`) : tas mesuré après GC entre la 2ᵉ et la 10ᵉ vague < 15 Mo
+  (pas de fuite par requête) ;
+- seau local de 30 sans recharge : 50 lectures concurrentes → exactement 30 servies, 20 `quota_depasse` ;
+- plafond `mcp_write` en base simulé à 20 : 50 écritures confirmées concurrentes → exactement 20 notes
+  écrites, 30 refusées, `rate_limit_hit('mcp_write')` appelé 50 fois.
+
+**Taille de `tools/list`** (50 outils, mesuré avant l'arrivée de `regle_entreprise` par `main`) : 218 038 → 181 427 octets sans élicitation (schéma de sortie de
+l'aperçu publié en forme compacte, note `confirme` raccourcie) ; 158 861 avec élicitation. Ce que le modèle
+lit vraiment (descriptions + schémas d'entrée) : ≈ 61 Ko avec élicitation, ≈ 75 Ko en mode argument ; les
+`outputSchema` (≈ 84 Ko) servent au client, pas au contexte du modèle.
+
+**Outils par transport** : `ToolDefinition.transports` (nouveau). `ajouter_capture` n'est servi qu'en
+stdio (fichier local) : absent de `tools/list` en HTTP, et un appel direct rend `isError` `indisponible`
+avec la marche à suivre (app ou MCP local), avant validation et quota.
+
+Restent à faire par Ben (non automatisable ici) : brancher le connecteur dans claude.ai, Claude Desktop
+et Claude Code, et `scripts/oauth-probe.mjs` (S3) avec un vrai compte (§ 5, point 6).
+
 ## 6. Rejouer
 
 ```bash
@@ -130,4 +168,10 @@ npx --prefix mcp tsx mcp/src/conformance/serve-suite.mts 3939      # autre termi
 node /tmp/mcp-conf/node_modules/@modelcontextprotocol/conformance/dist/index.js server \
   --url http://127.0.0.1:3939/mcp --requirements 2026-07-28 -o /tmp/mcp-conf/res
 #   puis --requirements 2025-11-25, ou --suite all (extensions Tasks comprises)
+
+# sonde publique sans jeton (prod, lecture seule ; aucun compte ni secret)
+node mcp/scripts/public-probe.mjs                     # ou --mcp http://127.0.0.1:3939/mcp (banc)
+
+# charge légère locale (incluse dans verify)
+npx --prefix mcp tsx --test mcp/src/conformance/charge.test.mts
 ```

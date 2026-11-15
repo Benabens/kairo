@@ -80,7 +80,7 @@ export function correctionText(o: Objection, a: Adaptation): string {
     const where = c.before ? "avant" : "après";
     return `${c.scope === "section" ? "Déplacer toute la rubrique" : "Déplacer la ligne"} ${where} « ${shown(anchor?.text ?? "?", 80)} ».`;
   }
-  const unsourced = c.unsourced?.length ? ` (à confirmer : ${c.unsourced.join(", ")})` : "";
+  const unsourced = c.unsourced?.length ? ` (à confirmer : ${c.unsourced.map((u) => shown(u, 60)).join(", ")})` : "";
   return `${c.action === "clarify" ? "Préciser" : "Reformuler"} : « ${shown(c.text ?? "", 400)} »${unsourced}.`;
 }
 

@@ -5,6 +5,7 @@
  * MCP de Kairo (Claude, par exemple), et « Révoquer » (deux temps : le bouton demande confirmation).
  * Révoquer est toujours permis, abonnement ou non.
  */
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { fetchConnectedApps, revokeConnectedAppAction } from "@/lib/oauth-grants-actions";
@@ -29,8 +30,11 @@ export function ConnectedAppsSection() {
     <section className="set-sect" id="applications" aria-labelledby="apps-title">
       <h2 id="apps-title">Applications connectées</h2>
       <p className="set-intro">
-        Les applications que tu as autorisées à accéder à ton compte par le serveur MCP de Kairo. Elles lisent tes offres et ton suivi ;
-        elles n&apos;écrivent rien sans ta confirmation et n&apos;envoient jamais de candidature.
+        Les applications que tu as autorisées à accéder à ton compte par le serveur MCP de Kairo. Elles lisent ton compte à ta demande ;
+        elles n&apos;écrivent rien sans ta confirmation et n&apos;envoient jamais de candidature.{" "}
+        <Link className="tlink-btn" href="/aide/claude">
+          Connecter Kairo à Claude
+        </Link>
       </p>
       {state === null ? (
         <p className="dim" role="status">

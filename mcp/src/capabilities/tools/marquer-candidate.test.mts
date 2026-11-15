@@ -5,6 +5,7 @@ import { InputRequiredSignal } from "../../core/interaction.js";
 import { testCtx } from "../../testing/context.js";
 import { IDS } from "../../testing/fixtures.js";
 import { writeDb, YES } from "../../testing/write-db.js";
+import annuler from "./annuler.js";
 import tool from "./marquer-candidate.js";
 
 describe("outil marquer_candidate", () => {
@@ -21,6 +22,15 @@ describe("outil marquer_candidate", () => {
     assert.equal(row?.status, "applied");
     assert.equal(row?.applied_at, "2026-10-12");
     assert.ok(out.annulation?.jeton);
+
+    // Phase 9 : la carte créée par l'écriture n'est plus dans « Repéré » au moment d'annuler (c'est
+    // l'écriture elle-même qui l'a déplacée) — l'annulation la retire quand même, avec sa timeline.
+    const undone = await annuler.run(ctx({ confirmer: YES }), { jeton: out.annulation?.jeton as string });
+    assert.equal(undone.statut, "annulee", JSON.stringify(undone));
+    assert.equal(
+      w.db.application.some((a) => a.opportunity_id === IDS.googleStage),
+      false,
+    );
   });
 
   it("accepte plusieurs offre_ids sans carte avec une seule confirmation", async () => {

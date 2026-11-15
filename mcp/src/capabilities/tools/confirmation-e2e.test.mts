@@ -245,6 +245,20 @@ describe("sans élicitation (2026-07-28) — aperçu → confirme → annuler", 
     assert.equal(appOf(w, APP_IDS.orphan)?.status, "applied", "une ligne que le lot n'a pas touchée reste telle quelle");
   });
 
+  it("changer_etape_lot sur une offre hors Pipeline (carte créée en Candidaté) : l'annulation retire la carte (phase 9)", async () => {
+    const w = writeDb(TODAY);
+    const call = await sansElicitation(w);
+    const done = await call("changer_etape_lot", { lignes: [{ offre_id: IDS.googleStage, etape: "applied" }], confirme: true });
+    assert.equal(done.statut, "fait");
+    assert.equal(w.db.application.find((a) => a.opportunity_id === IDS.googleStage)?.status, "applied");
+    const undone = await call("annuler", { jeton: jetonOf(done), confirme: true });
+    assert.equal(undone.statut, "annulee", JSON.stringify(undone));
+    assert.equal(
+      w.db.application.some((a) => a.opportunity_id === IDS.googleStage),
+      false,
+    );
+  });
+
   it("base sans la 201 : les écritures se font (annulation: null) et `annuler` répond qu'il n'y a rien", async () => {
     const w = writeDb(TODAY, { withoutUndoTable: true });
     const call = await sansElicitation(w);

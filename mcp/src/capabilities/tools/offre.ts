@@ -24,7 +24,8 @@ export default defineTool({
   name: "offre",
   title: "Détail d'une offre",
   description:
-    "Détail d'une offre du compte connecté : entreprise, poste, lieu, score et sa raison, échéance, lien, description, salaire, statut (ouverte / retirée) et éligibilité.",
+    "Détail d'une offre du compte connecté : entreprise, poste, lieu, score et sa raison, échéance, lien, description, salaire, statut (ouverte / retirée) et éligibilité. " +
+    "Une seule offre, par son identifiant : pour en trouver, `inbox`, `meilleures_offres` ou `chercher`.",
   input: z.object({
     id: z.uuid().describe("Identifiant de l'offre (renvoyé par meilleures_offres, echeances ou chercher)."),
   }),

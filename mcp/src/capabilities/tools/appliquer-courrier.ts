@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { fromDbError, KairoError } from "../../core/errors.js";
 import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
-import { assertWriteAccess, candidatureById } from "../../kairo/ecritures.js";
+import { assertWriteAccess, candidatureById, writeError } from "../../kairo/ecritures.js";
 import { inline } from "../../kairo/tiers.js";
 import { confirmer, offerLabel, uuidArg } from "./_ecriture.js";
 
@@ -101,7 +101,7 @@ export default defineTool({
           ? { p_id: input.id, p_title: null, p_step: null }
           : { p_id: input.id, p_application: candidatureId, p_step: null };
     const written = await ctx.db.rpc(fn, args);
-    if (written.error) throw fromDbError(written.error);
+    if (written.error) throw writeError(written.error);
     const after = (Array.isArray(written.data) ? written.data[0] : written.data) as Record<string, unknown> | null;
     if (!after) throw new KairoError("indisponible", "Kairo n'a pas pu relire le courrier traité.");
 

@@ -27,6 +27,8 @@ import { interviewLabel } from "./_saisie.js";
 const BASE64_MAX = Math.ceil(CAPTURE_MAX_BYTES / 3) * 4 + 64;
 const TYPE_LABEL: Record<CaptureMime, string> = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP" };
 const PAS_DISPONIBLE = "La page Entretiens n'est pas encore ouverte sur ce compte.";
+const CAPTURE_HORS_STDIO =
+  "Le MCP en ligne n'a pas accès aux fichiers de ton compte : ajoute cette capture depuis l'app (Entretiens › la fiche › Captures), ou avec le MCP local.";
 
 /** Le base64 de l'image (préfixe `data:` et blancs admis) → ses octets ; un texte qui n'en est pas → refusé. */
 function decode(raw: string): { bytes: Uint8Array; declared: string | null } {
@@ -87,15 +89,15 @@ export default defineTool({
   }),
   // Ajout seulement ; la même image rejouée ne crée rien de plus (empreinte, id stable).
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // En HTTP, l'outil n'est même pas listé (phase 9) : un client en ligne ne propose pas d'envoyer une
+  // image qu'on refuserait (et qu'un corps > 1 Mo ferait échouer avant tout message lisible).
+  transports: ["stdio-session"],
+  unavailable: CAPTURE_HORS_STDIO,
 
   async run(ctx, input) {
-    // Le MCP en ligne n'a aucun droit sur les fichiers du compte (rôle `kairo_mcp`, docs/s3.md) : refusé avant tout.
-    if (ctx.user.via !== "stdio-session") {
-      throw new KairoError(
-        "indisponible",
-        "Le MCP en ligne n'a pas accès aux fichiers de ton compte : ajoute cette capture depuis l'app (Entretiens › la fiche › Captures), ou avec le MCP local.",
-      );
-    }
+    // Le MCP en ligne n'a aucun droit sur les fichiers du compte (rôle `kairo_mcp`, docs/s3.md) : refusé
+    // avant tout. Le moteur le refuse déjà (`transports`) ; gardé ici en défense en profondeur.
+    if (ctx.user.via !== "stdio-session") throw new KairoError("indisponible", CAPTURE_HORS_STDIO);
     const { bytes, declared } = decode(input.image_base64);
     const sniffed = sniffImage(bytes.slice(0, 12));
     // La règle de l'app (`captureProblem`) : le type annoncé doit être celui du contenu ; 5 Mo au plus.

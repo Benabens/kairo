@@ -99,8 +99,9 @@ export default defineTool({
     annulation: annulationRef,
     message: z.string(),
   }),
-  // Ajout seulement (aucune valeur remplacée) ; rejouer la même demande ne crée rien de plus (id stable, doublon détecté).
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Rattaché, il déplace la carte et clôt des échéances (comme `rattacher_entretien`) : destructif au
+  // sens MCP (phase 9). Rejouer la même demande ne crée rien de plus (id stable, doublon détecté).
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
     if (input.candidature_id && input.sans_candidature) {
@@ -142,6 +143,8 @@ export default defineTool({
     });
     if (dup) return alreadyNoted(ctx, dup, base);
     const meme_jour = sameCompany.map(entretienSaisiOf);
+    // Paywall AVANT toute question (y compris « à quelle candidature ? ») : rien à choisir pour un refus (phase 9).
+    await assertWriteAccess(ctx.db);
 
     // ---- la candidature : désignée, ou choisie PAR la personne parmi celles de la même entreprise
     let app: LinkApplicationRow | null = null;
@@ -207,7 +210,6 @@ export default defineTool({
           after: plan,
         })
       : null;
-    await assertWriteAccess(ctx.db);
 
     const step = plan ? `${STEP_LABELS[plan.event.step] ?? plan.event.step} du ${plan.event.occurredAt.slice(0, 10)}` : null;
     const after = test?.application.status ?? plan?.application.status ?? app?.status ?? null;

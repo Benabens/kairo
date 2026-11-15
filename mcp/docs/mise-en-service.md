@@ -128,8 +128,9 @@ Lister d'abord, ne rien créer en double : `railway status`, `railway service li
   | `KAIRO_MCP_AUDIENCE` | non posée (`client-id`) : Supabase ne reporte pas `resource` dans `aud` |
 
   `PORT` est posé par Railway ; `KAIRO_MCP_HOST=::` est dans l'image.
-- [ ] Journal de démarrage : `Kairo MCP (HTTP) prêt` avec `tools: 10`. Un `ConfigError` nomme la
-  variable fautive.
+- [ ] Journal de démarrage : `Kairo MCP (HTTP) prêt` avec le nombre d'outils du registre (51 au 15/11 ;
+  `tools/list` en HTTP en montre 50 : `ajouter_capture` est réservé au stdio). Un `ConfigError` nomme
+  la variable fautive.
 
 ## 8. Domaine `mcp.kairocareer.app`
 

@@ -70,17 +70,18 @@ export function afterLoginPath(cookieValue: string | null | undefined): string {
 }
 
 /** Ce que le client pourra faire : les outils du serveur MCP (mcp/src/capabilities/tools). */
+// Tenu à jour avec les outils (revue de la phase 9, 15/11) ; même liste sur /aide/claude.
 export const MCP_CAN = [
-  "Lire tes offres, leur note et sa raison, tes candidatures et tes échéances.",
+  "Lire tes offres, leur note et sa raison, tes candidatures, tes échéances, tes entretiens, ton Réseau, le courrier que Kairo a trié et les lignes de Mon CV.",
   // La confirmation est une question que Kairo pose PAR le client : un client honnête te la montre,
   // un client malveillant peut y répondre seul (prelaunch du 27/10, O3). Ne pas promettre plus.
-  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, lancer la préparation de son dossier. Kairo lui demande ta confirmation pour chaque modification ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
+  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, ajouter un contact ou un entretien, trier ton courrier à vérifier, lancer la préparation d'un dossier ou le jury de ton CV. Kairo lui demande ta confirmation pour chaque modification, et la plupart s'annulent pendant 7 jours ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
 ] as const;
 
 /** Ce qu'il ne pourra jamais faire. */
 export const MCP_CANNOT = [
   "Envoyer une candidature ou un message à ta place.",
-  "Lire tes réponses sensibles (droit au travail, diversité) ni tes documents.",
+  "Lire tes réponses sensibles (droit au travail, diversité), le contenu de tes e-mails, les coordonnées de ton CV ni tes fichiers.",
   "Utiliser Kairo sans ton abonnement.",
 ] as const;
 

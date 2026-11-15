@@ -13,7 +13,8 @@ export default defineTool({
   name: "echeances",
   title: "Échéances à venir",
   description:
-    "Offres du compte dont la date limite de candidature tombe dans les N prochains jours, triées par échéance. Offres retirées exclues.",
+    "Offres du compte dont la date limite de candidature tombe dans les N prochains jours, triées par échéance. Offres retirées exclues. " +
+    "Seulement les dates limites d'offres : pas les entretiens ni les tests à venir.",
   input: z.object({
     jours: z
       .number()

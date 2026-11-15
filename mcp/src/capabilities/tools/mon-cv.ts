@@ -10,7 +10,7 @@ export default defineTool({
     "Liste les lignes du CV de la personne dans Kairo (« Mon CV »), dans l'ordre du CV, numérotées : formations, expériences, puces, " +
     "projets, compétences, activités — avec, pour chacune, ce que contient déjà sa fiche (éléments, à confirmer, messages de la " +
     "discussion). Sert à choisir la ligne pour `fiche_ligne` ou `ajouter_a_la_ligne` (par `ligne_id` ou `numero`). L'en-tête du CV " +
-    "(nom, coordonnées) n'est jamais enregistré dans Kairo.",
+    "(nom, coordonnées) n'est jamais rendu par ces outils.",
   input: z.object({}),
   output: z.object({
     lignes: z.array(

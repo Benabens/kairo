@@ -13,6 +13,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromDbError, KairoError } from "../core/errors.js";
+import { OPPORTUNITY_VIEW } from "./columns.js";
 import { writeError } from "./ecritures.js";
 import * as rules from "./generated/cv-rules.js";
 
@@ -275,7 +276,13 @@ function rpcError(error: { code?: string; message?: string; hint?: string | null
   const known = error.hint ? hints[error.hint] : undefined;
   if (known)
     return new KairoError(
-      error.code === "54000" ? "quota_depasse" : error.hint?.endsWith("base_changed") ? "conflit" : "entree_invalide",
+      error.code === "54000"
+        ? "quota_depasse"
+        : error.hint?.endsWith(":paywall")
+          ? "abonnement_requis"
+          : error.hint?.endsWith("base_changed")
+            ? "conflit"
+            : "entree_invalide",
       known,
       { logDetail: `${error.code} ${error.hint}` },
     );
@@ -337,7 +344,7 @@ export async function readOffer(
   offerId: string,
 ): Promise<{ id: string; title: string; company: string; expired: boolean } | null> {
   if (!UUID.test(offerId)) return null;
-  const { data, error } = await sb.from("opportunity").select("id,title,company,expired_at").eq("id", offerId).maybeSingle();
+  const { data, error } = await sb.from(OPPORTUNITY_VIEW).select("id,title,company,expired_at").eq("id", offerId).maybeSingle();
   if (error || !data) return null;
   const o = data as Record<string, unknown>;
   return { id: String(o.id), title: String(o.title ?? ""), company: String(o.company ?? ""), expired: Boolean(o.expired_at) };
@@ -362,7 +369,7 @@ export async function findOffers(sb: SupabaseClient, query: string): Promise<{ i
   );
   if (tracked.length) {
     const offers = await sb
-      .from("opportunity")
+      .from(OPPORTUNITY_VIEW)
       .select("id,title,company")
       .in(
         "id",
@@ -371,7 +378,7 @@ export async function findOffers(sb: SupabaseClient, query: string): Promise<{ i
     const mine = ((offers.data ?? []) as { id: string; title: string; company: string }[]).filter(matches);
     if (mine.length) return mine;
   }
-  let q = sb.from("opportunity").select("id,title,company");
+  let q = sb.from(OPPORTUNITY_VIEW).select("id,title,company");
   for (const w of words.slice(0, 4)) q = q.or(`title.ilike.%${w.replace(/[%_,()]/g, "")}%,company.ilike.%${w.replace(/[%_,()]/g, "")}%`);
   const { data } = await q.limit(10);
   return ((data ?? []) as { id: string; title: string; company: string }[]).filter(matches);

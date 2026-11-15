@@ -252,7 +252,7 @@ describe("outil ajouter_entretien", () => {
     await assert.rejects(engine.handle(envelope("tools/call", retry, { auth })), (e: { code: number }) => e.code === -32602);
   });
 
-  it("annotations : ajout seulement, rejouable", () => {
-    assert.deepEqual(ajouter.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  it("annotations : déplace la carte une fois rattaché (destructif, comme rattacher_entretien), rejouable", () => {
+    assert.deepEqual(ajouter.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
   });
 });

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
-import { KairoError } from "../../core/errors.js";
+import { fromDbError, KairoError } from "../../core/errors.js";
 import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
-import { assertWriteAccess } from "../../kairo/ecritures.js";
+import { assertWriteAccess, writeError } from "../../kairo/ecritures.js";
 import { confirmer } from "./_ecriture.js";
 
 const type = z.enum(["interdit", "limite_atteinte", "attendre_jusqu_au"]);
@@ -40,7 +40,8 @@ export default defineTool({
       throw new KairoError("entree_invalide", "La date est obligatoire seulement pour « attendre jusqu’au ». ");
     await assertWriteAccess(ctx.db);
     const before = await ctx.db.rpc("company_apply_rule_find", { p_company: input.entreprise }).maybeSingle();
-    if (before.error && !["PGRST116", "PGRST205"].includes(before.error.code ?? "")) throw before.error;
+    // Erreurs de base traduites (paywall SQL → abonnement_requis, jamais un message PostgREST brut ; phase 9).
+    if (before.error && !["PGRST116", "PGRST205"].includes(before.error.code ?? "")) throw fromDbError(before.error);
     const label =
       input.type === "interdit" ? "interdite" : input.type === "limite_atteinte" ? "limite atteinte" : `attendre jusqu’au ${input.date}`;
     if (
@@ -55,7 +56,7 @@ export default defineTool({
       p_until: input.date ?? null,
       p_note: input.note ?? null,
     });
-    if (saved.error) throw saved.error;
+    if (saved.error) throw writeError(saved.error);
     const parsed = row.parse(Array.isArray(saved.data) ? saved.data[0] : saved.data);
     const journal = new Journal();
     const unit = journal.unite(input.entreprise, label, before.data ? "règle existante" : "aucune règle personnelle");
