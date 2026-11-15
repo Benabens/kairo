@@ -259,6 +259,21 @@ def rules_in_texts(texts: list[str]) -> list[dict]:
     return out
 
 
+def form_facts(schema: dict) -> dict[str, list]:
+    """Faits publics d'un formulaire Greenhouse, via le même parseur que le copilote."""
+    from apply.expects import VIDEO, wanted
+    from apply.greenhouse import questions
+
+    parsed = questions(schema)
+    labels = [q.label for q in parsed if q.label]
+    video = any(q.required and (asked := wanted(q.label, q.description, q.section)) and asked.kind == VIDEO for q in parsed)
+    return {
+        "questions": labels,
+        "flags": ["video_required"] if video else [],
+        "rules": rules_in_texts(labels),
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Noms d'une même firme
 # --------------------------------------------------------------------------- #
@@ -335,7 +350,7 @@ def cmd_aliases(args: argparse.Namespace, client=None) -> int:
 # Règles lues dans les annonces
 # --------------------------------------------------------------------------- #
 _POSTING_SELECT = (
-    "id,company,url,apply_limit,apply_limit_quote,reapply_wait,reapply_quote,scraped_at"
+    "id,company,url,source,apply_limit,apply_limit_quote,reapply_wait,reapply_quote,form_questions,form_flags,scraped_at"
 )
 
 
@@ -356,6 +371,9 @@ def posting_rules(rows: list[dict]) -> list[Rule]:
             shape = classify_reapply(row.get("reapply_wait"), row["reapply_quote"])
             if shape:
                 found.append((shape, row["reapply_quote"]))
+        for shape in rules_in_texts(list(row.get("form_questions") or [])):
+            quote = str(shape.pop("quote"))
+            found.append((shape, quote))
         for shape, quote in found:
             rule = Rule(
                 firm_name=company,
@@ -376,7 +394,7 @@ def _posting_candidates(client) -> list[dict]:
     """Les annonces vivantes du catalogue OUVERT qui portent un plafond ou un délai (une règle
     d'une source réservée au propriétaire ne se lit pas chez les autres comptes)."""
     rows: list[dict] = []
-    for column in ("apply_limit_quote", "reapply_quote"):
+    for column in ("apply_limit_quote", "reapply_quote", "form_questions"):
         last = "00000000-0000-0000-0000-000000000000"
         while True:
             page = (
@@ -399,12 +417,46 @@ def _posting_candidates(client) -> list[dict]:
     return list({r["id"]: r for r in rows}.values())
 
 
+def _read_greenhouse_forms(client, limit: int = 100) -> int:
+    """Relève les libellés publics Greenhouse encore inconnus ; aucune réponse de candidat."""
+    from apply.greenhouse import board_and_id, fetch_schema
+
+    rows = (
+        client.table("opportunity")
+        .select("id,source,url")
+        .like("source", "ats:greenhouse:%")
+        .is_("expired_at", "null")
+        .is_("form_questions", "null")
+        .order("scraped_at", desc=True)
+        .limit(limit)
+        .execute()
+        .data
+        or []
+    )
+    written = 0
+    for row in rows:
+        board, job_id = board_and_id(row.get("source"), row.get("url"))
+        if not board or not job_id:
+            continue
+        try:
+            facts = form_facts(fetch_schema(board, job_id))
+        except Exception:  # noqa: BLE001 — le prochain scan réessaie, aucune règle inventée
+            continue
+        client.table("opportunity").update(
+            {"form_questions": facts["questions"], "form_flags": facts["flags"]}
+        ).eq("id", row["id"]).execute()
+        written += 1
+    return written
+
+
 def cmd_sync(args: argparse.Namespace, client=None) -> int:
     import db
 
     client = client or db.get_client()
     if args.apply:
         cmd_aliases(args, client)
+        forms = _read_greenhouse_forms(client)
+        print(f"  ✓ {forms} formulaire(s) Greenhouse relevé(s)")
     rules = posting_rules(_posting_candidates(client))
     print(f"▸ règles lues dans les annonces : {len(rules)}")
     for r in rules:

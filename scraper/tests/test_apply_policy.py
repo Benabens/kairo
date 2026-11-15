@@ -91,6 +91,21 @@ def test_annonce_et_questions_du_formulaire_donnent_des_regles_citees():
     assert ap.rules_in_texts([IMC_FORM]) == []
 
 
+def test_formulaire_greenhouse_reutilise_les_questions_du_copilote():
+    schema = {
+        "questions": [
+            {"label": CTC_CYCLE, "required": True, "fields": [{"name": "question_1", "type": "input_text"}]},
+            {"label": "VIDEO PROMPTS - URL", "required": True, "fields": [{"name": "question_2", "type": "input_text"}]},
+        ]
+    }
+    facts = ap.form_facts(schema)
+    assert facts["questions"] == [CTC_CYCLE, "VIDEO PROMPTS - URL"]
+    assert facts["flags"] == ["video_required"]
+    assert facts["rules"] == [
+        {"rule": "limit", "max_applications": 1, "period": "cycle", "scope": "post", "quote": CTC_CYCLE}
+    ]
+
+
 def test_un_plafond_d_annonce_vaut_pour_la_firme_sauf_meme_poste():
     assert ap.classify_limit(2, MILLENNIUM) == {
         "rule": "limit",
