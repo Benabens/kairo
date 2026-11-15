@@ -4,14 +4,21 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-11-02";
-export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
+export const LEGAL_UPDATED = "2026-11-15";
+/** Adresse publique de contact (redirigée vers la boîte de Ben chez Spaceship) ; jamais son adresse personnelle. */
+export const CONTACT_EMAIL = "ben@kairocareer.app";
 export const PUBLISHER = "Benjamin Abensur";
 
 /** La landing : un autre site, qui renvoie vers ces pages (son nom, pas l'adresse de l'app, qui vient de `siteUrl()`). */
 export const LANDING_HOST = "kairocareer.app";
 
-/** Éditeur : entreprise individuelle (micro-entreprise), source = vault `projet/Benabens`. */
+/**
+ * Éditeur : entreprise individuelle (micro-entreprise), source = vault `projet/Benabens`.
+ * Vie privée (demande de Ben, 08/11/2026) : `address` est le siège déclaré, aujourd'hui le domicile
+ * familial. Elle ne s'affiche QUE là où la loi l'exige — mentions légales (LCEN art. 6-III), CGV et
+ * e-mail de confirmation de commande (C. conso. L221-5, L221-13). Partout ailleurs, renvoyer vers les
+ * mentions légales. Une domiciliation commerciale la remplacera : changer cette seule ligne.
+ */
 export const EDITOR = {
   brand: "Benabens",
   legalName: "Benabens — Benjamin Abensur EI",

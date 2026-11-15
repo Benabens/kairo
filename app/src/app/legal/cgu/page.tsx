@@ -18,8 +18,8 @@ export default function CguPage() {
         <p>
           Kairo rassemble des offres de stages, d&apos;emplois et de programmes publiées sur des sites tiers, les
           note à l&apos;aide de règles et d&apos;une intelligence artificielle, aide à suivre ses candidatures et
-          son réseau, et prépare des dossiers de candidature. Il est édité par {EDITOR.legalName} («
-          l&apos;éditeur »).
+          son réseau, et prépare des dossiers de candidature. Il est édité par {EDITOR.brand} («
+          l&apos;éditeur »), désigné dans les <Link href={LEGAL_PATHS.mentions}>mentions légales</Link>.
         </p>
       </section>
       <section>
