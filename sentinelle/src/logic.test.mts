@@ -12,12 +12,27 @@ import { accessTokenFrom } from "./rest.js";
 import { planRun } from "./schedule.js";
 import { decryptState, emailsInLastDay, emptyState, encryptState, KEEP_RUNS, noteLoginEmail, parseState, pushRun } from "./state.js";
 import { judge, PROBES } from "./steps/callback.js";
+import { stripeAmount } from "./steps/checkout.js";
+import { SIGNIN_LINK, SIGNUP_LINK } from "./steps/landing.js";
 import type { RunRecord, StepResult } from "./types.js";
 
 const APP = "https://app.kairocareer.app";
 const at = (iso: string) => new Date(iso);
 const fail = (id: StepResult["id"], detail = "cassé"): StepResult => ({ id, status: "fail", ms: 10, detail });
 const ok = (id: StepResult["id"]): StepResult => ({ id, status: "ok", ms: 10, detail: "ok" });
+
+describe("libellés et montants localisés", () => {
+  it("reconnaît les liens de landing français et anglais", () => {
+    for (const label of ["Créer mon compte", "Create an account", "Get started"]) assert.match(label, SIGNUP_LINK);
+    for (const label of ["Connexion", "Log in"]) assert.match(label, SIGNIN_LINK);
+    assert.doesNotMatch("Learn more", SIGNUP_LINK);
+  });
+  it("reconnaît le prix Stripe avec virgule ou point, symbole avant ou après", () => {
+    for (const label of ["79,00 €", "79.00€", "€79.00", "€ 79,00"]) assert.match(label, stripeAmount(79));
+    assert.doesNotMatch("€9.00", stripeAmount(79));
+    assert.doesNotMatch("€790.00", stripeAmount(79));
+  });
+});
 
 describe("config", () => {
   it("rien de secret n'a de défaut ; les adresses publiques en ont un", () => {

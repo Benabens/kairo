@@ -7,6 +7,9 @@ import type { RunContext } from "../context.js";
 import { SEND_BUTTON } from "../login.js";
 import type { StepResult } from "../types.js";
 
+export const SIGNUP_LINK = /créer mon compte|create an account|get started/i;
+export const SIGNIN_LINK = /^(connexion|log in)$/i;
+
 export async function landing(run: RunContext): Promise<StepResult> {
   const { cfg } = run;
   const t0 = Date.now();
@@ -23,8 +26,8 @@ export async function landing(run: RunContext): Promise<StepResult> {
     if (metrics.landing_ms > cfg.thresholds.landingMs)
       problems.push(`landing lente : ${metrics.landing_ms} ms (seuil ${cfg.thresholds.landingMs})`);
 
-    const signup = page.getByRole("link", { name: /créer mon compte/i }).first();
-    const signin = page.getByRole("link", { name: /^connexion$/i }).first();
+    const signup = page.getByRole("link", { name: SIGNUP_LINK }).first();
+    const signin = page.getByRole("link", { name: SIGNIN_LINK }).first();
     const signinHref = await signin.getAttribute("href").catch(() => null);
     if (!(await signup.count())) problems.push("lien « Créer mon compte » absent");
     if (!signinHref) problems.push("lien « Connexion » absent");

@@ -8,7 +8,7 @@
 import type { Page } from "playwright";
 import { PageWatch, safeUrl, shot } from "../browser.js";
 import type { RunContext } from "../context.js";
-import { offerCandidates } from "../rest.js";
+import { offerCandidates, waitForApplication } from "../rest.js";
 import type { StepResult } from "../types.js";
 
 const ADD = /ajouter à la wishlist/i;
@@ -55,12 +55,10 @@ export async function wishlist(run: RunContext): Promise<StepResult> {
     if (!target) return await fail(`aucune des ${Math.min(offers.length, 5)} offres essayées ne propose « Ajouter à la Wishlist »`);
 
     let t = Date.now();
-    const saved = page.waitForResponse((r) => r.url().includes("/rest/v1/rpc/application_save"), { timeout: 20_000 });
     await target.button.click();
-    const saveRes = await saved.catch(() => null);
+    const saved = await waitForApplication(cfg, ctx, target.id, true).catch(() => false);
     metrics.add_ms = Date.now() - t;
-    if (!saveRes) return await fail("« Ajouter à la Wishlist » : aucun enregistrement parti en 20 s");
-    if (!saveRes.ok()) return await fail(`« Ajouter à la Wishlist » : application_save répond ${saveRes.status()}`);
+    if (!saved) return await fail("« Ajouter à la Wishlist » : aucune candidature visible en base après 20 s");
 
     const undo = page.getByRole("button", { name: /^annuler$/i }).first();
     if (!(await undo.isVisible({ timeout: 4000 }).catch(() => false))) {
@@ -69,17 +67,11 @@ export async function wishlist(run: RunContext): Promise<StepResult> {
       );
     }
     t = Date.now();
-    const removed = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/rest/v1/application"), {
-      timeout: 20_000,
-    });
     await undo.hover().catch(() => undefined);
     await undo.click();
-    const delRes = await removed.catch(() => null);
+    const removed = await waitForApplication(cfg, ctx, target.id, false).catch(() => false);
     metrics.undo_ms = Date.now() - t;
-    if (!delRes?.ok())
-      return await fail(
-        `« Annuler » : suppression ${delRes ? `refusée (${delRes.status()})` : "non partie en 20 s"} — l'offre reste dans la Wishlist`,
-      );
+    if (!removed) return await fail("« Annuler » : la candidature reste visible en base après 20 s — l'offre reste dans la Wishlist");
 
     if (!(await addButton(page, `${cfg.appUrl}/offres/${target.id}`)))
       return await fail("après « Annuler », la fiche ne propose plus « Ajouter à la Wishlist » : l'offre est restée suivie");
