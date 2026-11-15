@@ -136,6 +136,5 @@ npx tsx --conditions=react-server .measure-shell.mts 5 r2-apres-217
 rm .measure-shell.mts
 ```
 
-Le script mesure déjà l'offset 600 ; ajouter temporairement le même banc à l'offset 840 avant de
-conclure. Ne pas lancer le `rerank` en écriture avant le refit, et ne pas utiliser la service-role
-pour les mesures de performance.
+Le script mesure les offsets 600 et 840. Ne pas lancer le `rerank` en écriture avant le refit, et
+ne pas utiliser la service-role pour les mesures de performance.
