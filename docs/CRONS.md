@@ -14,7 +14,7 @@ Cowork après la fusion (§ Procédure) ; état réel : `railway cron list --ser
 | `kairo-scan` | scan quotidien : `cron.py daily` (registre, sources, règles, ingestion, offres mortes, enfilement, classement, alertes) | `/scraper` | `Dockerfile.cron` | `0 6 * * *` | 120 min |
 | `kairo-season` | passe saison : `cron.py season` (pages `season: true`, `docs/SOURCES.md` § 13) | `/scraper` | `Dockerfile.cron` | `23 8,11,14,17,20 * * *` | 20 min |
 | `kairo-backup` | sauvegarde : `scripts/backup/nightly.sh` (dump, restauration d'essai, chiffrement, bucket, purge 14 j) | `/scripts/backup` | `Dockerfile` | `40 2 * * *` | par commande réseau (≈ 25 min au plus) |
-| `kairo-models-watch` | veille des modèles : `scripts/cron/models-watch.sh` (issue ou PR, `docs/MODELS.md`) | `/scripts/cron` | `Dockerfile.models-watch` | `23 5 * * 1` | — |
+| `kairo-models-watch` | veille des modèles **sans jeton GitHub** : `scraper/models_watch_cron.py` (check seul, e-mail si un modèle est à évaluer ou à tarifer ; l'issue / la PR : `gh workflow run models-watch.yml`), `docs/MODELS.md` | `/scraper` | `Dockerfile.cron` + start command `/app/.venv/bin/python models_watch_cron.py` | `23 5 * * 1` | — |
 | `kairo-sentinelle` | parcours synthétiques en prod (landing, connexion, Google, paywall + Checkout LIVE sans payer, écrans d'un abonné), alerte au 2e échec de suite : `docs/SENTINELLE.md` | `/sentinelle` | `Dockerfile` | `17 * * * *` | 12 min (`SENTINELLE_DEADLINE_MIN`) |
 
 Mêmes horaires que les anciens workflows. Une différence : Railway lance à l'heure (à quelques
@@ -25,8 +25,8 @@ Réglages communs aux quatre (dashboard ou `update-service` du MCP Railway) :
 - **Restart policy : `NEVER`.** Indispensable : la politique par défaut (« On Failure », 10 essais)
   relancerait un scan en échec jusqu'à dix fois (dix fois le débit vers les sites, dix e-mails).
 - Source : dépôt `Benabens/kairo`, branche `main`. Watch patterns : `scraper/**` pour
-  `kairo-scan` et `kairo-season`, `scripts/backup/**` pour `kairo-backup`, `scripts/cron/**` pour
-  `kairo-models-watch`.
+  `kairo-scan` et `kairo-season`, `scripts/backup/**` pour `kairo-backup`, `scraper/models_watch*.py` et
+  `scraper/scoring/models.py` pour `kairo-models-watch`.
 - Région : `europe-west4` comme les workers. Pas de domaine, pas de healthcheck, pas de volume.
 
 ### Pourquoi un délai dans le code
@@ -124,15 +124,24 @@ Si l'onglet *Credentials* du bucket indique le style d'URL « path » (anciens b
 
 ### `kairo-models-watch`
 
+Depuis le 15/11/2026 le service tourne **sans GH_TOKEN** (il plantait chaque lundi depuis le
+26/10 faute de jeton) : racine `/scraper`, `RAILWAY_DOCKERFILE_PATH=Dockerfile.cron` (l'image du
+scan), start command `/app/.venv/bin/python models_watch_cron.py`. Il ne fait que le `check` sur
+le code de l'image et prévient Ben par e-mail s'il y a un modèle à tarifer ou à évaluer ; l'issue
+ou la PR se crée alors avec `gh workflow run models-watch.yml` (minutes GitHub dépensées
+seulement ce jour-là). Rien de neuf : sortie 0. Échec (clé 401…) : e-mail d'alerte, sortie 1.
+
 | Variable | Valeur | Où la trouver |
 |---|---|---|
-| `RAILWAY_DOCKERFILE_PATH` | `Dockerfile.models-watch` | — |
-| `ANTHROPIC_API_KEY` | `${{kairo-llm-worker.ANTHROPIC_API_KEY}}` | référence (la nouvelle clé que Ben pose pour le 401 servira aux deux) |
-| `RESEND_API_KEY`, `KAIRO_ALERT_TO`, `KAIRO_ALERT_FROM` | comme ci-dessus | alerte d'échec |
-| `GH_TOKEN` | jeton GitHub à grain fin (secret) | **Ben seul** : github.com → Settings → Developer settings → Fine-grained tokens → dépôt `Benabens/kairo` seul, droits *Contents*, *Issues*, *Pull requests* en lecture-écriture (*Metadata* en lecture, imposé), expiration 1 an. Le ranger dans le vault. |
+| `RAILWAY_DOCKERFILE_PATH` | `Dockerfile.cron` | — |
+| `ANTHROPIC_API_KEY` | `${{kairo-llm-worker.ANTHROPIC_API_KEY}}` | référence |
+| `RESEND_API_KEY`, `KAIRO_ALERT_TO`, `KAIRO_ALERT_FROM` | comme ci-dessus | l'e-mail de la veille et l'alerte d'échec |
 
-Une PR ouverte avec ce jeton lance la CI (au contraire du jeton d'une Action) : c'est au plus une
-PR par nouveau modèle.
+Mode complet (issue / PR ouvertes par Railway, `scripts/cron/models-watch-railway.sh`) : demande
+un `GH_TOKEN` à grain fin créé par **Ben seul** (github.com → Settings → Developer settings →
+Fine-grained tokens → dépôt `Benabens/kairo` seul, *Contents*, *Issues*, *Pull requests* en
+lecture-écriture, expiration 1 an) ; repasser alors le service en racine `/scripts/cron`,
+`RAILWAY_DOCKERFILE_PATH=Dockerfile.models-watch`, sans start command.
 
 ## Procédure (Cowork, MCP Railway), après la fusion de la PR
 
@@ -151,7 +160,7 @@ Les services construisent `main` : `scraper/cron.py`, les Dockerfiles et les scr
    railway cron list --service kairo-backup              # EXITED attendu ; CRASHED = lire les logs
    railway cron run  --service kairo-season --yes        # ~2 min
    railway cron run  --service kairo-scan --yes          # 30 à 80 min ; pas pendant une passe saison
-   railway cron run  --service kairo-models-watch --yes  # rouge tant que la clé Anthropic répond 401
+   railway cron run  --service kairo-models-watch --yes  # « Rien à proposer. » ou un e-mail
    ```
    La dernière ligne de `railway cron list` donne la commande `railway logs` du dernier run.
 5. **Vérifier** : l'archive dans le bucket (dashboard → `kairo-backups` → *Files*) ; pour le scan,
