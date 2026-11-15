@@ -40,7 +40,7 @@ describe("profileMakesScoresStale : seuls les champs de l'empreinte de scoring c
 
 describe("texte de Réglages", () => {
   it("job en attente : l'estimation du RPC", () => {
-    assert.equal(norm(jobHeadline(job())), "1 245 offres à renoter");
+    assert.equal(norm(jobHeadline(job())), "1 245 offres dans ce recalcul");
     assert.deepEqual(jobState(job()), { label: "en attente", tone: "muted" });
     assert.equal(jobMeta(job()), "abonnement Claude Code");
   });
@@ -50,7 +50,7 @@ describe("texte de Réglages", () => {
       progress: { scored: 612, remaining: 633, planned: 1245, passes: 2 },
       usage: { inputTokens: 800_000, outputTokens: 12_000, calls: 60, costUsd: 1.2, billed: false },
     });
-    assert.equal(norm(jobHeadline(j)), "1 245 offres à renoter");
+    assert.equal(norm(jobHeadline(j)), "1 245 offres dans ce recalcul");
     assert.deepEqual(jobState(j), { label: "en cours (612 notées)", tone: "active" });
     assert.equal(jobMeta(j), "abonnement Claude Code · 812 k tokens");
   });

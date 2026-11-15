@@ -838,6 +838,8 @@ export interface BillingSummary {
   status: string;
   hasCustomer: boolean;
   currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  cancelAt: string | null;
   trialEnd: string | null;
   quota: QuotaStatus | null;
   /** Stripe branché : le portail de gestion marche pour un abonné. */
@@ -1051,7 +1053,7 @@ export async function fetchLaunchStats(): Promise<LaunchStatsResult> {
 export async function fetchBillingSummary(): Promise<BillingSummary> {
   const empty: BillingSummary = {
     configured: false, owner: true, email: null, subscribed: false, status: "none", hasCustomer: false,
-    currentPeriodEnd: null, trialEnd: null, quota: null, stripeEnabled: false, checkoutOpen: false,
+    currentPeriodEnd: null, cancelAtPeriodEnd: false, cancelAt: null, trialEnd: null, quota: null, stripeEnabled: false, checkoutOpen: false,
   };
   if (!supabaseConfigured) return empty;
   if (devAuthEnabled((await headers()).get("host"))) return { ...empty, configured: true, email: allowedEmail() || null };
@@ -1063,7 +1065,8 @@ export async function fetchBillingSummary(): Promise<BillingSummary> {
   const quota = sub.subscribed ? await quotaOf(sb, me.userId, sub) : null;
   return {
     configured: true, owner: false, email: me.email, subscribed: sub.subscribed, status: sub.status,
-    hasCustomer: Boolean(sub.stripeCustomerId), currentPeriodEnd: sub.currentPeriodEnd, trialEnd: sub.trialEnd,
+    hasCustomer: Boolean(sub.stripeCustomerId), currentPeriodEnd: sub.currentPeriodEnd,
+    cancelAtPeriodEnd: sub.cancelAtPeriodEnd, cancelAt: sub.cancelAt, trialEnd: sub.trialEnd,
     quota, stripeEnabled: billingEnabled(), checkoutOpen: checkoutClosedReason() === null,
   };
 }

@@ -664,7 +664,11 @@ def check_rows(
     def _request(batch: list[dict]) -> llm.Request:
         texts = [description_text(r.get("description")) for r in batch]
         system, user = build_batch_prompt(batch, texts)
-        return system, user, _max_out(len(batch)), REQUIREMENTS_SCHEMA
+        # Haiku 5.5 refuse la grammaire compilée de ce schéma (3 534 octets). Pour les
+        # comptes facturés, le prompt impose le JSON puis parse_batch_response + validate
+        # gardent les ids et les citations. La CLI propriétaire conserve son schéma strict.
+        schema = None if client.billed else REQUIREMENTS_SCHEMA
+        return system, user, _max_out(len(batch)), schema
 
     def _parse(batch: list[dict], comp: Completion | None) -> dict[str, dict] | None:
         """{id: objet} du lot (ids manquants absents), ou None si l'appel a échoué."""

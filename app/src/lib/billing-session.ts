@@ -29,6 +29,8 @@ export interface SubscriptionRow {
   status: string;
   stripeCustomerId: string | null;
   currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  cancelAt: string | null;
   trialEnd: string | null;
   limits: Record<string, unknown> | null;
 }
@@ -43,11 +45,18 @@ export async function subscriptionOf(
   userId: string,
   { strict = false }: { strict?: boolean } = {},
 ): Promise<SubscriptionRow> {
-  const { data, error } = await sb
+  let { data, error } = await sb
     .from("subscription")
-    .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits")
+    .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits,cancel_at_period_end,cancel_at")
     .eq("user_id", userId)
     .maybeSingle();
+  if (error && /cancel_at/.test(error.message)) {
+    ({ data, error } = await sb
+      .from("subscription")
+      .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits")
+      .eq("user_id", userId)
+      .maybeSingle());
+  }
   if (error && strict) throw new Error(`abonnement illisible : ${error.message}`);
   const running = subscriptionRunning(
     data ? { plan: data.plan ?? null, status: data.status ?? null, currentPeriodEnd: data.current_period_end ?? null } : null,
@@ -57,6 +66,8 @@ export async function subscriptionOf(
     status: data?.status ?? "none",
     stripeCustomerId: data?.stripe_customer_id ?? null,
     currentPeriodEnd: data?.current_period_end ?? null,
+    cancelAtPeriodEnd: data?.cancel_at_period_end === true,
+    cancelAt: data?.cancel_at ?? null,
     trialEnd: data?.trial_end ?? null,
     // Les limites Stripe ne valent que pour un abonnement en cours.
     limits: running ? ((data?.limits as Record<string, unknown> | null) ?? null) : null,
