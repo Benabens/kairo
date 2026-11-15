@@ -39,11 +39,19 @@ const args = {
 };
 
 for (const offset of [600, 840]) {
+  const samples: number[] = [];
+  let errors = 0;
   for (let pass = 1; pass <= passes; pass++) {
     const started = performance.now();
     const { data, error } = await sb.rpc("inbox_page", { ...args, p_offset: offset });
     const ms = Math.round(performance.now() - started);
     const payload = data as { rows?: unknown[] } | null;
+    samples.push(ms);
+    if (error) errors++;
     console.log(JSON.stringify({ label, offset, pass, ms, rows: payload?.rows?.length ?? 0, error: error?.message ?? null }));
   }
+  console.log(JSON.stringify({
+    label, offset, summary: true, calls: passes,
+    max_ms: Math.max(...samples), over_3000: samples.filter((ms) => ms > 3000).length, errors,
+  }));
 }
