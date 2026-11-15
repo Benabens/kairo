@@ -533,3 +533,65 @@ def test_adresse_directe_jamais_l_agregateur_quand_la_copie_est_connue(cur):
         "accountRequired": False,
     }
     assert out[direct]["apply"]["via"] == "direct"
+
+
+def test_une_candidature_sort_toutes_les_copies_du_meme_groupe(cur):
+    as_service(cur)
+    root = add_offer(
+        cur,
+        "Software Engineering Internship - San Francisco",
+        "Samsara",
+        url="https://www.samsara.com/company/careers/1",
+    )
+    copies = [
+        add_offer(
+            cur,
+            f"Software Engineering Internship - {city}",
+            "Samsara",
+            url=f"https://www.indeed.com/viewjob?jk={i}",
+            source="indeed",
+            duplicate_of=root,
+        )
+        for i, city in enumerate(("San Francisco", "New York", "Jersey City"), 1)
+    ]
+    for opp in [root, *copies]:
+        note(cur, OWNER_ID, opp, 92)
+    apply(cur, OWNER_ID, copies[0], step="sent", applied="2026-11-04")
+    ids = {row["id"] for row in view(cur, OWNER_ID)["rows"]}
+    assert not ids.intersection({root, *copies})
+
+
+def test_regle_declaree_par_la_personne_est_immediate_et_isolee(cur):
+    other = make_user(cur, "declared-rule-other@example.test")
+    as_service(cur)
+    offer = add_offer(
+        cur, "ML Engineer Intern", "IMC", url="https://job-boards.greenhouse.io/imc/jobs/1"
+    )
+    as_user(cur, OWNER_ID)
+    cur.execute(
+        "select public.company_apply_rule_set"
+        "('IMC', 'limite_atteinte', null, 'Deux refus : je m’arrête')"
+    )
+    mine = standing(cur, OWNER_ID, [offer])[offer]["flag"]
+    assert (
+        mine["kind"] == "limit"
+        and mine["source"] == "person"
+        and mine["quote"] == "Deux refus : je m’arrête"
+    )
+    assert standing(cur, other, [offer])[offer]["flag"] is None
+
+
+def test_apple_demande_un_compte_et_le_formulaire_peut_signaler_une_video(cur):
+    as_service(cur)
+    offer = add_offer(
+        cur,
+        "Services Engineering Intern",
+        "Apple",
+        url="https://jobs.apple.com/en-us/details/200123456/services-engineering",
+    )
+    cur.execute(
+        "update public.opportunity set form_flags = array['video_required'] where id = %s", (offer,)
+    )
+    got = standing(cur, OWNER_ID, [offer])[offer]
+    assert got["apply"]["platform"] == "apple" and got["apply"]["accountRequired"] is True
+    assert got["badges"]["videoRequired"] is True

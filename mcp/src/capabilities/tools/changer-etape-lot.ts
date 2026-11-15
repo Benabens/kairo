@@ -60,9 +60,19 @@ export default defineTool({
         .max(ANNULATION_MAX_UNITES)
         .optional()
         .describe("Compatibilité : lot vers une même étape."),
+      offre_ids: z
+        .array(uuidArg("offre_id"))
+        .min(1)
+        .max(ANNULATION_MAX_UNITES)
+        .optional()
+        .describe("Offres à déplacer vers une même étape ; une carte est créée si elle manque."),
       etape: z.string().trim().min(1).optional().describe(ETAPE_DESCRIPTION),
+      date: z.iso.date().optional().describe("Date commune au lot ; défaut : aujourd’hui."),
     })
-    .refine((v) => Boolean(v.lignes) || Boolean(v.candidature_ids && v.etape), "Indique lignes, ou candidature_ids + etape."),
+    .refine(
+      (v) => Boolean(v.lignes) || Boolean((v.candidature_ids || v.offre_ids) && v.etape),
+      "Indique lignes, ou des identifiants + etape.",
+    ),
   output: z.object({
     statut: z.enum(["fait", "partiel", "rien_a_faire", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
     etape: z.string(),
@@ -73,8 +83,10 @@ export default defineTool({
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
-    const source: z.infer<typeof DEMANDE>[] =
-      input.lignes ?? (input.candidature_ids ?? []).map((candidature_id) => ({ candidature_id, etape: input.etape as string }));
+    const source: z.infer<typeof DEMANDE>[] = input.lignes ?? [
+      ...(input.candidature_ids ?? []).map((candidature_id) => ({ candidature_id, etape: input.etape as string, date: input.date })),
+      ...(input.offre_ids ?? []).map((offre_id) => ({ offre_id, etape: input.etape as string, date: input.date })),
+    ];
     const demandes = source.map((d) => ({
       ...d,
       target: lotTarget(d.etape),
@@ -200,7 +212,7 @@ export default defineTool({
         if (await addActivity(ctx.db, { id: activityId, applicationId: app.id, type: "status_change", content })) {
           unite.ajout("activity", activityId, { ecrit: { type: "status_change", content } });
         }
-        faites.push(ligne(id, app, "deplacee", `Passée de ${before} à ${cible}.`));
+        faites.push(ligne(app.id, app, "deplacee", `Passée de ${before} à ${cible}.`));
       } catch (err) {
         const k = asKairoError(err);
         // Paywall coupé en cours de lot : on s'arrête, ce qui est fait reste annulable.

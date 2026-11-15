@@ -347,6 +347,17 @@ def handle(
         "not_found",
         "Offre",
     )
+    # Lever, Ashby et Greenhouse : le relevé public déjà lu par le copilote nourrit la même
+    # source de faits que l'Inbox. Jamais les réponses ni le dossier de la personne.
+    try:
+        from apply_policy import form_facts_from_questions
+
+        public_form = form_facts_from_questions(copilot.survey_questions(survey))
+        client.table("opportunity").update(
+            {"form_questions": public_form["questions"], "form_flags": public_form["flags"]}
+        ).eq("id", app["opportunity_id"]).execute()
+    except Exception:  # noqa: BLE001 — migration absente : la préparation continue comme avant
+        pass
     form = _form_of(opp, app.get("dossier"), run.get("form_url"), run.get("provider"))
     if form.provider == copilot.GENERIC:
         llm = None  # formulaire inconnu : ni choix au jugement, ni brouillon, aucun appel

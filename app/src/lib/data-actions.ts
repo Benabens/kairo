@@ -105,7 +105,7 @@ import { levierProblem, type Levier } from "./leviers/levier";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 import type { CompanyReapply, PostingRule } from "./company-history";
-import { deleteCompanyReapply, readAliasGroups, readCompanyReapplies, readPostingRules, writeCompanyReapply } from "./company-history-db";
+import { deleteCompanyApplyRule, deleteCompanyReapply, readAliasGroups, readCompanyReapplies, readPostingRules, writeCompanyApplyRule, writeCompanyReapply } from "./company-history-db";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
@@ -267,6 +267,36 @@ export async function removeCompanyReapply(id: string): Promise<ReapplyActionRes
     if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Entrée introuvable." };
     await deleteCompanyReapply(sb, id);
     return { ok: true, reapplies: await readCompanyReapplies(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export type CompanyApplyRuleActionResult = { ok: true } | { ok: false; error: string };
+
+export async function saveCompanyApplyRule(
+  company: string,
+  kind: "interdit" | "limite_atteinte" | "attendre_jusqu_au",
+  until: string | null,
+  note: string | null,
+): Promise<CompanyApplyRuleActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true };
+    if (!company.trim() || company.length > 160) return { ok: false, error: "Nom d’entreprise invalide." };
+    if ((kind === "attendre_jusqu_au") !== Boolean(until)) return { ok: false, error: "Choisis une date seulement pour « attendre jusqu’au »." };
+    await writeCompanyApplyRule(sb, { company: company.trim(), kind, until, note: note?.trim() || null });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function removeCompanyApplyRule(company: string): Promise<CompanyApplyRuleActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (sb) await deleteCompanyApplyRule(sb, company.trim());
+    return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

@@ -151,6 +151,30 @@ _ONE_PER_CYCLE = re.compile(
 _ONE_PER_ROLE_YEAR = re.compile(
     r"\bone\s+application\s+per\s+(?:role|position|job)\s+(?:each|per|a)\s+year\b", re.I
 )
+_ONE_PER_POST_CYCLE = re.compile(
+    r"\bone\s+application\s+per\s+(?:role|position|job|posting|opening)\b[^.]{0,50}?\b(?:per|during|each)\s+(?:the\s+)?(?:recruitment|recruiting|hiring|application)\s+(?:cycle|season|year)\b",
+    re.I,
+)
+_ONLY_ONE = re.compile(
+    r"\b(?:only\s+(?:apply|submit)|apply\s+only)\b[^.]{0,30}?\b(?:one|1)\b|\b(?:only|maximum\s+of|up\s+to)\s+(?:one|1)\s+applications?\b",
+    re.I,
+)
+_MAX_APPLICATIONS = re.compile(
+    r"\b(?:maximum\s+of|up\s+to)\s+(?P<n>one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+applications?\b",
+    re.I,
+)
+_NUMBER_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
 _MONTHS = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
     "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
@@ -215,6 +239,68 @@ def classify_reapply(wait: str | None, quote: str) -> dict | None:
             "scope": _scope(quote),
         }
     return None
+
+
+def rules_in_texts(texts: list[str]) -> list[dict]:
+    """Règles écrites trouvées dans des phrases d'annonce ou des libellés de formulaire.
+
+    Chaque résultat garde la citation exacte. Une question sur l'historique ne suffit jamais :
+    elle n'énonce ni plafond ni interdiction.
+    """
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in texts:
+        quote = " ".join(str(raw or "").split()).strip()
+        if not quote or _ADVICE.search(quote) or quote.endswith("?"):
+            continue
+        shape = classify_reapply(None, quote)
+        if _ONE_PER_POST_CYCLE.search(quote):
+            shape = {"rule": "limit", "max_applications": 1, "period": "cycle", "scope": "post"}
+        elif match := _MAX_APPLICATIONS.search(quote):
+            word = match.group("n").lower()
+            maximum = int(word) if word.isdigit() else _NUMBER_WORDS[word]
+            shape = {
+                "rule": "limit",
+                "max_applications": maximum,
+                "period": None,
+                "scope": "post" if _SAME_POST.search(quote) else "firm",
+            }
+        elif _ONLY_ONE.search(quote):
+            shape = {
+                "rule": "limit",
+                "max_applications": 1,
+                "period": None,
+                "scope": "post" if _SAME_POST.search(quote) else "firm",
+            }
+        if shape:
+            key = (str(shape["rule"]), quote)
+            if key not in seen:
+                out.append({**shape, "quote": quote})
+                seen.add(key)
+    return out
+
+
+def form_facts_from_questions(parsed: list) -> dict[str, list]:
+    """Faits publics des questions déjà lues par le copilote (toute plateforme)."""
+    from apply.expects import VIDEO, wanted
+
+    labels = [q.label for q in parsed if q.label]
+    video = any(
+        q.required and (asked := wanted(q.label, q.description, q.section)) and asked.kind == VIDEO
+        for q in parsed
+    )
+    return {
+        "questions": labels,
+        "flags": ["video_required"] if video else [],
+        "rules": rules_in_texts(labels),
+    }
+
+
+def form_facts(schema: dict) -> dict[str, list]:
+    """Faits publics d'un formulaire Greenhouse, via le même parseur que le copilote."""
+    from apply.greenhouse import questions
+
+    return form_facts_from_questions(questions(schema))
 
 
 # --------------------------------------------------------------------------- #
@@ -293,7 +379,8 @@ def cmd_aliases(args: argparse.Namespace, client=None) -> int:
 # Règles lues dans les annonces
 # --------------------------------------------------------------------------- #
 _POSTING_SELECT = (
-    "id,company,url,apply_limit,apply_limit_quote,reapply_wait,reapply_quote,scraped_at"
+    "id,company,url,source,apply_limit,apply_limit_quote,reapply_wait,reapply_quote,"
+    "form_questions,form_flags,scraped_at"
 )
 
 
@@ -314,6 +401,9 @@ def posting_rules(rows: list[dict]) -> list[Rule]:
             shape = classify_reapply(row.get("reapply_wait"), row["reapply_quote"])
             if shape:
                 found.append((shape, row["reapply_quote"]))
+        for shape in rules_in_texts(list(row.get("form_questions") or [])):
+            quote = str(shape.pop("quote"))
+            found.append((shape, quote))
         for shape, quote in found:
             rule = Rule(
                 firm_name=company,
@@ -334,7 +424,7 @@ def _posting_candidates(client) -> list[dict]:
     """Les annonces vivantes du catalogue OUVERT qui portent un plafond ou un délai (une règle
     d'une source réservée au propriétaire ne se lit pas chez les autres comptes)."""
     rows: list[dict] = []
-    for column in ("apply_limit_quote", "reapply_quote"):
+    for column in ("apply_limit_quote", "reapply_quote", "form_questions"):
         last = "00000000-0000-0000-0000-000000000000"
         while True:
             page = (
@@ -357,12 +447,46 @@ def _posting_candidates(client) -> list[dict]:
     return list({r["id"]: r for r in rows}.values())
 
 
+def _read_greenhouse_forms(client, limit: int = 100) -> int:
+    """Relève les libellés publics Greenhouse encore inconnus ; aucune réponse de candidat."""
+    from apply.greenhouse import board_and_id, fetch_schema
+
+    rows = (
+        client.table("opportunity")
+        .select("id,source,url")
+        .like("source", "ats:greenhouse:%")
+        .is_("expired_at", "null")
+        .is_("form_questions", "null")
+        .order("scraped_at", desc=True)
+        .limit(limit)
+        .execute()
+        .data
+        or []
+    )
+    written = 0
+    for row in rows:
+        board, job_id = board_and_id(row.get("source"), row.get("url"))
+        if not board or not job_id:
+            continue
+        try:
+            facts = form_facts(fetch_schema(board, job_id))
+        except Exception:  # noqa: BLE001 — le prochain scan réessaie, aucune règle inventée
+            continue
+        client.table("opportunity").update(
+            {"form_questions": facts["questions"], "form_flags": facts["flags"]}
+        ).eq("id", row["id"]).execute()
+        written += 1
+    return written
+
+
 def cmd_sync(args: argparse.Namespace, client=None) -> int:
     import db
 
     client = client or db.get_client()
     if args.apply:
         cmd_aliases(args, client)
+        forms = _read_greenhouse_forms(client)
+        print(f"  ✓ {forms} formulaire(s) Greenhouse relevé(s)")
     rules = posting_rules(_posting_candidates(client))
     print(f"▸ règles lues dans les annonces : {len(rules)}")
     for r in rules:

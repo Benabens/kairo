@@ -42,6 +42,11 @@ describe("la plateforme d'une adresse, même quand le copilote ne la remplit pas
     for (const url of ["https://www.linkedin.com/jobs/view/123", "https://careers.example.com/apply/1", "nope"]) assert.equal(platformOf(url), null);
   });
 
+  it("Apple Jobs est reconnu et exige un Apple ID", () => {
+    assert.equal(platformOf("https://jobs.apple.com/en-us/details/200123456/software-engineer"), "apple");
+    assert.equal(accountRequired("apple"), true);
+  });
+
   it("le copilote remplit Greenhouse, Lever et Ashby (chacun a son banc) ; le reste est reconnu, pas encore rempli", () => {
     assert.deepEqual([...FILLED_BY_COPILOT].sort(), ["ashby", "greenhouse", "lever"]);
   });

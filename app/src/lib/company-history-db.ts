@@ -56,6 +56,24 @@ export async function deleteCompanyReapply(sb: SupabaseClient, id: string): Prom
   if (error) throw new Error(isMissing(error) ? REAPPLY_UNAVAILABLE : error.message);
 }
 
+export async function writeCompanyApplyRule(
+  sb: SupabaseClient,
+  input: { company: string; kind: "interdit" | "limite_atteinte" | "attendre_jusqu_au"; until: string | null; note: string | null },
+): Promise<void> {
+  const { error } = await sb.rpc("company_apply_rule_set", {
+    p_company: input.company,
+    p_kind: input.kind,
+    p_until: input.until,
+    p_note: input.note,
+  });
+  if (error) throw new Error(isMissing(error) ? "Les règles personnelles ne s’enregistrent pas encore. Réessaie plus tard." : error.message);
+}
+
+export async function deleteCompanyApplyRule(sb: SupabaseClient, company: string): Promise<void> {
+  const { error } = await sb.rpc("company_apply_rule_remove", { p_company: company });
+  if (error) throw new Error(isMissing(error) ? "Les règles personnelles ne s’enregistrent pas encore. Réessaie plus tard." : error.message);
+}
+
 /**
  * Ce que les annonces de ces offres énoncent (délai ou règle de saison, 151), par offre. Lu dans
  * la table (droit par colonne), comme le plafond de candidatures. Illisible : rien.

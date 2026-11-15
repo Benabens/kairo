@@ -39,6 +39,9 @@ MILLENNIUM = (
     "If you are interested in more than one business or office location, you may submit a "
     "maximum of 2 applications."
 )
+IMC_FORM = "Have you applied to this role or another role @IMC within the last 12-18 months?"
+CTC_CYCLE = "You may submit one application per position during the recruiting cycle."
+VONTOBEL_TWO = "You may submit a maximum of two applications across all internship positions."
 
 
 @pytest.mark.parametrize(
@@ -68,6 +71,65 @@ MILLENNIUM = (
 )
 def test_les_phrases_du_catalogue_se_rangent_en_regles(wait, quote, expected):
     assert ap.classify_reapply(wait, quote) == expected
+
+
+def test_annonce_et_questions_du_formulaire_donnent_des_regles_citees():
+    imc = ap.rules_in_texts(
+        ["You may submit one application per role each year.", IMC_SEASON, IMC_FORM]
+    )
+    assert [(r["rule"], r.get("period"), r["scope"], r["quote"]) for r in imc] == [
+        ("limit", "P1Y", "post", "You may submit one application per role each year."),
+        ("after_rejection", None, "post", IMC_SEASON),
+    ]
+    assert ap.rules_in_texts([CTC_CYCLE]) == [
+        {
+            "rule": "limit",
+            "max_applications": 1,
+            "period": "cycle",
+            "scope": "post",
+            "quote": CTC_CYCLE,
+        }
+    ]
+    assert ap.rules_in_texts([VONTOBEL_TWO]) == [
+        {
+            "rule": "limit",
+            "max_applications": 2,
+            "period": None,
+            "scope": "firm",
+            "quote": VONTOBEL_TWO,
+        }
+    ]
+    # Une question seule signale un historique, elle n'énonce aucune interdiction ni plafond.
+    assert ap.rules_in_texts([IMC_FORM]) == []
+
+
+def test_formulaire_greenhouse_reutilise_les_questions_du_copilote():
+    schema = {
+        "questions": [
+            {
+                "label": CTC_CYCLE,
+                "required": True,
+                "fields": [{"name": "question_1", "type": "input_text"}],
+            },
+            {
+                "label": "VIDEO PROMPTS - URL",
+                "required": True,
+                "fields": [{"name": "question_2", "type": "input_text"}],
+            },
+        ]
+    }
+    facts = ap.form_facts(schema)
+    assert facts["questions"] == [CTC_CYCLE, "VIDEO PROMPTS - URL"]
+    assert facts["flags"] == ["video_required"]
+    assert facts["rules"] == [
+        {
+            "rule": "limit",
+            "max_applications": 1,
+            "period": "cycle",
+            "scope": "post",
+            "quote": CTC_CYCLE,
+        }
+    ]
 
 
 def test_un_plafond_d_annonce_vaut_pour_la_firme_sauf_meme_poste():
