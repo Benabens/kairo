@@ -11,9 +11,9 @@
 2. **Test dossier.** `inbox_standing_209`, ancienne implémentation conservée par la 212, est ajoutée
    aux exceptions strictes : elle est `security invoker` comme `inbox_standing`.
 3. **Advisors.** La migration 213 fixe `search_path = ''` sur les neuf fonctions signalées, retire
-   `EXECUTE` anon/authenticated de `billing_apply` v1 (l'app essaie v2 puis ne garde v1 que comme
-   compatibilité avant migration), et ajoute les cinq index FK demandés. Tous les objets des corps
-   sont qualifiés ; `pg_catalog` reste implicitement accessible.
+   les cinq index FK demandés. `billing_apply` v1 reste exécutable : la route webhook l'appelle
+   encore explicitement comme repli si v2 est absente, donc la condition de retrait du brief n'est
+   pas satisfaite. Tous les objets des corps sont qualifiés ; `pg_catalog` reste accessible.
 4. **Sources.** Les fixtures enregistrées des parseurs Citadel/Meta passent (39 tests avec HTTP
    rejoué), mais ne reproduisent pas les nouvelles réponses de production (`ParseError` / bloc
    `JobPosting` disparu). Sans nouvelle réponse conforme et sans contourner de défi, les deux
@@ -25,14 +25,13 @@
 6. **Données personnelles.** Les scripts d'ouverture résolvent le propriétaire en base ; aucune
    adresse n'est codée en dur. Le JWT/cookie/IP de la fixture tal.net est remplacé par une valeur
    factice ; le test de détection du défi reste vert.
-7. **Dépendances.** `npm audit fix` n'a produit aucun changement compatible avec Next 15. Il reste
-   10 avis (3 high, 7 moderate) : PostCSS reste enfermé dans Next et exige `--force` vers Next 16 ;
-   les autres sont transitifs (`browserslist`, `baseline-browser-mapping`, Sentry/glob/minimatch,
-   `source-map-js`) malgré le fix non cassant.
+7. **Dépendances.** `npm audit fix` a mis à jour les transitives compatibles sans passer à Next
+   16. Il reste 2 avis PostCSS (1 high, 1 moderate), enfermés dans Next 15 ; leur seul correctif
+   proposé par npm est `--force` vers Next 16, exclu du brief.
 8. **Amazon Dublin.** L'état existe parce qu'une écriture ultérieure pouvait remettre `status`
    à `saved` sans remettre `current_step`; le chemin Courrier incomplete le fait correctement,
-   mais aucun invariant de table ne protégeait les autres écritures. Le trigger 213 ramène toute
-   insertion/mise à jour `saved` sur `wishlist`.
+   mais aucun invariant de table ne protégeait les autres écritures. Le trigger 213 interdit
+   précisément `saved/sent` en le ramenant à `wishlist`, sans toucher aux étapes `prep_*`.
 
 ## Après fusion (Cowork uniquement)
 
@@ -54,4 +53,4 @@ le nightly lorsque le réseau est disponible. Ne pas appliquer la migration depu
 - Tests ciblés scraper, parseurs enregistrés et dossier RLS : verts.
 - `tests/pg/embedded.sh` sur Postgres isolé : migration 213 chargée ; les neuf `search_path`
   constatés, et `saved/sent` devient `saved/wishlist`.
-- `npm audit --omit=dev` : 10 avis restants, détaillés ci-dessus.
+- `npm audit --omit=dev` : 2 avis PostCSS restants, détaillés ci-dessus.

@@ -14,9 +14,6 @@ alter table public.opportunity add constraint opportunity_expired_check check (
     'copy_of_expired','aggregator_age'))
   and (expired_evidence is null or char_length(expired_evidence) <= 300)
 );
-grant execute on function public.billing_apply(
-  text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb
-) to anon, authenticated;
 alter function public.kairo_pre_request() reset search_path;
 alter function reseau.person_search_tsv_update() reset search_path;
 alter function reseau.fact_search_tsv_update() reset search_path;

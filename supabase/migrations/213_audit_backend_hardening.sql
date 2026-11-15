@@ -11,10 +11,6 @@ alter function reseau.organization_alias_normalize() set search_path = '';
 alter function reseau.organization_canonical_alias() set search_path = '';
 alter function reseau.search_people(text) set search_path = '';
 
-revoke execute on function public.billing_apply(
-  text,text,text,uuid,text,text,text,text,timestamptz,timestamptz,jsonb
-) from anon, authenticated;
-
 create index if not exists application_opportunity_fk_idx
   on public.application (opportunity_id);
 create index if not exists mail_message_process_fk_idx
@@ -54,7 +50,7 @@ grant execute on function public.kairo_offer_expire_deadlines(date,boolean) to s
 create or replace function public.application_saved_step_guard() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin
-  if new.status = 'saved' and new.current_step is distinct from 'wishlist' then
+  if new.status = 'saved' and new.current_step = 'sent' then
     new.current_step := 'wishlist';
   end if;
   return new;

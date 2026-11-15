@@ -461,8 +461,10 @@ def run_head(
             ).execute().data
             or 0
         )
-    except Exception:  # noqa: BLE001 — migration 213 absente : compatibilité au déploiement
-        past = 0
+    except Exception as exc:  # noqa: BLE001 — PostgREST porte son code sous plusieurs formes
+        if "PGRST202" not in f"{getattr(exc, 'code', '')} {exc}":
+            raise
+        past = 0  # migration 213 absente : compatibilité pendant le déploiement
     report: Counter = Counter()
     report["deadlines dépassées"] = past
     unread = load_unread(client, targets.values())
