@@ -1,5 +1,5 @@
--- 210 — Règles de candidature déclarées par la personne et faits du formulaire.
--- Additive ; jamais appliquée par cette branche. Retour : rollback/210_inbox_declared_rules_down.sql.
+-- 212 — Règles de candidature déclarées par la personne et faits du formulaire.
+-- Additive ; jamais appliquée par cette branche. Retour : rollback/212_inbox_declared_rules_down.sql.
 
 create table public.company_apply_rule (
   id uuid primary key default gen_random_uuid(),
