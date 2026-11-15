@@ -76,25 +76,25 @@ l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est to
 
 ## 4. Mise en service — ce que fait Cowork, dans l'ordre
 
-Rien n'est créé par la session. **Les secrets ne sont créés ni par une session ni par Cowork :
-Ben les crée et les colle lui-même** (clé Resend, `SENTINELLE_RPC_SECRET`,
-`SENTINELLE_STATE_KEY`, étapes marquées « Ben »). Cowork fait tout le reste. Vérifier d'abord
-l'existant : `railway service list`, bucket inexistant, migration 210 non appliquée
-(`supabase migration list --linked`).
+La connexion des deux comptes internes ne dépend plus d'une boîte mail. Cowork applique les
+migrations, puis lance un script local qui crée ou retrouve les comptes par l'API Auth Admin
+(sans e-mail, déjà confirmés), fait tourner leurs mots de passe et le jeton RPC, applique leur
+configuration interne et pose les cinq variables Railway par entrée standard. Aucun secret n'est
+affiché ni écrit sur disque. Vérifier d'abord l'existant avec `railway service list` et
+`supabase migration list --linked`.
 
 1. **Migration 210** : l'appliquer (additive, rejouable ; testée sur Postgres local :
    `scraper/tests/test_sentinelle_db.py`, `test_paywall_db.py`, `test_signup_attribution_db.py`,
    `test_safeupdate_db.py`), puis `supabase migration repair --status applied 210 --linked` si
    elle passe par le MCP.
-2. **Boîte mail** (décision de Ben, § 5 ; défaut recommandé) : Resend › Receiving → noter
-   l'adresse gérée du compte, de la forme `<id>.resend.app`. Les deux adresses de la sentinelle
-   sont `libre@<id>.resend.app` et `abonne@<id>.resend.app`. Aucun DNS, aucun webhook (la
-   sentinelle lit par l'API).
-3. **Clé Resend (Ben)** : Resend › API Keys › créer `kairo-sentinelle`, **Full access** (la lecture des
-   e-mails reçus n'existe pas en « Sending access »). Elle sert aux deux usages
-   (`RESEND_API_KEY`). Ben la colle dans les variables du service (étape 5), avec les deux autres
-   secrets : `SENTINELLE_RPC_SECRET` (`openssl rand -hex 32`) et `SENTINELLE_STATE_KEY`
-   (`openssl rand -base64 32`). Cowork crée le service sans elles, puis Ben les ajoute.
+2. **Migration 213** : l'appliquer après la 210. Elle ajoute seulement la RPC
+   `sentinel_setup_password_accounts`, `security definer`, exécutable par `service_role` seule ;
+   la sentinelle en production ne reçoit jamais cette clé.
+3. **Comptes et variables** : depuis le Mac, avec la `service_role` déjà dans `scraper/.env` :
+   `bash scripts/sentinelle/setup-password-accounts.sh`. Rejouable : les comptes ne sont pas
+   recréés, les mots de passe et le jeton RPC tournent. Contrôle sans mutation : ajouter
+   `--dry-run`. Les adresses fixes `sentinelle-libre@kairocareer.app` et
+   `sentinelle-abonne@kairocareer.app` ne reçoivent aucun message.
 4. **Bucket Railway** `kairo-sentinelle-state` dans le projet `kairo`, région `ams` (comme
    `kairo-backups`). Pas `kairo-sentinelle` : c'est le nom du service, et les références
    `${{nom.VARIABLE}}` ne doivent pas se confondre.
@@ -103,18 +103,12 @@ l'existant : `railway service list`, bucket inexistant, migration 210 non appliq
    cron `17 * * * *`, restart policy **NEVER**, watch patterns de `railway.json` : `src/**`, `package*.json`, `tsconfig.json`, `Dockerfile`
    sous `/sentinelle`), région
    `europe-west4`, pas de domaine, pas de volume. Variables : tableau ci-dessous.
-   **Premier lancement à la main** (« Run now ») avec `SENTINELLE_ONLY=email-link,email-code` : il
-   INSCRIT les deux comptes par `/login` (la seule fois où l'inscription est testée ; Supabase crée
-   le compte dès l'envoi du lien). Attendu : `email-link` vert (le correctif lien-scanner est en
-   prod depuis le 02/11) ; `email-code` vert si les gabarits avec le code sont posés dans Supabase,
-   sinon en avertissement — dans ce cas, lancer `scripts/auth/email-templates.mjs` (chantier
-   lien-scanner), puis poser `SENTINELLE_REQUIRE_CODE=1`.
-6. **Base (Ben, il porte le secret)** (après ce premier lancement) : `scripts/sentinelle/setup.sql`
-   dans l'éditeur SQL Supabase, trois valeurs à remplacer (le jeton = la même valeur que `SENTINELLE_RPC_SECRET`, les deux adresses). Il pose
-   le jeton, marque les deux comptes internes (budget d'IA → 0 $), donne l'accès à l'abonné sans
-   Stripe, marque son accueil fait, et affiche un contrôle (deux lignes, budget 0, abonné `pro`
-   `active` sans Stripe, accueil fait).
-7. Retirer `SENTINELLE_ONLY`, relancer à la main une fois : toutes les étapes tournent ;
+   La reconnexion ordinaire utilise le grant Supabase `password` avec la clé anon et pose les
+   cookies SSR de l'app. Les étapes `email-link` / `email-code` restent disponibles si une boîte
+   et une clé de lecture sont ajoutées plus tard ; sans boîte, elles sont simplement sautées.
+6. Relancer à la main une fois : `checkout`, `pages` et `wishlist` utilisent les comptes par mot
+   de passe ; Checkout s'arrête toujours sur la page Stripe, sans carte ni paiement.
+7. Réglages › Santé doit montrer le passage, puis laisser le cron.
    Réglages › Santé montre le passage. Puis laisser le cron.
 
 ### Variables du service `kairo-sentinelle`
@@ -123,10 +117,12 @@ l'existant : `railway service list`, bucket inexistant, migration 210 non appliq
 |---|---|---|
 | `SUPABASE_URL` | `https://ealoldcwufvzytyhonpi.supabase.co` | publique |
 | `SUPABASE_ANON_KEY` | la clé anon (publique, celle du navigateur) | Supabase › Project Settings › API, ou `NEXT_PUBLIC_SUPABASE_ANON_KEY` de Vercel — **jamais la service-role** |
-| `SENTINELLE_RPC_SECRET` | `openssl rand -hex 32` (secret) | **généré par Ben** ; la même valeur va dans `setup.sql` |
-| `SENTINELLE_LIBRE_EMAIL` | `libre@<id>.resend.app` | § 4.2 |
-| `SENTINELLE_ABONNE_EMAIL` | `abonne@<id>.resend.app` | § 4.2 |
-| `RESEND_API_KEY` | clé `kairo-sentinelle` (secret) | **créée par Ben**, § 4.3 |
+| `SENTINELLE_RPC_SECRET` | secret aléatoire | posé par `setup-password-accounts.sh` et la RPC 213 |
+| `SENTINELLE_LIBRE_EMAIL` | `sentinelle-libre@kairocareer.app` | posé par le script, boîte inexistante |
+| `SENTINELLE_ABONNE_EMAIL` | `sentinelle-abonne@kairocareer.app` | posé par le script, boîte inexistante |
+| `SENTINELLE_LIBRE_PASSWORD` | secret aléatoire | posé par `setup-password-accounts.sh` |
+| `SENTINELLE_ABONNE_PASSWORD` | secret aléatoire | posé par `setup-password-accounts.sh` |
+| `RESEND_API_KEY` | clé d'envoi (secret) | déjà requise pour alertes/résumé ; ne permet pas nécessairement la lecture |
 | `KAIRO_ALERT_TO` | l'adresse d'alerte de Ben | la même que sur `kairo-scan` (`${{kairo-scan.KAIRO_ALERT_TO}}`) |
 | `KAIRO_ALERT_FROM` | `Kairo <alertes@kairocareer.app>` | comme `kairo-scan` |
 | `SENTINELLE_STATE_KEY` | `openssl rand -base64 32` (secret) | **généré par Ben** ; perdue = la sentinelle repart de zéro, rien d'autre |
