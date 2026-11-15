@@ -67,6 +67,13 @@ while IFS=$'\t' read -r d b; do
     [ -n "$st" ] && [ "$st" = "$head" ] && merged=1
   fi
 
+  # Branche neuve sans aucun commit (une session vient de partir de main) : jamais « fusionnée ».
+  if [ $merged = 1 ] && [ "$b" != "-" ] && [ "$(git reflog show --format=%H "refs/heads/$b" 2>/dev/null | wc -l | tr -d ' ')" -le 1 ]; then
+    merged=0
+  fi
+  # Le worktree de déploiement (détaché) n'est jamais touché, où qu'il soit.
+  case "$name" in deploy) log "gardé     deploy"; continue;; esac
+
   if [ $merged = 1 ] && [ $clean = 1 ]; then
     log "supprimé  $name ($b, fusionné)"
     drop_deps "$d"
