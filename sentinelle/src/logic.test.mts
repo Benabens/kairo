@@ -26,6 +26,7 @@ describe("config", () => {
     assert.equal(cfg.landingUrl, "https://kairocareer.app");
     assert.equal(cfg.resendSendKey, null);
     assert.equal(cfg.rpcSecret, null);
+    assert.deepEqual(cfg.passwords, { libre: null, abonne: null });
     assert.equal(cfg.alertTo, null);
     assert.equal(cfg.bucket, null);
     assert.equal(cfg.emailEveryHours, 4);

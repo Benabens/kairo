@@ -15,6 +15,8 @@ export interface Config {
   /** Jeton partagé avec `sentinel_record` (migration 210). */
   rpcSecret: string | null;
   accounts: Record<AccountKey, string | null>;
+  /** Mots de passe des comptes internes ; absents, la reconnexion par e-mail reste disponible. */
+  passwords: Record<AccountKey, string | null>;
   /** Clé Resend qui ENVOIE les alertes. */
   resendSendKey: string | null;
   /** Clé Resend qui LIT les e-mails reçus par les comptes de la sentinelle. */
@@ -102,6 +104,10 @@ export function loadConfig(env: Env = process.env): Config {
     supabaseAnonKey: str(env, "SUPABASE_ANON_KEY"),
     rpcSecret: str(env, "SENTINELLE_RPC_SECRET"),
     accounts,
+    passwords: {
+      libre: str(env, "SENTINELLE_LIBRE_PASSWORD"),
+      abonne: str(env, "SENTINELLE_ABONNE_PASSWORD"),
+    },
     resendSendKey,
     resendReadKey: str(env, "SENTINELLE_RESEND_READ_KEY") ?? resendSendKey,
     alertTo: email(env, "KAIRO_ALERT_TO"),

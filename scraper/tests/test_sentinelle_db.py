@@ -27,6 +27,9 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défin
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
 MIGRATION = (SQL / "migrations" / "210_sentinelle.sql").read_text(encoding="utf-8")
+PASSWORD_SETUP = (SQL / "migrations" / "213_sentinelle_password_setup.sql").read_text(
+    encoding="utf-8"
+)
 ROLLBACK = (SQL / "rollback" / "210_sentinelle_down.sql").read_text(encoding="utf-8")
 SECRET = "s" * 40
 
@@ -224,6 +227,40 @@ def test_a_marked_account_gets_no_ai_budget_and_leaves_the_launch_counter(cur):
     as_owner(cur)
     cur.execute("select (public.launch_stats(date '2026-01-01')->'totals'->>'signups')::int")
     assert cur.fetchone()[0] == before - 1
+
+
+def test_password_setup_is_service_role_only_and_configures_both_accounts(cur):
+    libre = make_user(cur, "sentinelle-libre@kairocareer.app")
+    abonne = make_user(cur, "sentinelle-abonne@kairocareer.app")
+    as_admin(cur)
+    cur.execute(PASSWORD_SETUP)
+    cur.execute("set local role service_role")
+    cur.execute(
+        "select public.sentinel_setup_password_accounts(%s, %s, %s)",
+        ("n" * 64, libre, abonne),
+    )
+    as_admin(cur)
+    cur.execute(
+        "select i.label, q.monthly_usd, s.plan, s.status, s.stripe_customer_id, "
+        "p.onboarded_at is not null, p.alert_email "
+        "from public.kairo_internal_account i "
+        "join public.llm_quota q on q.user_id = i.user_id "
+        "left join public.subscription s on s.user_id = i.user_id "
+        "left join public.profile p on p.user_id = i.user_id "
+        "where i.user_id in (%s, %s) order by i.label",
+        (libre, abonne),
+    )
+    rows = cur.fetchall()
+    assert rows[0] == ("sentinelle-abonne", 0, "pro", "active", None, True, False)
+    assert rows[1][:2] == ("sentinelle-libre", 0)
+    assert rows[1][2:] == (None, None, None, False, None)
+
+    as_user(cur, libre, "sentinelle-libre@kairocareer.app")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        cur.execute(
+            "select public.sentinel_setup_password_accounts(%s, %s, %s)",
+            ("x" * 64, libre, abonne),
+        )
 
 
 def test_replayable_and_rollback_gives_back_launch_stats(cur):

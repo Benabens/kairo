@@ -6,7 +6,7 @@
 import type { Browser, BrowserContext } from "playwright";
 import { newContext, sessionOf } from "./browser.js";
 import type { Config } from "./config.js";
-import { loginByEmail } from "./login.js";
+import { loginByEmail, loginByPassword } from "./login.js";
 import type { ResendInbox } from "./mail.js";
 import { emailsInLastDay, noteLoginEmail, type State } from "./state.js";
 import type { AccountKey } from "./types.js";
@@ -77,6 +77,16 @@ export class RunContext {
       } finally {
         await page.close();
       }
+    }
+    const password = this.cfg.passwords[account];
+    if (password) {
+      const refused = await loginByPassword(this.cfg, ctx, this.address(account), password);
+      if (!refused) {
+        this.contexts.set(account, ctx);
+        return ctx;
+      }
+      await ctx.close();
+      throw new StepError(`connexion par mot de passe impossible : ${refused}`);
     }
     const refused = !this.inbox
       ? new StepError("pas de session gardée et pas de clé de lecture Resend pour se reconnecter", "skip")
