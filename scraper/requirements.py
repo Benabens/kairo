@@ -462,6 +462,15 @@ def normalize(req: dict) -> tuple[dict, list[str]]:
             notes.append(f"duration_months={dur['value']!r} → {cited:g} (durée citée)")
             dur["value"] = cited
         out["duration_months"] = dur
+    wa = dict(out.get("work_authorization") or {})
+    if wa.get("value") == "required_no_sponsorship" and not fit.no_sponsorship_cited(
+        str(wa.get("quote") or "")
+    ):
+        notes.append(
+            "work_authorization=required_no_sponsorship : "
+            "citation sans refus explicite de sponsoring"
+        )
+        out["work_authorization"] = {"value": None, "quote": ""}
     return out, notes
 
 

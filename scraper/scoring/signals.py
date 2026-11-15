@@ -36,7 +36,8 @@ from .geo import countries_of, region_of
 # À incrémenter quand la lecture change : les annonces sont alors relues (rerank.py).
 # 2 (13/10/2026) : tournures françaises du niveau, stage de six mois en France, type de
 # contrat d'une annonce rangée en stage (`role`). 4 (21/10) : une région à la place d'un lieu.
-VERSION = 5
+# 6 (15/11) : une exigence historique ne vaut refus de sponsoring qu'avec une citation explicite.
+VERSION = 6
 
 _TEXT_EXPECTED = frozenset({"internship", "job"})  # espaces où une annonce a un texte
 _LEVEL_RANK = {"bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
@@ -752,6 +753,10 @@ def _sponsorship(description: str, requirements: dict) -> dict:
         extracted.get("value")
     )
     quote = str(extracted.get("quote") or "")
+    # Les exigences historiques n'ont pas toutes repassé la validation actuelle : un droit au
+    # travail à obtenir avant l'embauche ne prouve pas que l'employeur refuse de sponsoriser.
+    if value == "refused" and not fit.no_sponsorship_cited(quote):
+        value = None
     # Une extraction qui dit « proposé » en citant un refus ne fait pas foi : le texte tranche.
     contradicted = value == "offered" and any(rx.search(quote) for rx in _REFUSED_RES)
     if value and not contradicted:
