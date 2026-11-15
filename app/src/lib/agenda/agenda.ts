@@ -178,7 +178,21 @@ export function agendaEntries(input: {
       echeance: null,
     });
   }
-  return out.sort(compareEntries);
+  // Les mêmes échéances peuvent arriver par plusieurs lectures (bilan, e-mail, saisie). À
+  // l'écran, une candidature n'a qu'une échéance d'un type donné pour un jour donné. On ne
+  // rapproche ni les entreprises ni les titres : l'identifiant de candidature est la preuve.
+  const unique = new Map<string, AgendaEntry>();
+  for (const entry of out) {
+    const e = entry.echeance;
+    const key = e?.applicationId && e.dueDay
+      ? `application:${e.applicationId}:${e.dueDay}:${e.kind}`
+      : entry.id;
+    const previous = unique.get(key);
+    if (!previous || `${e?.createdAt ?? ""}:${e?.id ?? entry.id}` < `${previous.echeance?.createdAt ?? ""}:${previous.echeance?.id ?? previous.id}`) {
+      unique.set(key, entry);
+    }
+  }
+  return [...unique.values()].sort(compareEntries);
 }
 
 export function compareEntries(a: AgendaEntry, b: AgendaEntry): number {
