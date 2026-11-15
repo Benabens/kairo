@@ -910,6 +910,8 @@ def profile_for(client) -> dict:
     """Le profil d'éligibilité du compte pour lequel `client` agit : le fichier `me.yaml`
     pour le propriétaire (c'est le sien), ce que le compte a déclaré dans l'app pour tout
     autre — jamais le fichier du propriétaire prêté à quelqu'un d'autre."""
+    if getattr(client, "kairo_is_owner", False):
+        return fit.load_me()
     rows = (
         client.table("profile")
         .select(_PROFILE_COLUMNS)

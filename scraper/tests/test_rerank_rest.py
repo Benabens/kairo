@@ -222,11 +222,13 @@ def test_the_catalogue_knows_what_each_posting_says_and_which_copies_are_the_sam
 def test_the_owner_reading_is_the_interest_score_corrected_for_him(admin):
     mine = readings(admin, OWNER_ID)
     meta = mine[("Software Engineering Intern", "Snap")]
-    assert (meta["base"], meta["score"], meta["flags"]) == (96, 53, ["geo:visa"])
+    # Rank-v7 (docs/RANKING.md § 15) : un visa à obtenir reste signalé, la note garde son intérêt.
+    assert (meta["base"], meta["score"], meta["flags"]) == (96, 96, ["geo:visa"])
     assert meta["reason"].startswith("États-Unis : visa à obtenir")
     assert meta["llm_version"] == "llm-v1"  # la note d'IA n'est ni refaite ni périmée
     naver = next(v for (title, _), v in mine.items() if "NAVER" in title)
-    assert (naver["base"], naver["score"]) == (92, 5)
+    # 92 × 0,9 (sans texte) × 0,3 (langue) : « hors zone » ne compte plus (rank-v7).
+    assert (naver["base"], naver["score"]) == (92, 25)
     # Sans texte : en plus du lieu et de la langue, son niveau n'a pas pu être vérifié.
     assert naver["flags"] == ["geo:hors-zone", "niveau:à-vérifier", "langue:non-parlée"]
     stage = mine[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]
@@ -503,7 +505,8 @@ def test_the_job_of_an_account_reads_again_what_the_catalogue_marks_stale(admin,
         rerank.main()
     assert "1 annonce(s) lue(s)" in capsys.readouterr().out
     stage = readings(admin, ALICE_ID)[STAGE]
-    assert "geo:hors-zone" in stage["flags"] and stage["score"] < stage["base"]
+    # Relue : le nouveau lieu est signalé ; depuis le rank-v7, « hors zone » ne baisse plus la note.
+    assert "geo:hors-zone" in stage["flags"] and stage["score"] == stage["base"]
 
     admin.execute(
         "update public.opportunity set location = 'Paris, France' where company = 'Sagemcom'"

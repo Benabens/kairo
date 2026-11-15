@@ -129,6 +129,9 @@ def test_no_view_or_function_exposes_the_dossier(db):
         "and not (n.nspname = 'public' and p.proname = 'apply_job_guard' and not p.prosecdef) "
         # La lecture groupée du shell (190) relit les candidatures comme le shell les lisait (sans
         # `dossier_previous`) : SECURITY INVOKER, même politique RLS que la lecture directe.
-        "and not (n.nspname = 'public' and p.proname = 'shell_bundle' and not p.prosecdef)"
+        "and not (n.nspname = 'public' and p.proname = 'shell_bundle' and not p.prosecdef) "
+        # Le badge « vidéo requise » de l'Inbox (203) ne lit que `required` / `expects` des champs
+        # du dossier, des candidatures du compte : SECURITY INVOKER, même politique RLS.
+        "and not (n.nspname = 'public' and p.proname = 'inbox_standing' and not p.prosecdef)"
     )
     assert cur.fetchall() == []
