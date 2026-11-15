@@ -10,9 +10,14 @@ import type { RunContext } from "../context.js";
 import type { StepResult } from "../types.js";
 
 export const PRICES = {
-  monthly: { radio: /mensuel/i, page: /\b9\s€/, stripe: /\b9,00\s€/ },
-  yearly: { radio: /annuel/i, page: /\b79\s€/, stripe: /\b79,00\s€/ },
+  monthly: { radio: /mensuel/i, page: /\b9\s€/, stripe: stripeAmount(9) },
+  yearly: { radio: /annuel/i, page: /\b79\s€/, stripe: stripeAmount(79) },
 };
+
+/** Stripe localise le montant : `79,00 €` en français, `€79.00` en anglais. */
+export function stripeAmount(amount: number): RegExp {
+  return new RegExp(`(?:€\\s*${amount}(?:[.,]00)?\\b|\\b${amount}(?:[.,]00)?\\s*€)`);
+}
 
 export async function checkout(run: RunContext): Promise<StepResult> {
   const { cfg } = run;
