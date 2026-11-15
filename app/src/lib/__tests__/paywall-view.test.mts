@@ -9,11 +9,11 @@ const { paywallView, yearlyPerMonth } = await import("../paywall-view");
 const base = { status: "none", hasCustomer: false, closed: true, billing: null, checkoutOpen: true } as const;
 
 describe("page d'abonnement", () => {
-  it("compte jamais abonné, Kairo fermé : s'abonner pour entrer, données des anciens comptes conservées", () => {
+  it("compte neuf : s'abonner pour entrer, sans texte d'ancien compte", () => {
     const v = paywallView(base);
     assert.equal(v.kind, "subscribe");
     assert.equal(v.title, "Abonne-toi pour entrer dans Kairo");
-    assert.match(v.note ?? "", /Tout est conservé/);
+    assert.equal(v.note, null);
     assert.equal(v.action, "checkout");
   });
 

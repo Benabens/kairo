@@ -67,7 +67,7 @@ function QuotaChip() {
   }, [state.owner]);
   const q = s?.quota;
   if (state.owner || !q) return null;
-  const left = Math.max(0, q.limits.llm_scores_per_day - q.usage.scoresToday);
+  const left = q.scoresRemaining;
   const out = q.capReached || q.exhausted.includes("llm_scores_per_day");
   return (
     <Link className={`quota-chip${out ? " out" : ""}`} href="/reglages#abonnement" title={`${q.usage.scoresToday} / ${q.limits.llm_scores_per_day} offres notées par l'IA aujourd'hui`}>

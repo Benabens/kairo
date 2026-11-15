@@ -60,6 +60,7 @@ export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }
       <Field
         name="headline"
         label="Ce que tu cherches"
+        optional
         help="Une phrase, comme tu le dirais à un recruteur. C'est ce qui pèse le plus sur la note."
         error={errors.headline}
       >
@@ -71,7 +72,6 @@ export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }
             className="field-in field-area"
             rows={3}
             maxLength={HEADLINE_MAX}
-            required
             autoFocus
             placeholder="Étudiante en master d'informatique, je cherche un stage de 6 mois en machine learning à partir de février 2027."
           />
@@ -263,9 +263,12 @@ export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }
           {state.failure}
         </p>
       ) : null}
-      <button className="btn btn-primary btn-block welcome-go" disabled={pending}>
-        {pending || state.goTo ? "Enregistrement…" : gmail ? "Continuer vers Google" : "Voir mes offres"}
-      </button>
+      <div className="welcome-actions">
+        <button className="btn btn-ghost" disabled={pending}>Plus tard</button>
+        <button className="btn btn-primary welcome-go" disabled={pending}>
+          {pending || state.goTo ? "Enregistrement…" : gmail ? "Continuer vers Google" : "Voir mes offres"}
+        </button>
+      </div>
     </form>
   );
 }

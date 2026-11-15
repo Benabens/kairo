@@ -53,6 +53,8 @@ export interface QuotaStatus {
   limits: PlanLimits;
   capUsd: number;
   usage: UsageSummary;
+  /** Source unique du « reste aujourd'hui » affiché dans le shell et Réglages. */
+  scoresRemaining: number;
   /** Plafond de dépense atteint : scoring par règles seul jusqu'au mois suivant. */
   capReached: boolean;
   /** Quotas du jour / du mois épuisés. */
@@ -66,5 +68,10 @@ export function quotaStatus(usage: UsageSummary, overrides?: Record<string, unkn
   if (usage.scoresToday >= limits.llm_scores_per_day) exhausted.push("llm_scores_per_day");
   if (usage.deadlinesToday >= limits.deadline_extractions_per_day) exhausted.push("deadline_extractions_per_day");
   if (usage.dossiersMonth >= limits.apply_dossiers_per_month) exhausted.push("apply_dossiers_per_month");
-  return { limits, capUsd, usage, capReached: usage.spendMonthUsd >= capUsd, exhausted };
+  return {
+    limits, capUsd, usage,
+    scoresRemaining: Math.max(0, limits.llm_scores_per_day - usage.scoresToday),
+    capReached: usage.spendMonthUsd >= capUsd,
+    exhausted,
+  };
 }

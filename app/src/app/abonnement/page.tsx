@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountExportButton } from "@/components/billing/account-export-button";
+import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { KairoLockup } from "@/components/shell/brand";
 import { checkoutClosedReason } from "@/lib/billing-server";
@@ -112,10 +113,9 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
             <a className="btn btn-ghost" href="/auth/signout">Se déconnecter</a>
           </div>
           <GmailRevoke />
-          <p>
-            Une question, ou supprimer ton compte et ses données&nbsp;: écris à <a href={CONTACT_MAIL}>{CONTACT_EMAIL}</a>.
-          </p>
+          <p>Une question&nbsp;: écris à <a href={CONTACT_MAIL}>{CONTACT_EMAIL}</a>.</p>
         </section>
+        <DeleteAccountSection />
         <LegalFooter />
       </div>
     </main>

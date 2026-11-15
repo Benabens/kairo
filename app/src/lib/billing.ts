@@ -37,6 +37,8 @@ export interface SubscriptionUpdate {
   plan: Plan | null;
   status: string | null;
   currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean | null;
+  cancelAt: string | null;
   trialEnd: string | null;
   limits: Record<string, string> | null;
 }
@@ -88,6 +90,8 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
     plan: null as Plan | null,
     status: null as string | null,
     currentPeriodEnd: null as string | null,
+    cancelAtPeriodEnd: null as boolean | null,
+    cancelAt: null as string | null,
     trialEnd: null as string | null,
     limits: null as Record<string, string> | null,
   };
@@ -120,6 +124,8 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
         plan: "pro",
         status,
         currentPeriodEnd: iso(periodEnd),
+        cancelAtPeriodEnd: sub.cancel_at_period_end,
+        cancelAt: iso(sub.cancel_at),
         trialEnd: iso(sub.trial_end),
         limits: limitsOf(sub),
       };

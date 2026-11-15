@@ -96,7 +96,7 @@ function ago(iso: string | null): string {
 
 /** Où vit l'offre, dans les mots du glossaire : un signal (pas trié) ou une candidature. */
 export function ficheContext(opp: OpportunityWithApplication): string {
-  return opp.application ? "Candidature" : "Signal";
+  return opp.application ? "Candidature" : "Offre";
 }
 
 /** Copier l'adresse de la fiche : l'outil de l'en-tête (l'annonce d'origine est une puce de la fiche). */

@@ -207,8 +207,12 @@ def test_documents_and_captures_stay_in_their_users_folder(db):
     as_user(cur, alice)
     cur.execute("select name from storage.objects order by name")
     assert [r[0] for r in cur.fetchall()] == sorted([f"{alice}/cv.pdf", f"{alice}/x/before.png"])
+    # Depuis la 209 (suppression du compte), il efface les siennes, jamais celles d'un autre.
     cur.execute("delete from storage.objects where bucket_id = 'apply-captures'")
-    assert cur.rowcount == 0
+    assert cur.rowcount == 1
+    cur.execute("reset role")
+    cur.execute("select name from storage.objects where bucket_id = 'apply-captures'")
+    assert [r[0] for r in cur.fetchall()] == [f"{bob}/y/before.png"]
 
     cur.execute("reset role")
     cur.execute("select bool_or(public) from storage.buckets where id like 'apply-%'")
