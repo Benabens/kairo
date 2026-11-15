@@ -112,6 +112,45 @@ export interface LoginOutcome {
   parsed: LoginEmail | null;
 }
 
+interface PasswordConfig {
+  supabaseUrl: string | null;
+  supabaseAnonKey: string | null;
+  appUrl: string;
+}
+
+/**
+ * Connexion des seuls comptes internes par le grant `password`. `@supabase/ssr` produit exactement
+ * les cookies `sb-<ref>-auth-token` que lisent le middleware et les clients serveur de l'app.
+ */
+export async function loginByPassword(cfg: PasswordConfig, ctx: BrowserContext, address: string, password: string): Promise<string | null> {
+  if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return "SUPABASE_URL / SUPABASE_ANON_KEY absentes";
+  const jar = new Map<string, string>();
+  const sb = createServerClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      setAll: (cookies) => {
+        for (const cookie of cookies) jar.set(cookie.name, cookie.value);
+      },
+    },
+  });
+  const { error } = await sb.auth.signInWithPassword({ email: address, password });
+  if (error) return `Supabase refuse le mot de passe (${error.code ?? error.status ?? "erreur"})`;
+  const host = new URL(cfg.appUrl).hostname;
+  await ctx.addCookies(
+    [...jar].map(([name, value]) => ({
+      name,
+      value,
+      domain: host,
+      path: "/",
+      secure: true,
+      httpOnly: false,
+      sameSite: "Lax" as const,
+      expires: -1,
+    })),
+  );
+  return null;
+}
+
 /** Une connexion par lien complète, avec ou sans faux scanner devant. */
 export async function loginByEmail(
   run: RunContext,

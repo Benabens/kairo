@@ -26,13 +26,14 @@ describe("config", () => {
     assert.equal(cfg.landingUrl, "https://kairocareer.app");
     assert.equal(cfg.resendSendKey, null);
     assert.equal(cfg.rpcSecret, null);
+    assert.deepEqual(cfg.passwords, { libre: null, abonne: null });
     assert.equal(cfg.alertTo, null);
     assert.equal(cfg.bucket, null);
     assert.equal(cfg.emailEveryHours, 4);
     assert.equal(cfg.failsBeforeAlert, 2);
   });
-  it("la clé de lecture Resend reprend la clé d'envoi à défaut", () => {
-    assert.equal(loadConfig({ RESEND_API_KEY: "re_x" }).resendReadKey, "re_x");
+  it("une clé d'envoi Resend n'active jamais implicitement la lecture", () => {
+    assert.equal(loadConfig({ RESEND_API_KEY: "re_x" }).resendReadKey, null);
     assert.equal(loadConfig({ RESEND_API_KEY: "re_x", SENTINELLE_RESEND_READ_KEY: "re_y" }).resendReadKey, "re_y");
   });
   it("refuse une clé d'état qui n'a pas 32 octets, une adresse http, deux comptes identiques", () => {
