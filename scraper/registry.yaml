@@ -112,10 +112,12 @@ sources:
   # citadelsecurities.com ; le robots.txt de ce dernier sert un défi, lu comme absent).
   # `owner_only: true` ÉCRIT : leurs conditions limitent l'usage au privé — le réglage global
   # qui ouvre les sources `tos_restricted` ne les ouvre pas.
-  - {company: Citadel, provider: citadel, slug: www.citadel.com, tos_restricted: true,
+  # Éteintes le 15/11 : les réponses enregistrées de production ne respectent plus le
+  # contrat des parseurs (sitemaps Citadel illisibles ; Meta sans JobPosting). Aucun contournement.
+  - {company: Citadel, provider: citadel, slug: www.citadel.com, enabled: false, tos_restricted: true,
      owner_only: true, params: {host: www.citadel.com},
      careers_url: "https://www.citadel.com/careers/open-opportunities/"}
-  - {company: Citadel Securities, provider: citadel, slug: www.citadelsecurities.com,
+  - {company: Citadel Securities, provider: citadel, slug: www.citadelsecurities.com, enabled: false,
      tos_restricted: true, owner_only: true, params: {host: www.citadelsecurities.com},
      careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"}
   # Meta (règle du 21/10, `tos_restricted`) : sitemap des offres (numéros seuls), puis le bloc
@@ -124,7 +126,7 @@ sources:
   # migration 171 — sans elle le board n'est pas lu), `students_only` (stages et premiers
   # postes seulement), `max_reads: 300` (≈ 5 min par passe ; le premier passage sur ses ≈ 1 240
   # annonces s'étale sur quatre à cinq jours).
-  - {company: Meta, provider: meta, slug: www.metacareers.com, tos_restricted: true,
+  - {company: Meta, provider: meta, slug: www.metacareers.com, enabled: false, tos_restricted: true,
      params: {needs_memory: true, students_only: true, max_reads: 300},
      careers_url: "https://www.metacareers.com/jobs"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
@@ -208,7 +210,8 @@ sources:
      season: true, careers_url: "https://www.radixtrading.com/"}
   - {company: Radix Trading, provider: greenhouse, slug: radixexperienced,
      careers_url: "https://www.radixtrading.com/"}
-  - {company: Old Mission, provider: greenhouse, slug: oldmissioncapital,
+  # Board supprimé par Greenhouse (404 quotidien constaté jusqu'au 15/11).
+  - {company: Old Mission, provider: greenhouse, slug: oldmissioncapital, enabled: false,
      careers_url: "https://www.oldmissioncapital.com/careers"}
   - {company: Man Group, provider: greenhouse, slug: mangroup,
      careers_url: "https://www.man.com/careers"}

@@ -16,12 +16,14 @@
     <string>llm_worker.py</string>
     <string>--backend</string>
     <string>claude-cli</string>
-    <string>--once</string>
+    <string>--loop</string>
+    <string>--interval</string>
+    <string>900</string>
   </array>
   <key>WorkingDirectory</key>
   <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
-  <key>StartInterval</key>
-  <integer>900</integer>
+  <key>KeepAlive</key>
+  <true/>
   <key>StandardOutPath</key>
   <string>/Users/abensurbenjamin/Library/Logs/kairo/llm-worker.log</string>
   <key>StandardErrorPath</key>

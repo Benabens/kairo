@@ -501,24 +501,24 @@ class OwnerLaunchAgentTests(unittest.TestCase):
         for key in ("StandardOutPath", "StandardErrorPath"):
             self.assertIn("/Library/Logs/kairo/capture-worker.", self.agent[key])
 
-    def test_a_template_that_was_not_filled_stops_the_worker_instead_of_refusing_every_note(
+    def test_a_template_that_was_not_filled_uses_the_owner_resolved_by_the_database(
         self,
     ) -> None:
-        """Le modèle porte `__ALLOWED_EMAIL__` : installé tel quel, le worker ne saurait pas
-        pour qui il travaille et refuserait chaque note une à une. Il s'arrête en le disant."""
+        """L'adresse du modèle n'est plus une dépendance : db.get_client résout le propriétaire
+        par kairo_owner_id(), puis la voie Capture peut démarrer."""
         placeholder = self.agent["EnvironmentVariables"]["ALLOWED_EMAIL"]
         argv = ["llm_worker.py", "--backend", "claude-cli", "--captures"]
+        client = object()
         with (
             mock.patch.dict(os.environ, {"ALLOWED_EMAIL": placeholder}),
             mock.patch("sys.argv", argv),
             mock.patch.object(llm_worker, "load_dotenv"),
-            mock.patch.object(llm_worker.db, "get_client") as get_client,
-            # Sans le garde-fou, le worker démarrerait sa boucle : le test échoue, il n'attend pas.
-            mock.patch.object(llm_worker, "serve_captures"),
-            self.assertRaisesRegex(SystemExit, "ALLOWED_EMAIL"),
+            mock.patch.object(llm_worker.db, "get_client", return_value=client) as get_client,
+            mock.patch.object(llm_worker, "serve_captures") as serve,
         ):
             llm_worker.main()
-        get_client.assert_not_called()
+        get_client.assert_called_once_with()
+        self.assertIs(serve.call_args.args[0], client)
 
 
 if __name__ == "__main__":

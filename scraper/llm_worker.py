@@ -2342,14 +2342,21 @@ def main() -> None:
         if args.loop:
             stop.wait()  # reste en vie sans rien faire : pas de redémarrages en boucle
         return
-    if "@" not in routing.owner_email():
-        # Fail closed : sans propriétaire connu, impossible de garantir le routage. Vaut aussi
-        # pour un modèle de LaunchAgent installé sans avoir été rempli (`__ALLOWED_EMAIL__`).
-        raise SystemExit(
-            "ALLOWED_EMAIL manquant ou non rempli (LaunchAgent, scraper/.env ou app/.env.local) "
-            "— worker refusé."
-        )
-    client = db.get_client()
+    # Chaque job porte son backend décidé en base. L'identité canonique du propriétaire
+    # vient de kairo_owner_id(), via db.get_client(); aucune adresse locale n'est requise.
+    while True:
+        try:
+            client = db.get_client()
+            break
+        except Exception as exc:  # noqa: BLE001 — une coupure DNS ne tue pas le worker continu
+            if not (args.loop or args.captures):
+                raise
+            print(
+                f"  ⚠ base indisponible ({type(exc).__name__}) — nouvel essai dans 30 s",
+                flush=True,
+            )
+            if stop.wait(30):
+                return
     if args.captures:
         print(
             f"▸ worker {args.backend} — notes de la Capture seulement, en continu · "

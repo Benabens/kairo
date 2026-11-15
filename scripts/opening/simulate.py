@@ -37,7 +37,7 @@ SERVICE_KEY = os.environ["SERVICE_KEY"]
 SCRAPER = Path(__file__).resolve().parents[2] / "scraper"
 
 OWNER_ID = "18142fb3-2c50-439b-b672-07f75ea2f332"
-OWNER_EMAIL = "abensur.benjamin@gmail.com"
+OWNER_EMAIL = os.environ["KAIRO_OWNER_EMAIL"]
 ALICE = "alice.martin@example.com"
 BOB = "bob.durand@example.com"
 MARK = "BEN-PRIVE"  # porté par chaque donnée de Ben (seed.sql)

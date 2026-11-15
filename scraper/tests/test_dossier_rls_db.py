@@ -132,6 +132,8 @@ def test_no_view_or_function_exposes_the_dossier(db):
         "and not (n.nspname = 'public' and p.proname = 'shell_bundle' and not p.prosecdef) "
         # Le badge « vidéo requise » de l'Inbox (203) ne lit que `required` / `expects` des champs
         # du dossier, des candidatures du compte : SECURITY INVOKER, même politique RLS.
-        "and not (n.nspname = 'public' and p.proname = 'inbox_standing' and not p.prosecdef)"
+        "and not (n.nspname = 'public' and p.proname = 'inbox_standing' and not p.prosecdef) "
+        # La 212 conserve l'ancienne implémentation sous ce nom ; SECURITY INVOKER aussi.
+        "and not (n.nspname = 'public' and p.proname = 'inbox_standing_209' and not p.prosecdef)"
     )
     assert cur.fetchall() == []

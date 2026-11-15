@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Rattrapage quotidien Kairo (scraper/nightly_update.sh) : 08:30 heure locale,
-       rejoué au réveil si le Mac dormait. Copie installée dans ~/Library/LaunchAgents/,
+  <!-- Rattrapage quotidien Kairo (scraper/nightly_update.sh) : quatre créneaux de
+       rattrapage ; sans réseau un passage sort et le suivant reprend. Copie installée dans ~/Library/LaunchAgents/,
        chargée avec : launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-nightly.plist -->
   <key>Label</key>
   <string>com.ben.kairo-nightly</string>
@@ -15,12 +15,12 @@
   <key>WorkingDirectory</key>
   <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
   <key>StartCalendarInterval</key>
-  <dict>
-    <key>Hour</key>
-    <integer>8</integer>
-    <key>Minute</key>
-    <integer>30</integer>
-  </dict>
+  <array>
+    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
   <key>StandardOutPath</key>
   <string>/Users/abensurbenjamin/Library/Logs/kairo/launchd.out</string>
   <key>StandardErrorPath</key>

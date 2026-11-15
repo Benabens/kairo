@@ -63,11 +63,19 @@ log "=== DÉMARRAGE rattrapage quotidien (pid $$)"
 SB_HOST=$(grep -E '^SUPABASE_URL=' .env 2>/dev/null | head -1 | sed -E 's#^SUPABASE_URL=["'"'"']?https?://([^/"'"'"']+).*#\1#')
 NET_WAIT=${NIGHTLY_NET_WAIT:-600}; waited=0
 until curl -sS -o /dev/null -m 5 "https://${SB_HOST:-supabase.com}" 2>/dev/null; do
-  if (( waited >= NET_WAIT )); then log "--- réseau toujours absent après ${NET_WAIT}s : on tente quand même"; break; fi
+  if (( waited >= NET_WAIT )); then
+    log "--- réseau toujours absent après ${NET_WAIT}s : rattrapage reporté"
+    exit 75
+  fi
   (( waited == 0 )) && log "--- réseau absent (${SB_HOST:-supabase.com}) : attente jusqu'à ${NET_WAIT}s"
   sleep 15; waited=$((waited + 15))
 done
 (( waited > 0 && waited < NET_WAIT )) && log "--- réseau revenu après ${waited}s"
+
+# Les scripts historiques attendent une adresse, mais sa source de vérité est la base :
+# kairo_owner_id() puis kairo_users. Elle ne vit que dans l'environnement de ce run.
+KAIRO_USER_EMAIL=$(uv run python owner_identity.py)
+export KAIRO_USER_EMAIL
 
 # 0/4 : la file llm_job (jobs enfilés par l'app — Réglages modifiés — ou par la CI
 # après l'ingestion). Chaque job tourne par passes bornées ; un échec le remet en
