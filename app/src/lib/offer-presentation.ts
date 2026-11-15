@@ -13,6 +13,6 @@ export function presentedOfferFacts(offer: Pick<Opportunity, "title" | "location
   const place = match[1];
   return {
     location: place,
-    reason: (offer.scoreReason ?? "").replaceAll(location, place),
+    reason: location ? (offer.scoreReason ?? "").replaceAll(location, place) : (offer.scoreReason ?? ""),
   };
 }

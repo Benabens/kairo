@@ -96,7 +96,7 @@ export function CompaniesPage({ interviews, names, initialQuery, initialCompany 
       <div className="ent-head">
         <h1>Entreprises</h1>
         <p className="page-sum">
-          <b>{formatCount(total)} ligne{total > 1 ? "s" : ""}</b>
+          <b>{formatCount(total)} élément{total > 1 ? "s" : ""}</b>
           {total !== sent ? ` dont ${formatCount(sent)} candidature${sent > 1 ? "s" : ""} envoyée${sent > 1 ? "s" : ""}` : null}
           <span className="sep">·</span>
           {formatCount(book.length)} entreprise{book.length > 1 ? "s" : ""}

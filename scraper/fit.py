@@ -68,9 +68,11 @@ DEGREE_QUOTE_RE = re.compile(
 NO_SPONSOR_QUOTE_RE = re.compile(
     r"(?:without|no|not (?:provide|offer|support)|won't|will not|cannot|can't|unable to)\s+"
     r"(?:\w+\s+){0,4}(?:sponsor|sponsorship)|"
+    r"(?:do\s+not|don't)\s+sponsor|"
     r"(?:sponsor|sponsorship)\s+(?:is\s+)?(?:not|unavailable|unsupported)|"
     r"(?:must|need to|required to)\s+(?:already\s+)?(?:be|have)\s+(?:currently\s+)?"
-    r"(?:authori[sz]ed|eligible|the right)\s+to\s+work",
+    r"(?:(?:authori[sz]ed|eligible|the right)\s+to\s+work|"
+    r"work\s+authori[sz]ation|authori[sz]ation\s+to\s+work)",
     re.I,
 )
 

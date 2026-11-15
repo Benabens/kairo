@@ -414,6 +414,15 @@ class CitationGuardTests(unittest.TestCase):
         )
         self.assertEqual([g for g in f.fit_gaps if g.categorie == "visa"], [])
 
+    def test_explicit_sponsorship_refusals_still_count(self) -> None:
+        for quote in (
+            "We do not sponsor visas",
+            "Candidates must already have work authorization",
+            "Candidates must have authorization to work in the US",
+        ):
+            with self.subTest(quote=quote):
+                self.assertTrue(fit.no_sponsorship_cited(quote))
+
 
 class VisaNeverOutOfScopeTests(unittest.TestCase):
     """Verrou (Ben, 27/09) : un droit au travail / visa, US compris, n'écarte JAMAIS une offre."""
