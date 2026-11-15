@@ -12,7 +12,7 @@ import { accessTokenFrom } from "./rest.js";
 import { planRun } from "./schedule.js";
 import { decryptState, emailsInLastDay, emptyState, encryptState, KEEP_RUNS, noteLoginEmail, parseState, pushRun } from "./state.js";
 import { judge, PROBES } from "./steps/callback.js";
-import { stripeAmount } from "./steps/checkout.js";
+import { stripeAmount, stripePriceShown } from "./steps/checkout.js";
 import { SIGNIN_LINK, SIGNUP_LINK } from "./steps/landing.js";
 import type { RunRecord, StepResult } from "./types.js";
 
@@ -31,6 +31,11 @@ describe("libellés et montants localisés", () => {
     for (const label of ["79,00 €", "79.00€", "€79.00", "€ 79,00"]) assert.match(label, stripeAmount(79));
     assert.doesNotMatch("€9.00", stripeAmount(79));
     assert.doesNotMatch("€790.00", stripeAmount(79));
+  });
+  it("reconnaît le montant dans la frame de récapitulatif Stripe observée en LIVE", () => {
+    const frames = ["Pay with card\nEmail\nCard information", "Kairo Pro\n9,00 € par mois\nSous-total 9,00 €\nTotal dû aujourd’hui 9,00 €"];
+    assert.equal(stripePriceShown(frames, 9), true);
+    assert.equal(stripePriceShown(frames, 79), false);
   });
 });
 

@@ -116,3 +116,22 @@ export async function visibleText(page: Page): Promise<string> {
   const text = await page.locator("body").innerText({ timeout: 10_000 });
   return text.replace(/[\u00a0\u202f]/g, " ").replace(/[ \t]+/g, " ");
 }
+
+/** Texte visible de chaque frame. Stripe Checkout rend notamment son récapitulatif dans une
+ * frame distincte de la page principale ; lire seulement `page.locator("body")` peut donc rater
+ * le montant que la personne voit à l'écran. Une frame encore en chargement est simplement
+ * ignorée : l'appelant réessaie jusqu'à son propre délai. */
+export async function visibleFrameTexts(page: Page): Promise<string[]> {
+  const texts = await Promise.all(
+    page.frames().map(async (frame) => {
+      try {
+        // biome-ignore lint/performance/useDomNodeTextContent: texte visible voulu
+        const text = await frame.locator("body").innerText({ timeout: 2_000 });
+        return text.replace(/[\u00a0\u202f]/g, " ").replace(/[ \t]+/g, " ");
+      } catch {
+        return "";
+      }
+    }),
+  );
+  return texts.filter(Boolean);
+}

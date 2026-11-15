@@ -5,7 +5,7 @@
  * paiement. La session de paiement ouverte expire seule (24 h) ; aucun client Stripe n'est créé
  * tant qu'elle n'est pas payée. Mensuel les heures paires, annuel les heures impaires.
  */
-import { PageWatch, safeUrl, shot, visibleText } from "../browser.js";
+import { PageWatch, safeUrl, shot, visibleFrameTexts, visibleText } from "../browser.js";
 import type { RunContext } from "../context.js";
 import type { StepResult } from "../types.js";
 
@@ -17,6 +17,11 @@ export const PRICES = {
 /** Stripe localise le montant : `79,00 €` en français, `€79.00` en anglais. */
 export function stripeAmount(amount: number): RegExp {
   return new RegExp(`(?:€\\s*${amount}(?:[.,]00)?\\b|\\b${amount}(?:[.,]00)?\\s*€)`);
+}
+
+export function stripePriceShown(texts: readonly string[], amount: number): boolean {
+  const expected = stripeAmount(amount);
+  return texts.some((text) => expected.test(text));
 }
 
 export async function checkout(run: RunContext): Promise<StepResult> {
@@ -69,14 +74,17 @@ export async function checkout(run: RunContext): Promise<StepResult> {
     if (stripeUrl.pathname.includes("cs_test_"))
       return await fail("Stripe Checkout s'ouvre en mode TEST (cs_test_…) : la prod n'encaisserait rien");
     if (!stripeUrl.pathname.includes("cs_live_")) return await fail(`page Stripe inattendue (${stripeUrl.pathname.slice(0, 40)}…)`);
-    await page
-      .getByText(want.stripe)
-      .first()
-      .waitFor({ state: "visible", timeout: 25_000 })
-      .catch(() => undefined);
+    let stripeTexts: string[] = [];
+    await page.waitForFunction(() => document.readyState === "complete", undefined, { timeout: 25_000 }).catch(() => undefined);
+    const amount = interval === "monthly" ? 9 : 79;
+    const until = Date.now() + 25_000;
+    do {
+      stripeTexts = await visibleFrameTexts(page);
+      if (stripePriceShown(stripeTexts, amount)) break;
+      await page.waitForTimeout(250);
+    } while (Date.now() < until);
     metrics.checkout_ms = Date.now() - t;
-    const stripeText = await visibleText(page).catch(() => "");
-    if (!want.stripe.test(stripeText))
+    if (!stripePriceShown(stripeTexts, amount))
       return await fail(`Stripe Checkout (LIVE) ne montre pas ${interval === "monthly" ? "9,00 €" : "79,00 €"}`);
     return {
       id: "checkout",
