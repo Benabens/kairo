@@ -39,7 +39,7 @@ export default defineTool({
     if ((input.type === "attendre_jusqu_au") !== Boolean(input.date))
       throw new KairoError("entree_invalide", "La date est obligatoire seulement pour « attendre jusqu’au ». ");
     await assertWriteAccess(ctx.db);
-    const before = await ctx.db.from("company_apply_rule").select("*").ilike("company", input.entreprise).maybeSingle();
+    const before = await ctx.db.rpc("company_apply_rule_find", { p_company: input.entreprise }).maybeSingle();
     if (before.error && !["PGRST116", "PGRST205"].includes(before.error.code ?? "")) throw before.error;
     const label =
       input.type === "interdit" ? "interdite" : input.type === "limite_atteinte" ? "limite atteinte" : `attendre jusqu’au ${input.date}`;

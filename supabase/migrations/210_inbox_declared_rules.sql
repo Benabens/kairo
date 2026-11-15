@@ -29,7 +29,7 @@ for each row execute function public.company_apply_rule_normalize();
 alter table public.company_apply_rule enable row level security;
 create policy company_apply_rule_own on public.company_apply_rule for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy company_apply_rule_paywall on public.company_apply_rule as restrictive for all to authenticated
+create policy paywall on public.company_apply_rule as restrictive for all to authenticated
   using ((select public.kairo_has_access())) with check ((select public.kairo_has_access()));
 revoke all on public.company_apply_rule from public, anon, authenticated, service_role;
 grant select, insert, update, delete on public.company_apply_rule to authenticated;
@@ -46,6 +46,35 @@ begin
     until = excluded.until, note = excluded.note
   returning * into v;
   return v;
+end $$;
+
+create function public.company_apply_rule_find(p_company text)
+returns setof public.company_apply_rule language sql stable security invoker
+set search_path = pg_catalog, public, reseau as $$
+  with grp as materialized (select * from public.kairo_company_groups()),
+  wanted as (
+    select coalesce(g.group_key, k.key) gk from (select reseau.organization_match_key(p_company) key) k
+    left join grp g on g.match_key = k.key
+  )
+  select r.* from public.company_apply_rule r
+  left join grp g on g.match_key = r.match_key
+  where r.user_id = (select auth.uid()) and coalesce(g.group_key, r.match_key) = (select gk from wanted)
+  limit 1
+$$;
+
+create function public.company_apply_rule_remove(p_company text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare v_key text; v_group text; v_deleted int;
+begin
+  perform public.kairo_paywall_guard('company_apply_rule_remove');
+  v_key := reseau.organization_match_key(p_company);
+  select coalesce(g.group_key, v_key) into v_group from public.kairo_company_groups() g where g.match_key = v_key;
+  v_group := coalesce(v_group, v_key);
+  delete from public.company_apply_rule r
+   where r.user_id = (select auth.uid())
+     and coalesce((select g.group_key from public.kairo_company_groups() g where g.match_key = r.match_key), r.match_key) = v_group;
+  get diagnostics v_deleted = row_count;
+  return v_deleted > 0;
 end $$;
 
 alter table public.opportunity add column form_questions text[];
@@ -86,7 +115,9 @@ offers as (
 select coalesce(jsonb_object_agg(o.id,
   coalesce(b.value -> o.id::text, '{}'::jsonb)
   || jsonb_build_object('badges', coalesce(b.value -> o.id::text -> 'badges', '{}'::jsonb)
-       || jsonb_build_object('videoRequired', 'video_required' = any(o.form_flags)))
+       || jsonb_build_object('videoRequired',
+            coalesce((b.value -> o.id::text -> 'badges' ->> 'videoRequired')::boolean, false)
+            or 'video_required' = any(o.form_flags)))
   || case when m.id is null or (m.kind = 'attendre_jusqu_au' and m.until <= p_today) then '{}'::jsonb else
        jsonb_build_object('flag', jsonb_build_object(
          'kind', case m.kind when 'interdit' then 'forbidden' when 'limite_atteinte' then 'limit' else 'wait' end,
@@ -99,6 +130,10 @@ $$;
 
 revoke all on function public.company_apply_rule_set(text,text,date,text) from public, anon, service_role;
 grant execute on function public.company_apply_rule_set(text,text,date,text) to authenticated;
+revoke all on function public.company_apply_rule_find(text) from public, anon, service_role;
+grant execute on function public.company_apply_rule_find(text) to authenticated;
+revoke all on function public.company_apply_rule_remove(text) from public, anon, service_role;
+grant execute on function public.company_apply_rule_remove(text) to authenticated;
 revoke all on function public.inbox_standing(uuid[],date) from public, anon;
 grant execute on function public.inbox_standing(uuid[],date) to authenticated, service_role;
 revoke all on function public.kairo_offer_platform(text,text) from public, anon;

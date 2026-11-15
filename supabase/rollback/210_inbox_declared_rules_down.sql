@@ -9,6 +9,8 @@ alter function public.inbox_standing_209(uuid[],date) rename to inbox_standing;
 drop function public.kairo_offer_platform(text,text);
 alter function public.kairo_offer_platform_209(text,text) rename to kairo_offer_platform;
 drop function public.company_apply_rule_set(text,text,date,text);
+drop function public.company_apply_rule_find(text);
+drop function public.company_apply_rule_remove(text);
 drop table public.company_apply_rule;
 alter table public.opportunity drop column form_flags, drop column form_questions;
 drop function public.company_apply_rule_normalize();

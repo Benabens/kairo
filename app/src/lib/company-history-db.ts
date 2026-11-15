@@ -70,7 +70,7 @@ export async function writeCompanyApplyRule(
 }
 
 export async function deleteCompanyApplyRule(sb: SupabaseClient, company: string): Promise<void> {
-  const { error } = await sb.from("company_apply_rule").delete().ilike("company", company);
+  const { error } = await sb.rpc("company_apply_rule_remove", { p_company: company });
   if (error) throw new Error(isMissing(error) ? "Les règles personnelles ne s’enregistrent pas encore. Réessaie plus tard." : error.message);
 }
 
