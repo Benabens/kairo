@@ -151,6 +151,19 @@ _ONE_PER_CYCLE = re.compile(
 _ONE_PER_ROLE_YEAR = re.compile(
     r"\bone\s+application\s+per\s+(?:role|position|job)\s+(?:each|per|a)\s+year\b", re.I
 )
+_ONE_PER_POST_CYCLE = re.compile(
+    r"\bone\s+application\s+per\s+(?:role|position|job|posting|opening)\b[^.]{0,50}?\b(?:per|during|each)\s+(?:the\s+)?(?:recruitment|recruiting|hiring|application)\s+(?:cycle|season|year)\b",
+    re.I,
+)
+_ONLY_ONE = re.compile(
+    r"\b(?:only\s+(?:apply|submit)|apply\s+only)\b[^.]{0,30}?\b(?:one|1)\b|\b(?:only|maximum\s+of|up\s+to)\s+(?:one|1)\s+applications?\b",
+    re.I,
+)
+_MAX_APPLICATIONS = re.compile(
+    r"\b(?:maximum\s+of|up\s+to)\s+(?P<n>one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+applications?\b",
+    re.I,
+)
+_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 _MONTHS = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
     "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
@@ -215,6 +228,35 @@ def classify_reapply(wait: str | None, quote: str) -> dict | None:
             "scope": _scope(quote),
         }
     return None
+
+
+def rules_in_texts(texts: list[str]) -> list[dict]:
+    """Règles écrites trouvées dans des phrases d'annonce ou des libellés de formulaire.
+
+    Chaque résultat garde la citation exacte. Une question sur l'historique ne suffit jamais :
+    elle n'énonce ni plafond ni interdiction.
+    """
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in texts:
+        quote = " ".join(str(raw or "").split()).strip()
+        if not quote or _ADVICE.search(quote) or quote.endswith("?"):
+            continue
+        shape = classify_reapply(None, quote)
+        if _ONE_PER_POST_CYCLE.search(quote):
+            shape = {"rule": "limit", "max_applications": 1, "period": "cycle", "scope": "post"}
+        elif (match := _MAX_APPLICATIONS.search(quote)):
+            word = match.group("n").lower()
+            maximum = int(word) if word.isdigit() else _NUMBER_WORDS[word]
+            shape = {"rule": "limit", "max_applications": maximum, "period": None, "scope": "post" if _SAME_POST.search(quote) else "firm"}
+        elif _ONLY_ONE.search(quote):
+            shape = {"rule": "limit", "max_applications": 1, "period": None, "scope": "post" if _SAME_POST.search(quote) else "firm"}
+        if shape:
+            key = (str(shape["rule"]), quote)
+            if key not in seen:
+                out.append({**shape, "quote": quote})
+                seen.add(key)
+    return out
 
 
 # --------------------------------------------------------------------------- #
