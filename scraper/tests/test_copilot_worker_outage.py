@@ -141,7 +141,8 @@ class CommandLineOutageTests(unittest.TestCase):
             mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(PROFILE)),
             mock.patch.object(worker.prof, "load_answer_bank", lambda: BANK),
             mock.patch.object(worker, "run_once", run_once),
-            mock.patch.object(worker, "_someone_is_filling", lambda _c: False),
+            # Un remplissage vivant : sans lui, la passe ne prend rien (sonde unique au repos).
+            mock.patch.object(worker, "_someone_is_filling", lambda _c: True),
             mock.patch.object(worker.db, "get_client", get_client),
             mock.patch.object(worker, "wait_unless_stopped", wait),
             contextlib.redirect_stdout(out),

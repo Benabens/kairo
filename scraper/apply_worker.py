@@ -59,6 +59,10 @@ from scoring import plans, routing
 
 ROOT = Path(__file__).resolve().parent
 POLL_SECONDS = 5
+# File vide depuis IDLE_AFTER_S : on ne regarde plus que toutes les IDLE_POLL_SECONDS (egress du
+# plan Free ; un envoi est préparé à l'avance, pas attendu devant l'écran).
+IDLE_POLL_SECONDS = 20
+IDLE_AFTER_S = 300
 HEARTBEAT_SECONDS = 30
 JOB_TIMEOUT_SECONDS = 8 * 60
 MAX_SENDS_PER_DAY = apply_runner.DEFAULT_MAX_PER_DAY
@@ -503,6 +507,7 @@ def main() -> None:
     except sealed.SealError as exc:
         log(f"⚠ {exc} : les réponses sensibles des profils ne seront pas lues")
     log(f"exécuteur {worker} — envoi réel {'OUVERT' if send_enabled() else 'fermé'}")
+    last_job = time.monotonic()
     while True:
         _Health.last_poll = time.monotonic()
         try:
@@ -511,13 +516,15 @@ def main() -> None:
             log(f"· file injoignable ({type(exc).__name__})")
             jobs = []
         if jobs:
+            last_job = time.monotonic()
             job = jobs[0]
             log(f"— {job['kind']} {str(job['id'])[:8]} (tentative {job['attempts']})")
             supervise(client, job, worker)
         elif args.once:
             return
         else:
-            time.sleep(POLL_SECONDS)
+            idle = time.monotonic() - last_job > IDLE_AFTER_S
+            time.sleep(IDLE_POLL_SECONDS if idle else POLL_SECONDS)
         if args.once and jobs:
             return
 

@@ -465,11 +465,53 @@ class CaptureLaneTests(unittest.TestCase):
             return []
 
         serve = llm_worker.serve_captures
-        with mock.patch.object(llm_worker, "pick_capture_jobs", side_effect=pick):
+        with (
+            mock.patch.object(llm_worker, "pick_capture_jobs", side_effect=pick),
+            mock.patch.object(llm_worker, "lane_has_work", return_value=True),
+        ):
             serve(self.db, routing.SDK, interval=0.01, stop=stop, log=logs.append)
 
         self.assertEqual(len(calls), 2)
         self.assertTrue(any("réseau" in line for line in logs))
+
+
+class CaptureLaneIdleTests(unittest.TestCase):
+    """Au repos, la voie rapide ne fait qu'une sonde (egress du plan Free, 15/11)."""
+
+    def test_an_empty_queue_costs_one_probe_and_no_pick(self) -> None:
+        stop, probes = threading.Event(), []
+
+        def probe(*_a, **_k):
+            probes.append(1)
+            if len(probes) >= 3:
+                stop.set()
+            return False
+
+        with (
+            mock.patch.object(llm_worker, "purge_captures", lambda *_a, **_k: 0),
+            mock.patch.object(llm_worker, "lane_has_work", side_effect=probe),
+            mock.patch.object(llm_worker, "pick_capture_jobs") as pick,
+            mock.patch.object(llm_worker, "pick_cv_jobs") as cv,
+            mock.patch.object(llm_worker, "pick_lab_jobs") as lab,
+        ):
+            llm_worker.serve_captures(
+                object(), routing.SDK, interval=0.0, idle=0.0, stop=stop, log=lambda *_: None
+            )
+        self.assertEqual(len(probes), 3)
+        pick.assert_not_called()
+        cv.assert_not_called()
+        lab.assert_not_called()
+
+    def test_the_probe_covers_every_kind_of_the_lane(self) -> None:
+        kinds = llm_worker.lane_kinds()
+        for kind in (
+            *llm_worker.FAST_LANES,
+            llm_worker.cv_sheet.KIND,
+            llm_worker.cv_chat.KIND,
+            llm_worker.cv_jury.KIND,
+            llm_worker.lab_worker.KIND,
+        ):
+            self.assertIn(kind, kinds)
 
 
 class OwnerLaunchAgentTests(unittest.TestCase):

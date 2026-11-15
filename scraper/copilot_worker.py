@@ -54,7 +54,10 @@ LIVE_STATES = ("queued", "opening", "reading", "resolving", "filling", "review")
 LIVE_WINDOW = timedelta(minutes=15)
 # Repos entre deux passes sans tâche : (quelqu'un remplit, personne ne remplit). Le service du
 # cloud ne dort jamais longtemps — la personne attend devant son onglet.
-IDLE_SECONDS = {routing.CLI: (2, 10), routing.SDK: (1, 3)}
+IDLE_SECONDS = {routing.CLI: (2, 12), routing.SDK: (1, 5)}
+# Hors remplissage vivant, une passe au repos ne fait qu'UNE lecture (`_someone_is_filling`) :
+# pas de `copilot_task_claim` ni de lecture des tâches laissées par le Mac — une tâche naît
+# toujours d'un remplissage vivant. Avant (15/11) : ~93 000 requêtes vides par jour.
 _APP = "id,opportunity_id,status,apply_status,dossier,dossier_hash,approved_at,updated_at"
 _RUN = "id,user_id,application_id,survey,form_url,state,provider"
 # Tentatives d'écriture quand le dossier change sous le worker (correction en cours).
@@ -956,12 +959,19 @@ def main() -> None:
 
     busy, idle = IDLE_SECONDS[args.backend]
 
+    live = {"now": False}
+
     def one_pass() -> int:
+        # Une passe unique (`--once`) prend toujours ; en continu, rien sans remplissage vivant.
+        if not args.once:
+            live["now"] = _someone_is_filling(client_for(None))
+            if not live["now"]:
+                return 0
         return run_once(client_for, args.backend, worker, account=account, stranded=stranded)
 
     def pause(done: int) -> float:
         # Interrogation serrée tant qu'un remplissage est vivant, sinon repos (spec § 7.1).
-        return 0.2 if done else busy if _someone_is_filling(client_for(None)) else idle
+        return 0.2 if done else busy if live["now"] else idle
 
     serve(one_pass, pause, once=args.once)
 
