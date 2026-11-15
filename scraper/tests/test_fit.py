@@ -402,7 +402,13 @@ class CitationGuardTests(unittest.TestCase):
         )
         self.assertFalse(fit.no_sponsorship_cited(quote))
         f = fit.assess(
-            _req(work_authorization={"value": "required_no_sponsorship", "country": "US", "quote": quote}),
+            _req(
+                work_authorization={
+                    "value": "required_no_sponsorship",
+                    "country": "US",
+                    "quote": quote,
+                }
+            ),
             ME,
             TODAY,
         )

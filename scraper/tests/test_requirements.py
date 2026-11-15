@@ -363,10 +363,18 @@ class CitationGuardExtractionTests(unittest.TestCase):
         )
         out, dropped = validate(
             _row(description=text),
-            {"work_authorization": {"value": "required_no_sponsorship", "country": "US", "quote": text[:-1]}},
+            {
+                "work_authorization": {
+                    "value": "required_no_sponsorship",
+                    "country": "US",
+                    "quote": text[:-1],
+                }
+            },
         )
         self.assertIsNone(out["work_authorization"]["value"])
-        self.assertTrue(any("work_authorization=required_no_sponsorship" in note for note in dropped))
+        self.assertTrue(
+            any("work_authorization=required_no_sponsorship" in note for note in dropped)
+        )
 
     def test_location_only_quote_is_dropped_with_a_note(self) -> None:
         text = (
