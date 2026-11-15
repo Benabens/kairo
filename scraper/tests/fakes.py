@@ -63,7 +63,9 @@ class _FakeTable:
         return self
 
     def insert(self, row):
-        self.store.setdefault(self.name, []).append(row)
+        """Une ligne, ou une liste de lignes (comme PostgREST)."""
+        rows = self.store.setdefault(self.name, [])
+        rows.extend(row if isinstance(row, list) else [row])
         self._inserted = True
         return self
 
@@ -81,6 +83,10 @@ class _FakeTable:
 
     def update(self, fields, **_options):  # `returning=` : sans effet en mémoire
         self._update = fields
+        return self
+
+    def delete(self):
+        self._delete = True
         return self
 
     def _matches(self, r: dict) -> bool:
@@ -111,6 +117,10 @@ class _FakeTable:
 
     def execute(self):
         rows = self.store.get(self.name, [])
+        if getattr(self, "_delete", False):
+            gone = [r for r in rows if self._matches(r)]
+            self.store[self.name] = [r for r in rows if not self._matches(r)]
+            return mock.Mock(data=gone)
         if self._update is not None:
             for col in self._missing & set(self._update):
                 raise RuntimeError(

@@ -303,3 +303,113 @@ retour. Captures 1440 / 390 de `/labos` et Réglages › Études : sans défilem
 
 `eligibility.judge` · `research_read.validate` · `rerank.plan_eligibility` + `feasibility.rerank` ·
 `research_programs.sync_pages` / `read_row` (réponses enregistrées, aucun réseau) · SQL 192 · `lib/research.ts`.
+
+---
+
+# Partie 2 — Écrire à un labo (branche `recherche-labos`, PR empilée sur la partie 1)
+
+Glossaire : `CONTEXT.md` › responsable de labo, demande à un labo, publication, brouillon.
+
+## Ce qui est livré
+
+- **Labos › Écrire à un labo** (`/labos#ecrire`, `components/labos/lab-contacts.tsx`) : la personne ajoute
+  le ou la responsable d'un labo qu'elle a trouvé (prénom, nom, labo, établissement, page https, e-mail et
+  ORCID / OpenAlex facultatifs, période, langue). **Kairo ne trouve jamais un nom lui-même** et ne cherche
+  jamais un chercheur par son nom ; LinkedIn n'est jamais lu.
+- **Demande à un labo** = une offre PRIVÉE (`kind = lab_request`, `source = custom:lab`, la page du labo
+  comme annonce) suivie au Pipeline, dans « Repéré » ; « J'ai envoyé » la passe en Candidaté. Tout ou rien :
+  si la carte ne naît pas, le responsable est retiré.
+- **Publications** (job `lab_contact`, worker, jamais Vercel) : OpenAlex (données CC0, API gratuite,
+  `api.openalex.org/robots.txt` : `Allow: /`), par `PoliteHttp` (KairoBot, robots, 1 req/s) avec une garde
+  qui n'autorise que cet hôte. Un ORCID doit désigner **un seul** auteur d'OpenAlex — constaté en réel :
+  l'ORCID d'exemple est rattaché à 41 auteurs, leurs travaux se mélangeraient — sinon « ORCID ambigu, colle
+  l'identifiant OpenAlex ». Types gardés : article, preprint, review, chapitre ; « remerciements aux
+  relecteurs », errata, éditoriaux écartés. Les 12 plus récentes.
+- **Brouillon** (même job) : e-mail court + variante LinkedIn (≤ 300 caractères) ; le modèle cite les
+  publications par repères [P1]… que le **code** remplace par le titre exact, l'année et le lien ; aucun
+  lien, adresse ou numéro écrit par le modèle ; aucun nombre absent des faits ou de la période
+  (`apply/figures.py`) ; sinon refusé (« rejected ») et rien n'est montré. Le modèle ne lit que les
+  publications choisies (1 à 3), la période et les faits du compte (école, niveau, année, lignes non
+  retirées de son CV, adresses / numéros / liens effacés). **Rien ne part** : Copier l'e-mail, Ouvrir dans
+  ma messagerie (`mailto:`), Copier pour LinkedIn.
+- **Suivi** : « J'ai envoyé » ; relance à une date **choisie par la personne** (échéance « Relance », aucune
+  cadence par défaut) ; « Ajouter au Réseau » (fiche avec ce qu'elle a saisi, aucun lien d'organisation
+  deviné) ; une réponse se rattache à la demande dans Courrier **par l'adresse exacte que la personne a
+  saisie, et rien d'autre** — jamais par le domaine ni le nom de l'université, qui ramèneraient tout son
+  courrier universitaire (`mail_candidates.senders`, 211) ; sans adresse, aucun rattachement.
+- **Garde-fous** : 8 brouillons par jour et par compte (base), cadence `rate_limit_hit` (30 lectures, 20
+  brouillons / h), quota mensuel `lab_drafts_per_month` = 60 (comptes facturés, `scoring/plans.py`),
+  plafonds global et par compte avant chaque appel, interrupteur `KAIRO_LAB_PUBLIC` — **fermé par
+  défaut : brouillons réservés au propriétaire au départ** (« 1 » les ouvre ; miroir
+  `NEXT_PUBLIC_KAIRO_LAB_PUBLIC` pour l'écran, qui ne propose alors pas le bouton), paywall (politique RESTRICTIVE sur les trois tables + déclencheur `paywall_guard` sur ce
+  qu'écrivent les RPC `security definer`), routage propriétaire → abonnement, autre compte → API.
+
+## Relecture (sous-agent, 26/10)
+
+Première passe : 4 bloquants, corrigés avec leurs tests — un objet court qui cite deux titres longs
+dépassait la base (job relancé, quota consommé, texte au journal) : longueurs vérifiées après citation,
+écriture finale protégée ; un lien sur une extension inconnue (« bit.ly/x », « example.de ») passait : tout
+motif de domaine est refusé ; le Courrier aurait rattaché tout le courrier de l'université (domaine et nom
+de l'établissement) : adresse exacte seulement ; une période écrite en dates passait pour un numéro :
+neuf chiffres au moins, dates retirées. Aussi : relances multiples, onglet relu au retour, lectures du
+worker filtrées par compte, publications jamais effacées par une insertion refusée.
+
+## Migration
+
+**211** (`supabase/migrations/211_lab_contact.sql`, retour `supabase/rollback/211_lab_contact_down.sql`),
+**après la 192 et AVANT le déploiement de l'app** : `lab_contact`, `lab_paper`, `lab_draft` (RLS
+`(select auth.uid())`, paywall, droits par colonne : le compte n'écrit jamais ce qu'écrit le worker), RPC
+`lab_request_papers` / `lab_request_draft` / `lab_open_job`, type de job `lab_contact` (ajouté à ceux en
+place), `inbox_view` rejouée avec `lab_request`, `mail_candidates` recréée avec la colonne `senders`
+(signature changée ; le worker qui lit par nom de colonne n'en souffre pas), `mail_offers_of` sans les
+demandes à un labo. Retour arrière : restaure les fonctions de la 155 et de la 176 (rejoué en local). Additive, testée sur Postgres local (base remise à zéro,
+toutes les migrations rejouées ; `tests/test_lab_contact_db.py`, deux comptes, paywall). Sans elle :
+l'onglet dit « pas encore ouvert », le reste tourne.
+
+## Ce que Ben doit tester
+
+- `/labos#ecrire` : ajouter un responsable réel avec son identifiant OpenAlex → « Lire ses publications » →
+  cocher 1 à 3 → « Écrire le brouillon » → relire, copier ; la carte est au Pipeline (Repéré).
+- « J'ai envoyé », « Programmer » une relance (elle apparaît dans Échéances), « Ajouter au Réseau ».
+- Un ORCID partagé par plusieurs auteurs → le message « ORCID ambigu ».
+
+## Décisions pour Ben (partie 2)
+
+Tranchées le 27/10 — **défauts, modifiables** :
+1. **Plafonds** : 8 brouillons / jour (base) et 60 / mois (quota, hors offre affichée).
+2. **Brouillons réservés au propriétaire au départ** : `KAIRO_LAB_PUBLIC` fermé par défaut (worker) ;
+   les ouvrir à tous = `KAIRO_LAB_PUBLIC=1` sur le service ET `NEXT_PUBLIC_KAIRO_LAB_PUBLIC=1` dans Vercel.
+   Publications, suivi et Réseau restent ouverts à tous.
+3. **Une demande à un labo n'est pas notée par l'IA** (`personal.UNSCORED_KIND`, exclue de
+   `account_score` et de `rescore.py`).
+
+Reste à relire : la **confidentialité** (§ « Écrire à un labo » et § 4).
+
+## Relecture du rebase sur `main` (02/11)
+
+La 196 (preuve de l'expéditeur, en prod) n'admet que `platform`, `posting`, `known`, `official`, `name` :
+l'adresse saisie pour un labo prouve par `known` (une adresse donnée par la personne ; l'étiquette d'audit
+est partagée avec « domaine appliqué par la personne »), dans `proof_for`, si bien que le rejeu de la 196
+(qui ne connaît que le domaine) ne prouve jamais un labo — une réponse en attente y reste. Deux défauts
+antérieurs au rebase, corrigés test d'abord : une adresse de labo désigne SA demande comme un intitulé cité
+(jamais partagée avec la carte d'un programme du même établissement, jamais envoyée à la découverte, qui
+pouvait créer une seconde carte) ; une réponse de labo appliquée à la main n'apprend plus le domaine de
+l'université aux autres cartes de l'établissement (`mail_candidates`, sous-requête des domaines).
+Relecture du 08/11 (après la 200, la 202 et la 207 de main) : la découverte rattachait un accusé sans
+intitulé à la seule carte de l'établissement — la demande au labo, qui passait en Candidaté — et la même
+candidature la retrouvait par l'intitulé. `mail_found_settle`, `mail_same_candidature` et
+`mail_firm_offers` ignorent désormais une demande à un labo (211, test
+`test_une_demande_a_un_labo_ne_recoit_jamais_un_accuse_par_le_nom_de_l_etablissement`, rouge sans le
+correctif).
+
+## Tests (partie 2)
+
+Rejoués le 27/10 après le rebase sur `recherche` à jour de `main` (la CI GitHub ne démarre toujours pas,
+facturation) : Python 3 134 tests (base Postgres locale, migrations de `main` + 192 + 211 ; retour arrière de
+la 211 rejoué puis réappliqué), dont `test_lab_contact.py` 27, `test_lab_worker.py` 14 (dont « brouillons
+réservés au propriétaire au départ »), `test_lab_contact_db.py` 9, Courrier 4 nouveaux, demande à un labo
+jamais notée (compte public et rattrapage du propriétaire) ; ruff. Témoin partagé Python / TS des
+identifiants (`scraper/tests/fixtures/lab/author_refs.json`). App : tsc, eslint (un avertissement préexistant
+de `main`), 1 253 tests, build. MCP : `npm run verify` (427). Bout en bout (PostgREST v16.4 local, deux
+comptes) : scraper 54, app 57. Appel réel à OpenAlex par le client poli (26/10). Captures 1440 / 390 :
+`docs/recherche/ecrire-labo*.png`. Relecture par un sous-agent : 4 bloquants, puis 1, puis 0.

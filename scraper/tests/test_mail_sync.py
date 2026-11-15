@@ -397,6 +397,54 @@ def test_un_essai_a_blanc_compte_sans_rien_ecrire():
     assert not [n for n, _ in db.calls if n == "mail_seen"]
 
 
+class WithLab(Empty):
+    """Un compte avec une demande à un labo (211) et la carte d'un programme du même
+    établissement, dont l'annonce est sur le même domaine."""
+
+    def rpc(self, name, params=None):
+        if name == "mail_candidates":
+            self.calls.append((name, params or {}))
+            rows = [
+                {
+                    "application_id": "a-lab",
+                    "status": "applied",
+                    "current_step": "sent",
+                    "company": "MIT",
+                    "title": "Stage de recherche — CSAIL",
+                    "url": None,
+                    "keys": [],
+                    "senders": ["ada@csail.mit.edu"],
+                },
+                {
+                    "application_id": "a-msrp",
+                    "status": "applied",
+                    "current_step": "sent",
+                    "company": "MIT",
+                    "title": "MIT Summer Research Program",
+                    "url": "https://oge.mit.edu/msrp",
+                    "keys": ["mit"],
+                },
+            ]
+            return type("Q", (), {"execute": lambda self: type("R", (), {"data": rows})()})()
+        return super().rpc(name, params)
+
+
+def test_la_reponse_d_un_labo_va_a_sa_demande_jamais_a_la_decouverte():
+    # Le modèle lit un autre employeur et un autre poste (« Nordlys ») : la réponse reste à la
+    # demande — l'adresse saisie l'a désignée — et aucune carte n'est créée (RAPPORT § partie 2).
+    reply = m(
+        "lab1",
+        "ada@csail.mit.edu",
+        "Re: Stage de recherche",
+        "Thanks for reaching out. I collaborate with Nordlys on this topic.",
+        6,
+    )
+    db, model = WithLab(), FakeModel()
+    sync.run(db, FakeBox([reply]), model, OWNER, since=T0)
+    assert discovered(db) == []
+    assert [r["application_id"] for r in records(db)] == ["a-lab"]
+
+
 # ---------------------------------------------------------------------------------------------
 # Le rattrapage des mois passés (mail_sync.py backfill)
 # ---------------------------------------------------------------------------------------------

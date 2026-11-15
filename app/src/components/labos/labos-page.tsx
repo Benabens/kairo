@@ -9,6 +9,9 @@
  * Une ligne = une offre du catalogue (`kind = research_program`) : un vrai lien vers sa fiche
  * (`OfferLink`), la date limite lue là où elle vit (`opportunity.deadline`), et sa place dans
  * le Pipeline quand le compte la suit — sa date limite est alors aussi dans Échéances.
+ *
+ * Second onglet, « Écrire à un labo » (`#ecrire`) : les responsables de labo ajoutés par la
+ * personne (`LabContacts`).
  */
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -27,7 +30,11 @@ import {
   type ProgramSort,
   type ProgramView,
 } from "@/lib/research";
+import type { LabRead } from "@/lib/labs/db";
 import { useAppState, useAppStore } from "@/lib/store";
+import { LabContacts } from "./lab-contacts";
+
+type Tab = "programmes" | "ecrire";
 
 const SORTS: { id: ProgramSort; label: string }[] = [
   { id: "deadline", label: "Date limite" },
@@ -38,8 +45,17 @@ function listJoin(items: string[]): string {
   return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} et ${items[items.length - 1]}`;
 }
 
-export function LabosPage({ programs: read }: { programs: ProgramView[] | null }) {
+export function LabosPage({ programs: read, labs }: { programs: ProgramView[] | null; labs: LabRead }) {
   const programs = useMemo(() => read ?? [], [read]);
+  const [tab, setTab] = useState<Tab>("programmes");
+  // L'onglet suit l'adresse (#ecrire) : un lien ou un rechargement y ramène.
+  useEffect(() => {
+    if (window.location.hash === "#ecrire") setTab("ecrire");
+  }, []);
+  function choose(next: Tab) {
+    setTab(next);
+    window.history.replaceState(null, "", next === "ecrire" ? "#ecrire" : window.location.pathname + window.location.search);
+  }
   const state = useAppState();
   const store = useAppStore();
   const today = agendaToday();
@@ -68,8 +84,27 @@ export function LabosPage({ programs: read }: { programs: ProgramView[] | null }
 
   return (
     <div className="lab-page">
-      <div className="lab-head">
+      <div className="lab-head lab-head-top">
         <h1>Labos</h1>
+        <div className="seg lab-tabs" role="tablist" aria-label="Labos">
+          <button type="button" role="tab" id="lab-tab-programmes" aria-selected={tab === "programmes"} aria-controls="lab-panel" className={tab === "programmes" ? "on" : undefined} onClick={() => choose("programmes")}>
+            Programmes d&apos;été
+          </button>
+          <button type="button" role="tab" id="lab-tab-ecrire" aria-selected={tab === "ecrire"} aria-controls="lab-panel" className={tab === "ecrire" ? "on" : undefined} onClick={() => choose("ecrire")}>
+            Écrire à un labo
+          </button>
+        </div>
+      </div>
+      <div id="lab-panel" role="tabpanel" aria-labelledby={`lab-tab-${tab}`}>
+        {tab === "ecrire" ? <LabContacts read={labs} /> : programsTab()}
+      </div>
+    </div>
+  );
+
+  function programsTab() {
+    return (
+      <>
+      <div className="lab-head">
         <p className="page-sum">
           <b>
             {formatCount(programs.length)} programme{programs.length > 1 ? "s" : ""} d&apos;été en labo
@@ -180,6 +215,7 @@ export function LabosPage({ programs: read }: { programs: ProgramView[] | null }
           })}
         </ol>
       )}
-    </div>
-  );
+      </>
+    );
+  }
 }

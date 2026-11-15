@@ -490,7 +490,11 @@ def queries(
     ]
     names: set[str] = set()
     domains: set[str] = set()
+    senders: set[str] = set()
     for c in candidates:
+        if c.senders:  # demande à un labo : l'adresse saisie, rien d'autre (211)
+            senders |= set(c.senders)
+            continue
         for key in c.keys:
             if len(compact(key)) >= 3:
                 names.add(key)
@@ -500,6 +504,7 @@ def queries(
             domains.add(reg)
     atoms += [f"from:{compact(k)}" for k in sorted(names)]
     atoms += [f"from:{d}" for d in sorted(domains)]
+    atoms += [f"from:{a}" for a in sorted(senders)]
     atoms += [f'subject:"{k}"' for k in sorted(names) if " " in k]
     window = f"after:{int(since.timestamp())} " + (
         f"before:{int(until.timestamp())} " if until else ""

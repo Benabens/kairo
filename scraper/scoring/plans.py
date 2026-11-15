@@ -19,7 +19,9 @@ PRO = "pro"
 # Offres notées / jour, extractions (échéances, exigences) / jour, dossiers Candidater / mois,
 # notes de la Capture lues par le worker / mois, bilans collés dans la page Échéances / mois,
 # messages de recruteurs lus à l'adresse de suivi / mois, fiches de « Mon CV » proposées par le
-# modèle / mois (une passe du Jury d'une offre y compte pour 1).
+# modèle / mois (une passe du Jury d'une offre y compte pour 1), brouillons « Écrire à un labo »
+# / mois (211, 26/10/2026 : défaut à confirmer par Ben, hors offre affichée ; un brouillon
+# ≈ 0,002 $ : 60 ≈ 0,12 $ ; la base en borne 8 par jour).
 # Les quatre derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
 # 161 ; adresse de suivi, 20/10/2026, migration 156 ; Mon CV, 20/10/2026, migration 165) sont des
 # DÉFAUTS à confirmer par Ben : ils ne sont ni dans l'offre affichée ni dans les metadata Stripe,
@@ -38,6 +40,7 @@ LIMITS: dict[str, dict[str, int]] = {
         # (≈ 0,003 $ au majorant). Défaut à confirmer par Ben, hors offre affichée ; 100 tours
         # ≈ 20 lignes travaillées. 150 ferait passer un Pro au maximum de tout au-dessus de 4 $.
         "cv_chat_turns_per_month": 100,
+        "lab_drafts_per_month": 60,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -59,6 +62,11 @@ AGENDA_PUBLIC_ENV = "KAIRO_AGENDA_PUBLIC"
 # « Mon CV » (job `cv_sheet`) pour les comptes publics : ouvert par défaut ; `KAIRO_CV_PUBLIC=0`
 # sur le service le coupe (les lignes demandées le disent, la personne écrit sa fiche seule).
 CV_PUBLIC_ENV = "KAIRO_CV_PUBLIC"
+# « Écrire à un labo » (job `lab_contact`, 211) pour les comptes publics : FERMÉ par défaut —
+# réservé au propriétaire au départ (décision de Ben du 27/10, défaut modifiable) ;
+# `KAIRO_LAB_PUBLIC=1` sur le service l'ouvre (miroir `NEXT_PUBLIC_KAIRO_LAB_PUBLIC` pour l'écran).
+# Fermé, un brouillon le dit (« closed ») ; les publications (OpenAlex, sans IA) se lisent toujours.
+LAB_PUBLIC_ENV = "KAIRO_LAB_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un Pro au maximum de tous ses quotas
@@ -113,6 +121,9 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # plus) et ce qui a été retiré, le profil ; sortie bornée à 3 000, ≈ 1 500 mesurés (essai réel
     # du 03/11). Majorant.
     "cv_chat": (14000, 2000),
+    # Un brouillon « Écrire à un labo » : règles (≈ 500 tokens), trois résumés bornés à 1 200
+    # caractères, les faits bornés à 1 800 ; sortie ≈ 180 mots + 300 caractères. Majorant.
+    "lab_contact": (3000, 800),
 }
 
 # kind de llm_job → (quota, période)
@@ -131,6 +142,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     # une passe = 1 ; la Demande en plus ne compte pas de nouvelle passe).
     "cv_jury": ("cv_sheets_per_month", "month"),
     "cv_chat": ("cv_chat_turns_per_month", "month"),
+    "lab_contact": ("lab_drafts_per_month", "month"),
 }
 
 
@@ -206,6 +218,13 @@ def cv_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
     """`KAIRO_CV_PUBLIC` : les fiches de « Mon CV » des comptes publics sont-elles proposées par
     le worker ?"""
     return _switch_open(CV_PUBLIC_ENV, env)
+
+
+def lab_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_LAB_PUBLIC` : les brouillons « Écrire à un labo » des comptes publics sont-ils
+    écrits par le worker ? Fermé sauf « 1 » explicite — la même lecture que l'écran
+    (`draftsOpen`, `NEXT_PUBLIC_KAIRO_LAB_PUBLIC`) : jamais ouvert d'un côté et fermé de l'autre."""
+    return ((env if env is not None else os.environ).get(LAB_PUBLIC_ENV) or "").strip() == "1"
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

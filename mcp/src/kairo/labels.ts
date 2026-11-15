@@ -13,6 +13,7 @@ export const KIND_VALUES = [
   "api_credits",
   "conference",
   "research_program",
+  "lab_request",
 ] as const;
 export type KindValue = (typeof KIND_VALUES)[number];
 
@@ -25,6 +26,7 @@ export const KIND_LABELS: Record<KindValue, string> = {
   api_credits: "Crédits API",
   conference: "Conférence",
   research_program: "Programme de recherche",
+  lab_request: "Demande à un labo",
 };
 
 /** Alias FR/EN tolérés en entrée du filtre `type` — normalisés (minuscules, sans accents). */
@@ -49,6 +51,9 @@ const KIND_ALIASES: Record<string, KindValue> = {
   "programme de recherche": "research_program",
   recherche: "research_program",
   research_program: "research_program",
+  "demande a un labo": "lab_request",
+  labo: "lab_request",
+  lab_request: "lab_request",
 };
 
 function fold(s: string): string {

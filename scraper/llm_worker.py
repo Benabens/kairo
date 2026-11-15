@@ -62,6 +62,8 @@ import cv_chat
 import cv_jury
 import cv_sheet
 import db
+import lab_contact
+import lab_worker
 from mail import connect as mail_connect
 from mail import read as mail_read
 from mail import resend as mail_resend
@@ -382,8 +384,17 @@ def _claim(client, job_id: str, **fields) -> bool:
     return bool(data)
 
 
-def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS, log=print) -> str:
-    """Exécute un job ; retourne le statut final (done / waiting / failed / skipped)."""
+def run_job(
+    client,
+    job: dict,
+    backend: str,
+    *,
+    max_attempts: int = MAX_ATTEMPTS,
+    log=print,
+    get_json=None,
+) -> str:
+    """Exécute un job ; retourne le statut final (done / waiting / failed / skipped).
+    `get_json` : lecture d'OpenAlex pour un job `lab_contact` (tests : sans réseau)."""
     job_id = job["id"]
     if job["kind"] in NO_LLM_KINDS:
         return run_no_llm_job(client, job, max_attempts=max_attempts, log=log)
@@ -399,6 +410,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return run_cv_jury_job(client, job, backend, log=log)
     if job["kind"] == cv_chat.KIND:
         return run_cv_chat_job(client, job, backend, log=log)
+    if job["kind"] == lab_worker.KIND:
+        return run_lab_job(client, job, backend, log=log, get_json=get_json)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -1920,6 +1933,167 @@ def run_cv_chat_job(
     return "done"
 
 
+# --- « Écrire à un labo » : job `lab_contact` (migration 211) ------------------------------
+#
+# Un job par compte vide ses demandes : publications à lire (OpenAlex, sans IA ni quota),
+# puis brouillons en file — chacun un appel, compté comme un élément du quota mensuel. Ce qui
+# ne peut pas être écrit (quota, plafond, service coupé, panne, réponse refusée par le code) se
+# dit SUR le brouillon (`error`), jamais dans le journal avec du contenu.
+
+LAB_DRAFTS_PER_PASS = lab_worker.DRAFTS_PER_PASS
+
+
+def _lab_pending(client, user_id: str) -> bool:
+    asked = (
+        client.table("lab_contact")
+        .select("id,papers_requested_at")
+        .eq("user_id", user_id)
+        .execute()
+        .data
+        or []
+    )
+    return any(r.get("papers_requested_at") for r in asked) or bool(
+        lab_worker.queued_drafts(client, user_id)
+    )
+
+
+def _lab_fail_all(client, user_id: str, reason: str) -> None:
+    """Routage refusé ou indisponible : chaque demande le dit, rien ne reste en file."""
+    for draft in lab_worker.queued_drafts(client, user_id):
+        lab_worker.set_draft(client, user_id, draft["id"], {"status": "failed", "error": reason})
+    asked = client.table("lab_contact").select("id,papers_requested_at").eq("user_id", user_id)
+    for contact in asked.execute().data or []:
+        if contact.get("papers_requested_at"):
+            lab_worker.set_contact(
+                client,
+                user_id,
+                contact["id"],
+                {"papers_requested_at": None, "papers_error": reason},
+            )
+
+
+def run_lab_job(client, job: dict, backend: str, *, log=print, get_json=None) -> str:
+    """Les demandes « Écrire à un labo » d'un compte : publications, puis au plus
+    `LAB_DRAFTS_PER_PASS` brouillons. Même routage que tout job d'IA (le propriétaire sur son
+    abonnement, un autre compte sur l'API, jamais l'inverse) ; pour l'API : interrupteur du
+    service, plafond global, plafond et quota mensuel du compte vérifiés AVANT chaque brouillon.
+    Rend « queued » quand il reste des demandes, « done » sinon."""
+    job_id, user_id = job["id"], job["user_id"]
+    rows = client.table("llm_job").select("id,status,attempts").eq("id", job_id).execute().data
+    job = {**job, **rows[0]} if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} labo déjà pris — ignoré")
+        return "skipped"
+    who = str(user_id)[:8]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        to = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {to}, worker {backend}"
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
+        _lab_fail_all(client, user_id, "error")
+        log(f"  ✗ {job_id[:8]} labo (compte {who}) : {detail}")
+        return "failed"
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} labo déjà pris par un autre worker — ignoré")
+        return "skipped"
+    read = lab_worker.papers_pass(
+        client, user_id, get_json=get_json or lab_worker.openalex_json, now=now()
+    )
+    if read:
+        log(f"  ✓ {job_id[:8]} publications lues pour {read} responsable(s) (compte {who})")
+    if lab_worker.queued_drafts(client, user_id):
+        try:
+            route = routing.resolve_for_user(email, failure_mode="none")
+        except (routing.BackendUnavailable, routing.RoutingError) as e:
+            _lab_fail_all(client, user_id, "error")
+            _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
+            log(f"  ✗ {job_id[:8]} labo (compte {who}) : routage indisponible")
+            return "failed"
+        _bound_capture_call(route.client, timeout=cv_sheet.CALL_TIMEOUT_S, lane="lab")
+
+        def before_call() -> str | None:
+            if route.backend != routing.SDK:
+                return None
+            if not plans.lab_public_open():
+                return "closed"
+            try:
+                routing.check_quota(
+                    client,
+                    user_id,
+                    estimated_usd=plans.estimate_usd(lab_worker.KIND, 1),
+                    kind=lab_worker.KIND,
+                    items=1,
+                    engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+                )
+            except routing.GlobalCapReached:
+                return "cap"
+            except routing.QuotaExceeded:
+                return "quota"
+            return None
+
+        def complete(system: str, user: str) -> str:
+            route.client.stats = llm.Stats()  # l'usage de CET appel
+            try:
+                comp = route.client.complete_structured(
+                    system, user, max_out=1500, schema=lab_contact.DRAFT_SCHEMA
+                )
+            finally:
+                try:
+                    routing.record_usage(
+                        client, route, user_id=user_id, job_id=job_id, kind=lab_worker.KIND, items=1
+                    )
+                except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer
+                    log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+            return json.dumps(comp.structured) if isinstance(comp.structured, dict) else comp.text
+
+        done = lab_worker.drafts_pass(
+            client,
+            user_id,
+            complete=complete,
+            now=now(),
+            model=route.client.model,
+            limit=LAB_DRAFTS_PER_PASS,
+            before_call=before_call,
+        )
+        log(f"  ✓ {job_id[:8]} {len(done)} brouillon(s) traité(s) (compte {who})")
+    if _lab_pending(client, user_id):
+        requeue = {"status": "queued", "started_at": None}
+        client.table("llm_job").update(requeue).eq("id", job_id).eq("status", "running").execute()
+        return "queued"
+    _cv_close(client, job_id, "done")
+    # Une demande arrivée juste avant la fermeture n'a vu qu'un job « running » : on en rouvre un.
+    if _lab_pending(client, user_id):
+        with contextlib.suppress(Exception):
+            client.table("llm_job").insert(
+                {"user_id": user_id, "kind": lab_worker.KIND, "backend": backend, "payload": {}}
+            ).execute()
+    return "done"
+
+
+def pick_lab_jobs(client, backend: str, limit: int = 2) -> list[dict]:
+    """Les jobs « Écrire à un labo » en file pour CE backend, tour à tour entre comptes."""
+    return (
+        client.table("llm_job")
+        .select(_CAPTURE_COLUMNS)
+        .eq("backend", backend)
+        .eq("kind", lab_worker.KIND)
+        .in_("status", ["queued", "waiting"])
+        .order("updated_at")
+        .limit(limit)
+        .execute()
+        .data
+    )
+
+
 def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
     """Les jobs des voies rapides (notes, bilans) en file pour CE backend, les plus anciens
     d'abord."""
@@ -1983,6 +2157,11 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_cv_jury_job(client, job, backend, log=log, max_adaptations=CV_JURY_LANE)
+            # « Écrire à un labo » : quelqu'un attend son brouillon devant l'écran.
+            for job in pick_lab_jobs(client, backend):
+                if stop.is_set():
+                    break
+                run_lab_job(client, job, backend, log=log)
         except Exception as exc:  # noqa: BLE001
             log(f"  ⚠ voie des captures interrompue ({type(exc).__name__}: {exc})")
         stop.wait(interval)
@@ -2090,7 +2269,7 @@ def serve(
     boucle les lui laisse."""
     lane: tuple[str, ...] = ()
     if capture_client is not None:
-        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND, cv_chat.KIND)
+        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND, cv_chat.KIND, lab_worker.KIND)
         threading.Thread(
             target=serve_captures,
             args=(capture_client, backend),

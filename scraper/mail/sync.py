@@ -77,9 +77,10 @@ def candidates_of(sb, user_id: str) -> list[Candidate]:
                 last_event_at=datetime.fromisoformat(last) if isinstance(last, str) else None,
                 official=tuple(sorted(repo.official_of(keys))),
                 names=tuple(sorted(repo.names_of(keys))),
+                senders=tuple(str(a).strip().lower() for a in r.get("senders") or [] if a),
             )
         )
-    return [c for c in out if c.keys]
+    return [c for c in out if c.keys or c.senders]
 
 
 def _already(sb, user_id: str, channel: str, keys: list[str]) -> set[str]:
@@ -353,7 +354,11 @@ def read_all(
             continue
         if report.read >= limit:
             break
-        by_title = attachment is None or (discover and not attachment.titled)
+        # Une demande à un labo (211) ne passe jamais par la découverte : sa réponse est à elle.
+        lab = attachment is not None and any(
+            c.senders for c in cands if c.application_id in attachment.candidates
+        )
+        by_title = attachment is None or (discover and not attachment.titled and not lab)
         try:
             hit = read.find(model, m) if by_title else read.read(model, m, attachment)
         except (BackendUnavailable, RoutingError):

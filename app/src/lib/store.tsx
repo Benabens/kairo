@@ -24,7 +24,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
-import type { BootstrapData, ManualOpportunityInput } from "./data";
+import type { BootstrapData, ManualAddResult, ManualOpportunityInput } from "./data";
 import {
   addManualOpportunity as addManualOpportunityAction,
   deleteApplication as deleteApplicationAction,
@@ -1111,7 +1111,12 @@ export class AppStore {
   async addManual(input: ManualOpportunityInput): Promise<Opportunity> {
     const r = await addManualOpportunityAction(input);
     if (!r.ok) throw new Error(r.error);
-    const { opportunity, application, activity, existed } = r.result;
+    return this.absorbAdded(r.result);
+  }
+
+  /** Une offre et sa candidature nées côté serveur (« Ajouter », demande à un labo) entrent dans le store. */
+  absorbAdded(result: ManualAddResult): Opportunity {
+    const { opportunity, application, activity, existed } = result;
     // Une offre née ici n'a jamais compté dans la boîte : elle rejoint les
     // « déjà suivies » pour ne pas en être retirée une seconde fois. Une annonce
     // déjà en base, elle, quitte bien la boîte (le delta s'en charge).

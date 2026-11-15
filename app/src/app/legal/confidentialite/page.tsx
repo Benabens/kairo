@@ -107,9 +107,23 @@ export default function ConfidentialitePage() {
           <li>
             <b>Études</b> — l&apos;école où vous êtes inscrit, son pays, vos nationalités et votre année
             d&apos;études, si vous les renseignez (Réglages › Études). Pour vous dire à quels programmes de
-            recherche vous pouvez postuler et les classer en conséquence. Elles ne sont lues que par un calcul
-            sans IA : elles ne partent à aucun modèle et n&apos;apparaissent dans aucun journal. Base : exécution
-            du contrat, pour une fonction facultative.
+            recherche vous pouvez postuler et les classer en conséquence, par un calcul sans IA. Seuls votre école,
+            votre niveau et votre année d&apos;études partent à un modèle, et seulement pour un brouillon « Écrire à un
+            labo » (ci-dessous) ; vos nationalités et le pays jamais. Elles n&apos;apparaissent dans aucun
+            journal. Base : exécution du contrat, pour une fonction facultative.
+          </li>
+          <li>
+            <b>Écrire à un labo</b> — les responsables de labo que vous ajoutez (nom, établissement, page, et
+            leur e-mail et identifiant ORCID ou OpenAlex si vous les donnez), leurs publications publiques, la
+            période que vous demandez et les brouillons écrits pour vous. Pour vous aider à écrire une première
+            prise de contact. Kairo ne cherche jamais un nom lui-même et n&apos;envoie rien : vous copiez le
+            brouillon. Les publications sont lues dans OpenAlex (données ouvertes, OurResearch) avec le seul
+            identifiant du responsable ; rien de vous n&apos;y est envoyé. Pour un brouillon, l&apos;IA lit les
+            publications choisies, le nom du responsable (pour l&apos;adresser), la période, votre école, votre
+            niveau et votre année d&apos;études, et les faits des lignes validées de votre CV, jamais vos
+            coordonnées ni celles du responsable. Bases : exécution du contrat (fonction
+            facultative) ; pour les données professionnelles publiques du responsable, intérêt légitime de
+            votre démarche.
           </li>
           <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
@@ -208,7 +222,8 @@ export default function ConfidentialitePage() {
         <p>
           La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
           lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances, celle des
-          e-mails de recruteurs, les propositions et la discussion de « Mon CV », et la relecture de votre CV contre une offre ou contre vos cibles passent par le modèle Claude
+          e-mails de recruteurs, les propositions et la discussion de « Mon CV », la relecture de votre CV contre une offre ou contre vos cibles et les
+          brouillons « Écrire à un labo » passent par le modèle Claude
           d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan collé n&apos;est
           gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les échéances que
           vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires

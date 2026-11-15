@@ -360,7 +360,7 @@ function isSamePost(p: PastApplication, post: OfferPost): boolean {
   return key !== "" && p.postKey === key;
 }
 
-const NOUN: Partial<Record<Kind, string>> = { internship: "stage", job: "poste", scholarship: "programme", excellence_program: "programme", research_program: "programme" };
+const NOUN: Partial<Record<Kind, string>> = { internship: "stage", job: "poste", scholarship: "programme", excellence_program: "programme", research_program: "programme", lab_request: "demande" };
 
 /** Le nom du poste dans une phrase : « stage », « poste » (par défaut), « programme ». */
 function nounOf(post: OfferPost | null | undefined): string {

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from mail import proof, redecide
 from mail.attach import Candidate, attach
 from mail.message import Message
 
@@ -218,3 +219,65 @@ def test_le_domaine_d_une_entreprise_au_nom_plus_long():
     assert (got.application_id, got.trusted) == ("a-cit", False)
     got = attach(msg("campus@citadel.com", "Online Assessment"), [citadel])
     assert (got.application_id, got.candidates) == (None, ("a-cit",))
+
+
+# Une demande à un labo (migration 211) ne se rattache que par l'adresse EXACTE que la personne a
+# saisie : jamais par le domaine ni le nom de l'université (tout son courrier universitaire).
+LAB = Candidate(
+    application_id="a-lab",
+    status="applied",
+    company="MIT",
+    title="Stage de recherche — CSAIL",
+    url=None,
+    keys=(),
+    senders=("ada@csail.mit.edu",),
+)
+
+
+def test_une_demande_a_un_labo_ne_se_rattache_que_par_l_adresse_saisie():
+    reply = attach(msg("Ada@csail.mit.edu", "Re: Stage de recherche", name="Ada Lovelace"), [LAB])
+    assert reply is not None and reply.application_id == "a-lab" and reply.trusted
+    for other in ("registrar@mit.edu", "news@csail.mit.edu", "noreply@mit.edu"):
+        assert attach(msg(other, "MIT news", "MIT"), [LAB]) is None, other
+
+
+def test_la_reponse_d_un_labo_porte_une_preuve_que_la_base_admet():
+    # La 196 n'admet que les preuves de `proof.KINDS` (`mail_message.sender_proof`) : l'adresse
+    # saisie par la personne est `known`, comme un domaine qu'elle a appliqué elle-même.
+    reply = attach(msg("ada@csail.mit.edu", "Re: Stage de recherche"), [LAB])
+    assert reply is not None and reply.proof == "known" and reply.proof in proof.KINDS
+
+
+def test_le_rejeu_ne_prouve_jamais_un_labo_par_son_seul_domaine():
+    # Le rejeu (196) ne connaît que le domaine de l'expéditeur : sans l'adresse entière, un
+    # message en attente d'une demande à un labo reste en attente.
+    row = {
+        "id": "m-1",
+        "why": "domain",
+        "reading": "rejection",
+        "quote": "Unfortunately we cannot offer you a position",
+        "sender_domain": "csail.mit.edu",
+        "application_id": "a-lab",
+    }
+    assert redecide.verdict(row, [LAB], lambda _company: []) is None
+
+
+MSRP = Candidate(
+    application_id="a-msrp",
+    status="applied",
+    company="MIT",
+    title="MIT Summer Research Program",
+    url="https://oge.mit.edu/msrp",
+    keys=("mit",),
+)
+
+
+def test_l_adresse_saisie_designe_la_demande_et_elle_seule():
+    # Une carte de l'établissement dont l'annonce est sur le même domaine (mit.edu) ne partage
+    # jamais la réponse du labo : l'adresse exacte désigne la demande, comme un intitulé cité.
+    reply = attach(msg("ada@csail.mit.edu", "Re: your email"), [MSRP, LAB])
+    assert reply is not None
+    assert (reply.application_id, reply.candidates, reply.titled) == ("a-lab", ("a-lab",), True)
+    # Un autre expéditeur de mit.edu reste à la carte de l'établissement, jamais à la demande.
+    other = attach(msg("admissions@mit.edu", "MIT Summer Research Program"), [MSRP, LAB])
+    assert other is not None and "a-lab" not in other.candidates

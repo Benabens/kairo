@@ -82,6 +82,9 @@ class Candidate:
     # « JPMorgan Chase & Co. » est JPMorganChase). Jamais pour prouver un domaine (`name` ne lit
     # que `keys`) : `hrt.com` ne prouve pas Hudson River Trading.
     names: tuple[str, ...] = ()
+    # Demande à un labo (211) : les adresses EXACTES que la personne a saisies. Non vide, elles
+    # sont la seule preuve admise — ni le domaine ni le nom de l'université.
+    senders: tuple[str, ...] = ()
 
     @property
     def known_as(self) -> tuple[str, ...]:
@@ -132,7 +135,12 @@ def _prefixes(key: str) -> set[str]:
 
 def proof_for(host: str, local: str, c: Candidate) -> str | None:
     """La preuve que l'expéditeur (`host`, partie locale `local`) écrit pour l'employeur de
-    cette candidature (`proof.of`)."""
+    cette candidature (`proof.of`). Demande à un labo (211) : l'adresse EXACTE saisie par la
+    personne, sinon rien — gardée comme `known` (une adresse qu'elle a donnée elle-même) ; sans la
+    partie locale (rejeu de la 196), un labo n'est jamais prouvé."""
+    if c.senders:
+        address = f"{local}@{host}".lower() if host and local else ""
+        return "known" if address and address in c.senders else None
     return proof.of(
         host,
         local,
@@ -151,6 +159,8 @@ def _sender_evidence(msg: Message, c: Candidate) -> str | None:
     """Une preuve de `proof.KINDS` ; sinon 'agenda' (un outil d'agenda : il rattache avec le
     nom, sans prouver), 'label' (le domaine reprend le nom sans le prouver : `.careers`, service
     partagé), 'prefix' (il reprend le début du nom), ou None."""
+    if c.senders:  # demande à un labo : l'adresse saisie, ni plateforme, ni nom, ni préfixe
+        return proof_for(msg.sender_domain, msg.sender_local, c)
     host = msg.sender_domain
     if not host:
         return None
@@ -196,6 +206,19 @@ def attach(msg: Message, candidates: list[Candidate]) -> Attachment | None:
             proven[c.application_id] = evidence
     if not sure and not maybe:
         return None
+    # Demande à un labo (211) : l'adresse exacte que la personne a saisie désigne SA demande,
+    # comme un intitulé cité — jamais partagée avec une autre carte de l'établissement.
+    labs = [c for c in sure if c.senders]
+    if labs:
+        chosen = labs[0].application_id if len(labs) == 1 else None
+        return Attachment(
+            application_id=chosen,
+            candidates=tuple(c.application_id for c in labs),
+            company=labs[0].company,
+            trusted=True,
+            titled=chosen is not None,
+            proof=proven[labs[0].application_id],
+        )
     pool = sure or maybe
     # Un identifiant d'annonce explicitement cité est plus précis qu'un intitulé homonyme ou
     # qu'un lieu absent du message. Il doit être présent tel quel dans l'URL officielle gardée.

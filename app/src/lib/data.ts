@@ -133,6 +133,7 @@ const KNOWN_KINDS = new Set<string>([
   "api_credits",
   "conference",
   "research_program",
+  "lab_request",
 ]);
 
 export interface OpportunityRow {
@@ -1706,6 +1707,14 @@ export interface ManualOpportunityInput {
   space: Space;
   /** Colonne de dépôt (statut de la candidature créée). */
   status: ApplicationStatus;
+  /** Type et source d'une offre privée née ailleurs que dans « Ajouter » (demande à un labo). */
+  kind?: Kind;
+  source?: string;
+  /**
+   * Offre privée toujours NEUVE (demande à un labo) : jamais rapprochée d'une annonce connue ;
+   * la valeur sale son empreinte (deux responsables du même labo = deux offres).
+   */
+  fresh?: string;
 }
 
 export interface ManualAddResult {
@@ -1770,7 +1779,7 @@ function manualRow(input: ManualOpportunityInput, id: string, hash: string): Opp
     id,
     dedupe_hash: hash,
     space: DB_SPACE[input.space],
-    kind: MANUAL_KIND[input.space],
+    kind: input.kind ?? MANUAL_KIND[input.space],
     title: input.title.trim(),
     company: input.company.trim(),
     location,
@@ -1779,7 +1788,7 @@ function manualRow(input: ManualOpportunityInput, id: string, hash: string): Opp
     salary_min: null,
     salary_max: null,
     currency: null,
-    source: "custom:manual",
+    source: input.source ?? "custom:manual",
     posted_at: nowIso.slice(0, 10),
     deadline: null,
     starts_at: null,
@@ -1939,14 +1948,17 @@ export async function persistManualOpportunity(
   const company = input.company.trim();
   if (!title || !company) throw new Error("titre et entreprise obligatoires");
   const userId = await sessionUserId(sb);
-  const hash = await contentHash(title, company, input.location.trim());
+  const hash = await contentHash(title, company, input.fresh ?? input.location.trim());
   const mine = privateHash(userId, hash);
   const url = normalizeUrl(input.url);
 
-  let existing = await findOpportunity(sb, "dedupe_hash", [hash, mine]);
-  if (!existing && url) existing = await findOpportunityByUrl(sb, url);
-  // Une annonce de page carrière ne porte pas l'empreinte de contenu : ses trois champs.
-  if (!existing) existing = await findOpportunityByContent(sb, title, company, input.location.trim());
+  let existing: OpportunityRow | null = null;
+  if (input.fresh === undefined) {
+    existing = await findOpportunity(sb, "dedupe_hash", [hash, mine]);
+    if (!existing && url) existing = await findOpportunityByUrl(sb, url);
+    // Une annonce de page carrière ne porte pas l'empreinte de contenu : ses trois champs.
+    if (!existing) existing = await findOpportunityByContent(sb, title, company, input.location.trim());
+  }
 
   let opportunity: Opportunity;
   if (existing) {
