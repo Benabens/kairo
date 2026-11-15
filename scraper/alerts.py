@@ -372,7 +372,13 @@ def asked(client) -> list[tuple[str, int]]:
     # Plus de plan gratuit (paywall du 19/10/2026) : l'e-mail du jour part aux abonnés en
     # cours, et au compte du scan (le propriétaire).
     paying = routing.subscribed_users(client, {user for user, _ in wanted})
-    return [(user, t) for user, t in wanted if user == str(scan_account) or user in paying]
+    # Les comptes internes (la sentinelle, migration 210) ne reçoivent jamais l'e-mail du jour.
+    internal = routing.internal_users(client) if wanted else set()
+    return [
+        (user, t)
+        for user, t in wanted
+        if user not in internal and (user == str(scan_account) or user in paying)
+    ]
 
 
 def _max_mails() -> int:

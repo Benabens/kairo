@@ -254,6 +254,22 @@ def paying_subscription(client, user_id: str, now: datetime | None = None) -> di
     return sub
 
 
+def internal_users(client) -> set[str]:
+    """Les comptes internes de Kairo (la sentinelle, migration 210, docs/SENTINELLE.md) : ni
+    notation du jour par l'IA, ni e-mail du jour, quel que soit leur abonnement. Désignés par
+    leur identifiant (jamais une adresse). Avant la 210 (table absente) : aucun."""
+    try:
+        rows = client.table("kairo_internal_account").select("user_id").execute().data or []
+    except Exception as exc:  # noqa: BLE001
+        missing = getattr(exc, "code", None) in ("PGRST205", "42P01") or any(
+            hint in str(exc) for hint in ("PGRST205", "42P01", "schema cache", "does not exist")
+        )
+        if missing:
+            return set()
+        raise
+    return {str(r["user_id"]) for r in rows if r.get("user_id")}
+
+
 def subscribed_users(
     client, user_ids: set[str] | None = None, now: datetime | None = None
 ) -> set[str]:

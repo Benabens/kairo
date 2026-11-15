@@ -32,6 +32,7 @@ import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
 import { ApplyStatsSection } from "./apply-stats-section";
 import { InviteSection } from "./invite-section";
+import { HealthSection } from "./health-section";
 import { LaunchStatsSection } from "./launch-stats-section";
 import { ConnectedAppsSection } from "./connected-apps-section";
 import { CopilotSection } from "./copilot-section";
@@ -478,6 +479,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
 
             {/* Administration (propriétaire) : gardée côté serveur et en base, pas par ce test. */}
             {state.owner ? <LaunchStatsSection /> : null}
+            {state.owner ? <HealthSection /> : null}
             {state.owner ? <ApplyStatsSection /> : null}
 
             {state.owner ? (

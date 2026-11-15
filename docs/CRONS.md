@@ -7,7 +7,7 @@ et Ben ne veut pas de plafond de dépense GitHub. Elles tournent dans le projet 
 Les workflows GitHub restent, en lancement manuel seulement (secours). Les services sont créés par
 Cowork après la fusion (§ Procédure) ; état réel : `railway cron list --service <nom>`.
 
-## Les quatre services
+## Les services (quatre tâches + la sentinelle)
 
 | Service | Ce qu'il fait | Racine | Dockerfile | Cron (UTC) | Délai propre |
 |---|---|---|---|---|---|
@@ -15,6 +15,7 @@ Cowork après la fusion (§ Procédure) ; état réel : `railway cron list --ser
 | `kairo-season` | passe saison : `cron.py season` (pages `season: true`, `docs/SOURCES.md` § 13) | `/scraper` | `Dockerfile.cron` | `23 8,11,14,17,20 * * *` | 20 min |
 | `kairo-backup` | sauvegarde : `scripts/backup/nightly.sh` (dump, restauration d'essai, chiffrement, bucket, purge 14 j) | `/scripts/backup` | `Dockerfile` | `40 2 * * *` | par commande réseau (≈ 25 min au plus) |
 | `kairo-models-watch` | veille des modèles : `scripts/cron/models-watch.sh` (issue ou PR, `docs/MODELS.md`) | `/scripts/cron` | `Dockerfile.models-watch` | `23 5 * * 1` | — |
+| `kairo-sentinelle` | parcours synthétiques en prod (landing, connexion, Google, paywall + Checkout LIVE sans payer, écrans d'un abonné), alerte au 2e échec de suite : `docs/SENTINELLE.md` | `/sentinelle` | `Dockerfile` | `17 * * * *` | 12 min (`SENTINELLE_DEADLINE_MIN`) |
 
 Mêmes horaires que les anciens workflows. Une différence : Railway lance à l'heure (à quelques
 minutes près), là où GitHub lançait le scan « 06:00 » six à huit heures plus tard.

@@ -1,0 +1,331 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { decide, digestDue } from "./alerts.js";
+import { loadConfig } from "./config.js";
+import { checkGoogleRedirect, readGoogleScreen } from "./google.js";
+import { addressOf, parseLoginEmail } from "./mail.js";
+import { runPayload } from "./notify.js";
+import { alertMail, digestMail, summarize } from "./render.js";
+import { accessTokenFrom } from "./rest.js";
+import { planRun } from "./schedule.js";
+import { decryptState, emailsInLastDay, emptyState, encryptState, KEEP_RUNS, noteLoginEmail, parseState, pushRun } from "./state.js";
+import { judge, PROBES } from "./steps/callback.js";
+import type { RunRecord, StepResult } from "./types.js";
+
+const APP = "https://app.kairocareer.app";
+const at = (iso: string) => new Date(iso);
+const fail = (id: StepResult["id"], detail = "cassé"): StepResult => ({ id, status: "fail", ms: 10, detail });
+const ok = (id: StepResult["id"]): StepResult => ({ id, status: "ok", ms: 10, detail: "ok" });
+
+describe("config", () => {
+  it("rien de secret n'a de défaut ; les adresses publiques en ont un", () => {
+    const cfg = loadConfig({});
+    assert.equal(cfg.appUrl, APP);
+    assert.equal(cfg.landingUrl, "https://kairocareer.app");
+    assert.equal(cfg.resendSendKey, null);
+    assert.equal(cfg.rpcSecret, null);
+    assert.equal(cfg.alertTo, null);
+    assert.equal(cfg.bucket, null);
+    assert.equal(cfg.emailEveryHours, 4);
+    assert.equal(cfg.failsBeforeAlert, 2);
+  });
+  it("la clé de lecture Resend reprend la clé d'envoi à défaut", () => {
+    assert.equal(loadConfig({ RESEND_API_KEY: "re_x" }).resendReadKey, "re_x");
+    assert.equal(loadConfig({ RESEND_API_KEY: "re_x", SENTINELLE_RESEND_READ_KEY: "re_y" }).resendReadKey, "re_y");
+  });
+  it("refuse une clé d'état qui n'a pas 32 octets, une adresse http, deux comptes identiques", () => {
+    assert.throws(() => loadConfig({ SENTINELLE_STATE_KEY: Buffer.alloc(16).toString("base64") }), /32 octets/);
+    assert.throws(() => loadConfig({ KAIRO_APP_URL: "http://app.kairocareer.app" }), /https/);
+    assert.throws(
+      () => loadConfig({ SENTINELLE_LIBRE_EMAIL: "a@x.resend.app", SENTINELLE_ABONNE_EMAIL: "A@x.resend.app" }),
+      /même adresse/,
+    );
+  });
+  it("le retour Google attendu se déduit de l'adresse Supabase", () => {
+    const cfg = loadConfig({ SUPABASE_URL: "https://ref.supabase.co/" });
+    assert.equal(cfg.google.redirectUri, "https://ref.supabase.co/auth/v1/callback");
+  });
+});
+
+describe("planRun : les e-mails de connexion ne partent pas à chaque passage", () => {
+  const cfg = loadConfig({});
+  it("lien aux heures 0, 4, 8… ; code aux heures 2, 6, 10… ; le reste toujours", () => {
+    const steps = (h: number) => planRun(cfg, emptyState(), at(`2026-11-02T${String(h).padStart(2, "0")}:17:00Z`)).steps;
+    assert.ok(steps(8).includes("email-link"));
+    assert.ok(!steps(8).includes("email-code"));
+    assert.ok(steps(10).includes("email-code"));
+    assert.ok(!steps(9).includes("email-link") && !steps(9).includes("email-code"));
+    for (const h of [0, 9, 23])
+      assert.ok(["landing", "google", "callback", "checkout", "pages", "wishlist"].every((s) => steps(h).includes(s as never)));
+  });
+  it("rejoue une fois l'heure suivante après un premier échec, pas au-delà", () => {
+    const state = emptyState();
+    state.streaks["email-link"] = { failures: 1, alertedAt: null, lastStatus: "fail", lastAt: "2026-11-02T08:17:00Z" };
+    assert.ok(planRun(cfg, state, at("2026-11-02T09:17:00Z")).steps.includes("email-link"));
+    state.streaks["email-link"] = { failures: 2, alertedAt: "2026-11-02T09:17:00Z", lastStatus: "fail", lastAt: "2026-11-02T09:17:00Z" };
+    const plan = planRun(cfg, state, at("2026-11-02T10:17:00Z"));
+    assert.ok(!plan.steps.includes("email-link"));
+    assert.match(plan.skipped["email-link"] ?? "", /une fois toutes les 4 h/);
+  });
+  it("SENTINELLE_ONLY ne lance que les étapes nommées, e-mails compris", () => {
+    const only = loadConfig({ SENTINELLE_ONLY: "email-code,landing" });
+    assert.deepEqual(planRun(only, emptyState(), at("2026-11-02T09:00:00Z")).steps, ["landing", "email-code"]);
+  });
+});
+
+describe("decide : deux échecs de suite, une alerte par série", () => {
+  it("premier échec : rien ; deuxième : alerte ; troisième : rien de plus ; vert : rétabli", () => {
+    const state = emptyState();
+    assert.deepEqual(decide(state, [fail("pages")], at("2026-11-02T08:00:00Z"), 2).alerts, []);
+    const second = decide(state, [fail("pages")], at("2026-11-02T09:00:00Z"), 2);
+    assert.deepEqual(
+      second.alerts.map((a) => a.id),
+      ["pages"],
+    );
+    const third = decide(state, [fail("pages")], at("2026-11-02T10:00:00Z"), 2);
+    assert.deepEqual(third.alerts, []);
+    assert.deepEqual(third.stillFailing, ["pages"]);
+    const back = decide(state, [ok("pages")], at("2026-11-02T11:00:00Z"), 2);
+    assert.deepEqual(back.recovered, ["pages"]);
+    assert.equal(state.streaks.pages?.failures, 0);
+  });
+  it("un skip ne compte ni pour ni contre ; un vert isolé remet la série à zéro sans « rétabli »", () => {
+    const state = emptyState();
+    decide(state, [fail("checkout")], at("2026-11-02T08:00:00Z"), 2);
+    decide(state, [{ id: "checkout", status: "skip", ms: 0, detail: "" }], at("2026-11-02T09:00:00Z"), 2);
+    assert.equal(state.streaks.checkout?.failures, 1);
+    const green = decide(state, [ok("checkout")], at("2026-11-02T10:00:00Z"), 2);
+    assert.deepEqual(green.recovered, []);
+    assert.deepEqual(decide(state, [fail("checkout")], at("2026-11-02T11:00:00Z"), 2).alerts, []);
+  });
+  it("un avertissement n'alerte pas et clôt une série", () => {
+    const state = emptyState();
+    decide(state, [fail("email-code")], at("2026-11-02T08:00:00Z"), 2);
+    const d = decide(state, [{ id: "email-code", status: "warn", ms: 1, detail: "pas de code" }], at("2026-11-02T09:00:00Z"), 2);
+    assert.deepEqual(d.alerts, []);
+    assert.equal(state.streaks["email-code"]?.failures, 0);
+  });
+  it("le résumé part une fois par jour, après l'heure dite", () => {
+    const state = emptyState();
+    assert.equal(digestDue(state, at("2026-11-02T05:17:00Z"), 6), false);
+    assert.equal(digestDue(state, at("2026-11-02T06:17:00Z"), 6), true);
+    state.digestDay = "2026-11-02";
+    assert.equal(digestDue(state, at("2026-11-02T07:17:00Z"), 6), false);
+    assert.equal(digestDue(state, at("2026-11-03T06:17:00Z"), 6), true);
+  });
+});
+
+describe("état chiffré", () => {
+  it("aller-retour AES-GCM ; mauvaise clé ou contenu modifié refusés", () => {
+    const key = randomBytes(32);
+    const state = emptyState();
+    state.digestDay = "2026-11-02";
+    const blob = encryptState(state, key);
+    assert.deepEqual(decryptState(blob, key), state);
+    assert.throws(() => decryptState(blob, randomBytes(32)));
+    const tampered = Buffer.from(blob);
+    tampered[tampered.length - 1] ^= 1;
+    assert.throws(() => decryptState(tampered, key));
+    assert.ok(!blob.toString("utf8").includes("2026-11-02"));
+  });
+  it("un état d'une autre forme repart de zéro ; les passages sont bornés", () => {
+    assert.deepEqual(parseState({ v: 2 }), emptyState());
+    const state = emptyState();
+    const run: RunRecord = { startedAt: "x", finishedAt: "x", ok: true, steps: [], loginEmails: 0 };
+    for (let i = 0; i < KEEP_RUNS + 10; i++) pushRun(state, run);
+    assert.equal(state.runs.length, KEEP_RUNS);
+  });
+  it("le plafond d'e-mails compte sur 24 h glissantes", () => {
+    const state = emptyState();
+    noteLoginEmail(state, at("2026-11-01T07:00:00Z"));
+    noteLoginEmail(state, at("2026-11-02T06:00:00Z"));
+    assert.equal(emailsInLastDay(state, at("2026-11-02T08:00:00Z")), 1);
+  });
+});
+
+describe("e-mail de connexion", () => {
+  const today = {
+    html: '<p>Bonjour,</p><p>Voici ton lien pour entrer dans Kairo. Il est valable une heure et ne sert qu\'une fois.</p><p><a href="https://app.kairocareer.app/auth/confirm?token_hash=pkce_0a1b2c3d4e5f60718293a4b5c6d7e8f9&amp;type=email">Ouvrir Kairo</a></p><p>Kairo, édité par Benabens (Benjamin Abensur EI).</p>',
+    text: null,
+  };
+  it("gabarit d'aujourd'hui : le lien de l'app, &amp; décodé, pas de code", () => {
+    const parsed = parseLoginEmail(today, APP);
+    assert.equal(parsed.link, "https://app.kairocareer.app/auth/confirm?token_hash=pkce_0a1b2c3d4e5f60718293a4b5c6d7e8f9&type=email");
+    assert.equal(parsed.linkKind, "app-confirm");
+    assert.equal(parsed.code, null);
+  });
+  it("gabarit avec code : le code près du mot « code », jamais des chiffres du lien", () => {
+    const parsed = parseLoginEmail(
+      {
+        html: `${today.html}<p>Ou entre ce code dans Kairo : <strong>482913</strong></p><p>Benabens — 2026</p>`,
+        text: null,
+      },
+      APP,
+    );
+    assert.equal(parsed.code, "482913");
+    const tricky = parseLoginEmail(
+      { html: '<a href="https://app.kairocareer.app/auth/confirm?token_hash=123456789">x</a>', text: null },
+      APP,
+    );
+    assert.equal(tricky.code, null);
+  });
+  it("lien Supabase /verify reconnu ; e-mail sans lien utile", () => {
+    const verify = parseLoginEmail(
+      { html: '<a href="https://ref.supabase.co/auth/v1/verify?token=abc&type=magiclink">x</a>', text: null },
+      APP,
+    );
+    assert.equal(verify.linkKind, "supabase-verify");
+    assert.equal(parseLoginEmail({ html: '<a href="https://kairocareer.app/legal">x</a>', text: null }, APP).link, null);
+  });
+  it("adresse d'un destinataire « Nom <a@b> »", () => {
+    assert.equal(addressOf("Kairo <Libre@X.resend.app>"), "libre@x.resend.app");
+    assert.equal(addressOf("abonne@x.resend.app"), "abonne@x.resend.app");
+  });
+});
+
+describe("gabarits Supabase du dépôt (supabase/templates, lien-scanner du 02/11)", () => {
+  for (const name of ["magic_link.html", "confirmation.html"]) {
+    it(`${name} : le lien de /auth/confirm et le code se lisent`, () => {
+      const raw = readFileSync(new URL(`../../supabase/templates/${name}`, import.meta.url), "utf8");
+      const html = raw.replaceAll("{{ .SiteURL }}", APP).replaceAll("{{ .TokenHash }}", "pkce_abc123").replaceAll("{{ .Token }}", "482913");
+      const parsed = parseLoginEmail({ html, text: null }, APP);
+      assert.equal(parsed.link, `${APP}/auth/confirm?token_hash=pkce_abc123&type=email`);
+      assert.equal(parsed.linkKind, "app-confirm");
+      assert.equal(parsed.code, "482913");
+    });
+  }
+});
+
+describe("Google : départ vérifié sans se connecter", () => {
+  const want = {
+    appOrigin: APP,
+    supabaseOrigin: "https://ref.supabase.co",
+    clientId: "123.apps.googleusercontent.com",
+    redirectUri: "https://ref.supabase.co/auth/v1/callback",
+  };
+  const authorize = `https://ref.supabase.co/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(`${APP}/auth/callback`)}&code_challenge=abc&code_challenge_method=s256`;
+  const googleUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=123.apps.googleusercontent.com&redirect_uri=${encodeURIComponent(want.redirectUri)}&response_type=code&scope=email+profile&state=x`;
+  it("tout correspond", () => {
+    assert.deepEqual(checkGoogleRedirect(googleUrl, authorize, want).problems, []);
+  });
+  it("mauvais client, mauvais retour, pas de PKCE : chacun dit", () => {
+    const bad = checkGoogleRedirect(
+      googleUrl.replace("123.apps", "999.apps"),
+      authorize.replace(encodeURIComponent("/auth/callback"), encodeURIComponent("/login")).replace("&code_challenge=abc", ""),
+      want,
+    );
+    assert.equal(bad.ok, false);
+    assert.ok(bad.problems.some((p) => /client OAuth/.test(p)));
+    assert.ok(bad.problems.some((p) => /retour vers/.test(p)));
+    assert.ok(bad.problems.some((p) => /PKCE/.test(p)));
+  });
+  it("écran de Google : Kairo, refus d'un navigateur automatisé, autre", () => {
+    assert.equal(readGoogleScreen("Choisissez un compte pour accéder à Kairo"), "kairo");
+    assert.equal(readGoogleScreen("Ce navigateur ou cette application ne sont peut-être pas sécurisés"), "blocked");
+    assert.equal(readGoogleScreen("Choisissez un compte pour accéder à ref.supabase.co"), "other");
+  });
+});
+
+describe("retours d'authentification", () => {
+  type P = (typeof PROBES)[0];
+  const [code, denied, empty, confirm, verify, foreign] = PROBES as [P, P, P, P, P, P];
+  it("ce que la prod répond le 02/11 (après lien-scanner) passe", () => {
+    assert.equal(judge(code, 307, `${APP}/login?error=oauth`, APP), null);
+    assert.equal(judge(denied, 307, `${APP}/login?error=oauth`, APP), null);
+    assert.equal(judge(empty, 307, `${APP}/login?error=invalid`, APP), null);
+    assert.equal(judge(confirm, 200, null, APP), null);
+    assert.equal(judge(confirm, 307, `${APP}/login?error=invalid`, APP), null);
+    assert.equal(judge(verify, 303, "/login?error=used", APP), null);
+    assert.equal(judge(foreign, 403, null, APP), null);
+  });
+  it("page 200 admise pour /auth/confirm seulement ; 5xx jamais ; un POST d'un autre site doit être refusé", () => {
+    assert.match(judge(code, 200, null, APP) ?? "", /sans redirection/);
+    assert.match(judge(code, 500, null, APP) ?? "", /500/);
+    assert.match(judge(empty, 307, "https://evil.example/login?error=invalid", APP) ?? "", /renvoie vers/);
+    assert.match(judge(foreign, 303, "/", APP) ?? "", /au lieu de 403/);
+    assert.match(judge(verify, 303, "/", APP) ?? "", /renvoie vers/);
+  });
+});
+
+describe("jeton de session dans les cookies de @supabase/ssr", () => {
+  const session = { access_token: "eyJ.sentinelle", refresh_token: "r" };
+  const encoded = `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
+  it("cookie entier ou découpé en morceaux", () => {
+    assert.equal(accessTokenFrom([{ name: "sb-abc-auth-token", value: encoded }]), "eyJ.sentinelle");
+    const cut = Math.floor(encoded.length / 2);
+    assert.equal(
+      accessTokenFrom([
+        { name: "sb-abc-auth-token.1", value: encoded.slice(cut) },
+        { name: "sb-abc-auth-token.0", value: encoded.slice(0, cut) },
+        { name: "sb-abc-auth-token-code-verifier", value: "v" },
+      ]),
+      "eyJ.sentinelle",
+    );
+    assert.equal(accessTokenFrom([{ name: "autre", value: "x" }]), null);
+  });
+});
+
+describe("rapports", () => {
+  const runs: RunRecord[] = [
+    {
+      startedAt: "2026-11-02T07:17:00Z",
+      finishedAt: "x",
+      ok: false,
+      loginEmails: 1,
+      steps: [{ id: "pages", status: "fail", ms: 9000, detail: "Inbox : lente" }],
+    },
+    {
+      startedAt: "2026-11-02T08:17:00Z",
+      finishedAt: "x",
+      ok: true,
+      loginEmails: 0,
+      steps: [{ id: "pages", status: "ok", ms: 3000, detail: "ok" }],
+    },
+  ];
+  it("résumé par étape sur 24 h", () => {
+    const [pages] = summarize(runs, at("2026-11-01T09:00:00Z"));
+    assert.deepEqual(
+      { ...pages, medianMs: pages?.medianMs },
+      { id: "pages", runs: 2, ok: 1, fail: 1, warn: 0, medianMs: 6000, maxMs: 9000, lastProblem: "Inbox : lente" },
+    );
+  });
+  it("alerte : étape, phrase, capture jointe ; résumé : compte des passages", () => {
+    const mail = alertMail(
+      [{ ...fail("email-link", "jeton consommé <b>"), screenshot: Buffer.from("png") }],
+      { "email-link": 2 },
+      APP,
+      at("2026-11-02T08:17:00Z"),
+    );
+    assert.match(mail.subject, /Connexion par lien/);
+    assert.match(mail.html, /jeton consommé &lt;b&gt;/);
+    assert.equal(mail.attachments?.[0]?.filename, "email-link.png");
+    const state = emptyState();
+    state.runs = runs;
+    assert.match(digestMail(state, at("2026-11-02T09:00:00Z"), APP).subject, /1\/2 passages au vert/);
+  });
+  it("ce qui part en base n'a ni capture ni adresse de page", () => {
+    const payload = runPayload(
+      { ...runs[0]!, steps: [{ id: "pages", status: "fail", ms: 1.4, detail: "x".repeat(400), url: "https://app/x" }] },
+      "abc",
+    );
+    const step = (payload.steps as Array<Record<string, unknown>>)[0]!;
+    assert.deepEqual(Object.keys(step).sort(), ["detail", "id", "label", "metrics", "ms", "status"]);
+    assert.equal(step.label, "Parcours abonné : les écrans");
+    assert.equal((step.detail as string).length, 300);
+    assert.equal(step.ms, 1);
+  });
+});
+
+describe("scrubUrls", () => {
+  it("une erreur de Playwright ne garde jamais le jeton du lien de connexion", async () => {
+    const { scrubUrls } = await import("./browser.js");
+    const link =
+      "https://ealoldcwufvzytyhonpi.supabase.co/auth/v1/verify?token_hash=pkce_abc123&type=magiclink&redirect_to=https://app.kairocareer.app/auth/confirm?next=/";
+    const raw = `page.goto: net::ERR_ABORTED at ${link}\nCall log:\n  - navigating to "${link}", waiting until "domcontentloaded"`;
+    const out = scrubUrls(raw);
+    assert.doesNotMatch(out, /token_hash|pkce_abc123|magiclink/);
+    assert.match(out, /^page\.goto: net::ERR_ABORTED at https:\/\/ealoldcwufvzytyhonpi\.supabase\.co\/auth\/v1\/verify\n/);
+  });
+});
