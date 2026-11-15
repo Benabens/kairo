@@ -174,3 +174,51 @@ cp ../scripts/perf/measure-inbox.mts .measure-inbox.mts
 npx tsx .measure-inbox.mts 10 r3-apres-218
 rm .measure-inbox.mts
 ```
+
+## Tour 4 — 15/11/2026
+
+### Cause prouvée et correction structurelle
+
+La série authentifiée refaite avant correction confirme la queue froide : offset 600 =
+**5 529, 1 028, 618, 648, 562, 679, 566, 660, 557, 603 ms** ; offset 840 =
+**670, 573, 514, 532, 529, 518, 551, 518, 500, 530 ms**. Il reste donc un appel sur
+20 au-dessus de 3 s malgré une médiane chaude basse. L'appel passe bien par PostgREST avec le
+jeton d'une vraie session propriétaire ; la service-role ne sert qu'à émettre son magic link.
+
+Le corps 218 calculait deux `row_number()` sur toutes les lignes filtrées et ne retirait les
+groupes repliés qu'après ces fenêtres. Or, pour `p_group = 'tier'`, l'ordre des groupes est fixe.
+La migration additive **219** retire donc les paliers repliés avant le tri, borne aussi les notes
+du compte quand `tier:unscored` est replié, puis ordonne directement par rang de palier et ordre
+interne. `ranked` et `grouped` restent le chemin strictement identique des cinq autres modes de
+regroupement. L'index couvrant `(user_id, score desc nulls last, opportunity_id) include
+(score_reason)` évite une lecture heap quand le plan choisit l'accès indexé.
+
+Sur une répétition locale de 20 000 offres et 20 000 notes, sous `role authenticated` et les claims
+du propriétaire, `auto_explain (analyze, buffers)` prouve que 219 réduit le jeu à **7 306 lignes
+avant la fenêtre** ; `ranked` et `grouped` sont `never executed`, il ne reste qu'une `WindowAgg`
+(tri quicksort **649 kB**, **0 bloc temporaire**). L'appel enveloppe passe de **113,140 ms / 5 968
+buffers partagés** avec 218 à **83,064 ms / 5 981 buffers** avec 219 : le gain vient du travail de
+fenêtrage supprimé, pas d'un cache artificiellement plus chaud. La création de l'index a pris
+**0,04 s** localement. `pg_stat_statements` n'est pas exposé par PostgREST ; aucune connexion SQL
+de production ni mutation de production n'a été utilisée par ce tour.
+
+### Validation et commande après fusion
+
+La migration 219, son rollback vers la définition exacte de 218 puis sa réapplication passent sur
+Postgres local. Le test différentiel SQL/TypeScript passe pour deux comptes, trois tris, six
+regroupements, replis et fenêtres profondes. App : TypeScript, ESLint, **1 363 tests** (1 356
+passés, 7 ignorés, 0 échec) et build Next.js 15.5.28 passés. Le script de mesure résume désormais,
+par curseur, le maximum, le nombre d'appels > 3 s et les erreurs.
+
+Cowork applique 219 puis exécute deux séries successives ; le critère est, sur chacune, `max_ms <
+3000`, `over_3000 = 0`, `errors = 0` pour les deux curseurs :
+
+```sh
+supabase migration list --linked
+supabase db push --linked                    # applique 219, seulement par Cowork
+cd app
+cp ../scripts/perf/measure-inbox.mts .measure-inbox.mts
+npx tsx .measure-inbox.mts 10 r4-apres-219-a
+npx tsx .measure-inbox.mts 10 r4-apres-219-b
+rm .measure-inbox.mts
+```
