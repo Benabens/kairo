@@ -45,4 +45,14 @@ describe("parseOnboarding : l'e-mail du jour", () => {
     const got = parseOnboarding({ ...input, headline: "", keywords: [], locations: [] }, EMPTY_PROFILE);
     assert.equal(got.ok, true);
   });
+
+  it("« Plus tard » passe sans rien exiger : niveau d'études vide, compte marqué accueilli", () => {
+    const empty = { ...input, headline: "", keywords: [], locations: [], studyLevel: "" };
+    const got = parseOnboarding(empty, EMPTY_PROFILE, { later: true });
+    assert.equal(got.ok, true);
+    if (got.ok) {
+      assert.equal(got.profile.studyLevel, null);
+      assert.equal(got.profile.onboarded, true);
+    }
+  });
 });

@@ -218,7 +218,10 @@ export function splitCv(input: VisualLine[]): DraftLine[] {
     const current = entry === null ? null : out[entry];
     // Deux lignes peuvent former une entrée (organisation, puis rôle + dates), mais une
     // ligne déjà datée est complète : le prochain intitulé ouvre une nouvelle entrée.
-    if (current && last === entry && current.parts.length < 2 && !line.gapBefore && !ENTRY_DATE.test(current.parts.join(" "))) {
+    // Une ligne qui finit par un point est une phrase complète (projet décrit en une ligne, sans
+    // date) : la suivante est un autre projet, pas la suite de son intitulé (QA du 15/11).
+    const sentenceDone = /[.!?]$/.test(current?.parts.at(-1) ?? "");
+    if (current && last === entry && current.parts.length < 2 && !line.gapBefore && !ENTRY_DATE.test(current.parts.join(" ")) && !sentenceDone) {
       current.parts.push(text);
       continue;
     }

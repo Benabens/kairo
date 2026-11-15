@@ -677,8 +677,8 @@ export type OnboardingActionResult =
  * profil de recherche DU COMPTE et demande sa première notation — un job enfilé, jamais un
  * appel LLM d'ici. Un enfilement qui échoue n'annule pas le profil : il est journalisé.
  */
-export async function finishOnboarding(input: OnboardingInput): Promise<OnboardingActionResult> {
-  const parsed = parseOnboarding(input, EMPTY_PROFILE);
+export async function finishOnboarding(input: OnboardingInput, options: { later?: boolean } = {}): Promise<OnboardingActionResult> {
+  const parsed = parseOnboarding(input, EMPTY_PROFILE, options);
   if (!parsed.ok) return { ok: false, errors: parsed.errors };
   try {
     const sb = await serverSupabase();

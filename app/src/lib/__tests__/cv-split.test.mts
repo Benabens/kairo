@@ -184,3 +184,14 @@ Disponibles sur demande`),
     ["header", "Disponibles sur demande", null],
   ]);
 });
+
+test("deux projets sans date, décrits chacun en une phrase, restent deux lignes", () => {
+  const text = `PROJETS
+Bot de trading de démonstration en Python (pandas, numpy), simulation de carnet d'ordres.
+Application web de révision (Next.js, Supabase), 300 utilisateurs.`;
+  const lines = splitCv(linesFromText(text));
+  assert.deepEqual(shape(lines), [
+    ["project", "Bot de trading de démonstration en Python (pandas, numpy), simulation de carnet d'ordres.", null],
+    ["project", "Application web de révision (Next.js, Supabase), 300 utilisateurs.", null],
+  ]);
+});

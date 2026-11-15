@@ -64,6 +64,8 @@ export function cleanTags(tags: readonly string[]): string[] {
 export function parseOnboarding(
   input: OnboardingInput,
   base: Profile,
+  /** « Plus tard » : rien n'est exigé, le niveau d'études reste vide (à compléter dans Réglages). */
+  options: { later?: boolean } = {},
 ): { ok: true; profile: Profile } | { ok: false; errors: OnboardingErrors } {
   const errors: OnboardingErrors = {};
   const headline = input.headline.replace(/\s+/g, " ").trim();
@@ -72,7 +74,8 @@ export function parseOnboarding(
   } else if (headline.length > HEADLINE_MAX) {
     errors.headline = `Trop long : ${HEADLINE_MAX} caractères au plus.`;
   }
-  if (!isStudyLevel(input.studyLevel)) errors.studyLevel = "Choisis ton niveau d'études.";
+  const later = options.later === true;
+  if (!later && !isStudyLevel(input.studyLevel)) errors.studyLevel = "Choisis ton niveau d'études.";
 
   const start = input.earliestStart.trim();
   if (start !== "" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(start)) {
@@ -95,7 +98,7 @@ export function parseOnboarding(
       headline,
       keywords: cleanTags(input.keywords),
       locations: cleanTags(input.locations),
-      studyLevel: input.studyLevel as StudyLevel,
+      studyLevel: isStudyLevel(input.studyLevel) ? (input.studyLevel as StudyLevel) : null,
       earliestStart: start === "" ? null : start,
       maxFullTimeMonths: months,
       workCountries,
