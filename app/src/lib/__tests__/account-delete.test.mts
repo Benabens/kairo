@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { cancelIfRunning, listFilesUnder } = await import("../account-delete");
+const { cancelIfRunning, deleteCustomerIfAny, listFilesUnder } = await import("../account-delete");
 
 type Entry = { name: string; id: string | null };
 
@@ -83,5 +83,39 @@ describe("cancelIfRunning", () => {
     const missing = Object.assign(new Error("No such subscription"), { code: "resource_missing" });
     assert.equal(await cancelIfRunning(subscriptions(missing), "sub_1"), "already-ended");
     await assert.rejects(cancelIfRunning(subscriptions(new Error("réseau")), "sub_1"), /réseau/);
+  });
+});
+
+
+describe("deleteCustomerIfAny", () => {
+  function customers(fail?: Error & { code?: string }) {
+    const deleted: string[] = [];
+    return {
+      deleted,
+      async del(id: string) {
+        if (fail) throw fail;
+        deleted.push(id);
+        return { id, deleted: true };
+      },
+    };
+  }
+
+  it("supprime le client Stripe (et sa carte) quand le compte en a un", async () => {
+    const c = customers();
+    assert.equal(await deleteCustomerIfAny(c, "cus_1"), "deleted");
+    assert.deepEqual(c.deleted, ["cus_1"]);
+  });
+
+  it("ne fait rien sans client, et un client déjà absent ne bloque pas", async () => {
+    const c = customers();
+    assert.equal(await deleteCustomerIfAny(c, null), "none");
+    assert.deepEqual(c.deleted, []);
+    const missing = Object.assign(new Error("No such customer"), { code: "resource_missing" });
+    assert.equal(await deleteCustomerIfAny(customers(missing), "cus_x"), "none");
+  });
+
+  it("toute autre erreur arrête la suppression (le compte reste, on peut relancer)", async () => {
+    const boom = Object.assign(new Error("api down"), { code: "api_error" });
+    await assert.rejects(() => deleteCustomerIfAny(customers(boom), "cus_1"));
   });
 });

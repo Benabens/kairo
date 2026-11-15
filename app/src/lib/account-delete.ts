@@ -62,3 +62,21 @@ export async function cancelIfRunning(subscriptions: StripeSubscriptions, id: st
   await subscriptions.cancel(id);
   return "canceled";
 }
+
+export interface StripeCustomers {
+  del(id: string): Promise<unknown>;
+}
+
+/** Supprime le client Stripe du compte : ses moyens de paiement enregistrés partent avec lui
+ * (CGU § 2, confidentialité § 7 : rien ne reste après la suppression). Les factures déjà émises
+ * restent chez Stripe (obligation comptable). Un client déjà absent ne bloque pas. */
+export async function deleteCustomerIfAny(customers: StripeCustomers, id: string | null): Promise<"deleted" | "none"> {
+  if (!id) return "none";
+  try {
+    await customers.del(id);
+    return "deleted";
+  } catch (err) {
+    if ((err as { code?: string }).code === "resource_missing") return "none";
+    throw err;
+  }
+}

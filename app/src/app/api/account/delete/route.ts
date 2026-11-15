@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { ACCOUNT_BUCKETS, cancelIfRunning, ENDED_STATUSES, listFilesUnder } from "@/lib/account-delete";
+import { ACCOUNT_BUCKETS, cancelIfRunning, deleteCustomerIfAny, ENDED_STATUSES, listFilesUnder } from "@/lib/account-delete";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
 import { billingEnabled, stripe } from "@/lib/billing-server";
 import { CONTACT_EMAIL } from "@/lib/legal";
@@ -43,6 +43,14 @@ export async function POST(request: Request): Promise<Response> {
     // Stripe injoignable d'ici : on ne supprime pas un compte dont l'abonnement court peut-être.
     return failed("La résiliation est indisponible.", 503);
   }
+  if (sub.stripeCustomerId && billingEnabled()) {
+    // La carte enregistrée part avec le client Stripe ; les factures émises restent (comptabilité).
+    try {
+      await deleteCustomerIfAny(stripe().customers, sub.stripeCustomerId);
+    } catch {
+      return failed("Ton moyen de paiement n'a pas pu être effacé chez Stripe.", 502);
+    }
+  }
 
   for (const bucketName of ACCOUNT_BUCKETS) {
     const bucket = sb.storage.from(bucketName);
@@ -58,5 +66,8 @@ export async function POST(request: Request): Promise<Response> {
   }
   const { error: dataError } = await sb.rpc("kairo_delete_own_account", { p_secret: secret });
   if (dataError) return failed("Les données n'ont pas pu être effacées.");
+  // Le compte n'existe plus : on efface aussi la session de ce navigateur, sinon le jeton encore
+  // valide renvoie vers /abonnement « Connecté avec … » au lieu de la page de connexion.
+  await sb.auth.signOut({ scope: "local" }).catch(() => {});
   return NextResponse.json({ ok: true });
 }
