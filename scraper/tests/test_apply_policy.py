@@ -82,10 +82,22 @@ def test_annonce_et_questions_du_formulaire_donnent_des_regles_citees():
         ("after_rejection", None, "post", IMC_SEASON),
     ]
     assert ap.rules_in_texts([CTC_CYCLE]) == [
-        {"rule": "limit", "max_applications": 1, "period": "cycle", "scope": "post", "quote": CTC_CYCLE}
+        {
+            "rule": "limit",
+            "max_applications": 1,
+            "period": "cycle",
+            "scope": "post",
+            "quote": CTC_CYCLE,
+        }
     ]
     assert ap.rules_in_texts([VONTOBEL_TWO]) == [
-        {"rule": "limit", "max_applications": 2, "period": None, "scope": "firm", "quote": VONTOBEL_TWO}
+        {
+            "rule": "limit",
+            "max_applications": 2,
+            "period": None,
+            "scope": "firm",
+            "quote": VONTOBEL_TWO,
+        }
     ]
     # Une question seule signale un historique, elle n'énonce aucune interdiction ni plafond.
     assert ap.rules_in_texts([IMC_FORM]) == []
@@ -94,15 +106,29 @@ def test_annonce_et_questions_du_formulaire_donnent_des_regles_citees():
 def test_formulaire_greenhouse_reutilise_les_questions_du_copilote():
     schema = {
         "questions": [
-            {"label": CTC_CYCLE, "required": True, "fields": [{"name": "question_1", "type": "input_text"}]},
-            {"label": "VIDEO PROMPTS - URL", "required": True, "fields": [{"name": "question_2", "type": "input_text"}]},
+            {
+                "label": CTC_CYCLE,
+                "required": True,
+                "fields": [{"name": "question_1", "type": "input_text"}],
+            },
+            {
+                "label": "VIDEO PROMPTS - URL",
+                "required": True,
+                "fields": [{"name": "question_2", "type": "input_text"}],
+            },
         ]
     }
     facts = ap.form_facts(schema)
     assert facts["questions"] == [CTC_CYCLE, "VIDEO PROMPTS - URL"]
     assert facts["flags"] == ["video_required"]
     assert facts["rules"] == [
-        {"rule": "limit", "max_applications": 1, "period": "cycle", "scope": "post", "quote": CTC_CYCLE}
+        {
+            "rule": "limit",
+            "max_applications": 1,
+            "period": "cycle",
+            "scope": "post",
+            "quote": CTC_CYCLE,
+        }
     ]
 
 

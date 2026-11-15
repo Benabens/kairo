@@ -163,7 +163,18 @@ _MAX_APPLICATIONS = re.compile(
     r"\b(?:maximum\s+of|up\s+to)\s+(?P<n>one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+applications?\b",
     re.I,
 )
-_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_NUMBER_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
 _MONTHS = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
     "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
@@ -245,12 +256,22 @@ def rules_in_texts(texts: list[str]) -> list[dict]:
         shape = classify_reapply(None, quote)
         if _ONE_PER_POST_CYCLE.search(quote):
             shape = {"rule": "limit", "max_applications": 1, "period": "cycle", "scope": "post"}
-        elif (match := _MAX_APPLICATIONS.search(quote)):
+        elif match := _MAX_APPLICATIONS.search(quote):
             word = match.group("n").lower()
             maximum = int(word) if word.isdigit() else _NUMBER_WORDS[word]
-            shape = {"rule": "limit", "max_applications": maximum, "period": None, "scope": "post" if _SAME_POST.search(quote) else "firm"}
+            shape = {
+                "rule": "limit",
+                "max_applications": maximum,
+                "period": None,
+                "scope": "post" if _SAME_POST.search(quote) else "firm",
+            }
         elif _ONLY_ONE.search(quote):
-            shape = {"rule": "limit", "max_applications": 1, "period": None, "scope": "post" if _SAME_POST.search(quote) else "firm"}
+            shape = {
+                "rule": "limit",
+                "max_applications": 1,
+                "period": None,
+                "scope": "post" if _SAME_POST.search(quote) else "firm",
+            }
         if shape:
             key = (str(shape["rule"]), quote)
             if key not in seen:
@@ -259,19 +280,27 @@ def rules_in_texts(texts: list[str]) -> list[dict]:
     return out
 
 
-def form_facts(schema: dict) -> dict[str, list]:
-    """Faits publics d'un formulaire Greenhouse, via le même parseur que le copilote."""
+def form_facts_from_questions(parsed: list) -> dict[str, list]:
+    """Faits publics des questions déjà lues par le copilote (toute plateforme)."""
     from apply.expects import VIDEO, wanted
-    from apply.greenhouse import questions
 
-    parsed = questions(schema)
     labels = [q.label for q in parsed if q.label]
-    video = any(q.required and (asked := wanted(q.label, q.description, q.section)) and asked.kind == VIDEO for q in parsed)
+    video = any(
+        q.required and (asked := wanted(q.label, q.description, q.section)) and asked.kind == VIDEO
+        for q in parsed
+    )
     return {
         "questions": labels,
         "flags": ["video_required"] if video else [],
         "rules": rules_in_texts(labels),
     }
+
+
+def form_facts(schema: dict) -> dict[str, list]:
+    """Faits publics d'un formulaire Greenhouse, via le même parseur que le copilote."""
+    from apply.greenhouse import questions
+
+    return form_facts_from_questions(questions(schema))
 
 
 # --------------------------------------------------------------------------- #
@@ -350,7 +379,8 @@ def cmd_aliases(args: argparse.Namespace, client=None) -> int:
 # Règles lues dans les annonces
 # --------------------------------------------------------------------------- #
 _POSTING_SELECT = (
-    "id,company,url,source,apply_limit,apply_limit_quote,reapply_wait,reapply_quote,form_questions,form_flags,scraped_at"
+    "id,company,url,source,apply_limit,apply_limit_quote,reapply_wait,reapply_quote,"
+    "form_questions,form_flags,scraped_at"
 )
 
 
