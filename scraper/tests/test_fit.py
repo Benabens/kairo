@@ -395,6 +395,34 @@ class CitationGuardTests(unittest.TestCase):
         )
         self.assertEqual(f.verdict, fit.A_RISQUE)
 
+    def test_meta_authorization_to_obtain_is_not_a_sponsorship_refusal(self) -> None:
+        quote = (
+            "Must obtain work authorization in country of employment at the time of hire, "
+            "and maintain ongoing work authorization during employment"
+        )
+        self.assertFalse(fit.no_sponsorship_cited(quote))
+        f = fit.assess(
+            _req(
+                work_authorization={
+                    "value": "required_no_sponsorship",
+                    "country": "US",
+                    "quote": quote,
+                }
+            ),
+            ME,
+            TODAY,
+        )
+        self.assertEqual([g for g in f.fit_gaps if g.categorie == "visa"], [])
+
+    def test_explicit_sponsorship_refusals_still_count(self) -> None:
+        for quote in (
+            "We do not sponsor visas",
+            "Candidates must already have work authorization",
+            "Candidates must have authorization to work in the US",
+        ):
+            with self.subTest(quote=quote):
+                self.assertTrue(fit.no_sponsorship_cited(quote))
+
 
 class VisaNeverOutOfScopeTests(unittest.TestCase):
     """Verrou (Ben, 27/09) : un droit au travail / visa, US compris, n'écarte JAMAIS une offre."""

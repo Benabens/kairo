@@ -152,4 +152,10 @@ await bench("bootstrap seul", () => data.supabaseBootstrapData(sb, user));
 await bench("Réseau seul (readNetwork)", () => reseau.readNetwork(sb), (v) => ({ links: v.snapshot.links.length, offers: v.opportunities.length }));
 const { DEFAULT_COLLAPSED } = await import("./src/lib/inbox.ts");
 await bench("Inbox (vue servie avec la page)", () => data.supabaseInboxView(sb, data.defaultInboxQuery("stages", [...DEFAULT_COLLAPSED].sort()), { offset: 0, limit: 160 }), (v) => ({ rows: v.rows.length }));
+await bench("Inbox (curseur 600, page 120)", () => data.supabaseInboxView(sb, data.defaultInboxQuery("stages", [...DEFAULT_COLLAPSED].sort()), { offset: 600, limit: 120 }), (v) => ({ rows: v.rows.length }));
+await bench("Inbox (file MCP, 120)", async () => {
+  const { data: rows, error } = await sb.rpc("inbox_queue", { p_today: new Date().toISOString().slice(0, 10), p_limit: 120 });
+  if (error) throw new Error(error.message);
+  return rows;
+});
 await bench("Aujourd'hui (tranche stages)", () => data.supabaseTodaySlice(sb, "stages"), (v) => ({ deadlines: v.deadlines.length, signals: v.signals.length }));

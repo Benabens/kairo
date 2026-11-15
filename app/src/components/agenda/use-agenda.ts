@@ -10,6 +10,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { agendaEntries, type AgendaEntry, type AgendaPrep } from "@/lib/agenda/agenda";
+import { agendaOfferTitle } from "@/lib/agenda/offer-title";
 import type { Echeance } from "@/lib/agenda/echeance";
 import { settledReason } from "@/lib/agenda/settled";
 import { echeancesFromTimeline } from "@/lib/agenda/timeline";
@@ -102,7 +103,11 @@ export function useAgendaEntries({ prep: withPrep = true }: { prep?: boolean } =
       timeZone: ACCOUNT_TIME_ZONE,
       offerOf: (id) => apps.get(id)?.opportunityId ?? null,
       settledOf: (e) => (e.applicationId ? settledReason(e, apps.get(e.applicationId) ?? null, state.events[e.applicationId] ?? []) : null),
+    }).map((entry) => {
+      const offerId = entry.open?.type === "offer" ? entry.open.id : null;
+      const offer = offerId ? state.opportunities[offerId] : null;
+      return offer ? { ...entry, title: agendaOfferTitle(entry.title, offer.company, offer.source) } : entry;
     });
-  }, [echeances, reminders, prep, today, state.applications, state.events, state.leviers]);
+  }, [echeances, reminders, prep, today, state.applications, state.events, state.leviers, state.opportunities]);
   return { available, entries, today };
 }

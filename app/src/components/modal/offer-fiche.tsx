@@ -43,6 +43,7 @@ import { leaveOverlay } from "@/lib/offer-nav";
 import { takeFicheAction } from "@/lib/fiche-intent";
 import { offerHref, opensElsewhere } from "@/lib/offer-route";
 import type { OfferExpiry } from "@/lib/offer-health";
+import { presentedOfferFacts } from "@/lib/offer-presentation";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
@@ -210,7 +211,8 @@ export function OfferFiche({
   // Score de REPLI (heuristique titre + société) : dit en clair, jamais
   // présenté comme une évaluation de l'annonce.
   const provisional = isProvisionalScore(opp);
-  const reason = scoreReasonText(opp.scoreReason);
+  const presented = presentedOfferFacts(opp);
+  const reason = scoreReasonText(presented.reason);
   const dl = opp.deadline ? deadlineInfo(opp.deadline) : null;
   const salary = formatSalary(opp.salaryMin, opp.salaryMax, opp.currency);
   const activities = app ? state.activities[app.id] ?? [] : [];
@@ -224,7 +226,7 @@ export function OfferFiche({
   // Une offre retirée ne s'ouvre plus dans le copilote : le bandeau dit pourquoi.
   const actions = expiry ? { ...ficheActs, copilot: false } : ficheActs;
   const process = processOf(opp.company, state.companyProcesses);
-  const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
+  const place = opp.remote || presented.location.trim() ? cityOf({ ...opp, location: presented.location }) : "";
   const Title = variant === "page" ? "h1" : "h2";
 
   /**
@@ -494,8 +496,8 @@ export function OfferFiche({
             <li className="fit-chip"><Icon name="money" size={15} />{salary}</li>
           ) : null}
           <li className="fit-chip"><Icon name="level" size={15} />{KIND_LABELS[opp.kind]}</li>
-          {place || opp.location ? (
-            <li className="fit-chip"><Icon name="pin" size={15} />{opp.remote ? `${opp.location || place} (Remote)` : opp.location || place}</li>
+          {place || presented.location ? (
+            <li className="fit-chip"><Icon name="pin" size={15} />{opp.remote ? `${presented.location || place} (Remote)` : presented.location || place}</li>
           ) : null}
           {deadlineChip ? (
             <li className={`fit-chip${dl && dl.urgent ? (dl.overdue ? " danger" : " warn") : ""}`}><Icon name="flag" size={15} />{deadlineChip}</li>

@@ -25,3 +25,14 @@ test("les faits SQL deviennent les trois badges de candidature", () => {
     video: "Vidéo requise",
   });
 });
+
+test("la phrase d'une firme garde sa casse sans ponctuation parasite", () => {
+  const standing = parseApplyStanding({
+    appliedCompany: null,
+    flag: { kind: "forbidden", count: null, max: null, until: null, months: null, quote: ". IF YOU HAVE ALREADY APPLIED", url: null, source: "posting" },
+    apply: { url: null, via: null, platform: null, accountRequired: false },
+    badges: { visaRequired: false, videoRequired: false },
+  });
+  assert.ok(standing);
+  assert.equal(inboxMarkOf(standing, "IMC", "2026-11-15").flag?.detail, "Annonce de la firme : « IF YOU HAVE ALREADY APPLIED »");
+});

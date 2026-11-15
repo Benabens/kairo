@@ -175,8 +175,8 @@ export function BankFacets({ facets, filter, sort }: { facets: Facets; filter: B
         </section>
       ) : null}
       {facets.others.length || facets.untagged ? (
-        <section className="ivq-group" aria-label="Topics">
-          <h2>{facets.mine.length ? "Autres topics" : "Topics"}</h2>
+        <section className="ivq-group" aria-label="Compétences">
+          <h2>{facets.mine.length ? "Autres compétences" : "Compétences"}</h2>
           <ul>
             {facets.others.map((t) => topic(t))}
             {facets.untagged ? topic({ key: UNTAGGED, label: "Sans compétence", count: facets.untagged }, true) : null}

@@ -27,6 +27,7 @@ import {
   RESEARCH_VERDICT_LABEL,
   shownPrograms,
   studiesMissing,
+  studiesWithHeadline,
   type ProgramSort,
   type ProgramView,
 } from "@/lib/research";
@@ -79,7 +80,7 @@ export function LabosPage({ programs: read, labs }: { programs: ProgramView[] | 
   );
   const tracked = useMemo(() => new Set(Object.values(state.applications).map((a) => a.opportunityId)), [state.applications]);
   const eligible = programs.filter((p) => p.eligibility?.verdict === "ok").length;
-  const studies = state.profile.studies;
+  const studies = state.profile.studies ? studiesWithHeadline(state.profile.studies, state.profile.headline) : null;
   const missing = studies ? studiesMissing(studies) : [];
 
   return (

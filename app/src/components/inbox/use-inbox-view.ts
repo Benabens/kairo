@@ -72,6 +72,9 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const seq = useRef(0);
+  // Les Server Actions ne sont pas annulables côté réseau : cette chaîne évite
+  // qu'un second agrandissement lance une requête lourde avant la fin du premier.
+  const pending = useRef<Promise<void>>(Promise.resolve());
 
   // Les lignes servies avec la page entrent dans le store (fiche, tri).
   useEffect(() => {
@@ -163,7 +166,9 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
       }
     };
     // Nouveaux réglages : tout de suite. Relecture après un tri : un court délai.
-    const timer = setTimeout(run, current ? REFILL_DELAY_MS : 0);
+    const timer = setTimeout(() => {
+      pending.current = pending.current.catch(() => {}).then(run);
+    }, current ? REFILL_DELAY_MS : 0);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -176,7 +181,7 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
     view: adjusted,
     query: shown?.query ?? query,
     // Réglages pas encore lus et rien à montrer : c'est un chargement, pas une Inbox vide.
-    loading: (mode === "full" && !failed) || (!ready && !adjusted),
+    loading: (mode !== "idle" && !failed) || (!ready && !adjusted),
     failed,
     retry: () => setAttempt((n) => n + 1),
   };

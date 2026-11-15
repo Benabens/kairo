@@ -27,6 +27,20 @@ export interface CoverageReport {
   gaps: CoverageGap[];
 }
 
+const PROPER_NAMES: Record<string, string> = { avature: "Avature", citadel: "Citadel" };
+
+export function coverageFirm(name: string): string {
+  const clean = name.trim();
+  return PROPER_NAMES[clean.toLowerCase()] ?? clean;
+}
+
+export function coverageReason(reason: string): string {
+  const clean = reason.trim();
+  return /(?:HTTPStatusError|ConnectError|TimeoutException|Traceback|\b5\d\d\b)/i.test(clean)
+    ? "la source ne répond pas pour l'instant"
+    : clean;
+}
+
 const KINDS: readonly string[] = ["stale", "uncovered", "manual"];
 
 function record(value: unknown): Record<string, unknown> | null {

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { coverageFrom, latestCoverage } = await import("../coverage");
+const { coverageFrom, coverageFirm, coverageReason, latestCoverage } = await import("../coverage");
 
 const REPORT = {
   checked_at: "2026-10-20T22:00:00+00:00",
@@ -72,5 +72,11 @@ describe("le rapport de couverture d'un scan", () => {
     const newer = coverageFrom({ coverage: REPORT });
     assert.equal(latestCoverage([{ coverage: null }, { coverage: older }, { coverage: newer }])?.checkedAt, REPORT.checked_at);
     assert.equal(latestCoverage([{ coverage: null }]), null);
+  });
+
+  it("présente les plateformes comme des noms propres et masque les erreurs techniques", () => {
+    assert.equal(coverageFirm("avature"), "Avature");
+    assert.equal(coverageFirm("citadel"), "Citadel");
+    assert.equal(coverageReason("HTTPStatusError: Server error '503 Service Unavailable'"), "la source ne répond pas pour l'instant");
   });
 });

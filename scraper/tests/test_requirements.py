@@ -356,6 +356,26 @@ class DegreeCountryAndVisaExtractionTests(unittest.TestCase):
 
 
 class CitationGuardExtractionTests(unittest.TestCase):
+    def test_authorization_to_obtain_does_not_mean_sponsorship_refused(self) -> None:
+        text = (
+            "Must obtain work authorization in country of employment at the time of hire, "
+            "and maintain ongoing work authorization during employment."
+        )
+        out, dropped = validate(
+            _row(description=text),
+            {
+                "work_authorization": {
+                    "value": "required_no_sponsorship",
+                    "country": "US",
+                    "quote": text[:-1],
+                }
+            },
+        )
+        self.assertIsNone(out["work_authorization"]["value"])
+        self.assertTrue(
+            any("work_authorization=required_no_sponsorship" in note for note in dropped)
+        )
+
     def test_location_only_quote_is_dropped_with_a_note(self) -> None:
         text = (
             "Participation requires that you are located in Canada "

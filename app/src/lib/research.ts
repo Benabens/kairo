@@ -202,6 +202,24 @@ export function studiesMissing(s: Studies): string[] {
   ].filter((x): x is string => x !== null);
 }
 
+/** Complète uniquement les faits explicitement écrits dans l'intitulé du profil. */
+export function studiesWithHeadline(s: Studies, headline: string): Studies {
+  const normalized = normName(headline);
+  const institution = INSTITUTIONS.find((item) =>
+    [item.name, ...item.aliases].some((name) => {
+      const needle = normName(name);
+      return needle.length > 1 && (` ${normalized} `).includes(` ${needle} `);
+    }),
+  );
+  const ba = headline.match(/\bBA\s*([1-8])\b/i);
+  return {
+    ...s,
+    school: s.school.trim() || institution?.name || "",
+    schoolCountry: s.schoolCountry || institution?.country || null,
+    studyYear: s.studyYear || (ba ? Number(ba[1]) : null),
+  };
+}
+
 /** « 1re année », « 2e année » */
 export function yearLabel(year: number): string {
   return year === 1 ? "1re année" : `${year}e année`;

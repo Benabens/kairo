@@ -56,7 +56,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
     const me = await billingIdentity(sb);
     if (!me) redirect("/login");
     // Le propriétaire n'a pas d'abonnement Kairo ; un abonné en cours n'a rien à acheter ici.
-    if (me.owner) redirect("/reglages");
+    if (me.owner) redirect("/reglages#abonnement");
     const [sub, access] = await Promise.all([subscriptionOf(sb, me.userId), serverHasAccess()]);
     // Retour de Stripe, paiement passé : l'accueil le confirme (« Ton abonnement Kairo Pro est actif »).
     if (sub.subscribed) redirect(back === "success" ? "/bienvenue?abonnement=actif" : "/");

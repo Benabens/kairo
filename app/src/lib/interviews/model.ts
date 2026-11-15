@@ -15,6 +15,13 @@ export const INTERVIEW_KINDS = [
 ] as const;
 export type InterviewKind = (typeof INTERVIEW_KINDS)[number];
 
+export function interviewMeta(i: { platform: string | null; language: string | null; durationMinutes: number | null }): string[] {
+  return [i.platform, i.language]
+    .map((value) => value?.trim() ?? "")
+    .filter(Boolean)
+    .concat(i.durationMinutes ? [`${i.durationMinutes} min`] : []);
+}
+
 export const OUTCOMES = ["pending", "passed", "rejected", "no_news", "cancelled"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 

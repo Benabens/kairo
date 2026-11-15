@@ -247,7 +247,7 @@ function SummaryRow({ g, ctx }: { g: BookGroup; ctx: RowContext }) {
       ) : (
         <>
           <td />
-          <td>{g.lastEnded ? <Outcome r={g.lastEnded} /> : null}</td>
+          <td>{g.lastEnded ? <>Dernière issue : <Outcome r={g.lastEnded} /></> : null}</td>
         </>
       )}
       <td className="mono">{fullDay(g.lastEnded?.refusedOn ?? null)}</td>

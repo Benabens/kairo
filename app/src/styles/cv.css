@@ -227,8 +227,8 @@ textarea.field-in.cv-split-text { height: auto; min-height: 34px; max-height: 20
     overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; border-radius: var(--r-5);
   }
 }
-/* La ligne est surlignée dans la page : son titre dans la fiche tient en trois lignes au plus. */
-.cv-side .cv-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* La ligne est surlignée dans la page : son titre reste entier dans la fiche. */
+.cv-side .cv-title { overflow-wrap: anywhere; }
 
 /* ---- au-dessus du document : la légende des repères, Exporter, Remplacer le CV ---- */
 .cv-docbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 32px; }

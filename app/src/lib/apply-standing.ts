@@ -466,7 +466,8 @@ export function inboxMarkOf(s: ApplyStanding, company: string, today: string): I
   const f = s.flag;
   if (f) {
     const from = f.source === "person" ? "Délai noté par toi" : f.source === "careers" ? "Page de la firme" : "Annonce de la firme";
-    const said = f.quote ? ` : « ${f.quote} »` : f.months ? ` : ${waitWords(`P${f.months}M`)} entre deux candidatures` : "";
+    const quote = f.quote?.trim().replace(/^[.·•]\s+/, "") ?? null;
+    const said = quote ? ` : « ${quote} »` : f.months ? ` : ${waitWords(`P${f.months}M`)} entre deux candidatures` : "";
     const detail = `${from}${said}`;
     if (f.kind === "limit") flag = { tone: "red", text: `Limite atteinte ${f.count ?? f.max}/${f.max}`, detail };
     else if (f.kind === "forbidden") flag = { tone: "red", text: "Interdit cette saison", detail };

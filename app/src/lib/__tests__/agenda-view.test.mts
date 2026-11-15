@@ -52,6 +52,26 @@ test("une seule liste : échéances et rappels du Réseau, dans l'ordre du temps
   );
 });
 
+test("une même candidature n'affiche qu'une échéance par type et par jour", () => {
+  const duplicates = [
+    e("hrt-1", { kind: "test", applicationId: "app-hrt", dueDay: "2026-11-18", title: "HRT test" }),
+    e("hrt-2", { kind: "test", applicationId: "app-hrt", dueDay: "2026-11-18", title: "HRT Online Assessment" }),
+    e("hrt-3", { kind: "interview", applicationId: "app-hrt", dueDay: "2026-11-18", title: "Entretien HRT" }),
+  ];
+  const list = agendaEntries({ echeances: duplicates, reminders: [], today: TODAY, timeZone: TZ });
+  assert.deepEqual(list.map((x) => x.id), ["e-hrt-3", "e-hrt-1"]);
+});
+
+test("sans date, même candidature + type + titre est un doublon ; un autre titre reste", () => {
+  const duplicates = [
+    e("birthright-1", { kind: "interview", applicationId: "app-birthright", dueDay: null, dueAt: null, title: "Entretien à fixer" }),
+    e("birthright-2", { kind: "interview", applicationId: "app-birthright", dueDay: null, dueAt: null, title: "  entretien   À FIXER " }),
+    e("birthright-rh", { kind: "interview", applicationId: "app-birthright", dueDay: null, dueAt: null, title: "Entretien RH" }),
+  ];
+  const list = agendaEntries({ echeances: duplicates, reminders: [], today: TODAY, timeZone: TZ });
+  assert.deepEqual(list.map((x) => x.id), ["e-birthright-1", "e-birthright-rh"]);
+});
+
 test("une échéance à rendre avec un jour prévu se range au jour prévu", () => {
   const bright = entries().find((x) => x.id === "e-bright")!;
   assert.deepEqual([bright.day, bright.dueDay], ["2026-10-21", "2026-10-22"]);

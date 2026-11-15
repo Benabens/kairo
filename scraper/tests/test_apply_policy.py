@@ -204,6 +204,8 @@ def test_les_noms_d_une_meme_firme_viennent_du_catalogue_et_des_decisions_ecrite
     assert by_alias["JPMorgan Chase & Co."]["firm_name"] == "JPMorgan"
     assert by_alias["J.P. Morgan"]["firm_name"] == "JPMorgan"
     assert by_alias["HRT"]["firm_name"] == "Hudson River Trading"
+    assert by_alias["Akuna"]["firm_name"] == "Akuna Capital"
+    assert by_alias["Amazon.com"]["firm_name"] == "Amazon"
     # Citadel et Citadel Securities : réunies par décision (réversible), dite comme telle.
     assert by_alias["Citadel Securities"] == {
         "alias": "Citadel Securities",

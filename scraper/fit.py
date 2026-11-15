@@ -58,15 +58,21 @@ NEGOTIABLE_RE = re.compile(
 # Garde-fous de citation (le LLM confond « located in Canada for the duration »
 # avec un pays de diplôme ou un droit au travail) : la citation d'un pays de
 # diplôme doit parler d'études, celle d'un droit au travail sans sponsoring de
-# sponsoring / autorisation / permis / visa. Sinon l'exigence est ignorée.
+# un REFUS explicite de sponsoring. Exiger que la personne obtienne une autorisation
+# avant l'embauche ne dit pas qui la sponsorise et ne suffit donc pas.
 DEGREE_QUOTE_RE = re.compile(
     r"degree|program|programme|enrol|student|universit|school|college|studies|étud|inscri|"
     r"bachelor|master|phd|diplôm|diploma",
     re.I,
 )
 NO_SPONSOR_QUOTE_RE = re.compile(
-    r"sponsor|authori[sz]|permit|visa|right to work|eligib|work status|citizen|résident|"
-    r"resident|immigration|autoris|droit au travail|clearance",
+    r"(?:without|no|not (?:provide|offer|support)|won't|will not|cannot|can't|unable to)\s+"
+    r"(?:\w+\s+){0,4}(?:sponsor|sponsorship)|"
+    r"(?:do\s+not|don't)\s+sponsor|"
+    r"(?:sponsor|sponsorship)\s+(?:is\s+)?(?:not|unavailable|unsupported)|"
+    r"(?:must|need to|required to)\s+(?:already\s+)?(?:be|have)\s+(?:currently\s+)?"
+    r"(?:(?:authori[sz]ed|eligible|the right)\s+to\s+work|"
+    r"work\s+authori[sz]ation|authori[sz]ation\s+to\s+work)",
     re.I,
 )
 

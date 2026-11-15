@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { formatDateShort } from "@/lib/format";
-import { INTERVIEW_KINDS, KIND_LABELS, OUTCOME_LABELS, type InterviewKind, type InterviewSummary } from "@/lib/interviews/model";
+import { INTERVIEW_KINDS, KIND_LABELS, OUTCOME_LABELS, interviewMeta, type InterviewKind, type InterviewSummary } from "@/lib/interviews/model";
 import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
 import { InterviewForm } from "./interview-form";
@@ -33,7 +33,7 @@ function groups(list: InterviewSummary[], sort: InterviewSort): [string, Intervi
 }
 
 export function meta(i: { platform: string | null; language: string | null; durationMinutes: number | null }): string[] {
-  return [i.platform, i.language, i.durationMinutes ? `${i.durationMinutes} min` : null].filter((x): x is string => Boolean(x));
+  return interviewMeta(i);
 }
 
 function listHref(kind: InterviewKind | null, sort: InterviewSort): string {

@@ -24,6 +24,7 @@ const {
   shownPrograms,
   studiesChanged,
   studiesMissing,
+  studiesWithHeadline,
 } = await import("../research");
 
 const scraper = (file: string) => readFileSync(new URL(`../../../../scraper/${file}`, import.meta.url), "utf8");
@@ -122,6 +123,10 @@ describe("ce que le compte déclare de ses études", () => {
   it("ce qui manque pour que l'éligibilité se lise", () => {
     assert.deepEqual(studiesMissing({ school: "", schoolCountry: null, citizenships: [], studyYear: null }), ["ton école", "ton pays d'inscription", "ta nationalité", "ton année d'études"]);
     assert.deepEqual(studiesMissing({ school: "EPFL", schoolCountry: "CH", citizenships: ["FR"], studyYear: 2 }), []);
+    assert.deepEqual(
+      studiesWithHeadline({ school: "", schoolCountry: null, citizenships: [], studyYear: null }, "BA3 EPFL — recherche stage"),
+      { school: "EPFL", schoolCountry: "CH", citizenships: [], studyYear: 3 },
+    );
   });
 });
 

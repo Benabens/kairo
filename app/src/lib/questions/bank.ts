@@ -195,6 +195,7 @@ export function facets(list: readonly Question[], profile: ReadonlyMap<string, s
   const companies = new Map<string, Facet>();
   const status = new Map<ReviewStatus, number>();
   let untagged = 0;
+  const primary = new Map(topicGroups(list, new Set(profile.keys()), null).map((g) => [g.key, g.questions.length]));
   for (const q of list) {
     status.set(q.review.status, (status.get(q.review.status) ?? 0) + 1);
     kinds.set(q.interview.kind, (kinds.get(q.interview.kind) ?? 0) + 1);
@@ -207,12 +208,13 @@ export function facets(list: readonly Question[], profile: ReadonlyMap<string, s
   const byCount = (a: Facet, b: Facet) => b.count - a.count || a.label.localeCompare(b.label);
   const allTags = [...tags.values()].sort(byCount);
   // Une compétence du profil apparaît même sans question : la banque dit aussi ce qui manque.
-  const mine = [...profile].map(([k, label]) => tags.get(k) ?? { key: k, label, count: 0 }).sort(byCount);
+  const withPrimaryCount = (t: Facet): Facet => ({ ...t, count: primary.get(t.key) ?? 0 });
+  const mine = [...profile].map(([k, label]) => withPrimaryCount(tags.get(k) ?? { key: k, label, count: 0 })).sort(byCount);
   return {
     total: list.length,
     status: REVIEW_STATUSES.map((s) => ({ key: s, label: REVIEW_LABELS[s], count: status.get(s) ?? 0 })),
     mine,
-    others: allTags.filter((t) => !profile.has(t.key)),
+    others: allTags.filter((t) => !profile.has(t.key)).map(withPrimaryCount).sort(byCount),
     untagged,
     kinds: [...kinds].map(([key, count]) => ({ key, label: KIND_LABELS[key], count })).sort(byCount),
     companies: [...companies.values()].sort(byCount),
