@@ -3,8 +3,9 @@
 ## Résultat
 
 Les 14 constats ont été reproduits ou vérifiés sur le code et, lorsque nécessaire, par des
-`SELECT` sur le compte de test. Aucune écriture n'a été faite en production. La migration 216 (ex-215, renumérotée : 215 = perf_rpc de #158)
-reste locale et doit être appliquée par Cowork après fusion.
+`SELECT` sur le compte de test. Aucune écriture n'a été faite en production par l'audit. La
+migration 216 (ex-215, renumérotée : 215 = perf_rpc de #158) a été appliquée par Cowork le 15/11 ;
+le tour 2 prépare la migration 217, laissée locale jusqu'à son application par Cowork.
 
 ## Correctifs
 
@@ -77,3 +78,63 @@ uv run python requirements_report.py
 Puis relancer `scripts/perf/measure-shell.mts` sous session authentifiée pour consigner la mesure
 réelle de l'index en production. Ne pas lancer `requirements.py --refit` avant que le code corrigé
 du scraper soit déployé.
+
+## Tour 2 — 15/11/2026
+
+### Inbox profonde
+
+L'index 216 n'a pas stabilisé `inbox_view`. Sous la session authentifiée du propriétaire, Cowork a
+mesuré avant correction : offset 600 = 6,3 / 2,7 / 3,8 s selon les passes et offset 840 = 7,7 s ;
+offset 520 a atteint le `statement_timeout` à 9,9 s. Une seconde série de cinq appels réels sous la
+même RLS dans ce worktree a encore donné, à l'offset 600, **1,17 / 2,11 / 2,72 / 4,53 s et un 500
+par timeout**. Aucun appel n'a utilisé la service-role pour lire la vue.
+
+La cause est le plan générique de la fonction SQL : il part du catalogue et peut sonder la lecture
+du compte offre par offre. Avec près de 40 000 lectures très corrélées pour le propriétaire, ce plan
+à boucles imbriquées et accès d'index aléatoires varie fortement selon l'état du cache ; l'offset ne
+coûte pas seul 7 secondes, car les compteurs et rangs de toute la boîte sont recalculés à chaque
+page. La migration **217** matérialise séparément le catalogue vivant et les lectures du compte,
+puis les joint ensemblistement, comme la correction éprouvée d'`inbox_queue` en 215. Le contrat,
+les lignes et leur ordre restent identiques ; un passage à un curseur keyset n'est donc pas requis.
+
+Validation locale : migrations 001–217 répétées, rollback 217 puis réapplication réussis, et test
+différentiel SQL/TypeScript de l'Inbox passé. La mesure production « après » (5 essais aux offsets
+600 et 840, cible < 3 s sans timeout) ne peut honnêtement être inscrite qu'après application de 217
+par Cowork ; aucune migration n'a été appliquée en production pendant ce tour.
+
+### Meta Bellevue et exigences stockées
+
+La validation corrigée au tour 1 ne s'appliquait qu'aux nouvelles extractions. `normalize`, rejoué
+par `requirements.py --refit`, retire maintenant aussi un `required_no_sponsorship` historique si
+sa citation ne contient pas un refus explicite. `scoring/signals.py` applique le même garde-fou en
+défense, et la version des faits passe à 6 pour forcer leur relecture. Une vraie phrase « unable to
+sponsor » reste refusée.
+
+Dry-run ciblé en lecture seule : **241** exigences stockées disent `required_no_sponsorship` ;
+**145 offres** ont une citation qui ne prouve pas ce refus et seront nettoyées, tandis que **96**
+refus explicites restent intacts. Pour Meta Bellevue (`d359c0dd-80bf-4803-8e5b-c2d268a0ec61`), le
+calcul passe de **18 à 92**, sans `visa:refusé` (le fait géographique `geo:visa` reste normalement
+présent : un visa est nécessaire, mais l'annonce ne dit pas que Meta le refuse).
+
+Après fusion et déploiement automatique du scraper, Cowork exécute dans cet ordre :
+
+```sh
+supabase migration list --linked
+supabase db push --linked                         # applique 217, seulement par Cowork
+cd scraper
+uv run python requirements.py --refit             # nettoie les 145 exigences partagées
+uv run python rerank.py --all --dry-run --report 10
+uv run python rerank.py --all                     # plusieurs comptes lisent ce catalogue partagé
+```
+
+Puis cinq mesures authentifiées par offset :
+
+```sh
+cd app
+cp ../scripts/perf/measure-shell.mts .measure-shell.mts
+npx tsx --conditions=react-server .measure-shell.mts 5 r2-apres-217
+rm .measure-shell.mts
+```
+
+Le script mesure les offsets 600 et 840. Ne pas lancer le `rerank` en écriture avant le refit, et
+ne pas utiliser la service-role pour les mesures de performance.

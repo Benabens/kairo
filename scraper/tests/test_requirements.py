@@ -233,6 +233,27 @@ class DurationTests(unittest.TestCase):
         self.assertEqual(again, req)
         self.assertEqual(notes, [])
 
+    def test_normalize_drops_a_stored_authorization_without_explicit_refusal(self) -> None:
+        req = {
+            "work_authorization": {
+                "value": "required_no_sponsorship",
+                "quote": (
+                    "Must obtain work authorization in country of employment at the time of hire"
+                ),
+                "country": "US",
+            }
+        }
+        normalized, notes = normalize(req)
+        self.assertEqual(normalized["work_authorization"], {"value": None, "quote": ""})
+        self.assertTrue(any("refus explicite" in note for note in notes))
+
+    def test_normalize_keeps_a_stored_explicit_sponsorship_refusal(self) -> None:
+        quote = "We are unable to sponsor visas for this position."
+        req = {"work_authorization": {"value": "required_no_sponsorship", "quote": quote}}
+        normalized, notes = normalize(req)
+        self.assertEqual(normalized, req)
+        self.assertEqual(notes, [])
+
 
 class _ScriptedClient(llm.LLMClient):
     mode = "scripté"

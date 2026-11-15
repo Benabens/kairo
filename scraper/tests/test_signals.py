@@ -670,6 +670,28 @@ class SponsorshipTests(unittest.TestCase):
         )
         self.assertEqual(got["sponsor"], "refused")
 
+    def test_a_stored_authorization_to_obtain_is_not_a_refusal(self) -> None:
+        quote = "Must obtain work authorization in country of employment at the time of hire."
+        got = read(
+            "Software Engineering Intern",
+            quote,
+            requirements={
+                "work_authorization": {"value": "required_no_sponsorship", "quote": quote}
+            },
+        )
+        self.assertNotIn("sponsor", got)
+
+    def test_a_stored_explicit_refusal_stays_refused(self) -> None:
+        quote = "We are unable to sponsor visas for this position."
+        got = read(
+            "Software Engineering Intern",
+            quote,
+            requirements={
+                "work_authorization": {"value": "required_no_sponsorship", "quote": quote}
+            },
+        )
+        self.assertEqual(got["sponsor"], "refused")
+
 
 class ShapeTests(unittest.TestCase):
     def test_countries_come_from_the_location(self) -> None:
