@@ -138,3 +138,39 @@ rm .measure-shell.mts
 
 Le script mesure les offsets 600 et 840. Ne pas lancer le `rerank` en écriture avant le refit, et
 ne pas utiliser la service-role pour les mesures de performance.
+
+## Tour 3 — 15/11/2026
+
+### Cause et correction de l'Inbox profonde
+
+La 217 a stabilisé la jointure mais pas réduit le travail : chaque page profonde repassait encore
+par les 18 130 offres vivantes pour produire `score_rn`, deux rangements, toutes les facettes,
+les compteurs et les groupes, puis écrivait en moyenne 221 blocs temporaires. La différence
+« premier appel d'une transaction 3,5–4,6 s, suivants 0,42–0,64 s » prouve que ce coût fixe
+(planification, tris et matérialisations) domine l'offset ; PostgREST le repaie sur ses transactions
+isolées. La mesure ciblée authentifiée de ce tour le confirme : offset 600 = **3,2–8,3 s,
+1 timeout/10** ; offset 840 = **4,2–15,3 s, 6 timeouts/10**.
+
+La migration additive **218** ajoute `inbox_page`. La première page reste servie par `inbox_view`
+et établit le contrat complet (compteurs, facettes, groupes) ; une page suivante ne calcule plus
+que l'ordre, le groupement, ses 120 lignes et leur `inbox_standing`. Le client conserve les
+métadonnées de la première réponse et fusionne les lignes : le `InboxView` rendu à l'écran reste
+identique. Si 218 n'est pas encore appliquée, l'app retombe sur `inbox_view`.
+
+Validation : migrations 001–218 répétées sur Postgres local, rollback/réapplication 218 passés ;
+test différentiel SQL/TypeScript passé pour deux comptes, les trois tris et les six regroupements
+(1 363 tests app, 0 échec), TypeScript, ESLint et build passés. La mesure « après » ne peut être
+faite honnêtement avant l'application de 218 par Cowork ; aucune migration de production n'a été
+appliquée pendant ce tour.
+
+Après fusion, Cowork applique puis mesure 10 appels par curseur (cible : 20/20 sous 3 s, zéro
+timeout) :
+
+```sh
+supabase migration list --linked
+supabase db push --linked                    # applique 218, seulement par Cowork
+cd app
+cp ../scripts/perf/measure-inbox.mts .measure-inbox.mts
+npx tsx .measure-inbox.mts 10 r3-apres-218
+rm .measure-inbox.mts
+```

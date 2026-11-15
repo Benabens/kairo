@@ -1284,7 +1284,10 @@ async function supabaseInboxRows(sb: SupabaseClient, space: Space): Promise<Oppo
  * `buildInboxView` sur toutes les lignes de l'espace : même écran, plus lent.
  */
 export async function supabaseInboxView(sb: SupabaseClient, query: InboxQuery, win: InboxWindow): Promise<InboxView> {
-  const { data, error } = await sb.rpc("inbox_view", {
+  // La première page établit la vue complète. Les suivantes ne recalculent pas ses
+  // compteurs/facettes : `useInboxView` les fusionne avec cette première réponse (218).
+  const rpc = win.offset > 0 ? "inbox_page" : "inbox_view";
+  const { data, error } = await sb.rpc(rpc, {
     p_space: DB_SPACE[query.space],
     p_today: query.today,
     p_last_visit: query.lastVisitAt,
@@ -1303,6 +1306,20 @@ export async function supabaseInboxView(sb: SupabaseClient, query: InboxQuery, w
   if (!error) {
     const view = data as Omit<InboxView, "rows" | "standing"> & { rows: OpportunityRow[]; standing?: unknown };
     return { ...view, rows: view.rows.map(toOpportunity), standing: parseStandingMap(view.standing) };
+  }
+  // Une base entre le déploiement de l'app et 218 garde le chemin complet compatible.
+  if (rpc === "inbox_page" && isMissingRpc(error)) {
+    const { data: legacy, error: legacyError } = await sb.rpc("inbox_view", {
+      p_space: DB_SPACE[query.space], p_today: query.today, p_last_visit: query.lastVisitAt,
+      p_sort: query.sort, p_group: query.group, p_tiers: query.tiers, p_kinds: query.kinds,
+      p_sources: query.sources, p_due: query.due, p_only_new: query.onlyNew,
+      p_only_ids: query.onlyIds, p_collapsed: query.collapsed, p_offset: win.offset, p_limit: win.limit,
+    });
+    if (!legacyError) {
+      const view = legacy as Omit<InboxView, "rows" | "standing"> & { rows: OpportunityRow[]; standing?: unknown };
+      return { ...view, rows: view.rows.map(toOpportunity), standing: parseStandingMap(view.standing) };
+    }
+    if (!isMissingRpc(legacyError)) throw new Error(legacyError.message);
   }
   if (!isMissingRpc(error)) throw new Error(error.message);
   console.warn("[kairo/inbox] RPC inbox_view absente (migration 025) : vue calculée côté serveur");

@@ -152,7 +152,9 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
           const known = new Set(kept.map((o) => o.id));
           return {
             key, query, tracked,
-            view: { ...view, offset: 0, rows: [...kept, ...view.rows.filter((o) => !known.has(o.id))], standing: { ...prev.view.standing, ...view.standing } },
+            // 218 : une page profonde ne rend que `offset`, `rows` et `standing` ; les
+            // métadonnées de la vue complète restent celles de la première page.
+            view: { ...prev.view, offset: 0, rows: [...kept, ...view.rows.filter((o) => !known.has(o.id))], standing: { ...prev.view.standing, ...view.standing } },
           };
         });
         setFailed(false);
