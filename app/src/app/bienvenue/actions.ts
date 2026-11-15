@@ -43,7 +43,8 @@ export async function completeOnboarding(_prev: WelcomeState, formData: FormData
     alertEmail: formData.get("alertEmail") === "on",
     targets: parseJson(formData.get("targets")),
   };
-  const result = await finishOnboarding(input);
+  // « Plus tard » (bouton qui porte name=later) : on enregistre ce qui est saisi, rien n'est exigé.
+  const result = await finishOnboarding(input, { later: formData.get("later") === "1" });
   if (!result.ok) return "errors" in result ? { errors: result.errors } : { failure: result.error };
   // « Retrouver mes candidatures dans Gmail » : la route part chez Google (redirection externe,
   // que la navigation de Next ne suit pas) — le navigateur y va lui-même.

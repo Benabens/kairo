@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
  * notation n'a pas de sens. Un seul écran, une minute ; tout se modifie ensuite dans
  * Réglages. Un compte qui l'a déjà fait n'a rien à faire ici.
  */
-export default async function WelcomePage() {
+export default async function WelcomePage({ searchParams }: { searchParams: Promise<{ abonnement?: string }> }) {
+  const { abonnement } = await searchParams;
   // Paywall : sans abonnement, l'accueil ne s'écrit pas (la base le refuserait) — le paiement d'abord.
   if (!(await serverHasAccess())) redirect(PAYWALL_PATH);
   if (await serverOnboarded()) redirect("/");
@@ -28,6 +29,11 @@ export default async function WelcomePage() {
       <div className="welcome">
         <KairoLockup height={28} />
         <header className="welcome-head">
+          {abonnement === "actif" ? (
+            <p className="login-msg ok" role="status">
+              Ton abonnement Kairo Pro est actif.
+            </p>
+          ) : null}
           <h1>Dis à Kairo ce que tu cherches</h1>
           <p>
             Kairo note chaque offre d&apos;après ce profil. Une minute suffit, et tout se modifie ensuite

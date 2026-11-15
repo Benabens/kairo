@@ -51,7 +51,8 @@ export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }
   // action, même refusée — une seule erreur effaçait toute la saisie (phrase, mots-clés, case).
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
+    // Le bouton cliqué fait partie de l'envoi (« Plus tard » porte name=later).
+    const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
     startTransition(() => action(data));
   };
 
@@ -264,7 +265,7 @@ export function WelcomeForm({ gmailOffered = false }: { gmailOffered?: boolean }
         </p>
       ) : null}
       <div className="welcome-actions">
-        <button className="btn btn-ghost" disabled={pending}>Plus tard</button>
+        <button className="btn btn-ghost" name="later" value="1" disabled={pending}>Plus tard</button>
         <button className="btn btn-primary welcome-go" disabled={pending}>
           {pending || state.goTo ? "Enregistrement…" : gmail ? "Continuer vers Google" : "Voir mes offres"}
         </button>
