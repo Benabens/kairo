@@ -452,8 +452,20 @@ def run_head(
     listings: dict[str, Listing] | None = None,
 ) -> Counter:
     today = today or date.today()
-    unread = load_unread(client, targets.values())
+    # Une date limite de candidature passée est une preuve plus forte que la disponibilité
+    # technique de la page : elle ne doit plus rester dans la file « à candidater ».
+    try:
+        past = int(
+            client.rpc(
+                "kairo_offer_expire_deadlines", {"p_today": today.isoformat(), "p_dry": dry_run}
+            ).execute().data
+            or 0
+        )
+    except Exception:  # noqa: BLE001 — migration 213 absente : compatibilité au déploiement
+        past = 0
     report: Counter = Counter()
+    report["deadlines dépassées"] = past
+    unread = load_unread(client, targets.values())
     report["rouvertes (entreprise cible)"] = _rpc_ids(
         client, "kairo_offer_reopen", aged_out_targets(client, unread), dry_run
     )
