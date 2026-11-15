@@ -2351,7 +2351,10 @@ def main() -> None:
         except Exception as exc:  # noqa: BLE001 — une coupure DNS ne tue pas le worker continu
             if not (args.loop or args.captures):
                 raise
-            print(f"  ⚠ base indisponible ({type(exc).__name__}) — nouvel essai dans 30 s", flush=True)
+            print(
+                f"  ⚠ base indisponible ({type(exc).__name__}) — nouvel essai dans 30 s",
+                flush=True,
+            )
             if stop.wait(30):
                 return
     if args.captures:
