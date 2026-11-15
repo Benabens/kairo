@@ -77,6 +77,18 @@ function sqlView(q: Query, win: Win, as: string) {
   return { ...rest, rows: (out.rows as Row[]).map(toOpportunity) };
 }
 
+/** 218 : la page profonde rend les mêmes lignes que la vue complète, sans ses métadonnées. */
+function sqlPage(q: Query, win: Win, as: string): Opportunity[] {
+  const out = JSON.parse(psql(`select public.inbox_page(
+    p_space => ${lit(DB_SPACE[q.space])}, p_today => ${lit(q.today)}::date, p_last_visit => ${lit(q.lastVisitAt)}::timestamptz,
+    p_sort => ${lit(q.sort)}, p_group => ${lit(q.group)}, p_tiers => ${arr(q.tiers, "text")},
+    p_kinds => ${arr(q.kinds, "text")}, p_sources => ${arr(q.sources, "text")}, p_due => ${lit(q.due)},
+    p_only_new => ${q.onlyNew}, p_only_ids => ${arr(q.onlyIds, "uuid")}, p_collapsed => ${arr(q.collapsed, "text")},
+    p_offset => ${win.offset}, p_limit => ${win.limit})`, as)) as { rows: Row[]; standing?: Record<string, unknown> };
+  assert.deepEqual(Object.keys(out.standing ?? {}).sort(), out.rows.map((row) => row.id).sort(), "standing = lignes de la page");
+  return out.rows.map(toOpportunity);
+}
+
 /** Compare en disant OÙ ça diverge (une égalité profonde sur 120 lignes est illisible). */
 function assertSameView(actual: ReturnType<typeof sqlView>, expected: ReturnType<typeof buildInboxView>, label: string) {
   const { rows: aRows, groups: aGroups, ...aRest } = actual;
@@ -185,6 +197,17 @@ describe("inbox_view (SQL) = buildInboxView (TypeScript)", { skip: URL ? false :
     assert.ok(common.length > 20, "les deux boîtes partagent le catalogue");
     assert.ok(common.filter((o) => scores(theirs).get(o.id) !== o.score).length > common.length / 2, "notes différentes sur les mêmes offres");
     assert.ok(mine.some((o) => !scores(theirs).has(o.id)) && theirs.some((o) => !scores(mine).has(o.id)), "candidatures différentes : boîtes différentes");
+  });
+
+  it("218 : pages profondes identiques à la référence, tous tris et regroupements", () => {
+    for (const account of accounts)
+      for (const sort of sorts)
+        for (const group of groups) {
+          const q = { ...base("stages"), sort, group };
+          const win = { offset: 40, limit: 60 };
+          assert.deepEqual(sqlPage(q, win, account), buildInboxView(boxes.get(account)!.get("internship")!, q, win).rows,
+            `page ${sort}/${group} ${account}`);
+        }
   });
 
   it("tirage aléatoire : paliers, type, source, échéance, nouveaux, contacts, groupes repliés, jour de référence", () => {
