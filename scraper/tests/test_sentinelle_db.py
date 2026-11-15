@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défin
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
 MIGRATION = (SQL / "migrations" / "210_sentinelle.sql").read_text(encoding="utf-8")
-PASSWORD_SETUP = (SQL / "migrations" / "213_sentinelle_password_setup.sql").read_text(
+PASSWORD_SETUP = (SQL / "migrations" / "214_sentinelle_password_setup.sql").read_text(
     encoding="utf-8"
 )
 ROLLBACK = (SQL / "rollback" / "210_sentinelle_down.sql").read_text(encoding="utf-8")

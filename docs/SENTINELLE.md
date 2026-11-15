@@ -87,7 +87,7 @@ affiché ni écrit sur disque. Vérifier d'abord l'existant avec `railway servic
    `scraper/tests/test_sentinelle_db.py`, `test_paywall_db.py`, `test_signup_attribution_db.py`,
    `test_safeupdate_db.py`), puis `supabase migration repair --status applied 210 --linked` si
    elle passe par le MCP.
-2. **Migration 213** : l'appliquer après la 210. Elle ajoute seulement la RPC
+2. **Migration 214** : l'appliquer après la 210. Elle ajoute seulement la RPC
    `sentinel_setup_password_accounts`, `security definer`, exécutable par `service_role` seule ;
    la sentinelle en production ne reçoit jamais cette clé.
 3. **Comptes et variables** : depuis le Mac, avec la `service_role` déjà dans `scraper/.env` :
@@ -116,7 +116,7 @@ affiché ni écrit sur disque. Vérifier d'abord l'existant avec `railway servic
 |---|---|---|
 | `SUPABASE_URL` | `https://ealoldcwufvzytyhonpi.supabase.co` | publique |
 | `SUPABASE_ANON_KEY` | la clé anon (publique, celle du navigateur) | Supabase › Project Settings › API, ou `NEXT_PUBLIC_SUPABASE_ANON_KEY` de Vercel — **jamais la service-role** |
-| `SENTINELLE_RPC_SECRET` | secret aléatoire | posé par `setup-password-accounts.sh` et la RPC 213 |
+| `SENTINELLE_RPC_SECRET` | secret aléatoire | posé par `setup-password-accounts.sh` et la RPC 214 |
 | `SENTINELLE_LIBRE_EMAIL` | `sentinelle-libre@kairocareer.app` | posé par le script, boîte inexistante |
 | `SENTINELLE_ABONNE_EMAIL` | `sentinelle-abonne@kairocareer.app` | posé par le script, boîte inexistante |
 | `SENTINELLE_LIBRE_PASSWORD` | secret aléatoire | posé par `setup-password-accounts.sh` |

@@ -1,4 +1,4 @@
--- 213 — Mise en service idempotente des comptes mot de passe de la sentinelle.
+-- 214 — Mise en service idempotente des comptes mot de passe de la sentinelle.
 -- L'API Auth Admin crée/confirme les comptes ; cette RPC fermée à service_role applique ensuite
 -- l'équivalent de scripts/sentinelle/setup.sql. Additive, jamais appelée par le service sentinelle.
 

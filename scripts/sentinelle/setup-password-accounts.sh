@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Crée/rafraîchit les deux comptes Auth internes sans envoyer d'e-mail, applique la RPC de la
-# migration 213, puis pose leurs secrets sur le service Railway. Aucun secret ne va sur stdout,
+# migration 214, puis pose leurs secrets sur le service Railway. Aucun secret ne va sur stdout,
 # dans un fichier temporaire ou dans les arguments de processus (Railway reçoit chaque valeur par stdin).
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -102,4 +102,4 @@ railway_secret SENTINELLE_ABONNE_EMAIL "$ABONNE_EMAIL"
 railway_secret SENTINELLE_LIBRE_PASSWORD "$LIBRE_PASSWORD"
 railway_secret SENTINELLE_ABONNE_PASSWORD "$ABONNE_PASSWORD"
 railway_secret SENTINELLE_RPC_SECRET "$RPC_SECRET"
-echo "Mise en service préparée. Relancer kairo-sentinelle après application de la migration 213."
+echo "Mise en service préparée. Relancer kairo-sentinelle après application de la migration 214."
