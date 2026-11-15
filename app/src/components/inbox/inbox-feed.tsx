@@ -18,6 +18,7 @@ import {
 import type { InboxSeed } from "@/lib/data-server";
 import { daysUntil, formatCount, formatDateShort, referenceNowMs } from "@/lib/format";
 import { UNSURE_BADGE, agedCopy, agedCopyNotice } from "@/lib/offer-health";
+import { presentedOfferFacts } from "@/lib/offer-presentation";
 import {
   countOfScoreFilter,
   DEFAULT_COLLAPSED,
@@ -572,9 +573,10 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                   {g.key === lastShownKey && moreCount > 0 ? (
                     <button
                       className="btn btn-ghost btn-sm feed-more"
+                      disabled={loading}
                       onClick={() => setLimit((l) => l + INBOX_PAGE)}
                     >
-                      Afficher {formatCount(Math.min(INBOX_PAGE, moreCount))} de plus
+                      {loading ? "Chargement…" : `Afficher ${formatCount(Math.min(INBOX_PAGE, moreCount))} de plus`}
                       <span className="mono">· {formatCount(moreCount)} restants</span>
                     </button>
                   ) : null}
@@ -677,7 +679,8 @@ function FeedRow({
   const leaveClass =
     leaving?.id === opp.id ? ` leaving ${leaving.mode === "like" ? "like" : "skip"}` : "";
   const provisional = isProvisionalScore(opp);
-  const reason = scoreReasonText(opp.scoreReason);
+  const presented = presentedOfferFacts(opp);
+  const reason = scoreReasonText(presented.reason);
   const rowClick = offerRowHandlers(opp.id, onOpen);
   // Reprise LinkedIn / Indeed de plus de 60 jours restée ouverte : à vérifier sur l'annonce.
   const aged = agedCopy(opp, referenceNowMs());
@@ -730,7 +733,7 @@ function FeedRow({
           <span>{reason}</span>
         </div>
         <div className="f-meta">
-          {opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
+          {presented.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
           {lineMark ? <HistoryMark mark={lineMark} opportunityId={opp.id} /> : null}
         </div>
         {/* Téléphone : la même marque, sur sa ligne (une seule des deux est affichée). */}

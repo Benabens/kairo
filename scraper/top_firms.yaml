@@ -58,7 +58,7 @@ firms:
      mail_domains: [tradinginterview.com]}
   - {name: Da Vinci, category: quant_trading, aliases: [Da Vinci, Da Vinci Derivatives, Da Vinci Trading]}
   - {name: Maven Securities, category: quant_trading, aliases: [Maven Securities]}
-  - {name: Akuna Capital, category: quant_trading, aliases: [Akuna Capital]}
+  - {name: Akuna Capital, category: quant_trading, aliases: [Akuna Capital, Akuna]}
   - {name: Old Mission, category: quant_trading, aliases: [Old Mission, Old Mission Capital]}
   # 26/10 (docs/SOURCES.md § 16).
   - {name: Chicago Trading Company, category: quant_trading, aliases: [Chicago Trading Company]}
