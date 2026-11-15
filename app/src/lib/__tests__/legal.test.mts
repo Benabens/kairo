@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { EDITOR, HOSTS, LANDING_HOST, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
+const { CONTACT_EMAIL, EDITOR, HOSTS, LANDING_HOST, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
 
 const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
 const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
@@ -31,11 +31,21 @@ describe("pages légales", () => {
     assert.equal(EDITOR.ape, "5829C");
     assert.equal(EDITOR.vat, "TVA non applicable, art. 293 B du CGI");
     assert.equal(EDITOR.siret, "en cours d'attribution");
-    assert.match(EDITOR.address, /67000 Strasbourg/);
+    assert.ok(EDITOR.address.trim().length > 10, "adresse du siège renseignée");
     for (const slug of ["mentions", "cgv"]) {
       const src = page(slug);
-      for (const field of ["EDITOR.legalName", "EDITOR.siren", "EDITOR.siret", "EDITOR.vat"]) assert.ok(src.includes(field), `${slug} : ${field}`);
+      for (const field of ["EDITOR.legalName", "EDITOR.address", "EDITOR.siren", "EDITOR.siret", "EDITOR.vat"]) assert.ok(src.includes(field), `${slug} : ${field}`);
     }
+  });
+
+  it("n'affichent l'adresse et le nom complet que là où la loi les exige (vie privée de l'éditeur)", () => {
+    // Mentions légales et CGV seulement ; les autres pages renvoient vers les mentions légales.
+    for (const slug of ["cgu", "confidentialite", "extension", "cookies"]) {
+      const src = page(slug);
+      assert.ok(!src.includes("EDITOR.address"), `${slug} : pas d'adresse`);
+      assert.ok(!src.includes("EDITOR.legalName"), `${slug} : pas de nom complet`);
+    }
+    assert.match(CONTACT_EMAIL, /@kairocareer\.app$/, "adresse de contact publique, pas une boîte personnelle");
   });
 
   it("listent tous les sous-traitants, la région de la base, et les hébergeurs", () => {

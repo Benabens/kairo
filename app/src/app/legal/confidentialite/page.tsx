@@ -16,7 +16,8 @@ export default function ConfidentialitePage() {
       <section>
         <h2>1. Responsable du traitement</h2>
         <p>
-          {EDITOR.legalName}, {EDITOR.address}. Toute demande :{" "}
+          {EDITOR.brand}, l&apos;éditeur de Kairo (identité et coordonnées complètes dans les{" "}
+          <Link href={LEGAL_PATHS.mentions}>mentions légales</Link>). Toute demande :{" "}
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. L&apos;éditeur n&apos;a pas désigné de délégué à
           la protection des données, sa taille ne l&apos;y obligeant pas.
         </p>

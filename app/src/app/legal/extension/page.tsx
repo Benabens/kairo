@@ -21,7 +21,8 @@ export default function ExtensionPrivacyPage() {
       <section>
         <h2>1. Qui est responsable</h2>
         <p>
-          {EDITOR.legalName}, {EDITOR.address}. Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          {EDITOR.brand}, l&apos;éditeur de Kairo (identité et coordonnées complètes dans les{" "}
+          <Link href={LEGAL_PATHS.mentions}>mentions légales</Link>). Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
       <section>
