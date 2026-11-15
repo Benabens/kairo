@@ -22,4 +22,13 @@ describe("outil marquer_candidate", () => {
     assert.equal(row?.applied_at, "2026-10-12");
     assert.ok(out.annulation?.jeton);
   });
+
+  it("accepte plusieurs offre_ids sans carte avec une seule confirmation", async () => {
+    const w = writeDb("2026-11-07");
+    const ctx = testCtx({ db: w.client, answers: { confirmer: YES }, clock: fixedClock("2026-11-07") });
+    const out = await tool.run(ctx, { offre_ids: [IDS.googleStage, IDS.unscored], date: "2026-11-04" });
+    assert.equal(out.candidature_ids.length, 2);
+    assert.equal(w.db.application.filter((a) => out.candidature_ids.includes(String(a.id)) && a.status === "applied").length, 2);
+    assert.ok(out.annulation?.jeton);
+  });
 });

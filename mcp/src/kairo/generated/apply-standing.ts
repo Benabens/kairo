@@ -1,6 +1,6 @@
 // Généré par `npm run sync:standing` depuis app/src/lib/apply-standing.ts (et ce qu'il importe). Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 6027dde1d45fc73642a6073f29d4b41bb03ecdcee17b1e77f3e5069bee54fc9e
+// Empreinte du regroupement : 23633ac1dc454f3949901fe682f861ea3d2bd0636b898602332579ef56eedabc
 // @ts-nocheck — typé par la façade src/kairo/file.ts.
 
 // ../app/src/lib/ats.ts
@@ -12,6 +12,7 @@ var PLATFORM_LABELS = {
   smartrecruiters: "SmartRecruiters",
   generic: "Site de l'employeur",
   amazon: "Amazon",
+  apple: "Apple",
   eightfold: "Eightfold",
   icims: "iCIMS",
   oracle: "Oracle",
