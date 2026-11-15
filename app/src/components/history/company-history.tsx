@@ -25,7 +25,7 @@ import {
 } from "@/lib/company-history";
 import { entreprisesHref } from "@/lib/company-book";
 import { localToday, processDetail } from "@/lib/company-process";
-import { fetchApplyLimits } from "@/lib/data-actions";
+import { fetchApplyLimits, removeCompanyApplyRule, saveCompanyApplyRule } from "@/lib/data-actions";
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 import { OfferLink } from "@/components/ui/offer-link";
@@ -174,8 +174,64 @@ export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: s
         {cap ? <p className="hist-rule">{cap}</p> : null}
         {when ? <p className="hist-when">{when}</p> : null}
         <ReapplyRuleEditor standing={standing} currentId={currentId} />
+        <DeclaredRuleEditor company={standing.name} />
       </div>
     </section>
+  );
+}
+
+function DeclaredRuleEditor({ company }: { company: string }) {
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<"interdit" | "limite_atteinte" | "attendre_jusqu_au">("limite_atteinte");
+  const [date, setDate] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const kindId = useId();
+  const dateId = useId();
+  const noteId = useId();
+  async function save(): Promise<void> {
+    setBusy(true);
+    const result = await saveCompanyApplyRule(company, kind, kind === "attendre_jusqu_au" ? date : null, note || null);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(`${company} · règle personnelle enregistrée.`);
+    window.location.reload();
+  }
+  async function remove(): Promise<void> {
+    setBusy(true);
+    const result = await removeCompanyApplyRule(company);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    toast(`${company} · règle personnelle retirée.`);
+    window.location.reload();
+  }
+  if (!open) return <button type="button" className="tlink-btn" onClick={() => setOpen(true)}>Marquer une règle personnelle</button>;
+  return (
+    <form className="hist-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <div className="hist-fields">
+        <label htmlFor={kindId}>Règle pour {company}</label>
+        <select id={kindId} className="field-in" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
+          <option value="interdit">Entreprise interdite</option>
+          <option value="limite_atteinte">Limite atteinte</option>
+          <option value="attendre_jusqu_au">Attendre jusqu’au</option>
+        </select>
+        {kind === "attendre_jusqu_au" ? <><label htmlFor={dateId}>Date</label><input id={dateId} className="field-in" type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></> : null}
+        <label htmlFor={noteId}>Note <span className="dim">(facultatif)</span></label>
+        <input id={noteId} className="field-in" maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} />
+      </div>
+      <p className="hist-help">Source : moi. Le drapeau est immédiat dans l’Inbox et peut être retiré.</p>
+      <div className="process-acts">
+        <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Enregistrer</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setOpen(false)}>Annuler</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void remove()}>Retirer la règle</button>
+      </div>
+    </form>
   );
 }
 
