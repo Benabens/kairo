@@ -109,7 +109,9 @@ export function loadConfig(env: Env = process.env): Config {
       abonne: str(env, "SENTINELLE_ABONNE_PASSWORD"),
     },
     resendSendKey,
-    resendReadKey: str(env, "SENTINELLE_RESEND_READ_KEY") ?? resendSendKey,
+    // Une clé d'envoi Resend ne sait pas forcément lire Receiving (401 en production).
+    // La lecture est donc opt-in : sans clé dédiée, les étapes email-* sont sautées.
+    resendReadKey: str(env, "SENTINELLE_RESEND_READ_KEY"),
     alertTo: email(env, "KAIRO_ALERT_TO"),
     alertFrom: str(env, "KAIRO_ALERT_FROM") ?? "Kairo <alertes@kairocareer.app>",
     stateKey: stateKey(env),

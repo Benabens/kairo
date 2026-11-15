@@ -109,7 +109,6 @@ affiché ni écrit sur disque. Vérifier d'abord l'existant avec `railway servic
 6. Relancer à la main une fois : `checkout`, `pages` et `wishlist` utilisent les comptes par mot
    de passe ; Checkout s'arrête toujours sur la page Stripe, sans carte ni paiement.
 7. Réglages › Santé doit montrer le passage, puis laisser le cron.
-   Réglages › Santé montre le passage. Puis laisser le cron.
 
 ### Variables du service `kairo-sentinelle`
 
@@ -141,7 +140,7 @@ Optionnelles (défauts du code) : `SENTINELLE_EMAIL_EVERY_H` (4), `SENTINELLE_EM
 fixe pour la fiche et la Wishlist ; sinon la plus récente que le compte voit),
 `SENTINELLE_CONSOLE_IGNORE` (expression régulière d'erreurs de console connues),
 `SENTINELLE_ONLY` (liste d'étapes), `SENTINELLE_DRY=1` (rien n'est envoyé ni enregistré),
-`SENTINELLE_RESEND_READ_KEY` (clé de lecture séparée ; défaut : `RESEND_API_KEY`),
+`SENTINELLE_RESEND_READ_KEY` (clé de lecture séparée ; absente, les étapes e-mail sont sautées),
 `KAIRO_LANDING_URL` / `KAIRO_APP_URL` (défauts : les adresses de prod ; pour un essai local),
 `SENTINELLE_GOOGLE_REDIRECT_URI` (défaut : `SUPABASE_URL/auth/v1/callback`),
 `BUCKET_REGION` (défaut `auto`), `KAIRO_ALERT_FROM` (défaut ci-dessus).

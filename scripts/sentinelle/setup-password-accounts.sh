@@ -52,18 +52,23 @@ auth_request() {
   if [[ -n "$body" ]]; then
     printf '%s' "$body" | curl --silent --show-error --fail \
       --request "$method" "$SUPABASE_URL/auth/v1/$path" \
-      --header "apikey: $SERVICE_KEY" --header "Authorization: Bearer $SERVICE_KEY" \
+      --config <(curl_auth_config) \
       --header "Content-Type: application/json" --data-binary @-
   else
     curl --silent --show-error --fail --request "$method" "$SUPABASE_URL/auth/v1/$path" \
-      --header "apikey: $SERVICE_KEY" --header "Authorization: Bearer $SERVICE_KEY"
+      --config <(curl_auth_config)
   fi
+}
+
+curl_auth_config() {
+  printf 'header = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SERVICE_KEY" "$SERVICE_KEY"
 }
 
 ensure_user() {
   local email="$1" password="$2" id body
   id="$(auth_request GET "admin/users?page=1&per_page=1000" | jq -r --arg email "$email" '.users[] | select((.email // "" | ascii_downcase) == ($email | ascii_downcase)) | .id' | head -n 1)"
-  body="$(jq -cn --arg email "$email" --arg password "$password" '{email:$email,password:$password,email_confirm:true}')"
+  body="$(SENTINELLE_SETUP_EMAIL="$email" SENTINELLE_SETUP_PASSWORD="$password" \
+    jq -cn '{email:env.SENTINELLE_SETUP_EMAIL,password:env.SENTINELLE_SETUP_PASSWORD,email_confirm:true}')"
   if [[ -n "$id" ]]; then
     auth_request PUT "admin/users/$id" "$body" >/dev/null
   else
@@ -78,10 +83,10 @@ LIBRE_ID="$(ensure_user "$LIBRE_EMAIL" "$LIBRE_PASSWORD")"
 ABONNE_ID="$(ensure_user "$ABONNE_EMAIL" "$ABONNE_PASSWORD")"
 
 echo "Configuration interne: budget IA nul, accès Pro sans Stripe et accueil abonné."
-jq -cn --arg secret "$RPC_SECRET" --arg libre "$LIBRE_ID" --arg abonne "$ABONNE_ID" \
-  '{p_secret:$secret,p_libre:$libre,p_abonne:$abonne}' | \
+SENTINELLE_SETUP_SECRET="$RPC_SECRET" SENTINELLE_SETUP_LIBRE="$LIBRE_ID" SENTINELLE_SETUP_ABONNE="$ABONNE_ID" \
+  jq -cn '{p_secret:env.SENTINELLE_SETUP_SECRET,p_libre:env.SENTINELLE_SETUP_LIBRE,p_abonne:env.SENTINELLE_SETUP_ABONNE}' | \
   curl --silent --show-error --fail --request POST "$SUPABASE_URL/rest/v1/rpc/sentinel_setup_password_accounts" \
-    --header "apikey: $SERVICE_KEY" --header "Authorization: Bearer $SERVICE_KEY" \
+    --config <(curl_auth_config) \
     --header "Content-Type: application/json" --data-binary @- >/dev/null
 
 railway_secret() {
@@ -91,7 +96,7 @@ railway_secret() {
     --skip-deploys >/dev/null
 }
 
-echo "Railway: mise à jour atomique des variables du service (valeurs masquées)."
+echo "Railway: mise à jour rejouable des variables du service (valeurs masquées)."
 railway_secret SENTINELLE_LIBRE_EMAIL "$LIBRE_EMAIL"
 railway_secret SENTINELLE_ABONNE_EMAIL "$ABONNE_EMAIL"
 railway_secret SENTINELLE_LIBRE_PASSWORD "$LIBRE_PASSWORD"
