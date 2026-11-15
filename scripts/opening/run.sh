@@ -26,7 +26,6 @@ export KAIRO_TEST_REST_DB_URL="postgresql://postgres@127.0.0.1:$KAIRO_PG_PORT/ka
 CLOSED_PORT=${KAIRO_SIM_APP_CLOSED:-3111}
 OPEN_PORT=${KAIRO_SIM_APP_OPEN:-3112}
 SIM_URL="http://127.0.0.1:$KAIRO_SIM_PORT"
-OWNER_EMAIL=abensur.benjamin@gmail.com
 mkdir -p "$OUT"
 LOGS="$KAIRO_PG_DIR/sim-logs"
 
@@ -56,6 +55,9 @@ echo "▸ base locale + migrations"
 "$ROOT/scraper/tests/pg/rest.sh" up >/dev/null
 mkdir -p "$LOGS"
 psql -X -q "$KAIRO_TEST_REST_DB_URL" -v ON_ERROR_STOP=1 -f "$HERE/seed.sql"
+OWNER_EMAIL=$(psql -X -qAt "$KAIRO_TEST_REST_DB_URL" -v ON_ERROR_STOP=1 \
+  -c "select email from auth.users where id = public.kairo_owner_id()")
+export KAIRO_OWNER_EMAIL="$OWNER_EMAIL"
 
 echo "▸ faux Supabase Auth + faux modèle ($SIM_URL)"
 node "$HERE/sim_gateway.mjs" >"$LOGS/gateway.log" 2>&1 &
