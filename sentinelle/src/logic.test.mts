@@ -12,7 +12,7 @@ import { accessTokenFrom } from "./rest.js";
 import { planRun } from "./schedule.js";
 import { decryptState, emailsInLastDay, emptyState, encryptState, KEEP_RUNS, noteLoginEmail, parseState, pushRun } from "./state.js";
 import { judge, PROBES } from "./steps/callback.js";
-import { stripeAmount, stripePageDiagnostic, stripePriceShown } from "./steps/checkout.js";
+import { formatStripeDiagnostic, stripeAmount, stripeCheckoutProof, stripeInitEvidence, stripePriceShown } from "./steps/checkout.js";
 import { SIGNIN_LINK, SIGNUP_LINK } from "./steps/landing.js";
 import type { RunRecord, StepResult } from "./types.js";
 
@@ -47,12 +47,35 @@ describe("libellés et montants localisés", () => {
     assert.equal(stripePriceShown(frames, 9), true);
     assert.equal(stripePriceShown(frames, 79), false);
   });
-  it("résume ce que Stripe a rendu sans exposer d'adresse e-mail", () => {
-    const summary = stripePageDiagnostic(["Contact ben@example.com\nPayment amount: 8,00 €\nCurrency: eur", "Défi en cours"]);
-    assert.match(summary, /^2 frames ; vu : «/);
-    assert.match(summary, /Payment amount: 8,00 €/);
+  it("lit le total et la devise de la vraie réponse init Stripe enregistrée", () => {
+    const payload = JSON.parse(readFileSync(new URL("./fixtures/stripe-checkout-init.json", import.meta.url), "utf8"));
+    assert.deepEqual(stripeInitEvidence(payload), { amount: 7900, currency: "eur" });
+    assert.deepEqual(stripeInitEvidence({ currency: "eur", total_summary: { total: "900" } }), { amount: 900, currency: "eur" });
+    assert.equal(stripeCheckoutProof(7900, [], { amount: 7900, currency: "eur" }).source, "json");
+    assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 79,00 €"], null).source, "texte");
+    assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 8,00 €"], { amount: 900, currency: "eur" }).ok, false);
+  });
+  it("diagnostique chaque frame sans confondre recruteurs et EUR", () => {
+    const summary = formatStripeDiagnostic(
+      [
+        {
+          url: "https://checkout.stripe.com/c/pay/cs_live_secret#fragment",
+          chars: 180,
+          lang: "fr",
+          title: "Paiement",
+          text: "tes e-mails de recruteurs, le copilote remplit les formulaires. Total dû aujourd'hui 8,00 € ben@example.com",
+        },
+        { url: "https://js.stripe.com/v3/challenge", chars: 12, lang: "en", title: "Challenge", text: "hcaptcha" },
+      ],
+      1,
+    );
+    assert.match(summary, /^2 frames ; challenge=1 ; f0 /);
+    assert.match(summary, /total dû aujourd'hui 8,00 €/i);
+    assert.doesNotMatch(summary, /recruteurs/);
     assert.doesNotMatch(summary, /ben@example\.com/);
     assert.match(summary, /\*\*\*@example\.com/);
+    assert.doesNotMatch(summary, /cs_live_secret/);
+    assert.ok(summary.length <= 700);
   });
 });
 
