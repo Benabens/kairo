@@ -59,7 +59,6 @@ import {
 import type { Levier, LevierDraft } from "./leviers/levier";
 import type { Echeance, EcheanceDraft } from "./agenda/echeance";
 import { applyCloudEnabled as applyCloudEnabledAction, requestApplyJob as requestApplyJobAction } from "./apply-cloud-actions";
-import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./constants";
 import { relevantCount, type InboxCounts } from "./inbox-view";
@@ -1133,51 +1132,6 @@ export class AppStore {
       },
     });
     return opportunity;
-  }
-
-  /* ---------------- Scraper ---------------- */
-
-  /**
-   * "Scanner maintenant". Base réelle : déclenche le workflow GitHub Actions
-   * via /api/scan (le token GitHub vit STRICTEMENT côté serveur) ; sans token,
-   * la route répond en mode dégradé avec un message explicite. Mode mocks :
-   * simulation locale. Résout le message à afficher en toast.
-   */
-  scanNow(): Promise<string> {
-    if (this.state.scanning) return Promise.reject(new Error("Un scan est déjà en cours"));
-    this.set({ scanning: true });
-
-    if (supabaseConfigured) {
-      return fetch("/api/scan", { method: "POST" })
-        .then(async (res) => {
-          const body = (await res.json().catch(() => null)) as {
-            status: string;
-            message: string;
-          } | null;
-          if (!body?.message) throw new Error(`Réponse inattendue (${res.status})`);
-          if (body.status === "error") throw new Error(body.message);
-          return body.message;
-        })
-        .finally(() => this.set({ scanning: false }));
-    }
-
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const run: ScrapeRun = {
-          id: newId(),
-          startedAt: nowIso(),
-          finishedAt: nowIso(),
-          trigger: "manual",
-          newCount: 0,
-          scoredCount: 34,
-          alertsSent: 0,
-          errors: [],
-          coverage: null,
-        };
-        this.set({ scanning: false, runs: [run, ...this.state.runs] });
-        resolve("Scan terminé · aucune nouvelle offre (démo)");
-      }, 1400);
-    });
   }
 
   /**

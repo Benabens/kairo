@@ -266,7 +266,7 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
         <div className="board-head">
           <h1>Pipeline</h1>
           <div className="board-tools">
-            <PageTools scan={false} />
+            <PageTools />
           </div>
         </div>
 

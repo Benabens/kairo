@@ -9,7 +9,6 @@ import { entreprisesHref } from "@/lib/company-book";
 import { localToday } from "@/lib/company-process";
 import { compareByScore, isProvisionalScore, SPACE_LABELS, SPACES } from "@/lib/constants";
 import { searchOpportunities } from "@/lib/data-actions";
-import { runScan } from "@/lib/scan";
 import { foldText, matchesWords, SEARCH_LIMIT, SEARCH_MIN_CHARS, searchWords, splitRetired } from "@/lib/search";
 import { leaveOverlay } from "@/lib/offer-nav";
 import { offerHref, opensElsewhere } from "@/lib/offer-route";
@@ -222,7 +221,6 @@ export function CommandMenu() {
     { label: "Aller aux Réglages", href: "/reglages" },
   ];
   const navShown = nav.filter((n) => showsStatic(n.label));
-  const scanShown = state.owner && showsStatic("Scanner maintenant");
   // Capture : aussi trouvée par « capture », « contact », « rencontre ».
   const captureShown =
     network.available && ["Noter une rencontre", "capture contact réseau"].some((l) => showsStatic(l));
@@ -264,7 +262,7 @@ export function CommandMenu() {
               ? "Recherche dans tout le catalogue…"
               : remoteError
                 ? "Catalogue injoignable : résultats locaux seulement. Réessaie dans un instant."
-                : "Aucun résultat. Élargis ta requête, ou lance un scan."}
+                : "Aucun résultat. Élargis ta requête."}
           </Command.Empty>
 
           {navShown.length > 0 ? (
@@ -275,13 +273,10 @@ export function CommandMenu() {
             </Command.Group>
           ) : null}
 
-          {scanShown || captureShown || spacesShown.length > 0 ? (
+          {captureShown || spacesShown.length > 0 ? (
             <Command.Group heading="Actions">
               {captureShown ? (
                 <CmdItem label="Noter une rencontre" value="capture noter une rencontre contact" go onSelect={() => run(() => go("/capture"))} />
-              ) : null}
-              {scanShown ? (
-                <CmdItem label="Scanner maintenant" onSelect={() => run(() => runScan(store))} />
               ) : null}
               {spacesShown.map((s) => (
                 <CmdItem
