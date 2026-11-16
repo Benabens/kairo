@@ -1,0 +1,14 @@
+{
+  "currency": "chf",
+  "total_summary": { "subtotal": 7593, "total": 7593 },
+  "adaptive_pricing_info": {
+    "integration_amount": 7900,
+    "integration_currency": "eur"
+  },
+  "invoice": {
+    "currency": "eur",
+    "lines": {
+      "data": [{ "currency": "eur", "unit_amount": 7900, "unit_amount_decimal": "7900" }]
+    }
+  }
+}

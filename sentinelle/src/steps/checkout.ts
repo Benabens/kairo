@@ -59,13 +59,37 @@ function integerAmount(value: unknown): number | null {
 
 export function stripeInitEvidence(payload: unknown): StripeInitEvidence | null {
   if (!payload || typeof payload !== "object") return null;
-  const root = payload as { currency?: unknown; total_summary?: { total?: unknown } };
+  const root = payload as Record<string, unknown> & { currency?: unknown; total_summary?: { total?: unknown } };
   const amount = integerAmount(root.total_summary?.total);
   if (amount === null || typeof root.currency !== "string") return null;
   const currency = root.currency.toLowerCase();
   if (currency === "eur") return { amount, currency };
 
-  let original: StripeInitEvidence["original"];
+  const adaptive =
+    root.adaptive_pricing_info && typeof root.adaptive_pricing_info === "object"
+      ? (root.adaptive_pricing_info as Record<string, unknown>)
+      : null;
+  const invoice = root.invoice && typeof root.invoice === "object" ? (root.invoice as Record<string, unknown>) : null;
+  const invoiceLines = invoice?.lines && typeof invoice.lines === "object" ? (invoice.lines as Record<string, unknown>) : null;
+  const lineData = Array.isArray(invoiceLines?.data) ? invoiceLines.data : [];
+  const firstLine = lineData[0] && typeof lineData[0] === "object" ? (lineData[0] as Record<string, unknown>) : null;
+  const moneyIn = (
+    record: Record<string, unknown> | null,
+    amountKeys: readonly string[],
+    currencyKeys: readonly string[],
+    path: string,
+  ): StripeInitEvidence["original"] => {
+    if (!record) return undefined;
+    const sourceAmount = amountKeys.map((key) => integerAmount(record[key])).find((value) => value !== null);
+    const sourceCurrency = currencyKeys.map((key) => record[key]).find((value) => typeof value === "string");
+    if (sourceAmount === undefined || sourceAmount === null || typeof sourceCurrency !== "string" || sourceCurrency.toLowerCase() !== "eur")
+      return undefined;
+    return { amount: sourceAmount, currency: "eur", path };
+  };
+  let original =
+    moneyIn(adaptive, ["integration_amount"], ["integration_currency", "currency"], "adaptive_pricing_info") ??
+    moneyIn(firstLine, ["unit_amount", "unit_amount_decimal"], ["currency"], "invoice.lines.data.0") ??
+    moneyIn(invoice, ["amount_due", "total"], ["currency"], "invoice");
   const expectedPaths: string[] = [];
   const visit = (value: unknown, path: string): void => {
     if (typeof value === "number" || typeof value === "string") {
@@ -86,8 +110,15 @@ export function stripeInitEvidence(payload: unknown): StripeInitEvidence | null 
   };
   visit(payload, "");
   const keys = Object.keys(root).sort().slice(0, 24).join(",");
+  const adaptiveKeys = adaptive ? Object.keys(adaptive).sort().slice(0, 16).join(",") : "absent";
+  const lineKeys = firstLine ? Object.keys(firstLine).sort().slice(0, 16).join(",") : "absent";
   const paths = [...new Set(expectedPaths)].sort().slice(0, 12).join(",") || "aucun";
-  return { amount, currency, ...(original ? { original } : {}), diagnostic: `keys=${keys} ; expected-paths=${paths}` };
+  return {
+    amount,
+    currency,
+    ...(original ? { original } : {}),
+    diagnostic: `keys=${keys} ; adaptive-keys=${adaptiveKeys} ; line0-keys=${lineKeys} ; expected-paths=${paths}`,
+  };
 }
 
 export function stripeCheckoutProof(expectedCents: number, texts: readonly string[], init: StripeInitEvidence | null) {
@@ -174,29 +205,49 @@ async function stripePageDiagnostic(page: Page): Promise<string> {
 }
 
 /** Repli Adaptive Pricing : seulement une commande explicite de devise, jamais « Payer ». */
-async function switchStripeToEur(page: Page): Promise<boolean> {
-  const selects = page.locator("select:visible");
-  for (let index = 0; index < (await selects.count()); index += 1) {
-    const select = selects.nth(index);
-    const option = await select
-      .locator("option")
-      .evaluateAll((nodes) => nodes.map((node) => ({ value: (node as HTMLOptionElement).value, text: node.textContent?.trim() ?? "" })))
-      .then((options) => options.find((item) => /^(?:EUR|euros?)\b/i.test(`${item.value} ${item.text}`)))
-      .catch(() => undefined);
-    if (option) {
-      await select.selectOption(option.value);
+export async function switchStripeToEur(page: Page): Promise<boolean> {
+  const eur = /\bEUR\b|euros?/i;
+  for (const frame of page.frames()) {
+    const selects = frame.locator("select:visible");
+    for (let index = 0; index < (await selects.count()); index += 1) {
+      const select = selects.nth(index);
+      const option = await select
+        .locator("option")
+        .evaluateAll((nodes) => nodes.map((node) => ({ value: (node as HTMLOptionElement).value, text: node.textContent?.trim() ?? "" })))
+        .then((options) => options.find((item) => eur.test(`${item.value} ${item.text}`)))
+        .catch(() => undefined);
+      if (option) {
+        await select.selectOption(option.value);
+        return true;
+      }
+    }
+
+    const radio = frame.getByRole("radio", { name: eur }).first();
+    if ((await radio.isVisible().catch(() => false)) && !(await radio.isChecked().catch(() => false))) {
+      await radio.check();
       return true;
     }
-  }
-  const controls = page.locator("button:visible, a:visible");
-  const explicitSwitch =
-    /(?:utiliser|afficher|convertir|changer|use|show|convert|switch).*(?:\bEUR\b|euros?)|(?:\bEUR\b|euros?).*(?:utiliser|afficher|convertir|changer|use|show|convert|switch)/i;
-  for (let index = 0; index < (await controls.count()); index += 1) {
-    const control = controls.nth(index);
-    const label = ((await control.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
-    if (explicitSwitch.test(label)) {
-      await control.click();
-      return true;
+
+    const labels = frame.locator("label:visible");
+    for (let index = 0; index < (await labels.count()); index += 1) {
+      const label = labels.nth(index);
+      const text = ((await label.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+      if (eur.test(text) && !/payer|pay/i.test(text)) {
+        await label.click();
+        return true;
+      }
+    }
+
+    const controls = frame.locator("button:visible, a:visible");
+    const explicitSwitch =
+      /(?:utiliser|afficher|convertir|changer|use|show|convert|switch).*(?:\bEUR\b|euros?)|(?:\bEUR\b|euros?).*(?:utiliser|afficher|convertir|changer|use|show|convert|switch)/i;
+    for (let index = 0; index < (await controls.count()); index += 1) {
+      const control = controls.nth(index);
+      const label = ((await control.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+      if (explicitSwitch.test(label) && !/payer|pay/i.test(label)) {
+        await control.click();
+        return true;
+      }
     }
   }
   return false;
