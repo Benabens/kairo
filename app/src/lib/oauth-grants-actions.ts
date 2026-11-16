@@ -7,6 +7,13 @@
  * jetons de renouvellement (un jeton d'accès déjà émis vit au plus jusqu'à son échéance, 1 h).
  */
 import {
+  MCP_PREF_NOT_SAVED,
+  readMcpPreference,
+  writeMcpPreference,
+  type McpPreferenceState,
+  type McpPreferenceWrite,
+} from "./mcp-preference";
+import {
   listConnectedApps,
   revokeConnectedApp,
   type ConnectedAppsState,
@@ -44,5 +51,29 @@ export async function revokeConnectedAppAction(clientId: string): Promise<{ ok: 
     return await revokeConnectedApp(await createServerSupabase(), String(clientId));
   } catch {
     return { ok: false, error: "Révocation impossible pour l'instant. Réessaie dans un instant." };
+  }
+}
+
+/** « Laisser l'assistant écrire sans me demander » (lib/mcp-preference.ts). Mode fixtures : le défaut. */
+export async function fetchMcpPreference(): Promise<McpPreferenceState> {
+  if (!supabaseConfigured) return { kind: "ok", confirmWrites: true };
+  try {
+    return await readMcpPreference(await createServerSupabase());
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+export async function setMcpConfirmWritesAction(confirmWrites: boolean): Promise<McpPreferenceWrite> {
+  if (typeof confirmWrites !== "boolean") return { ok: false, error: MCP_PREF_NOT_SAVED };
+  if (!supabaseConfigured) return { ok: true };
+  try {
+    const sb = await createServerSupabase();
+    const { data } = await sb.auth.getClaims().catch(() => ({ data: null }));
+    const userId = data?.claims?.sub;
+    if (typeof userId !== "string") return { ok: false, error: MCP_PREF_NOT_SAVED };
+    return await writeMcpPreference(sb, userId, confirmWrites);
+  } catch {
+    return { ok: false, error: MCP_PREF_NOT_SAVED };
   }
 }

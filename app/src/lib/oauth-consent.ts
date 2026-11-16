@@ -70,12 +70,13 @@ export function afterLoginPath(cookieValue: string | null | undefined): string {
 }
 
 /** Ce que le client pourra faire : les outils du serveur MCP (mcp/src/capabilities/tools). */
-// Tenu à jour avec les outils (revue de la phase 9, 15/11) ; même liste sur /aide/claude.
+// Tenu à jour avec les outils (revue de la phase 9, 15/11) ; même liste sur /mcp (lib/mcp/guide.ts).
 export const MCP_CAN = [
   "Lire tes offres, leur note et sa raison, tes candidatures, tes échéances, tes entretiens, ton Réseau, le courrier que Kairo a trié et les lignes de Mon CV.",
   // La confirmation est une question que Kairo pose PAR le client : un client honnête te la montre,
   // un client malveillant peut y répondre seul (prelaunch du 27/10, O3). Ne pas promettre plus.
-  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, ajouter un contact ou un entretien, trier ton courrier à vérifier, lancer la préparation d'un dossier ou le jury de ton CV. Kairo lui demande ta confirmation pour chaque modification, et la plupart s'annulent pendant 7 jours ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
+  // Sans confirmation : réglage du compte (`mcp_preference.confirm_writes`, Réglages › Applications connectées).
+  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, ajouter un contact ou un entretien, trier ton courrier à vérifier, lancer la préparation d'un dossier ou le jury de ton CV. Par défaut, Kairo te demande de confirmer chaque modification (tu peux l'en dispenser dans Réglages › Applications connectées), et la plupart s'annulent pendant 7 jours ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
 ] as const;
 
 /** Ce qu'il ne pourra jamais faire. */
@@ -131,20 +132,30 @@ export function describeRedirect(uri: string): RedirectView {
 }
 
 /**
- * Adresses de retour exactes des clients Claude hébergés par Anthropic. Le nom et le logo sont
- * déclarés par l'application (enregistrement dynamique) ; l'adresse de retour, elle, est vérifiée
- * par Supabase : c'est la seule chose qui permet de reconnaître le client. Claude Code (retour en
- * localhost) n'est pas reconnaissable ainsi et reste « non vérifié ».
+ * Adresses de retour exactes des clients hébergés (Claude par Anthropic, ChatGPT par OpenAI). Le nom
+ * et le logo sont déclarés par l'application (enregistrement dynamique) ; l'adresse de retour, elle,
+ * est vérifiée par Supabase : c'est la seule chose qui permet de reconnaître le client. Les clients
+ * qui reviennent en localhost (Claude Code, Codex, Cursor…) ne sont pas reconnaissables ainsi et
+ * restent « non vérifiés ».
  */
 const RECOGNIZED_REDIRECTS: Record<string, string> = {
   "https://claude.ai/api/mcp/auth_callback": "Claude (claude.ai)",
   "https://claude.com/api/mcp/auth_callback": "Claude (claude.com)",
+  "https://chatgpt.com/connector_platform_oauth_redirect": "ChatGPT",
 };
+
+/**
+ * ChatGPT (connecteurs, mode développeur) : `https://chatgpt.com/connector/oauth/<identifiant>`,
+ * un seul segment, rien après (ni chemin, ni requête, ni fragment), hôte exact sans port ni
+ * identifiants. Testé sur la chaîne brute : `new URL` normaliserait `..`, `%2F` ou la casse.
+ */
+const CHATGPT_CONNECTOR_REDIRECT = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
 
 /** Libellé du client reconnu à son adresse de retour exacte, ou null. */
 export function recognizedClient(redirectUri: string | null | undefined): string | null {
   if (!redirectUri) return null;
-  return Object.prototype.hasOwnProperty.call(RECOGNIZED_REDIRECTS, redirectUri) ? RECOGNIZED_REDIRECTS[redirectUri] : null;
+  if (Object.prototype.hasOwnProperty.call(RECOGNIZED_REDIRECTS, redirectUri)) return RECOGNIZED_REDIRECTS[redirectUri];
+  return CHATGPT_CONNECTOR_REDIRECT.test(redirectUri) ? "ChatGPT" : null;
 }
 
 /** Logo seulement en https ; sinon la page montre l'initiale. */

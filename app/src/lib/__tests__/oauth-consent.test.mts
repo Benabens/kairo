@@ -153,9 +153,10 @@ describe("consentement OAuth : ce que la page montre", () => {
     assert.deepEqual(describeScopes(""), []);
   });
 
-  it("droits dits par Kairo : lecture, écritures confirmées, jamais d'envoi", () => {
+  it("droits dits par Kairo : lecture, écritures confirmées par défaut (réglage pour s'en passer), jamais d'envoi", () => {
     assert.match(MCP_CAN.join(" "), /Wishlist/);
-    assert.match(MCP_CAN.join(" "), /confirmation/);
+    assert.match(MCP_CAN.join(" "), /Par défaut, Kairo te demande de confirmer/);
+    assert.match(MCP_CAN.join(" "), /Réglages › Applications connectées/);
     // Un client hostile répond lui-même à l'élicitation : jamais « toujours » (prelaunch 27/10, O3).
     assert.doesNotMatch(MCP_CAN.join(" "), /toujours après ta confirmation/);
     assert.match(MCP_CAN.join(" "), /malveillante/);
@@ -298,5 +299,37 @@ describe("recognizedClient", () => {
       "__proto__",
       "constructor",
     ]) assert.equal(recognizedClient(u), null, String(u));
+  });
+  it("reconnaît ChatGPT : adresse de la plateforme exacte, ou connecteur à un seul segment", () => {
+    assert.equal(recognizedClient("https://chatgpt.com/connector_platform_oauth_redirect"), "ChatGPT");
+    assert.equal(recognizedClient("https://chatgpt.com/connector/oauth/abc-DEF_123"), "ChatGPT");
+    assert.equal(recognizedClient(`https://chatgpt.com/connector/oauth/${"a".repeat(128)}`), "ChatGPT");
+  });
+  it("ChatGPT : refuse les contournements (sous-domaine, http, requête, fragment, chemin en plus, encodage)", () => {
+    for (const u of [
+      "https://chatgpt.com/connector_platform_oauth_redirect/",
+      "https://chatgpt.com/connector_platform_oauth_redirect?x=1",
+      "https://chatgpt.com/connector_platform_oauth_redirect#x",
+      "http://chatgpt.com/connector_platform_oauth_redirect",
+      "https://evil.chatgpt.com/connector/oauth/abc",
+      "https://chatgpt.com.evil.com/connector/oauth/abc",
+      "https://chatgpt.co/connector/oauth/abc",
+      "https://CHATGPT.com/connector/oauth/abc",
+      "https://chatgpt.com:443/connector/oauth/abc",
+      "https://user@chatgpt.com/connector/oauth/abc",
+      "http://chatgpt.com/connector/oauth/abc",
+      "https://chatgpt.com/connector/oauth/",
+      "https://chatgpt.com/connector/oauth/abc/",
+      "https://chatgpt.com/connector/oauth/abc/def",
+      "https://chatgpt.com/connector/oauth/abc?next=https://evil.com",
+      "https://chatgpt.com/connector/oauth/abc#frag",
+      "https://chatgpt.com/connector/oauth/../../evil",
+      "https://chatgpt.com/connector/oauth/abc%2F..%2Fevil",
+      "https://chatgpt.com/connector/oauth/a.b",
+      "https://chatgpt.com/connector/oauth/abc\n",
+      `https://chatgpt.com/connector/oauth/${"a".repeat(129)}`,
+      "https://chatgpt.com/connector/OAuth/abc",
+      " https://chatgpt.com/connector/oauth/abc",
+    ]) assert.equal(recognizedClient(u), null, JSON.stringify(u));
   });
 });

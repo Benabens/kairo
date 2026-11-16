@@ -4,7 +4,7 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-11-15";
+export const LEGAL_UPDATED = "2026-11-16";
 /** Adresse publique de contact (redirigée vers la boîte de Ben chez Spaceship) ; jamais son adresse personnelle. */
 export const CONTACT_EMAIL = "ben@kairocareer.app";
 export const PUBLISHER = "Benjamin Abensur";

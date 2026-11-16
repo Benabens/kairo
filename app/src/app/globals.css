@@ -3375,6 +3375,51 @@ textarea.lv-in { height: auto; }
 .apps-row-acts { display: flex; gap: 6px; flex: none; align-items: center; }
 @media (max-width: 560px) { .apps-row { flex-wrap: wrap; } .apps-row-acts { width: 100%; justify-content: flex-end; } }
 
+/* « Kairo dans ton assistant » (/mcp, 16/11/2026) : le gabarit des pages légales, un peu plus large ;
+   l'adresse du serveur d'abord, une section par application, la liste des outils en deux colonnes. */
+.legal.mcp-page { width: min(860px, 100%); }
+.mcp-md-link { font-size: 1.2rem; color: var(--ink-3); }
+.legal .mcp-md-link { color: var(--ink-3); text-decoration: none; }
+.legal .mcp-md-link:hover { color: var(--ink); }
+.mcp-page section { scroll-margin-top: 16px; }
+.legal.mcp-page code { font-family: var(--font-code); }
+.mcp-server { margin-top: 18px; padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--r-3); }
+.legal .mcp-server h2 { margin: 0 0 8px; font-size: 1.2rem; font-weight: 500; color: var(--ink-3); }
+.mcp-url { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.legal .mcp-url code { flex: 1 1 260px; min-width: 0; font-family: var(--font-code); font-size: 1.6rem; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.legal p.mcp-facts { margin-top: 8px; font-size: 1.2rem; color: var(--ink-3); }
+.mcp-index { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 4px; }
+.legal .mcp-index a { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; font-size: 1.2rem; color: var(--ink-2); text-decoration: none; border: 1px solid var(--line); border-radius: var(--r-2); }
+.legal .mcp-index a:hover { color: var(--ink); background: var(--hover); }
+.mcp-code { margin: 8px 0; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card); overflow: hidden; }
+.mcp-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line-soft); font-size: 1.15rem; color: var(--ink-3); }
+.legal .mcp-code pre { margin: 0; border: 0; border-radius: 0; background: transparent; }
+/* Le prompt est long : on le lit en entier dans son cadre, la page ne s'allonge pas d'un écran. */
+.legal .mcp-code.is-prompt pre { max-height: 260px; overflow-y: auto; }
+.legal .mcp-code pre code { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-code); font-size: 1.2rem; line-height: 1.55; }
+.mcp-copy { flex: none; min-width: 72px; }
+.mcp-client { padding: 14px 0 4px; border-top: 1px solid var(--line-soft); }
+.mcp-client:first-of-type { border-top: 0; padding-top: 4px; }
+.mcp-client h3 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 1.4rem; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+.mcp-client h3 span { font-size: 1.2rem; font-weight: 400; color: var(--ink-3); }
+.legal .mcp-client ol + p, .legal .mcp-client ol + .mcp-code { margin-top: 8px; }
+.legal a.mcp-install { color: var(--ink); text-decoration: none; }
+.legal p.mcp-note, .legal p.mcp-doc { margin-top: 6px; font-size: 1.2rem; color: var(--ink-3); }
+.mcp-count { font-size: 1.2rem; font-weight: 400; color: var(--ink-3); margin-left: 6px; }
+.mcp-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 28px; }
+.mcp-tools h3 { font-size: 1.25rem; font-weight: 600; color: var(--ink-2); margin: 4px 0 6px; }
+.legal .mcp-tools ul { padding: 0; gap: 0; list-style: none; }
+.legal .mcp-tools li { display: flex; flex-direction: column; padding: 5px 0; border-top: 1px solid var(--line-soft); font-size: 1.2rem; line-height: 1.4; }
+.legal .mcp-tools li code { font-family: var(--font-code); font-size: 1.15rem; color: var(--ink); }
+.legal .mcp-tools li span { color: var(--ink-3); }
+.mcp-page .consent-rights { gap: 0; }
+@media (max-width: 640px) {
+  .legal.mcp-page { padding: 22px 18px 20px; }
+  .mcp-tools { grid-template-columns: minmax(0, 1fr); }
+  .legal .mcp-url code { font-size: 1.35rem; }
+}
+@media (pointer: coarse) { .legal .mcp-index a { min-height: 44px; } }
+
 /* ── Entreprises (21/10/2026, demande de Ben) : le grand tableau des candidatures, Ctrl+F sur tout.
    Toutes les lignes sont dans la page, aucun texte n'est coupé ni réservé au survol (les cellules
    s'enroulent) ; la zone du tableau défile dans les deux sens, l'en-tête et la colonne Entreprise

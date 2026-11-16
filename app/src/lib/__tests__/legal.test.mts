@@ -18,6 +18,9 @@ describe("pages légales", () => {
     assert.equal(isPublicPath("/inbox"), false);
     // « Connecter Kairo à Claude » se lit avant d'avoir un compte ; le reste de l'aide, non.
     assert.equal(isPublicPath("/aide/claude"), true);
+    for (const p of ["/mcp", "/mcp.md", "/llms.txt", "/.well-known/mcp/server-card.json"]) assert.equal(isPublicPath(p), true, p);
+    assert.equal(isPublicPath("/mcpx"), false);
+    assert.equal(isPublicPath("/.well-known/other"), false);
     assert.equal(isPublicPath("/aide/extension"), false);
     assert.equal(isPublicPath("/aide/claudex"), false);
   });

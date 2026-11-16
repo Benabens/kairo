@@ -2,13 +2,17 @@
 
 /**
  * Réglages › Applications connectées : les clients OAuth autorisés à lire le compte par le serveur
- * MCP de Kairo (Claude, par exemple), et « Révoquer » (deux temps : le bouton demande confirmation).
- * Révoquer est toujours permis, abonnement ou non.
+ * MCP de Kairo (Claude, ChatGPT, un éditeur…), et « Révoquer » (deux temps : le bouton demande
+ * confirmation). Révoquer est toujours permis, abonnement ou non. Dessous : « Laisser l'assistant
+ * écrire sans me demander » (`mcp_preference`, lib/mcp-preference.ts), masqué tant que la table
+ * n'existe pas.
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { fetchConnectedApps, revokeConnectedAppAction } from "@/lib/oauth-grants-actions";
+import { Switch } from "@/components/ui/switch";
+import type { McpPreferenceState } from "@/lib/mcp-preference";
+import { fetchConnectedApps, fetchMcpPreference, revokeConnectedAppAction, setMcpConfirmWritesAction } from "@/lib/oauth-grants-actions";
 import type { ConnectedApp, ConnectedAppsState } from "@/lib/oauth-consent";
 import { useTakePreload } from "./preload";
 
@@ -30,10 +34,10 @@ export function ConnectedAppsSection() {
     <section className="set-sect" id="applications" aria-labelledby="apps-title">
       <h2 id="apps-title">Applications connectées</h2>
       <p className="set-intro">
-        Les applications que tu as autorisées à accéder à ton compte par le serveur MCP de Kairo. Elles lisent ton compte à ta demande ;
-        elles n&apos;écrivent rien sans ta confirmation et n&apos;envoient jamais de candidature.{" "}
-        <Link className="tlink-btn" href="/aide/claude">
-          Connecter Kairo à Claude
+        Les applications que tu as autorisées à accéder à ton compte par le serveur MCP de Kairo. Elles lisent ton compte à ta demande,
+        le modifient selon le réglage ci-dessous et n&apos;envoient jamais de candidature.{" "}
+        <Link className="tlink-btn" href="/mcp">
+          Connecter un assistant
         </Link>
       </p>
       {state === null ? (
@@ -48,7 +52,7 @@ export function ConnectedAppsSection() {
           </button>
         </p>
       ) : state.apps.length === 0 ? (
-        <p className="block-empty">Aucune application connectée. Quand tu autorises Claude ou une autre application, elle apparaît ici.</p>
+        <p className="block-empty">Aucune application connectée. Quand tu autorises un assistant (Claude, ChatGPT, ton éditeur…), il apparaît ici.</p>
       ) : (
         <ul className="apps-list">
           {state.apps.map((app) => (
@@ -56,6 +60,63 @@ export function ConnectedAppsSection() {
           ))}
         </ul>
       )}
+      <WritesPreference />
+    </section>
+  );
+}
+
+/**
+ * L'interrupteur montre l'inverse de la colonne : allumé = `confirm_writes` faux. Changement
+ * optimiste, rétabli si l'écriture échoue ; table absente = rien à montrer.
+ */
+function WritesPreference() {
+  const [pref, setPref] = useState<McpPreferenceState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetchMcpPreference().then(
+      (p) => live && setPref(p),
+      () => live && setPref({ kind: "error" }),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (pref === null || pref.kind === "missing") return null;
+
+  const autonomous = pref.kind === "ok" && !pref.confirmWrites;
+  const toggle = async (next: boolean) => {
+    if (pref.kind !== "ok" || busy) return;
+    const before = pref;
+    setPref({ kind: "ok", confirmWrites: !next });
+    setBusy(true);
+    const r = await setMcpConfirmWritesAction(!next).catch(() => ({ ok: false as const, error: "Réglage non enregistré. Réessaie dans un instant.", missing: false }));
+    setBusy(false);
+    if (r.ok) {
+      toast(next ? "L'assistant écrit désormais sans te demander." : "L'assistant te demandera de confirmer chaque modification.");
+    } else if (r.missing) {
+      setPref({ kind: "missing" });
+    } else {
+      setPref(before);
+      toast(r.error);
+    }
+  };
+
+  return (
+    <section className="set-sect" aria-labelledby="apps-writes-title">
+      <h2 id="apps-writes-title">Modifications par l&apos;assistant</h2>
+      <Switch
+        label="Laisser l'assistant écrire sans me demander à chaque fois"
+        hint="La plupart de ses modifications restent annulables 7 jours : demande-lui d'annuler. Il n'envoie jamais de candidature ni de message."
+        checked={autonomous}
+        disabled={pref.kind !== "ok" || busy}
+        onChange={(e) => toggle(e.currentTarget.checked)}
+      />
+      {pref.kind === "error" ? (
+        <p className="dim" role="status">
+          Réglage illisible pour l&apos;instant. Recharge la page dans un instant.
+        </p>
+      ) : null}
     </section>
   );
 }

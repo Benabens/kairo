@@ -13,10 +13,13 @@ import { NextResponse, type NextRequest } from "next/server";
 // /robots.txt : lu par les moteurs sans session (app/robots.ts : rien d'indexable hors /login et /legal).
 // /api/mail/inbound : appelé par Resend sans session (adresse de suivi, migration 156) — sa
 // protection est la signature Svix (RESEND_INBOUND_WEBHOOK_SECRET) vérifiée dans la route.
-// /aide/claude : « Connecter Kairo à Claude », page statique sans aucune donnée du compte, lue
-// AVANT d'avoir un compte (annuaire de connecteurs, lien partagé). Le reste de /aide exige la session.
+// /mcp (+ /mcp.md, /llms.txt, /.well-known/mcp/) : « Kairo dans ton assistant », pages statiques
+// sans aucune donnée du compte, lues AVANT d'avoir un compte, par une personne ou un assistant
+// (annuaire de connecteurs, lien partagé). /aide/claude, l'ancienne adresse, y redirige (next.config).
+// Le reste de /aide exige la session.
 export const PUBLIC_PREFIXES = [
-  "/login", "/auth", "/legal", "/aide/claude", "/api/billing/webhook", "/api/mail/inbound", "/api/client-error", "/robots.txt",
+  "/login", "/auth", "/legal", "/mcp", "/mcp.md", "/llms.txt", "/.well-known/mcp", "/aide/claude",
+  "/api/billing/webhook", "/api/mail/inbound", "/api/client-error", "/robots.txt",
 ] as const;
 
 /** Préfixe des cookies de session posés par @supabase/ssr (chunkés `.0`, `.1`…). */

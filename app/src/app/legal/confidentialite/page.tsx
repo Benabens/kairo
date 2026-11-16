@@ -95,7 +95,7 @@ export default function ConfidentialitePage() {
             offre, vos décisions, et l&apos;en-tête du PDF (le nom et les coordonnées que vous y écrivez), qui ne
             sert qu&apos;au PDF et n&apos;est jamais envoyé à l&apos;IA ; le PDF est rangé dans un espace privé de
             votre compte et joint par le copilote à votre candidature à cette offre. La discussion d&apos;une
-            ligne : ce que vous écrivez ou dictez à son sujet, ce que vous y ajoutez depuis Claude par le
+            ligne : ce que vous écrivez ou dictez à son sujet, ce que vous y ajoutez depuis votre assistant par le
             connecteur Kairo, et la fiche que l&apos;IA en tire (chaque élément renvoie à ce que vous avez dit) ;
             seul le texte nous parvient : la dictée est faite par votre navigateur, sur votre appareil quand il
             le permet, sinon par son service de reconnaissance vocale (Google pour Chrome, Apple pour Safari),
@@ -236,11 +236,12 @@ export default function ConfidentialitePage() {
           à un e-mail et ne suit aucun lien qu&apos;il contient.
         </p>
         <p id="assistant-connecte">
-          <b>Assistant connecté (serveur MCP).</b> Si vous connectez Kairo à un assistant comme Claude
-          (voir <Link href="/aide/claude">Connecter Kairo à Claude</Link>), cet assistant lit, à votre demande et dans
+          <b>Assistant connecté (serveur MCP).</b> Si vous connectez Kairo à un assistant (Claude, ChatGPT,
+          un éditeur de code… voir <Link href="/mcp">Kairo dans ton assistant</Link>), cet assistant lit, à votre demande et dans
           votre conversation, les données de votre compte dont il a besoin : offres, candidatures,
           échéances, Réseau, Mon CV. Ce que vous lui confiez relève alors des conditions de l&apos;assistant
-          que vous avez choisi, pas de Kairo. Il n&apos;écrit rien sans votre confirmation et ne reçoit jamais
+          que vous avez choisi, pas de Kairo. Par défaut, il n&apos;écrit rien sans votre confirmation ; vous
+          pouvez l&apos;en dispenser dans Réglages › Applications connectées. Il ne reçoit jamais
           vos coordonnées imprimées sur le CV ni vos réponses aux questions sensibles des formulaires.
           Pour pouvoir annuler une modification faite depuis l&apos;assistant, Kairo garde l&apos;état
           d&apos;avant pendant sept jours. Vous retirez l&apos;accès à tout moment dans Réglages › Applications

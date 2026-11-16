@@ -60,6 +60,8 @@ const nextConfig: NextConfig = {
   // mènent ; la requête (filtres) suit. La plus précise d'abord.
   async redirects() {
     return [
+      // « Connecter Kairo à Claude » est devenue la page de tous les assistants (16/11/2026) : liens gardés, ancres comprises.
+      { source: "/aide/claude", destination: "/mcp", permanent: true },
       { source: "/entretiens/questions/entrainement", destination: "/entrainement/serie", permanent: true },
       { source: "/entretiens/questions/:id", destination: "/entrainement/questions/:id", permanent: true },
       { source: "/entretiens/questions", destination: "/entrainement", permanent: true },

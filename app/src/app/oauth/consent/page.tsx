@@ -48,7 +48,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
     return (
       <Problem
         title="Demande d'accès incomplète"
-        message="Il manque l'identifiant de la demande. Relance la connexion depuis ton application (Claude, par exemple)."
+        message="Il manque l'identifiant de la demande. Relance la connexion depuis ton application (ton assistant ou ton éditeur)."
       />
     );
   }
@@ -137,7 +137,7 @@ function ConsentCard({ view, canApprove }: { view: ConsentView; canApprove: bool
 
         <p className="login-hint">
           Le nom, le logo et le site sont déclarés par l&apos;application elle-même. Vérifie l&apos;adresse de retour : c&apos;est là que Kairo enverra
-          l&apos;autorisation. Tu n&apos;as rien lancé&nbsp;? Refuse.
+          l&apos;autorisation. Tu n&apos;as rien lancé&nbsp;? Refuse. <Link href="/mcp">Comment marche la connexion d&apos;un assistant</Link>
         </p>
 
         {!canApprove ? (
