@@ -123,6 +123,9 @@ def test_les_alias_explicites_du_reseau_et_rien_d_autre(db, people):
     alice, bob = people
     cur = db.cursor()
     as_user(cur, alice)
+    # Les alias validés pour tous (company_alias, ex. 216 : Akuna, Amazon) sont la base commune.
+    cur.execute("select keys from public.company_alias_groups()")
+    shared = cur.fetchall()
     cur.execute("insert into reseau.organization (name) values ('QRT') returning id")
     qrt = cur.fetchone()[0]
     cur.execute(
@@ -133,12 +136,12 @@ def test_les_alias_explicites_du_reseau_et_rien_d_autre(db, people):
     put(cur, "QRT", 6)
     assert listed(cur)[0][3] == ["qrt", "qube research technologies"]
     cur.execute("select keys from public.company_alias_groups()")
-    assert cur.fetchall() == [(["qrt", "qube research technologies"],)]
+    assert sorted(cur.fetchall()) == sorted([*shared, (["qrt", "qube research technologies"],)])
     as_user(cur, bob)
     put(cur, "QRT", 6)
     assert listed(cur)[0][3] == ["qrt"]
-    cur.execute("select count(*) from public.company_alias_groups()")
-    assert cur.fetchone() == (0,)
+    cur.execute("select keys from public.company_alias_groups()")
+    assert sorted(cur.fetchall()) == sorted(shared)
 
 
 def test_ni_visiteur_ni_worker(db, people):
