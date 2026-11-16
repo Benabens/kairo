@@ -55,17 +55,20 @@ describe("libellés et montants localisés", () => {
     assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 79,00 €"], null).source, "texte");
     assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 8,00 €"], { amount: 900, currency: "eur" }).ok, false);
   });
-  it("valide l'origine EUR exacte quand Adaptive Pricing présente des CHF", () => {
-    const payload = JSON.parse(readFileSync(new URL("./fixtures/stripe-checkout-init-chf.json", import.meta.url), "utf8"));
-    const init = stripeInitEvidence(payload);
-    assert.deepEqual(init, {
-      amount: 864,
-      currency: "chf",
-      original: { amount: 900, currency: "eur", path: "invoice.lines.data.0.price" },
-      diagnostic: "keys=currency,invoice,total_summary ; expected-paths=invoice.lines.data.0.price.unit_amount",
-    });
-    assert.equal(stripeCheckoutProof(900, ["Total dû aujourd'hui 8,64 CHF"], init).source, "json-original");
-    assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 8,64 CHF"], init).ok, false);
+  it("valide l'origine EUR exacte dans les vraies formes Adaptive Pricing", () => {
+    const monthly = JSON.parse(readFileSync(new URL("./fixtures/stripe-checkout-init-chf-monthly.json", import.meta.url), "utf8"));
+    const yearly = JSON.parse(readFileSync(new URL("./fixtures/stripe-checkout-init-chf-yearly.json", import.meta.url), "utf8"));
+    const monthlyInit = stripeInitEvidence(monthly);
+    const yearlyInit = stripeInitEvidence(yearly);
+    assert.equal(monthlyInit?.amount, 864);
+    assert.deepEqual(monthlyInit?.original, { amount: 900, currency: "eur", path: "adaptive_pricing_info" });
+    assert.equal(yearlyInit?.amount, 7593);
+    assert.deepEqual(yearlyInit?.original, { amount: 7900, currency: "eur", path: "adaptive_pricing_info" });
+    assert.match(yearlyInit?.diagnostic ?? "", /adaptive-keys=integration_amount,integration_currency/);
+    assert.match(yearlyInit?.diagnostic ?? "", /line0-keys=currency,unit_amount,unit_amount_decimal/);
+    assert.equal(stripeCheckoutProof(900, ["Total dû aujourd'hui 8,64 CHF"], monthlyInit).source, "json-original");
+    assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 75,93 CHF"], yearlyInit).source, "json-original");
+    assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 8,64 CHF"], monthlyInit).ok, false);
   });
   it("diagnostique chaque frame sans confondre recruteurs et EUR", () => {
     const summary = formatStripeDiagnostic(
