@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { decide, digestDue } from "./alerts.js";
+import { acknowledgeAlerts, decide, digestDue } from "./alerts.js";
 import { loadConfig } from "./config.js";
 import { checkGoogleRedirect, readGoogleScreen } from "./google.js";
 import { addressOf, parseLoginEmail } from "./mail.js";
-import { runPayload } from "./notify.js";
+import { runPayload, sendMail } from "./notify.js";
 import { alertMail, digestMail, summarize } from "./render.js";
 import { accessTokenFrom } from "./rest.js";
 import { planRun } from "./schedule.js";
@@ -28,14 +28,17 @@ describe("libellés et montants localisés", () => {
     assert.doesNotMatch("Learn more", SIGNUP_LINK);
   });
   it("reconnaît le prix Stripe avec virgule ou point, symbole avant ou après", () => {
-    for (const label of ["79,00 €", "79.00€", "€79.00", "€ 79,00"]) assert.match(label, stripeAmount(79));
+    for (const label of ["79,00 €", "79.00€", "€79.00", "€ 79,00", "79,00\u202fEUR", "EUR 79.00"]) assert.match(label, stripeAmount(79));
     assert.doesNotMatch("€9.00", stripeAmount(79));
     assert.doesNotMatch("€790.00", stripeAmount(79));
+    for (const wrong of ["€79.99", "79,90 EUR", "€79.000", "179,00 €"]) assert.doesNotMatch(wrong, stripeAmount(79));
   });
   it("reconnaît le montant dans la frame de récapitulatif Stripe observée en LIVE", () => {
     const frames = ["Pay with card\nEmail\nCard information", "Kairo Pro\n9,00 € par mois\nSous-total 9,00 €\nTotal dû aujourd’hui 9,00 €"];
     assert.equal(stripePriceShown(frames, 9), true);
     assert.equal(stripePriceShown(frames, 79), false);
+    assert.equal(stripePriceShown(["Kairo Pro 9,00 €\nTotal dû aujourd’hui 8,00 €"], 9), false);
+    assert.equal(stripePriceShown(["Total due today EUR 9.99"], 9), false);
   });
 });
 
@@ -105,12 +108,31 @@ describe("decide : deux échecs de suite, une alerte par série", () => {
       second.alerts.map((a) => a.id),
       ["pages"],
     );
+    acknowledgeAlerts(state, second.alerts, at("2026-11-02T09:00:01Z"));
     const third = decide(state, [fail("pages")], at("2026-11-02T10:00:00Z"), 2);
     assert.deepEqual(third.alerts, []);
     assert.deepEqual(third.stillFailing, ["pages"]);
     const back = decide(state, [ok("pages")], at("2026-11-02T11:00:00Z"), 2);
     assert.deepEqual(back.recovered, ["pages"]);
     assert.equal(state.streaks.pages?.failures, 0);
+  });
+  it("réessaie une alerte non acquittée, puis la déduplique après confirmation d'envoi", () => {
+    const state = emptyState();
+    decide(state, [fail("checkout")], at("2026-11-02T08:00:00Z"), 2);
+    const firstAttempt = decide(state, [fail("checkout")], at("2026-11-02T09:00:00Z"), 2);
+    assert.deepEqual(
+      firstAttempt.alerts.map((r) => r.id),
+      ["checkout"],
+    );
+    assert.equal(state.streaks.checkout?.alertedAt, null);
+    const retry = decide(state, [fail("checkout")], at("2026-11-02T10:00:00Z"), 2);
+    assert.deepEqual(
+      retry.alerts.map((r) => r.id),
+      ["checkout"],
+    );
+    acknowledgeAlerts(state, retry.alerts, at("2026-11-02T10:00:01Z"));
+    assert.equal(state.streaks.checkout?.alertedAt, "2026-11-02T10:00:01.000Z");
+    assert.deepEqual(decide(state, [fail("checkout")], at("2026-11-02T11:00:00Z"), 2).alerts, []);
   });
   it("un skip ne compte ni pour ni contre ; un vert isolé remet la série à zéro sans « rétabli »", () => {
     const state = emptyState();
@@ -135,6 +157,17 @@ describe("decide : deux échecs de suite, une alerte par série", () => {
     state.digestDay = "2026-11-02";
     assert.equal(digestDue(state, at("2026-11-02T07:17:00Z"), 6), false);
     assert.equal(digestDue(state, at("2026-11-03T06:17:00Z"), 6), true);
+  });
+});
+
+describe("envoi d'alerte enregistré", () => {
+  it("ne confirme l'acceptation que si Resend fournit son identifiant", async () => {
+    const cfg = loadConfig({ RESEND_API_KEY: "re_test", KAIRO_ALERT_TO: "ben@example.com" });
+    const mail = { subject: "Sentinelle", html: "<p>rouge</p>" };
+    const accepted = await sendMail(cfg, mail, async () => new Response('{"id":"email_123"}', { status: 200 }));
+    assert.deepEqual(accepted, { status: "accepted", providerId: "email_123" });
+    await assert.rejects(() => sendMail(cfg, mail, async () => new Response("{}", { status: 200 })), /identifiant/);
+    await assert.rejects(() => sendMail(cfg, mail, async () => new Response("{}", { status: 422 })), /422/);
   });
 });
 

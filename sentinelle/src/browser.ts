@@ -114,24 +114,30 @@ export async function visibleText(page: Page): Promise<string> {
   // innerText (pas textContent) : seulement ce qui est affiché, comme le lit une personne.
   // biome-ignore lint/performance/useDomNodeTextContent: texte visible voulu
   const text = await page.locator("body").innerText({ timeout: 10_000 });
-  return text.replace(/[\u00a0\u202f]/g, " ").replace(/[ \t]+/g, " ");
+  return normalizeVisibleText(text);
 }
 
-/** Texte visible de chaque frame. Stripe Checkout rend notamment son récapitulatif dans une
- * frame distincte de la page principale ; lire seulement `page.locator("body")` peut donc rater
- * le montant que la personne voit à l'écran. Une frame encore en chargement est simplement
- * ignorée : l'appelant réessaie jusqu'à son propre délai. */
-export async function visibleFrameTexts(page: Page): Promise<string[]> {
+/** Texte rendu dans le document et ses shadow roots ouverts. Stripe encapsule parfois le total
+ * dans un composant : `innerText` du body ne le restitue alors pas selon la version de Chromium. */
+export async function renderedFrameTexts(page: Page): Promise<string[]> {
   const texts = await Promise.all(
     page.frames().map(async (frame) => {
       try {
-        // biome-ignore lint/performance/useDomNodeTextContent: texte visible voulu
-        const text = await frame.locator("body").innerText({ timeout: 2_000 });
-        return text.replace(/[\u00a0\u202f]/g, " ").replace(/[ \t]+/g, " ");
+        // Les sélecteurs Playwright traversent les shadow roots ouverts. `:visible` exclut les
+        // scripts/styles, dont le source pourrait contenir un montant sans qu'il soit affiché.
+        const parts = await frame.locator(":visible").allInnerTexts();
+        return parts.join("\n");
       } catch {
         return "";
       }
     }),
   );
-  return texts.filter(Boolean);
+  return texts.map(normalizeVisibleText).filter(Boolean);
+}
+
+export function normalizeVisibleText(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/[ \t]+/g, " ");
 }

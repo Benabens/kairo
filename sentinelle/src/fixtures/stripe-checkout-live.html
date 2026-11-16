@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="fr">
+  <body>
+    <main>
+      <h1>Payer avec une carte</h1>
+      <div id="order-summary"></div>
+    </main>
+    <script>
+      setTimeout(() => {
+        const host = document.querySelector("#order-summary");
+        const root = host.attachShadow({ mode: "open" });
+        root.innerHTML = '<section aria-label="Récapitulatif"><span>Total dû aujourd’hui</span><strong>9,00\u202fEUR</strong></section>';
+      }, 50);
+    </script>
+  </body>
+</html>
