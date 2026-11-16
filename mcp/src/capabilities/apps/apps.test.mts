@@ -55,6 +55,7 @@ describe("vues MCP Apps — legacy (2025-11-25, client du SDK)", () => {
       const meta = tools.find((t) => t.name === name)?._meta as Json;
       assert.deepEqual(meta.ui, { resourceUri: uri, visibility: ["model", "app"] }, name);
       assert.equal(meta["ui/resourceUri"], uri, name);
+      assert.equal(meta["openai/outputTemplate"], uri, `${name} : alias ChatGPT`);
     }
     await client.close();
   });

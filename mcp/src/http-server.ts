@@ -10,7 +10,7 @@
  */
 import { createHttpAuth } from "./auth/http/resolver.js";
 import { createTokenVerifier } from "./auth/http/verify.js";
-import { createKairoEngine } from "./bootstrap.js";
+import { createKairoEngine, DOC_URL } from "./bootstrap.js";
 import { tokenBucketQuota } from "./core/quota.js";
 import { discoverRegistry } from "./core/registry.js";
 import { createLogger } from "./observability/logger.js";
@@ -40,6 +40,7 @@ async function main(): Promise<void> {
     allowedHosts: config.allowedHosts,
     authorizationServers: [config.issuer],
     scopes: config.scopes,
+    documentation: DOC_URL,
     log,
   });
   log.info("Kairo MCP (HTTP) prêt", {

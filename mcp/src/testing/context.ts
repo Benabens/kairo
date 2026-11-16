@@ -59,13 +59,24 @@ export function registryOf(caps: AnyCapability[], exts: ProtocolExtension[] = []
   );
 }
 
-export async function testEngine(opts: { registry?: Registry; quota?: Quota; clock?: Clock; stateKey?: Uint8Array } = {}): Promise<Engine> {
+export async function testEngine(
+  opts: {
+    registry?: Registry;
+    quota?: Quota;
+    clock?: Clock;
+    stateKey?: Uint8Array;
+    /** Réglage « écritures sans confirmation » : `false` = mode `aucune`. Défaut : lu dans la base (absent = confirmer). */
+    confirmWrites?: boolean | ((auth: AuthContext) => Promise<boolean>);
+  } = {},
+): Promise<Engine> {
+  const cw = opts.confirmWrites;
   return createKairoEngine({
     registry: opts.registry ?? (await discoverRegistry()),
     log: silentLogger,
     quota: opts.quota ?? unlimitedQuota,
     clock: opts.clock,
     stateKey: opts.stateKey ?? new Uint8Array(32).fill(7),
+    ...(cw !== undefined && { confirmWrites: typeof cw === "boolean" ? async () => cw : cw }),
   });
 }
 

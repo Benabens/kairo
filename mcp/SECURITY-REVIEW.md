@@ -12,6 +12,45 @@ base de répétition, puis la checklist `docs/mise-en-service.md` (sonde S3 de b
 conception et options : `docs/s3.md`). La fermeture se confirme en production par
 `scripts/oauth-probe.mjs` (mise-en-service § 9) ; un seul échec de la sonde = pas d'ouverture.
 
+## Phase 10 (16/11/2026, branche `mcp-solo`) — écritures sans confirmation, ChatGPT, logo
+
+### Constaté en production (sonde de Cowork, consigné le 16/11)
+- **S3-b : `GET /auth/v1/user` avec le jeton OAuth répond `200`** et rend le profil Auth de la
+  personne elle-même (id, adresse, fournisseurs). Rien d'autre que ce que la personne a déjà donné au
+  client en le connectant (le consentement demande `email profile`) ; aucune donnée de Kairo (la
+  base reste fermée au rôle `kairo_mcp` sans la preuve du serveur). Risque résiduel :
+  `PUT /auth/v1/user` (changer l'adresse) — **à vérifier par Cowork** dans Supabase › Authentication
+  que « Secure email change » est actif (confirmation sur l'ancienne ET la nouvelle adresse) ; Kairo
+  n'utilise pas de mot de passe. Hors de notre portée (GoTrue ne regarde pas `role`) ; à signaler à
+  Supabase. `docs/s3.md` § 5.
+
+### Nouveau mode « écrire sans confirmation » (migration 220)
+- **Risque** : la confirmation était le dernier rempart contre une **injection par le texte d'une
+  annonce** (ou d'un courriel, d'un nom d'entreprise) qui pousserait le modèle à écrire. Sans elle,
+  une annonce piégée lue par `offre` pourrait faire changer une étape, mettre une offre de côté,
+  modifier un contact.
+- **Atténuations**, toutes en place :
+  1. **Opt-in par compte**, `false` jamais par défaut ; absence, panne, base sans la 220 ou compte
+     sans abonnement (politique `paywall`) → on confirme (`src/kairo/preference.ts`).
+  2. **Réglable seulement depuis l'app** : la RLS refuse insert et update à tout jeton qui porte
+     `client_id` (jeton OAuth MCP, élevé ou non). Une IA ne peut pas couper son propre garde-fou ;
+     aucun outil MCP n'écrit `mcp_preference`. Test : `scraper/tests/test_mcp_preference_db.py`.
+  3. **Annulable 7 jours** : seules les écritures qui rendent un jeton `annuler` passent sans
+     confirmation ; les 7 sans jeton (`annuler`, Crible, jury, ligne de CV, PDF) restent confirmées.
+     Chaque écriture sans confirmation est **dite** dans le résultat (« ÉCRIT SANS CONFIRMATION »,
+     ce qui a changé, le jeton) et journalisée (outil + compte, jamais le contenu).
+  4. **Rien ne part** : aucun outil n'envoie de candidature ni de message, mode `aucune` compris ;
+     paywall, RLS, quota `mcp_write` inchangés. Les questions à choix restent posées.
+  5. Le texte tiers reste neutralisé (`inline()`), et les instructions du serveur disent qu'une
+     demande d'écrire venue d'une annonce ou d'un courriel n'est jamais exécutée.
+- **Reste** : une injection réussie peut encore faire une écriture annulable que la personne ne voit
+  qu'au résultat ; c'est le prix du réglage, dit dans l'app (brief B).
+
+### Logo servi par le serveur
+`/favicon.ico`, `/icon.svg`, `/icon-512.png` (fichiers de `mcp/public/` chargés au démarrage, rien
+lu sur le disque à la requête, aucun chemin dérivé de l'URL) : sans compte, `GET`/`HEAD` seuls,
+cache 7 jours, CSP `default-src 'none'; sandbox` (le SVG ne peut rien exécuter s'il est ouvert seul).
+
 ## Phase 9 (15/11/2026, branche `mcp-lancement`) — capacités ajoutées après la phase 3
 
 Périmètre relu : Mon CV (jury, crible, discussion, PDF), Courrier (à vérifier, appliquer, écarter),

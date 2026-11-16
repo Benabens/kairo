@@ -16,6 +16,7 @@ import type { AuthResolver } from "../auth/principal.js";
 import type { Engine } from "../core/engine.js";
 import type { Logger } from "../observability/logger.js";
 import { createHttpHandler } from "./http/handler.js";
+import type { Icon } from "./http/icons.js";
 import type { LegacySessionOptions } from "./http/legacy.js";
 import type { TransportBinding } from "./types.js";
 
@@ -40,6 +41,10 @@ export interface HttpServeOptions {
   allowedHosts?: string[];
   /** Portées publiées (`scopes_supported`, défi `scope=`) ; omises si vide. */
   scopes?: string[];
+  /** Page publique de documentation (`resource_documentation` RFC 9728). */
+  documentation?: string;
+  /** Icônes servies (`/favicon.ico`…). Défaut : `mcp/public/` (`http/icons.ts`). */
+  icons?: Map<string, Icon>;
   legacySessions?: LegacySessionOptions;
   log?: Logger;
 }

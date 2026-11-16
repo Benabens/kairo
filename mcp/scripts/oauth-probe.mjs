@@ -18,6 +18,12 @@
  *   5. Auth en direct (`GET /auth/v1/user`) : statut RAPPORTÉ (hors de portée de la base, voir s3.md § 5).
  * Le jeton n'est JAMAIS affiché ni écrit. À la fin : révoquer « Kairo sonde S3 » dans Réglages ›
  * Applications connectées.
+ *
+ * Préréglages `--as chatgpt` / `--as claude` (16/11, mcp/docs/clients.md) : la sonde s'enregistre
+ * comme le ferait ce client — même adresse de retour publiée (en plus de 127.0.0.1, seule à servir
+ * ici), mêmes portées (ChatGPT : `openid email profile`, ce qu'il demande quand le serveur OAuth les
+ * annonce), puis vérifie ce que ce client exige du serveur OAuth (PKCE S256, `iss` RFC 9207 ou non,
+ * CIMD ou DCR) et que le jeton obtenu reste restreint (`kairo_mcp`) avec ces portées.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -39,6 +45,27 @@ if (ANON.startsWith("sb_secret_") || /service_role/.test(Buffer.from(ANON.split(
 
 const PORT = 8766;
 const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
+
+// Ce que publie chaque client à l'enregistrement (DCR) : adresse de retour et portées.
+const PRESETS = {
+  sonde: { name: "Kairo sonde S3", redirects: [], scope: null },
+  // developers.openai.com/apps-sdk/build/auth (16/11) : sans `iss` RFC 9207 chez le serveur OAuth,
+  // ChatGPT s'enregistre avec https://chatgpt.com/connector/oauth/{callback_id} ; avec, l'adresse
+  // stable https://chatgpt.com/connector_platform_oauth_redirect. Portées OIDC demandées par défaut.
+  chatgpt: {
+    name: "Kairo sonde S3 (comme ChatGPT)",
+    redirects: ["https://chatgpt.com/connector/oauth/kairo-sonde", "https://chatgpt.com/connector_platform_oauth_redirect"],
+    scope: "openid email profile",
+  },
+  claude: { name: "Kairo sonde S3 (comme Claude)", redirects: ["https://claude.ai/api/mcp/auth_callback"], scope: null },
+};
+const AS = args.as ?? "sonde";
+const preset = PRESETS[AS];
+if (!preset) {
+  console.error(`--as ${AS} inconnu : ${Object.keys(PRESETS).join(", ")}`);
+  process.exit(2);
+}
+console.log(`Préréglage : ${AS}${preset.scope ? ` (portées « ${preset.scope} »)` : ""}`);
 const b64url = (b) => Buffer.from(b).toString("base64url");
 const results = [];
 const check = (ok, label, detail = "") => {
@@ -54,15 +81,33 @@ if (!meta.registration_endpoint) {
   console.error("Pas d'enregistrement dynamique (DCR) : activer « Dynamic Client Registration » ou créer le client à la main.");
   process.exit(1);
 }
+check((meta.code_challenge_methods_supported ?? []).includes("S256"), "PKCE S256 annoncé (Claude et ChatGPT l'exigent)");
+// Rapportés, pas des échecs : ChatGPT s'en accommode (DCR, adresse de retour par connecteur).
+console.log(`INFO  RFC 9207 (iss dans la réponse) : ${meta.authorization_response_iss_parameter_supported === true ? "oui" : "non annoncé"}`);
+console.log(`INFO  CIMD (client_id = URL de métadonnées) : ${meta.client_id_metadata_document_supported === true ? "oui" : "non annoncé → DCR"}`);
+if (preset.scope) {
+  const missing = preset.scope.split(" ").filter((s) => !(meta.scopes_supported ?? []).includes(s));
+  check(missing.length === 0, `portées demandées par ${AS} annoncées`, missing.length ? `absentes : ${missing.join(" ")}` : "");
+}
 
 const reg = await fetch(meta.registration_endpoint, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ client_name: "Kairo sonde S3", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+  body: JSON.stringify({
+    client_name: preset.name,
+    redirect_uris: [...preset.redirects, REDIRECT],
+    token_endpoint_auth_method: "none",
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    ...(preset.scope && { scope: preset.scope }),
+  }),
 });
 const client = await reg.json();
 check(reg.ok && typeof client.client_id === "string", "client de test enregistré (DCR)", reg.ok ? "" : JSON.stringify(client).slice(0, 200));
 if (!client.client_id) process.exit(1);
+for (const r of preset.redirects) {
+  check((client.redirect_uris ?? []).includes(r), `adresse de retour ${AS} acceptée`, r);
+}
 
 const verifier = b64url(randomBytes(32));
 const challenge = b64url(createHash("sha256").update(verifier).digest());
@@ -76,6 +121,7 @@ for (const [k, v] of Object.entries({
   code_challenge_method: "S256",
   state,
   resource: MCP,
+  ...(preset.scope && { scope: preset.scope }),
 })) {
   authUrl.searchParams.set(k, v);
 }
@@ -89,6 +135,8 @@ const code = await new Promise((resolve, reject) => {
     srv.close();
     if (u.searchParams.get("state") !== state) return reject(new Error("state différent"));
     if (u.searchParams.get("error")) return reject(new Error(`refus : ${u.searchParams.get("error")}`));
+    const iss = u.searchParams.get("iss");
+    console.log(`INFO  iss dans la réponse d'autorisation : ${iss === null ? "absent" : iss === meta.issuer ? "présent, exact" : `INATTENDU (${iss})`}`);
     resolve(u.searchParams.get("code"));
   }).listen(PORT, "127.0.0.1");
   setTimeout(() => {
@@ -111,6 +159,12 @@ const claims = JSON.parse(Buffer.from(access.split(".")[1], "base64url").toStrin
 // 1. Hook appliqué.
 check(claims.role === "kairo_mcp", "1. jeton restreint (role kairo_mcp)", `role = ${claims.role}`);
 check(typeof claims.client_id === "string" && claims.client_id.length > 0, "1. client_id présent dans le jeton");
+const aud = [claims.aud].flat().filter(Boolean);
+console.log(`INFO  aud du jeton : ${aud.length ? aud.join(", ") : "absent"} (ressource ${aud.includes(MCP) ? "posée" : "non posée → liaison par client_id, KAIRO_MCP_AUDIENCE=client-id"})`);
+if (preset.scope) {
+  const granted = String(tokens.scope ?? claims.scope ?? "").split(/\s+/).filter(Boolean);
+  console.log(`INFO  portées accordées : ${granted.join(" ") || "non dites"}`);
+}
 
 // 2. PostgREST en direct : refusé (pre-request, 42501 → 401/403).
 const rest = await fetch(`${SUPABASE}/rest/v1/application?select=id&limit=1`, { headers: { apikey: ANON, authorization: `Bearer ${access}` } });
@@ -196,5 +250,5 @@ const put = await fetch(`${SUPABASE}/auth/v1/user`, {
 });
 check(!put.ok, "5 bis. PUT /auth/v1/user refusé au jeton OAuth (pas de changement d'adresse ou de mot de passe)", `HTTP ${put.status}`);
 
-console.log(`\n${results.every(Boolean) ? "S3 FERMÉ en production" : "S3 NON VÉRIFIÉ : voir les ÉCHEC ci-dessus"}. Révoque « Kairo sonde S3 » dans Réglages › Applications connectées.`);
+console.log(`\n${results.every(Boolean) ? `S3 FERMÉ en production (préréglage ${AS})` : "S3 NON VÉRIFIÉ : voir les ÉCHEC ci-dessus"}. Révoque « ${preset.name} » dans Réglages › Applications connectées.`);
 process.exit(results.every(Boolean) ? 0 : 1);

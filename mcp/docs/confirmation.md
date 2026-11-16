@@ -148,6 +148,45 @@ CV), et `decider_jury` rend un jeton qui remet les décisions d'avant, telles qu
   plafonds, immuabilité, fermeture unique, RLS à deux comptes, paywall restrictif, aucun droit pour
   `anon`.
 
+## 6 bis. Écrire sans confirmation (réglage du compte, 16/11)
+
+Le 16/11, un agent Cowork a voulu poser 3 entretiens et un lot d'étapes : 4 confirmations restées
+sans réponse 4 min, rien d'écrit. Ben : « tout ça devrait être fait solo par le MCP ». D'où un
+troisième mode, `aucune`, **choisi par la personne dans l'app** (jamais par l'IA).
+
+- **Réglage** : `public.mcp_preference.confirm_writes` (migration `220_mcp_preference`), une ligne
+  par compte, `true` par défaut. La base refuse de l'écrire à un jeton OAuth MCP (`client_id` dans
+  les claims) : il se lit sous le MCP, il ne s'écrit que depuis une session de l'app. Lecture :
+  `src/kairo/preference.ts`, cache 60 s par compte. Absence de ligne, base sans la 220, compte sans
+  abonnement ou erreur → **confirmer**.
+- **Ce qui change en `aucune`** : chaque écriture **annulable** (sortie à `annulation`) s'exécute au
+  premier appel. Pas de question (même avec élicitation), pas d'argument `confirme` publié, la
+  description finit par `AUCUNE_MODE_NOTE` (« l'appel écrit aussitôt… seulement si la personne l'a
+  demandé »). Le texte rendu ajoute un bloc `ÉCRIT SANS CONFIRMATION (réglage du compte) — annulable
+  7 jours : annuler jeton …` suivi de ce qui a été fait (la question qu'on aurait posée, avant →
+  après ligne par ligne) ; `_meta["app.kairocareer/confirmation"] = "aucune"`. `structuredContent`
+  reste celui de l'outil.
+- **Ce qui ne change pas** : les 7 écritures **sans jeton** (§ 4 : `annuler`, `appliquer_crible`,
+  `annuler_crible`, `lancer_jury`, `demande_jury`, `ajouter_a_la_ligne`, `pdf_cv_adapte`) gardent le
+  mode du client : ce qui ne se défait pas se confirme toujours. Une **question à choix** (§ 3) reste
+  posée : Kairo ne choisit jamais à la place de la personne. Paywall, RLS, `mcp_write`, aucun envoi.
+- **Schéma publié et cache** (choix fait ici) : `tools/list` suit le mode du compte, lu à chaque
+  liste ; en 2026-07-28 la liste est mise en cache **60 s** au plus (au lieu de 5 min). Un client
+  2025-11-25 garde sa liste toute la session : après un changement de réglage, le schéma peut
+  retarder d'une conversation. C'est sans danger parce que `confirme` est **toujours** accepté et
+  retiré des arguments d'un outil d'écriture, et que c'est le mode lu **à l'appel** qui décide :
+  repasser à « confirmer » rend un aperçu dès l'appel suivant, quel que soit le schéma que le client
+  a gardé. Écarté : publier `confirme` partout « ignoré en mode aucune » (le modèle aurait continué
+  à demander une confirmation inutile, ce que Ben ne veut plus).
+- **Tests** : `src/capabilities/tools/confirmation-aucune.test.mts` (11 : trois modes, écriture sans
+  jeton toujours confirmée, question à choix, client du SDK qui valide `structuredContent`, client
+  avec élicitation sans question, lecteur qui jette = confirmer, lecteur absent / faux / erreur /
+  cache) ; base : `scraper/tests/test_mcp_preference_db.py` (un jeton à `client_id` lit mais
+  n'écrit pas, deux comptes, cascade).
+- **À faire côté app (brief B)** : l'interrupteur dans Réglages (upsert `mcp_preference` sous la
+  session de l'app), texte : « Les assistants connectés écrivent sans te demander à chaque fois ;
+  tout reste annulable 7 jours ».
+
 ## 7. Décisions prises sans Ben, à confirmer
 
 1. Validité du jeton : 7 jours.
@@ -161,3 +200,5 @@ CV), et `decider_jury` rend un jeton qui remet les décisions d'avant, telles qu
 6. Mon CV : `decider_jury`, `appliquer_crible` et `annuler_crible` demandent la confirmation commune
    (formulaire avec élicitation, aperçu sans), au lieu de « aucune » et « `confirmer: true` dans
    l'appel ». Pour Claude Code, c'est une case à cocher de plus sur ces trois outils.
+7. (16/11) Mode `aucune` limité aux écritures annulables ; questions à choix toujours posées ;
+   `tools/list` par compte avec un cache moderne de 60 s (§ 6 bis).

@@ -1,6 +1,6 @@
 {
   "name": "kairo-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Serveur MCP exposant le compte Kairo d'un utilisateur (registre déclaratif, dual-era 2025-11-25 / 2026-07-28).",
   "type": "module",

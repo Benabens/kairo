@@ -59,6 +59,19 @@ describe("entrée HTTP (dist/http-server.js)", () => {
       >;
       assert.deepEqual(prm.authorization_servers, ["https://ref-test.supabase.co/auth/v1"]);
       assert.equal(prm.resource, "http://localhost/mcp");
+      assert.equal(prm.resource_documentation, "https://app.kairocareer.app/mcp");
+      // Logo (mcp/public/) : servi sans compte, cache long, type exact.
+      for (const [path, type] of [
+        ["/favicon.ico", "image/x-icon"],
+        ["/icon.svg", "image/svg+xml"],
+        ["/icon-512.png", "image/png"],
+      ]) {
+        const r = await fetch(`http://127.0.0.1:${port}${path}`);
+        assert.equal(r.status, 200, path);
+        assert.equal(r.headers.get("content-type"), type, path);
+        assert.match(String(r.headers.get("cache-control")), /max-age=604800/, path);
+        assert.ok((await r.arrayBuffer()).byteLength > 100, path);
+      }
       const body = {
         jsonrpc: "2.0",
         id: 1,

@@ -153,7 +153,13 @@ describe("moteur : ère moderne (2026-07-28)", () => {
     const caps = r.capabilities as Record<string, Record<string, unknown>>;
     assert.ok(caps.tools && caps.resources && caps.prompts && caps.completions);
     assert.deepEqual(Object.keys(caps.extensions).sort(), [EXTENSIONS.tasks, EXTENSIONS.ui].sort());
-    assert.deepEqual((r._meta as Record<string, unknown>)[META.serverInfo], { name: "kairo", version: "0.2.0", title: "Kairo" });
+    const info = (r._meta as Record<string, unknown>)[META.serverInfo] as Record<string, unknown>;
+    assert.deepEqual([info.name, info.version, info.title], ["kairo", "0.3.0", "Kairo"]);
+    assert.equal(info.websiteUrl, "https://app.kairocareer.app/mcp");
+    assert.deepEqual(
+      (info.icons as { src: string }[]).map((i) => i.src),
+      ["https://mcp.kairocareer.app/icon.svg", "https://mcp.kairocareer.app/icon-512.png"],
+    );
     assert.equal(r.cacheScope, "public");
     assert.ok(typeof r.instructions === "string");
   });

@@ -153,10 +153,10 @@ for (const kind of TRANSPORTS) {
     });
 
     describe("server/utilities/caching — ttlMs / cacheScope", () => {
-      it("listes : 300 000 ms, private ; resources/read : cache de la définition (donnée du compte : private) ; tools/call : aucun", async () => {
+      it("listes : 300 000 ms (tools/list : 60 000, il suit le réglage du compte), private ; resources/read : cache de la définition (donnée du compte : private) ; tools/call : aucun", async () => {
         for (const m of ["tools/list", "prompts/list", "resources/list", "resources/templates/list"]) {
           const r = ok(await end.send(m), m);
-          assert.equal(r.ttlMs, 300_000, m);
+          assert.equal(r.ttlMs, m === "tools/list" ? 60_000 : 300_000, m);
           assert.equal(r.cacheScope, "private", m);
         }
         const offre = ok(await end.send("resources/read", { uri: `kairo://offres/${IDS.googleStage}` }), "read offre");

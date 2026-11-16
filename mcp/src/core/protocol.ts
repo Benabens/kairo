@@ -32,6 +32,8 @@ export const KAIRO_META_PREFIX = "app.kairocareer/";
 export const KAIRO_META = {
   error: `${KAIRO_META_PREFIX}error`,
   traceId: `${KAIRO_META_PREFIX}traceId`,
+  /** Résultat d'une écriture faite sans confirmation (réglage du compte) : `"aucune"`. */
+  confirmation: `${KAIRO_META_PREFIX}confirmation`,
 } as const;
 
 export const EXTENSIONS = {

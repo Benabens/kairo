@@ -18,6 +18,9 @@ import { logTracer, type Span, type Tracer } from "../observability/tracing.js";
 import { type CachePolicy, type Completer, MCP_APP_MIME, type ResourceContents, type ToolDefinition } from "./capability.js";
 import { type Clock, systemClock } from "./clock.js";
 import {
+  type AutoConfirmed,
+  aucuneNote,
+  autoConfirmBroker,
   confirmationMode,
   isWriteTool,
   previewResult,
@@ -63,9 +66,19 @@ export interface Envelope {
   ask?(request: { method: string; params: Record<string, unknown> }): Promise<Record<string, unknown>>;
 }
 
+/** `Implementation` (spec 2025-11-25) : ce que le client affiche du serveur. */
+export interface ServerInfo {
+  name: string;
+  version: string;
+  title?: string;
+  description?: string;
+  websiteUrl?: string;
+  icons?: { src: string; mimeType?: string; sizes?: string[] }[];
+}
+
 export interface EngineOptions {
   registry: Registry;
-  server: { name: string; version: string; title?: string; instructions?: string };
+  server: ServerInfo & { instructions?: string };
   sealer: StateSealer;
   quota: Quota;
   log: Logger;
@@ -73,11 +86,17 @@ export interface EngineOptions {
   clock?: Clock;
   /** Fraîcheur des listes (`tools/list`…) : privées, la liste peut dépendre du compte. */
   listCache?: CachePolicy;
+  /**
+   * Réglage du compte : confirmer chaque écriture (vrai) ou exécuter directement les écritures
+   * annulables (faux, mode `aucune`, core/confirmation.ts). Défaut : toujours confirmer. Ne doit
+   * jamais jeter (doute = vrai) ; mis en cache par l'appelant (≤ 60 s).
+   */
+  confirmWrites?: (auth: AuthContext) => Promise<boolean>;
 }
 
 export interface Engine {
   readonly registry: Registry;
-  readonly serverInfo: { name: string; version: string; title?: string };
+  readonly serverInfo: ServerInfo;
   readonly instructions?: string;
   /** Capacités serveur (identiques pour les deux ères ; `extensions` ignoré par les vieux clients). */
   capabilities(): JsonObject;
@@ -88,6 +107,8 @@ export interface Engine {
 /** Tours d'élicitation legacy au plus, par requête (garde-fou contre un outil qui redemande sans fin). */
 const MAX_LEGACY_ROUNDS = 8;
 const DEFAULT_LIST_CACHE: CachePolicy = { ttlMs: 5 * 60_000, scope: "private" };
+/** `tools/list` dépend du réglage du compte (mode `aucune`), lu avec un cache de 60 s : pas plus ici. */
+const TOOLS_LIST_MAX_TTL_MS = 60_000;
 const CACHEABLE = new Set([
   "server/discover",
   "tools/list",
@@ -130,7 +151,17 @@ export function createEngine(opts: EngineOptions): Engine {
   const tracer = opts.tracer ?? logTracer(opts.log);
   const clock = opts.clock ?? systemClock;
   const listCache = opts.listCache ?? DEFAULT_LIST_CACHE;
-  const serverInfo = { name: opts.server.name, version: opts.server.version, ...(opts.server.title && { title: opts.server.title }) };
+  const toolsListCache: CachePolicy = { ...listCache, ttlMs: Math.min(listCache.ttlMs, TOOLS_LIST_MAX_TTL_MS) };
+  const confirmWritesOf = async (auth: AuthContext): Promise<boolean> => {
+    if (!opts.confirmWrites) return true;
+    try {
+      return (await opts.confirmWrites(auth)) !== false;
+    } catch {
+      return true;
+    }
+  };
+  const { instructions: _i, ...serverInfo } = opts.server;
+  const shortInfo = { name: serverInfo.name, version: serverInfo.version, ...(serverInfo.title && { title: serverInfo.title }) };
 
   const hasCompleter = registry.prompts.some((p) => p.complete) || registry.templates.some((t) => t.complete);
   const extensionsCap: JsonObject = {};
@@ -157,7 +188,8 @@ export function createEngine(opts: EngineOptions): Engine {
     const out: JsonObject = {
       ...result,
       resultType: result.resultType ?? "complete",
-      _meta: { ...(result._meta as JsonObject | undefined), [META.serverInfo]: serverInfo },
+      // Complet (icônes, site) sur `server/discover` ; nom + version + titre sur les autres résultats.
+      _meta: { ...(result._meta as JsonObject | undefined), [META.serverInfo]: method === "server/discover" ? serverInfo : shortInfo },
     };
     if (CACHEABLE.has(method) && out.resultType === "complete") {
       const c = cache ?? listCache;
@@ -250,6 +282,8 @@ export function createEngine(opts: EngineOptions): Engine {
     log: Logger,
     salient: unknown,
     runner: (ctx: Ctx) => Promise<T>,
+    /** Habille le broker de chaque tour (mode `aucune` : confirmations tenues pour données). */
+    wrap: (broker: InputBroker) => InputBroker = (b) => b,
   ): Promise<Interactive<T>> {
     const req = requestFingerprint(env.method, salient);
     const sub = auth.principal.userId;
@@ -281,7 +315,7 @@ export function createEngine(opts: EngineOptions): Engine {
     }
     for (let round = 0; ; round++) {
       try {
-        return { done: await runner(makeCtx(env, auth, client, span, log, answers)) };
+        return { done: await runner(makeCtx(env, auth, client, span, log, answers, wrap(answersBroker(answers)))) };
       } catch (err) {
         if (!(err instanceof InputRequiredSignal)) throw err;
         if (!clientSupportsFormElicitation(client)) {
@@ -322,13 +356,14 @@ export function createEngine(opts: EngineOptions): Engine {
     return !t.transports || t.transports.includes(via);
   }
 
-  function publishTool(t: ToolDefinition, client: ClientView): JsonObject {
+  function publishTool(t: ToolDefinition, client: ClientView, confirmWrites: boolean): JsonObject {
+    const mode = confirmationMode(client, confirmWrites, t);
     return {
       name: t.name,
       title: t.title,
-      description: publishedDescription(t, confirmationMode(client)),
-      inputSchema: publishedInputSchema(t, confirmationMode(client)),
-      outputSchema: publishedOutputSchema(t, confirmationMode(client)),
+      description: publishedDescription(t, mode),
+      inputSchema: publishedInputSchema(t, mode),
+      outputSchema: publishedOutputSchema(t, mode, mode === "argument" || (mode === "aucune" && !clientSupportsFormElicitation(client))),
       annotations: { title: t.title, ...t.annotations },
       ...(t.icons && { icons: t.icons }),
       ...(t.taskSupport && client.era === "modern" && { execution: { taskSupport: t.taskSupport } }),
@@ -381,12 +416,23 @@ export function createEngine(opts: EngineOptions): Engine {
         });
         if (replaced) return replaced;
       }
-      if (write && confirmationMode(client) === "argument") {
+      // Mode lu à l'APPEL (jamais celui de la liste publiée) : core/confirmation.ts.
+      const mode = write ? confirmationMode(client, await confirmWritesOf(auth), tool) : "elicitation";
+      // Mode `aucune` : la confirmation d'une écriture annulable est tenue pour donnée (retenue dans
+      // `confirmed` pour le résultat) ; une question à choix reste posée.
+      const confirmed: AutoConfirmed[] = [];
+      const wrap = (b: InputBroker) => (mode === "aucune" ? autoConfirmBroker(b, confirmed) : b);
+      const finish = (r: JsonObject) => {
+        if (mode !== "aucune") return r;
+        if (confirmed.length > 0) toolLog.info("écriture sans confirmation", { mode });
+        return aucuneNote(r, confirmed, KAIRO_META.confirmation);
+      };
+      if (mode === "argument" || (mode === "aucune" && !clientSupportsFormElicitation(client))) {
         // Client sans élicitation : `confirme: true` vaut l'accord donné dans la conversation ; sans
         // lui, l'outil s'arrête à sa question (aucune écriture avant elle) et on rend l'aperçu.
-        const ctx = makeCtx(env, auth, client, span, toolLog, {}, argumentBroker(split.confirmed));
+        const ctx = makeCtx(env, auth, client, span, toolLog, {}, wrap(argumentBroker(mode === "argument" && split.confirmed)));
         try {
-          return await executeTool(ctx, tool, parsed.data);
+          return finish(await executeTool(ctx, tool, parsed.data));
         } catch (err) {
           if (!(err instanceof PreviewSignal)) throw err;
           span.setAttribute("mcp.preview", err.kind);
@@ -407,10 +453,20 @@ export function createEngine(opts: EngineOptions): Engine {
           return previewResult(tool, err);
         }
       }
-      const r = await interactive(env, auth, client, span, toolLog, { name, arguments: params.arguments ?? {} }, (ctx) =>
-        executeTool(ctx, tool, parsed.data),
+      const r = await interactive(
+        env,
+        auth,
+        client,
+        span,
+        toolLog,
+        { name, arguments: params.arguments ?? {} },
+        (ctx) => {
+          confirmed.length = 0; // ré-exécution depuis le début à chaque tour d'élicitation
+          return executeTool(ctx, tool, parsed.data);
+        },
+        wrap,
       );
-      return "done" in r ? r.done : r.inputRequired;
+      return "done" in r ? finish(r.done) : r.inputRequired;
     } catch (err) {
       // Erreur de protocole (capacité client manquante -32021, requestState d'une autre version…) : JSON-RPC.
       if (err instanceof McpError) throw err;
@@ -511,8 +567,14 @@ export function createEngine(opts: EngineOptions): Engine {
           cache: { ttlMs: 60 * 60_000, scope: "public" },
         };
       case "tools/list": {
-        const via = requireAuth(env).principal.via;
-        return { result: { tools: registry.tools.filter((t) => servedOver(t, via)).map((t) => publishTool(t, client)) } };
+        const auth = requireAuth(env);
+        const confirmWrites = await confirmWritesOf(auth);
+        return {
+          result: {
+            tools: registry.tools.filter((t) => servedOver(t, auth.principal.via)).map((t) => publishTool(t, client, confirmWrites)),
+          },
+          cache: toolsListCache,
+        };
       }
       case "tools/call":
         return { result: await callTool(env, requireAuth(env), client, span, log) };

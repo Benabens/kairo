@@ -9,9 +9,12 @@ import { type AppDefinition, type CachePolicy, defineApp } from "../core/capabil
  * `"ui/resourceUri"` que `registerAppTool` du SDK ext-apps pose encore (normalisation des deux
  * formes, `src/server/index.ts`) pour les hôtes qui ne lisent que lui ; retiré « avant la GA ».
  * `visibility` explicite : l'outil reste au modèle ET à la vue (une vue rappelle `offre`, `echeances`).
+ * ChatGPT (Apps SDK) lit le standard MCP Apps (`ui.resourceUri`, `text/html;profile=mcp-app`, pont
+ * postMessage) ; `"openai/outputTemplate"` est son alias de compatibilité, posé pour ses anciens
+ * clients (developers.openai.com/apps-sdk/mcp-apps-in-chatgpt, lu le 16/11). Claude l'ignore.
  */
 export function appToolMeta(uri: string): Record<string, unknown> {
-  return { ui: { resourceUri: uri, visibility: ["model", "app"] }, "ui/resourceUri": uri };
+  return { ui: { resourceUri: uri, visibility: ["model", "app"] }, "ui/resourceUri": uri, "openai/outputTemplate": uri };
 }
 
 /**

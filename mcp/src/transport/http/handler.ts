@@ -5,6 +5,7 @@
  *   /healthz                        → 200 (sonde Railway, avant le contrôle de Host)
  *   Host hors liste                 → 403 (DNS rebinding)
  *   Origin présente et hors liste   → 403 (spec : « MUST respond with HTTP 403 »)
+ *   /favicon.ico, /icon.svg, /icon-512.png → logo (public, cache long, CORS *)
  *   /.well-known/oauth-protected-resource[/mcp] → métadonnées RFC 9728 (publiques, CORS *)
  *   autre chemin que /mcp           → 404
  *   POST /mcp
@@ -26,6 +27,7 @@ import { META, MODERN_VERSIONS, missingMetaField } from "../../core/protocol.js"
 import { type Logger, silentLogger } from "../../observability/logger.js";
 import type { HttpServeOptions } from "../http.js";
 import { gateEngine, SUBSCRIPTION_MESSAGE } from "./gate.js";
+import { ICON_HEADERS, loadIcons } from "./icons.js";
 import { createLegacySessions, type LegacySessions } from "./legacy.js";
 import { type JsonRpcIncoming, precheckModern, serveModern } from "./modern.js";
 import {
@@ -79,7 +81,13 @@ export function createHttpHandler(opts: HttpServeOptions): HttpHandler {
   const allowedHosts = new Set((opts.allowedHosts ?? [opts.publicUrl.host]).map((h) => h.toLowerCase()));
   const allowedOrigins = new Set(opts.allowedOrigins.map((o) => o.toLowerCase().replace(/\/+$/, "")));
   const maxBody = opts.maxBodyBytes ?? DEFAULT_MAX_BODY;
-  const prm = resourceMetadata({ resource: opts.publicUrl, authorizationServers: opts.authorizationServers, scopes: opts.scopes });
+  const prm = resourceMetadata({
+    resource: opts.publicUrl,
+    authorizationServers: opts.authorizationServers,
+    scopes: opts.scopes,
+    documentation: opts.documentation,
+  });
+  const icons = opts.icons ?? loadIcons();
 
   function corsFor(origin: string | undefined): Headers {
     if (!origin) return {};
@@ -192,6 +200,13 @@ export function createHttpHandler(opts: HttpServeOptions): HttpHandler {
     }
     const rawOrigin = header(req, "origin");
     const origin = rawOrigin?.toLowerCase().replace(/\/+$/, "");
+    const icon = icons.get(path);
+    if (icon) {
+      if (req.method !== "GET" && req.method !== "HEAD") return sendEmpty(res, 405, { allow: "GET, HEAD" });
+      res.writeHead(200, { ...ICON_HEADERS, "content-type": icon.type, "content-length": String(icon.body.length) });
+      res.end(req.method === "HEAD" ? undefined : icon.body);
+      return;
+    }
     if (prmPaths.has(path)) {
       // Document public : lisible depuis n'importe quelle origine (clients MCP dans un navigateur).
       const cors = { "access-control-allow-origin": "*" };
