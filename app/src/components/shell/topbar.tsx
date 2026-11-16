@@ -4,7 +4,7 @@
  * En-tête de page (DA « AIApply », choix de Ben du 26/10 — docs/refonte-aiapply/RAPPORT.md). La barre
  * du haut disparaît : comme dans la référence, chaque page porte son en-tête, et à droite ses outils
  * (`PageTools`) : le quota de l'IA du compte (les « crédits » de la référence ; rien pour le
- * propriétaire), le sélecteur d'espace (GlassMenu, gardé) et « Scanner » en pilule (propriétaire).
+ * propriétaire), et le sélecteur d'espace (GlassMenu, gardé). Pas de bouton « Scanner » : le scan est automatique (choix de Ben du 16/11).
  * `Topbar` ne rend plus rien : il garde les raccourcis 1 · 2 · 3 des espaces, partout dans le shell.
  */
 import { useEffect, useState } from "react";
@@ -12,8 +12,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
 import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
-import { runScan } from "@/lib/scan";
-import { useAppState, useAppStore } from "@/lib/store";
+import { useAppState } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
 import { Icon } from "@/components/ui/icons";
@@ -83,12 +82,9 @@ function QuotaChip() {
   );
 }
 
-/** Outils d'en-tête d'une page : quota, sélecteur d'espace, « Scanner ». */
-export function PageTools({ spaces = true, scan = true }: { spaces?: boolean; scan?: boolean }) {
+/** Outils d'en-tête d'une page : quota, sélecteur d'espace. */
+export function PageTools({ spaces = true }: { spaces?: boolean }) {
   const { space, setSpace } = useSpace();
-  const state = useAppState();
-  const store = useAppStore();
-  const scanning = state.scanning;
   return (
     <div className="page-tools">
       <QuotaChip />
@@ -105,12 +101,6 @@ export function PageTools({ spaces = true, scan = true }: { spaces?: boolean; sc
             onSelect: () => setSpace(s.id),
           }))}
         />
-      ) : null}
-      {scan && state.owner ? (
-        <button className={`btn btn-primary btn-pill scan-pill${scanning ? " scanning" : ""}`} onClick={() => runScan(store)} disabled={scanning} title="Relire toutes les sources maintenant">
-          <Icon name="radar" size={15} />
-          {scanning ? "Scan en cours…" : "Scanner"}
-        </button>
       ) : null}
     </div>
   );

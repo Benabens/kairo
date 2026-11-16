@@ -141,8 +141,7 @@ b, strong { font-weight: 600; }
 .btn-ghost { background: var(--bg-card); }
 :root[data-theme="light"] .btn-ghost { box-shadow: var(--sh-1); }
 /* « Buy More Credits » : la grande pilule violette d'en-tête. */
-.btn.scan-pill, .page-tools .btn-primary { height: 38px; padding: 0 20px; font-size: 1.35rem; }
-.btn.scan-pill.scanning svg { animation: scanpulse 1s ease-in-out infinite; }
+.page-tools .btn-primary { height: 38px; padding: 0 20px; font-size: 1.35rem; }
 /* « Apply » : la pilule verte. */
 .btn-go { background: var(--go-solid); color: var(--go-ink); font-weight: 600; }
 .btn-go:hover { background: var(--go-solid-h); }

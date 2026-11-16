@@ -23,7 +23,7 @@ Rien de tout cela n'est dans le code : ce sont des réglages.
 |---|---|---|
 | `capture` | 30 par heure | `/api/reseau/extract` |
 | `capture_job` | 30 par heure | RPC `capture_job_enqueue` (migration 115) : note mise en file — bornée en base, un appel direct de la RPC n'y échappe pas |
-| `scan` | 4 par heure | `/api/scan` (réservée au propriétaire) |
+| `scan` | — | route supprimée le 16/11/2026 : le scan est automatique (Railway `kairo-scan`), plus de déclenchement depuis l'app |
 | `billing_checkout` | 10 par heure | `/api/billing/checkout` |
 | `billing_portal` | 20 par heure | `/api/billing/portal` |
 | `llm_enqueue` | 30 par heure | `saveProfile` (`app/src/lib/data-actions.ts`) ; l'appel direct de la RPC ne passe pas par elle — un seul job ouvert par compte, budget décidé par le worker |
