@@ -114,7 +114,7 @@ export async function visibleText(page: Page): Promise<string> {
   // innerText (pas textContent) : seulement ce qui est affiché, comme le lit une personne.
   // biome-ignore lint/performance/useDomNodeTextContent: texte visible voulu
   const text = await page.locator("body").innerText({ timeout: 10_000 });
-  return text.replace(/[\u00a0\u202f]/g, " ").replace(/[ \t]+/g, " ");
+  return normalizeVisibleText(text);
 }
 
 /** Texte rendu dans le document et ses shadow roots ouverts. Stripe encapsule parfois le total
