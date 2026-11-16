@@ -49,20 +49,64 @@ export function stripePriceShown(texts: readonly string[], amount: number): bool
   });
 }
 
-export type StripeInitEvidence = { amount: number; currency: string };
+type StripeMoney = { amount: number; currency: string };
+export type StripeInitEvidence = StripeMoney & { original?: StripeMoney & { path: string }; diagnostic?: string };
+
+function integerAmount(value: unknown): number | null {
+  const amount = typeof value === "string" ? Number(value) : value;
+  return typeof amount === "number" && Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
+}
 
 export function stripeInitEvidence(payload: unknown): StripeInitEvidence | null {
   if (!payload || typeof payload !== "object") return null;
   const root = payload as { currency?: unknown; total_summary?: { total?: unknown } };
-  const amount = typeof root.total_summary?.total === "string" ? Number(root.total_summary.total) : root.total_summary?.total;
-  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0 || typeof root.currency !== "string") return null;
-  return { amount, currency: root.currency.toLowerCase() };
+  const amount = integerAmount(root.total_summary?.total);
+  if (amount === null || typeof root.currency !== "string") return null;
+  const currency = root.currency.toLowerCase();
+  if (currency === "eur") return { amount, currency };
+
+  let original: StripeInitEvidence["original"];
+  const expectedPaths: string[] = [];
+  const visit = (value: unknown, path: string): void => {
+    if (typeof value === "number" || typeof value === "string") {
+      if (integerAmount(value) === 900 || integerAmount(value) === 7900) expectedPaths.push(path);
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    const record = value as Record<string, unknown>;
+    const price = record.price;
+    if (!original && price && typeof price === "object") {
+      const priceRecord = price as Record<string, unknown>;
+      const sourceAmount = integerAmount(priceRecord.unit_amount ?? priceRecord.unit_amount_decimal);
+      if (sourceAmount !== null && typeof priceRecord.currency === "string" && priceRecord.currency.toLowerCase() === "eur") {
+        original = { amount: sourceAmount, currency: "eur", path: path ? `${path}.price` : "price" };
+      }
+    }
+    for (const [key, child] of Object.entries(record)) visit(child, path ? `${path}.${key}` : key);
+  };
+  visit(payload, "");
+  const keys = Object.keys(root).sort().slice(0, 24).join(",");
+  const paths = [...new Set(expectedPaths)].sort().slice(0, 12).join(",") || "aucun";
+  return { amount, currency, ...(original ? { original } : {}), diagnostic: `keys=${keys} ; expected-paths=${paths}` };
 }
 
 export function stripeCheckoutProof(expectedCents: number, texts: readonly string[], init: StripeInitEvidence | null) {
   const text = stripePriceShown(texts, expectedCents / 100);
   const json = init?.amount === expectedCents && init.currency === "eur";
-  return { ok: text || json, source: text && json ? "texte+json" : text ? "texte" : json ? "json" : "aucune", text, init } as const;
+  const jsonOriginal = init?.original?.amount === expectedCents && init.original.currency === "eur";
+  const source =
+    text && json
+      ? "texte+json"
+      : text && jsonOriginal
+        ? "texte+json-original"
+        : text
+          ? "texte"
+          : json
+            ? "json"
+            : jsonOriginal
+              ? "json-original"
+              : "aucune";
+  return { ok: text || json || jsonOriginal, source, text, init } as const;
 }
 
 export type StripeFrameSnapshot = { url: string; chars: number; lang: string; title: string; text: string };
@@ -127,6 +171,35 @@ async function stripePageDiagnostic(page: Page): Promise<string> {
     /hcaptcha|captcha|challenge/i.test(`${frame.url} ${frame.title} ${frame.text.slice(0, 200)}`),
   ).length;
   return formatStripeDiagnostic(frames, challenges);
+}
+
+/** Repli Adaptive Pricing : seulement une commande explicite de devise, jamais « Payer ». */
+async function switchStripeToEur(page: Page): Promise<boolean> {
+  const selects = page.locator("select:visible");
+  for (let index = 0; index < (await selects.count()); index += 1) {
+    const select = selects.nth(index);
+    const option = await select
+      .locator("option")
+      .evaluateAll((nodes) => nodes.map((node) => ({ value: (node as HTMLOptionElement).value, text: node.textContent?.trim() ?? "" })))
+      .then((options) => options.find((item) => /^(?:EUR|euros?)\b/i.test(`${item.value} ${item.text}`)))
+      .catch(() => undefined);
+    if (option) {
+      await select.selectOption(option.value);
+      return true;
+    }
+  }
+  const controls = page.locator("button:visible, a:visible");
+  const explicitSwitch =
+    /(?:utiliser|afficher|convertir|changer|use|show|convert|switch).*(?:\bEUR\b|euros?)|(?:\bEUR\b|euros?).*(?:utiliser|afficher|convertir|changer|use|show|convert|switch)/i;
+  for (let index = 0; index < (await controls.count()); index += 1) {
+    const control = controls.nth(index);
+    const label = ((await control.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+    if (explicitSwitch.test(label)) {
+      await control.click();
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function checkout(run: RunContext): Promise<StepResult> {
@@ -197,25 +270,34 @@ export async function checkout(run: RunContext): Promise<StepResult> {
     const amount = interval === "monthly" ? 9 : 79;
     let init = await Promise.race([initPromise, page.waitForTimeout(5_000).then(() => null)]);
     let texts: string[];
-    if (init?.amount === amount * 100 && init.currency === "eur") {
+    if (stripeCheckoutProof(amount * 100, [], init).ok) {
       texts = await renderedFrameTexts(page);
     } else {
       [texts, init] = await Promise.all([stripeTextsOnPage(page, amount), initPromise]);
     }
-    const proof = stripeCheckoutProof(amount * 100, texts, init);
+    let proof = stripeCheckoutProof(amount * 100, texts, init);
+    let switchedToEur = false;
+    if (!proof.ok && (await switchStripeToEur(page))) {
+      switchedToEur = true;
+      await page.waitForTimeout(750);
+      texts = await stripeTextsOnPage(page, amount, 5_000);
+      proof = stripeCheckoutProof(amount * 100, texts, init);
+    }
     metrics.checkout_ms = Date.now() - t;
-    const initSeen = init ? `${init.amount} ${init.currency}` : "absent";
+    const initSeen = init
+      ? `${init.amount} ${init.currency}${init.original ? `, origine=${init.original.amount} ${init.original.currency} (${init.original.path})` : ""}`
+      : "absent";
     if (!proof.ok) {
       const diagnostic = await stripePageDiagnostic(page);
       return await fail(
-        `Stripe Checkout (LIVE) ne prouve pas ${interval === "monthly" ? "9,00 €" : "79,00 €"} (texte=${proof.text ? "bon" : "absent/autre"}, init=${initSeen}) ; ${diagnostic}`,
+        `Stripe Checkout (LIVE) ne prouve pas ${interval === "monthly" ? "9,00 €" : "79,00 €"} (texte=${proof.text ? "bon" : "absent/autre"}, init=${initSeen}${init?.diagnostic ? `, ${init.diagnostic}` : ""}${switchedToEur ? ", bascule EUR tentée" : ""}) ; ${diagnostic}`,
       );
     }
     return {
       id: "checkout",
       status: "ok",
       ms: Date.now() - t0,
-      detail: `paywall sur /abonnement (9 € et 79 €) ; Stripe Checkout LIVE ouvert en ${(metrics.checkout_ms / 1000).toFixed(1)} s à ${interval === "monthly" ? "9,00 € par mois" : "79,00 € par an"}, preuve=${proof.source}${proof.source === "json" ? " (texte absent/autre)" : proof.text && init && (init.amount !== amount * 100 || init.currency !== "eur") ? ` (écart init=${initSeen})` : ""}, sans payer.`,
+      detail: `paywall sur /abonnement (9 € et 79 €) ; Stripe Checkout LIVE ouvert en ${(metrics.checkout_ms / 1000).toFixed(1)} s à ${interval === "monthly" ? "9,00 € par mois" : "79,00 € par an"}, preuve=${proof.source}${proof.source === "json" || proof.source === "json-original" ? ` (texte absent/autre ; init=${initSeen})` : proof.text && init && (init.amount !== amount * 100 || init.currency !== "eur") ? ` (écart init=${initSeen})` : ""}${switchedToEur ? " après bascule EUR" : ""}, sans payer.`,
       metrics,
     };
   } finally {

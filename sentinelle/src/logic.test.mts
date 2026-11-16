@@ -55,6 +55,18 @@ describe("libellés et montants localisés", () => {
     assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 79,00 €"], null).source, "texte");
     assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 8,00 €"], { amount: 900, currency: "eur" }).ok, false);
   });
+  it("valide l'origine EUR exacte quand Adaptive Pricing présente des CHF", () => {
+    const payload = JSON.parse(readFileSync(new URL("./fixtures/stripe-checkout-init-chf.json", import.meta.url), "utf8"));
+    const init = stripeInitEvidence(payload);
+    assert.deepEqual(init, {
+      amount: 864,
+      currency: "chf",
+      original: { amount: 900, currency: "eur", path: "invoice.lines.data.0.price" },
+      diagnostic: "keys=currency,invoice,total_summary ; expected-paths=invoice.lines.data.0.price.unit_amount",
+    });
+    assert.equal(stripeCheckoutProof(900, ["Total dû aujourd'hui 8,64 CHF"], init).source, "json-original");
+    assert.equal(stripeCheckoutProof(7900, ["Total dû aujourd'hui 8,64 CHF"], init).ok, false);
+  });
   it("diagnostique chaque frame sans confondre recruteurs et EUR", () => {
     const summary = formatStripeDiagnostic(
       [
