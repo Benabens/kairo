@@ -7,7 +7,7 @@
  */
 
 import type { Page } from "playwright";
-import { PageWatch, renderedFrameTexts, safeUrl, shot, visibleText } from "../browser.js";
+import { normalizeVisibleText, PageWatch, renderedFrameTexts, safeUrl, shot, visibleText } from "../browser.js";
 import type { RunContext } from "../context.js";
 import type { StepResult } from "../types.js";
 
@@ -22,13 +22,19 @@ export function stripeAmount(amount: number): RegExp {
 }
 
 /** Attend le total réellement rendu, frames et shadow DOM compris. */
-export async function stripePriceShownOnPage(page: Page, amount: number, timeoutMs = 25_000): Promise<boolean> {
+async function stripeTextsOnPage(page: Page, amount: number, timeoutMs = 25_000): Promise<string[]> {
   const until = Date.now() + timeoutMs;
+  let texts: string[] = [];
   do {
-    if (stripePriceShown(await renderedFrameTexts(page), amount)) return true;
+    texts = await renderedFrameTexts(page);
+    if (stripePriceShown(texts, amount)) return texts;
     await page.waitForTimeout(Math.min(250, Math.max(0, until - Date.now())));
   } while (Date.now() < until);
-  return stripePriceShown(await renderedFrameTexts(page), amount);
+  return renderedFrameTexts(page);
+}
+
+export async function stripePriceShownOnPage(page: Page, amount: number, timeoutMs = 25_000): Promise<boolean> {
+  return stripePriceShown(await stripeTextsOnPage(page, amount, timeoutMs), amount);
 }
 
 export function stripePriceShown(texts: readonly string[], amount: number): boolean {
@@ -43,14 +49,84 @@ export function stripePriceShown(texts: readonly string[], amount: number): bool
   });
 }
 
-/** Court relevé exploitable dans Railway, sans donnée de contact. */
-export function stripePageDiagnostic(texts: readonly string[], frameCount = texts.length): string {
-  const normalized = texts.map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const joined = normalized.join(" | ").replace(/[\w.!#$%&'*+/=?^`{|}~-]+@([\w-]+(?:\.[\w-]+)+)/gi, "***@$1");
-  const signal = /€|EUR|total/i.exec(joined);
-  const start = signal ? Math.max(0, signal.index - 40) : 0;
-  const excerpt = joined.slice(start, start + 120).trim();
-  return `${frameCount} frames ; vu : « ${excerpt || "aucun texte rendu"} »`;
+export type StripeInitEvidence = { amount: number; currency: string };
+
+export function stripeInitEvidence(payload: unknown): StripeInitEvidence | null {
+  if (!payload || typeof payload !== "object") return null;
+  const root = payload as { currency?: unknown; total_summary?: { total?: unknown } };
+  const amount = typeof root.total_summary?.total === "string" ? Number(root.total_summary.total) : root.total_summary?.total;
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0 || typeof root.currency !== "string") return null;
+  return { amount, currency: root.currency.toLowerCase() };
+}
+
+export function stripeCheckoutProof(expectedCents: number, texts: readonly string[], init: StripeInitEvidence | null) {
+  const text = stripePriceShown(texts, expectedCents / 100);
+  const json = init?.amount === expectedCents && init.currency === "eur";
+  return { ok: text || json, source: text && json ? "texte+json" : text ? "texte" : json ? "json" : "aucune", text, init } as const;
+}
+
+export type StripeFrameSnapshot = { url: string; chars: number; lang: string; title: string; text: string };
+
+function maskEmails(text: string): string {
+  return text.replace(/[\w.!#$%&'*+/=?^`{|}~-]+@([\w-]+(?:\.[\w-]+)+)/gi, "***@$1");
+}
+
+function shortFrameUrl(raw: string): string {
+  try {
+    const url = new URL(/^https?:/i.test(raw) ? safeUrl(raw) : raw);
+    const parts = url.pathname.split("/").filter(Boolean);
+    const path = parts.slice(0, 2).join("/");
+    return maskEmails(`${url.host}${path ? `/${path}` : ""}${parts.length > 2 ? "/…" : ""}`).replace(/cs_(live|test)_[^/]+/gi, "cs_$1_…");
+  } catch {
+    return maskEmails(raw).slice(0, 36);
+  }
+}
+
+function signalExcerpts(text: string): string[] {
+  const clean = maskEmails(text.replace(/\s+/g, " ").trim());
+  const excerpts: string[] = [];
+  let coveredUntil = -1;
+  for (const match of clean.matchAll(/€|\bEUR\b|\btotal\b|payment amount/gi)) {
+    if (match.index < coveredUntil) continue;
+    const start = Math.max(0, match.index - 28);
+    coveredUntil = match.index + 82;
+    excerpts.push(clean.slice(start, coveredUntil).trim());
+    if (excerpts.length === 2) break;
+  }
+  return excerpts;
+}
+
+/** Une ligne Railway utile, bornée et sans adresse ni identifiant de session. */
+export function formatStripeDiagnostic(frames: readonly StripeFrameSnapshot[], challengeCount: number): string {
+  const chunks = frames.map((frame, index) => {
+    const excerpts = signalExcerpts(frame.text)
+      .map((excerpt) => `«${excerpt}»`)
+      .join(" ");
+    const title = maskEmails(frame.title.replace(/\s+/g, " ").trim()).slice(0, 28);
+    return `f${index} ${shortFrameUrl(frame.url)} ${frame.chars}c lang=${frame.lang || "-"} title=«${title}»${excerpts ? ` ${excerpts}` : ""}`;
+  });
+  const line = `${frames.length} frames ; challenge=${challengeCount} ; ${chunks.join(" ; ")}`;
+  return line.length <= 700 ? line : `${line.slice(0, 699)}…`;
+}
+
+async function stripePageDiagnostic(page: Page): Promise<string> {
+  const frames = await Promise.all(
+    page.frames().map(async (frame): Promise<StripeFrameSnapshot> => {
+      const [meta, parts] = await Promise.all([
+        frame.evaluate(() => ({ lang: document.documentElement.lang, title: document.title })).catch(() => ({ lang: "", title: "" })),
+        frame
+          .locator(":visible")
+          .allInnerTexts()
+          .catch(() => []),
+      ]);
+      const text = normalizeVisibleText(parts.join("\n"));
+      return { url: frame.url(), chars: text.length, lang: meta.lang, title: meta.title, text };
+    }),
+  );
+  const challenges = frames.filter((frame) =>
+    /hcaptcha|captcha|challenge/i.test(`${frame.url} ${frame.title} ${frame.text.slice(0, 200)}`),
+  ).length;
+  return formatStripeDiagnostic(frames, challenges);
 }
 
 export async function checkout(run: RunContext): Promise<StepResult> {
@@ -87,6 +163,20 @@ export async function checkout(run: RunContext): Promise<StepResult> {
     await page.locator("label.paywall-plan", { hasText: want.radio }).first().click();
     const cta = page.getByRole("button", { name: /s'abonner/i });
     if (await cta.isDisabled()) return await fail("le bouton « S'abonner » est désactivé (paiement fermé ?)");
+    const initPromise = page
+      .waitForResponse(
+        (response) => {
+          try {
+            const url = new URL(response.url());
+            return url.host === "api.stripe.com" && /^\/v1\/payment_pages\/cs_live_[^/]+\/init$/.test(url.pathname);
+          } catch {
+            return false;
+          }
+        },
+        { timeout: 25_000 },
+      )
+      .then(async (response) => stripeInitEvidence(await response.json()))
+      .catch(() => null);
     t = Date.now();
     await Promise.all([page.waitForURL((u) => u.host === "checkout.stripe.com", { timeout: 30_000 }), cta.click()]).catch(() => undefined);
     const stripeUrl = new URL(page.url());
@@ -105,17 +195,27 @@ export async function checkout(run: RunContext): Promise<StepResult> {
     if (!stripeUrl.pathname.includes("cs_live_")) return await fail(`page Stripe inattendue (${stripeUrl.pathname.slice(0, 40)}…)`);
     await page.waitForFunction(() => document.readyState === "complete", undefined, { timeout: 25_000 }).catch(() => undefined);
     const amount = interval === "monthly" ? 9 : 79;
-    const priceShown = await stripePriceShownOnPage(page, amount);
+    let init = await Promise.race([initPromise, page.waitForTimeout(5_000).then(() => null)]);
+    let texts: string[];
+    if (init?.amount === amount * 100 && init.currency === "eur") {
+      texts = await renderedFrameTexts(page);
+    } else {
+      [texts, init] = await Promise.all([stripeTextsOnPage(page, amount), initPromise]);
+    }
+    const proof = stripeCheckoutProof(amount * 100, texts, init);
     metrics.checkout_ms = Date.now() - t;
-    if (!priceShown) {
-      const diagnostic = stripePageDiagnostic(await renderedFrameTexts(page), page.frames().length);
-      return await fail(`Stripe Checkout (LIVE) ne montre pas ${interval === "monthly" ? "9,00 €" : "79,00 €"} ; ${diagnostic}`);
+    const initSeen = init ? `${init.amount} ${init.currency}` : "absent";
+    if (!proof.ok) {
+      const diagnostic = await stripePageDiagnostic(page);
+      return await fail(
+        `Stripe Checkout (LIVE) ne prouve pas ${interval === "monthly" ? "9,00 €" : "79,00 €"} (texte=${proof.text ? "bon" : "absent/autre"}, init=${initSeen}) ; ${diagnostic}`,
+      );
     }
     return {
       id: "checkout",
       status: "ok",
       ms: Date.now() - t0,
-      detail: `paywall sur /abonnement (9 € et 79 €) ; Stripe Checkout LIVE ouvert en ${(metrics.checkout_ms / 1000).toFixed(1)} s à ${interval === "monthly" ? "9,00 € par mois" : "79,00 € par an"}, sans payer.`,
+      detail: `paywall sur /abonnement (9 € et 79 €) ; Stripe Checkout LIVE ouvert en ${(metrics.checkout_ms / 1000).toFixed(1)} s à ${interval === "monthly" ? "9,00 € par mois" : "79,00 € par an"}, preuve=${proof.source}${proof.source === "json" ? " (texte absent/autre)" : proof.text && init && (init.amount !== amount * 100 || init.currency !== "eur") ? ` (écart init=${initSeen})` : ""}, sans payer.`,
       metrics,
     };
   } finally {
