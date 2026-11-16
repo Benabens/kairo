@@ -33,13 +33,24 @@ export async function stripePriceShownOnPage(page: Page, amount: number, timeout
 
 export function stripePriceShown(texts: readonly string[], amount: number): boolean {
   const expected = stripeAmount(amount);
-  const total = /(?:total(?:\s+(?:dû|a payer|à payer))?(?:\s+(?:aujourd'hui|aujourd’hui|due))?|total due today)/i;
+  const amountLabel = /(?:total(?:\s+(?:dû|a payer|à payer))?(?:\s+(?:aujourd'hui|aujourd’hui|due))?|total due today|payment amount)/gi;
   return texts.some((text) => {
     const normalized = text.replace(/\s+/g, " ");
-    const label = total.exec(normalized);
-    if (!label) return false;
-    return expected.test(normalized.slice(label.index, label.index + 160));
+    for (const label of normalized.matchAll(amountLabel)) {
+      if (expected.test(normalized.slice(label.index, label.index + 160))) return true;
+    }
+    return false;
   });
+}
+
+/** Court relevé exploitable dans Railway, sans donnée de contact. */
+export function stripePageDiagnostic(texts: readonly string[], frameCount = texts.length): string {
+  const normalized = texts.map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const joined = normalized.join(" | ").replace(/[\w.!#$%&'*+/=?^`{|}~-]+@([\w-]+(?:\.[\w-]+)+)/gi, "***@$1");
+  const signal = /€|EUR|total/i.exec(joined);
+  const start = signal ? Math.max(0, signal.index - 40) : 0;
+  const excerpt = joined.slice(start, start + 120).trim();
+  return `${frameCount} frames ; vu : « ${excerpt || "aucun texte rendu"} »`;
 }
 
 export async function checkout(run: RunContext): Promise<StepResult> {
@@ -96,7 +107,10 @@ export async function checkout(run: RunContext): Promise<StepResult> {
     const amount = interval === "monthly" ? 9 : 79;
     const priceShown = await stripePriceShownOnPage(page, amount);
     metrics.checkout_ms = Date.now() - t;
-    if (!priceShown) return await fail(`Stripe Checkout (LIVE) ne montre pas ${interval === "monthly" ? "9,00 €" : "79,00 €"}`);
+    if (!priceShown) {
+      const diagnostic = stripePageDiagnostic(await renderedFrameTexts(page), page.frames().length);
+      return await fail(`Stripe Checkout (LIVE) ne montre pas ${interval === "monthly" ? "9,00 €" : "79,00 €"} ; ${diagnostic}`);
+    }
     return {
       id: "checkout",
       status: "ok",

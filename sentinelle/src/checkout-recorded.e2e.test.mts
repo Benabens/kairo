@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { stripePriceShownOnPage } from "./steps/checkout.js";
 
 describe("Checkout Stripe LIVE enregistré", () => {
-  it("attend le total rendu dans le shadow DOM et reconnaît le code EUR", async () => {
+  it("lit le total et la frame de paiement du Checkout réellement observé", async () => {
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
     try {
