@@ -12,7 +12,7 @@ import { accessTokenFrom } from "./rest.js";
 import { planRun } from "./schedule.js";
 import { decryptState, emailsInLastDay, emptyState, encryptState, KEEP_RUNS, noteLoginEmail, parseState, pushRun } from "./state.js";
 import { judge, PROBES } from "./steps/callback.js";
-import { stripeAmount, stripePriceShown } from "./steps/checkout.js";
+import { stripeAmount, stripePageDiagnostic, stripePriceShown } from "./steps/checkout.js";
 import { SIGNIN_LINK, SIGNUP_LINK } from "./steps/landing.js";
 import type { RunRecord, StepResult } from "./types.js";
 
@@ -39,6 +39,20 @@ describe("libellés et montants localisés", () => {
     assert.equal(stripePriceShown(frames, 79), false);
     assert.equal(stripePriceShown(["Kairo Pro 9,00 €\nTotal dû aujourd’hui 8,00 €"], 9), false);
     assert.equal(stripePriceShown(["Total due today EUR 9.99"], 9), false);
+  });
+  it("reconnaît le montant dans la frame de paiement Stripe observée en LIVE", () => {
+    const frames = [
+      "Contact\nE-mail\nMoyens de paiement\nCarte bancaire\nPayment amount: 9,00 €\nCurrency: eur\nPayment mode: Live mode. Test data not accepted.",
+    ];
+    assert.equal(stripePriceShown(frames, 9), true);
+    assert.equal(stripePriceShown(frames, 79), false);
+  });
+  it("résume ce que Stripe a rendu sans exposer d'adresse e-mail", () => {
+    const summary = stripePageDiagnostic(["Contact ben@example.com\nPayment amount: 8,00 €\nCurrency: eur", "Défi en cours"]);
+    assert.match(summary, /^2 frames ; vu : «/);
+    assert.match(summary, /Payment amount: 8,00 €/);
+    assert.doesNotMatch(summary, /ben@example\.com/);
+    assert.match(summary, /\*\*\*@example\.com/);
   });
 });
 
