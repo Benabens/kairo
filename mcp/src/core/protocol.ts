@@ -152,7 +152,15 @@ export function clientHasExtension(client: ClientView, id: string): boolean {
   return isRecord(experimental) && id in experimental;
 }
 
+/**
+ * Clients dont le formulaire d'élicitation ne répond pas (16/11 : ChatGPT affiche le formulaire
+ * mais ni « Accepter » ni « Refuser » ne renvoient de réponse ; booléen rendu en radio "true").
+ * Ils passent par l'argument `confirme` + aperçu, qui marche partout.
+ */
+const ELICITATION_BROKEN = /openai|chatgpt/i;
+
 export function clientSupportsFormElicitation(client: ClientView): boolean {
+  if (client.info && ELICITATION_BROKEN.test(client.info.name)) return false;
   const e = client.capabilities.elicitation;
   if (!isRecord(e)) return false;
   // 2025-06-18 : `elicitation: {}` = formulaire ; 2025-11-25+ : `form` explicite, ou objet vide.

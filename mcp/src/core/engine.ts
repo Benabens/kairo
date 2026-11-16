@@ -705,7 +705,7 @@ export function createEngine(opts: EngineOptions): Engine {
         }
         throw toMcpError(e, client.era);
       } finally {
-        log.info("requête", { duration_ms: Math.round(performance.now() - started) });
+        log.info("requête", { duration_ms: Math.round(performance.now() - started), client: client.info?.name ?? "?" });
         span.end();
       }
     },
