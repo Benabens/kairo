@@ -31,11 +31,14 @@ describe("libellés et montants localisés", () => {
     for (const label of ["79,00 €", "79.00€", "€79.00", "€ 79,00", "79,00\u202fEUR", "EUR 79.00"]) assert.match(label, stripeAmount(79));
     assert.doesNotMatch("€9.00", stripeAmount(79));
     assert.doesNotMatch("€790.00", stripeAmount(79));
+    for (const wrong of ["€79.99", "79,90 EUR", "€79.000", "179,00 €"]) assert.doesNotMatch(wrong, stripeAmount(79));
   });
   it("reconnaît le montant dans la frame de récapitulatif Stripe observée en LIVE", () => {
     const frames = ["Pay with card\nEmail\nCard information", "Kairo Pro\n9,00 € par mois\nSous-total 9,00 €\nTotal dû aujourd’hui 9,00 €"];
     assert.equal(stripePriceShown(frames, 9), true);
     assert.equal(stripePriceShown(frames, 79), false);
+    assert.equal(stripePriceShown(["Kairo Pro 9,00 €\nTotal dû aujourd’hui 8,00 €"], 9), false);
+    assert.equal(stripePriceShown(["Total due today EUR 9.99"], 9), false);
   });
 });
 

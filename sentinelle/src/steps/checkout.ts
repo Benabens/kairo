@@ -18,7 +18,7 @@ export const PRICES = {
 
 /** Stripe localise le montant : `79,00 €`, `€79.00` ou `79,00 EUR`. */
 export function stripeAmount(amount: number): RegExp {
-  return new RegExp(`(?:€|EUR)\\s*${amount}(?:[.,]00)?\\b|\\b${amount}(?:[.,]00)?\\s*(?:€|EUR)`, "i");
+  return new RegExp(`(?<![\\d.,])(?:(?:€|EUR)\\s*${amount}(?:[.,]00)?|${amount}(?:[.,]00)?\\s*(?:€|EUR))(?![\\d.,])`, "i");
 }
 
 /** Attend le total réellement rendu, frames et shadow DOM compris. */
@@ -33,7 +33,13 @@ export async function stripePriceShownOnPage(page: Page, amount: number, timeout
 
 export function stripePriceShown(texts: readonly string[], amount: number): boolean {
   const expected = stripeAmount(amount);
-  return texts.some((text) => expected.test(text));
+  const total = /(?:total(?:\s+(?:dû|a payer|à payer))?(?:\s+(?:aujourd'hui|aujourd’hui|due))?|total due today)/i;
+  return texts.some((text) => {
+    const normalized = text.replace(/\s+/g, " ");
+    const label = total.exec(normalized);
+    if (!label) return false;
+    return expected.test(normalized.slice(label.index, label.index + 160));
+  });
 }
 
 export async function checkout(run: RunContext): Promise<StepResult> {
