@@ -7,12 +7,12 @@
  * Sortie 0 même quand Kairo est en panne (c'est l'alerte qui le dit, au 2e échec de suite) ;
  * sortie 1 seulement quand la sentinelle elle-même n'a pas pu tourner.
  */
-import { decide, digestDue } from "./alerts.js";
+import { acknowledgeAlerts, decide, digestDue } from "./alerts.js";
 import { launchBrowser, scrubUrls } from "./browser.js";
 import { type Config, loadConfig } from "./config.js";
 import { RunContext, StepError } from "./context.js";
 import { ResendInbox } from "./mail.js";
-import { recordRun, sendMail } from "./notify.js";
+import { type Mail, recordRun, sendMail } from "./notify.js";
 import { alertMail, digestMail, recoveredMail } from "./render.js";
 import { planRun } from "./schedule.js";
 import { pushRun } from "./state.js";
@@ -129,22 +129,27 @@ export async function main(cfg: Config = loadConfig()): Promise<number> {
   const decision = decide(memory, results, new Date(), cfg.failsBeforeAlert);
   pushRun(memory, record);
   const failures = Object.fromEntries(decision.alerts.map((a) => [a.id, memory.streaks[a.id]?.failures ?? cfg.failsBeforeAlert]));
-  const outbox = [
-    ...(decision.alerts.length ? [alertMail(decision.alerts, failures, cfg.appUrl, new Date())] : []),
-    ...(decision.recovered.length ? [recoveredMail(decision.recovered, cfg.appUrl)] : []),
+  const outbox: Array<{ kind: "alert" | "recovered" | "digest"; mail: Mail }> = [
+    ...(decision.alerts.length ? [{ kind: "alert" as const, mail: alertMail(decision.alerts, failures, cfg.appUrl, new Date()) }] : []),
+    ...(decision.recovered.length ? [{ kind: "recovered" as const, mail: recoveredMail(decision.recovered, cfg.appUrl) }] : []),
   ];
   // Sans état durable, digestDay est oublié : le résumé ne part qu'à son heure, pas à chaque passage.
   if (digestDue(memory, new Date(), cfg.digestHourUtc) && (durable || new Date().getUTCHours() === cfg.digestHourUtc)) {
-    outbox.push(digestMail(memory, new Date(), cfg.appUrl));
+    outbox.push({ kind: "digest", mail: digestMail(memory, new Date(), cfg.appUrl) });
     memory.digestDay = new Date().toISOString().slice(0, 10);
   }
-  for (const mail of outbox) {
-    const sent = await sendMail(cfg, mail).catch((err: Error) => `erreur : ${err.message}`);
-    log("mail", { subject: mail.subject, sent });
+  for (const item of outbox) {
+    try {
+      const delivery = await sendMail(cfg, item.mail);
+      if (item.kind === "alert" && delivery.status === "accepted") acknowledgeAlerts(memory, decision.alerts, new Date());
+      log("mail", { kind: item.kind, subject: item.mail.subject, ...delivery });
+    } catch (err) {
+      log("mail.failed", { kind: item.kind, subject: item.mail.subject, error: err instanceof Error ? err.message : String(err) });
+    }
   }
 
   // État illisible ce passage-ci (bucket en panne) : on ne l'écrase pas avec un état vide.
-  if (state !== null) await store.save(memory).catch((err: Error) => log("state.unsaved", { error: err.message }));
+  if (!cfg.dry && state !== null) await store.save(memory).catch((err: Error) => log("state.unsaved", { error: err.message }));
   log("run.end", {
     ok: record.ok,
     ms: Date.now() - started.getTime(),

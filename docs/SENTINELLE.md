@@ -39,7 +39,9 @@ l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est to
   `KAIRO_ALERT_TO` (variable, jamais dans le code) : l'étape, sa phrase (ex. « après le passage du
   faux scanner… retour sur /login?error=invalid… exactement le bug du 29/10 »), sa durée, la page,
   et la **capture** jointe (`<étape>.png`). Une seule alerte par série ; « rétabli » au premier
-  passage au vert.
+  passage au vert. La série n'est marquée alertée qu'après acceptation par Resend ; sinon le
+  passage suivant réessaie. Le journal `mail` donne le statut `accepted` et l'identifiant Resend
+  (jamais l'adresse), tandis que `mail.failed` explique un refus ou une réponse incomplète.
 - **Résumé quotidien** : au premier passage après 06:00 UTC, les 24 dernières heures par étape
   (au vert / passages, échecs, avertissements, médiane, max), ce qui est encore en panne, les
   e-mails de connexion consommés.
@@ -139,7 +141,7 @@ Optionnelles (défauts du code) : `SENTINELLE_EMAIL_EVERY_H` (4), `SENTINELLE_EM
 `SENTINELLE_DEADLINE_MIN` (12), `SENTINELLE_REQUIRE_CODE` (0), `SENTINELLE_OFFER_ID` (une offre
 fixe pour la fiche et la Wishlist ; sinon la plus récente que le compte voit),
 `SENTINELLE_CONSOLE_IGNORE` (expression régulière d'erreurs de console connues),
-`SENTINELLE_ONLY` (liste d'étapes), `SENTINELLE_DRY=1` (rien n'est envoyé ni enregistré),
+`SENTINELLE_ONLY` (liste d'étapes), `SENTINELLE_DRY=1` (rien n'est envoyé, enregistré ni écrit dans l'état durable),
 `SENTINELLE_RESEND_READ_KEY` (clé de lecture séparée ; absente, les étapes e-mail sont sautées),
 `KAIRO_LANDING_URL` / `KAIRO_APP_URL` (défauts : les adresses de prod ; pour un essai local),
 `SENTINELLE_GOOGLE_REDIRECT_URI` (défaut : `SUPABASE_URL/auth/v1/callback`),

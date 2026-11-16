@@ -24,20 +24,28 @@ export function decide(state: State, results: StepResult[], now: Date, failsBefo
     const prev: Streak = state.streaks[r.id] ?? { failures: 0, alertedAt: null, lastStatus: "skip", lastAt: at };
     if (r.status === "fail") {
       const failures = prev.failures + 1;
-      let alertedAt = prev.alertedAt;
-      if (alertedAt === null && failures >= failsBeforeAlert) {
+      if (prev.alertedAt === null && failures >= failsBeforeAlert) {
         decision.alerts.push(r);
-        alertedAt = at;
-      } else if (alertedAt !== null) {
+      } else if (prev.alertedAt !== null) {
         decision.stillFailing.push(r.id);
       }
-      state.streaks[r.id] = { failures, alertedAt, lastStatus: "fail", lastAt: at };
+      state.streaks[r.id] = { failures, alertedAt: prev.alertedAt, lastStatus: "fail", lastAt: at };
     } else {
       if (prev.alertedAt !== null) decision.recovered.push(r.id);
       state.streaks[r.id] = { failures: 0, alertedAt: null, lastStatus: r.status, lastAt: at };
     }
   }
   return decision;
+}
+
+/** Une décision ne devient « déjà alertée » qu'après acceptation par le fournisseur d'e-mail.
+ * Sans cet acquittement, le passage suivant réessaie au lieu de perdre l'alerte. */
+export function acknowledgeAlerts(state: State, alerts: readonly StepResult[], now: Date): void {
+  const at = now.toISOString();
+  for (const alert of alerts) {
+    const streak = state.streaks[alert.id];
+    if (streak?.lastStatus === "fail" && streak.alertedAt === null) streak.alertedAt = at;
+  }
 }
 
 /** Le résumé quotidien part au premier passage après l'heure dite, une fois par jour (UTC). */

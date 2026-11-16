@@ -14,9 +14,11 @@ export interface Mail {
 
 type FetchLike = typeof fetch;
 
-export async function sendMail(cfg: Config, mail: Mail, fetchImpl: FetchLike = fetch): Promise<"sent" | "dry" | "no-config"> {
-  if (cfg.dry) return "dry";
-  if (!cfg.resendSendKey || !cfg.alertTo) return "no-config";
+export type MailDelivery = { status: "accepted"; providerId: string } | { status: "dry" | "no-config" };
+
+export async function sendMail(cfg: Config, mail: Mail, fetchImpl: FetchLike = fetch): Promise<MailDelivery> {
+  if (cfg.dry) return { status: "dry" };
+  if (!cfg.resendSendKey || !cfg.alertTo) return { status: "no-config" };
   const res = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${cfg.resendSendKey}`, "content-type": "application/json" },
@@ -30,7 +32,9 @@ export async function sendMail(cfg: Config, mail: Mail, fetchImpl: FetchLike = f
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`Resend (envoi) a répondu ${res.status}`);
-  return "sent";
+  const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+  if (typeof body.id !== "string" || !body.id) throw new Error("Resend (envoi) n'a pas fourni d'identifiant");
+  return { status: "accepted", providerId: body.id };
 }
 
 /** Ce qui part en base : statuts, durées, phrases. Ni capture, ni adresse de page. */
