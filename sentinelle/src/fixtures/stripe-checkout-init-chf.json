@@ -1,0 +1,19 @@
+{
+  "currency": "chf",
+  "total_summary": {
+    "subtotal": 864,
+    "total": 864
+  },
+  "invoice": {
+    "lines": {
+      "data": [
+        {
+          "price": {
+            "currency": "eur",
+            "unit_amount": 900
+          }
+        }
+      ]
+    }
+  }
+}
