@@ -1,6 +1,6 @@
 // Généré par `npm run sync:training` depuis app/src/lib/training/ et questions/tags.ts. Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 49314843ffd932b4f9477f2f6668cf28dce9c34df34e833fee3c7d6f4ad61708
+// Empreinte du regroupement : 316cbf82f548004ce2ac1285a9c08125e52a8662bc68c6db3ec8bcefd986e368
 // @ts-nocheck — typé par la façade src/kairo/entrainement.ts.
 
 // ../app/src/lib/training/fsrs.ts
@@ -1677,7 +1677,8 @@ function cleanProjects(raw) {
     const title = line(r?.title, 200);
     if (!title || seen.has(title.toLowerCase())) continue;
     seen.add(title.toLowerCase());
-    out.push({ title, detail: line(r?.detail, 500), done: r?.done === true });
+    const detail = line(r?.detail, 500);
+    out.push({ title, ...(detail ? { detail } : {}), done: r?.done === true });
     if (out.length >= MAX_PROJECTS) break;
   }
   return out;
@@ -1689,7 +1690,9 @@ function cleanSources(raw) {
     const url = typeof r?.url === "string" ? cleanSourceUrl(r.url) : null;
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    out.push({ url, title: line(r?.title, 200), author: line(r?.author, 200) });
+    const title = line(r?.title, 200);
+    const author = line(r?.author, 200);
+    out.push({ url, ...(title ? { title } : {}), ...(author ? { author } : {}) });
     if (out.length >= MAX_SOURCES) break;
   }
   return out;

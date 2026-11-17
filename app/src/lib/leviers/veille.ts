@@ -14,16 +14,20 @@ export type SkillPriority = "core" | "useful" | "bonus";
 export const SKILL_PRIORITIES: readonly SkillPriority[] = ["core", "useful", "bonus"];
 export const PRIORITY_LABELS: Record<SkillPriority, string> = { core: "Indispensable", useful: "Utile", bonus: "En plus" };
 
+/**
+ * Un champ vide n'est jamais écrit : la base (222, `skill_post_projects_ok` / `_sources_ok`)
+ * refuse une clé à `null` — absente ou texte. Les nettoyeurs ci-dessous omettent donc la clé.
+ */
 export interface TargetProject {
   title: string;
-  detail: string | null;
+  detail?: string | null;
   done: boolean;
 }
 
 export interface TargetSource {
   url: string;
-  title: string | null;
-  author: string | null;
+  title?: string | null;
+  author?: string | null;
 }
 
 export interface SkillPost {
@@ -115,7 +119,8 @@ export function cleanProjects(raw: readonly { title?: unknown; detail?: unknown;
     const title = line(r?.title, 200);
     if (!title || seen.has(title.toLowerCase())) continue;
     seen.add(title.toLowerCase());
-    out.push({ title, detail: line(r?.detail, 500), done: r?.done === true });
+    const detail = line(r?.detail, 500);
+    out.push({ title, ...(detail ? { detail } : {}), done: r?.done === true });
     if (out.length >= MAX_PROJECTS) break;
   }
   return out;
@@ -129,7 +134,9 @@ export function cleanSources(raw: readonly { url?: unknown; title?: unknown; aut
     const url = typeof r?.url === "string" ? cleanSourceUrl(r.url) : null;
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    out.push({ url, title: line(r?.title, 200), author: line(r?.author, 200) });
+    const title = line(r?.title, 200);
+    const author = line(r?.author, 200);
+    out.push({ url, ...(title ? { title } : {}), ...(author ? { author } : {}) });
     if (out.length >= MAX_SOURCES) break;
   }
   return out;

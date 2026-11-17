@@ -111,7 +111,8 @@ describe("outil ajouter_veille", () => {
     assert.deepEqual(row?.skill_priority, { Python: "core", Kubernetes: "bonus" });
     assert.deepEqual(row?.projects, [
       { title: "Un agent RAG déployé chez un client fictif", detail: "Avec ses évals.", done: false },
-      { title: "Une intégration de bout en bout", detail: null, done: false },
+      // Pas de clé à null : la base (222) la refuse (bug vu en prod le 18/11).
+      { title: "Une intégration de bout en bout", done: false },
     ]);
     assert.deepEqual(row?.sources, [{ url: "https://example.org/roadmap-fde", title: "La roadmap", author: "A. Martin" }]);
     assert.equal(row?.notes, "À commencer après les partiels.");

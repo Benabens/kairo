@@ -64,7 +64,7 @@ test("une cible : projets et sources nettoyés, sans doublon ni adresse non http
   assert.deepEqual(
     cleanProjects([{ title: "  Déployer   un agent " }, { title: "déployer un agent", done: true }, { title: "" }, { title: "RAG", detail: "  sur tes notes ", done: true }]),
     [
-      { title: "Déployer un agent", detail: null, done: false },
+      { title: "Déployer un agent", done: false },
       { title: "RAG", detail: "sur tes notes", done: true },
     ],
   );
@@ -76,9 +76,15 @@ test("une cible : projets et sources nettoyés, sans doublon ni adresse non http
       { url: "http://insecure.example" },
       { url: "pas une adresse" },
     ]),
-    [{ url: "https://www.linkedin.com/posts/x", title: null, author: "A. Martin" }],
+    [{ url: "https://www.linkedin.com/posts/x", author: "A. Martin" }],
   );
   assert.equal(cleanSourceUrl("javascript:alert(1)"), null);
+  // La base (222) refuse une clé à null : un champ vide n'est jamais écrit (bug vu en prod le 18/11).
+  const json = JSON.stringify([
+    cleanProjects([{ title: "Sans détail", detail: "  " }, { title: "Avec", detail: null }]),
+    cleanSources([{ url: "https://example.com/a", title: "", author: null }]),
+  ]);
+  assert.equal(json.includes("null"), false, json);
   assert.equal(projectProgress({ projects: [{ title: "a", detail: null, done: true }, { title: "b", detail: null, done: false }] }).done, 1);
 });
 
