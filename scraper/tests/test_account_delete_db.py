@@ -129,6 +129,20 @@ def test_s_il_reste_un_fichier_du_compte_rien_n_est_efface(db, people):
     assert set(counts(cur, alice).values()) == {1}
 
 
+def test_une_capture_de_veille_restante_bloque_aussi(db, people):
+    """222 : le bucket des captures de veille compte comme les autres."""
+    alice, _ = people
+    cur = db.cursor()
+    as_admin(cur)
+    cur.execute(
+        "insert into storage.objects (bucket_id, name) values ('skill-post-images', %s)",
+        (f"{alice}/{uuid.uuid4()}.png",),
+    )
+    as_user(cur, alice, "alice@example.org")
+    refused(db, cur, "des fichiers du compte restent")
+    assert set(counts(cur, alice).values()) == {1}
+
+
 def test_le_compte_proprietaire_ne_se_supprime_pas(db, people):
     cur = db.cursor()
     as_owner(cur)

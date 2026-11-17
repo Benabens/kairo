@@ -64,8 +64,15 @@ describe("moteur d'entraînement (copie de l'app)", () => {
         postedOn: null,
         savedOn: "2026-01-01",
         origin: "app",
+        role: "Data Engineer",
+        priority: { PostgreSQL: "core" },
+        projects: [],
+        sources: [],
+        notes: null,
+        imagePath: null,
       },
     ]);
     assert.equal(vs[0]?.label, "SQL");
+    assert.equal(vs[0]?.core, 1, "dite indispensable par la fiche");
   });
 });

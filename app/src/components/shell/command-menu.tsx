@@ -222,6 +222,7 @@ export function CommandMenu() {
     { label: "Entraînement : préparation par entreprise", href: "/entrainement/preparation" },
     { label: "Aller aux Leviers", href: "/leviers" },
     { label: "Leviers : veille compétences", href: "/leviers/veille" },
+    { label: "Leviers : questions vues en vrai", href: "/leviers/vues-en-vrai" },
     { label: "Aller au Réseau", href: "/reseau" },
     { label: "Chercher un chemin vers une entreprise", href: "/reseau/chemins" },
     { label: "Aller à la Capture", href: "/capture" },

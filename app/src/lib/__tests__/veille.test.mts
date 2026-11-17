@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { citedSkills, cleanSkills, type SkillPost } from "../leviers/veille.ts";
+import { citedSkills, cleanPriority, cleanProjects, cleanSkills, cleanSourceUrl, cleanSources, priorityOf, projectProgress, type SkillPost } from "../leviers/veille.ts";
 
 const post = (id: string, skills: string[], over: Partial<SkillPost> = {}): SkillPost => ({
   id,
@@ -11,6 +11,12 @@ const post = (id: string, skills: string[], over: Partial<SkillPost> = {}): Skil
   postedOn: null,
   savedOn: "2026-11-10",
   origin: "app",
+  role: null,
+  priority: {},
+  projects: [],
+  sources: [],
+  notes: null,
+  imagePath: null,
   ...over,
 });
 
@@ -41,4 +47,52 @@ test("les compétences saisies sont nettoyées : espaces, doublons, longueur", (
     "Retrieval Augmented Generation",
     "x".repeat(60),
   ]);
+});
+
+test("une cible : la priorité ne vaut que pour une compétence citée, sous son libellé", () => {
+  const skills = ["Python", "Kubernetes", "PostgreSQL"];
+  assert.deepEqual(cleanPriority(skills, { python: "core", Kubernetes: "useful", Rust: "core", SQL: "bonus", PostgreSQL: "urgent" }), {
+    Python: "core",
+    Kubernetes: "useful",
+    PostgreSQL: "bonus",
+  });
+  assert.equal(priorityOf({ priority: { Python: "core" } }, "python"), "core");
+  assert.equal(priorityOf({ priority: {} }, "Python"), null);
+});
+
+test("une cible : projets et sources nettoyés, sans doublon ni adresse non https", () => {
+  assert.deepEqual(
+    cleanProjects([{ title: "  Déployer   un agent " }, { title: "déployer un agent", done: true }, { title: "" }, { title: "RAG", detail: "  sur tes notes ", done: true }]),
+    [
+      { title: "Déployer un agent", detail: null, done: false },
+      { title: "RAG", detail: "sur tes notes", done: true },
+    ],
+  );
+  assert.equal(cleanProjects(Array.from({ length: 40 }, (_, i) => ({ title: `P${i}` }))).length, 30);
+  assert.deepEqual(
+    cleanSources([
+      { url: "https://www.linkedin.com/posts/x?utm_source=share&trk=a#c", author: " A. Martin " },
+      { url: "https://www.linkedin.com/posts/x" },
+      { url: "http://insecure.example" },
+      { url: "pas une adresse" },
+    ]),
+    [{ url: "https://www.linkedin.com/posts/x", title: null, author: "A. Martin" }],
+  );
+  assert.equal(cleanSourceUrl("javascript:alert(1)"), null);
+  assert.equal(projectProgress({ projects: [{ title: "a", detail: null, done: true }, { title: "b", detail: null, done: false }] }).done, 1);
+});
+
+test("les plus demandées : à compte égal, la plus souvent indispensable d'abord ; les rôles qui la citent", () => {
+  const list = citedSkills([
+    post("a", ["Go", "Python"], { role: "Forward Deployed Engineer", priority: { Python: "core" } }),
+    post("b", ["Go", "Python"], { role: "ML engineer", priority: { python: "core" } }),
+  ]);
+  assert.deepEqual(
+    list.map((s) => [s.label, s.count, s.core]),
+    [
+      ["Python", 2, 2],
+      ["Go", 2, 0],
+    ],
+  );
+  assert.deepEqual(list[0].roles, ["Forward Deployed Engineer", "ML engineer"]);
 });

@@ -115,6 +115,7 @@ export function trainingDb(opts: CapDbOptions = {}): WriteDb {
   ];
   if (!opts.withoutTables?.includes("training_review")) db.training_review = [];
   db.skill_post = [];
+  db.skill_post_image_inbox = [];
   db.prep_entry = [];
   return w;
 }

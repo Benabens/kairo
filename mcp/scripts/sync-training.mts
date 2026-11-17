@@ -25,7 +25,7 @@ const ENTRY = [
   'export { trainingItems, lastPassages, nextPassage, trainingDay, companyMatchKey, TRAINING_TIME_ZONE } from "./training/items";',
   'export { REAL_QUESTIONS, validateRealQuestions } from "./training/real-questions";',
   'export { normalizeTag, tagLabel, vocabularyKey, isTagKey } from "./questions/tags";',
-  'export { citedSkills, cleanSkills, skillKey, MAX_SKILLS } from "./leviers/veille";',
+  'export { citedSkills, cleanSkills, skillKey, cleanSourceUrl, cleanPriority, cleanProjects, cleanSources, projectProgress, priorityOf, PRIORITY_LABELS, SKILL_PRIORITIES, MAX_SKILLS, MAX_PROJECTS, MAX_SOURCES, MAX_NOTES, MAX_ROLE } from "./leviers/veille";',
 ].join("\n");
 
 const OPTIONS = {

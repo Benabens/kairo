@@ -239,6 +239,13 @@ const PATHS = {
       <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
     </>
   ),
+  // Lucide « panel-left » : replier / déplier la barre latérale (17/11).
+  sidebar: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

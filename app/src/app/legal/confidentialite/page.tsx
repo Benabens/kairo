@@ -69,8 +69,11 @@ export default function ConfidentialitePage() {
           </li>
           <li>
             <b>Veille compétences</b> — les posts que vous gardez : votre résumé, les compétences qu&apos;ils citent,
-            leur lien, leur date et le nom de leur auteur tel qu&apos;il est publié. Pour repérer les compétences
-            recherchées ; vous retirez une fiche à tout moment. Base : exécution du contrat.
+            leur lien, leur date et le nom de leur auteur tel qu&apos;il est publié ; pour une cible, le rôle visé, les
+            priorités, les projets à faire, les sources citées, vos notes et, si vous l&apos;ajoutez, la capture du post
+            (image gardée dans un espace privé de votre compte, montrée par un lien qui expire au bout d&apos;une heure). Pour
+            repérer les compétences recherchées ; vous retirez une fiche ou sa capture à tout moment. Base : exécution du
+            contrat.
           </li>
           <li>
             <b>Suivi des e-mails de recruteurs</b> — si vous faites suivre vos e-mails de recruteurs à votre

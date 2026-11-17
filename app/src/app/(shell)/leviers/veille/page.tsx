@@ -9,5 +9,13 @@ export default async function VeilleRoute({ searchParams }: { searchParams: Prom
   const [read, sp] = await Promise.all([fetchVeille(), searchParams]);
   const raw = Array.isArray(sp.competence) ? sp.competence[0] : sp.competence;
   const skill = typeof raw === "string" && /^[a-z0-9+#.][a-z0-9+#.-]{0,79}$/.test(raw) ? raw : null;
-  return <VeillePage key={read.available ? read.posts.length : "off"} initial={read.available ? read.posts : []} available={read.available} skill={skill} />;
+  return (
+    <VeillePage
+      key={read.available ? read.posts.length : "off"}
+      initial={read.available ? read.posts : []}
+      images={read.available ? read.images : {}}
+      available={read.available}
+      skill={skill}
+    />
+  );
 }

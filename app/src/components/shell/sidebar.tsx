@@ -9,10 +9,12 @@
  * ≤ 920 px : rail d'icônes de 64 px, le libellé en bulle au survol et au focus (le nom du lien est porté
  * par `aria-label`, qui commence par le libellé visible). Chaque entrée mène à un écran qui existe,
  * jamais à une section d'un autre écran.
+ * Au-dessus de 920 px, la barre se replie en ce même rail (17/11) : bouton en tête, ou ⌘\ (Ctrl+\
+ * ailleurs) ; le choix est gardé sur l'appareil et posé avant le premier rendu (`lib/sidebar.ts`).
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SPACES } from "@/lib/constants";
 import { inProgressCount } from "@/lib/pipeline-funnel";
 import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
@@ -21,6 +23,9 @@ import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
 import { supabaseConfigured } from "@/lib/supabase";
 import { setTheme, useTheme } from "@/lib/theme-client";
+import { isSidebarShortcut, SIDEBAR_WIDE } from "@/lib/sidebar";
+import { getSidebar, setSidebar, useSidebar } from "@/lib/sidebar-client";
+import { typingIn } from "@/lib/questions/keys";
 import { userInitials, userPrimaryLine, userSecondaryLine } from "@/lib/user";
 import { useAgendaEntries } from "@/components/agenda/use-agenda";
 import { upcomingOf } from "@/lib/agenda/agenda";
@@ -44,6 +49,53 @@ function RailLink({ href, icon, label, active, badge, hint, title }: { href: str
       <span className="side-label" aria-hidden="true">{label}</span>
       {badge ? <span className="rail-badge" aria-hidden="true">{badgeText(badge)}</span> : null}
     </Link>
+  );
+}
+
+/** Mac (⌘) ou autre (Ctrl) : lu dans le navigateur, « Mac » au rendu serveur. */
+function isMacPlatform(): boolean {
+  return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+}
+const noSubscribe = () => () => {};
+
+/**
+ * Replier / déplier la barre (au-dessus de 920 px). Un clic glisse ; ⌘\ (Ctrl+\) change d'un coup,
+ * jamais pendant une saisie. `aria-expanded` dit l'état de la barre qu'il commande.
+ */
+function SidebarToggle({ controls }: { controls: string }) {
+  const state = useSidebar();
+  const mac = useSyncExternalStore(noSubscribe, isMacPlatform, () => true);
+  const keys = mac ? "⌘\\" : "Ctrl+\\";
+
+  useEffect(() => {
+    const onMac = isMacPlatform();
+    function onKey(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.repeat || !isSidebarShortcut(e, onMac) || typingIn(e.target)) return;
+      if (!window.matchMedia(SIDEBAR_WIDE).matches) return;
+      e.preventDefault();
+      setSidebar(getSidebar() === "collapsed" ? "expanded" : "collapsed");
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const collapsed = state === "collapsed";
+  const label = collapsed ? "Déplier la barre latérale" : "Replier la barre latérale";
+  return (
+    <button
+      type="button"
+      className="side-toggle"
+      aria-label={label}
+      aria-expanded={!collapsed}
+      aria-controls={controls}
+      aria-keyshortcuts={mac ? "Meta+\\" : "Control+\\"}
+      onClick={() => setSidebar(collapsed ? "expanded" : "collapsed", { animate: true })}
+    >
+      <Icon name="sidebar" size={16} />
+      <span className="side-tip" aria-hidden="true">
+        {collapsed ? "Déplier" : "Replier"} <kbd>{keys}</kbd>
+      </span>
+    </button>
   );
 }
 
@@ -92,10 +144,13 @@ export function Sidebar() {
   const scanText = state.scanning ? "Scan en cours…" : lastRun ? `Dernier scan ${formatRelative(lastRun.startedAt)}` : "Aucun scan pour l'instant";
 
   return (
-    <aside className="sidebar sbar" aria-label="Navigation principale">
-      <Link className="brand" href="/" aria-label="Kairo — accueil">
-        <KairoMark className="mark" size={32} />
-      </Link>
+    <aside className="sidebar sbar" id="kairo-sidebar" aria-label="Navigation principale">
+      <div className="side-top">
+        <Link className="brand" href="/" aria-label="Kairo — accueil">
+          <KairoMark className="mark" size={32} />
+        </Link>
+        <SidebarToggle controls="kairo-sidebar" />
+      </div>
 
       <button className="side-search" type="button" onClick={() => window.dispatchEvent(new Event("kairo:open-cmdk"))} aria-label="Rechercher (Cmd K)">
         <Icon name="search" size={18} />

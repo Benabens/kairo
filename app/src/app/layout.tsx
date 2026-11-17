@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { Analytics } from "@/components/analytics";
 import { siteUrl } from "@/lib/site-url";
 import { DEFAULT_THEME, THEME_BOOT } from "@/lib/theme";
+import { SIDEBAR_BOOT } from "@/lib/sidebar";
 import "./globals.css";
 // DA « AIApply » (proposition du 25/10, choix de Ben du 26/10 — docs/refonte-aiapply/RAPPORT.md) : chargée
 // APRÈS globals.css, elle en reprend les composants dans la DA de la référence.
@@ -91,7 +92,8 @@ export default function RootLayout({
     // premier rendu (lib/theme.ts) — d'où suppressHydrationWarning sur <html> seulement.
     <html lang="fr" className={`${outfit.variable} ${jetbrainsMono.variable}`} data-theme={DEFAULT_THEME} suppressHydrationWarning>
       <body>
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        {/* Thème et barre latérale repliée posés avant le premier rendu (lib/theme.ts, lib/sidebar.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT + ";" + SIDEBAR_BOOT }} />
         {children}
         <Toaster
           position="bottom-center"

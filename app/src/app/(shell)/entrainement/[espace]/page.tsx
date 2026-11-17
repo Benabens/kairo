@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BankFrame, QuestionsUnavailable } from "@/components/questions/bank-frame";
 import { QuestionsPage } from "@/components/questions/questions-page";
-import { RealList } from "@/components/training/real-list";
 import { StandingLine } from "@/components/training/standing-page";
 import { Icon } from "@/components/ui/icons";
 import { fetchBank } from "@/lib/questions/actions";
@@ -59,7 +58,8 @@ export default async function SpaceRoute({ params, searchParams }: Props) {
           <section className="dcard">
             <p className="dempty">
               Aucune de tes questions n&apos;est rangée ici pour l&apos;instant. Note un entretien : chacune de ses questions arrive dans son
-              espace, et tu peux la déplacer depuis sa fiche.{catalogue.length ? " Les questions vues en vrai ci-dessous se travaillent déjà." : ""}
+              espace, et tu peux la déplacer depuis sa fiche.
+              {catalogue.length ? " Les questions vues en vrai chez de vraies firmes (Leviers › Vues en vrai) arrivent déjà dans tes séances." : ""}
             </p>
             <div className="dcard-foot">
               <Link className="btn btn-ghost btn-sm" href="/entretiens">
@@ -68,9 +68,7 @@ export default async function SpaceRoute({ params, searchParams }: Props) {
             </div>
           </section>
         }
-      >
-        <RealList questions={catalogue} passages={bank.passages} today={bank.today} />
-      </QuestionsPage>
+      />
     </BankFrame>
   );
 }

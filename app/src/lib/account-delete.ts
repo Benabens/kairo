@@ -4,9 +4,9 @@
  * testées sans réseau.
  */
 
-/** Tous les compartiments rangés `<compte>/…` (050, 142, 179). La base refuse d'effacer leurs
+/** Tous les compartiments rangés `<compte>/…` (050, 142, 179, 222). La base refuse d'effacer leurs
  * objets en SQL (déclencheur `protect_objects_delete`) : ils partent par l'API Storage. */
-export const ACCOUNT_BUCKETS = ["apply-documents", "apply-captures", "cv-adapted", "interview-files"] as const;
+export const ACCOUNT_BUCKETS = ["apply-documents", "apply-captures", "cv-adapted", "interview-files", "skill-post-images"] as const;
 
 const PAGE = 1000;
 

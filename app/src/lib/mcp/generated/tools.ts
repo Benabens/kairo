@@ -190,6 +190,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": true
     },
     {
+      "name": "modifier_veille",
+      "title": "Modifier une fiche de veille",
+      "write": true
+    },
+    {
       "name": "mon_cv",
       "title": "Mon CV : les lignes",
       "write": false
@@ -272,6 +277,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
     {
       "name": "retirer_du_pipeline",
       "title": "Retirer une candidature jamais envoyée",
+      "write": true
+    },
+    {
+      "name": "retirer_veille",
+      "title": "Retirer une fiche de veille",
       "write": true
     },
     {

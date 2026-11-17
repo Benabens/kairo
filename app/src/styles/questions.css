@@ -5,28 +5,49 @@
    `.dcard`, tokens seulement (DESIGN.md › Entretiens › Questions).
    ========================================================================== */
 
-/* ---- Colonne secondaire (la « sidebar dans la sidebar ») ---- */
-.ivq { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 28px; align-items: start; }
+/* ---- Navigation : une barre d'onglets en tête de page (17/11 — plus de « sidebar dans la sidebar ») ----
+   Mes entretiens | Où j'en suis · les trois espaces · Préparation. Soulignés comme `.ivq-seg` ; elle défile
+   à l'horizontale si la page est étroite, jamais sur deux lignes (`.ivq-tabs` l'emporte sur training.css). */
+.ivq-tabs { margin: 0 0 20px; }
+.ivq-tabs .ivq-sections {
+  display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 2px;
+  margin: 0; padding: 0; border: 0; overflow-x: auto; scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--line-soft);
+}
+.ivq-tabs .ivq-sections li { flex: none; display: flex; align-items: center; }
+.ivq-tabs .ivq-sections .ivq-tab-sep::before { content: ""; width: 1px; height: 16px; margin: 0 8px; background: var(--line); }
+.ivq-tabs .ivq-sections a {
+  position: relative; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px;
+  border-radius: 0; background: none; font-size: 1.3rem; font-weight: 500; color: var(--ink-3); white-space: nowrap;
+  transition: color var(--t-fast);
+}
+.ivq-tabs .ivq-sections a:hover, .ivq-tabs .ivq-sections a.on { background: none; color: var(--ink); }
+.ivq-tabs .ivq-sections a.on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; border-radius: var(--r-0); background: var(--accent); }
+.ivq-tabs .ivq-sections a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -6px; border-radius: var(--r-2); }
+.ivq-tabs .ivq-sections .n { font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-4); }
+.ivq-tabs .ivq-sections a.on .n, .ivq-tabs .ivq-sections a:hover .n { color: var(--ink-3); }
+
+/* ---- Contenu, et à gauche la colonne de filtres d'un espace (compétences, épreuve, entreprise, état) ---- */
+.ivq { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+.ivq.has-facets { grid-template-columns: 196px minmax(0, 1fr); }
 .ivq-main { min-width: 0; }
 .ivq-nav {
   position: sticky; top: 0; max-height: calc(100dvh - 48px); overflow-y: auto; scrollbar-width: thin;
-  padding: 4px 2px 24px 0;
+  padding: 0 2px 24px 0;
 }
-.ivq-sections { display: flex; flex-direction: column; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
-.ivq-sections a, .ivq-group a {
-  display: flex; align-items: center; gap: 8px; min-width: 0; height: 30px; padding: 0 10px;
-  border-radius: var(--r-2); font-size: 1.3rem; font-weight: 500; color: var(--ink-2);
+.ivq-group a {
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 10px;
+  border-radius: var(--r-2); font-size: 1.25rem; font-weight: 400; color: var(--ink-2);
   transition: background var(--t-fast), color var(--t-fast);
 }
-.ivq-sections a:hover, .ivq-group a:hover { background: var(--hover); color: var(--ink); }
-.ivq-sections a.on { background: var(--hover); color: var(--ink); }
-.ivq-sections a:focus-visible, .ivq-group a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
-.ivq-sections .n, .ivq-group .n { margin-left: auto; font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-4); }
-.ivq-sections a.on .n, .ivq-sections a:hover .n { color: var(--ink-3); }   /* sur --hover, ink-4 n'est pas garanti à 4,5:1 */
+.ivq-group a:hover { background: var(--hover); color: var(--ink); }
+.ivq-group a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.ivq-group .n { margin-left: auto; font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-4); }
+.ivq-group a:hover .n { color: var(--ink-3); }   /* sur --hover, ink-4 n'est pas garanti à 4,5:1 */
 .ivq-group { padding-top: 16px; }
+.ivq-group:first-child { padding-top: 2px; }
 .ivq-group h2 { padding: 0 10px 6px; font-size: 1.15rem; font-weight: 600; color: var(--ink-3); }
 .ivq-group ul { display: flex; flex-direction: column; gap: 1px; }
-.ivq-group a { height: 28px; font-size: 1.25rem; font-weight: 400; }
 .ivq-group a .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ivq-group a.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
 .ivq-group a.on .n { color: var(--ink-2); }   /* sur accent-soft, ink-4 ne tient pas 4,5:1 */
@@ -189,14 +210,11 @@
 .iv-kinds .ivq-seg { margin-left: 0; }
 .iv-kinds .ivq-seg.sort { margin-left: auto; }
 
-/* ---- Moins de 1000 px : la colonne passe en tête, le reste se replie dans « Parcourir » ---- */
+/* ---- Moins de 1000 px : les filtres passent en tête, repliés dans « Parcourir les questions » ---- */
 @media (max-width: 999px) {
-  .ivq { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ivq, .ivq.has-facets { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ivq-tabs { margin-bottom: 14px; }
   .ivq-nav { position: static; max-height: none; overflow: visible; padding: 0; }
-  .ivq-sections { flex-direction: row; gap: 4px; margin-bottom: 10px; padding-bottom: 0; }
-  .ivq-sections a { position: relative; height: 36px; padding: 0 8px; border-radius: 0; }
-  .ivq-sections a.on, .ivq-sections a:hover { background: none; }
-  .ivq-sections a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: var(--r-0); background: var(--accent); }
   .ivq-facets { display: none; }
   .ivq-browse { display: block; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-panel); }
   .ivq-browse > summary {
@@ -216,7 +234,9 @@
   .ivq-states button kbd { display: none; }
 }
 @media (max-width: 640px) {
-  .ivq-sections a { padding: 0 6px; font-size: 1.25rem; white-space: nowrap; }
+  .ivq-tabs .ivq-sections a { padding: 0 8px; font-size: 1.25rem; }
+  .ivq-tabs .ivq-sections a.on::after { left: 6px; right: 6px; }
+  .ivq-tabs .ivq-sections .ivq-tab-sep::before { margin: 0 4px; }
   .ivq-sections .n { display: none; }
   /* Rangées d'Entretiens et de Questions : le résultat (ou l'état) passe SOUS le texte, qui garde la largeur. */
   .feed-row.iv-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; }
@@ -237,7 +257,7 @@
   .ivq-source { gap: 6px; }
 }
 @media (pointer: coarse) {
-  .ivq-sections a, .ivq-group a, .ivq-seg a, .ivq-states button, .ivq-pager a { min-height: 44px; }
+  .ivq-tabs .ivq-sections a, .ivq-group a, .ivq-seg a, .ivq-states button, .ivq-pager a { min-height: 44px; }
   .ivq-tag-acts .btn, .ivq-tagadd .field-in, .ivq-tagadd .btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

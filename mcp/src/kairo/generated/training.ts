@@ -1,6 +1,6 @@
 // Généré par `npm run sync:training` depuis app/src/lib/training/ et questions/tags.ts. Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 4781bbfa5ae3bcbe97d6ccebc4b0cb37829a7300f60b4518ccf6f43a2777823b
+// Empreinte du regroupement : 49314843ffd932b4f9477f2f6668cf28dce9c34df34e833fee3c7d6f4ad61708
 // @ts-nocheck — typé par la façade src/kairo/entrainement.ts.
 
 // ../app/src/lib/training/fsrs.ts
@@ -1624,6 +1624,12 @@ function validateRealQuestions(list, today = "9999-12-31") {
 }
 
 // ../app/src/lib/leviers/veille.ts
+var SKILL_PRIORITIES = ["core", "useful", "bonus"];
+var PRIORITY_LABELS = { core: "Indispensable", useful: "Utile", bonus: "En plus" };
+var MAX_PROJECTS = 30;
+var MAX_SOURCES = 10;
+var MAX_NOTES = 2e3;
+var MAX_ROLE = 120;
 var MAX_SKILLS = 40;
 var MAX_SKILL_LENGTH = 60;
 function skillKey(label) {
@@ -1638,6 +1644,59 @@ function cleanSkills(raw) {
   }
   return [...out.values()].slice(0, MAX_SKILLS);
 }
+function cleanSourceUrl(raw) {
+  try {
+    const u = new URL(String(raw ?? "").trim());
+    if (u.protocol !== "https:" || !u.hostname) return null;
+    u.hash = "";
+    for (const k of [...u.searchParams.keys()]) if (/^(utm_|rcm|trk|trackingId|lipi)/i.test(k)) u.searchParams.delete(k);
+    const out = u.toString();
+    return out.length <= 2e3 ? out : null;
+  } catch {
+    return null;
+  }
+}
+var line = (v, max) => {
+  const t = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max).trim() : "";
+  return t || null;
+};
+var isPriority = (v) => v === "core" || v === "useful" || v === "bonus";
+function cleanPriority(skills, raw) {
+  const byKey = new Map(skills.map((s) => [skillKey(s), s]));
+  const out = {};
+  for (const [name, level] of Object.entries(raw ?? {})) {
+    const label = byKey.get(skillKey(String(name)));
+    if (label && isPriority(level) && !(label in out)) out[label] = level;
+  }
+  return out;
+}
+function cleanProjects(raw) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const r of raw ?? []) {
+    const title = line(r?.title, 200);
+    if (!title || seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    out.push({ title, detail: line(r?.detail, 500), done: r?.done === true });
+    if (out.length >= MAX_PROJECTS) break;
+  }
+  return out;
+}
+function cleanSources(raw) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const r of raw ?? []) {
+    const url = typeof r?.url === "string" ? cleanSourceUrl(r.url) : null;
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url, title: line(r?.title, 200), author: line(r?.author, 200) });
+    if (out.length >= MAX_SOURCES) break;
+  }
+  return out;
+}
+function projectProgress(post) {
+  return { done: post.projects.filter((p) => p.done).length, total: post.projects.length };
+}
 function citedSkills(posts) {
   const by = /* @__PURE__ */ new Map();
   for (const p of posts) {
@@ -1645,9 +1704,11 @@ function citedSkills(posts) {
     for (const label of cleanSkills(p.skills)) {
       const key = skillKey(label);
       let c = by.get(key);
-      if (!c) by.set(key, (c = { key, label, count: 0, lastOn: day, posts: [], names: /* @__PURE__ */ new Map() }));
+      if (!c) by.set(key, (c = { key, label, count: 0, core: 0, roles: [], lastOn: day, posts: [], names: /* @__PURE__ */ new Map() }));
       if (c.posts.includes(p.id)) continue;
       c.count += 1;
+      if (priorityOf(p, label) === "core") c.core += 1;
+      if (p.role && !c.roles.includes(p.role)) c.roles.push(p.role);
       c.posts.push(p.id);
       if (day > c.lastOn) c.lastOn = day;
       c.names.set(label, (c.names.get(label) ?? 0) + 1);
@@ -1659,12 +1720,21 @@ function citedSkills(posts) {
       const written = [...names].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr"))[0]?.[0] ?? c.label;
       return { ...c, label: known ?? written };
     })
-    .sort((a, b) => b.count - a.count || b.lastOn.localeCompare(a.lastOn) || a.label.localeCompare(b.label, "fr"));
+    .sort((a, b) => b.count - a.count || b.core - a.core || b.lastOn.localeCompare(a.lastOn) || a.label.localeCompare(b.label, "fr"));
+}
+function priorityOf(post, label) {
+  const key = skillKey(label);
+  for (const [name, level] of Object.entries(post.priority ?? {})) if (skillKey(name) === key) return level;
+  return null;
 }
 
 export {
   citedSkills,
+  cleanPriority,
+  cleanProjects,
   cleanSkills,
+  cleanSources,
+  cleanSourceUrl,
   companyMatchKey,
   GRADE_LABELS,
   GRADES,
@@ -1675,12 +1745,20 @@ export {
   lastPassages,
   MASTERED_STABILITY,
   MAX_INTERVAL,
+  MAX_NOTES,
+  MAX_PROJECTS,
+  MAX_ROLE,
   MAX_SKILLS,
+  MAX_SOURCES,
   nextPassage,
   normalizeTag,
+  PRIORITY_LABELS,
   pickNext,
+  priorityOf,
+  projectProgress,
   REAL_QUESTIONS,
   RETENTION,
+  SKILL_PRIORITIES,
   SPACE_LABELS,
   SPACES,
   schedule,

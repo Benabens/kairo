@@ -6,59 +6,76 @@ import { assertWriteAccess, stableUuid, writeError } from "../../kairo/ecritures
 import { trainingDay } from "../../kairo/entrainement.js";
 import { PAS_ENCORE } from "../../kairo/lecture.js";
 import { inline } from "../../kairo/tiers.js";
-import { cleanSkills, VEILLE_COLUMNS } from "../../kairo/veille.js";
-import { confirmer } from "./_ecriture.js";
+import { cleanSkills, cleanSourceUrl, colonneAbsente } from "../../kairo/veille.js";
+import { depositImage, IMAGE_BASE64_MAX, type Image, imagePath } from "../../kairo/veille-capture.js";
+import { CIBLE_INPUT, captureDe, cibleDe, FICHE_SORTIE, ficheSortie, imageDe, resumeCible } from "./_veille.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Une adresse de post sans suivi (`?utm…`, `#…`), pour ne pas garder deux fois le même post. */
-function cleanUrl(raw: string): string {
-  const u = new URL(raw);
-  u.hash = "";
-  for (const k of [...u.searchParams.keys()]) if (/^(utm_|rcm|trk|trackingId|lipi)/i.test(k)) u.searchParams.delete(k);
-  return u.toString();
-}
 
 export default defineTool({
   name: "ajouter_veille",
   title: "Ajouter une fiche de veille",
   description:
-    "Garde un post (LinkedIn le plus souvent) en fiche de veille dans Leviers › Veille compétences : un résumé court dans tes " +
-    "mots (≤ 600 caractères), les compétences et outils QUE LE POST CITE (jamais déduits ni ajoutés), son auteur, son adresse et " +
-    "sa date quand on les connaît. Un post déjà gardé (même adresse) n'est pas ajouté deux fois. Demande la confirmation avant " +
-    "d'écrire ; annulable 7 jours par `annuler`.",
+    "Garde un post (LinkedIn le plus souvent) ou une roadmap en fiche dans Leviers › Veille compétences de Kairo. Simple post : " +
+    "un résumé court dans tes mots (≤ 600 caractères) et les compétences et outils QUE LE POST CITE (jamais déduits ni ajoutés), " +
+    "avec son auteur, son adresse et sa date quand on les connaît. Cible de compétences (« ce que je viserais pour devenir " +
+    "<rôle> ») : ajoute `role`, et selon ce que dit le post `priorites` (indispensable / utile / bonus), `projets` à faire, " +
+    "`sources` citées (titre, adresse, auteur), `notes`, et la capture du post (`image_url` d'une image publique, ou " +
+    "`image_base64`). Écrit sans demander de confirmation (fiche privée du compte, rien d'autre ne change) et s'annule 7 jours " +
+    "par `annuler`. Un post déjà gardé (même adresse) n'est pas ajouté deux fois : pour le compléter, `modifier_veille`.",
   input: z.object({
-    resume: z.string().trim().min(10).max(600).describe("Ce que dit le post, en une à trois phrases."),
+    resume: z.string().trim().min(10).max(600).describe("Ce que dit le post, en une à trois phrases, dans tes mots."),
     competences: z
       .array(z.string().trim().min(1).max(60))
       .min(1)
       .max(40)
       .describe("Compétences et outils cités par le post, tels qu'il les nomme (« Python », « RAG », « Kubernetes »)."),
-    auteur: z.string().trim().min(1).max(200).optional(),
+    auteur: z.string().trim().min(1).max(200).optional().describe("L'auteur du post."),
     lien: z.string().trim().url().max(2000).optional().describe("Adresse du post (https)."),
     date_post: z.string().trim().regex(DAY, "AAAA-MM-JJ").optional().describe("Jour du post, s'il est connu (AAAA-MM-JJ)."),
+    ...CIBLE_INPUT,
+    image_url: z
+      .string()
+      .trim()
+      .url()
+      .max(2000)
+      .optional()
+      .describe("Adresse https publique de la capture ou de l'image du post (PNG, JPEG ou WebP, 4 Mo au plus)."),
+    image_base64: z
+      .string()
+      .max(IMAGE_BASE64_MAX)
+      .optional()
+      .describe("La capture du post encodée en base64 (préfixe « data:image/png;base64, » admis), si tu as ses octets. 4 Mo au plus."),
   }),
   output: z.object({
-    statut: z.enum(["ajoutee", "deja_la", "refusee"]).describe("deja_la = ce post est déjà gardé : rien d'écrit ; refusee = rien d'écrit."),
-    fiche: z.object({ id: z.string().nullable(), resume: z.string(), competences: z.array(z.string()) }),
+    statut: z
+      .enum(["ajoutee", "deja_la"])
+      .describe("deja_la = ce post est déjà gardé : rien d'écrit (`modifier_veille` pour le compléter)."),
+    fiche: FICHE_SORTIE,
+    capture: z
+      .object({ statut: z.enum(["gardee", "aucune", "refusee"]), raison: z.string().nullable() })
+      .describe("refusee = la fiche est gardée SANS la capture, pour la raison donnée."),
     annulation: annulationRef,
     message: z.string(),
   }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  solo:
+    "garder un post dans sa veille ne touche qu'une fiche privée du compte, sans effet ailleurs, à la demande de la personne ; " +
+    "la fiche s'annule 7 jours par `annuler`.",
 
   async run(ctx, input) {
     const skills = cleanSkills(input.competences);
     if (skills.length === 0) throw new KairoError("entree_invalide", "Indique au moins une compétence citée par le post.");
+    if (input.image_url && input.image_base64)
+      throw new KairoError("entree_invalide", "Donne la capture une seule fois : image_url OU image_base64.");
     let url: string | null = null;
     if (input.lien) {
-      if (!/^https:\/\//i.test(input.lien)) throw new KairoError("entree_invalide", "L'adresse du post doit commencer par https://.");
-      url = cleanUrl(input.lien);
+      url = cleanSourceUrl(input.lien);
+      if (!url) throw new KairoError("entree_invalide", "L'adresse du post doit commencer par https://.");
     }
     const resume = input.resume.replace(/\s+/g, " ").trim();
-    const out = {
-      fiche: { id: null as string | null, resume: inline(resume, 600), competences: skills },
-      annulation: null as AnnulationRef,
-    };
+    const cible = cibleDe(input, skills);
+
     if (url) {
       const { data, error } = await ctx.db.from("skill_post").select("id").eq("source_url", url).limit(1);
       if (error) {
@@ -68,60 +85,82 @@ export default defineTool({
       const found = (data ?? []) as { id: string }[];
       if (found.length) {
         return {
-          ...out,
-          fiche: { ...out.fiche, id: found[0].id },
           statut: "deja_la" as const,
-          message: "Ce post est déjà dans ta veille : rien n'a été ajouté.",
+          fiche: { id: found[0].id, resume: inline(resume, 600), competences: skills, role: cible.role, capture: false },
+          capture: { statut: "aucune" as const, raison: null },
+          annulation: null as AnnulationRef,
+          message: "Ce post est déjà dans ta veille : rien n'a été ajouté. Pour le compléter : `modifier_veille`.",
         };
       }
     }
     await assertWriteAccess(ctx.db);
-    const apercu = [{ objet: "Veille compétences", avant: null, apres: `+ « ${inline(resume, 120)} » [${skills.join(", ")}]` }];
-    if (
-      (await confirmer(ctx, `Garder ce post dans ta veille (${skills.length} compétence${skills.length > 1 ? "s" : ""}) ?`, apercu)) ===
-      "refuse"
-    ) {
-      return { ...out, statut: "refusee" as const, message: "Tu n'as pas confirmé : rien n'a été ajouté." };
-    }
+    // La capture se lit AVANT d'écrire : base64 invalide → rien d'écrit ; adresse injoignable → fiche sans capture.
+    const capture = await captureDe(ctx, input);
+    const image: Image | null = capture.image;
+
     const id = stableUuid(ctx.user.userId, "ajouter_veille", url ?? resume);
-    const row = {
+    const row: Record<string, unknown> = {
       id,
       summary: resume,
-      skills,
+      skills: cible.skills,
       author: input.auteur ?? null,
       source_url: url,
       posted_on: input.date_post ?? null,
       // Le jour de Lausanne, pas celui (UTC) de la base.
       saved_on: trainingDay(ctx.clock.now()),
       origin: "mcp",
+      ...cible.colonnes,
+      ...(image ? imageDe(imagePath(ctx.user.userId, id, image.mime), image) : {}),
     };
-    const ins = await ctx.db.from("skill_post").insert(row).select(VEILLE_COLUMNS).single();
+    const ins = await ctx.db.from("skill_post").insert(row).select("id").single();
     if (ins.error) {
       if (ins.error.code === "23505") {
         return {
-          ...out,
-          fiche: { ...out.fiche, id },
           statut: "deja_la" as const,
-          message: "Ce post est déjà dans ta veille : rien n'a été ajouté.",
+          fiche: { id, resume: inline(resume, 600), competences: skills, role: cible.role, capture: false },
+          capture: { statut: "aucune" as const, raison: null },
+          annulation: null as AnnulationRef,
+          message: "Ce post est déjà dans ta veille : rien n'a été ajouté. Pour le compléter : `modifier_veille`.",
         };
+      }
+      if (colonneAbsente(ins.error) && Object.keys(cible.colonnes).length + (image ? 1 : 0) > 0) {
+        throw new KairoError(
+          "indisponible",
+          "Les cibles de compétences (rôle, projets, capture) ne sont pas encore ouvertes sur ton compte.",
+        );
       }
       if (/skill_post_cap/.test(ins.error.message ?? ""))
         throw new KairoError("quota_depasse", "2 000 fiches de veille au plus par compte.");
       throw writeError(ins.error);
     }
-    const depuis = (ins.data as { updated_at?: string } | null)?.updated_at;
+    let captureOut = capture.sortie;
+    if (image) {
+      try {
+        await depositImage(ctx.db, id, image);
+      } catch (e) {
+        // La fiche est écrite : la capture seule manque. On le dit, la fiche reste.
+        await ctx.db.from("skill_post").update({ image_path: null, image_mime: null, image_bytes: null, image_sha256: null }).eq("id", id);
+        Object.assign(row, { image_path: null, image_mime: null, image_bytes: null, image_sha256: null });
+        captureOut = { statut: "refusee", raison: e instanceof KairoError ? e.message : "La capture n'a pas pu être déposée." };
+      }
+    }
     const journal = new Journal();
-    journal
-      .unite(`Fiche de veille « ${inline(resume, 100)} »`, "gardée", "retirée")
-      .ajout("skill_post", id, depuis ? { depuis } : { ecrit: row });
+    // Gardée par ce qui a été écrit : un changement fait depuis (un projet coché dans l'app) la protège.
+    journal.unite(`Fiche de veille « ${inline(cible.role ?? resume, 100)} »`, "gardée", "retirée").ajout("skill_post", id, { ecrit: row });
     const annulation = await enregistrer(ctx, "ajouter_veille", journal);
-    ctx.log.info("écriture", { action: "ajouter_veille", competences: skills.length });
+    ctx.log.info("écriture", {
+      action: "ajouter_veille",
+      competences: skills.length,
+      cible: Boolean(cible.role),
+      capture: captureOut.statut,
+    });
+    const fiche = ficheSortie(id, resume, cible.skills, cible.role, captureOut.statut === "gardee");
     return {
-      ...out,
-      fiche: { ...out.fiche, id },
-      annulation,
       statut: "ajoutee" as const,
-      message: `Fiche gardée dans ta veille : ${skills.join(", ")}.`,
+      fiche,
+      capture: captureOut,
+      annulation,
+      message: resumeCible("Fiche gardée dans ta veille", fiche, cible, captureOut),
     };
   },
 

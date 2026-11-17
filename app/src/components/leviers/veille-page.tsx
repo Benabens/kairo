@@ -3,32 +3,38 @@
 /**
  * Leviers › Veille compétences : une fiche par post gardé (LinkedIn le plus souvent) — le résumé
  * dans tes mots, les compétences et outils QUE LE POST CITE, son auteur, son lien, sa date — et
- * les compétences les plus citées, toutes fiches confondues. Une compétence se clique : les
- * fiches qui la citent. Depuis Claude : « ajoute ce post à ma veille » (`ajouter_veille`).
+ * les compétences les plus demandées, toutes fiches confondues. Une fiche peut être une CIBLE
+ * (« ce que je viserais pour devenir <rôle> », 222) : capture, priorités, projets cochables,
+ * sources. Une compétence se clique : les fiches qui la citent. Depuis Claude ou ChatGPT :
+ * « ajoute ce post à ma veille » (`ajouter_veille`).
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { formatDateShort } from "@/lib/format";
-import { addPostAction, deletePostAction, restorePostAction, type PostDraft } from "@/lib/leviers/veille-actions";
+import { addPostAction, clearImageAction, deletePostAction, editPostAction, restorePostAction, type PostDraft } from "@/lib/leviers/veille-actions";
 import { citedSkills, cleanSkills, skillKey, type SkillPost } from "@/lib/leviers/veille";
 import { Icon } from "@/components/ui/icons";
 import { LeviersTabs } from "./leviers-tabs";
+import { host, TargetCard } from "./veille-target";
 
 const day = (d: string) => formatDateShort(`${d}T12:00:00Z`);
 const ORIGIN: Record<SkillPost["origin"], string | null> = { app: null, mcp: "depuis Claude", vault: "depuis ton vault" };
 const EMPTY: PostDraft = { summary: "", skills: "", author: "", url: "", postedOn: "" };
 
-function host(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
-
-export function VeillePage({ initial, available, skill }: { initial: SkillPost[]; available: boolean; skill: string | null }) {
+export function VeillePage({
+  initial,
+  images,
+  available,
+  skill,
+}: {
+  initial: SkillPost[];
+  /** URL signée de la capture, par fiche. */
+  images: Record<string, string>;
+  available: boolean;
+  skill: string | null;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [posts, setPosts] = useState(initial);
@@ -38,6 +44,9 @@ export function VeillePage({ initial, available, skill }: { initial: SkillPost[]
   const cited = useMemo(() => citedSkills(posts), [posts]);
   const top = cited[0]?.count ?? 0;
   const shown = skill ? posts.filter((p) => p.skills.some((s) => skillKey(s) === skill)) : posts;
+  const targets = shown.filter((p) => p.role);
+  const plain = shown.filter((p) => !p.role);
+  const coreShown = cited.slice(0, 25).some((c) => c.core > 0);
   const skillLabel = skill ? (cited.find((c) => c.key === skill)?.label ?? skill) : null;
   const preview = cleanSkills(draft.skills.split(/[,;\n]/));
 
@@ -75,6 +84,28 @@ export function VeillePage({ initial, available, skill }: { initial: SkillPost[]
     });
   }
 
+  /** Une écriture optimiste : la fiche change tout de suite, revient si la base refuse. */
+  async function change(p: SkillPost, next: SkillPost, write: () => Promise<{ ok: true; value: SkillPost } | { ok: false; error: string }>) {
+    setPosts((list) => list.map((x) => (x.id === p.id ? next : x)));
+    const res = await write();
+    if (!res.ok) {
+      setPosts((list) => list.map((x) => (x.id === p.id ? p : x)));
+      toast.error(res.error);
+      return false;
+    }
+    setPosts((list) => list.map((x) => (x.id === p.id ? res.value : x)));
+    return true;
+  }
+
+  function toggleProject(p: SkillPost, index: number, done: boolean) {
+    const projects = p.projects.map((x, i) => (i === index ? { ...x, done } : x));
+    void change(p, { ...p, projects }, () => editPostAction(p.id, { projects }));
+  }
+
+  async function clearImage(p: SkillPost) {
+    if (await change(p, { ...p, imagePath: null }, () => clearImageAction(p.id))) toast("Capture retirée de la fiche");
+  }
+
   return (
     <div className="scroll">
       <main className="inbox lv-page vl-page">
@@ -83,7 +114,8 @@ export function VeillePage({ initial, available, skill }: { initial: SkillPost[]
           <div>
             <h1>Veille compétences</h1>
             <p className="page-sum">
-              Ce que les posts que tu gardes disent des compétences recherchées : une fiche par post, et les compétences qui reviennent le plus.
+              Les posts qui disent quoi apprendre : un rôle visé, ses compétences, les projets à faire, et ce qui revient le plus d&apos;une fiche à
+              l&apos;autre. Depuis Claude ou ChatGPT, dis « ajoute ce post à ma veille » avec sa capture.
             </p>
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setAdding(true)} disabled={!available || adding}>
@@ -155,7 +187,8 @@ export function VeillePage({ initial, available, skill }: { initial: SkillPost[]
           <section className="dcard">
             <p className="dempty">
               Aucune fiche pour l&apos;instant. Garde un post qui parle de compétences recherchées : résume-le ici avec son lien, ou dis à Claude
-              « ajoute ce post à ma veille compétences » en collant son texte.
+              (ou ChatGPT) « ajoute ce post à ma veille » avec sa capture : le rôle visé, les compétences, les projets à faire et les sources
+              arrivent ici.
             </p>
           </section>
         ) : null}
@@ -164,7 +197,7 @@ export function VeillePage({ initial, available, skill }: { initial: SkillPost[]
           <div className="vl-grid">
             <section className="panel vl-top" aria-labelledby="vl-top-h">
               <div className="group-head">
-                <span id="vl-top-h">Les plus citées</span>
+                <span id="vl-top-h">Les plus demandées</span>
                 <span className="n">{cited.length}</span>
               </div>
               <ol className="vl-skills">
@@ -178,7 +211,14 @@ export function VeillePage({ initial, available, skill }: { initial: SkillPost[]
                         aria-current={on ? "true" : undefined}
                         scroll={false}
                       >
-                        <span className="lbl">{c.label}</span>
+                        <span className="lbl">
+                          {c.label}
+                          {c.core ? (
+                            <span className="vl-core" title={`Indispensable dans ${c.core} fiche${c.core > 1 ? "s" : ""}`}>
+                              <span className="sr-only">, indispensable dans {c.core}</span>
+                            </span>
+                          ) : null}
+                        </span>
                         <span className="vl-bar" aria-hidden="true">
                           <span style={{ width: `${Math.max(8, (c.count / top) * 100)}%` }} />
                         </span>
@@ -188,58 +228,89 @@ export function VeillePage({ initial, available, skill }: { initial: SkillPost[]
                   );
                 })}
               </ol>
-              <p className="vl-note">Une compétence compte une fois par fiche ; PostgreSQL et SQL comptent ensemble.</p>
+              <p className="vl-note">
+                Une compétence compte une fois par fiche ; PostgreSQL et SQL comptent ensemble.
+                {coreShown ? (
+                  <>
+                    {" "}
+                    <span className="vl-core" aria-hidden="true" /> dite indispensable par au moins une fiche.
+                  </>
+                ) : null}
+              </p>
             </section>
 
-            <section className="panel feed vl-posts" aria-labelledby="vl-posts-h">
-              <div className="group-head">
-                <span id="vl-posts-h">{skillLabel ? `Fiches qui citent ${skillLabel}` : "Fiches"}</span>
-                <span className="n">{shown.length}</span>
-                {skill ? (
+            <div className="vl-main">
+              {skillLabel ? (
+                <p className="vl-filter" role="status">
+                  {shown.length} fiche{shown.length > 1 ? "s citent" : " cite"} <b>{skillLabel}</b>
                   <Link className="later" href={pathname} scroll={false}>
                     Toutes les fiches
                   </Link>
-                ) : null}
-              </div>
-              {shown.map((p) => (
-                <article key={p.id} className="feed-row vl-post">
-                  <span className="f-body">
-                    <span className="vl-sum">{p.summary}</span>
-                    <span className="vl-chips">
-                      {p.skills.map((s) => (
-                        <Link
-                          key={s}
-                          href={`${pathname}?competence=${encodeURIComponent(skillKey(s))}`}
-                          className={`vl-chip${skill === skillKey(s) ? " on" : ""}`}
-                          scroll={false}
-                        >
-                          {s}
-                        </Link>
-                      ))}
-                    </span>
-                    <span className="f-meta">
-                      {p.author ? <b>{p.author}</b> : null}
-                      {p.postedOn ? <span>{p.author ? " · " : ""}post du {day(p.postedOn)}</span> : null}
-                      <span>
-                        {p.author || p.postedOn ? " · " : ""}gardé le {day(p.savedOn)}
+                </p>
+              ) : null}
+              {targets.length ? (
+                <section className="vt-list" aria-label="Cibles">
+                  {targets.map((p) => (
+                    <TargetCard
+                      key={p.id}
+                      post={p}
+                      image={p.imagePath ? (images[p.id] ?? null) : null}
+                      pathname={pathname}
+                      skill={skill}
+                      onToggleProject={(i, done) => toggleProject(p, i, done)}
+                      onClearImage={() => void clearImage(p)}
+                      onRemove={() => void remove(p)}
+                    />
+                  ))}
+                </section>
+              ) : null}
+              {plain.length ? (
+                <section className="panel feed vl-posts" aria-labelledby="vl-posts-h">
+                  <div className="group-head">
+                    <span id="vl-posts-h">{targets.length ? "Posts" : "Fiches"}</span>
+                    <span className="n">{plain.length}</span>
+                  </div>
+                  {plain.map((p) => (
+                    <article key={p.id} className="feed-row vl-post">
+                      <span className="f-body">
+                        <span className="vl-sum">{p.summary}</span>
+                        <span className="vl-chips">
+                          {p.skills.map((s) => (
+                            <Link
+                              key={s}
+                              href={`${pathname}?competence=${encodeURIComponent(skillKey(s))}`}
+                              className={`vl-chip${skill === skillKey(s) ? " on" : ""}`}
+                              scroll={false}
+                            >
+                              {s}
+                            </Link>
+                          ))}
+                        </span>
+                        <span className="f-meta">
+                          {p.author ? <b>{p.author}</b> : null}
+                          {p.postedOn ? <span>{p.author ? " · " : ""}post du {day(p.postedOn)}</span> : null}
+                          <span>
+                            {p.author || p.postedOn ? " · " : ""}gardé le {day(p.savedOn)}
+                          </span>
+                          {ORIGIN[p.origin] ? <span> · {ORIGIN[p.origin]}</span> : null}
+                        </span>
                       </span>
-                      {ORIGIN[p.origin] ? <span> · {ORIGIN[p.origin]}</span> : null}
-                    </span>
-                  </span>
-                  <span className="iv-right vl-acts">
-                    {p.sourceUrl ? (
-                      <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="vl-src">
-                        {host(p.sourceUrl)}
-                        <Icon name="external" size={12} />
-                      </a>
-                    ) : null}
-                    <button type="button" className="btn btn-subtle btn-sm" onClick={() => void remove(p)} aria-label="Retirer cette fiche">
-                      <Icon name="trash" size={13} />
-                    </button>
-                  </span>
-                </article>
-              ))}
-            </section>
+                      <span className="iv-right vl-acts">
+                        {p.sourceUrl ? (
+                          <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="vl-src">
+                            {host(p.sourceUrl)}
+                            <Icon name="external" size={12} />
+                          </a>
+                        ) : null}
+                        <button type="button" className="btn btn-subtle btn-sm" onClick={() => void remove(p)} aria-label="Retirer cette fiche">
+                          <Icon name="trash" size={13} />
+                        </button>
+                      </span>
+                    </article>
+                  ))}
+                </section>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </main>

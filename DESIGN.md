@@ -15,7 +15,12 @@ Rapport : `docs/refonte-aiapply/RAPPORT.md` ; captures `design-refs/aiapply/` (r
 - **Shell** : fond `--bg-canvas` derrière deux panneaux flottants à rayon 16 (`--r-5`) — la **sidebar « C »** de 216 px
   (logo v9, « Rechercher ⌘K », libellés en ligne, compteurs dans le libellé « Pipeline · 9 », pastilles violettes
   `--badge` = l'accent sur Aujourd'hui et Inbox seulement, pas de titres de section, « Dernier scan », avatar → menu du
-  compte) et la page. ≤ 920 px : rail d'icônes de 64 px, libellé en bulle. Plus de topbar : chaque page porte son en-tête,
+  compte) et la page. ≤ 920 px : rail d'icônes de 64 px, libellé en bulle.
+  **Repliable** au-dessus de 920 px (17/11) : bouton à droite du logo ou ⌘\ (Ctrl+\), jamais pendant une saisie → rail
+  de 56 px (icônes à la même place, libellé en bulle, compteur réduit à un point) ; choix gardé sur l'appareil
+  (`kairo.sidebar`, `data-sidebar` sur <html> avant le premier rendu, `lib/sidebar.ts`) ; un clic glisse en `--t-med`,
+  le raccourci change d'un coup. Entretiens / Entraînement : la navigation est une barre d'onglets en tête de page
+  (`SpaceFrame`), plus une deuxième colonne ; seuls les filtres d'un espace gardent une colonne à gauche. Plus de topbar : chaque page porte son en-tête,
   `PageTools` à droite (quota de l'IA, sélecteur d'espace, « Scanner » en pilule).
 - **Typo** : Outfit partout, chiffres compris (400 texte / 500 libellés / 600 titres) ; JetBrains Mono seulement pour le
   code (`--font-code` : éditeur des Entretiens, extraits, `code` / `pre`).

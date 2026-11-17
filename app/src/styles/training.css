@@ -114,8 +114,9 @@
 .trr-seen q { flex-basis: 100%; font-size: 1.2rem; font-style: italic; color: var(--ink-3); }
 
 /* ---- Leviers : onglets ---- */
-.lvt { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
-.lvt a { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 8px; font-size: 1.3rem; font-weight: 500; color: var(--ink-3); }
+.lvt { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--line-soft); overflow-x: auto; scrollbar-width: none; }
+.lvt::-webkit-scrollbar { display: none; }
+.lvt a { position: relative; flex: none; white-space: nowrap; display: inline-flex; align-items: center; height: 34px; padding: 0 8px; font-size: 1.3rem; font-weight: 500; color: var(--ink-3); }
 .lvt a:hover { color: var(--ink); }
 .lvt a.on { color: var(--ink); }
 .lvt a.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: var(--r-0); background: var(--accent); }
@@ -163,6 +164,69 @@
 .vl-src { display: inline-flex; align-items: center; gap: 4px; font-size: 1.2rem; font-weight: 500; color: var(--accent-bright); white-space: nowrap; }
 .vl-src:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .vl-posts .group-head .later { color: var(--accent-bright); }
+.vl-skills .lbl { display: inline-flex; align-items: center; gap: 6px; }
+.vl-core { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); vertical-align: 1px; }
+.vl-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.vl-filter { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 1.3rem; color: var(--ink-2); }
+.vl-filter b { font-weight: 600; color: var(--ink); }
+.vl-filter .later { font-size: 1.2rem; font-weight: 500; color: var(--accent-bright); }
+
+/* ---- Leviers › Veille : une cible de compétences (222) ---- */
+.vt-list { display: flex; flex-direction: column; gap: 16px; }
+.vt-card {
+  display: flex; flex-direction: column; gap: 18px; padding: 20px 22px 14px;
+  background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-5);
+}
+.vt-top { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 20px; align-items: start; }
+.vt-top.no-shot { grid-template-columns: minmax(0, 1fr); }
+.vt-shot {
+  position: relative; display: block; width: 132px; aspect-ratio: 4 / 5; padding: 0; overflow: hidden; cursor: zoom-in;
+  border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-inset);
+  transition: border-color var(--t-fast), transform var(--t-fast) var(--ease);
+}
+.vt-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+@media (hover: hover) and (pointer: fine) { .vt-shot:hover { border-color: var(--line-strong); } }
+.vt-shot:active { transform: scale(0.98); }
+.vt-shot:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.vt-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.vt-eyebrow { font-size: 1.1rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent-bright); }
+.vt-role { font-size: 2rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+.vt-sum { max-width: 68ch; font-size: 1.35rem; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; }
+.vt-meta { font-size: 1.15rem; color: var(--ink-3); }
+.vt-meta b { font-weight: 500; color: var(--ink-2); }
+.vt-part h3 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 1.2rem; font-weight: 600; color: var(--ink-3); }
+.vt-count { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.vt-levels { display: flex; flex-direction: column; gap: 6px; }
+.vt-level { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: baseline; gap: 10px; }
+.vt-level:only-child, .vt-level:not(:has(.vt-level-k)) { grid-template-columns: minmax(0, 1fr); }
+.vt-level-k { font-size: 1.15rem; color: var(--ink-3); }
+.vt-level .vl-chips { margin: 0; }
+.vt-level.is-core .vt-level-k { color: var(--ink); font-weight: 500; }
+.vt-level.is-core .vl-chip { border-color: var(--accent-line); color: var(--ink); }
+.vt-projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.vt-projects li { display: flex; align-items: flex-start; gap: 6px; padding: 2px 0; }
+.vt-projects .todo-check { margin: -2px 0 0 -6px; }
+.vt-project { display: flex; flex-direction: column; gap: 1px; padding-top: 3px; min-width: 0; }
+.vt-project-t { font-size: 1.3rem; line-height: 1.45; color: var(--ink); text-wrap: pretty; transition: color var(--t-fast); }
+.vt-project-d { font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); text-wrap: pretty; }
+.vt-projects li.is-done .vt-project-t { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.vt-notes { max-width: 72ch; font-size: 1.3rem; line-height: 1.55; color: var(--ink-2); white-space: pre-line; text-wrap: pretty; }
+.vt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.vt-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
+.vt-sources li { display: inline-flex; align-items: baseline; min-width: 0; }
+.vt-sources .vl-src { white-space: normal; overflow-wrap: anywhere; }
+.vt-src-by { font-size: 1.15rem; color: var(--ink-3); }
+.vt-acts { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.vt-lightbox[open] { animation: vt-in 160ms var(--ease); }
+@keyframes vt-in { from { opacity: 0; transform: scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .vt-lightbox[open] { animation: none; } .vt-shot { transition: none; } }
+@media (max-width: 640px) {
+  .vt-card { padding: 16px 16px 12px; gap: 16px; }
+  .vt-top { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; }
+  .vt-shot { width: 84px; }
+  .vt-role { font-size: 1.7rem; }
+  .vt-level { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 
 /* ---- Préparation : tes ajouts ---- */
 .prep-mine { display: flex; flex-direction: column; gap: 14px; }
@@ -213,3 +277,7 @@
 /* Une rangée de liste : le titre revient à la ligne plutôt que de déborder. */
 .trs-list .f-body, .trs-hist .f-body { min-width: 0; }
 .trs-list .f-title, .trs-hist .f-title { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---- Leviers › Vues en vrai ---- */
+.vl-page .page-sum a { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 3px; }
+.vr-counts { margin-top: 6px; font-family: var(--font-mono); font-size: 1.15rem; color: var(--ink-3); white-space: pre-wrap; }

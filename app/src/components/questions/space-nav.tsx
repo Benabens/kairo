@@ -1,14 +1,15 @@
 /**
- * La colonne secondaire d'Entretiens et de l'Entraînement (« sidebar dans la sidebar ») : UNE
- * navigation pour les deux espaces de la sidebar (Entretiens v2, 16/11) —
+ * La navigation d'Entretiens et de l'Entraînement : UNE barre d'onglets en tête de page pour les
+ * deux espaces de la sidebar (Entretiens v2, 16/11 ; onglets au lieu d'une deuxième colonne le 17/11 —
+ * la sidebar et la colonne s'empilaient) —
  *
  *   Mes entretiens · Où j'en suis · Entretien technique · Entretien fit · Code · Préparation
  *
  * « Où j'en suis » est l'accueil de l'Entraînement (`/entrainement`) ; chaque espace a sa page
  * (`/entrainement/technique|fit|code`), ses questions et sa séance. Dans un espace, de quoi s'y
  * promener : les compétences d'abord (celles du profil en tête), puis type d'épreuve, entreprise,
- * état. Sous 1000 px, la colonne passe en tête de page : les sections en onglets, le reste replié
- * dans « Parcourir les questions ».
+ * état, dans une colonne de filtres à gauche du contenu. Sous 1000 px, ces filtres se replient dans
+ * « Parcourir les questions » ; sur un téléphone, les onglets prennent leur libellé court.
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -67,29 +68,31 @@ export function SpaceFrame({
   return (
     <div className="scroll">
       <div className="page iv-page ivq-page">
-        <div className="ivq">
-          <nav className="ivq-nav" aria-label="Entretiens et entraînement">
-            <ul className="ivq-sections">
-              {sectionsOf(counts, company).map((s) => (
-                <li key={s.key} className={s.key === "standing" ? "ivq-sep" : undefined}>
-                  <Link href={s.href} aria-current={s.key === current ? "page" : undefined} className={s.key === current ? "on" : undefined}>
-                    <span className="lbl">{s.label}</span>
-                    <span className="lbl-s" aria-hidden="true">{s.short}</span>
-                    {s.count !== undefined ? <span className="n">{s.count}</span> : null}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {browse ? <div className="ivq-facets">{browse}</div> : null}
-            {browse ? (
+        <nav className="ivq-tabs" aria-label="Entretiens et entraînement">
+          <ul className="ivq-sections">
+            {sectionsOf(counts, company).map((s) => (
+              <li key={s.key} className={s.key === "standing" ? "ivq-tab-sep" : undefined}>
+                <Link href={s.href} aria-current={s.key === current ? "page" : undefined} className={s.key === current ? "on" : undefined}>
+                  <span className="lbl">{s.label}</span>
+                  <span className="lbl-s" aria-hidden="true">{s.short}</span>
+                  {s.count !== undefined ? <span className="n">{s.count}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className={browse ? "ivq has-facets" : "ivq"}>
+          {browse ? (
+            <div className="ivq-nav" role="region" aria-label="Parcourir les questions">
+              <div className="ivq-facets">{browse}</div>
               <details className="ivq-browse">
                 <summary>
                   Parcourir les questions{browseLabel ? <b> · {browseLabel}</b> : null}
                 </summary>
                 {browse}
               </details>
-            ) : null}
-          </nav>
+            </div>
+          ) : null}
           <main className="ivq-main">{children}</main>
         </div>
       </div>
