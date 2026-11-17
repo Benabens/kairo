@@ -16,6 +16,7 @@ import { levierChoices } from "@/lib/leviers/choices";
 import { GROUP_LABEL, KIND_LABEL, LEVIER_KINDS, TITLE_MAX, groupLeviers, newDraft, type Levier, type LevierKind, type LevierStatus } from "@/lib/leviers/levier";
 import { draftFromSuggestion, openSuggestions, type LevierSuggestion } from "@/lib/leviers/suggestions";
 import { useAppState, useAppStore } from "@/lib/store";
+import { LeviersTabs } from "./leviers-tabs";
 import { LevierRow } from "./levier-row";
 
 /** Les groupes repliés à l'arrivée : ce qui est terminé ne prend pas la place de ce qui avance. */
@@ -101,6 +102,7 @@ export function LeviersPage({ focusId }: { focusId: string | null }) {
   return (
     <div className="scroll">
       <main className="inbox lv-page">
+        <LeviersTabs current="leviers" />
         <div className="inbox-head lv-head">
           <div>
             <h1 ref={headingRef} tabIndex={-1}>

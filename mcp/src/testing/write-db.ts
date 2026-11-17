@@ -27,6 +27,10 @@ export interface WriteDbOptions {
   withoutUndoTable?: boolean;
   /** Appelé à chaque `kairo_has_access()` : simule ce qui se passe ENTRE la lecture et l'écriture. */
   onAccessCheck?(db: FakeDb): void;
+  /** Tables absentes de la base (migration pas encore appliquée) : PostgREST répond `PGRST205`. */
+  withoutTables?: string[];
+  /** Refus en plus, après ceux du banc (déclencheurs d'une migration : `skill_post_source_one`…). */
+  fault?(op: string, table: string, payload: unknown, db: FakeDb): FakeDbError | undefined;
   /** Fonctions SQL en plus (lectures de la phase 5b : `company_open_offers`…), à côté de celles d'écriture. */
   rpc?: Record<string, (args: Record<string, unknown>, db: FakeDb) => unknown>;
 }
@@ -125,6 +129,9 @@ export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
       if (table === "mcp_undo" && opts.withoutUndoTable) {
         return { code: "PGRST205", message: "Could not find the table 'public.mcp_undo' in the schema cache" };
       }
+      if (opts.withoutTables?.includes(table)) {
+        return { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` };
+      }
       if (!access && op !== "select" && op !== "rpc" && table !== "mcp_task") {
         return { code: "42501", message: 'new row violates row-level security policy "paywall"' };
       }
@@ -150,7 +157,7 @@ export function writeDb(today: string, opts: WriteDbOptions = {}): WriteDb {
           }
         }
       }
-      return undefined;
+      return opts.fault?.(op, table, payload, base);
     },
   }) as unknown as SupabaseClient;
 

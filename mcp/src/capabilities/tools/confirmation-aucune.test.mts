@@ -64,6 +64,10 @@ describe("mode aucune — client sans élicitation (2026-07-28)", () => {
       assert.ok(CONFIRME in props(by(n)), n);
       assert.ok(String(by(n).description).endsWith(ARGUMENT_MODE_NOTE), n);
     }
+    // Écriture « solo » (noter_reponse) : jamais de confirmation, donc ni `confirme` ni note de mode.
+    const noter = by("noter_reponse");
+    assert.equal(CONFIRME in props(noter), false);
+    assert.ok(!String(noter.description).endsWith(AUCUNE_MODE_NOTE) && !String(noter.description).endsWith(ARGUMENT_MODE_NOTE));
     assert.equal(r.ttlMs, 60_000, "la liste suit le réglage : cache court");
   });
 

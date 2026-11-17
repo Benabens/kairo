@@ -37,6 +37,7 @@ export const TAGS: readonly TagDef[] = [
   { key: "data-structures", label: "Structures de données", aliases: ["structures-de-donnees"] },
   { key: "data", label: "Analyse de données", aliases: ["pandas", "numpy", "data-analysis"], fromExam: true },
   { key: "systems", label: "Systèmes", aliases: ["systemes", "os"] },
+  { key: "system-design", label: "System design", aliases: ["conception-de-systeme", "architecture"] },
   { key: "probability", label: "Probabilités", aliases: ["probabilites", "probas", "stats"] },
   { key: "mental-math", label: "Calcul mental", aliases: ["calcul-mental"] },
   { key: "estimation", label: "Estimation", aliases: ["fermi"] },

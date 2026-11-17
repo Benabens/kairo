@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
-import { preparationMarkdown, prepCompanyNames, readPreparation } from "../../kairo/prep.js";
+import { ajoutsMarkdown, preparationMarkdown, prepCompanyNames, readPreparation, readPrepEntries, slugKey } from "../../kairo/prep.js";
 import { RESOURCE_URI } from "../../kairo/ressources.js";
 import { inline } from "../../kairo/tiers.js";
 
@@ -18,7 +18,8 @@ export default defineTool({
     "Fiche de préparation du catalogue Kairo pour une entreprise : son processus tour par tour (test en ligne, entretiens…), " +
     "chaque tour et chaque fait marqué « officiel » (source officielle datée) ou « retours de candidats » (non officiel), les " +
     "exercices d'entraînement, les ressources, le plan suggéré — et, pour le compte, les tours déjà passés et son plan. " +
-    "Les tours non officiels ne doivent jamais être présentés comme confirmés.",
+    "Les tours non officiels ne doivent jamais être présentés comme confirmés. `mes_ajouts` = ce que la personne (ou son IA, " +
+    "outil `noter_preparation`) a ajouté elle-même, privé, avec sa propre fiabilité : jamais présenté comme le catalogue de Kairo.",
   input: z.object({
     entreprise: z.string().min(1).max(200).describe("Nom de l'entreprise (ex. Millennium, Jane Street, Optiver)."),
     tour: z.string().max(100).optional().describe("Mots du tour voulu (ex. « test en ligne », « superday ») ; tous sinon."),
@@ -65,6 +66,23 @@ export default defineTool({
       .object({ rappel_le: z.string().nullable(), lignes: z.array(z.object({ texte: z.string(), par_semaine: z.number().int() })) })
       .nullable(),
     ressource: z.string().nullable(),
+    mes_ajouts: z
+      .array(
+        z.object({
+          id: z.string(),
+          tour: z.string(),
+          cle_tour: z.string(),
+          type: z.string(),
+          resume: z.string(),
+          fiabilite,
+          source: z
+            .object({ libelle: z.string().nullable(), url: z.string(), lu_le: z.string().nullable(), citation: z.string().nullable() })
+            .nullable(),
+          tour_du_catalogue: z.boolean().describe("true = complète un tour de la fiche ; false = un tour que la fiche n'a pas."),
+          ajoute_le: z.string(),
+        }),
+      )
+      .describe("Ajouts privés du compte pour cette entreprise (221), à part du catalogue."),
   }),
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 
@@ -87,6 +105,7 @@ export default defineTool({
         plan_suggere: [],
         mon_plan: null,
         ressource: null,
+        mes_ajouts: await readPrepEntries(ctx.db, slugKey(entreprise)),
       };
     }
     return { couverte: true, entreprises_couvertes: [], ...p, ressource: RESOURCE_URI.preparation(p.entreprise) };
@@ -94,11 +113,11 @@ export default defineTool({
 
   render(out) {
     if (!out.couverte) {
-      return (
+      const head =
         `Le catalogue de préparation de Kairo n'a pas de fiche pour « ${out.entreprise} ». Entreprises couvertes : ` +
         `${out.entreprises_couvertes.join(", ")}. Ne présente aucun processus de recrutement comme venant de Kairo ; ` +
-        "l'outil `entretiens` dit ce que la personne a déjà noté chez cette entreprise."
-      );
+        "l'outil `entretiens` dit ce que la personne a déjà noté chez cette entreprise.";
+      return out.mes_ajouts.length ? [head, "", ...ajoutsMarkdown(out.mes_ajouts)].join("\n").trimEnd() : head;
     }
     return preparationMarkdown({ ...out, categorie: out.categorie ?? { nom: "", definition: "" } });
   },

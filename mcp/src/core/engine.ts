@@ -22,6 +22,7 @@ import {
   aucuneNote,
   autoConfirmBroker,
   confirmationMode,
+  isConfirmedWrite,
   isWriteTool,
   previewResult,
   publishedDescription,
@@ -416,8 +417,9 @@ export function createEngine(opts: EngineOptions): Engine {
         });
         if (replaced) return replaced;
       }
-      // Mode lu à l'APPEL (jamais celui de la liste publiée) : core/confirmation.ts.
-      const mode = write ? confirmationMode(client, await confirmWritesOf(auth), tool) : "elicitation";
+      // Mode lu à l'APPEL (jamais celui de la liste publiée) : core/confirmation.ts. Une écriture
+      // « solo » (`ToolDefinition.solo`) ne se confirme jamais : elle suit le chemin d'une lecture.
+      const mode = isConfirmedWrite(tool) ? confirmationMode(client, await confirmWritesOf(auth), tool) : "elicitation";
       // Mode `aucune` : la confirmation d'une écriture annulable est tenue pour donnée (retenue dans
       // `confirmed` pour le résultat) ; une question à choix reste posée.
       const confirmed: AutoConfirmed[] = [];

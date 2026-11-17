@@ -22,6 +22,9 @@ import {
   MCP_SERVER_CARD_PATH,
   MCP_SERVER_VERSION,
   MCP_TITLE,
+  MCP_TRAINING_CODE,
+  MCP_TRAINING_INTRO,
+  MCP_TRAINING_STEPS,
   MCP_URL,
   MCP_WRITE_TOOLS,
   MCP_WRITES,
@@ -200,6 +203,21 @@ export default function McpPage() {
               <li key={t}>« {t} »</li>
             ))}
           </ul>
+        </section>
+
+        <section id="entrainement" aria-labelledby="mcp-entrainement">
+          <h2 id="mcp-entrainement">S&apos;entraîner avec ton assistant</h2>
+          <p>{MCP_TRAINING_INTRO}</p>
+          <ol>
+            {MCP_TRAINING_STEPS.map((l, i) => (
+              <li key={i}>
+                <RichLine line={l} />
+              </li>
+            ))}
+          </ol>
+          <p>
+            <RichLine line={MCP_TRAINING_CODE} />
+          </p>
         </section>
 
         <section id="ce-que-l-assistant-peut-faire" className="consent-rights" aria-labelledby="mcp-can">

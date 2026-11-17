@@ -273,7 +273,15 @@ export function insertInterview(
 /** Un exercice, comme `insertExercise` de l'app (+ clé d'import, comme l'import). */
 export function insertExercise(
   sb: SupabaseClient,
-  input: { id: string; importKey: string; interviewId: string; position: number; fields: ExerciseFields },
+  input: {
+    id: string;
+    importKey: string;
+    interviewId: string;
+    position: number;
+    fields: ExerciseFields;
+    /** Espace choisi par la personne (221) ; absent = la règle de la base le pose. */
+    space?: "technique" | "fit" | "code" | null;
+  },
 ): Promise<boolean> {
   const f = input.fields;
   return insertOnce(sb, "interview_exercise", {
@@ -293,6 +301,7 @@ export function insertExercise(
     starter_code: f.starterCode,
     oral_prompt: f.oralPrompt,
     time_limit_minutes: f.timeLimitMinutes,
+    ...(input.space ? { space: input.space, space_by: "person" } : {}),
   });
 }
 

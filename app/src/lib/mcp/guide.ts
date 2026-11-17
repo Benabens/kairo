@@ -207,6 +207,42 @@ export const MCP_FIRST_TRIES = [
 ] as const;
 
 /**
+ * S'entraîner depuis l'assistant (Entretiens v2, 16/11) : Kairo choisit la question et garde la
+ * note, l'assistant pose la question et juge la réponse. Outils : `prochaine_question`,
+ * `noter_reponse` (seule écriture sans confirmation), `ou_j_en_suis`.
+ */
+export const MCP_TRAINING_INTRO =
+  "Kairo choisit la question, l'assistant la pose et juge ta réponse, Kairo garde la note et fixe le jour où la question reviendra : tôt si tu as raté, plus tard si c'était facile. Les questions viennent de tes propres entretiens, puis de celles posées en vrai chez les entreprises que tu vises, avec leur source. Une séance ressemble à ceci :";
+
+export const MCP_TRAINING_STEPS: readonly Line[] = [
+  [
+    "Tu écris : « Entraîne-moi pour mon entretien chez Optiver, en technique. » L'assistant demande à Kairo la prochaine question (",
+    { code: "prochaine_question" },
+    ") : il reçoit la question, tes projets de Mon CV pour juger ta réponse, et la préparation de l'entreprise.",
+  ],
+  ["Il te pose la question. Tu réponds, à l'écrit ou à voix haute si ton application le permet."],
+  [
+    "Il juge ta réponse en une ou deux phrases, puis la note de 1 (raté) à 4 (facile) avec ce retour (",
+    { code: "noter_reponse" },
+    "). Kairo répond quand la question reviendra ; c'est la seule écriture faite sans te demander, et « annule la dernière note » la retire.",
+  ],
+  ["Il enchaîne sur la suivante, jusqu'à ce que tu t'arrêtes."],
+  [
+    "« Où j'en suis ? » (",
+    { code: "ou_j_en_suis" },
+    ") : ce qui revient aujourd'hui, ce qui reste fragile, par espace et par compétence. La même vue est dans l'app, ",
+    { href: "/entrainement", text: "Entraînement › Où j'en suis" },
+    ".",
+  ],
+];
+
+export const MCP_TRAINING_CODE: Line = [
+  "Pour l'espace Code, l'assistant te donne le lien de l'exercice sur sa plateforme (LeetCode, HackerRank…) : écris ta solution là-bas, puis dis-lui comment ça s'est passé. Il peut aussi garder un post LinkedIn dans ta ",
+  { href: "/leviers/veille", text: "veille compétences" },
+  " et ajouter à la préparation d'une entreprise ce que tu as appris sur un de ses tours, avec sa source.",
+];
+
+/**
  * Prompt à coller dans un assistant qui sait installer des serveurs MCP (Claude Code, Codex,
  * Cursor…) : tout ce qu'il faut pour installer, autoriser et vérifier, sans autre lecture.
  */
@@ -312,6 +348,9 @@ export function mcpMarkdown(): string {
     out.push("", `Documentation officielle : ${c.doc}`);
   }
   out.push("", "## À essayer une fois connecté", "", ...MCP_FIRST_TRIES.map((t) => `- « ${t} »`));
+  out.push("", "## S'entraîner avec ton assistant", "", MCP_TRAINING_INTRO, "");
+  MCP_TRAINING_STEPS.forEach((s, i) => out.push(`${i + 1}. ${mdLine(s)}`));
+  out.push("", mdLine(MCP_TRAINING_CODE));
   out.push("", "## Ce que l'assistant peut faire", "", ...MCP_CAN.map((t) => `- ${t}`));
   out.push("", "## Ce qu'il ne fera jamais", "", ...MCP_CANNOT.map((t) => `- ${t}`), "", MCP_APPLY_TEXT);
   out.push("", "## Modifications : avec ou sans confirmation", "", ...MCP_WRITES.flatMap((l) => [mdLine(l), ""]));

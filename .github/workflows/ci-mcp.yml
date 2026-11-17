@@ -37,6 +37,11 @@ on:
       - "app/src/lib/cv/entry.ts"
       - "app/src/lib/cv/numbers.ts"
       - "app/src/lib/cv/split.ts"
+      # Entraînement (sync:training, témoin src/kairo/entrainement.test.mts) : moteur FSRS, questions
+      # vues en vrai, vocabulaire des compétences, veille.
+      - "app/src/lib/training/**"
+      - "app/src/lib/questions/tags.ts"
+      - "app/src/lib/leviers/veille.ts"
       # Témoin partagé worker ↔ MCP des masques (notes scolaires, coordonnées) : src/kairo/cv-mask.test.mts.
       - "scraper/tests/fixtures/cvjury/masks.json"
       - "!**/*.md"

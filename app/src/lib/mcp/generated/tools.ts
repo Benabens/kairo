@@ -2,7 +2,7 @@
 import type { McpToolsSnapshot } from "../tools";
 
 export const MCP_SNAPSHOT: McpToolsSnapshot = {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "tools": [
     {
       "name": "ajouter_a_la_ligne",
@@ -32,6 +32,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
     {
       "name": "ajouter_reponse",
       "title": "Garder une réponse à un exercice",
+      "write": true
+    },
+    {
+      "name": "ajouter_veille",
+      "title": "Ajouter une fiche de veille",
       "write": true
     },
     {
@@ -200,8 +205,23 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": true
     },
     {
+      "name": "noter_preparation",
+      "title": "Ajouter à la préparation d'une entreprise",
+      "write": true
+    },
+    {
+      "name": "noter_reponse",
+      "title": "Noter une réponse d'entraînement",
+      "write": true
+    },
+    {
       "name": "offre",
       "title": "Détail d'une offre",
+      "write": false
+    },
+    {
+      "name": "ou_j_en_suis",
+      "title": "Où j'en suis (entraînement)",
       "write": false
     },
     {
@@ -218,6 +238,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "name": "preparer_candidature",
       "title": "Préparer le dossier d'une candidature",
       "write": true
+    },
+    {
+      "name": "prochaine_question",
+      "title": "Prochaine question d'entraînement",
+      "write": false
     },
     {
       "name": "rattacher_entretien",
@@ -252,6 +277,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
     {
       "name": "suivi",
       "title": "Suivi des candidatures",
+      "write": false
+    },
+    {
+      "name": "veille_competences",
+      "title": "Veille compétences",
       "write": false
     }
   ],

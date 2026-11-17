@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Entretiens › Questions — la fiche d'une question : l'énoncé et d'où il vient, ma réponse,
- * la réponse modèle, ce qu'il reste à retravailler, mes notes ; à droite, où j'en suis
- * (à revoir · en cours · maîtrisée) et les compétences. Clavier : j / k la suivante et la
- * précédente (dans la liste d'où l'on vient), 1 · 2 · 3 l'état, Échap revient à la liste.
+ * Entraînement — la fiche d'une question : l'énoncé et d'où il vient, ma réponse, la réponse
+ * modèle, ce qu'il reste à retravailler, mes notes ; à droite, où j'en suis (noter de 1 à 4 :
+ * le jour où elle revient), son espace et ses compétences. Clavier : j / k la suivante et la
+ * précédente (dans la liste d'où l'on vient), 1 · 2 · 3 · 4 noter, Échap revient à la liste.
+ * Sans la 221 : les trois états d'avant (à revoir · en cours · maîtrisée).
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,12 +16,16 @@ import { companyHue, companyInitials } from "@/lib/logo";
 import { isCodeQuestion } from "@/lib/questions/bank";
 import { markQuestionAction, saveQuestionTextAction } from "@/lib/questions/actions";
 import { REVIEW_LABELS, REVIEW_STATUSES, type Question, type QuestionAnswer, type Review, type ReviewStatus } from "@/lib/questions/model";
+import { gradeAction, moveSpaceAction, undoGradeAction } from "@/lib/training/actions";
+import type { Grade } from "@/lib/training/fsrs";
+import { GRADE_LABELS, SPACE_LABELS, SPACES, type LastPassage, type Space } from "@/lib/training/plan";
+import { GradeButtons, intervalLabel } from "@/components/training/grade-buttons";
 import { Icon } from "@/components/ui/icons";
 import { TextCard } from "@/components/interviews/interview-detail";
 import { List } from "@/components/interviews/exercise-item";
 import { typingIn } from "@/lib/questions/keys";
 import { AnswerBody } from "./answer-body";
-import { KindBadge } from "./badges";
+import { KindBadge, StateBadge } from "./badges";
 import { TagEditor } from "./tag-editor";
 
 export function QuestionFiche({
@@ -32,6 +37,9 @@ export function QuestionFiche({
   query,
   stateAvailable,
   suggestions,
+  last,
+  today,
+  trainingAvailable,
 }: {
   question: Question;
   answers: QuestionAnswer[];
@@ -43,12 +51,45 @@ export function QuestionFiche({
   query: string;
   stateAvailable: boolean;
   suggestions: string[];
+  /** Son dernier passage dans l'entraînement (221). */
+  last: LastPassage | null;
+  today: string;
+  trainingAvailable: boolean;
 }) {
   const router = useRouter();
   const q = question;
   const [review, setReview] = useState<Review>(q.review);
   const [busy, setBusy] = useState(false);
+  const [space, setSpace] = useState<{ value: Space; by: "rule" | "person" }>({ value: q.space, by: q.spaceBy });
   const code = isCodeQuestion(q);
+
+  async function grade(g: Grade) {
+    if (!trainingAvailable || busy) return;
+    setBusy(true);
+    const res = await gradeAction(q.id, g);
+    setBusy(false);
+    if (!res.ok) return toast.error(res.error);
+    toast(`${GRADE_LABELS[g]} · revient ${intervalLabel(res.value.intervalDays)}`, {
+      action: {
+        label: "Annuler",
+        onClick: () =>
+          void undoGradeAction(res.value.id).then((u) => (u.ok ? router.refresh() : toast.error(u.error))),
+      },
+    });
+    router.refresh();
+  }
+
+  async function move(value: Space | null) {
+    const before = space;
+    if (value) setSpace({ value, by: "person" });
+    const res = await moveSpaceAction(q.id, value);
+    if (!res.ok) {
+      setSpace(before);
+      return toast.error(res.error);
+    }
+    setSpace({ value: res.value, by: value ? "person" : "rule" });
+    router.refresh();
+  }
   const firstTag = q.tags[0];
 
   async function mark(status: ReviewStatus) {
@@ -72,7 +113,8 @@ export function QuestionFiche({
       if (e.key === "Escape") router.push(listHref);
       else if (e.key === "j" && next) router.push(`/entrainement/questions/${next.id}${query}`);
       else if (e.key === "k" && prev) router.push(`/entrainement/questions/${prev.id}${query}`);
-      else if (["1", "2", "3"].includes(e.key)) void mark(REVIEW_STATUSES[Number(e.key) - 1]);
+      else if (trainingAvailable && ["1", "2", "3", "4"].includes(e.key)) void grade(Number(e.key) as Grade);
+      else if (!trainingAvailable && ["1", "2", "3"].includes(e.key)) void mark(REVIEW_STATUSES[Number(e.key) - 1]);
       else return;
       e.preventDefault();
     }
@@ -83,7 +125,7 @@ export function QuestionFiche({
   return (
     <>
       <nav className="iv-crumbs" aria-label="Fil d'Ariane">
-        <Link href={listHref}>Questions</Link>
+        <Link href={listHref}>{SPACE_LABELS[space.value]}</Link>
         <span className="slash" aria-hidden="true">/</span>
         <span>{q.interview.company}</span>
       </nav>
@@ -210,6 +252,20 @@ export function QuestionFiche({
           <section className="dcard">
             <div className="iv-side-body ivq-side">
               <h2 className="ivq-side-h" id="ivq-state-h">Où tu en es</h2>
+              {trainingAvailable ? (
+                <>
+                  <p className="ivq-last trs-state" role="status">
+                    <StateBadge status={review.status} />
+                    <span>
+                      {last
+                        ? `${last.dueOn <= today ? "À revoir aujourd'hui" : `Revient le ${formatDateShort(`${last.dueOn}T12:00:00Z`)}`} · ${GRADE_LABELS[last.grade].toLowerCase()} le ${formatDateShort(`${last.on}T12:00:00Z`)} · ${last.count} passage${last.count > 1 ? "s" : ""}`
+                        : "Jamais travaillée."}
+                    </span>
+                  </p>
+                  <GradeButtons last={last} today={today} onGrade={(g) => void grade(g)} disabled={busy} label="Noter ta réponse d'aujourd'hui" />
+                </>
+              ) : (
+                <>
               <div className="ivq-states" role="group" aria-labelledby="ivq-state-h">
                 {REVIEW_STATUSES.map((s, i) => (
                   <button
@@ -233,6 +289,35 @@ export function QuestionFiche({
                     ? `Dernière révision le ${formatDateShort(review.reviewedAt)} · ${review.reviewCount} révision${review.reviewCount > 1 ? "s" : ""}`
                     : "Jamais révisée."}
               </p>
+                </>
+              )}
+
+              <h2 className="ivq-side-h" id="ivq-space-h">Espace</h2>
+              <div className="trs-space">
+                <select
+                  className="field-in"
+                  aria-labelledby="ivq-space-h"
+                  value={space.value}
+                  disabled={!trainingAvailable}
+                  onChange={(e) => void move(e.target.value as Space)}
+                >
+                  {SPACES.map((s) => (
+                    <option key={s} value={s}>{SPACE_LABELS[s]}</option>
+                  ))}
+                </select>
+                <p className="ivq-last">
+                  {space.by === "person" ? (
+                    <>
+                      Rangée par toi.{" "}
+                      <button type="button" className="ivq-linkbtn" onClick={() => void move(null)}>
+                        Revenir à l&apos;espace proposé
+                      </button>
+                    </>
+                  ) : (
+                    "Proposé par Kairo d'après la question ; change-le si besoin."
+                  )}
+                </p>
+              </div>
 
               <h2 className="ivq-side-h">Compétences</h2>
               <TagEditor
@@ -251,7 +336,7 @@ export function QuestionFiche({
                   </Link>
                 ) : null}
                 {firstTag ? (
-                  <Link className="btn btn-ghost" href={`/entrainement/serie?competence=${encodeURIComponent(firstTag.key)}`}>
+                  <Link className="btn btn-ghost" href={`/entrainement/serie?espace=${space.value}&competence=${encodeURIComponent(firstTag.key)}`}>
                     <Icon name="play" size={14} /> S&apos;entraîner · {firstTag.label}
                   </Link>
                 ) : null}

@@ -40,6 +40,13 @@ affiche). Cowork n'a pas d'élicitation : le 04/11, six appels à `changer_etape
      données du compte, lisibles par lui seul, et effacées à l'échéance. Le journal du serveur
      (`ctx.log`) ne reçoit aucun contenu.
 
+4. **Écriture « solo » (Entretiens v2, 16/11, brief de Ben)** : un outil marqué `solo` (raison
+   écrite, ≥ 20 caractères, dans sa définition) n'est **jamais** confirmé — ni élicitation, ni
+   argument `confirme` publié — et doit rendre `annulation`. Liste fermée, gardée par
+   `confirmation-e2e.test.mts` : `noter_reponse` seulement (noter sa réponse est le geste même de
+   la séance d'entraînement ; vingt questions ne valent pas vingt accords). Détail :
+   `docs/entrainement.md`.
+
 Les garde-fous ne changent pas : RLS, paywall vérifié avant la question, `rateLimit` (`mcp_write`),
 règles `planStep` / `planLink` / `planTestDone` copiées par `npm run sync:link`. Aucun outil n'envoie
 quoi que ce soit.

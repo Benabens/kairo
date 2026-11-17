@@ -80,6 +80,12 @@ function validateTool(t: ToolDefinition, source: string): void {
   if (!a.readOnlyHint && CONFIRME in t.input.shape) {
     throw new RegistryError(`${source} : l'argument « ${CONFIRME} » est réservé au moteur (confirmation sans élicitation).`);
   }
+  if (t.solo !== undefined) {
+    // Une écriture sans confirmation se défait toujours : sinon elle se confirme comme les autres.
+    if (a.readOnlyHint) throw new RegistryError(`${source} : « solo » ne vaut que pour une écriture.`);
+    if (!("annulation" in t.output.shape)) throw new RegistryError(`${source} : une écriture « solo » rend toujours \`annulation\`.`);
+    if (t.solo.trim().length < 20) throw new RegistryError(`${source} : « solo » exige sa raison, écrite.`);
+  }
   if (typeof t.run !== "function" || typeof t.render !== "function") throw new RegistryError(`${source} : run() et render() obligatoires.`);
   if (t.cost !== undefined && (!Number.isFinite(t.cost) || t.cost < 0)) throw new RegistryError(`${source} : cost doit être ≥ 0.`);
 }

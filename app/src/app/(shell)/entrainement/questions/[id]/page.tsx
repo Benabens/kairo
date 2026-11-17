@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { BankFrame, QuestionsUnavailable } from "@/components/questions/bank-frame";
 import { QuestionFiche } from "@/components/questions/question-fiche";
 import { fetchAnswers, fetchBank } from "@/lib/questions/actions";
-import { applyFilter, filterQuery, neighbours, parseFilter, sortBank } from "@/lib/questions/bank";
+import { applyFilter, filterQuery, listHref, neighbours, parseFilter, sortBank } from "@/lib/questions/bank";
+import { lastPassages } from "@/lib/training/items";
 import { isProposal } from "@/lib/questions/model";
 import { TAGS } from "@/lib/questions/tags";
 
@@ -30,14 +31,18 @@ export default async function QuestionRoute({
   const created = new Set(bank.questions.flatMap((q) => q.tags.filter((t) => t.origin === "person" && !isProposal(t)).map((t) => t.label)));
   const suggestions = [...new Set([...TAGS.map((t) => t.label), ...created])].sort((a, b) => a.localeCompare(b, "fr"));
   return (
-    <BankFrame bank={bank} filter={filter} sort={sort}>
+    // La colonne montre l'espace d'où l'on vient, sinon celui de la question.
+    <BankFrame bank={bank} filter={filter} sort={sort} current={filter.space ?? question.space}>
       <QuestionFiche
         key={question.id}
         question={question}
         answers={answers}
         prev={prev ? { id: prev.id, title: prev.title } : null}
         next={next ? { id: next.id, title: next.title } : null}
-        listHref={`/entrainement${query}`}
+        listHref={listHref(filter, sort)}
+        last={lastPassages(bank.passages).get(question.id) ?? null}
+        today={bank.today}
+        trainingAvailable={bank.trainingAvailable}
         query={query}
         stateAvailable={bank.stateAvailable}
         suggestions={suggestions}

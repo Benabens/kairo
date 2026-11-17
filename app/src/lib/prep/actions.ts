@@ -54,10 +54,50 @@ export interface CompanyPrep {
   variants: db.Variant[];
   /** Faux : la 143 n'est pas encore appliquée (le catalogue public s'affiche quand même). */
   available: boolean;
+  /** Mes ajouts privés à la fiche (221, écrits depuis Claude par `noter_preparation`). */
+  entries: PrepEntry[];
+}
+
+/** Un ajout privé à une fiche de préparation : jamais le catalogue public de Kairo. */
+export interface PrepEntry {
+  id: string;
+  roundSlug: string;
+  roundTitle: string;
+  kind: string;
+  summary: string;
+  reliability: "official" | "candidates";
+  sourceUrl: string | null;
+  sourceLabel: string | null;
+  quote: string | null;
+  checkedOn: string | null;
+  origin: "app" | "mcp";
+  updatedAt: string;
+}
+
+const ENTRY_COLS = "id,round_slug,round_title,kind,summary,reliability,source_url,source_label,quote,checked_on,origin,updated_at";
+
+async function readEntries(sb: NonNullable<Awaited<ReturnType<typeof serverSupabase>>>, companyKey: string): Promise<PrepEntry[]> {
+  const { data, error } = await sb.from("prep_entry").select(ENTRY_COLS).eq("company_key", companyKey).order("created_at").limit(100);
+  if (error) return []; // base sans la 221 : rien d'ajouté
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    roundSlug: String(r.round_slug),
+    roundTitle: String(r.round_title),
+    kind: String(r.kind),
+    summary: String(r.summary),
+    reliability: r.reliability === "official" ? "official" : "candidates",
+    sourceUrl: str(r.source_url),
+    sourceLabel: str(r.source_label),
+    quote: str(r.quote),
+    checkedOn: str(r.checked_on)?.slice(0, 10) ?? null,
+    origin: r.origin === "mcp" ? "mcp" : "app",
+    updatedAt: String(r.updated_at ?? ""),
+  }));
 }
 
 export async function fetchCompanyPrep(companyKey: string): Promise<CompanyPrep> {
-  const empty: CompanyPrep = { plan: null, work: { interviews: [], exercises: [] }, variants: [], available: false };
+  const empty: CompanyPrep = { plan: null, work: { interviews: [], exercises: [] }, variants: [], available: false, entries: [] };
   if (!companyByKey(companyKey)) return empty;
   const sb = await serverSupabase();
   if (!sb) {
@@ -65,6 +105,7 @@ export async function fetchCompanyPrep(companyKey: string): Promise<CompanyPrep>
     const exercises = mine.flatMap((i) => demoInterview(i.id)?.exercises ?? []);
     return {
       available: true,
+      entries: [],
       plan: demo.demoPlan(companyKey),
       variants: demo.demoVariants(exercises.map((e) => e.id)),
       work: {
@@ -97,11 +138,11 @@ export async function fetchCompanyPrep(companyKey: string): Promise<CompanyPrep>
     };
   }
   try {
-    const [plan, ids] = await Promise.all([db.readPlan(sb, companyKey), interviewsAt(sb, companyKey)]);
+    const [plan, ids, entries] = await Promise.all([db.readPlan(sb, companyKey), interviewsAt(sb, companyKey), readEntries(sb, companyKey)]);
     const work = ids ? await db.readWork(sb, ids) : ({ available: false } as const);
-    if (!plan.available || !work.available) return empty;
+    if (!plan.available || !work.available) return { ...empty, entries };
     const variants = await db.readVariants(sb, work.value.exercises.map((e) => e.id));
-    return { available: true, plan: plan.value, work: work.value, variants: variants.available ? variants.value : [] };
+    return { available: true, plan: plan.value, work: work.value, variants: variants.available ? variants.value : [], entries };
   } catch {
     return empty;
   }

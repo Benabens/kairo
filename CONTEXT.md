@@ -183,6 +183,14 @@ L'objet de Kairo qu'un levier EST ou PRÉPARE : l'offre d'un hackathon ou d'un p
 **Suggestion** (de levier) :
 Un levier connu (IMC Prosperity, ICPC…) proposé en un clic, tiré d'une liste tenue à la main avec la page officielle de chacun ; elle ne porte jamais de date.
 
+**Fiche de veille** :
+Un post (LinkedIn surtout) que la personne a gardé parce qu'il dit quoi apprendre : un résumé court, les compétences qu'il cite, sa source et sa date. Elle vit dans Leviers › Veille compétences.
+_Avoid_ : post, article, note de veille
+
+**Compétence citée** :
+Une compétence ou un outil nommé en toutes lettres par une Fiche de veille ; jamais déduite du sujet. « Les plus citées » les compte sur toutes les fiches du compte.
+_Avoid_ : tendance, compétence demandée
+
 ### Suivi par e-mail
 
 **E-mail de recruteur** :
@@ -373,6 +381,39 @@ Le genre d'entretien qu'appelle une offre : quant, développement logiciel, data
 **Entraînement** :
 Une question à la fois : la personne répond, puis voit la réponse qu'elle avait préparée.
 _Avoid_ : quiz, mock
+
+### Entraînement : répétition espacée
+
+**Espace** (d'entraînement) :
+L'un des trois rayons où se range chaque question : *Entretien technique* (questions techniques posées à l'oral : concepts, system design, probas, projets), *Entretien fit* (comportement, motivation, « parle-moi de toi »), *Code* (exercices à coder d'un test en ligne). Une question est dans un seul espace ; une règle la range, la personne peut la déplacer.
+_Avoid_ : catégorie, type (réservé au type d'épreuve), rubrique
+
+**Question vue en vrai** :
+Une question qu'au moins un candidat dit avoir eue chez une firme, d'après une source publique citée (ou que la firme publie elle-même). Elle vit dans le catalogue public, résumée dans nos mots, avec le lien vers sa plateforme ; jamais une question du test d'un compte.
+_Avoid_ : question type, question classique, question inventée
+
+**Passage** :
+Une réponse donnée à une question pendant l'entraînement, avec sa Note et un retour court ; le moteur en déduit le Jour de retour. Annuler un passage rend la question telle qu'avant.
+_Avoid_ : révision (réservé au Crible), essai (réservé au code lancé dans S'entraîner), tentative
+
+**Note** (d'un passage) :
+Raté, Difficile, Bien ou Facile (1 à 4) : à quel point la réponse était juste et appuyée sur le parcours de la personne. Claude la donne dans une séance par le MCP, la personne dans l'app.
+_Avoid_ : score, résultat
+
+**Jour de retour** :
+Le jour où une question revient, calculé par le moteur à partir de ses passages (plus la réponse est solide, plus il recule).
+_Avoid_ : échéance (réservé à l'agenda), deadline, date due
+
+**À revoir** / **Nouvelle** / **Maîtrisée** / **Faible** :
+À revoir : son Jour de retour est aujourd'hui ou passé. Nouvelle : jamais passée. Maîtrisée : dernière note Bien ou Facile et une mémoire qui tient trois semaines. Faible : dernière note Raté ou Difficile.
+
+**Séance** :
+Une suite de passages menée d'une traite, dans Claude (ou ChatGPT) par le MCP ou dans l'app : la question qui revient d'abord, puis les nouvelles.
+_Avoid_ : série, quiz, mock
+
+**Ajout de préparation** :
+Ce que la personne (ou Claude pour elle) ajoute à la préparation d'une entreprise pour un tour. Privé ; montré « ajouté par toi » ; « Vérifié » seulement avec une source sur un domaine officiel déjà connu de la fiche, sinon « d'après des retours de candidats ».
+_Avoid_ : note de prépa, fiche perso
 
 ### Mon CV : adapter le CV à une offre
 

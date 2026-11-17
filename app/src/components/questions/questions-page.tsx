@@ -8,7 +8,7 @@
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatDateShort } from "@/lib/format";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { KIND_LABELS } from "@/lib/interviews/model";
@@ -33,6 +33,7 @@ function interviewLabel(questions: readonly Question[], id: string): string {
 }
 
 function reviewedLabel(q: Question): string {
+  if (q.training) return q.training.due ? "à revoir aujourd'hui" : `revient le ${formatDateShort(`${q.training.dueOn}T12:00:00Z`)}`;
   return q.review.reviewedAt ? `revue le ${formatDateShort(q.review.reviewedAt)}` : "jamais revue";
 }
 
@@ -42,6 +43,12 @@ export function QuestionsPage({
   sort,
   stateAvailable,
   profileKeys,
+  title = "Questions",
+  summary = "Les questions qui te sont vraiment tombées, en test en ligne comme en entretien, rangées par compétence. Choisis-en une, puis entraîne-toi.",
+  standing,
+  sessionCount,
+  empty,
+  children,
 }: {
   questions: Question[];
   filter: BankFilter;
@@ -49,6 +56,16 @@ export function QuestionsPage({
   stateAvailable: boolean;
   /** Les compétences du profil candidat : mises en avant sur chaque question. */
   profileKeys: string[];
+  title?: string;
+  summary?: string;
+  /** Sous le titre d'un espace : ce qui revient aujourd'hui, ce qui est fragile. */
+  standing?: ReactNode;
+  /** Les questions d'une séance (les miennes ET celles vues en vrai) ; sinon les miennes montrées. */
+  sessionCount?: number;
+  /** Ce que dit un espace encore vide. */
+  empty?: ReactNode;
+  /** Sous la liste : les questions vues en vrai de l'espace. */
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -68,13 +85,15 @@ export function QuestionsPage({
   const rank = useMemo(() => new Map(shown.map((x, i) => [x.id, i])), [shown]);
   const at = (id: string) => rank.get(id) ?? -1;
   const query = filterQuery(live, sort);
+  // Les liens de la page : l'espace est dans le chemin (`/entrainement/fit`), pas dans la requête.
+  const here = (f: BankFilter, s: BankSort) => `${pathname}${filterQuery({ ...f, space: null }, s)}`;
   const hrefOf = useCallback((id: string) => `${TRAINING}/questions/${id}${query}`, [query]);
-  const seriesCount = Math.min(shown.length, SERIES_SIZE);
+  const seriesCount = Math.min(sessionCount ?? shown.length, SERIES_SIZE);
 
   // La recherche suit l'adresse (partageable, gardée au retour d'une fiche), sans recharger.
   useEffect(() => {
     const t = setTimeout(() => {
-      if (q !== filter.q) router.replace(`${pathname}${filterQuery({ ...filter, q }, sort)}`, { scroll: false });
+      if (q !== filter.q) router.replace(`${pathname}${filterQuery({ ...filter, space: null, q }, sort)}`, { scroll: false });
     }, 250);
     return () => clearTimeout(t);
   }, [q, filter, sort, pathname, router]);
@@ -128,18 +147,19 @@ export function QuestionsPage({
     filter.interview ? { key: "entretien", label: "Entretien", value: interviewLabel(questions, filter.interview), next: { interview: null } } : null,
   ].filter((c): c is NonNullable<typeof c> => c !== null);
 
-  const total = questions.length;
+  const total = filter.space ? questions.filter((x) => x.space === filter.space).length : questions.length;
   return (
     <>
       <header className="iv-head ivq-head">
         <div>
           <h1>
-            Questions {total ? <span className="n">{shown.length === total ? total : `${shown.length} sur ${total}`}</span> : null}
+            {title} {total ? <span className="n">{shown.length === total ? total : `${shown.length} sur ${total}`}</span> : null}
           </h1>
-          <p className="page-sum">Les questions qui te sont vraiment tombées, en test en ligne comme en entretien, rangées par compétence. Choisis-en une, puis entraîne-toi.</p>
+          <p className="page-sum">{summary}</p>
+          {standing}
         </div>
-        {shown.length ? (
-          // La série se tire des questions montrées (filtres ET recherche), à revoir d'abord.
+        {seriesCount ? (
+          // La séance se tire des questions montrées (filtres ET recherche), à revoir d'abord.
           <Link className="btn btn-primary" href={`${TRAINING}/serie${query}`}>
             <Icon name="play" size={14} /> S&apos;entraîner · {seriesCount} question{seriesCount > 1 ? "s" : ""}
           </Link>
@@ -153,7 +173,7 @@ export function QuestionsPage({
         </p>
       ) : null}
 
-      {total ? (
+      {total || isFiltered(live) ? (
         <div className="ivq-bar">
           <label className="ivq-search">
             <Icon name="search" size={14} />
@@ -174,7 +194,7 @@ export function QuestionsPage({
           </label>
           <div className="ivq-seg" role="group" aria-label="Ranger">
             {(["topic", "recent", "review"] as const).map((s) => (
-              <Link key={s} href={`${pathname}${filterQuery(live, s)}`} className={sort === s ? "on" : undefined} aria-current={sort === s ? "true" : undefined} scroll={false}>
+              <Link key={s} href={here(live, s)} className={sort === s ? "on" : undefined} aria-current={sort === s ? "true" : undefined} scroll={false}>
                 {SORT_LABELS[s]}
               </Link>
             ))}
@@ -187,18 +207,20 @@ export function QuestionsPage({
           {chips.map((c) => (
             <span key={c.key} className="fchip">
               {c.label} <b>{c.value}</b>
-              <Link className="x" aria-label={`Retirer le filtre ${c.label}`} href={`${pathname}${filterQuery({ ...live, ...c.next }, sort)}`} scroll={false}>
+              <Link className="x" aria-label={`Retirer le filtre ${c.label}`} href={here({ ...live, ...c.next }, sort)} scroll={false}>
                 {CLOSE}
               </Link>
             </span>
           ))}
-          <Link className="tiers-reset" href={`${pathname}${filterQuery(EMPTY_FILTER, sort)}`} scroll={false}>
+          <Link className="tiers-reset" href={here(EMPTY_FILTER, sort)} scroll={false}>
             Effacer les filtres
           </Link>
         </div>
       ) : null}
 
-      {total === 0 ? (
+      {total === 0 && empty ? (
+        empty
+      ) : total === 0 ? (
         <section className="dcard">
           <p className="dempty">
             Aucune question pour l&apos;instant. Chaque exercice d&apos;un test et chaque question posée en entretien que tu notes dans
@@ -269,6 +291,7 @@ export function QuestionsPage({
           ))}
         </section>
       )}
+      {children}
       {shown.length > 1 ? (
         <p className="ivq-keys" aria-hidden="true">
           <kbd>j</kbd> <kbd>k</kbd> se déplacer · <kbd>Entrée</kbd> ouvrir · <kbd>/</kbd> chercher

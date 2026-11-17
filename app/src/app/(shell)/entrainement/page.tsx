@@ -1,26 +1,34 @@
 import type { Metadata } from "next";
-import { BankFrame, QuestionsUnavailable } from "@/components/questions/bank-frame";
-import { QuestionsPage } from "@/components/questions/questions-page";
+import { QuestionsUnavailable } from "@/components/questions/bank-frame";
+import { TrainingFrame } from "@/components/questions/space-nav";
+import { itemViews, StandingPage } from "@/components/training/standing-page";
 import { fetchBank } from "@/lib/questions/actions";
-import { parseFilter } from "@/lib/questions/bank";
-import { profileTags } from "@/lib/questions/tags";
+import { SERIES_SIZE } from "@/lib/questions/bank";
+import { itemsOfBank, lastPassages } from "@/lib/training/items";
+import { standing } from "@/lib/training/plan";
+import { REAL_QUESTIONS } from "@/lib/training/real-questions";
 
-export const metadata: Metadata = { title: "Questions" };
+export const metadata: Metadata = { title: "Où j'en suis" };
 
-export default async function QuestionsRoute({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  // Lu au serveur, sous la session du compte (RLS) : l'écran arrive rempli.
-  const [bank, params] = await Promise.all([fetchBank(), searchParams]);
-  if (!bank.available) return <QuestionsUnavailable />;
-  const { filter, sort } = parseFilter(params);
+/** L'accueil de l'Entraînement : le même état que l'outil MCP `ou_j_en_suis`. */
+export default async function StandingRoute() {
+  const bank = await fetchBank();
+  if (!bank.available) return <QuestionsUnavailable current="standing" />;
+  const catalogue = bank.trainingAvailable ? REAL_QUESTIONS : [];
+  const items = itemsOfBank(bank.questions, bank.passages, catalogue);
+  const passed = lastPassages(bank.passages);
+  const unseenReal = catalogue.filter((q) => !passed.has(q.key)).length;
   return (
-    <BankFrame bank={bank} filter={filter} sort={sort}>
-      <QuestionsPage
-        questions={bank.questions}
-        filter={filter}
-        sort={sort}
-        stateAvailable={bank.stateAvailable}
-        profileKeys={[...profileTags(bank.profileLanguages).keys()]}
+    <TrainingFrame current="standing">
+      <StandingPage
+        st={standing(items, bank.today)}
+        items={items}
+        views={itemViews(bank.questions, catalogue)}
+        passages={bank.passages}
+        today={bank.today}
+        unseenReal={unseenReal}
+        sessionCount={Math.min(SERIES_SIZE, bank.questions.length + unseenReal)}
       />
-    </BankFrame>
+    </TrainingFrame>
   );
 }

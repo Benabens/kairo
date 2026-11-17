@@ -23,6 +23,9 @@ import {
   type TagRow,
 } from "./model";
 import { isTagKey, proposeTags, tagLabel } from "./tags";
+import { lastPassages, type ReviewRow } from "../training/items";
+import { isSpace, itemState, SPACE_LABELS, type Level } from "../training/plan";
+import { spaceOf } from "../training/space";
 
 export interface BankInput {
   exercises: QuestionSource[];
@@ -31,7 +34,13 @@ export interface BankInput {
   tagRows: TagRow[];
   /** Nombre de réponses gardées par question. */
   answerCounts: Record<string, number>;
+  /** Les passages de l'entraînement (221) et le jour du moteur (Lausanne). */
+  passages?: readonly ReviewRow[];
+  today?: string;
 }
+
+/** L'état affiché d'une question passée dans l'entraînement : celui du moteur, plus celui posé à la main. */
+const STATUS_OF_LEVEL: Record<Level, ReviewStatus> = { new: "to_review", weak: "to_review", learning: "learning", mastered: "mastered" };
 
 function defaultReview(exerciseId: string): Review {
   return { exerciseId, status: DEFAULT_STATUS, reviewedAt: null, reviewCount: 0, modelAnswer: null, notes: null };
@@ -66,6 +75,8 @@ export function buildBank(input: BankInput): Question[] {
   const reviews = new Map(input.reviews.map((r) => [r.exerciseId, r]));
   const rowsOf = new Map<string, TagRow[]>();
   for (const r of input.tagRows) rowsOf.set(r.exerciseId, [...(rowsOf.get(r.exerciseId) ?? []), r]);
+  const passed = lastPassages(input.passages ?? []);
+  const today = input.today ?? new Date().toISOString().slice(0, 10);
   const perInterview = new Map<string, QuestionSource[]>();
   for (const e of input.exercises) perInterview.set(e.interviewId, [...(perInterview.get(e.interviewId) ?? []), e]);
 
@@ -76,12 +87,26 @@ export function buildBank(input: BankInput): Question[] {
     const ordered = [...list].sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
     ordered.forEach((e, i) => {
       const { tags, removed } = tagsOf(e, interview, rowsOf.get(e.id) ?? []);
+      const space = e.space && isSpace(e.space) ? e.space : spaceOf({ ...e, kind: interview.kind });
+      const last = passed.get(e.id) ?? null;
+      const state = last ? itemState({ key: e.id, space, source: "mine", companies: [], skills: [], seenOn: null, last }, today) : null;
+      const review = reviews.get(e.id) ?? defaultReview(e.id);
       out.push({
         ...e,
+        space,
+        spaceBy: e.spaceBy === "person" ? "person" : "rule",
+        training:
+          last && state
+            ? { level: state.level, due: state.due, dueOn: last.dueOn, lastOn: last.on, lastGrade: last.grade, count: last.count }
+            : null,
         interview,
         rank: i + 1,
         of: ordered.length,
-        review: reviews.get(e.id) ?? defaultReview(e.id),
+        // Passée dans l'entraînement : son état est celui du moteur (une question à revoir revient « À revoir »).
+        review:
+          last && state
+            ? { ...review, status: state.due ? "to_review" : STATUS_OF_LEVEL[state.level], reviewedAt: `${last.on}T12:00:00Z`, reviewCount: last.count }
+            : review,
         tags,
         removed,
         answerCount: input.answerCounts[e.id] ?? 0,
@@ -160,6 +185,7 @@ export function matchesSearch(q: Question, text: string): boolean {
 export function applyFilter(list: readonly Question[], f: BankFilter): Question[] {
   return list.filter(
     (q) =>
+      (!f.space || q.space === f.space) &&
       (!f.tag || (f.tag === UNTAGGED ? q.tags.length === 0 : q.tags.some((t) => t.key === f.tag))) &&
       (!f.kind || q.interview.kind === f.kind) &&
       (!f.company || sameCompany(q.interview.company, f.company)) &&
@@ -269,8 +295,10 @@ export function parseFilter(p: Params): { filter: BankFilter; sort: BankSort } {
   const kind = param(p, "type");
   const status = param(p, "etat");
   const interview = param(p, "entretien");
+  const space = param(p, "espace");
   return {
     filter: {
+      space: isSpace(space) ? space : null,
       tag: tag && (isTagKey(tag) || tag === UNTAGGED) ? tag : null,
       kind: isKind(kind) ? kind : null,
       company: param(p, "entreprise"),
@@ -284,6 +312,7 @@ export function parseFilter(p: Params): { filter: BankFilter; sort: BankSort } {
 
 export function filterQuery(f: BankFilter, sort: BankSort = "topic"): string {
   const p = new URLSearchParams();
+  if (f.space) p.set("espace", f.space);
   if (f.tag) p.set("competence", f.tag);
   if (f.kind) p.set("type", f.kind);
   if (f.company) p.set("entreprise", f.company);
@@ -305,5 +334,11 @@ export function filterTitle(f: BankFilter, labelOf: (key: string) => string): st
   if (f.tag) return f.tag === UNTAGGED ? "Sans compétence" : labelOf(f.tag);
   if (f.kind) return KIND_LABELS[f.kind];
   if (f.company) return f.company;
+  if (f.space) return SPACE_LABELS[f.space];
   return null;
+}
+
+/** La liste qui montre ce filtre : la page de son espace, sinon toutes les questions. */
+export function listHref(f: BankFilter, sort: BankSort = "topic"): string {
+  return `/entrainement/${f.space ?? "questions"}${filterQuery({ ...f, space: null }, sort)}`;
 }

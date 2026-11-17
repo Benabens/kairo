@@ -61,6 +61,18 @@ export default function ConfidentialitePage() {
             <b>Réseau</b> — les contacts et échanges que vous enregistrez (voir l&apos;article 3).
           </li>
           <li>
+            <b>Entretiens et entraînement</b> — vos entretiens (entreprise, date, questions, vos réponses, les
+            captures que vous ajoutez), les notes de vos séances d&apos;entraînement (de 1 à 4, la date, le retour
+            écrit par vous ou par l&apos;assistant que vous avez connecté) et ce que vous ajoutez à la préparation
+            d&apos;une entreprise, avec sa source. Pour vous entraîner et décider quand une question revient ; Kairo
+            n&apos;appelle aucune IA pour noter. Base : exécution du contrat.
+          </li>
+          <li>
+            <b>Veille compétences</b> — les posts que vous gardez : votre résumé, les compétences qu&apos;ils citent,
+            leur lien, leur date et le nom de leur auteur tel qu&apos;il est publié. Pour repérer les compétences
+            recherchées ; vous retirez une fiche à tout moment. Base : exécution du contrat.
+          </li>
+          <li>
             <b>Suivi des e-mails de recruteurs</b> — si vous faites suivre vos e-mails de recruteurs à votre
             adresse de suivi : pour chaque e-mail qui concerne une de vos candidatures, le domaine de
             l&apos;expéditeur, l&apos;objet, la date, la phrase qui justifie sa lecture (300 caractères au plus)
@@ -288,7 +300,7 @@ export default function ConfidentialitePage() {
       <section>
         <h2>7. Durées de conservation</h2>
         <ul>
-          <li>Compte, profil, candidatures, dossiers, Réseau : tant que le compte existe, puis effacement sous trente jours après sa suppression.</li>
+          <li>Compte, profil, candidatures, dossiers, Réseau, entretiens, entraînement, veille : tant que le compte existe, puis effacement sous trente jours après sa suppression.</li>
           <li>Captures d&apos;écran des formulaires remplis : quatre-vingt-dix jours.</li>
           <li>Compte inactif depuis deux ans : effacement après un e-mail d&apos;avertissement resté sans réponse pendant trente jours.</li>
           <li>Factures et pièces comptables : dix ans (obligation légale).</li>

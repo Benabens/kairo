@@ -14,6 +14,7 @@ import { ARGUMENT_MODE_NOTE, CONFIRME } from "../../core/confirmation.js";
 import { discoverRegistry } from "../../core/registry.js";
 import { connectedClient, envelope, modernMeta, testAuth, testEngine } from "../../testing/context.js";
 import { APP_IDS, IDS } from "../../testing/fixtures.js";
+import { trainingDb } from "../../testing/training-db.js";
 import { type WriteDb, writeDb } from "../../testing/write-db.js";
 
 const TODAY = "2026-01-10";
@@ -369,5 +370,54 @@ describe("registre — règles du chantier", () => {
     const missing = writes.filter((t) => !("annulation" in t.output.shape)).map((t) => t.name);
     assert.deepEqual(missing.sort(), Object.keys(SANS_JETON).sort());
     for (const t of writes) assert.equal(CONFIRME in t.input.shape, false, t.name);
+  });
+
+  it("les écritures `solo` (jamais confirmées) : une liste fermée, chacune avec sa raison et son jeton", async () => {
+    const registry = await discoverRegistry();
+    const solo = registry.tools.filter((t) => t.solo);
+    assert.deepEqual(
+      solo.map((t) => t.name),
+      ["noter_reponse"],
+      "un nouvel outil solo se décide (docs/confirmation.md), il ne s'ajoute pas en passant",
+    );
+    for (const t of solo) {
+      assert.equal(t.annotations.readOnlyHint, false, t.name);
+      assert.ok("annulation" in t.output.shape, t.name);
+      assert.ok((t.solo ?? "").length >= 20, t.name);
+    }
+  });
+});
+
+describe("écriture solo (`noter_reponse`) — ni `confirme` publié, ni question posée", () => {
+  it("sans élicitation : pas d'argument `confirme`, l'appel écrit aussitôt", async () => {
+    const w = trainingDb();
+    const client = await connectedClient(await testEngine(), { auth: testAuth(w.client) });
+    const { tools } = await client.listTools();
+    const noter = tools.find((t) => t.name === "noter_reponse") as R;
+    assert.equal(CONFIRME in ((noter.inputSchema as R).properties as R), false);
+    assert.equal(String(noter.description).includes(ARGUMENT_MODE_NOTE), false);
+    const r = (await client.callTool({
+      name: "noter_reponse",
+      arguments: { cle: "shuffle-an-array", note: 3, retour: "Fisher-Yates juste." },
+    })) as CallToolResult;
+    assert.notEqual(r.isError, true);
+    assert.equal((r.structuredContent as R).statut, "notee");
+    assert.equal(w.db.training_review.length, 1);
+  });
+
+  it("avec élicitation : aucune question posée", async () => {
+    const w = trainingDb();
+    const client = await connectedClient(await testEngine(), { auth: testAuth(w.client), capabilities: { elicitation: {} } });
+    const asked: string[] = [];
+    client.setRequestHandler(ElicitRequestSchema, async (req) => {
+      asked.push(req.params.message);
+      return { action: "decline" };
+    });
+    const r = (await client.callTool({
+      name: "noter_reponse",
+      arguments: { cle: "shuffle-an-array", note: 2, retour: "Preuve d'uniformité manquante." },
+    })) as CallToolResult;
+    assert.equal((r.structuredContent as R).statut, "notee");
+    assert.deepEqual(asked, []);
   });
 });

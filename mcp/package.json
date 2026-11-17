@@ -15,6 +15,7 @@
     "sync:interviews": "tsx scripts/sync-interviews.mts",
     "sync:reseau": "tsx scripts/sync-reseau.mts",
     "sync:cv": "tsx scripts/sync-cv.mts",
+    "sync:training": "tsx scripts/sync-training.mts",
     "start": "node dist/server.js",
     "start:http": "node dist/http-server.js",
     "login": "node --env-file=.env --import tsx src/login.ts",

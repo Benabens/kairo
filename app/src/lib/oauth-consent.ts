@@ -72,11 +72,13 @@ export function afterLoginPath(cookieValue: string | null | undefined): string {
 /** Ce que le client pourra faire : les outils du serveur MCP (mcp/src/capabilities/tools). */
 // Tenu à jour avec les outils (revue de la phase 9, 15/11) ; même liste sur /mcp (lib/mcp/guide.ts).
 export const MCP_CAN = [
-  "Lire tes offres, leur note et sa raison, tes candidatures, tes échéances, tes entretiens, ton Réseau, le courrier que Kairo a trié et les lignes de Mon CV.",
+  "Lire tes offres, leur note et sa raison, tes candidatures, tes échéances, tes entretiens, tes questions d'entraînement, ta veille compétences, ton Réseau, le courrier que Kairo a trié et les lignes de Mon CV.",
   // La confirmation est une question que Kairo pose PAR le client : un client honnête te la montre,
   // un client malveillant peut y répondre seul (prelaunch du 27/10, O3). Ne pas promettre plus.
   // Sans confirmation : réglage du compte (`mcp_preference.confirm_writes`, Réglages › Applications connectées).
-  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, ajouter un contact ou un entretien, trier ton courrier à vérifier, lancer la préparation d'un dossier ou le jury de ton CV. Par défaut, Kairo te demande de confirmer chaque modification (tu peux l'en dispenser dans Réglages › Applications connectées), et la plupart s'annulent pendant 7 jours ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
+  "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, ajouter un contact ou un entretien, trier ton courrier à vérifier, lancer la préparation d'un dossier ou le jury de ton CV, garder un post dans ta veille compétences ou compléter la préparation d'une entreprise. Par défaut, Kairo te demande de confirmer chaque modification (tu peux l'en dispenser dans Réglages › Applications connectées), et la plupart s'annulent pendant 7 jours ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
+  // `noter_reponse` est « solo » (ToolDefinition.solo, mcp/docs/confirmation.md § 4) : le dire ici.
+  "T'entraîner : te poser la question qui revient aujourd'hui et noter ta réponse de 1 à 4. Cette note est la seule écriture faite sans te demander ; elle ne touche que ton entraînement et s'annule pendant 7 jours.",
 ] as const;
 
 /** Ce qu'il ne pourra jamais faire. */

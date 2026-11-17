@@ -64,7 +64,6 @@ export function InterviewsPage({
   const all = initial.available ? initial.value : [];
   const list = kind ? all.filter((i) => i.kind === kind) : all;
   const kinds = INTERVIEW_KINDS.map((k) => [k, all.filter((i) => i.kind === k).length] as const).filter(([, n]) => n > 0);
-  const questionCount = all.reduce((n, i) => n + i.exerciseCount, 0);
   // Le poste : celui saisi, sinon celui de la candidature rattachée, sinon l'intitulé du test.
   const roleOf = (i: InterviewSummary): string | null => {
     const linked = i.applicationId ? store.applicationById(i.applicationId) : null;
@@ -72,13 +71,13 @@ export function InterviewsPage({
   };
 
   return (
-    <EntretiensFrame counts={initial.available ? { mine: all.length, questions: questionCount } : undefined}>
+    <EntretiensFrame counts={initial.available ? { mine: all.length } : undefined}>
       <header className="iv-head">
         <div>
           <h1>
             Entretiens {initial.available && all.length > 0 ? <span className="n">{kind ? `${list.length} sur ${all.length}` : all.length}</span> : null}
           </h1>
-          <p className="page-sum">Tes entretiens et tests passés, du plus récent au plus ancien. Leurs questions se travaillent dans l&apos;Entraînement.</p>
+          <p className="page-sum">Tes entretiens et tests passés, du plus récent au plus ancien. Leurs questions se travaillent dans les espaces Entretien technique, Entretien fit et Code.</p>
         </div>
         <div className="iv-head-acts">
           {initial.available && !adding ? (

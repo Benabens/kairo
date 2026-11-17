@@ -60,6 +60,11 @@ export function isUndoable(t: Pick<ToolDefinition, "output">): boolean {
   return "annulation" in t.output.shape;
 }
 
+/** Écriture qui se confirme : toute écriture, sauf une écriture « solo » (`ToolDefinition.solo`). */
+export function isConfirmedWrite(t: Pick<ToolDefinition, "annotations" | "solo">): boolean {
+  return isWriteTool(t) && !t.solo;
+}
+
 const CONFIRME_ARG = z
   .boolean()
   .optional()
@@ -118,7 +123,7 @@ export const AUCUNE_MODE_NOTE =
 
 /** `inputSchema` publié : celui de l'outil, plus `confirme` pour un outil d'écriture sans élicitation. */
 export function publishedInputSchema(t: ToolDefinition, mode: ConfirmationMode): JsonSchema {
-  if (mode !== "argument" || !isWriteTool(t)) return toJsonSchema(t.input, "input");
+  if (mode !== "argument" || !isConfirmedWrite(t)) return toJsonSchema(t.input, "input");
   let hit = inputCache.get(t.input);
   if (!hit) {
     hit = toJsonSchema(t.input.extend({ [CONFIRME]: CONFIRME_ARG }), "input");
@@ -135,7 +140,7 @@ export function publishedInputSchema(t: ToolDefinition, mode: ConfirmationMode):
  */
 export function publishedOutputSchema(t: ToolDefinition, mode: ConfirmationMode, canPreview = mode === "argument"): JsonSchema {
   const own = toJsonSchema(t.output, "output");
-  if (!canPreview || !isWriteTool(t)) return own;
+  if (!canPreview || !isConfirmedWrite(t)) return own;
   let hit = outputCache.get(t.output);
   if (!hit) {
     const { $schema, ...ownBody } = own;
@@ -146,7 +151,7 @@ export function publishedOutputSchema(t: ToolDefinition, mode: ConfirmationMode,
 }
 
 export function publishedDescription(t: ToolDefinition, mode: ConfirmationMode): string {
-  if (!isWriteTool(t) || mode === "elicitation") return t.description;
+  if (!isConfirmedWrite(t) || mode === "elicitation") return t.description;
   return `${t.description}${mode === "argument" ? ARGUMENT_MODE_NOTE : AUCUNE_MODE_NOTE}`;
 }
 

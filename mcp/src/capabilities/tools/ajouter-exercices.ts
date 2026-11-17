@@ -39,6 +39,13 @@ const exercice = z.object({
   temps_limite_minutes: z.number().int().min(1).max(600).optional().describe("Temps imparti à cet exercice, s'il est donné."),
   pieges: lines("Pièges notés par la personne."),
   a_retravailler: lines("Ce que la personne veut retravailler."),
+  espace: z
+    .enum(["technique", "fit", "code"])
+    .optional()
+    .describe(
+      "Espace d'entraînement, SEULEMENT si la personne le dit (« range-la dans fit ») : sinon Kairo le déduit (code si signature, " +
+        "code de départ ou format de code ; fit si comportemental ; technique sinon).",
+    ),
 });
 
 export default defineTool({
@@ -73,7 +80,7 @@ export default defineTool({
     const label = interviewLabel(interview);
 
     const seen = new Set<string>();
-    const planned: { fields: ExerciseFields; key: string }[] = [];
+    const planned: { fields: ExerciseFields; key: string; space: "technique" | "fit" | "code" | null }[] = [];
     const skipped: string[] = [];
     for (const x of exercices) {
       const statement = [x.enonce?.trim(), ...(x.exemples ?? []).map((e, i) => `Exemple ${i + 1} :\n${e}`)].filter(Boolean).join("\n\n");
@@ -99,7 +106,7 @@ export default defineTool({
       }
       seen.add(key);
       if (known.has(key)) skipped.push(inline(fields.title, 200));
-      else planned.push({ fields, key });
+      else planned.push({ fields, key, space: x.espace ?? null });
     }
     const entretien = entretienSaisiOf(interview);
     if (planned.length === 0) {
@@ -157,6 +164,7 @@ export default defineTool({
         interviewId: interview.id,
         position: start + i,
         fields: p.fields,
+        space: p.space,
       });
       ajoutes.push({ id, titre: inline(p.fields.title, 200), numero: existing.length + i + 1 });
       if (created) nouveaux.push({ id, titre: inline(p.fields.title, 120) });

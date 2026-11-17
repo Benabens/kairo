@@ -11,6 +11,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanProfile } from "../apply-profile";
 import { isDifficulty, isKind, type InterviewKind } from "../interviews/model";
 import { buildBank } from "./bank";
+import { toReviewRow, TRAINING_REVIEW_COLS, type PassageView } from "../training/rows";
+import { trainingDay } from "../training/items";
+import { isSpace } from "../training/plan";
 import {
   DEFAULT_STATUS,
   isReviewStatus,
@@ -37,6 +40,12 @@ export type BankRead =
       stateAvailable: boolean;
       /** Les compétences du vocabulaire que le profil candidat déclare (ses langages). */
       profileLanguages: string[];
+      /** La 221 est-elle là (espaces posés par la base, passages de l'entraînement) ? */
+      trainingAvailable: boolean;
+      /** Tous les passages du compte (ses questions et celles vues en vrai). */
+      passages: PassageView[];
+      /** Le jour du moteur (Lausanne). */
+      today: string;
     };
 
 type Row = Record<string, unknown>;
@@ -75,6 +84,8 @@ async function readAll(sb: SupabaseClient, table: string, cols: string): Promise
 }
 
 const EXERCISE_COLS = "id,interview_id,position,title,difficulty,format,summary,statement,rules,pitfalls,to_practice,signature,starter_code,oral_prompt,tests";
+/** Les colonnes de la 221 : absentes (code 42703), la banque se lit sans, la règle de l'app range. */
+const SPACE_COLS = ",space,space_by";
 const REVIEW_COLS = "id,exercise_id,status,reviewed_at,review_count,model_answer,notes";
 
 function toSource(r: Row): QuestionSource {
@@ -94,6 +105,7 @@ function toSource(r: Row): QuestionSource {
     starterCode: str(r.starter_code),
     oralPrompt: str(r.oral_prompt),
     tests: str(r.tests),
+    ...(isSpace(r.space) ? { space: r.space, spaceBy: r.space_by === "person" ? ("person" as const) : ("rule" as const) } : {}),
   };
 }
 
@@ -123,15 +135,17 @@ function toTagRow(r: Row): TagRow {
   return { exerciseId: String(r.exercise_id), tag: String(r.tag), label: str(r.label), mode: r.mode === "removed" ? "removed" : "added" };
 }
 
-export async function readBank(sb: SupabaseClient): Promise<BankRead> {
-  const [interviews, exercises, answers, reviews, tags, profile] = await Promise.all([
+export async function readBank(sb: SupabaseClient, now = new Date()): Promise<BankRead> {
+  const [interviews, spaced, answers, reviews, tags, profile, passages] = await Promise.all([
     readAll(sb, "interview", "id,company,kind,title,held_on,language"),
-    readAll(sb, "interview_exercise", EXERCISE_COLS),
+    readAll(sb, "interview_exercise", EXERCISE_COLS + SPACE_COLS),
     readAll(sb, "interview_answer", "id,exercise_id"),
     readAll(sb, "interview_review", REVIEW_COLS),
     readAll(sb, "interview_tag", "id,exercise_id,tag,label,mode"),
     sb.from("apply_profile").select("data").maybeSingle(),
+    readAll(sb, "training_review", TRAINING_REVIEW_COLS),
   ]);
+  const exercises = spaced.error?.code === "42703" ? await readAll(sb, "interview_exercise", EXERCISE_COLS) : spaced;
   const base = interviews.error ?? exercises.error ?? answers.error;
   if (base) {
     if (isMissing(base)) return { available: false };
@@ -139,6 +153,10 @@ export async function readBank(sb: SupabaseClient): Promise<BankRead> {
   }
   const state = reviews.error ?? tags.error;
   if (state && !isMissing(state)) throw new Error(QUESTIONS_UNAVAILABLE);
+  if (passages.error && !isMissing(passages.error)) throw new Error(QUESTIONS_UNAVAILABLE);
+  const trainingAvailable = !passages.error && exercises === spaced;
+  const passageRows = passages.error ? [] : passages.rows.map(toReviewRow);
+  const today = trainingDay(now);
   const answerCounts: Record<string, number> = {};
   for (const a of answers.rows) answerCounts[String(a.exercise_id)] = (answerCounts[String(a.exercise_id)] ?? 0) + 1;
   // Le profil candidat est facultatif : illisible ou absent, la banque se range sans lui.
@@ -151,9 +169,14 @@ export async function readBank(sb: SupabaseClient): Promise<BankRead> {
       reviews: state ? [] : reviews.rows.map(toReview),
       tagRows: state ? [] : tags.rows.map(toTagRow),
       answerCounts,
+      passages: passageRows,
+      today,
     }),
     stateAvailable: !state,
     profileLanguages: languages,
+    trainingAvailable,
+    passages: passageRows,
+    today,
   };
 }
 

@@ -69,6 +69,7 @@ class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
   protected filters: ((row: Row) => boolean)[] = [];
   protected orderings: OrderSpec[] = [];
   protected limitN: number | null = null;
+  protected offsetN = 0;
   protected singleRow = false;
   protected embed: EmbedSpec | null = null;
 
@@ -134,6 +135,12 @@ class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
     this.limitN = n;
     return this;
   }
+  /** Page PostgREST (`from`..`to` inclus), comme `Range` : à combiner avec `order` pour un ordre stable. */
+  range(from: number, to: number): this {
+    this.offsetN = from;
+    this.limitN = to - from + 1;
+    return this;
+  }
   maybeSingle(): this {
     this.singleRow = true;
     return this;
@@ -155,7 +162,8 @@ class FakeQuery<T> implements PromiseLike<{ data: T | null; error: null }> {
         return 0;
       });
     }
-    if (this.limitN !== null) result = result.slice(0, this.limitN);
+    if (this.limitN !== null || this.offsetN)
+      result = result.slice(this.offsetN, this.limitN === null ? undefined : this.offsetN + this.limitN);
     if (this.embed) {
       const { alias, table, fkCol } = this.embed;
       result = result.map((r) => ({ ...r, [alias]: (this.db[table] ?? []).find((o) => o.id === r[fkCol]) ?? null }));

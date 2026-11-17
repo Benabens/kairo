@@ -5,6 +5,8 @@
  * par la personne. Tout est privé au compte.
  */
 import type { Difficulty, InterviewKind } from "../interviews/model";
+import type { Grade } from "../training/fsrs";
+import type { Level, Space } from "../training/plan";
 
 export const REVIEW_STATUSES = ["to_review", "learning", "mastered"] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
@@ -84,6 +86,20 @@ export interface QuestionSource {
   oralPrompt: string | null;
   /** Les tests écrits dans « S'entraîner » (une question de code). */
   tests: string | null;
+  /** Son espace, posé par la base (221) ; absent (base sans la 221) : la même règle, ici. */
+  space?: Space;
+  spaceBy?: "rule" | "person";
+}
+
+/** Où en est une question dans l'entraînement (son dernier passage, 221). */
+export interface Training {
+  level: Level;
+  /** Son jour de retour est aujourd'hui ou passé. */
+  due: boolean;
+  dueOn: string;
+  lastOn: string;
+  lastGrade: Grade;
+  count: number;
 }
 
 export interface InterviewRef {
@@ -96,6 +112,10 @@ export interface InterviewRef {
 }
 
 export interface Question extends QuestionSource {
+  space: Space;
+  spaceBy: "rule" | "person";
+  /** Null : jamais passée dans l'entraînement (ou base sans la 221). */
+  training: Training | null;
   interview: InterviewRef;
   /** Son rang dans l'entretien (1…n) et le nombre de questions de l'entretien. */
   rank: number;
@@ -110,6 +130,8 @@ export interface Question extends QuestionSource {
 
 /** Ce que la liste filtre : une compétence, un type d'épreuve, une entreprise, un état, un texte. */
 export interface BankFilter {
+  /** L'espace de la page (Entretien technique, fit, Code) ; null = toutes les questions. */
+  space: Space | null;
   tag: string | null;
   kind: InterviewKind | null;
   company: string | null;
@@ -119,7 +141,7 @@ export interface BankFilter {
   q: string;
 }
 
-export const EMPTY_FILTER: BankFilter = { tag: null, kind: null, company: null, status: null, interview: null, q: "" };
+export const EMPTY_FILTER: BankFilter = { space: null, tag: null, kind: null, company: null, status: null, interview: null, q: "" };
 
 /** « topic » (défaut) : par compétence, celles du profil d'abord ; « recent » : l'épreuve la plus récente ; « review » : à revoir d'abord. */
 export type BankSort = "topic" | "recent" | "review";

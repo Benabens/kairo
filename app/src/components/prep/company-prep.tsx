@@ -19,6 +19,7 @@ import { reminderFor, roundStanding } from "@/lib/prep/logic";
 import { useAppState } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
 import { CommonKinds, LevelBadge, SourceLinks } from "./levels";
+import { MyEntries } from "./my-entries";
 import { MyExercises } from "./my-exercises";
 import { PlanCard } from "./plan-card";
 import { RoundCard } from "./round-card";
@@ -150,6 +151,8 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
                 ) : null}
               </section>
             )}
+
+            <MyEntries entries={prep.entries} companyName={entry.name} roundTitles={new Map((sheet?.rounds ?? []).map((r) => [r.slug, r.title]))} />
 
             {unplaced.length ? (
               <section className="dcard" aria-labelledby="loose-h">

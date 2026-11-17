@@ -144,9 +144,96 @@ export interface Preparation {
   exercices: ExerciceCatalogue[];
   plan_suggere: { texte: string; par_semaine: number }[];
   mon_plan: { rappel_le: string | null; lignes: { texte: string; par_semaine: number }[] } | null;
+  /** Ajouts PRIVÉS du compte (221, `noter_preparation`), jamais fondus dans le catalogue. */
+  mes_ajouts: Ajout[];
+}
+
+/** Un ajout de préparation du compte (entreprise × tour), avec sa fiabilité à lui. */
+export interface Ajout {
+  id: string;
+  tour: string;
+  cle_tour: string;
+  type: string;
+  resume: string;
+  fiabilite: Fiabilite;
+  source: { libelle: string | null; url: string; lu_le: string | null; citation: string | null } | null;
+  tour_du_catalogue: boolean;
+  ajoute_le: string;
 }
 
 const CATALOGUE = PREP_CATALOGUE;
+
+/** Clé d'une entreprise pour les ajouts : celle de sa fiche, sinon son nom en minuscules à tirets. */
+export function prepEntryCompanyKey(name: string, cat: PrepCatalogue = CATALOGUE): string {
+  return resolvePrepCompany(name, cat)?.key ?? slugKey(name);
+}
+
+/** « Test en ligne » → « test-en-ligne » (clé d'un tour nouveau). */
+export function slugKey(text: string): string {
+  return companyKey(text)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+/** Les domaines des sources OFFICIELLES d'une fiche (tours, faits, période, ressources) : les seuls qui rendent un ajout officiel. */
+export function officialHosts(sheet: PrepCompanySheet | null): Set<string> {
+  const out = new Set<string>();
+  if (!sheet) return out;
+  const add = (url: string) => {
+    try {
+      out.add(new URL(url).hostname.replace(/^www\./, "").toLowerCase());
+    } catch {
+      /* adresse invalide : ignorée */
+    }
+  };
+  const facts = [...sheet.facts, ...(sheet.period ? [sheet.period] : []), ...sheet.rounds.flatMap((r) => r.facts)];
+  for (const src of [...facts.flatMap((f) => f.sources), ...sheet.rounds.flatMap((r) => r.sources)])
+    if (src.kind === "official") add(src.url);
+  for (const r of sheet.resources) if (r.kind === "official") add(r.url);
+  return out;
+}
+
+interface PrepEntryRow {
+  id: string;
+  round_slug: string;
+  round_title: string;
+  kind: string;
+  summary: string;
+  reliability: Reliability;
+  source_url: string | null;
+  source_label: string | null;
+  quote: string | null;
+  checked_on: string | null;
+  position: number | null;
+  created_at: string;
+}
+
+export const PREP_ENTRY_COLUMNS =
+  "id,company_key,company_name,round_slug,round_title,kind,summary,reliability,source_url,source_label,quote,checked_on,position,origin,created_at,updated_at";
+
+/** Les ajouts privés du compte pour une entreprise (221 absente = aucun). */
+export async function readPrepEntries(sb: SupabaseClient, key: string, sheet: PrepCompanySheet | null = null): Promise<Ajout[]> {
+  const lu = await lireOuAbsent<PrepEntryRow>(() =>
+    sb.from("prep_entry").select(PREP_ENTRY_COLUMNS).eq("company_key", key).order("created_at", { ascending: true }).limit(100),
+  );
+  const slugs = new Set((sheet?.rounds ?? []).map((r) => r.slug));
+  return lu.rows.map((r) => ({
+    id: String(r.id),
+    tour: personText(r.round_title, 120) ?? r.round_slug,
+    cle_tour: r.round_slug,
+    type: KIND_FR[r.kind] ?? "Autre",
+    resume: personText(r.summary, 1200) ?? "",
+    fiabilite: FIABILITE[r.reliability === "official" ? "official" : "candidates"],
+    source: r.source_url
+      ? { libelle: personText(r.source_label, 200), url: r.source_url, lu_le: jour(r.checked_on), citation: personText(r.quote, 400) }
+      : null,
+    tour_du_catalogue: slugs.has(r.round_slug),
+    ajoute_le: jour(r.created_at) ?? "",
+  }));
+}
 
 function fait(f: PrepFact): Fait {
   return {
@@ -256,7 +343,10 @@ export async function readPreparation(
     };
   });
 
+  const mesAjouts = await readPrepEntries(sb, key, sheet);
+
   return {
+    mes_ajouts: mesAjouts,
     entreprise: hit.name,
     cle: key,
     categorie: { nom: category.name, definition: category.definition },
@@ -331,6 +421,7 @@ export function preparationMarkdown(p: Preparation): string {
     for (const r of p.ressources) lines.push(`- ${r.titre} [${r.fiabilite}] — ${r.url}${r.note ? ` (${r.note})` : ""}`);
     lines.push("");
   }
+  if (p.mes_ajouts.length) lines.push(...ajoutsMarkdown(p.mes_ajouts));
   if (p.mon_plan) {
     lines.push("## Mon plan", "");
     if (p.mon_plan.rappel_le) lines.push(`Rappel le ${p.mon_plan.rappel_le}.`);
@@ -340,4 +431,15 @@ export function preparationMarkdown(p: Preparation): string {
     for (const l of p.plan_suggere) lines.push(`- ${l.texte} (${l.par_semaine} × par semaine)`);
   }
   return lines.join("\n").trimEnd();
+}
+
+/** Les ajouts du compte, à part du catalogue : chacun avec SA fiabilité. */
+export function ajoutsMarkdown(list: Ajout[]): string[] {
+  const lines = ["## Tes ajouts (privés, pas le catalogue de Kairo)", ""];
+  for (const a of list) {
+    const src = a.source ? ` (source : ${a.source.libelle ?? a.source.url}${a.source.lu_le ? `, lu le ${a.source.lu_le}` : ""})` : "";
+    lines.push(`- ${a.tour} [${a.fiabilite === "officiel" ? "officiel" : "non officiel, retours de candidats"}] — ${a.resume}${src}`);
+  }
+  lines.push("");
+  return lines;
 }

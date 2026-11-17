@@ -1,43 +1,65 @@
 /**
- * La colonne secondaire d'un espace (« sidebar dans la sidebar »), deux espaces :
+ * La colonne secondaire d'Entretiens et de l'Entraînement (« sidebar dans la sidebar ») : UNE
+ * navigation pour les deux espaces de la sidebar (Entretiens v2, 16/11) —
  *
- *   Entretiens   — Mes entretiens, et « Questions » qui MÈNE à l'Entraînement (filtré sur
- *                  l'entreprise quand on regarde un entretien) : Entretiens n'héberge plus la banque.
- *   Entraînement — Questions et Préparation ; dans Questions, de quoi s'y promener, les topics
- *                  d'abord (ceux du profil en tête), puis type d'épreuve, entreprise, état.
+ *   Mes entretiens · Où j'en suis · Entretien technique · Entretien fit · Code · Préparation
  *
- * Sous 1000 px, elle passe en tête de page : les sections en onglets, le reste replié dans
- * « Parcourir les questions ».
+ * « Où j'en suis » est l'accueil de l'Entraînement (`/entrainement`) ; chaque espace a sa page
+ * (`/entrainement/technique|fit|code`), ses questions et sa séance. Dans un espace, de quoi s'y
+ * promener : les compétences d'abord (celles du profil en tête), puis type d'épreuve, entreprise,
+ * état. Sous 1000 px, la colonne passe en tête de page : les sections en onglets, le reste replié
+ * dans « Parcourir les questions ».
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { filterQuery, sameCompany, UNTAGGED, type Facet, type Facets } from "@/lib/questions/bank";
-import type { BankFilter, BankSort } from "@/lib/questions/model";
-import { Icon } from "@/components/ui/icons";
+import { filterQuery, listHref, sameCompany, UNTAGGED, type Facet, type Facets } from "@/lib/questions/bank";
+import { EMPTY_FILTER, type BankFilter, type BankSort } from "@/lib/questions/model";
+import { SPACE_LABELS, SPACES, type Space } from "@/lib/training/plan";
 
-/** L'adresse de l'espace Entraînement (la banque de questions). */
+/** L'adresse de l'espace Entraînement (« Où j'en suis »). */
 export const TRAINING = "/entrainement";
 
+/** La section de la colonne où l'on est. */
+export type SpaceSection = "mine" | "standing" | Space | "questions" | "prep";
+
 interface Section {
-  key: string;
+  key: SpaceSection;
   href: string;
   label: string;
+  /** Le libellé court des onglets sur un téléphone (le long reste lu par les lecteurs d'écran). */
+  short: string;
   count?: number;
-  /** La section vit dans un autre espace : la flèche le dit. */
-  elsewhere?: string;
 }
 
-function SpaceFrame({
-  label,
-  sections,
+const SHORT: Record<Space, string> = { technique: "Technique", fit: "Fit", code: "Code" };
+
+/** Seul « Mes entretiens » porte un compteur : chaque espace dit le sien en tête de sa page. */
+export interface SpaceCounts {
+  mine?: number;
+}
+
+function sectionsOf(counts: SpaceCounts | undefined, company?: string): Section[] {
+  const companyQuery = company ? filterQuery({ ...EMPTY_FILTER, company }) : "";
+  return [
+    { key: "mine", href: "/entretiens", label: "Mes entretiens", short: "Entretiens", count: counts?.mine },
+    { key: "standing", href: TRAINING, label: "Où j'en suis", short: "Où j'en suis" },
+    ...SPACES.map((s): Section => ({ key: s, href: `${TRAINING}/${s}${companyQuery}`, label: SPACE_LABELS[s], short: SHORT[s] })),
+    { key: "prep", href: `${TRAINING}/preparation`, label: "Préparation", short: "Prépa" },
+  ];
+}
+
+export function SpaceFrame({
   current,
+  counts,
+  company,
   browse,
   browseLabel,
   children,
 }: {
-  label: string;
-  sections: Section[];
-  current: string;
+  current: SpaceSection;
+  counts?: SpaceCounts;
+  /** Sur la fiche d'un entretien : les espaces mènent aux questions de son entreprise. */
+  company?: string;
   browse?: ReactNode;
   browseLabel?: string | null;
   children: ReactNode;
@@ -46,24 +68,14 @@ function SpaceFrame({
     <div className="scroll">
       <div className="page iv-page ivq-page">
         <div className="ivq">
-          <nav className="ivq-nav" aria-label={label}>
+          <nav className="ivq-nav" aria-label="Entretiens et entraînement">
             <ul className="ivq-sections">
-              {sections.map((s) => (
-                <li key={s.key}>
-                  <Link
-                    href={s.href}
-                    aria-current={s.key === current ? "page" : undefined}
-                    className={s.key === current ? "on" : undefined}
-                    title={s.elsewhere ? `Dans l'espace ${s.elsewhere}` : undefined}
-                  >
-                    <span>{s.label}</span>
+              {sectionsOf(counts, company).map((s) => (
+                <li key={s.key} className={s.key === "standing" ? "ivq-sep" : undefined}>
+                  <Link href={s.href} aria-current={s.key === current ? "page" : undefined} className={s.key === current ? "on" : undefined}>
+                    <span className="lbl">{s.label}</span>
+                    <span className="lbl-s" aria-hidden="true">{s.short}</span>
                     {s.count !== undefined ? <span className="n">{s.count}</span> : null}
-                    {s.elsewhere ? (
-                      <>
-                        <Icon name="arrow" size={13} className="ivq-out" />
-                        <span className="sr-only"> (espace {s.elsewhere})</span>
-                      </>
-                    ) : null}
                   </Link>
                 </li>
               ))}
@@ -85,35 +97,26 @@ function SpaceFrame({
   );
 }
 
-/** Entretiens : mes entretiens passés ; leurs questions se travaillent dans l'Entraînement. */
+/** Entretiens : mes entretiens passés ; leurs questions se travaillent dans les espaces. */
 export function EntretiensFrame({
   counts,
   company,
   children,
 }: {
-  counts?: { mine?: number; questions?: number };
-  /** Sur la fiche d'un entretien : « Questions » mène aux questions de son entreprise. */
+  counts?: SpaceCounts;
   company?: string;
   children: ReactNode;
 }) {
-  const questions = company ? `${TRAINING}${filterQuery({ tag: null, kind: null, company, status: null, interview: null, q: "" })}` : TRAINING;
   return (
-    <SpaceFrame
-      label="Entretiens"
-      current="mine"
-      sections={[
-        { key: "mine", href: "/entretiens", label: "Mes entretiens", count: counts?.mine },
-        { key: "questions", href: questions, label: company ? `Questions · ${company}` : "Questions", count: company ? undefined : counts?.questions, elsewhere: "Entraînement" },
-      ]}
-    >
+    <SpaceFrame current="mine" counts={counts} company={company}>
       {children}
     </SpaceFrame>
   );
 }
 
-export type TrainingSection = "questions" | "prep";
+export type TrainingSection = Exclude<SpaceSection, "mine">;
 
-/** Entraînement : la banque de questions et la préparation par entreprise. */
+/** Entraînement : Où j'en suis, les trois espaces, la préparation par entreprise. */
 export function TrainingFrame({
   current,
   counts,
@@ -122,22 +125,13 @@ export function TrainingFrame({
   children,
 }: {
   current: TrainingSection;
-  counts?: { questions?: number };
+  counts?: SpaceCounts;
   browse?: ReactNode;
   browseLabel?: string | null;
   children: ReactNode;
 }) {
   return (
-    <SpaceFrame
-      label="Entraînement"
-      current={current}
-      sections={[
-        { key: "questions", href: TRAINING, label: "Questions", count: counts?.questions },
-        { key: "prep", href: `${TRAINING}/preparation`, label: "Préparation" },
-      ]}
-      browse={browse}
-      browseLabel={browseLabel}
-    >
+    <SpaceFrame current={current} counts={counts} browse={browse} browseLabel={browseLabel}>
       {children}
     </SpaceFrame>
   );
@@ -161,7 +155,7 @@ function FacetLink({ facet, href, on, dim }: { facet: Facet; href: string; on: b
 export function BankFacets({ facets, filter, sort }: { facets: Facets; filter: BankFilter; sort: BankSort }) {
   const toggle = (patch: Partial<BankFilter>, on: boolean): string => {
     const key = Object.keys(patch)[0] as keyof BankFilter;
-    return `${TRAINING}${filterQuery({ ...filter, ...(on ? { [key]: null } : patch) }, sort)}`;
+    return listHref({ ...filter, ...(on ? { [key]: null } : patch) }, sort);
   };
   const topic = (t: Facet, dim?: boolean) => (
     <FacetLink key={t.key} facet={t} href={toggle({ tag: t.key }, filter.tag === t.key)} on={filter.tag === t.key} dim={dim} />

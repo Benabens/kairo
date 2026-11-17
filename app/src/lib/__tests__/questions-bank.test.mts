@@ -6,6 +6,7 @@ import {
   facets,
   filterQuery,
   isCodeQuestion,
+  listHref,
   neighbours,
   parseFilter,
   practiceSeries,
@@ -170,7 +171,7 @@ test("voisines, question de code, et le filtre dans l'adresse", () => {
   assert.equal(isCodeQuestion({ starterCode: null, signature: null, tests: "def test_x():\n    assert True\n", interview: oral }), true);
 
   const parsed = parseFilter(new URLSearchParams("competence=c%2B%2B&type=technical&entreprise=Globex&etat=learning&q=hooks&tri=revoir"));
-  assert.deepEqual(parsed, { filter: { tag: "c++", kind: "technical", company: "Globex", status: "learning", interview: null, q: "hooks" }, sort: "review" });
+  assert.deepEqual(parsed, { filter: { space: null, tag: "c++", kind: "technical", company: "Globex", status: "learning", interview: null, q: "hooks" }, sort: "review" });
   assert.equal(filterQuery(parsed.filter, parsed.sort), "?competence=c%2B%2B&type=technical&entreprise=Globex&etat=learning&q=hooks&tri=revoir");
   // Une valeur inconnue est ignorée, jamais passée telle quelle à la base.
   assert.deepEqual(parseFilter({ competence: "DROP TABLE", type: "lunch", etat: "oublié" }).filter, EMPTY_FILTER);
@@ -219,4 +220,52 @@ test("un nom de compétence saisi devient une clé ; le vocabulaire reconnaît s
   assert.equal(vocabularyKey("cpp"), "c++");
   assert.equal(vocabularyKey("Programmation objet"), "oop");
   assert.equal(vocabularyKey("Haskell"), null);
+});
+
+test("chaque question a son espace (celui de la base, sinon la même règle) ; un espace se filtre et s'adresse", () => {
+  const bank = buildBank(input());
+  const spaceOfId = (id: string) => bank.find((q) => q.id === id)?.space;
+  assert.equal(spaceOfId("q1"), "fit", "« introduce yourself »");
+  assert.equal(spaceOfId("q2"), "technique");
+  assert.equal(spaceOfId("q4"), "technique", "lecture de code : une question orale");
+  assert.equal(spaceOfId("q5"), "code");
+  assert.equal(spaceOfId("q7"), "fit");
+  // La base a rangé autrement (la personne l'a déplacée) : c'est elle qui gagne.
+  const moved = buildBank(input({ exercises: exercises.map((e) => (e.id === "q2" ? { ...e, space: "fit" as const, spaceBy: "person" as const } : e)) }));
+  assert.equal(moved.find((q) => q.id === "q2")?.space, "fit");
+  assert.equal(moved.find((q) => q.id === "q2")?.spaceBy, "person");
+  assert.deepEqual(
+    applyFilter(bank, { ...EMPTY_FILTER, space: "fit" }).map((q) => q.id).sort(),
+    ["q1", "q7"],
+  );
+  const code = parseFilter({ espace: "code", competence: "python" }).filter;
+  assert.equal(code.space, "code");
+  assert.equal(filterQuery(code), "?espace=code&competence=python");
+  assert.equal(listHref(code), "/entrainement/code?competence=python");
+  assert.equal(listHref(EMPTY_FILTER), "/entrainement/questions");
+  assert.equal(parseFilter({ espace: "quant" }).filter.space, null);
+});
+
+test("une question passée dans l'entraînement prend l'état du moteur", () => {
+  const passage = (exerciseId: string, grade: 1 | 2 | 3 | 4, reviewedOn: string, dueOn: string, stability: number) => ({
+    exerciseId, realKey: null, grade, reviewedOn, reviewedAt: `${reviewedOn}T10:00:00Z`, stability, difficulty: 5, dueOn,
+  });
+  const bank = buildBank(
+    input({
+      today: "2026-11-16",
+      passages: [
+        passage("q2", 3, "2026-11-10", "2026-11-14", 4), // revient : à revoir
+        passage("q3", 4, "2026-11-15", "2026-12-20", 30), // mémoire qui tient : maîtrisée
+        passage("q5", 3, "2026-11-15", "2026-11-20", 5), // en cours
+      ],
+    }),
+  );
+  const of = (id: string) => bank.find((q) => q.id === id)!;
+  assert.equal(of("q2").review.status, "to_review");
+  assert.equal(of("q2").training?.due, true);
+  assert.equal(of("q3").review.status, "mastered");
+  assert.equal(of("q3").training?.level, "mastered");
+  assert.equal(of("q5").review.status, "learning");
+  assert.equal(of("q5").training?.dueOn, "2026-11-20");
+  assert.equal(of("q1").training, null, "jamais passée : l'état d'avant reste");
 });

@@ -38,7 +38,7 @@ function CompanyRow({ entry, count }: { entry: CompanyEntry; count?: number }) {
   );
 }
 
-export function PrepIndex({ mine, counts }: { mine: { entry: CompanyEntry; count: number }[]; counts?: { questions: number } }) {
+export function PrepIndex({ mine, counts }: { mine: { entry: CompanyEntry; count: number }[]; counts?: { mine: number } }) {
   const companies = allCompanies();
   return (
     <TrainingFrame current="prep" counts={counts}>

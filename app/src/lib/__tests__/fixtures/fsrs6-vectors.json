@@ -1,0 +1,215 @@
+{
+ "_source": "ts-fsrs 6.0.0, fsrs(generatorParameters({ enable_fuzz: false, enable_short_term: false, request_retention: 0.9, maximum_interval: 36500 })), cartes neuves le 2026-11-16 ; chaque pas = note, jour, stabilité, difficulté, intervalle (jours)",
+ "good4": [
+  {
+   "grade": 3,
+   "on": "2026-11-16",
+   "stability": 2.3065,
+   "difficulty": 2.11810397,
+   "interval": 3
+  },
+  {
+   "grade": 3,
+   "on": "2026-11-19",
+   "stability": 13.82690327,
+   "difficulty": 2.11121424,
+   "interval": 14
+  },
+  {
+   "grade": 3,
+   "on": "2026-12-03",
+   "stability": 56.95670978,
+   "difficulty": 2.1043314,
+   "interval": 57
+  },
+  {
+   "grade": 3,
+   "on": "2027-01-29",
+   "stability": 196.23528243,
+   "difficulty": 2.09745544,
+   "interval": 196
+  }
+ ],
+ "again_then_good": [
+  {
+   "grade": 1,
+   "on": "2026-11-16",
+   "stability": 0.212,
+   "difficulty": 6.4133,
+   "interval": 1
+  },
+  {
+   "grade": 3,
+   "on": "2026-11-17",
+   "stability": 1.88678762,
+   "difficulty": 6.40211507,
+   "interval": 3
+  },
+  {
+   "grade": 3,
+   "on": "2026-11-20",
+   "stability": 7.63823104,
+   "difficulty": 6.39094132,
+   "interval": 8
+  }
+ ],
+ "easy_hard": [
+  {
+   "grade": 4,
+   "on": "2026-11-16",
+   "stability": 8.2956,
+   "difficulty": 1,
+   "interval": 8
+  },
+  {
+   "grade": 2,
+   "on": "2026-11-24",
+   "stability": 26.70418346,
+   "difficulty": 4.01060897,
+   "interval": 27
+  },
+  {
+   "grade": 3,
+   "on": "2026-12-21",
+   "stability": 85.34020159,
+   "difficulty": 4.00182673,
+   "interval": 85
+  }
+ ],
+ "lapse": [
+  {
+   "grade": 3,
+   "on": "2026-11-16",
+   "stability": 2.3065,
+   "difficulty": 2.11810397,
+   "interval": 3
+  },
+  {
+   "grade": 3,
+   "on": "2026-11-19",
+   "stability": 13.82690327,
+   "difficulty": 2.11121424,
+   "interval": 14
+  },
+  {
+   "grade": 1,
+   "on": "2026-12-03",
+   "stability": 1.72636178,
+   "difficulty": 7.39223814,
+   "interval": 2
+  },
+  {
+   "grade": 3,
+   "on": "2026-12-05",
+   "stability": 5.12376438,
+   "difficulty": 7.38007427,
+   "interval": 5
+  },
+  {
+   "grade": 3,
+   "on": "2026-12-10",
+   "stability": 12.60302867,
+   "difficulty": 7.36792257,
+   "interval": 13
+  }
+ ],
+ "late": [
+  {
+   "grade": 3,
+   "on": "2026-11-16",
+   "stability": 2.3065,
+   "difficulty": 2.11810397,
+   "interval": 3
+  },
+  {
+   "grade": 3,
+   "on": "2026-12-16",
+   "stability": 37.42063886,
+   "difficulty": 2.11121424,
+   "interval": 37
+  },
+  {
+   "grade": 3,
+   "on": "2027-01-22",
+   "stability": 134.6413058,
+   "difficulty": 2.1043314,
+   "interval": 135
+  }
+ ],
+ "early": [
+  {
+   "grade": 3,
+   "on": "2026-11-16",
+   "stability": 2.3065,
+   "difficulty": 2.11810397,
+   "interval": 3
+  },
+  {
+   "grade": 3,
+   "on": "2026-11-17",
+   "stability": 7.31530068,
+   "difficulty": 2.11121424,
+   "interval": 7
+  },
+  {
+   "grade": 3,
+   "on": "2026-11-24",
+   "stability": 31.67922703,
+   "difficulty": 2.1043314,
+   "interval": 32
+  }
+ ],
+ "sameday": [
+  {
+   "grade": 3,
+   "on": "2026-11-16",
+   "stability": 2.3065,
+   "difficulty": 2.11810397,
+   "interval": 3
+  },
+  {
+   "grade": 3,
+   "on": "2026-11-16",
+   "stability": 2.3065,
+   "difficulty": 2.11121424,
+   "interval": 3
+  },
+  {
+   "grade": 2,
+   "on": "2026-11-16",
+   "stability": 2.3065,
+   "difficulty": 4.74828477,
+   "interval": 2
+  },
+  {
+   "grade": 4,
+   "on": "2026-11-18",
+   "stability": 13.71995795,
+   "difficulty": 2.97863464,
+   "interval": 14
+  }
+ ],
+ "first_hard": [
+  {
+   "grade": 2,
+   "on": "2026-11-16",
+   "stability": 1.2931,
+   "difficulty": 5.11217071,
+   "interval": 2
+  },
+  {
+   "grade": 2,
+   "on": "2026-11-18",
+   "stability": 4.46945539,
+   "difficulty": 6.74045952,
+   "interval": 4
+  },
+  {
+   "grade": 4,
+   "on": "2026-11-22",
+   "stability": 18.28327618,
+   "difficulty": 5.63650136,
+   "interval": 18
+  }
+ ]
+}

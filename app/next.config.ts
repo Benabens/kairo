@@ -64,7 +64,7 @@ const nextConfig: NextConfig = {
       { source: "/aide/claude", destination: "/mcp", permanent: true },
       { source: "/entretiens/questions/entrainement", destination: "/entrainement/serie", permanent: true },
       { source: "/entretiens/questions/:id", destination: "/entrainement/questions/:id", permanent: true },
-      { source: "/entretiens/questions", destination: "/entrainement", permanent: true },
+      { source: "/entretiens/questions", destination: "/entrainement/questions", permanent: true },
       { source: "/entretiens/preparation/:path*", destination: "/entrainement/preparation/:path*", permanent: true },
     ];
   },
