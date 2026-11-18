@@ -1627,7 +1627,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .legal-footer { display: flex; gap: 8px; flex-wrap: wrap; font-size: 1.15rem; color: var(--ink-4); }
 .legal-footer a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink-3); }
 .legal-footer a:hover { color: var(--ink); }
-.legal-footer .sep { margin-left: 8px; color: var(--line-strong); }
+.legal-footer .sep { margin-right: 8px; color: var(--line-strong); }
 .legal-foot { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); }
 .login-card .legal-footer { justify-content: center; margin-top: 4px; }
 .set-legal { margin-top: 12px; }

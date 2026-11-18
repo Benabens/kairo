@@ -14,8 +14,8 @@ export function LegalFooter({ className = "", entry = false }: { className?: str
     <nav className={`legal-footer ${className}`.trim()} aria-label="Informations légales et aide">
       {links.map((l, i) => (
         <span key={l.href}>
+          {i > 0 ? <span className="sep" aria-hidden="true">·</span> : null}
           <Link href={l.href}>{l.label}</Link>
-          {i < links.length - 1 ? <span className="sep" aria-hidden="true">·</span> : null}
         </span>
       ))}
     </nav>
