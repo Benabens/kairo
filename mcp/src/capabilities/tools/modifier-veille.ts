@@ -8,7 +8,7 @@ import { inline } from "../../kairo/tiers.js";
 import { cleanSkills, cleanSourceUrl, colonneAbsente, MAX_NOTES, readRow, toPost } from "../../kairo/veille.js";
 import { depositImage, IMAGE_BASE64_MAX, imagePath } from "../../kairo/veille-capture.js";
 import { uuidArg } from "./_ecriture.js";
-import { CIBLE_INPUT, captureDe, cibleDe, FICHE_SORTIE, ficheSortie, imageDe } from "./_veille.js";
+import { CIBLE_INPUT, COMPETENCES, captureDe, cibleDe, FICHE_SORTIE, ficheSortie, imageDe } from "./_veille.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SANS_CAPTURE = { image_path: null, image_mime: null, image_bytes: null, image_sha256: null };
@@ -26,7 +26,9 @@ export default defineTool({
   input: z.object({
     id: uuidArg("la fiche (rendu par `veille_competences` ou `ajouter_veille`)"),
     resume: z.string().trim().min(10).max(600).optional(),
-    competences: z.array(z.string().trim().min(1).max(60)).min(1).max(40).optional().describe("La liste complète des compétences citées."),
+    competences: COMPETENCES.optional().describe(
+      "La liste complète des compétences citées. Tableau, ou texte (une par ligne ou séparées par des virgules).",
+    ),
     auteur: z.string().trim().min(1).max(200).nullable().optional(),
     lien: z.string().trim().url().max(2000).nullable().optional().describe("Adresse https du post (null : l'enlever)."),
     date_post: z.string().trim().regex(DAY, "AAAA-MM-JJ").nullable().optional(),

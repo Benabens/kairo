@@ -8,7 +8,7 @@ import { PAS_ENCORE } from "../../kairo/lecture.js";
 import { inline } from "../../kairo/tiers.js";
 import { cleanSkills, cleanSourceUrl, colonneAbsente } from "../../kairo/veille.js";
 import { depositImage, IMAGE_BASE64_MAX, type Image, imagePath } from "../../kairo/veille-capture.js";
-import { CIBLE_INPUT, captureDe, cibleDe, FICHE_SORTIE, ficheSortie, imageDe, resumeCible } from "./_veille.js";
+import { CIBLE_INPUT, COMPETENCES, captureDe, cibleDe, FICHE_SORTIE, ficheSortie, imageDe, resumeCible } from "./_veille.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -25,11 +25,10 @@ export default defineTool({
     "par `annuler`. Un post déjà gardé (même adresse) n'est pas ajouté deux fois : pour le compléter, `modifier_veille`.",
   input: z.object({
     resume: z.string().trim().min(10).max(600).describe("Ce que dit le post, en une à trois phrases, dans tes mots."),
-    competences: z
-      .array(z.string().trim().min(1).max(60))
-      .min(1)
-      .max(40)
-      .describe("Compétences et outils cités par le post, tels qu'il les nomme (« Python », « RAG », « Kubernetes »)."),
+    competences: COMPETENCES.describe(
+      "Compétences et outils cités par le post, tels qu'il les nomme (« Python », « RAG », « Kubernetes »). Tableau, ou texte " +
+        "(une par ligne ou séparées par des virgules).",
+    ),
     auteur: z.string().trim().min(1).max(200).optional().describe("L'auteur du post."),
     lien: z.string().trim().url().max(2000).optional().describe("Adresse du post (https)."),
     date_post: z.string().trim().regex(DAY, "AAAA-MM-JJ").optional().describe("Jour du post, s'il est connu (AAAA-MM-JJ)."),

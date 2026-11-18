@@ -22,8 +22,12 @@ import {
   type TargetSource,
 } from "../../kairo/veille.js";
 import { decodeImage, fetchImage, type Image } from "../../kairo/veille-capture.js";
+import { competencesDe, liste, prioritesDe, projetDe, sourceDe } from "./_listes.js";
 
 export const NIVEAUX = ["indispensable", "utile", "bonus"] as const;
+
+/** Compétences : tableau, ou texte (une ligne ou des virgules par compétence). */
+export const COMPETENCES = liste(z.string().trim().min(1).max(60), 40, competencesDe).pipe(z.array(z.string()).min(1));
 export const NIVEAU: Record<(typeof NIVEAUX)[number], SkillPriority> = { indispensable: "core", utile: "useful", bonus: "bonus" };
 export const NIVEAU_DE: Record<SkillPriority, (typeof NIVEAUX)[number]> = { core: "indispensable", useful: "utile", bonus: "bonus" };
 
@@ -53,17 +57,24 @@ export const CIBLE_INPUT = {
     .describe(
       "Le rôle visé, si le post dit quoi apprendre pour un poste (« Forward Deployed Engineer »). Avec un rôle, la fiche est une cible.",
     ),
-  priorites: z
-    .array(PRIORITE)
-    .max(40)
+  priorites: liste(PRIORITE, 40, prioritesDe)
     .optional()
-    .describe("La priorité de compétences citées. Une compétence absente de `competences` y est ajoutée."),
-  projets: z.array(PROJET).max(MAX_PROJECTS).optional().describe("Les projets à faire que le post propose, dans son ordre."),
-  sources: z
-    .array(SOURCE)
-    .max(MAX_SOURCES)
+    .describe(
+      "La priorité de compétences citées. Une compétence absente de `competences` y est ajoutée. Tableau, ou texte : une ligne " +
+        "par compétence (« Python : indispensable », « Docker : utile », « Kubernetes : bonus »).",
+    ),
+  projets: liste(PROJET, MAX_PROJECTS, projetDe)
     .optional()
-    .describe("Les sources que le post cite (roadmap, article, cours), en plus du post lui-même."),
+    .describe(
+      "Les projets à faire que le post propose, dans son ordre. Tableau, ou texte : une ligne par projet (« titre — détail » ; " +
+        "« [x] » devant = déjà fait).",
+    ),
+  sources: liste(SOURCE, MAX_SOURCES, sourceDe)
+    .optional()
+    .describe(
+      "Les sources que le post cite (roadmap, article, cours), en plus du post lui-même. Tableau, ou texte : une ligne par " +
+        "source (« titre — https://… (auteur) »).",
+    ),
   notes: z.string().trim().min(1).max(MAX_NOTES).optional().describe("Les notes de la personne sur cette fiche."),
 };
 
