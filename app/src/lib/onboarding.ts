@@ -1,13 +1,15 @@
 /**
- * Accueil d'un nouveau compte : ce que le formulaire demande, et ce qui le rend valide.
+ * Accueil d'un nouveau compte : ses étapes, ce que chacune enregistre, ce qui le rend valide.
  *
- * Le profil de recherche est le minimum sans lequel la notation n'a pas de sens : une
- * niveau d'études (pour signaler les offres réservées à un autre niveau). Le reste affine
- * le classement et se complète dans Réglages.
- * Fonctions pures : mêmes règles côté formulaire et côté action serveur.
+ * Tout est facultatif (« Plus tard » à chaque étape) : un champ laissé vide n'éteint que sa
+ * propre règle de classement (docs/RANKING.md § 2), et tout se reprend dans Réglages.
+ * Chaque étape enregistre son morceau du profil dès « Continuer » (`OnboardingPatch`) : un
+ * onglet fermé ne perd rien, l'accueil reprend à l'étape suivante.
+ * Fonctions pures : mêmes règles côté écran et côté action serveur.
  */
 import { cleanLanguages, cleanPlaces } from "./feasibility";
-import { isStudyLevel, type Profile, type StudyLevel } from "./types";
+import { isSpace } from "./constants";
+import { isStudyLevel, type Profile, type Space, type StudyLevel } from "./types";
 
 export const STUDY_LEVEL_LABELS: Record<StudyLevel, string> = {
   highschool: "Lycée",
@@ -64,8 +66,6 @@ export function cleanTags(tags: readonly string[]): string[] {
 export function parseOnboarding(
   input: OnboardingInput,
   base: Profile,
-  /** « Plus tard » : rien n'est exigé, le niveau d'études reste vide (à compléter dans Réglages). */
-  options: { later?: boolean } = {},
 ): { ok: true; profile: Profile } | { ok: false; errors: OnboardingErrors } {
   const errors: OnboardingErrors = {};
   const headline = input.headline.replace(/\s+/g, " ").trim();
@@ -74,8 +74,10 @@ export function parseOnboarding(
   } else if (headline.length > HEADLINE_MAX) {
     errors.headline = `Trop long : ${HEADLINE_MAX} caractères au plus.`;
   }
-  const later = options.later === true;
-  if (!later && !isStudyLevel(input.studyLevel)) errors.studyLevel = "Choisis ton niveau d'études.";
+  // Facultatif comme le reste (décision de Ben du 15/11 : tout se passe) ; un niveau absent
+  // éteint seulement la règle « offre réservée à un autre niveau ».
+  const studyLevel = input.studyLevel === "" ? null : input.studyLevel;
+  if (studyLevel !== null && !isStudyLevel(studyLevel)) errors.studyLevel = "Choisis un niveau dans la liste.";
 
   const start = input.earliestStart.trim();
   if (start !== "" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(start)) {
@@ -98,7 +100,7 @@ export function parseOnboarding(
       headline,
       keywords: cleanTags(input.keywords),
       locations: cleanTags(input.locations),
-      studyLevel: isStudyLevel(input.studyLevel) ? (input.studyLevel as StudyLevel) : null,
+      studyLevel: studyLevel as StudyLevel | null,
       earliestStart: start === "" ? null : start,
       maxFullTimeMonths: months,
       workCountries,
@@ -109,4 +111,151 @@ export function parseOnboarding(
       onboarded: true,
     },
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Étapes                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Les étapes, dans l'ordre ; l'écran de fin (premières offres) vient après. */
+export const ONBOARDING_STEPS = ["cv", "parcours", "cherche", "quand", "ou", "entreprises", "connecter"] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+export type OnboardingScreen = OnboardingStep | "fin";
+
+export const STEP_LABELS: Record<OnboardingStep, string> = {
+  cv: "Ton CV",
+  parcours: "Ton parcours",
+  cherche: "Ce que tu cherches",
+  quand: "Quand",
+  ou: "Où",
+  entreprises: "Entreprises",
+  connecter: "Connecter",
+};
+
+export function isOnboardingScreen(value: unknown): value is OnboardingScreen {
+  return value === "fin" || (ONBOARDING_STEPS as readonly unknown[]).includes(value);
+}
+
+/** L'écran qui suit (la dernière étape mène à la fin). */
+export function nextScreen(step: OnboardingScreen): OnboardingScreen {
+  if (step === "fin") return "fin";
+  const at = ONBOARDING_STEPS.indexOf(step);
+  return ONBOARDING_STEPS[at + 1] ?? "fin";
+}
+
+export function previousScreen(step: OnboardingScreen): OnboardingStep | null {
+  if (step === "fin") return ONBOARDING_STEPS[ONBOARDING_STEPS.length - 1];
+  const at = ONBOARDING_STEPS.indexOf(step);
+  return at > 0 ? ONBOARDING_STEPS[at - 1] : null;
+}
+
+/**
+ * Où reprendre : le cookie dit la dernière étape passée (enregistrée ou passée « plus tard ») ;
+ * l'accueil rouvre à la suivante. Cookie absent ou illisible : depuis le début.
+ */
+export const ONBOARDING_COOKIE = "kairo-onb";
+
+/**
+ * Le repère de reprise : la dernière étape passée, les espaces cochés, et le compte à qui il est
+ * (début de son identifiant). Un autre compte ouvert dans le même navigateur repart du début ;
+ * `account` absent (pas de session : démonstration) : le repère vaut pour tous.
+ */
+export function onboardingCookie(step: OnboardingStep, spaces: readonly Space[], account = ""): string {
+  return `${step}|${spaces.filter(isSpace).join(",")}|${account.slice(0, 8)}`;
+}
+
+function resumeParts(cookie: string | undefined, account?: string | null): string[] {
+  const parts = (cookie ?? "").split("|");
+  if (account != null && (parts[2] ?? "") !== account.slice(0, 8)) return [];
+  return parts;
+}
+
+export function resumeScreen(cookie: string | undefined, account?: string | null): OnboardingScreen {
+  const [last] = resumeParts(cookie, account);
+  return isOnboardingScreen(last) ? nextScreen(last) : "cv";
+}
+
+/** Les espaces que la personne a cochés à « Ce que tu cherches », relus du même cookie. */
+export function resumeSpaces(cookie: string | undefined, account?: string | null): Space[] {
+  const raw = resumeParts(cookie, account)[1] ?? "";
+  return raw.split(",").filter(isSpace);
+}
+
+/* ------------------------------------------------------------------ */
+/* Enregistrement d'une étape                                          */
+/* ------------------------------------------------------------------ */
+
+/** Ce qu'une étape enregistre : un morceau du profil, au format du formulaire. */
+export type OnboardingPatch = Partial<Omit<OnboardingInput, "targets">>;
+
+/** Le profil au format du formulaire (pour y fondre une étape). */
+export function inputFromProfile(profile: Profile): OnboardingInput {
+  return {
+    headline: profile.headline ?? "",
+    keywords: profile.keywords,
+    locations: profile.locations,
+    studyLevel: profile.studyLevel ?? "",
+    earliestStart: profile.earliestStart ?? "",
+    maxFullTimeMonths: profile.maxFullTimeMonths == null ? "" : String(profile.maxFullTimeMonths),
+    workCountries: profile.workCountries,
+    visaCountries: profile.visaCountries,
+    worldwide: profile.worldwide,
+    languages: profile.languages,
+    alertEmail: profile.alertEmail,
+  };
+}
+
+/**
+ * Le profil après une étape : le morceau fondu dans l'existant, validé par les mêmes règles
+ * que la fin. Ne marque jamais l'accueil comme fini (c'est `finishOnboarding`).
+ */
+export function applyOnboardingPatch(
+  base: Profile,
+  patch: OnboardingPatch,
+): { ok: true; profile: Profile } | { ok: false; errors: OnboardingErrors } {
+  const parsed = parseOnboarding({ ...inputFromProfile(base), ...patch }, base);
+  return parsed.ok ? { ok: true, profile: { ...parsed.profile, onboarded: base.onboarded } } : parsed;
+}
+
+/* ------------------------------------------------------------------ */
+/* La phrase de recherche                                              */
+/* ------------------------------------------------------------------ */
+
+const SPACE_NOUN: Record<Space, string> = { stages: "Stage", jobs: "Premier emploi", programmes: "Programme" };
+const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+/** « 2027-02 » → « février 2027 ». */
+export function monthLabel(value: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(value);
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : value;
+}
+
+function list(items: readonly string[], word: string): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} ${word} ${items[items.length - 1]}`;
+}
+
+/**
+ * Quand la personne n'a pas écrit sa phrase : la même, composée de SES réponses (rien
+ * d'ajouté). Montrée à la fin, modifiable dans Réglages ; vide si les réponses ne suffisent pas.
+ */
+export function composeHeadline(input: {
+  spaces: readonly Space[];
+  keywords: readonly string[];
+  earliestStart: string;
+  maxFullTimeMonths: string;
+  locations: readonly string[];
+}): string {
+  const spaces = input.spaces.filter(isSpace);
+  const what = spaces.length ? list(spaces.map((s, i) => (i === 0 ? SPACE_NOUN[s] : SPACE_NOUN[s].toLowerCase())), "ou") : "";
+  const parts: string[] = [];
+  const domains = input.keywords.slice(0, 4);
+  if (what && domains.length) parts.push(`${what} en ${list(domains, "et")}`);
+  else if (what) parts.push(what);
+  else if (domains.length) parts.push(list(domains, "et"));
+  if (input.earliestStart) parts.push(`à partir de ${monthLabel(input.earliestStart)}`);
+  if (input.maxFullTimeMonths) parts.push(`${input.maxFullTimeMonths} mois au plus`);
+  if (input.locations.length) parts.push(`à ${list(input.locations.slice(0, 4), "ou")}`);
+  const sentence = parts.join(", ");
+  return sentence.length >= HEADLINE_MIN ? `${sentence}.`.slice(0, HEADLINE_MAX) : "";
 }

@@ -19,7 +19,6 @@
 import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  EMPTY_PROFILE,
   mockManualAdd,
   mockSearchOpportunities,
   persistActivity,
@@ -29,6 +28,7 @@ import {
   readApplication,
   persistManualOpportunity,
   persistProfile,
+  readOwnProfile,
   readLlmJob,
   removeApplication,
   mockInboxView,
@@ -64,7 +64,7 @@ import { readResearchFacts } from "./research-db";
 import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { orgNameKey } from "./reseau/capture";
 import { supabaseConfigured } from "./supabase";
-import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
+import { applyOnboardingPatch, type OnboardingErrors, type OnboardingPatch, type OnboardingStep } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
 import { LAUNCH_SINCE, MOCK_LAUNCH_STATS, parseLaunchStats, type LaunchStats } from "./launch-stats";
 import { MOCK_SENTINEL_RUNS, parseRuns, type HealthRun } from "./sentinel-health";
@@ -672,29 +672,57 @@ export type OnboardingActionResult =
   | { ok: false; errors: OnboardingErrors }
   | { ok: false; error: string };
 
+const ONBOARDING_FAILURE = "Ta réponse n'a pas pu être enregistrée. Réessaie dans un instant.";
+
 /**
- * Fin de l'accueil d'un nouveau compte : valide (mêmes règles que le formulaire), crée le
- * profil de recherche DU COMPTE et demande sa première notation — un job enfilé, jamais un
- * appel LLM d'ici. Un enfilement qui échoue n'annule pas le profil : il est journalisé.
+ * Une étape de l'accueil : son morceau du profil, enregistré tout de suite (un onglet fermé ne
+ * perd rien). Aucun job : le worker ne note ni ne reclasse un compte dont l'accueil n'est pas
+ * fini (scoring/account.py) — tout part à la fin. Un compte qui a fini son accueil n'est jamais
+ * modifié d'ici (onglet resté ouvert) : Réglages est l'endroit pour changer son profil.
  */
-export async function finishOnboarding(input: OnboardingInput, options: { later?: boolean } = {}): Promise<OnboardingActionResult> {
-  const parsed = parseOnboarding(input, EMPTY_PROFILE, options);
-  if (!parsed.ok) return { ok: false, errors: parsed.errors };
+export async function saveOnboardingStep(
+  step: OnboardingStep,
+  patch: OnboardingPatch,
+  targets?: unknown,
+): Promise<OnboardingActionResult> {
   try {
     const sb = await serverSupabase();
     if (!sb) return { ok: true }; // démo : rien à enregistrer
-    await persistProfile(sb, parsed.profile, { onboarding: true });
-    // Les entreprises cibles cochées à l'accueil (175) : facultatives, jamais bloquantes — le
-    // `rerank` ci-dessous les prend en compte.
-    const targets = targetsFromPayload(input.targets);
-    if (targets.length > 0) {
-      await writeCompanyTargets(sb, targets).catch((err) =>
-        console.warn("[kairo/bienvenue] entreprises cibles non enregistrées :", err instanceof Error ? err.message : err),
+    const current = await readOwnProfile(sb);
+    if (current.onboarded) return { ok: true };
+    const next = applyOnboardingPatch(current, patch);
+    if (!next.ok) return { ok: false, errors: next.errors };
+    if (Object.keys(patch).length > 0) await persistProfile(sb, next.profile);
+    // Entreprises cibles (175) : facultatives, jamais bloquantes — un échec se journalise, Réglages les reprend.
+    if (targets !== undefined) {
+      await writeCompanyTargets(sb, targetsFromPayload(targets)).catch((err: unknown) =>
+        console.error("[kairo/bienvenue] entreprises cibles non enregistrées :", err instanceof Error ? err.message : err),
       );
     }
+    return { ok: true };
+  } catch (err) {
+    console.error(`[kairo/bienvenue] étape ${step} non enregistrée :`, err instanceof Error ? err.message : err);
+    return { ok: false, error: ONBOARDING_FAILURE };
+  }
+}
+
+/**
+ * Fin de l'accueil : le profil est marqué fini (l'app s'ouvre). Chaque étape a déjà enregistré
+ * son morceau ; rien n'est revalidé ici, sinon ce que la personne vient d'envoyer. Puis la
+ * première notation et le reclassement. Un enfilement qui échoue n'annule pas la fin : il est journalisé.
+ */
+export async function finishOnboarding(patch: OnboardingPatch = {}): Promise<OnboardingActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true }; // démo : rien à enregistrer
+    const current = await readOwnProfile(sb);
+    if (current.onboarded) return { ok: true };
+    const next = applyOnboardingPatch(current, patch);
+    if (!next.ok) return { ok: false, errors: next.errors };
+    await persistProfile(sb, next.profile, { onboarding: true });
     // `rerank` : les copies d'une même annonce se rangent derrière une seule ligne, sans IA.
     // `rescore` : la notation des offres POUR CE COMPTE (`score` note le scan du jour, à Ben
-    // seul) ; elle écrit chaque note déjà corrigée par le profil qui vient d'être enregistré.
+    // seul) ; elle écrit chaque note déjà corrigée par le profil enregistré.
     await enqueueOrLog(sb, "rerank", { reason: "onboarding" });
     await enqueueOrLog(sb, "rescore", { reason: "onboarding" });
     return { ok: true };
@@ -702,6 +730,63 @@ export async function finishOnboarding(input: OnboardingInput, options: { later?
     console.error("[kairo/bienvenue] profil non enregistré :", err instanceof Error ? err.message : err);
     return { ok: false, error: "Ton profil n'a pas pu être enregistré. Réessaie dans un instant." };
   }
+}
+
+/** Une offre de l'écran de fin : notée pour ce compte, avec la raison de sa note. */
+export interface FirstOffer {
+  id: string;
+  title: string;
+  company: string;
+  location: string | null;
+  space: string;
+  score: number;
+  reason: string | null;
+}
+
+export interface FirstOffers {
+  offers: FirstOffer[];
+  /** Une notation demandée à l'accueil tourne encore (ou attend son tour). */
+  pending: boolean;
+  /** La notation a échoué : on le dit, l'app s'ouvre quand même. */
+  failed: boolean;
+}
+/* `space` d'une offre : l'espace de l'app (`stages`…), pas son nom en base. */
+
+function spaceOfDb(value: string): string {
+  return (Object.entries(DB_SPACE).find(([, db]) => db === value)?.[0] as string | undefined) ?? "stages";
+}
+
+/**
+ * Fin de l'accueil : les premières offres vraiment notées pour ce profil (`my_opportunity`, la
+ * lecture du compte), dans les espaces choisis. Rien d'inventé : sans note, une liste vide et
+ * l'état de la notation.
+ */
+export async function onboardingFirstOffers(spaces: string[]): Promise<FirstOffers> {
+  const sb = await serverSupabase();
+  if (!sb) return { offers: [], pending: false, failed: false };
+  const wanted = spaces.filter(isSpace).map((space) => DB_SPACE[space]);
+  let q = sb
+    .from("my_opportunity")
+    .select("id,space,title,company,location,score,score_reason")
+    .is("expired_at", null)
+    .gt("score", 0)
+    .order("score", { ascending: false, nullsFirst: false })
+    .order("scraped_at", { ascending: false })
+    .limit(5);
+  if (wanted.length > 0) q = q.in("space", wanted);
+  const [rows, job] = await Promise.all([
+    q,
+    sb.from("llm_job").select("status").eq("kind", "rescore").order("created_at", { ascending: false }).limit(1),
+  ]);
+  const status = (job.data as { status: string }[] | null)?.[0]?.status ?? null;
+  const offers = ((rows.data ?? []) as { id: string; space: string; title: string; company: string; location: string | null; score: number; score_reason: string | null }[]).map(
+    (r) => ({ id: r.id, title: r.title, company: r.company, location: r.location, space: spaceOfDb(r.space), score: r.score, reason: r.score_reason }),
+  );
+  return {
+    offers: rows.error ? [] : offers,
+    pending: status === "queued" || status === "waiting" || status === "running",
+    failed: status === "failed",
+  };
 }
 
 /**

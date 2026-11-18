@@ -1426,23 +1426,9 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
 /* ------------------------------------------------------------------ */
-/* Accueil d'un nouveau compte (hors shell) : le profil de recherche   */
-/* Une colonne, pas de carte : le formulaire EST la page.              */
+/* Listes fermées et entreprises cibles (Réglages ; l'accueil a son     */
+/* propre fichier, styles/onboarding.css).                             */
 /* ------------------------------------------------------------------ */
-.welcome-wrap { min-height: 100vh; display: grid; justify-items: center; align-content: start; padding: 56px 24px 64px; }
-.welcome { width: min(560px, 100%); display: flex; flex-direction: column; gap: 26px; }
-.welcome-head h1 { font-size: 2rem; font-weight: 650; letter-spacing: -0.012em; text-wrap: balance; }
-.welcome-head p { font-size: 1.3rem; color: var(--ink-3); line-height: 1.55; margin-top: 6px; max-width: 60ch; text-wrap: pretty; }
-.welcome-form { display: flex; flex-direction: column; gap: 20px; }
-.welcome-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.welcome-field label { font-size: 1.25rem; font-weight: 600; color: var(--ink); }
-.welcome-field label.switch { font-weight: 400; color: var(--ink-2); }   /* le choix, pas le titre du champ */
-.welcome-opt { font-weight: 400; color: var(--ink-3); }
-.welcome-help { font-size: 1.15rem; color: var(--ink-3); line-height: 1.45; }
-.welcome-err { font-size: 1.15rem; color: var(--danger); line-height: 1.45; }
-.welcome-form .field-in::placeholder { color: var(--ink-3); }
-.welcome-form .field-in[aria-invalid="true"] { border-color: var(--danger); }
-.welcome-form select.field-in { appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%); background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (accueil, pays, langues) */
 /* Choix dans une liste fermée : la liste, puis « Ajouter » à sa hauteur (components/ui/choice-tags). */
 .choice-add { display: flex; gap: 8px; }
@@ -1487,13 +1473,6 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 @media (pointer: coarse) {
   .tgt-ctl .iconbtn { width: 44px; height: 44px; }
   .tgt-chip { min-height: 44px; }
-}
-.welcome-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 16px; }
-.welcome-go { height: 38px; margin-top: 6px; }
-@media (max-width: 640px) {
-  .welcome-wrap { padding: 28px 18px 40px; }
-  /* Premier écran d'un nouveau compte, souvent au téléphone : cibles de 44 px quel que soit le pointeur déclaré. */
-  .welcome-form .field-in, .welcome-go { min-height: 44px; }
 }
 
 
@@ -2459,6 +2438,20 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .mail-global-alert a { color: var(--accent-bright); font-weight: 600; }
 .mail-global-alert .iconbtn { margin-left: auto; flex: none; }
 .today-mail-attention { grid-column: 1 / -1; }
+/* « Ton profil » après l'accueil (components/today/profile-checklist.tsx) : discrète, une ligne par réponse. */
+.today-profile { grid-column: 1 / -1; }
+.today-profile .tp-hide { margin-left: 12px; min-height: 32px; padding: 0 8px; border-radius: var(--r-2); font-size: 1.2rem; color: var(--ink-3); }
+.today-profile .tp-hide:hover { color: var(--ink); background: var(--hover); }
+.tp-lede { padding: 12px 16px 4px; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); max-width: 72ch; text-wrap: pretty; }
+.tp-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 14px; }
+.tp-item { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-2); font-size: 1.25rem; color: var(--ink-2); }
+.tp-list [data-done] .tp-item { color: var(--ink-3); border-color: var(--line-soft); }
+.tp-mark { color: var(--ok); }
+.tp-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-3); }
+.tp-go { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; color: var(--accent); font-weight: 500; }
+a.tp-item { transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+a.tp-item:hover { border-color: var(--line-strong); background: var(--hover); }
+@media (pointer: coarse) { .tp-item, .today-profile .tp-hide { min-height: 44px; } }
 .today-mail-attention-link { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 14px; color: var(--ink-2); }
 .today-mail-attention-link svg:first-child { color: var(--warn); }
 .today-mail-attention-link svg:last-child { margin-left: auto; color: var(--ink-3); }

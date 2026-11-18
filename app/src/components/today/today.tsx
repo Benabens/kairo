@@ -51,6 +51,7 @@ import { selectHistoryIndex, selectInboxCounts, useAppState, useAppStore } from 
 import { levierHref } from "@/lib/leviers/levier";
 import type { Opportunity, Space } from "@/lib/types";
 import { TodayMailAttention } from "@/components/mail/mail-attention";
+import { ProfileChecklist } from "./profile-checklist";
 
 const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
 
@@ -160,6 +161,7 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
         </header>
 
         <div className="today-board">
+          <ProfileChecklist />
           <TodayMailAttention />
           <div className="tb-col">
             <BestOffers

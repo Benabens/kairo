@@ -36,9 +36,11 @@ describe("parseOnboarding : l'e-mail du jour", () => {
     assert.equal(got.ok && got.profile.alertThreshold, EMPTY_PROFILE.alertThreshold);
   });
 
-  it("seul le niveau d'études est requis ; un niveau absent n'enregistre rien", () => {
-    const got = parseOnboarding({ ...input, headline: "", studyLevel: "", alertEmail: true }, EMPTY_PROFILE);
-    assert.equal(got.ok, false);
+  // Décision de Ben du 15/11 : tout se passe (« Plus tard »), le niveau d'études compris.
+  it("le niveau d'études se passe aussi ; un niveau inconnu est refusé", () => {
+    const skipped = parseOnboarding({ ...input, headline: "", studyLevel: "", alertEmail: true }, EMPTY_PROFILE);
+    assert.equal(skipped.ok && skipped.profile.studyLevel, null);
+    assert.equal(parseOnboarding({ ...input, studyLevel: "postdoc" }, EMPTY_PROFILE).ok, false);
   });
 
   it("permet de compléter le reste plus tard", () => {
@@ -46,9 +48,9 @@ describe("parseOnboarding : l'e-mail du jour", () => {
     assert.equal(got.ok, true);
   });
 
-  it("« Plus tard » passe sans rien exiger : niveau d'études vide, compte marqué accueilli", () => {
+  it("tout passé : rien n'est exigé, niveau d'études vide, compte marqué accueilli", () => {
     const empty = { ...input, headline: "", keywords: [], locations: [], studyLevel: "" };
-    const got = parseOnboarding(empty, EMPTY_PROFILE, { later: true });
+    const got = parseOnboarding(empty, EMPTY_PROFILE);
     assert.equal(got.ok, true);
     if (got.ok) {
       assert.equal(got.profile.studyLevel, null);

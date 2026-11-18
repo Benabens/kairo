@@ -14,6 +14,13 @@ export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 /** Le cookie de l'autorisation en cours (état + vérificateur PKCE, scellés), dix minutes. */
 export const GMAIL_STATE_COOKIE = "kairo_gmail_oauth";
 export const GMAIL_STATE_TTL_S = 600;
+/** Connexion lancée depuis l'accueil (`?from=bienvenue`) : le retour y ramène, à l'étape « Connecter ». */
+export const GMAIL_BACK_COOKIE = "kairo_gmail_back";
+
+/** Où revenir après Google : le Courrier, ou l'accueil quand c'est de là que la connexion est partie. */
+export function gmailReturnPath(from: string | null | undefined, result: string): string {
+  return from === "bienvenue" ? `/bienvenue?step=connecter&gmail=${result}` : `/courrier?gmail=${result}`;
+}
 
 export interface GmailBox {
   address: string | null;

@@ -13,6 +13,8 @@
 //   /anthropic/v1/messages   → un modèle factice qui note les offres qu'on lui présente et
 //                              déclare des tokens : le worker `sdk` tourne pour de vrai
 //                              (quotas, plafonds, journal d'usage), sans un centime
+//   /storage/v1/*            → un stockage EN MÉMOIRE (déposer, lister, lire, retirer), chaque
+//                              compte limité à son dossier `<id>/…` : le CV déposé à l'accueil
 //   /__mailbox, /__llm       → ce que la simulation relit : courriels « envoyés », appels au modèle
 //
 // N'écoute que sur 127.0.0.1. Lancé par scripts/opening/run.sh.
@@ -147,6 +149,63 @@ function answer(params, via) {
 }
 
 /** Message Batches : le lot est « terminé » dès sa soumission, ses résultats rendus en JSONL. */
+// Stockage en mémoire. Le navigateur y dépose directement (CORS ouvert : 127.0.0.1 seulement) ;
+// un jeton de compte n'écrit et ne lit que son dossier, le rôle service voit tout.
+const objects = new Map(); // "bucket/chemin" → { bytes, type, at }
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-upsert, cache-control",
+  "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+};
+const readRaw = (req) =>
+  new Promise((resolve) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+  });
+async function storage(req, res, path) {
+  const send = (status, body) => {
+    res.writeHead(status, { ...CORS, "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, { ...CORS, "access-control-allow-headers": String(req.headers["access-control-request-headers"] ?? CORS["access-control-allow-headers"]) });
+    return res.end();
+  }
+  const claims = claimsOf(req.headers.authorization);
+  if (!claims) return send(401, { statusCode: "401", error: "Unauthorized", message: "jeton manquant" });
+  const mine = (key) => claims.role === "service_role" || key.split("/")[1] === claims.sub;
+  const list = /^\/object\/list\/([^/]+)$/.exec(path);
+  if (list && req.method === "POST") {
+    const body = JSON.parse((await readRaw(req)).toString("utf8") || "{}");
+    const prefix = `${list[1]}/${String(body.prefix ?? "").replace(/\/$/, "")}/`;
+    const rows = [...objects.entries()]
+      .filter(([key]) => key.startsWith(prefix) && mine(key))
+      .map(([key, o]) => ({ name: key.slice(prefix.length), o }))
+      .filter(({ name }) => !name.includes("/") && (!body.search || name.includes(body.search)))
+      .slice(0, Number(body.limit ?? 100))
+      .map(({ name, o }) => ({ name, id: randomUUID(), created_at: o.at, updated_at: o.at, metadata: { size: o.bytes.length, mimetype: o.type } }));
+    return send(200, rows);
+  }
+  const bucketOnly = /^\/object\/([^/]+)$/.exec(path);
+  if (bucketOnly && req.method === "DELETE") {
+    const body = JSON.parse((await readRaw(req)).toString("utf8") || "{}");
+    const gone = (body.prefixes ?? []).map((p) => `${bucketOnly[1]}/${p}`).filter((key) => mine(key) && objects.delete(key));
+    return send(200, gone.map((key) => ({ name: key.split("/").slice(1).join("/") })));
+  }
+  const one = /^\/object\/(?:authenticated\/)?([^/]+)\/(.+)$/.exec(path);
+  if (!one) return send(404, { statusCode: "404", error: "not_found", message: `non simulé : ${req.method} ${path}` });
+  const key = `${one[1]}/${decodeURIComponent(one[2])}`;
+  if (!mine(key)) return send(403, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" });
+  if (req.method === "POST" || req.method === "PUT") {
+    objects.set(key, { bytes: await readRaw(req), type: String(req.headers["content-type"] ?? "application/octet-stream"), at: new Date().toISOString() });
+    return send(200, { Key: key, Id: randomUUID() });
+  }
+  const o = objects.get(key);
+  if (req.method === "GET" && o) { res.writeHead(200, { ...CORS, "content-type": o.type }); return res.end(o.bytes); }
+  return send(404, { statusCode: "404", error: "not_found", message: "Object not found" });
+}
+
 const batches = new Map(); // id → { meta, lines }
 async function model(req, res, path) {
   if (req.method === "POST" && path === "/v1/messages") return json(res, 200, answer(await readBody(req), "direct"));
@@ -181,7 +240,7 @@ http
     if (url.pathname === "/__llm") return json(res, 200, llmCalls);
     if (url.pathname.startsWith("/auth/v1/")) return void auth(req, res, url.pathname.slice("/auth/v1".length), url.searchParams);
     if (url.pathname.startsWith("/anthropic/")) return void model(req, res, url.pathname.slice("/anthropic".length));
-    if (url.pathname.startsWith("/storage/v1/")) return json(res, 200, []);
+    if (url.pathname.startsWith("/storage/v1/")) return void storage(req, res, url.pathname.slice("/storage/v1".length));
     if (!url.pathname.startsWith("/rest/v1")) { res.writeHead(404); return res.end(); }
     const upstream = http.request(
       { host: "127.0.0.1", port: UPSTREAM, method: req.method, path: (req.url ?? "").slice("/rest/v1".length) || "/", headers: { ...req.headers, host: `127.0.0.1:${UPSTREAM}` } },

@@ -12,6 +12,8 @@ import "../styles/aiapply.css";
 // Entretiens › Questions (27/10) : colonne secondaire d'Entretiens, banque, type d'épreuve.
 import "../styles/questions.css";
 import "../styles/training.css";
+// Accueil d'un nouveau compte (15/11, assistant en étapes choisi le 16/11) : connexion, paiement, étapes.
+import "../styles/onboarding.css";
 
 // Outfit partout, chiffres compris (choix de Ben du 26/10 : DA « AIApply », la police de la référence) ;
 // JetBrains Mono ne sert plus qu'au code (éditeur des Entretiens, extraits, commandes : `--font-code`).

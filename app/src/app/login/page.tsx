@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { LegalFooter } from "@/components/legal/legal-footer";
-import { KairoLockup } from "@/components/shell/brand";
+import { EntryFrame } from "@/components/onboarding/entry";
 import { signupOpen } from "@/lib/access";
 import { attributionFromParams } from "@/lib/attribution";
 import { safeNextPath } from "@/lib/auth-link";
@@ -37,38 +37,39 @@ export default async function LoginPage({
   const attribution = open ? attributionFromParams(params) : null;
 
   return (
-    <main className="login-wrap">
-      <div className="login-card panel">
-        <KairoLockup height={28} />
-        <div>
-          <h1>{open ? "Entrer dans Kairo" : "Connexion"}</h1>
-          <p className="login-lede">
-            {open
-              ? "Avec Google ou par email, sans mot de passe. Pas encore de compte ? Il est créé à ta première connexion."
-              : "Kairo est un espace personnel : continue avec Google, ou reçois un lien et un code par email."}
-          </p>
+    <EntryFrame stage="login">
+      <main className="login-wrap">
+        <div className="login-card panel">
+          <div>
+            <h1>{open ? "Entrer dans Kairo" : "Connexion"}</h1>
+            <p className="login-lede">
+              {open
+                ? "Avec Google ou par email, sans mot de passe. Pas encore de compte ? Il est créé à ta première connexion."
+                : "Kairo est un espace personnel : continue avec Google, ou reçois un lien et un code par email."}
+            </p>
+          </div>
+          {urlError ? <p className="login-msg error" role="alert">{urlError}</p> : null}
+          {embedded ? <p className="login-msg warn" role="note">{embeddedBrowserNotice(embedded)}</p> : null}
+          <GoogleButton enabled={google} attribution={attribution} />
+          <div className="login-or" role="separator" aria-label="ou">
+            <span>ou par email</span>
+          </div>
+          <LoginForm
+            captchaSiteKey={turnstileSiteKey()}
+            attribution={attribution}
+            codeFirst={error ? LINK_ERRORS.has(error) : false}
+            next={next}
+          />
+          {open ? (
+            <p className="login-hint">
+              En continuant, tu confirmes avoir 16 ans ou plus et tu acceptes les{" "}
+              <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link> et la{" "}
+              <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
+            </p>
+          ) : null}
+          <LegalFooter entry />
         </div>
-        {urlError ? <p className="login-msg error" role="alert">{urlError}</p> : null}
-        {embedded ? <p className="login-msg warn" role="note">{embeddedBrowserNotice(embedded)}</p> : null}
-        <GoogleButton enabled={google} attribution={attribution} />
-        <div className="login-or" role="separator" aria-label="ou">
-          <span>ou par email</span>
-        </div>
-        <LoginForm
-          captchaSiteKey={turnstileSiteKey()}
-          attribution={attribution}
-          codeFirst={error ? LINK_ERRORS.has(error) : false}
-          next={next}
-        />
-        {open ? (
-          <p className="login-hint">
-            En continuant, tu confirmes avoir 16 ans ou plus et tu acceptes les{" "}
-            <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link> et la{" "}
-            <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
-          </p>
-        ) : null}
-        <LegalFooter />
-      </div>
-    </main>
+      </main>
+    </EntryFrame>
   );
 }

@@ -5,7 +5,7 @@
  * le vérificateur PKCE dans un cookie httpOnly scellé, dix minutes. docs/MAIL-CONNECT.md.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { GMAIL_STATE_COOKIE, GMAIL_STATE_TTL_S, authUrl, parseSlots, type ConnectResult } from "@/lib/mail-gmail";
+import { GMAIL_BACK_COOKIE, GMAIL_STATE_COOKIE, GMAIL_STATE_TTL_S, authUrl, gmailReturnPath, parseSlots, type ConnectResult } from "@/lib/mail-gmail";
 import { gmailConfig, newAttempt } from "@/lib/mail-gmail-server";
 import { rateLimit } from "@/lib/rate-limit";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -14,7 +14,7 @@ import { createServerSupabase } from "@/lib/supabase-server";
 export const dynamic = "force-dynamic";
 
 function back(request: NextRequest, result: ConnectResult) {
-  return NextResponse.redirect(new URL(`/courrier?gmail=${result}`, request.url), 303);
+  return NextResponse.redirect(new URL(gmailReturnPath(request.nextUrl.searchParams.get("from"), result), request.url), 303);
 }
 
 export async function GET(request: NextRequest) {
@@ -42,5 +42,17 @@ export async function GET(request: NextRequest) {
     path: "/api/mail/google",
     maxAge: GMAIL_STATE_TTL_S,
   });
+  if (request.nextUrl.searchParams.get("from") === "bienvenue") {
+    res.cookies.set(GMAIL_BACK_COOKIE, "bienvenue", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/mail/google",
+      maxAge: GMAIL_STATE_TTL_S,
+    });
+  } else {
+    // Une tentative abandonnée depuis l'accueil ne doit pas renvoyer un compte accueilli vers /bienvenue.
+    res.cookies.set(GMAIL_BACK_COOKIE, "", { path: "/api/mail/google", maxAge: 0 });
+  }
   return res;
 }

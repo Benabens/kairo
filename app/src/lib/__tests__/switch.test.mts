@@ -72,6 +72,6 @@ test("plus aucune case r-check dans l'app : les interrupteurs passent par le com
   };
   walk(join(APP, "src"));
   assert.deepEqual(hits, []);
-  const uses = ["components/settings/settings-form.tsx", "app/bienvenue/welcome-form.tsx", "components/reseau/capture-flow.tsx", "components/reseau/contact-modal.tsx"];
+  const uses = ["components/settings/settings-form.tsx", "components/onboarding/steps.tsx", "components/reseau/capture-flow.tsx", "components/reseau/contact-modal.tsx"];
   for (const f of uses) assert.match(readFileSync(join(APP, "src", f), "utf8"), /<Switch\b/, f);
 });

@@ -1,53 +1,46 @@
 "use server";
 
-import { redirect } from "next/navigation";
-import { finishOnboarding } from "@/lib/data-actions";
-import { type OnboardingErrors, type OnboardingInput } from "@/lib/onboarding";
+import { cookies } from "next/headers";
+import { finishOnboarding, onboardingFirstOffers, saveOnboardingStep, type FirstOffers, type OnboardingActionResult } from "@/lib/data-actions";
+import { SPACE_STORAGE_KEY } from "@/lib/constants";
+import { ONBOARDING_COOKIE, onboardingCookie, type OnboardingPatch, type OnboardingStep } from "@/lib/onboarding";
+import { accountId, serverSupabase } from "@/lib/server-supabase";
+import type { Space } from "@/lib/types";
 
-export interface WelcomeState {
-  errors?: OnboardingErrors;
-  /** Échec côté serveur (base injoignable…) : le formulaire garde la saisie. */
-  failure?: string;
-  /** Profil enregistré, la suite est hors de l'app (autorisation Google) : navigation complète. */
-  goTo?: string;
-}
+const YEAR = 60 * 60 * 24 * 365;
 
-/** Étiquettes du formulaire ; une saisie pas encore validée peut en porter plusieurs (virgules). */
-const list = (formData: FormData, name: string): string[] =>
-  formData.getAll(name).flatMap((v) => String(v).split(","));
-
-/** Un champ caché en JSON ; illisible : rien. */
-function parseJson(value: FormDataEntryValue | null): unknown {
-  if (typeof value !== "string" || value === "") return null;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
+/**
+ * Une étape de l'accueil : son morceau du profil (vide = « Plus tard »), puis le repère de
+ * reprise. Les espaces choisis à « Ce que tu cherches » ouvrent l'app sur le premier d'entre eux.
+ */
+export async function saveStep(input: {
+  step: OnboardingStep;
+  patch: OnboardingPatch;
+  spaces: Space[];
+  targets?: unknown;
+}): Promise<OnboardingActionResult> {
+  const result = await saveOnboardingStep(input.step, input.patch, input.targets);
+  if (!result.ok) return result;
+  const sb = await serverSupabase();
+  const account = sb ? ((await accountId(sb)) ?? "") : "";
+  const jar = await cookies();
+  jar.set(ONBOARDING_COOKIE, onboardingCookie(input.step, input.spaces, account), { path: "/", maxAge: 60 * 60 * 24 * 30, sameSite: "lax", httpOnly: true });
+  if (input.step === "cherche" && input.spaces[0]) {
+    jar.set(SPACE_STORAGE_KEY, input.spaces[0], { path: "/", maxAge: YEAR, sameSite: "lax" });
   }
+  return result;
 }
 
-/** Enregistre le profil de recherche du nouveau compte, puis ouvre l'app. */
-export async function completeOnboarding(_prev: WelcomeState, formData: FormData): Promise<WelcomeState> {
-  const input: OnboardingInput = {
-    headline: String(formData.get("headline") ?? ""),
-    keywords: list(formData, "keywords"),
-    locations: list(formData, "locations"),
-    studyLevel: String(formData.get("studyLevel") ?? ""),
-    earliestStart: String(formData.get("earliestStart") ?? ""),
-    maxFullTimeMonths: String(formData.get("maxFullTimeMonths") ?? ""),
-    workCountries: formData.getAll("workCountries").map(String),
-    visaCountries: formData.getAll("visaCountries").map(String),
-    worldwide: formData.get("worldwide") === "on",
-    languages: formData.getAll("languages").map(String),
-    // Une case non cochée n'est pas envoyée par le navigateur : absente = non.
-    alertEmail: formData.get("alertEmail") === "on",
-    targets: parseJson(formData.get("targets")),
-  };
-  // « Plus tard » (bouton qui porte name=later) : on enregistre ce qui est saisi, rien n'est exigé.
-  const result = await finishOnboarding(input, { later: formData.get("later") === "1" });
-  if (!result.ok) return "errors" in result ? { errors: result.errors } : { failure: result.error };
-  // « Retrouver mes candidatures dans Gmail » : la route part chez Google (redirection externe,
-  // que la navigation de Next ne suit pas) — le navigateur y va lui-même.
-  if (formData.get("connectGmail") === "on") return { goTo: "/api/mail/google/start" };
-  redirect("/");
+/**
+ * La fin : le profil est marqué fini, le repère de reprise n'a plus lieu d'être. Le cookie
+ * retiré relance le rendu de la page : `?step=fin` la garde affichée (page.tsx).
+ */
+export async function finish(patch: OnboardingPatch): Promise<OnboardingActionResult> {
+  const result = await finishOnboarding(patch);
+  if (result.ok) (await cookies()).delete(ONBOARDING_COOKIE);
+  return result;
+}
+
+export async function firstOffers(spaces: Space[]): Promise<FirstOffers> {
+  return onboardingFirstOffers(spaces);
 }

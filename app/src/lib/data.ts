@@ -1591,6 +1591,14 @@ export interface ProfileEffects {
   rerank: boolean;
 }
 
+/** La ligne `profile` du compte (RLS) ; le profil vide tant qu'il n'en a pas (accueil en cours). */
+export async function readOwnProfile(sb: SupabaseClient): Promise<Profile> {
+  const { data, error } = await sb.from("profile").select("*").limit(1);
+  if (error) throw new Error(error.message);
+  const row = (data as ProfileRow[] | null)?.[0];
+  return row ? toProfile(row) : EMPTY_PROFILE;
+}
+
 /**
  * Écrit le profil DU COMPTE connecté (une ligne par compte, RLS) ; la crée s'il n'en a pas
  * encore — c'est l'accueil d'un nouveau compte. `onboarding` marque l'accueil terminé.

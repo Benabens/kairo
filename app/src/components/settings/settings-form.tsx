@@ -104,6 +104,8 @@ const TABS: { key: TabKey; label: string }[] = [
 
 /** Les ancres connues et leur onglet (certaines n'existent qu'une fois leur section chargée). */
 const ANCHOR_TAB: Record<string, TabKey> = {
+  "ce-que-tu-cherches": "profil",
+  "ou-travailler": "profil",
   etudes: "profil",
   "set-etudes": "profil",
   sources: "profil",
@@ -244,8 +246,8 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
         {panel(
           "profil",
           <>
-            <section className="set-sect">
-              <h2>Ce que tu cherches</h2>
+            <section className="set-sect" id="ce-que-tu-cherches" aria-labelledby="set-cherches">
+              <h2 id="set-cherches">Ce que tu cherches</h2>
               <p className="set-intro">Ce que l&apos;IA lit pour noter chaque offre. Seuls les mots-clés exclus écartent des offres ; le reste ne fait que peser sur la note.</p>
 
               <Field label="Intitulé" help="Qui tu es et ce que tu cherches, en quelques phrases : le champ qui pèse le plus.">
@@ -311,8 +313,8 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
 
             {/* Faisabilité (docs/RANKING.md § 2) : pour TOUS les comptes, propriétaire compris. Le
                 barème tourne dans le scraper ; un changement ici enfile le recalcul du classement. */}
-            <section className="set-sect">
-              <h2>Où et comment tu peux travailler</h2>
+            <section className="set-sect" id="ou-travailler" aria-labelledby="set-ou">
+              <h2 id="set-ou">Où et comment tu peux travailler</h2>
               <p className="set-intro">
                 Le visa à obtenir et le pays ne baissent plus la note ; ils restent indiqués sur l&apos;offre.
               </p>

@@ -6,7 +6,7 @@
  * jeton chez Google : rien ne reste ouvert. Aucun jeton, aucune adresse dans un journal.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { GMAIL_STATE_COOKIE, scopeIsReadOnly, type ConnectResult } from "@/lib/mail-gmail";
+import { GMAIL_BACK_COOKIE, GMAIL_STATE_COOKIE, gmailReturnPath, scopeIsReadOnly, type ConnectResult } from "@/lib/mail-gmail";
 import { exchangeCode, gmailAddress, gmailConfig, readAttempt, revokeToken, sealToken } from "@/lib/mail-gmail-server";
 import { logEvent } from "@/lib/log";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -15,8 +15,10 @@ import { createServerSupabase } from "@/lib/supabase-server";
 export const dynamic = "force-dynamic";
 
 function back(request: NextRequest, result: ConnectResult) {
-  const res = NextResponse.redirect(new URL(`/courrier?gmail=${result}`, request.url), 303);
+  const from = request.cookies.get(GMAIL_BACK_COOKIE)?.value;
+  const res = NextResponse.redirect(new URL(gmailReturnPath(from, result), request.url), 303);
   res.cookies.set(GMAIL_STATE_COOKIE, "", { path: "/api/mail/google", maxAge: 0 });
+  res.cookies.set(GMAIL_BACK_COOKIE, "", { path: "/api/mail/google", maxAge: 0 });
   return res;
 }
 

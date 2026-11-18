@@ -1,0 +1,293 @@
+/* ==================================================================== */
+/* Accueil d'un nouveau compte : connexion, paiement, sept étapes, fin.  */
+/* « Assistant en étapes » (choix de Ben du 16/11) : étapes nommées en   */
+/* haut, une question par page, le profil se construit à droite.         */
+/* Tokens de l'app (tokens.css), aucun de plus.                          */
+/* ==================================================================== */
+
+
+.onb {
+  min-height: 100dvh;
+  background: var(--bg-app);
+  color: var(--ink);
+  font-size: 1.5rem;
+  line-height: 1.5;
+}
+.onb h1 { outline: none; text-wrap: balance; }
+.onb p { text-wrap: pretty; }
+.onb ol, .onb ul { list-style: none; margin: 0; padding: 0; }
+
+/* ---------- Boutons ---------- */
+.onb-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 16px; border-radius: var(--r-2);
+  font: inherit; font-size: 1.4rem; font-weight: 550; white-space: nowrap; text-decoration: none;
+  transition: transform 160ms var(--ease), background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.onb-btn:active:not(:disabled) { transform: scale(0.97); }
+.onb-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.onb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.onb-btn-go { background: var(--accent-solid); color: var(--accent-ink); }
+.onb-btn-go:hover:not(:disabled) { background: var(--accent-solid-h); }
+.onb-btn-quiet { border: 1px solid var(--line-strong); background: var(--bg-card); color: var(--ink); }
+.onb-btn-quiet:hover:not(:disabled) { border-color: var(--ink-3); }
+.onb-btn-text { color: var(--ink-3); padding: 0 12px; }
+.onb-btn-text:hover:not(:disabled) { color: var(--ink); }
+
+.onb-actions { display: flex; align-items: center; gap: 8px; }
+.onb-actions-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.onb-actions:has(> .onb-btn-go:only-child) { justify-content: flex-end; }
+
+/* ---------- Questions et contrôles ---------- */
+.onb-group { border: 0; padding: 0; margin: 0 0 26px; min-width: 0; }
+.onb-group:last-child { margin-bottom: 0; }
+.onb-legend { display: block; padding: 0; font-size: 1.4rem; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+.onb-help { font-size: 1.3rem; color: var(--ink-3); margin: 0 0 12px; max-width: 64ch; }
+.onb-sub { font-size: 1.3rem; font-weight: 500; color: var(--ink-2); margin: 0 0 6px; }
+.onb-note { font-size: 1.3rem; color: var(--ink-3); margin: 10px 0 0; }
+.onb-error { font-size: 1.3rem; color: var(--danger); margin: 10px 0 0; }
+.onb-lede { color: var(--ink-3); max-width: 60ch; margin: 8px 0 0; }
+
+.onb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.onb-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 7px;
+  min-height: 40px; padding: 0 14px; border-radius: var(--r-2);
+  border: 1px solid var(--line-strong); background: var(--bg-card); color: var(--ink-2);
+  font-size: 1.4rem; font-weight: 500; cursor: pointer; user-select: none;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast), transform 160ms var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.onb-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.onb-chip:active { transform: scale(0.97); }
+.onb-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.onb-chip[data-on] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-bright); }
+/* Choisi : une coche, pas seulement une couleur. */
+.onb-chip[data-on] .onb-chip-text::before {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.4 4.8 9 10 3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.4 4.8 9 10 3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+@media (hover: hover) and (pointer: fine) {
+  .onb-chip:not([data-on]):hover { border-color: var(--ink-3); color: var(--ink); }
+}
+.onb-chip-hint { color: var(--ink-3); font-weight: 400; font-size: 1.3rem; }
+/* Le type d'offre : une liste de lignes, pas une grille de cartes. */
+.onb-chips-wide { flex-direction: column; align-items: stretch; gap: 6px; }
+.onb-chips-wide .onb-chip { justify-content: flex-start; flex-wrap: wrap; column-gap: 10px; row-gap: 0; padding: 9px 14px; }
+.onb-year { color: var(--ink-3); font-weight: 400; }
+.onb-chip[data-on] .onb-year { color: inherit; opacity: 0.8; }
+/* Choisi : l'aide suit l'encre de la puce. */
+.onb-chip[data-on] .onb-chip-hint { color: inherit; opacity: 0.78; }
+
+.onb-input {
+  width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-2);
+  background: var(--bg-card); color: var(--ink); font: inherit; font-size: 1.6rem;
+  transition: border-color var(--t-fast);
+}
+.onb-input::placeholder { color: var(--ink-3); }
+.onb-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
+.onb-area { padding: 10px 12px; min-height: 84px; resize: vertical; line-height: 1.5; }
+.onb-add { display: flex; gap: 8px; margin-top: 12px; max-width: 440px; }
+.onb-add .onb-input { flex: 1; min-width: 0; }
+.onb-switch { margin-top: 16px; font-size: 1.4rem; }
+.onb-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.onb-more { margin-top: 12px; }
+.onb-more summary { cursor: pointer; font-size: 1.3rem; color: var(--ink-2); width: fit-content; min-height: 32px; display: flex; align-items: center; }
+.onb-more summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-0); }
+.onb-more[open] summary { margin-bottom: 8px; }
+
+/* CV */
+.onb-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center;
+  min-height: 168px; padding: 24px; border: 1px dashed var(--line-strong); border-radius: var(--r-4);
+  background: color-mix(in oklab, var(--bg-card) 60%, transparent);
+  transition: border-color var(--t-fast), background-color var(--t-fast);
+}
+.onb-drop[data-over] { border-color: var(--accent); background: var(--accent-soft); }
+.onb-drop-line { margin: 0; color: var(--ink-2); }
+.onb-found { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+.onb-found dl { margin: 0; display: grid; gap: 10px; }
+.onb-found dl > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.onb-found dt { color: var(--ink-3); font-size: 1.3rem; }
+.onb-found dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.onb-found q { display: block; margin-top: 2px; font-size: 1.25rem; color: var(--ink-3); quotes: "« " " »"; }
+
+/* Entreprises */
+.onb-firm-tools { display: grid; gap: 12px; margin-bottom: 14px; }
+.onb-firm-tools .onb-input { max-width: 440px; }
+/* Cinq familles aux noms longs : elles passent à la ligne, aucune n'est coupée au bord. */
+.onb-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 -2px; padding: 2px; }
+.onb-tab { min-height: 36px; padding: 0 12px; border-radius: var(--r-2); color: var(--ink-3); font-size: 1.35rem; font-weight: 500; transition: color var(--t-fast), background-color var(--t-fast); }
+.onb-tab:hover { color: var(--ink); }
+.onb-tab[aria-pressed="true"] { color: var(--ink); background: var(--bg-card); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.onb-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.onb-firms { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
+.onb-firm {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px 6px 6px;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card); color: var(--ink-2);
+  font-size: 1.35rem; font-weight: 500; text-align: left;
+  transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast), transform 160ms var(--ease);
+}
+.onb-firm:active:not(:disabled) { transform: scale(0.98); }
+.onb-firm:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.onb-firm[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-bright); }
+.onb-firm:disabled { opacity: 0.45; }
+.onb-firm-mark {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-1);
+  background: var(--bg-inset); color: var(--ink-3); font-size: 1.1rem; font-weight: 650; letter-spacing: 0.02em;
+}
+.onb-firm[aria-pressed="true"] .onb-firm-mark { background: var(--accent-solid); color: var(--accent-ink); }
+.onb-firm-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+@media (hover: hover) and (pointer: fine) { .onb-firm:not([aria-pressed="true"]):not(:disabled):hover { border-color: var(--line-strong); color: var(--ink); } }
+.onb-chosen { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+.onb-chosen li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line-soft); }
+.onb-tier { display: inline-flex; padding: 2px; border-radius: var(--r-2); background: var(--bg-inset); }
+.onb-tier button { min-height: 32px; padding: 0 12px; border-radius: var(--r-1); font-size: 1.3rem; color: var(--ink-3); }
+.onb-tier button[aria-pressed="true"] { background: var(--bg-card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.onb-tier button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Connecter */
+.onb-connect { display: grid; }
+.onb-link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 18px 0; border-top: 1px solid var(--line); }
+.onb-link-row:first-child { border-top: 0; padding-top: 0; }
+.onb-link-row h2 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+.onb-link-row p { margin: 4px 0 0; color: var(--ink-3); font-size: 1.35rem; max-width: 56ch; }
+.onb-done { font-size: 1.35rem; color: var(--go); font-weight: 550; }
+.onb-connect .onb-switch { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 0; }
+@media (max-width: 640px) {
+  /* Au téléphone, l'action passe sous son texte au lieu de l'écraser en colonne. */
+  .onb-link-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .onb-link-row > :last-child { justify-self: start; }
+}
+
+/* Fin : les premières offres notées */
+.onb-offers { display: grid; gap: 2px; }
+.onb-offer { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); animation: onb-rise 320ms var(--ease) both; }
+.onb-offer:nth-child(2) { animation-delay: 50ms; }
+.onb-offer:nth-child(3) { animation-delay: 100ms; }
+.onb-offer:nth-child(4) { animation-delay: 150ms; }
+.onb-offer:nth-child(5) { animation-delay: 200ms; }
+.onb-offer .score { margin-top: 1px; }
+.onb-offer-title { margin: 0; font-weight: 550; color: var(--ink); }
+.onb-offer-meta { margin: 1px 0 0; color: var(--ink-3); font-size: 1.35rem; }
+.onb-offer-reason { margin: 6px 0 0; color: var(--ink-2); font-size: 1.35rem; max-width: 64ch; }
+.onb-wait { display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 1.35rem; margin: 6px 0 0; }
+.onb-wait-bar { position: relative; overflow: hidden; width: 120px; height: 2px; border-radius: 2px; background: var(--line); }
+.onb-wait-bar::after { content: ""; position: absolute; inset: 0; width: 40%; background: var(--accent); animation: onb-slide 1.4s linear infinite; }
+
+.onb-paid { margin: 0 0 18px; color: var(--go); font-size: 1.35rem; font-weight: 550; }
+
+/* ---------- Mouvement : une question qui arrive (rare, une fois par étape) ---------- */
+@keyframes onb-in-fwd { from { opacity: 0; transform: translateX(14px); } }
+@keyframes onb-in-back { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes onb-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes onb-fade { from { opacity: 0; } }
+@keyframes onb-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+[data-travel="forward"] { animation: onb-in-fwd 260ms var(--ease) both; }
+[data-travel="back"] { animation: onb-in-back 260ms var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  [data-travel], .onb-offer { animation: onb-fade 180ms ease both; animation-delay: 0ms; }
+  .onb-wait-bar::after { animation: none; width: 100%; opacity: 0.5; }
+  .onb-btn:active, .onb-chip:active, .onb-firm:active { transform: none; }
+}
+
+/* ---------- Doigt : cibles de 44 px ---------- */
+@media (pointer: coarse) {
+  .onb-btn, .onb-chip, .onb-input, .onb-tab, .onb-tier button { min-height: 44px; }
+}
+
+/* ==================================================================== */
+/* Les étapes                                                            */
+/* ==================================================================== */
+.onb-flow { display: grid; grid-template-rows: auto 1fr auto; }
+.onb-top {
+  position: sticky; top: 0; z-index: var(--z-sticky); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px;
+  padding: 14px 28px; border-bottom: 1px solid var(--line-soft); background: var(--bg-app);
+}
+.onb-steps { display: flex; justify-content: center; gap: 2px; }
+.onb-steps li > * { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: var(--r-2); font-size: 1.3rem; color: var(--ink-4); white-space: nowrap; }
+.onb-steps button:hover { color: var(--ink); background: var(--bg-card); }
+.onb-steps button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.onb-num {
+  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid currentColor; font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.onb-steps [data-state="done"] > * { color: var(--ink-2); }
+.onb-steps [data-state="done"] .onb-num { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-bright); }
+.onb-steps [data-state="now"] > * { color: var(--ink); font-weight: 600; }
+.onb-steps [data-state="now"] .onb-num { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--accent-ink); }
+.onb-count { font-size: 1.3rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.onb-body {
+  display: grid; grid-template-columns: minmax(0, 620px) 300px; justify-content: center; align-items: start; gap: 72px;
+  padding: 56px 28px 40px;
+}
+.onb-main h1 { margin: 0; font-size: clamp(2.6rem, 1.8rem + 1.4vw, 3.4rem); font-weight: 640; letter-spacing: -0.02em; line-height: 1.15; }
+.onb-main .onb-lede { font-size: 1.6rem; margin-top: 10px; }
+.onb-fields { margin-top: 36px; }
+.onb-side {
+  position: sticky; top: 88px; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-5); background: var(--bg-panel);
+  display: grid; gap: 12px; font-size: 1.35rem;
+}
+.onb-side h2 { margin: 0; font-size: 1.3rem; font-weight: 600; color: var(--ink-2); }
+.onb-side h2:not(:first-child) { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.onb-profile { margin: 0; display: grid; gap: 8px; }
+.onb-profile > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; }
+.onb-profile dt { color: var(--ink-3); }
+.onb-profile dd { margin: 0; color: var(--ink-4); overflow-wrap: anywhere; }
+.onb-profile [data-filled] dd { color: var(--ink); }
+.onb-headline { margin: 0; color: var(--ink-2); font-size: 1.3rem; }
+.onb-headline span { display: block; color: var(--ink-3); margin-bottom: 2px; }
+.onb-side .onb-note { margin: 0; }
+.onb-bar {
+  position: sticky; bottom: 0; z-index: var(--z-sticky); padding: 14px 28px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-soft); background: var(--bg-app);
+}
+.onb-bar .onb-actions { width: min(992px, 100%); margin: 0 auto; }
+/* La fin n'a plus l'aperçu du profil : la liste se centre, la barre la suit. */
+.onb-body[data-solo] { grid-template-columns: minmax(0, 720px); }
+.onb-bar[data-solo] .onb-actions { width: min(720px, 100%); }
+@media (max-width: 1180px) {
+  /* Lu, jamais retiré : le nom de l'étape reste celui du bouton pour un lecteur d'écran. */
+  .onb-steps [data-state="next"] .onb-step-label, .onb-steps [data-state="done"] .onb-step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .onb-body { grid-template-columns: minmax(0, 620px) 280px; gap: 48px; }
+}
+@media (max-width: 960px) {
+  .onb-body { grid-template-columns: minmax(0, 620px); gap: 32px; padding-top: 36px; }
+  .onb-side { position: static; }
+}
+@media (max-width: 640px) {
+  .onb-top { grid-template-columns: auto auto; justify-content: space-between; padding: 12px 16px; }
+  .onb-top nav { grid-column: 1 / -1; grid-row: 2; }
+  .onb-count { justify-self: end; }
+  .onb-steps { justify-content: space-between; }
+  .onb-steps li > * { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; }
+  .onb-steps .onb-step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .onb-body { padding: 24px 16px 24px; }
+  .onb-fields { margin-top: 24px; }
+  .onb-bar { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .onb-bar .onb-back { padding: 0 8px; }
+}
+
+/* ==================================================================== */
+/* Connexion et paiement : ce qui va se passer à gauche, la carte à     */
+/* droite (la logique reste celle de login/ et abonnement/)             */
+/* ==================================================================== */
+.onb-entry-grid {
+  min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 420px);
+  justify-content: center; align-items: center; gap: 96px; padding: 48px 28px;
+}
+.onb-entry .login-wrap { min-height: 0; padding: 0; }
+.onb-entry .login-card { width: 100%; }
+.onb-entry-aside .onb-entry-title { margin: 28px 0 0; color: var(--ink); text-wrap: balance; font-size: clamp(3rem, 2rem + 2vw, 4.2rem); font-weight: 650; letter-spacing: -0.025em; line-height: 1.08; }
+.onb-entry-aside p:not(.onb-entry-title) { color: var(--ink-3); font-size: 1.6rem; max-width: 44ch; margin: 14px 0 0; }
+.onb-entry-steps { margin-top: 32px !important; display: grid; border-top: 1px solid var(--line); }
+.onb-entry-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 1.4rem; color: var(--ink-3); }
+.onb-entry-steps li b { font-weight: 600; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+.onb-entry-steps li[data-now] { color: var(--ink); }
+.onb-entry-steps li[data-now] b { color: var(--accent-bright); }
+@media (max-width: 960px) {
+  .onb-entry-grid { grid-template-columns: minmax(0, 440px); gap: 28px; padding: 32px 16px; }
+  .onb-entry-aside .onb-entry-title { margin-top: 18px; }
+  .onb-entry-steps { display: none !important; }
+}
