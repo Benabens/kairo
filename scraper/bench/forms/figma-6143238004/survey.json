@@ -1,0 +1,346 @@
+{
+ "provider": "greenhouse",
+ "step": {
+  "index": 0,
+  "count": 1,
+  "title": null
+ },
+ "questions": [
+  {
+   "key": "first_name",
+   "label": "First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "last_name",
+   "label": "Last Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "email",
+   "label": "Email",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "phone",
+   "label": "Phone",
+   "help": "",
+   "type": "input_text",
+   "widget": "phone_intl",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": "Phone",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "candidate-location",
+   "label": "Location (City)",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "combobox_remote",
+   "optionsState": "remote",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "resume",
+   "label": "Resume/CV",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438727004",
+   "label": "Preferred First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438728004",
+   "label": "Pronouns",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438735004",
+   "label": "LinkedIn Profile",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438736004",
+   "label": "Other Website",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438729004",
+   "label": "How did you connect with us?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438730004",
+   "label": "If you are currently enrolled in university or a program, what is your expected graduation date?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438731004",
+   "label": "Which type of engineering work are you most excited to do at Figma? Select your first choice.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438732004",
+   "label": "Which type of engineering work are you most excited to do at Figma? Select your second choice.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438733004",
+   "label": "Based on the engineering work you listed above that you're most excited to do at Figma, briefly (2-4 sentences) describe a past project or experience that best reflects your interest in those areas.",
+   "help": "",
+   "type": "textarea",
+   "widget": "textarea",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438734004",
+   "label": "Why do you want to join Figma?",
+   "help": "Please share 3-4 sentences on why you want to join Figma",
+   "type": "textarea",
+   "widget": "textarea",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438737004",
+   "label": "Are you authorized to work in the country for which you applied?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_19438738004",
+   "label": "Have you ever worked for Figma before, as an employee or a contractor/consultant?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "gender",
+   "label": "Gender",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "hispanic_ethnicity",
+   "label": "Are you Hispanic/Latino?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "veteran_status",
+   "label": "Veteran Status",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  }
+ ]
+}

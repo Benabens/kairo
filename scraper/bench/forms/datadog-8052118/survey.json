@@ -1,0 +1,538 @@
+{
+ "provider": "greenhouse",
+ "step": {
+  "index": 0,
+  "count": 1,
+  "title": null
+ },
+ "questions": [
+  {
+   "key": "first_name",
+   "label": "First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "last_name",
+   "label": "Last Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "preferred_name",
+   "label": "Preferred First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "email",
+   "label": "Email",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "phone",
+   "label": "Phone",
+   "help": "",
+   "type": "input_text",
+   "widget": "phone_intl",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": "Phone",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "resume",
+   "label": "Resume/CV",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "school--0",
+   "label": "School",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "combobox_remote",
+   "optionsState": "remote",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "degree--0",
+   "label": "Degree",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "start-month--0",
+   "label": "Start date month",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "start-year--0",
+   "label": "Start date year",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-month--0",
+   "label": "End date month",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-year--0",
+   "label": "End date year",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000573",
+   "label": "When is your graduation date (actual or expected)?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000574",
+   "label": "Will participating in an internship during this period push your expected graduation date back?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000576",
+   "label": "Which dates do you prefer to work full-time in the Datadog office?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000577",
+   "label": "What is your top location preference?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000580",
+   "label": "Are you legally authorised to work full-time in the country where this job is based?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000581",
+   "label": "Which opportunity are you most interested in?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000582",
+   "label": "Which area is your second choice?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000583",
+   "label": "Which area is your third choice?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000584[]",
+   "label": "Which scripting / programming languages do you have experience with?",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000585",
+   "label": "Are you currently in process with other companies that would require us to be time sensitive?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000586",
+   "label": "Tell us why you are interested in building an engineering career at Datadog.",
+   "help": "",
+   "type": "textarea",
+   "widget": "textarea",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000591[]",
+   "label": "When considering an internship at Datadog, what are the most important factors to you?",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000593",
+   "label": "LinkedIn Profile",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000594",
+   "label": "Website",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000595",
+   "label": "How did you hear about this opportunity?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000596",
+   "label": "If you selected Datadog employee in the question above, please add their name below.",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000597",
+   "label": "I certify that the information provided in this application is true and correct to the best of my knowledge. I understand that any false statements or omissions may result in disqualification from employment consideration or, if employed, in termination.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_68000598",
+   "label": "I understand my application will be processed in accordance with Datadog’s Candidate Privacy Policy.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "gender",
+   "label": "Gender",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "hispanic_ethnicity",
+   "label": "Are you Hispanic/Latino?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "veteran_status",
+   "label": "Veteran Status",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  }
+ ]
+}

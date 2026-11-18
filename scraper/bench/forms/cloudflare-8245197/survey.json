@@ -1,0 +1,401 @@
+{
+ "provider": "greenhouse",
+ "step": {
+  "index": 0,
+  "count": 1,
+  "title": null
+ },
+ "questions": [
+  {
+   "key": "first_name",
+   "label": "First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "last_name",
+   "label": "Last Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "email",
+   "label": "Email",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "phone",
+   "label": "Phone",
+   "help": "",
+   "type": "input_text",
+   "widget": "phone_intl",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": "Phone",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "candidate-location",
+   "label": "Location (City)",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "combobox_remote",
+   "optionsState": "remote",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "resume",
+   "label": "Resume/CV",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "cover_letter",
+   "label": "Cover Letter",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554406",
+   "label": "Legal Name (if different than above)",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554407",
+   "label": "Linkedin Profile",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554408",
+   "label": "Github Profile URL",
+   "help": "Highly encouraged - if you have contributed to Open Source or have personal coding projects, please add URL link here.",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554409",
+   "label": "How did you hear about this job?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554410",
+   "label": "Do you have permission to work in Portugal? (eg. European Union citizen)",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554411",
+   "label": "Are you currently located in the European Union?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554412",
+   "label": "Do you now or will you in the future require immigration sponsorship to work at Cloudflare?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554414",
+   "label": "Are you currently enrolled in a university or program and will return to the program upon completion of internship?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554415",
+   "label": "If you are currently enrolled in a university or program, when do you expect to graduate or complete your program? (Select the closest date.)",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554416",
+   "label": "If you are enrolled in university, what degree are you currently pursuing?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554417",
+   "label": "A successful internship may lead to consideration for a full-time opportunity. If you were to receive a full-time offer, when would you be available to start?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554566[]",
+   "label": "Which term(s) are you available to intern?",
+   "help": "Note: Please only select terms that fit your availability. Your selection, whether one term or both, has no impact on how your application is evaluated.",
+   "type": "multi_value_multi_select",
+   "widget": "checkbox_group",
+   "options": [
+    "Winter/Spring (January - May 2027)",
+    "Summer (May - September 2027)"
+   ],
+   "optionsState": "complete",
+   "required": true,
+   "visible": true,
+   "group": "Which term(s) are you available to intern?",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554421",
+   "label": "Are you able to work in our Lisbon office 3–5 days a week?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554420",
+   "label": "Are you available for a 12-week full-time (40 hours per week) internship during your select term(s)?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554418",
+   "label": "Area of interest in Software Engineering",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554422",
+   "label": "Why are you interested in Cloudflare's Software Engineering Internship? What products or features are you interested in building?",
+   "help": "Check out our blog to learn more about what we're working on.",
+   "type": "textarea",
+   "widget": "textarea",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69554413[]",
+   "label": "Please review and acknowledge Cloudflare's Candidate Privacy Policy (cloudflare.com/candidate-privacy-notice/).",
+   "help": "Candidate Privacy Policy",
+   "type": "multi_value_multi_select",
+   "widget": "checkbox_group",
+   "options": [
+    "Acknowledge/Confirm"
+   ],
+   "optionsState": "complete",
+   "required": true,
+   "visible": true,
+   "group": "Please review and acknowledge Cloudflare's Candidate Privacy Policy (cloudflare.com/candidate-privacy-notice/).",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  }
+ ]
+}

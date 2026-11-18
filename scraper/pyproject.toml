@@ -72,4 +72,6 @@ testpaths = ["tests"]
 "tests/test_tenancy_db.py" = ["E501"]
 "tests/test_tenancy_transition_db.py" = ["E501"]
 "tests/test_tenancy_rest.py" = ["E501"]
+# Banc des 30 formulaires : de vrais libellés de formulaires, un par ligne.
+"tests/test_copilot_forms_bench.py" = ["E501"]
 "tests/test_sources_db.py" = ["E501"]

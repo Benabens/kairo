@@ -1,0 +1,431 @@
+{
+ "provider": "greenhouse",
+ "step": {
+  "index": 0,
+  "count": 1,
+  "title": null
+ },
+ "questions": [
+  {
+   "key": "first_name",
+   "label": "First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "last_name",
+   "label": "Last Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "email",
+   "label": "Email",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "phone",
+   "label": "Phone",
+   "help": "",
+   "type": "input_text",
+   "widget": "phone_intl",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": "Phone",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "resume",
+   "label": "Resume/CV",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "cover_letter",
+   "label": "Cover Letter",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "school--0",
+   "label": "School",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "combobox_remote",
+   "optionsState": "remote",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-month--0",
+   "label": "End date month",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-year--0",
+   "label": "End date year",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404582003",
+   "label": "We look for evidence of exceptional ability. Please provide us with 3-4 examples highlighting your exceptional ability, using quantitative metrics to display the impact on a product/project related to the requirements of the position you are applying for. Each bullet should be very concise— no longer than 3-4 sentences each and should capture the problem, solution, and result. We recommend starting with an action word (designed, led, built, promoted, launched, created, etc.) and be sure to inclu",
+   "help": "Evidence of exceptional ability is one of our core values.",
+   "type": "textarea",
+   "widget": "textarea",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404583003",
+   "label": "Second example:",
+   "help": "",
+   "type": "textarea",
+   "widget": "textarea",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404584003",
+   "label": "Third example:",
+   "help": "",
+   "type": "textarea",
+   "widget": "textarea",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404585003",
+   "label": "Do you have prior internship or co-op experience?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404586003",
+   "label": "What year will you graduate?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404587003",
+   "label": "LinkedIn Profile",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404588003",
+   "label": "Additional Link",
+   "help": "Include a link to any additional content (e.g. personal website, Github, portfolio, etc.)",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404589003",
+   "label": "Preferred Pronouns",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404590003[]",
+   "label": "Are you currently authorized to work in the United States?",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "checkbox_group",
+   "options": [
+    "Yes",
+    "No"
+   ],
+   "optionsState": "complete",
+   "required": true,
+   "visible": true,
+   "group": "Are you currently authorized to work in the United States?",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404591003",
+   "label": "Will you, at any point, require employer sponsorship to work in the United States?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404592003[]",
+   "label": "I understand that this position requires me to work on-site.",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "checkbox_group",
+   "options": [
+    "Yes"
+   ],
+   "optionsState": "complete",
+   "required": true,
+   "visible": true,
+   "group": "I understand that this position requires me to work on-site.",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404593003",
+   "label": "At this time we do not offer relocation assistance to interns. If hired, are you able to relocate on your own if you are not based locally?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404594003",
+   "label": "What intern season are you interested in?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404595003",
+   "label": "Ideal start date in office",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404596003[]",
+   "label": "How did you hear about us?",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "checkbox_group",
+   "options": [
+    "Neuralink Show & Tell",
+    "Campus Recruiting (please specify)",
+    "Company Website",
+    "Event / Conferences - Industry",
+    "Event - Recruiting",
+    "Friend or Family (non-employee)",
+    "LinkedIn",
+    "Monkey MindPong",
+    "News/Media",
+    "Referred by Neuralink employee (name below)",
+    "YouTube",
+    "Other (please specify)"
+   ],
+   "optionsState": "complete",
+   "required": true,
+   "visible": true,
+   "group": "How did you hear about us?",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_21404597003",
+   "label": "Please specify",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  }
+ ]
+}

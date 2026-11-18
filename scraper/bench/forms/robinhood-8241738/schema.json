@@ -1,0 +1,558 @@
+{
+ "absolute_url": "https://boards.greenhouse.io/robinhood/jobs/8241738?t=gh_src=&gh_jid=8241738",
+ "data_compliance": [
+  {
+   "type": "gdpr",
+   "requires_consent": false,
+   "requires_processing_consent": false,
+   "requires_retention_consent": false,
+   "retention_period": null,
+   "demographic_data_consent_applies": true
+  }
+ ],
+ "education": "education_required",
+ "internal_job_id": 3566077,
+ "location": {
+  "name": "Menlo Park, CA"
+ },
+ "metadata": [
+  {
+   "id": 4288026,
+   "name": "Careers Page Bucket",
+   "value": "EARLY TALENT AND INTERNSHIPS",
+   "value_type": "single_select"
+  }
+ ],
+ "id": 8241738,
+ "updated_at": "2026-09-29T19:13:29-04:00",
+ "requisition_id": "1950",
+ "title": "Data Science Intern (Summer 2027)",
+ "company_name": "Robinhood",
+ "first_published": "2026-09-29T19:13:29-04:00",
+ "language": "en",
+ "application_deadline": "2026-10-12T02:00:00-04:00",
+ "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h2&gt;Join us in building the future of finance.&lt;/h2&gt;\n&lt;p&gt;Our mission is to democratize finance for all. &lt;a href=&quot;https://www.cerulli.com/press-releases/cerulli-anticipates-124-trillion-in-wealth-will-transfer-through-2048&quot; target=&quot;_blank&quot;&gt;An estimated $124 trillion of assets&lt;/a&gt; will be inherited by younger generations in the next two decades. The largest transfer of wealth in human history. If you’re ready to be at the epicenter of this historic cultural and financial shift, keep reading.&lt;/p&gt;&lt;/div&gt;&lt;h2&gt;&lt;strong&gt;About the team + role&lt;/strong&gt;&lt;/h2&gt;\n&lt;p&gt;We are building an elite team, applying frontier technologies to the world&#39;s biggest financial problems. We&#39;re looking for bold thinkers. Sharp problem-solvers. Builders who are wired to make an impact. Robinhood isn&#39;t a place for complacency, it&#39;s where ambitious people do the best work of their careers. We&#39;re a high-performing, fast-moving team with ethics at the center of everything we do. Expectations are high, and so are the rewards.&lt;/p&gt;\n&lt;p&gt;Brokerage products are the bread and butter of Robinhood. The Brokerage team is fast-paced, dynamic, and deeply collaborative, driving innovation across our suite of brokerage products.&lt;/p&gt;\n&lt;p&gt;As a&lt;strong&gt; Data Scientist Intern&lt;/strong&gt; on the Brokerage Data Science team, you&#39;ll be part of a high-impact, multi-functional group working closely with partners across product, engineering, user research, design, marketing, finance, and operations. Together, you’ll unlock the power of data to shape the future of our brokerage business and deliver outstanding value to our customers.&lt;/p&gt;\n&lt;p&gt;We’re looking for a dedicated and ambitious &lt;strong&gt;graduate student &lt;/strong&gt;to help us accelerate product growth through world-class experimentation, analysis, and data-informed strategy. Your work will directly influence the roadmap, uncover new opportunities, and improve the trading experience for millions of users.&lt;/p&gt;\n&lt;p&gt;This role is based in our &lt;strong&gt;Menlo Park&lt;/strong&gt; office(s), with in-person attendance expected at least 3 days per week.&lt;/p&gt;\n&lt;p&gt;At Robinhood, we believe in the power of in-person work to accelerate progress, spark innovation, and strengthen community. Our office experience is intentional, energizing, and designed to fully support high-performing teams.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;What you’ll do&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Partner directly with a current team member on a specific product line (e.g., Agentic Trading, Prediction Markets, Portfolio Margin, Trading Products, Trading Tools, Robinhood Social, Legend, etc).&lt;/li&gt;\n&lt;li&gt;Perform deep-dive analyses to identify product growth opportunities and drive improvements in core business metrics.&lt;/li&gt;\n&lt;li&gt;Design, plan, implement, and analyze A/B experiments, and conduct causal inference analysis to evaluate product changes.&lt;/li&gt;\n&lt;li&gt;Gain expertise in predictive modeling, uplift modeling, causal inference, and experimentation design.&lt;/li&gt;\n&lt;li&gt;Define and maintain key product performance metrics; build scalable dashboards to monitor these metrics and advise decision-making.&lt;/li&gt;\n&lt;li&gt;Build compelling data visualizations and narratives to effectively communicate insights and recommendations to multi-functional partners, collaborators, and senior leadership.&lt;/li&gt;\n&lt;li&gt;Lead and implement large-scale analytics projects to uncover user insights, inform product strategy, and deliver measurable business impact.&lt;/li&gt;\n&lt;li&gt;Partner closely with Product, Engineering, Operations, and other multi-functional teams to integrate data-driven decision-making into product and business processes.&lt;/li&gt;\n&lt;li&gt;Assist with established methods, standard approaches, and promote a data-informed culture within the organization.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;What you bring&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Currently enrolled in a full-time, &lt;strong&gt;graduate degree &lt;/strong&gt;program with an expected graduation date in Winter 2027 or Spring 2028.&lt;/li&gt;\n&lt;li&gt;Pursuing a graduate degree in a quantitative field such as mathematics, statistics, engineering or natural science.&lt;/li&gt;\n&lt;li&gt;Proven expertise in data science, with a strong background in statistical analysis and machine learning.&lt;/li&gt;\n&lt;li&gt;Outstanding problem-solving skills and the ability to think critically and creatively.&lt;/li&gt;\n&lt;li&gt;Strong programming skills in Python &amp;amp; SQL, or other relevant languages.&lt;/li&gt;\n&lt;li&gt;Experience with data visualization tools and techniques.&lt;/li&gt;\n&lt;li&gt;Ability to successfully implement projects and compete in a fast-paced environment.&lt;/li&gt;\n&lt;li&gt;Previous experience working in financial technology is preferred.&lt;/li&gt;\n&lt;/ul&gt;&lt;div class=&quot;content-pay-transparency&quot;&gt;&lt;div class=&quot;pay-input&quot;&gt;&lt;div class=&quot;description&quot;&gt;&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot; data-sheets-value=&quot;{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:&amp;quot;The expected salary range for this role is based on the location where the work will be performed and is aligned to one of 3 compensation zones. This role is also eligible to participate in a Robinhood bonus plan.\\n\\nUS Zone 1: $24.65 - $29 per hour\\nUS Zone 2: $24.65 - $29 per hour\\nUS Zone 3: $23.8 - $28 per hour&amp;quot;}&quot; data-sheets-userformat=&quot;{&amp;quot;2&amp;quot;:4540,&amp;quot;5&amp;quot;:{&amp;quot;1&amp;quot;:[{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0,&amp;quot;5&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0}},{&amp;quot;1&amp;quot;:0,&amp;quot;2&amp;quot;:0,&amp;quot;3&amp;quot;:3},{&amp;quot;1&amp;quot;:1,&amp;quot;2&amp;quot;:0,&amp;quot;4&amp;quot;:1}]},&amp;quot;6&amp;quot;:{&amp;quot;1&amp;quot;:[{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0,&amp;quot;5&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0}},{&amp;quot;1&amp;quot;:0,&amp;quot;2&amp;quot;:0,&amp;quot;3&amp;quot;:3},{&amp;quot;1&amp;quot;:1,&amp;quot;2&amp;quot;:0,&amp;quot;4&amp;quot;:1}]},&amp;quot;7&amp;quot;:{&amp;quot;1&amp;quot;:[{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0,&amp;quot;5&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0}},{&amp;quot;1&amp;quot;:0,&amp;quot;2&amp;quot;:0,&amp;quot;3&amp;quot;:3},{&amp;quot;1&amp;quot;:1,&amp;quot;2&amp;quot;:0,&amp;quot;4&amp;quot;:1}]},&amp;quot;8&amp;quot;:{&amp;quot;1&amp;quot;:[{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0,&amp;quot;5&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:0}},{&amp;quot;1&amp;quot;:0,&amp;quot;2&amp;quot;:0,&amp;quot;3&amp;quot;:3},{&amp;quot;1&amp;quot;:1,&amp;quot;2&amp;quot;:0,&amp;quot;4&amp;quot;:1}]},&amp;quot;10&amp;quot;:1,&amp;quot;11&amp;quot;:4,&amp;quot;15&amp;quot;:&amp;quot;Arial&amp;quot;}&quot; data-sheets-formula=&quot;=if(R[0]C6=&amp;quot;Salary&amp;quot;, &amp;quot;The expected salary range for this role is based on the location where the work will be performed and is aligned to one of 3 compensation zones. This role is also eligible to participate in a Robinhood bonus plan and Robinhood’s equity plan.&amp;quot;&amp;amp;char(10)&amp;amp; char(10)&amp;amp; R[0]C15 &amp;amp; char(10)&amp;amp; R[0]C14 &amp;amp; char(10)&amp;amp; R[0]C13, &amp;quot;The expected salary range for this role is based on the location where the work will be performed and is aligned to one of 3 compensation zones. This role is also eligible to participate in a Robinhood bonus plan.&amp;quot;&amp;amp;char(10)&amp;amp; char(10)&amp;amp; R[0]C15 &amp;amp; char(10)&amp;amp; R[0]C14 &amp;amp; char(10)&amp;amp; R[0]C13)&quot;&gt;Base pay for the successful applicant will depend on a variety of job-related factors, which may include education, training, experience, location, business needs, or market demands. The expected hourly range for this role is based on the location where the work will be performed and is aligned to one of 3 compensation zones. For other locations not listed, compensation can be discussed with your recruiter during the interview process.&lt;/span&gt;&lt;/p&gt;&lt;/div&gt;&lt;div class=&quot;title&quot;&gt;Zone 1 (Menlo Park, CA; New York, NY; Bellevue, WA; Washington, DC)&lt;/div&gt;&lt;div class=&quot;pay-range&quot;&gt;&lt;span&gt;$44&lt;/span&gt;&lt;span class=&quot;divider&quot;&gt;&amp;mdash;&lt;/span&gt;&lt;span&gt;$44 USD&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;content-conclusion&quot;&gt;&lt;p&gt;Click &lt;a href=&quot;https://careers.robinhood.com/benefits&quot; target=&quot;_blank&quot;&gt;here&lt;/a&gt; to learn more about our Total Rewards, which vary by region and entity.&lt;/p&gt;\n&lt;p&gt;If our mission energizes you and you’re ready to build the future of finance, we look forward to seeing your application.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;AI Usage Disclosure:&lt;/strong&gt; Robinhood uses artificial intelligence (AI) tools to support parts of our recruiting process. These tools enhance the efficiency and consistency of our hiring process; however, all hiring decisions are made by our hiring teams.&lt;/p&gt;\n&lt;p&gt;Robinhood provides equal opportunity for all applicants, offers reasonable accommodations upon request, and complies with applicable equal employment and privacy laws. Inclusion is built into how we hire and work—welcoming different backgrounds, perspectives, and experiences so everyone can do their best. Please review the&amp;nbsp;&lt;a href=&quot;https://careers.robinhood.com/applicantprivacypolicy&quot; target=&quot;_blank&quot;&gt;Privacy Policy&lt;/a&gt; for your country of application.&lt;/p&gt;&lt;/div&gt;",
+ "departments": [
+  {
+   "id": 83061,
+   "name": "ENG Executive Office",
+   "child_ids": [],
+   "parent_id": null
+  }
+ ],
+ "offices": [
+  {
+   "id": 17714,
+   "name": "Menlo Park, CA",
+   "location": null,
+   "child_ids": [],
+   "parent_id": null
+  }
+ ],
+ "ai_disclaimer": null,
+ "include_ai_disclaimer": false,
+ "ai_opt_out_request_url": "http://app.greenhouse.io/ai_opt_out_request/job_post/8241738/ai_opt_out",
+ "compliance": null,
+ "demographic_questions": {
+  "header": "Equal Employment Opportunity Information",
+  "description": "<p><span style=\"font-weight: 400;\">At Robinhood, we care deeply about diverse representation in our workforce as it supports our mission to democratize finance for all. In support of this goal, we encourage applicants to voluntarily identify demographic information. This information helps us to continue building a more inclusive workplace and to ensure effective recruiting programs that are inclusive of individuals across all backgrounds.&nbsp;</span></p>\n<p><span style=\"font-weight: 400;\">Self-identifying in this section is completely voluntary and if you choose not to provide any information, please select the &ldquo;I don't wish to answer&rdquo; option under that question. Whatever your decision, data that you provide in this section will not be considered in the hiring process or thereafter.&nbsp; Individuals seeking employment at Robinhood are considered without regard to race, color, religion, national origin, age, sex, sexual orientation, marital status, ancestry, physical or mental disability, neurodivergence, veteran status, gender identity or expression, or any other characteristic protected by law.&nbsp;&nbsp;</span></p>\n<p><span style=\"font-weight: 400;\">You are being given the opportunity to provide the following information in order to help us comply with federal and state Equal Employment Opportunity recordkeeping, reporting, and other legal requirements, and to be used in our efforts to recruit a diverse workforce. Any information that you do provide will be recorded and maintained in a confidential manner. For more information on EEOC definitions, please reference this </span><a href=\"https://app.box.com/s/knoqz6vo1gvroxq3ftawo6c94hjkqckb\"><span style=\"font-weight: 400;\">document</span></a><span style=\"font-weight: 400;\">.</span></p>",
+  "questions": [
+   {
+    "id": 1255,
+    "label": "What is your gender identity?",
+    "required": true,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 7038,
+      "label": "Cisgender woman",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7039,
+      "label": "Cisgender man",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7040,
+      "label": "Transgender woman",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7041,
+      "label": "Transgender man",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7042,
+      "label": "Non-binary",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7043,
+      "label": "Two-spirit",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7044,
+      "label": "My gender identity is not listed",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7045,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   },
+   {
+    "id": 1258,
+    "label": "What is your race or ethnicity?",
+    "required": true,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 7053,
+      "label": "American Indian or Alaskan Native",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7057,
+      "label": "Black or African American",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7054,
+      "label": "East Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7058,
+      "label": "Hispanic or Latino",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7061,
+      "label": "Middle Eastern or North African",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7060,
+      "label": "Native Hawaiian or Other Pacific Islander",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7055,
+      "label": "South Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7056,
+      "label": "Southeast Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7059,
+      "label": "White",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7062,
+      "label": "Two or More Races",
+      "free_form": true,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7063,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   },
+   {
+    "id": 1259,
+    "label": "What is your military status?",
+    "required": true,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 7065,
+      "label": "I am on active duty",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7066,
+      "label": "I am part of the national guard or on reserve",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7064,
+      "label": "I have never served in the military",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 8288,
+      "label": "I identify as a protected veteran",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 8289,
+      "label": "I identify as a non-protected veteran",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 8290,
+      "label": "I identify in multiple military status categories",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7067,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   },
+   {
+    "id": 1261,
+    "label": "What is your disability status?",
+    "required": true,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 7071,
+      "label": "Yes, I have a disability",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7072,
+      "label": "No, I don't have a disability",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 7073,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   },
+   {
+    "id": 1465,
+    "label": "Do you identify as part of the LGBTQ+ community?",
+    "required": false,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 8291,
+      "label": "Yes",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 8292,
+      "label": "No",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 8293,
+      "label": "Questioning",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 8294,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": false
+     }
+    ]
+   }
+  ]
+ },
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "LinkedIn Profile",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69524791",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Have you ever worked for Robinhood as an employee, intern or contractor? Note that providing false or misleading information may result in disqualification from the hiring process.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69524792",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I currently work at Robinhood as a full-time employee or intern",
+       "value": 753841405
+      },
+      {
+       "label": "I have previously worked at Robinhood as a full-time employee or intern (Hoodie Alumni)",
+       "value": 753841406
+      },
+      {
+       "label": "I currently work at Robinhood in a contractor role",
+       "value": 753841407
+      },
+      {
+       "label": "I have previously worked at Robinhood in a contractor role",
+       "value": 753841408
+      },
+      {
+       "label": "I have never worked at Robinhood",
+       "value": 753841409
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are you legally work authorized to work in the US?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69524793",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Will you now (or in the future) require visa sponsorship in order to work in the US?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69524794",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Do you have:\na) any Personal/Familial Relationships (current Robinhood employees or employees of Robinhood’s vendors); \nb) any Outside Business Activities that you wish to continue; \nc) any investment that is greater than 5% of the outstanding shares of a publicly-traded company;\nd) any investment in a private company that has a business relationship or that is a current competitor of Robinhood; or \ne) any Intellectual Property Ownership (patents, trademarks, copyrights) that you wish to retain and/or create/develop while at Robinhood?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69524795",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 753841410
+      },
+      {
+       "label": "No",
+       "value": 753841411
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If you answered \"Yes\" to the above question, please provide additional information here:",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69524796",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Robinhood adheres to applicable laws and regulations in relation to government officials given inherent bribery and/or corruption risk. A government official is any person that performs a public function on any level or acts in any official capacity on behalf of a government or government owned entity. \na)  Do you currently hold or have you held, within the last 5 years, a position as a government official?\nb)  Have you been referred or recommended for this position by a government official?\nc)  Are you related to or have a close personal relationship with a government official?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69524797",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 753841412
+      },
+      {
+       "label": "No",
+       "value": 753841413
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If you answered \"Yes\" to the above question, please provide additional information here:",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69524798",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,2472 @@
+{
+ "absolute_url": "https://www.optiver.com/join-us/jobs/8713409002/?gh_jid=8713409002",
+ "data_compliance": [
+  {
+   "type": "gdpr",
+   "requires_consent": false,
+   "requires_processing_consent": false,
+   "requires_retention_consent": false,
+   "retention_period": null,
+   "demographic_data_consent_applies": false
+  }
+ ],
+ "education": "education_required",
+ "internal_job_id": 6419816002,
+ "location": {
+  "name": "Amsterdam, North Holland, Netherlands"
+ },
+ "metadata": [
+  {
+   "id": 4258682002,
+   "name": "Workflow",
+   "value": "Campus",
+   "value_type": "single_select"
+  },
+  {
+   "id": 11001941002,
+   "name": "Website Level Mapping",
+   "value": "Internship",
+   "value_type": "single_select"
+  },
+  {
+   "id": 115810240002,
+   "name": "Global - Leadership Owner",
+   "value": {
+    "name": "Nicolle Chapman",
+    "email": "nicollechapman@optiver.com",
+    "user_id": 5051769002,
+    "employee_id": null
+   },
+   "value_type": "user"
+  },
+  {
+   "id": 116861118002,
+   "name": "Requisition Type",
+   "value": "Pipeline / Funnel Requisition",
+   "value_type": "single_select"
+  }
+ ],
+ "id": 8713409002,
+ "updated_at": "2026-10-02T14:16:51-04:00",
+ "requisition_id": "2898",
+ "title": "Software Engineer Internship (2027 Start)",
+ "company_name": "Optiver ",
+ "first_published": "2026-08-17T07:16:48-04:00",
+ "language": "en",
+ "application_deadline": null,
+ "content": "&lt;p data-local-id=&quot;6618a4c09482&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot; data-pm-slice=&quot;1 1 []&quot;&gt;As a Software Engineering Intern, you will work side-by-side with your mentor and teammates to build software for Optiver’s real-time trading environment. You will work on&amp;nbsp;&lt;a href=&quot;https://www.optiver.com/join-us/stories/real-projects-real-impact-amsterdam-summer-tech-internship/&quot; data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;link&quot;&gt;&lt;u data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;underline&quot;&gt;projects&lt;/u&gt;&lt;/a&gt; that further develop and optimize our systems, testing and shipping code with guidance from experienced engineers and seeing how your work performs in production. In our business, where markets are always evolving, each day brings new engineering problems shaped by live conditions, performance requirements and system reliability.&lt;/p&gt;\n&lt;p data-local-id=&quot;6618a4c09482&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot; data-pm-slice=&quot;1 1 []&quot;&gt;Optiver is building with cutting edge AI technology in the most competitive, data rich landscapes in the world: financial markets. That means no two days are the same, and every day brings new, exciting technical challenges to solve.&lt;/p&gt;\n&lt;p data-local-id=&quot;eab809a5bbbb&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&lt;strong data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;strong&quot;&gt;What you’ll do&lt;/strong&gt;&lt;/p&gt;\n&lt;p data-local-id=&quot;5ae0b75c90df&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;During the ten-week internship, you will be mentored by Optiver engineers and work on projects that improve the systems, tools and infrastructure behind our trading decisions. You will:&lt;/p&gt;\n&lt;ul&gt;\n&lt;li data-local-id=&quot;ca514b10b237&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Build a strong foundation in trading fundamentals, from theoretical concepts and financial markets to strategies and the technology that supports them&lt;/li&gt;\n&lt;li data-local-id=&quot;68f4ae9cbf3b&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Work closely with senior engineers and traders to design, develop, test, and ship your code to production&lt;/li&gt;\n&lt;li data-local-id=&quot;33768788e35b&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Tackle complex, real-world problems to enhance your critical thinking and problem-solving skills&lt;/li&gt;\n&lt;li data-local-id=&quot;b69dbf63a186&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Learn how engineers collaborate with traders and researchers to understand requirements, respond to feedback and improve systems quickly&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p data-local-id=&quot;0dae9a606a99&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Based on your performance during the internship, you could receive an offer to join our firm full-time after your studies, in either our London or Amsterdam office.&lt;/p&gt;\n&lt;p data-local-id=&quot;9c78f945ca51&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&lt;strong data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;strong&quot;&gt;What you’ll get&lt;/strong&gt;&lt;/p&gt;\n&lt;p data-local-id=&quot;a4fa05732e1e&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;You’ll join a culture of collaboration and excellence, where you’ll be surrounded by curious thinkers and creative problem solvers. Motivated by a passion for continuous improvement, you’ll thrive in a supportive, high-performing environment alongside talented colleagues, working collectively to tackle the toughest problems in the financial markets.&lt;/p&gt;\n&lt;p data-local-id=&quot;eb65ae4327db&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;In addition, you’ll receive:&lt;/p&gt;\n&lt;ul class=&quot;ak-ul&quot; data-local-id=&quot;910cd4bf-3192-44fc-b714-b790446bcff5&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;bulletList&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;li data-local-id=&quot;9e6baaa8-b60a-4694-9a75-5edda6b2ef91&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;422aba786fb8&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;A highly competitive internship compensation package&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;dd486620-2813-4202-97ce-fc6929185947&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;2b72b088f561&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Optiver-covered flights and accommodation in the city centre for the duration of the internship&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;b6ed3f26-e7a2-46ce-9fc3-d3c93beabb31&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;89e95c49b39d&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Extensive office perks, including breakfast, lunch and dinner, world-class barista coffee, bi-weekly massages, Friday afternoon drinks, a bicycle to explore Amsterdam and much more&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;1e4ba525-899c-4726-bb5c-11ee6e16d481&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;f752d71cbcb4&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;The opportunity to participate in sports and leisure activities, along with social events exclusively organised for your intern cohort&lt;/p&gt;\n&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p data-local-id=&quot;91ee464b8e8a&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p data-local-id=&quot;4dbac60284fb&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&lt;strong data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;strong&quot;&gt;Who you are&lt;/strong&gt;&lt;/p&gt;\n&lt;ul class=&quot;ak-ul&quot; data-local-id=&quot;a3b7bc2d-7413-4261-832b-5b1611a9d1a8&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;bulletList&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;li data-local-id=&quot;a27a8111-c9e4-4ab3-9bb3-ab2b506c74a0&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;63b3f08ca0fa&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Penultimate-year student in Computer Science, Computer Engineering or equivalent, with the ability to work full time upon graduation in 2028&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;8dd30157-dd57-41a5-a3ec-d2ecbbd1e0eb&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;9230372a3290&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Passionate for clean code, simple, well-architected systems and continuous improvement&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;cb8fc568-61ee-489d-b37d-e950f459dec5&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;546f8257e446&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Proficient in industry-standard coding languages such as C++, Python, or Java, with a strong understanding of underlying computer architecture and system operations&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;c26ef812-f380-4531-89d9-5afc5d2fa6f4&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;9537636bd4b6&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Have an entrepreneurial attitude and an interest in the financial industry&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;dc7acbb8-eece-4dd2-b8e1-6bd64298ff85&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;e1e4596b7999&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;An analytical mindset and strong problem-solving skills&lt;/p&gt;\n&lt;/li&gt;\n&lt;li data-local-id=&quot;7709f5de-8ef4-4abc-b0fe-d0f99a80baec&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;listItem&quot; data-prosemirror-node-block=&quot;true&quot;&gt;\n&lt;p data-local-id=&quot;be6be618ebbb&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Able to work closely with other engineers, traders and business operations&lt;/p&gt;\n&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p data-local-id=&quot;29e8bbd1ed2d&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p data-local-id=&quot;a1fbea7aebc2&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&lt;strong data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;strong&quot;&gt;How to Apply: &lt;/strong&gt;&lt;br data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;hardBreak&quot; data-prosemirror-node-inline=&quot;true&quot;&gt;Apply directly via the form below for the position of Software Engineer Intern. Please provide us with a CV in English. Unfortunately we cannot accept applications via email for data protection reasons.&lt;br data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;hardBreak&quot; data-prosemirror-node-inline=&quot;true&quot;&gt;If your application is selected to proceed to the next round, you will be required to complete online assessments. By submitting your application you are confirming that you will be able to take the assessment within 7 days.&lt;br data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;hardBreak&quot; data-prosemirror-node-inline=&quot;true&quot;&gt;Kindly note that we do not require any assistance from third-parties including agencies in the recruitment of this role. If you have any questions feel free to contact our Recruitment team via the &lt;a href=&quot;https://optiver.com/contact-eu-recruitment&quot; data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;link&quot;&gt;&lt;u data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;underline&quot;&gt;contact form&lt;/u&gt;&lt;/a&gt;&lt;/p&gt;\n&lt;p data-local-id=&quot;b219d1342c84&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p data-local-id=&quot;58354caa7e58&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&lt;strong data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;strong&quot;&gt;Diversity statement&lt;/strong&gt;&lt;/p&gt;\n&lt;p data-local-id=&quot;08f711037aa4&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;Optiver is committed to &lt;a href=&quot;https://optiver.com/diversity-statement/&quot; data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;link&quot;&gt;&lt;u data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;underline&quot;&gt;diversity and inclusion&lt;/u&gt;&lt;/a&gt;.&lt;/p&gt;\n&lt;p data-local-id=&quot;0108c3d6e22d&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;We encourage applications from candidates from any and all backgrounds, and we welcome requests for reasonable adjustments during the process to ensure that you can best demonstrate your abilities. Please let us know if you would like to request any reasonable adjustments by contacting the Recruitment team &lt;a href=&quot;https://optiver.com/contact-eu-recruitment/&quot; data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;link&quot;&gt;&lt;u data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;underline&quot;&gt;via the contact form&lt;/u&gt;&lt;/a&gt;, selecting &quot;Reasonable Adjustments&quot; as the subject of your inquiry.&lt;/p&gt;\n&lt;p data-local-id=&quot;2e05918d872e&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;For answers to some of our most frequently asked questions, refer to our &lt;a href=&quot;https://www.optiver.com/join-us/stories/optiver-europe-recruitment-faq/&quot; data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;link&quot;&gt;&lt;u data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;underline&quot;&gt;FAQs&lt;/u&gt;&lt;/a&gt;.&lt;/p&gt;\n&lt;p data-local-id=&quot;b9ef6265df50&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;For applicants based in India, our entry route is via the placement office internship hiring season (July/August).&lt;/p&gt;\n&lt;p data-local-id=&quot;eb3e6474b495&quot; data-prosemirror-content-type=&quot;node&quot; data-prosemirror-node-name=&quot;paragraph&quot; data-prosemirror-node-block=&quot;true&quot;&gt;&lt;strong data-prosemirror-content-type=&quot;mark&quot; data-prosemirror-mark-name=&quot;strong&quot;&gt;Optiver has a global application re-apply policy for our intern and graduate roles. If you have completed an online assessment or interviewed for a technology graduate or internship role at any Optiver location in the past 8 months, please note that you are not yet eligible to reapply. We welcome you to re-apply after the 8-month cool off period.&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;",
+ "departments": [
+  {
+   "id": 4035444002,
+   "name": "Software",
+   "child_ids": [],
+   "parent_id": 4017842002
+  }
+ ],
+ "offices": [
+  {
+   "id": 4040190002,
+   "name": "Amsterdam",
+   "location": "Amsterdam, North Holland, Netherlands",
+   "child_ids": [],
+   "parent_id": 4040189002
+  },
+  {
+   "id": 4018897002,
+   "name": "London",
+   "location": "London, England, United Kingdom",
+   "child_ids": [],
+   "parent_id": 4040197002
+  }
+ ],
+ "ai_disclaimer": null,
+ "include_ai_disclaimer": null,
+ "ai_opt_out_request_url": null,
+ "compliance": null,
+ "demographic_questions": null,
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "In the past 8 months, have you applied to and completed an assessment, or interviewed for a technology role (full-time, internship, or early career program) at any Optiver location?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798919002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 251508401002
+      },
+      {
+       "label": "No",
+       "value": 251508402002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p><!--StartFragment--></p>\n<p data-pm-slice=\"1 1 [&quot;expand&quot;,{&quot;title&quot;:&quot;&quot;,&quot;__expanded&quot;:true}]\"><!--StartFragment--></p>\n<p data-local-id=\"a5f84a284ded\" data-prosemirror-content-type=\"node\" data-prosemirror-node-name=\"paragraph\" data-prosemirror-node-block=\"true\" data-pm-slice=\"1 1 [&quot;table&quot;,{&quot;displayMode&quot;:null,&quot;isNumberColumnEnabled&quot;:false,&quot;layout&quot;:&quot;align-start&quot;,&quot;localId&quot;:&quot;7eefa408-f023-49e9-aad3-d402cf81588a&quot;,&quot;width&quot;:1800,&quot;__autoSize&quot;:false},&quot;tableRow&quot;,{&quot;localId&quot;:&quot;36f21648b9fa&quot;},&quot;tableCell&quot;,{&quot;colspan&quot;:1,&quot;rowspan&quot;:1,&quot;colwidth&quot;:[480],&quot;background&quot;:null,&quot;localId&quot;:&quot;139e9b73d625&quot;,&quot;valign&quot;:null}]\"><em data-prosemirror-content-type=\"mark\" data-prosemirror-mark-name=\"em\"><strong data-prosemirror-content-type=\"mark\" data-prosemirror-mark-name=\"strong\">Example:</strong> You are due to graduate from your Bachelor's degree in June 2026, but you are also planning to undertake a Master's which will conclude in September 2027. Your graduation time frame would be September 2027 - August 2028.</em><!--EndFragment--><!--EndFragment--></p>\n<p><!--EndFragment--></p>",
+   "label": "Please re-confirm your expected university graduation time frame with the ability to work full time, including any anticipated, but not yet commenced studies (even if you are still in the process of applying or awaiting confirmation).",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798920002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Before August 2023",
+       "value": 251508403002
+      },
+      {
+       "label": "August 2023 - August 2027",
+       "value": 251508404002
+      },
+      {
+       "label": "September 2027 - August 2028",
+       "value": 251508405002
+      },
+      {
+       "label": "September 2028 - October 2029",
+       "value": 251508406002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please confirm the region you are currently situated and studying in",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798921002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "UK",
+       "value": 251508407002
+      },
+      {
+       "label": "Europe",
+       "value": 251508408002
+      },
+      {
+       "label": "Middle East",
+       "value": 251508409002
+      },
+      {
+       "label": "India",
+       "value": 251508410002
+      },
+      {
+       "label": "Africa",
+       "value": 251508411002
+      },
+      {
+       "label": "North America",
+       "value": 251508412002
+      },
+      {
+       "label": "South America",
+       "value": 251508413002
+      },
+      {
+       "label": "East and South East Asia",
+       "value": 251508414002
+      },
+      {
+       "label": "Oceania",
+       "value": 251508415002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please re-confirm the university you currently attend",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798922002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "University of Oxford",
+       "value": 251508416002
+      },
+      {
+       "label": "University of Cambridge",
+       "value": 251508417002
+      },
+      {
+       "label": "University of Warwick",
+       "value": 251508418002
+      },
+      {
+       "label": "Imperial College London",
+       "value": 251508419002
+      },
+      {
+       "label": "London School of Economics (LSE)",
+       "value": 251508420002
+      },
+      {
+       "label": "University of Edinburgh",
+       "value": 251508421002
+      },
+      {
+       "label": "Trinity College Dublin",
+       "value": 251508422002
+      },
+      {
+       "label": "Vrije University Amsterdam (VU)",
+       "value": 251508423002
+      },
+      {
+       "label": "University of Amsterdam (UvA)",
+       "value": 251508424002
+      },
+      {
+       "label": "Delft University of Technology",
+       "value": 251508425002
+      },
+      {
+       "label": "Erasmus University Rotterdam",
+       "value": 251508426002
+      },
+      {
+       "label": "Eindhoven University of Technology",
+       "value": 251508427002
+      },
+      {
+       "label": "Leiden University",
+       "value": 251508428002
+      },
+      {
+       "label": "Maastricht University",
+       "value": 251508429002
+      },
+      {
+       "label": "Tilburg University",
+       "value": 251508430002
+      },
+      {
+       "label": "University of Groningen",
+       "value": 251508431002
+      },
+      {
+       "label": "University of Twente",
+       "value": 251508432002
+      },
+      {
+       "label": "University Utrecht",
+       "value": 251508433002
+      },
+      {
+       "label": "The École Polytechnique Fédérale de Lausanne (EPFL)",
+       "value": 251508434002
+      },
+      {
+       "label": "ETH Zurich",
+       "value": 251508435002
+      },
+      {
+       "label": "Politecnico di Milano",
+       "value": 251508436002
+      },
+      {
+       "label": "The University of Warsaw",
+       "value": 251508437002
+      },
+      {
+       "label": "AGH University of Science and Technology",
+       "value": 251508438002
+      },
+      {
+       "label": "TU Munich",
+       "value": 251508439002
+      },
+      {
+       "label": "KU Leuven",
+       "value": 251508440002
+      },
+      {
+       "label": "Instituto Superior Tecnico Lisboa",
+       "value": 251508441002
+      },
+      {
+       "label": "Indian Institute of Technology Bombay (IITB)",
+       "value": 251508442002
+      },
+      {
+       "label": "Indian Institute of Technology Delhi (IITD)",
+       "value": 251508443002
+      },
+      {
+       "label": "Indian Institute of Technology Guwahati (IITG)",
+       "value": 251508444002
+      },
+      {
+       "label": "Indian Institute of Technology Kanpur (IITK)",
+       "value": 251508445002
+      },
+      {
+       "label": "Indian Institute of Technology Kharagpur (IITKGP)",
+       "value": 251508446002
+      },
+      {
+       "label": "Indian Institute of Technology Hyderabad (IITH)",
+       "value": 251508447002
+      },
+      {
+       "label": "Indian Institute of Technology Madras (IITM)",
+       "value": 251508448002
+      },
+      {
+       "label": "Indian Institute of Technology Roorkee (IITR)",
+       "value": 251508449002
+      },
+      {
+       "label": "Other",
+       "value": 251508450002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p><!--StartFragment-->If you have multiple disciplines, please select all that apply.<!--EndFragment--></p>",
+   "label": "Please confirm your undergraduate discipline(s)",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798923002[]",
+     "type": "multi_value_multi_select",
+     "values": [
+      {
+       "label": "Accounting",
+       "value": 251508456002
+      },
+      {
+       "label": "Actuarial Science",
+       "value": 251508457002
+      },
+      {
+       "label": "Aerospace Engineering",
+       "value": 251508458002
+      },
+      {
+       "label": "African Studies",
+       "value": 251508459002
+      },
+      {
+       "label": "Agriculture",
+       "value": 251508460002
+      },
+      {
+       "label": "Anthropology",
+       "value": 251508461002
+      },
+      {
+       "label": "Architecture",
+       "value": 251508462002
+      },
+      {
+       "label": "Art",
+       "value": 251508463002
+      },
+      {
+       "label": "Asian Studies",
+       "value": 251508464002
+      },
+      {
+       "label": "Astronomy",
+       "value": 251508465002
+      },
+      {
+       "label": "Biochemistry",
+       "value": 251508466002
+      },
+      {
+       "label": "Bioengineering",
+       "value": 251508467002
+      },
+      {
+       "label": "Biological Science",
+       "value": 251508468002
+      },
+      {
+       "label": "Biology",
+       "value": 251508469002
+      },
+      {
+       "label": "Biomedical Engineering",
+       "value": 251508470002
+      },
+      {
+       "label": "Business",
+       "value": 251508471002
+      },
+      {
+       "label": "Chemical Engineering",
+       "value": 251508472002
+      },
+      {
+       "label": "Chemistry",
+       "value": 251508473002
+      },
+      {
+       "label": "Chinese",
+       "value": 251508474002
+      },
+      {
+       "label": "Civil Engineering",
+       "value": 251508475002
+      },
+      {
+       "label": "Classical Languages",
+       "value": 251508476002
+      },
+      {
+       "label": "Communications",
+       "value": 251508477002
+      },
+      {
+       "label": "Computer Engineering",
+       "value": 251508478002
+      },
+      {
+       "label": "Computer Science",
+       "value": 251508479002
+      },
+      {
+       "label": "Cyber Security",
+       "value": 251508480002
+      },
+      {
+       "label": "Data Science",
+       "value": 251508481002
+      },
+      {
+       "label": "Dentistry",
+       "value": 251508482002
+      },
+      {
+       "label": "Developing Nations",
+       "value": 251508483002
+      },
+      {
+       "label": "Earth Sciences",
+       "value": 251508484002
+      },
+      {
+       "label": "Economics",
+       "value": 251508485002
+      },
+      {
+       "label": "Econometrics",
+       "value": 251508486002
+      },
+      {
+       "label": "Education",
+       "value": 251508487002
+      },
+      {
+       "label": "Electrical Engineering",
+       "value": 251508488002
+      },
+      {
+       "label": "Electronics",
+       "value": 251508489002
+      },
+      {
+       "label": "Engineering",
+       "value": 251508490002
+      },
+      {
+       "label": "English Studies",
+       "value": 251508491002
+      },
+      {
+       "label": "Entrepreneurship",
+       "value": 251508492002
+      },
+      {
+       "label": "Environmental Engineering",
+       "value": 251508493002
+      },
+      {
+       "label": "Environmental Science",
+       "value": 251508494002
+      },
+      {
+       "label": "Environmental Studies",
+       "value": 251508495002
+      },
+      {
+       "label": "European Studies",
+       "value": 251508496002
+      },
+      {
+       "label": "Fashion",
+       "value": 251508497002
+      },
+      {
+       "label": "Film",
+       "value": 251508498002
+      },
+      {
+       "label": "Finance",
+       "value": 251508499002
+      },
+      {
+       "label": "Financial Engineering",
+       "value": 251508500002
+      },
+      {
+       "label": "Fine Arts",
+       "value": 251508501002
+      },
+      {
+       "label": "General Studies",
+       "value": 251508502002
+      },
+      {
+       "label": "Geology",
+       "value": 251508503002
+      },
+      {
+       "label": "Global Studies",
+       "value": 251508504002
+      },
+      {
+       "label": "Government",
+       "value": 251508505002
+      },
+      {
+       "label": "Health Services",
+       "value": 251508506002
+      },
+      {
+       "label": "History",
+       "value": 251508507002
+      },
+      {
+       "label": "Hospitality Management",
+       "value": 251508508002
+      },
+      {
+       "label": "Human Resources Management",
+       "value": 251508509002
+      },
+      {
+       "label": "Humanities",
+       "value": 251508510002
+      },
+      {
+       "label": "Industrial Arts & Carpentry",
+       "value": 251508511002
+      },
+      {
+       "label": "Industrial Engineering",
+       "value": 251508512002
+      },
+      {
+       "label": "Information Systems",
+       "value": 251508513002
+      },
+      {
+       "label": "Information Technology",
+       "value": 251508514002
+      },
+      {
+       "label": "International Relations",
+       "value": 251508515002
+      },
+      {
+       "label": "Journalism",
+       "value": 251508516002
+      },
+      {
+       "label": "Languages",
+       "value": 251508517002
+      },
+      {
+       "label": "Latin American Studies",
+       "value": 251508518002
+      },
+      {
+       "label": "Law",
+       "value": 251508519002
+      },
+      {
+       "label": "Linguistics",
+       "value": 251508520002
+      },
+      {
+       "label": "Machine Learning / Artificial Intelligence",
+       "value": 251508521002
+      },
+      {
+       "label": "Management",
+       "value": 251508522002
+      },
+      {
+       "label": "Manufacturing & Mechanics",
+       "value": 251508523002
+      },
+      {
+       "label": "Marketing",
+       "value": 251508524002
+      },
+      {
+       "label": "Materials Science",
+       "value": 251508525002
+      },
+      {
+       "label": "Mathematics",
+       "value": 251508526002
+      },
+      {
+       "label": "Mechanical Engineering",
+       "value": 251508527002
+      },
+      {
+       "label": "Mechatronic Engineering",
+       "value": 251508528002
+      },
+      {
+       "label": "Medicine",
+       "value": 251508529002
+      },
+      {
+       "label": "Middle Eastern Studies",
+       "value": 251508530002
+      },
+      {
+       "label": "Naval Science",
+       "value": 251508531002
+      },
+      {
+       "label": "North American Studies",
+       "value": 251508532002
+      },
+      {
+       "label": "Nuclear Technics",
+       "value": 251508533002
+      },
+      {
+       "label": "Nursing",
+       "value": 251508534002
+      },
+      {
+       "label": "Operations Research & Strategy",
+       "value": 251508535002
+      },
+      {
+       "label": "Organizational Theory",
+       "value": 251508536002
+      },
+      {
+       "label": "Other",
+       "value": 251508537002
+      },
+      {
+       "label": "Philosophy",
+       "value": 251508538002
+      },
+      {
+       "label": "Physical Education",
+       "value": 251508539002
+      },
+      {
+       "label": "Physical Sciences",
+       "value": 251508540002
+      },
+      {
+       "label": "Physics",
+       "value": 251508541002
+      },
+      {
+       "label": "Political Science",
+       "value": 251508542002
+      },
+      {
+       "label": "Psychology",
+       "value": 251508543002
+      },
+      {
+       "label": "Public Policy",
+       "value": 251508544002
+      },
+      {
+       "label": "Public Service",
+       "value": 251508545002
+      },
+      {
+       "label": "Religious Studies",
+       "value": 251508546002
+      },
+      {
+       "label": "Russian & Soviet Studies",
+       "value": 251508547002
+      },
+      {
+       "label": "Scandinavian Studies",
+       "value": 251508548002
+      },
+      {
+       "label": "Science",
+       "value": 251508549002
+      },
+      {
+       "label": "Slavic Studies",
+       "value": 251508550002
+      },
+      {
+       "label": "Social Sciences",
+       "value": 251508551002
+      },
+      {
+       "label": "Software Engineering",
+       "value": 251508552002
+      },
+      {
+       "label": "Sociology",
+       "value": 251508553002
+      },
+      {
+       "label": "Speech",
+       "value": 251508554002
+      },
+      {
+       "label": "Statistics",
+       "value": 251508555002
+      },
+      {
+       "label": "Supply Chain Management",
+       "value": 251508556002
+      },
+      {
+       "label": "Technology",
+       "value": 251508557002
+      },
+      {
+       "label": "Urban Studies",
+       "value": 251508558002
+      },
+      {
+       "label": "Veterinary Medicine",
+       "value": 251508559002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p><!--StartFragment-->Please choose the classification that best reflects your academic performance rating for your degree.<!--EndFragment--></p>",
+   "label": "What is your undergraduate academic performance rating?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798924002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "90-100% | 9.0-10.0 GPA | First Class",
+       "value": 251508560002
+      },
+      {
+       "label": "80-89% | 8.0-8.9 GPA | First Class",
+       "value": 251508561002
+      },
+      {
+       "label": "70-79% | 7.0-7.9 GPA | First Class",
+       "value": 251508562002
+      },
+      {
+       "label": "60-69% | 6.0-6.9 GPA | Upper Second Class",
+       "value": 251508563002
+      },
+      {
+       "label": "50-59% | 5.0-5.9 GPA | Lower Second Class",
+       "value": 251508564002
+      },
+      {
+       "label": "40-49% | 4.0-4.9 GPA | Third Class",
+       "value": 251508565002
+      },
+      {
+       "label": "30-39% | 3.0-3.9 GPA | Fail",
+       "value": 251508566002
+      },
+      {
+       "label": "20-29% | 2.0-2.9 GPA | Fail",
+       "value": 251508567002
+      },
+      {
+       "label": "10-19% | 1.0-1.9 GPA | Fail",
+       "value": 251508568002
+      },
+      {
+       "label": "0-9% | 0.0-0.9 GPA | Fail",
+       "value": 251508569002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p><!--StartFragment-->If you have multiple disciplines, please select all that apply.<!--EndFragment--></p>",
+   "label": "Please confirm your postgraduate discipline(s)",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37798925002[]",
+     "type": "multi_value_multi_select",
+     "values": [
+      {
+       "label": "Accounting",
+       "value": 251508570002
+      },
+      {
+       "label": "Actuarial Science",
+       "value": 251508571002
+      },
+      {
+       "label": "Aerospace Engineering",
+       "value": 251508572002
+      },
+      {
+       "label": "African Studies",
+       "value": 251508573002
+      },
+      {
+       "label": "Agriculture",
+       "value": 251508574002
+      },
+      {
+       "label": "Anthropology",
+       "value": 251508575002
+      },
+      {
+       "label": "Architecture",
+       "value": 251508576002
+      },
+      {
+       "label": "Art",
+       "value": 251508577002
+      },
+      {
+       "label": "Asian Studies",
+       "value": 251508578002
+      },
+      {
+       "label": "Astronomy",
+       "value": 251508579002
+      },
+      {
+       "label": "Biochemistry",
+       "value": 251508580002
+      },
+      {
+       "label": "Bioengineering",
+       "value": 251508581002
+      },
+      {
+       "label": "Biological Science",
+       "value": 251508582002
+      },
+      {
+       "label": "Biology",
+       "value": 251508583002
+      },
+      {
+       "label": "Biomedical Engineering",
+       "value": 251508584002
+      },
+      {
+       "label": "Business",
+       "value": 251508585002
+      },
+      {
+       "label": "Chemical Engineering",
+       "value": 251508586002
+      },
+      {
+       "label": "Chemistry",
+       "value": 251508587002
+      },
+      {
+       "label": "Chinese",
+       "value": 251508588002
+      },
+      {
+       "label": "Civil Engineering",
+       "value": 251508589002
+      },
+      {
+       "label": "Classical Languages",
+       "value": 251508590002
+      },
+      {
+       "label": "Communications",
+       "value": 251508591002
+      },
+      {
+       "label": "Computer Engineering",
+       "value": 251508592002
+      },
+      {
+       "label": "Computer Science",
+       "value": 251508593002
+      },
+      {
+       "label": "Cyber Security",
+       "value": 251508594002
+      },
+      {
+       "label": "Data Science",
+       "value": 251508595002
+      },
+      {
+       "label": "Dentistry",
+       "value": 251508596002
+      },
+      {
+       "label": "Developing Nations",
+       "value": 251508597002
+      },
+      {
+       "label": "Earth Sciences",
+       "value": 251508598002
+      },
+      {
+       "label": "Economics",
+       "value": 251508599002
+      },
+      {
+       "label": "Econometrics",
+       "value": 251508600002
+      },
+      {
+       "label": "Education",
+       "value": 251508601002
+      },
+      {
+       "label": "Electrical Engineering",
+       "value": 251508602002
+      },
+      {
+       "label": "Electronics",
+       "value": 251508603002
+      },
+      {
+       "label": "Engineering",
+       "value": 251508604002
+      },
+      {
+       "label": "English Studies",
+       "value": 251508605002
+      },
+      {
+       "label": "Entrepreneurship",
+       "value": 251508606002
+      },
+      {
+       "label": "Environmental Engineering",
+       "value": 251508607002
+      },
+      {
+       "label": "Environmental Science",
+       "value": 251508608002
+      },
+      {
+       "label": "Environmental Studies",
+       "value": 251508609002
+      },
+      {
+       "label": "European Studies",
+       "value": 251508610002
+      },
+      {
+       "label": "Fashion",
+       "value": 251508611002
+      },
+      {
+       "label": "Film",
+       "value": 251508612002
+      },
+      {
+       "label": "Finance",
+       "value": 251508613002
+      },
+      {
+       "label": "Financial Engineering",
+       "value": 251508614002
+      },
+      {
+       "label": "Fine Arts",
+       "value": 251508615002
+      },
+      {
+       "label": "General Studies",
+       "value": 251508616002
+      },
+      {
+       "label": "Geology",
+       "value": 251508617002
+      },
+      {
+       "label": "Global Studies",
+       "value": 251508618002
+      },
+      {
+       "label": "Government",
+       "value": 251508619002
+      },
+      {
+       "label": "Health Services",
+       "value": 251508620002
+      },
+      {
+       "label": "History",
+       "value": 251508621002
+      },
+      {
+       "label": "Hospitality Management",
+       "value": 251508622002
+      },
+      {
+       "label": "Human Resources Management",
+       "value": 251508623002
+      },
+      {
+       "label": "Humanities",
+       "value": 251508624002
+      },
+      {
+       "label": "Industrial Arts & Carpentry",
+       "value": 251508625002
+      },
+      {
+       "label": "Industrial Engineering",
+       "value": 251508626002
+      },
+      {
+       "label": "Information Systems",
+       "value": 251508627002
+      },
+      {
+       "label": "Information Technology",
+       "value": 251508628002
+      },
+      {
+       "label": "International Relations",
+       "value": 251508629002
+      },
+      {
+       "label": "Journalism",
+       "value": 251508630002
+      },
+      {
+       "label": "Languages",
+       "value": 251508631002
+      },
+      {
+       "label": "Latin American Studies",
+       "value": 251508632002
+      },
+      {
+       "label": "Law",
+       "value": 251508633002
+      },
+      {
+       "label": "Linguistics",
+       "value": 251508634002
+      },
+      {
+       "label": "Machine Learning / Artificial Intelligence",
+       "value": 251508635002
+      },
+      {
+       "label": "Management",
+       "value": 251508636002
+      },
+      {
+       "label": "Manufacturing & Mechanics",
+       "value": 251508637002
+      },
+      {
+       "label": "Marketing",
+       "value": 251508638002
+      },
+      {
+       "label": "Materials Science",
+       "value": 251508639002
+      },
+      {
+       "label": "Mathematics",
+       "value": 251508640002
+      },
+      {
+       "label": "Mechanical Engineering",
+       "value": 251508641002
+      },
+      {
+       "label": "Mechatronic Engineering",
+       "value": 251508642002
+      },
+      {
+       "label": "Medicine",
+       "value": 251508643002
+      },
+      {
+       "label": "Middle Eastern Studies",
+       "value": 251508644002
+      },
+      {
+       "label": "Naval Science",
+       "value": 251508645002
+      },
+      {
+       "label": "North American Studies",
+       "value": 251508646002
+      },
+      {
+       "label": "Nuclear Technics",
+       "value": 251508647002
+      },
+      {
+       "label": "Nursing",
+       "value": 251508648002
+      },
+      {
+       "label": "Operations Research & Strategy",
+       "value": 251508649002
+      },
+      {
+       "label": "Organizational Theory",
+       "value": 251508650002
+      },
+      {
+       "label": "Other",
+       "value": 251508651002
+      },
+      {
+       "label": "Philosophy",
+       "value": 251508652002
+      },
+      {
+       "label": "Physical Education",
+       "value": 251508653002
+      },
+      {
+       "label": "Physical Sciences",
+       "value": 251508654002
+      },
+      {
+       "label": "Physics",
+       "value": 251508655002
+      },
+      {
+       "label": "Political Science",
+       "value": 251508656002
+      },
+      {
+       "label": "Psychology",
+       "value": 251508657002
+      },
+      {
+       "label": "Public Policy",
+       "value": 251508658002
+      },
+      {
+       "label": "Public Service",
+       "value": 251508659002
+      },
+      {
+       "label": "Religious Studies",
+       "value": 251508660002
+      },
+      {
+       "label": "Russian & Soviet Studies",
+       "value": 251508661002
+      },
+      {
+       "label": "Scandinavian Studies",
+       "value": 251508662002
+      },
+      {
+       "label": "Science",
+       "value": 251508663002
+      },
+      {
+       "label": "Slavic Studies",
+       "value": 251508664002
+      },
+      {
+       "label": "Social Sciences",
+       "value": 251508665002
+      },
+      {
+       "label": "Software Engineering",
+       "value": 251508666002
+      },
+      {
+       "label": "Sociology",
+       "value": 251508667002
+      },
+      {
+       "label": "Speech",
+       "value": 251508668002
+      },
+      {
+       "label": "Statistics",
+       "value": 251508669002
+      },
+      {
+       "label": "Supply Chain Management",
+       "value": 251508670002
+      },
+      {
+       "label": "Technology",
+       "value": 251508671002
+      },
+      {
+       "label": "Urban Studies",
+       "value": 251508672002
+      },
+      {
+       "label": "Veterinary Medicine",
+       "value": 251508673002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p><!--StartFragment-->Please choose the classification that best reflects your academic performance rating for your degree.<!--EndFragment--></p>",
+   "label": "What is your postgraduate academic performance rating?",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37798926002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "90-100% | 9.0-10.0 GPA | First Class",
+       "value": 251508674002
+      },
+      {
+       "label": "80-89% | 8.0-8.9 GPA | First Class",
+       "value": 251508675002
+      },
+      {
+       "label": "70-79% | 7.0-7.9 GPA | First Class",
+       "value": 251508676002
+      },
+      {
+       "label": "60-69% | 6.0-6.9 GPA | Lower Second Class",
+       "value": 251508677002
+      },
+      {
+       "label": "50-59% | 5.0-5.9 GPA | Third Class",
+       "value": 251508678002
+      },
+      {
+       "label": "40-49% | 4.0-4.9 GPA | Fail",
+       "value": 251508679002
+      },
+      {
+       "label": "30-39% | 3.0-3.9 GPA | Fail",
+       "value": 251508680002
+      },
+      {
+       "label": "20-29% | 2.0-2.9 GPA | Fail",
+       "value": 251508681002
+      },
+      {
+       "label": "10-19% | 1.0-1.9 GPA | Fail",
+       "value": 251508682002
+      },
+      {
+       "label": "0-9% | 0.0-0.9 GPA | Fail",
+       "value": 251508683002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How did you hear about Optiver? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798927002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Bright Network",
+       "value": 251508684002
+      },
+      {
+       "label": "Career Fair",
+       "value": 251508685002
+      },
+      {
+       "label": "Career Kickstarter",
+       "value": 251508686002
+      },
+      {
+       "label": "Career Services",
+       "value": 251508687002
+      },
+      {
+       "label": "Campus Event – other than Career Fair",
+       "value": 251508688002
+      },
+      {
+       "label": "Chess Championship",
+       "value": 251508689002
+      },
+      {
+       "label": "Kaggle Competition",
+       "value": 251508690002
+      },
+      {
+       "label": "Facebook",
+       "value": 251508691002
+      },
+      {
+       "label": "Friends",
+       "value": 251508692002
+      },
+      {
+       "label": "Grace Hopper",
+       "value": 251508693002
+      },
+      {
+       "label": "Insights Day",
+       "value": 251508694002
+      },
+      {
+       "label": "Instagram",
+       "value": 251508695002
+      },
+      {
+       "label": "LinkedIn",
+       "value": 251508696002
+      },
+      {
+       "label": "Optiver Event",
+       "value": 251508697002
+      },
+      {
+       "label": "Optiver Website",
+       "value": 251508698002
+      },
+      {
+       "label": "Ready Trader Go",
+       "value": 251508699002
+      },
+      {
+       "label": "Search Engine",
+       "value": 251508700002
+      },
+      {
+       "label": "Someone referred me",
+       "value": 251508701002
+      },
+      {
+       "label": "Student Organisation",
+       "value": 251508702002
+      },
+      {
+       "label": "Target Jobs",
+       "value": 251508703002
+      },
+      {
+       "label": "Word of Mouth",
+       "value": 251508704002
+      },
+      {
+       "label": "Other",
+       "value": 251508705002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If other, please specify",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37798928002",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Do you have any other offers we should be aware of as we process your application?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798929002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If yes, please select the firm your offer is from",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37798930002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Other",
+       "value": 253523755002
+      },
+      {
+       "label": "3Red Partners",
+       "value": 253523756002
+      },
+      {
+       "label": "Accenture",
+       "value": 253523757002
+      },
+      {
+       "label": "Adobe",
+       "value": 253523758002
+      },
+      {
+       "label": "Airbnb",
+       "value": 253523759002
+      },
+      {
+       "label": "Akuna Capital",
+       "value": 253523760002
+      },
+      {
+       "label": "Allston Trading",
+       "value": 253523761002
+      },
+      {
+       "label": "Amazon",
+       "value": 253523762002
+      },
+      {
+       "label": "Amazon Web Services",
+       "value": 253523763002
+      },
+      {
+       "label": "AMD",
+       "value": 253523764002
+      },
+      {
+       "label": "Anduril Industries",
+       "value": 253523765002
+      },
+      {
+       "label": "Anthropic",
+       "value": 253523766002
+      },
+      {
+       "label": "Apple",
+       "value": 253523767002
+      },
+      {
+       "label": "AQR Capital Management",
+       "value": 253523768002
+      },
+      {
+       "label": "Aquatic Capital",
+       "value": 253523769002
+      },
+      {
+       "label": "Argo AI",
+       "value": 253523770002
+      },
+      {
+       "label": "Arista Networks",
+       "value": 253523771002
+      },
+      {
+       "label": "ARM",
+       "value": 253523772002
+      },
+      {
+       "label": "ASML",
+       "value": 253523773002
+      },
+      {
+       "label": "Atlassian",
+       "value": 253523774002
+      },
+      {
+       "label": "Bain & Company",
+       "value": 253523775002
+      },
+      {
+       "label": "Balyasny Asset Management",
+       "value": 253523776002
+      },
+      {
+       "label": "Bank of America",
+       "value": 253523777002
+      },
+      {
+       "label": "Barclays",
+       "value": 253523778002
+      },
+      {
+       "label": "Belvedere Trading",
+       "value": 253523779002
+      },
+      {
+       "label": "BlackRock",
+       "value": 253523780002
+      },
+      {
+       "label": "Bloomberg",
+       "value": 253523781002
+      },
+      {
+       "label": "BNP Paribas",
+       "value": 253523782002
+      },
+      {
+       "label": "Boeing",
+       "value": 253523783002
+      },
+      {
+       "label": "Booz Allen Hamilton",
+       "value": 253523784002
+      },
+      {
+       "label": "Boston Consulting Group",
+       "value": 253523785002
+      },
+      {
+       "label": "Brevan Howard",
+       "value": 253523786002
+      },
+      {
+       "label": "Bridgewater Associates",
+       "value": 253523787002
+      },
+      {
+       "label": "ByteDance",
+       "value": 253523788002
+      },
+      {
+       "label": "Cadence Design Systems",
+       "value": 253523789002
+      },
+      {
+       "label": "Capital One",
+       "value": 253523790002
+      },
+      {
+       "label": "Castleton Commodities International",
+       "value": 253523791002
+      },
+      {
+       "label": "CBOE",
+       "value": 253523792002
+      },
+      {
+       "label": "Charles Schwab",
+       "value": 253523793002
+      },
+      {
+       "label": "Chicago Trading Company",
+       "value": 253523794002
+      },
+      {
+       "label": "CIBC",
+       "value": 253523795002
+      },
+      {
+       "label": "Cisco",
+       "value": 253523796002
+      },
+      {
+       "label": "Citadel",
+       "value": 253523797002
+      },
+      {
+       "label": "Citadel Securities",
+       "value": 253523798002
+      },
+      {
+       "label": "Citi",
+       "value": 253523799002
+      },
+      {
+       "label": "Cloudflare",
+       "value": 253523800002
+      },
+      {
+       "label": "CME Group",
+       "value": 253523801002
+      },
+      {
+       "label": "Coinbase",
+       "value": 253523802002
+      },
+      {
+       "label": "Collins Aerospace",
+       "value": 253523803002
+      },
+      {
+       "label": "Consolidated Trading",
+       "value": 253523804002
+      },
+      {
+       "label": "Credit Suisse",
+       "value": 253523805002
+      },
+      {
+       "label": "Crowe",
+       "value": 253523806002
+      },
+      {
+       "label": "Cruise",
+       "value": 253523807002
+      },
+      {
+       "label": "Cubist Systematic Strategies",
+       "value": 253523808002
+      },
+      {
+       "label": "Cushman & Wakefield",
+       "value": 253523809002
+      },
+      {
+       "label": "Databricks",
+       "value": 253523810002
+      },
+      {
+       "label": "Datadog",
+       "value": 253523811002
+      },
+      {
+       "label": "DE Shaw & Co",
+       "value": 253523812002
+      },
+      {
+       "label": "Dell",
+       "value": 253523813002
+      },
+      {
+       "label": "Deloitte",
+       "value": 253523814002
+      },
+      {
+       "label": "Deutsche Bank",
+       "value": 253523815002
+      },
+      {
+       "label": "Discover Financial Services",
+       "value": 253523816002
+      },
+      {
+       "label": "DocuSign",
+       "value": 253523817002
+      },
+      {
+       "label": "DoorDash",
+       "value": 253523818002
+      },
+      {
+       "label": "DRW",
+       "value": 253523819002
+      },
+      {
+       "label": "DV Trading",
+       "value": 253523820002
+      },
+      {
+       "label": "Equinix",
+       "value": 253523821002
+      },
+      {
+       "label": "Ernst & Young",
+       "value": 253523822002
+      },
+      {
+       "label": "Etched AI",
+       "value": 253523823002
+      },
+      {
+       "label": "ExodusPoint",
+       "value": 253523824002
+      },
+      {
+       "label": "FactSet",
+       "value": 253523825002
+      },
+      {
+       "label": "Fidelity Investments",
+       "value": 253523826002
+      },
+      {
+       "label": "FINRA",
+       "value": 253523827002
+      },
+      {
+       "label": "Five Rings",
+       "value": 253523828002
+      },
+      {
+       "label": "Flex",
+       "value": 253523829002
+      },
+      {
+       "label": "Flow Traders",
+       "value": 253523830002
+      },
+      {
+       "label": "GE Healthcare",
+       "value": 253523831002
+      },
+      {
+       "label": "Gelber Group",
+       "value": 253523832002
+      },
+      {
+       "label": "General Motors",
+       "value": 253523833002
+      },
+      {
+       "label": "Geneva Trading",
+       "value": 253523834002
+      },
+      {
+       "label": "Global Trading Systems",
+       "value": 253523835002
+      },
+      {
+       "label": "GlossGenius",
+       "value": 253523836002
+      },
+      {
+       "label": "Goldman Sachs",
+       "value": 253523837002
+      },
+      {
+       "label": "Google",
+       "value": 253523838002
+      },
+      {
+       "label": "G-Research",
+       "value": 253523839002
+      },
+      {
+       "label": "Groupon",
+       "value": 253523840002
+      },
+      {
+       "label": "Grubhub",
+       "value": 253523841002
+      },
+      {
+       "label": "Guggenheim Partners",
+       "value": 253523842002
+      },
+      {
+       "label": "HAP Capital",
+       "value": 253523843002
+      },
+      {
+       "label": "Headlands",
+       "value": 253523844002
+      },
+      {
+       "label": "Hudson River Trading (HRT)",
+       "value": 253523845002
+      },
+      {
+       "label": "Hyannis Port Research",
+       "value": 253523846002
+      },
+      {
+       "label": "IBM",
+       "value": 253523847002
+      },
+      {
+       "label": "IMC Trading",
+       "value": 253523848002
+      },
+      {
+       "label": "Indeed",
+       "value": 253523849002
+      },
+      {
+       "label": "Intel",
+       "value": 253523850002
+      },
+      {
+       "label": "Interactive Brokers",
+       "value": 253523851002
+      },
+      {
+       "label": "Intercontinental Exchange",
+       "value": 253523852002
+      },
+      {
+       "label": "Jane Street",
+       "value": 253523853002
+      },
+      {
+       "label": "Jefferies",
+       "value": 253523854002
+      },
+      {
+       "label": "JLL",
+       "value": 253523855002
+      },
+      {
+       "label": "JP Morgan Chase",
+       "value": 253523856002
+      },
+      {
+       "label": "Jump Trading",
+       "value": 253523857002
+      },
+      {
+       "label": "KPMG",
+       "value": 253523858002
+      },
+      {
+       "label": "L3Harris",
+       "value": 253523859002
+      },
+      {
+       "label": "Lattice Semiconductor",
+       "value": 253523860002
+      },
+      {
+       "label": "LinkedIn",
+       "value": 253523861002
+      },
+      {
+       "label": "Lockheed Martin",
+       "value": 253523862002
+      },
+      {
+       "label": "Lyft",
+       "value": 253523863002
+      },
+      {
+       "label": "Macquarie Group",
+       "value": 253523864002
+      },
+      {
+       "label": "MasterCard",
+       "value": 253523865002
+      },
+      {
+       "label": "Maven Securities",
+       "value": 253523866002
+      },
+      {
+       "label": "McKinsey",
+       "value": 253523867002
+      },
+      {
+       "label": "Meta",
+       "value": 253523868002
+      },
+      {
+       "label": "Micron Technology",
+       "value": 253523869002
+      },
+      {
+       "label": "Microsoft",
+       "value": 253523870002
+      },
+      {
+       "label": "Millennium Management",
+       "value": 253523871002
+      },
+      {
+       "label": "Milliman",
+       "value": 253523872002
+      },
+      {
+       "label": "Morgan Stanley",
+       "value": 253523873002
+      },
+      {
+       "label": "Morningstar",
+       "value": 253523874002
+      },
+      {
+       "label": "Motional",
+       "value": 253523875002
+      },
+      {
+       "label": "Motorola",
+       "value": 253523876002
+      },
+      {
+       "label": "NASDAQ",
+       "value": 253523877002
+      },
+      {
+       "label": "National Instruments",
+       "value": 253523878002
+      },
+      {
+       "label": "Netflix",
+       "value": 253523879002
+      },
+      {
+       "label": "Neuberger Berman",
+       "value": 253523880002
+      },
+      {
+       "label": "Northern Trust",
+       "value": 253523881002
+      },
+      {
+       "label": "Northrop Grumman",
+       "value": 253523882002
+      },
+      {
+       "label": "Northwestern University",
+       "value": 253523883002
+      },
+      {
+       "label": "Nova Prospect",
+       "value": 253523884002
+      },
+      {
+       "label": "Nuro",
+       "value": 253523885002
+      },
+      {
+       "label": "NVIDIA",
+       "value": 253523886002
+      },
+      {
+       "label": "Ocient",
+       "value": 253523887002
+      },
+      {
+       "label": "Old Mission Capital",
+       "value": 253523888002
+      },
+      {
+       "label": "OpenAI",
+       "value": 253523889002
+      },
+      {
+       "label": "Options Clearing Corporation",
+       "value": 253523890002
+      },
+      {
+       "label": "Oracle",
+       "value": 253523891002
+      },
+      {
+       "label": "Palantir Technologies",
+       "value": 253523892002
+      },
+      {
+       "label": "Palo Alto Networks",
+       "value": 253523893002
+      },
+      {
+       "label": "PDT Partners",
+       "value": 253523894002
+      },
+      {
+       "label": "Peak6",
+       "value": 253523895002
+      },
+      {
+       "label": "PIMCO",
+       "value": 253523896002
+      },
+      {
+       "label": "Pinterest",
+       "value": 253523897002
+      },
+      {
+       "label": "Plaid",
+       "value": 253523898002
+      },
+      {
+       "label": "Point72",
+       "value": 253523899002
+      },
+      {
+       "label": "PricewaterhouseCoopers (PwC)",
+       "value": 253523900002
+      },
+      {
+       "label": "Protiviti",
+       "value": 253523901002
+      },
+      {
+       "label": "Qualcomm",
+       "value": 253523902002
+      },
+      {
+       "label": "QuantBot Technologies",
+       "value": 253523903002
+      },
+      {
+       "label": "Quantlab",
+       "value": 253523904002
+      },
+      {
+       "label": "Radix Trading",
+       "value": 253523905002
+      },
+      {
+       "label": "Ramp",
+       "value": 253523906002
+      },
+      {
+       "label": "Raytheon",
+       "value": 253523907002
+      },
+      {
+       "label": "RBC Capital Markets",
+       "value": 253523908002
+      },
+      {
+       "label": "Redis",
+       "value": 253523909002
+      },
+      {
+       "label": "Research",
+       "value": 253523910002
+      },
+      {
+       "label": "Rippling",
+       "value": 253523911002
+      },
+      {
+       "label": "Rivian",
+       "value": 253523912002
+      },
+      {
+       "label": "Robinhood",
+       "value": 253523913002
+      },
+      {
+       "label": "Roblox",
+       "value": 253523914002
+      },
+      {
+       "label": "Ronin Capital",
+       "value": 253523915002
+      },
+      {
+       "label": "RSM",
+       "value": 253523916002
+      },
+      {
+       "label": "RTX",
+       "value": 253523917002
+      },
+      {
+       "label": "Salesforce",
+       "value": 253523918002
+      },
+      {
+       "label": "SambaNova Systems",
+       "value": 253523919002
+      },
+      {
+       "label": "Sandia National Laboratories",
+       "value": 253523920002
+      },
+      {
+       "label": "Scale AI",
+       "value": 253523921002
+      },
+      {
+       "label": "Schonfeld",
+       "value": 253523922002
+      },
+      {
+       "label": "Snap",
+       "value": 253523923002
+      },
+      {
+       "label": "Snowflake",
+       "value": 253523924002
+      },
+      {
+       "label": "Societe Generale",
+       "value": 253523925002
+      },
+      {
+       "label": "SpaceX",
+       "value": 253523926002
+      },
+      {
+       "label": "Squarepoint Capital",
+       "value": 253523927002
+      },
+      {
+       "label": "StoneX",
+       "value": 253523928002
+      },
+      {
+       "label": "Stripe",
+       "value": 253523929002
+      },
+      {
+       "label": "Sunrise Futures",
+       "value": 253523930002
+      },
+      {
+       "label": "Susquehanna International Group (SIG)",
+       "value": 253523931002
+      },
+      {
+       "label": "Tenstorrent",
+       "value": 253523932002
+      },
+      {
+       "label": "Tesla",
+       "value": 253523933002
+      },
+      {
+       "label": "Texas Instruments",
+       "value": 253523934002
+      },
+      {
+       "label": "Thinkmarkets",
+       "value": 253523935002
+      },
+      {
+       "label": "TikTok",
+       "value": 253523936002
+      },
+      {
+       "label": "Tower Research Capital",
+       "value": 253523937002
+      },
+      {
+       "label": "Trading Technologies",
+       "value": 253523938002
+      },
+      {
+       "label": "TransMarket Group",
+       "value": 253523939002
+      },
+      {
+       "label": "TransUnion",
+       "value": 253523940002
+      },
+      {
+       "label": "Twitter",
+       "value": 253523941002
+      },
+      {
+       "label": "Two Sigma",
+       "value": 253523942002
+      },
+      {
+       "label": "Uber",
+       "value": 253523943002
+      },
+      {
+       "label": "UBS",
+       "value": 253523944002
+      },
+      {
+       "label": "United Airlines",
+       "value": 253523945002
+      },
+      {
+       "label": "University of Chicago",
+       "value": 253523946002
+      },
+      {
+       "label": "Valkyrie Trading",
+       "value": 253523947002
+      },
+      {
+       "label": "Vatic Labs",
+       "value": 253523948002
+      },
+      {
+       "label": "Virtu Financial",
+       "value": 253523949002
+      },
+      {
+       "label": "VMWare",
+       "value": 253523950002
+      },
+      {
+       "label": "Volant Trading",
+       "value": 253523951002
+      },
+      {
+       "label": "Waymo",
+       "value": 253523952002
+      },
+      {
+       "label": "Wells Fargo",
+       "value": 253523953002
+      },
+      {
+       "label": "William Blair",
+       "value": 253523954002
+      },
+      {
+       "label": "Wolverine Trading",
+       "value": 253523955002
+      },
+      {
+       "label": "WorldQuant",
+       "value": 253523956002
+      },
+      {
+       "label": "xAI",
+       "value": 253523957002
+      },
+      {
+       "label": "XR Trading",
+       "value": 253523958002
+      },
+      {
+       "label": "XTX",
+       "value": 253523959002
+      },
+      {
+       "label": "Zoox",
+       "value": 253523960002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If applicable, please share any relevant details, including any timelines you are working to",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_38236291002",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What are your pronouns?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798931002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "She/Her",
+       "value": 251508706002
+      },
+      {
+       "label": "He/Him",
+       "value": 251508707002
+      },
+      {
+       "label": "They/Them",
+       "value": 251508708002
+      },
+      {
+       "label": "Prefer not to say",
+       "value": 251508709002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "I acknowledge that by submitting my application I will be able to take the assessment within the given timeframe (7 calendar days).",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798932002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Acknowledged",
+       "value": 251508451002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>Please note, in the instance you are unsuccessful in your first choice, the eight month cooling off period may apply to other positions of a similar nature.</p>",
+   "label": "We will only consider you for one role/location at a time. Therefore, if you are interested in multiple roles, please submit an application for your first preference only.\n",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798933002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I am NOT currently in process for an Optiver role",
+       "value": 251508452002
+      },
+      {
+       "label": "I am currently in process for another Optiver role",
+       "value": 251508453002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>I confirm that I have read, understood and agree to Optiver's <a href=\"https://optiver.com/privacypolicy\" target=\"_blank\" rel=\"noopener\"><span style=\"text-decoration: underline;\">privacy policies, notices and disclaimers</span></a> (incorporating privacy notices) which sets out the ways in which Optiver may collect, use, disclose and hold my personal information.</p>",
+   "label": "Terms and Conditions",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798934002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes, I have read and agree to Optiver’s privacy policies, notices and disclaimers.",
+       "value": 251508454002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "By submitting this application, you confirm and agree that you will complete any assessment for Optiver independently and without the use of AI tools, online resources, or assistance from others, unless stated otherwise. This application process and assessment are proctored and may include visual, audio, and on-device behaviour tracking. By clicking the box below, you consent to Optiver’s use of such proctoring. Shortlisted candidates may be required to complete any assessment again in person at the final stage. A breach of the foregoing may result in an immediate and indefinite ban from applying to any Optiver roles.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798935002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I consent to the above.",
+       "value": 251508455002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please check & confirm all of the above information, including the spelling of personal details, is correct. We will not be able to reset accounts due to input errors.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37798936002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I confirm the above information is correct",
+       "value": 251508710002
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "location_questions": []
+}

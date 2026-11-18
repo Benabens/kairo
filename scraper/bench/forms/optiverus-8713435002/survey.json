@@ -1,0 +1,538 @@
+{
+ "provider": "greenhouse",
+ "step": {
+  "index": 0,
+  "count": 1,
+  "title": null
+ },
+ "questions": [
+  {
+   "key": "first_name",
+   "label": "First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "last_name",
+   "label": "Last Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "email",
+   "label": "Email",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "phone",
+   "label": "Phone",
+   "help": "",
+   "type": "input_text",
+   "widget": "phone_intl",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": "Phone",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "resume",
+   "label": "Resume/CV",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "school--0",
+   "label": "School",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "combobox_remote",
+   "optionsState": "remote",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "degree--0",
+   "label": "Degree",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "discipline--0",
+   "label": "Discipline",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "start-month--0",
+   "label": "Start date month",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "start-year--0",
+   "label": "Start date year",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-month--0",
+   "label": "End date month",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-year--0",
+   "label": "End date year",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799088002",
+   "label": "In the past 8 months, have you applied to and completed an assessment, or interviewed for a technology role (full-time, internship, or early career program) at any Optiver location?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799089002",
+   "label": "Please re-confirm your expected university graduation time frame with the ability to work full time, including any anticipated, but not yet commenced studies (even if you are still in the process of applying or awaiting confirmation).",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799090002",
+   "label": "Please confirm the region you are currently situated and studying in",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799091002",
+   "label": "Please re-confirm the university you currently attend",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799092002[]",
+   "label": "Please confirm your undergraduate discipline(s)",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799093002",
+   "label": "What is your undergraduate academic performance rating?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799094002[]",
+   "label": "Please confirm your postgraduate discipline(s)",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799095002",
+   "label": "What is your postgraduate academic performance rating?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799096002",
+   "label": "How did you hear about Optiver?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799097002",
+   "label": "If other, please specify",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799098002",
+   "label": "Do you have any other offers we should be aware of as we process your application?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_38236313002",
+   "label": "If yes, please select the firm your offer is from",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799099002",
+   "label": "If applicable, please share any relevant details, including any timelines you are working to",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799100002",
+   "label": "To be eligible for this role, you must have the right to work in the UK for the full duration of the London Summer 2027 Internship. Optiver is unable to provide visa sponsorship, visa extension support, or other immigration support for this programme. Please confirm that you meet this requirement?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799101002",
+   "label": "If you do not meet the eligibility requirements for the Software Engineering Internship in London, would you like to be considered for Optiver's Software Engineering Internship in Amsterdam?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799102002",
+   "label": "What are your pronouns?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799103002",
+   "label": "I acknowledge that by submitting my application I will be able to take the assessment within the given timeframe (7 calendar days).",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799104002",
+   "label": "We will only consider you for one role/location at a time. Therefore, if you are interested in multiple roles, please submit an application for your first preference only.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799105002",
+   "label": "Terms and Conditions",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799106002",
+   "label": "By submitting this application, you confirm and agree that you will complete any assessment for Optiver independently and without the use of AI tools, online resources, or assistance from others, unless stated otherwise. This application process and assessment are proctored and may include visual, audio, and on-device behaviour tracking. By clicking the box below, you consent to Optiver’s use of such proctoring. Shortlisted candidates may be required to complete any assessment again in person at",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_37799107002",
+   "label": "Please check & confirm all of the above information, including the spelling of personal details, is correct. We will not be able to reset accounts due to input errors.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  }
+ ]
+}

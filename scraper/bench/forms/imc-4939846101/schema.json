@@ -1,0 +1,963 @@
+{
+ "absolute_url": "https://job-boards.eu.greenhouse.io/imc/jobs/4939846101",
+ "data_compliance": [
+  {
+   "type": "gdpr",
+   "requires_consent": false,
+   "requires_processing_consent": false,
+   "requires_retention_consent": false,
+   "retention_period": null,
+   "demographic_data_consent_applies": true
+  }
+ ],
+ "education": "education_required",
+ "internal_job_id": 4461169101,
+ "location": {
+  "name": "Amsterdam, Netherlands"
+ },
+ "metadata": [
+  {
+   "id": 6607939101,
+   "name": "Vieple Interview Code",
+   "value": null,
+   "value_type": "long_text"
+  },
+  {
+   "id": 6516337101,
+   "name": "Worker Sub Type",
+   "value": "Intern",
+   "value_type": "single_select"
+  },
+  {
+   "id": 6886352101,
+   "name": "Job Category",
+   "value": "Trading",
+   "value_type": "single_select"
+  },
+  {
+   "id": 6894400101,
+   "name": "Career Site Locale",
+   "value": "eu",
+   "value_type": "single_select"
+  },
+  {
+   "id": 6963404101,
+   "name": "Exclude Resume",
+   "value": null,
+   "value_type": "yes_no"
+  },
+  {
+   "id": 6963467101,
+   "name": "Exclude Education Section",
+   "value": null,
+   "value_type": "yes_no"
+  },
+  {
+   "id": 6516608101,
+   "name": "Is Hidden Job?",
+   "value": false,
+   "value_type": "yes_no"
+  },
+  {
+   "id": 8112897101,
+   "name": "Send Job to Yello?",
+   "value": null,
+   "value_type": "single_select"
+  },
+  {
+   "id": 13611702101,
+   "name": "Uses AI Scoring?",
+   "value": null,
+   "value_type": "single_select"
+  }
+ ],
+ "id": 4939846101,
+ "updated_at": "2026-10-07T03:48:27-04:00",
+ "requisition_id": "REQ-04605",
+ "title": "Trader Intern",
+ "company_name": "IMC",
+ "first_published": "2026-07-31T10:48:56-04:00",
+ "language": "en",
+ "application_deadline": null,
+ "content": "&lt;p&gt;Our summer internship programme in Amsterdam is your chance to experience life as a trader at IMC. As a Trader Intern, you will delve into the proprietary trading landscape during the first week of engaging and challenging classroom-based learning. You will have the opportunity hone your skills and apply what you’ve learned with a meaningful project and weekly trading challenges. Throughout the summer, you will receive comprehensive support from dedicated internship trainers, and mentors to guide you in your work and professional development. In our collaborative office environment, you will build a valuable network of IMC traders, researchers, analysts, and engineers. You will benefit from a highly competitive compensation package, fully-furnished corporate accommodation, catered meals, and experience IMC’s collaborative culture as if you’re already a full-time employee. Where you go from here is up to you!&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;YOUR CORE RESPONSIBILTIES &lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Generate new trading strategies&lt;/li&gt;\n&lt;li&gt;Iterate current trading strategies&lt;/li&gt;\n&lt;li&gt;Work on tooling, functionality, and/or visibility for specific use cases&lt;/li&gt;\n&lt;li&gt;Hone your trading skills by working on a relevant project, shadowing different trading desks, and participating in competitive simulated trading sessions&lt;/li&gt;\n&lt;li&gt;Attend workshops, presentations, trainings, and social activities alongside the full internship cohort&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;YOUR SKILLS AND EXPERIENCES &lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;In your penultimate year of study in mathematics, physics, econometrics, or a related quantitative field graduating in 2028&lt;/li&gt;\n&lt;li&gt;Experience in a programming language is a plus (e.g. Python, Matlab, or R)&lt;/li&gt;\n&lt;li&gt;You thrive working in an environment where creativity, teamwork, and innovation are recognised and rewarded&lt;/li&gt;\n&lt;li&gt;You want to make an impact on meaningful and challenging projects&lt;/li&gt;\n&lt;li&gt;Outstanding analytical skills&lt;/li&gt;\n&lt;li&gt;Genuine interest in financial markets (no prior knowledge or experience is required)&lt;/li&gt;\n&lt;li&gt;Must be able to start the internship on June 28, 2027&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;Please note:&amp;nbsp;If you have already applied for this position during the current recruitment season and were not selected, you may reapply when the next recruitment season begins in Summer 2027. We encourage you to focus on enhancing your skillset before reapplying.&lt;/p&gt;\n&lt;p&gt;To be able to take part in IMC’s internship programme, you will need to obtain the required visa and/or permit to enter, stay and work in the Netherlands. Depending on your nationality and country of residence, obtaining the required entry visa may be subject to additional requirements, processing delays or other limitations. Please note that if you need a Schengen visa and are unable to obtain it before the start of the internship, you will be unable to take part in IMC’s internship programme. We greatly appreciate your understanding and hope to consider you for future opportunities.&lt;/p&gt;\n&lt;p&gt;If you have any questions regarding the above, please reach out via: &lt;a href=&quot;mailto:CampusEU@imc.com&quot;&gt;CampusEU@imc.com&lt;/a&gt;.&lt;/p&gt;&lt;div class=&quot;content-conclusion&quot;&gt;&lt;p&gt;&lt;strong&gt;About Us&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;em&gt;IMC is a research-driven trading firm where quantitative modeling, machine learning, and engineering shape how modern markets are traded. A stabilizing force in markets since 1989, we provide liquidity across trading venues, delivering the best outcome in value and risk management to investors. Using our own technology and capital, we build proprietary systems and algorithms that operate across global markets. Our researchers, traders, and engineers work as a collective, combining rapid experimentation, advanced infrastructure, and real-time feedback to turn insight into execution and execution into advantage.&lt;/em&gt;&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;&lt;/div&gt;",
+ "departments": [
+  {
+   "id": 4023842101,
+   "name": "Screen & Quant Trading",
+   "child_ids": [
+    4023863101,
+    4023864101,
+    4023861101,
+    4023862101,
+    4069169101,
+    4069170101,
+    4069168101
+   ],
+   "parent_id": 4023841101
+  }
+ ],
+ "offices": [
+  {
+   "id": 4012437101,
+   "name": "Amsterdam",
+   "location": "Amsterdam, Netherlands",
+   "child_ids": [],
+   "parent_id": 4012436101
+  }
+ ],
+ "ai_disclaimer": null,
+ "include_ai_disclaimer": false,
+ "ai_opt_out_request_url": "http://s101.recruiting.eu.greenhouse.io/ai_opt_out_request/job_post/4939846101/ai_opt_out",
+ "compliance": null,
+ "demographic_questions": {
+  "header": "IMC Voluntary Disclosure",
+  "description": "<p>At IMC, we understand the importance of diversity, equity and inclusion, and are committed to continually improving this in our recruitment process. As part of our commitment, we have added an additional question below, to better understand our candidates, and focus our marketing, sourcing and interviewing efforts, to ensure equitable outcomes. This question is voluntary, and the information you provide will only be used for the purpose stated above and will not be shared with interviewers in the application process. If you do not wish to provide a response to the question, there will be no adverse impact on your application.</p>\n<p>&nbsp;</p>",
+  "questions": [
+   {
+    "id": 4005630101,
+    "label": "What is your gender/gender identity?",
+    "required": false,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 4034207101,
+      "label": "Female",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4034208101,
+      "label": "Male",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4034209101,
+      "label": "Other",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4034210101,
+      "label": "Choose not to disclose",
+      "free_form": false,
+      "decline_to_answer": false
+     }
+    ]
+   }
+  ]
+ },
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": true,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How did you hear about us?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400407101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Social Media",
+       "value": 69510418101
+      },
+      {
+       "label": "LinkedIn Jobs",
+       "value": 69510424101
+      },
+      {
+       "label": "CPPCon 2026",
+       "value": 71617434101
+      },
+      {
+       "label": "Search Engine",
+       "value": 69510426101
+      },
+      {
+       "label": "Job board",
+       "value": 69510429101
+      },
+      {
+       "label": "Career website",
+       "value": 69510432101
+      },
+      {
+       "label": "Online challenge",
+       "value": 69510434101
+      },
+      {
+       "label": "Team Liquid",
+       "value": 69510438101
+      },
+      {
+       "label": "Employee referral",
+       "value": 69510441101
+      },
+      {
+       "label": "Career fair",
+       "value": 69510443101
+      },
+      {
+       "label": "Student society",
+       "value": 69510445101
+      },
+      {
+       "label": "Campus event",
+       "value": 69510449101
+      },
+      {
+       "label": "Meet-up",
+       "value": 69510451101
+      },
+      {
+       "label": "Outreach by recruiter",
+       "value": 69510454101
+      },
+      {
+       "label": "Referral",
+       "value": 69510455101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please name a news item that has recently driven the financial markets? Please elaborate why.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400408101",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What country are you currently residing?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400409101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "United Kingdom",
+       "value": 69510464101
+      },
+      {
+       "label": "United States",
+       "value": 69510465101
+      },
+      {
+       "label": "Albania",
+       "value": 69510466101
+      },
+      {
+       "label": "Andorra",
+       "value": 69510467101
+      },
+      {
+       "label": "Austria",
+       "value": 69510468101
+      },
+      {
+       "label": "Belgium",
+       "value": 69510469101
+      },
+      {
+       "label": "Bosnia and Herzegovina",
+       "value": 69510470101
+      },
+      {
+       "label": "Bulgaria",
+       "value": 69510471101
+      },
+      {
+       "label": "Croatia",
+       "value": 69510472101
+      },
+      {
+       "label": "Cyprus",
+       "value": 69510473101
+      },
+      {
+       "label": "Czech Republic",
+       "value": 69510474101
+      },
+      {
+       "label": "Denmark",
+       "value": 69510475101
+      },
+      {
+       "label": "Estonia",
+       "value": 69510476101
+      },
+      {
+       "label": "Finland",
+       "value": 69510477101
+      },
+      {
+       "label": "France",
+       "value": 69510478101
+      },
+      {
+       "label": "Germany",
+       "value": 69510479101
+      },
+      {
+       "label": "Greece",
+       "value": 69510480101
+      },
+      {
+       "label": "Hungary",
+       "value": 69510481101
+      },
+      {
+       "label": "Iceland",
+       "value": 69510482101
+      },
+      {
+       "label": "Ireland",
+       "value": 69510483101
+      },
+      {
+       "label": "Italy",
+       "value": 69510484101
+      },
+      {
+       "label": "Latvia",
+       "value": 69510485101
+      },
+      {
+       "label": "Liechtenstein",
+       "value": 69510486101
+      },
+      {
+       "label": "Lithuania",
+       "value": 69510487101
+      },
+      {
+       "label": "Luxembourg",
+       "value": 69510488101
+      },
+      {
+       "label": "Malta",
+       "value": 69510489101
+      },
+      {
+       "label": "Moldova",
+       "value": 69510490101
+      },
+      {
+       "label": "Monaco",
+       "value": 69510491101
+      },
+      {
+       "label": "Montenegro",
+       "value": 69510492101
+      },
+      {
+       "label": "Netherlands",
+       "value": 69510493101
+      },
+      {
+       "label": "North Macedonia",
+       "value": 69510494101
+      },
+      {
+       "label": "Norway",
+       "value": 69510495101
+      },
+      {
+       "label": "Poland",
+       "value": 69510496101
+      },
+      {
+       "label": "Portugal",
+       "value": 69510497101
+      },
+      {
+       "label": "Romania",
+       "value": 69510498101
+      },
+      {
+       "label": "San Marino",
+       "value": 69510499101
+      },
+      {
+       "label": "Serbia",
+       "value": 69510500101
+      },
+      {
+       "label": "Slovakia",
+       "value": 69510501101
+      },
+      {
+       "label": "Slovenia",
+       "value": 69510502101
+      },
+      {
+       "label": "Spain",
+       "value": 69510503101
+      },
+      {
+       "label": "Sweden",
+       "value": 69510504101
+      },
+      {
+       "label": "Switzerland",
+       "value": 69510505101
+      },
+      {
+       "label": "Turkey",
+       "value": 69510506101
+      },
+      {
+       "label": "Ukraine",
+       "value": 69510507101
+      },
+      {
+       "label": "Vatican",
+       "value": 69510508101
+      },
+      {
+       "label": "Other",
+       "value": 69510509101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If residing in another country, please specify.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_9400410101",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>IMC Trading&rsquo;s operations are global in nature and the ability to travel to the United States for work is a requirement of the graduate traineeship program. Please note that the U.S. Consulate General is currently facing challenges with visa approvals for candidates from Russia, Belarus, Iran or Ukraine. As a result, we will be unable to proceed with your candidacy for the graduate traineeship program at this time. We greatly appreciate your understanding and hope to consider you for future opportunities.</p>\n<p>If you are a dual-passport holder of a country other than Russia, Belarus, Iran or Ukraine, we encourage you to apply and inform our campus recruitment team of your situation: <a href=\"mailto:CampusEU@imc.com\">CampusEU@imc.com</a>.&nbsp;</p>",
+   "label": "Will you require immigration sponsorship now or in the future? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400411101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What is the current year of your studies?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400412101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "1st year undergraduate (Bachelor's)",
+       "value": 69510510101
+      },
+      {
+       "label": "2nd year undergraduate (Bachelor's)",
+       "value": 69510511101
+      },
+      {
+       "label": "3rd year undergraduate (Bachelor's)",
+       "value": 69510512101
+      },
+      {
+       "label": "4th year undergraduate (Bachelor's)",
+       "value": 69510513101
+      },
+      {
+       "label": "1st year postgraduate (Master's)",
+       "value": 69510514101
+      },
+      {
+       "label": "2nd year postgraduate (Master's)",
+       "value": 69510515101
+      },
+      {
+       "label": "Other",
+       "value": 69510516101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If current year of studies is not listed, please specify.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_9400413101",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p><em>Please select your latest field of study from the list below</em></p>",
+   "label": "What is your latest field of study? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400414101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Mathematics",
+       "value": 69510517101
+      },
+      {
+       "label": "Statistics",
+       "value": 69510518101
+      },
+      {
+       "label": "Computer Science",
+       "value": 69510519101
+      },
+      {
+       "label": "Economics",
+       "value": 69510520101
+      },
+      {
+       "label": "Econometrics",
+       "value": 69510521101
+      },
+      {
+       "label": "Data Science",
+       "value": 69510522101
+      },
+      {
+       "label": "Natural Science",
+       "value": 69510523101
+      },
+      {
+       "label": "Physics",
+       "value": 69510524101
+      },
+      {
+       "label": "Engineering (various disciplines)",
+       "value": 69510525101
+      },
+      {
+       "label": "Electrical Engineering",
+       "value": 69510526101
+      },
+      {
+       "label": "Informatics/Information Technology",
+       "value": 69510527101
+      },
+      {
+       "label": "Artificial Intelligence",
+       "value": 69510528101
+      },
+      {
+       "label": "Financial Engineering",
+       "value": 69510529101
+      },
+      {
+       "label": "Actuarial Science",
+       "value": 69510530101
+      },
+      {
+       "label": "Quantitative Finance",
+       "value": 69510531101
+      },
+      {
+       "label": "Other",
+       "value": 69510532101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If latest field of study is not listed, please specify.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_9400415101",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "When is your expected year of graduation?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400416101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "2023",
+       "value": 69510533101
+      },
+      {
+       "label": "2024",
+       "value": 69510534101
+      },
+      {
+       "label": "2025",
+       "value": 69510535101
+      },
+      {
+       "label": "2026",
+       "value": 69510536101
+      },
+      {
+       "label": "2027",
+       "value": 69510537101
+      },
+      {
+       "label": "2028",
+       "value": 69510538101
+      },
+      {
+       "label": "2029",
+       "value": 69510539101
+      },
+      {
+       "label": "2030",
+       "value": 69510540101
+      },
+      {
+       "label": "2031",
+       "value": 70248748101
+      },
+      {
+       "label": "2032",
+       "value": 70248749101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "When is your expected graduation month?",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_9400417101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "January",
+       "value": 69510541101
+      },
+      {
+       "label": "February",
+       "value": 69510542101
+      },
+      {
+       "label": "March",
+       "value": 69510544101
+      },
+      {
+       "label": "April",
+       "value": 69510545101
+      },
+      {
+       "label": "May",
+       "value": 69510546101
+      },
+      {
+       "label": "June",
+       "value": 69510547101
+      },
+      {
+       "label": "July",
+       "value": 69510548101
+      },
+      {
+       "label": "August",
+       "value": 69510549101
+      },
+      {
+       "label": "September",
+       "value": 69510550101
+      },
+      {
+       "label": "October",
+       "value": 69510551101
+      },
+      {
+       "label": "November",
+       "value": 69510552101
+      },
+      {
+       "label": "December",
+       "value": 69510553101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>If your university does not use any of the following grading systems, you can calculate your equivalent rating <a href=\"https://www.mycollab.org/\">here.</a></p>",
+   "label": "What is your current academic performance rating?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400418101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "90–100% | 9.0–10.0 average | First Class",
+       "value": 69510410101
+      },
+      {
+       "label": "80–89% | 8.0–8.9 average | First Class",
+       "value": 69510411101
+      },
+      {
+       "label": "70–79% | 7.0–7.9 average | First Class",
+       "value": 69510412101
+      },
+      {
+       "label": "60–69% | 6.0–6.9 average | Upper Second",
+       "value": 69510413101
+      },
+      {
+       "label": "50–59% | 5.0–5.9 average | Lower Second",
+       "value": 69510414101
+      },
+      {
+       "label": "40–49% | 4.0–4.9 average | Third Class",
+       "value": 69510415101
+      },
+      {
+       "label": "Below 40% | Below 4.0 average | Fail",
+       "value": 69510416101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>You may upload either an official or unofficial transcript. The transcript must be authentic and reflect your current academic performance.</p>",
+   "label": "Please upload your current academic transcript to verify your academic performance. ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400419101",
+     "type": "input_file",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>If yes, please include the job title, company, location, interview stage, and any dates associated with interviews or offer deadlines.&nbsp;</p>\n<p>This will help our Campus Recruitment team work as efficiently as possible with processing your application.</p>",
+   "label": "Do you have any existing interview processes, offers or pressing deadlines? \n",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_9400421101",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Have you previously applied to this role or a similar role with us this season? i.e any 2027 roles or programmes?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400422101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p><!--StartFragment-->Please read the terms and conditions of the&nbsp;<a href=\"https://www.imc.com/eu/privacy-statement/\" target=\"_blank\" rel=\"noopener\">IMC Privacy Statement</a>.<!--EndFragment--></p>",
+   "label": "Privacy Statement",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9400423101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I Agree",
+       "value": 69510559101
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>The&nbsp;<a href=\"https://cdn.sanity.io/files/l1io23s3/production/c810b57c41777c1a76fc21e1d56e74c6ff366d64.pdf\">Interview Conduct Policy</a>&nbsp;includes important information about the interview process and certain monitoring measures in place during technical assessments. We therefore advise you to familiarise yourself with this document well in advance of your scheduled interview or assessment.</p>",
+   "label": "Interview Conduct Policy",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_9419971101",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I agree",
+       "value": 69660797101
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ]
+}

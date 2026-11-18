@@ -1,0 +1,550 @@
+{
+ "absolute_url": "https://stripe.com/jobs/search?gh_jid=8130805",
+ "data_compliance": [
+  {
+   "type": "gdpr",
+   "requires_consent": false,
+   "requires_processing_consent": false,
+   "requires_retention_consent": false,
+   "retention_period": null,
+   "demographic_data_consent_applies": false
+  }
+ ],
+ "education": "education_required",
+ "internal_job_id": 3520775,
+ "location": {
+  "name": "Toronto"
+ },
+ "metadata": null,
+ "id": 8130805,
+ "updated_at": "2026-10-07T19:02:27-04:00",
+ "requisition_id": "See Opening ID",
+ "title": "Software Engineer, Intern (Summer or Winter)",
+ "company_name": "Stripe",
+ "first_published": "2026-08-31T19:21:48-04:00",
+ "language": "en",
+ "application_deadline": null,
+ "content": "&lt;h2&gt;&lt;strong&gt;Who we are&lt;/strong&gt;&lt;/h2&gt;\n&lt;h3&gt;&lt;strong&gt;About Stripe&lt;/strong&gt;&lt;/h3&gt;\n&lt;p&gt;Stripe is a technology company focused on improving the conditions for economic growth and prosperity. We build programmable financial infrastructure, rethinking from first principles how financial services should work, to make it easier and cheaper for any business to start and scale. More than 10 million &lt;a href=&quot;https://stripe.com/customers&quot;&gt;businesses&lt;/a&gt; build on Stripe, spanning the economic frontier—from solo founders to established enterprises—united by a practical focus on growth. The most ambitious companies in the world use Stripe as core infrastructure to grow faster. They process trillions of dollars a year on Stripe, equivalent to around 1.6% of global GDP. While economic growth makes everyone better off, open markets also enable greater variety. When any business can easily serve a global customer base, the quality and diversity of products in the world increase, and craft and creativity are unleashed into the smallest niches. Our own growth is wholly contingent on the success of the businesses building on Stripe. We therefore invest back into our technology at an unusual rate. We make &lt;a href=&quot;https://stripe.com/roadmap&quot;&gt;upgrades to our products&lt;/a&gt; every single day to deliver compounding gains to our customers. We maintain some of the most &lt;a href=&quot;https://status.stripe.com/&quot;&gt;reliable APIs&lt;/a&gt; on the internet. We build entirely new &lt;a href=&quot;https://tempo.xyz/&quot;&gt;pieces&lt;/a&gt; of &lt;a href=&quot;https://mpp.dev/&quot;&gt;financial&lt;/a&gt; &lt;a href=&quot;https://joinopenstandard.com/&quot;&gt;infrastructure&lt;/a&gt; to enable new ideas. And our significant advances in &lt;a href=&quot;https://stripe.com/radar&quot;&gt;risk and fraud&lt;/a&gt; infrastructure over many years are making the internet economy safer and more accessible.&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;Though people at Stripe don’t tend to take themselves seriously, Stripe is a fairly serious place: our customers are depending on us for their livelihoods. We admire ambition, intensity, curiosity, humility, and rigor. The most effective people become knowledgeable about many domains besides their own. Any company is an applied exercise in understanding some aspect of society or the market. In working with so many (especially the new and innovative ones), we think that Stripe is one of the very best places to learn about how the world works.&lt;/p&gt;\n&lt;h2&gt;&lt;strong&gt;What you’ll do&lt;/strong&gt;&lt;/h2&gt;\n&lt;p&gt;As an intern at Stripe you’ll work on projects across our stack that directly impact the way millions of businesses operate. You’ll own problems end to end with the support of your manager and teammates. It’s an opportunity to work alongside some of the most creative and technically rigorous engineers in the industry and learn how to ship high-quality work at scale. By contributing to Stripe’s codebase you’ll work across domains that give you insight into how the global economy works. Recent intern projects include expanding Stripe’s Payments Foundation Model capabilities to improve generalized anomaly detection, building more approachable fraud controls, creating safer payouts, and developing user-facing solutions that prevent costly pricing mistakes and make merchant checkout setup easier.&lt;/p&gt;\n&lt;p&gt;Our internship program is competitive and the expectations are high.&amp;nbsp;&lt;/p&gt;\n&lt;h3&gt;&lt;strong&gt;Responsibilities&lt;/strong&gt;&lt;/h3&gt;\n&lt;ul&gt;\n&lt;li&gt;Operate as a real member of the team you join; engage in team discussions, decisions, and the technical design process.&lt;/li&gt;\n&lt;li&gt;Write software that will be used in production, and has meaningful impact to Stripe’s business and users.&lt;/li&gt;\n&lt;li&gt;Give and receive technical feedback through code reviews or design discussions&lt;/li&gt;\n&lt;li&gt;Collaborate with other engineers and cross-functional stakeholders to proactively seek and incorporate feedback.&lt;/li&gt;\n&lt;li&gt;Learn quickly by asking great questions, working with your intern manager and teammates effectively, communicating the status of your work clearly, and building with the latest AI tooling.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h2&gt;&lt;strong&gt;Who you are&lt;/strong&gt;&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;Ambitious builder: You’re energized by building solutions without clear precedent and solving problems with far-reaching consequences. Successful Stripes are deeply curious, and prefer the joy of discovery to the comfort of certainty.&lt;/li&gt;\n&lt;li&gt;Rigorous thinker: You appreciate that things worth doing are rarely simple. You enjoy working on problems that have never been tackled before.&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Adaptable problem solver: You adapt quickly and treat obstacles as opportunities. At Stripe we embrace kindness while encouraging Stripes to take measured risks and act boldly, even in the absence of consensus.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h3&gt;&lt;strong&gt;Minimum requirements&lt;/strong&gt;&lt;/h3&gt;\n&lt;ul&gt;\n&lt;li&gt;A strong fundamental understanding of computer science through pursuit of a Bachelor’s or Master’s degree in computer science, math, or a related discipline.&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Experience and familiarity with programming, either through side projects or classwork. We work mostly in Ruby, Java, Javascript, Go, and Scala. We believe new programming languages can be learned if the fundamentals and general knowledge are present.&lt;/li&gt;\n&lt;li&gt;Experience from previous internships or other multi-person projects, including open source contributions, that demonstrate evaluating and receiving feedback from mentors, peers, and stakeholders.&lt;/li&gt;\n&lt;li&gt;Ability to learn unfamiliar systems and form an understanding of those systems, through independent research and working with a mentor or subject matter experts.&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Ability to leverage AI tools to accelerate development while applying rigorous critical thinking and professional judgement to review, refine, and validate all outputs.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h3&gt;&lt;strong&gt;Preferred qualifications&lt;/strong&gt;&lt;/h3&gt;\n&lt;ul&gt;\n&lt;li&gt;At least 1 year of university education, or equivalent work experience.&lt;/li&gt;\n&lt;li&gt;One or more areas of specialized knowledge (frontend, backend, infrastructure or other technologies) balanced with general skills and knowledge.&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Experience writing high quality pull requests, with good test coverage, and working knowledge to complete projects with minimal defects.&lt;/li&gt;\n&lt;li&gt;Familiarity with navigating and managing your work in new code bases, with multiple languages.&lt;/li&gt;\n&lt;li&gt;Clear written communication skills, with the ability to write clearly to explain your work to stakeholders, team members, and other Stripes.&lt;/li&gt;\n&lt;/ul&gt;",
+ "departments": [
+  {
+   "id": 84360,
+   "name": "5112 General University",
+   "child_ids": [],
+   "parent_id": 84359
+  }
+ ],
+ "offices": [
+  {
+   "id": 80164,
+   "name": "CA-Toronto",
+   "location": "Toronto, Ontario, Canada",
+   "child_ids": [],
+   "parent_id": 87006
+  }
+ ],
+ "ai_disclaimer": null,
+ "include_ai_disclaimer": false,
+ "ai_opt_out_request_url": "http://app.greenhouse.io/ai_opt_out_request/job_post/8130805/ai_opt_out",
+ "compliance": null,
+ "demographic_questions": null,
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": false,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "We are always aiming to keep our school list inclusive of all institutions. If you do not see your University listed in the previous question, please choose \"other\" and let us know your  school name here.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743841",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Preferred Name",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743844",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Pronouns",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743845",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "LinkedIn Profile, Github, Personal Website, or Portfolio",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743846",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p><em>Your responses will not be considered as part of the hiring process or have any impact on hiring decisions</em></p>",
+   "label": "As Stripe grows, we are always aiming to expand our recruitment presence at conferences and gatherings. Please let us know of any conferences you’re planning to attend this year or have previously attended to help inform our team about future recruitment opportunities. ",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743848",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>This information will only be used to help coordinate your interview process and will not be considered in evaluating your application.</p>",
+   "label": "Do you have an active offer deadline or another recruiting-process deadline we should be aware of? If yes, please share the deadline date and any relevant context.\n",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68743847",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>We host cohorts of 12 or 16 week internships over Winter or Summer. The ranges listed here are approximate and, in the case of Summer, offer a range of start dates that best fit your academic calendar that are shared closer to the start of the program.&nbsp;</p>",
+   "label": "Internship Information: Please choose which cohort works best for you.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68912031",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Winter (January - April)",
+       "value": 749795749
+      },
+      {
+       "label": "Summer (May - September)",
+       "value": 749795750
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Do you have flexibility to consider a second cohort option? Your answer will not negatively impact your application.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68912032",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I am not pursuing another cohort at this time",
+       "value": 749795751
+      },
+      {
+       "label": "Winter (January - April)",
+       "value": 749795752
+      },
+      {
+       "label": "Summer (May - September)",
+       "value": 749795753
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "As part of our commitment to understanding candidates' backgrounds, we invite you to share your SAT or ACT score if you feel comfortable. This information is optional and will help us in evaluating your application alongside your other qualifications.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743842",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Similarly, we also invite you to provide your GPA, this can help us further understand your academic experience. ",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743843",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p><em>Note:&nbsp;Uploading your academic record is entirely voluntary and is not required to submit your application or be considered for employment. Deciding not to provide an academic record&nbsp;document&nbsp;**&nbsp;at this stage will have no negative impact on your application or evaluation in any way. If you choose to upload an academic record document, please redact your graduation date, attendance years, birthdate, student ID number, any information related to leaves of absence, or any sensitive personal information (e.g. National Identification Numbers, or Demographic Data) before submission.</em></p>",
+   "label": "Please upload your academic record document (e.g. University Transcript, Transcript of Records, Marksheet, or Statement of Marks).",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68743857",
+     "type": "input_file",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>Note that since we are capturing all of your preferences in one application (reminder - we don't need multiple applications across our US or Canadian offices), we ask you please answer all of the questions listed below regardless of your preferred work location.</p>",
+   "label": "Are you currently eligible to work in Canada?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68743854",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes, I am currently eligible to work in the location where this role is based.",
+       "value": 748988804
+      },
+      {
+       "label": "No, I am not currently eligible to work in the location where this role is based.",
+       "value": 748988805
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Do you require visa sponsorship, now or in the future, to continue working in Canada?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68743855",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes, I will require visa sponsorship now or in the future to continue working in the country where this role is based.",
+       "value": 748988806
+      },
+      {
+       "label": "No, I do not require visa sponsorship now or in the future to continue working in the country where this role is based.",
+       "value": 748988807
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>Use of BrightHire is not a factor that will be considered when assessing your suitability for a role. Any interview notes and analysis by BrightHire are subject to human review by the hiring team.</p>\n<p><strong data-stringify-type=\"bold\">[For EU/UK/Swiss based roles only: </strong>We collect, use, disclose, and retain personal information in accordance with our European Applicant Personal Information Notice&nbsp;<a class=\"c-link\" href=\"https://stripe.com/ie/legal/eu-applicant-notice\" target=\"_blank\" rel=\"noopener noreferrer\" data-stringify-link=\"https://stripe.com/ie/legal/eu-applicant-notice\" data-sk=\"tooltip_parent\">here</a>.]</p>",
+   "label": "To ensure we can focus fully on our conversation, we use BrightHire to record and transcribe interviews. This helps us get to know you better without the distraction of note-taking. We also use BrightHire to help us analyze interview notes and for internal Stripe interview quality training and assurance purposes. After the recruitment process ends, recordings may be shared internally for recruiter and interviewer training to help us improve our interview processes. Please confirm if you consent to BrightHire being enabled for this interview and for your personal data to be collected and processed for the purposes mentioned above, by responding below",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69457734",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Who is your current or previous employer?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69458213",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What is your current or previous job title?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69458219",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p><em>If you don't see your country in the list, please select 'Other'.</em></p>",
+   "label": "Please select the country where you currently reside.\n",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69459565",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Australia",
+       "value": 753322542
+      },
+      {
+       "label": "Belgium",
+       "value": 753322547
+      },
+      {
+       "label": "Brazil",
+       "value": 753322554
+      },
+      {
+       "label": "Canada",
+       "value": 753322564
+      },
+      {
+       "label": "Egypt",
+       "value": 753322574
+      },
+      {
+       "label": "France",
+       "value": 753322584
+      },
+      {
+       "label": "Germany",
+       "value": 753322599
+      },
+      {
+       "label": "India",
+       "value": 753322612
+      },
+      {
+       "label": "Indonesia",
+       "value": 753322624
+      },
+      {
+       "label": "Ireland",
+       "value": 753322635
+      },
+      {
+       "label": "Israel",
+       "value": 753322646
+      },
+      {
+       "label": "Italy",
+       "value": 753322658
+      },
+      {
+       "label": "Japan",
+       "value": 753322668
+      },
+      {
+       "label": "Malaysia",
+       "value": 753322681
+      },
+      {
+       "label": "Mexico",
+       "value": 753322692
+      },
+      {
+       "label": "New Zealand",
+       "value": 753322706
+      },
+      {
+       "label": "Poland",
+       "value": 753322715
+      },
+      {
+       "label": "Portugal",
+       "value": 753322726
+      },
+      {
+       "label": "Romania",
+       "value": 753322736
+      },
+      {
+       "label": "Singapore",
+       "value": 753322749
+      },
+      {
+       "label": "South Korea",
+       "value": 753322763
+      },
+      {
+       "label": "Spain",
+       "value": 753322774
+      },
+      {
+       "label": "Sweden",
+       "value": 753322785
+      },
+      {
+       "label": "Switzerland",
+       "value": 753322796
+      },
+      {
+       "label": "Taiwan",
+       "value": 753322804
+      },
+      {
+       "label": "Thailand",
+       "value": 753322817
+      },
+      {
+       "label": "The Netherlands",
+       "value": 753322822
+      },
+      {
+       "label": "UAE",
+       "value": 753322832
+      },
+      {
+       "label": "UK",
+       "value": 753322841
+      },
+      {
+       "label": "US",
+       "value": 753322850
+      },
+      {
+       "label": "Other",
+       "value": 753322861
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+# Profil FICTIF et COMPLET du banc des 30 formulaires (docs/COPILOT-BENCH.md) : « Ada Martin »,
+# la personne fictive du banc du copilote (extension/tests/e2e/ada/profile.yaml), avec TOUTES
+# les rubriques de apply/profile.example.yaml remplies — ce qu'un compte soigneux aurait saisi.
+# Jamais les données de quelqu'un. `__CV__` / `__TRANSCRIPT__` : fichiers fictifs du banc.
+identity:
+  first_name: "Ada"
+  last_name: "Martin"
+  email: "ada.martin@example.org"
+  university_email: "ada.martin@epfl.example"
+  phone: "+41 21 555 01 02"
+  city: "Lausanne"
+  country: "CH"
+links:
+  linkedin: "https://www.linkedin.com/in/ada-martin-example"
+  github: "https://github.com/ada-martin-example"
+  website: "https://ada-martin.example"
+skills:
+  programming_languages: ["Python", "TypeScript", "C++", "SQL"]
+education:
+  school: "EPFL"
+  school_aliases: ["Ecole Polytechnique Fédérale de Lausanne", "École Polytechnique Fédérale de Lausanne (EPFL)", "Swiss Federal Institute of Technology Lausanne (EPFL)", "EPFL - Ecole Polytechnique Fédérale de Lausanne"]
+  degree: "Bachelor of Science"
+  field: "Computer Science"
+  field_aliases: ["Computer Science", "Computer Science and Engineering", "Informatics"]
+  start_year: 2024
+  graduation_year: 2027
+  current_year: "BA3"
+  high_school_year: 2024
+  start_month: 9
+  graduation_month: 6
+  high_school: "Gymnase Exemple, Lausanne"
+  high_school_country: "Switzerland"
+  gpa: "5.2 / 6"
+  gpa_scale: 6
+  gpa_pass: 4
+  gpa_best: "6 in Linear Algebra, 5.75 in Algorithms"
+  gpa_tables:
+    - { name: "barème de conversion de son université (fictif)", to: 4, points: [[6, 4.0], [5, 3.6], [4, 3.0]] }
+  coursework: ["Algorithms", "Probability and Statistics", "Machine Learning", "Computer Systems", "Linear Algebra"]
+employment:
+  current: "EPFL — Teaching Assistant"
+spoken_languages: ["French", "English"]
+role_preference: ["software", "engineering", "research"]
+research: []
+documents:
+  cv_general: "__CV__"
+  cv_tech: "__CV__"
+  transcript: "__TRANSCRIPT__"
+work_authorization:
+  visitor_visa_required: "no"
+  CH: { authorized: "yes", sponsorship_required: "no" }
+  EU: { authorized: "yes", sponsorship_required: "no" }
+  GB: { authorized: "no", sponsorship_required: "yes" }
+  US: { authorized: "no", sponsorship_required: "yes" }
+  CA: { authorized: "no", sponsorship_required: "yes" }
+  sponsorship_support: "Work permit sponsorship for the duration of the internship"
+availability:
+  earliest_start: "2027-07"
+  max_full_time_months: 6
+  windows:
+    - { from: "2027-07", to: "2027-12", note: "" }
+  relocation: "yes"
+  onsite: "yes"
+  semester_end: "2027-06-20"
+  next_semester_start: "2027-09-15"
+application:
+  heard_from: "LinkedIn"
+  relative_at_employer: "no"
+eeo:
+  gender: "Decline to self-identify"
+  race: "Decline to self-identify"
+  veteran: "I don't wish to answer"
+  disability: "I don't wish to answer"
+  hispanic: "Decline to self-identify"

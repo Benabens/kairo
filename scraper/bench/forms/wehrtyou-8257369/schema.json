@@ -1,0 +1,1181 @@
+{
+ "absolute_url": "https://www.hudsonrivertrading.com/careers/job/?gh_jid=8257369",
+ "data_compliance": [
+  {
+   "type": "gdpr",
+   "requires_consent": false,
+   "requires_processing_consent": false,
+   "requires_retention_consent": false,
+   "retention_period": null,
+   "demographic_data_consent_applies": false
+  }
+ ],
+ "education": "education_required",
+ "internal_job_id": 3573054,
+ "location": {
+  "name": "London, United Kingdom; New York, NY, United States"
+ },
+ "metadata": [
+  {
+   "id": 31586,
+   "name": "Employment Type",
+   "value": "Intern",
+   "value_type": "single_select"
+  },
+  {
+   "id": 4118765,
+   "name": "Job Type",
+   "value": [
+    "Internship"
+   ],
+   "value_type": "multi_select"
+  },
+  {
+   "id": 4168241,
+   "name": "Job Category",
+   "value": [
+    "Strategy Development"
+   ],
+   "value_type": "multi_select"
+  },
+  {
+   "id": 832649,
+   "name": "Role Priority",
+   "value": "Medium",
+   "value_type": "single_select"
+  },
+  {
+   "id": 40628704,
+   "name": "Career Site Metadata",
+   "value": [],
+   "value_type": "multi_select"
+  },
+  {
+   "id": 45550074,
+   "name": "Career Site Ranking",
+   "value": "1",
+   "value_type": "single_select"
+  }
+ ],
+ "id": 8257369,
+ "updated_at": "2026-10-07T13:25:59-04:00",
+ "requisition_id": "585",
+ "title": "Data Scientist Intern - 2027",
+ "company_name": "Hudson River Trading",
+ "first_published": "2026-10-05T17:26:10-04:00",
+ "language": "en",
+ "application_deadline": null,
+ "content": "&lt;p&gt;Hudson River Trading (HRT) is seeking highly motivated full-time students to join our Data Science Summer Internship Program. Data is a cornerstone of HRT’s trading strategies, serving as the raw fuel that powers research, automated trading, and risk management. While Algorithm Developers focus on statistical modeling and Software Engineers focus on the systems that power our trading, HRT Data Scientists focus on extracting useful information from the vast volume of data available in the world. Data Scientists are responsible for normalizing and validating vendor data, extracting features from quantitative and textual data, applying rigorous quality checks, and investigating methodologies for providing the highest quality data for research and trading.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;What to Expect&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;A hands-on introduction to data, modeling, and engineering practices in the algorithmic trading industry&lt;/li&gt;\n&lt;li&gt;Independent data investigation projects in Python using open-source libraries such as pandas and polars&lt;/li&gt;\n&lt;li&gt;Opportunities to learn all about HRT&#39;s research and trading infrastructure, even in areas you may not be working in directly&lt;/li&gt;\n&lt;li&gt;Technical project work and mentorship, with the opportunity to gain a deeper understanding of global financial markets&lt;/li&gt;\n&lt;li&gt;Plenty of opportunities to connect with fellow interns, participate in team events, and explore the unique culture, food, and experiences that make each HRT office location and cities special&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;Qualifications&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;You are a full-time student pursuing a degree in a STEM field — a computer science background is not required&lt;/li&gt;\n&lt;li&gt;Programming experience with Python at the level of “Python for Data Analysis” by Wes McKinney&lt;/li&gt;\n&lt;li&gt;A curiosity for working with data and finding insights&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Independent data projects, kaggle competitions, and such are a plus&lt;/li&gt;\n&lt;li&gt;Exceptional attention to detail&lt;/li&gt;\n&lt;li&gt;Strong communication skills&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;We offer a weekly base salary offer in addition to a competitive signing bonus, company-paid housing, meals, and other perks.&lt;/p&gt;\n&lt;p&gt;New York: Weekly base salary of 5,800 USD&lt;br&gt;London: Weekly base salary of 4,350 GBP&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;&lt;em&gt;We do not allow multiple applications. Please apply to the ONE role you are most interested in and we will consider you for all open positions when reviewing your application.&lt;/em&gt;&lt;/strong&gt;&lt;/p&gt;&lt;div class=&quot;content-conclusion&quot;&gt;&lt;p&gt;&lt;strong&gt;Culture&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span data-sheets-value=&quot;{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:&amp;quot;Hudson River Trading (HRT) brings a scientific approach to trading financial products. We have built one of the world&#39;s most sophisticated computing environments for research and development. Our researchers are at the forefront of innovation in the world of algorithmic trading. \\n\\nAt HRT we come from a variety of disciplines: mathematics and computer science, physics, and engineering, media and tech. We’re a community of self-starters who are motivated by the excitement of being at the cutting edge of automation in every part of our organization - from trading, to business operations, to recruiting and beyond.  Our culture celebrates great ideas whether they come from HRT veterans or new hires.  At HRT we’re friends and colleagues – whether we are sharing a meal, playing the latest board game, or writing elegant code. We embrace a culture of togetherness that extends far beyond the walls of our office.\\n\\nFeel like you belong at HRT? Our goal is to find the best people and bring them together to do great work in a place where everyone is valued. HRT is proud of our diverse staff; we have offices all over the globe and benefit from our varied and unique perspectives. HRT is an equal opportunity employer; so whoever you are we’d love to get to know you.&amp;quot;}&quot; data-sheets-userformat=&quot;{&amp;quot;2&amp;quot;:13185,&amp;quot;3&amp;quot;:{&amp;quot;1&amp;quot;:0},&amp;quot;10&amp;quot;:1,&amp;quot;11&amp;quot;:4,&amp;quot;12&amp;quot;:0,&amp;quot;15&amp;quot;:&amp;quot;IBM Plex Sans&amp;quot;,&amp;quot;16&amp;quot;:11}&quot; data-sheets-textstyleruns=&quot;{&amp;quot;1&amp;quot;:0}{&amp;quot;1&amp;quot;:328,&amp;quot;2&amp;quot;:{&amp;quot;2&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:16711935}}}{&amp;quot;1&amp;quot;:402}{&amp;quot;1&amp;quot;:917,&amp;quot;2&amp;quot;:{&amp;quot;2&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:16711935}}}{&amp;quot;1&amp;quot;:945}&quot;&gt;Hudson River Trading (HRT) brings a scientific approach to trading financial products. We have built one of the world&#39;s most sophisticated computing environments for research and development. Our researchers are at the forefront of innovation in the world of algorithmic trading. &lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;At HRT we welcome a variety of expertise: mathematics and computer science, physics and engineering, media and tech. We’re a community of self-starters who are motivated by the excitement of being at the cutting edge of automation in every part of our organization—from trading, to business operations, to recruiting and beyond. We value openness and transparency, and celebrate great ideas from HRT veterans and new hires alike. At HRT we’re friends and colleagues – whether we are sharing a meal, playing the latest board game, or writing elegant code. We embrace a culture of togetherness that extends far beyond the walls of our office.&lt;/span&gt;&lt;br&gt;&lt;br&gt;Feel like you belong at HRT? Our goal is to find the best people and bring them together to do great work in a place where everyone is valued. HRT is proud of our diverse staff; we have offices all over the globe and benefit from our varied and unique perspectives. HRT is an equal opportunity employer; so whoever you are we’d love to get to know you.&lt;/span&gt;&lt;/p&gt;\n&lt;div&gt;\n&lt;div&gt;\n&lt;div&gt;\n&lt;div&gt;\n&lt;div&gt;\n&lt;div&gt;\n&lt;div&gt;Please be advised: Use of AI tools by an applicant during interviews or assessments is strictly prohibited, unless otherwise instructed or agreed upon. We employ various methods to evaluate the authenticity of candidate responses. If we determine that AI assistance was used by an applicant during an interview or an assessment, we reserve the right to immediately end the interview or assessment, disqualify the applicant’s candidacy and/or rescind any job offers extended.&lt;/div&gt;\n&lt;/div&gt;\n&lt;/div&gt;\n&lt;/div&gt;\n&lt;/div&gt;\n&lt;/div&gt;\n&lt;/div&gt;\n&lt;p&gt;&lt;span data-sheets-value=&quot;{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:&amp;quot;Hudson River Trading (HRT) brings a scientific approach to trading financial products. We have built one of the world&#39;s most sophisticated computing environments for research and development. Our researchers are at the forefront of innovation in the world of algorithmic trading. \\n\\nAt HRT we come from a variety of disciplines: mathematics and computer science, physics, and engineering, media and tech. We’re a community of self-starters who are motivated by the excitement of being at the cutting edge of automation in every part of our organization - from trading, to business operations, to recruiting and beyond.  Our culture celebrates great ideas whether they come from HRT veterans or new hires.  At HRT we’re friends and colleagues – whether we are sharing a meal, playing the latest board game, or writing elegant code. We embrace a culture of togetherness that extends far beyond the walls of our office.\\n\\nFeel like you belong at HRT? Our goal is to find the best people and bring them together to do great work in a place where everyone is valued. HRT is proud of our diverse staff; we have offices all over the globe and benefit from our varied and unique perspectives. HRT is an equal opportunity employer; so whoever you are we’d love to get to know you.&amp;quot;}&quot; data-sheets-userformat=&quot;{&amp;quot;2&amp;quot;:13185,&amp;quot;3&amp;quot;:{&amp;quot;1&amp;quot;:0},&amp;quot;10&amp;quot;:1,&amp;quot;11&amp;quot;:4,&amp;quot;12&amp;quot;:0,&amp;quot;15&amp;quot;:&amp;quot;IBM Plex Sans&amp;quot;,&amp;quot;16&amp;quot;:11}&quot; data-sheets-textstyleruns=&quot;{&amp;quot;1&amp;quot;:0}{&amp;quot;1&amp;quot;:328,&amp;quot;2&amp;quot;:{&amp;quot;2&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:16711935}}}{&amp;quot;1&amp;quot;:402}{&amp;quot;1&amp;quot;:917,&amp;quot;2&amp;quot;:{&amp;quot;2&amp;quot;:{&amp;quot;1&amp;quot;:2,&amp;quot;2&amp;quot;:16711935}}}{&amp;quot;1&amp;quot;:945}&quot;&gt;You can review our &lt;a href=&quot;https://www.hudsonrivertrading.com/global-applicant-privacy-notice/&quot; target=&quot;_blank&quot;&gt;Global Applicant Privacy Notice&lt;/a&gt;, which explains how we process applicant information.&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;&lt;/div&gt;",
+ "departments": [
+  {
+   "id": 83044,
+   "name": "Data",
+   "child_ids": [],
+   "parent_id": null
+  }
+ ],
+ "offices": [
+  {
+   "id": 5225,
+   "name": "London",
+   "location": "London, United Kingdom",
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 5217,
+   "name": "New York City",
+   "location": "New York, NY, United States",
+   "child_ids": [],
+   "parent_id": null
+  }
+ ],
+ "ai_disclaimer": null,
+ "include_ai_disclaimer": false,
+ "ai_opt_out_request_url": "http://app.greenhouse.io/ai_opt_out_request/job_post/8257369/ai_opt_out",
+ "compliance": null,
+ "demographic_questions": {
+  "header": "Voluntary Self-Identification",
+  "description": "<p>HRT is committed to providing equal employment opportunities for all groups. We care deeply about cultivating diversity and inclusion within our organization. For this reason, we invite you to voluntarily self-identify by answering the questions below. We do not discriminate based on any of these factors and any information collected will be kept completely confidential during your recruitment process. This information is used solely to support our commitment to equal employment opportunity and to comply with applicable laws that require this information to be summarized and reported to State and Federal Governments for civil rights enforcement purposes.</p>",
+  "questions": [
+   {
+    "id": 245,
+    "label": "What is your gender?",
+    "required": true,
+    "type": "multi_value_multi_select",
+    "answer_options": [
+     {
+      "id": 1209,
+      "label": "Woman",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1210,
+      "label": "Man",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1211,
+      "label": "Non-binary",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4084,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   },
+   {
+    "id": 248,
+    "label": "Are you a veteran?",
+    "required": true,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 1223,
+      "label": "Yes",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1224,
+      "label": "No",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4087,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   },
+   {
+    "id": 249,
+    "label": "Do you have a disability?",
+    "required": true,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 1226,
+      "label": "Yes",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1227,
+      "label": "No",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4088,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   },
+   {
+    "id": 250,
+    "label": "What is your race/ethnicity?",
+    "required": true,
+    "type": "multi_value_multi_select",
+    "answer_options": [
+     {
+      "id": 1232,
+      "label": "American Indian, Alaska Native or Indigenous",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1229,
+      "label": "East Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 370923,
+      "label": "South Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 370924,
+      "label": "Southeast Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1230,
+      "label": "Black or African American",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1231,
+      "label": "Hispanic or Latino, Latina, or Latine",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 370925,
+      "label": "Middle Eastern",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1233,
+      "label": "Native Hawaiian or Other Pacific Islander",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 1234,
+      "label": "White",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4089,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   }
+  ]
+ },
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Preferred First Name",
+   "required": false,
+   "fields": [
+    {
+     "name": "preferred_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": false,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": false,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>Please convert your GPA to a 4 point or 5 point scale if your university uses a different point system.</p>",
+   "label": "What is your overall college/university GPA?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651287",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "First-Class Honours (UK)",
+       "value": 754694245
+      },
+      {
+       "label": "Upper Second-Class Honours (UK)",
+       "value": 754694246
+      },
+      {
+       "label": "Lower Second-Class Honours (UK)",
+       "value": 754694247
+      },
+      {
+       "label": "Third-Class Honours (UK)",
+       "value": 754694248
+      },
+      {
+       "label": "< 3.0",
+       "value": 754694249
+      },
+      {
+       "label": "3.01 - 3.25",
+       "value": 754694250
+      },
+      {
+       "label": "3.26 - 3.50",
+       "value": 754694251
+      },
+      {
+       "label": "3.51 - 3.75",
+       "value": 754694252
+      },
+      {
+       "label": "3.76 - 4.0",
+       "value": 754694253
+      },
+      {
+       "label": "4.01 - 4.25",
+       "value": 754694254
+      },
+      {
+       "label": "4.26 - 4.50",
+       "value": 754694255
+      },
+      {
+       "label": "4.51 - 4.75",
+       "value": 754694256
+      },
+      {
+       "label": "4.76 - 5.0",
+       "value": 754694257
+      },
+      {
+       "label": "I'm a first year and do not have a GPA",
+       "value": 754694258
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please select the corresponding GPA scale:",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651288",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "0.0 - 4.0",
+       "value": 754694259
+      },
+      {
+       "label": "0.0 - 5.0",
+       "value": 754694260
+      },
+      {
+       "label": "UK Grading Scale",
+       "value": 754694261
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "We recognize that the options above may not cover all global grading systems. Please feel free to write in your GPA below without conversion, along with the corresponding scale and any other relevant details.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69651289",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Based on your expected graduation date, when is the earliest you are eligible to begin full-time employment (not internship employment) at HRT?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651290",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "August 2026",
+       "value": 754694262
+      },
+      {
+       "label": "February 2027",
+       "value": 754694263
+      },
+      {
+       "label": "August 2027",
+       "value": 754694264
+      },
+      {
+       "label": "February 2028",
+       "value": 754694265
+      },
+      {
+       "label": "August 2028",
+       "value": 754694266
+      },
+      {
+       "label": "February 2029",
+       "value": 754694267
+      },
+      {
+       "label": "August 2029",
+       "value": 754694268
+      },
+      {
+       "label": "February 2030",
+       "value": 754694269
+      },
+      {
+       "label": "August 2030",
+       "value": 754694270
+      },
+      {
+       "label": "February 2031",
+       "value": 754694271
+      },
+      {
+       "label": "August 2031",
+       "value": 754694272
+      },
+      {
+       "label": "February 2032",
+       "value": 754694273
+      },
+      {
+       "label": "August 2032",
+       "value": 754694274
+      },
+      {
+       "label": "February 2033",
+       "value": 754694275
+      },
+      {
+       "label": "August 2033",
+       "value": 754694276
+      },
+      {
+       "label": "February 2034",
+       "value": 754694277
+      },
+      {
+       "label": "August 2034",
+       "value": 754694278
+      },
+      {
+       "label": "February 2035",
+       "value": 754694279
+      },
+      {
+       "label": "August 2035",
+       "value": 754694280
+      },
+      {
+       "label": "February 2036",
+       "value": 754694281
+      },
+      {
+       "label": "August 2036",
+       "value": 754694282
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please represent both completed and in-progress university degrees above. Please also write in your high school/secondary school below.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651291",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Where did you attend high school/secondary school?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651292",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "North America",
+       "value": 754694283
+      },
+      {
+       "label": "South America",
+       "value": 754694284
+      },
+      {
+       "label": "Europe",
+       "value": 754694285
+      },
+      {
+       "label": "Asia",
+       "value": 754694286
+      },
+      {
+       "label": "Africa",
+       "value": 754694287
+      },
+      {
+       "label": "Australia",
+       "value": 754694288
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please list your current or most recent employer.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651293",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Airbnb",
+       "value": 754694289
+      },
+      {
+       "label": "Akuna Capital",
+       "value": 754694290
+      },
+      {
+       "label": "Alphabet Inc. (Google)",
+       "value": 754694291
+      },
+      {
+       "label": "Alphalab",
+       "value": 754694292
+      },
+      {
+       "label": "Amazon",
+       "value": 754694293
+      },
+      {
+       "label": "AMD",
+       "value": 754922197
+      },
+      {
+       "label": "Anthropic",
+       "value": 754694294
+      },
+      {
+       "label": "Apple",
+       "value": 754694295
+      },
+      {
+       "label": "Asana",
+       "value": 754694296
+      },
+      {
+       "label": "Belvedere Trading",
+       "value": 754694297
+      },
+      {
+       "label": "BlackRock",
+       "value": 754694298
+      },
+      {
+       "label": "Blackstone",
+       "value": 754694299
+      },
+      {
+       "label": "Bloomberg",
+       "value": 754694300
+      },
+      {
+       "label": "Bytedance",
+       "value": 754694301
+      },
+      {
+       "label": "Capital One",
+       "value": 754694302
+      },
+      {
+       "label": "Citadel (Hedge Fund)",
+       "value": 754694303
+      },
+      {
+       "label": "Citadel Securities",
+       "value": 754694304
+      },
+      {
+       "label": "D.E. Shaw",
+       "value": 754694305
+      },
+      {
+       "label": "Databricks",
+       "value": 754694306
+      },
+      {
+       "label": "DRW",
+       "value": 754694307
+      },
+      {
+       "label": "Five Rings Capital",
+       "value": 754694308
+      },
+      {
+       "label": "Flow Traders",
+       "value": 754694309
+      },
+      {
+       "label": "G-Research",
+       "value": 754694310
+      },
+      {
+       "label": "Graviton",
+       "value": 754694311
+      },
+      {
+       "label": "Headlands",
+       "value": 754694312
+      },
+      {
+       "label": "IBM Corporation",
+       "value": 754694313
+      },
+      {
+       "label": "IMC Trading",
+       "value": 754694314
+      },
+      {
+       "label": "Jane Street",
+       "value": 754694315
+      },
+      {
+       "label": "Jump Trading",
+       "value": 754694316
+      },
+      {
+       "label": "Meta Platforms Inc.",
+       "value": 754694317
+      },
+      {
+       "label": "Microsoft Corporation",
+       "value": 754694318
+      },
+      {
+       "label": "Millennium Management",
+       "value": 754694319
+      },
+      {
+       "label": "Netflix Inc.",
+       "value": 754694320
+      },
+      {
+       "label": "Notion",
+       "value": 754694321
+      },
+      {
+       "label": "Nvidia Corporation",
+       "value": 754694322
+      },
+      {
+       "label": "Old Mission Capital",
+       "value": 754694323
+      },
+      {
+       "label": "OpenAI",
+       "value": 754694324
+      },
+      {
+       "label": "Optiver",
+       "value": 754694325
+      },
+      {
+       "label": "Palantir",
+       "value": 754694326
+      },
+      {
+       "label": "PDT Partners",
+       "value": 754694327
+      },
+      {
+       "label": "Point72 (Cubist)",
+       "value": 754694328
+      },
+      {
+       "label": "Quadeye",
+       "value": 754694329
+      },
+      {
+       "label": "Quadrature",
+       "value": 754694330
+      },
+      {
+       "label": "Radix Trading",
+       "value": 754694331
+      },
+      {
+       "label": "Renaissance Technologies",
+       "value": 754694332
+      },
+      {
+       "label": "Roblox",
+       "value": 754694333
+      },
+      {
+       "label": "Salesforce",
+       "value": 754694334
+      },
+      {
+       "label": "ScaleAI",
+       "value": 754694335
+      },
+      {
+       "label": "Shopee",
+       "value": 754694336
+      },
+      {
+       "label": "SIG (Susquehanna)",
+       "value": 754694337
+      },
+      {
+       "label": "Stripe",
+       "value": 754694338
+      },
+      {
+       "label": "Tesla Inc.",
+       "value": 754694339
+      },
+      {
+       "label": "TikTok",
+       "value": 754694340
+      },
+      {
+       "label": "Tower Research Capital",
+       "value": 754694341
+      },
+      {
+       "label": "Two Sigma",
+       "value": 754694342
+      },
+      {
+       "label": "Uber",
+       "value": 754694343
+      },
+      {
+       "label": "Vatic Investments",
+       "value": 754694344
+      },
+      {
+       "label": "Volant Trading",
+       "value": 754694345
+      },
+      {
+       "label": "XTX Markets",
+       "value": 754694346
+      },
+      {
+       "label": "Other - Tech Company",
+       "value": 754694347
+      },
+      {
+       "label": "Other - Finance Company",
+       "value": 754694348
+      },
+      {
+       "label": "Other - Research",
+       "value": 754694349
+      },
+      {
+       "label": "Other - No Former Employment",
+       "value": 754694350
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "GitHub Profile",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69651294",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Do you have any upcoming offer deadlines?",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69651295",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Less than 2 weeks",
+       "value": 754694351
+      },
+      {
+       "label": "2 to 4 weeks",
+       "value": 754694352
+      },
+      {
+       "label": "More than 4 weeks",
+       "value": 754694353
+      },
+      {
+       "label": "I have an offer with no deadline",
+       "value": 754694354
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If yes, what company (or companies) do you have an offer from?",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69651296",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "When did you first hear about HRT?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651297",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Before Middle School",
+       "value": 754694355
+      },
+      {
+       "label": "Middle School",
+       "value": 754694356
+      },
+      {
+       "label": "High School",
+       "value": 754694357
+      },
+      {
+       "label": "University Program",
+       "value": 754694358
+      },
+      {
+       "label": "Graduate Program",
+       "value": 754694359
+      },
+      {
+       "label": "I have not heard of HRT before; this application is my first touchpoint",
+       "value": 754694360
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How did you hear about HRT?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651298",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Math Competition",
+       "value": 754694361
+      },
+      {
+       "label": "Coding Competition",
+       "value": 754694362
+      },
+      {
+       "label": "Career Fair / University-Hosted Event",
+       "value": 754694363
+      },
+      {
+       "label": "Tech Talk / HRT-Hosted Event",
+       "value": 754694364
+      },
+      {
+       "label": "Student Organization",
+       "value": 754694365
+      },
+      {
+       "label": "Conference / Academic Event",
+       "value": 754694366
+      },
+      {
+       "label": "Social Media (X, Linkedin, Instagram)",
+       "value": 754694367
+      },
+      {
+       "label": "Press / News Outlet",
+       "value": 754694368
+      },
+      {
+       "label": "Word of Mouth",
+       "value": 754694369
+      },
+      {
+       "label": "Referral",
+       "value": 754694370
+      },
+      {
+       "label": "Recruiter Outreach",
+       "value": 754694371
+      },
+      {
+       "label": "University Job Board",
+       "value": 754694372
+      },
+      {
+       "label": "HRT Job Board",
+       "value": 754694373
+      },
+      {
+       "label": "Other",
+       "value": 754694374
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If other, please specify",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69651299",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please select your top preferred HRT office location. Return offers will be specific to the office that you complete the internship in, so please only apply if you have a genuine interest in that office as your future home location!",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651300",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Austin",
+       "value": 754694375
+      },
+      {
+       "label": "Chicago",
+       "value": 754694376
+      },
+      {
+       "label": "New York",
+       "value": 754694377
+      },
+      {
+       "label": "London",
+       "value": 754694378
+      },
+      {
+       "label": "Singapore",
+       "value": 754694379
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If you equally prefer two office locations, please indicate the other below:",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69651301",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Austin",
+       "value": 754694380
+      },
+      {
+       "label": "Chicago",
+       "value": 754694381
+      },
+      {
+       "label": "New York",
+       "value": 754694382
+      },
+      {
+       "label": "London",
+       "value": 754694383
+      },
+      {
+       "label": "Singapore",
+       "value": 754694384
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Will you now, or in the future, require visa sponsorship to legally work in the country specified for this position?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651302",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Reminder that you can only apply for one role. The system will not allow you to apply for more than one. Please ensure that you are applying to the role you are most interested in.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69651303",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I am aware that I can only apply to one position and I confirm that this is the role I am most interested in.",
+       "value": 754694244
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ]
+}

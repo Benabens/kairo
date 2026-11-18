@@ -1,0 +1,495 @@
+{
+ "absolute_url": "https://www.pinterestcareers.com/jobs/?gh_jid=8138034",
+ "data_compliance": [
+  {
+   "type": "gdpr",
+   "requires_consent": false,
+   "requires_processing_consent": false,
+   "requires_retention_consent": false,
+   "retention_period": null,
+   "demographic_data_consent_applies": true
+  }
+ ],
+ "education": "education_optional",
+ "internal_job_id": 3522148,
+ "location": {
+  "name": "Dublin, IE"
+ },
+ "metadata": [
+  {
+   "id": 5955,
+   "name": "Employment Type",
+   "value": "Intern",
+   "value_type": "single_select"
+  },
+  {
+   "id": 16373425,
+   "name": "Career Track",
+   "value": null,
+   "value_type": "single_select"
+  },
+  {
+   "id": 61175930,
+   "name": "Careers Page Department",
+   "value": [
+    "University"
+   ],
+   "value_type": "multi_select"
+  }
+ ],
+ "id": 8138034,
+ "updated_at": "2026-10-02T10:25:52-04:00",
+ "requisition_id": "Evergreen - Software Engineer, Intern, 2027, IRL",
+ "title": "Software Engineering Intern 2027 (Dublin)",
+ "company_name": "Pinterest",
+ "first_published": "2026-10-01T13:03:29-04:00",
+ "language": "en",
+ "application_deadline": null,
+ "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;&lt;strong&gt;About Pinterest:&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;Millions of people around the world come to our platform to find creative ideas, dream about new possibilities and plan for memories that will last a lifetime. At Pinterest, we’re on a mission to bring everyone the inspiration to create a life they love, and that starts with the people behind the product.&lt;/p&gt;\n&lt;p&gt;Discover a career where you ignite innovation for millions, transform passion into growth opportunities, celebrate each other’s unique experiences and embrace the&amp;nbsp;&lt;a href=&quot;https://www.pinterestcareers.com/our-life/pinflex/&quot;&gt;flexibility&lt;/a&gt; to do your best work. Creating a career you love? It’s Possible.&lt;/p&gt;\n&lt;p&gt;At Pinterest, AI isn&#39;t just a feature, it&#39;s a powerful partner that augments our creativity and amplifies our impact, and we’re looking for candidates who are excited to be a part of that. To get a complete picture of your experience and abilities, we’ll explore your foundational skills and how you collaborate with AI.&lt;/p&gt;\n&lt;p&gt;Through our interview process, what matters most is that you can always explain your approach, showing us not just what you know, but how you think. You can read more about our AI interview philosophy and how we use AI in our recruiting process &lt;a href=&quot;https://www.pinterestcareers.com/our-philosophy-on-ai-in-hiring/&quot;&gt;here&lt;/a&gt;.&lt;/p&gt;&lt;/div&gt;&lt;p&gt;We’re looking for inquisitive, collaborative interns to join our engineering teams. Working closely with mentors and product, design, data, and engineers, you’ll learn how large‑scale systems operate and play a meaningful role in building new technologies, features, and tools. Expect real projects, supportive teammates, and plenty of opportunities to explore ideas that make a difference for our teams and Pinners.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;What you’ll do:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Complete assigned technical projects with attention to quality, incorporating feedback from your mentor, manager and peers&lt;/li&gt;\n&lt;li&gt;Execute scoped technical tasks end-to-end that contribute to Pinterest products and infrastructure&lt;/li&gt;\n&lt;li&gt;Deliver code that is well-documented, tested, and operable&lt;/li&gt;\n&lt;li&gt;Share ideas, questions and perspectives clearly and respectfully while learning from feedback&lt;/li&gt;\n&lt;li&gt;Build technical and professional skills through learning and development opportunities&lt;/li&gt;\n&lt;li&gt;Collaborate with your team and contribute to production-oriented projects that support Pinterest’s goals&lt;/li&gt;\n&lt;li&gt;Leverage opportunities to connect with leaders and colleagues across Pinterest and participate in intern program events&lt;/li&gt;\n&lt;li&gt;Foundational exposure to AI concepts or AI-assisted software development through coursework, projects, internships or practical experience&lt;/li&gt;\n&lt;li&gt;Interest in learning how to use AI-powered technologies responsibly to improve product development, while validating outputs through testing, review and engineering judgment&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;What we’re looking for:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;This position requires current enrollment in a school or education program in which the individual is working towards a Bachelor’s in Computer Science or related technical field&lt;/li&gt;\n&lt;li&gt;Obtain Bachelor&#39;s in Computer Science or related technical field by June 2028&lt;/li&gt;\n&lt;li&gt;Ability to demonstrate an understanding of computer science fundamentals, including data structures and algorithms.&lt;/li&gt;\n&lt;li&gt;Familiarity using AI as a learning, productivity, and engineering tool, and as an iterative coding partner, to accelerate engineering work while exercising strong judgment around accuracy, security, and when to ask for help&lt;/li&gt;\n&lt;li&gt;Experience with one or more programming languages such as Python, Java, JavaScript/TypeScript, Go, or C++, and familiarity with relevant frameworks, tools, or technologies such as React or similar. Technical requirements vary by team.&lt;/li&gt;\n&lt;li&gt;Non-academic coding experience (i.e. hackathons, code challenges, personal projects, GitHub, Open Source, volunteer coding experience, conference participation, etc.)&lt;/li&gt;\n&lt;li&gt;A curious nature with a desire to tackle and solve complex problem&amp;nbsp;&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;In-Office Requirement:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;This onsite internship will be based in our &lt;strong&gt;Dublin&lt;/strong&gt; office requiring a few days in office. Our program will run in a full-time capacity during typical business hours between Monday-Friday.&lt;/li&gt;\n&lt;li&gt;This role will need to be in the office for in-person collaboration 2-3 weekdays per week and therefore needs to be within a commutable distance of &lt;strong&gt;Dublin&lt;/strong&gt;.&lt;/li&gt;\n&lt;li&gt;The internship dates are May 10, 2027 - August 27, 2027&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;Relocation Statement:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;This position may be eligible for relocation assistance. Visit our &lt;a href=&quot;https://www.pinterestcareers.com/pinflex/&quot;&gt;PinFlex&lt;/a&gt; page to learn more about our working model.&lt;/li&gt;\n&lt;li&gt;Information regarding the culture at Pinterest and benefits available for this position can be found &lt;a href=&quot;https://www.pinterestcareers.com/pinterest-life/&quot;&gt;here&lt;/a&gt;.&lt;br&gt;&lt;br&gt;&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;At Pinterest we believe the workplace should be equitable, inclusive, and inspiring for every employee. In an effort to provide greater transparency, we are sharing the base salary range for this position. Final salary is based on a number of factors including location, travel, relevant prior experience, or particular skills and expertise.&lt;/p&gt;\n&lt;p&gt;Information regarding the culture at Pinterest and benefits available for this position can be found &lt;a href=&quot;https://www.pinterestcareers.com/pinterest-life/&quot;&gt;here&lt;/a&gt;.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;Location based applicants&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;The minimum and maximum salary for this position is €3500 - €3700 monthly.&lt;br&gt;&lt;br&gt;&lt;/p&gt;\n&lt;p&gt;#LI-HYBRID&lt;/p&gt;\n&lt;p&gt;#LI-AG4&lt;/p&gt;&lt;div class=&quot;content-conclusion&quot;&gt;&lt;p&gt;&lt;strong&gt;Our Commitment to Inclusion:&lt;/strong&gt;&lt;/p&gt;\n&lt;div&gt;Pinterest is an equal opportunity employer and makes employment decisions on the basis of merit. We want to have the best qualified people in every job. All qualified applicants will receive consideration for employment without regard to race, color, ancestry, national origin, religion or religious creed, sex (including pregnancy, childbirth, or related medical conditions), sexual orientation, gender, gender identity, gender expression, age, marital status, status as a protected veteran, physical or mental disability, medical condition, genetic information or characteristics (or those of a family member) or any other consideration made unlawful by applicable federal, state or local laws. We also consider qualified applicants regardless of criminal histories, consistent with legal requirements. If you require a medical or religious accommodation during the job application process, please complete&amp;nbsp;&lt;a href=&quot;https://forms.gle/sS24D4WboEKUZMQK6&quot;&gt;this form&lt;/a&gt; for support.&lt;/div&gt;\n&lt;div&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div&gt;&lt;em&gt;By submitting this application, I certify that all information submitted in my application and throughout the hiring process is true, accurate, and complete to the best of my knowledge. I understand that any false statement, omission, or misrepresentation may disqualify me from employment consideration or result in termination if discovered after hire.&lt;/em&gt;&lt;/div&gt;&lt;/div&gt;",
+ "departments": [
+  {
+   "id": 15873,
+   "name": "University Engineering",
+   "child_ids": [],
+   "parent_id": 71442
+  }
+ ],
+ "offices": [
+  {
+   "id": 9438,
+   "name": "Dublin",
+   "location": "Dublin, IE",
+   "child_ids": [],
+   "parent_id": 78371
+  }
+ ],
+ "ai_disclaimer": null,
+ "include_ai_disclaimer": null,
+ "ai_opt_out_request_url": "http://app.greenhouse.io/ai_opt_out_request/job_post/8138034/ai_opt_out",
+ "compliance": null,
+ "demographic_questions": {
+  "header": "International Question Set",
+  "description": "<p><span style=\"font-weight: 400;\">Individuals seeking employment at this company are considered without regards to race, color, religion, national origin, age, sex, marital status, ancestry, physical or mental disability, veteran status, gender identity, sexual orientation, or any other protected characteristic.&nbsp; You are being given the opportunity to provide the following information in order to help us better understand the demographics of our applicant pools.</span></p>\n<p><span style=\"font-weight: 400;\">Completion of the form is entirely voluntary.&nbsp; Whatever your decision, it will not be considered in the hiring process or thereafter.&nbsp; Any information that you do provide will be recorded and maintained in a separate confidential file that will only be accessed by those working on inclusion efforts at Pinterest.</span></p>\n<h4><strong>We&rsquo;re looking for all kinds of people.</strong></h4>\n<p>To build an app that&rsquo;s used and loved by people all around the world, we need a team with all kinds of different perspectives, experiences and backgrounds.&nbsp;</p>\n<p>To put it legally: Pinterest is an equal opportunity employer and makes employment decisions on the basis of merit.&nbsp; We want to have the best qualified people in every job.&nbsp; Pinterest policy prohibits unlawful discrimination based on race, color, religion or religious creed, sex (including pregnancy, childbirth, or related medical conditions), sexual orientation, gender, gender identity, gender expression, age, marital status, status as a protected veteran, physical or mental disability, medical condition, genetic information or characteristics (or those of a family member), or any other consideration made unlawful by applicable federal, state, or local laws.&nbsp; It also prohibits discrimination based on a perception that anyone has any of those characteristics, or is associated with a person who has or is perceived as having any of those characteristics.&nbsp; All such discrimination is unlawful.&nbsp; Pinterest is committed to compliance with all applicable laws providing equal opportunity employment opportunities.&nbsp; This commitment applies to all persons involved in the operations of Pinterest and prohibits unlawful discrimination by any employee of Pinterest.&nbsp;&nbsp;</p>\n<p>Pinterest is committed to providing reasonable accommodations for qualified individuals with disabilities and disabled veterans in our job application procedures. <span style=\"font-weight: 400;\">If you require a medical or religious accommodation during the job application process, please complete&nbsp;<a class=\"c-link\" href=\"https://forms.gle/sS24D4WboEKUZMQK6\" target=\"_blank\" rel=\"noopener noreferrer\" data-stringify-link=\"https://forms.gle/sS24D4WboEKUZMQK6\" data-sk=\"tooltip_parent\">this form</a> for support.</span></p>\n<p>Pinterest will consider qualified applicants with arrest and conviction records for positions in accordance with the San Francisco Fair Chance Ordinance, the Los Angeles Fair Chance Ordinance, and other applicable state or local laws.&nbsp;</p>\n<p>Pinterest also participates in the E-Verify program in certain locations, as required by law.&nbsp; See <a href=\"https://www.e-verify.gov/sites/default/files/everify/posters/EVerifyParticipationPoster.pdf\">https://www.e-verify.gov/sites/default/files/everify/posters/EVerifyParticipationPoster.pdf</a> and <a href=\"https://www.e-verify.gov/sites/default/files/everify/posters/IER_RighttoWorkPoster.pdf\">https://www.e-verify.gov/sites/default/files/everify/posters/IER_RighttoWorkPoster.pdf</a>&nbsp;</p>",
+  "questions": [
+   {
+    "id": 29787,
+    "label": "Gender",
+    "required": true,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 181619,
+      "label": "Male",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 181620,
+      "label": "Female",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 181621,
+      "label": "I don't wish to answer",
+      "free_form": false,
+      "decline_to_answer": true
+     }
+    ]
+   }
+  ]
+ },
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Preferred First Name",
+   "required": false,
+   "fields": [
+    {
+     "name": "preferred_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": false,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please select your country of residence from the list below. Pinterest typically requires employees to work and reside in the country of their employment. Certain geographies may also have provincial requirements.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68724813",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Australia",
+       "value": 748928126
+      },
+      {
+       "label": "Brazil",
+       "value": 748928127
+      },
+      {
+       "label": "Canada",
+       "value": 748928128
+      },
+      {
+       "label": "France",
+       "value": 748928129
+      },
+      {
+       "label": "Germany",
+       "value": 748928130
+      },
+      {
+       "label": "Ireland",
+       "value": 748928131
+      },
+      {
+       "label": "Italy",
+       "value": 748928132
+      },
+      {
+       "label": "Japan",
+       "value": 748928133
+      },
+      {
+       "label": "Mexico",
+       "value": 748928134
+      },
+      {
+       "label": "Netherlands",
+       "value": 748928135
+      },
+      {
+       "label": "Singapore",
+       "value": 748928136
+      },
+      {
+       "label": "Spain",
+       "value": 748928137
+      },
+      {
+       "label": "Sweden",
+       "value": 748928138
+      },
+      {
+       "label": "Switzerland",
+       "value": 748928139
+      },
+      {
+       "label": "United Kingdom",
+       "value": 748928140
+      },
+      {
+       "label": "USA",
+       "value": 748928141
+      },
+      {
+       "label": "Not Listed",
+       "value": 748928142
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are you legally authorized to work in the country in which you are applying for a position?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68724814",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Will you now or in the future require employer sponsorship or other employer assistance to obtain, extend, or maintain authorization to work in the country in which you are applying for a position?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68724815",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If you do require employee sponsorship or assistance for work authorization, please list the type of support you may require.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68724816",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "This role applies only to students currently enrolled in a school or education program. Are you currently enrolled in a school or education program? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68724818",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "This role is hybrid and requires some in-office attendance. Are you able to commute to our office for in-person work?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68724819",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What type of engineering are you primarily interested in?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68724820",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Mobile",
+       "value": 748928118
+      },
+      {
+       "label": "Security",
+       "value": 748928119
+      },
+      {
+       "label": "Backend",
+       "value": 748928120
+      },
+      {
+       "label": "Full Stack",
+       "value": 748928121
+      },
+      {
+       "label": "Web",
+       "value": 748928122
+      },
+      {
+       "label": "Front End",
+       "value": 748928123
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "By June 2029, will you have obtained, or do you expect to obtain, a Bachelor’s in Computer Science or a related field relevant to the role you are applying for, from an accredited four-year institution?\n",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_68724821",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "LinkedIn Profile",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68724811",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Website",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_68724812",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1884 @@
+{
+ "absolute_url": "https://boards.greenhouse.io/spacex/jobs/8621757002?gh_jid=8621757002",
+ "data_compliance": [
+  {
+   "type": "gdpr",
+   "requires_consent": false,
+   "requires_processing_consent": false,
+   "requires_retention_consent": false,
+   "retention_period": null,
+   "demographic_data_consent_applies": false
+  }
+ ],
+ "education": "education_required",
+ "internal_job_id": 6443169002,
+ "location": {
+  "name": "Flexible - Any SpaceX Site"
+ },
+ "metadata": [
+  {
+   "id": 4010460002,
+   "name": "Employment Type",
+   "value": "Intern",
+   "value_type": "single_select"
+  },
+  {
+   "id": 4026103002,
+   "name": "Discipline",
+   "value": "College and University - Internships and Co-Ops",
+   "value_type": "single_select"
+  },
+  {
+   "id": 28070425002,
+   "name": "Program",
+   "value": [
+    "Corporate",
+    "Dragon",
+    "Falcon",
+    "Starlink",
+    "Starshield",
+    "Starship"
+   ],
+   "value_type": "multi_select"
+  }
+ ],
+ "id": 8621757002,
+ "updated_at": "2026-09-29T17:52:51-04:00",
+ "requisition_id": "6443169002",
+ "title": "Summer 2027 Software Engineering Internship/Co-op",
+ "company_name": "SpaceX",
+ "first_published": "2026-08-03T13:41:40-04:00",
+ "language": "en",
+ "application_deadline": null,
+ "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;SpaceX was founded under the belief that a future where humanity is out exploring the stars is fundamentally more exciting than one where we are not. Today SpaceX is actively developing the technologies to make this possible, with the ultimate goal of&amp;nbsp;enabling human life on Mars.&lt;/p&gt;&lt;/div&gt;&lt;p&gt;&lt;strong&gt;SUMMER 2027 SOFTWARE ENGINEERING INTERNSHIP/CO-OP&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;SpaceX seeks extraordinary students to join us for software engineering roles in Summer 2027. As a software intern, you will work closely with your mentor and other employees who will help you apply your knowledge and grow your skills on projects that have a significant impact. You’ll also get to have some fun and network with other interns and employees through optional social and professional events. If you’ve demonstrated a commitment to academic success and motivation to apply your knowledge outside of the classroom, you are a great candidate! Aerospace experience is not required to be successful here - rather we look for smart, motivated, collaborative engineers who love solving problems and want to make an impact on a super inspiring mission.&lt;/p&gt;\n&lt;p&gt;Internships are available with a variety of software engineering teams across the company at Bastrop, TX; Brownsville, TX; Cape Canaveral, FL; Hawthorne (Los Angeles), CA; Irvine, CA; McGregor (Waco), TX; Palo Alto, CA; and Redmond (Seattle), WA.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;BASIC QUALIFICATIONS:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Must be enrolled in a bachelor’s degree or graduate program&lt;/li&gt;\n&lt;li&gt;3+ months of software programming or development experience&lt;/li&gt;\n&lt;li&gt;Software coding experience in one or more of the following: C, C++, C#, Java, JavaScript, Python&lt;/li&gt;\n&lt;li&gt;Applicant for this intern position must be a (i) U.S. citizen or national, (ii) U.S. lawful permanent resident (e.g., green card holder), (iii) Refugee under 8 U.S.C. § 1157, or (iv) Asylee under 8 U.S.C. § 1158.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;PREFERRED SKILLS AND EXPERIENCE:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;GPA of 3.5 or above&lt;/li&gt;\n&lt;li&gt;6+ months experience developing and deploying software that has been used on real-world applications and projects&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Strong fundamental knowledge of computer architecture and networks&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Experience with software documentation, creating system diagrams, and enumerating software requirements&lt;/li&gt;\n&lt;li&gt;Strong skills in debugging, performance optimization and unit testing&lt;/li&gt;\n&lt;li&gt;Strong interpersonal skills (examples: leading a student organization or working successfully in teams)&lt;/li&gt;\n&lt;li&gt;Ability to work effectively in a dynamic environment with changing needs and requirements&lt;/li&gt;\n&lt;li&gt;Ability to work independently and in a team, take initiative, and communicate effectively&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;ADDITIONAL REQUIREMENTS:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Able to work full time, onsite for a minimum of 12 consecutive weeks beginning in May or June 2027&lt;/li&gt;\n&lt;li&gt;Able to provide own transportation for positions at Brownsville, Cape Canaveral and McGregor locations&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;COMPENSATION AND BENEFITS:&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;Pay Range:&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;Software Engineering Intern/Freshman/Sophomore: $30.00/hour&amp;nbsp;&amp;nbsp;&amp;nbsp; &lt;br&gt;Software Engineering Intern/Junior/Senior: $34.00/hour&amp;nbsp;&amp;nbsp;&amp;nbsp; &lt;br&gt;Software Engineering Intern/Completed Bachelor&#39;s: $36.00/hour&amp;nbsp;&amp;nbsp;&amp;nbsp; &lt;br&gt;Software Engineering Intern/Completed Master&#39;s: $38.00/hour&amp;nbsp;&amp;nbsp;&amp;nbsp; &lt;br&gt;Software Engineering Intern/Completed PhD: $40.00/hour&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;Your salary will be determined by academic level. Pay is just one part of your total rewards package at SpaceX. You may also be eligible for a stipend to subsidize relocation costs, as well as access to our comprehensive medical coverage and a 401(k) retirement plan. Students joining SpaceX through our internship program will receive the opportunity to attend presentations from company leaders, social and networking events, as well as professional and personal development trainings. Interns are also eligible for paid company holidays. SpaceX offers 10 or more paid holidays per year.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;PROGRAM DESCRIPTION:&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;&lt;u&gt;VEHICLE&lt;/u&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;&lt;strong&gt;DRAGON&lt;/strong&gt;: The Dragon spacecraft is capable of carrying up to 7 passengers to and from Earth orbit, and beyond. It is the only spacecraft currently flying that is capable of returning significant amounts of cargo to Earth and is the first private spacecraft to take humans to the space station.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;FALCON&lt;/strong&gt;: The Falcon program tackles space exploration’s toughest problems through the ongoing development of our reusable launch vehicles, Falcon 9 and Falcon Heavy. These vehicles are currently responsible for delivering commercial, national security, and NASA satellites into orbit, as well as supply critical science, supplies, and crew to the International Space Station.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;STARSHIP:&lt;/strong&gt;&amp;nbsp;The Starship spacecraft and Super Heavy rocket – collectively referred to as Starship – represent a fully reusable transportation system designed to carry both crew and cargo to Earth orbit, the Moon, Mars and beyond. Starship is the world’s most powerful launch vehicle ever developed, designed to carry more than 100 metric tonnes to orbit in a fully reusable configuration and powered by our Raptor and Raptor Vacuum (RVac) engines, which are designed for use in the vacuum of space.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;&lt;u&gt;SATELLITE / SPACEXAI&lt;/u&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;&lt;strong&gt;STARLINK:&lt;/strong&gt;&amp;nbsp;Starlink is the world’s largest satellite constellation and is providing fast, reliable internet to millions of users worldwide. We design, build, test, and operate all parts of the system, including thousands of satellites, consumer receivers, and the software that brings it all together. Our Starlink teams are also undertaking SpaceX&#39;s next-generation mobile network, Starlink Mobile, connecting human beings all around the globe anywhere they can see the sky.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;STARSHIELD&lt;/strong&gt;&amp;nbsp;- Starshield leverages SpaceX’s Starlink technology and launch capability to support national security efforts. While Starlink is designed for consumer and commercial use, Starshield is designed for government use, with an initial focus on earth observation, communications, and hosted payloads.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;SPACEXAI - &lt;/strong&gt;SpaceXAI’s mission is to create AI systems that can accurately understand the universe and aid humanity in its pursuit of knowledge. This includes Grok, the frontier AI model for everything you need, trained on the world&#39;s largest supercluster, and developing Starmind, a new constellation of satellites capturing solar energy in space to power low-cost, high-performance AI compute for Earth.&lt;/li&gt;\n&lt;/ul&gt;&lt;div class=&quot;content-conclusion&quot;&gt;&lt;p&gt;&lt;strong&gt;ITAR REQUIREMENTS:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;To conform to U.S. Government export regulations, applicant must be a (i) U.S. citizen or national, (ii) U.S. lawful, permanent resident (aka green card holder), (iii) Refugee under 8 U.S.C. § 1157, or (iv) Asylee under 8 U.S.C. § 1158, or be eligible to obtain the required authorizations from the U.S. Department of State. Learn more about the ITAR &lt;a href=&quot;https://www.pmddtc.state.gov/?id=ddtc_kb_article_page&amp;amp;sys_id=24d528fddbfc930044f9ff621f961987&quot;&gt;here&lt;/a&gt;. &amp;nbsp;&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;SpaceX is an Equal Opportunity Employer; employment with SpaceX is governed on the basis of merit, competence and qualifications and will not be influenced in any manner by race, color, religion, gender, national origin/ethnicity, veteran status, disability status, age, sexual orientation, gender identity, marital status, mental or physical disability or any other legally protected status.&lt;/p&gt;\n&lt;p&gt;Applicants wishing to view a copy of SpaceX’s Affirmative Action Plan for veterans and individuals with disabilities, or applicants requiring reasonable accommodation to the application/interview process should reach out to&amp;nbsp;&lt;a href=&quot;mailto:EEOCompliance@spacex.com&quot;&gt;EEOCompliance@spacex.com&lt;/a&gt;&lt;em&gt;.&amp;nbsp;&lt;/em&gt;&lt;/p&gt;&lt;/div&gt;",
+ "departments": [
+  {
+   "id": 4013000002,
+   "name": "Internships",
+   "child_ids": [],
+   "parent_id": null
+  }
+ ],
+ "offices": [
+  {
+   "id": 4057604002,
+   "name": "Bastrop, TX",
+   "location": "Bastrop, TX, United States",
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 4000991002,
+   "name": "Cape Canaveral, FL",
+   "location": "Cape Canaveral, FL, United States",
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 4000990002,
+   "name": "Hawthorne, CA",
+   "location": "Hawthorne, CA, United States",
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 4009128002,
+   "name": "Irvine, CA",
+   "location": "Irvine, California, United States",
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 4000993002,
+   "name": "McGregor, TX",
+   "location": "McGregor, TX, United States",
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 4135873002,
+   "name": "Palo Alto - 1200",
+   "location": null,
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 4001177002,
+   "name": "Redmond, WA",
+   "location": "Redmond, WA, United States",
+   "child_ids": [],
+   "parent_id": null
+  },
+  {
+   "id": 4001111002,
+   "name": "Starbase, TX",
+   "location": "Brownsville, TX, United States",
+   "child_ids": [],
+   "parent_id": null
+  }
+ ],
+ "ai_disclaimer": null,
+ "include_ai_disclaimer": null,
+ "ai_opt_out_request_url": null,
+ "compliance": [
+  {
+   "type": "eeoc",
+   "questions": [
+    {
+     "required": false,
+     "label": "VeteranStatus",
+     "fields": [
+      {
+       "name": "veteran_status",
+       "type": "multi_value_single_select",
+       "values": [
+        {
+         "label": "I don't wish to answer",
+         "value": "3"
+        },
+        {
+         "label": "I identify as one or more of the classifications of a protected veteran",
+         "value": "2"
+        },
+        {
+         "label": "I am not a protected veteran",
+         "value": "1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "description": "&lt;p&gt;\n  If you believe you belong to any of the categories of protected veterans listed below, please indicate by making the appropriate selection.\n  As a government contractor subject to the Vietnam Era Veterans&#39; Readjustment Assistance Act (VEVRAA), we request this information in order to measure\n  the effectiveness of the outreach and positive recruitment efforts we undertake pursuant to VEVRAA. Classification of protected categories\n  is as follows:\n&lt;/p&gt;\n&lt;p&gt;A &quot;disabled veteran&quot; is one of the following: a veteran of the U.S. military, ground, naval or air service who is entitled to compensation (or who but for the receipt of military retired pay would be entitled to compensation) under laws administered by the Secretary of Veterans Affairs; or a person who was discharged or released from active duty because of a service-connected disability.&lt;/p&gt;\n&lt;p&gt;A &quot;recently separated veteran&quot; means any veteran during the three-year period beginning on the date of such veteran&#39;s discharge or release from active duty in the U.S. military, ground, naval, or air service.&lt;/p&gt;\n&lt;p&gt;An &quot;active duty wartime or campaign badge veteran&quot; means a veteran who served on active duty in the U.S. military, ground, naval or air service during a war, or in a campaign or expedition for which a campaign badge has been authorized under the laws administered by the Department of Defense.&lt;/p&gt;\n&lt;p&gt;An &quot;Armed forces service medal veteran&quot; means a veteran who, while serving on active duty in the U.S. military, ground, naval or air service, participated in a United States military operation for which an Armed Forces service medal was awarded pursuant to Executive Order 12985.&lt;/p&gt;\n"
+  },
+  {
+   "type": "eeoc",
+   "questions": [
+    {
+     "required": false,
+     "label": "Race",
+     "fields": [
+      {
+       "name": "race",
+       "type": "multi_value_single_select",
+       "values": [
+        {
+         "label": "Decline To Self Identify",
+         "value": "8"
+        },
+        {
+         "label": "Two or More Races",
+         "value": "7"
+        },
+        {
+         "label": "Native Hawaiian or Other Pacific Islander",
+         "value": "6"
+        },
+        {
+         "label": "White",
+         "value": "5"
+        },
+        {
+         "label": "Hispanic or Latino",
+         "value": "4"
+        },
+        {
+         "label": "Black or African American",
+         "value": "3"
+        },
+        {
+         "label": "Asian",
+         "value": "2"
+        },
+        {
+         "label": "American Indian or Alaskan Native",
+         "value": "1"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "required": false,
+     "label": "Gender",
+     "fields": [
+      {
+       "name": "gender",
+       "type": "multi_value_single_select",
+       "values": [
+        {
+         "label": "Decline To Self Identify",
+         "value": "3"
+        },
+        {
+         "label": "Female",
+         "value": "2"
+        },
+        {
+         "label": "Male",
+         "value": "1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "description": "&lt;h3&gt;&lt;strong&gt;Voluntary Self-Identification&lt;/strong&gt;&lt;/h3&gt;&lt;br/&gt;&lt;p&gt;For government reporting purposes, we ask candidates to respond to the below self-identification survey.\nCompletion of the form is entirely voluntary. Whatever your decision, it will not be considered in the hiring\nprocess or thereafter. Any information that you do provide will be recorded and maintained in a\nconfidential file.&lt;/p&gt;\n\n&lt;p&gt;As set forth in SpaceX’s Equal Employment Opportunity policy,\nwe do not discriminate on the basis of any protected group status under any applicable law.&lt;/p&gt;\n"
+  }
+ ],
+ "demographic_questions": null,
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Preferred First Name",
+   "required": false,
+   "fields": [
+    {
+     "name": "preferred_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": false,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please provide a summary highlighting your top two exceptional academic and/or professional accomplishments. Ideally, the examples you share will be a reflection of your most highly technical accomplishments and demonstrate why you are a top candidate for SpaceX.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206182002",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "LinkedIn Profile",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37206184002",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>Attach additional content you'd like us to review with your application. Please combine multiple attachments into a single .zip file.</p>",
+   "label": "Portfolio",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37206185002",
+     "type": "input_file",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>p</p>",
+   "label": "Please select your enrollment status:",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206186002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I will be enrolled in a bachelor’s degree program by the start of employment",
+       "value": 247232874002
+      },
+      {
+       "label": "I will be enrolled in a graduate degree program by the start of employment",
+       "value": 247232875002
+      },
+      {
+       "label": "None of the above",
+       "value": 247232876002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please select the month you will be able to start your internship.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206187002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "January",
+       "value": 247232877002
+      },
+      {
+       "label": "February",
+       "value": 247232878002
+      },
+      {
+       "label": "March",
+       "value": 247232879002
+      },
+      {
+       "label": "April",
+       "value": 247232880002
+      },
+      {
+       "label": "May",
+       "value": 247232881002
+      },
+      {
+       "label": "June",
+       "value": 247232882002
+      },
+      {
+       "label": "July",
+       "value": 247232883002
+      },
+      {
+       "label": "August",
+       "value": 247232884002
+      },
+      {
+       "label": "September",
+       "value": 247232885002
+      },
+      {
+       "label": "October",
+       "value": 247232886002
+      },
+      {
+       "label": "November",
+       "value": 247232887002
+      },
+      {
+       "label": "December",
+       "value": 247232888002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How much experience in C programming language do you have? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206188002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Less than 3 months",
+       "value": 247232889002
+      },
+      {
+       "label": "3-5 months",
+       "value": 247232890002
+      },
+      {
+       "label": "6-9 months",
+       "value": 247232891002
+      },
+      {
+       "label": "10 months +",
+       "value": 247232892002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How much experience in C++ programming language do you have? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206189002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Less than 3 months",
+       "value": 247232893002
+      },
+      {
+       "label": "3-5 months",
+       "value": 247232894002
+      },
+      {
+       "label": "6-9 months",
+       "value": 247232895002
+      },
+      {
+       "label": "10 months +",
+       "value": 247232896002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How much experience in C# programming language do you have? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206190002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Less than 3 months",
+       "value": 247232897002
+      },
+      {
+       "label": "3-5 months",
+       "value": 247232898002
+      },
+      {
+       "label": "6-9 months",
+       "value": 247232899002
+      },
+      {
+       "label": "10 months +",
+       "value": 247232900002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How much experience in Java programming language do you have?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206191002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Less than 3 months",
+       "value": 247232901002
+      },
+      {
+       "label": "3-5 months",
+       "value": 247232902002
+      },
+      {
+       "label": "6-9 months",
+       "value": 247232903002
+      },
+      {
+       "label": "10 months +",
+       "value": 247232904002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How much experience in JavaScript (JS) programming language do you have? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206192002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Less than 3 months",
+       "value": 247232905002
+      },
+      {
+       "label": "3-5 months",
+       "value": 247232906002
+      },
+      {
+       "label": "6-9 months",
+       "value": 247232907002
+      },
+      {
+       "label": "10 months +",
+       "value": 247232908002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How much experience in Python programming language do you have? ",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206193002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Less than 3 months",
+       "value": 247232909002
+      },
+      {
+       "label": "3-5 months",
+       "value": 247232910002
+      },
+      {
+       "label": "6-9 months",
+       "value": 247232911002
+      },
+      {
+       "label": "10 months +",
+       "value": 247232912002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>Please convert your GPA to a 4.0 scale. Select \"Not Applicable\" if you do not have an undergraduate GPA.</p>",
+   "label": "GPA (Undergraduate)",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206194002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Not applicable/Do not recall",
+       "value": 247232913002
+      },
+      {
+       "label": "4.0 out of 4.0",
+       "value": 247232914002
+      },
+      {
+       "label": "3.9 out of 4.0",
+       "value": 247232915002
+      },
+      {
+       "label": "3.8 out of 4.0",
+       "value": 247232916002
+      },
+      {
+       "label": "3.7 out of 4.0",
+       "value": 247232917002
+      },
+      {
+       "label": "3.6 out of 4.0",
+       "value": 247232918002
+      },
+      {
+       "label": "3.5 out of 4.0",
+       "value": 247232919002
+      },
+      {
+       "label": "3.4 out of 4.0",
+       "value": 247232920002
+      },
+      {
+       "label": "3.3 out of 4.0",
+       "value": 247232921002
+      },
+      {
+       "label": "3.2 out of 4.0",
+       "value": 247232922002
+      },
+      {
+       "label": "3.1 out of 4.0",
+       "value": 247232923002
+      },
+      {
+       "label": "3.0 out of 4.0",
+       "value": 247232924002
+      },
+      {
+       "label": "Below 3.0 out of 4.0",
+       "value": 247232925002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>Select \"Not Applicable\" if you do not have a graduate GPA.</p>",
+   "label": "GPA (Graduate)",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206195002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Other/Not Applicable",
+       "value": 247232926002
+      },
+      {
+       "label": "4.0 out of 4.0",
+       "value": 247232927002
+      },
+      {
+       "label": "3.9 out of 4.0",
+       "value": 247232928002
+      },
+      {
+       "label": "3.8 out of 4.0",
+       "value": 247232929002
+      },
+      {
+       "label": "3.7 out of 4.0",
+       "value": 247232930002
+      },
+      {
+       "label": "3.6 out of 4.0",
+       "value": 247232931002
+      },
+      {
+       "label": "3.5 out of 4.0",
+       "value": 247232932002
+      },
+      {
+       "label": "3.4 out of 4.0",
+       "value": 247232933002
+      },
+      {
+       "label": "3.3 out of 4.0",
+       "value": 247232934002
+      },
+      {
+       "label": "3.2 out of 4.0",
+       "value": 247232935002
+      },
+      {
+       "label": "3.1 out of 4.0",
+       "value": 247232936002
+      },
+      {
+       "label": "3.0 out of 4.0",
+       "value": 247232937002
+      },
+      {
+       "label": "Below 3.0 out of 4.0",
+       "value": 247232938002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>Select \"Not Applicable\" if you do not have a doctorate GPA.</p>",
+   "label": "GPA (Doctorate)",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206196002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Not applicable/Do not recall",
+       "value": 247232939002
+      },
+      {
+       "label": "4.0 out of 4.0",
+       "value": 247232940002
+      },
+      {
+       "label": "3.9 out of 4.0",
+       "value": 247232941002
+      },
+      {
+       "label": "3.8 out of 4.0",
+       "value": 247232942002
+      },
+      {
+       "label": "3.7 out of 4.0",
+       "value": 247232943002
+      },
+      {
+       "label": "3.6 out of 4.0",
+       "value": 247232944002
+      },
+      {
+       "label": "3.5 out of 4.0",
+       "value": 247232945002
+      },
+      {
+       "label": "3.4 out of 4.0",
+       "value": 247232946002
+      },
+      {
+       "label": "3.3 out of 4.0",
+       "value": 247232947002
+      },
+      {
+       "label": "3.2 out of 4.0",
+       "value": 247232948002
+      },
+      {
+       "label": "3.1 out of 4.0",
+       "value": 247232949002
+      },
+      {
+       "label": "3.0 out of 4.0",
+       "value": 247232950002
+      },
+      {
+       "label": "Below 3.0 out of 4.0",
+       "value": 247232951002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>Please indicate your test score on the 1600 or 2400 scale. Select \"Did not take\" if you have not taken the SAT.</p>",
+   "label": "SAT Score",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206197002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Did not take/Do not recall",
+       "value": 247232952002
+      },
+      {
+       "label": "1600 out of 1600",
+       "value": 247232953002
+      },
+      {
+       "label": "1590 out of 1600",
+       "value": 247232954002
+      },
+      {
+       "label": "1580 out of 1600",
+       "value": 247232955002
+      },
+      {
+       "label": "1570 out of 1600",
+       "value": 247232956002
+      },
+      {
+       "label": "1560 out of 1600",
+       "value": 247232957002
+      },
+      {
+       "label": "1550 out of 1600",
+       "value": 247232958002
+      },
+      {
+       "label": "1540 out of 1600",
+       "value": 247232959002
+      },
+      {
+       "label": "1530 out of 1600",
+       "value": 247232960002
+      },
+      {
+       "label": "1520 out of 1600",
+       "value": 247232961002
+      },
+      {
+       "label": "1510 out of 1600",
+       "value": 247232962002
+      },
+      {
+       "label": "1500 out of 1600",
+       "value": 247232963002
+      },
+      {
+       "label": "1490 out of 1600",
+       "value": 247232964002
+      },
+      {
+       "label": "1480 out of 1600",
+       "value": 247232965002
+      },
+      {
+       "label": "1470 out of 1600",
+       "value": 247232966002
+      },
+      {
+       "label": "1460 out of 1600",
+       "value": 247232967002
+      },
+      {
+       "label": "1450 out of 1600",
+       "value": 247232968002
+      },
+      {
+       "label": "1440 out of 1600",
+       "value": 247232969002
+      },
+      {
+       "label": "1430 out of 1600",
+       "value": 247232970002
+      },
+      {
+       "label": "1420 out of 1600",
+       "value": 247232971002
+      },
+      {
+       "label": "1410 out of 1600",
+       "value": 247232972002
+      },
+      {
+       "label": "1400 out of 1600",
+       "value": 247232973002
+      },
+      {
+       "label": "1390 out of 1600",
+       "value": 247232974002
+      },
+      {
+       "label": "1380 out of 1600",
+       "value": 247232975002
+      },
+      {
+       "label": "1370 out of 1600",
+       "value": 247232976002
+      },
+      {
+       "label": "1360 out of 1600",
+       "value": 247232977002
+      },
+      {
+       "label": "1350 out of 1600",
+       "value": 247232978002
+      },
+      {
+       "label": "1340 out of 1600",
+       "value": 247232979002
+      },
+      {
+       "label": "1330 out of 1600",
+       "value": 247232980002
+      },
+      {
+       "label": "1320 out of 1600",
+       "value": 247232981002
+      },
+      {
+       "label": "1310 out of 1600",
+       "value": 247232982002
+      },
+      {
+       "label": "1300 out of 1600",
+       "value": 247232983002
+      },
+      {
+       "label": "1290 out of 1600",
+       "value": 247232984002
+      },
+      {
+       "label": "1280 out of 1600",
+       "value": 247232985002
+      },
+      {
+       "label": "1270 out of 1600",
+       "value": 247232986002
+      },
+      {
+       "label": "1260 out of 1600",
+       "value": 247232987002
+      },
+      {
+       "label": "1250 out of 1600",
+       "value": 247232988002
+      },
+      {
+       "label": "1240 out of 1600",
+       "value": 247232989002
+      },
+      {
+       "label": "1230 out of 1600",
+       "value": 247232990002
+      },
+      {
+       "label": "1220 out of 1600",
+       "value": 247232991002
+      },
+      {
+       "label": "1210 out of 1600",
+       "value": 247232992002
+      },
+      {
+       "label": "1200 out of 1600",
+       "value": 247232993002
+      },
+      {
+       "label": "1190 out of 1600",
+       "value": 247232994002
+      },
+      {
+       "label": "1180 out of 1600",
+       "value": 247232995002
+      },
+      {
+       "label": "1170 out of 1600",
+       "value": 247232996002
+      },
+      {
+       "label": "1160 out of 1600",
+       "value": 247232997002
+      },
+      {
+       "label": "1150 out of 1600",
+       "value": 247232998002
+      },
+      {
+       "label": "1140 out of 1600",
+       "value": 247232999002
+      },
+      {
+       "label": "1130 out of 1600",
+       "value": 247233000002
+      },
+      {
+       "label": "1120 out of 1600",
+       "value": 247233001002
+      },
+      {
+       "label": "1110 out of 1600",
+       "value": 247233002002
+      },
+      {
+       "label": "1100 out of 1600",
+       "value": 247233003002
+      },
+      {
+       "label": "1090 out of 1600",
+       "value": 247233004002
+      },
+      {
+       "label": "1080 out of 1600",
+       "value": 247233005002
+      },
+      {
+       "label": "1070 out of 1600",
+       "value": 247233006002
+      },
+      {
+       "label": "1060 out of 1600",
+       "value": 247233007002
+      },
+      {
+       "label": "1050 out of 1600",
+       "value": 247233008002
+      },
+      {
+       "label": "1040 out of 1600",
+       "value": 247233009002
+      },
+      {
+       "label": "1030 out of 1600",
+       "value": 247233010002
+      },
+      {
+       "label": "1020 out of 1600",
+       "value": 247233011002
+      },
+      {
+       "label": "1010 out of 1600",
+       "value": 247233012002
+      },
+      {
+       "label": "1000 out of 1600",
+       "value": 247233013002
+      },
+      {
+       "label": "Below 1000 out of 1600",
+       "value": 247233014002
+      },
+      {
+       "label": "-------------------",
+       "value": 247233015002
+      },
+      {
+       "label": "2400 out of 2400",
+       "value": 247233016002
+      },
+      {
+       "label": "2390 out of 2400",
+       "value": 247233017002
+      },
+      {
+       "label": "2380 out of 2400",
+       "value": 247233018002
+      },
+      {
+       "label": "2370 out of 2400",
+       "value": 247233019002
+      },
+      {
+       "label": "2360 out of 2400",
+       "value": 247233020002
+      },
+      {
+       "label": "2350 out of 2400",
+       "value": 247233021002
+      },
+      {
+       "label": "2340 out of 2400",
+       "value": 247233022002
+      },
+      {
+       "label": "2330 out of 2400",
+       "value": 247233023002
+      },
+      {
+       "label": "2320 out of 2400",
+       "value": 247233024002
+      },
+      {
+       "label": "2310 out of 2400",
+       "value": 247233025002
+      },
+      {
+       "label": "2300 out of 2400",
+       "value": 247233026002
+      },
+      {
+       "label": "2290 out of 2400",
+       "value": 247233027002
+      },
+      {
+       "label": "2280 out of 2400",
+       "value": 247233028002
+      },
+      {
+       "label": "2270 out of 2400",
+       "value": 247233029002
+      },
+      {
+       "label": "2260 out of 2400",
+       "value": 247233030002
+      },
+      {
+       "label": "2250 out of 2400",
+       "value": 247233031002
+      },
+      {
+       "label": "2240 out of 2400",
+       "value": 247233032002
+      },
+      {
+       "label": "2230 out of 2400",
+       "value": 247233033002
+      },
+      {
+       "label": "2220 out of 2400",
+       "value": 247233034002
+      },
+      {
+       "label": "2210 out of 2400",
+       "value": 247233035002
+      },
+      {
+       "label": "2200 out of 2400",
+       "value": 247233036002
+      },
+      {
+       "label": "2190 out of 2400",
+       "value": 247233037002
+      },
+      {
+       "label": "2180 out of 2400",
+       "value": 247233038002
+      },
+      {
+       "label": "2170 out of 2400",
+       "value": 247233039002
+      },
+      {
+       "label": "2160 out of 2400",
+       "value": 247233040002
+      },
+      {
+       "label": "2150 out of 2400",
+       "value": 247233041002
+      },
+      {
+       "label": "2140 out of 2400",
+       "value": 247233042002
+      },
+      {
+       "label": "2130 out of 2400",
+       "value": 247233043002
+      },
+      {
+       "label": "2120 out of 2400",
+       "value": 247233044002
+      },
+      {
+       "label": "2110 out of 2400",
+       "value": 247233045002
+      },
+      {
+       "label": "2100 out of 2400",
+       "value": 247233046002
+      },
+      {
+       "label": "2090 out of 2400",
+       "value": 247233047002
+      },
+      {
+       "label": "2080 out of 2400",
+       "value": 247233048002
+      },
+      {
+       "label": "2070 out of 2400",
+       "value": 247233049002
+      },
+      {
+       "label": "2060 out of 2400",
+       "value": 247233050002
+      },
+      {
+       "label": "2050 out of 2400",
+       "value": 247233051002
+      },
+      {
+       "label": "2040 out of 2400",
+       "value": 247233052002
+      },
+      {
+       "label": "2030 out of 2400",
+       "value": 247233053002
+      },
+      {
+       "label": "2020 out of 2400",
+       "value": 247233054002
+      },
+      {
+       "label": "2010 out of 2400",
+       "value": 247233055002
+      },
+      {
+       "label": "2000 out of 2400",
+       "value": 247233056002
+      },
+      {
+       "label": "1990 out of 2400",
+       "value": 247233057002
+      },
+      {
+       "label": "1980 out of 2400",
+       "value": 247233058002
+      },
+      {
+       "label": "1970 out of 2400",
+       "value": 247233059002
+      },
+      {
+       "label": "1960 out of 2400",
+       "value": 247233060002
+      },
+      {
+       "label": "1950 out of 2400",
+       "value": 247233061002
+      },
+      {
+       "label": "1940 out of 2400",
+       "value": 247233062002
+      },
+      {
+       "label": "1930 out of 2400",
+       "value": 247233063002
+      },
+      {
+       "label": "1920 out of 2400",
+       "value": 247233064002
+      },
+      {
+       "label": "1910 out of 2400",
+       "value": 247233065002
+      },
+      {
+       "label": "1900 out of 2400",
+       "value": 247233066002
+      },
+      {
+       "label": "1890 out of 2400",
+       "value": 247233067002
+      },
+      {
+       "label": "1880 out of 2400",
+       "value": 247233068002
+      },
+      {
+       "label": "1870 out of 2400",
+       "value": 247233069002
+      },
+      {
+       "label": "1860 out of 2400",
+       "value": 247233070002
+      },
+      {
+       "label": "1850 out of 2400",
+       "value": 247233071002
+      },
+      {
+       "label": "1840 out of 2400",
+       "value": 247233072002
+      },
+      {
+       "label": "1830 out of 2400",
+       "value": 247233073002
+      },
+      {
+       "label": "1820 out of 2400",
+       "value": 247233074002
+      },
+      {
+       "label": "1810 out of 2400",
+       "value": 247233075002
+      },
+      {
+       "label": "1800 out of 2400",
+       "value": 247233076002
+      },
+      {
+       "label": "1790 out of 2400",
+       "value": 247233077002
+      },
+      {
+       "label": "1780 out of 2400",
+       "value": 247233078002
+      },
+      {
+       "label": "1770 out of 2400",
+       "value": 247233079002
+      },
+      {
+       "label": "1760 out of 2400",
+       "value": 247233080002
+      },
+      {
+       "label": "1750 out of 2400",
+       "value": 247233081002
+      },
+      {
+       "label": "1740 out of 2400",
+       "value": 247233082002
+      },
+      {
+       "label": "1730 out of 2400",
+       "value": 247233083002
+      },
+      {
+       "label": "1720 out of 2400",
+       "value": 247233084002
+      },
+      {
+       "label": "1710 out of 2400",
+       "value": 247233085002
+      },
+      {
+       "label": "1700 out of 2400",
+       "value": 247233086002
+      },
+      {
+       "label": "1690 out of 2400",
+       "value": 247233087002
+      },
+      {
+       "label": "1680 out of 2400",
+       "value": 247233088002
+      },
+      {
+       "label": "1670 out of 2400",
+       "value": 247233089002
+      },
+      {
+       "label": "1660 out of 2400",
+       "value": 247233090002
+      },
+      {
+       "label": "1650 out of 2400",
+       "value": 247233091002
+      },
+      {
+       "label": "1640 out of 2400",
+       "value": 247233092002
+      },
+      {
+       "label": "1630 out of 2400",
+       "value": 247233093002
+      },
+      {
+       "label": "1620 out of 2400",
+       "value": 247233094002
+      },
+      {
+       "label": "1610 out of 2400",
+       "value": 247233095002
+      },
+      {
+       "label": "1600 out of 2400",
+       "value": 247233096002
+      },
+      {
+       "label": "1590 out of 2400",
+       "value": 247233097002
+      },
+      {
+       "label": "1580 out of 2400",
+       "value": 247233098002
+      },
+      {
+       "label": "1570 out of 2400",
+       "value": 247233099002
+      },
+      {
+       "label": "1560 out of 2400",
+       "value": 247233100002
+      },
+      {
+       "label": "1550 out of 2400",
+       "value": 247233101002
+      },
+      {
+       "label": "1540 out of 2400",
+       "value": 247233102002
+      },
+      {
+       "label": "1530 out of 2400",
+       "value": 247233103002
+      },
+      {
+       "label": "1520 out of 2400",
+       "value": 247233104002
+      },
+      {
+       "label": "1510 out of 2400",
+       "value": 247233105002
+      },
+      {
+       "label": "1500 out of 2400",
+       "value": 247233106002
+      },
+      {
+       "label": "Below 1500 out of 2400",
+       "value": 247233107002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>Select \"Did not take\" if you have not taken the ACT.</p>",
+   "label": "ACT Score",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206198002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Did not take/Do not recall",
+       "value": 247233108002
+      },
+      {
+       "label": "36 out of 36",
+       "value": 247233109002
+      },
+      {
+       "label": "35 out of 36",
+       "value": 247233110002
+      },
+      {
+       "label": "34 out of 36",
+       "value": 247233111002
+      },
+      {
+       "label": "33 out of 36",
+       "value": 247233112002
+      },
+      {
+       "label": "32 out of 36",
+       "value": 247233113002
+      },
+      {
+       "label": "31 out of 36",
+       "value": 247233114002
+      },
+      {
+       "label": "30 out of 36",
+       "value": 247233115002
+      },
+      {
+       "label": "29 out of 36",
+       "value": 247233116002
+      },
+      {
+       "label": "28 out of 36",
+       "value": 247233117002
+      },
+      {
+       "label": "27 out of 36",
+       "value": 247233118002
+      },
+      {
+       "label": "26 out of 36",
+       "value": 247233119002
+      },
+      {
+       "label": "25 out of 36",
+       "value": 247233120002
+      },
+      {
+       "label": "24 out of 36",
+       "value": 247233121002
+      },
+      {
+       "label": "23 out of 36",
+       "value": 247233122002
+      },
+      {
+       "label": "22 out of 36",
+       "value": 247233123002
+      },
+      {
+       "label": "21 out of 36",
+       "value": 247233124002
+      },
+      {
+       "label": "20 out of 36",
+       "value": 247233125002
+      },
+      {
+       "label": "Below 20 out of 36",
+       "value": 247233126002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are you a member of any of the following student groups?",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37206201002[]",
+     "type": "multi_value_multi_select",
+     "values": [
+      {
+       "label": "Amateur Radio Club",
+       "value": 247233141002
+      },
+      {
+       "label": "Autonomous Vehicles",
+       "value": 247233142002
+      },
+      {
+       "label": "Aero Club",
+       "value": 247233143002
+      },
+      {
+       "label": "Engineering Affinity Group",
+       "value": 247233144002
+      },
+      {
+       "label": "Hackathons",
+       "value": 247233145002
+      },
+      {
+       "label": "Hyperloop",
+       "value": 247233146002
+      },
+      {
+       "label": "Motorsport Competitions",
+       "value": 247233147002
+      },
+      {
+       "label": "Robotics Club",
+       "value": 247233148002
+      },
+      {
+       "label": "Rocket Club",
+       "value": 247233149002
+      },
+      {
+       "label": "Satellite Club",
+       "value": 247233150002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Other Student Group(s)",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37206202002",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>Refer to Program Descriptions above.</p>",
+   "label": "SpaceX Program Preference",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37455417002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Satellite / SpaceXAI",
+       "value": 250298556002
+      },
+      {
+       "label": "Vehicle",
+       "value": 250298557002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>This includes internships and full-time employment.</p>",
+   "label": "SpaceX & SpaceXAI Employment History",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206203002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I have never worked for SpaceX, SpaceXAI, xAI, X, or Twitter",
+       "value": 249288191002
+      },
+      {
+       "label": "I am a former SpaceX, SpaceXAI, xAI, X, or Twitter employee",
+       "value": 249288196002
+      },
+      {
+       "label": "I am a current or former SpaceX, SpaceXAI, xAI, X, or Twitter Intern",
+       "value": 249288200002
+      },
+      {
+       "label": "I am a current SpaceX employee",
+       "value": 249288201002
+      },
+      {
+       "label": "I am a current SpaceXAI employee",
+       "value": 249288208002
+      },
+      {
+       "label": "I am currently working or have worked at a SpaceX, SpaceXAI, xAI, X, or Twitter facility for another employer (i.e. contracted by a third-party employer)",
+       "value": 249288212002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Can you perform all of the essential functions of this role with or without reasonable accommodations?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206204002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>If other, please specify below.</p>",
+   "label": "How did you hear about this job?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206205002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Campus - SpaceX event (indicate below)",
+       "value": 247233157002
+      },
+      {
+       "label": "Careers site",
+       "value": 247233158002
+      },
+      {
+       "label": "Event (indicate below)",
+       "value": 247233159002
+      },
+      {
+       "label": "Friend or family (non-employee)",
+       "value": 247233160002
+      },
+      {
+       "label": "Glassdoor",
+       "value": 247233161002
+      },
+      {
+       "label": "I am a current SpaceX employee",
+       "value": 247233162002
+      },
+      {
+       "label": "Indeed",
+       "value": 247233163002
+      },
+      {
+       "label": "LinkedIn",
+       "value": 247233164002
+      },
+      {
+       "label": "News/Media",
+       "value": 247233165002
+      },
+      {
+       "label": "Other (indicate below)",
+       "value": 247233166002
+      },
+      {
+       "label": "Referred by SpaceX employee (name below)",
+       "value": 247233167002
+      },
+      {
+       "label": "Contacted by SpaceX recruiter (name below)",
+       "value": 247233168002
+      },
+      {
+       "label": "X/Twitter",
+       "value": 247233169002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please specify",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37206206002",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are you legally authorized to work in the United States?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206207002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I am authorized to work in the United States for any employer",
+       "value": 247233170002
+      },
+      {
+       "label": "I am authorized to work in the United States for my present employer only",
+       "value": 247233171002
+      },
+      {
+       "label": "I require sponsorship to work in the United States",
+       "value": 247233172002
+      },
+      {
+       "label": "I am not authorized to work in the United States",
+       "value": 247233173002
+      },
+      {
+       "label": "My status to work in the United States is unknown",
+       "value": 247233174002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p id=\"itar\">To conform to U.S. Government space technology export regulations, including the International Traffic in Arms Regulations (ITAR) you must be a U.S. citizen, lawful permanent resident of the U.S., protected individual as defined by 8 U.S.C. 1324b(a)(3), or eligible to obtain the required authorizations from the U.S. Department of State. Learn more about ITAR&nbsp;<u><a href=\"https://gov-relations.com/itar/\" target=\"_blank\" rel=\"noopener\">here</a></u>.</p>",
+   "label": "Citizenship Status",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_37206208002",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "(a) U.S. citizen or national of the United States",
+       "value": 247233175002
+      },
+      {
+       "label": "(b) U.S. lawful permanent resident",
+       "value": 247233176002
+      },
+      {
+       "label": "(c) Refugee under 8 U.S.C. 1157",
+       "value": 247233177002
+      },
+      {
+       "label": "(d) Asylee under 8 U.S.C. 1158",
+       "value": 247233178002
+      },
+      {
+       "label": "(e) Authorized to work in the United States under the Deferred Action for Childhood Arrivals (DACA) program",
+       "value": 247233179002
+      },
+      {
+       "label": "(f) Other (please explain)",
+       "value": 247233180002
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If (f) Other, please explain:",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_37206209002",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ]
+}
