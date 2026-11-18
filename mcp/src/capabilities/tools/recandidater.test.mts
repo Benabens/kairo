@@ -15,6 +15,15 @@ const ctx = (db: SupabaseClient = capDb().client, answers: Record<string, unknow
   testCtx({ db, clock: fixedClock(TODAY), answers });
 
 describe("outil recandidater (lecture)", () => {
+  it("bornée : offres par entreprise et nombre d'entreprises, dit quand la liste est coupée", async () => {
+    const one = await tool.run(ctx(), { offres_par_entreprise: 1 });
+    assert.equal(one.entreprises[0].offres.length, 1);
+    assert.equal(one.limite_atteinte, false);
+    const tous = await tool.run(ctx(), {});
+    assert.ok(tous.entreprises.every((e) => e.offres.length <= 3));
+    assert.doesNotMatch(tool.render(tous), /limite. plus grand/);
+  });
+
   it("entreprise qui a refusé : ses autres offres ouvertes, non suivies, 70+, alias du Réseau compris", async () => {
     const out = await tool.run(ctx(), {});
     assert.equal(out.entreprises.length, 1);

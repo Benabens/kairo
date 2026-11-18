@@ -14,6 +14,16 @@ export default defineTool({
   input: z.object({
     entreprise: z.string().max(200).optional().describe("Une entreprise (nom ou alias du Réseau) ; toutes celles qui ont refusé sinon."),
     note_min: z.number().int().min(1).max(100).optional().describe(`Note Kairo minimale des offres (défaut ${REPOSTULER_MIN_SCORE}).`),
+    limite: z
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .optional()
+      .describe(
+        "Entreprises au plus (défaut 10), les plus récemment refusées d'abord ; sans `entreprise`, seulement celles qui ont une offre.",
+      ),
+    offres_par_entreprise: z.number().int().min(1).max(10).optional().describe("Offres au plus par entreprise (défaut 3)."),
   }),
   output: z.object({
     entreprises: z.array(
@@ -32,6 +42,9 @@ export default defineTool({
         offres: z.array(opportunitySummary),
       }),
     ),
+    limite_atteinte: z
+      .boolean()
+      .describe("D'autres entreprises qui ont refusé ont aussi des offres : relancer avec `limite` plus grand ou `entreprise`."),
     autres_refus: z
       .array(z.string())
       .describe("Rempli seulement quand le nom demandé ne correspond à aucune entreprise qui a refusé : leurs noms exacts."),
@@ -39,14 +52,20 @@ export default defineTool({
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
-    const rows = await readRecandidatures(ctx.db, ctx.clock.today(), { entreprise: input.entreprise, noteMin: input.note_min });
+    const rows = await readRecandidatures(ctx.db, ctx.clock.today(), {
+      entreprise: input.entreprise,
+      noteMin: input.note_min,
+      limiteOffres: input.offres_par_entreprise ?? 3,
+      maxEntreprises: input.limite ?? 10,
+      avecOffresSeulement: !input.entreprise,
+    });
     // Nom tapé court (« Squarepoint » pour « Squarepoint Capital ») : jamais une ressemblance, mais
     // les noms exacts des entreprises qui ont refusé, pour que le modèle relance avec le bon.
     const autres =
       rows.length === 0 && input.entreprise
         ? (await readRecandidatures(ctx.db, ctx.clock.today(), { limiteOffres: 0 })).map((e) => e.entreprise)
         : [];
-    return { entreprises: rows.map(({ cles: _cles, ...e }) => e), autres_refus: autres };
+    return { entreprises: rows.map(({ cles: _cles, ...e }) => e), limite_atteinte: rows.limiteAtteinte === true, autres_refus: autres };
   },
 
   render(out) {
@@ -54,8 +73,11 @@ export default defineTool({
       return out.autres_refus.length > 0
         ? `Aucune entreprise de ce nom exact parmi celles qui t'ont refusé. Entreprises qui t'ont refusé : ${out.autres_refus.join(", ")} ` +
             "(relance `recandidater` avec le nom exact si c'est l'une d'elles)."
-        : "Aucune entreprise ne t'a refusé dans Kairo (aucune candidature au statut « Refusé »).";
+        : "Aucune offre à proposer chez les entreprises qui t'ont refusé (ou aucune candidature au statut « Refusé »).";
     }
+    const suite = out.limite_atteinte
+      ? "\n\n(D'autres entreprises qui t'ont refusé ont aussi des offres : relance avec `limite` plus grand ou une `entreprise`.)"
+      : "";
     return out.entreprises
       .map((e) => {
         const refus = e.refus.map((r) => `${r.titre}${r.refuse_le ? ` (${r.refuse_le})` : ""}`).join(" ; ");
@@ -69,6 +91,7 @@ export default defineTool({
           : "  (aucune offre ouverte qui correspond)";
         return `## ${e.entreprise}\nRefus : ${refus}\n${delai}\n${offres}`;
       })
-      .join("\n\n");
+      .join("\n\n")
+      .concat(suite);
   },
 });

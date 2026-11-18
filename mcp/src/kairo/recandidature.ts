@@ -128,8 +128,16 @@ function dedupe(rows: OpportunityRow[]): OpportunityRow[] {
 export async function readRecandidatures(
   sb: SupabaseClient,
   today: string,
-  opts: { entreprise?: string; noteMin?: number; limiteOffres?: number },
-): Promise<EntrepriseRefus[]> {
+  opts: {
+    entreprise?: string;
+    noteMin?: number;
+    limiteOffres?: number;
+    /** Arrêt après N entreprises retenues (les plus récemment refusées d'abord). */
+    maxEntreprises?: number;
+    /** Ne retenir que les entreprises qui ont au moins une offre à proposer. */
+    avecOffresSeulement?: boolean;
+  },
+): Promise<EntrepriseRefus[] & { limiteAtteinte?: boolean }> {
   const [apps, groups, reapplies] = await Promise.all([
     trackedApplications(sb, 500),
     aliasGroups(sb),
@@ -151,7 +159,7 @@ export async function readRecandidatures(
     byCompany.set(id, entry);
   }
   const minScore = opts.noteMin ?? REPOSTULER_MIN_SCORE;
-  const out: EntrepriseRefus[] = [];
+  const out: EntrepriseRefus[] & { limiteAtteinte?: boolean } = [];
   for (const e of [...byCompany.values()].sort((a, b) => b.last.localeCompare(a.last))) {
     const rule = (reapplies ?? []).find((r) => {
       const ks = chaines(r.keys);
@@ -164,6 +172,11 @@ export async function readRecandidatures(
     const possible = months !== null && e.last ? addMonths(e.last, months) : null;
     // `limiteOffres: 0` : seulement les entreprises (contrôle d'un outil d'écriture), sans lire leurs offres.
     const offers = opts.limiteOffres === 0 ? [] : await openOffers(sb, e.keys, [...e.spaces], today, minScore, tracked);
+    if (opts.avecOffresSeulement && offers.length === 0) continue;
+    if (opts.maxEntreprises !== undefined && out.length >= opts.maxEntreprises) {
+      out.limiteAtteinte = true;
+      break;
+    }
     out.push({
       entreprise: e.name,
       cles: e.keys,
