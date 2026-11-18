@@ -2443,6 +2443,11 @@ def main() -> None:
     ap.add_argument("--once", action="store_true", help="une passe puis sortie (LaunchAgent / CI)")
     ap.add_argument("--loop", action="store_true", help="tourne en continu (Railway)")
     ap.add_argument(
+        "--sans-captures",
+        action="store_true",
+        help="avec --loop : sans voie rapide (un worker --captures dédié la tient)",
+    )
+    ap.add_argument(
         "--captures",
         action="store_true",
         help="en continu, les notes de la Capture seulement (Mac du propriétaire)",
@@ -2503,7 +2508,9 @@ def main() -> None:
             limit=args.limit,
             stop=stop,
             log=lambda m: print(m, flush=True),
-            capture_client=db.get_client(),
+            # Mac : `com.ben.kairo-capture-worker` (--captures) tient déjà la voie rapide ;
+            # une seconde voie doublerait les sondes de la file (16/11).
+            capture_client=None if args.sans_captures else db.get_client(),
         )
         print("Arrêt demandé — worker arrêté proprement.", flush=True)
         return

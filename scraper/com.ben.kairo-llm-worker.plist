@@ -19,6 +19,7 @@
     <string>--loop</string>
     <string>--interval</string>
     <string>900</string>
+    <string>--sans-captures</string>
   </array>
   <key>WorkingDirectory</key>
   <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
