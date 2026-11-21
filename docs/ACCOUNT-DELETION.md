@@ -18,8 +18,11 @@ Garder l'`id` : c'est `<uid>` dans la suite.
 
 ## 1. Export (si la personne le demande, ou avant une suppression qu'elle pourrait regretter)
 
-Dans l'éditeur SQL de Supabase, une ligne JSON par table ; copier le résultat dans un fichier
-envoyé à l'adresse du compte.
+Depuis la 223, la personne exporte tout elle-même : « Exporter mes données » (Réglages › Compte &
+abonnement), abonné ou non — 78 tables, liens vers tous ses fichiers ; la liste fait foi dans
+`kairo_account_export_catalog()`. Le SQL ci-dessous, PARTIEL (15 tables), ne sert que si l'app est
+en panne : dans l'éditeur SQL de Supabase, une ligne JSON par table ; copier le résultat dans un
+fichier envoyé à l'adresse du compte.
 
 ```sql
 select jsonb_build_object(

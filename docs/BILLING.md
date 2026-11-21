@@ -17,8 +17,8 @@ répondent 402 (sauf déconnexion) ; les workers ne font plus aucun appel d'IA (
 du jour et l'e-mail du jour ne vont qu'aux abonnés. **Rien n'est effacé** : tout revient avec l'abonnement.
 
 **Ce qui reste ouvert** : sa ligne `subscription`, `/abonnement` (choix mensuel / annuel → Stripe Checkout, case CGV et
-renonciation à la rétractation), `/api/billing/*` (Checkout, portail, webhook), `/api/account/export` (ses données en
-JSON, migration 141, 3 par jour, avec un lien d'une heure vers le CV et le relevé déposés), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`. La suppression du compte
+renonciation à la rétractation), `/api/billing/*` (Checkout, portail, webhook), `/api/account/export` (toutes ses données en
+JSON, migration 223 : manifeste 3 par jour, puis `kairo_account_export_page` par curseur, sans `kairo_paywall_guard` — droit d'accès ; un lien d'une heure vers chaque fichier déposé, tous buckets), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`. La suppression du compte
 se demande par e-mail (CGU § 2), lien sur la page.
 
 **Abonnement en cours** — une seule règle, en SQL (`kairo_subscribed`), TS (`lib/paywall.ts`) et Python

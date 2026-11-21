@@ -325,6 +325,15 @@ export default function ConfidentialitePage() {
           depuis l&apos;adresse du compte : réponse sous un mois, sans frais.
         </p>
         <p>
+          Sans attendre de réponse, « Exporter mes données » (Réglages › Compte &amp; abonnement) télécharge,
+          abonné ou non, un fichier JSON des données de votre compte — candidatures, profil, Mon CV, Entretiens
+          et entraînement, Courrier, Leviers, Réseau, labos, notes des offres, journaux des calculs faits pour
+          vous — et un lien vers chacun de vos fichiers déposés. Le fichier dit aussi ce qui n&apos;y figure
+          pas et pourquoi : les secrets de connexion (jetons, empreintes), quelques compteurs internes et vos
+          réponses sensibles, gardées chiffrées, que nous vous transmettons sur demande écrite à l&apos;adresse
+          ci-dessus. Trois exports par jour au plus.
+        </p>
+        <p>
           Vous pouvez aussi saisir l&apos;autorité de contrôle : en France la CNIL (
           <a href="https://www.cnil.fr">cnil.fr</a>), en Suisse le Préposé fédéral à la protection des données et
           à la transparence (<a href="https://www.edoeb.admin.ch">edoeb.admin.ch</a>), ou celle de votre pays de

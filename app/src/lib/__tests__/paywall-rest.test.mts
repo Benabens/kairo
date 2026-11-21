@@ -126,9 +126,13 @@ describe("paywall de bout en bout (PostgREST local, deux comptes + propriétaire
   it("sans abonnement, ses données restent à lui : l'export les rend", async () => {
     const { data, error } = await bob.rpc("kairo_account_export");
     assert.equal(error, null);
-    const dump = data as { account: { email: string }; todo: { text: string }[] };
-    assert.equal(dump.account.email, "bob-paywall@example.com");
-    assert.deepEqual(dump.todo.map((t) => t.text), ["Tâche de Bob"]);
+    const manifest = data as { account: { email: string }; sections: { section: string; rows: number }[] };
+    assert.equal(manifest.account.email, "bob-paywall@example.com");
+    assert.equal(manifest.sections.find((s) => s.section === "todo")?.rows, 1);
+    const page = await bob.rpc("kairo_account_export_page", { p_section: "todo", p_after: null, p_limit: 1000 });
+    assert.equal(page.error, null);
+    const { rows, next } = page.data as { rows: { text: string }[]; next: unknown };
+    assert.deepEqual([rows.map((t) => t.text), next], [["Tâche de Bob"], null]);
   });
 
   it("l'abonnée passe et ne voit que ses lignes ; le propriétaire passe sans abonnement", async () => {
