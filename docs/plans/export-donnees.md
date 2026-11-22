@@ -41,7 +41,7 @@ avec exclusion explicite et motivée (secrets, jetons, journaux internes), pour 
       exportés), liste blanche `opportunity`, tables filles, politique ; prelaunch : voir plus bas
 - [x] 5. PR #186 ; aucune CI GitHub active sur ce diff → rejoué en local (commentaire de la PR) ;
       prelaunch 0 🔴 (`PRELAUNCH-AUDIT-2026-11-18-export.md`)
-- [ ] 6. Fusion + déploiement, export réel sur le compte de Ben vérifié (toutes sections)
+- [x] 6. Fusion (#186, `c0c36086`) + déploiement + 223 en prod (21/11), export réel sur le compte de Ben vérifié (toutes sections)
 
 ## Critère de fin
 PR fusionnée, CI verte, 223 en prod (Cowork), app déployée, export téléchargé sur le compte de
@@ -51,3 +51,9 @@ Ben avec toutes les sections du manifeste présentes et complètes (compte de li
 - 18/11 : **migration prête : `supabase/migrations/223_account_export_complete.sql`** — à appliquer
   par Cowork, puis fusion de #186 + déploiement de l'app AUSSITÔT (l'app d'avant téléchargerait le
   manifeste seul). En attente du signal « migration appliquée ».
+- 21/11 : **EN PROD.** main fusionnée, revue à deux axes (corrigé : liste blanche `mail_gmail`, lien du
+  fichier révoqué après 1 min, écart de lignes dit dans le message), squash `c0c36086`. Ordre retenu :
+  app déployée (compatible 141) PUIS 223 appliquée (`supabase db query --linked -f`, `migration repair
+  --status applied 223`) ; fonctions de prod = local (empreintes), droits sans `anon`. Export réel sur le
+  compte de Ben : `kairo-export-2`, 78/78 sections, 44 164 lignes, `mismatches` vide, 64 fichiers tous
+  signés, aucune colonne de secret ; journaux Vercel sans erreur.
