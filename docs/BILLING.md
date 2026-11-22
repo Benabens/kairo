@@ -185,3 +185,11 @@ paiement de bout en bout avec un compte non propriétaire (inscriptions fermées
 docs/MULTI-USER-PLAN.md), ou un événement de test (`stripe login` puis
 `stripe trigger customer.subscription.updated`, ou « Send test event » dans le dashboard) pour voir
 le 200 et la ligne `billing_event`.
+
+## Compte Stripe dédié à Kairo (22/11/2026)
+
+- Kairo encaisse sur **son propre compte Stripe « Kairo »** (`acct_1UegX0KFbjxTpoPy`), dans l'organisation Stripe « Benabens » qui contient aussi le compte Benabens (Cortex). Même identifiant de connexion, bascule par le menu en haut à gauche du dashboard.
+- Même micro-entreprise et même compte bancaire ; nom public « Kairo », libellé bancaire `KAIROCAREER` (court `KAIRO`), support `ben@kairocareer.app`, téléphone non affiché sur les reçus, Radar Lite, ni Stripe Tax ni Managed Payments.
+- Mis en place par `scripts/setup-stripe-live.sh` : produit `kairo_pro`, prix `kairo_pro_monthly` (9 €) et `kairo_pro_yearly` (79 €), portail client, webhook `https://app.kairocareer.app/api/billing/webhook`, clés posées dans Vercel (production). Clé de l'app : « Kairo app (Vercel) », restreinte.
+- L'ancien webhook Kairo sur le compte Benabens/Cortex est **désactivé** (pas supprimé). Le nouveau compte n'a pas l'Adaptive Pricing : la sentinelle voit le Checkout directement en EUR.
+- Vérifié : passage sentinelle du 22/11 22:18 UTC vert (Checkout LIVE à 9,00 €).
