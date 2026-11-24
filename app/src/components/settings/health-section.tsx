@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchSentinelRuns, type SentinelRunsResult } from "@/lib/data-actions";
+import type { SentinelRunsResult } from "@/lib/data-actions";
+import { read } from "@/lib/read";
 import { formatDateTime } from "@/lib/format";
 import { type HealthRun, type HealthStatus, secondsLabel, STATUS_LABELS, stepHealth } from "@/lib/sentinel-health";
 
@@ -24,7 +25,7 @@ export function HealthSection() {
 
   useEffect(() => {
     let live = true;
-    void fetchSentinelRuns().then(
+    void read("sentinel-runs").then(
       (r) => { if (live) setResult(r); },
       () => { if (live) setResult({ ok: false, reason: "error" }); },
     );

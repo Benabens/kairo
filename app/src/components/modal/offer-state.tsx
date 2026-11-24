@@ -11,7 +11,7 @@
  */
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { fetchOfferExpiry } from "@/lib/data-actions";
+import { read } from "@/lib/read";
 import { confirmQuestion, IN_PROCESS_BADGE, localToday as today, processDetail, processOf, type CompanyProcess } from "@/lib/company-process";
 import { Icon } from "@/components/ui/icons";
 import { referenceNowMs } from "@/lib/format";
@@ -39,7 +39,7 @@ export function useOfferExpiry(opportunityId: string | null, initial?: OfferExpi
   useEffect(() => {
     if (!opportunityId) return;
     let live = true;
-    void fetchOfferExpiry(opportunityId).then(
+    void read("offer-expiry", opportunityId).then(
       (expiry) => { if (live) setFound({ id: opportunityId, expiry }); },
       () => { if (live) setFound({ id: opportunityId, expiry: null }); },
     );

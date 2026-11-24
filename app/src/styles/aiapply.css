@@ -71,8 +71,10 @@ b, strong { font-weight: 600; }
   border: 0; border-radius: var(--r-3);
   background: transparent; color: var(--ink-2);
   font-size: 1.35rem; font-weight: 500;
-  transition: background var(--t-fast), color var(--t-fast);
+  transition: background var(--t-fast), color var(--t-fast), transform var(--t-press) var(--ease);
 }
+/* L'appui se sent (le lien navigue dès l'appui, components/shell/nav-pending.tsx). */
+.sbar .side-link:active, .sbar .side-search:active { transform: scale(0.98); }
 .sbar .side-search { margin-bottom: 10px; color: var(--ink-3); }
 .sbar .side-search kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border-radius: var(--r-1); background: transparent; font-family: var(--font-ui); font-size: 1.1rem; color: var(--ink-3); }
 .sbar .side-link svg, .sbar .side-search svg { flex: none; color: var(--ink-3); transition: color var(--t-fast); }
@@ -187,8 +189,13 @@ b, strong { font-weight: 600; }
   :root[data-sidebar-anim]:not([data-sidebar="collapsed"]) .sbar .side-label,
   :root[data-sidebar-anim]:not([data-sidebar="collapsed"]) .sbar .side-search kbd { animation: side-label-in var(--t-med) var(--ease) both; }
   :root[data-sidebar-anim][data-sidebar="collapsed"] .sbar .side-label { transition: none; }
+  /* Chaque élément part de sa place d'avant (mesurée par lib/sidebar-client.ts) et glisse à la nouvelle. */
+  :root[data-sidebar-flip] .sbar :is(.side-toggle, .side-search, .side-link, .scan-last, .side-card) {
+    animation: side-flip var(--t-med) var(--ease);
+  }
 }
 @keyframes side-label-in { from { opacity: 0; } }
+@keyframes side-flip { from { translate: var(--flip-x, 0) var(--flip-y, 0); } }
 
 /* ---------- En-tête de page : titre, statut vivant, outils à droite ---------- */
 .topbar { display: none; }

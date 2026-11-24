@@ -18,17 +18,46 @@ let settle: ReturnType<typeof setTimeout> | undefined;
  * Replie ou déplie. `animate` : un clic glisse (≤ 200 ms) ; le raccourci clavier change d'un coup —
  * un geste répété cent fois par jour ne doit jamais attendre une animation.
  */
+/**
+ * Ce qui change de place quand la barre se replie (le bouton passe sous le logo, les liens
+ * descendent et se resserrent) : chacun part de là où il était et glisse à sa place
+ * (`data-sidebar-flip`, aiapply.css), au lieu d'y sauter à la première image (chantier fluidité,
+ * 24/11/2026). Le mouvement est en CSS ; ici, seulement les deux mesures.
+ */
+const FLIP = ".sbar .side-toggle, .sbar .side-search, .sbar .side-link, .sbar .scan-last, .sbar .side-card";
+
+function applyState(root: HTMLElement, next: SidebarState): void {
+  if (next === "collapsed") root.dataset.sidebar = "collapsed";
+  else delete root.dataset.sidebar;
+}
+
 export function setSidebar(next: SidebarState, { animate = false }: { animate?: boolean } = {}): void {
   const root = document.documentElement;
   clearTimeout(settle);
   if (animate) {
+    // Avant : la place affichée (en plein glissement si on rappuie, d'où il repart).
+    const els = Array.from(document.querySelectorAll<HTMLElement>(FLIP));
+    const before = els.map((el) => el.getBoundingClientRect());
+    delete root.dataset.sidebarFlip;
     root.dataset.sidebarAnim = "";
-    settle = setTimeout(() => delete root.dataset.sidebarAnim, 260);
+    applyState(root, next);
+    // Après : la place d'arrivée (mesurer applique le nouvel état, sans glissement en cours). Toutes
+    // les mesures d'abord, puis les écritures : une seule mise en page.
+    const after = els.map((el) => el.getBoundingClientRect());
+    els.forEach((el, i) => {
+      el.style.setProperty("--flip-x", `${Math.round(before[i].left - after[i].left)}px`);
+      el.style.setProperty("--flip-y", `${Math.round(before[i].top - after[i].top)}px`);
+    });
+    root.dataset.sidebarFlip = "";
+    settle = setTimeout(() => {
+      delete root.dataset.sidebarAnim;
+      delete root.dataset.sidebarFlip;
+    }, 260);
   } else {
     delete root.dataset.sidebarAnim;
+    delete root.dataset.sidebarFlip;
+    applyState(root, next);
   }
-  if (next === "collapsed") root.dataset.sidebar = "collapsed";
-  else delete root.dataset.sidebar;
   try {
     localStorage.setItem(SIDEBAR_KEY, next);
   } catch {

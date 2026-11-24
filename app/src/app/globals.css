@@ -1266,6 +1266,10 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   flex: 1; min-height: 0; display: flex; flex-direction: column;
   animation: page-in var(--t-page) var(--ease) both;
 }
+/* La page qui remplace le squelette de chargement (loading.tsx) arrive en fondu, jamais d'un coup
+   (chantier fluidité, 24/11/2026). Spécificité nulle : l'animation propre d'une page l'emporte. */
+@keyframes content-in { from { opacity: 0; } }
+:where(.page-transition) > * { animation: content-in var(--t-med) var(--ease) backwards; }
 
 /* Entrée d'items de liste : fade + translateY, stagger court.
    Fill "backwards" seulement → n'écrase pas les transforms inline
@@ -1275,6 +1279,29 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   to   { opacity: 1; transform: none; }
 }
 .list-in { animation: list-in var(--t-enter) var(--ease) backwards; }
+
+/* Navigation en cours (components/shell/nav-pending.tsx) : un trait de 2 px en tête du contenu, montré
+   après --t-progress-delay seulement ; il avance vite puis ralentit sans jamais finir seul, se
+   complète à l'arrivée et s'efface. Hauteur nulle : rien ne bouge autour. */
+.nav-progress { position: relative; flex: none; height: 0; z-index: var(--z-sticky); pointer-events: none; }
+.nav-progress::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 2px;
+  background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); opacity: 0;
+}
+.nav-progress[data-state="run"]::before {
+  animation: nav-run var(--t-progress) var(--ease) forwards, nav-show var(--t-fast) var(--ease) var(--t-progress-delay) forwards;
+}
+.nav-progress[data-state="done"]::before {
+  transform: scaleX(1); opacity: 0;
+  transition: transform var(--t-fast) var(--ease), opacity var(--t-med) var(--ease) var(--t-fast);
+}
+@keyframes nav-run { from { transform: scaleX(0.04); } to { transform: scaleX(0.9); } }
+@keyframes nav-show { to { opacity: 1; } }
+
+/* Contenu remplacé sur place (autre filtre, autre tri) : fondu court depuis une opacité partielle,
+   jamais depuis zéro (pas d'éclair), sans décalage — le contenu ne « rentre » pas, il change. */
+@keyframes swap-in { from { opacity: 0.35; } }
+.swap-in { animation: swap-in var(--t-fast) var(--ease); }
 
 /* ============ Reduced motion ============ */
 @media (prefers-reduced-motion: reduce) {

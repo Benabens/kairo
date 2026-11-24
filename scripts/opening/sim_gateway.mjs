@@ -24,6 +24,11 @@ import http from "node:http";
 
 const PORT = Number(process.env.KAIRO_SIM_PORT ?? 54392);
 const UPSTREAM = Number(process.env.KAIRO_POSTGREST_PORT ?? 54391);
+// Banc fluidité : délai ajouté à chaque requête PostgREST (la prod répond en ~100 ms une lecture simple, 0 ici) et
+// journal des requêtes (`/__trace`). Éteints par défaut : la simulation d'ouverture n'en dépend pas.
+const LATENCY_MS = Number(process.env.KAIRO_SIM_LATENCY_MS ?? 0);
+const TRACE = process.env.KAIRO_SIM_TRACE === "1";
+const trace = [];
 const SECRET = process.env.KAIRO_TEST_JWT_SECRET ?? "";
 const DB = process.env.KAIRO_TEST_REST_DB_URL ?? "";
 if (SECRET.length < 32) throw new Error("KAIRO_TEST_JWT_SECRET : 32 caractères au moins");
@@ -241,12 +246,24 @@ http
     if (url.pathname.startsWith("/auth/v1/")) return void auth(req, res, url.pathname.slice("/auth/v1".length), url.searchParams);
     if (url.pathname.startsWith("/anthropic/")) return void model(req, res, url.pathname.slice("/anthropic".length));
     if (url.pathname.startsWith("/storage/v1/")) return void storage(req, res, url.pathname.slice("/storage/v1".length));
+    if (url.pathname === "/__trace") {
+      // Banc fluidité (scripts/perf/fluidite-bench.sh) : les requêtes PostgREST reçues depuis la dernière remise à zéro.
+      const out = [...trace];
+      if (url.searchParams.has("reset")) trace.length = 0;
+      return json(res, 200, out);
+    }
     if (!url.pathname.startsWith("/rest/v1")) { res.writeHead(404); return res.end(); }
-    const upstream = http.request(
-      { host: "127.0.0.1", port: UPSTREAM, method: req.method, path: (req.url ?? "").slice("/rest/v1".length) || "/", headers: { ...req.headers, host: `127.0.0.1:${UPSTREAM}` } },
-      (up) => { res.writeHead(up.statusCode ?? 502, up.headers); up.pipe(res); },
-    );
-    upstream.on("error", (err) => json(res, 502, { message: `PostgREST injoignable : ${err.message}` }));
-    req.pipe(upstream);
+    if (TRACE) trace.push({ at: Date.now(), method: req.method, path: url.pathname.slice("/rest/v1/".length) });
+    if (LATENCY_MS > 0) return void setTimeout(() => toRest(req, res), LATENCY_MS);
+    toRest(req, res);
   })
   .listen(PORT, "127.0.0.1", () => console.log(`simulation : faux Supabase + faux modèle sur http://127.0.0.1:${PORT}`));
+
+function toRest(req, res) {
+  const upstream = http.request(
+    { host: "127.0.0.1", port: UPSTREAM, method: req.method, path: (req.url ?? "").slice("/rest/v1".length) || "/", headers: { ...req.headers, host: `127.0.0.1:${UPSTREAM}` } },
+    (up) => { res.writeHead(up.statusCode ?? 502, up.headers); up.pipe(res); },
+  );
+  upstream.on("error", (err) => json(res, 502, { message: `PostgREST injoignable : ${err.message}` }));
+  req.pipe(upstream);
+}

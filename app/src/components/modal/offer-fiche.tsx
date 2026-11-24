@@ -167,6 +167,8 @@ export function OfferFiche({
   const [dryRunRequest, setDryRunRequest] = useState(0);
   // Carte suivie : le texte de l'annonce se lit à la demande (replié en bas de la fiche).
   const [annonceOpen, setAnnonceOpen] = useState(false);
+  // Le pli est visé (survol, focus) : le texte part avant le clic, et s'ouvre déjà là.
+  const [annonceWanted, setAnnonceWanted] = useState(false);
   useEffect(() => {
     if (open) setNotes(opp.application?.notes ?? "");
     setStepPicker(false);
@@ -178,16 +180,18 @@ export function OfferFiche({
     setReapplyAsk(null);
     reapplyConfirmed.current = false;
     setAnnonceOpen(false);
+    setAnnonceWanted(false);
   }, [open, opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Annonce retirée (passe de nuit, 125) : lue à l'ouverture ; le copilote ne la prépare plus.
   const expiry = useOfferExpiry(open ? opp.id : null, initialExpiry);
 
   // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à l'ouverture de la
-  // fiche (signal) ou du pli « Texte de l'annonce » (candidature) et mis en cache par le store.
+  // fiche (signal) ou du pli « Texte de l'annonce » (candidature) — dès qu'il est visé, avant le
+  // clic — et mis en cache par le store.
   const tracked = opp.application !== null;
   const [descriptionFailed, setDescriptionFailed] = useState(false);
-  const descriptionId = open && opp.description === null && (!tracked || annonceOpen) ? opp.id : null;
+  const descriptionId = open && opp.description === null && (!tracked || annonceOpen || annonceWanted) ? opp.id : null;
   useEffect(() => {
     if (!descriptionId) return;
     let cancelled = false;
@@ -742,7 +746,9 @@ export function OfferFiche({
         {tracked ? (
           // Candidature : le texte de l'annonce reste à portée, replié (lu à l'ouverture du pli).
           <details className="m-sect m-journal m-annonce" open={annonceOpen} onToggle={(e) => setAnnonceOpen(e.currentTarget.open)}>
-            <summary>Texte de l&apos;annonce</summary>
+            <summary onPointerEnter={() => setAnnonceWanted(true)} onFocus={() => setAnnonceWanted(true)}>
+              Texte de l&apos;annonce
+            </summary>
             {annonceOpen ? description : null}
           </details>
         ) : null}

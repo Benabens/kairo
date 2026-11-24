@@ -24,12 +24,11 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
+import { read } from "./read";
 import type { BootstrapData, ManualAddResult, ManualOpportunityInput } from "./data";
 import {
   addManualOpportunity as addManualOpportunityAction,
   deleteApplication as deleteApplicationAction,
-  fetchDescription as fetchDescriptionAction,
-  fetchEligibility as fetchEligibilityAction,
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
   fetchApplication as fetchApplicationAction,
@@ -47,7 +46,6 @@ import {
   fetchCompanyAliasGroups as fetchCompanyAliasGroupsAction,
   fetchPostingRules as fetchPostingRulesAction,
   type ActionResult,
-  fetchOfferContacts as fetchOfferContactsAction,
   fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
   linkCompanyToOrganization as linkCompanyToOrganizationAction,
   removeCompanyAlias as removeCompanyAliasAction,
@@ -974,7 +972,7 @@ export class AppStore {
     if (!opp) return false;
     if (opp.description !== null) return true;
     try {
-      const description = await fetchDescriptionAction(opportunityId);
+      const description = await read("description", opportunityId);
       const current = this.state.opportunities[opportunityId];
       if (current && current.description === null) {
         this.set({
@@ -996,7 +994,7 @@ export class AppStore {
   async loadEligibility(opportunityId: string): Promise<void> {
     if (this.state.opportunities[opportunityId]?.eligibility !== undefined) return;
     try {
-      const eligibility = await fetchEligibilityAction(opportunityId);
+      const eligibility = await read("eligibility", opportunityId);
       const current = this.state.opportunities[opportunityId];
       if (current && current.eligibility === undefined) {
         this.set({
@@ -1025,7 +1023,7 @@ export class AppStore {
     const key = offerNetworkCacheKey(opp.company);
     const cache = this.state.offerNetwork;
     if (key === "" || (!force && (cache.available === false || key in cache.contacts))) return;
-    const res = await fetchOfferContactsAction(opportunityId);
+    const res = await read("offer-contacts", opportunityId);
     this.set({
       offerNetwork: {
         ...this.state.offerNetwork,
