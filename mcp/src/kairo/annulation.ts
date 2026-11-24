@@ -44,6 +44,7 @@ export const TABLES = [
   "training_review",
   "skill_post",
   "prep_entry",
+  "subject_course",
   "reseau.person",
   "reseau.person_organization",
   "reseau.organization",

@@ -11,6 +11,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanProfile } from "../apply-profile";
 import { isDifficulty, isKind, type InterviewKind } from "../interviews/model";
 import { buildBank } from "./bank";
+import { readCourses } from "../courses/db";
+import type { Course } from "../courses/model";
 import { toReviewRow, TRAINING_REVIEW_COLS, type PassageView } from "../training/rows";
 import { trainingDay } from "../training/items";
 import { isSpace } from "../training/plan";
@@ -46,6 +48,9 @@ export type BankRead =
       passages: PassageView[];
       /** Le jour du moteur (Lausanne). */
       today: string;
+      /** La 224 est-elle là (le cours de la personne) ? */
+      coursesAvailable: boolean;
+      courses: Course[];
     };
 
 type Row = Record<string, unknown>;
@@ -86,6 +91,8 @@ async function readAll(sb: SupabaseClient, table: string, cols: string): Promise
 const EXERCISE_COLS = "id,interview_id,position,title,difficulty,format,summary,statement,rules,pitfalls,to_practice,signature,starter_code,oral_prompt,tests";
 /** Les colonnes de la 221 : absentes (code 42703), la banque se lit sans, la règle de l'app range. */
 const SPACE_COLS = ",space,space_by";
+/** Les colonnes de la 224 (lien de cours) : absentes, la banque se lit sans. */
+const COURSE_LINK_COLS = ",course_subject,course_url";
 const REVIEW_COLS = "id,exercise_id,status,reviewed_at,review_count,model_answer,notes";
 
 function toSource(r: Row): QuestionSource {
@@ -106,6 +113,8 @@ function toSource(r: Row): QuestionSource {
     oralPrompt: str(r.oral_prompt),
     tests: str(r.tests),
     ...(isSpace(r.space) ? { space: r.space, spaceBy: r.space_by === "person" ? ("person" as const) : ("rule" as const) } : {}),
+    courseSubject: str(r.course_subject),
+    courseUrl: str(r.course_url),
   };
 }
 
@@ -136,15 +145,18 @@ function toTagRow(r: Row): TagRow {
 }
 
 export async function readBank(sb: SupabaseClient, now = new Date()): Promise<BankRead> {
-  const [interviews, spaced, answers, reviews, tags, profile, passages] = await Promise.all([
+  const [interviews, linked, answers, reviews, tags, profile, passages, courses] = await Promise.all([
     readAll(sb, "interview", "id,company,kind,title,held_on,language"),
-    readAll(sb, "interview_exercise", EXERCISE_COLS + SPACE_COLS),
+    readAll(sb, "interview_exercise", EXERCISE_COLS + SPACE_COLS + COURSE_LINK_COLS),
     readAll(sb, "interview_answer", "id,exercise_id"),
     readAll(sb, "interview_review", REVIEW_COLS),
     readAll(sb, "interview_tag", "id,exercise_id,tag,label,mode"),
     sb.from("apply_profile").select("data").maybeSingle(),
     readAll(sb, "training_review", TRAINING_REVIEW_COLS),
+    readCourses(sb).catch(() => ({ available: false, courses: [] as Course[] })),
   ]);
+  // Base sans la 224 (puis sans la 221) : les colonnes manquantes (42703) tombent une à une.
+  const spaced = linked.error?.code === "42703" ? await readAll(sb, "interview_exercise", EXERCISE_COLS + SPACE_COLS) : linked;
   const exercises = spaced.error?.code === "42703" ? await readAll(sb, "interview_exercise", EXERCISE_COLS) : spaced;
   const base = interviews.error ?? exercises.error ?? answers.error;
   if (base) {
@@ -177,6 +189,8 @@ export async function readBank(sb: SupabaseClient, now = new Date()): Promise<Ba
     trainingAvailable,
     passages: passageRows,
     today,
+    coursesAvailable: courses.available && linked === spaced,
+    courses: courses.courses,
   };
 }
 

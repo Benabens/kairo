@@ -209,7 +209,7 @@ export const MCP_FIRST_TRIES = [
 /**
  * S'entraîner depuis l'assistant (Entretiens v2, 16/11) : Kairo choisit la question et garde la
  * note, l'assistant pose la question et juge la réponse. Outils : `prochaine_question`,
- * `noter_reponse` (seule écriture sans confirmation), `ou_j_en_suis`.
+ * `noter_reponse` et `ecrire_cours` (écritures sans confirmation), `ou_j_en_suis`.
  */
 export const MCP_TRAINING_INTRO =
   "Kairo choisit la question, l'assistant la pose et juge ta réponse, Kairo garde la note et fixe le jour où la question reviendra : tôt si tu as raté, plus tard si c'était facile. Les questions viennent de tes propres entretiens, puis de celles posées en vrai chez les entreprises que tu vises, avec leur source. Une séance ressemble à ceci :";
@@ -218,13 +218,20 @@ export const MCP_TRAINING_STEPS: readonly Line[] = [
   [
     "Tu écris : « Entraîne-moi pour mon entretien chez Optiver, en technique. » L'assistant demande à Kairo la prochaine question (",
     { code: "prochaine_question" },
-    ") : il reçoit la question, tes projets de Mon CV pour juger ta réponse, et la préparation de l'entreprise.",
+    ") : il reçoit la question, ton cours sur son sujet (ce que tu en as écrit avec tes mots), tes projets de Mon CV et la préparation de l'entreprise.",
   ],
   ["Il te pose la question. Tu réponds, à l'écrit ou à voix haute si ton application le permet."],
   [
     "Il juge ta réponse en une ou deux phrases, puis la note de 1 (raté) à 4 (facile) avec ce retour (",
     { code: "noter_reponse" },
-    "). Kairo répond quand la question reviendra ; c'est la seule écriture faite sans te demander, et « annule la dernière note » la retire.",
+    "). Kairo répond quand la question reviendra ; cette note se fait sans te demander, et « annule la dernière note » la retire.",
+  ],
+  [
+    "Si ton cours manque ce que tu viens de rater, il te propose de le compléter avec tes mots (",
+    { code: "ecrire_cours" },
+    ") : le cours s'ouvre ensuite à côté de chaque question du sujet, dans ",
+    { href: "/entrainement", text: "Entraînement" },
+    " (touche c).",
   ],
   ["Il enchaîne sur la suivante, jusqu'à ce que tu t'arrêtes."],
   [

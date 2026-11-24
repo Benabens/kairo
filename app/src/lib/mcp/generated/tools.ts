@@ -125,6 +125,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": false
     },
     {
+      "name": "ecrire_cours",
+      "title": "Écrire ou compléter mon cours",
+      "write": true
+    },
+    {
       "name": "entretien",
       "title": "Détail d'un entretien",
       "write": false

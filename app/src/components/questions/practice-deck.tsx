@@ -5,7 +5,8 @@
  * questions jamais travaillées, puis celles vues en vrai, firmes visées d'abord). Tu réponds à
  * voix haute, tu révèles ce que tu as gardé (ou d'où vient la question), tu notes de 1 à 4 : la
  * question revient le jour que calcule le moteur. Une note s'annule tout de suite.
- * Clavier : Espace révèle, 1 · 2 · 3 · 4 notent, → passe, Échap quitte.
+ * Une fois la réponse révélée, « Mon cours » (c) ouvre à côté le cours du sujet (224).
+ * Clavier : Espace révèle, 1 · 2 · 3 · 4 notent, c ouvre Mon cours, → passe, Échap quitte.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,6 +28,9 @@ import { AnswerBody } from "./answer-body";
 import { KindBadge, StateBadge } from "./badges";
 import { TagChips } from "./tag-chips";
 import { onControl, typingIn } from "@/lib/questions/keys";
+import { tagLabel } from "@/lib/questions/tags";
+import type { Course } from "@/lib/courses/model";
+import { CourseSheet } from "@/components/courses/course-sheet";
 
 const REASON: Record<PickReason, string> = {
   due: "À revoir aujourd'hui",
@@ -54,6 +58,8 @@ export function PracticeDeck({
   againHref,
   trainingAvailable,
   stateAvailable,
+  courses,
+  coursesAvailable,
 }: {
   cards: SessionCard[];
   answers: Record<string, QuestionAnswer[]>;
@@ -67,17 +73,22 @@ export function PracticeDeck({
   againHref: string;
   trainingAvailable: boolean;
   stateAvailable: boolean;
+  courses: Course[];
+  coursesAvailable: boolean;
 }) {
   const router = useRouter();
   const [at, setAt] = useState(0);
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState<Done[]>([]);
   const [busy, setBusy] = useState(false);
+  // Le cours ne s'ouvre qu'après la réponse (il la donnerait), et se ferme à la carte suivante.
+  const [courseOpen, setCourseOpen] = useState(false);
   const finished = at >= cards.length;
   const card = finished ? null : cards[at];
 
   function advance() {
     setShown(false);
+    setCourseOpen(false);
     setAt((n) => n + 1);
   }
 
@@ -125,6 +136,7 @@ export function PracticeDeck({
       // Sur un lien ou un bouton, Entrée et Espace l'actionnent (« Quitter », « Passer »…), pas le raccourci.
       else if ((e.key === " " || e.key === "Enter") && !shown && !onControl(e.target)) setShown(true);
       else if (shown && ["1", "2", "3", "4"].includes(e.key)) void grade(Number(e.key) as Grade);
+      else if (shown && e.key === "c") setCourseOpen((o) => !o);
       else if (e.key === "ArrowRight") advance();
       else return;
       e.preventDefault();
@@ -180,6 +192,17 @@ export function PracticeDeck({
           <Link className="btn btn-ghost btn-sm" href={listHref}>Quitter <kbd aria-hidden="true">Échap</kbd></Link>
         </header>
 
+        {card ? (
+          <CourseSheet
+            key={card.key}
+            questionId={mine?.id ?? null}
+            holder={mine ?? { tags: (real?.skills ?? []).map((k) => ({ key: k, label: tagLabel(k) })) }}
+            courses={courses}
+            available={coursesAvailable}
+            open={shown && courseOpen}
+            onClose={() => setCourseOpen(false)}
+          />
+        ) : null}
         {card ? (
           <section className="dcard ivq-card" aria-live="polite">
             <div className="ivq-card-meta">
@@ -262,6 +285,15 @@ export function PracticeDeck({
                     <RealSightings question={real} />
                   </div>
                 ) : null}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm crs-toggle"
+                  aria-pressed={courseOpen}
+                  aria-keyshortcuts="c"
+                  onClick={() => setCourseOpen((o) => !o)}
+                >
+                  <Icon name="note" size={14} /> Mon cours <kbd aria-hidden="true">c</kbd>
+                </button>
                 <GradeButtons last={lastOf[card.key] ?? null} today={today} onGrade={(g) => void grade(g)} disabled={busy} />
                 {!trainingAvailable ? (
                   <p className="ivq-note-inline">Le calendrier de révision n&apos;est pas encore disponible : la note marque l&apos;état de la question.</p>

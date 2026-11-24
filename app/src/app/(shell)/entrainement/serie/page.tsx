@@ -39,6 +39,8 @@ export default async function PracticeRoute({ searchParams }: { searchParams: Pr
       key={typeof sp.serie === "string" ? sp.serie : "serie"}
       cards={cards}
       answers={answers}
+      courses={bank.courses}
+      coursesAvailable={bank.coursesAvailable}
       lastOf={Object.fromEntries(cards.map((c) => [c.key, last.get(c.key) ?? null]))}
       today={bank.today}
       title={filterTitle(filter, (k) => tagLabel(k))}

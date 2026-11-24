@@ -415,6 +415,24 @@ _Avoid_ : série, quiz, mock
 Ce que la personne (ou Claude pour elle) ajoute à la préparation d'une entreprise pour un tour. Privé ; montré « ajouté par toi » ; « Vérifié » seulement avec une source sur un domaine officiel déjà connu de la fiche, sinon « d'après des retours de candidats ».
 _Avoid_ : note de prépa, fiche perso
 
+### Entraînement : le cours de la personne
+
+**Sujet** :
+Ce que la personne étudie pour ses entretiens (RAG, Fit & motivation, Probabilités) ; un sujet porte le nom d'une compétence des questions, et une question en touche un ou plusieurs.
+_Avoid_ : thème, matière, chapitre
+
+**Cours** (d'un sujet) :
+Ce que la personne a écrit, avec ses mots, sur un sujet : ce qu'elle en comprend. Un seul par sujet ; c'est contre lui (et son parcours) que Claude juge une réponse.
+_Avoid_ : fiche (réservé aux fiches de veille et d'entreprise), notes (réservé aux notes d'une question), leçon, résumé
+
+**Lien de cours** (d'une question) :
+Ce qui relie une question à un cours : son sujet et, en option, l'adresse de l'endroit exact où la personne l'a travaillée ailleurs (une note Obsidian au bloc près, une page). Sans lien posé, une question prend le cours d'une de ses compétences.
+_Avoid_ : référence, source (réservé aux questions vues en vrai)
+
+**Synchro du vault** :
+La copie, à la demande, des notes « Carrière » d'un vault Obsidian vers Kairo : les questions (par leur identifiant de bloc), leur lien de cours et le cours de chaque sujet. Toujours du vault vers Kairo, jamais l'inverse ; elle n'écrase jamais un cours retouché dans Kairo depuis la dernière synchro.
+_Avoid_ : import (réservé à l'import d'une base locale d'entretiens), sauvegarde
+
 ### Mon CV : adapter le CV à une offre
 
 **CV de base** :

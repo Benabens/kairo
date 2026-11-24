@@ -64,7 +64,8 @@ export default function ConfidentialitePage() {
             <b>Entretiens et entraînement</b> — vos entretiens (entreprise, date, questions, vos réponses, les
             captures que vous ajoutez), les notes de vos séances d&apos;entraînement (de 1 à 4, la date, le retour
             écrit par vous ou par l&apos;assistant que vous avez connecté) et ce que vous ajoutez à la préparation
-            d&apos;une entreprise, avec sa source. Pour vous entraîner et décider quand une question revient ; Kairo
+            d&apos;une entreprise, avec sa source, et vos cours (ce que vous écrivez sur chaque sujet, dans Kairo, avec
+            l&apos;assistant connecté, ou repris de vos propres notes si vous lancez vous-même leur synchronisation). Pour vous entraîner et décider quand une question revient ; Kairo
             n&apos;appelle aucune IA pour noter. Base : exécution du contrat.
           </li>
           <li>

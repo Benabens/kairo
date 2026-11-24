@@ -46,6 +46,8 @@ export default async function QuestionRoute({
         query={query}
         stateAvailable={bank.stateAvailable}
         suggestions={suggestions}
+        courses={bank.courses}
+        coursesAvailable={bank.coursesAvailable}
       />
     </BankFrame>
   );

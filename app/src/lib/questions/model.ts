@@ -89,6 +89,9 @@ export interface QuestionSource {
   /** Son espace, posé par la base (221) ; absent (base sans la 221) : la même règle, ici. */
   space?: Space;
   spaceBy?: "rule" | "person";
+  /** Son lien de cours (224) : le sujet de son cours, et où la personne l'a travaillée ailleurs. */
+  courseSubject?: string | null;
+  courseUrl?: string | null;
 }
 
 /** Où en est une question dans l'entraînement (son dernier passage, 221). */

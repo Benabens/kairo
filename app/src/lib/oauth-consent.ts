@@ -77,8 +77,8 @@ export const MCP_CAN = [
   // un client malveillant peut y répondre seul (prelaunch du 27/10, O3). Ne pas promettre plus.
   // Sans confirmation : réglage du compte (`mcp_preference.confirm_writes`, Réglages › Applications connectées).
   "Ajouter une offre à ta Wishlist ou la mettre de côté, changer l'étape d'une candidature, y ajouter une note, ajouter un contact ou un entretien, trier ton courrier à vérifier, lancer la préparation d'un dossier ou le jury de ton CV, garder un post dans ta veille compétences ou compléter la préparation d'une entreprise. Par défaut, Kairo te demande de confirmer chaque modification (tu peux l'en dispenser dans Réglages › Applications connectées), et la plupart s'annulent pendant 7 jours ; une application malveillante pourrait répondre à ta place, n'autorise que celles que tu as lancées toi-même.",
-  // `noter_reponse` est « solo » (ToolDefinition.solo, mcp/docs/confirmation.md § 4) : le dire ici.
-  "T'entraîner : te poser la question qui revient aujourd'hui et noter ta réponse de 1 à 4. Cette note est la seule écriture faite sans te demander ; elle ne touche que ton entraînement et s'annule pendant 7 jours.",
+  // `noter_reponse` et `ecrire_cours` sont « solo » (ToolDefinition.solo, mcp/docs/confirmation.md § 4) : le dire ici.
+  "T'entraîner : te poser la question qui revient aujourd'hui, la juger contre ton cours, noter ta réponse de 1 à 4 et compléter ton cours avec tes mots. Ces écritures se font sans te demander ; elles ne touchent que ton entraînement et tes cours, et s'annulent pendant 7 jours.",
 ] as const;
 
 /** Ce qu'il ne pourra jamais faire. */

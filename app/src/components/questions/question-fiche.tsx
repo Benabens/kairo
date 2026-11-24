@@ -5,7 +5,8 @@
  * modèle, ce qu'il reste à retravailler, mes notes ; à droite, où j'en suis (noter de 1 à 4 :
  * le jour où elle revient), son espace et ses compétences. Clavier : j / k la suivante et la
  * précédente (dans la liste d'où l'on vient), 1 · 2 · 3 · 4 noter, Échap revient à la liste.
- * Sans la 221 : les trois états d'avant (à revoir · en cours · maîtrisée).
+ * Sans la 221 : les trois états d'avant (à revoir · en cours · maîtrisée). « Mon cours » (c) ouvre
+ * à côté le cours du sujet de la question (224).
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,6 +28,8 @@ import { typingIn } from "@/lib/questions/keys";
 import { AnswerBody } from "./answer-body";
 import { KindBadge, StateBadge } from "./badges";
 import { TagEditor } from "./tag-editor";
+import type { Course } from "@/lib/courses/model";
+import { CourseSheet } from "@/components/courses/course-sheet";
 
 export function QuestionFiche({
   question,
@@ -40,6 +43,8 @@ export function QuestionFiche({
   last,
   today,
   trainingAvailable,
+  courses,
+  coursesAvailable,
 }: {
   question: Question;
   answers: QuestionAnswer[];
@@ -55,6 +60,8 @@ export function QuestionFiche({
   last: LastPassage | null;
   today: string;
   trainingAvailable: boolean;
+  courses: Course[];
+  coursesAvailable: boolean;
 }) {
   const router = useRouter();
   const q = question;
@@ -62,6 +69,7 @@ export function QuestionFiche({
   const [busy, setBusy] = useState(false);
   const [space, setSpace] = useState<{ value: Space; by: "rule" | "person" }>({ value: q.space, by: q.spaceBy });
   const code = isCodeQuestion(q);
+  const [courseOpen, setCourseOpen] = useState(false);
 
   async function grade(g: Grade) {
     if (!trainingAvailable || busy) return;
@@ -110,9 +118,12 @@ export function QuestionFiche({
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
-      if (e.key === "Escape") router.push(listHref);
+      if (e.key === "Escape") {
+        if (!courseOpen) router.push(listHref);
+      }
       else if (e.key === "j" && next) router.push(`/entrainement/questions/${next.id}${query}`);
       else if (e.key === "k" && prev) router.push(`/entrainement/questions/${prev.id}${query}`);
+      else if (e.key === "c") setCourseOpen((o) => !o);
       else if (trainingAvailable && ["1", "2", "3", "4"].includes(e.key)) void grade(Number(e.key) as Grade);
       else if (!trainingAvailable && ["1", "2", "3"].includes(e.key)) void mark(REVIEW_STATUSES[Number(e.key) - 1]);
       else return;
@@ -146,8 +157,25 @@ export function QuestionFiche({
           <Link className="ivq-linkbtn" href={`/entretiens/${q.interview.id}`}>
             Voir l&apos;entretien
           </Link>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm crs-toggle"
+            aria-pressed={courseOpen}
+            aria-keyshortcuts="c"
+            onClick={() => setCourseOpen((o) => !o)}
+          >
+            <Icon name="note" size={14} /> Mon cours <kbd aria-hidden="true">c</kbd>
+          </button>
         </p>
       </header>
+      <CourseSheet
+        questionId={q.id}
+        holder={q}
+        courses={courses}
+        available={coursesAvailable}
+        open={courseOpen}
+        onClose={() => setCourseOpen(false)}
+      />
 
       <div className="iv-detail">
         <div className="iv-main">

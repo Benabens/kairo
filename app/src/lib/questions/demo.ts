@@ -9,18 +9,44 @@ import type { PassageView } from "../training/rows";
 import { demoBankSources } from "../interviews/demo";
 import { buildBank } from "./bank";
 import type { BankRead } from "./db";
+import type { Course } from "../courses/model";
 import { DEFAULT_STATUS, type QuestionAnswer, type Review, type ReviewStatus, type TagRow } from "./model";
 
 // Sur `globalThis` : en développement, chaque route a sa copie du module ; l'état doit être le même partout.
 const shared = globalThis as {
-  __kairoQuestionsDemo?: { reviews: Map<string, Review>; tagRows: Map<string, TagRow>; passages: PassageView[] };
+  __kairoQuestionsDemo?: {
+    reviews: Map<string, Review>;
+    tagRows: Map<string, TagRow>;
+    passages: PassageView[];
+    courses?: Map<string, Course>;
+    courseLinks?: Map<string, string | null>;
+  };
 };
 shared.__kairoQuestionsDemo ??= { reviews: new Map(), tagRows: new Map(), passages: [] };
 shared.__kairoQuestionsDemo.passages ??= [];
+// Un cours INVENTÉ, pour voir « Mon cours » sur les questions de SQL de la démonstration.
+shared.__kairoQuestionsDemo.courses ??= new Map([
+  [
+    "sql",
+    {
+      subject: "sql",
+      label: "SQL",
+      body:
+        "## Les jointures\nUne **jointure interne** ne garde que les lignes qui ont une correspondance des deux côtés ; une **jointure externe** garde aussi celles d'un côté, avec `NULL` en face.\n\n- `LEFT JOIN` : toutes les lignes de gauche\n- `FULL JOIN` : toutes les lignes des deux côtés\n\n> [!tip] À dire en entretien\n> Donner un exemple : les clients sans commande sortent avec un `LEFT JOIN`.",
+      origin: "app" as const,
+      sourceUrl: null,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+]);
+shared.__kairoQuestionsDemo.courseLinks ??= new Map();
 const { reviews, tagRows, passages } = shared.__kairoQuestionsDemo;
+const courses = shared.__kairoQuestionsDemo.courses;
+const courseLinks = shared.__kairoQuestionsDemo.courseLinks;
 
 export function demoBank(): BankRead {
-  const { interviews, exercises, answers } = demoBankSources();
+  const { interviews, exercises: raw, answers } = demoBankSources();
+  const exercises = raw.map((e) => (courseLinks.has(e.id) ? { ...e, courseSubject: courseLinks.get(e.id) ?? null } : e));
   const answerCounts: Record<string, number> = {};
   for (const a of answers) answerCounts[a.exerciseId] = (answerCounts[a.exerciseId] ?? 0) + 1;
   return {
@@ -32,7 +58,19 @@ export function demoBank(): BankRead {
     trainingAvailable: true,
     passages: [...passages],
     today: trainingDay(),
+    coursesAvailable: true,
+    courses: [...courses.values()],
   };
+}
+
+export function demoSaveCourse(input: { subject: string; label: string; body: string }): Course {
+  const c: Course = { ...input, origin: "app", sourceUrl: courses.get(input.subject)?.sourceUrl ?? null, updatedAt: new Date().toISOString() };
+  courses.set(input.subject, c);
+  return c;
+}
+
+export function demoLinkCourse(exerciseId: string, subject: string | null): void {
+  courseLinks.set(exerciseId, subject);
 }
 
 export function demoAnswers(exerciseIds: string[]): Record<string, QuestionAnswer[]> {
