@@ -162,6 +162,11 @@ Autres prérequis :
 - Médiateur, SIRET, relecture : `docs/LEGAL-TODO.md`.
 - `RESEND_API_KEY` + `KAIRO_MAIL_FROM` dans Vercel : sans elles l'e-mail de confirmation de commande
   (`lib/billing-mail.ts`, promis par les CGV § 3) ne part pas.
+  Depuis les e-mails v2 (24/11/2026), ce reçu suit le gabarit commun (`docs/EMAIL.md`) : objet
+  « Ton reçu Kairo Pro », formule, prix, débit du jour, prochaine échéance (même jour du mois, ou
+  le dernier jour d'un mois plus court), bouton « Gérer mon abonnement » (Réglages), puis le bloc
+  légal (résiliation, rétractation, CGV, CGU, contact, adresse de l'éditeur gardée), en HTML et en
+  texte ; `KAIRO_MAIL_FROM` = `Kairo <connexion@kairocareer.app>`.
 - Ouvrir le multi-utilisateur (`docs/MULTI-USER-PLAN.md`) avant toute inscription externe.
 - `ANTHROPIC_API_KEY` en secret CI pour le worker `sdk` (docs/LLM-ROUTING.md).
 - Surveiller `llm_usage` / `billing_event` la première semaine ; plafond 4 $ à ajuster avec les coûts réels.

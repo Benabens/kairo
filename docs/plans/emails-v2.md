@@ -12,6 +12,9 @@ objet sans volume, désinscription en un clic). Les alertes techniques passent s
 
 ## Étape 1 — le labo (ce run) · ÉTAT au 22/11
 
+> Rapport gardé tel quel. Le labo (`emails/src/lab/`, `mockups/emails/`) a été retiré du dépôt à l'étape 2 :
+> il reste lisible dans l'historique, commit `38493547`.
+
 | Quoi | État |
 |---|---|
 | Paquet `emails/` (React Email 1.0.12, render 2.3.1, React 19.2) | fait |
@@ -39,9 +42,43 @@ Pièges vus dans le labo :
 
 ## Étape 2 — appliquer la direction choisie aux 9 e-mails
 
+Choix de Ben au labo (24/11, `PROMPT-EMAILS-2.md`) : **A · Nuit** ; objet de l'alerte **inchangé**
+(« Kairo : N nouvelles offres à S ou plus », N = toutes les offres retenues, 5 listées au plus). Cowork :
+service cron `kairo-digest` oui, résumé hebdomadaire de la sentinelle le lundi oui.
+
+### Exécution (24/11) — état
+
+| # | Étape | Exécutant | Critère | État |
+|---|---|---|---|---|
+| 1 | Rebase sur `origin/main` | moi | propre | fait (6731557b) |
+| 2 | `emails/` en production : `src/{tokens,layout,blocks,copy}`, `src/mails/*`, `build.ts` (+ `--check`), tests de rendu ; labo, Lettre, Fiche retirés | moi | `npm test` vert, 9 rendus | fait |
+| 3 | Logo PNG servi par l'app : `app/public/logo/email/` (le middleware laisse passer `/logo/`, pas `/email/`) | moi | fichier versionné | fait |
+| 4 | Supabase : 3 gabarits régénérés, objets dans `email-templates.mjs` (pas de `--apply`) | moi | `auth-link.test.mts` vert | fait |
+| 5 | App : reçu Pro HTML + texte (prochaine échéance), désinscription (`/desinscription` + `POST /api/alerts/unsubscribe`, jeton HMAC `KAIRO_UNSUB_SECRET`, RPC **225** gardée par `billing_secret` : Vercel n'a jamais la service-role) | moi | tests app + SQL local verts | fait |
+| 6 | Scraper : `notify/` (gabarits, résumé du jour, ops, jeton), `alerts.py` (5 lignes, échéances en tête, en-têtes List-Unsubscribe), `cron.py` (passe `digest`, plus d'alerte dans `daily`/`season`), Gmail, veille des modèles, sauvegarde | moi | `uv run pytest` + ruff verts | fait (3 échecs déjà sur main : registre, hors chantier) |
+| 7 | Sentinelle : lecteur ancien + nouveau gabarit, résumé hebdo du lundi (rappel quotidien seulement si rouge), capture en URL signée, `ops@` | moi | `npm run verify` vert | fait |
+| 8 | Docs : EMAIL, CRONS (`kairo-digest`), SENTINELLE, BILLING, CHANTIERS | moi | — | fait |
+| 9 | Vérif : tsc, eslint, tests, build (app, scraper, sentinelle, emails) ; captures 680 / 390 ; envoi des 9 « [v2] » | moi | tout vert, 9 e-mails partis | fait (24/11 : 9 « [v2] » acceptés par Resend ; logo pas encore en ligne) |
+| 10 | `mp-code-review` du diff, `design-critique` sur les captures, PR #189 prête | moi | CI MCP non touchée ; PR prête | à faire |
+
+Décisions prises en route :
+- Heure du résumé : **08:10 UTC** (`kairo-digest`, `10 8 * * *`) — après la fin garantie du scan
+  (06:00 + 120 min de délai) et avant la passe saison de 08:23 ; il ne lit aucun site, il ne double
+  donc aucun débit. Le résumé ne demande plus « classement du jour réussi » : `rank_version` posé
+  suffit (une offre pas encore classée attend le lendemain, encore dans la fenêtre de 48 h).
+- Phrase lisible : faits structurés (`rank_flags` : `geo:visa`, `visa:sponsorisé`,
+  `eligibilite:à-vérifier`), préfixe de lieu écrit par `feasibility._place` (gabarit fixe, pas
+  d'IA), entreprise cible lue dans les drapeaux du classement (`entreprise:rêve` / `entreprise:cible`) ; jamais le reste de la raison. La ville n'est que dans la ligne du lieu, pas répétée dans la phrase.
+- Capture de la sentinelle : objet `captures/<jour>-<heure>-<étape>.png` du bucket d'état,
+  URL présignée 7 jours ; purgée après 8 jours par la sentinelle (ListObjectsV2 + DELETE).
+- Sentinelle : plus de résumé quotidien ; la semaine le lundi, un rappel les autres jours
+  seulement si une étape alertée est encore rouge ; état gardé sur 180 passages compactés.
+- Hors chantier, rouges déjà sur main : `scraper/tests/test_registry.py` (2) et
+  `test_coverage_guard.py` (1), données du registre ; `ruff check` de `test_mcp_preference_db.py`.
+
 Démarre quand Ben a collé l'export du labo (direction + objet de l'alerte).
 
-### Architecture
+### Architecture (plan de départ ; ce qui est réellement en place : `emails/README.md`)
 
 - `emails/` reste la SOURCE : `src/layout.tsx` (coquille de la direction choisie), `src/mails/*.tsx` (un
   fichier par e-mail), `src/copy.ts` (objets, aperçus, phrases), `src/facts.ts` (phrase lisible).
@@ -105,11 +142,11 @@ d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confir
 
 ### Ordre de déploiement
 
-1. **App (Vercel, `./deploy.sh`)** : logos `app/public/email/*.png`, route de désinscription, reçu Pro.
+1. **App (Vercel, `./deploy.sh`)** : logo `app/public/logo/email/kairo-lockup-v1.png`, route de désinscription, reçu Pro.
    Les PNG doivent être en ligne AVANT tout e-mail qui les cite.
 2. **Scraper + sentinelle (Railway, suivent main)** : résumé du jour, Gmail, `email_owner`, sentinelle
    (résumé hebdo, capture signée, `ops@`). Variables : `KAIRO_ALERT_FROM=Kairo <kairo@kairocareer.app>`,
-   `KAIRO_OPS_FROM=Kairo (ops) <ops@kairocareer.app>`, `KAIRO_UNSUB_SECRET`. Service `kairo-digest` si choisi.
+   `KAIRO_OPS_FROM=Kairo (ops) <ops@kairocareer.app>`, `KAIRO_UNSUB_SECRET`. Service `kairo-digest` (choisi).
    La sentinelle (parseur compatible avec les DEUX gabarits) part avant l'étape 3.
 3. **Gabarits Supabase** : `node scripts/auth/email-templates.mjs --apply` — **Cowork seul** (copie de
    l'existant d'abord, `--restore` pour revenir), puis un vrai lien demandé sur `/login` et la passe
@@ -119,9 +156,12 @@ d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confir
 Critère de fin de l'étape 2 : les 9 e-mails reçus en vrai (Gmail web + app iPhone sombre + Apple Mail),
 captures dans la PR, tests verts, `docs/EMAIL.md` à jour, sentinelle verte après l'étape 3.
 
-## Décisions en attente (Ben)
+## Décisions (Ben, 24/11/2026)
 
-- Direction du socle (A Nuit / B Lettre / C Fiche) et objet de l'alerte : export du labo.
-- Service cron `kairo-digest` (heure fixe) ou fin du scan quotidien.
+- Socle **A · Nuit** ; objet du résumé inchangé (« Kairo : N nouvelles offres à S ou plus »), N = toutes
+  les offres retenues.
+- Service cron `kairo-digest` à heure fixe : oui. Semaine de la sentinelle le lundi : oui.
+
+## Encore ouvert
 - Mettre `RESEND_API_KEY` et `KAIRO_ALERT_TO` dans le projet Bitwarden `kairo` (envoi du labo, et toute
   session future qui envoie un e-mail de test).

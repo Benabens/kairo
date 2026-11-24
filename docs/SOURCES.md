@@ -460,7 +460,7 @@ Ce que fait une passe :
 2. **collecte** : les listes des pages « saison », par le client poli (1 requête/s par hôte, robots.txt, `KairoBot`), jamais de relecture complète (même le lundi : c'est le scan qui la fait) ; puis ce que le catalogue ne tient pas encore, ni par son adresse ni par son empreinte d'upsert ;
 3. **rien de nouveau** : ni notation, ni ingestion, ni ligne au journal des scans ; **du nouveau** : règles seules, ingestion (le run porte `source_metrics.scope = "season"`), et la notation du propriétaire est enfilée pour son Mac ;
 4. **classement** du compte du scan (`rerank.py --stale-facts` : les seules annonces à relire) ;
-5. **alerte** (`alerts.py --scan-account-only`) : à chaque passe, même sans rien de nouveau — c'est elle qui annonce ce qui a été noté depuis la passe d'avant.
+5. ~~alerte~~ : plus d'e-mail dans la passe saison depuis le 24/11/2026 (e-mails v2) ; ce qu'elle a noté part dans le résumé du jour suivant, à heure fixe (`cron.py digest`, `docs/EMAIL.md`).
 
 **Coût, mesuré le 13/10** (une vraie passe, catalogue à jour) : **19 requêtes, 33 secondes**, 0 annonce nouvelle sur 417 lues. Par site : Millennium 6, Susquehanna 5 (son délai de 5 s fait l'essentiel de la durée), Jane Street 2, une par board Greenhouse. Cinq passes par jour : ≈ 95 requêtes, 30 au plus chez un même site. Une annonce nouvelle coûte une requête de plus chez Millennium, aucune ailleurs (le texte est dans la liste). Côté GitHub Actions (estimation, à lire sur les premiers runs) : 2 à 3 minutes facturées par passe, soit 300 à 450 minutes par mois sur un dépôt privé.
 

@@ -7,12 +7,13 @@ et Ben ne veut pas de plafond de dépense GitHub. Elles tournent dans le projet 
 Les workflows GitHub restent, en lancement manuel seulement (secours). Les services sont créés par
 Cowork après la fusion (§ Procédure) ; état réel : `railway cron list --service <nom>`.
 
-## Les services (quatre tâches + la sentinelle)
+## Les services (cinq tâches + la sentinelle)
 
 | Service | Ce qu'il fait | Racine | Dockerfile | Cron (UTC) | Délai propre |
 |---|---|---|---|---|---|
-| `kairo-scan` | scan quotidien : `cron.py daily` (registre, sources, règles, ingestion, offres mortes, enfilement, classement, alertes) | `/scraper` | `Dockerfile.cron` | `0 6 * * *` | 120 min |
+| `kairo-scan` | scan quotidien : `cron.py daily` (registre, sources, règles, ingestion, offres mortes, enfilement, classement ; le résumé du jour part ensuite, `kairo-digest`) | `/scraper` | `Dockerfile.cron` | `0 6 * * *` | 120 min |
 | `kairo-season` | passe saison : `cron.py season` (pages `season: true`, `docs/SOURCES.md` § 13) | `/scraper` | `Dockerfile.cron` | `23 8,11,14,17,20 * * *` | 20 min |
+| `kairo-digest` | résumé du jour : `cron.py digest` (`alerts.py` : un e-mail par compte qui l'a demandé, propriétaire compris ; `docs/EMAIL.md`) — variable du service `KAIRO_CRON_PASS=digest` | `/scraper` | `Dockerfile.cron` | `10 8 * * *` | 12 min |
 | `kairo-backup` | sauvegarde : `scripts/backup/nightly.sh` (dump, restauration d'essai, chiffrement, bucket, purge 14 j) | `/scripts/backup` | `Dockerfile` | `40 2 * * *` | par commande réseau (≈ 25 min au plus) |
 | `kairo-models-watch` | veille des modèles **sans jeton GitHub** : `scraper/models_watch_cron.py` (check seul, e-mail si un modèle est à évaluer ou à tarifer ; l'issue / la PR : `gh workflow run models-watch.yml`), `docs/MODELS.md` | `/scraper` | `Dockerfile.cron` + start command `/app/.venv/bin/python models_watch_cron.py` | `23 5 * * 1` | — |
 | `kairo-sentinelle` | parcours synthétiques en prod (landing, connexion, Google, paywall + Checkout LIVE sans payer, écrans d'un abonné), alerte au 2e échec de suite : `docs/SENTINELLE.md` | `/sentinelle` | `Dockerfile` | `17 * * * *` | 12 min (`SENTINELLE_DEADLINE_MIN`) |
@@ -20,12 +21,12 @@ Cowork après la fusion (§ Procédure) ; état réel : `railway cron list --ser
 Mêmes horaires que les anciens workflows. Une différence : Railway lance à l'heure (à quelques
 minutes près), là où GitHub lançait le scan « 06:00 » six à huit heures plus tard.
 
-Réglages communs aux quatre (dashboard ou `update-service` du MCP Railway) :
+Réglages communs aux cinq (dashboard ou `update-service` du MCP Railway) :
 
 - **Restart policy : `NEVER`.** Indispensable : la politique par défaut (« On Failure », 10 essais)
   relancerait un scan en échec jusqu'à dix fois (dix fois le débit vers les sites, dix e-mails).
 - Source : dépôt `Benabens/kairo`, branche `main`. Watch patterns : `scraper/**` pour
-  `kairo-scan` et `kairo-season`, `scripts/backup/**` pour `kairo-backup`, `scraper/models_watch*.py` et
+  `kairo-scan`, `kairo-season` et `kairo-digest`, `scripts/backup/**` pour `kairo-backup`, `scraper/models_watch*.py` et
   `scraper/scoring/models.py` pour `kairo-models-watch`.
 - Région : `europe-west4` comme les workers. Pas de domaine, pas de healthcheck, pas de volume.
 
@@ -38,8 +39,9 @@ mesurées en octobre) et à la passe un délai global ; passé ce délai, plus r
 passe sort en échec. `nightly.sh` met un délai sur chaque commande qui passe par le réseau.
 
 Ce délai sépare aussi les passes entre elles, sans verrou partagé : le scan (06:00 + 120 min =
-08:00 au plus tard) finit 23 min avant la première passe saison (08:23), une passe saison (20 min)
-finit bien avant la suivante ; `test_cron.py` vérifie sur le tableau ci-dessus qu'il reste au moins
+08:00 au plus tard) finit 10 min avant le résumé du jour (08:10, qui lit son classement) et 23 min
+avant la première passe saison (08:23), une passe saison (20 min) finit bien avant la suivante.
+Le résumé du jour ne lit aucun site : il peut chevaucher une passe saison ; `test_cron.py` vérifie sur le tableau ci-dessus qu'il reste au moins
 15 min entre deux passes (Railway lance « à quelques minutes près »). Les lancements à la main
 (Railway, workflows de secours, bouton de l'app) n'ont pas cette garde : regarder d'abord
 `railway cron list`. Deux passes à la fois doubleraient le débit vers un site. L'ancien
@@ -49,13 +51,16 @@ workflow s'en gardait en lisant l'état des runs GitHub ; il n'y a plus rien à 
 
 - Une étape en échec fait sauter les suivantes, **sauf le classement** (`rerank.py`), qui tourne
   toujours : un scan partiel reste à classer, un profil modifié depuis la veille est rattrapé.
-- Les alertes ne partent **que si le classement a réussi** (copies cachées élues, notes corrigées).
+- Le résumé du jour est **sa propre passe** (`digest`, 08:10 UTC, un e-mail par jour à heure fixe
+  pour tous les comptes, propriétaire compris — e-mails v2, 24/11/2026) : ni le scan ni les passes
+  saison n'écrivent plus. Il n'annonce que des offres dont la note est corrigée (`rank_version`) :
+  un classement raté retient les offres du jour, qui partent le lendemain, encore récentes (48 h).
 - Étapes tolérées (leur échec ne rougit rien) : le registre, les offres mortes, l'enfilement du
   propriétaire. Les offres mortes sont deux étapes : la tête des comptes est interrogée même si
   la lecture des boards a échoué (dans le workflow, l'échec de la première sautait la seconde).
-- Passe saison sans annonce nouvelle (`new=0`) : ni notation ni ingestion ; classement et alerte
-  du compte du scan, comme avant.
-- Passe rouge → **un e-mail** (Resend, à `KAIRO_ALERT_TO`) qui nomme les étapes en échec, y compris
+- Passe saison sans annonce nouvelle (`new=0`) : ni notation ni ingestion ; classement seul.
+- Passe rouge → **un e-mail** (Resend, à `KAIRO_ALERT_TO`, expéditeur `KAIRO_OPS_FROM`, gabarit commun
+  des e-mails techniques : une ligne par étape, bouton vers les journaux Railway) qui nomme les étapes en échec, y compris
   une passe arrêtée de l'extérieur (SIGTERM d'un redéploiement : « interrompue »). GitHub écrivait à
   Ben quand un run planifié rougissait ; Railway ne le fait pas.
 
@@ -87,17 +92,19 @@ déchiffre une archive.
 Jamais une valeur secrète dans un fichier du dépôt ni dans un message. Les références
 `${{service.VARIABLE}}` se résolvent chez Railway : la valeur n'est recopiée nulle part.
 
-### `kairo-scan` et `kairo-season`
+### `kairo-scan`, `kairo-season` et `kairo-digest`
 
 | Variable | Valeur | Où la trouver |
 |---|---|---|
 | `RAILWAY_DOCKERFILE_PATH` | `Dockerfile.cron` | — |
-| `KAIRO_CRON_PASS` | `daily` (kairo-scan) · `season` (kairo-season) | — |
+| `KAIRO_CRON_PASS` | `daily` (kairo-scan) · `season` (kairo-season) · `digest` (kairo-digest) | — |
 | `SUPABASE_URL` | `${{kairo-llm-worker.SUPABASE_URL}}` | référence |
 | `SUPABASE_SERVICE_ROLE_KEY` | `${{kairo-llm-worker.SUPABASE_SERVICE_ROLE_KEY}}` | référence |
 | `RESEND_API_KEY` | clé Resend (secret) | vault « Comptes & accès (sensible) », section « Kairo — clé Resend » (posée par `scripts/setup-resend-key.sh`) |
 | `KAIRO_ALERT_TO` | l'adresse d'alerte de Ben | la même que le secret GitHub `KAIRO_ALERT_TO` (illisible chez GitHub : Ben la donne) |
-| `KAIRO_ALERT_FROM` | `Kairo <alertes@kairocareer.app>` | variable GitHub du même nom |
+| `KAIRO_ALERT_FROM` | `Kairo <kairo@kairocareer.app>` (offres, Gmail ; était `alertes@` avant le 24/11/2026) | — |
+| `KAIRO_OPS_FROM` | `Kairo (ops) <ops@kairocareer.app>` (e-mails techniques au propriétaire) | — |
+| `KAIRO_UNSUB_SECRET` | secret du lien « Ne plus recevoir » (kairo-digest seulement) | Bitwarden, projet `kairo` ; **la même valeur** que la variable Vercel du projet `app` (elle vérifie les liens) |
 | `KAIRO_APP_URL` | `https://app.kairocareer.app` | variable GitHub du même nom |
 | `KAIRO_RECONCILE_APPLY` | `1` (kairo-scan seulement) | variable GitHub du même nom |
 | `ALLOWED_EMAIL` | `${{kairo-llm-worker.ALLOWED_EMAIL}}` — optionnelle, **décision de Ben** | absente sur GitHub : l'enfilement du propriétaire se sautait (comportement d'aujourd'hui, gardé si elle n'est pas posée). Posée, la file du Mac reçoit le rattrapage dès la fin du scan au lieu d'attendre le lendemain matin. |
@@ -117,7 +124,7 @@ Optionnelles, absentes sur GitHub aussi (défauts du code) : `JSEARCH_API_KEY`,
 | `BACKUP_S3_ACCESS_KEY_ID` | `${{kairo-backups.ACCESS_KEY_ID}}` | référence au bucket |
 | `BACKUP_S3_SECRET_ACCESS_KEY` | `${{kairo-backups.SECRET_ACCESS_KEY}}` | référence au bucket |
 | `BACKUP_S3_REGION` | `${{kairo-backups.REGION}}` | référence au bucket |
-| `RESEND_API_KEY`, `KAIRO_ALERT_TO`, `KAIRO_ALERT_FROM` | comme ci-dessus | alerte d'échec |
+| `RESEND_API_KEY`, `KAIRO_ALERT_TO`, `KAIRO_OPS_FROM` | comme ci-dessus | alerte d'échec (`scripts/backup/alert.json`, gabarit commun) |
 
 Si l'onglet *Credentials* du bucket indique le style d'URL « path » (anciens buckets) :
 `BACKUP_S3_PATH_STYLE=true`. Un bucket créé aujourd'hui est en « virtual-hosted » (défaut).
@@ -135,7 +142,7 @@ seulement ce jour-là). Rien de neuf : sortie 0. Échec (clé 401…) : e-mail d
 |---|---|---|
 | `RAILWAY_DOCKERFILE_PATH` | `Dockerfile.cron` | — |
 | `ANTHROPIC_API_KEY` | `${{kairo-llm-worker.ANTHROPIC_API_KEY}}` | référence |
-| `RESEND_API_KEY`, `KAIRO_ALERT_TO`, `KAIRO_ALERT_FROM` | comme ci-dessus | l'e-mail de la veille et l'alerte d'échec |
+| `RESEND_API_KEY`, `KAIRO_ALERT_TO`, `KAIRO_OPS_FROM` | comme ci-dessus | l'e-mail de la veille et l'alerte d'échec |
 
 Mode complet (issue / PR ouvertes par Railway, `scripts/cron/models-watch-railway.sh`) : demande
 un `GH_TOKEN` à grain fin créé par **Ben seul** (github.com → Settings → Developer settings →
@@ -166,16 +173,26 @@ Les services construisent `main` : `scraper/cron.py`, les Dockerfiles et les scr
 5. **Vérifier** : l'archive dans le bucket (dashboard → `kairo-backups` → *Files*) ; pour le scan,
    la ligne du jour dans `scrape_run` et la dernière ligne du journal (`✓ le scan quotidien : vert`).
 
+### Ajout du résumé du jour (`kairo-digest`, e-mails v2 du 24/11/2026)
+
+Même recette que les quatre premiers, après la fusion : créer le service depuis `main`, racine
+`/scraper`, `RAILWAY_DOCKERFILE_PATH=Dockerfile.cron`, `cronSchedule` `10 8 * * *`,
+`restartPolicyType: NEVER`, watch patterns `scraper/**`, région `europe-west4` ; variables de
+`kairo-scan` (tableau du haut) avec `KAIRO_CRON_PASS=digest`, sans `KAIRO_RECONCILE_APPLY` ni
+`ALLOWED_EMAIL`, plus `KAIRO_UNSUB_SECRET`. Essai : `railway cron run --service kairo-digest --yes`
+(≈ 1 min ; « ✓ le résumé du jour : vert »). Tant qu'il n'existe pas, plus aucun résumé ne part :
+le scan et les passes saison n'en envoient plus.
+
 ## Surveillance
 
-- Passe rouge : e-mail « Kairo : … a échoué » (étapes nommées). Sauvegarde rouge : e-mail
-  « Kairo : la sauvegarde de la nuit a échoué ». Veille rouge : « Kairo : la veille des modèles a
-  échoué ». Un cron qui ne démarre pas du tout (build cassé, horaire mal saisi) n'envoie rien :
+- Passe rouge : e-mail « Échec : le scan quotidien » (une ligne par étape, bouton vers les
+  journaux), expéditeur « Kairo (ops) ». Sauvegarde rouge : « Échec : sauvegarde de la nuit ».
+  Veille rouge : « Échec : veille des modèles ». Un cron qui ne démarre pas du tout (build cassé, horaire mal saisi) n'envoie rien :
   `railway cron list` (et les e-mails d'échec de build de Railway).
 - `railway cron list --service <service>` : `SKIPPED` = le run d'avant tournait encore (il ne
   devrait plus arriver : délais du code) ; `CRASHED` = sortie non nulle.
 - Coût attendu : quelques dizaines de minutes de calcul par jour, de l'ordre de 1 à 2 $ par mois
-  pour les quatre (à relire sur la facture Railway du premier mois).
+  pour les cinq (à relire sur la facture Railway du premier mois).
 
 ## Secours manuel (GitHub Actions)
 

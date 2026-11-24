@@ -83,7 +83,7 @@ Les e-mails partent de `…@kairocareer.app` : le domaine Resend est `kairocaree
 
 **GitHub (dépôt Benabens/kairo)**
 - `KAIRO_APP_URL` (liens des e-mails d'alerte) : `https://app.kairocareer.app` depuis le 09/10.
-- `gh variable set KAIRO_ALERT_FROM --body "Kairo <alertes@kairocareer.app>"` une fois le domaine Resend vérifié.
+- `gh variable set KAIRO_ALERT_FROM --body "Kairo <alertes@kairocareer.app>"` une fois le domaine Resend vérifié (remplacé le 24/11/2026 : `kairo@` et `ops@`, `docs/EMAIL.md` § Expéditeurs).
 
 ## 5. Bascule de l'app (faite le 09/10/2026)
 
