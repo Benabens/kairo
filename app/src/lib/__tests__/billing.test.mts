@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import Stripe from "stripe";
 
 const { applyStripeEvent, billingClosedReason, checkoutParams, HANDLED_EVENTS } = await import("../billing");
-const { subscriptionConfirmationMail } = await import("../billing-mail");
+const { nextCharge, subscriptionConfirmationMail } = await import("../billing-mail");
 const { PRICES, LOOKUP_KEYS } = await import("../plans");
 const { quotaStatus, limitsFor, spendCapUsd } = await import("../plans");
 const { backendFor } = await import("../llm-routing");
@@ -195,6 +195,32 @@ describe("checkout : consentement, pas d'essai", () => {
     assert.ok(mail.text.includes(`${site}/legal/cgv`) && mail.text.includes(`${site}/reglages`));
     assert.match(mail.text, /SIREN 130 707 144/);
     assert.doesNotMatch(mail.text, /essai/);
+  });
+
+  it("reçu : HTML sur le gabarit commun, prochaine échéance, adresse de l'éditeur gardée", () => {
+    const mail = subscriptionConfirmationMail({ site, interval: "yearly", now: new Date("2026-11-24T10:00:00Z") });
+    assert.equal(mail.subject, "Ton reçu Kairo Pro");
+    assert.match(mail.text, /Prochaine échéance : 24 novembre 2027/);
+    const html = mail.html ?? "";
+    assert.match(html, /<meta name="color-scheme" content="dark"/);
+    assert.match(html, /Kairo Pro, annuel/);
+    assert.match(html, /79 € par an/);
+    assert.match(html, /24 novembre 2027/);
+    assert.match(html, /TVA non applicable, art\. 293 B du CGI/);
+    assert.match(html, /8 rue du Général Ducrot, 67000 Strasbourg/);
+    assert.match(html, /SIREN 130 707 144/);
+    assert.ok(html.includes(`href="${site}/reglages#abonnement"`) && html.includes(`href="${site}/legal/cgv"`));
+    assert.equal(html.match(/class="btn"/g)?.length, 1);
+    assert.doesNotMatch(html, /\{\{/);
+    assert.match(subscriptionConfirmationMail({ site, now: new Date("2026-01-31T12:00:00Z") }).text, /Prochaine échéance : 28 février 2026/);
+  });
+
+  it("prochain débit : même jour, ramené au dernier jour d'un mois plus court", () => {
+    const day = (iso: string, i: "monthly" | "yearly") => nextCharge(new Date(iso), i).toISOString().slice(0, 10);
+    assert.equal(day("2026-11-24T08:00:00Z", "monthly"), "2026-12-24");
+    assert.equal(day("2026-12-15T08:00:00Z", "monthly"), "2027-01-15");
+    assert.equal(day("2027-01-31T08:00:00Z", "monthly"), "2027-02-28");
+    assert.equal(day("2028-02-29T08:00:00Z", "yearly"), "2029-02-28");
   });
 });
 
