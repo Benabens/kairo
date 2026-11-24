@@ -68,8 +68,11 @@ que le lien : l'un consommé, l'autre aussi) :
 
 ## Résumé du jour (`scraper/alerts.py`, `scraper/notify/digest.py`)
 
-**Une passe à part**, à heure fixe : `cron.py digest`, service Railway `kairo-digest`, 08:10 UTC
-(`docs/CRONS.md`), après la fin garantie du scan quotidien. UN e-mail par jour et par compte qui
+**Une passe à part**, à heure fixe : `cron.py digest`, service Railway `kairo-digest`, 08:15 UTC
+(`docs/CRONS.md`), après la fin garantie du scan quotidien. Comme l'alerte d'avant, il ne part
+qu'après un classement **réussi** de tous les comptes (doublons du jour élus, notes corrigées par
+la faisabilité), qu'il refait lui-même sans IA ; si ce classement échoue, rien ne part, les offres
+du jour partent le lendemain, encore récentes, et la passe rougit (e-mail « Échec »). UN e-mail par jour et par compte qui
 l'a demandé, propriétaire compris : le scan et les passes saison n'envoient plus rien (avant le
 24/11/2026, la passe saison écrivait au compte du scan toutes les 3 h). Un `ingest.py` lancé à la
 main n'envoie rien non plus.

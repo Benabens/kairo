@@ -13,7 +13,7 @@ Cowork après la fusion (§ Procédure) ; état réel : `railway cron list --ser
 |---|---|---|---|---|---|
 | `kairo-scan` | scan quotidien : `cron.py daily` (registre, sources, règles, ingestion, offres mortes, enfilement, classement ; le résumé du jour part ensuite, `kairo-digest`) | `/scraper` | `Dockerfile.cron` | `0 6 * * *` | 120 min |
 | `kairo-season` | passe saison : `cron.py season` (pages `season: true`, `docs/SOURCES.md` § 13) | `/scraper` | `Dockerfile.cron` | `23 8,11,14,17,20 * * *` | 20 min |
-| `kairo-digest` | résumé du jour : `cron.py digest` (`alerts.py` : un e-mail par compte qui l'a demandé, propriétaire compris ; `docs/EMAIL.md`) — variable du service `KAIRO_CRON_PASS=digest` | `/scraper` | `Dockerfile.cron` | `10 8 * * *` | 12 min |
+| `kairo-digest` | résumé du jour : `cron.py digest` (`alerts.py` : un e-mail par compte qui l'a demandé, propriétaire compris ; `docs/EMAIL.md`) — variable du service `KAIRO_CRON_PASS=digest` ; reclasse d'abord tous les comptes, sans IA | `/scraper` | `Dockerfile.cron` | `15 8 * * *` | 20 min |
 | `kairo-backup` | sauvegarde : `scripts/backup/nightly.sh` (dump, restauration d'essai, chiffrement, bucket, purge 14 j) | `/scripts/backup` | `Dockerfile` | `40 2 * * *` | par commande réseau (≈ 25 min au plus) |
 | `kairo-models-watch` | veille des modèles **sans jeton GitHub** : `scraper/models_watch_cron.py` (check seul, e-mail si un modèle est à évaluer ou à tarifer ; l'issue / la PR : `gh workflow run models-watch.yml`), `docs/MODELS.md` | `/scraper` | `Dockerfile.cron` + start command `/app/.venv/bin/python models_watch_cron.py` | `23 5 * * 1` | — |
 | `kairo-sentinelle` | parcours synthétiques en prod (landing, connexion, Google, paywall + Checkout LIVE sans payer, écrans d'un abonné), alerte au 2e échec de suite : `docs/SENTINELLE.md` | `/sentinelle` | `Dockerfile` | `17 * * * *` | 12 min (`SENTINELLE_DEADLINE_MIN`) |
@@ -39,9 +39,10 @@ mesurées en octobre) et à la passe un délai global ; passé ce délai, plus r
 passe sort en échec. `nightly.sh` met un délai sur chaque commande qui passe par le réseau.
 
 Ce délai sépare aussi les passes entre elles, sans verrou partagé : le scan (06:00 + 120 min =
-08:00 au plus tard) finit 10 min avant le résumé du jour (08:10, qui lit son classement) et 23 min
-avant la première passe saison (08:23), une passe saison (20 min) finit bien avant la suivante.
-Le résumé du jour ne lit aucun site : il peut chevaucher une passe saison ; `test_cron.py` vérifie sur le tableau ci-dessus qu'il reste au moins
+08:00 au plus tard) finit 15 min avant le résumé du jour (08:15) et 23 min avant la première
+passe saison (08:23), une passe saison (20 min) finit bien avant la suivante. Le résumé du jour
+ne lit aucun site : il peut chevaucher le début d'une passe saison (il reclasse tous les comptes,
+elle reclasse le compte du scan à sa fin : deux classements sans IA, qui écrivent les mêmes verdicts) ; `test_cron.py` vérifie sur le tableau ci-dessus qu'il reste au moins
 15 min entre deux passes (Railway lance « à quelques minutes près »). Les lancements à la main
 (Railway, workflows de secours, bouton de l'app) n'ont pas cette garde : regarder d'abord
 `railway cron list`. Deux passes à la fois doubleraient le débit vers un site. L'ancien
@@ -51,10 +52,12 @@ workflow s'en gardait en lisant l'état des runs GitHub ; il n'y a plus rien à 
 
 - Une étape en échec fait sauter les suivantes, **sauf le classement** (`rerank.py`), qui tourne
   toujours : un scan partiel reste à classer, un profil modifié depuis la veille est rattrapé.
-- Le résumé du jour est **sa propre passe** (`digest`, 08:10 UTC, un e-mail par jour à heure fixe
+- Le résumé du jour est **sa propre passe** (`digest`, 08:15 UTC, un e-mail par jour à heure fixe
   pour tous les comptes, propriétaire compris — e-mails v2, 24/11/2026) : ni le scan ni les passes
-  saison n'écrivent plus. Il n'annonce que des offres dont la note est corrigée (`rank_version`) :
-  un classement raté retient les offres du jour, qui partent le lendemain, encore récentes (48 h).
+  saison n'écrivent plus. Même règle que l'alerte d'avant : il reclasse d'abord tous les comptes
+  (`rerank.py --all`, sans IA) et **n'envoie que si ce classement réussit** ; sinon la passe
+  rougit et les offres du jour partent le lendemain, encore récentes (48 h). Il n'annonce que des
+  offres dont la note est corrigée (`rank_version`).
 - Étapes tolérées (leur échec ne rougit rien) : le registre, les offres mortes, l'enfilement du
   propriétaire. Les offres mortes sont deux étapes : la tête des comptes est interrogée même si
   la lecture des boards a échoué (dans le workflow, l'échec de la première sautait la seconde).
@@ -176,7 +179,7 @@ Les services construisent `main` : `scraper/cron.py`, les Dockerfiles et les scr
 ### Ajout du résumé du jour (`kairo-digest`, e-mails v2 du 24/11/2026)
 
 Même recette que les quatre premiers, après la fusion : créer le service depuis `main`, racine
-`/scraper`, `RAILWAY_DOCKERFILE_PATH=Dockerfile.cron`, `cronSchedule` `10 8 * * *`,
+`/scraper`, `RAILWAY_DOCKERFILE_PATH=Dockerfile.cron`, `cronSchedule` `15 8 * * *`,
 `restartPolicyType: NEVER`, watch patterns `scraper/**`, région `europe-west4` ; variables de
 `kairo-scan` (tableau du haut) avec `KAIRO_CRON_PASS=digest`, sans `KAIRO_RECONCILE_APPLY` ni
 `ALLOWED_EMAIL`, plus `KAIRO_UNSUB_SECRET`. Essai : `railway cron run --service kairo-digest --yes`

@@ -2,7 +2,7 @@
 
     uv run python cron.py daily      # scan quotidien (service Railway kairo-scan, 06:00 UTC)
     uv run python cron.py season     # passe « saison » (service kairo-season, 5 fois par jour)
-    uv run python cron.py digest     # résumé du jour (service kairo-digest, 08:10 UTC)
+    uv run python cron.py digest     # résumé du jour (service kairo-digest, 08:15 UTC)
     KAIRO_CRON_PASS=daily python cron.py   # forme de l'image Docker.cron
 
 Les services cron de Railway et les workflows de secours (scrape.yml, season.yml, lancés à
@@ -184,14 +184,18 @@ def season(p: Pass, *, trigger: str = "cron") -> None:
 
 def digest(p: Pass) -> None:
     """Résumé du jour (docs/EMAIL.md) : UN e-mail par compte qui l'a demandé, à heure fixe
-    (08:10 UTC), après la fin garantie du scan quotidien. Il ne lit aucun site. Une offre que
-    le classement n'a pas encore corrigée (`rank_version` vide) attend le lendemain, encore
-    récente (fenêtre de 48 h d'`alerts.py`)."""
-    p.step("alerts.py", timeout=10 * MIN)
+    (08:15 UTC), après la fin garantie du scan quotidien. Il ne lit aucun site. Même règle que
+    l'alerte d'avant : il part après un classement RÉUSSI de tous les comptes (doublons du jour
+    élus, notes corrigées par la faisabilité), qu'il refait lui-même (sans IA) au lieu de dépendre
+    de l'heure de fin du scan ; classement raté → rien ne part, les offres du jour partent le
+    lendemain, encore récentes (fenêtre de 48 h d'`alerts.py`), et la passe rougit."""
+    rerank = p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN)
+    if rerank.status == "ok":
+        p.step("alerts.py", timeout=8 * MIN, always=True)
 
 
 # Délais : le scan quotidien (06:00 UTC) finit à 08:00 au plus tard, avant le résumé du jour
-# (08:10, 15 min au plus) et la première passe saison (08:23) même si Railway démarre avec
+# (08:15, 20 min au plus) et la première passe saison (08:23) même si Railway démarre avec
 # quelques minutes de retard ; une passe saison
 # (20 min) finit bien avant la suivante, 3 h plus tard. Deux passes à la fois doubleraient le
 # débit vers un site : ce sont ces délais qui les séparent, sans verrou partagé (les horaires
@@ -205,7 +209,7 @@ class Plan(NamedTuple):
 PASSES = {
     "daily": Plan(daily, "le scan quotidien", 120 * MIN),
     "season": Plan(season, "la passe saison", 20 * MIN),
-    "digest": Plan(digest, "le résumé du jour", 12 * MIN),
+    "digest": Plan(digest, "le résumé du jour", 20 * MIN),
 }
 SAID = {
     "failed": "en échec",

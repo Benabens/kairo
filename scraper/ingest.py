@@ -202,7 +202,7 @@ def main() -> None:
         reapply_delays.sync(client, payloads)
 
         # L'alerte e-mail ne part plus d'ici : le résumé du jour (`alerts.py`, passe `digest`
-        # de cron.py, 08:10 UTC) part APRÈS le recalcul du classement (doublons du jour élus,
+        # de cron.py, 08:15 UTC) part APRÈS le recalcul du classement (doublons du jour élus,
         # notes corrigées) et reporte son compte dans ce run (`scrape_run.alerts_sent`).
 
         # Quasi-doublons (même titre + société + VILLE, URL différente) : l'ingestion

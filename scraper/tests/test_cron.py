@@ -65,7 +65,17 @@ def test_no_pass_but_digest_sends_the_daily_email() -> None:
         assert "alerts.py" not in calls, name
     run_step, calls = scripted()
     assert cron.run("digest", run_step, notify=lambda *_: None) == 0
-    assert calls == ["alerts.py"]
+    assert calls == ["rerank.py", "alerts.py"]
+
+
+def test_a_failed_ranking_sends_no_daily_email() -> None:
+    # Règle de l'alerte gardée : rien ne part sur un classement raté (doublons non élus, notes
+    # brutes) ; les offres du jour partent le lendemain, et la passe rougit.
+    run_step, calls = scripted({"rerank.py": "failed"})
+    sent: list[tuple[str, str, str]] = []
+    assert cron.run("digest", run_step, notify=lambda *m: sent.append(m)) == 1
+    assert calls == ["rerank.py"]
+    assert sent and sent[0][0] == "Échec : le résumé du jour"
 
 
 def test_tolerated_steps_never_turn_the_daily_scan_red() -> None:
@@ -212,14 +222,14 @@ def test_the_documented_schedules_never_overlap_given_the_pass_deadlines() -> No
     season = scheduled_minutes("kairo-season")
     digest = scheduled_minutes("kairo-digest")
     assert daily == [6 * 60] and season == [8 * 60 + 23 + 180 * i for i in range(5)]
-    assert digest == [8 * 60 + 10]
+    assert digest == [8 * 60 + 15]
     # Railway lance « à quelques minutes près » : un quart d'heure de marge entre deux passes.
     margin = 15
     daily_end = daily[0] + cron.PASSES["daily"].deadline / 60
     season_len = cron.PASSES["season"].deadline / 60
     assert daily_end + margin <= season[0]
-    # Le résumé suit la fin garantie du scan (il lit son classement) ; il ne lit aucun site,
-    # il peut donc chevaucher la première passe saison.
-    assert daily_end + 10 <= digest[0]
+    # Le résumé suit la fin garantie du scan, avec la même marge ; il ne lit aucun site, il peut
+    # donc chevaucher le début de la première passe saison.
+    assert daily_end + margin <= digest[0]
     for start, following in zip(season, season[1:] + [daily[0] + day], strict=True):
         assert start + season_len + margin <= following
