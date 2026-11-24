@@ -34,6 +34,8 @@ sans écran blanc ni clignotement, avec une transition courte et cohérente, et 
   lectures du shell, TTL de l'Inbox, `?espace=`…), test de la route `/lecture`
 - [x] Mesures après (`docs/fluidite/mesures/apres-*`) ; 0/24 navigation bloquée
 - [x] Rapport
-- [ ] PR prête + CI · MCP & Sentinelle (CI · App désactivée sur GitHub : rejouée en local)
+- [x] PR #192 prête (pas fusionnée, rien déployé). Aucune vérification GitHub déclenchée (CI · App / REST désactivées,
+  MCP et Sentinelle hors chemins) : CI · App rejouée en local, base SQL jetable comprise (1450/1450).
+- `next start` du banc laissé sur http://localhost:3121 (`scripts/perf/fluidite-bench.sh serve` ; `down` pour l'arrêter).
 - Reste (décisions de Ben, voir le rapport) : `staleTimes`, préchargement au survol, plan de la base, hauteur animée
   des plis, barre en surimpression, `preconnect` de la landing (autre dépôt).
