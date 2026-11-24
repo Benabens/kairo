@@ -10,7 +10,8 @@
  *   et le retrait du marqueur sont écrits ;
  * - une question nouvelle va dans l'entretien de la note `Entretiens/` qui la cite (créé s'il
  *   manque) ; si aucune ne la cite, elle est signalée, jamais rangée au hasard ;
- * - un cours n'est écrit que s'il manque, ou s'il a encore le texte de la dernière synchro ;
+ * - un cours n'est écrit que s'il manque (vide si la note n'en a pas encore, pour son titre), ou
+ *   s'il a encore le texte de la dernière synchro ;
  *   retouché dans Kairo depuis, il est gardé (conflit) sauf `replace` ; jamais rien n'est supprimé.
  */
 import { blockOfUrl, obsidianUrl, type InterviewNote, type SubjectNote, type VaultQuestion } from "./vault";
@@ -108,7 +109,10 @@ export function planSync(notes: { subjects: SubjectNote[]; interviews: Interview
       continue;
     }
     if (note.course === null) {
-      plan.courses.push({ kind: "empty", ...base });
+      // Pas encore de cours dans Kairo : une ligne vide, pour que « Mon cours » nomme le sujet comme
+      // la note (« RAG… », pas « rag »). Déjà là : rien n'est touché.
+      if (kairo.courses.some((c) => c.subject === note.subject)) plan.courses.push({ kind: "empty", ...base });
+      else plan.courses.push({ kind: "create", ...base, body: "", sourceUrl: obsidianUrl(opts.vault, path(note.file)), hash: opts.hash("") });
       continue;
     }
     const h = opts.hash(note.course);

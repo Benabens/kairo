@@ -139,6 +139,26 @@ test("le cours : créé s'il manque ; jamais d'écrasement d'un cours retouché 
   ]);
 });
 
+test("vault vide et pas encore de cours dans Kairo : le cours est créé vide, avec le titre de la note (« Mon cours » nomme le sujet comme elle)", () => {
+  const k = kairoDone();
+  k.courses = [];
+  assert.deepEqual(planSync({ subjects: [{ ...rag, course: null }], interviews: [done] }, k, OPTS).courses, [
+    {
+      kind: "create",
+      subject: "rag",
+      label: rag.label,
+      body: "",
+      sourceUrl: "obsidian://adv-uri?vault=Brain&filepath=Carri%C3%A8re%2FSujets%2FRAG.md",
+      hash: hash(""),
+    },
+  ]);
+  // Le vault se remplit ensuite : le cours vide de la synchro est mis à jour.
+  k.courses = [{ subject: "rag", body: "", syncedHash: hash("") }];
+  assert.equal(planSync({ subjects: [rag], interviews: [done] }, k, OPTS).courses[0].kind, "update");
+  // Tant qu'il reste vide des deux côtés : à jour.
+  assert.equal(planSync({ subjects: [{ ...rag, course: null }], interviews: [done] }, k, OPTS).courses[0].kind, "empty");
+});
+
 test("le type d'un entretien créé se lit dans le tour de la note, sinon « autre »", () => {
   assert.equal(interviewKind("1 — vibe check"), "phone_screen");
   assert.equal(interviewKind("Phone screen RH"), "phone_screen");
