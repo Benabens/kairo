@@ -7,13 +7,13 @@
  * Sortie 0 même quand Kairo est en panne (c'est l'alerte qui le dit, au 2e échec de suite) ;
  * sortie 1 seulement quand la sentinelle elle-même n'a pas pu tourner.
  */
-import { acknowledgeAlerts, decide, digestDue } from "./alerts.js";
+import { acknowledgeAlerts, decide, digestKind } from "./alerts.js";
 import { launchBrowser, scrubUrls } from "./browser.js";
 import { type Config, loadConfig } from "./config.js";
 import { RunContext, StepError } from "./context.js";
 import { ResendInbox } from "./mail.js";
 import { type Mail, recordRun, sendMail } from "./notify.js";
-import { alertMail, digestMail, recoveredMail } from "./render.js";
+import { alertMail, type Captures, recoveredMail, reminderMail, weeklyMail } from "./render.js";
 import { planRun } from "./schedule.js";
 import { pushRun } from "./state.js";
 import { callback } from "./steps/callback.js";
@@ -23,7 +23,7 @@ import { google } from "./steps/google.js";
 import { landing } from "./steps/landing.js";
 import { pages } from "./steps/pages.js";
 import { wishlist } from "./steps/wishlist.js";
-import { storeFor } from "./store.js";
+import { captureName, storeFor } from "./store.js";
 import type { RunRecord, StepId, StepResult } from "./types.js";
 
 const STEPS: Partial<Record<StepId, (run: RunContext) => Promise<StepResult>>> = {
@@ -129,13 +129,29 @@ export async function main(cfg: Config = loadConfig()): Promise<number> {
   const decision = decide(memory, results, new Date(), cfg.failsBeforeAlert);
   pushRun(memory, record);
   const failures = Object.fromEntries(decision.alerts.map((a) => [a.id, memory.streaks[a.id]?.failures ?? cfg.failsBeforeAlert]));
-  const outbox: Array<{ kind: "alert" | "recovered" | "digest"; mail: Mail }> = [
-    ...(decision.alerts.length ? [{ kind: "alert" as const, mail: alertMail(decision.alerts, failures, cfg.appUrl, new Date()) }] : []),
+  // Les captures d'une panne vont au bucket ; l'e-mail en donne un lien signé (plus de pièce jointe).
+  const captures: Captures = {};
+  if (!cfg.dry) {
+    for (const a of decision.alerts) {
+      if (!a.screenshot) continue;
+      captures[a.id] =
+        (await store.keepCapture(captureName(a.id, new Date()), a.screenshot, new Date()).catch((err: Error) => {
+          log("capture.unsaved", { id: a.id, error: err.message });
+          return null;
+        })) ?? undefined;
+    }
+  }
+  const outbox: Array<{ kind: "alert" | "recovered" | "weekly" | "reminder"; mail: Mail }> = [
+    ...(decision.alerts.length
+      ? [{ kind: "alert" as const, mail: alertMail(decision.alerts, failures, cfg.appUrl, new Date(), captures) }]
+      : []),
     ...(decision.recovered.length ? [{ kind: "recovered" as const, mail: recoveredMail(decision.recovered, cfg.appUrl) }] : []),
   ];
-  // Sans état durable, digestDay est oublié : le résumé ne part qu'à son heure, pas à chaque passage.
-  if (digestDue(memory, new Date(), cfg.digestHourUtc) && (durable || new Date().getUTCHours() === cfg.digestHourUtc)) {
-    outbox.push({ kind: "digest", mail: digestMail(memory, new Date(), cfg.appUrl) });
+  // Sans état durable, digestDay est oublié : le point du jour ne se fait qu'à son heure, pas à chaque passage.
+  const kind = digestKind(memory, new Date(), cfg.digestHourUtc);
+  if (kind && (durable || new Date().getUTCHours() === cfg.digestHourUtc)) {
+    const mail = kind === "weekly" ? weeklyMail(memory, new Date(), cfg.appUrl) : reminderMail(memory, new Date(), cfg.appUrl);
+    if (mail) outbox.push({ kind, mail });
     memory.digestDay = new Date().toISOString().slice(0, 10);
   }
   for (const item of outbox) {

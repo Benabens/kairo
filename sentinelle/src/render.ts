@@ -1,51 +1,78 @@
 /**
- * Les e-mails de la sentinelle : alerte (étape, phrase, temps, capture jointe), « rétabli », et le
- * résumé quotidien des dernières 24 h. Du texte et des chiffres ; jamais un lien de connexion, un
- * code ou une adresse de compte.
+ * Les e-mails de la sentinelle, sur le gabarit commun des e-mails techniques (`templates.ts`) :
+ * « Panne » (étapes, phrase, temps, lien vers la capture), « Rétabli », la semaine du lundi, et un
+ * rappel les autres jours seulement quand une étape alertée est encore rouge. Du texte et des
+ * chiffres ; jamais un lien de connexion, un code ou une adresse de compte.
  */
 import type { Mail } from "./notify.js";
 import type { State } from "./state.js";
+import { type Line, opsMail } from "./templates.js";
 import { type RunRecord, STEP_LABELS, type StepId, type StepResult } from "./types.js";
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
-}
 
 export function seconds(ms: number): string {
   return ms >= 10_000 ? `${Math.round(ms / 1000)} s` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 }
 
-const WRAP = (body: string) =>
-  `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;line-height:1.5;color:#111">${body}</div>`;
+const DAY_MS = 24 * 3600_000;
+const NOTE = "Sentinelle : un passage par heure, service Railway kairo-sentinelle (docs/SENTINELLE.md).";
 
-function healthLink(appUrl: string): string {
-  return `<p style="color:#555">Historique : <a href="${esc(appUrl)}/reglages#sante">Réglages › Santé</a>.</p>`;
+function day(d: Date): string {
+  return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(d);
 }
 
-export function alertMail(steps: StepResult[], failures: Partial<Record<StepId, number>>, appUrl: string, at: Date): Mail {
+function moment(d: Date): string {
+  const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(d);
+  return `${day(d)}, ${time} UTC`;
+}
+
+function health(appUrl: string) {
+  return { label: "Ouvrir Réglages › Santé", href: `${appUrl}/reglages#sante` };
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n > 1 ? many : one}`;
+}
+
+/** Captures gardées dans le bucket : étape → lien signé (7 jours). Sans bucket : rien. */
+export type Captures = Partial<Record<StepId, string>>;
+
+export function alertMail(
+  steps: StepResult[],
+  failures: Partial<Record<StepId, number>>,
+  appUrl: string,
+  at: Date,
+  captures: Captures = {},
+): Mail {
   const names = steps.map((s) => STEP_LABELS[s.id]).join(", ");
-  const rows = steps
-    .map((s) => {
-      const where = s.url ? `<br><span style="color:#555">Page : ${esc(s.url)}</span>` : "";
-      const shot = s.screenshot ? `<br><span style="color:#555">Capture jointe : ${s.id}.png</span>` : "";
-      return `<li style="margin-bottom:12px"><strong>${esc(STEP_LABELS[s.id])}</strong> — ${failures[s.id] ?? 2} échecs de suite<br>${esc(s.detail)}<br><span style="color:#555">Durée de l'étape : ${seconds(s.ms)}</span>${where}${shot}</li>`;
-    })
-    .join("");
-  return {
-    subject: `Kairo · sentinelle : en panne — ${names}`,
-    html: WRAP(
-      `<p>La sentinelle a vu ${steps.length > 1 ? "ces étapes échouer" : "cette étape échouer"} deux passages de suite (dernier passage : ${at.toISOString().slice(0, 16).replace("T", " ")} UTC).</p><ul>${rows}</ul><p>Un e-mail « rétabli » partira au premier passage au vert.</p>${healthLink(appUrl)}`,
-    ),
-    attachments: steps.filter((s) => s.screenshot).map((s) => ({ filename: `${s.id}.png`, content: s.screenshot as Buffer })),
-  };
+  return opsMail({
+    subject: `Panne : ${names}`,
+    aside: day(at),
+    title: steps.length > 1 ? `${steps.length} étapes en panne` : "Une étape en panne",
+    why: `La sentinelle a vu ${steps.length > 1 ? "ces étapes échouer" : "cette étape échouer"} deux passages de suite (dernier passage : ${moment(at)}).`,
+    items: steps.map((s) => {
+      const lines: Line[] = [s.detail, `${plural(failures[s.id] ?? 2, "échec", "échecs")} de suite · durée de l'étape ${seconds(s.ms)}`];
+      if (s.url) lines.push(`Page : ${s.url}`);
+      const shot = captures[s.id];
+      if (shot) lines.push({ href: shot, text: "Voir la capture (lien valable 7 jours)" });
+      else if (s.screenshot) lines.push("Capture prise mais non gardée (bucket absent ou en panne).");
+      return { label: STEP_LABELS[s.id], lines };
+    }),
+    paragraphs: ["Un e-mail « Rétabli » partira au premier passage au vert."],
+    button: health(appUrl),
+    note: NOTE,
+  });
 }
 
-export function recoveredMail(ids: StepId[], appUrl: string): Mail {
+export function recoveredMail(ids: StepId[], appUrl: string, at: Date = new Date()): Mail {
   const names = ids.map((id) => STEP_LABELS[id]).join(", ");
-  return {
-    subject: `Kairo · sentinelle : rétabli — ${names}`,
-    html: WRAP(`<p>De nouveau au vert : ${esc(names)}.</p>${healthLink(appUrl)}`),
-  };
+  return opsMail({
+    subject: `Rétabli : ${names}`,
+    aside: day(at),
+    title: "De nouveau au vert",
+    why: `${names} : ${ids.length > 1 ? "ces étapes sont repassées" : "l'étape est repassée"} au vert à ce passage.`,
+    button: health(appUrl),
+    note: NOTE,
+  });
 }
 
 function median(values: number[]): number {
@@ -83,27 +110,68 @@ export function summarize(runs: RunRecord[], since: Date): StepSummary[] {
   return [...by.values()].map(({ times, ...s }) => ({ ...s, medianMs: median(times), maxMs: Math.max(0, ...times) }));
 }
 
-export function digestMail(state: State, now: Date, appUrl: string): Mail {
-  const since = new Date(now.getTime() - 24 * 3600_000);
+/** Étapes alertées et encore rouges (rappelées tant qu'elles le restent). */
+export function stillRed(state: State): StepId[] {
+  return Object.entries(state.streaks)
+    .filter(([, s]) => s?.lastStatus === "fail" && s.alertedAt !== null)
+    .map(([id]) => id as StepId);
+}
+
+/** La semaine du lundi : passages au vert, ce qui est encore rouge, chaque étape en chiffres. */
+export function weeklyMail(state: State, now: Date, appUrl: string): Mail {
+  const since = new Date(now.getTime() - 7 * DAY_MS);
   const runs = state.runs.filter((r) => Date.parse(r.startedAt) >= since.getTime());
   const green = runs.filter((r) => r.ok).length;
-  const red = Object.entries(state.streaks)
-    .filter(([, s]) => s?.lastStatus === "fail")
-    .map(([id]) => STEP_LABELS[id as StepId]);
+  const red = stillRed(state).map((id) => STEP_LABELS[id]);
   const emails = runs.reduce((n, r) => n + r.loginEmails, 0);
-  const rows = summarize(state.runs, since)
-    .map(
-      (s) =>
-        `<tr><td>${esc(STEP_LABELS[s.id])}</td><td align="right">${s.ok}/${s.runs}</td><td align="right">${s.fail}</td><td align="right">${s.warn}</td><td align="right">${seconds(s.medianMs)}</td><td align="right">${seconds(s.maxMs)}</td></tr>${
-          s.lastProblem ? `<tr><td colspan="6" style="color:#555;padding-bottom:8px">Dernier signal : ${esc(s.lastProblem)}</td></tr>` : ""
-        }`,
-    )
-    .join("");
-  const status = red.length ? `<p><strong>Encore en panne :</strong> ${esc(red.join(", "))}.</p>` : "<p>Rien en panne en ce moment.</p>";
-  return {
-    subject: `Kairo · sentinelle : ${green}/${runs.length} passages au vert sur 24 h${red.length ? ` — ${red.length} en panne` : ""}`,
-    html: WRAP(
-      `${status}<table cellpadding="4" style="border-collapse:collapse"><tr><th align="left">Étape</th><th>Au vert</th><th>Échecs</th><th>Avertis.</th><th>Médiane</th><th>Max</th></tr>${rows}</table><p style="color:#555">E-mails de connexion demandés par la sentinelle : ${emails} (quota Resend : chaque e-mail compte deux fois, à l'envoi et à la réception).</p>${healthLink(appUrl)}`,
-    ),
-  };
+  return opsMail({
+    subject: `Sentinelle : ${green}/${runs.length} passages au vert cette semaine${red.length ? ` — ${red.length} en panne` : ""}`,
+    aside: `semaine au ${day(now)}`,
+    title: "La semaine de la sentinelle",
+    why: red.length ? `Encore en panne : ${red.join(", ")}.` : `Rien en panne en ce moment ; ${green} passages au vert sur ${runs.length}.`,
+    items: summarize(state.runs, since).map((s) => ({
+      label: STEP_LABELS[s.id],
+      lines: [
+        `Au vert ${s.ok}/${s.runs} · ${plural(s.fail, "échec", "échecs")} · ${plural(s.warn, "avertissement", "avertissements")}`,
+        `Durée médiane ${seconds(s.medianMs)} · au plus ${seconds(s.maxMs)}`,
+        ...(s.lastProblem ? [`Dernier signal : ${s.lastProblem}`] : []),
+      ],
+    })),
+    paragraphs: [
+      `E-mails de connexion demandés par la sentinelle : ${emails} (quota Resend : chaque e-mail compte deux fois, à l'envoi et à la réception).`,
+      `Le détail heure par heure : Réglages › Santé, ${appUrl}/reglages#sante.`,
+    ],
+    // Un rapport, pas une action : pas de bouton (plan des e-mails v2, e-mail 8).
+    note: NOTE,
+  });
+}
+
+/** Les autres jours : seulement si une étape alertée est encore rouge (sinon, aucun e-mail). */
+export function reminderMail(state: State, now: Date, appUrl: string): Mail | null {
+  const red = stillRed(state);
+  if (red.length === 0) return null;
+  const last = (id: StepId) =>
+    [...state.runs]
+      .reverse()
+      .flatMap((r) => r.steps)
+      .find((s) => s.id === id && s.status === "fail");
+  return opsMail({
+    subject: `Toujours en panne : ${red.map((id) => STEP_LABELS[id]).join(", ")}`,
+    aside: day(now),
+    title: "Toujours en panne",
+    why: `${red.length > 1 ? "Ces étapes sont encore rouges" : "Cette étape est encore rouge"} depuis l'alerte : rappel une fois par jour, tant que ça dure.`,
+    items: red.map((id) => {
+      const streak = state.streaks[id];
+      const since = streak?.alertedAt ? `Alertée ${moment(new Date(streak.alertedAt))}` : "Alertée";
+      return {
+        label: STEP_LABELS[id],
+        lines: [
+          `${since} · ${plural(streak?.failures ?? 0, "échec", "échecs")} de suite`,
+          ...(last(id)?.detail ? [last(id)?.detail as string] : []),
+        ],
+      };
+    }),
+    button: health(appUrl),
+    note: NOTE,
+  });
 }

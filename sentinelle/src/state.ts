@@ -1,6 +1,6 @@
 /**
  * Mémoire de la sentinelle d'un passage à l'autre : séries d'échecs (pour n'alerter qu'au 2e échec
- * de suite), derniers passages (résumé du jour), sessions des deux comptes, e-mails demandés
+ * de suite), derniers passages (la semaine du lundi), sessions des deux comptes, e-mails demandés
  * (plafond). Gardée CHIFFRÉE (AES-256-GCM) dans le bucket Railway `kairo-sentinelle-state`, hors de
  * Supabase : un moniteur ne range pas sa mémoire chez ce qu'il surveille.
  */
@@ -36,13 +36,14 @@ export interface State {
   streaks: Partial<Record<StepId, Streak>>;
   runs: RunRecord[];
   sessions: Partial<Record<AccountKey, StoredSession>>;
-  /** Jour (UTC, AAAA-MM-JJ) du dernier résumé quotidien envoyé. */
+  /** Jour (UTC, AAAA-MM-JJ) du dernier point du jour (semaine du lundi ou rappel). */
   digestDay: string | null;
   /** Heures des e-mails de connexion demandés par la sentinelle (24 h glissantes). */
   loginEmails: string[];
 }
 
-export const KEEP_RUNS = 72;
+/** Une semaine de passages horaires, et de la marge (la semaine du lundi). */
+export const KEEP_RUNS = 180;
 const DAY_MS = 24 * 3600_000;
 
 export function emptyState(): State {
@@ -71,8 +72,11 @@ export function noteLoginEmail(state: State, now: Date): void {
   state.loginEmails = [...state.loginEmails.filter((t) => now.getTime() - Date.parse(t) < DAY_MS), now.toISOString()];
 }
 
+/** Garde le passage, compacté : la phrase d'une étape au vert ne sert à aucun e-mail (seul le
+ * dernier signal d'une étape rouge ou avertie est cité), ni l'adresse de page. */
 export function pushRun(state: State, run: RunRecord): void {
-  state.runs = [...state.runs, run].slice(-KEEP_RUNS);
+  const steps = run.steps.map(({ url: _url, ...s }) => (s.status === "ok" ? { ...s, detail: "" } : s));
+  state.runs = [...state.runs, { ...run, steps }].slice(-KEEP_RUNS);
 }
 
 const IV_BYTES = 12;
