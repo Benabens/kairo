@@ -73,8 +73,10 @@ cours de la personne » (Sujet, Cours, Lien de cours, Synchro du vault).
 - [x] 5 · MCP : `contexte.cours` dans `prochaine_question`, `ecrire_cours` (solo, annulable) ; verify 701/701
 - [x] 6 · synchro : `app/scripts/sync-carriere.mts` + `~/.local/bin/kairo-sync-carriere` (essai à jouer après la 224)
 - [x] 7 · prelaunch : `PRELAUNCH-AUDIT-2026-11-24.md`, 0 🔴
-- [ ] 8 · PR #191, CI verte (24/11). **migration prête : supabase/migrations/224_subject_course.sql** — Cowork l'applique, puis : fusion, MCP redéployé, app déployée
-- [ ] 9 · synchro réelle + Chrome
+- [x] 8 · PR #191 fusionnée (ef514904) ; 224 appliquée par Cowork (24/11) ; kairo-mcp redéployé par Railway (60 outils, `ecrire_cours` listé) ; app déployée (`./deploy.sh --skip-env`, prod vérifiée)
+- [x] 9 · synchro réelle (25/11) : 11 questions D ONE reliées, 0 créée, 0 doublon, rejeu « tout à jour » ; cours JavaScript et TypeScript créés, RAG et Fit & motivation créés vides avec le titre de la note (PR #193, vu en vérifiant : « Mon cours » affichait « rag ») ; Chrome : une question D ONE ouvre « Mon cours » + « Ouvrir dans Obsidian » ; séance MCP en stdio : `contexte.cours` rendu
+
+**Terminé le 25/11.** Le connecteur claude.ai d'une session ouverte avant le déploiement garde l'ancien schéma de `prochaine_question` (refuse `contexte.cours`) : une nouvelle conversation le recharge.
 
 ## Critère de fin
 
