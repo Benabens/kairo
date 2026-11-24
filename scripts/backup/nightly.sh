@@ -36,7 +36,7 @@ alert() {
     echo "Pas de RESEND_API_KEY / KAIRO_ALERT_TO : échec dit dans le journal seulement." >&2
     return 0
   fi
-  local code from=${KAIRO_OPS_FROM:-${KAIRO_ALERT_FROM:-Kairo <onboarding@resend.dev>}}
+  local code from=${KAIRO_OPS_FROM:-${KAIRO_ALERT_FROM:-Kairo (ops) <ops@kairocareer.app>}}
   code=$(sed -e "s|__FROM__|$(esc "$from")|" -e "s|__TO__|$(esc "$KAIRO_ALERT_TO")|" \
       -e "s|__STAGE__|$(esc "$1")|g" "$HERE/alert.json" \
     | curl -sS -o /dev/null -w '%{http_code}' https://api.resend.com/emails \

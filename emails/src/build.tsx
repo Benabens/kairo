@@ -1,6 +1,7 @@
 /**
  * Génère, versionnés, les gabarits des 9 e-mails pour chaque code qui envoie (`npm run build`) ;
- * `--check` échoue si un fichier généré n'est plus à jour (la CI et les tests le rejouent).
+ * `--check` échoue si un fichier généré n'est plus à jour : à lancer avant chaque commit qui touche
+ * `emails/` (aucune CI GitHub ne le rejoue au 24/11/2026 : CI · App est désactivée à la main).
  *
  * Contrat des emplacements, le même partout : `{{nom}}` est remplacé par la valeur échappée pour le
  * HTML, `{{nom_html}}` par du HTML déjà rendu (un fragment). Un emplacement inconnu est une erreur.
@@ -29,7 +30,7 @@ import {
   OpsPara,
   ReceiptMail,
 } from "./mails";
-import { C, tierOf, tint } from "./tokens";
+import { C, tint } from "./tokens";
 
 const ROOT = new URL("../../", import.meta.url);
 const HEADER = "Généré par emails/src/build.tsx (npm run build dans emails/) : ne pas modifier à la main.";

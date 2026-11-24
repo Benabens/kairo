@@ -62,10 +62,10 @@ service cron `kairo-digest` oui, résumé hebdomadaire de la sentinelle le lundi
 | 10 | `mp-code-review` du diff, `design-critique` sur les captures, PR #189 prête | moi | CI MCP non touchée ; PR prête | à faire |
 
 Décisions prises en route :
-- Heure du résumé : **08:10 UTC** (`kairo-digest`, `10 8 * * *`) — après la fin garantie du scan
-  (06:00 + 120 min de délai) et avant la passe saison de 08:23 ; il ne lit aucun site, il ne double
-  donc aucun débit. Le résumé ne demande plus « classement du jour réussi » : `rank_version` posé
-  suffit (une offre pas encore classée attend le lendemain, encore dans la fenêtre de 48 h).
+- Heure du résumé : **08:15 UTC** (`kairo-digest`, `15 8 * * *`, 20 min) — 15 min après la fin
+  garantie du scan (06:00 + 120 min de délai), la marge du dépôt entre deux passes ; il ne lit aucun
+  site, il ne double donc aucun débit. Règle d'alerte gardée (revue du 24/11) : la passe reclasse
+  tous les comptes sans IA et n'envoie que si ce classement réussit.
 - Phrase lisible : faits structurés (`rank_flags` : `geo:visa`, `visa:sponsorisé`,
   `eligibilite:à-vérifier`), préfixe de lieu écrit par `feasibility._place` (gabarit fixe, pas
   d'IA), entreprise cible lue dans les drapeaux du classement (`entreprise:rêve` / `entreprise:cible`) ; jamais le reste de la raison. La ville n'est que dans la ligne du lieu, pas répétée dans la phrase.
@@ -124,7 +124,8 @@ Désinscription (5) : en-têtes `List-Unsubscribe: <https://app.kairocareer.app/
 + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). Jeton HMAC (`KAIRO_UNSUB_SECRET`, Vercel +
 Railway) sur `user_id` + date ; POST = coupe `profile.alert_email` (service role, filtre sur le compte du
 jeton, paywall sans objet : on ne fait qu'éteindre) ; GET (lien du pied) = page à UN bouton, jamais
-d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confirm`). Aucune migration.
+d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confirm`). Migration **225**
+(`kairo_alert_unsubscribe`, appelée par la route avec `BILLING_RPC_SECRET`, sans service-role sur Vercel).
 
 ### Tests (écrits avant le code, `mp-tdd`)
 
@@ -133,7 +134,8 @@ d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confir
 - `scraper/tests/test_alerts.py` : 5 lignes max, échéances en tête, objet sans chiffre, phrase sans la raison
   brute, liens `/offres/<id>`, `alerted_at` posé sur tout ce qui est compté ; `test_cron.py` : plus d'alerte
   dans `season` ; `test_mail_connect.py` : expéditeur et gabarit.
-- `scraper/tests/test_facts.py` : villes (« Switzerland, Zurich », hébreu, « S00, SG »), visa, période.
+- `scraper/tests/test_notify.py` : vecteur du jeton partagé avec l'app, en-têtes `List-Unsubscribe` envoyés
+  à Resend, faits d'une ligne (ville, visa lu dans la phrase écrite par `feasibility._place`, période).
 - `app` : `billing.test.mts` (reçu : prix, échéance, mentions, adresse de l'éditeur) ; route de
   désinscription (jeton faux, expiré, GET sans effet, POST un clic) ; `auth-link.test.mts` vert.
 - `sentinelle` : `logic.test.mts` (résumé le lundi seulement, rien quand tout est vert les autres jours) ;
@@ -142,6 +144,7 @@ d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confir
 
 ### Ordre de déploiement
 
+0. **Migration 225** (Cowork) avant la fusion : la route de désinscription l'appelle.
 1. **App (Vercel, `./deploy.sh`)** : logo `app/public/logo/email/kairo-lockup-v1.png`, route de désinscription, reçu Pro.
    Les PNG doivent être en ligne AVANT tout e-mail qui les cite.
 2. **Scraper + sentinelle (Railway, suivent main)** : résumé du jour, Gmail, `email_owner`, sentinelle
@@ -151,7 +154,8 @@ d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confir
 3. **Gabarits Supabase** : `node scripts/auth/email-templates.mjs --apply` — **Cowork seul** (copie de
    l'existant d'abord, `--restore` pour revenir), puis un vrai lien demandé sur `/login` et la passe
    suivante de la sentinelle verte.
-4. `prelaunch` (envoi d'e-mails à tous les comptes + route publique) avant la fusion.
+4. `prelaunch` (envoi d'e-mails à tous les comptes + route publique) avant la fusion : rapport
+   `docs/prelaunch/emails-v2.md`.
 
 Critère de fin de l'étape 2 : les 9 e-mails reçus en vrai (Gmail web + app iPhone sombre + Apple Mail),
 captures dans la PR, tests verts, `docs/EMAIL.md` à jour, sentinelle verte après l'étape 3.

@@ -18,7 +18,7 @@ du jour et l'e-mail du jour ne vont qu'aux abonnés. **Rien n'est effacé** : to
 
 **Ce qui reste ouvert** : sa ligne `subscription`, `/abonnement` (choix mensuel / annuel → Stripe Checkout, case CGV et
 renonciation à la rétractation), `/api/billing/*` (Checkout, portail, webhook), `/api/account/export` (toutes ses données en
-JSON, migration 223 : manifeste 3 par jour, puis `kairo_account_export_page` par curseur, sans `kairo_paywall_guard` — droit d'accès ; un lien d'une heure vers chaque fichier déposé, tous buckets), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`. La suppression du compte
+JSON, migration 223 : manifeste 3 par jour, puis `kairo_account_export_page` par curseur, sans `kairo_paywall_guard` — droit d'accès ; un lien d'une heure vers chaque fichier déposé, tous buckets), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`, `/desinscription` et `/api/alerts/unsubscribe` (migration 225, `kairo_alert_unsubscribe` sans `kairo_paywall_guard` : couper le résumé du jour ne demande pas d'abonnement). La suppression du compte
 se demande par e-mail (CGU § 2), lien sur la page.
 
 **Abonnement en cours** — une seule règle, en SQL (`kairo_subscribed`), TS (`lib/paywall.ts`) et Python

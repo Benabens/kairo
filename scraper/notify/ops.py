@@ -5,13 +5,15 @@ techniques : KAIRO_OPS_FROM (« Kairo (ops) <ops@kairocareer.app> »), à défau
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from notify import facts
 from notify.render import app_url, copy, fill, template
 
-DEFAULT_FROM = "Kairo <onboarding@resend.dev>"  # sans domaine vérifié (Resend)
+# Repli quand Railway ne pose rien : le domaine kairocareer.app est vérifié chez Resend.
+ACCOUNT_FROM = "Kairo <kairo@kairocareer.app>"
+OPS_FROM = "Kairo (ops) <ops@kairocareer.app>"
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,15 +29,18 @@ class Mail:
     subject: str
     text: str
     html: str
-    headers: dict[str, str] = field(default_factory=dict)
 
 
 def ops_from() -> str:
-    return os.environ.get("KAIRO_OPS_FROM") or os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM
+    """Expéditeur des e-mails techniques au propriétaire. KAIRO_ALERT_FROM reste un repli de
+    transition, tant que KAIRO_OPS_FROM n'est pas posée sur chaque service (même ordre que la
+    sentinelle et `nightly.sh`)."""
+    return os.environ.get("KAIRO_OPS_FROM") or os.environ.get("KAIRO_ALERT_FROM") or OPS_FROM
 
 
 def kairo_from() -> str:
-    return os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM
+    """Expéditeur des e-mails aux comptes (résumé du jour, « Reconnecte Gmail »)."""
+    return os.environ.get("KAIRO_ALERT_FROM") or ACCOUNT_FROM
 
 
 def ops_mail(

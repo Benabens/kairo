@@ -22,12 +22,8 @@ export const C = {
   min: "#ef6567",
 } as const;
 
+/** Paliers de note : mêmes seuils que l'app (`scoreColorVar`), choisis côté expéditeur (`notify/facts.py`). */
 export type Tier = "hi" | "mid" | "low" | "min";
-
-/** Même seuils que l'app (`scoreColorVar`). */
-export function tierOf(score: number): Tier {
-  return score >= 90 ? "hi" : score >= 75 ? "mid" : score >= 55 ? "low" : "min";
-}
 
 /** Fond teinté d'une pastille de note : la couleur du palier à 14 % sur le fond de la carte. */
 export function tint(hex: string, alpha = 0.14, under: string = C.app): string {

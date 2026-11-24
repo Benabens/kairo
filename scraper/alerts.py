@@ -19,13 +19,14 @@ Ce qu'une alerte porte, pour TOUT compte (la règle ne connaît personne) :
   (`duplicate_of`), ni deux lignes de la même annonce dans le même e-mail ;
 - ni une offre écartée par les règles du compte, ni une offre qu'il a ajoutée lui-même, ni
   une offre qu'il a déjà triée (Wishlist, Ignorer : elle n'est plus dans son Inbox) ;
-- au plus `MAX_LISTED` lignes (5), les échéances de la semaine d'abord, puis les mieux notées,
-  puis le décompte du reste ; une phrase lisible par offre, jamais la raison brute
+- au plus `digest.MAX_LISTED` lignes (5), les échéances de la semaine d'abord, puis les mieux
+  notées, puis le décompte du reste ; une phrase lisible par offre, jamais la raison brute
   (`notify/digest.py`, gabarit commun des e-mails).
 
 Un seul envoi par jour, à heure fixe, pour TOUS les comptes (propriétaire compris) : la passe
-`digest` de `cron.py` (service `kairo-digest`, 08:10 UTC). Le lien « Ne plus recevoir » et les
-en-têtes `List-Unsubscribe` (RFC 8058) coupent l'e-mail en un clic, sans connexion.
+`digest` de `cron.py` (service `kairo-digest`, 08:15 UTC, après un classement réussi). Le lien
+« Ne plus recevoir » et les en-têtes `List-Unsubscribe` (RFC 8058) coupent l'e-mail en un clic,
+sans connexion.
 
 Une offre n'est annoncée qu'UNE fois : l'envoi réel pose `alerted_at` sur tout ce qu'il
 annonce ou compte. Sans RESEND_API_KEY : SIMULATION — rien ne part, rien n'est marqué, le
@@ -46,17 +47,16 @@ import httpx
 
 import personal
 from notify import digest, unsubscribe
-from notify.ops import DEFAULT_FROM, kairo_from
+from notify.ops import kairo_from
 from notify.render import RESEND_API, app_url
 from scoring import routing
 
-__all__ = ["DEFAULT_FROM", "RESEND_API", "build_email", "run", "send_alerts"]
+__all__ = ["build_email", "run", "send_alerts"]
 DEFAULT_THRESHOLD = 75  # celui de `profile.alert_threshold` (migration 001)
 RECENT_HOURS = 48  # un scan par jour : le scan, la notation de la nuit, deux scans suivants
 # Un scan ne part pas à l'heure dite et dure : sans cette marge, l'offre de l'avant-veille
 # tomberait d'un côté ou de l'autre de la limite selon le jour.
 _SCAN_SLACK = timedelta(hours=3)
-MAX_LISTED = digest.MAX_LISTED
 MAX_MAILS = 50  # par scan ; `KAIRO_ALERT_MAX_MAILS` le règle
 # Resend gratuit : 100 e-mails par jour, alertes et liens de connexion confondus
 # (`docs/EMAIL.md`). À partir de DAILY_WARN sur 24 h, le scan le dit dans son journal.
@@ -358,7 +358,7 @@ def quota_warning(mails: int, logins: int) -> str | None:
 
 def _journal(client, sent: int, errors: list[str], now: datetime) -> None:
     """Reporte l'envoi du compte du scan dans le run du jour (`scrape_run`) : le scan quotidien
-    de 06:00, fini avant la passe `digest` de 08:10. Rien à reporter : le run n'est pas touché."""
+    de 06:00, fini avant la passe `digest` de 08:15. Rien à reporter : le run n'est pas touché."""
     if not sent and not errors:
         return
     since = (now - _RUN_WINDOW).isoformat()
