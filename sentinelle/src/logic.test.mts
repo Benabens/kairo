@@ -454,10 +454,14 @@ describe("rapports", () => {
   });
   it("semaine du lundi : compte des passages sur 7 jours ; rappel seulement si une étape alertée est rouge", () => {
     const state = emptyState();
-    state.runs = runs;
+    state.runs = runs.map((r) => ({ ...r, steps: [...r.steps, { id: "landing" as const, status: "ok" as const, ms: 1200, detail: "" }] }));
     const week = weeklyMail(state, at("2026-11-02T09:00:00Z"), APP);
     assert.match(week.subject, /1\/2 passages au vert cette semaine$/);
     assert.equal(week.html.includes('class="btn"'), false); // un rapport : pas de bouton
+    // L'étape qui a échoué garde son détail ; celles toujours au vert tiennent en une ligne.
+    assert.match(week.text, /Parcours abonné : les écrans\n {2}Au vert 1\/2 · 1 échec/);
+    assert.match(week.text, /Au vert à chaque passage\n {2}Landing → page de connexion · médiane/);
+    assert.doesNotMatch(week.text, /Landing → page de connexion\n {2}Au vert/);
     assert.equal(reminderMail(state, at("2026-11-03T06:17:00Z"), APP), null);
     state.streaks.pages = { failures: 5, alertedAt: "2026-11-02T08:17:00Z", lastStatus: "fail", lastAt: "2026-11-03T06:17:00Z" };
     const reminder = reminderMail(state, at("2026-11-03T06:17:00Z"), APP);

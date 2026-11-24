@@ -117,26 +117,43 @@ export function stillRed(state: State): StepId[] {
     .map(([id]) => id as StepId);
 }
 
-/** La semaine du lundi : passages au vert, ce qui est encore rouge, chaque étape en chiffres. */
+/**
+ * La semaine du lundi : passages au vert, ce qui est encore rouge. Le détail d'abord pour les étapes
+ * qui ont échoué ou averti ; les autres, toujours au vert, tiennent en une ligne chacune.
+ */
 export function weeklyMail(state: State, now: Date, appUrl: string): Mail {
   const since = new Date(now.getTime() - 7 * DAY_MS);
   const runs = state.runs.filter((r) => Date.parse(r.startedAt) >= since.getTime());
   const green = runs.filter((r) => r.ok).length;
   const red = stillRed(state).map((id) => STEP_LABELS[id]);
   const emails = runs.reduce((n, r) => n + r.loginEmails, 0);
+  const steps = summarize(state.runs, since);
+  const calm = steps.filter((s) => s.fail === 0 && s.warn === 0);
   return opsMail({
     subject: `Sentinelle : ${green}/${runs.length} passages au vert cette semaine${red.length ? ` — ${red.length} en panne` : ""}`,
     aside: `semaine au ${day(now)}`,
     title: "La semaine de la sentinelle",
     why: red.length ? `Encore en panne : ${red.join(", ")}.` : `Rien en panne en ce moment ; ${green} passages au vert sur ${runs.length}.`,
-    items: summarize(state.runs, since).map((s) => ({
-      label: STEP_LABELS[s.id],
-      lines: [
-        `Au vert ${s.ok}/${s.runs} · ${plural(s.fail, "échec", "échecs")} · ${plural(s.warn, "avertissement", "avertissements")}`,
-        `Durée médiane ${seconds(s.medianMs)} · au plus ${seconds(s.maxMs)}`,
-        ...(s.lastProblem ? [`Dernier signal : ${s.lastProblem}`] : []),
-      ],
-    })),
+    items: [
+      ...steps
+        .filter((s) => !calm.includes(s))
+        .map((s) => ({
+          label: STEP_LABELS[s.id],
+          lines: [
+            `Au vert ${s.ok}/${s.runs} · ${plural(s.fail, "échec", "échecs")} · ${plural(s.warn, "avertissement", "avertissements")}`,
+            `Durée médiane ${seconds(s.medianMs)} · au plus ${seconds(s.maxMs)}`,
+            ...(s.lastProblem ? [`Dernier signal : ${s.lastProblem}`] : []),
+          ],
+        })),
+      ...(calm.length
+        ? [
+            {
+              label: "Au vert à chaque passage",
+              lines: calm.map((s) => `${STEP_LABELS[s.id]} · médiane ${seconds(s.medianMs)}, au plus ${seconds(s.maxMs)}`),
+            },
+          ]
+        : []),
+    ],
     paragraphs: [
       `E-mails de connexion demandés par la sentinelle : ${emails} (quota Resend : chaque e-mail compte deux fois, à l'envoi et à la réception).`,
       `Le détail heure par heure : Réglages › Santé, ${appUrl}/reglages#sante.`,
