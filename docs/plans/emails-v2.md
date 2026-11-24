@@ -59,7 +59,7 @@ service cron `kairo-digest` oui, résumé hebdomadaire de la sentinelle le lundi
 | 7 | Sentinelle : lecteur ancien + nouveau gabarit, résumé hebdo du lundi (rappel quotidien seulement si rouge), capture en URL signée, `ops@` | moi | `npm run verify` vert | fait |
 | 8 | Docs : EMAIL, CRONS (`kairo-digest`), SENTINELLE, BILLING, CHANTIERS | moi | — | fait |
 | 9 | Vérif : tsc, eslint, tests, build (app, scraper, sentinelle, emails) ; captures 680 / 390 ; envoi des 9 « [v2] » | moi | tout vert, 9 e-mails partis | fait (24/11 : 9 « [v2] » acceptés par Resend ; logo pas encore en ligne) |
-| 10 | `mp-code-review` du diff, `design-critique` sur les captures, PR #189 prête | moi | CI MCP non touchée ; PR prête | à faire |
+| 10 | `mp-code-review` du diff, `design-critique` sur les captures, `prelaunch`, PR #189 prête | moi + 2 sous-agents (relectures) | CI MCP non touchée ; PR prête | fait (24/11) : relectures appliquées (classement réussi avant l'envoi, 08:15 ; reçu au montant encaissé ; témoin Python du jeton ; 225 dans les exceptions du paywall), semaine de la sentinelle resserrée, `PRELAUNCH-AUDIT-2026-11-24-emails.md` 0 🔴 |
 
 Décisions prises en route :
 - Heure du résumé : **08:15 UTC** (`kairo-digest`, `15 8 * * *`, 20 min) — 15 min après la fin
@@ -155,7 +155,7 @@ d'effet au GET (les antivirus ouvrent les liens : même leçon que `/auth/confir
    l'existant d'abord, `--restore` pour revenir), puis un vrai lien demandé sur `/login` et la passe
    suivante de la sentinelle verte.
 4. `prelaunch` (envoi d'e-mails à tous les comptes + route publique) avant la fusion : rapport
-   `docs/prelaunch/emails-v2.md`.
+   `PRELAUNCH-AUDIT-2026-11-24-emails.md` (0 🔴, prête sous conditions).
 
 Critère de fin de l'étape 2 : les 9 e-mails reçus en vrai (Gmail web + app iPhone sombre + Apple Mail),
 captures dans la PR, tests verts, `docs/EMAIL.md` à jour, sentinelle verte après l'étape 3.
