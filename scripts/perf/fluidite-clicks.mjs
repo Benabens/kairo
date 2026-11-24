@@ -2,6 +2,7 @@
 // scripts/perf/fluidite-bench.sh (base locale, faux Supabase avec un délai par requête). Un seul navigateur.
 //
 //   node fluidite-clicks.mjs [base] [passes] [étiquette]     (défaut : http://localhost:3121, 5)
+//   KAIRO_FLUIDITE_PAUSE=<ms> entre deux clics (250 rapide, 2500 calme) ; KAIRO_FLUIDITE_HOVER=<ms> de visée avant un clic.
 //   CHROME=<chrome-headless-shell> si le Chromium de Playwright n'est pas celui installé.
 //
 // Pour chaque interaction, médiane des passes :
@@ -98,13 +99,17 @@ await page.evaluate(PROBE);
 
 // Pause entre deux clics (ms) : 250 = quelqu'un qui enchaîne les écrans, 2500 = quelqu'un qui lit d'abord.
 const PAUSE = Number(process.env.KAIRO_FLUIDITE_PAUSE ?? 250);
+// KAIRO_FLUIDITE_HOVER=<ms> : avant chaque clic de la sidebar, le pointeur s'attarde sur le lien ce temps-là (hors
+// chronomètre), comme une main qui vise avant de cliquer. 0 (défaut) : le clic arrive d'un coup.
+const HOVER = Number(process.env.KAIRO_FLUIDITE_HOVER ?? 0);
 
 /**
  * Un clic mesuré : `act` clique, `ready` attend l'état final. Une navigation qui n'aboutit pas en 10 s est
  * comptée PERDUE (`lost`), puis l'écran attendu est rechargé (`recover`) pour continuer.
  */
-async function measure(name, act, ready, recover) {
+async function measure(name, act, ready, recover, approach) {
   await page.waitForTimeout(PAUSE);
+  if (approach) await approach();
   await trace(true);
   rsc = 0;
   await page.evaluate(() => window.__probe.arm());
@@ -175,7 +180,8 @@ for (let run = 0; run < RUNS; run++) {
       const here = new URL(page.url()).pathname;
       if (here === s.href) continue;
       rows.push({
-        run, lap, ...(await measure(`nav ${s.href}`, () => side(s.href).click(), async () => { await at(s.href)(); await titled(s.title)(); }, s.href)),
+        run, lap, ...(await measure(`nav ${s.href}`, () => side(s.href).click(), async () => { await at(s.href)(); await titled(s.title)(); }, s.href,
+          HOVER ? async () => { await side(s.href).hover(); await page.waitForTimeout(HOVER); } : undefined)),
       });
     }
   }

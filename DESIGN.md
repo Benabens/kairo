@@ -358,8 +358,14 @@ Fluidité (chantier du 24/11/2026, `docs/fluidite/RAPPORT.md`) — mêmes tokens
   sans décalage ; la frappe dans une recherche ne rejoue rien.
 - **Barre latérale repliée / dépliée au clic** : chaque élément glisse de son ancienne place à la nouvelle (FLIP : le JS mesure, le
   mouvement est une animation CSS de `translate`, `--t-med`) ; au raccourci clavier, d'un coup.
-- Déplier un pli (`<details>`) ne s'anime pas en hauteur (propriété de mise en page) : le contenu est là sans attente (lu dès
-  que le pli est visé, vues récentes de l'Inbox gardées une minute).
+- **Plis** (`components/ui/fold.tsx`) : la hauteur glisse de rien au contenu par `grid-template-rows` (0fr → 1fr, `--t-med`),
+  la seule propriété de mise en page animée de l'app — la suite de la page suit au lieu de sauter. Le contenu n'est monté
+  qu'ouvert, reste affiché le temps de se refermer, et il est là sans attente (lu dès que le pli est visé, vues récentes de
+  l'Inbox gardées une minute). Ouvert au premier rendu : rien ne bouge. Les `<details>` natifs restants ne s'animent pas
+  (passer par `Fold`).
+- **Cache des écrans** : un écran vu ou préchargé reste 30 s dans le navigateur (`staleTimes`), un lien de navigation (`<nav>`)
+  visé 80 ms, focalisé ou pressé lit son écran complet ; toute écriture du compte vide ce cache sur-le-champ
+  (`lib/screen-cache.ts`). Une lecture au montage passe par `read()` (`/lecture/*`), jamais par une action serveur.
 
 ## Interdits
 

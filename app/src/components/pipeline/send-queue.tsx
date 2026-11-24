@@ -15,6 +15,7 @@ import { SPACES } from "@/lib/constants";
 import { selectHistoryIndex, selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { localToday } from "@/lib/company-process";
 import type { OpportunityWithApplication } from "@/lib/types";
+import { Fold } from "@/components/ui/fold";
 
 /**
  * « À envoyer » (chantier 3) : la Wishlist que le copilote sait ouvrir, à enchaîner une par
@@ -120,51 +121,53 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           {busy ? "Préparation…" : "Enchaîner avec le copilote"}
         </button>
       </div>
-      <div className="arch-body" id={bodyId}>
-        {pairOpen ? (
-          <div className="sendq-pair">
-            <h3>Connecter l&apos;extension du copilote</h3>
-            <PairExtension />
-            <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
-          </div>
-        ) : null}
-        <ol className="sendq-list">
-          {/* Ce qui part maintenant ; le reste se compte, il viendra au tour suivant. */}
-          {ai.rows.map((r, i) => (
-            <li key={r.id} className="sendq-cvrow">
-              <OfferLink bare id={r.id} className="sendq-row" onOpen={() => openRow(r)} label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
-                <span className="mono rank" aria-hidden="true">{i + 1}</span>
-                <Tile company={r.company} size={24} />
-                <span className="t">{r.title} — {r.company}</span>
-                <span className="note" data-coverage={r.coverage} data-ai={r.ai}>{queueRowNote(r)}</span>
-                <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
-                <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
-              </OfferLink>
-              {/* Le CV adapté à cette offre part avec la candidature (Mon CV adapté). */}
-              <Link className="btn btn-ghost btn-sm sendq-cv" href={`/cv/offre/${r.id}`} aria-label={`${adapted.has(r.id) ? "CV adapté" : "Adapter mon CV"} : ${r.title}, ${r.company}`}>
-                {adapted.has(r.id) ? "CV adapté" : "Adapter mon CV"}
-              </Link>
-            </li>
-          ))}
-        </ol>
-        {plan.later > 0 ? <p className="sendq-more">Et {plan.later} autre{plan.later > 1 ? "s" : ""} ensuite, au prochain tour.</p> : null}
-        {held.length > 0 ? (
-          <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur, entreprise où tu es déjà en process, ou trop tôt pour y repostuler">
-            {held.map((r) => (
-              <li key={r.id}>
-                <OfferLink bare id={r.id} className="sendq-row" onOpen={() => openRow(r)} label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
-                  <span className="mono rank" aria-hidden="true">—</span>
+      <Fold open={open}>
+        <div className="arch-body" id={bodyId}>
+          {pairOpen ? (
+            <div className="sendq-pair">
+              <h3>Connecter l&apos;extension du copilote</h3>
+              <PairExtension />
+              <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
+            </div>
+          ) : null}
+          <ol className="sendq-list">
+            {/* Ce qui part maintenant ; le reste se compte, il viendra au tour suivant. */}
+            {ai.rows.map((r, i) => (
+              <li key={r.id} className="sendq-cvrow">
+                <OfferLink bare id={r.id} className="sendq-row" onOpen={() => openRow(r)} label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
+                  <span className="mono rank" aria-hidden="true">{i + 1}</span>
                   <Tile company={r.company} size={24} />
                   <span className="t">{r.title} — {r.company}</span>
-                  <span className="note" data-coverage={r.coverage}>{queueRowNote(r)}</span>
+                  <span className="note" data-coverage={r.coverage} data-ai={r.ai}>{queueRowNote(r)}</span>
                   <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
                   <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
                 </OfferLink>
+                {/* Le CV adapté à cette offre part avec la candidature (Mon CV adapté). */}
+                <Link className="btn btn-ghost btn-sm sendq-cv" href={`/cv/offre/${r.id}`} aria-label={`${adapted.has(r.id) ? "CV adapté" : "Adapter mon CV"} : ${r.title}, ${r.company}`}>
+                  {adapted.has(r.id) ? "CV adapté" : "Adapter mon CV"}
+                </Link>
               </li>
             ))}
-          </ul>
-        ) : null}
-      </div>
+          </ol>
+          {plan.later > 0 ? <p className="sendq-more">Et {plan.later} autre{plan.later > 1 ? "s" : ""} ensuite, au prochain tour.</p> : null}
+          {held.length > 0 ? (
+            <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur, entreprise où tu es déjà en process, ou trop tôt pour y repostuler">
+              {held.map((r) => (
+                <li key={r.id}>
+                  <OfferLink bare id={r.id} className="sendq-row" onOpen={() => openRow(r)} label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
+                    <span className="mono rank" aria-hidden="true">—</span>
+                    <Tile company={r.company} size={24} />
+                    <span className="t">{r.title} — {r.company}</span>
+                    <span className="note" data-coverage={r.coverage}>{queueRowNote(r)}</span>
+                    <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
+                    <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
+                  </OfferLink>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </Fold>
     </section>
   );
 }

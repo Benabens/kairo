@@ -1160,8 +1160,6 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .arch-head .chev { transition: transform var(--t-fast); color: var(--ink-4); }
 .arch.open .chev { transform: rotate(90deg); }
 .arch-head .mono { font-size: 1.1rem; color: var(--ink-4); font-weight: 500; }
-.arch-body { display: none; }
-.arch.open .arch-body { display: block; }
 .arch-row { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) 96px 92px 42px; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 1.2rem; cursor: pointer; }
 .arch-row:hover { background: color-mix(in oklab, var(--bg-card) 55%, transparent); }
 .arch-row:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
@@ -1308,6 +1306,16 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
    jamais depuis zéro (pas d'éclair), sans décalage — le contenu ne « rentre » pas, il change. */
 @keyframes swap-in { from { opacity: 0.35; } }
 .swap-in { animation: swap-in var(--t-med) var(--ease); }
+
+/* Plis (components/ui/fold.tsx) : la hauteur glisse de rien au contenu par grid-template-rows, la
+   seule propriété de mise en page animée (DESIGN.md) ; la suite de la page suit au lieu de sauter.
+   Ouvert au premier rendu : pas de mouvement (data-moved absent). */
+.fold { display: grid; grid-template-rows: 1fr; }
+.fold:not([data-open]) { grid-template-rows: 0fr; }
+.fold[data-moved] { transition: grid-template-rows var(--t-med) var(--ease); }
+@starting-style { .fold[data-moved][data-open] { grid-template-rows: 0fr; } }
+.fold > .fold-in { min-height: 0; overflow: hidden; }
+.fold[data-settled] > .fold-in { overflow: visible; }
 
 /* ============ Reduced motion ============ */
 @media (prefers-reduced-motion: reduce) {
@@ -3135,7 +3143,6 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .lv-fold svg, .lv-toggle svg { transition: transform var(--t-fast) var(--ease); }
 .lv-fold[aria-expanded="false"] svg, .lv-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .lv-rows { padding: 4px; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); }
-.lv-rows[hidden], .lv-details[hidden] { display: none; }
 .lv-row { border-top: 1px solid var(--line-soft); border-radius: var(--r-2); transition: background-color var(--t-fast); }
 .lv-row:first-child { border-top: 0; }
 .lv-row:hover, .lv-row.open { background: var(--hover); border-top-color: transparent; }

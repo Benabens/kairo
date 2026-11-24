@@ -29,6 +29,7 @@ import { fetchApplyLimits, removeCompanyApplyRule, saveCompanyApplyRule } from "
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 import { OfferLink } from "@/components/ui/offer-link";
+import { Fold } from "@/components/ui/fold";
 
 /** Ce qu'il faut d'une offre pour son historique : l'entreprise, et de quoi reconnaître le même poste. */
 type MarkedOffer = Pick<Opportunity, "id" | "company"> & Partial<Pick<Opportunity, "title" | "kind">>;
@@ -116,7 +117,9 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
           <svg className="chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
       </div>
-      {open ? <CompanyHistoryPanel id={panelId} standing={standing} currentId={opp.id} today={today} /> : null}
+      <Fold open={open}>
+        <CompanyHistoryPanel id={panelId} standing={standing} currentId={opp.id} today={today} />
+      </Fold>
     </>
   );
 }

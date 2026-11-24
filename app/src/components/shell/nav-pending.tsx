@@ -14,6 +14,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { modifiedClick } from "@/lib/click";
+import { noteNavigation } from "@/lib/screen-cache";
 
 let target: string | null = null;
 const listeners = new Set<() => void>();
@@ -21,6 +22,7 @@ const listeners = new Set<() => void>();
 function setTarget(next: string | null): void {
   if (target === next) return;
   target = next;
+  noteNavigation(next !== null);
   for (const l of listeners) l();
 }
 

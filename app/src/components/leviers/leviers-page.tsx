@@ -18,6 +18,7 @@ import { draftFromSuggestion, openSuggestions, type LevierSuggestion } from "@/l
 import { useAppState, useAppStore } from "@/lib/store";
 import { LeviersTabs } from "./leviers-tabs";
 import { LevierRow } from "./levier-row";
+import { Fold } from "@/components/ui/fold";
 
 /** Les groupes repliés à l'arrivée : ce qui est terminé ne prend pas la place de ce qui avance. */
 const FOLDED_AT_START: readonly LevierStatus[] = ["done", "dropped"];
@@ -186,7 +187,8 @@ export function LeviersPage({ focusId }: { focusId: string | null }) {
                 )}
                 <span className="dcount">{g.items.length}</span>
               </h2>
-              <ul id={`${headId}-rows`} className="lv-rows" hidden={!open}>
+              <Fold open={open}>
+              <ul id={`${headId}-rows`} className="lv-rows">
                 {g.items.map((l) => (
                   <LevierRow
                     key={l.id}
@@ -203,6 +205,7 @@ export function LeviersPage({ focusId }: { focusId: string | null }) {
                   />
                 ))}
               </ul>
+              </Fold>
             </section>
           );
         })}

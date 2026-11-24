@@ -3,10 +3,21 @@
 //
 //   node fluidite-entry.mjs [landing] [passes]        (défaut : https://kairocareer.app, 5)
 //   CHROME=<chemin de chrome-headless-shell> si le Chromium de Playwright n'est pas celui installé.
+//
+// Tour 2 (25/11) : l'effet d'un preconnect vers l'app, sans toucher au dépôt de la landing.
+//   KAIRO_ENTRY_HINT=none|static|hover   none (défaut) : la landing telle qu'en ligne ; static : la balise
+//     <link rel="preconnect"> ajoutée en tête du document servi (en-têtes, CSP comprise, inchangés) ; hover : la même
+//     balise posée par un script quand le pointeur vise un lien d'inscription (pointerover / focus).
+//   KAIRO_ENTRY_WAIT=<ms>   temps passé sur la landing avant de viser le bouton (défaut 400).
+//   Avant chaque clic, le pointeur reste 250 ms sur le lien, quel que soit le cas.
 import { chromium } from "playwright";
 
 const LANDING = process.argv[2] ?? "https://kairocareer.app";
 const RUNS = Number(process.argv[3] ?? 5);
+const HINT = process.env.KAIRO_ENTRY_HINT ?? "none";
+const WAIT = Number(process.env.KAIRO_ENTRY_WAIT ?? 400);
+const APP = "https://app.kairocareer.app";
+const PRECONNECT = `<link rel="preconnect" href="${APP}">`;
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 
 const navTiming = () => {
@@ -37,10 +48,29 @@ for (let i = 0; i < RUNS; i++) {
   await page.addInitScript(() => {
     new PerformanceObserver(() => {}).observe({ type: "largest-contentful-paint", buffered: true });
   });
+  if (HINT === "static") {
+    await page.route((u) => u.origin === new URL(LANDING).origin && u.pathname === new URL(LANDING).pathname, async (route) => {
+      const res = await route.fetch();
+      const body = (await res.text()).replace("<head>", `<head>${PRECONNECT}`);
+      await route.fulfill({ response: res, body });
+    });
+  }
+  if (HINT === "hover") {
+    await page.addInitScript((app) => {
+      const warm = (e) => {
+        if (!(e.target instanceof Element) || !e.target.closest(`a[href^="${app}/"]`)) return;
+        removeEventListener("pointerover", warm, true); removeEventListener("focusin", warm, true);
+        const l = document.createElement("link"); l.rel = "preconnect"; l.href = app; document.head.append(l);
+      };
+      addEventListener("pointerover", warm, true); addEventListener("focusin", warm, true);
+    }, APP);
+  }
   await page.goto(LANDING, { waitUntil: "load" });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(WAIT);
   const landing = await page.evaluate(navTiming);
   const link = page.locator('a[href*="app.kairocareer.app/login"]').first();
+  await link.hover();
+  await page.waitForTimeout(250);
   const t0 = Date.now();
   await Promise.all([page.waitForURL(/\/login/, { waitUntil: "commit" }), link.click()]);
   await page.locator("h1").first().waitFor();
