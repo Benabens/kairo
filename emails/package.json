@@ -2,11 +2,13 @@
   "name": "kairo-emails",
   "private": true,
   "type": "module",
-  "description": "Gabarit commun des e-mails de Kairo (React Email). Étape 1 : labo des directions (mockups/emails).",
+  "description": "Gabarit commun des 9 e-mails de Kairo (React Email, direction « Nuit ») : source des gabarits générés pour Supabase, l'app, le scraper, la sentinelle et la sauvegarde.",
   "scripts": {
-    "lab:logos": "node scripts/logos.mjs",
-    "lab:build": "tsx src/lab/build.tsx",
-    "lab:send": "tsx src/lab/send.ts",
+    "build": "tsx src/build.tsx",
+    "check": "tsx src/build.tsx --check",
+    "logos": "node scripts/logos.mjs",
+    "shots": "node scripts/shots.mjs",
+    "test": "tsx --test src/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
