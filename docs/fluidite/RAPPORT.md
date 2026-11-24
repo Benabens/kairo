@@ -117,6 +117,10 @@ de la passe rapide vient de ses passes 2 et 3.
 - **Squelettes de section** de Mon CV et Réglages : fidèles mais encore présents (lectures client au montage, désormais
   parallèles).
 - **Landing → app** : `preconnect` et préchargement à ajouter dans le dépôt de la landing (n° 8).
+- **View Transitions (React `<ViewTransition>`)** : dans Next 15.5, uniquement derrière `experimental.viewTransition`
+  (désactivé par défaut, `config-shared.js`), qui fait passer toute l'app sur le React expérimental embarqué par Next
+  (`compiled/react-experimental`). Ce n'est pas raisonnable en prod. Le besoin est couvert en CSS, conformément à
+  `DESIGN.md` (motion en CSS seulement). La bibliothèque `motion` n'a pas été ajoutée pour la même raison.
 
 ## Fichiers
 
