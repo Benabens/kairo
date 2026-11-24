@@ -215,6 +215,18 @@ describe("checkout : consentement, pas d'essai", () => {
     assert.match(subscriptionConfirmationMail({ site, now: new Date("2026-01-31T12:00:00Z") }).text, /Prochaine échéance : 28 février 2026/);
   });
 
+  it("code promo : le reçu dit le montant vraiment encaissé et ne devine pas la prochaine échéance", () => {
+    const now = new Date("2026-11-24T10:00:00Z");
+    const full = subscriptionConfirmationMail({ site, now, paidCents: 900 });
+    assert.match(full.text, /Débité aujourd'hui : 9 €\nProchaine échéance : 24 décembre 2026/);
+    const promo = subscriptionConfirmationMail({ site, now, paidCents: 450 });
+    assert.match(promo.text, /Débité aujourd'hui : 4,50 €/);
+    assert.match(promo.text, /Prochaine échéance : dans Réglages › Compte & abonnement/);
+    assert.match(promo.text, /débitée de 4,50 € aujourd'hui \(réduction appliquée\)/);
+    assert.doesNotMatch(promo.text, /24 décembre/);
+    assert.match(subscriptionConfirmationMail({ site, now, paidCents: 0 }).text, /Débité aujourd'hui : 0 €/);
+  });
+
   it("prochain débit : même jour, ramené au dernier jour d'un mois plus court", () => {
     const day = (iso: string, i: "monthly" | "yearly") => nextCharge(new Date(iso), i).toISOString().slice(0, 10);
     assert.equal(day("2026-11-24T08:00:00Z", "monthly"), "2026-12-24");

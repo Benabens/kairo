@@ -26,16 +26,36 @@ export function nextCharge(from: Date, interval: BillingInterval): Date {
 
 const frenchDate = (d: Date) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 
-export function subscriptionConfirmationMail(input: { site: string; interval?: BillingInterval; now?: Date }): Mail {
+/** « 9 € », « 4,50 € » : montant Stripe en centimes. */
+const euros = (cents: number) =>
+  `${(cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })} €`;
+
+/**
+ * `paidCents` : ce que Stripe a réellement encaissé (`amount_total` de la session Checkout). Un code
+ * promo ou un essai le fait différer du prix de la formule : le reçu dit alors le vrai montant et ne
+ * calcule pas de prochaine échéance (Stripe la connaît, Réglages l'affiche) — un reçu « fait foi ».
+ */
+export function subscriptionConfirmationMail(input: {
+  site: string;
+  interval?: BillingInterval;
+  now?: Date;
+  paidCents?: number | null;
+}): Mail {
   const { site } = input;
-  const yearly = input.interval === "yearly";
+  const interval: BillingInterval = input.interval === "yearly" ? "yearly" : "monthly";
+  const yearly = interval === "yearly";
   const eur = yearly ? PRICES.yearlyEur : PRICES.monthlyEur;
+  const every = yearly ? "année" : "mois";
+  const paid = input.paidCents ?? eur * 100;
+  const full = paid === eur * 100;
   const values: Record<string, string> = {
     plan: yearly ? "Kairo Pro, annuel" : "Kairo Pro, mensuel",
     price: yearly ? `${eur} € par an` : `${eur} € par mois`,
-    charged: `${eur} €`,
-    next: frenchDate(nextCharge(input.now ?? new Date(), yearly ? "yearly" : "monthly")),
-    billing: `Ta carte est débitée de ${eur} € aujourd'hui, puis chaque ${yearly ? "année" : "mois"} à la même date.`,
+    charged: euros(paid),
+    next: full ? frenchDate(nextCharge(input.now ?? new Date(), interval)) : "dans Réglages › Compte & abonnement",
+    billing: full
+      ? `Ta carte est débitée de ${eur} € aujourd'hui, puis chaque ${every} à la même date.`
+      : `Ta carte est débitée de ${euros(paid)} aujourd'hui (réduction appliquée), puis du prix de la formule chaque ${every}, une fois la réduction terminée.`,
     vat: `${EDITOR.vat}.`,
     manage_url: `${site}/reglages#abonnement`,
     cgv_url: `${site}${LEGAL_PATHS.cgv}`,
@@ -43,13 +63,14 @@ export function subscriptionConfirmationMail(input: { site: string; interval?: B
     contact: CONTACT_EMAIL,
     editor: `${EDITOR.legalName} — ${EDITOR.address} — SIREN ${EDITOR.siren}`,
   };
-  const fill = (s: string) => fillTemplate(s, values);
+  // Le texte n'est pas du HTML : valeurs telles quelles (fillTemplate les échappe pour le HTML).
+  const plain = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (_, k: string) => values[k] ?? "");
   const text = [
     COPY.title,
     "",
     COPY.why,
     "",
-    ...COPY.facts.map(([k, v]) => `${k} : ${fill(v)}`),
+    ...COPY.facts.map(([k, v]) => `${k} : ${plain(v)}`),
     "",
     `${values.billing} ${values.vat}`,
     "",
@@ -64,7 +85,7 @@ export function subscriptionConfirmationMail(input: { site: string; interval?: B
     "",
     values.editor,
   ].join("\n");
-  return { subject: COPY.subject, text, html: fill(RECEIPT_HTML) };
+  return { subject: COPY.subject, text, html: fillTemplate(RECEIPT_HTML, values) };
 }
 
 export function mailEnabled(): boolean {
