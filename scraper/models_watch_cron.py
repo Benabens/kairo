@@ -4,7 +4,8 @@ Même image que le scan (`Dockerfile.cron`, racine `/scraper`), commande de dém
 `/app/.venv/bin/python models_watch_cron.py`. Le dépôt est privé : sans GH_TOKEN, le service ne
 peut ni le cloner ni ouvrir d'issue ou de PR. Il fait donc la seule partie qui ne demande pas
 GitHub — `models_watch.py check` sur le code de l'image — et, s'il y a quelque chose à faire,
-prévient Ben par e-mail (Resend). L'issue ou la PR se crée ensuite d'un clic :
+prévient Ben par e-mail (Resend, gabarit commun des e-mails techniques, `notify/ops.py`).
+L'issue ou la PR se crée ensuite d'un clic :
 `gh workflow run models-watch.yml` (secours GitHub Actions, quelques minutes seulement quand
 un modèle sort). Rien de neuf : sortie 0, une ligne au journal. Échec : e-mail d'alerte, sortie 1.
 
@@ -20,64 +21,98 @@ import sys
 import httpx
 
 import models_watch
+from notify.ops import Item, Mail, ops_from, ops_mail, railway_button
+from notify.render import RESEND_API
 from scoring import models
 
-RESEND_URL = "https://api.resend.com/emails"
+PRICING = "https://platform.claude.com/docs/en/about-claude/pricing"
+WORKFLOW = "https://github.com/Benabens/kairo/actions/workflows/models-watch.yml"
+NOTE = "Veille des modèles du lundi : service Railway kairo-models-watch, docs/MODELS.md."
 
 
-def message(decision: models_watch.Decision) -> tuple[str, str] | None:
-    """(objet, texte) de l'e-mail, ou None quand il n'y a rien à faire."""
+def message(decision: models_watch.Decision) -> Mail | None:
+    """L'e-mail (gabarit commun des e-mails techniques), ou None quand il n'y a rien à faire."""
     if decision.action == "issue":
-        subject = f"Kairo : {decision.issue_title}"
-        body = (
-            f"L'API Models d'Anthropic annonce {decision.candidate}, plus récent que "
-            f"{decision.current} (modèle par défaut de la notation), mais il n'a pas de prix "
-            "dans scraper/scoring/models.py.\n\n"
-            "À faire : lire sa ligne sur https://platform.claude.com/docs/en/about-claude/pricing, "
-            "l'ajouter à la table MODELS, fusionner. La veille suivante te redira quand "
-            "l'évaluation peut tourner.\n\nTant que ce n'est pas fait, rien ne change."
+        return ops_mail(
+            decision.issue_title,
+            title="Un nouveau modèle attend son prix",
+            why=(
+                f"L'API Models d'Anthropic annonce {decision.candidate}, plus récent que "
+                f"{decision.current} (modèle par défaut de la notation), mais il n'a pas de prix "
+                "dans scraper/scoring/models.py."
+            ),
+            items=[
+                Item(
+                    "À faire",
+                    (
+                        "Lire sa ligne sur la page des prix d'Anthropic.",
+                        "L'ajouter à la table MODELS de scraper/scoring/models.py, puis fusionner.",
+                    ),
+                )
+            ],
+            paragraphs=[
+                "Tant que ce n'est pas fait, rien ne change. La veille suivante te redira "
+                "quand l'évaluation peut tourner."
+            ],
+            button=("Ouvrir la page des prix", PRICING),
+            note=NOTE,
         )
-    elif decision.action == "evaluate":
-        subject = f"Kairo : {decision.pr_title} ?"
-        body = (
-            f"{decision.candidate} est plus récent que {decision.current} dans la même ligne et "
-            "son prix est connu.\n\n"
-            "Pour lancer l'évaluation et ouvrir la PR de bascule : "
-            "gh workflow run models-watch.yml (dépôt Benabens/kairo).\n"
-            "Rien ne bascule tant que la PR n'est pas fusionnée."
+    if decision.action == "evaluate":
+        return ops_mail(
+            f"{decision.pr_title} ?",
+            title="Un modèle plus récent peut être évalué",
+            why=(
+                f"{decision.candidate} est plus récent que {decision.current} dans la même "
+                "ligne et son prix est connu."
+            ),
+            items=[
+                Item(
+                    "Pour lancer l'évaluation et ouvrir la PR de bascule",
+                    ("gh workflow run models-watch.yml (dépôt Benabens/kairo)",),
+                )
+            ],
+            paragraphs=["Rien ne bascule tant que la PR n'est pas fusionnée."],
+            button=("Ouvrir le workflow", WORKFLOW),
+            note=NOTE,
         )
-    else:
-        return None
-    return subject, body + "\n\n— veille des modèles (Railway, kairo-models-watch, docs/MODELS.md)"
+    return None
 
 
-def send(subject: str, text: str) -> None:
+def failure(why: str) -> Mail:
+    return ops_mail(
+        "Échec : veille des modèles",
+        title="La veille des modèles a échoué",
+        why=why,
+        button=railway_button(),
+        note=NOTE,
+    )
+
+
+def send(mail: Mail) -> None:
     key, to = os.environ.get("RESEND_API_KEY"), os.environ.get("KAIRO_ALERT_TO")
     if not (key and to):
-        print(f"Pas de RESEND_API_KEY / KAIRO_ALERT_TO : « {subject} » au journal seulement.")
+        print(f"Pas de RESEND_API_KEY / KAIRO_ALERT_TO : « {mail.subject} » au journal seulement.")
         return
     r = httpx.post(
-        RESEND_URL,
+        RESEND_API,
         headers={"Authorization": f"Bearer {key}"},
         json={
-            "from": os.environ.get("KAIRO_ALERT_FROM") or "Kairo <onboarding@resend.dev>",
+            "from": ops_from(),
             "to": [to],
-            "subject": subject,
-            "text": text,
+            "subject": mail.subject,
+            "text": mail.text,
+            "html": mail.html,
         },
         timeout=30,
     )
-    print(f"E-mail « {subject} » : Resend {r.status_code}")
+    print(f"E-mail « {mail.subject} » : Resend {r.status_code}")
     r.raise_for_status()
 
 
 def main() -> int:
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("✗ ANTHROPIC_API_KEY absente : veille impossible", file=sys.stderr)
-        send(
-            "Kairo : la veille des modèles a échoué",
-            "ANTHROPIC_API_KEY absente sur kairo-models-watch.",
-        )
+        send(failure("La clé ANTHROPIC_API_KEY est absente du service kairo-models-watch."))
         return 1
     try:
         import anthropic
@@ -90,16 +125,12 @@ def main() -> int:
         if mail is None:
             print("Rien à proposer.")
             return 0
-        send(*mail)
+        send(mail)
         return 0
     except Exception as err:  # noqa: BLE001 — tout échec doit prévenir
         print(f"✗ veille des modèles : {err!r}", file=sys.stderr)
         with contextlib.suppress(Exception):
-            send(
-                "Kairo : la veille des modèles a échoué",
-                f"La veille du lundi n'a pas abouti : {type(err).__name__}. "
-                "Journal : Railway, projet kairo, service kairo-models-watch.",
-            )
+            send(failure(f"La veille du lundi n'a pas abouti : {type(err).__name__}."))
         return 1
 
 

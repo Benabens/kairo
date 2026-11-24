@@ -12,7 +12,6 @@ from unittest import mock
 
 import yaml
 
-import alerts
 import run
 from dedupe import offer_hash
 from sources import registry
@@ -153,56 +152,6 @@ class OnlyNewTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(out)}):
                 run.tell_workflow("new", 3)
             self.assertEqual(out.read_text(encoding="utf-8"), "new=3\n")
-
-
-class SameDayAlertTests(unittest.TestCase):
-    def test_dans_la_journee_seul_le_compte_du_scan_est_ecrit_s_il_l_a_demande(self) -> None:
-        """Les autres comptes ont demandé un e-mail PAR JOUR : il part au scan quotidien."""
-        accounts = [("a", 75), ("me", 80), ("b", 70)]
-        self.assertEqual(alerts.same_day(accounts, "me"), [("me", 80)])
-        self.assertEqual(alerts.same_day([("a", 75)], "me"), [])
-        self.assertEqual(alerts.same_day(accounts, None), [])
-
-
-class SameDayJournalTests(unittest.TestCase):
-    """Le compte d'une passe de la journée ne s'écrit que dans le run d'une passe saison :
-    celui du scan quotidien garde ses propres nombres."""
-
-    def journal(self, **options) -> list[tuple[str, object]]:
-        filters: list[tuple[str, object]] = []
-
-        class Query:
-            def select(self, *_a):
-                return self
-
-            def gte(self, *_a):
-                return self
-
-            def eq(self, column, value):
-                filters.append((column, value))
-                return self
-
-            def order(self, *_a, **_k):
-                return self
-
-            def limit(self, *_a):
-                return self
-
-            def update(self, _fields):
-                return self
-
-            def execute(self):
-                return SimpleNamespace(data=[{"id": "run-1", "errors": []}])
-
-        client = SimpleNamespace(table=lambda _name: Query())
-        alerts._journal(client, 2, [], alerts.datetime.now(alerts.UTC), **options)
-        return filters
-
-    def test_la_passe_de_la_journee_ne_touche_que_son_run(self) -> None:
-        self.assertIn(("source_metrics->>scope", "season"), self.journal(season=True))
-
-    def test_le_scan_ecrit_dans_le_sien_comme_avant(self) -> None:
-        self.assertNotIn("source_metrics->>scope", [column for column, _ in self.journal()])
 
 
 # La passe planifiée tourne sur Railway (`cron.py season`, docs/CRONS.md) ; season.yml

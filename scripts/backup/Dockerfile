@@ -9,7 +9,7 @@ RUN apt-get update -qq \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /backup
-COPY dump.sh verify.sh prelude.sql nightly.sh ./
+COPY dump.sh verify.sh prelude.sql nightly.sh alert.json ./
 
 # initdb refuse root : tout tourne sous l'utilisateur `postgres` de l'image.
 USER postgres
