@@ -87,11 +87,13 @@ export function QuestionsPage({
   const rank = useMemo(() => new Map(shown.map((x, i) => [x.id, i])), [shown]);
   const at = (id: string) => rank.get(id) ?? -1;
   const query = filterQuery(live, sort);
-  // Les liens de la page : l'espace est dans le chemin (`/entrainement/fit`), pas dans la requête.
-  const here = (f: BankFilter, s: BankSort) => `${pathname}${filterQuery({ ...f, space: null }, s)}`;
+  // Les liens de la page : l'espace est dans le chemin (`/entrainement/fit`), pas dans la requête ; sur
+  // « Toutes les questions », un `?espace=` reçu reste (il fixe la colonne rendue au serveur ; le
+  // changer, c'est une navigation ordinaire : `FilterLink`).
+  const here = (f: BankFilter, s: BankSort) => `${pathname}${filterQuery({ ...f, space: space ? null : f.space }, s)}`;
   const hrefOf = useCallback((id: string) => `${TRAINING}/questions/${id}${query}`, [query]);
   const seriesCount = Math.min(sessionCount ?? shown.length, SERIES_SIZE);
-  // Un autre filtre ou un autre tri : la liste se fond (opacité, --t-fast) au lieu de sauter. La
+  // Un autre filtre ou un autre tri : la liste se fond (opacité, --t-med) au lieu de sauter. La
   // frappe dans la recherche, elle, ne rejoue rien ; le premier affichage non plus.
   const listKey = filterQuery({ ...filter, q: "" }, sort);
   const [firstListKey] = useState(listKey);
@@ -100,10 +102,10 @@ export function QuestionsPage({
   // redemander la page : la banque entière est là.
   useEffect(() => {
     const t = setTimeout(() => {
-      if (q !== filter.q) replaceQuery(`${pathname}${filterQuery({ ...filter, space: null, q }, sort)}`);
+      if (q !== filter.q) replaceQuery(`${pathname}${filterQuery({ ...filter, space: space ? null : filter.space, q }, sort)}`);
     }, 250);
     return () => clearTimeout(t);
-  }, [q, filter, sort, pathname]);
+  }, [q, filter, sort, pathname, space]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

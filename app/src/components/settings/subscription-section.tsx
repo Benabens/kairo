@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { AccountExportButton } from "@/components/billing/account-export-button";
-import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
+import type { BillingSummary } from "@/lib/data-actions";
+import { read } from "@/lib/read";
 import { PAYWALL_PATH } from "@/lib/paywall";
 import { PRICES } from "@/lib/plans";
 import { useTakePreload } from "./preload";
@@ -35,7 +36,7 @@ export function SubscriptionSection() {
   const takePreload = useTakePreload("billing");
   const load = () => {
     setFailed(false);
-    void (takePreload() ?? fetchBillingSummary()).then(setS).catch(() => setFailed(true));
+    void (takePreload() ?? read("billing-summary")).then(setS).catch(() => setFailed(true));
   };
   useEffect(load, [takePreload]);
 

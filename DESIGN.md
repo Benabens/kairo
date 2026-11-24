@@ -348,6 +348,19 @@ du côté où elle va (jamais `scaleX`, qui déformerait ses bouts ronds) : ses 
 arrière part `--t-switch-lag` (35 ms) après l'avant. À l'appui elle s'élargit de 5 px en `--t-press` (80 ms) ; relâcher hors
 de l'étiquette annule. Mouvement réduit : bascule nette, ni étirement ni rebond. Labo : `docs/kanban/interrupteurs/labo.html`.
 
+Fluidité (chantier du 24/11/2026, `docs/fluidite/RAPPORT.md`) — mêmes tokens, même courbe :
+- **Appui** : un lien de la barre latérale, un filtre de l'Entraînement se pressent (`scale(0.98)`, `--t-press`) ; le lien de la
+  barre s'allume dès l'appui et la page part au relâchement (WCAG 2.5.2 : relâché ailleurs ou glissé, rien ne part).
+- **Navigation** : le squelette (`loading.tsx`) reste ; si la page tarde au-delà de `--t-progress-delay` (150 ms), un trait de
+  2 px progresse en tête du contenu (`.nav-progress`, `scaleX`, `--t-progress`), se complète à l'arrivée et s'efface. La page qui
+  remplace le squelette arrive en fondu (`--t-med`, opacité seule) ; une page arrivée prête n'a que la transition de page.
+- **Contenu remplacé sur place** (autre filtre, autre tri) : fondu depuis 0,35 en `--t-med` (`.swap-in`), jamais depuis zéro,
+  sans décalage ; la frappe dans une recherche ne rejoue rien.
+- **Barre latérale repliée / dépliée au clic** : chaque élément glisse de son ancienne place à la nouvelle (FLIP : le JS mesure, le
+  mouvement est une animation CSS de `translate`, `--t-med`) ; au raccourci clavier, d'un coup.
+- Déplier un pli (`<details>`) ne s'anime pas en hauteur (propriété de mise en page) : le contenu est là sans attente (lu dès
+  que le pli est visé, vues récentes de l'Inbox gardées une minute).
+
 ## Interdits
 
 Gradients décoratifs (le seul dégradé est la tuile d'initiales, deux arrêts de la même teinte), glow néon, ombres au survol ou en

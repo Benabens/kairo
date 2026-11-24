@@ -2,16 +2,18 @@
 
 /**
  * La navigation en cours, dite tout de suite (chantier fluidité, 24/11/2026) : le lien de la barre
- * latérale s'allume à l'appui et, si la page suivante tarde à s'afficher au-delà de 150 ms (lien
- * pas encore préchargé), un trait fin progresse en tête du contenu. Il se ferme quand l'adresse a
- * changé. Le squelette de `app/(shell)/loading.tsx` reste : sans lui, le routeur de Next 15.5 laisse
- * des navigations en suspens (mesuré : 5 sur 24 bloquées sans, 0 avec — docs/fluidite/RAPPORT.md).
+ * latérale s'allume dès l'appui et, si la page suivante tarde à s'afficher au-delà de
+ * `--t-progress-delay` (lien pas encore préchargé), un trait fin progresse en tête du contenu. Il se
+ * ferme quand l'adresse a changé. Le squelette de `app/(shell)/loading.tsx` reste : sans lui, le
+ * routeur de Next 15.5 laisse des navigations en suspens (mesuré : 5 sur 24 bloquées sans, 0 avec —
+ * docs/fluidite/RAPPORT.md).
  *
- * La barre latérale navigue dès l'appui de la souris (comme une liste de sources sur Mac) :
- * `usePressNav`. Ailleurs, le lien navigue au clic comme avant ; seul son retour est plus tôt.
+ * La navigation part au relâchement, comme partout (WCAG 2.5.2) : l'appui allume le lien, un appui
+ * relâché ailleurs ou glissé l'éteint, rien n'est parti.
  */
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { modifiedClick } from "@/lib/click";
 
 let target: string | null = null;
 const listeners = new Set<() => void>();
@@ -32,51 +34,45 @@ export function usePendingTarget(): string | null {
   return useSyncExternalStore(subscribe, () => target, () => null);
 }
 
-function modified(e: MouseEvent | React.MouseEvent | React.PointerEvent): boolean {
-  return e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
-}
-
-/** L'adresse d'un lien interne vers une AUTRE page, ou null (autre site, ancre, même page, nouvel onglet). */
+/**
+ * L'adresse d'un lien interne vers une AUTRE page, ou null (autre site, ancre, même page, nouvel
+ * onglet, lien qui ouvre une fenêtre sur place : `data-in-place`, la fiche d'offre).
+ */
 function pageTarget(a: HTMLAnchorElement): string | null {
-  if ((a.target && a.target !== "_self") || a.hasAttribute("download")) return null;
+  if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.hasAttribute("data-in-place")) return null;
   const url = new URL(a.href, window.location.href);
   if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return null;
   return `${url.pathname}${url.search}`;
 }
 
 /**
- * Naviguer à l'appui (souris, bouton principal, sans touche) : ~100 ms gagnées sur chaque clic, et
- * le lien répond au moment où on le presse. Le clic qui suit ne renavigue pas. Au doigt, au clavier
- * ou avec une touche (nouvel onglet), le lien garde son comportement.
+ * Allumer le lien à l'appui (souris ou stylet, bouton principal, sans touche) : il répond au moment
+ * où on le presse. Le clic, au relâchement, navigue comme d'habitude ; relâché hors du lien, ou
+ * glissé, il n'y a pas de clic : le lien s'éteint.
  */
-export function usePressNav(href: string): {
-  onPointerDown: (e: React.PointerEvent<HTMLAnchorElement>) => void;
-  onClick: (e: React.MouseEvent<HTMLAnchorElement>) => void;
-} {
-  const router = useRouter();
-  const pressedAt = useRef(0);
-  return {
-    onPointerDown(e) {
-      if (e.pointerType !== "mouse" || modified(e)) return;
-      const to = pageTarget(e.currentTarget);
-      if (!to) return;
-      pressedAt.current = e.timeStamp;
-      setTarget(to);
-      router.push(href);
-    },
-    onClick(e) {
-      // Le relâchement du même appui : la navigation est déjà partie.
-      if (pressedAt.current && e.timeStamp - pressedAt.current < 1500) {
-        pressedAt.current = 0;
-        e.preventDefault();
-      }
-    },
+export function onPressLight(e: React.PointerEvent<HTMLAnchorElement>): void {
+  if (e.pointerType === "touch" || modifiedClick(e)) return;
+  const a = e.currentTarget;
+  const to = pageTarget(a);
+  if (!to) return;
+  setTarget(to);
+  const settle = (ev: Event) => {
+    for (const type of SETTLE) window.removeEventListener(type, settle, true);
+    const onLink = ev.type === "pointerup" && ev.target instanceof Node && a.contains(ev.target);
+    if (!onLink && target === to) setTarget(null);
   };
+  for (const type of SETTLE) window.addEventListener(type, settle, true);
 }
+const SETTLE = ["pointerup", "pointercancel", "dragstart"] as const;
 
 type Bar = "idle" | "run" | "done";
-const SHOW_AFTER_MS = 150;
 const GIVE_UP_MS = 10_000;
+
+/** `--t-progress-delay` (tokens.css), en millisecondes : en deçà, le trait n'a pas été montré. */
+function showDelay(): number {
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--t-progress-delay");
+  return Number.parseFloat(v) || 0;
+}
 
 /** Le trait de progression, en tête du contenu ; et l'écoute des clics de lien de toute l'app. */
 export function NavPending() {
@@ -85,24 +81,28 @@ export function NavPending() {
   const pending = usePendingTarget();
   const [bar, setBar] = useState<Bar>("idle");
   const startedAt = useRef(0);
+  const barRef = useRef<HTMLDivElement>(null);
 
-  // Un clic sur un lien vers une autre page : retenu avant que Next ne le traite (phase de capture).
   useEffect(() => {
+    // Un clic sur un lien vers une autre page : retenu avant que Next ne le traite (phase de capture).
     function onClick(e: MouseEvent) {
-      if (modified(e)) return;
+      if (modifiedClick(e)) return;
       const a = (e.target as Element | null)?.closest?.("a[href]");
       if (!(a instanceof HTMLAnchorElement)) return;
       const to = pageTarget(a);
-      if (!to) return;
-      setTarget(to);
-      // Un lien qui ouvre une fenêtre sur place (fiche d'offre) réécrit l'adresse lui-même, aussitôt :
-      // ce n'est pas une navigation, rien à attendre.
-      requestAnimationFrame(() => {
-        if (`${window.location.pathname}${window.location.search}` === to) setTarget(null);
-      });
+      if (to) setTarget(to);
+    }
+    // Un appui hors de tout lien : un clic de lien annulé par son propre geste (rien n'est parti) ne
+    // laisse pas le trait courir jusqu'à l'abandon.
+    function onPointerDown(e: PointerEvent) {
+      if (!(e.target as Element | null)?.closest?.("a[href]")) setTarget(null);
     }
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
   }, []);
 
   // L'adresse a changé : arrivé.
@@ -115,15 +115,26 @@ export function NavPending() {
       const t = window.setTimeout(() => setTarget(null), GIVE_UP_MS);
       return () => window.clearTimeout(t);
     }
-    // Fini avant d'avoir été montré : rien à fermer.
-    if (performance.now() - startedAt.current < SHOW_AFTER_MS) {
-      setBar("idle");
-      return;
+    // Fini avant d'avoir été montré : rien à fermer. Sinon il se complète depuis là où il en est,
+    // puis s'efface (CSS `nav-done`).
+    const el = barRef.current;
+    if (el) {
+      const now = getComputedStyle(el, "::before");
+      el.style.setProperty("--bar-from-scale", String(now.transform === "none" ? 0 : new DOMMatrixReadOnly(now.transform).a));
+      el.style.setProperty("--bar-from-opacity", now.opacity);
     }
-    setBar((b) => (b === "run" ? "done" : b));
-    const t = window.setTimeout(() => setBar("idle"), 220);
-    return () => window.clearTimeout(t);
+    setBar((b) => (b === "run" && performance.now() - startedAt.current >= showDelay() ? "done" : "idle"));
   }, [pending]);
 
-  return <div className="nav-progress" data-state={bar} aria-hidden="true" />;
+  return (
+    <div
+      ref={barRef}
+      className="nav-progress"
+      data-state={bar}
+      aria-hidden="true"
+      onAnimationEnd={(e) => {
+        if (e.animationName === "nav-done") setBar("idle");
+      }}
+    />
+  );
 }

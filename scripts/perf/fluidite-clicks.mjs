@@ -27,9 +27,9 @@ const browser = await chromium.launch(process.env.CHROME ? { executablePath: pro
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true });
 const page = await ctx.newPage();
 
-// Requêtes au serveur de l'app pendant l'interaction (rendu RSC, actions serveur, lectures /api/lecture), hors préchargements.
+// Requêtes au serveur de l'app pendant l'interaction (rendu RSC, actions serveur, lectures /lecture/<nom>), hors préchargements.
 let rsc = 0;
-const isApp = (r) => { const u = new URL(r.url()); return u.origin === new URL(BASE).origin && (u.searchParams.has("_rsc") || u.pathname.startsWith("/api/lecture/") || r.headers()["next-action"] || r.headers()["rsc"]); };
+const isApp = (r) => { const u = new URL(r.url()); return u.origin === new URL(BASE).origin && (u.searchParams.has("_rsc") || u.pathname.startsWith("/lecture/") || r.headers()["next-action"] || r.headers()["rsc"]); };
 page.on("request", (r) => { if (isApp(r) && !r.headers()["next-router-prefetch"]) rsc++; });
 // KAIRO_FLUIDITE_DEBUG=1 : requêtes et erreurs de la page, imprimées quand une interaction est perdue.
 const debugLog = [];

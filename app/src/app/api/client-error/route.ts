@@ -9,6 +9,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { normalizeClientError } from "@/lib/client-error";
 import { logEvent } from "@/lib/log";
+import { sameOrigin } from "@/lib/same-origin";
 
 export const runtime = "nodejs";
 
@@ -27,18 +28,6 @@ function underCeiling(now: number): boolean {
 }
 
 const done = () => new Response(null, { status: 204 });
-
-/** L'en-tête Origin (posé par le navigateur, non falsifiable depuis une page) désigne l'hôte servi. */
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (!origin || !host) return false;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
 
 export async function POST(request: Request): Promise<Response> {
   if (!sameOrigin(request)) return done();

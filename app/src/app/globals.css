@@ -1267,9 +1267,11 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   animation: page-in var(--t-page) var(--ease) both;
 }
 /* La page qui remplace le squelette de chargement (loading.tsx) arrive en fondu, jamais d'un coup
-   (chantier fluidité, 24/11/2026). Spécificité nulle : l'animation propre d'une page l'emporte. */
+   (chantier fluidité, 24/11/2026) ; `data-revealed` : posé par RevealMark quand le squelette part,
+   donc jamais sur une page arrivée prête (un seul fondu, celui de .page-transition). Spécificité
+   nulle : l'animation propre d'une page l'emporte. */
 @keyframes content-in { from { opacity: 0; } }
-:where(.page-transition) > * { animation: content-in var(--t-med) var(--ease) backwards; }
+:where(.page-transition[data-revealed]) > * { animation: content-in var(--t-med) var(--ease) backwards; }
 
 /* Entrée d'items de liste : fade + translateY, stagger court.
    Fill "backwards" seulement → n'écrase pas les transforms inline
@@ -1291,17 +1293,21 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .nav-progress[data-state="run"]::before {
   animation: nav-run var(--t-progress) var(--ease) forwards, nav-show var(--t-fast) var(--ease) var(--t-progress-delay) forwards;
 }
-.nav-progress[data-state="done"]::before {
-  transform: scaleX(1); opacity: 0;
-  transition: transform var(--t-fast) var(--ease), opacity var(--t-med) var(--ease) var(--t-fast);
-}
+/* L'arrivée part de là où le trait en était (--bar-from-*, lus par NavPending) : retirer une
+   animation ne lance pas de transition, il sauterait. */
+.nav-progress[data-state="done"]::before { animation: nav-done var(--t-med) var(--ease) forwards; }
 @keyframes nav-run { from { transform: scaleX(0.04); } to { transform: scaleX(0.9); } }
 @keyframes nav-show { to { opacity: 1; } }
+@keyframes nav-done {
+  from { transform: scaleX(var(--bar-from-scale, 0.9)); opacity: var(--bar-from-opacity, 1); }
+  50% { transform: scaleX(1); opacity: var(--bar-from-opacity, 1); }
+  to { transform: scaleX(1); opacity: 0; }
+}
 
 /* Contenu remplacé sur place (autre filtre, autre tri) : fondu court depuis une opacité partielle,
    jamais depuis zéro (pas d'éclair), sans décalage — le contenu ne « rentre » pas, il change. */
 @keyframes swap-in { from { opacity: 0.35; } }
-.swap-in { animation: swap-in var(--t-fast) var(--ease); }
+.swap-in { animation: swap-in var(--t-med) var(--ease); }
 
 /* ============ Reduced motion ============ */
 @media (prefers-reduced-motion: reduce) {

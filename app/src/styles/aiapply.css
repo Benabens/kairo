@@ -73,7 +73,7 @@ b, strong { font-weight: 600; }
   font-size: 1.35rem; font-weight: 500;
   transition: background var(--t-fast), color var(--t-fast), transform var(--t-press) var(--ease);
 }
-/* L'appui se sent (le lien navigue dès l'appui, components/shell/nav-pending.tsx). */
+/* L'appui se sent : le lien s'allume dès l'appui, la page part au relâchement (components/shell/nav-pending.tsx). */
 .sbar .side-link:active, .sbar .side-search:active { transform: scale(0.98); }
 .sbar .side-search { margin-bottom: 10px; color: var(--ink-3); }
 .sbar .side-search kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border-radius: var(--r-1); background: transparent; font-family: var(--font-ui); font-size: 1.1rem; color: var(--ink-3); }

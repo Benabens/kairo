@@ -745,7 +745,16 @@ export function OfferFiche({
 
         {tracked ? (
           // Candidature : le texte de l'annonce reste à portée, replié (lu à l'ouverture du pli).
-          <details className="m-sect m-journal m-annonce" open={annonceOpen} onToggle={(e) => setAnnonceOpen(e.currentTarget.open)}>
+          <details
+            className="m-sect m-journal m-annonce"
+            open={annonceOpen}
+            onToggle={(e) => {
+              const isOpen = e.currentTarget.open;
+              setAnnonceOpen(isOpen);
+              // Refermé : la prochaine ouverture relance la lecture si elle avait échoué.
+              if (!isOpen) setAnnonceWanted(false);
+            }}
+          >
             <summary onPointerEnter={() => setAnnonceWanted(true)} onFocus={() => setAnnonceWanted(true)}>
               Texte de l&apos;annonce
             </summary>

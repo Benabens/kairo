@@ -66,6 +66,8 @@ export function OfferLink({
       tabIndex={focusable ? undefined : -1}
       // Un lien glissé ouvrirait le glisser du navigateur (adresse) au lieu de celui du Pipeline.
       draggable={false}
+      // Il ouvre la fiche sur place : ce n'est pas une navigation (components/shell/nav-pending.tsx).
+      data-in-place=""
       onClick={(e) => {
         // La rangée n'ouvre pas la fiche une seconde fois.
         e.stopPropagation();

@@ -28,7 +28,7 @@ import { getSidebar, setSidebar, useSidebar } from "@/lib/sidebar-client";
 import { typingIn } from "@/lib/questions/keys";
 import { userInitials, userPrimaryLine, userSecondaryLine } from "@/lib/user";
 import { useAgendaEntries } from "@/components/agenda/use-agenda";
-import { usePendingTarget, usePressNav } from "@/components/shell/nav-pending";
+import { onPressLight, usePendingTarget } from "@/components/shell/nav-pending";
 import { upcomingOf } from "@/lib/agenda/agenda";
 import { useClickOutside } from "@/components/reseau/ui";
 import { Switch } from "@/components/ui/switch";
@@ -40,9 +40,6 @@ function badgeText(n: number): string {
   return n > 99 ? "99+" : String(n);
 }
 
-/** Les pages de la barre (`isActive` les reconnaît aussi par préfixe : /aide/extension → /aide). */
-const RAIL_HREFS = ["/", "/inbox", "/pipeline", "/entreprises", "/labos", "/echeances", "/entretiens", "/entrainement", "/leviers", "/cv", "/reseau", "/capture", "/courrier", "/aide", "/reglages"];
-
 /** `lit` : allumé (la page affichée, ou celle qu'on vient de presser) ; `current` : la page affichée. */
 type LinkState = { lit: boolean; current: boolean };
 
@@ -50,7 +47,6 @@ function RailLink({ href, icon, label, active, badge, hint, title }: { href: str
   // Le nom du lien commence par le libellé visible et porte le compteur en clair (« Inbox, 3 nouveaux ») :
   // la pastille est décorative.
   const name = badge ? `${label}, ${formatCount(badge)} ${hint ?? ""}`.trim() : label;
-  const press = usePressNav(href);
   return (
     <Link
       className={`side-link${active.lit ? " active" : ""}`}
@@ -58,8 +54,7 @@ function RailLink({ href, icon, label, active, badge, hint, title }: { href: str
       aria-current={active.current ? "page" : undefined}
       aria-label={name}
       title={title}
-      onPointerDown={press.onPointerDown}
-      onClick={press.onClick}
+      onPointerDown={onPressLight}
     >
       <Icon name={icon} size={18} />
       <span className="side-label" aria-hidden="true">{label}</span>
@@ -138,10 +133,9 @@ export function Sidebar() {
   const fresh = selectInboxCounts(state, space).fresh;
 
   const matches = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
-  // Le lien pressé s'allume aussitôt, avant que la page suivante n'arrive ; `aria-current` reste
-  // sur la page affichée. Une navigation hors de la barre (une carte, une fiche) n'y change rien.
-  const pendingPath = usePendingTarget()?.split("?")[0] ?? null;
-  const litPath = pendingPath && RAIL_HREFS.some((h) => matches(pendingPath, h)) ? pendingPath : pathname;
+  // La barre montre où l'on va dès l'appui, avant que la page suivante n'arrive (une page hors de la
+  // barre, une offre : aucun lien, comme à l'arrivée) ; `aria-current` reste sur la page affichée.
+  const litPath = usePendingTarget()?.split("?")[0] ?? pathname;
   const isActive = (href: string): LinkState => ({ lit: matches(litPath, href), current: matches(pathname, href) });
 
   // Menu du compte : Échap et clic extérieur le ferment, le focus revient à l'avatar.

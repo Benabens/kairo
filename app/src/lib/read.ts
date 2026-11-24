@@ -1,12 +1,12 @@
 /**
- * Côté navigateur : une lecture de `lib/reads.ts` par `POST /api/lecture/<nom>`, hors de la file des
- * actions serveur de Next (pourquoi : en tête de `lib/reads.ts`). Mêmes arguments, même résultat
+ * Côté navigateur : une lecture de `lib/read-registry.ts` par `POST /lecture/<nom>`, hors de la file des
+ * actions serveur de Next (pourquoi : en tête de `lib/read-registry.ts`). Mêmes arguments, même résultat
  * (en JSON) ; une réponse refusée rejette, comme une action qui échoue.
  */
-import type { ReadName, Reads } from "./reads";
+import type { ReadName, Reads } from "./read-registry";
 
 export async function read<K extends ReadName>(name: K, ...args: Parameters<Reads[K]>): Promise<Awaited<ReturnType<Reads[K]>>> {
-  const res = await fetch(`/api/lecture/${name}`, {
+  const res = await fetch(`/lecture/${name}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(args),

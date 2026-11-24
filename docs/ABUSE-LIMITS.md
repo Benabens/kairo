@@ -51,5 +51,6 @@ Les quotas mensuels d'IA (`llm_quota`, `scoring/plans.py`) et le plafond de dép
 ## Autres garde-fous en place
 
 - `/api/client-error` (publique) : même origine exigée, 2 Ko au plus, 30 rapports par minute et par instance.
+- `/lecture/<nom>` (24/11/2026, chantier fluidité) : les lectures que les écrans lancent seuls, hors de la file des actions serveur. Liste fermée de lectures (`app/src/lib/read-registry.ts`, aucune écriture), session et paywall (402) comme une action, même origine exigée, 16 Ko d'arguments au plus. Hors de `/api/*` exprès : la règle du pare-feu (60 POST par minute et par IP) ne comptait pas les actions serveur qu'elles remplacent, et ouvrir une fiche en fait quatre — un campus derrière une seule adresse l'atteindrait.
 - `/api/scan` : propriétaire seul. Avant le lancement public, tout compte connecté aurait pu relancer le scraper sur le compte GitHub de Ben.
 - `/api/billing/webhook` : signature Stripe.

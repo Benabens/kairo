@@ -15,10 +15,6 @@ export function getSidebar(): SidebarState {
 let settle: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * Replie ou déplie. `animate` : un clic glisse (≤ 200 ms) ; le raccourci clavier change d'un coup —
- * un geste répété cent fois par jour ne doit jamais attendre une animation.
- */
-/**
  * Ce qui change de place quand la barre se replie (le bouton passe sous le logo, les liens
  * descendent et se resserrent) : chacun part de là où il était et glisse à sa place
  * (`data-sidebar-flip`, aiapply.css), au lieu d'y sauter à la première image (chantier fluidité,
@@ -31,6 +27,10 @@ function applyState(root: HTMLElement, next: SidebarState): void {
   else delete root.dataset.sidebar;
 }
 
+/**
+ * Replie ou déplie. `animate` : un clic glisse (≤ 200 ms) ; le raccourci clavier change d'un coup —
+ * un geste répété cent fois par jour ne doit jamais attendre une animation.
+ */
 export function setSidebar(next: SidebarState, { animate = false }: { animate?: boolean } = {}): void {
   const root = document.documentElement;
   clearTimeout(settle);

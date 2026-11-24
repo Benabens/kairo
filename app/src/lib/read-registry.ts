@@ -1,5 +1,5 @@
 /**
- * Les lectures que l'écran lance seul (au montage, ou en relève) passent par `POST /api/lecture/<nom>`
+ * Les lectures que l'écran lance seul (au montage, ou en relève) passent par `POST /lecture/<nom>`
  * (`lib/read.ts`), plus par une action serveur. Chantier fluidité (24/11/2026) : Next 15 met les
  * actions d'une page en file ET, quand on clique un lien pendant que l'une d'elles est en vol, il
  * jette son résultat puis relit toute la page — le clic se perdait ou l'écran restait figé (prouvé
@@ -9,10 +9,14 @@
  * Liste fermée : des LECTURES seulement (aucune écriture), les mêmes fonctions que les actions —
  * même session, mêmes contrôles (propriétaire, RLS), mêmes arguments validés par elles. Les gestes de
  * la personne (enregistrer, « Réessayer ») gardent leurs actions.
+ *
+ * Le résultat voyage en JSON (pas la sérialisation des actions) : une fonction ajoutée ici rend des
+ * objets simples — pas de Date, Map, Set ni `undefined` porteur de sens.
  */
 import "server-only";
 import {
   fetchApplyStats,
+  fetchBillingSummary,
   fetchDescription,
   fetchEligibility,
   fetchInboxView,
@@ -25,12 +29,17 @@ import {
 } from "@/lib/data-actions";
 import { fetchMailAttention } from "@/lib/mail-actions";
 import { fetchMcpPreference } from "@/lib/oauth-grants-actions";
+import { fetchPrepReminders } from "@/lib/prep/actions";
 import { loadApplyProfile } from "@/lib/apply-cloud-actions";
 import { loadCv } from "@/lib/cv/actions";
 import { adaptationsListAction, loadReview } from "@/lib/cv/adapt-actions";
 
 export const READS = {
   "mail-attention": fetchMailAttention,
+  // Au montage de toute page du shell : la pastille de quota (hors propriétaire) et les rappels de
+  // préparation de la barre latérale. En actions, un clic pendant leur lecture relisait toute la page.
+  "billing-summary": fetchBillingSummary,
+  "prep-reminders": fetchPrepReminders,
   repostuler: fetchRepostulerOffers,
   "today-slice": fetchTodaySlice,
   "inbox-view": fetchInboxView,
