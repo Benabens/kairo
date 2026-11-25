@@ -100,7 +100,7 @@ describe("outil changer_etape", () => {
     const p = writeDb(TODAY, { access: false });
     await assert.rejects(
       call(p, APP_IDS.interview, "offer", { confirmer: YES }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
     assert.equal(row(p, APP_IDS.interview).status, "interview");
   });

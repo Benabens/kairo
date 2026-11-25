@@ -16,8 +16,11 @@ export const ERROR_CODES = [
   "introuvable",
   /** Session absente, expirée, ou jeton refusé. */
   "non_autorise",
-  /** Compte sans abonnement en cours (paywall, docs/BILLING.md) — rien n'est appelé. */
-  "abonnement_requis",
+  /**
+   * Compte sans accès actif (paywall, docs/BILLING.md) — rien n'est appelé. Texte neutre, sans prix
+   * ni abonnement (règles des annuaires, ChatGPT en tête : `NO_ACCESS_MESSAGE`).
+   */
+  "acces_inactif",
   /** Plafond de cadence atteint (quota MCP) : réessayer après `retryAfterMs`. */
   "quota_depasse",
   /** État concurrent (la candidature a bougé entre-temps…). */
@@ -32,6 +35,10 @@ export const ERROR_CODES = [
   "interne",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
+
+/** Refus d'un compte sans accès : ni prix, ni offre, ni abonnement, ni lien de paiement. */
+export const NO_ACCESS_MESSAGE =
+  "Ce compte n'a pas d'accès actif à Kairo : rien n'a été lu ni modifié. La personne peut voir l'état de son compte dans l'app Kairo (app.kairocareer.app), puis relancer la demande.";
 
 export interface KairoErrorOptions {
   retryAfterMs?: number;
@@ -108,7 +115,7 @@ export function toMcpError(
       );
     case "non_autorise":
       return new McpError(JSONRPC.KAIRO_UNAUTHORIZED, err.message, data);
-    case "abonnement_requis":
+    case "acces_inactif":
       return new McpError(JSONRPC.KAIRO_SUBSCRIPTION_REQUIRED, err.message, data);
     case "quota_depasse":
       return new McpError(JSONRPC.KAIRO_RATE_LIMITED, err.message, data);

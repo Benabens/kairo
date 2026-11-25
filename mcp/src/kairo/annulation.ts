@@ -724,7 +724,7 @@ export async function annulerUnite(sb: SupabaseClient, u: Unite): Promise<Bilan>
     for (const op of [...u.ops].reverse()) await appliquerOp(sb, op, u);
   } catch (err) {
     const k = err instanceof KairoError ? err : null;
-    if (k?.code === "abonnement_requis") throw k;
+    if (k?.code === "acces_inactif") throw k;
     return { ...base, issue: "erreur", raison: k?.code === "conflit" ? k.message : "Kairo n'a pas pu tout remettre : réessaie." };
   }
   return { ...base, issue: "annulee", raison: check.garder.length > 0 ? `gardée : ${check.garder.join(", ")}` : null };

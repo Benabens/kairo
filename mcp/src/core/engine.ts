@@ -507,8 +507,9 @@ export function createEngine(opts: EngineOptions): Engine {
     const app = registry.app(uri);
     if (app) {
       const ui = { ...(app.csp && { csp: app.csp }), ...(app.prefersBorder !== undefined && { prefersBorder: app.prefersBorder }) };
+      const meta = { ...(Object.keys(ui).length > 0 && { ui }), ...app.resourceMeta };
       return {
-        contents: [{ uri, mimeType: MCP_APP_MIME, text: await app.html(ctx), ...(Object.keys(ui).length > 0 && { _meta: { ui } }) }],
+        contents: [{ uri, mimeType: MCP_APP_MIME, text: await app.html(ctx), ...(Object.keys(meta).length > 0 && { _meta: meta }) }],
         cache: app.cache,
       };
     }

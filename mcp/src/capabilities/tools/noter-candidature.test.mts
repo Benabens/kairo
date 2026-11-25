@@ -51,7 +51,7 @@ describe("outil noter_candidature", () => {
 
   it("paywall et candidature inconnue : erreurs typées", async () => {
     const p = writeDb(TODAY, { access: false });
-    await assert.rejects(call(p, "x", { confirmer: YES }), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(call(p, "x", { confirmer: YES }), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(p.db.activity.length, 0);
     const w = writeDb(TODAY);
     await assert.rejects(

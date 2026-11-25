@@ -113,7 +113,7 @@ describe("outil ecrire_cours (solo)", () => {
     assert.equal((await write(w, { sujet: "rag", texte: "Nouveau.", mode: "remplacer" })).statut, "deja_la");
     await assert.rejects(write(w, { sujet: "!!!", texte: "x" }), (e) => e instanceof KairoError && e.code === "entree_invalide");
     const p = withCourses({ access: false });
-    await assert.rejects(write(p, { sujet: "RAG", texte: "x" }), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(write(p, { sujet: "RAG", texte: "x" }), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(p.db.subject_course.length, 0);
   });
 

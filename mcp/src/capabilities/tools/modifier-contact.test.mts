@@ -118,7 +118,7 @@ describe("outil modifier_contact", () => {
     );
     await assert.rejects(
       run(reseauDb({ access: false }), { contact_id: P.tom, note: "Tom vit à Genève", ville: "Genève" }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
   });
 

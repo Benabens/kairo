@@ -23,6 +23,26 @@ export function appToolMeta(uri: string): Record<string, unknown> {
  */
 export const VIEW_CACHE: CachePolicy = { ttlMs: 60 * 60_000, scope: "public" };
 
+/** Seule destination des liens d'une vue (`ui/open-link`) : la fiche de l'offre dans l'app (`client/format.ts`). */
+export const VIEW_LINK_ORIGIN = "https://app.kairocareer.app";
+
+/**
+ * Alias propres à ChatGPT sur le contenu d'une vue (developers.openai.com/apps-sdk/reference, lu le 24/11) :
+ * - `openai/widgetDomain` : origine dédiée, exigée au dépôt d'une app à vues, unique par app — l'hôte
+ *   vérifié du serveur. Pas `ui.domain` : son format dépend de l'hôte (Claude calcule le sien) ;
+ * - `openai/widgetCSP` : la même CSP vide en snake_case, plus `redirect_domains`, exigé pour les liens
+ *   ouverts par l'hôte (sinon ChatGPT les bloque ou demande une confirmation) ;
+ * - `openai/widgetDescription` : résumé lu par le modèle au chargement (évite qu'il redise la vue).
+ */
+export function openaiViewMeta(description: string): Record<string, unknown> {
+  return {
+    "openai/widgetDomain": "https://mcp.kairocareer.app",
+    "openai/widgetCSP": { connect_domains: [], resource_domains: [], redirect_domains: [VIEW_LINK_ORIGIN] },
+    "openai/widgetPrefersBorder": false,
+    "openai/widgetDescription": description,
+  };
+}
+
 export function kairoApp(def: {
   uri: `ui://kairo/${string}`;
   name: string;
@@ -39,6 +59,7 @@ export function kairoApp(def: {
     csp: { connectDomains: [], resourceDomains: [] },
     // La vue peint sa propre surface (tokens Kairo) : contrastes garantis quel que soit l'hôte.
     prefersBorder: false,
+    resourceMeta: openaiViewMeta(def.description),
     cache: VIEW_CACHE,
     toolMeta: appToolMeta,
   });

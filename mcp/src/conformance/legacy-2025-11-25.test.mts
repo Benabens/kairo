@@ -31,7 +31,7 @@ const RPC_CODES: Record<string, number> = {
   entree_invalide: -32602,
   introuvable: -32002,
   non_autorise: -32010,
-  abonnement_requis: -32011,
+  acces_inactif: -32011,
   quota_depasse: -32012,
   conflit: -32013,
   indisponible: -32014,

@@ -63,7 +63,8 @@ export default defineTool({
     annulation: annulationRef,
     message: z.string(),
   }),
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Une liste donnée REMPLACE l'ancienne : écrasement, donc destructif.
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   solo:
     "modifier une fiche de sa veille ne touche que cette fiche privée du compte, à la demande de la personne ; l'état d'avant " +
     "revient 7 jours par `annuler`.",

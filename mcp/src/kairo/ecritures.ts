@@ -19,7 +19,7 @@
  */
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fromDbError, KairoError } from "../core/errors.js";
+import { fromDbError, KairoError, NO_ACCESS_MESSAGE } from "../core/errors.js";
 import { OPPORTUNITY_VIEW } from "./columns.js";
 
 type DbError = { message: string; code?: string };
@@ -30,7 +30,7 @@ export function writeError(error: DbError): KairoError {
   const msg = error.message ?? "";
   // `kairo_paywall_guard` (140) et la politique RESTRICTIVE `paywall` : 42501.
   if (code === "42501" && /abonnement/i.test(msg)) {
-    return new KairoError("abonnement_requis", "Abonnement Kairo requis pour modifier ton compte.", { logDetail: `${code} ${msg}` });
+    return new KairoError("acces_inactif", NO_ACCESS_MESSAGE, { logDetail: `${code} ${msg}` });
   }
   if (code === "40001" || code === "23505") {
     return new KairoError("conflit", "Cette candidature vient d'être modifiée ailleurs : relis-la puis réessaie.", {
@@ -65,7 +65,7 @@ export async function assertWriteAccess(sb: SupabaseClient): Promise<void> {
     throw writeError(error);
   }
   if (data === false) {
-    throw new KairoError("abonnement_requis", "Abonnement Kairo requis : abonne-toi sur app.kairocareer.app pour continuer.");
+    throw new KairoError("acces_inactif", NO_ACCESS_MESSAGE);
   }
 }
 

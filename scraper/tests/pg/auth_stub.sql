@@ -28,6 +28,8 @@ create table if not exists auth.users (
   updated_at         timestamptz not null default now()
 );
 alter table auth.users add column if not exists last_sign_in_at timestamptz;
+-- app_metadata (posé par l'API Admin seulement) : drapeau des comptes de relecture (226).
+alter table auth.users add column if not exists raw_app_meta_data jsonb not null default '{}'::jsonb;
 
 -- Les sessions de Supabase Auth, réduites à ce que la migration 087 en touche : fermer la
 -- session d'une extension déconnectée depuis l'app (`delete from auth.sessions`).

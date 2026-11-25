@@ -8,7 +8,7 @@
  * Paywall : la RLS rendrait des listes vides en silence à un compte sans abonnement (trompeur).
  * Le transport demande donc `hasAccess()` avant toute méthode autre que `server/discover` :
  * `rpc("kairo_has_access")` (migration 140), une fois par jeton, gardé jusqu'à son `exp`
- * (au plus 5 min : un abonnement repris ou perdu se voit vite). Faux → `abonnement_requis`.
+ * (au plus 5 min : un abonnement repris ou perdu se voit vite). Faux → `acces_inactif`.
  */
 import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";

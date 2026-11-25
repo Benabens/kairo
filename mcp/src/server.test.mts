@@ -60,7 +60,8 @@ describe("serveur MCP Kairo (transport stdio en vrai ; in-memory ici pour le tes
       // Outils v1 : lecture seule. Outils d'écriture (module B) : annotations explicites, testées dans leurs fichiers.
       if (V1_READ_TOOLS.includes(t.name)) assert.equal(t.annotations?.readOnlyHint, true, t.name);
       else assert.equal(typeof t.annotations?.readOnlyHint, "boolean", t.name);
-      assert.equal(t.annotations?.openWorldHint, false, t.name);
+      // Monde fermé (le compte Kairo) sauf preparer_candidature, dont l'exécuteur lit le formulaire de l'employeur.
+      assert.equal(t.annotations?.openWorldHint, t.name === "preparer_candidature", t.name);
       assert.ok(t.title, t.name);
       assert.equal((t.inputSchema as { $schema?: string }).$schema, "https://json-schema.org/draft/2020-12/schema");
       assert.ok(t.outputSchema, t.name);

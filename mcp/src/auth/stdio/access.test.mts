@@ -21,13 +21,15 @@ function stdioAuth(rpc: () => { data: unknown; error: { code?: string; message: 
 }
 
 describe("stdio — paywall dit en clair", () => {
-  it("sans abonnement : tools/call → isError abonnement_requis ; tools/list → erreur -32011 ; discover servi", async () => {
+  it("sans abonnement : tools/call → isError acces_inactif ; tools/list → erreur -32011 ; discover servi", async () => {
     const calls = { n: 0 };
     const auth = withStdioAccessCheck(stdioAuth(() => ({ data: false, error: null }), calls));
     const engine = gateEngine(await testEngine());
     const r = await engine.handle(envelope("tools/call", { name: "suivi", arguments: {}, _meta: modernMeta() }, { auth }));
     assert.equal(r.isError, true);
-    assert.match(JSON.stringify(r.content), /abonnement Kairo n'est pas actif/);
+    assert.match(JSON.stringify(r.content), /pas d'accès actif à Kairo/);
+    // Règles des annuaires (ChatGPT) : ni prix, ni abonnement, ni lien de paiement dans le refus.
+    assert.doesNotMatch(JSON.stringify(r.content), /abonne|€|\/abonnement|prix|tarif|upgrade/i);
     await assert.rejects(
       engine.handle(envelope("tools/list", { _meta: modernMeta() }, { auth })),
       (e: { code?: number }) => e.code === -32011,

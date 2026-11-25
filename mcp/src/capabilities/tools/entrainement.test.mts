@@ -131,10 +131,7 @@ describe("outil noter_reponse (solo)", () => {
       (e) => e instanceof KairoError && e.code === "introuvable",
     );
     const p = trainingDb({ access: false });
-    await assert.rejects(
-      grade(p, { cle: TR.fit, note: 3, retour: "Bien." }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
-    );
+    await assert.rejects(grade(p, { cle: TR.fit, note: 3, retour: "Bien." }), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(p.db.training_review.length, 0);
   });
 });

@@ -12,7 +12,7 @@
  * une ligne de CV ou un message dans un journal.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fromDbError, KairoError } from "../core/errors.js";
+import { fromDbError, KairoError, NO_ACCESS_MESSAGE } from "../core/errors.js";
 import { OPPORTUNITY_VIEW } from "./columns.js";
 import { writeError } from "./ecritures.js";
 import * as rules from "./generated/cv-rules.js";
@@ -279,7 +279,7 @@ function rpcError(error: { code?: string; message?: string; hint?: string | null
       error.code === "54000"
         ? "quota_depasse"
         : error.hint?.endsWith(":paywall")
-          ? "abonnement_requis"
+          ? "acces_inactif"
           : error.hint?.endsWith("base_changed")
             ? "conflit"
             : "entree_invalide",
@@ -311,7 +311,7 @@ const JURY_HINT: Record<string, string> = {
   "cv_jury:empty_request": "La demande est vide.",
   "cv_jury:too_long": "2 000 caractères au plus.",
   "cv_jury:unknown_adaptation": "Ce jury n'existe plus : relance-le.",
-  "cv_jury:paywall": "Le jury demande un abonnement Kairo actif.",
+  "cv_jury:paywall": NO_ACCESS_MESSAGE,
   "cv_review:base_changed": "Ton CV de base a changé depuis ce jury : relance-le (`lancer_jury`) avant d'appliquer.",
   "cv_review:unknown": "Ce jury n'existe plus : relance-le.",
   "cv_review:shape": "La version à appliquer est incomplète : relis le jury avec `resultat_jury`.",

@@ -41,6 +41,7 @@ async function main(): Promise<void> {
     authorizationServers: [config.issuer],
     scopes: config.scopes,
     documentation: DOC_URL,
+    openaiAppsChallenge: config.openaiAppsChallenge,
     log,
   });
   log.info("Kairo MCP (HTTP) prêt", {

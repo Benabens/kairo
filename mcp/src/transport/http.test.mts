@@ -54,6 +54,28 @@ describe("transport HTTP — authentification et garde-fous", () => {
     assert.equal((await fetch(`http://127.0.0.1:${srv.port}/.well-known/oauth-protected-resource`)).status, 200);
   });
 
+  it("vérification du domaine OpenAI : 404 sans jeton configuré", async () => {
+    const r = await fetch(`http://127.0.0.1:${srv.port}/.well-known/openai-apps-challenge`);
+    assert.equal(r.status, 404);
+  });
+
+  it("vérification du domaine OpenAI : le jeton seul, en text/plain, même depuis une origine tierce", async () => {
+    const withToken = await startTestServer({ over: { openaiAppsChallenge: "  jeton-public-123  " } });
+    try {
+      const url = `http://127.0.0.1:${withToken.port}/.well-known/openai-apps-challenge`;
+      const r = await fetch(url, { headers: { origin: "https://platform.openai.com" } });
+      assert.equal(r.status, 200);
+      assert.match(r.headers.get("content-type") ?? "", /^text\/plain/);
+      assert.equal(await r.text(), "jeton-public-123");
+      const head = await fetch(url, { method: "HEAD" });
+      assert.equal(head.status, 200);
+      assert.equal(await head.text(), "");
+      assert.equal((await fetch(url, { method: "POST" })).status, 405);
+    } finally {
+      await withToken.close();
+    }
+  });
+
   it("sans jeton : 401 + WWW-Authenticate resource_metadata (initialize legacy compris)", async () => {
     const r = await post(
       srv.url,
@@ -283,7 +305,7 @@ describe("transport HTTP — requêtes modernes (2026-07-28), sans état", () =>
 });
 
 describe("transport HTTP — paywall (§ 7.2.5)", () => {
-  it("sans abonnement : tools/call isError abonnement_requis, tools/list -32011, server/discover servi", async () => {
+  it("sans abonnement : tools/call isError acces_inactif, tools/list -32011, server/discover servi", async () => {
     const srv = await startTestServer({ access: false });
     try {
       const token = await srv.token();
@@ -291,7 +313,7 @@ describe("transport HTTP — paywall (§ 7.2.5)", () => {
       const r = (await json(await post(srv.url, call, modernHeaders(call, token)))).result as Json;
       assert.equal(r.isError, true);
       assert.equal(r.resultType, "complete");
-      assert.equal(((r._meta as Json)["app.kairocareer/error"] as Json).code, "abonnement_requis");
+      assert.equal(((r._meta as Json)["app.kairocareer/error"] as Json).code, "acces_inactif");
 
       const list = modernBody(2, "tools/list");
       const l = await post(srv.url, list, modernHeaders(list, token));

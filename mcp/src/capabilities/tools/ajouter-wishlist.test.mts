@@ -60,7 +60,7 @@ describe("outil ajouter_wishlist", () => {
 
   it("paywall : refusé AVANT la question, rien d'écrit", async () => {
     const w = writeDb(TODAY, { access: false });
-    await assert.rejects(call(w, IDS.googleStage), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(call(w, IDS.googleStage), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(w.db.application.length, 3);
   });
 

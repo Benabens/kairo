@@ -33,14 +33,15 @@ export default defineTool({
     message: z.string(),
     annulation: annulationRef,
   }),
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Remplace la règle déjà déclarée pour l'entreprise (interdite / limite / date) : écrasement, donc destructif.
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
     if ((input.type === "attendre_jusqu_au") !== Boolean(input.date))
       throw new KairoError("entree_invalide", "La date est obligatoire seulement pour « attendre jusqu’au ». ");
     await assertWriteAccess(ctx.db);
     const before = await ctx.db.rpc("company_apply_rule_find", { p_company: input.entreprise }).maybeSingle();
-    // Erreurs de base traduites (paywall SQL → abonnement_requis, jamais un message PostgREST brut ; phase 9).
+    // Erreurs de base traduites (paywall SQL → acces_inactif, jamais un message PostgREST brut ; phase 9).
     if (before.error && !["PGRST116", "PGRST205"].includes(before.error.code ?? "")) throw fromDbError(before.error);
     const label =
       input.type === "interdit" ? "interdite" : input.type === "limite_atteinte" ? "limite atteinte" : `attendre jusqu’au ${input.date}`;

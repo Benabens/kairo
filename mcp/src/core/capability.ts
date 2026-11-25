@@ -174,6 +174,8 @@ export interface AppDefinition {
   /** Domaines autorisés par la CSP de l'hôte (aucun par défaut). */
   csp?: { connectDomains?: string[]; resourceDomains?: string[] };
   prefersBorder?: boolean;
+  /** `_meta` de plus sur le contenu de la vue (alias propres à un hôte, ex. `openai/widgetDomain`). */
+  resourceMeta?: Record<string, unknown>;
   cache?: CachePolicy;
   /** `_meta` posé sur chaque outil lié (défaut : `{ ui: { resourceUri: uri } }`). */
   toolMeta?(uri: string): Record<string, unknown>;

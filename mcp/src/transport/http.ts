@@ -45,6 +45,11 @@ export interface HttpServeOptions {
   documentation?: string;
   /** Icônes servies (`/favicon.ico`…). Défaut : `mcp/public/` (`http/icons.ts`). */
   icons?: Map<string, Icon>;
+  /**
+   * Jeton de vérification du domaine donné par le portail d'OpenAI (variable `OPENAI_APPS_CHALLENGE`),
+   * servi en texte brut sur `/.well-known/openai-apps-challenge`. Absent ou vide : 404.
+   */
+  openaiAppsChallenge?: string;
   legacySessions?: LegacySessionOptions;
   log?: Logger;
 }

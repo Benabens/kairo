@@ -24,6 +24,7 @@
  * | `KAIRO_MCP_SCOPES` | portées publiées (espaces) | aucune |
  * | `KAIRO_MCP_AUDIENCE` | `client-id` ou `strict` (§ 7.2.3) | client-id |
  * | `KAIRO_MCP_LOG_LEVEL` | debug / info / warn / error | info |
+ * | `OPENAI_APPS_CHALLENGE` | jeton de vérification du domaine donné par platform.openai.com (texte brut, public) | aucun (404) |
  */
 import { type LogLevel, levelFromEnv } from "../../observability/logger.js";
 
@@ -42,6 +43,8 @@ export interface HttpConfig {
   scopes: string[];
   audience: "client-id" | "strict";
   logLevel: LogLevel;
+  /** Jeton de vérification du domaine (portail OpenAI), servi sur `/.well-known/openai-apps-challenge`. */
+  openaiAppsChallenge?: string;
 }
 
 export class ConfigError extends Error {
@@ -142,5 +145,6 @@ export function loadHttpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig
     scopes: list(env.KAIRO_MCP_SCOPES, /\s+/),
     audience,
     logLevel: levelFromEnv(env.KAIRO_MCP_LOG_LEVEL),
+    openaiAppsChallenge: env.OPENAI_APPS_CHALLENGE?.trim() || undefined,
   };
 }

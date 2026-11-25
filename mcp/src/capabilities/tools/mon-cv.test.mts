@@ -87,7 +87,7 @@ describe("Mon CV depuis Claude : les lignes et leur fiche", () => {
     const args = { numero: 2, nature: "texte" as const, contenu: "Une note." };
     assert.equal((await ajouter.run(ctx(w, { confirmer: NO }), args)).statut, "refusee");
     assert.equal(w.db.cv_line_message.length, 2);
-    await assert.rejects(ajouter.run(ctx(cvDb({ access: false }), { confirmer: YES }), args), rejectsWith("abonnement_requis"));
+    await assert.rejects(ajouter.run(ctx(cvDb({ access: false }), { confirmer: YES }), args), rejectsWith("acces_inactif"));
     await assert.rejects(
       ajouter.run(ctx(w, { confirmer: YES }), { ligne_id: "c7000000-0000-4000-8000-0000000000ff", nature: "texte", contenu: "x" }),
       rejectsWith("introuvable"),
@@ -223,7 +223,7 @@ describe("Le jury depuis Claude", () => {
     );
     await assert.rejects(
       decider.run(ctx(cvDb({ access: false }), { confirmer: YES }), { decisions: [{ objection: "o1", choix: "garder" }] }),
-      rejectsWith("abonnement_requis"),
+      rejectsWith("acces_inactif"),
     );
   });
 

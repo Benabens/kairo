@@ -33,14 +33,14 @@ Fichiers : `src/capabilities/tools/{ajouter-wishlist,changer-etape,noter-candida
 - **Rien avant le « oui ».** Chaque outil ne fait que des lectures jusqu'à `confirmer()` (la
   capacité est ré-exécutée à chaque tour d'élicitation). Refus (`decline`, `cancel`, case
   décochée) → résultat `refusee`, rien d'écrit. Testé pour chaque outil, en MRTR et en legacy.
-- **Paywall.** `kairo_has_access()` est lu AVANT la question (`abonnement_requis` tout de suite,
+- **Paywall.** `kairo_has_access()` est lu AVANT la question (`acces_inactif` tout de suite,
   sans faire confirmer ce que la base refusera) ; les écritures passent toutes sous la RLS du
   compte, donc sous la politique RESTRICTIVE `paywall` (140/170). RPC appelées : `application_save`
   (SECURITY INVOKER → RLS + paywall), `llm_job_enqueue` (SECURITY DEFINER, gardée par le
   déclencheur `paywall_guard` de la 140 sur `llm_job`), `apply_job_cancel` (SECURITY DEFINER, sans
   garde : elle ne fait qu'annuler un travail du compte encore en file — « sans abonnement, rien
   d'effacé » reste vrai, rien n'est lancé). `apply_job` : insertion directe, RLS + paywall.
-  Une 42501 « Abonnement… » de la base devient `abonnement_requis`.
+  Une 42501 « Abonnement… » de la base devient `acces_inactif`.
 - **Une valeur de la personne n'est jamais remplacée par du vide.** Jamais de ligne entière
   relue puis renvoyée : `application_save` seulement pour une candidature NEUVE (la RPC rend la
   canonique sans la toucher si une autre session a gagné), UPDATE étroit sinon. Le dossier, les
@@ -121,7 +121,7 @@ Chaque `tasks/*` coûte 1 unité de quota (la spec autorise à limiter un sondag
    garder (inoffensif) ou retirer.
 4. **Instructions du serveur** (`bootstrap.ts` › `INSTRUCTIONS`) : dire au modèle que les outils
    ✍︎ demandent confirmation et que les ids passent entre outils (`suivi` → `changer_etape`).
-5. **`fromDbError`** : 42501 « Abonnement… » → `abonnement_requis` (fait localement dans
+5. **`fromDbError`** : 42501 « Abonnement… » → `acces_inactif` (fait localement dans
    `kairo/ecritures.ts` › `writeError`).
 6. Le test stdio réel attend une réponse sans délai : si le serveur enfant plante au démarrage
    (registre refusé), le test **pend** au lieu d'échouer. Un `timeout` sur `send()` aiderait.

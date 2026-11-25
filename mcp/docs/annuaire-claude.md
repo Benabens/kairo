@@ -100,7 +100,7 @@ Cowork / Ben, pas par cette session. **Aucun identifiant dans le portail.**
 
 | # | Engagement | Réponse de Kairo |
 |---|---|---|
-| 1 | Directory guidelines | Lecture et écriture séparées (aucun outil fourre-tout) ; `title` + annotations explicites partout ; noms ≤ 64 ; descriptions exactes ; erreurs avec un code et la marche à suivre (`entree_invalide`, `abonnement_requis`, `introuvable`…), jamais un « Internal Server Error » nu |
+| 1 | Directory guidelines | Lecture et écriture séparées (aucun outil fourre-tout) ; `title` + annotations explicites partout ; noms ≤ 64 ; descriptions exactes ; erreurs avec un code et la marche à suivre (`entree_invalide`, `acces_inactif`, `introuvable`…), jamais un « Internal Server Error » nu |
 | 2 | First-party API | Oui : la base de Kairo, domaine `kairocareer.app` |
 | 3 | No financial transactions | Aucun paiement, aucun transfert ; l'abonnement se gère dans l'app, pas par le MCP |
 | 4 | No AI media generation | Aucune image, vidéo ni audio générés (le PDF du CV adapté est un rendu de texte, et en HTTP il se fait dans l'app) |
@@ -122,6 +122,10 @@ dans claude.ai (connecteur personnalisé) : offres (`meilleures_offres`), éché
 (`suivi`), fiche d'une offre, entretiens. Pas de vidéo ni de GIF.
 
 ## 11. Compte de test (revue « Verified » seulement) — proposition, NON créé
+> **24/11 : remplacé** par le compte de relecture commun aux deux annuaires — page `/login/relecture`
+> (mot de passe, comptes en liste blanche), migration 226, `scripts/review-account/setup.sh` :
+> `docs/annuaire-chatgpt.md` § 5. La suite de cette section est gardée pour l'historique.
+
 Une fiche Community n'en demande pas ; si Anthropic passe la fiche en revue Verified, un relecteur
 demande l'accès **par e-mail**. Il faut alors un compte de démonstration rempli, jamais celui de Ben.
 
@@ -156,6 +160,9 @@ Message au relecteur (à envoyer par e-mail, pas dans le portail) : adresse et m
 Google, « Sign in with Google » sur la page de connexion de Kairo, et trois prompts d'essai (§ 4).
 
 ## 12. ChatGPT (OpenAI)
+> **24/11 : dossier complet et à jour dans `docs/annuaire-chatgpt.md`** (OpenAI parle désormais de
+> « plugins » : paquet ZIP, vérification du domaine, annotations justifiées). Ce qui suit date du 16/11.
+
 OpenAI a son propre dépôt d'apps (Apps SDK) : **platform.openai.com** › Apps › soumettre, après
 vérification de l'organisation (lu le 16/11 : developers.openai.com/apps-sdk/app-submission-guidelines ;
 étapes exactes à relire au moment du dépôt). Ce qu'il demande et où on en est :

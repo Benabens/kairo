@@ -39,7 +39,7 @@ describe("outil detacher_entretien", () => {
     assert.equal((await unlink(w, CAP.interviewAcme, { confirmer: NO })).statut, "refusee");
     assert.notEqual(iv(w, CAP.interviewAcme).application_id, null);
     const p = db({ access: false });
-    await assert.rejects(unlink(p, CAP.interviewAcme), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(unlink(p, CAP.interviewAcme), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.notEqual(iv(p, CAP.interviewAcme).application_id, null);
   });
 

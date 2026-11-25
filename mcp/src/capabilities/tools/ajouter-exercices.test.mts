@@ -87,7 +87,7 @@ describe("outil ajouter_exercices", () => {
     const p = saisieDb({ access: false });
     await assert.rejects(
       run(p, { entretien_id: IV.past, exercices: SUSQ }, { confirmer: YES }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
     assert.equal(of(p, IV.past).length, 0);
   });

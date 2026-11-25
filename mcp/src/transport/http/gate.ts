@@ -2,7 +2,7 @@
  * Garde du transport HTTP posée DEVANT le moteur (même `Engine`, `handle` enveloppé), pour les
  * deux chemins (moderne direct et legacy par le SDK) :
  *
- * - **paywall** (ARCHITECTURE.md § 7.2.5) : un compte sans accès reçoit `abonnement_requis`
+ * - **paywall** (ARCHITECTURE.md § 7.2.5) : un compte sans accès reçoit `acces_inactif`
  *   sur toute méthode sauf `server/discover` — résultat `isError` pour `tools/call` (le modèle
  *   peut l'expliquer), erreur JSON-RPC -32011 ailleurs. Sans cette garde, la politique
  *   RESTRICTIVE `paywall` rendrait des listes vides en silence ;
@@ -18,14 +18,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { isHttpAuthContext } from "../../auth/http/resolver.js";
 import type { AuthContext } from "../../auth/principal.js";
 import type { Engine } from "../../core/engine.js";
-import { asKairoError, KairoError, toMcpError } from "../../core/errors.js";
+import { asKairoError, KairoError, NO_ACCESS_MESSAGE, toMcpError } from "../../core/errors.js";
 import type { JsonObject } from "../../core/extension.js";
 import { KAIRO_META, META, resolveClient } from "../../core/protocol.js";
 
 export const currentAuth = new AsyncLocalStorage<AuthContext>();
 
-export const SUBSCRIPTION_MESSAGE =
-  "Ton abonnement Kairo n'est pas actif : Kairo ne peut rien lire pour ce compte. Reprends-le sur https://app.kairocareer.app/abonnement, puis relance la demande.";
+export const SUBSCRIPTION_MESSAGE = NO_ACCESS_MESSAGE;
 
 export function gateEngine(engine: Engine): Engine {
   return {
@@ -38,7 +37,7 @@ export function gateEngine(engine: Engine): Engine {
         const client = resolveClient(env.params, env.legacy);
         let refusal: KairoError | null = null;
         try {
-          if (!(await env.auth.hasAccess())) refusal = new KairoError("abonnement_requis", SUBSCRIPTION_MESSAGE);
+          if (!(await env.auth.hasAccess())) refusal = new KairoError("acces_inactif", SUBSCRIPTION_MESSAGE);
         } catch (err) {
           refusal = asKairoError(err);
         }

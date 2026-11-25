@@ -328,7 +328,7 @@ describe("outil ajouter_contact", () => {
 
   it("paywall vérifié AVANT la question ; Réseau illisible dit tel quel", async () => {
     const w = reseauDb({ access: false });
-    await assert.rejects(run(w, PAUL), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(run(w, PAUL), (e) => e instanceof KairoError && e.code === "acces_inactif");
     await assert.rejects(run(reseauDb({ withoutReseau: true }), PAUL), (e) => e instanceof KairoError && e.code === "indisponible");
   });
 

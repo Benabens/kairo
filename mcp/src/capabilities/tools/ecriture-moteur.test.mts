@@ -108,7 +108,7 @@ describe("écritures par le moteur — 2026-07-28 (MRTR)", () => {
     assert.equal(w.db.application.length, 4);
   });
 
-  it("paywall : isError abonnement_requis, sans question", async () => {
+  it("paywall : isError acces_inactif, sans question", async () => {
     const engine = await testEngine();
     const w = writeDb(TODAY, { access: false });
     const r = await engine.handle(
@@ -119,7 +119,7 @@ describe("écritures par le moteur — 2026-07-28 (MRTR)", () => {
       ),
     );
     assert.equal(r.isError, true);
-    assert.equal(((r._meta as R)["app.kairocareer/error"] as R).code, "abonnement_requis");
+    assert.equal(((r._meta as R)["app.kairocareer/error"] as R).code, "acces_inactif");
     assert.equal(w.db.activity.length, 0);
   });
 });

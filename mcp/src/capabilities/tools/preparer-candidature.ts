@@ -35,7 +35,9 @@ export default defineTool({
   input: preparerInput,
   output: preparationOutput,
   // Écrit le brouillon (l'ancien est gardé en copie) ; une demande déjà en file est rendue telle quelle.
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Destructif : le brouillon en place est remplacé (copie gardée ne suffit pas, règles OpenAI). Monde
+  // ouvert : l'exécuteur lit ensuite le formulaire en ligne de l'employeur (sans rien y envoyer).
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   taskSupport: "optional",
   cost: 2,
 

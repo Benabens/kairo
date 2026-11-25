@@ -33,7 +33,8 @@ export default defineTool({
     annulation: annulationRef,
     message: z.string(),
   }),
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // `remplacer` réécrit tout le cours : destructif, même annulable (règle des annuaires, docs/annuaire-chatgpt.md § 7).
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   solo:
     "compléter son cours est le geste même de la séance que la personne a lancée ; l'écriture ne touche que ses cours et " +
     "s'annule 7 jours par `annuler`.",

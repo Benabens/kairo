@@ -109,6 +109,12 @@ describe("configuration du service HTTP", () => {
     assert.equal(decodeStateKey(Buffer.alloc(32, 1).toString("base64url")).length, 32);
   });
 
+  it("jeton de domaine OpenAI : optionnel, rogné, vide = absent", () => {
+    assert.equal(loadHttpConfig(base).openaiAppsChallenge, undefined);
+    assert.equal(loadHttpConfig({ ...base, OPENAI_APPS_CHALLENGE: "   " }).openaiAppsChallenge, undefined);
+    assert.equal(loadHttpConfig({ ...base, OPENAI_APPS_CHALLENGE: " abc \n" }).openaiAppsChallenge, "abc");
+  });
+
   it("S3 : refuse de démarrer sans preuve pour la base, trop courte, ou égale à la clé d'état", () => {
     assert.equal(loadHttpConfig(base).dbProof, base.KAIRO_MCP_DB_PROOF);
     assert.throws(() => loadHttpConfig({ ...base, KAIRO_MCP_DB_PROOF: undefined }), /KAIRO_MCP_DB_PROOF/);

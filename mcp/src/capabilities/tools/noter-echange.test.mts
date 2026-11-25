@@ -77,7 +77,7 @@ describe("outil noter_echange", () => {
   it("paywall avant la question ; contact inconnu : introuvable", async () => {
     await assert.rejects(
       run(reseauDb({ access: false }), { contact_id: P.tom, type: "call" }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
     await assert.rejects(
       run(reseauDb(), { contact_id: "d1000000-0000-4000-8000-0000000000ff", type: "call" }),

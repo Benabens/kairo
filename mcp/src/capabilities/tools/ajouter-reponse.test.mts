@@ -67,7 +67,7 @@ describe("outil ajouter_reponse", () => {
     const p = saisieDb({ access: false });
     await assert.rejects(
       run(p, { exercice_id: CAP.exerciseB, code: CODE }, { confirmer: YES }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
     await assert.rejects(
       run(w, { exercice_id: "00000000-0000-4000-8000-000000000000", code: CODE }),

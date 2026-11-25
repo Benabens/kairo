@@ -34,7 +34,7 @@ describe("outil mettre_de_cote", () => {
     assert.equal((await call(w, IDS.googleStage, { confirmer: NO })).statut, "refusee");
     assert.equal(w.db.application.length, 3);
     const p = writeDb(TODAY, { access: false });
-    await assert.rejects(call(p, IDS.googleStage, { confirmer: YES }), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(call(p, IDS.googleStage, { confirmer: YES }), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(p.db.application.length, 3);
   });
 

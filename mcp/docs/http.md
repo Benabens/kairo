@@ -52,7 +52,7 @@ schéma `railway.schema.json`.
 | legacy `initialize` | session SDK (`Mcp-Session-Id`, UUID v4) ; requêtes suivantes avec la session |
 | legacy, session inconnue ou d'un autre compte | 404 (le client rouvre une session) |
 | `GET`/`DELETE` sans session | 405 `Allow: POST` (2026-07-28 : plus de flux GET ni de DELETE) |
-| compte sans abonnement | `tools/call` → `isError` `abonnement_requis` ; autre méthode → -32011 ; `server/discover` servi |
+| compte sans abonnement | `tools/call` → `isError` `acces_inactif` ; autre méthode → -32011 ; `server/discover` servi |
 
 Un POST moderne = `_meta["io.modelcontextprotocol/protocolVersion"]` dans le corps. Un en-tête
 `MCP-Protocol-Version: 2026-07-28` sur un corps sans `_meta` protocolVersion, ou un `_meta` sans

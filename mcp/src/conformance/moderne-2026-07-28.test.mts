@@ -304,7 +304,7 @@ for (const kind of TRANSPORTS) {
     describe("ARCHITECTURE § 9 — erreurs Kairo : -32010…-32014 et _meta app.kairocareer/error", () => {
       const CODES: Record<string, number> = {
         non_autorise: -32010,
-        abonnement_requis: -32011,
+        acces_inactif: -32011,
         quota_depasse: -32012,
         conflit: -32013,
         indisponible: -32014,

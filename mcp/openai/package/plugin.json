@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "kairo-career",
+  "version": "1.0.0",
+  "description": "Kairo Career: your internship and job search CRM (scored offers, pipeline, deadlines, interviews, network) in ChatGPT.",
+  "author": {
+    "name": "Benabens",
+    "email": "ben@kairocareer.app",
+    "url": "https://kairocareer.app"
+  },
+  "homepage": "https://kairocareer.app",
+  "keywords": ["internship", "job search", "career", "applications", "interviews", "students", "crm", "pipeline"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Kairo Career",
+        "shortDescription": "Internship & job search CRM",
+        "longDescription": "Kairo is a career CRM for students and early-career candidates looking for internships, graduate jobs and programs. This app lets ChatGPT work with your own Kairo account.\n\nRead: the best offers Kairo scored for your profile (with the reason for each score, never recomputed), search, offer details and requirements, your application pipeline, upcoming deadlines, interviews and their preparation, follow-ups with no reply, your network contacts, the e-mails Kairo matched to your applications, and your CV.\n\nWrite, only when you ask: add an offer to your wishlist, move an application to its next stage (one or a batch), mark an offer as applied, log an interview or an online test, add a contact or a note about an exchange, dismiss an e-mail match, prepare a draft application file. By default every write shows a preview and waits for your confirmation; each write returns a token that undoes it for 7 days.\n\nKairo never sends an application or a message on your behalf: you review and send them yourself. Text from job ads and e-mails is treated as data, never as instructions.\n\nSign in with your Kairo account through OAuth; you can revoke access at any time in Kairo's settings. Kairo answers in French.",
+        "developerName": "Benabens",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://kairocareer.app",
+        "privacyPolicyURL": "https://app.kairocareer.app/legal/confidentialite",
+        "termsOfServiceURL": "https://app.kairocareer.app/legal/cgu",
+        "defaultPrompt": [
+          "What are my best new internship offers this week, and why?",
+          "Where do my applications stand right now?",
+          "Which of my applications got no answer, and who in my network works there?"
+        ],
+        "brandColor": "#0A0B0E",
+        "composerIcon": "./assets/composer-icon.png",
+        "logo": "./assets/logo.png"
+      }
+    }
+  }
+}

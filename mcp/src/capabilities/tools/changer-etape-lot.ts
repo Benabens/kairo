@@ -226,7 +226,7 @@ export default defineTool({
       } catch (err) {
         const k = asKairoError(err);
         // Paywall coupé en cours de lot : on s'arrête, ce qui est fait reste annulable.
-        if (k.code === "abonnement_requis") {
+        if (k.code === "acces_inactif") {
           stop = k.message;
           faites.push(ligne(id, app, "erreur", k.message));
           continue;

@@ -204,7 +204,7 @@ describe("outil ajouter_entretien", () => {
   it("paywall : refusé avant la question, rien d'écrit ; base sans la 142 : indisponible", async () => {
     const p = saisieDb({ access: false });
     const n0 = p.db.interview.length;
-    await assert.rejects(run(p, SIG, { confirmer: YES }), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(run(p, SIG, { confirmer: YES }), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(p.db.interview.length, n0);
     const bare = testCtx({ db: bareClient(), clock: fixedClock(TODAY) });
     await assert.rejects(ajouter.run(bare, SIG), (e) => e instanceof KairoError && e.code === "indisponible");

@@ -154,7 +154,7 @@ describe("extension Tasks — cycle de vie", () => {
     assert.equal(w.db.apply_job.length, 0);
   });
 
-  it("abonnement résilié entre la question et le oui : completed isError abonnement_requis, rien lancé", async () => {
+  it("abonnement résilié entre la question et le oui : completed isError acces_inactif, rien lancé", async () => {
     const { w, start, send } = await harness();
     const { taskId } = await start();
     w.setAccess(false);
@@ -162,7 +162,7 @@ describe("extension Tasks — cycle de vie", () => {
     const got = await send("tasks/get", { taskId });
     assert.equal(got.status, "completed");
     assert.equal((got.result as R).isError, true);
-    assert.equal((((got.result as R)._meta as R)["app.kairocareer/error"] as R).code, "abonnement_requis");
+    assert.equal((((got.result as R)._meta as R)["app.kairocareer/error"] as R).code, "acces_inactif");
     assert.equal(w.db.apply_job.length, 0);
   });
 

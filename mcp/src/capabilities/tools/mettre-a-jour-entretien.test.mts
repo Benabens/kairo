@@ -95,7 +95,7 @@ describe("outil mettre_a_jour_entretien", () => {
     const p = saisieDb({ access: false });
     await assert.rejects(
       run(p, { entretien_id: IV.past, resultat: "passed" }, { confirmer: YES }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
     assert.equal(iv(p, IV.past).outcome, "pending");
     await assert.rejects(

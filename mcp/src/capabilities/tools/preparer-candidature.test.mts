@@ -70,7 +70,7 @@ describe("outil preparer_candidature (exécution synchrone, client sans l'extens
     app(sent).apply_status = "submitted";
     await assert.rejects(call(sent), (e) => e instanceof KairoError && e.code === "entree_invalide");
     const p = setup({ access: false });
-    await assert.rejects(call(p), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(call(p), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(p.db.apply_job.length, 0);
     const gone = setup();
     gone.db.my_opportunity.find((o) => o.id === app(gone).opportunity_id)!.expired_at = "2026-01-01T00:00:00Z";
@@ -85,6 +85,7 @@ describe("outil preparer_candidature (exécution synchrone, client sans l'extens
 
   it("déclare le support optionnel des tâches et des annotations honnêtes", () => {
     assert.equal(tool.taskSupport, "optional");
-    assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    // Le brouillon en place est remplacé ; l'exécuteur lit ensuite le formulaire en ligne de l'employeur.
+    assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
   });
 });

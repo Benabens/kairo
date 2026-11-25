@@ -119,7 +119,7 @@ describe("outil rattacher_entretien", () => {
 
   it("paywall, entretien ou candidature inconnus, candidature mise de côté : erreurs typées, rien d'écrit", async () => {
     const p = db({ access: false });
-    await assert.rejects(link(p, IV.past, MLP.app, { confirmer: YES }), (e) => e instanceof KairoError && e.code === "abonnement_requis");
+    await assert.rejects(link(p, IV.past, MLP.app, { confirmer: YES }), (e) => e instanceof KairoError && e.code === "acces_inactif");
     assert.equal(iv(p, IV.past).application_id, null);
     const w = db();
     const unknown = "00000000-0000-4000-8000-000000000000";

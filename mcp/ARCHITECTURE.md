@@ -270,7 +270,7 @@ l'expiration seulement, refresh token jamais gardé en mémoire.
    jeton, présenté directement à PostgREST / Storage / Realtime par le client, ne lit rien.
    **Jamais service_role** sur ce service.
 5. **Paywall** : au premier usage d'un jeton, `rpc("kairo_has_access")` (cache jusqu'à `exp`) ;
-   faux → `abonnement_requis` sur tout sauf `server/discover` (sans ça, la politique RESTRICTIVE
+   faux → `acces_inactif` sur tout sauf `server/discover` (sans ça, la politique RESTRICTIVE
    `paywall` rendrait des listes vides en silence — trompeur).
 6. `AuthInfo` du SDK (chemin legacy) : renseigner `expiresAt` (sinon `requireBearerAuth` répond 401).
 
@@ -310,7 +310,7 @@ sans nom de table ni contenu) ; `logDetail` va au journal seulement.
 | `entree_invalide` | argument refusé | `isError` | -32602 |
 | `introuvable` | absent ou hors RLS (jamais distingués) | `isError` | -32602 (legacy, ressource : -32002) |
 | `non_autorise` | session absente / expirée | `isError` | -32010 |
-| `abonnement_requis` | paywall | `isError` | -32011 |
+| `acces_inactif` | paywall | `isError` | -32011 |
 | `quota_depasse` | cadence (+ `retryAfterMs`) | `isError` | -32012 |
 | `conflit` | état concurrent | `isError` | -32013 |
 | `client_incompatible` | client sans la capacité requise | `isError` | -32021 |

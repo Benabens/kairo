@@ -54,7 +54,8 @@ export default defineTool({
     annulation: annulationRef,
     message: z.string(),
   }),
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Une décision peut en remplacer ou en annuler une autre : destructif (annulable ne suffit pas, règles OpenAI).
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
     const row = await readJury(ctx.db, input.offre_id ?? null);

@@ -121,7 +121,7 @@ describe("outil recandidater_wishlist (écriture confirmée)", () => {
     const w = capDb(TODAY, { access: false });
     await assert.rejects(
       write.run(ctx(w.client), { offre_ids: [CAP.novaOpen] }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
   });
 

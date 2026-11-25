@@ -51,7 +51,8 @@ export default defineTool({
     annulation: annulationRef,
     message: z.string(),
   }),
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Un même tour de la même entreprise est mis à jour (écrasé), pas doublé : destructif.
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 
   async run(ctx, input) {
     if (input.source_url && !/^https:\/\//i.test(input.source_url)) {

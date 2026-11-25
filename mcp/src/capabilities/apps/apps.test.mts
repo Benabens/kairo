@@ -71,7 +71,17 @@ describe("vues MCP Apps — legacy (2025-11-25, client du SDK)", () => {
       assert.equal(c.uri, uri);
       assert.equal(c.mimeType, MCP_APP_MIME);
       assert.match(String(c.text), /^<!doctype html>\n<html lang="fr"/);
-      assert.deepEqual(c._meta, { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: false } });
+      // Spécification MCP Apps (`ui`) + les clés que lit ChatGPT (docs/annuaire-chatgpt.md § 8).
+      const meta = c._meta as Json;
+      assert.deepEqual(meta.ui, { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: false });
+      assert.equal(meta["openai/widgetDomain"], "https://mcp.kairocareer.app");
+      assert.deepEqual(meta["openai/widgetCSP"], {
+        connect_domains: [],
+        resource_domains: [],
+        redirect_domains: ["https://app.kairocareer.app"],
+      });
+      assert.equal(meta["openai/widgetPrefersBorder"], false);
+      assert.equal(typeof meta["openai/widgetDescription"], "string");
     }
     await client.close();
   });

@@ -140,7 +140,7 @@ describe("outil ajouter_capture", () => {
     withStorage(p);
     await assert.rejects(
       run(p, { entretien_id: CAP.interviewNova, image_base64: b64(PNG) }, { confirmer: YES }),
-      (e) => e instanceof KairoError && e.code === "abonnement_requis",
+      (e) => e instanceof KairoError && e.code === "acces_inactif",
     );
 
     const h = saisieDb();

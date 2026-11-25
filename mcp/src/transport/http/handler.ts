@@ -7,6 +7,7 @@
  *   Origin présente et hors liste   → 403 (spec : « MUST respond with HTTP 403 »)
  *   /favicon.ico, /icon.svg, /icon-512.png → logo (public, cache long, CORS *)
  *   /.well-known/oauth-protected-resource[/mcp] → métadonnées RFC 9728 (publiques, CORS *)
+ *   /.well-known/openai-apps-challenge → jeton de domaine d'OpenAI en texte brut (404 sans `OPENAI_APPS_CHALLENGE`)
  *   autre chemin que /mcp           → 404
  *   POST /mcp
  *     Content-Type ≠ JSON → 415 · corps > 1 Mo → 413 · JSON illisible → 400 -32700
@@ -44,6 +45,7 @@ import {
 } from "./respond.js";
 
 export const DEFAULT_MAX_BODY = 1024 * 1024;
+export const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 
 export interface HttpHandler {
   listener(req: IncomingMessage, res: ServerResponse): void;
@@ -88,6 +90,7 @@ export function createHttpHandler(opts: HttpServeOptions): HttpHandler {
     documentation: opts.documentation,
   });
   const icons = opts.icons ?? loadIcons();
+  const challenge = opts.openaiAppsChallenge?.trim() || null;
 
   function corsFor(origin: string | undefined): Headers {
     if (!origin) return {};
@@ -213,6 +216,18 @@ export function createHttpHandler(opts: HttpServeOptions): HttpHandler {
       if (req.method === "OPTIONS") return sendEmpty(res, 204, { ...cors, "access-control-allow-methods": "GET, OPTIONS" });
       if (req.method !== "GET" && req.method !== "HEAD") return sendEmpty(res, 405, { allow: "GET, OPTIONS", ...cors });
       return sendJson(res, 200, prm, { ...cors, "cache-control": "public, max-age=3600" });
+    }
+    if (path === OPENAI_CHALLENGE_PATH) {
+      // Vérification du domaine par le portail d'OpenAI : le jeton seul, en texte brut (ni JSON ni liste).
+      if (req.method !== "GET" && req.method !== "HEAD") return sendEmpty(res, 405, { allow: "GET, HEAD" });
+      if (!challenge) return sendRpcError(res, 404, JSONRPC.METHOD_NOT_FOUND, "Not found.");
+      res.writeHead(200, {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": String(Buffer.byteLength(challenge)),
+        "cache-control": "no-store",
+      });
+      res.end(req.method === "HEAD" ? undefined : challenge);
+      return;
     }
     if (origin && !allowedOrigins.has(origin)) {
       log.info("origine refusée", { path });
