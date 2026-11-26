@@ -38,12 +38,12 @@ const write = (w: ReturnType<typeof trainingDb>, args: Parameters<typeof ecrire.
 describe("prochaine_question rend le cours de la question", () => {
   it("par son lien de cours : le texte de la personne, son titre, l'endroit de sa note", async () => {
     const w = withCourses();
-    Object.assign(w.db.interview_exercise.find((e) => e.id === TR.fit) ?? {}, { course_subject: "fit-motivation", course_url: NOTE });
-    w.db.subject_course.push(course("fit-motivation", "Fit & motivation", "## Pourquoi nous\n- **produit** d'abord", "vault"));
+    Object.assign(w.db.interview_exercise.find((e) => e.id === TR.fit) ?? {}, { course_subject: "behavioral", course_url: NOTE });
+    w.db.subject_course.push(course("behavioral", "Fit & motivation", "## Pourquoi nous\n- **produit** d'abord", "vault"));
     const out = await prochaine.run(trainingCtx(w), {});
     assert.equal(out.question?.cle, TR.fit);
     assert.deepEqual(out.contexte.cours, {
-      sujet: "fit-motivation",
+      sujet: "behavioral",
       titre: "Fit & motivation",
       texte: "## Pourquoi nous\n- **produit** d'abord",
       origine: "vault",
@@ -82,7 +82,8 @@ describe("outil ecrire_cours (solo)", () => {
     const w = withCourses();
     const out = await write(w, { sujet: "Fit & motivation", texte: "Finir par pourquoi eux." });
     assert.equal(out.statut, "cree");
-    assert.deepEqual(out.sujet, { cle: "fit-motivation", titre: "Fit & motivation" });
+    // « Fit & motivation » est un autre nom de la compétence Fit / comportemental (227).
+    assert.deepEqual(out.sujet, { cle: "behavioral", titre: "Fit / comportemental" });
     assert.equal(w.db.subject_course.length, 1);
     assert.equal(w.db.subject_course[0]?.origin, "mcp");
     assert.ok(out.annulation);

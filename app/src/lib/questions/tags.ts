@@ -45,7 +45,7 @@ export const TAGS: readonly TagDef[] = [
   { key: "debugging", label: "Débogage", aliases: ["debogage", "debug"] },
   { key: "code-reading", label: "Lecture de code", aliases: ["lecture-de-code"] },
   // Une question de fit parle de toi : sa consigne ne fait pas proposer de compétence technique, ni l'inverse.
-  { key: "behavioral", label: "Fit / comportemental", aliases: ["fit", "comportemental"], noProse: true },
+  { key: "behavioral", label: "Fit / comportemental", aliases: ["fit", "comportemental", "fit-motivation", "fit et motivation", "motivation"], noProse: true },
 ];
 
 const BY_KEY = new Map(TAGS.map((t) => [t.key, t]));

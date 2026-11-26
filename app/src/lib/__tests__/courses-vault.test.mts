@@ -133,6 +133,12 @@ sujets: ["[[RAG]]", "[[Fit & motivation]]"]
   assert.equal(parseInterviewNote("x.md", "# Rien\n"), null);
 });
 
+test("« Fit & motivation » est la compétence Fit / comportemental, sous le titre de la personne", () => {
+  const fit = parseSubjectNote("Sujets/Fit & motivation.md", "# Fit & motivation\n");
+  assert.equal(fit.subject, "behavioral");
+  assert.equal(fit.label, "Fit & motivation");
+});
+
 test("vrai vault : RAG.md donne ses 7 questions, sans cours tant que Ben ne l'a pas écrit", { skip: skipReal("Sujets/RAG.md") }, () => {
   const note = parseSubjectNote("Sujets/RAG.md", real("Sujets/RAG.md")!);
   assert.equal(note.subject, "rag");
@@ -150,7 +156,7 @@ test("vrai vault : RAG.md donne ses 7 questions, sans cours tant que Ben ne l'a 
 
 test("vrai vault : Fit & motivation.md (« J'ai dit ») et la note D ONE (11 blocs)", { skip: skipReal("Sujets/Fit & motivation.md") }, () => {
   const fit = parseSubjectNote("Sujets/Fit & motivation.md", real("Sujets/Fit & motivation.md")!);
-  assert.equal(fit.subject, "fit-motivation");
+  assert.equal(fit.subject, "behavioral");
   assert.deepEqual(fit.questions.map((q) => q.block), ["q-fit-01", "q-fit-02", "q-fit-03", "q-fit-04"]);
   assert.ok(fit.questions.every((q) => q.answered));
   const iv = parseInterviewNote("Entretiens/2026-11-24 — D ONE (RAG).md", real("Entretiens/2026-11-24 — D ONE (RAG).md")!);
