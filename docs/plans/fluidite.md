@@ -39,3 +39,24 @@ sans écran blanc ni clignotement, avec une transition courte et cohérente, et 
 - `next start` du banc laissé sur http://localhost:3121 (`scripts/perf/fluidite-bench.sh serve` ; `down` pour l'arrêter).
 - Reste (décisions de Ben, voir le rapport) : `staleTimes`, préchargement au survol, plan de la base, hauteur animée
   des plis, barre en surimpression, `preconnect` de la landing (autre dépôt).
+
+## Tour 2 (24/11, décisions de Cowork)
+1. Cache des écrans 30 s (`staleTimes`), purgé tout de suite par toute écriture du compte lui-même (jamais une donnée
+   périmée après une action).
+2. Préchargement complet au survol / à l'approche des liens de la barre et des onglets.
+3. Hauteur animée des plis seulement en `grid-template-rows` (ou transform/opacity) ; sinon dans le rapport.
+4. Rapport : le `preconnect` exact à poser dans kairo-landing (mesuré en l'injectant en prod).
+5. Remesure (même protocole + variante « survol »), purge vérifiée par un essai d'écriture réel, PR #192 mise à jour.
+Pas de React expérimental.
+- [x] 1 cache + purge (`lib/screen-cache.ts` au layout racine ; 45 lectures par `/lecture`, garde de test ; sondes
+  `cache` 9/9, retour sur l'onglet 5/5, 0 action au montage sur 13 surfaces)
+- [x] 2 survol / approche (lien de `<nav>` visé 80 ms ou focalisé, tout lien interne pressé ; `data-in-place` exclu)
+- [x] 3 plis (`Fold`, `grid-template-rows` ; pas au Pipeline ; ~1,5 ms de mise en page par clic)
+- [x] 4 landing (preconnect exact + mesure en profil persistant : `docs/fluidite/mesures/preconnect-landing-*`)
+- [x] 5 mesures (`docs/fluidite/mesures/tour2-*`, 27/11, build rebasé sur main 79c03139) ; purge vérifiée par un
+  « J'aime » réel ; tsc / eslint / 1480 tests / build verts ; PR #192 mise à jour (rebase sur `origin/main`)
+- [x] Revue des lectures ajoutées (29 : lecture seule, JSON, RLS) ; 3 appels sans repli d'erreur corrigés
+  (`adapt-page`, `line-chat`, `apply-cloud`)
+- `next start` du banc laissé sur http://localhost:3121
+- Piège du 25/11 : une série lancée pendant un `tsc`/`eslint` a montré un faux recul de 300 ms sur la fiche ; la série
+  est refaite sans rien d'autre qui tourne.
