@@ -87,7 +87,7 @@ export function LinePanel({
 
   const refresh = useCallback(async () => {
     const id = line.id;
-    const got = await read("cv-thread", id);
+    const got = await read("cv-thread", id).catch(() => ({ ok: false as const, error: "Discussion illisible pour l'instant." }));
     if (live.current !== id) return;
     if (!got.ok) {
       toast.error(got.error);

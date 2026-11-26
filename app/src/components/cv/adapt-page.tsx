@@ -158,7 +158,9 @@ export function AdaptPage({ target }: { target: JuryTarget }) {
 
   const refresh = useCallback(
     async (full: boolean) => {
-      const got = await read("cv-jury", onBase ? { kind: "base" } : { kind: "offer", opportunityId }, new URLSearchParams(window.location.search).get("etat") ?? undefined);
+      const got = await read("cv-jury", onBase ? { kind: "base" } : { kind: "offer", opportunityId }, new URLSearchParams(window.location.search).get("etat") ?? undefined).catch(
+        () => ({ ok: false as const, error: "Lecture impossible pour l'instant. Réessaie dans un instant." }),
+      );
       if (!got.ok) {
         if (full) setLoadError(got.error);
         return;

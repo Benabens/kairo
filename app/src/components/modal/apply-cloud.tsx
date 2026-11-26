@@ -47,7 +47,8 @@ export function ApplyCloud({
   const seenRequest = useRef(dryRunRequest);
 
   const refresh = useCallback(async () => {
-    setJobs(await read("apply-jobs", app.id));
+    // Lecture refusée ou réseau coupé : rien en cours connu, le panneau reste affiché.
+    setJobs(await read("apply-jobs", app.id).catch(() => []));
   }, [app.id]);
 
   useEffect(() => {
