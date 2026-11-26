@@ -377,7 +377,7 @@ describe("registre — règles du chantier", () => {
     const solo = registry.tools.filter((t) => t.solo);
     assert.deepEqual(
       solo.map((t) => t.name),
-      ["ajouter_veille", "ecrire_cours", "modifier_veille", "noter_reponse", "retirer_veille"],
+      ["ajouter_au_cours", "ajouter_veille", "ecrire_cours", "modifier_veille", "noter_reponse", "retirer_veille"],
       "un nouvel outil solo se décide (docs/confirmation.md), il ne s'ajoute pas en passant",
     );
     for (const t of solo) {

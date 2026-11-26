@@ -10,6 +10,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": true
     },
     {
+      "name": "ajouter_au_cours",
+      "title": "Ajouter au cours d'un sujet (ajout daté)",
+      "write": true
+    },
+    {
       "name": "ajouter_contact",
       "title": "Ajouter un contact au Réseau",
       "write": true
@@ -98,6 +103,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "name": "courrier_a_verifier",
       "title": "Courrier à vérifier",
       "write": false
+    },
+    {
+      "name": "creer_sujet",
+      "title": "Créer une compétence ou un projet (Mes compétences)",
+      "write": true
     },
     {
       "name": "decider_jury",
@@ -272,6 +282,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
     {
       "name": "regle_entreprise",
       "title": "Déclarer une règle d’entreprise",
+      "write": true
+    },
+    {
+      "name": "relier_sujet",
+      "title": "Relier un sujet à des questions",
       "write": true
     },
     {

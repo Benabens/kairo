@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
 import { annulationRef, annulationTexte, ENFANTS_EXERCICE, enregistrer, Journal } from "../../kairo/annulation.js";
-import { assertWriteAccess, stableUuid } from "../../kairo/ecritures.js";
+import { assertWriteAccess, stableUuid, writeError } from "../../kairo/ecritures.js";
 import { interviewById } from "../../kairo/rattachement.js";
 import {
   DIFFICULTIES,
@@ -14,6 +14,7 @@ import {
   parseExercise,
   titleKey,
 } from "../../kairo/saisie.js";
+import { readSubjectCourses, resolveSubject, type SubjectCourse, tagLabelFor } from "../../kairo/sujets.js";
 import { inline } from "../../kairo/tiers.js";
 import { confirmer, uuidArg } from "./_ecriture.js";
 import { CAPTURES_HORS_MCP, entretienSaisi, entretienSaisiOf, interviewLabel, RIEN_INVENTE } from "./_saisie.js";
@@ -45,6 +46,14 @@ const exercice = z.object({
     .describe(
       "Espace d'entraînement, SEULEMENT si la personne le dit (« range-la dans fit ») : sinon Kairo le déduit (code si signature, " +
         "code de départ ou format de code ; fit si comportemental ; technique sinon).",
+    ),
+  competences: z
+    .array(z.string().trim().min(1).max(120))
+    .max(5)
+    .optional()
+    .describe(
+      "Les compétences ou projets de la question, nommés comme la personne les nomme (« RAG », « Fit & motivation », « Kairo ») : " +
+        "elle apparaît sous ces sujets dans « Mes compétences ». Seulement ceux que la source ou la personne donnent.",
     ),
 });
 
@@ -80,7 +89,24 @@ export default defineTool({
     const label = interviewLabel(interview);
 
     const seen = new Set<string>();
-    const planned: { fields: ExerciseFields; key: string; space: "technique" | "fit" | "code" | null }[] = [];
+    const planned: {
+      fields: ExerciseFields;
+      key: string;
+      space: "technique" | "fit" | "code" | null;
+      skills: { key: string; label: string }[];
+    }[] = [];
+    let courses: SubjectCourse[] | null = null;
+    const skillsOf = async (names: readonly string[] = []) => {
+      if (!names.length) return [];
+      courses ??= await readSubjectCourses(ctx.db).catch(() => []);
+      const out = new Map<string, string>();
+      for (const n of names) {
+        const s = resolveSubject(n, courses);
+        if (!s) throw new KairoError("entree_invalide", `« ${inline(n, 60)} » : une compétence se nomme avec des lettres ou des chiffres.`);
+        out.set(s.key, s.label);
+      }
+      return [...out].map(([key, label]) => ({ key, label }));
+    };
     const skipped: string[] = [];
     for (const x of exercices) {
       const statement = [x.enonce?.trim(), ...(x.exemples ?? []).map((e, i) => `Exemple ${i + 1} :\n${e}`)].filter(Boolean).join("\n\n");
@@ -106,7 +132,7 @@ export default defineTool({
       }
       seen.add(key);
       if (known.has(key)) skipped.push(inline(fields.title, 200));
-      else planned.push({ fields, key, space: x.espace ?? null });
+      else planned.push({ fields, key, space: x.espace ?? null, skills: await skillsOf(x.competences) });
     }
     const entretien = entretienSaisiOf(interview);
     if (planned.length === 0) {
@@ -130,7 +156,8 @@ export default defineTool({
         f.rules.length ? `${f.rules.length} règle${f.rules.length > 1 ? "s" : ""}` : null,
         f.signature ? "signature" : null,
       ].filter(Boolean);
-      return `${existing.length + i + 1}. ${inline(f.title, 120)} (${tags.join(", ")})`;
+      const skills = planned[i]?.skills.map((s) => s.label) ?? [];
+      return `${existing.length + i + 1}. ${inline(f.title, 120)} (${tags.join(", ")})${skills.length ? ` · ${skills.join(", ")}` : ""}`;
     };
     const question = [
       `Ajouter ${planned.length} exercice${planned.length > 1 ? "s" : ""} à « ${label} » ?`,
@@ -154,7 +181,7 @@ export default defineTool({
     }
 
     const ajoutes: { id: string; titre: string; numero: number }[] = [];
-    const nouveaux: { id: string; titre: string }[] = [];
+    const nouveaux: { id: string; titre: string; tags: { id: string; exercise_id: string; tag: string; mode: string }[] }[] = [];
     for (const [i, p] of planned.entries()) {
       const id = stableUuid(ctx.user.userId, "ajouter_exercices", interview.id, p.key);
       // Rejeu (id déjà là) : l'exercice est écrit, on le compte avec les autres (mais ce n'est pas cet appel qui l'a créé).
@@ -167,7 +194,22 @@ export default defineTool({
         space: p.space,
       });
       ajoutes.push({ id, titre: inline(p.fields.title, 200), numero: existing.length + i + 1 });
-      if (created) nouveaux.push({ id, titre: inline(p.fields.title, 120) });
+      const tags: { id: string; exercise_id: string; tag: string; mode: string }[] = [];
+      if (created) {
+        for (const sk of p.skills) {
+          const row = {
+            id: stableUuid(ctx.user.userId, "ajouter_exercices", id, sk.key),
+            exercise_id: id,
+            tag: sk.key,
+            label: tagLabelFor(sk.key, sk.label),
+            mode: "added",
+          };
+          const ins = await ctx.db.from("interview_tag").insert(row);
+          if (ins.error && ins.error.code !== "23505") throw writeError(ins.error);
+          tags.push({ id: row.id, exercise_id: id, tag: sk.key, mode: "added" });
+        }
+        nouveaux.push({ id, titre: inline(p.fields.title, 120), tags });
+      }
     }
     // Une unité par exercice : celui qui a reçu une réponse ou une capture depuis reste, les autres partent.
     const journal = new Journal();
@@ -181,9 +223,10 @@ export default defineTool({
         );
       const depuis = new Map(((lus.data ?? []) as { id: string; updated_at: string }[]).map((r) => [r.id, r.updated_at]));
       for (const n of nouveaux) {
-        journal
-          .unite(n.titre, `dans « ${label} »`, "retiré")
-          .ajout("interview_exercise", n.id, { depuis: depuis.get(n.id), sans_enfants: ENFANTS_EXERCICE });
+        const unit = journal.unite(n.titre, `dans « ${label} »`, "retiré");
+        // Ses compétences partent avec lui (posées par cette écriture : la garde « sans enfants » les ignore).
+        for (const t of n.tags) unit.ajout("interview_tag", t.id, { ecrit: { exercise_id: t.exercise_id, tag: t.tag, mode: t.mode } });
+        unit.ajout("interview_exercise", n.id, { depuis: depuis.get(n.id), sans_enfants: ENFANTS_EXERCICE });
       }
     }
     const annulation = await enregistrer(ctx, "ajouter_exercices", journal);

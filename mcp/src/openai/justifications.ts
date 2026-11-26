@@ -17,6 +17,7 @@ export const CLOSED_WORLD_WHY =
 
 /** Écritures purement additives : `destructiveHint: false`. */
 export const ADDITIVE_WRITES: Record<string, string> = {
+  ajouter_au_cours: "Appends a dated addition under the user's own course notes on a topic; the course itself is never rewritten.",
   ajouter_a_la_ligne: "Appends source material to one line of the user's CV workspace; existing content is never replaced.",
   ajouter_capture: "Adds a new capture card to the user's network inbox; nothing existing is modified.",
   ajouter_contact: "Creates a new contact card in the user's network; existing contacts are never modified.",
@@ -43,8 +44,10 @@ export const DESTRUCTIVE_WRITES: Record<string, string> = {
   appliquer_crible: "Applies the kept CV corrections to the user's base CV, replacing lines (removed lines leave the current CV).",
   changer_etape: "Changes an application's stage, overwriting the previous stage (kept in the timeline).",
   changer_etape_lot: "Changes the stage of several applications at once, overwriting their previous stages.",
+  creer_sujet: "Creates a skill or project topic in the user's account; if it already exists, it can change its type (skill or project).",
   decider_jury: "Records the user's decisions on CV corrections; a decision can replace or cancel an earlier one.",
   detacher_entretien: "Removes the link between an interview and an application.",
+  relier_sujet: "Adds a skill or project to the user's practice questions, or removes it from them (undo token kept 7 days).",
   ecrire_cours: "Writes the user's own course notes on a topic; mode `remplacer` rewrites the whole course (undo token kept 7 days).",
   ecarter_courrier: "Dismisses an e-mail match so it no longer appears in the list to verify.",
   lancer_jury: "Starts a new CV review for an offer, replacing the previous review result.",
