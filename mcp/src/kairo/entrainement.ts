@@ -193,6 +193,8 @@ export interface TrainingData {
   interviews: Map<string, InterviewBrief>;
   /** Clés (`companyMatchKey`) des firmes visées : candidature en cours ou entretien à venir. */
   targets: string[];
+  /** Le titre que la personne donne à un sujet : celui de son cours, sinon celui de sa compétence créée. */
+  labels: Map<string, string>;
 }
 
 const EXERCISE_COLS = "id,interview_id,title,format,difficulty,summary,statement,rules,to_practice,signature,oral_prompt,space,space_by";
@@ -251,11 +253,12 @@ async function readTargets(sb: SupabaseClient, interviews: InterviewBrief[], tod
 /** Tout ce que l'entraînement lit d'un compte. Base sans la 221 → `indisponible`. */
 export async function readTraining(sb: SupabaseClient, now: Date): Promise<TrainingData> {
   const today = trainingDay(now);
-  const [exRows, ivRows, tagRows, reviewRows] = await Promise.all([
+  const [exRows, ivRows, tagRows, reviewRows, courseRows] = await Promise.all([
     readAll(sb, "interview_exercise", EXERCISE_COLS),
     readAll(sb, "interview", INTERVIEW_COLS),
-    readAll(sb, "interview_tag", "id,exercise_id,tag,mode"),
+    readAll(sb, "interview_tag", "id,exercise_id,tag,label,mode"),
     readAll(sb, "training_review", REVIEW_COLS),
+    readAll(sb, "subject_course", "id,subject,label", 500),
   ]);
   if (!exRows || !ivRows || !reviewRows) throw new KairoError("indisponible", TRAINING_UNAVAILABLE);
   const exercises = exRows.map(toExercise);
@@ -278,13 +281,33 @@ export async function readTraining(sb: SupabaseClient, now: Date): Promise<Train
     reviews: reviewRows.map(toReview),
     catalogue: REAL_QUESTIONS,
   });
+  const labels = new Map<string, string>();
+  for (const r of tagRows ?? [])
+    if (r.mode !== "removed" && str(r.label) && !labels.has(String(r.tag))) labels.set(String(r.tag), String(r.label));
+  for (const r of courseRows ?? []) if (str(r.label)) labels.set(String(r.subject), String(r.label));
   return {
     today,
     items,
     exercises: new Map(exercises.map((e) => [e.id, e])),
     interviews: new Map(interviews.map((i) => [i.id, i])),
     targets: await readTargets(sb, interviews, today),
+    labels,
   };
+}
+
+/** Le titre d'un sujet pour la personne : le sien (cours, compétence créée), sinon celui du vocabulaire. */
+export const subjectLabel = (key: string, data: { labels: Map<string, string> }): string => data.labels.get(key) ?? tagLabel(key);
+
+/**
+ * La clé d'une compétence nommée par la personne (« RAG », « Fit & motivation », « rag ») : le
+ * vocabulaire, sinon un de ses titres, sinon la clé de ce nom.
+ */
+export function resolveSkill(typed: string, data: { labels: Map<string, string> }): string {
+  const known = vocabularyKey(typed);
+  if (known) return known;
+  const n = normalizeTag(typed);
+  for (const [key, label] of data.labels) if (key === n || normalizeTag(label) === n) return key;
+  return n;
 }
 
 /** Les projets et expériences de Mon CV (texte court), pour juger une réponse contre eux. */

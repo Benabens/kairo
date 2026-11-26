@@ -49,6 +49,7 @@ describe("prochaine_question rend le cours de la question", () => {
       origine: "vault",
       mis_a_jour_le: "2026-11-20",
       lien: NOTE,
+      ajouts: [],
     });
     assert.match(out.consigne, /d'abord contre SON cours/);
     assert.match(out.consigne, /ecrire_cours/);

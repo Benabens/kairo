@@ -12,7 +12,7 @@ import {
   realByKey,
   SPACE_LABELS,
   type Space,
-  skillLabel,
+  subjectLabel,
   type TrainingData,
   type TrainingItem,
 } from "../../kairo/entrainement.js";
@@ -22,6 +22,13 @@ import { inline } from "../../kairo/tiers.js";
 export const espaceArg = z
   .enum(["technique", "fit", "code"])
   .describe("Espace : technique (concepts, probas, system design, projets), fit (comportemental, motivation), code (exercices à coder).");
+
+export const competenceArg = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .describe("Une compétence ou un projet, nommé comme la personne le nomme (« RAG », « Fit / comportemental », « Kairo »).");
 
 export const LEVEL_LABELS: Record<Level, string> = { new: "nouvelle", learning: "en cours", mastered: "maîtrisée", weak: "faible" };
 
@@ -73,7 +80,7 @@ export function questionView(item: TrainingItem, data: TrainingData): QuestionOu
     cle: item.key,
     espace: item.space,
     espace_libelle: SPACE_LABELS[item.space],
-    competences: item.skills.map(skillLabel),
+    competences: item.skills.map((k) => subjectLabel(k, data)),
     derniere_note: last
       ? { note: last.grade, libelle: GRADE_LABELS[last.grade], le: last.on, passages: last.count, retour_le: last.dueOn }
       : null,
