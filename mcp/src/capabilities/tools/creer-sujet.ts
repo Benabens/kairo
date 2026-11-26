@@ -3,7 +3,7 @@ import { defineTool } from "../../core/capability.js";
 import { KairoError } from "../../core/errors.js";
 import { annulationRef, annulationTexte, enregistrer, Journal } from "../../kairo/annulation.js";
 import { assertWriteAccess, stableUuid, writeError } from "../../kairo/ecritures.js";
-import { KIND_ARG, KIND_LABEL, missingSchema, readSubjectCourses, resolveSubject, SUBJECTS_UNAVAILABLE } from "../../kairo/sujets.js";
+import { KIND_ARG, KIND_LABEL, missingSchema, readSubjectCourses, resolveSubject } from "../../kairo/sujets.js";
 import { inline } from "../../kairo/tiers.js";
 import { confirmer } from "./_ecriture.js";
 
