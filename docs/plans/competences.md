@@ -69,7 +69,14 @@ déployée, compétences posées sur les 11 questions D ONE, synchro jouée, pag
 - [x] 5 · MCP : `ajouter_au_cours` (solo), `creer_sujet`, `relier_sujet`, `competences` dans `ajouter_exercices`,
   filtre `competence` + titres de la personne dans `prochaine_question` / `ou_j_en_suis`, ajouts dans
   `contexte.cours` ; `npm run verify` vert (727 tests). Guide /mcp, consentement, paquet OpenAI à jour.
-- [ ] 6 · synchro (sous-agent) · [ ] 7 · page (sous-agent, choix 1A + 2C)
+- [x] 6 · synchro : compétences depuis la note, fiches `CV/* — prépa entretien.md` = projets ; essai à blanc réel :
+  11 compétences à poser (7 rag, 4 behavioral), 3 projets à créer (Kairo, Biosynex, NanoSynex).
+- [x] 7 · page `/competences` (carnet + onglets, fil daté, lignes de CV, nouveau projet), 1 487 tests app, build vert.
+- [x] 8 · prelaunch : 0 🔴 (rapport local `PRELAUNCH-AUDIT-2026-11-27.md`, ignoré par git). PR #196, CI MCP verte
+  (CI App / Scraper désactivées à la main depuis le 26/10 : équivalent lancé en local, vert).
+
+**migration prête : supabase/migrations/227_subjects.sql** (27/11) — à appliquer par Cowork. Ensuite : fusion #196,
+MCP (Railway auto) + app (`./deploy.sh`), PUIS synchro réelle (jamais avant la 227 : `fit-motivation` resterait en double).
 
 Seams des tests (mp-tdd, fixés par l'orchestrateur) : outils MCP par le monde factice
 (`testing/training-db.ts`) ; fonctions pures `lib/subjects/`, `lib/courses/vault.ts`, `sync-plan.ts` ;
