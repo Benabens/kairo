@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { todayIso } from "./labels";
 import { useAppStore } from "../store";
+import { read } from "../read";
 import type { CaptureDraft } from "./capture";
 import {
   addAffiliation,
@@ -197,7 +198,7 @@ export class NetworkStore {
     const cur = this.state.details[id];
     if (!force && cur && cur !== "error") return;
     this.set({ details: { ...this.state.details, [id]: "loading" } });
-    const r = await A.fetchContactDetail(id).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    const r = await read("contact-detail", id).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
     this.set({ details: { ...this.state.details, [id]: r.ok && r.detail ? r.detail : "error" } });
   }
 

@@ -7,16 +7,17 @@
  * pas (le copilote non plus). Lu à l'ouverture de la fiche ; rien n'est déduit.
  */
 import { useEffect, useState } from "react";
-import { fetchResearchFacts } from "@/lib/data-actions";
+
 import { ACADEMIC_LABEL, deadlineLine, formatDay, FUNDING_LABEL, type ResearchFacts } from "@/lib/research";
 import { agendaToday } from "@/components/agenda/use-agenda";
 import type { Opportunity } from "@/lib/types";
+import { read } from "@/lib/read";
 
 export function ResearchSection({ opp }: { opp: Opportunity }) {
   const [facts, setFacts] = useState<ResearchFacts | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    void fetchResearchFacts(opp.id).then((f) => {
+    void read("research-facts", opp.id).then((f) => {
       if (live) setFacts(f);
     });
     return () => {

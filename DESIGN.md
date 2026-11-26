@@ -362,10 +362,13 @@ Fluidité (chantier du 24/11/2026, `docs/fluidite/RAPPORT.md`) — mêmes tokens
   la seule propriété de mise en page animée de l'app — la suite de la page suit au lieu de sauter. Le contenu n'est monté
   qu'ouvert, reste affiché le temps de se refermer, et il est là sans attente (lu dès que le pli est visé, vues récentes de
   l'Inbox gardées une minute). Ouvert au premier rendu : rien ne bouge. Les `<details>` natifs restants ne s'animent pas
-  (passer par `Fold`).
-- **Cache des écrans** : un écran vu ou préchargé reste 30 s dans le navigateur (`staleTimes`), un lien de navigation (`<nav>`)
-  visé 80 ms, focalisé ou pressé lit son écran complet ; toute écriture du compte vide ce cache sur-le-champ
-  (`lib/screen-cache.ts`). Une lecture au montage passe par `read()` (`/lecture/*`), jamais par une action serveur.
+  (passer par `Fold`). Le Pipeline n'en a pas (il n'anime rien) : son pli « À envoyer » s'ouvre d'un coup.
+- **Cache des écrans** : un écran vu ou préchargé reste 30 s dans le navigateur (`staleTimes`) ; un lien de navigation (`<nav>`)
+  visé 80 ms ou focalisé, et tout lien interne pressé, lit son écran complet. Toute écriture du compte vide ce cache
+  sur-le-champ (`lib/screen-cache.ts`, branché par le layout racine), et le retour sur l'onglet aussi (écritures faites
+  ailleurs : extension, autre onglet, MCP). Une lecture au montage passe par `read()` (`/lecture/*`), jamais par une action
+  serveur : une action est prise pour une écriture et vide le cache (garde : `lib/__tests__/read-registry-usage.test.mts`). Un lien qui change l'adresse sur place porte
+  `data-in-place` (ni préchargement, ni trait de navigation).
 
 ## Interdits
 

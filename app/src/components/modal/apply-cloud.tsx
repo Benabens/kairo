@@ -14,9 +14,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cloudActions, isActive, jobView, type ApplyJob, type ApplyJobKind } from "@/lib/apply-cloud";
-import { cancelApplyJob, captureLink, listApplyJobs, requestApplyJob } from "@/lib/apply-cloud-actions";
+import { cancelApplyJob, captureLink, requestApplyJob } from "@/lib/apply-cloud-actions";
 import { useAppStore } from "@/lib/store";
 import type { Application, Opportunity } from "@/lib/types";
+import { read } from "@/lib/read";
 
 const POLL_MS = 2500;
 
@@ -46,7 +47,7 @@ export function ApplyCloud({
   const seenRequest = useRef(dryRunRequest);
 
   const refresh = useCallback(async () => {
-    setJobs(await listApplyJobs(app.id));
+    setJobs(await read("apply-jobs", app.id));
   }, [app.id]);
 
   useEffect(() => {

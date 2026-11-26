@@ -1160,6 +1160,9 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .arch-head .chev { transition: transform var(--t-fast); color: var(--ink-4); }
 .arch.open .chev { transform: rotate(90deg); }
 .arch-head .mono { font-size: 1.1rem; color: var(--ink-4); font-weight: 500; }
+/* Pas de pli animé ici : le Pipeline n'anime rien (DESIGN.md, Motion). */
+.arch-body { display: none; }
+.arch.open .arch-body { display: block; }
 .arch-row { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) 96px 92px 42px; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 1.2rem; cursor: pointer; }
 .arch-row:hover { background: color-mix(in oklab, var(--bg-card) 55%, transparent); }
 .arch-row:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
@@ -1309,12 +1312,13 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 
 /* Plis (components/ui/fold.tsx) : la hauteur glisse de rien au contenu par grid-template-rows, la
    seule propriété de mise en page animée (DESIGN.md) ; la suite de la page suit au lieu de sauter.
-   Ouvert au premier rendu : pas de mouvement (data-moved absent). */
+   La transition n'existe que pendant la glissade (data-moving) : ouvert au premier rendu, rien ne bouge.
+   `overflow: clip` et non `hidden` : un focus posé pendant l'ouverture ne fait pas défiler l'intérieur. */
 .fold { display: grid; grid-template-rows: 1fr; }
 .fold:not([data-open]) { grid-template-rows: 0fr; }
-.fold[data-moved] { transition: grid-template-rows var(--t-med) var(--ease); }
-@starting-style { .fold[data-moved][data-open] { grid-template-rows: 0fr; } }
-.fold > .fold-in { min-height: 0; overflow: hidden; }
+.fold[data-moving] { transition: grid-template-rows var(--t-med) var(--ease); }
+@starting-style { .fold[data-moving][data-open] { grid-template-rows: 0fr; } }
+.fold > .fold-in { min-height: 0; overflow: clip; }
 .fold[data-settled] > .fold-in { overflow: visible; }
 
 /* ============ Reduced motion ============ */

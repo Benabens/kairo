@@ -17,7 +17,6 @@ import {
   deleteItemAction,
   deletePlanAction,
   deleteSessionAction,
-  fetchCompanyPrep,
   setReminderAction,
 } from "@/lib/prep/actions";
 import type { Plan } from "@/lib/prep/db";
@@ -25,6 +24,7 @@ import { REMINDER_LEAD_DAYS, TEST_AFTER_OPENING_DAYS, daysInWords, weekProgress,
 import { forgetPrepReminders } from "@/components/agenda/use-agenda";
 import type { PlanSuggestion } from "@/lib/prep/types";
 import { Icon } from "@/components/ui/icons";
+import { read } from "@/lib/read";
 
 const day = (iso: string) => formatDateFull(`${iso.slice(0, 10)}T12:00:00Z`);
 
@@ -60,7 +60,7 @@ export function PlanCard({
   const progress = useMemo(() => (plan ? weekProgress(plan.items, plan.sessions, today) : null), [plan, today]);
 
   async function reload() {
-    const fresh = await fetchCompanyPrep(companyKey);
+    const fresh = await read("company-prep", companyKey);
     setPlan(fresh.plan);
   }
 

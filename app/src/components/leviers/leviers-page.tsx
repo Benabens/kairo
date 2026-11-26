@@ -188,23 +188,23 @@ export function LeviersPage({ focusId }: { focusId: string | null }) {
                 <span className="dcount">{g.items.length}</span>
               </h2>
               <Fold open={open}>
-              <ul id={`${headId}-rows`} className="lv-rows">
-                {g.items.map((l) => (
-                  <LevierRow
-                    key={l.id}
-                    levier={l}
-                    choices={choices}
-                    opportunities={state.opportunities}
-                    today={today}
-                    hintId={hintId}
-                    expanded={expanded.has(l.id)}
-                    highlight={arrived === l.id}
-                    onToggle={() => toggle(l.id)}
-                    onSave={(patch) => store.updateLevier(l.id, patch)}
-                    onRemove={() => remove(l)}
-                  />
-                ))}
-              </ul>
+                <ul id={`${headId}-rows`} className="lv-rows">
+                  {g.items.map((l) => (
+                    <LevierRow
+                      key={l.id}
+                      levier={l}
+                      choices={choices}
+                      opportunities={state.opportunities}
+                      today={today}
+                      hintId={hintId}
+                      expanded={expanded.has(l.id)}
+                      highlight={arrived === l.id}
+                      onToggle={() => toggle(l.id)}
+                      onSave={(patch) => store.updateLevier(l.id, patch)}
+                      onRemove={() => remove(l)}
+                    />
+                  ))}
+                </ul>
               </Fold>
             </section>
           );
@@ -298,32 +298,34 @@ function Suggestions({ items, startOpen, onAdd }: { items: LevierSuggestion[]; s
         </button>
         <span className="dcount">{items.length}</span>
       </h2>
-      <ul id={`${headId}-rows`} className="lv-rows" hidden={!open}>
-        {items.map((s) => (
-          <li key={s.key} className="lv-sugg-row">
-            <div className="lv-sugg-main">
-              <b>{s.title}</b>
-              <span className="lv-meta">
-                {KIND_LABEL[s.kind]}
-                <span className="sep" aria-hidden="true">
-                  ·
+      <Fold open={open}>
+        <ul id={`${headId}-rows`} className="lv-rows">
+          {items.map((s) => (
+            <li key={s.key} className="lv-sugg-row">
+              <div className="lv-sugg-main">
+                <b>{s.title}</b>
+                <span className="lv-meta">
+                  {KIND_LABEL[s.kind]}
+                  <span className="sep" aria-hidden="true">
+                    ·
+                  </span>
+                  {s.about}
                 </span>
-                {s.about}
-              </span>
-            </div>
-            <div className="lv-sugg-side">
-              <a className="btn btn-subtle btn-sm" href={s.url} target="_blank" rel="noreferrer" aria-label={`Page officielle : ${s.title}`}>
-                Page officielle
-                <Icon name="arrow" size={12} />
-              </a>
-              <button type="button" className="btn btn-ghost btn-sm" aria-label={`Ajouter ${s.title} à mes leviers`} onClick={() => onAdd(s)}>
-                <Icon name="plus" size={13} strokeWidth={2.2} />
-                Ajouter
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+              </div>
+              <div className="lv-sugg-side">
+                <a className="btn btn-subtle btn-sm" href={s.url} target="_blank" rel="noreferrer" aria-label={`Page officielle : ${s.title}`}>
+                  Page officielle
+                  <Icon name="arrow" size={12} />
+                </a>
+                <button type="button" className="btn btn-ghost btn-sm" aria-label={`Ajouter ${s.title} à mes leviers`} onClick={() => onAdd(s)}>
+                  <Icon name="plus" size={13} strokeWidth={2.2} />
+                  Ajouter
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Fold>
     </section>
   );
 }

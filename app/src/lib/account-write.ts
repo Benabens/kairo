@@ -3,7 +3,10 @@
  * route `/api/*` qui n'est pas un GET, une écriture Supabase du navigateur. Module pur, testé seul.
  */
 
-/** La requête est-elle une écriture du compte ? (Les lectures `/lecture/*`, l'audience Vercel, la session Supabase : non.) */
+/**
+ * La requête est-elle une écriture du compte ? (Les lectures `/lecture/*`, l'audience Vercel, la
+ * session Supabase, le rapport d'erreur `/api/client-error` : non.)
+ */
 export function isAccountWrite(input: RequestInfo | URL, init: RequestInit | undefined, origin: string, supabaseUrl: string | undefined): boolean {
   const request = input instanceof Request ? input : null;
   const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
@@ -12,7 +15,7 @@ export function isAccountWrite(input: RequestInfo | URL, init: RequestInit | und
   if (url.origin === origin) {
     // Une action serveur : un POST vers la page, marqué de l'en-tête `Next-Action`.
     const headers = new Headers(init?.headers ?? request?.headers);
-    return headers.has("next-action") || url.pathname.startsWith("/api/");
+    return headers.has("next-action") || (url.pathname.startsWith("/api/") && url.pathname !== "/api/client-error");
   }
   if (supabaseUrl && url.origin === new URL(supabaseUrl).origin) {
     return url.pathname.startsWith("/rest/v1/") || url.pathname.startsWith("/storage/v1/");

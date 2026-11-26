@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
-import { deleteMessageAction, loadThreadAction, retryTurnAction, sendMessageAction } from "@/lib/cv/chat-actions";
+import { deleteMessageAction, retryTurnAction, sendMessageAction } from "@/lib/cv/chat-actions";
 import { MAX_MESSAGE, type ChatState } from "@/lib/cv/chat-db";
 import type { CvRow } from "@/lib/cv/db";
 import { editShown, FICHE_PARTS, ficheView, MATERIAL_LABEL, openerFor, PART_LABEL, removeShown, sourcesOfThread, type ChatMessage, type FichePart, type ShownItem } from "@/lib/cv/fiche";
@@ -21,6 +21,7 @@ import { firstLine, type Sheet } from "@/lib/cv/sheet";
 import { MermaidView } from "./mermaid";
 import { KIND_LABEL } from "./split-editor";
 import { useDictation } from "./use-dictation";
+import { read } from "@/lib/read";
 
 const POLL_MS = 2500;
 const POLL_FOR_MS = 5 * 60_000;
@@ -86,7 +87,7 @@ export function LinePanel({
 
   const refresh = useCallback(async () => {
     const id = line.id;
-    const got = await loadThreadAction(id);
+    const got = await read("cv-thread", id);
     if (live.current !== id) return;
     if (!got.ok) {
       toast.error(got.error);

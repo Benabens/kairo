@@ -7,16 +7,17 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GmailConnect } from "@/components/mail/gmail-connect";
-import { fetchGmailState } from "@/lib/mail-actions";
+
 import type { GmailState } from "@/lib/mail-gmail";
 import { useTakePreload } from "./preload";
+import { read } from "@/lib/read";
 
 export function MailSection() {
   const [state, setState] = useState<GmailState | null>(null);
   const takePreload = useTakePreload("gmail");
   useEffect(() => {
     let live = true;
-    (takePreload() ?? fetchGmailState()).then(
+    (takePreload() ?? read("gmail-state")).then(
       (s) => live && setState(s),
       () => undefined,
     );

@@ -37,14 +37,16 @@ export function usePendingTarget(): string | null {
 }
 
 /**
- * L'adresse d'un lien interne vers une AUTRE page, ou null (autre site, ancre, même page, nouvel
- * onglet, lien qui ouvre une fenêtre sur place : `data-in-place`, la fiche d'offre).
+ * L'adresse (chemin + requête) d'un lien interne vers une AUTRE page, ou null : autre site, ancre,
+ * même adresse, nouvel onglet, lien qui change l'adresse sur place (`data-in-place` : la fiche
+ * d'offre, un filtre de l'Entraînement). Un onglet `?type=` de la même page est une autre page.
  */
-function pageTarget(a: HTMLAnchorElement): string | null {
+export function pageTarget(a: HTMLAnchorElement): string | null {
   if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.hasAttribute("data-in-place")) return null;
   const url = new URL(a.href, window.location.href);
-  if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return null;
-  return `${url.pathname}${url.search}`;
+  const to = `${url.pathname}${url.search}`;
+  if (url.origin !== window.location.origin || to === `${window.location.pathname}${window.location.search}`) return null;
+  return to;
 }
 
 /**

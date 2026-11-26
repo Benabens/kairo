@@ -37,7 +37,6 @@ import { AnnonceText } from "@/components/ui/annonce-text";
 import { Tile } from "@/components/ui/atoms";
 import { AGGREGATOR_LABELS, aggregatorOf, loginFirst, platformOfOffer } from "@/lib/ats";
 import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
-import { fetchOfficialForm } from "@/lib/data-actions";
 import { nothingToOpen } from "@/lib/official-form";
 import { leaveOverlay } from "@/lib/offer-nav";
 import { takeFicheAction } from "@/lib/fiche-intent";
@@ -66,6 +65,7 @@ import {
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { ActivityType, ApplicationStatus, OpportunityWithApplication } from "@/lib/types";
 import { LevierFromOffer } from "@/components/leviers/levier-from-offer";
+import { read } from "@/lib/read";
 
 /** « Préparer l'entretien » (Mon CV) : dès qu'une réponse est arrivée, jusqu'à l'offre. */
 const PREP_STATUSES = new Set<ApplicationStatus>(["replied", "interview", "offer"]);
@@ -360,7 +360,7 @@ export function OfferFiche({
           // n'aurait rien à remplir là-bas. La candidature existe, la fiche montre « Formulaire
           // officiel » ; rien n'est ouvert tant que l'adresse manque (série du 13/10, point 14).
           const aggregator = aggregatorOf(opp.url);
-          if (aggregator && nothingToOpen(opp, await fetchOfficialForm(target, opp.id))) {
+          if (aggregator && nothingToOpen(opp, await read("official-form", target, opp.id))) {
             window.setTimeout(() => document.getElementById("formulaire-officiel")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
             return failed(`${company} · cette offre vient de ${AGGREGATOR_LABELS[aggregator]}, où le copilote ne remplit rien. Indique la page de candidature de l'employeur dans « Formulaire officiel », dans cette fiche.`);
           }

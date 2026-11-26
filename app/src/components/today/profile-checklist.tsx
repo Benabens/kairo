@@ -8,11 +8,9 @@
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icons";
-import { loadDocuments } from "@/lib/copilot-documents-actions";
-import { fetchMailAttention } from "@/lib/mail-actions";
-import { fetchConnectedApps } from "@/lib/oauth-grants-actions";
 import { CHECKLIST_KEY, CHECKLIST_PARAM, checklistItems, checklistSummary } from "@/lib/profile-checklist";
 import { useAppState } from "@/lib/store";
+import { read } from "@/lib/read";
 
 type Remote = { cv: boolean | null; gmail: boolean | null; claude: boolean | null };
 
@@ -53,7 +51,7 @@ export function ProfileChecklist() {
   useEffect(() => {
     if (!open || state.owner) return;
     let live = true;
-    void Promise.all([loadDocuments(), fetchMailAttention(), fetchConnectedApps()]).then(([docs, mail, apps]) => {
+    void Promise.all([read("documents"), read("mail-attention"), read("connected-apps")]).then(([docs, mail, apps]) => {
       if (!live) return;
       setRemote({
         cv: docs.ok ? docs.documents.cv : null,

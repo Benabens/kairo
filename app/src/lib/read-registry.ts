@@ -15,24 +15,42 @@
  */
 import "server-only";
 import {
+  fetchApplyLimits,
+  fetchApplyStanding,
   fetchApplyStats,
   fetchBillingSummary,
+  fetchCopilotQuota,
   fetchDescription,
   fetchEligibility,
   fetchInboxView,
   fetchLaunchStats,
+  fetchLinkableOrganizations,
+  fetchLlmJob,
   fetchOfferContacts,
   fetchOfferExpiry,
+  fetchOfficialForm,
+  fetchPostingRules,
+  fetchQueueFacts,
   fetchRepostulerOffers,
+  fetchResearchFacts,
   fetchSentinelRuns,
+  fetchSources,
   fetchTodaySlice,
+  searchOpportunities,
 } from "@/lib/data-actions";
-import { fetchMailAttention } from "@/lib/mail-actions";
-import { fetchMcpPreference } from "@/lib/oauth-grants-actions";
-import { fetchPrepReminders } from "@/lib/prep/actions";
-import { loadApplyProfile } from "@/lib/apply-cloud-actions";
-import { loadCv } from "@/lib/cv/actions";
-import { adaptationsListAction, loadReview } from "@/lib/cv/adapt-actions";
+import { fetchGmailState, fetchMailAttention, fetchMailForEvents, fetchPendingRejection, gmailConnectedAction } from "@/lib/mail-actions";
+import { fetchConnectedApps, fetchMcpPreference } from "@/lib/oauth-grants-actions";
+import { fetchCompanyPrep, fetchPrepReminders } from "@/lib/prep/actions";
+import { listApplyJobs, loadApplyProfile } from "@/lib/apply-cloud-actions";
+import { loadDocuments } from "@/lib/copilot-documents-actions";
+import { loadCv, loadPrepAction } from "@/lib/cv/actions";
+import { adaptationsListAction, adaptedOffersAction, loadJury, loadReview } from "@/lib/cv/adapt-actions";
+import { loadThreadAction } from "@/lib/cv/chat-actions";
+import { fetchLabContacts } from "@/lib/labs/actions";
+import { fetchCaptureHistory, fetchContactDetail } from "@/lib/reseau/actions";
+import { findCompanyPaths, loadChemins } from "@/lib/reseau/paths-actions";
+import { captureUrlsAction } from "@/lib/interviews/actions";
+import { firstOffers } from "@/app/bienvenue/actions";
 
 export const READS = {
   "mail-attention": fetchMailAttention,
@@ -57,6 +75,41 @@ export const READS = {
   cv: loadCv,
   "cv-review": loadReview,
   "cv-adaptations": adaptationsListAction,
+  // Tour 2 (25/11) : les dernières lectures au montage encore en actions. Le cache des écrans
+  // (lib/screen-cache.ts) prend chaque action pour une écriture et se vide : ouvrir le Pipeline (file
+  // d'envoi) ou une fiche (historique, journal) le vidait à chaque fois.
+  "search-offers": searchOpportunities,
+  prep: loadPrepAction,
+  "apply-standing": fetchApplyStanding,
+  "apply-limits": fetchApplyLimits,
+  "gmail-state": fetchGmailState,
+  "gmail-connected": gmailConnectedAction,
+  "official-form": fetchOfficialForm,
+  "research-facts": fetchResearchFacts,
+  "mail-for-events": fetchMailForEvents,
+  "pending-rejection": fetchPendingRejection,
+  "copilot-quota": fetchCopilotQuota,
+  "queue-facts": fetchQueueFacts,
+  documents: loadDocuments,
+  "connected-apps": fetchConnectedApps,
+  "posting-rules": fetchPostingRules,
+  "adapted-offers": adaptedOffersAction,
+  "linkable-organizations": fetchLinkableOrganizations,
+  // En relève (toutes les quelques secondes tant qu'un travail tourne) : en action, chaque relève
+  // vidait le cache des écrans.
+  "llm-job": fetchLlmJob,
+  "cv-jury": loadJury,
+  "cv-thread": loadThreadAction,
+  "lab-contacts": fetchLabContacts,
+  "apply-jobs": listApplyJobs,
+  "company-prep": fetchCompanyPrep,
+  "capture-history": fetchCaptureHistory,
+  chemins: loadChemins,
+  sources: fetchSources,
+  "contact-detail": fetchContactDetail,
+  "company-paths": findCompanyPaths,
+  "capture-urls": captureUrlsAction,
+  "first-offers": firstOffers,
 } as const;
 
 export type Reads = typeof READS;

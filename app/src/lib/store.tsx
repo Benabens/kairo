@@ -32,7 +32,6 @@ import {
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
   fetchApplication as fetchApplicationAction,
-  fetchLlmJob as fetchLlmJobAction,
   saveEvent as saveEventAction,
   deleteEvent as deleteEventAction,
   saveApplication as saveApplicationAction,
@@ -44,9 +43,7 @@ import {
   removeCompanyReapply as removeCompanyReapplyAction,
   saveCompanyTargets as saveCompanyTargetsAction,
   fetchCompanyAliasGroups as fetchCompanyAliasGroupsAction,
-  fetchPostingRules as fetchPostingRulesAction,
   type ActionResult,
-  fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
   linkCompanyToOrganization as linkCompanyToOrganizationAction,
   removeCompanyAlias as removeCompanyAliasAction,
   saveEcheance as saveEcheanceAction,
@@ -1037,7 +1034,7 @@ export class AppStore {
   async loadLinkableOrganizations(force = false): Promise<LinkableOrganization[] | null> {
     const cached = this.state.offerNetwork.organizations;
     if (cached && !force) return cached;
-    const organizations = await fetchLinkableOrganizationsAction();
+    const organizations = await read("linkable-organizations");
     if (organizations) this.set({ offerNetwork: { ...this.state.offerNetwork, organizations } });
     return organizations;
   }
@@ -1333,7 +1330,7 @@ export class AppStore {
     if (this.postingRulesRead.has(opportunityId) || this.state.postingRules[opportunityId]) return;
     this.postingRulesRead.add(opportunityId);
     try {
-      const found = await fetchPostingRulesAction([opportunityId]);
+      const found = await read("posting-rules", [opportunityId]);
       if (found[opportunityId]) this.set({ postingRules: { ...this.state.postingRules, [opportunityId]: found[opportunityId] } });
     } catch {
       this.postingRulesRead.delete(opportunityId);
@@ -1442,7 +1439,7 @@ export class AppStore {
       setTimeout(async () => {
         if (!current()) return;
         // Réseau coupé le temps d'une relecture : on réessaie à la suivante, sans rien casser.
-        const job = await fetchLlmJobAction(jobId).catch(() => null);
+        const job = await read("llm-job", jobId).catch(() => null);
         if (!current()) return;
         if (job) this.upsertLlmJob(job);
         if (job && (job.status === "done" || job.status === "failed")) this.followed.delete(jobId);

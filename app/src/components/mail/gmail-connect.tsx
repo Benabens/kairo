@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { backfillLine, gmailFull, type GmailState } from "@/lib/mail-gmail";
-import { disconnectGmailAction, fetchGmailState, gmailConnectedAction } from "@/lib/mail-actions";
+import { disconnectGmailAction } from "@/lib/mail-actions";
+import { read } from "@/lib/read";
 
 export const GMAIL_START = "/api/mail/google/start";
 
@@ -47,7 +48,7 @@ export function GmailConnect({ state, line }: { state: GmailState; line?: string
     if (!following) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      fetchGmailState().then(
+      read("gmail-state").then(
         (s) => s.box && setBox(s.box),
         () => undefined,
       );
@@ -182,7 +183,7 @@ export function GmailRevoke() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    gmailConnectedAction().then(
+    read("gmail-connected").then(
       (c) => live && setConnected(c),
       () => undefined,
     );

@@ -7,9 +7,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { ScoreBadge } from "@/components/ui/atoms";
-import { finish, firstOffers } from "@/app/bienvenue/actions";
+import { finish } from "@/app/bienvenue/actions";
 import type { FirstOffers } from "@/lib/data-actions";
 import type { Space } from "@/lib/types";
+import { read } from "@/lib/read";
 
 const POLL_MS = 4000;
 const POLL_FOR_MS = 5 * 60 * 1000;
@@ -31,7 +32,7 @@ export function useFirstOffers(spaces: Space[], mode: "finish" | "off"): FinStat
     since.current = Date.now();
     const wanted = key ? (key.split(",") as Space[]) : [];
     const tick = async () => {
-      const got = await firstOffers(wanted).catch(() => null);
+      const got = await read("first-offers", wanted).catch(() => null);
       if (stop) return;
       if (got) setState({ phase: "ready", ...got });
       const keepGoing = !got || (got.pending && got.offers.length < 5);

@@ -33,6 +33,7 @@ describe("isAccountWrite", () => {
     assert.equal(write("/lecture/agenda", { method: "POST" }), false);
     assert.equal(write("/_vercel/insights/view", { method: "POST" }), false);
     assert.equal(write("/api/health", { method: "GET" }), false);
+    assert.equal(write("/api/client-error", { method: "POST" }), false);
     assert.equal(write(`${SUPABASE}/rest/v1/offer?select=*`), false);
     assert.equal(write(`${SUPABASE}/auth/v1/token?grant_type=refresh_token`, { method: "POST" }), false);
     assert.equal(write("https://o1.ingest.sentry.io/api/1/envelope/", { method: "POST" }), false);
@@ -49,6 +50,12 @@ describe("routeur de Next : ce que screen-cache.ts suppose", () => {
     assert.match(source, /publicAppRouterInstance: function/);
     const types = readFileSync(require.resolve("next/dist/client/components/router-reducer/router-reducer-types.d.ts"), "utf8");
     assert.match(types, /prefetchCache: Map<string, PrefetchCacheEntry>/);
+    // Préchargement complet à l'approche d'un lien (components/shell/screen-cache.tsx).
+    assert.match(types, /FULL = "full"/);
+  });
+  it("`useRouter()` rend le routeur public lui-même (navigations du code notées par screen-cache.ts)", () => {
+    const source = readFileSync(require.resolve("next/dist/client/components/app-router.js"), "utf8");
+    assert.match(source, /AppRouterContext\.Provider, \{\s*value: _approuterinstance\.publicAppRouterInstance/);
   });
   it("le cache des écrans est encore `prefetchCache` (pas le cache par segments)", () => {
     const { defaultConfig } = require("next/dist/server/config-shared");

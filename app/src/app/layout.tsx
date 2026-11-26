@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Outfit } from "next/font/google";
 import { Toaster } from "sonner";
 import { Analytics } from "@/components/analytics";
+import { ScreenCache } from "@/components/shell/screen-cache";
 import { siteUrl } from "@/lib/site-url";
 import { DEFAULT_THEME, THEME_BOOT } from "@/lib/theme";
 import { SIDEBAR_BOOT } from "@/lib/sidebar";
@@ -97,6 +98,8 @@ export default function RootLayout({
         {/* Thème et barre latérale repliée posés avant le premier rendu (lib/theme.ts, lib/sidebar.ts). */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT + ";" + SIDEBAR_BOOT }} />
         {children}
+        {/* Le cache des écrans, vidé par toute écriture du compte, où qu'elle parte (shell ou non). */}
+        <ScreenCache />
         <Toaster
           position="bottom-center"
           gap={8}

@@ -40,7 +40,8 @@ function inPlace(href: string, here: URL): boolean {
 /**
  * Un lien de filtre : sur la même page, l'adresse change sur place (aucune requête) ; vers une
  * autre page (depuis la fiche d'une question) ou un autre espace, navigation ordinaire. Sur place,
- * pas de préchargement : une colonne de filtres en compte une vingtaine, qui ne servent qu'au clic.
+ * pas de préchargement : une colonne de filtres en compte une vingtaine, qui ne servent qu'au clic
+ * (`data-in-place` : ni préchargement à l'approche, ni trait de navigation, components/shell).
  */
 export function FilterLink({ href, onClick, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
   const pathname = usePathname();
@@ -51,6 +52,7 @@ export function FilterLink({ href, onClick, ...rest }: Omit<ComponentProps<typeo
       href={href}
       scroll={false}
       prefetch={samePage ? false : undefined}
+      data-in-place={samePage ? "" : undefined}
       onClick={(e) => {
         onClick?.(e);
         if (e.defaultPrevented || modifiedClick(e)) return;

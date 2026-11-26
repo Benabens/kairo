@@ -21,8 +21,9 @@ import { ACCOUNT_TIME_ZONE } from "@/components/agenda/use-agenda";
 const ECH_DAY = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const ECH_TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ACCOUNT_TIME_ZONE });
 import { canUndo, READING_LABEL, type MailRow } from "@/lib/mail";
-import { fetchMailForEvents, fetchPendingRejection, undoMailAction } from "@/lib/mail-actions";
+import { undoMailAction } from "@/lib/mail-actions";
 import { TEST_DONE_STEP } from "@/lib/interviews/outcome";
+import { read } from "@/lib/read";
 
 const SOURCE_LABEL = { manual: "", runner: "par Kairo", email: "lu dans un e-mail", copilot: "avec le copilote" } as const;
 
@@ -60,7 +61,7 @@ export function TimelineSection({
   useEffect(() => {
     if (!mailEventIds) return;
     let live = true;
-    fetchMailForEvents(mailEventIds.split(",")).then(
+    read("mail-for-events", mailEventIds.split(",")).then(
       (rows) => live && setMail(Object.fromEntries(rows.filter((r) => r.eventId).map((r) => [r.eventId!, r]))),
       () => undefined,
     );
@@ -76,7 +77,7 @@ export function TimelineSection({
   useEffect(() => {
     if (!relance) return;
     let live = true;
-    fetchPendingRejection(app.id).then(
+    read("pending-rejection", app.id).then(
       (pending) => live && setRefusal({ for: app.id, pending }),
       () => undefined,
     );
