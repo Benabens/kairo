@@ -1,8 +1,9 @@
 /**
- * Synchro du vault — le plan, pur : ce que les notes « Carrière » (lues par `vault.ts`) changent
- * dans un compte Kairo. Le script (`scripts/sync-carriere.mts`) l'écrit sous la session du compte.
+ * Synchro du vault — le plan, pur : ce que les notes « Carrière » et les fiches projet du CV (lues
+ * par `vault.ts`) changent dans un compte Kairo. Le script (`scripts/sync-carriere.mts`) l'écrit
+ * sous la session du compte.
  *
- * Règles (docs/plans/carriere-cours.md) :
+ * Règles (docs/plans/carriere-cours.md, docs/plans/competences.md) :
  * - une question du vault = un identifiant de bloc `^q-…` ; elle est retrouvée dans Kairo par son
  *   lien de cours (`…&block=q-…`), sinon sa clé d'import `vault:q-…`, sinon la ligne-marqueur
  *   « Cours : Obsidian › … ^q-… » d'« À retravailler » (les questions rangées avant la synchro) ;
@@ -10,11 +11,18 @@
  *   et le retrait du marqueur sont écrits ;
  * - une question nouvelle va dans l'entretien de la note `Entretiens/` qui la cite (créé s'il
  *   manque) ; si aucune ne la cite, elle est signalée, jamais rangée au hasard ;
+ * - chaque question reliée ou créée porte la compétence du sujet de sa note (`interview_tag`,
+ *   mode « added ») : rien si déjà posée, rien (mais compté) si la personne l'a retirée (mode
+ *   « removed ») — jamais réécrite dans ce cas ; le libellé est celui du vocabulaire (`tags.ts`,
+ *   null) sinon le titre de la note, tronqué à 40 ;
  * - un cours n'est écrit que s'il manque (vide si la note n'en a pas encore, pour son titre), ou
  *   s'il a encore le texte de la dernière synchro ;
- *   retouché dans Kairo depuis, il est gardé (conflit) sauf `replace` ; jamais rien n'est supprimé.
+ *   retouché dans Kairo depuis, il est gardé (conflit) sauf `replace` ; jamais rien n'est supprimé ;
+ * - les fiches projet du CV (`CV/<Nom> — prépa entretien.md`) suivent la même règle de cours,
+ *   marquées `subjectKind: "project"` (le script écrit `kind: 'project'` seulement à leur création).
  */
-import { blockOfUrl, obsidianUrl, type InterviewNote, type SubjectNote, type VaultQuestion } from "./vault";
+import { TAGS } from "../questions/tags";
+import { blockOfUrl, obsidianUrl, type InterviewNote, type ProjectNote, type SubjectNote, type VaultQuestion } from "./vault";
 
 export interface KairoState {
   interviews: { id: string; company: string; heldOn: string }[];
@@ -28,6 +36,8 @@ export interface KairoState {
     courseUrl: string | null;
   }[];
   courses: { subject: string; body: string; syncedHash: string | null }[];
+  /** Les compétences déjà posées ou retirées par la personne sur ses questions (`interview_tag`). */
+  tags: { exerciseId: string; tag: string; mode: "added" | "removed" }[];
 }
 
 export interface SyncOptions {
@@ -41,8 +51,8 @@ export interface SyncOptions {
 }
 
 export type CoursePlan =
-  | { kind: "create" | "update"; subject: string; label: string; body: string; sourceUrl: string; hash: string }
-  | { kind: "same" | "empty" | "conflict"; subject: string; label: string };
+  | { kind: "create" | "update"; subject: string; label: string; body: string; sourceUrl: string; hash: string; subjectKind?: "project" }
+  | { kind: "same" | "empty" | "conflict"; subject: string; label: string; subjectKind?: "project" };
 
 export interface NewInterview {
   key: string;
@@ -72,6 +82,14 @@ export interface CreatePlan {
   courseSubject: string;
   courseUrl: string;
   importKey: string;
+  /** L'étiquette à poser avec la compétence (`interview_tag.label`) : null pour une clé du vocabulaire. */
+  tagLabel: string | null;
+}
+
+export interface TagPlan {
+  exerciseId: string;
+  tag: string;
+  label: string | null;
 }
 
 export interface SyncPlan {
@@ -79,6 +97,10 @@ export interface SyncPlan {
   interviews: NewInterview[];
   link: LinkPlan[];
   create: CreatePlan[];
+  /** Les compétences à ajouter (mode « added ») sur des questions déjà dans Kairo. */
+  tags: TagPlan[];
+  /** Compétences que la personne a retirées (mode « removed ») : respectées, jamais réécrites. */
+  tagsRespected: number;
   /** Blocs déjà à jour. */
   unchanged: string[];
   warnings: string[];
@@ -97,35 +119,71 @@ const slug = (s: string) =>
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function planSync(notes: { subjects: SubjectNote[]; interviews: InterviewNote[] }, kairo: KairoState, opts: SyncOptions): SyncPlan {
-  const plan: SyncPlan = { courses: [], interviews: [], link: [], create: [], unchanged: [], warnings: [] };
+/** Les clés du vocabulaire de compétences (`tags.ts`) : leur libellé vient du code, jamais de la note. */
+const VOCAB_KEYS = new Set(TAGS.map((t) => t.key));
+
+/** Le libellé à poser avec une compétence : null pour une clé du vocabulaire, sinon le titre tronqué à 40. */
+function tagLabelFor(subject: string, noteLabel: string): string | null {
+  return VOCAB_KEYS.has(subject) ? null : clip(noteLabel, 40);
+}
+
+/** Le plan de cours d'un sujet (compétence ou projet), et son avertissement de conflit s'il y en a un. */
+function planCourse(
+  subject: string,
+  label: string,
+  course: string | null,
+  sourceUrl: string,
+  kairoCourses: KairoState["courses"],
+  opts: SyncOptions,
+  isProject: boolean,
+): { course: CoursePlan; warning: string | null } {
+  const base = { subject, label };
+  const mark = isProject ? ({ subjectKind: "project" as const }) : {};
+  if (course === null) {
+    // Pas encore de cours dans Kairo : une ligne vide, pour que « Mon cours » nomme le sujet comme
+    // la note (« RAG… », pas « rag »). Déjà là : rien n'est touché.
+    if (kairoCourses.some((c) => c.subject === subject)) return { course: { kind: "empty", ...base, ...mark }, warning: null };
+    return { course: { kind: "create", ...base, body: "", sourceUrl, hash: opts.hash(""), ...mark }, warning: null };
+  }
+  const h = opts.hash(course);
+  const write = { ...base, body: course, sourceUrl, hash: h, ...mark };
+  const cur = kairoCourses.find((c) => c.subject === subject);
+  if (!cur) return { course: { kind: "create", ...write }, warning: null };
+  if (cur.body === course && cur.syncedHash === h) return { course: { kind: "same", ...base, ...mark }, warning: null };
+  if (cur.body === course || opts.replace || (cur.syncedHash !== null && cur.syncedHash === opts.hash(cur.body)))
+    return { course: { kind: "update", ...write }, warning: null };
+  return {
+    course: { kind: "conflict", ...base, ...mark },
+    warning: `cours « ${label} » retouché dans Kairo depuis la dernière synchro : gardé tel quel (--remplacer pour écraser)`,
+  };
+}
+
+export function planSync(
+  notes: { subjects: SubjectNote[]; interviews: InterviewNote[]; projects?: ProjectNote[] },
+  kairo: KairoState,
+  opts: SyncOptions,
+): SyncPlan {
+  const plan: SyncPlan = { courses: [], interviews: [], link: [], create: [], tags: [], tagsRespected: 0, unchanged: [], warnings: [] };
   const path = (file: string) => `${opts.root}/${file}`;
 
-  // 1. Les cours.
+  // 1. Les cours : les sujets de compétence du dossier Carrière, puis les fiches projet du CV.
   for (const note of notes.subjects) {
-    const base = { subject: note.subject, label: note.label };
     if (!note.subject) {
       plan.warnings.push(`${note.file} : nom de fichier sans lettre ni chiffre, sujet ignoré`);
       continue;
     }
-    if (note.course === null) {
-      // Pas encore de cours dans Kairo : une ligne vide, pour que « Mon cours » nomme le sujet comme
-      // la note (« RAG… », pas « rag »). Déjà là : rien n'est touché.
-      if (kairo.courses.some((c) => c.subject === note.subject)) plan.courses.push({ kind: "empty", ...base });
-      else plan.courses.push({ kind: "create", ...base, body: "", sourceUrl: obsidianUrl(opts.vault, path(note.file)), hash: opts.hash("") });
+    const { course, warning } = planCourse(note.subject, note.label, note.course, obsidianUrl(opts.vault, path(note.file)), kairo.courses, opts, false);
+    plan.courses.push(course);
+    if (warning) plan.warnings.push(warning);
+  }
+  for (const note of notes.projects ?? []) {
+    if (!note.subject) {
+      plan.warnings.push(`${note.file} : nom de fichier sans lettre ni chiffre, sujet ignoré`);
       continue;
     }
-    const h = opts.hash(note.course);
-    const write = { ...base, body: note.course, sourceUrl: obsidianUrl(opts.vault, path(note.file)), hash: h };
-    const cur = kairo.courses.find((c) => c.subject === note.subject);
-    if (!cur) plan.courses.push({ kind: "create", ...write });
-    else if (cur.body === note.course && cur.syncedHash === h) plan.courses.push({ kind: "same", ...base });
-    else if (cur.body === note.course || opts.replace || (cur.syncedHash !== null && cur.syncedHash === opts.hash(cur.body)))
-      plan.courses.push({ kind: "update", ...write });
-    else {
-      plan.courses.push({ kind: "conflict", ...base });
-      plan.warnings.push(`cours « ${note.label} » retouché dans Kairo depuis la dernière synchro : gardé tel quel (--remplacer pour écraser)`);
-    }
+    const { course, warning } = planCourse(note.subject, note.label, note.course, obsidianUrl(opts.vault, note.file), kairo.courses, opts, true);
+    plan.courses.push(course);
+    if (warning) plan.warnings.push(warning);
   }
 
   // 2. Les questions : un bloc = une seule note de sujet.
@@ -162,6 +220,15 @@ export function planSync(notes: { subjects: SubjectNote[]; interviews: Interview
       const toPractice = e.toPractice.filter((l) => !MARKER.test(l.trim()));
       if (e.courseSubject === note.subject && e.courseUrl === courseUrl && toPractice.length === e.toPractice.length) plan.unchanged.push(block);
       else plan.link.push({ exerciseId: e.id, block, courseSubject: note.subject, courseUrl, toPractice });
+      // La compétence du sujet, posée sur la question qu'elle touche déjà (reliée ou inchangée).
+      const tagRows = kairo.tags.filter((t) => t.exerciseId === e.id && t.tag === note.subject);
+      if (tagRows.some((t) => t.mode === "added")) {
+        // déjà posée : rien.
+      } else if (tagRows.some((t) => t.mode === "removed")) {
+        plan.tagsRespected += 1;
+      } else {
+        plan.tags.push({ exerciseId: e.id, tag: note.subject, label: tagLabelFor(note.subject, note.label) });
+      }
       continue;
     }
     // Nouvelle : dans l'entretien de la note qui la cite.
@@ -202,6 +269,8 @@ export function planSync(notes: { subjects: SubjectNote[]; interviews: Interview
       courseSubject: note.subject,
       courseUrl,
       importKey: `vault:${block}`,
+      // Question nouvelle : sa compétence est posée aussi, sans rien à vérifier (elle n'existait pas).
+      tagLabel: tagLabelFor(note.subject, note.label),
     });
   }
   return plan;

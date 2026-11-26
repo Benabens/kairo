@@ -7,6 +7,7 @@
  * l'un ni l'autre, le volet demande de nommer le sujet. Clavier : c ouvre et ferme (depuis la
  * page), Échap ferme (ou annule la modification), ⌘↵ enregistre.
  */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { formatDateShort } from "@/lib/format";
 import { linkCourseAction, saveCourseAction } from "@/lib/courses/actions";
 import { safeHref } from "@/lib/courses/markdown";
 import { courseOf, sourceLabel, type Course, type CourseHolder } from "@/lib/courses/model";
+import { subjectHref } from "@/lib/subjects/model";
 import { Icon } from "@/components/ui/icons";
 import { CourseMarkdown } from "./course-markdown";
 
@@ -241,6 +243,12 @@ export function CourseSheet({
             <a className="btn btn-ghost btn-sm" href={url} {...(url.startsWith("obsidian:") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
               <Icon name="external" size={14} /> {sourceLabel(url)}
             </a>
+          ) : null}
+          {/* La page n'existe que pour un sujet écrit ou une compétence de question (sinon, 404). */}
+          {course || holder.tags.some((t) => t.key === target.subject) ? (
+            <Link className="btn btn-ghost btn-sm" href={subjectHref(target.subject)}>
+              <Icon name="book" size={14} /> Ouvrir dans Mes compétences
+            </Link>
           ) : null}
           {questionId ? (
             <button type="button" className="ivq-linkbtn crs-push" onClick={() => setRenaming(true)}>

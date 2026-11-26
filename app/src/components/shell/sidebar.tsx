@@ -167,6 +167,7 @@ export function Sidebar() {
         <RailLink href="/echeances" icon="flag" label="Échéances" active={isActive("/echeances")} />
         <RailLink href="/entretiens" icon="interview" label="Entretiens" active={isActive("/entretiens")} />
         <RailLink href="/entrainement" icon="level" label="Entraînement" active={isActive("/entrainement")} />
+        <RailLink href="/competences" icon="book" label="Mes compétences" active={isActive("/competences")} />
         <RailLink href="/leviers" icon="rise" label="Leviers" active={isActive("/leviers")} />
         <RailLink href="/cv" icon="cv" label="Mon CV" active={isActive("/cv")} />
         <RailLink href="/reseau" icon="users" label={network.available ? `Réseau · ${formatCount(network.contacts.length)}` : "Réseau"} active={isActive("/reseau")} />

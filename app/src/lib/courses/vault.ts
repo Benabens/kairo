@@ -9,6 +9,10 @@
  *   Entretiens/<date> — <entreprise>.md
  *                            frontmatter entreprise, date, tour, poste, duree_min ; les questions
  *                            citées par leur bloc (`[[RAG#^q-rag-02]]`).
+ *   CV/<Nom> — prépa entretien.md
+ *                            à la racine du vault (PAS sous Carrière) : un sujet de type PROJET
+ *                            (« Kairo », « Biosynex ») ; son cours est tout le corps de la note
+ *                            (ce qu'elle en dit en entretien), sans le frontmatter ni son H1.
  *
  * Rien n'est écrit ici : `plan.ts` compare avec Kairo, le script écrit. Jamais Kairo → vault.
  */
@@ -36,6 +40,17 @@ export interface SubjectNote {
   /** « Ce que j'en comprends », en Markdown ; null tant que rien n'y est écrit. */
   course: string | null;
   questions: VaultQuestion[];
+}
+
+export interface ProjectNote {
+  /** Chemin depuis la racine du vault (« CV/Kairo — prépa entretien.md »). */
+  file: string;
+  /** La clé de compétence du projet (« kairo »). */
+  subject: string;
+  /** Le nom du projet, tel qu'écrit dans le nom du fichier (« Kairo »). */
+  label: string;
+  /** Tout le corps, sans le frontmatter ni son titre H1 initial ; null si rien n'y reste. */
+  course: string | null;
 }
 
 export interface InterviewNote {
@@ -149,6 +164,20 @@ export function parseSubjectNote(file: string, md: string): SubjectNote {
     }
   }
   return { file, subject, label: (h1?.[1] ?? name).slice(0, 120), course, questions };
+}
+
+/** « <Nom> — prépa entretien » en fin de nom de fichier (tiret ou tiret cadratin, « prépa » ou « prepa »). */
+const PROJECT_SUFFIX = /\s*[—-]\s*pr[ée]pa entretien\s*$/i;
+
+/** Une fiche `CV/<Nom> — prépa entretien.md` : un sujet de type projet. Le cours est tout le corps. */
+export function parseProjectNote(file: string, md: string): ProjectNote {
+  const { body } = splitFrontmatter(md);
+  const stem = (file.split("/").pop() ?? file).replace(/\.md$/i, "");
+  const name = stem.replace(PROJECT_SUFFIX, "").trim() || stem;
+  const subject = tagFromName(name)?.key ?? "";
+  const withoutHeading = body.replace(/^\s*#\s+.+?\s*\n/, "");
+  const course = withoutHeading.trim() || null;
+  return { file, subject, label: name, course };
 }
 
 /** Une note `Entretiens/…` ; null si elle ne dit pas l'entreprise et la date. */

@@ -61,4 +61,16 @@ déployée, compétences posées sur les 11 questions D ONE, synchro jouée, pag
 - [x] 1 · plan + glossaire (26/11)
 - [x] 2 · labo prêt (26/11) : `~/Documents/Claude/Projects/_labo/kairo-competences/lab/competences.html`
   (servi par `python3 -m http.server 8814` depuis `_labo/kairo-competences`). Reco envoyée : 1A + 2B +
-  « Mes compétences » + fil daté. **En attente du choix de Ben** avant l'étape 7.
+  « Mes compétences » + fil daté. Choix de Ben (26/11 23h52) : **1A Carnet** (liste à gauche, sujet à droite), **2C Onglets** (en-tête
+  avec l'état de répétition + S'entraîner, onglets Cours · Questions · Entretiens · Mon CV), nom
+  **« Mes compétences »** (rubriques Compétences / Projets), ajouts en **fil daté** sous le cours.
+- [x] 3 · migration 227 + rollback + tests SQL (45 verts, Postgres local, rejouée après retour arrière)
+- [x] « Fit & motivation » = alias de `behavioral` (tags.ts, sync:training)
+- [x] 5 · MCP : `ajouter_au_cours` (solo), `creer_sujet`, `relier_sujet`, `competences` dans `ajouter_exercices`,
+  filtre `competence` + titres de la personne dans `prochaine_question` / `ou_j_en_suis`, ajouts dans
+  `contexte.cours` ; `npm run verify` vert (727 tests). Guide /mcp, consentement, paquet OpenAI à jour.
+- [ ] 6 · synchro (sous-agent) · [ ] 7 · page (sous-agent, choix 1A + 2C)
+
+Seams des tests (mp-tdd, fixés par l'orchestrateur) : outils MCP par le monde factice
+(`testing/training-db.ts`) ; fonctions pures `lib/subjects/`, `lib/courses/vault.ts`, `sync-plan.ts` ;
+vocabulaire `tags.ts`.

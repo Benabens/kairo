@@ -5,20 +5,27 @@
  *   cd app
  *   npx tsx scripts/sync-carriere.mts --compte <e-mail> [--essai] [--remplacer] [--vault <dossier>] [--env-file .env.local]
  *
- * Lit `Carrière/Sujets/*.md` (un sujet = un cours + ses questions `^q-…`) et `Carrière/Entretiens/*.md`
- * (quel entretien cite quelle question), puis, selon le plan pur `lib/courses/sync-plan.ts` :
- * relie les questions déjà dans Kairo à leur note (lien `obsidian://adv-uri…&block=q-…`, marqueur
- * « Cours : Obsidian › … » retiré d'« À retravailler »), crée les nouvelles dans l'entretien qui
- * les cite, et pousse « Ce que j'en comprends » comme cours du sujet — sans jamais écraser un cours
- * retouché dans Kairo depuis la dernière synchro (`--remplacer` pour l'écraser). Rejouable : ce
- * qui est à jour n'est pas réécrit, rien n'est jamais supprimé.
+ * Lit `Carrière/Sujets/*.md` (un sujet = un cours + ses questions `^q-…`), `Carrière/Entretiens/*.md`
+ * (quel entretien cite quelle question) et `CV/<Nom> — prépa entretien.md` (racine du vault, un
+ * sujet de type PROJET), puis, selon le plan pur `lib/courses/sync-plan.ts` :
+ *   - relie les questions déjà dans Kairo à leur note (lien `obsidian://adv-uri…&block=q-…`,
+ *     marqueur « Cours : Obsidian › … » retiré d'« À retravailler »), crée les nouvelles dans
+ *     l'entretien qui les cite ;
+ *   - pose la compétence du sujet sur chaque question reliée ou créée (`interview_tag`, mode
+ *     « added »），sauf si la personne l'a déjà retirée (mode « removed », respecté, jamais réécrit) ;
+ *   - pousse le cours de chaque sujet (« Ce que j'en comprends », ou tout le corps pour une fiche
+ *     projet du CV) — sans jamais écraser un cours retouché dans Kairo depuis la dernière synchro
+ *     (`--remplacer` pour l'écraser) ; un cours de projet est créé avec `kind: 'project'` (227 ;
+ *     si la colonne n'existe pas encore en prod, retente sans elle et le signale).
+ * Rejouable : ce qui est à jour n'est pas réécrit, rien n'est jamais supprimé.
  *
  * Confidentialité : comme `import-interviews.mts`, la clé service-role ne sert qu'à OUVRIR UNE
  * SESSION du compte nommé ; toutes les lectures et écritures passent par cette session (RLS), puis
  * elle est fermée. La sortie ne montre que des compteurs, les blocs `^q-…` et les sujets — jamais
  * le texte d'un cours ni d'une réponse. `--essai` lit tout et n'écrit rien.
  *
- * Variables : NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
+ * Variables : NEXT_PUBLIC_SUPABASE_URL (ou SUPABASE_URL), NEXT_PUBLIC_SUPABASE_ANON_KEY (ou
+ * SUPABASE_ANON_KEY), SUPABASE_SERVICE_ROLE_KEY.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
@@ -26,7 +33,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { interviewKind, planSync, type KairoState, type SyncPlan } from "../src/lib/courses/sync-plan.ts";
-import { parseInterviewNote, parseSubjectNote, type InterviewNote, type SubjectNote } from "../src/lib/courses/vault.ts";
+import { parseInterviewNote, parseProjectNote, parseSubjectNote, type InterviewNote, type ProjectNote, type SubjectNote } from "../src/lib/courses/vault.ts";
 
 const VAULT_NAME = "Brain";
 const ROOT = "Carrière";
@@ -50,7 +57,7 @@ const vaultDir = resolve(arg("--vault") ?? DEFAULT_VAULT);
 const dry = flag("--essai");
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 
-// 1. Le vault : seulement les .md de Carrière/Sujets et Carrière/Entretiens.
+// 1. Le vault : les .md de Carrière/Sujets, Carrière/Entretiens, et les fiches projet du CV (racine).
 async function notesIn(sub: string): Promise<{ file: string; md: string }[]> {
   const dir = join(vaultDir, ROOT, sub);
   let names: string[];
@@ -61,15 +68,30 @@ async function notesIn(sub: string): Promise<{ file: string; md: string }[]> {
   }
   return Promise.all(names.map(async (n) => ({ file: `${sub}/${n}`, md: await readFile(join(dir, n), "utf8") })));
 }
+const PROJECT_FILE = /\s*[—-]\s*pr[ée]pa entretien\.md$/i;
+/** `CV/<Nom> — prépa entretien.md`, à la racine du vault (PAS sous Carrière) ; dossier absent : aucun. */
+async function projectNotesIn(): Promise<{ file: string; md: string }[]> {
+  const dir = join(vaultDir, "CV");
+  let names: string[] = [];
+  try {
+    names = (await readdir(dir)).filter((n) => PROJECT_FILE.test(n)).sort();
+  } catch {
+    return [];
+  }
+  return Promise.all(names.map(async (n) => ({ file: `CV/${n}`, md: await readFile(join(dir, n), "utf8") })));
+}
 const subjects: SubjectNote[] = (await notesIn("Sujets")).map((n) => parseSubjectNote(n.file, n.md));
 const interviews: InterviewNote[] = (await notesIn("Entretiens"))
   .map((n) => parseInterviewNote(n.file, n.md))
   .filter((n): n is InterviewNote => n !== null);
-console.log(`Vault : ${subjects.length} sujets, ${subjects.reduce((n, s) => n + s.questions.length, 0)} questions, ${interviews.length} entretiens`);
+const projects: ProjectNote[] = (await projectNotesIn()).map((n) => parseProjectNote(n.file, n.md));
+console.log(
+  `Vault : ${subjects.length} sujets, ${subjects.reduce((n, s) => n + s.questions.length, 0)} questions, ${interviews.length} entretiens, ${projects.length} fiches projet (CV)`,
+);
 
-// 2. Une session du compte (jamais en créer un), comme import-interviews.mts.
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+// 2. Une session du compte (jamais en créer un), comme import-interviews.mts et review-account.mts.
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !anonKey || !serviceKey) stop("Variables manquantes : NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (--env-file .env.local).");
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -106,10 +128,11 @@ async function readAll(table: string, cols: string): Promise<Row[]> {
 }
 
 async function readState(): Promise<KairoState> {
-  const [iv, ex, co] = await Promise.all([
+  const [iv, ex, co, tg] = await Promise.all([
     readAll("interview", "id,company,held_on"),
     readAll("interview_exercise", "id,interview_id,position,import_key,to_practice,course_subject,course_url"),
     readAll("subject_course", "id,subject,body,synced_hash"),
+    readAll("interview_tag", "exercise_id,tag,mode"),
   ]);
   const s = (v: unknown) => (typeof v === "string" && v ? v : null);
   return {
@@ -124,15 +147,22 @@ async function readState(): Promise<KairoState> {
       courseUrl: s(r.course_url),
     })),
     courses: co.map((r) => ({ subject: String(r.subject), body: String(r.body ?? ""), syncedHash: s(r.synced_hash) })),
+    tags: tg.map((r) => ({ exerciseId: String(r.exercise_id), tag: String(r.tag), mode: r.mode === "removed" ? ("removed" as const) : ("added" as const) })),
   };
 }
 
 function report(plan: SyncPlan) {
-  const n = (k: string) => plan.courses.filter((c) => c.kind === k).length;
+  const isProject = (c: SyncPlan["courses"][number]) => c.subjectKind === "project";
+  const n = (k: string) => plan.courses.filter((c) => c.kind === k && !isProject(c)).length;
+  const np = (k: string) => plan.courses.filter((c) => c.kind === k && isProject(c)).length;
   console.log(
     `Cours : ${n("create")} à créer, ${n("update")} à mettre à jour, ${n("same")} à jour, ${n("empty")} vides dans le vault, ${n("conflict")} gardés (retouchés dans Kairo)`,
   );
+  console.log(
+    `Projets (CV) : ${np("create")} à créer, ${np("update")} à mettre à jour, ${np("same")} à jour, ${np("conflict")} gardés (retouchés dans Kairo)`,
+  );
   console.log(`Questions : ${plan.link.length} à relier, ${plan.create.length} à créer, ${plan.unchanged.length} déjà à jour · entretiens à créer : ${plan.interviews.length}`);
+  console.log(`Compétences : ${plan.tags.length + plan.create.length} à poser, ${plan.tagsRespected} retirées par toi respectées (jamais réécrites)`);
   for (const l of plan.link) console.log(`  ↔ ${l.block}`);
   for (const c of plan.create) console.log(`  + ${c.block}`);
   for (const w of plan.warnings) console.log(`  ! ${w}`);
@@ -184,9 +214,10 @@ async function write(plan: SyncPlan): Promise<void> {
       .select("id")
       .single();
     fail(`Question ${c.block}`, error);
+    const exerciseId = String((data as Row).id);
     if (c.answer?.trim()) {
       const { error: aErr } = await sb.from("interview_answer").insert({
-        exercise_id: String((data as Row).id),
+        exercise_id: exerciseId,
         label: "En entretien",
         language: "text",
         code: c.answer.trim().slice(0, 100_000),
@@ -194,6 +225,9 @@ async function write(plan: SyncPlan): Promise<void> {
       });
       fail(`Réponse de ${c.block}`, aErr);
     }
+    // La compétence de la question nouvelle : posée aussi, rien à vérifier (elle n'existait pas).
+    const { error: tagErr } = await sb.from("interview_tag").insert({ exercise_id: exerciseId, tag: c.courseSubject, label: c.tagLabel, mode: "added" });
+    fail(`Compétence de ${c.block}`, tagErr);
   }
   // Questions déjà là : le lien de cours, et le marqueur retiré. Rien d'autre.
   for (const l of plan.link) {
@@ -203,14 +237,26 @@ async function write(plan: SyncPlan): Promise<void> {
       .eq("id", l.exerciseId);
     fail(`Lien de ${l.block}`, error);
   }
-  // Les cours, repris du vault.
+  // Les compétences à ajouter sur des questions déjà dans Kairo (reliées ou inchangées).
+  for (const t of plan.tags) {
+    const { error } = await sb.from("interview_tag").insert({ exercise_id: t.exerciseId, tag: t.tag, label: t.label, mode: "added" });
+    fail(`Compétence ${t.tag} de ${t.exerciseId}`, error);
+  }
+  // Les cours, repris du vault (compétences) ou des fiches projet du CV.
   for (const c of plan.courses) {
     if (c.kind !== "create" && c.kind !== "update") continue;
-    const row = { label: c.label.slice(0, 120), body: c.body, origin: "vault", source_url: c.sourceUrl, synced_hash: c.hash };
-    const { error } =
+    const row: Row = { label: c.label.slice(0, 120), body: c.body, origin: "vault", source_url: c.sourceUrl, synced_hash: c.hash };
+    if (c.kind === "create" && c.subjectKind === "project") row.kind = "project";
+    const run = () =>
       c.kind === "create"
-        ? await sb.from("subject_course").insert({ subject: c.subject, ...row })
-        : await sb.from("subject_course").update(row).eq("subject", c.subject);
+        ? sb.from("subject_course").insert({ subject: c.subject, ...row })
+        : sb.from("subject_course").update(row).eq("subject", c.subject);
+    let { error } = await run();
+    if (error && row.kind && (error.code === "PGRST204" || error.code === "42703")) {
+      console.log(`  ! colonne "kind" absente de subject_course (227 pas encore en prod) : cours « ${c.subject} » créé sans sa sorte`);
+      delete row.kind;
+      ({ error } = await run());
+    }
     fail(`Cours ${c.subject}`, error);
   }
 }
@@ -218,13 +264,14 @@ async function write(plan: SyncPlan): Promise<void> {
 let exit = 0;
 try {
   const state = await readState();
-  const plan = planSync({ subjects, interviews }, state, { vault: VAULT_NAME, root: ROOT, hash, replace: flag("--remplacer") });
+  const plan = planSync({ subjects, interviews, projects }, state, { vault: VAULT_NAME, root: ROOT, hash, replace: flag("--remplacer") });
   report(plan);
   if (dry) console.log("Essai : rien n'a été écrit.");
   else {
     await write(plan);
-    const after = planSync({ subjects, interviews }, await readState(), { vault: VAULT_NAME, root: ROOT, hash });
-    const pending = after.link.length + after.create.length + after.courses.filter((c) => c.kind === "create" || c.kind === "update").length;
+    const after = planSync({ subjects, interviews, projects }, await readState(), { vault: VAULT_NAME, root: ROOT, hash });
+    const pending =
+      after.link.length + after.create.length + after.tags.length + after.courses.filter((c) => c.kind === "create" || c.kind === "update").length;
     console.log(pending ? `! ${pending} écriture(s) encore en attente après la synchro : relance-la.` : `✓ Synchro faite pour ${email} : tout est à jour.`);
     if (pending) exit = 1;
   }

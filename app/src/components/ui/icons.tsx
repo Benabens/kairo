@@ -221,6 +221,8 @@ const PATHS = {
   ),
   external: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
   level: <path d="M5 19V13M12 19V8M19 19V4" />,
+  // « Mes compétences » : un carnet ouvert.
+  book: <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13zM7 8h1.5M16 8h1.5M7 11h1.5" />,
   refresh: <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />,
   arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
   x: <path d="M18 6 6 18M6 6l12 12" />,
