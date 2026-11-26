@@ -418,19 +418,30 @@ _Avoid_ : note de prépa, fiche perso
 ### Entraînement : le cours de la personne
 
 **Sujet** :
-Ce que la personne étudie pour ses entretiens (RAG, Fit & motivation, Probabilités) ; un sujet porte le nom d'une compétence des questions, et une question en touche un ou plusieurs.
-_Avoid_ : thème, matière, chapitre
+Ce que la personne prépare pour ses entretiens ; il porte le nom d'une compétence des questions, et une question en touche un ou plusieurs. Deux sortes : une **compétence** (RAG, TypeScript, Fit / comportemental, Probabilités) ou un **projet** (Kairo, Biosynex : ce qu'elle en dit en entretien). Ses sujets sont ceux qu'elle a écrits et les compétences de ses questions.
+_Avoid_ : thème, matière, chapitre, tag (dans l'interface)
 
 **Cours** (d'un sujet) :
-Ce que la personne a écrit, avec ses mots, sur un sujet : ce qu'elle en comprend. Un seul par sujet ; c'est contre lui (et son parcours) que Claude juge une réponse.
+Ce que la personne a écrit, avec ses mots, sur un sujet : ce qu'elle en comprend (pour un projet : ce qu'elle en dit en entretien). Un seul par sujet, modifiable ; c'est contre lui, ses ajouts et son parcours que Claude juge une réponse.
 _Avoid_ : fiche (réservé aux fiches de veille et d'entreprise), notes (réservé aux notes d'une question), leçon, résumé
+
+**Ajout au cours** :
+Un morceau daté qui s'ajoute à un cours après coup, dans l'app ou avec Claude en séance : ce qu'elle vient de comprendre ou de rater. Il ne réécrit jamais le cours et la synchro du vault n'y touche pas.
+_Avoid_ : note (réservé à la Note d'un passage et aux notes d'une question), commentaire, ajout de préparation (réservé à une entreprise)
+
+**Ligne liée** (d'un sujet) :
+Une ligne de Mon CV que la personne relie à un sujet : là où elle s'en est servie. Jamais déduite.
+_Avoid_ : preuve, référence
+
+**Entretiens d'un sujet** :
+Les entretiens où une question du sujet est tombée.
 
 **Lien de cours** (d'une question) :
 Ce qui relie une question à un cours : son sujet et, en option, l'adresse de l'endroit exact où la personne l'a travaillée ailleurs (une note Obsidian au bloc près, une page). Sans lien posé, une question prend le cours d'une de ses compétences.
 _Avoid_ : référence, source (réservé aux questions vues en vrai)
 
 **Synchro du vault** :
-La copie, à la demande, des notes « Carrière » d'un vault Obsidian vers Kairo : les questions (par leur identifiant de bloc), leur lien de cours et le cours de chaque sujet. Toujours du vault vers Kairo, jamais l'inverse ; elle n'écrase jamais un cours retouché dans Kairo depuis la dernière synchro.
+La copie, à la demande, des notes « Carrière » d'un vault Obsidian vers Kairo : les questions (par leur identifiant de bloc), leur compétence et leur lien de cours, le cours de chaque sujet, et les fiches « prépa entretien » du CV comme sujets de type projet. Toujours du vault vers Kairo, jamais l'inverse ; elle n'écrase jamais un cours retouché dans Kairo depuis la dernière synchro.
 _Avoid_ : import (réservé à l'import d'une base locale d'entretiens), sauvegarde
 
 ### Mon CV : adapter le CV à une offre
