@@ -109,6 +109,7 @@ export async function unlinkLineAction(subject: string, cvLineId: string): Promi
     return { ok: true, value: null };
   }
   return settle(async () => {
+    if (!(await accountId(sb))) throw new Error(NO_SESSION);
     await db.unlinkLine(sb, s.key, cvLineId);
     return null;
   });
