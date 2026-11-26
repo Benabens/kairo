@@ -1,0 +1,45 @@
+{
+  "_": "Généré par emails/src/build.tsx (npm run build dans emails/) : ne pas modifier à la main.",
+  "digest": {
+    "title": "Tes meilleures offres du jour",
+    "why": "Les nouvelles offres à ton seuil de {{threshold}} ou plus, les mieux notées d'abord.",
+    "whySoon": "Les nouvelles offres à ton seuil de {{threshold}} ou plus, les échéances proches d'abord.",
+    "soon": "Clôture bientôt",
+    "best": "Les mieux notées",
+    "cta": "Voir tout dans l'Inbox",
+    "footer": "Tu reçois cet e-mail une fois par jour parce que tu l'as activé dans Réglages.",
+    "settings": "Changer le seuil",
+    "unsubscribe": "Ne plus le recevoir"
+  },
+  "gmail": {
+    "subject": "Reconnecte Gmail à Kairo",
+    "preheader": "Courrier ne voit plus ta boîte. Reconnecte-la : Kairo rattrape tout seul la période manquée.",
+    "title": "Gmail n'est plus connecté",
+    "why": "L'autorisation que tu as donnée à Kairo pour lire ta boîte Gmail a été retirée ou a expiré.",
+    "detail": "Tant que Gmail n'est pas reconnecté, Courrier ne voit plus les réponses des recruteurs. Dès que tu le reconnectes, Kairo rattrape tout seul la période manquée.",
+    "cta": "Reconnecter Gmail",
+    "footer": "Kairo lit ta boîte en lecture seule. Pour arrêter, déconnecte Gmail dans Courrier."
+  },
+  "ops": {
+    "footer": "Kairo (ops) · e-mail technique, envoyé au propriétaire seulement.",
+    "railway": "https://railway.com/project/048a0378-e586-4674-bb07-f25b156f9c88"
+  },
+  "tiers": {
+    "hi": {
+      "fg": "#54c57a",
+      "bg": "#16271f"
+    },
+    "mid": {
+      "fg": "#6aaaea",
+      "bg": "#19232f"
+    },
+    "low": {
+      "fg": "#eaae57",
+      "bg": "#2b241a"
+    },
+    "min": {
+      "fg": "#ef6567",
+      "bg": "#2c191c"
+    }
+  }
+}

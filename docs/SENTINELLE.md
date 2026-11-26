@@ -23,7 +23,7 @@ fait le § 4.
 | `checkout` | **libre** | chaque heure | Le compte sans abonnement est gardé sur `/abonnement` ; la page montre 9 € et 79 € ; « S'abonner » ouvre Stripe Checkout en **LIVE** (`cs_live_…`) au bon montant (mensuel les heures paires, annuel les impaires), lu dans toutes les frames visibles du récapitulatif Stripe. Arrêt sur la page de Stripe : aucune carte, aucun paiement. |
 | `pages` | **abonné** | chaque heure | Aujourd'hui, Inbox, une fiche d'offre, Pipeline, Entreprises, Entraînement, Courrier, Mon CV s'ouvrent à leur adresse, sans réponse 5xx (Vercel ou Supabase), sans erreur de console, sans l'écran « Quelque chose a lâché », sous 10 s chacun. |
 | `wishlist` | **abonné** | chaque heure | Sur la fiche d'une offre : « Ajouter à la Wishlist », candidature constatée via la Data API sous la RLS du compte, puis « Annuler », disparition constatée de la même façon, puis la fiche repropose « Ajouter à la Wishlist ». |
-| `history` | — | chaque heure | Le passage est enregistré en base (`sentinel_record`). Avertissement si l'état n'est pas durable (bucket ou clé absents) : sans lui, ni série d'échecs (donc ni alerte), ni session gardée, et aucune reconnexion par e-mail hors des étapes `email-*` (le plafond sur 24 h ne compterait rien) ; le résumé ne part qu'à son heure. |
+| `history` | — | chaque heure | Le passage est enregistré en base (`sentinel_record`). Avertissement si l'état n'est pas durable (bucket ou clé absents) : sans lui, ni série d'échecs (donc ni alerte), ni session gardée, et aucune reconnexion par e-mail hors des étapes `email-*` (le plafond sur 24 h ne compterait rien) ; le point du jour (semaine du lundi, rappel) ne se fait qu'à son heure. |
 
 Après un premier échec, une étape « toutes les 4 h » rejoue **une fois** l'heure suivante, pour
 que « deux échecs de suite » prenne une heure et pas huit. Au-delà, elle reprend son rythme.
@@ -33,18 +33,27 @@ premier passage ; une inscription répétée créerait des comptes à effacer �
 connexion Google de bout en bout (§ 6) ; le paiement complet (§ 6) ; les écrans qui lancent de
 l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est touché.
 
-## 2. Alertes, résumé, historique
+## 2. Alertes, semaine, historique
 
-- **Alerte** : au 2e échec de suite d'une étape (`SENTINELLE_FAILS_BEFORE_ALERT`), UN e-mail à
-  `KAIRO_ALERT_TO` (variable, jamais dans le code) : l'étape, sa phrase (ex. « après le passage du
-  faux scanner… retour sur /login?error=invalid… exactement le bug du 29/10 »), sa durée, la page,
-  et la **capture** jointe (`<étape>.png`). Une seule alerte par série ; « rétabli » au premier
-  passage au vert. La série n'est marquée alertée qu'après acceptation par Resend ; sinon le
+Tous ces e-mails suivent le gabarit commun des e-mails techniques (`emails/`, `src/templates.ts`,
+`docs/EMAIL.md`), en HTML et en texte, expéditeur `KAIRO_OPS_FROM` (« Kairo (ops) »).
+
+- **Panne** : au 2e échec de suite d'une étape (`SENTINELLE_FAILS_BEFORE_ALERT`), UN e-mail à
+  `KAIRO_ALERT_TO` (variable, jamais dans le code), objet « Panne : <étape> » : l'étape, sa phrase
+  (ex. « après le passage du faux scanner… retour sur /login?error=invalid… exactement le bug du
+  29/10 »), sa durée, la page, et un **lien signé vers la capture** (7 jours ; avant le 24/11/2026,
+  une pièce jointe de près de 2 Mo). La capture est gardée dans le bucket de l'état, sous
+  `captures/<AAAAMMJJ>-<HHMM>-<étape>.png`, et purgée après 8 jours par la sentinelle elle-même
+  (Railway n'a pas de règle de cycle de vie) ; sans bucket, l'e-mail dit qu'elle n'est pas gardée.
+  Une seule alerte par série ; « Rétabli : <étape> » au premier passage au vert. La série n'est marquée alertée qu'après acceptation par Resend ; sinon le
   passage suivant réessaie. Le journal `mail` donne le statut `accepted` et l'identifiant Resend
   (jamais l'adresse), tandis que `mail.failed` explique un refus ou une réponse incomplète.
-- **Résumé quotidien** : au premier passage après 06:00 UTC, les 24 dernières heures par étape
-  (au vert / passages, échecs, avertissements, médiane, max), ce qui est encore en panne, les
-  e-mails de connexion consommés.
+- **Le lundi, la semaine** (décision de Ben, 24/11/2026) : au premier passage après 06:00 UTC
+  (`SENTINELLE_DIGEST_HOUR_UTC`), les 7 derniers jours par étape (au vert / passages, échecs,
+  avertissements, médiane, max, dernier signal), ce qui est encore en panne, les e-mails de
+  connexion consommés. **Les autres jours, rien quand tout est vert** ; seulement un rappel
+  « Toujours en panne : <étapes> » quand une étape alertée est encore rouge (plus de résumé
+  quotidien : il partait tous les jours, même au vert).
 - **Historique** : table `sentinel_run` (90 jours), lue dans Réglages › Santé : état et durée
   médiane de chaque étape, 24 derniers passages. Ni capture ni adresse complète en base : le détail d'un échec cite au plus l'origine et le
   chemin d'une page (jamais de paramètre, d'ancre ni de jeton : `safeUrl`).
@@ -70,7 +79,8 @@ l'IA (copilote, fiches du CV, jury, Capture) — aucun de leurs boutons n'est to
 - **RLS et paywall tels quels** : la sentinelle lit et écrit comme ses comptes (clé publique +
   leur jeton), jamais en service-role ; elle ne voit rien du compte de Ben.
 - **Secrets** : seulement des variables Railway. L'état (séries d'échecs, cookies des deux
-  comptes, 72 derniers passages) est chiffré AES-256-GCM dans le bucket Railway
+  comptes, 180 derniers passages — une semaine et de la marge, compactés : ni phrase d'étape au
+  vert ni adresse de page) est chiffré AES-256-GCM dans le bucket Railway
   `kairo-sentinelle-state`, hors de Supabase (un moniteur ne range pas sa mémoire chez ce qu'il
   surveille). Jamais un lien, un code ou un jeton dans un journal, un e-mail ou la base.
 - **Aucun défi contourné** : si `/login` affiche un jour un Turnstile, l'étape passe en
@@ -125,7 +135,7 @@ affiché ni écrit sur disque. Vérifier d'abord l'existant avec `railway servic
 | `SENTINELLE_ABONNE_PASSWORD` | secret aléatoire | posé par `setup-password-accounts.sh` |
 | `RESEND_API_KEY` | clé d'envoi (secret) | déjà requise pour alertes/résumé ; ne permet pas nécessairement la lecture |
 | `KAIRO_ALERT_TO` | l'adresse d'alerte de Ben | la même que sur `kairo-scan` (`${{kairo-scan.KAIRO_ALERT_TO}}`) |
-| `KAIRO_ALERT_FROM` | `Kairo <alertes@kairocareer.app>` | comme `kairo-scan` |
+| `KAIRO_OPS_FROM` | `Kairo (ops) <ops@kairocareer.app>` | comme `kairo-scan` (à défaut : `KAIRO_ALERT_FROM`) |
 | `SENTINELLE_STATE_KEY` | `openssl rand -base64 32` (secret) | **généré par Ben** ; perdue = la sentinelle repart de zéro, rien d'autre |
 | `BUCKET_ENDPOINT` | `${{kairo-sentinelle-state.ENDPOINT}}` | référence au bucket |
 | `BUCKET_NAME` | `${{kairo-sentinelle-state.BUCKET}}` | référence |
@@ -145,7 +155,7 @@ fixe pour la fiche et la Wishlist ; sinon la plus récente que le compte voit),
 `SENTINELLE_RESEND_READ_KEY` (clé de lecture séparée ; absente, les étapes e-mail sont sautées),
 `KAIRO_LANDING_URL` / `KAIRO_APP_URL` (défauts : les adresses de prod ; pour un essai local),
 `SENTINELLE_GOOGLE_REDIRECT_URI` (défaut : `SUPABASE_URL/auth/v1/callback`),
-`BUCKET_REGION` (défaut `auto`), `KAIRO_ALERT_FROM` (défaut ci-dessus).
+`BUCKET_REGION` (défaut `auto`), `KAIRO_OPS_FROM` (défaut ci-dessus).
 
 Aucune variable absente n'empêche le démarrage : l'étape qui en dépend passe en « skip » ou en
 avertissement (sans `SENTINELLE_GOOGLE_CLIENT_ID`, `google` reste en avertissement ; sans
@@ -173,7 +183,7 @@ Chez Resend, **chaque e-mail reçu compte dans le quota comme un e-mail envoyé*
 connexion par e-mail de la sentinelle coûte donc 2. Au rythme par défaut (un e-mail toutes les
 2 h, lien et code alternés) : 12 e-mails, soit **24 unités par jour** sur 100 ; au plus 32 au
 plafond de 16 e-mails (`SENTINELLE_EMAIL_DAILY_MAX`, reconnexions comprises), plus les alertes
-et le résumé envoyés.
+envoyées (et la semaine, le lundi).
 
 | Option | Coût | DNS | Remarque |
 |---|---|---|---|

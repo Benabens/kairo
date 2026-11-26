@@ -22,9 +22,9 @@ const API = `https://api.supabase.com/v1/projects/${REF}/config/auth`;
 
 /** Gabarit → champs de la Management API, objet, type porté par le lien. */
 export const TEMPLATES = [
-  { file: "magic_link.html", key: "magic_link", subject: "Ton lien et ton code pour entrer dans Kairo", type: "email", code: true },
-  { file: "confirmation.html", key: "confirmation", subject: "Ton lien et ton code pour créer ton compte Kairo", type: "email", code: true },
-  { file: "invite.html", key: "invite", subject: "Ton invitation à entrer dans Kairo", type: "invite", code: false },
+  { file: "magic_link.html", key: "magic_link", subject: "Ton code Kairo : {{ .Token }}", type: "email", code: true },
+  { file: "confirmation.html", key: "confirmation", subject: "Ton code Kairo : {{ .Token }}", type: "email", code: true },
+  { file: "invite.html", key: "invite", subject: "Ton invitation à Kairo", type: "invite", code: false },
 ];
 const OTP_LENGTH = 6; // l'e-mail annonce « 6 chiffres » ; l'app accepte 6 à 10 (lib/auth-link.ts)
 

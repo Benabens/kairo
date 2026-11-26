@@ -98,7 +98,11 @@ def test_un_seul_email_est_reserve_et_envoye_par_incident():
         assert connect.notify_reconnect(IncidentDb(), OWNER, post=post)
     assert len(sent) == 1
     assert sent[0][1]["json"]["to"] == ["person@example.test"]
-    assert "rattrapera automatiquement" in sent[0][1]["json"]["text"]
+    body = sent[0][1]["json"]
+    assert body["subject"] == "Reconnecte Gmail à Kairo"
+    assert "https://app.kairocareer.app/courrier" in body["text"]
+    assert 'href="https://app.kairocareer.app/courrier"' in body["html"]
+    assert "{{" not in body["html"]
 
 
 def test_le_jeton_ne_se_descelle_que_pour_son_compte_et_avec_sa_cle():

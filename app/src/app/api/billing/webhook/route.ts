@@ -75,8 +75,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   // `applied` n'est vrai qu'une fois par événement (billing_event) : un seul e-mail, même si Stripe rejoue.
   let mailed = false;
   if (data === true && event.type === "checkout.session.completed" && update.email) {
-    const chosen = event.data.object.metadata?.interval;
-    mailed = await sendMail(update.email, subscriptionConfirmationMail({ site: siteUrl(), interval: isBillingInterval(chosen) ? chosen : "monthly" }));
+    const session = event.data.object;
+    const chosen = session.metadata?.interval;
+    mailed = await sendMail(
+      update.email,
+      subscriptionConfirmationMail({ site: siteUrl(), interval: isBillingInterval(chosen) ? chosen : "monthly", paidCents: session.amount_total }),
+    );
   }
   return NextResponse.json({ received: true, applied: data === true, type: event.type, user: userId, mailed });
 }

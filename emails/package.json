@@ -1,0 +1,30 @@
+{
+  "name": "kairo-emails",
+  "private": true,
+  "type": "module",
+  "description": "Gabarit commun des 9 e-mails de Kairo (React Email, direction « Nuit ») : source des gabarits générés pour Supabase, l'app, le scraper, la sentinelle et la sauvegarde.",
+  "scripts": {
+    "build": "tsx src/build.tsx",
+    "check": "tsx src/build.tsx --check",
+    "logos": "node scripts/logos.mjs",
+    "shots": "node scripts/shots.mjs",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-email/components": "1.0.12",
+    "@react-email/render": "2.3.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@types/culori": "4.0.1",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "culori": "4.0.2",
+    "playwright": "1.65.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

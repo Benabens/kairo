@@ -22,7 +22,8 @@ export interface Config {
   /** Clé Resend qui LIT les e-mails reçus par les comptes de la sentinelle. */
   resendReadKey: string | null;
   alertTo: string | null;
-  alertFrom: string;
+  /** Expéditeur des e-mails techniques : KAIRO_OPS_FROM, à défaut KAIRO_ALERT_FROM. */
+  opsFrom: string;
   /** Clé AES-256 de l'état (32 octets, base64). */
   stateKey: Buffer | null;
   bucket: { endpoint: string; name: string; accessKeyId: string; secretAccessKey: string; region: string } | null;
@@ -113,7 +114,7 @@ export function loadConfig(env: Env = process.env): Config {
     // La lecture est donc opt-in : sans clé dédiée, les étapes email-* sont sautées.
     resendReadKey: str(env, "SENTINELLE_RESEND_READ_KEY"),
     alertTo: email(env, "KAIRO_ALERT_TO"),
-    alertFrom: str(env, "KAIRO_ALERT_FROM") ?? "Kairo <alertes@kairocareer.app>",
+    opsFrom: str(env, "KAIRO_OPS_FROM") ?? str(env, "KAIRO_ALERT_FROM") ?? "Kairo (ops) <ops@kairocareer.app>",
     stateKey: stateKey(env),
     bucket: bucket(env),
     google: {

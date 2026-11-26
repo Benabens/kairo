@@ -6,10 +6,12 @@
 import type { Config } from "./config.js";
 import { type RunRecord, STEP_LABELS } from "./types.js";
 
+/** Un e-mail technique, toujours en HTML et en texte (gabarit commun, `templates.ts`). Plus de
+ * pièce jointe : la capture d'une panne est un lien signé vers le bucket (`store.ts`). */
 export interface Mail {
   subject: string;
   html: string;
-  attachments?: Array<{ filename: string; content: Buffer }>;
+  text: string;
 }
 
 type FetchLike = typeof fetch;
@@ -23,11 +25,11 @@ export async function sendMail(cfg: Config, mail: Mail, fetchImpl: FetchLike = f
     method: "POST",
     headers: { authorization: `Bearer ${cfg.resendSendKey}`, "content-type": "application/json" },
     body: JSON.stringify({
-      from: cfg.alertFrom,
+      from: cfg.opsFrom,
       to: [cfg.alertTo],
       subject: mail.subject,
       html: mail.html,
-      attachments: (mail.attachments ?? []).map((a) => ({ filename: a.filename, content: a.content.toString("base64") })),
+      text: mail.text,
     }),
     signal: AbortSignal.timeout(20_000),
   });

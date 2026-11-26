@@ -14,7 +14,8 @@
 #   BACKUP_AGE_RECIPIENT   clé publique age (age1…)
 #   BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY,
 #   BACKUP_S3_REGION       bucket Railway « kairo-backups » (références de variables)
-#   RESEND_API_KEY, KAIRO_ALERT_TO, KAIRO_ALERT_FROM   alerte d'échec (sans elles : le journal)
+#   RESEND_API_KEY, KAIRO_ALERT_TO, KAIRO_OPS_FROM     alerte d'échec (sans elles : le journal)
+#                          sur le gabarit commun des e-mails techniques (alert.json, généré par emails/)
 # Répétition sans bucket : RCLONE_CONFIG_BACKUPS_TYPE=local et BACKUP_S3_BUCKET=<dossier>.
 set -euo pipefail
 
@@ -23,16 +24,24 @@ KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
 PREFIX=kairo
 PORT=${BACKUP_SCRATCH_PORT:-54329}  # Postgres jetable de la restauration d'essai
 
+# esc <valeur> : prête pour une chaîne JSON (\ et "), puis pour le remplacement de sed (\, &
+# et le délimiteur |). Par sed et non par ${v//…} : bash 5.2 lit & dans un remplacement.
+esc() { printf '%s' "$1" | sed -e 's/[\\"]/\\&/g' -e 's/[\\&|]/\\&/g'; }
+
+# alert <étape> : l'e-mail d'échec, corps tout fait (alert.json : objet, HTML et texte) où ne
+# reste à poser que l'expéditeur, le destinataire et le nom de l'étape (un nom fixe de ce script).
 alert() {
-  echo "✗ $1" >&2
+  echo "✗ étape « $1 »" >&2
   if [[ -z "${RESEND_API_KEY:-}" || -z "${KAIRO_ALERT_TO:-}" ]]; then
     echo "Pas de RESEND_API_KEY / KAIRO_ALERT_TO : échec dit dans le journal seulement." >&2
     return 0
   fi
-  local code
-  code=$(curl -sS -o /dev/null -w '%{http_code}' https://api.resend.com/emails \
-    -H "Authorization: Bearer $RESEND_API_KEY" -H "Content-Type: application/json" \
-    -d "{\"from\":\"${KAIRO_ALERT_FROM:-Kairo <onboarding@resend.dev>}\",\"to\":[\"$KAIRO_ALERT_TO\"],\"subject\":\"Kairo : la sauvegarde de la nuit a échoué\",\"text\":\"La sauvegarde de la base n'a pas abouti ($1). Journal : Railway, projet kairo, service kairo-backup (docs/BACKUP.md).\"}") || code=injoignable
+  local code from=${KAIRO_OPS_FROM:-${KAIRO_ALERT_FROM:-Kairo (ops) <ops@kairocareer.app>}}
+  code=$(sed -e "s|__FROM__|$(esc "$from")|" -e "s|__TO__|$(esc "$KAIRO_ALERT_TO")|" \
+      -e "s|__STAGE__|$(esc "$1")|g" "$HERE/alert.json" \
+    | curl -sS -o /dev/null -w '%{http_code}' https://api.resend.com/emails \
+      -H "Authorization: Bearer $RESEND_API_KEY" -H "Content-Type: application/json" \
+      --data-binary @-) || code=injoignable
   echo "Alerte d'échec : Resend $code" >&2
 }
 
@@ -53,7 +62,7 @@ cleanup() {
   if [[ -f "$WORK/pg/postmaster.pid" ]]; then pg_ctl -D "$WORK/pg" -m immediate -w stop >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
-trap 'status=$?; (( status == 0 )) || alert "étape « $STAGE »"; cleanup; exit $status' EXIT
+trap 'status=$?; (( status == 0 )) || alert "$STAGE"; cleanup; exit $status' EXIT
 # Processus 1 du conteneur : sans piège, bash ignorerait le SIGTERM de Railway (arrêt du service).
 trap 'exit 143' TERM INT
 

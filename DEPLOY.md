@@ -70,6 +70,7 @@ dans `app/src`.
 | `STRIPE_SECRET_KEY` · `STRIPE_WEBHOOK_SECRET` · `BILLING_RPC_SECRET` · `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | optionnelles | paiement (`docs/BILLING.md`). En mode test au 09/10 ; en live, elles viennent de `scripts/setup-stripe-live.sh` (marqueur `KAIRO_STRIPE_LIVE`), plus de `.env.local` |
 | `KAIRO_APPLY_PROFILE_KEY` | optionnelle | chiffre les réponses sensibles du profil candidat (`docs/APPLY-CLOUD.md`) ; même valeur que sur Railway |
 | `RESEND_API_KEY` · `KAIRO_MAIL_FROM` | optionnelles | e-mail de confirmation de commande ; attendent le domaine Resend (`docs/DOMAIN.md` § 3) |
+| `KAIRO_UNSUB_SECRET` | posée à la main, **pas** par `deploy.sh` | signe le lien « Ne plus recevoir » du résumé du jour (`/desinscription`, `/api/alerts/unsubscribe`) ; MÊME valeur que sur Railway `kairo-digest` (Bitwarden `kairo`) : `vercel env add KAIRO_UNSUB_SECRET production --sensitive`. Absente : tout lien signé est refusé (« lien non valable ») ; côté Railway, sans elle le résumé n'a ni lien signé ni en-tête et renvoie à Réglages |
 | `TURNSTILE_SITE_KEY` | optionnelle | CAPTCHA de `/login` (clé de site, publique) ; va de pair avec le réglage Supabase (`docs/ABUSE-LIMITS.md`) |
 | `ANTHROPIC_API_KEY` | à ne pas poser | encore dans la liste blanche de `deploy.sh`, mais Vercel n'appelle aucun LLM : la clé vit sur Railway (`docs/LLM-WORKER.md`) |
 

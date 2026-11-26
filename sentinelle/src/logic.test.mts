@@ -2,18 +2,19 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { acknowledgeAlerts, decide, digestDue } from "./alerts.js";
+import { acknowledgeAlerts, decide, digestKind } from "./alerts.js";
 import { loadConfig } from "./config.js";
 import { checkGoogleRedirect, readGoogleScreen } from "./google.js";
 import { addressOf, parseLoginEmail } from "./mail.js";
 import { runPayload, sendMail } from "./notify.js";
-import { alertMail, digestMail, summarize } from "./render.js";
+import { alertMail, recoveredMail, reminderMail, summarize, weeklyMail } from "./render.js";
 import { accessTokenFrom } from "./rest.js";
 import { planRun } from "./schedule.js";
 import { decryptState, emailsInLastDay, emptyState, encryptState, KEEP_RUNS, noteLoginEmail, parseState, pushRun } from "./state.js";
 import { judge, PROBES } from "./steps/callback.js";
 import { formatStripeDiagnostic, stripeAmount, stripeCheckoutProof, stripeInitEvidence, stripePriceShown } from "./steps/checkout.js";
 import { SIGNIN_LINK, SIGNUP_LINK } from "./steps/landing.js";
+import { captureName, staleKeys } from "./store.js";
 import type { RunRecord, StepResult } from "./types.js";
 
 const APP = "https://app.kairocareer.app";
@@ -202,22 +203,33 @@ describe("decide : deux échecs de suite, une alerte par série", () => {
     assert.deepEqual(d.alerts, []);
     assert.equal(state.streaks["email-code"]?.failures, 0);
   });
-  it("le résumé part une fois par jour, après l'heure dite", () => {
+  it("le point du jour : une fois par jour après l'heure dite, la semaine le lundi, un rappel sinon", () => {
     const state = emptyState();
-    assert.equal(digestDue(state, at("2026-11-02T05:17:00Z"), 6), false);
-    assert.equal(digestDue(state, at("2026-11-02T06:17:00Z"), 6), true);
+    // 2026-11-02 est un lundi.
+    assert.equal(digestKind(state, at("2026-11-02T05:17:00Z"), 6), null);
+    assert.equal(digestKind(state, at("2026-11-02T06:17:00Z"), 6), "weekly");
     state.digestDay = "2026-11-02";
-    assert.equal(digestDue(state, at("2026-11-02T07:17:00Z"), 6), false);
-    assert.equal(digestDue(state, at("2026-11-03T06:17:00Z"), 6), true);
+    assert.equal(digestKind(state, at("2026-11-02T07:17:00Z"), 6), null);
+    assert.equal(digestKind(state, at("2026-11-03T06:17:00Z"), 6), "reminder");
   });
 });
 
 describe("envoi d'alerte enregistré", () => {
   it("ne confirme l'acceptation que si Resend fournit son identifiant", async () => {
     const cfg = loadConfig({ RESEND_API_KEY: "re_test", KAIRO_ALERT_TO: "ben@example.com" });
-    const mail = { subject: "Sentinelle", html: "<p>rouge</p>" };
-    const accepted = await sendMail(cfg, mail, async () => new Response('{"id":"email_123"}', { status: 200 }));
+    const mail = { subject: "Sentinelle", html: "<p>rouge</p>", text: "rouge" };
+    const sent: Array<Record<string, unknown>> = [];
+    const accepted = await sendMail(cfg, mail, async (_url, init) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response('{"id":"email_123"}', { status: 200 });
+    });
     assert.deepEqual(accepted, { status: "accepted", providerId: "email_123" });
+    // Expéditeur des e-mails techniques, HTML et texte, plus aucune pièce jointe.
+    assert.equal(sent[0]?.from, "Kairo (ops) <ops@kairocareer.app>");
+    assert.equal(sent[0]?.text, "rouge");
+    assert.equal("attachments" in (sent[0] ?? {}), false);
+    assert.equal(loadConfig({ KAIRO_ALERT_FROM: "Kairo <kairo@x>" }).opsFrom, "Kairo <kairo@x>");
+    assert.equal(loadConfig({ KAIRO_OPS_FROM: "Ops <ops@x>", KAIRO_ALERT_FROM: "K <k@x>" }).opsFrom, "Ops <ops@x>");
     await assert.rejects(() => sendMail(cfg, mail, async () => new Response("{}", { status: 200 })), /identifiant/);
     await assert.rejects(() => sendMail(cfg, mail, async () => new Response("{}", { status: 422 })), /422/);
   });
@@ -291,17 +303,34 @@ describe("e-mail de connexion", () => {
   });
 });
 
-describe("gabarits Supabase du dépôt (supabase/templates, lien-scanner du 02/11)", () => {
-  for (const name of ["magic_link.html", "confirmation.html"]) {
-    it(`${name} : le lien de /auth/confirm et le code se lisent`, () => {
-      const raw = readFileSync(new URL(`../../supabase/templates/${name}`, import.meta.url), "utf8");
-      const html = raw.replaceAll("{{ .SiteURL }}", APP).replaceAll("{{ .TokenHash }}", "pkce_abc123").replaceAll("{{ .Token }}", "482913");
-      const parsed = parseLoginEmail({ html, text: null }, APP);
-      assert.equal(parsed.link, `${APP}/auth/confirm?token_hash=pkce_abc123&type=email`);
-      assert.equal(parsed.linkKind, "app-confirm");
-      assert.equal(parsed.code, "482913");
+// Les deux gabarits se lisent : celui d'avant les e-mails v2 (fixtures/login-v1-*, tel qu'en prod
+// jusqu'à ce que Cowork applique les nouveaux) et celui du dépôt (supabase/templates, React Email).
+describe("gabarits de connexion : ancien (v1) et nouveau (v2, supabase/templates)", () => {
+  const fill = (raw: string) =>
+    raw.replaceAll("{{ .SiteURL }}", APP).replaceAll("{{ .TokenHash }}", "pkce_abc123").replaceAll("{{ .Token }}", "482913");
+  const sources = {
+    v1: (name: string) => new URL(`./fixtures/login-v1-${name}`, import.meta.url),
+    v2: (name: string) => new URL(`../../supabase/templates/${name}`, import.meta.url),
+  };
+  for (const [era, at] of Object.entries(sources)) {
+    for (const name of ["magic_link.html", "confirmation.html"]) {
+      it(`${era} ${name} : le lien de /auth/confirm et le code se lisent`, () => {
+        const parsed = parseLoginEmail({ html: fill(readFileSync(at(name), "utf8")), text: null }, APP);
+        assert.equal(parsed.link, `${APP}/auth/confirm?token_hash=pkce_abc123&type=email`);
+        assert.equal(parsed.linkKind, "app-confirm");
+        assert.equal(parsed.code, "482913");
+      });
+    }
+    it(`${era} invite.html : le lien d'invitation se lit`, () => {
+      const parsed = parseLoginEmail({ html: fill(readFileSync(at("invite.html"), "utf8")), text: null }, APP);
+      assert.equal(parsed.link, `${APP}/auth/confirm?token_hash=pkce_abc123&type=invite`);
     });
   }
+  it("v2 : le code se lit aussi dans la version texte que Resend peut joindre à la réception", () => {
+    const html = fill(readFileSync(sources.v2("magic_link.html"), "utf8"));
+    const text = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
+    assert.equal(parseLoginEmail({ html, text }, APP).code, "482913");
+  });
 });
 
 describe("Google : départ vérifié sans se connecter", () => {
@@ -397,19 +426,75 @@ describe("rapports", () => {
       { id: "pages", runs: 2, ok: 1, fail: 1, warn: 0, medianMs: 6000, maxMs: 9000, lastProblem: "Inbox : lente" },
     );
   });
-  it("alerte : étape, phrase, capture jointe ; résumé : compte des passages", () => {
+  const shot = "https://bucket.example/captures/20261102-0817-email-link.png?X-Amz-Signature=abc";
+  it("panne : gabarit commun, étape, phrase échappée, lien signé vers la capture", () => {
     const mail = alertMail(
       [{ ...fail("email-link", "jeton consommé <b>"), screenshot: Buffer.from("png") }],
       { "email-link": 2 },
       APP,
       at("2026-11-02T08:17:00Z"),
+      { "email-link": shot },
     );
-    assert.match(mail.subject, /Connexion par lien/);
+    assert.equal(mail.subject, "Panne : Connexion par lien (avec faux scanner)");
     assert.match(mail.html, /jeton consommé &lt;b&gt;/);
-    assert.equal(mail.attachments?.[0]?.filename, "email-link.png");
+    assert.ok(mail.html.includes(`href="${shot.replaceAll("&", "&amp;")}"`));
+    assert.match(mail.html, /lundi 2 novembre, 08:17 UTC/);
+    assert.match(mail.html, /lang="fr"/);
+    assert.doesNotMatch(mail.html, /\{\{/);
+    assert.match(mail.text, /Voir la capture \(lien valable 7 jours\) : https:\/\/bucket/);
+    assert.equal(mail.html.split('class="btn"').length - 1, 1);
+    // Sans bucket : la capture n'est pas gardée, et l'e-mail le dit.
+    const bare = alertMail([{ ...fail("pages"), screenshot: Buffer.from("png") }], {}, APP, at("2026-11-02T08:17:00Z"));
+    assert.match(bare.text, /Capture prise mais non gardée/);
+  });
+  it("rétabli : sujet court, un bouton vers Santé", () => {
+    const mail = recoveredMail(["checkout"], APP, at("2026-11-02T09:17:00Z"));
+    assert.equal(mail.subject, "Rétabli : Abonnement → Stripe Checkout (sans payer)");
+    assert.ok(mail.html.includes(`href="${APP}/reglages#sante"`));
+  });
+  it("semaine du lundi : compte des passages sur 7 jours ; rappel seulement si une étape alertée est rouge", () => {
     const state = emptyState();
-    state.runs = runs;
-    assert.match(digestMail(state, at("2026-11-02T09:00:00Z"), APP).subject, /1\/2 passages au vert/);
+    state.runs = runs.map((r) => ({ ...r, steps: [...r.steps, { id: "landing" as const, status: "ok" as const, ms: 1200, detail: "" }] }));
+    const week = weeklyMail(state, at("2026-11-02T09:00:00Z"), APP);
+    assert.match(week.subject, /1\/2 passages au vert cette semaine$/);
+    assert.equal(week.html.includes('class="btn"'), false); // un rapport : pas de bouton
+    // L'étape qui a échoué garde son détail ; celles toujours au vert tiennent en une ligne.
+    assert.match(week.text, /Parcours abonné : les écrans\n {2}Au vert 1\/2 · 1 échec/);
+    assert.match(week.text, /Au vert à chaque passage\n {2}Landing → page de connexion · médiane/);
+    assert.doesNotMatch(week.text, /Landing → page de connexion\n {2}Au vert/);
+    assert.equal(reminderMail(state, at("2026-11-03T06:17:00Z"), APP), null);
+    state.streaks.pages = { failures: 5, alertedAt: "2026-11-02T08:17:00Z", lastStatus: "fail", lastAt: "2026-11-03T06:17:00Z" };
+    const reminder = reminderMail(state, at("2026-11-03T06:17:00Z"), APP);
+    assert.equal(reminder?.subject, "Toujours en panne : Parcours abonné : les écrans");
+    assert.match(reminder?.text ?? "", /Inbox : lente/);
+    assert.match(weeklyMail(state, at("2026-11-09T06:17:00Z"), APP).subject, /— 1 en panne$/);
+    // Une étape rouge pas encore alertée (premier échec) n'est pas rappelée.
+    state.streaks.pages = { failures: 1, alertedAt: null, lastStatus: "fail", lastAt: "2026-11-03T06:17:00Z" };
+    assert.equal(reminderMail(state, at("2026-11-03T06:17:00Z"), APP), null);
+  });
+  it("captures : nom sans donnée de compte, purge de ce qui a plus de 8 jours", () => {
+    assert.equal(captureName("email-link", at("2026-11-02T08:17:42Z")), "20261102-0817-email-link.png");
+    const xml =
+      "<ListBucketResult><Contents><Key>captures/a.png</Key><LastModified>2026-10-20T08:00:00.000Z</LastModified></Contents>" +
+      "<Contents><Key>captures/b.png</Key><LastModified>2026-11-01T08:00:00.000Z</LastModified></Contents></ListBucketResult>";
+    assert.deepEqual(staleKeys(xml, at("2026-10-25T00:00:00Z")), ["captures/a.png"]);
+  });
+  it("un passage gardé dans l'état est compacté : ni phrase d'étape au vert, ni adresse de page", () => {
+    const state = emptyState();
+    pushRun(state, {
+      ...runs[0]!,
+      steps: [
+        { id: "pages", status: "ok", ms: 1, detail: "tout va bien", url: "https://app/x" },
+        { id: "checkout", status: "fail", ms: 1, detail: "Stripe muet", url: "https://app/y" },
+      ],
+    });
+    assert.deepEqual(
+      state.runs[0]?.steps.map((s) => [s.detail, "url" in s]),
+      [
+        ["", false],
+        ["Stripe muet", false],
+      ],
+    );
   });
   it("ce qui part en base n'a ni capture ni adresse de page", () => {
     const payload = runPayload(

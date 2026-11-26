@@ -235,7 +235,9 @@ def test_an_alert_carries_only_recent_offers_one_per_posting_and_counts_the_rest
     assert mail["to"] == [OWNER_TO]
     assert mail["subject"] == f"Kairo : {ANNOUNCED} nouvelles offres à 75 ou plus"
     assert "Recent Intern" in text and "Kept Intern" in text and "Edge Intern" in text
-    assert text.count("Bulk Intern") == 17 and "Et 4 autres dans ton Inbox." in text
+    # 5 lignes (91, 90, 85, puis deux à 76), le reste compté ; chaque ligne ouvre la fiche.
+    assert text.count("Bulk Intern") == 2 and f"Et {ANNOUNCED - 5} autres dans ton Inbox." in text
+    assert mail["html"].count('href="https://app.x/offres/') == 5
     for silent in (
         "Old Intern",  # vue il y a cinq jours : un arriéré ne part pas
         "Raw Intern",  # note pas encore corrigée par la faisabilité

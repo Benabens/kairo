@@ -45,23 +45,37 @@ def test_daily_runs_every_step_in_order_and_exits_zero() -> None:
         "offers_health.py head",
         "llm_enqueue.py rescore",
         "rerank.py",
-        "alerts.py",
     ]
 
 
-def test_a_failed_scan_skips_the_ingestion_but_still_ranks_and_alerts() -> None:
+def test_a_failed_scan_skips_the_ingestion_but_still_ranks() -> None:
     # `!cancelled()` : un scan partiel reste à classer, et un profil modifié depuis la veille
-    # doit être rattrapé ; les alertes suivent un classement réussi.
+    # doit être rattrapé.
     run_step, calls = scripted({"run.py": "failed"})
     assert cron.run("daily", run_step, notify=lambda *_: None) == 1
-    assert calls == ["registry_jobs.py before-scan", "run.py", "rerank.py", "alerts.py"]
+    assert calls == ["registry_jobs.py before-scan", "run.py", "rerank.py"]
 
 
-def test_a_failed_ranking_sends_no_alert() -> None:
-    # Sans classement, les doublons du jour ne sont pas élus : une copie cachée partirait.
+def test_no_pass_but_digest_sends_the_daily_email() -> None:
+    # Un e-mail par jour à heure fixe, pour tous les comptes (e-mails v2, 24/11/2026) : ni le
+    # scan ni les passes saison n'écrivent plus, le résumé est sa propre passe.
+    for name in ("daily", "season"):
+        run_step, calls = scripted(outputs={"run.py": {"new": "3"}})
+        cron.run(name, run_step, notify=lambda *_: None)
+        assert "alerts.py" not in calls, name
+    run_step, calls = scripted()
+    assert cron.run("digest", run_step, notify=lambda *_: None) == 0
+    assert calls == ["rerank.py", "alerts.py"]
+
+
+def test_a_failed_ranking_sends_no_daily_email() -> None:
+    # Règle de l'alerte gardée : rien ne part sur un classement raté (doublons non élus, notes
+    # brutes) ; les offres du jour partent le lendemain, et la passe rougit.
     run_step, calls = scripted({"rerank.py": "failed"})
-    assert cron.run("daily", run_step, notify=lambda *_: None) == 1
-    assert calls[-1] == "rerank.py"
+    sent: list[tuple[str, str, str]] = []
+    assert cron.run("digest", run_step, notify=lambda *m: sent.append(m)) == 1
+    assert calls == ["rerank.py"]
+    assert sent and sent[0][0] == "Échec : le résumé du jour"
 
 
 def test_tolerated_steps_never_turn_the_daily_scan_red() -> None:
@@ -71,35 +85,36 @@ def test_tolerated_steps_never_turn_the_daily_scan_red() -> None:
                  "apply_policy.py enqueue"]
     run_step, calls = scripted(dict.fromkeys(tolerated, "failed"))
     assert cron.run("daily", run_step, notify=lambda *_: None) == 0
-    assert calls[-2:] == ["rerank.py", "alerts.py"]
+    assert calls[-1] == "rerank.py"
     assert "ingest.py" in calls
 
 
-def test_season_with_new_postings_scores_ingests_then_ranks_and_alerts() -> None:
+def test_season_with_new_postings_scores_ingests_then_ranks() -> None:
     run_step, calls = scripted(outputs={"run.py": {"new": "3"}})
     assert cron.run("season", run_step, notify=lambda *_: None) == 0
-    assert calls == ["run.py", "score.py", "ingest.py", "llm_enqueue.py rescore", "rerank.py",
-                     "alerts.py"]
+    assert calls == ["run.py", "score.py", "ingest.py", "llm_enqueue.py rescore", "rerank.py"]
 
 
-def test_season_with_nothing_new_only_ranks_and_alerts() -> None:
-    # L'alerte part à chaque passe : elle annonce ce qui a été noté depuis la précédente.
+def test_season_with_nothing_new_only_ranks() -> None:
     run_step, calls = scripted(outputs={"run.py": {"new": "0"}})
     assert cron.run("season", run_step, notify=lambda *_: None) == 0
-    assert calls == ["run.py", "rerank.py", "alerts.py"]
+    assert calls == ["run.py", "rerank.py"]
 
 
 def test_a_red_pass_sends_one_failure_alert_naming_the_steps() -> None:
     # GitHub écrivait à Ben quand un run planifié rougissait ; Railway ne le fait pas.
-    sent: list[tuple[str, str]] = []
+    sent: list[tuple[str, str, str]] = []
     run_step, _ = scripted({"run.py": "timeout", "rerank.py": "failed"})
-    cron.run("daily", run_step, notify=lambda subject, text: sent.append((subject, text)))
+    cron.run("daily", run_step, notify=lambda *a: sent.append(a))
     assert len(sent) == 1
-    subject, text = sent[0]
-    assert "scan quotidien" in subject
-    assert "run.py : délai dépassé" in text
-    assert "rerank.py : en échec" in text
+    subject, text, html = sent[0]
+    assert subject == "Échec : le scan quotidien"
+    assert "run.py\n  délai dépassé" in text
+    assert "rerank.py\n  en échec" in text
     assert "score.py" not in text  # sautée, pas en échec
+    # Le gabarit commun des e-mails techniques : les étapes, un bouton vers les journaux.
+    assert "délai dépassé" in html and "Ouvrir les journaux Railway" in html
+    assert "{{" not in html
 
 
 def test_a_green_pass_sends_nothing_even_after_a_tolerated_failure() -> None:
@@ -123,7 +138,7 @@ def test_an_interrupted_pass_still_alerts_then_stops() -> None:
     with pytest.raises(SystemExit):
         cron.run("daily", run_step, notify=lambda *a: sent.append(a))
     assert len(sent) == 1
-    assert "run.py : interrompue" in sent[0][1]
+    assert "run.py\n  interrompue" in sent[0][1]
 
 class Clock:
     def __init__(self) -> None:
@@ -146,7 +161,7 @@ def test_past_its_deadline_a_pass_starts_nothing_more_and_is_red() -> None:
 
     assert cron.run("daily", run_step, notify=lambda *a: sent.append(a), clock=clock) == 1
     assert calls == ["registry_jobs.py before-scan", "run.py"]
-    assert "rerank.py : pas lancée" in sent[0][1]
+    assert "rerank.py\n  pas lancée" in sent[0][1]
 
 
 def test_a_step_never_gets_more_time_than_what_is_left_of_the_pass() -> None:
@@ -205,11 +220,16 @@ def test_the_documented_schedules_never_overlap_given_the_pass_deadlines() -> No
     day = 24 * 60
     daily = scheduled_minutes("kairo-scan")
     season = scheduled_minutes("kairo-season")
+    digest = scheduled_minutes("kairo-digest")
     assert daily == [6 * 60] and season == [8 * 60 + 23 + 180 * i for i in range(5)]
+    assert digest == [8 * 60 + 15]
     # Railway lance « à quelques minutes près » : un quart d'heure de marge entre deux passes.
     margin = 15
     daily_end = daily[0] + cron.PASSES["daily"].deadline / 60
     season_len = cron.PASSES["season"].deadline / 60
     assert daily_end + margin <= season[0]
+    # Le résumé suit la fin garantie du scan, avec la même marge ; il ne lit aucun site, il peut
+    # donc chevaucher le début de la première passe saison.
+    assert daily_end + margin <= digest[0]
     for start, following in zip(season, season[1:] + [daily[0] + day], strict=True):
         assert start + season_len + margin <= following
