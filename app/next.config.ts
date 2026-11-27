@@ -66,8 +66,11 @@ const nextConfig: NextConfig = {
   // mènent ; la requête (filtres) suit. La plus précise d'abord.
   async redirects() {
     return [
-      // « Connecter Kairo à Claude » est devenue la page de tous les assistants (16/11/2026) : liens gardés, ancres comprises.
-      { source: "/aide/claude", destination: "/mcp", permanent: true },
+      // La page MCP vit sur la landing depuis le 27/11/2026 (EN /mcp, FR /fr/mcp) : l'ancienne page de l'app (liens partagés,
+      // annuaires, resource_documentation du serveur MCP) et « Connecter Kairo à Claude » (16/11) y mènent. Le guide Markdown
+      // (/mcp.md), llms.txt et la fiche du serveur restent servis ici.
+      { source: "/mcp", destination: "https://kairocareer.app/mcp", permanent: true },
+      { source: "/aide/claude", destination: "https://kairocareer.app/mcp", permanent: true },
       { source: "/entretiens/questions/entrainement", destination: "/entrainement/serie", permanent: true },
       { source: "/entretiens/questions/:id", destination: "/entrainement/questions/:id", permanent: true },
       { source: "/entretiens/questions", destination: "/entrainement/questions", permanent: true },

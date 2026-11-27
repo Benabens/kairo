@@ -16,6 +16,7 @@ import { revokeConnectedAppAction, setMcpConfirmWritesAction } from "@/lib/oauth
 import { read } from "@/lib/read";
 import type { ConnectedApp, ConnectedAppsState } from "@/lib/oauth-consent";
 import { useTakePreload } from "./preload";
+import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
 
 function fmtDate(iso: string): string {
   const d = new Date(iso);
@@ -37,7 +38,7 @@ export function ConnectedAppsSection() {
       <p className="set-intro">
         Les applications que tu as autorisées à accéder à ton compte par le serveur MCP de Kairo. Elles lisent ton compte à ta demande,
         le modifient selon le réglage ci-dessous et n&apos;envoient jamais de candidature.{" "}
-        <Link className="tlink-btn" href="/mcp">
+        <Link className="tlink-btn" href={MCP_PAGE_URL_FR}>
           Connecter un assistant
         </Link>
       </p>

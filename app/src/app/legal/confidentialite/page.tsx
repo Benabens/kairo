@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CONTACT_EMAIL, EDITOR, LANDING_HOST, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
+import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
 
 export const metadata: Metadata = { title: "Politique de confidentialité" };
 
@@ -253,7 +254,7 @@ export default function ConfidentialitePage() {
         </p>
         <p id="assistant-connecte">
           <b>Assistant connecté (serveur MCP).</b> Si vous connectez Kairo à un assistant (Claude, ChatGPT,
-          un éditeur de code… voir <Link href="/mcp">Kairo dans ton assistant</Link>), cet assistant lit, à votre demande et dans
+          un éditeur de code… voir <Link href={MCP_PAGE_URL_FR}>Kairo dans ton assistant</Link>), cet assistant lit, à votre demande et dans
           votre conversation, les données de votre compte dont il a besoin : offres, candidatures,
           échéances, Réseau, Mon CV. Ce que vous lui confiez relève alors des conditions de l&apos;assistant
           que vous avez choisi, pas de Kairo. Par défaut, il n&apos;écrit rien sans votre confirmation ; vous

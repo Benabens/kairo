@@ -35,13 +35,23 @@ const jetbrainsMono = JetBrains_Mono({
 // une URL complète) — domaine custom, sinon domaine de prod Vercel (site-url.ts).
 const baseUrl = siteUrl();
 
+// Le même ton et la même image de partage que la landing (kairocareer.app/fr, 27/11/2026) : l'image porte son empreinte
+// dans son nom (LinkedIn garde une image par adresse), copiée de la landing (publication/og-card.mjs).
+const title = "Kairo — Trouvez votre prochain stage";
 const description =
-  "CRM personnel de recherche de stages, jobs et programmes.";
+  "Kairo trouve les stages adaptés à votre profil et vous aide à préparer vos candidatures. Offres, candidatures, échéances et contacts au même endroit.";
+const ogImage = {
+  url: "/og/home-fr.24021404.jpg",
+  type: "image/jpeg",
+  width: 1200,
+  height: 630,
+  alt: "Le logo de Kairo et la phrase « le bon stage, au bon moment. » à côté d’une bille dorée posée sur une lame sombre, sur un fond vert forêt.",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   // Template d'onglet cohérent : les pages posent leur nom, « · Kairo » est ajouté.
-  title: { default: "Kairo — Career CRM", template: "%s · Kairo" },
+  title: { default: title, template: "%s · Kairo" },
   description,
   applicationName: "Kairo",
   manifest: "/manifest.webmanifest",
@@ -60,23 +70,16 @@ export const metadata: Metadata = {
     type: "website",
     locale: "fr_FR",
     siteName: "Kairo",
-    title: "Kairo — Career CRM",
+    title,
     description,
     url: "/",
-    images: [
-      {
-        url: "/logo/og.png",
-        width: 1200,
-        height: 630,
-        alt: "Kairo — Career CRM personnel",
-      },
-    ],
+    images: [ogImage],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Kairo — Career CRM",
+    title,
     description,
-    images: ["/logo/og.png"],
+    images: [ogImage],
   },
 };
 

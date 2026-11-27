@@ -3,10 +3,10 @@ import type { MetadataRoute } from "next";
 // Manifeste PWA — servi sur /manifest.webmanifest.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Kairo — Career CRM",
+    name: "Kairo",
     short_name: "Kairo",
     description:
-      "CRM personnel de recherche de stages, jobs et programmes.",
+      "Kairo trouve les stages adaptés à votre profil et vous aide à préparer vos candidatures.",
     start_url: "/",
     display: "standalone",
     background_color: "#0a0b0e",
