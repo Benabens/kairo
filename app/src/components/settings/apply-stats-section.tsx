@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { doneRate, platformLines, totalOf, whyLine, type StatChannel, type StatRow } from "@/lib/apply-stats";
 import type { ApplyStatsResult } from "@/lib/data-actions";
 import { read } from "@/lib/read";
+import { useTakePreload } from "./preload";
 
 const PERIODS = [7, 30, 90] as const;
 const CHANNELS: { id: StatChannel; title: string; note: string }[] = [
@@ -24,15 +25,17 @@ const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
 export function ApplyStatsSection() {
   const [days, setDays] = useState<number>(30);
   const [result, setResult] = useState<ApplyStatsResult | null>(null);
+  const takePreload = useTakePreload("applyStats");
 
   useEffect(() => {
     let live = true;
-    void read("apply-stats", days).then(
+    // La page a lu la période par défaut (30 jours) ; une autre période se relit.
+    void ((days === 30 ? takePreload() : undefined) ?? read("apply-stats", days)).then(
       (r) => { if (live) setResult(r); },
       () => { if (live) setResult({ ok: false, reason: "error" }); },
     );
     return () => { live = false; };
-  }, [days]);
+  }, [days, takePreload]);
 
   return (
     <section className="set-sect" id="candidater-plateformes">

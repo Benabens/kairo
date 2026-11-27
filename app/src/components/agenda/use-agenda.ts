@@ -17,7 +17,7 @@ import { echeancesFromTimeline } from "@/lib/agenda/timeline";
 import { DEFAULT_TIME_ZONE, todayIn } from "@/lib/agenda/when";
 import type { AgendaReminder } from "@/lib/dashboard";
 import { referenceNowMs } from "@/lib/format";
-import { read } from "@/lib/read";
+import { read, takeOnce } from "@/lib/read";
 import { selectReminders, useNetworkState } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
 
@@ -67,30 +67,45 @@ function readPrep(): Promise<AgendaPrep[]> {
   return prepRead.rows;
 }
 
+/** Une lecture lancée par la page serveur (Aujourd'hui, Échéances) tient lieu de lecture fraîche, une seule fois. */
+function adoptPrep(preload: Promise<AgendaPrep[]> | undefined): void {
+  const rows = takeOnce(preload);
+  if (rows && (!prepRead || Date.now() - prepRead.at > PREP_TTL_MS)) prepRead = { at: Date.now(), rows: rows.catch(() => NO_PREP) };
+}
+
 /** Un plan a changé son rappel : la prochaine lecture va le chercher. */
 export function forgetPrepReminders(): void {
   prepRead = null;
 }
 
-function usePrepReminders(enabled: boolean): AgendaPrep[] {
+function usePrepReminders(enabled: boolean, preload?: Promise<AgendaPrep[]>): AgendaPrep[] {
   const [rows, setRows] = useState<AgendaPrep[]>(NO_PREP);
   useEffect(() => {
     if (!enabled) return;
+    adoptPrep(preload);
     let live = true;
     void readPrep().then((r) => live && setRows(r));
     return () => {
       live = false;
     };
-  }, [enabled]);
+  }, [enabled, preload]);
   return enabled ? rows : NO_PREP;
 }
 
-/** L'agenda complet : échéances, rappels du Réseau, leviers ouverts, rappels de préparation (sauf `prep: false`). */
-export function useAgendaEntries({ prep: withPrep = true }: { prep?: boolean } = {}): { available: boolean; entries: AgendaEntry[]; today: string } {
+/**
+ * L'agenda complet : échéances, rappels du Réseau, leviers ouverts, rappels de préparation (sauf `prep: false`).
+ * `prepPreload` : les rappels de préparation lus par la page serveur dès la requête (chantier perf-donnees,
+ * 27/11) ; lus au montage, ils arrivaient une vague après l'écran.
+ */
+export function useAgendaEntries({ prep: withPrep = true, prepPreload }: { prep?: boolean; prepPreload?: Promise<AgendaPrep[]> } = {}): {
+  available: boolean;
+  entries: AgendaEntry[];
+  today: string;
+} {
   const state = useAppState();
   const { available, echeances } = useEcheances();
   const reminders = useAgendaReminders();
-  const prep = usePrepReminders(withPrep);
+  const prep = usePrepReminders(withPrep, prepPreload);
   const today = agendaToday();
   const entries = useMemo(() => {
     const apps = new Map(Object.values(state.applications).map((a) => [a.id, a]));

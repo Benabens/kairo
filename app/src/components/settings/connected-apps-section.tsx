@@ -74,16 +74,17 @@ export function ConnectedAppsSection() {
 function WritesPreference() {
   const [pref, setPref] = useState<McpPreferenceState | null>(null);
   const [busy, setBusy] = useState(false);
+  const takePreload = useTakePreload("mcp");
   useEffect(() => {
     let live = true;
-    read("mcp-preference").then(
+    (takePreload() ?? read("mcp-preference")).then(
       (p) => live && setPref(p),
       () => live && setPref({ kind: "error" }),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [takePreload]);
   if (pref === null || pref.kind === "missing") return null;
 
   const autonomous = pref.kind === "ok" && !pref.confirmWrites;

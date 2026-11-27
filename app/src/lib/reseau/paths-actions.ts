@@ -23,7 +23,8 @@ import {
   mockPathInput,
   readCarnetSummary,
   readPathInput,
-  readSelfTies,
+  labelSelfTies,
+  readSelfTieRows,
   type CarnetSummary,
   type ChemFeatures,
   type SelfTieView,
@@ -155,18 +156,19 @@ export async function loadChemins(): Promise<
     return { ok: true, self, carnet: [], suggestions: [] };
   }
   return guarded(async (m) => {
-    const network = await readNetwork(m.sb, { links: false });
-    const [self, carnet, owner] = await Promise.all([
-      readSelfTies(m.sb, network.snapshot.organizations, network.snapshot.groups),
+    // Tout part ensemble, les liens à soi sont nommés après coup (chantier perf-donnees, 27/11) : une vague
+    // au lieu de deux (propriétaire) ou trois (un compte, profil candidat lu en dernier).
+    const [network, selfRows, carnet, owner, profile] = await Promise.all([
+      readNetwork(m.sb, { links: false }),
+      readSelfTieRows(m.sb),
       readCarnetSummary(m.sb),
       isOwner(m.sb),
+      m.sb.from("apply_profile").select("data").eq("user_id", m.userId).maybeSingle(),
     ]);
+    const self = labelSelfTies(selfRows, network.snapshot.organizations, network.snapshot.groups);
     let suggestions: SelfSuggestion[] = [];
     // Le profil candidat du propriétaire vit sur son Mac : rien à reprendre ici.
-    if (!owner) {
-      const profile = await m.sb.from("apply_profile").select("data").eq("user_id", m.userId).maybeSingle();
-      if (!profile.error && profile.data) suggestions = suggestionsFrom(cleanProfile(profile.data.data), Number(todayIso().slice(0, 4)));
-    }
+    if (!owner && !profile.error && profile.data) suggestions = suggestionsFrom(cleanProfile(profile.data.data), Number(todayIso().slice(0, 4)));
     const orgName = new Map(network.snapshot.organizations.map((o) => [o.id, orgNameKey(o.name)]));
     const have = new Set(
       (self ?? []).map((s) => (s.tie.kind === "organization" ? orgName.get(s.tie.organizationId) : s.tie.kind === "city" ? `ville:${orgNameKey(s.tie.city)}` : "")),
@@ -225,8 +227,8 @@ export async function removeSelfTie(id: string): Promise<ChemDone<{ self: SelfTi
 }
 
 async function selfTiesOf(m: Me): Promise<ChemDone<{ self: SelfTieView[] }>> {
-  const network = await readNetwork(m.sb, { links: false });
-  const self = await readSelfTies(m.sb, network.snapshot.organizations, network.snapshot.groups);
+  const [network, rows] = await Promise.all([readNetwork(m.sb, { links: false }), readSelfTieRows(m.sb)]);
+  const self = labelSelfTies(rows, network.snapshot.organizations, network.snapshot.groups);
   return { ok: true, self: self ?? [] };
 }
 

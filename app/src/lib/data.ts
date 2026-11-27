@@ -1166,10 +1166,11 @@ export async function supabaseBootstrapData(
   sb: SupabaseClient,
   user: SessionUser = { email: null, name: null },
   reads?: ShellReads | null,
+  leviersEarly?: Promise<Levier[] | null>,
 ): Promise<BootstrapData> {
   // Leviers (185) : la page et l'agenda, lus à côté de la lecture groupée (la 190 ne les connaît
-  // pas). Jamais bloquant — table absente → null.
-  const leviersRead = readLeviers(sb);
+  // pas). Jamais bloquant — table absente → null. `leviersEarly` : déjà lancée avec la lecture groupée.
+  const leviersRead = leviersEarly ?? readLeviers(sb);
   const r = (reads === undefined ? await readShellBundle(sb) : reads) ?? (await collectShellReads(sb, lastVisitIso()));
   const { lastVisitAt, appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan } = r;
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);

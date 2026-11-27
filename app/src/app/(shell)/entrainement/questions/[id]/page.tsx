@@ -17,7 +17,9 @@ export default async function QuestionRoute({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [{ id }, sp, bank] = await Promise.all([params, searchParams, fetchBank()]);
+  // Les réponses de la question ne dépendent que de son identifiant : lues avec la banque, pas après.
+  const { id } = await params;
+  const [sp, bank, answersById] = await Promise.all([searchParams, fetchBank(), fetchAnswers([id])]);
   if (!bank.available) return <QuestionsUnavailable />;
   const question = bank.questions.find((q) => q.id === id);
   if (!question) notFound();
@@ -25,7 +27,7 @@ export default async function QuestionRoute({
   // Les voisines : dans la liste d'où l'on vient (ses filtres), sinon dans toute la banque.
   const listed = sortBank(applyFilter(bank.questions, filter), sort);
   const { prev, next } = neighbours(listed.some((q) => q.id === id) ? listed : sortBank(bank.questions, sort), id);
-  const answers = (await fetchAnswers([id]))[id] ?? [];
+  const answers = answersById[id] ?? [];
   const query = filterQuery(filter, sort);
   // À l'ajout : le vocabulaire de Kairo et les compétences que la personne a déjà créées.
   const created = new Set(bank.questions.flatMap((q) => q.tags.filter((t) => t.origin === "person" && !isProposal(t)).map((t) => t.label)));

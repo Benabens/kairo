@@ -49,6 +49,8 @@ import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import type { SessionUser } from "./user";
 import { accessFrom } from "./paywall";
+import { readLeviers } from "./leviers/db";
+import type { Levier } from "./leviers/levier";
 
 /**
  * Identité de la session pour le pied de la sidebar : lue dans les claims du
@@ -157,14 +159,19 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
 
   const sb = await createServerSupabase();
   try {
+    // Les leviers partent AVEC la lecture groupée (chantier perf-donnees, 27/11) : lancés après elle,
+    // ils faisaient une vague de plus à chaque chargement du shell. Ne lève jamais (`readLeviers`).
+    let leviers: Promise<Levier[] | null> | undefined = readLeviers(sb);
     const [user, bundled] = await Promise.all([sessionUser(sb), shellBundleOrThrow()]);
     // Lecture groupée réussie : rien à relire. Sinon (absente, ou jeton refusé), l'ancien
-    // chemin et ses réessais, comme avant la 190.
+    // chemin et ses réessais, comme avant la 190. Un réessai relit aussi les leviers.
     let reads: ShellReads | null = bundled;
     return await withClockSkewRetry(() => {
       const once = reads;
       reads = null;
-      return supabaseBootstrapData(sb, user, once);
+      const early = leviers;
+      leviers = undefined;
+      return supabaseBootstrapData(sb, user, once, early);
     }, {
       onRetry: (attempt, err) =>
         console.warn(

@@ -8,12 +8,12 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { progressOf, revertMessage, targetsSummary, verdictsOf } from "@/lib/cv/adapt";
 import { pdfLinkAction, revertRevisionAction, startJuryFor, type AdaptLoad } from "@/lib/cv/adapt-actions";
-import { read } from "@/lib/read";
+import { read, takeOnce } from "@/lib/read";
 import type { AdaptedEntry } from "@/lib/cv/adapt-db";
 import { JUDGE_LABEL, JUDGE_ROLE } from "./adapt/card";
 import { OfferPicker } from "./offer-picker";
@@ -38,16 +38,27 @@ function reviewLine(load: Loaded): string | null {
   return left > 0 ? `Jury du ${when} : ${left} correction${left > 1 ? "s" : ""} à décider.` : `Jury du ${when} : tout est décidé, il reste à l'appliquer à ton CV.`;
 }
 
-export function JuryBlock({ hasCv, demo }: { hasCv: boolean; demo: boolean }) {
+/** Lu par la page serveur dès la requête, comme les lignes (`useCv`) : pris une fois (`takeOnce`), puis on relit. */
+export type JuryPreload = { review: Promise<AdaptLoad>; adaptations: Promise<AdaptedEntry[]> };
+
+export function JuryBlock({ hasCv, demo, preload }: { hasCv: boolean; demo: boolean; preload?: JuryPreload }) {
   const router = useRouter();
   const [load, setLoad] = useState<Loaded | null>(null);
   const [adapted, setAdapted] = useState<AdaptedEntry[]>([]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const first = useRef(preload);
+  first.current = preload;
 
   const refresh = useCallback(async () => {
-    const [review, list] = await Promise.all([read("cv-review"), read("cv-adaptations")]);
-    if (review.ok) setLoad(review);
+    // Bloc remonté (après un CV collé ou importé) : les promesses de la page sont déjà prises, on relit.
+    const review = takeOnce(first.current?.review);
+    const adaptations = takeOnce(first.current?.adaptations);
+    const [reviewed, list] = await Promise.all([
+      review ? review.catch(() => read("cv-review")) : read("cv-review"),
+      adaptations ? adaptations.catch(() => read("cv-adaptations")) : read("cv-adaptations"),
+    ]);
+    if (reviewed.ok) setLoad(reviewed);
     setAdapted(list);
   }, []);
   useEffect(() => {

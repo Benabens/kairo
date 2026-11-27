@@ -1,0 +1,19 @@
+# donnees-screens avant · http://localhost:3131 · 3 passes · 2026-11-27T10:48:19.263Z
+écran                          req  vagues   ko   base   fini  sk
+doc /inbox                        8      3    35    549    647  0/3
+doc /leviers/vues-en-vrai        15      3    63    514    574  0/3
+doc /entrainement/serie          19      5    63    629    704  0/3
+doc /entrainement/questions/828d5d9c-553a-4e57-9053-3b82324e966d   16      3    63    512    593  0/3
+doc /reseau/chemins?entreprise=Mistral%20AI   27      6     8    900    964  0/3
+/                                 3      2    10    492    695  3/3
+/pipeline                         3      1     1    124    405  1/3
+/entreprises                      3      1     1    123    402  3/3
+/labos                            2      1     0    125    395  3/3
+/echeances                        1      1     0    124    393  0/3
+/entretiens                       1      1     2    124    454  3/3
+/entrainement                     8      1    56    125    633  3/3
+/leviers                          0      0     0      0    414  0/3
+/cv                               8      2     0    260    606  2/3
+/reseau                           0      0     0      0    558  0/3
+/reglages                        23      6     1    747    938  3/3
+/courrier                         5      1     0    124    392  1/3

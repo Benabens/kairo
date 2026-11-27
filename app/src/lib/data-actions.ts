@@ -1009,18 +1009,20 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
   try {
     const sb = await serverSupabase();
     if (!sb) return facts;
-    const [flags, caps, expiries] = await Promise.all([
+    const [flags, caps, expiries, apps] = await Promise.all([
       sb.from("my_opportunity").select("id,rank_flags,url,source,duplicate_of").in("id", ids),
       sb.from("opportunity").select("id,apply_limit,apply_limit_quote").in("id", ids).not("apply_limit", "is", null),
       // Annonces retirées (125) : elles sortent de la file. Sans la 125 : aucune.
       readOfferExpiries(sb, ids),
+      // Les candidatures de ces offres, pour leur formulaire officiel : lues avec le reste plutôt qu'après.
+      sb.from("application").select("id,opportunity_id").in("opportunity_id", ids),
     ]);
     const offers = (flags.error ? [] : (flags.data ?? [])) as { id: string; rank_flags: unknown; url: string | null; source: string | null; duplicate_of: string | null }[];
     for (const row of offers) {
       facts[row.id] = { rankFlags: Array.isArray(row.rank_flags) ? row.rank_flags.filter((f): f is string => typeof f === "string") : [] };
     }
     // Offres vues sur un agrégateur : leur formulaire officiel, s'il est connu (lib/official-form.ts).
-    for (const [id, official] of await officialOf(sb, offers)) facts[id] = { ...facts[id], official };
+    for (const [id, official] of await officialOf(sb, offers, apps)) facts[id] = { ...facts[id], official };
     for (const row of (caps.error ? [] : (caps.data ?? [])) as { id: string; apply_limit: unknown; apply_limit_quote: unknown }[]) {
       const max = row.apply_limit;
       // Jamais un plafond sans la phrase de l'annonce qui le dit.
@@ -1038,11 +1040,17 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
  * Le formulaire officiel des offres SUIVIES de la liste (identifiant d'offre → cible), sous la
  * RLS du compte : voir `officialTargets`.
  */
-async function officialOf(sb: SupabaseClient, offers: OfferLine[]): Promise<Map<string, { url: string; source: string | null }>> {
+async function officialOf(
+  sb: SupabaseClient,
+  offers: OfferLine[],
+  applications: { data: unknown; error: unknown },
+): Promise<Map<string, { url: string; source: string | null }>> {
   const found = new Map<string, { url: string; source: string | null }>();
   if (offers.length === 0) return found;
-  const read = await sb.from("application").select("id,opportunity_id").in("opportunity_id", offers.map((o) => o.id));
-  const apps = (read.error ? [] : (read.data ?? [])) as { id: string; opportunity_id: string }[];
+  // `applications` : les candidatures des offres demandées, lues en même temps qu'elles ; on garde celles des offres lisibles.
+  const known = new Set(offers.map((o) => o.id));
+  const rows = (applications.error ? [] : (applications.data ?? [])) as { id: string; opportunity_id: string }[];
+  const apps = rows.filter((a) => known.has(a.opportunity_id));
   const targets = await officialTargets(sb, apps, offers);
   for (const app of apps) {
     const target = targets.get(app.id);
@@ -1134,9 +1142,11 @@ export async function fetchApplyStats(days: number): Promise<ApplyStatsResult> {
   const sb = await serverSupabase();
   // Sans Supabase (fixtures) : des chiffres d'exemple, comme le reste de l'app.
   if (!sb) return { ok: true, rows: parseStats(MOCK_APPLY_STATS) };
-  if (!(await isOwner(sb))) return { ok: false, reason: "forbidden" };
   const window = Number.isInteger(days) ? Math.min(365, Math.max(1, days)) : 30;
-  const { data, error } = await sb.rpc("apply_platform_stats", { p_days: window });
+  // La question « propriétaire ? » part avec la lecture (chantier perf-donnees, 27/11) : la fonction SQL
+  // refuse elle-même tout autre compte (093), rien n'est rendu avant la réponse.
+  const [owner, { data, error }] = await Promise.all([isOwner(sb), sb.rpc("apply_platform_stats", { p_days: window })]);
+  if (!owner) return { ok: false, reason: "forbidden" };
   if (error) {
     const missing = ["PGRST202", "42883"].includes(String((error as { code?: string }).code ?? ""));
     return { ok: false, reason: missing ? "unavailable" : "error" };
@@ -1157,8 +1167,9 @@ export type LaunchStatsResult =
 export async function fetchLaunchStats(): Promise<LaunchStatsResult> {
   const sb = await serverSupabase();
   if (!sb) return { ok: true, stats: parseLaunchStats(MOCK_LAUNCH_STATS) };
-  if (!(await isOwner(sb))) return { ok: false, reason: "forbidden" };
-  const { data, error } = await sb.rpc("launch_stats", { p_since: LAUNCH_SINCE });
+  // En parallèle, comme `fetchApplyStats` : la fonction SQL refuse tout autre compte (191, 210).
+  const [owner, { data, error }] = await Promise.all([isOwner(sb), sb.rpc("launch_stats", { p_since: LAUNCH_SINCE })]);
+  if (!owner) return { ok: false, reason: "forbidden" };
   if (error) {
     const missing = ["PGRST202", "42883"].includes(String((error as { code?: string }).code ?? ""));
     return { ok: false, reason: missing ? "unavailable" : "error" };
@@ -1178,12 +1189,12 @@ export type SentinelRunsResult =
 export async function fetchSentinelRuns(): Promise<SentinelRunsResult> {
   const sb = await serverSupabase();
   if (!sb) return { ok: true, runs: parseRuns(MOCK_SENTINEL_RUNS) };
-  if (!(await isOwner(sb))) return { ok: false, reason: "forbidden" };
-  const { data, error } = await sb
-    .from("sentinel_run")
-    .select("started_at, ok, version, steps")
-    .order("started_at", { ascending: false })
-    .limit(48);
+  // En parallèle, comme `fetchApplyStats` : la RLS de `sentinel_run` ne montre rien à un autre compte (210).
+  const [owner, { data, error }] = await Promise.all([
+    isOwner(sb),
+    sb.from("sentinel_run").select("started_at, ok, version, steps").order("started_at", { ascending: false }).limit(48),
+  ]);
+  if (!owner) return { ok: false, reason: "forbidden" };
   if (error) {
     const missing = ["PGRST205", "42P01"].includes(String((error as { code?: string }).code ?? ""));
     return { ok: false, reason: missing ? "unavailable" : "error" };

@@ -1,0 +1,945 @@
+-- auto_explain (log_nested_statements, ANALYZE, BUFFERS), rôle authenticated + claims du propriétaire, base kairo_explain = banc + 30 000 offres synthétiques (27/11/2026).
+-- Appels : shell_bundle(now()-1 day) puis inbox_view('internship', current_date, now()-1 day, 'score', 'tier'|'auto', …, 0, 40). Durées : lignes « duration ».
+
+NOTICE:  duration: 23.910 ms  plan:
+Query Text: 
+with
+grp as materialized (select g.match_key, g.group_key from public.kairo_company_groups() g),
+-- L'offre regardée : sa firme, son poste comparable, les phrases que porte son annonce.
+offer as materialized (
+  select o.id, o.company, o.url, o.source, o.duplicate_of, o.apply_limit_quote, o.reapply_quote,
+         coalesce(g.group_key, k.key) as gk,
+         public.kairo_post_key(o.title) as pk
+  from public.opportunity o
+  cross join lateral (select reseau.organization_match_key(coalesce(o.company, '')) as key) k
+  left join grp g on g.match_key = k.key
+  where o.id = any (p_ids)
+),
+-- Les candidatures du compte, telles que l'historique les lit (même règle que le serveur du
+-- copilote : l'étape enregistrée, sinon celle que dit la colonne du Pipeline).
+ev as materialized (
+  select e.application_id,
+         min(e.occurred_at) filter (where e.step = 'sent')::date as sent_ev,
+         max(e.occurred_at) filter (where e.step = 'rejected')::date as rejected_ev,
+         max(e.occurred_at) filter (where e.step in ('oa_done', 'phone_screen', 'tech_interview', 'final_round'))::date as test_ev,
+         bool_or(e.step = 'oa') as had_oa,
+         max(e.occurred_at)::date as last_ev
+  from public.application_event e
+  where e.user_id = (select public.kairo_uid())
+  group by e.application_id
+),
+app as materialized (
+  select a.id, a.opportunity_id, a.applied_at, a.last_contact_at,
+         s.step,
+         coalesce(g.group_key, k.key) as gk,
+         public.kairo_post_key(o.title) as pk,
+         o.title, o.apply_limit_quote, o.reapply_quote,
+         (s.step = any (array['sent', 'followed_up', 'replied', 'oa', 'oa_done', 'phone_screen', 'tech_interview',
+                              'final_round', 'offer', 'rejected', 'ghosted'])
+          or a.apply_status = 'submitted' or a.applied_at is not null or a.submitted_at is not null) as sent,
+         least(a.applied_at, a.submitted_at::date, ev.sent_ev) as sent_on,
+         case when s.step = 'rejected' then coalesce(ev.rejected_ev, a.last_contact_at) end as rejected_on,
+         -- Un test en ligne PASSÉ ou un entretien (« test non fait » : rien ne part).
+         case when s.step in ('oa_done', 'phone_screen', 'tech_interview', 'final_round', 'offer')
+                or ev.test_ev is not null
+                or (s.step = 'rejected' and coalesce(ev.had_oa, false))
+              then coalesce(ev.test_ev, a.last_contact_at, ev.last_ev) end as test_on,
+         greatest(a.applied_at, a.submitted_at::date, a.last_contact_at, ev.last_ev) as last_on,
+         a.updated_at
+  from public.application a
+  join public.opportunity o on o.id = a.opportunity_id
+  left join ev on ev.application_id = a.id
+  cross join lateral (select coalesce(nullif(a.current_step, ''), case a.status
+      when 'applied' then 'sent' when 'followed_up' then 'followed_up' when 'replied' then 'replied'
+      when 'interview' then 'tech_interview' when 'offer' then 'offer' when 'rejected' then 'rejected'
+      when 'ghosted' then 'ghosted' when 'ignored' then 'ignored' else 'wishlist' end) as step) s
+  cross join lateral (select reseau.organization_match_key(coalesce(o.company, '')) as key) k
+  left join grp g on g.match_key = k.key
+  where a.user_id = (select public.kairo_uid())
+),
+sent as materialized (select * from app where sent and gk <> ''),
+-- Le délai noté par la personne sur la firme (150) : il prime, pour elle, sur ceux de la firme.
+person as materialized (
+  select distinct on (gk) coalesce(g.group_key, r.match_key) as gk, r.months, r.note
+  from public.company_reapply r
+  left join grp g on g.match_key = r.match_key
+  where r.user_id = (select public.kairo_uid())
+  order by gk, r.updated_at desc
+),
+policy as materialized (
+  select p.*, coalesce(g.group_key, p.firm_key) as gk
+  from public.company_apply_policy p
+  left join grp g on g.match_key = p.firm_key
+  where p.verified
+),
+-- Chaque règle de la firme de l'offre, ce qu'elle dit pour CE compte aujourd'hui.
+judged as (
+  select o.id as oid, p.id as pid, p.rule, p.max_applications, p.source_quote, p.source_url, p.source_kind,
+         x.n, x.until, x.blocked
+  from offer o
+  join policy p on p.gk = o.gk
+  cross join lateral (select public.kairo_window_start(p_today, p.period) as since) w
+  cross join lateral (
+    select
+      -- Un plafond compte les candidatures parties dans sa fenêtre ; une date inconnue ne
+      -- compte que sans fenêtre (on ne la place pas dans une saison).
+      count(*) filter (where p.rule = 'limit'
+        and (p.period is null or coalesce(s.sent_on, s.last_on) > w.since)) as n,
+      max(case
+            when p.rule = 'after_application' then public.kairo_add_wait(s.sent_on, p.cooldown)
+            when p.rule = 'after_rejection' and p.cooldown is not null then public.kairo_add_wait(s.rejected_on, p.cooldown)
+            when p.rule = 'after_rejection' and p.reapply_on is not null
+                 and s.rejected_on < p.reapply_on and s.rejected_on >= (p.reapply_on - interval '12 months')::date
+              then p.reapply_on
+            when p.rule = 'after_test' then public.kairo_add_wait(s.test_on, p.cooldown)
+          end) as until,
+      coalesce(bool_or(p.rule = 'after_rejection' and p.cooldown is null and p.reapply_on is null
+              and s.rejected_on > public.kairo_window_start(p_today, 'cycle')), false) as blocked
+    from sent s
+    where s.gk = o.gk and s.opportunity_id <> o.id
+      and (p.scope = 'firm'
+           or (p.scope = 'post' and o.pk <> '' and s.pk = o.pk)
+           or (p.scope = 'family' and p.source_quote in (s.apply_limit_quote, s.reapply_quote)))
+  ) x
+  where (p.scope <> 'family' or p.source_quote in (o.apply_limit_quote, o.reapply_quote))
+    -- Un délai noté par la personne remplace les délais de la firme (pas ses plafonds).
+    and (p.rule = 'limit' or not exists (select 1 from person pr where pr.gk = o.gk))
+),
+flag as (
+  select j.oid, j.pid, j.source_quote, j.source_url, j.source_kind,
+         case when j.blocked then 'forbidden'
+              when j.rule = 'limit' and j.n >= j.max_applications then 'limit'
+              when j.rule <> 'limit' and j.until > p_today then 'wait' end as kind,
+         case when j.rule = 'limit' then j.n end as n,
+         j.max_applications,
+         case when not j.blocked and j.rule <> 'limit' then j.until end as until
+  from judged j
+),
+-- Le délai de la personne part de la dernière trace de sa dernière candidature TERMINÉE
+-- (même règle que `standingOf`, company-history.ts).
+person_flag as (
+  select o.id as oid, pr.months, pr.note,
+         public.kairo_add_wait(max(s.last_on), 'P' || pr.months || 'M') as until
+  from offer o
+  join person pr on pr.gk = o.gk and pr.months > 0
+  join sent s on s.gk = o.gk and s.opportunity_id <> o.id and s.step in ('rejected', 'ghosted', 'offer')
+  group by o.id, pr.months, pr.note
+),
+best as (
+  select distinct on (oid) *
+  from (
+    select f.oid, f.kind, f.n, f.max_applications as max, f.until, f.source_quote as quote, f.source_url as url,
+           f.source_kind as source, null::int as months
+    from flag f where f.kind is not null
+    union all
+    select pf.oid, 'wait', null, null, pf.until, pf.note, null, 'person', pf.months
+    from person_flag pf where pf.until > p_today
+  ) c
+  order by oid, case kind when 'forbidden' then 0 when 'limit' then 1 else 2 end, until desc nulls last,
+           quote collate "C" nulls last, url collate "C" nulls last
+),
+applied as (
+  select o.id as oid, count(s.*) as n,
+         (array_agg(coalesce(s.sent_on, s.last_on) order by coalesce(s.sent_on, s.last_on) desc nulls last, s.updated_at desc, s.id::text collate "C"))[1] as last_on,
+         (array_agg(s.step order by coalesce(s.sent_on, s.last_on) desc nulls last, s.updated_at desc, s.id::text collate "C"))[1] as last_step,
+         (array_agg(s.title order by coalesce(s.sent_on, s.last_on) desc nulls last, s.updated_at desc, s.id::text collate "C"))[1] as last_title
+  from offer o
+  join sent s on s.gk = o.gk and s.opportunity_id <> o.id
+  group by o.id
+),
+-- L'adresse directe : l'offre si elle n'est pas d'un agrégateur ; sinon la ligne gardée de son
+-- groupe de doublons, sinon une copie directe qui pointe vers elle (091) — jamais devinée.
+target as (
+  select o.id as oid,
+         case when o.url is not null and btrim(o.url) <> '' and not public.kairo_is_aggregator(o.url)
+                then jsonb_build_object('url', btrim(o.url), 'source', o.source, 'via', 'direct')
+              else coalesce(
+                (select jsonb_build_object('url', btrim(k.url), 'source', k.source, 'via', 'catalogue')
+                   from public.opportunity k
+                  where k.id = o.duplicate_of and public.kairo_is_official_url(k.url)),
+                (select jsonb_build_object('url', btrim(c.url), 'source', c.source, 'via', 'catalogue')
+                   from public.opportunity c
+                  where c.duplicate_of = o.id and public.kairo_is_official_url(c.url)
+                  order by starts_with(coalesce(c.source, ''), 'ats:') desc, c.scraped_at desc, c.id::text collate "C"
+                  limit 1))
+         end as t
+  from offer o
+)
+select coalesce(jsonb_object_agg(o.id, jsonb_build_object(
+  'appliedCompany', case when ap.n > 0 then jsonb_build_object(
+      'count', ap.n, 'lastOn', ap.last_on, 'lastStep', ap.last_step, 'lastTitle', ap.last_title) end,
+  'flag', case when b.kind is not null then jsonb_build_object(
+      'kind', b.kind, 'count', b.n, 'max', b.max, 'until', b.until, 'months', b.months,
+      'quote', b.quote, 'url', b.url, 'source', b.source) end,
+  'apply', jsonb_build_object(
+      'url', t.t ->> 'url',
+      'via', t.t ->> 'via',
+      'platform', pl.platform,
+      'accountRequired', public.kairo_account_required(pl.platform))
+)), '{}'::jsonb)
+from offer o
+left join applied ap on ap.oid = o.id
+left join best b on b.oid = o.id
+left join target t on t.oid = o.id
+cross join lateral (select public.kairo_offer_platform(coalesce(t.t ->> 'source', o.source), coalesce(t.t ->> 'url', o.url)) as platform) pl
+
+Query Parameters: $1 = '{0436ebce-436d-445a-8b5e-bcb5c89a411c,057dcb20-70de-4da7-b5e7-0af49b617b40,0656b754-c3fd-47ae-8f91-a619223a7d90,066bb610-8289-40c4-a633-41fda0c948cf,0a3cf313-5bd7-4164-9a52-0da1a8049a48,0b4727ac-95c2-462f-b88e-10b3db41e234,0fe44ef4-de82-40dd-9e31-2dcbc4832940,10d28947-b834-4e3e-b042-43b183873204,120da19c-ba0f-447a-8cda-b430285cead6,18765e57-1eae-4c6a-8c86-6cbe8890a9f3,1bb325ac-cbf6-46b8-b192-ac664bf5574a,1c7d9373-10d7-48a3-8ee7-75c8977121eb,1c8f9862-74cd-49b7-85c4-0d8371ddeb3b,1ce32003-6d15-4646-9e79-1613bf698af8,1e279fe7-081b-422a-a7fa-2d0ffb460e30,1e73e86d-4f87-48a4-998e-d91e8638dd7e,20311833-1e23-4eac-8027-53d1973c4a02,2170e592-8aa5-4e16-bc7b-15f756453986,22c788dd-516d-4b79-968d-8d4d50433c46,24302525-b16e-4ebf-822c-d11a55fa0fd8,259ff06b-ff3b-4b1e-9deb-e32294bf8692,276b35f7-e1f2-4f47-8534-5a8402bfa336,2790ac37-9f1c-4e02-96b4-995c4eaf7bba,2846b1d2-4f0c-471c-8a91-36c6d06e8d70,29051232-8578-46e5-8211-bc0b4a4bbb6f,2da58597-4aab-47d8-b4ec-175300d4128e,2ef2e3c7-402e-474a-8169-342a8050bed8,31168f7e-c9f3-4f31-8d68-8f0eb3e998de,320ce87d-8370-49ce-b3b7-211d99e42f15,34c24d7a-b85d-4418-aa0d-a64dfaf9c0a1,35200d38-1d55-4340-8d7e-02e68cb100e4,384c31c8-61cf-4c6e-accc-03c556ebc73a,3bff8b12-e829-4d9c-9646-af19f316c637,3f99f66f-ba62-4926-810b-72691981d1c0,4259417c-32ca-4f6b-af91-aa02d8ed9a2c,42a069a9-c236-4f51-bda4-06babcc3fc22,4afd02ab-2a71-4dee-9206-1b308cfa0417,526a8ef7-a5fe-49d6-82c3-1c2c9f812929,5b93fb42-8d9f-4eac-a41d-8291cec691a8,5c18afc6-3100-4ee8-8357-5c22b4295c40}', $2 = '2026-11-27'
+Aggregate  (cost=2740.57..2740.58 rows=1 width=32) (actual time=23.896..23.908 rows=1 loops=1)
+  CTE grp
+    ->  Function Scan on kairo_company_groups g  (cost=0.25..10.25 rows=1000 width=64) (actual time=0.760..0.760 rows=4 loops=1)
+  CTE offer
+    ->  Hash Left Join  (cost=76.00..189.46 rows=25 width=210) (actual time=1.972..2.919 rows=40 loops=1)
+          Hash Cond: (organization_match_key(COALESCE(o_5.company, ''::text)) = g_1.match_key)
+          InitPlan 2
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.061..0.061 rows=1 loops=1)
+          InitPlan 3
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.004..0.004 rows=1 loops=1)
+          InitPlan 4
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+          ->  Bitmap Heap Scan on opportunity o_5  (cost=42.95..80.52 rows=5 width=180) (actual time=0.159..0.198 rows=40 loops=1)
+                Recheck Cond: (id = ANY ($1))
+                Filter: ((InitPlan 2).col1 AND ((added_by = (InitPlan 3).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 4).col1))))
+                Heap Blocks: exact=40
+                ->  Bitmap Index Scan on opportunity_pkey  (cost=0.00..42.95 rows=10 width=0) (actual time=0.088..0.088 rows=40 loops=1)
+                      Index Cond: (id = ANY ($1))
+          ->  Hash  (cost=20.00..20.00 rows=1000 width=64) (actual time=0.761..0.761 rows=4 loops=1)
+                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                ->  CTE Scan on grp g_1  (cost=0.00..20.00 rows=1000 width=64) (actual time=0.760..0.761 rows=4 loops=1)
+  CTE ev
+    ->  HashAggregate  (cost=0.58..0.60 rows=1 width=33) (actual time=0.033..0.034 rows=0 loops=1)
+          Group Key: e.application_id
+          Batches: 1  Memory Usage: 24kB
+          InitPlan 6
+            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.029..0.029 rows=1 loops=1)
+          InitPlan 7
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+          InitPlan 8
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1)
+          ->  Result  (cost=0.00..0.00 rows=1 width=56) (actual time=0.033..0.033 rows=0 loops=1)
+                One-Time Filter: ((InitPlan 8).col1 = (InitPlan 6).col1)
+                ->  Seq Scan on application_event e  (cost=0.00..0.00 rows=1 width=56) (actual time=0.002..0.002 rows=0 loops=1)
+                      Filter: ((InitPlan 7).col1 AND (user_id = (InitPlan 6).col1))
+  CTE app
+    ->  Result  (cost=1379.19..1962.49 rows=465 width=259) (actual time=1.700..9.602 rows=403 loops=1)
+          One-Time Filter: ((InitPlan 12).col1 = (InitPlan 10).col1)
+          InitPlan 10
+            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.029..0.029 rows=1 loops=1)
+          InitPlan 11
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.030..0.030 rows=1 loops=1)
+          InitPlan 12
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=1)
+          InitPlan 13
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.024..0.024 rows=1 loops=1)
+          InitPlan 14
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1)
+          InitPlan 15
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.019..0.019 rows=1 loops=1)
+          ->  Hash Left Join  (cost=1378.06..1663.18 rows=465 width=283) (actual time=1.597..1.670 rows=403 loops=1)
+                Hash Cond: (a.id = ev.application_id)
+                ->  Merge Left Join  (cost=1378.02..1661.39 rows=465 width=266) (actual time=1.561..1.600 rows=403 loops=1)
+                      Merge Cond: ((organization_match_key(COALESCE(o_6.company, ''::text))) = g_2.match_key)
+                      ->  Sort  (cost=1308.19..1308.43 rows=93 width=234) (actual time=1.556..1.566 rows=403 loops=1)
+                            Sort Key: (organization_match_key(COALESCE(o_6.company, ''::text)))
+                            Sort Method: quicksort  Memory: 76kB
+                            ->  Nested Loop  (cost=0.29..1305.15 rows=93 width=234) (actual time=0.078..1.451 rows=403 loops=1)
+                                  ->  Seq Scan on application a  (cost=0.00..11.04 rows=202 width=128) (actual time=0.033..0.066 rows=403 loops=1)
+                                        Filter: ((InitPlan 11).col1 AND (user_id = (InitPlan 10).col1))
+                                  ->  Index Scan using opportunity_pkey on opportunity o_6  (cost=0.29..6.41 rows=1 width=122) (actual time=0.001..0.001 rows=1 loops=403)
+                                        Index Cond: (id = a.opportunity_id)
+                                        Filter: ((InitPlan 13).col1 AND ((added_by = (InitPlan 14).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 15).col1))))
+                      ->  Sort  (cost=69.83..72.33 rows=1000 width=64) (actual time=0.004..0.004 rows=4 loops=1)
+                            Sort Key: g_2.match_key
+                            Sort Method: quicksort  Memory: 25kB
+                            ->  CTE Scan on grp g_2  (cost=0.00..20.00 rows=1000 width=64) (actual time=0.000..0.001 rows=4 loops=1)
+                ->  Hash  (cost=0.02..0.02 rows=1 width=33) (actual time=0.033..0.033 rows=0 loops=1)
+                      Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                      ->  CTE Scan on ev  (cost=0.00..0.02 rows=1 width=33) (actual time=0.033..0.033 rows=0 loops=1)
+  CTE sent
+    ->  CTE Scan on app  (cost=0.00..10.46 rows=231 width=257) (actual time=1.701..9.759 rows=337 loops=1)
+          Filter: (sent AND (gk <> ''::text))
+          Rows Removed by Filter: 66
+  CTE person
+    ->  Unique  (cost=23.30..23.33 rows=5 width=76) (actual time=0.041..0.042 rows=0 loops=1)
+          InitPlan 18
+            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.030..0.030 rows=1 loops=1)
+          InitPlan 19
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+          InitPlan 20
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=1)
+          ->  Sort  (cost=22.75..22.77 rows=5 width=76) (actual time=0.041..0.041 rows=0 loops=1)
+                Sort Key: (COALESCE(g_3.group_key, r.match_key)), r.updated_at DESC
+                Sort Method: quicksort  Memory: 25kB
+                ->  Result  (cost=0.02..22.70 rows=5 width=76) (actual time=0.036..0.036 rows=0 loops=1)
+                      One-Time Filter: ((InitPlan 20).col1 = (InitPlan 18).col1)
+                      ->  Hash Right Join  (cost=0.02..22.70 rows=5 width=108) (actual time=0.003..0.004 rows=0 loops=1)
+                            Hash Cond: (g_3.match_key = r.match_key)
+                            ->  CTE Scan on grp g_3  (cost=0.00..20.00 rows=1000 width=64) (never executed)
+                            ->  Hash  (cost=0.00..0.00 rows=1 width=76) (actual time=0.002..0.002 rows=0 loops=1)
+                                  Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                  ->  Seq Scan on company_reapply r  (cost=0.00..0.00 rows=1 width=76) (actual time=0.002..0.002 rows=0 loops=1)
+                                        Filter: ((InitPlan 19).col1 AND (user_id = (InitPlan 18).col1))
+  CTE policy
+    ->  Hash Right Join  (cost=0.27..24.07 rows=5 width=385) (actual time=0.003..0.003 rows=0 loops=1)
+          Hash Cond: (g_4.match_key = p_1.firm_key)
+          InitPlan 22
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+          ->  CTE Scan on grp g_4  (cost=0.00..20.00 rows=1000 width=64) (never executed)
+          ->  Hash  (cost=0.00..0.00 rows=1 width=353) (actual time=0.002..0.002 rows=0 loops=1)
+                Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                ->  Seq Scan on company_apply_policy p_1  (cost=0.00..0.00 rows=1 width=353) (actual time=0.002..0.002 rows=0 loops=1)
+                      Filter: ((InitPlan 22).col1 AND verified AND verified)
+  ->  Hash Left Join  (cost=40.79..500.41 rows=25 width=336) (actual time=12.976..13.970 rows=40 loops=1)
+        Hash Cond: (o.id = b.oid)
+        ->  Hash Left Join  (cost=10.05..469.59 rows=25 width=188) (actual time=12.885..13.871 rows=40 loops=1)
+              Hash Cond: (o.id = ap.oid)
+              ->  Hash Right Join  (cost=0.81..460.28 rows=25 width=112) (actual time=2.948..3.926 rows=40 loops=1)
+                    Hash Cond: (o_1.id = o.id)
+                    ->  CTE Scan on offer o_1  (cost=0.00..459.12 rows=25 width=48) (actual time=0.008..0.973 rows=40 loops=1)
+                          SubPlan 27
+                            ->  Index Scan using opportunity_pkey on opportunity k  (cost=0.84..9.11 rows=1 width=32) (actual time=0.000..0.001 rows=0 loops=1)
+                                  Index Cond: (id = o_1.duplicate_of)
+                                  Filter: ((InitPlan 24).col1 AND ((added_by = (InitPlan 25).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 26).col1))) AND kairo_is_official_url(url))
+                                  InitPlan 24
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                                  InitPlan 25
+                                    ->  Result  (cost=0.00..0.03 rows=1 width=16) (never executed)
+                                  InitPlan 26
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                          SubPlan 31
+                            ->  Limit  (cost=8.97..8.97 rows=1 width=73) (actual time=0.005..0.005 rows=0 loops=1)
+                                  InitPlan 28
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                                  InitPlan 29
+                                    ->  Result  (cost=0.00..0.03 rows=1 width=16) (never executed)
+                                  InitPlan 30
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                                  ->  Sort  (cost=8.42..8.42 rows=1 width=73) (actual time=0.005..0.005 rows=0 loops=1)
+                                        Sort Key: (starts_with(COALESCE(c_1.source, ''::text), 'ats:'::text)) DESC, c_1.scraped_at DESC, (((c_1.id)::text)::text) COLLATE "C"
+                                        Sort Method: quicksort  Memory: 25kB
+                                        ->  Index Scan using opportunity_duplicate_of_idx on opportunity c_1  (cost=0.12..8.41 rows=1 width=73) (actual time=0.002..0.002 rows=0 loops=1)
+                                              Index Cond: (duplicate_of = o_1.id)
+                                              Filter: ((InitPlan 28).col1 AND ((added_by = (InitPlan 29).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 30).col1))) AND kairo_is_official_url(url))
+                    ->  Hash  (cost=0.50..0.50 rows=25 width=80) (actual time=2.937..2.937 rows=40 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                          ->  CTE Scan on offer o  (cost=0.00..0.50 rows=25 width=80) (actual time=1.973..2.932 rows=40 loops=1)
+              ->  Hash  (cost=8.92..8.92 rows=25 width=92) (actual time=9.935..9.936 rows=9 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    ->  Subquery Scan on ap  (cost=7.37..8.92 rows=25 width=92) (actual time=9.926..9.932 rows=9 loops=1)
+                          ->  GroupAggregate  (cost=7.37..8.67 rows=25 width=92) (actual time=9.926..9.931 rows=9 loops=1)
+                                Group Key: o_2.id
+                                ->  Sort  (cost=7.37..7.44 rows=29 width=280) (actual time=9.922..9.922 rows=11 loops=1)
+                                      Sort Key: o_2.id, (COALESCE(s.sent_on, s.last_on)) DESC NULLS LAST, s.updated_at DESC, (((s.id)::text)::text) COLLATE "C"
+                                      Sort Method: quicksort  Memory: 28kB
+                                      ->  Hash Join  (cost=0.81..6.66 rows=29 width=280) (actual time=2.718..9.913 rows=11 loops=1)
+                                            Hash Cond: (s.gk = o_2.gk)
+                                            Join Filter: (s.opportunity_id <> o_2.id)
+                                            ->  CTE Scan on sent s  (cost=0.00..4.62 rows=231 width=312) (actual time=1.704..9.877 rows=337 loops=1)
+                                            ->  Hash  (cost=0.50..0.50 rows=25 width=48) (actual time=0.005..0.005 rows=40 loops=1)
+                                                  Buckets: 1024  Batches: 1  Memory Usage: 11kB
+                                                  ->  CTE Scan on offer o_2  (cost=0.00..0.50 rows=25 width=48) (actual time=0.000..0.002 rows=40 loops=1)
+        ->  Hash  (cost=30.70..30.70 rows=3 width=164) (actual time=0.090..0.093 rows=0 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 8kB
+              ->  Subquery Scan on b  (cost=30.66..30.70 rows=3 width=164) (actual time=0.090..0.093 rows=0 loops=1)
+                    ->  Unique  (cost=30.66..30.67 rows=3 width=232) (actual time=0.090..0.092 rows=0 loops=1)
+                          ->  Sort  (cost=30.66..30.67 rows=3 width=232) (actual time=0.090..0.092 rows=0 loops=1)
+                                Sort Key: o_3.id, (CASE (CASE WHEN x.blocked THEN 'forbidden'::text WHEN ((p.rule = 'limit'::text) AND (x.n >= p.max_applications)) THEN 'limit'::text WHEN ((p.rule <> 'limit'::text) AND (x.until > $2)) THEN 'wait'::text ELSE NULL::text END) WHEN 'forbidden'::text THEN 0 WHEN 'limit'::text THEN 1 ELSE 2 END), (CASE WHEN ((NOT x.blocked) AND (p.rule <> 'limit'::text)) THEN x.until ELSE NULL::date END) DESC NULLS LAST, p.source_quote COLLATE "C", p.source_url COLLATE "C"
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  Result  (cost=11.27..30.63 rows=3 width=232) (actual time=0.088..0.090 rows=0 loops=1)
+                                      ->  Append  (cost=11.27..30.59 rows=3 width=164) (actual time=0.088..0.090 rows=0 loops=1)
+                                            ->  Nested Loop  (cost=11.27..23.74 rows=2 width=164) (actual time=0.004..0.005 rows=0 loops=1)
+                                                  ->  Hash Join  (cost=0.16..1.42 rows=2 width=312) (actual time=0.004..0.005 rows=0 loops=1)
+                                                        Hash Cond: (o_3.gk = p.gk)
+                                                        Join Filter: (((p.scope <> 'family'::text) OR (p.source_quote = o_3.apply_limit_quote) OR (p.source_quote = o_3.reapply_quote)) AND ((p.rule = 'limit'::text) OR (NOT (ANY (o_3.gk = (hashed SubPlan 73).col1)))))
+                                                        ->  CTE Scan on offer o_3  (cost=0.00..0.50 rows=25 width=144) (actual time=0.000..0.000 rows=1 loops=1)
+                                                        ->  Hash  (cost=0.10..0.10 rows=5 width=264) (actual time=0.003..0.004 rows=0 loops=1)
+                                                              Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                              ->  CTE Scan on policy p  (cost=0.00..0.10 rows=5 width=264) (actual time=0.003..0.003 rows=0 loops=1)
+                                                        SubPlan 73
+                                                          ->  CTE Scan on person pr_1  (cost=0.00..0.10 rows=5 width=32) (never executed)
+                                                  ->  Subquery Scan on x  (cost=11.11..11.13 rows=1 width=13) (never executed)
+                                                        Filter: (CASE WHEN x.blocked THEN 'forbidden'::text WHEN ((p.rule = 'limit'::text) AND (x.n >= p.max_applications)) THEN 'limit'::text WHEN ((p.rule <> 'limit'::text) AND (x.until > $2)) THEN 'wait'::text ELSE NULL::text END IS NOT NULL)
+                                                        ->  Aggregate  (cost=11.11..11.12 rows=1 width=13) (never executed)
+                                                              ->  CTE Scan on sent s_1  (cost=0.00..9.82 rows=1 width=16) (never executed)
+                                                                    Filter: ((opportunity_id <> o_3.id) AND (gk = o_3.gk) AND ((p.scope = 'firm'::text) OR ((p.scope = 'post'::text) AND (o_3.pk <> ''::text) AND (pk = o_3.pk)) OR ((p.scope = 'family'::text) AND ((p.source_quote = apply_limit_quote) OR (p.source_quote = reapply_quote)))))
+                                            ->  Subquery Scan on pf  (cost=6.28..6.83 rows=1 width=164) (actual time=0.083..0.084 rows=0 loops=1)
+                                                  ->  GroupAggregate  (cost=6.28..6.83 rows=1 width=56) (actual time=0.083..0.083 rows=0 loops=1)
+                                                        Group Key: o_4.id, pr.months, pr.note
+                                                        Filter: (kairo_add_wait(max(s_2.last_on), (('P'::text || (pr.months)::text) || 'M'::text)) > $2)
+                                                        ->  Sort  (cost=6.28..6.28 rows=1 width=56) (actual time=0.082..0.083 rows=0 loops=1)
+                                                              Sort Key: o_4.id, pr.months, pr.note
+                                                              Sort Method: quicksort  Memory: 25kB
+                                                              ->  Nested Loop  (cost=5.52..6.27 rows=1 width=56) (actual time=0.081..0.081 rows=0 loops=1)
+                                                                    Join Filter: (o_4.gk = pr.gk)
+                                                                    ->  Hash Join  (cost=5.52..6.13 rows=1 width=84) (actual time=0.037..0.039 rows=2 loops=1)
+                                                                          Hash Cond: (o_4.gk = s_2.gk)
+                                                                          Join Filter: (s_2.opportunity_id <> o_4.id)
+                                                                          ->  CTE Scan on offer o_4  (cost=0.00..0.50 rows=25 width=48) (actual time=0.000..0.001 rows=40 loops=1)
+                                                                          ->  Hash  (cost=5.49..5.49 rows=3 width=52) (actual time=0.033..0.033 rows=67 loops=1)
+                                                                                Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                                                                                ->  CTE Scan on sent s_2  (cost=0.00..5.49 rows=3 width=52) (actual time=0.001..0.028 rows=67 loops=1)
+                                                                                      Filter: (step = ANY ('{rejected,ghosted,offer}'::text[]))
+                                                                                      Rows Removed by Filter: 270
+                                                                    ->  CTE Scan on person pr  (cost=0.00..0.11 rows=2 width=68) (actual time=0.021..0.021 rows=0 loops=2)
+                                                                          Filter: (months > 0)
+NOTICE:  duration: 28.301 ms  plan:
+Query Text: 
+with base as materialized (
+  select public.inbox_standing_201(p_ids, p_today) as value
+), badge as (
+  select o.id,
+         coalesce('geo:visa' = any (ou.rank_flags), false) as visa_required,
+         coalesce((
+           select bool_or(coalesce((f ->> 'required')::boolean, false) and f ->> 'expects' = 'video')
+           from public.application a
+           cross join lateral jsonb_array_elements(
+             case when jsonb_typeof(a.dossier -> 'fields') = 'array' then a.dossier -> 'fields' else '[]'::jsonb end
+           ) f
+           where a.user_id = (select public.kairo_uid()) and a.opportunity_id = o.id
+         ), false) as video_required
+  from public.opportunity o
+  left join public.opportunity_user ou
+    on ou.opportunity_id = o.id and ou.user_id = (select public.kairo_uid())
+  where o.id = any (p_ids)
+)
+select coalesce(jsonb_object_agg(
+  b.id,
+  coalesce(base.value -> b.id::text, '{}'::jsonb) || jsonb_build_object(
+    'badges', jsonb_build_object('visaRequired', b.visa_required, 'videoRequired', b.video_required)
+  )
+), '{}'::jsonb)
+from badge b cross join base
+
+Query Parameters: $1 = '{0436ebce-436d-445a-8b5e-bcb5c89a411c,057dcb20-70de-4da7-b5e7-0af49b617b40,0656b754-c3fd-47ae-8f91-a619223a7d90,066bb610-8289-40c4-a633-41fda0c948cf,0a3cf313-5bd7-4164-9a52-0da1a8049a48,0b4727ac-95c2-462f-b88e-10b3db41e234,0fe44ef4-de82-40dd-9e31-2dcbc4832940,10d28947-b834-4e3e-b042-43b183873204,120da19c-ba0f-447a-8cda-b430285cead6,18765e57-1eae-4c6a-8c86-6cbe8890a9f3,1bb325ac-cbf6-46b8-b192-ac664bf5574a,1c7d9373-10d7-48a3-8ee7-75c8977121eb,1c8f9862-74cd-49b7-85c4-0d8371ddeb3b,1ce32003-6d15-4646-9e79-1613bf698af8,1e279fe7-081b-422a-a7fa-2d0ffb460e30,1e73e86d-4f87-48a4-998e-d91e8638dd7e,20311833-1e23-4eac-8027-53d1973c4a02,2170e592-8aa5-4e16-bc7b-15f756453986,22c788dd-516d-4b79-968d-8d4d50433c46,24302525-b16e-4ebf-822c-d11a55fa0fd8,259ff06b-ff3b-4b1e-9deb-e32294bf8692,276b35f7-e1f2-4f47-8534-5a8402bfa336,2790ac37-9f1c-4e02-96b4-995c4eaf7bba,2846b1d2-4f0c-471c-8a91-36c6d06e8d70,29051232-8578-46e5-8211-bc0b4a4bbb6f,2da58597-4aab-47d8-b4ec-175300d4128e,2ef2e3c7-402e-474a-8169-342a8050bed8,31168f7e-c9f3-4f31-8d68-8f0eb3e998de,320ce87d-8370-49ce-b3b7-211d99e42f15,34c24d7a-b85d-4418-aa0d-a64dfaf9c0a1,35200d38-1d55-4340-8d7e-02e68cb100e4,384c31c8-61cf-4c6e-accc-03c556ebc73a,3bff8b12-e829-4d9c-9646-af19f316c637,3f99f66f-ba62-4926-810b-72691981d1c0,4259417c-32ca-4f6b-af91-aa02d8ed9a2c,42a069a9-c236-4f51-bda4-06babcc3fc22,4afd02ab-2a71-4dee-9206-1b308cfa0417,526a8ef7-a5fe-49d6-82c3-1c2c9f812929,5b93fb42-8d9f-4eac-a41d-8291cec691a8,5c18afc6-3100-4ee8-8357-5c22b4295c40}', $2 = '2026-11-27'
+Aggregate  (cost=185.42..185.43 rows=1 width=32) (actual time=28.296..28.298 rows=1 loops=1)
+  CTE base
+    ->  Result  (cost=0.00..0.26 rows=1 width=32) (actual time=27.780..27.780 rows=1 loops=1)
+  InitPlan 6
+    ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.025..0.025 rows=1 loops=1)
+  InitPlan 7
+    ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.039..0.039 rows=1 loops=1)
+  InitPlan 8
+    ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.002 rows=1 loops=1)
+  InitPlan 9
+    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+  InitPlan 10
+    ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.025..0.025 rows=1 loops=1)
+  InitPlan 11
+    ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.002 rows=1 loops=1)
+  ->  Nested Loop  (cost=43.24..122.13 rows=5 width=61) (actual time=27.945..28.101 rows=40 loops=1)
+        ->  CTE Scan on base  (cost=0.00..0.02 rows=1 width=32) (actual time=27.785..27.786 rows=1 loops=1)
+        ->  Nested Loop Left Join  (cost=43.24..122.06 rows=5 width=29) (actual time=0.157..0.308 rows=40 loops=1)
+              ->  Bitmap Heap Scan on opportunity o  (cost=42.95..80.52 rows=5 width=16) (actual time=0.094..0.112 rows=40 loops=1)
+                    Recheck Cond: (id = ANY ($1))
+                    Filter: ((InitPlan 7).col1 AND ((added_by = (InitPlan 8).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 9).col1))))
+                    Heap Blocks: exact=40
+                    ->  Bitmap Index Scan on opportunity_pkey  (cost=0.00..42.95 rows=10 width=0) (actual time=0.044..0.044 rows=40 loops=1)
+                          Index Cond: (id = ANY ($1))
+              ->  Result  (cost=0.29..8.31 rows=1 width=29) (actual time=0.005..0.005 rows=1 loops=40)
+                    One-Time Filter: ((InitPlan 11).col1 = (InitPlan 6).col1)
+                    ->  Index Scan using opportunity_user_opportunity_idx on opportunity_user ou  (cost=0.29..8.31 rows=1 width=29) (actual time=0.004..0.004 rows=1 loops=40)
+                          Index Cond: (opportunity_id = o.id)
+                          Filter: ((InitPlan 10).col1 AND (user_id = (InitPlan 6).col1))
+  SubPlan 5
+    ->  Aggregate  (cost=12.36..12.37 rows=1 width=1) (actual time=0.002..0.002 rows=1 loops=40)
+          InitPlan 2
+            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.028..0.028 rows=1 loops=1)
+          InitPlan 3
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+          InitPlan 4
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=1)
+          ->  Result  (cost=0.29..10.31 rows=100 width=32) (actual time=0.002..0.002 rows=0 loops=40)
+                One-Time Filter: ((InitPlan 4).col1 = (InitPlan 2).col1)
+                ->  Nested Loop  (cost=0.29..10.31 rows=100 width=32) (actual time=0.001..0.001 rows=0 loops=40)
+                      ->  Index Scan using application_user_opportunity_key on application a  (cost=0.27..8.29 rows=1 width=32) (actual time=0.001..0.001 rows=0 loops=40)
+                            Index Cond: ((user_id = (InitPlan 2).col1) AND (opportunity_id = o.id))
+                            Filter: (InitPlan 3).col1
+                      ->  Function Scan on jsonb_array_elements f  (cost=0.01..1.01 rows=100 width=32) (never executed)
+NOTICE:  duration: 29.594 ms  plan:
+Query Text: 
+with base as materialized (select public.inbox_standing_209(p_ids, p_today) value),
+grp as materialized (select * from public.kairo_company_groups()),
+offers as (
+  select o.id, o.form_flags, coalesce(g.group_key, reseau.organization_match_key(o.company)) gk
+  from public.opportunity o left join grp g on g.match_key = reseau.organization_match_key(o.company)
+  where o.id = any(p_ids)
+), mine as (
+  select distinct on (coalesce(g.group_key, r.match_key)) coalesce(g.group_key, r.match_key) gk, r.*
+  from public.company_apply_rule r left join grp g on g.match_key = r.match_key
+  where r.user_id = (select public.kairo_uid())
+  order by coalesce(g.group_key, r.match_key), r.updated_at desc
+)
+select coalesce(jsonb_object_agg(o.id,
+  coalesce(b.value -> o.id::text, '{}'::jsonb)
+  || jsonb_build_object('badges', coalesce(b.value -> o.id::text -> 'badges', '{}'::jsonb)
+       || jsonb_build_object('videoRequired',
+            coalesce((b.value -> o.id::text -> 'badges' ->> 'videoRequired')::boolean, false)
+            or 'video_required' = any(o.form_flags)))
+  || case when m.id is null or (m.kind = 'attendre_jusqu_au' and m.until <= p_today) then '{}'::jsonb else
+       jsonb_build_object('flag', jsonb_build_object(
+         'kind', case m.kind when 'interdit' then 'forbidden' when 'limite_atteinte' then 'limit' else 'wait' end,
+         'count', null, 'max', null, 'until', m.until, 'months', null,
+         'quote', coalesce(m.note, case m.kind when 'interdit' then 'Entreprise interdite par toi' when 'limite_atteinte' then 'Limite atteinte selon toi' else 'Attendre selon toi' end),
+         'url', null, 'source', 'person')) end
+), '{}'::jsonb)
+from offers o cross join base b left join mine m on m.gk = o.gk
+
+Query Parameters: $1 = '{0436ebce-436d-445a-8b5e-bcb5c89a411c,057dcb20-70de-4da7-b5e7-0af49b617b40,0656b754-c3fd-47ae-8f91-a619223a7d90,066bb610-8289-40c4-a633-41fda0c948cf,0a3cf313-5bd7-4164-9a52-0da1a8049a48,0b4727ac-95c2-462f-b88e-10b3db41e234,0fe44ef4-de82-40dd-9e31-2dcbc4832940,10d28947-b834-4e3e-b042-43b183873204,120da19c-ba0f-447a-8cda-b430285cead6,18765e57-1eae-4c6a-8c86-6cbe8890a9f3,1bb325ac-cbf6-46b8-b192-ac664bf5574a,1c7d9373-10d7-48a3-8ee7-75c8977121eb,1c8f9862-74cd-49b7-85c4-0d8371ddeb3b,1ce32003-6d15-4646-9e79-1613bf698af8,1e279fe7-081b-422a-a7fa-2d0ffb460e30,1e73e86d-4f87-48a4-998e-d91e8638dd7e,20311833-1e23-4eac-8027-53d1973c4a02,2170e592-8aa5-4e16-bc7b-15f756453986,22c788dd-516d-4b79-968d-8d4d50433c46,24302525-b16e-4ebf-822c-d11a55fa0fd8,259ff06b-ff3b-4b1e-9deb-e32294bf8692,276b35f7-e1f2-4f47-8534-5a8402bfa336,2790ac37-9f1c-4e02-96b4-995c4eaf7bba,2846b1d2-4f0c-471c-8a91-36c6d06e8d70,29051232-8578-46e5-8211-bc0b4a4bbb6f,2da58597-4aab-47d8-b4ec-175300d4128e,2ef2e3c7-402e-474a-8169-342a8050bed8,31168f7e-c9f3-4f31-8d68-8f0eb3e998de,320ce87d-8370-49ce-b3b7-211d99e42f15,34c24d7a-b85d-4418-aa0d-a64dfaf9c0a1,35200d38-1d55-4340-8d7e-02e68cb100e4,384c31c8-61cf-4c6e-accc-03c556ebc73a,3bff8b12-e829-4d9c-9646-af19f316c637,3f99f66f-ba62-4926-810b-72691981d1c0,4259417c-32ca-4f6b-af91-aa02d8ed9a2c,42a069a9-c236-4f51-bda4-06babcc3fc22,4afd02ab-2a71-4dee-9206-1b308cfa0417,526a8ef7-a5fe-49d6-82c3-1c2c9f812929,5b93fb42-8d9f-4eac-a41d-8291cec691a8,5c18afc6-3100-4ee8-8357-5c22b4295c40}', $2 = '2026-11-27'
+Aggregate  (cost=213.14..213.15 rows=1 width=32) (actual time=29.591..29.593 rows=1 loops=1)
+  CTE base
+    ->  Result  (cost=0.00..0.26 rows=1 width=32) (actual time=28.824..28.824 rows=1 loops=1)
+  CTE grp
+    ->  Function Scan on kairo_company_groups  (cost=0.25..10.25 rows=1000 width=64) (actual time=0.321..0.321 rows=4 loops=1)
+  InitPlan 3
+    ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.031..0.031 rows=1 loops=1)
+  InitPlan 4
+    ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1)
+  InitPlan 5
+    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+  ->  Hash Left Join  (cost=98.89..200.30 rows=25 width=145) (actual time=29.262..29.450 rows=40 loops=1)
+        Hash Cond: (COALESCE(g.group_key, organization_match_key(o.company)) = m.gk)
+        ->  Hash Left Join  (cost=75.45..176.48 rows=25 width=101) (actual time=29.220..29.322 rows=40 loops=1)
+              Hash Cond: (organization_match_key(o.company) = g.match_key)
+              ->  Nested Loop  (cost=42.95..80.59 rows=5 width=69) (actual time=28.881..28.893 rows=40 loops=1)
+                    ->  CTE Scan on base b  (cost=0.00..0.02 rows=1 width=32) (actual time=28.825..28.825 rows=1 loops=1)
+                    ->  Bitmap Heap Scan on opportunity o  (cost=42.95..80.52 rows=5 width=37) (actual time=0.055..0.064 rows=40 loops=1)
+                          Recheck Cond: (id = ANY ($1))
+                          Filter: ((InitPlan 3).col1 AND ((added_by = (InitPlan 4).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 5).col1))))
+                          Heap Blocks: exact=40
+                          ->  Bitmap Index Scan on opportunity_pkey  (cost=0.00..42.95 rows=10 width=0) (actual time=0.018..0.018 rows=40 loops=1)
+                                Index Cond: (id = ANY ($1))
+              ->  Hash  (cost=20.00..20.00 rows=1000 width=64) (actual time=0.322..0.322 rows=4 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    ->  CTE Scan on grp g  (cost=0.00..20.00 rows=1000 width=64) (actual time=0.321..0.321 rows=4 loops=1)
+        ->  Hash  (cost=23.38..23.38 rows=5 width=116) (actual time=0.029..0.029 rows=0 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 8kB
+              ->  Subquery Scan on m  (cost=23.30..23.38 rows=5 width=116) (actual time=0.029..0.029 rows=0 loops=1)
+                    ->  Unique  (cost=23.30..23.33 rows=5 width=212) (actual time=0.028..0.029 rows=0 loops=1)
+                          InitPlan 6
+                            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.023..0.023 rows=1 loops=1)
+                          InitPlan 7
+                            ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                          InitPlan 8
+                            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1)
+                          ->  Sort  (cost=22.75..22.77 rows=5 width=212) (actual time=0.028..0.028 rows=0 loops=1)
+                                Sort Key: (COALESCE(g_1.group_key, r.match_key)), r.updated_at DESC
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  Result  (cost=0.02..22.70 rows=5 width=212) (actual time=0.028..0.028 rows=0 loops=1)
+                                      One-Time Filter: ((InitPlan 8).col1 = (InitPlan 6).col1)
+                                      ->  Hash Right Join  (cost=0.02..22.70 rows=5 width=156) (actual time=0.002..0.003 rows=0 loops=1)
+                                            Hash Cond: (g_1.match_key = r.match_key)
+                                            ->  CTE Scan on grp g_1  (cost=0.00..20.00 rows=1000 width=64) (never executed)
+                                            ->  Hash  (cost=0.00..0.00 rows=1 width=124) (actual time=0.002..0.002 rows=0 loops=1)
+                                                  Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                  ->  Seq Scan on company_apply_rule r  (cost=0.00..0.00 rows=1 width=124) (actual time=0.002..0.002 rows=0 loops=1)
+                                                        Filter: ((InitPlan 7).col1 AND (user_id = (InitPlan 6).col1))
+NOTICE:  duration: 162.343 ms  plan:
+Query Text: 
+with
+-- Racines déjà suivies : calculées une fois, puis jointes à la boîte.
+mine as materialized (
+  select distinct coalesce(o.duplicate_of, o.id) as posting_id
+  from public.application a
+  join public.opportunity o on o.id = a.opportunity_id
+  where a.user_id = (select public.kairo_uid())
+),
+-- 217 : notes du compte et catalogue vivant lus chacun une fois. Les CTE matérialisées
+-- n'ont pas d'index entre elles : le plan générique choisit une jointure ensembliste stable.
+account_rows as materialized (
+  select ou.opportunity_id, ou.score, ou.score_reason
+  from public.opportunity_user ou
+  where ou.user_id = (select public.kairo_uid())
+),
+live as materialized (
+  select o.id, o.scraped_at, o.company, o.kind, o.source, o.deadline, o.starts_at, o.ends_at,
+         o.remote, o.location
+  from public.opportunity o
+  where o.space = p_space
+    and o.expired_at is null
+    and coalesce(o.duplicate_of, o.id) not in (select m.posting_id from mine m)
+),
+-- Boîte de l'espace : tout ce qui n'a pas de candidature ni n'est retiré, avec les valeurs dérivées.
+box as materialized (
+  select
+    o.id, ou.score, o.scraped_at, o.company,
+    -- kind de l'UI : hors nomenclature → kind par défaut de l'espace (data.ts `toOpportunity`)
+    case when o.kind in ('internship', 'job', 'scholarship', 'hackathon', 'excellence_program', 'api_credits', 'conference',
+                         'research_program', 'lab_request')
+         then o.kind
+         else case p_space when 'job' then 'job' when 'program' then 'excellence_program' else 'internship' end
+    end as ui_kind,
+    -- famille de source (inbox-view.ts `sourceKey`)
+    case when starts_with(o.source, 'ats:') then 'ats:' || split_part(o.source, ':', 2) else o.source end as source_key,
+    -- score provisoire : repli heuristique (constants.ts `isProvisionalScore`)
+    (ou.score is not null and ou.score_reason is not null and starts_with(ou.score_reason, '[heuristique]')) as provisional,
+    -- palier (constants.ts `tierOf`)
+    case when ou.score is null then 'unscored'
+         when ou.score <= 0   then 'dropped'
+         when ou.score >= 90  then 'top'
+         when ou.score >= 80  then 'great'
+         when ou.score >= 70  then 'good'
+         when ou.score >= 60  then 'fair'
+         else 'weak'
+    end as tier,
+    (o.scraped_at > p_last_visit) as fresh,
+    -- jours avant l'échéance (inbox.ts `dueOf`) : date limite de candidature d'abord ;
+    -- sinon début de l'événement, 0 tant qu'il est en cours ; null = inconnue ; < 0 = dépassée
+    case when o.deadline is not null then o.deadline - p_today
+         when o.starts_at is not null then
+           case when o.starts_at - p_today >= 0 then o.starts_at - p_today
+                when coalesce(o.ends_at, o.starts_at) - p_today >= 0 then 0
+                else coalesce(o.ends_at, o.starts_at) - p_today
+           end
+    end as due_days,
+    -- jours entiers depuis le scrape (format.ts `daysSince`, référence = minuit UTC du jour)
+    floor(extract(epoch from ((p_today::timestamp at time zone 'UTC') - o.scraped_at)) / 86400)::int as age_days,
+    -- ville seule, « Remote » si télétravail (inbox.ts `cityOf`) — calculée pour le seul regroupement par lieu
+    case when p_group <> 'location' then null
+         when o.remote then 'Remote'
+         else coalesce(nullif(regexp_replace(split_part(o.location, ',', 1), '^[\s ﻿]+|[\s ﻿]+$', '', 'g'), ''), 'Non précisé')
+    end as city
+  from live o
+  left join account_rows ou on ou.opportunity_id = o.id
+),
+-- Filtres : palier coché, puis type, source, contact et échéance (inbox.ts `matchesDue`).
+-- Les drapeaux ne sont jamais NULL (une échéance inconnue vaut « non »), sinon `not (…)` perdrait la ligne.
+flagged as materialized (
+  select b.*,
+    (b.tier = any(p_tiers)) as in_tiers,
+    (    (p_kinds is null or b.ui_kind = any(p_kinds))
+     and (p_sources is null or b.source_key = any(p_sources))
+     and (p_only_ids is null or b.id = any(p_only_ids))
+     and case p_due
+           when 'known' then b.due_days is not null
+           when 'none'  then b.due_days is null
+           when '7d'    then b.due_days is not null and b.due_days between 0 and 7
+           when '30d'   then b.due_days is not null and b.due_days between 0 and 30
+           else true
+         end
+    ) as passes_others,
+    -- rang dans le tri de référence (constants.ts `compareByScore`) : ordre des facettes
+    row_number() over (order by (b.score is null), b.score desc, b.provisional, b.scraped_at desc, b.id) as score_rn
+  from box b
+),
+-- Lignes affichées, rangées selon le tri choisi (inbox.ts `compareBy`), avec leur groupe.
+ranked as materialized (
+  select v.*,
+    row_number() over (
+      order by
+        -- « Échéance » : à venir (la plus proche), puis inconnues, puis dépassées (la moins ancienne)
+        case when p_sort = 'due' then case when v.due_days is null then 1 when v.due_days < 0 then 2 else 0 end end,
+        case when p_sort = 'due' then case when v.due_days is null then 0 when v.due_days < 0 then -v.due_days else v.due_days end end,
+        -- « Fraîcheur » : dernier scan d'abord
+        case when p_sort = 'fresh' then v.scraped_at end desc nulls last,
+        (v.score is null), v.score desc, v.provisional, v.scraped_at desc, v.id
+    ) as rn,
+    case p_group
+      when 'tier' then 'tier:' || v.tier
+      when 'due' then 'due:' || case when v.due_days is null then 'none'
+                                     when v.due_days < 0   then 'past'
+                                     when v.due_days <= 7  then 'week'
+                                     when v.due_days <= 30 then 'month'
+                                     else 'later' end
+      when 'age' then 'age:' || case when v.age_days <= 0 then 'today'
+                                     when v.age_days < 7  then 'week'
+                                     when v.age_days < 30 then 'month'
+                                     else 'older' end
+      when 'company'  then 'co:'  || lower(v.company collate "und-x-icu")
+      when 'location' then 'loc:' || lower(v.city collate "und-x-icu")
+      else 'all'
+    end as gkey
+  from flagged v
+  where v.in_tiers and v.passes_others and (not p_only_new or v.fresh)
+),
+-- Groupes : paliers, horizons et âges dans leur ordre fixe ; entreprises et lieux
+-- dans l'ordre d'apparition (leur meilleure ligne au sens du tri).
+grouped as (
+  select g.gkey, g.n, g.first_rn,
+         case p_group when 'company' then f.company when 'location' then f.city else g.gkey end as label,
+         row_number() over (
+           order by coalesce(array_position(array[
+             'tier:top', 'tier:great', 'tier:good', 'tier:fair', 'tier:weak', 'tier:dropped', 'tier:unscored',
+             'due:week', 'due:month', 'due:later', 'due:none', 'due:past',
+             'age:today', 'age:week', 'age:month', 'age:older'], g.gkey), 0), g.first_rn
+         ) as ord
+  from (select gkey, count(*) as n, min(rn) as first_rn from ranked group by gkey) g
+  join ranked f on f.rn = g.first_rn
+),
+-- Fenêtre : chaque groupe déplié la consomme dans l'ordre.
+windowed as (
+  select g.*,
+         (g.gkey = any(p_collapsed)) as collapsed,
+         coalesce(sum(case when g.gkey = any(p_collapsed) then 0 else g.n end)
+                    over (order by g.ord rows between unbounded preceding and 1 preceding), 0) as before
+  from grouped g
+),
+headers as (
+  select w.*,
+         (not w.collapsed and p_offset + p_limit - w.before <= 0) as beyond,
+         sum(case when not w.collapsed and p_offset + p_limit - w.before <= 0 then 1 else 0 end) over (order by w.ord) as beyond_rank
+  from windowed w
+),
+-- Suite des lignes des groupes dépliés, dans l'ordre d'affichage.
+sequence as (
+  select r.id, row_number() over (order by w.ord, r.rn) as idx
+  from ranked r
+  join windowed w on w.gkey = r.gkey
+  where not w.collapsed
+),
+-- Compteurs de la boîte, en une passe.
+stats as (
+  select
+    count(*) filter (where tier = 'top')      as top,
+    count(*) filter (where tier = 'great')    as great,
+    count(*) filter (where tier = 'good')     as good,
+    count(*) filter (where tier = 'fair')     as fair,
+    count(*) filter (where tier = 'weak')     as weak,
+    count(*) filter (where tier = 'dropped')  as dropped,
+    count(*) filter (where tier = 'unscored') as unscored,
+    count(*) filter (where score > 0)                 as relevant_total,
+    count(*) filter (where score > 0 and fresh)       as new_total,
+    count(*) filter (where in_tiers and passes_others and fresh) as new_count,
+    count(*) filter (where score > 0 and not in_tiers) as below_tiers,
+    count(*) filter (where score > 0 and in_tiers and not (passes_others and (not p_only_new or fresh))) as others
+  from flagged
+)
+select jsonb_build_object(
+  'tierCounts', (
+    select jsonb_build_object('top', top, 'great', great, 'good', good, 'fair', fair, 'weak', weak,
+                              'dropped', dropped, 'unscored', unscored) from stats),
+  'relevantTotal', (select relevant_total from stats),
+  'newTotal',      (select new_total from stats),
+  -- Facettes : les pertinents, plus écartés et non notés quand un de leurs paliers est coché.
+  'kinds', (
+    select coalesce(jsonb_agg(ui_kind order by first), '[]'::jsonb)
+    from (select ui_kind, min(score_rn) as first from flagged
+          where score > 0 or p_tiers && array['dropped', 'unscored'] group by ui_kind) k),
+  'sources', (
+    select coalesce(jsonb_agg(source_key order by first), '[]'::jsonb)
+    from (select source_key, min(score_rn) as first from flagged
+          where score > 0 or p_tiers && array['dropped', 'unscored'] group by source_key) s),
+  'visibleCount', (select count(*) from ranked),
+  'newCount',     (select new_count from stats),
+  'belowTiers',   (select below_tiers from stats),
+  'others',       (select others from stats),
+  'orderedTotal', (select count(*) from sequence),
+  -- En-têtes : groupes avec des lignes dans la fenêtre, groupes repliés, puis 6 au-delà.
+  'groups', (
+    select coalesce(jsonb_agg(jsonb_build_object('key', gkey, 'label', label, 'count', n) order by ord), '[]'::jsonb)
+    from headers where not beyond or beyond_rank <= 6),
+  'beyondHidden', (select count(*) from headers where beyond and beyond_rank > 6),
+  'offset', p_offset,
+  -- 199 : la file à candidater — pour les lignes de la fenêtre, déjà candidaté dans la firme,
+  -- drapeau sourcé, adresse directe (`inbox_standing`, référence lib/apply-standing.ts).
+  'standing', public.inbox_standing(
+    array(select s.id from sequence s where s.idx > p_offset and s.idx <= p_offset + p_limit), p_today),
+  -- Lignes de la fenêtre : mêmes colonnes que le reste de l'app (data.ts OPPORTUNITY_COLUMNS).
+  'rows', (
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', o.id, 'space', o.space, 'kind', o.kind, 'title', o.title, 'company', o.company,
+             'location', o.location, 'remote', o.remote, 'url', o.url,
+             'salary_min', o.salary_min, 'salary_max', o.salary_max, 'currency', o.currency,
+             'source', o.source, 'posted_at', o.posted_at, 'deadline', o.deadline,
+             'starts_at', o.starts_at, 'ends_at', o.ends_at,
+             'score', ou.score, 'score_reason', ou.score_reason, 'scraped_at', o.scraped_at
+           ) order by s.idx), '[]'::jsonb)
+    from sequence s
+    join public.opportunity o on o.id = s.id
+    left join public.opportunity_user ou
+      on ou.opportunity_id = o.id and ou.user_id = (select public.kairo_uid())
+    where s.idx > p_offset and s.idx <= p_offset + p_limit)
+)
+
+Query Parameters: $1 = 'internship', $2 = '2026-11-27', $3 = '2026-11-26 11:45:22.922886+01', $4 = 'score', $5 = 'auto', $6 = '{strong,good}', $7 = NULL, $8 = NULL, $9 = 'all', $10 = 'f', $11 = NULL, $12 = '{tier:weak,tier:dropped,tier:unscored,due:past,age:older}', $13 = '0', $14 = '40'
+Result  (cost=9431.53..9431.80 rows=1 width=32) (actual time=162.330..162.340 rows=1 loops=1)
+  CTE mine
+    ->  Unique  (cost=1311.32..1311.78 rows=93 width=16) (actual time=0.780..0.814 rows=403 loops=1)
+          InitPlan 1
+            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.051..0.051 rows=1 loops=1)
+          InitPlan 2
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.038..0.038 rows=1 loops=1)
+          InitPlan 3
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1)
+          InitPlan 4
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.028..0.028 rows=1 loops=1)
+          InitPlan 5
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1)
+          InitPlan 6
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.025..0.025 rows=1 loops=1)
+          ->  Sort  (cost=1310.22..1310.45 rows=93 width=16) (actual time=0.779..0.787 rows=403 loops=1)
+                Sort Key: (COALESCE(o.duplicate_of, o.id))
+                Sort Method: quicksort  Memory: 25kB
+                ->  Result  (cost=0.29..1307.17 rows=93 width=16) (actual time=0.128..0.760 rows=403 loops=1)
+                      One-Time Filter: ((InitPlan 3).col1 = (InitPlan 1).col1)
+                      ->  Nested Loop  (cost=0.29..1307.17 rows=93 width=32) (actual time=0.075..0.694 rows=403 loops=1)
+                            ->  Seq Scan on application a  (cost=0.00..11.04 rows=202 width=16) (actual time=0.040..0.066 rows=403 loops=1)
+                                  Filter: ((InitPlan 2).col1 AND (user_id = (InitPlan 1).col1))
+                            ->  Index Scan using opportunity_pkey on opportunity o  (cost=0.29..6.41 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=403)
+                                  Index Cond: (id = a.opportunity_id)
+                                  Filter: ((InitPlan 4).col1 AND ((added_by = (InitPlan 5).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 6).col1))))
+  CTE account_rows
+    ->  Result  (cost=0.55..1003.03 rows=15019 width=64) (actual time=0.121..3.525 rows=30038 loops=1)
+          One-Time Filter: ((InitPlan 10).col1 = (InitPlan 8).col1)
+          InitPlan 8
+            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.061..0.061 rows=1 loops=1)
+          InitPlan 9
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.048..0.048 rows=1 loops=1)
+          InitPlan 10
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.005..0.005 rows=1 loops=1)
+          ->  Seq Scan on opportunity_user ou  (cost=0.55..1003.03 rows=15019 width=64) (actual time=0.053..2.237 rows=30038 loops=1)
+                Filter: ((InitPlan 9).col1 AND (user_id = (InitPlan 8).col1))
+  CTE live
+    ->  Seq Scan on opportunity o_1  (cost=2.64..1780.10 rows=6902 width=78) (actual time=1.075..7.671 rows=29680 loops=1)
+          Filter: ((InitPlan 13).col1 AND (expired_at IS NULL) AND ((added_by = (InitPlan 14).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 15).col1))) AND (space = $1) AND (NOT (ANY (COALESCE(duplicate_of, id) = (hashed SubPlan 12).col1))))
+          Rows Removed by Filter: 403
+          InitPlan 13
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.187..0.187 rows=1 loops=1)
+          InitPlan 14
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.007..0.007 rows=1 loops=1)
+          InitPlan 15
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.023..0.024 rows=1 loops=1)
+          SubPlan 12
+            ->  CTE Scan on mine m  (cost=0.00..1.86 rows=93 width=16) (actual time=0.780..0.831 rows=403 loops=1)
+  CTE box
+    ->  Hash Right Join  (cost=224.34..1202.22 rows=6902 width=198) (actual time=15.750..41.169 rows=29680 loops=1)
+          Hash Cond: (ou_1.opportunity_id = o_2.id)
+          ->  CTE Scan on account_rows ou_1  (cost=0.00..300.38 rows=15019 width=52) (actual time=0.122..7.126 rows=30038 loops=1)
+          ->  Hash  (cost=138.04..138.04 rows=6902 width=165) (actual time=15.605..15.605 rows=29680 loops=1)
+                Buckets: 32768 (originally 8192)  Batches: 1 (originally 1)  Memory Usage: 3359kB
+                ->  CTE Scan on live o_2  (cost=0.00..138.04 rows=6902 width=165) (actual time=1.076..14.132 rows=29680 loops=1)
+  CTE flagged
+    ->  WindowAgg  (cost=578.17..1251.08 rows=6902 width=209) (actual time=76.046..83.217 rows=29680 loops=1)
+          ->  Sort  (cost=578.14..595.39 rows=6902 width=199) (actual time=76.034..76.711 rows=29680 loops=1)
+                Sort Key: ((b.score IS NULL)), b.score DESC, b.provisional, b.scraped_at DESC, b.id
+                Sort Method: quicksort  Memory: 3783kB
+                ->  CTE Scan on box b  (cost=0.00..138.04 rows=6902 width=199) (actual time=15.751..50.494 rows=29680 loops=1)
+  CTE ranked
+    ->  WindowAgg  (cost=224.37..347.26 rows=1294 width=265) (actual time=5.276..7.449 rows=10204 loops=1)
+          ->  Sort  (cost=224.33..227.57 rows=1294 width=225) (actual time=5.271..5.455 rows=10204 loops=1)
+                Sort Key: (CASE WHEN ($4 = 'due'::text) THEN CASE WHEN (v.due_days IS NULL) THEN 1 WHEN (v.due_days < 0) THEN 2 ELSE 0 END ELSE NULL::integer END), (CASE WHEN ($4 = 'due'::text) THEN CASE WHEN (v.due_days IS NULL) THEN 0 WHEN (v.due_days < 0) THEN (- v.due_days) ELSE v.due_days END ELSE NULL::integer END), (CASE WHEN ($4 = 'fresh'::text) THEN v.scraped_at ELSE NULL::timestamp with time zone END) DESC NULLS LAST, ((v.score IS NULL)), v.score DESC, v.provisional, v.scraped_at DESC, v.id
+                Sort Method: quicksort  Memory: 1580kB
+                ->  CTE Scan on flagged v  (cost=0.00..157.45 rows=1294 width=225) (actual time=1.297..2.753 rows=10204 loops=1)
+                      Filter: (in_tiers AND passes_others AND ((NOT $10) OR fresh))
+                      Rows Removed by Filter: 19476
+  CTE windowed
+    ->  WindowAgg  (cost=300.05..355.01 rows=1294 width=121) (actual time=4.138..4.139 rows=1 loops=1)
+          ->  Sort  (cost=300.02..303.25 rows=1294 width=88) (actual time=4.134..4.135 rows=1 loops=1)
+                Sort Key: g.ord
+                Sort Method: quicksort  Memory: 25kB
+                ->  Subquery Scan on g  (cost=184.63..233.13 rows=1294 width=88) (actual time=4.131..4.132 rows=1 loops=1)
+                      ->  WindowAgg  (cost=184.63..220.19 rows=1294 width=92) (actual time=4.130..4.131 rows=1 loops=1)
+                            ->  Sort  (cost=184.61..187.84 rows=1294 width=116) (actual time=4.128..4.128 rows=1 loops=1)
+                                  Sort Key: (COALESCE(array_position('{tier:top,tier:great,tier:good,tier:fair,tier:weak,tier:dropped,tier:unscored,due:week,due:month,due:later,due:none,due:past,age:today,age:week,age:month,age:older}'::text[], ranked.gkey), 0)), (min(ranked.rn))
+                                  Sort Method: quicksort  Memory: 25kB
+                                  ->  Hash Join  (cost=40.09..117.73 rows=1294 width=116) (actual time=2.873..4.125 rows=1 loops=1)
+                                        Hash Cond: (f.rn = (min(ranked.rn)))
+                                        ->  CTE Scan on ranked f  (cost=0.00..25.88 rows=1294 width=72) (actual time=0.000..1.017 rows=10204 loops=1)
+                                        ->  Hash  (cost=37.59..37.59 rows=200 width=48) (actual time=2.865..2.865 rows=1 loops=1)
+                                              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                              ->  HashAggregate  (cost=35.59..37.59 rows=200 width=48) (actual time=2.863..2.864 rows=1 loops=1)
+                                                    Group Key: ranked.gkey
+                                                    Batches: 1  Memory Usage: 40kB
+                                                    ->  CTE Scan on ranked  (cost=0.00..25.88 rows=1294 width=40) (actual time=0.000..1.070 rows=10204 loops=1)
+  CTE headers
+    ->  WindowAgg  (cost=0.27..71.17 rows=1294 width=130) (actual time=0.009..0.009 rows=1 loops=1)
+          ->  CTE Scan on windowed w  (cost=0.00..25.88 rows=1294 width=121) (actual time=0.000..0.000 rows=1 loops=1)
+  CTE sequence
+    ->  WindowAgg  (cost=461.92..545.62 rows=4186 width=40) (actual time=6.876..7.866 rows=10204 loops=1)
+          ->  Sort  (cost=461.90..472.36 rows=4186 width=32) (actual time=6.875..7.056 rows=10204 loops=1)
+                Sort Key: w_1.ord, r.rn
+                Sort Method: quicksort  Memory: 863kB
+                ->  Hash Join  (cost=33.97..210.08 rows=4186 width=32) (actual time=4.146..6.384 rows=10204 loops=1)
+                      Hash Cond: (r.gkey = w_1.gkey)
+                      ->  CTE Scan on ranked r  (cost=0.00..25.88 rows=1294 width=56) (actual time=0.000..1.081 rows=10204 loops=1)
+                      ->  Hash  (cost=25.88..25.88 rows=647 width=40) (actual time=4.140..4.140 rows=1 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                            ->  CTE Scan on windowed w_1  (cost=0.00..25.88 rows=647 width=40) (actual time=4.139..4.139 rows=1 loops=1)
+                                  Filter: (NOT collapsed)
+  CTE stats
+    ->  Aggregate  (cost=534.91..534.92 rows=1 width=96) (actual time=98.674..98.675 rows=1 loops=1)
+          ->  CTE Scan on flagged  (cost=0.00..138.04 rows=6902 width=39) (actual time=76.048..94.845 rows=29680 loops=1)
+  InitPlan 24
+    ->  CTE Scan on stats  (cost=0.00..0.02 rows=1 width=32) (actual time=98.691..98.692 rows=1 loops=1)
+  InitPlan 25
+    ->  CTE Scan on stats stats_1  (cost=0.00..0.02 rows=1 width=8) (actual time=0.000..0.000 rows=1 loops=1)
+  InitPlan 26
+    ->  CTE Scan on stats stats_2  (cost=0.00..0.02 rows=1 width=8) (actual time=0.000..0.000 rows=1 loops=1)
+  InitPlan 27
+    ->  Aggregate  (cost=217.71..217.72 rows=1 width=32) (actual time=5.110..5.111 rows=1 loops=1)
+          ->  Sort  (cost=216.70..217.20 rows=200 width=40) (actual time=5.104..5.105 rows=1 loops=1)
+                Sort Key: (min(flagged_1.score_rn))
+                Sort Method: quicksort  Memory: 25kB
+                ->  HashAggregate  (cost=207.06..209.06 rows=200 width=40) (actual time=5.087..5.088 rows=1 loops=1)
+                      Group Key: flagged_1.ui_kind
+                      Batches: 1  Memory Usage: 40kB
+                      ->  CTE Scan on flagged flagged_1  (cost=0.00..172.55 rows=6902 width=40) (actual time=0.001..3.206 rows=29635 loops=1)
+                            Filter: ((score > 0) OR ($6 && '{dropped,unscored}'::text[]))
+                            Rows Removed by Filter: 45
+  InitPlan 28
+    ->  Aggregate  (cost=217.71..217.72 rows=1 width=32) (actual time=5.115..5.116 rows=1 loops=1)
+          ->  Sort  (cost=216.70..217.20 rows=200 width=40) (actual time=5.112..5.112 rows=3 loops=1)
+                Sort Key: (min(flagged_2.score_rn))
+                Sort Method: quicksort  Memory: 25kB
+                ->  HashAggregate  (cost=207.06..209.06 rows=200 width=40) (actual time=5.104..5.104 rows=3 loops=1)
+                      Group Key: flagged_2.source_key
+                      Batches: 1  Memory Usage: 40kB
+                      ->  CTE Scan on flagged flagged_2  (cost=0.00..172.55 rows=6902 width=40) (actual time=0.001..3.163 rows=29635 loops=1)
+                            Filter: ((score > 0) OR ($6 && '{dropped,unscored}'::text[]))
+                            Rows Removed by Filter: 45
+  InitPlan 29
+    ->  Aggregate  (cost=29.11..29.12 rows=1 width=8) (actual time=12.106..12.106 rows=1 loops=1)
+          ->  CTE Scan on ranked ranked_1  (cost=0.00..25.88 rows=1294 width=0) (actual time=5.278..11.911 rows=10204 loops=1)
+  InitPlan 30
+    ->  CTE Scan on stats stats_3  (cost=0.00..0.02 rows=1 width=8) (actual time=0.001..0.001 rows=1 loops=1)
+  InitPlan 31
+    ->  CTE Scan on stats stats_4  (cost=0.00..0.02 rows=1 width=8) (actual time=0.000..0.000 rows=1 loops=1)
+  InitPlan 32
+    ->  CTE Scan on stats stats_5  (cost=0.00..0.02 rows=1 width=8) (actual time=0.000..0.000 rows=1 loops=1)
+  InitPlan 33
+    ->  Aggregate  (cost=94.19..94.20 rows=1 width=8) (actual time=9.455..9.455 rows=1 loops=1)
+          ->  CTE Scan on sequence  (cost=0.00..83.72 rows=4186 width=0) (actual time=6.877..9.255 rows=10204 loops=1)
+  InitPlan 34
+    ->  Aggregate  (cost=33.43..33.44 rows=1 width=32) (actual time=0.018..0.019 rows=1 loops=1)
+          ->  CTE Scan on headers  (cost=0.00..29.11 rows=863 width=80) (actual time=0.010..0.010 rows=1 loops=1)
+                Filter: ((NOT beyond) OR (beyond_rank <= 6))
+  InitPlan 35
+    ->  Aggregate  (cost=29.65..29.66 rows=1 width=8) (actual time=0.001..0.001 rows=1 loops=1)
+          ->  CTE Scan on headers headers_1  (cost=0.00..29.11 rows=216 width=0) (actual time=0.000..0.000 rows=0 loops=1)
+                Filter: (beyond AND (beyond_rank > 6))
+                Rows Removed by Filter: 1
+  InitPlan 36
+    ->  CTE Scan on sequence s  (cost=0.00..115.12 rows=21 width=16) (actual time=0.001..0.434 rows=40 loops=1)
+          Filter: ((idx > $13) AND (idx <= ($13 + $14)))
+          Rows Removed by Filter: 10164
+  InitPlan 43
+    ->  Aggregate  (cost=292.24..292.25 rows=1 width=32) (actual time=0.822..0.823 rows=1 loops=1)
+          InitPlan 37
+            ->  Result  (cost=0.00..0.26 rows=1 width=16) (actual time=0.023..0.023 rows=1 loops=1)
+          InitPlan 38
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.026..0.026 rows=1 loops=1)
+          InitPlan 39
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1)
+          InitPlan 40
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+          InitPlan 41
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.023..0.023 rows=1 loops=1)
+          InitPlan 42
+            ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=1)
+          ->  Sort  (cost=291.06..291.09 rows=10 width=250) (actual time=0.573..0.574 rows=40 loops=1)
+                Sort Key: s_1.idx
+                Sort Method: quicksort  Memory: 34kB
+                ->  Nested Loop Left Join  (cost=0.57..290.90 rows=10 width=250) (actual time=0.091..0.561 rows=40 loops=1)
+                      ->  Nested Loop  (cost=0.29..285.57 rows=10 width=202) (actual time=0.037..0.480 rows=40 loops=1)
+                            ->  CTE Scan on sequence s_1  (cost=0.00..115.12 rows=21 width=24) (actual time=0.001..0.418 rows=40 loops=1)
+                                  Filter: ((idx > $13) AND (idx <= ($13 + $14)))
+                                  Rows Removed by Filter: 10164
+                            ->  Index Scan using opportunity_pkey on opportunity o_3  (cost=0.29..8.12 rows=1 width=194) (actual time=0.001..0.001 rows=1 loops=40)
+                                  Index Cond: (id = s_1.id)
+                                  Filter: ((InitPlan 38).col1 AND ((added_by = (InitPlan 39).col1) OR ((added_by IS NULL) AND ((NOT owner_only) OR (InitPlan 40).col1))))
+                      ->  Result  (cost=0.29..0.53 rows=1 width=64) (actual time=0.002..0.002 rows=1 loops=40)
+                            One-Time Filter: ((InitPlan 42).col1 = (InitPlan 37).col1)
+                            ->  Index Scan using opportunity_user_opportunity_idx on opportunity_user ou_2  (cost=0.29..0.53 rows=1 width=64) (actual time=0.001..0.001 rows=1 loops=40)
+                                  Index Cond: (opportunity_id = o_3.id)
+                                  Filter: ((InitPlan 41).col1 AND (user_id = (InitPlan 37).col1))
+NOTICE:  duration: 167.455 ms  plan:
+Query Text: select public.inbox_view('internship', current_date, now() - interval '1 day', 'score', 'auto', array['strong','good'], null, null, 'all', false, null, array['tier:weak','tier:dropped','tier:unscored','due:past','age:older'], 0, 40);
+Result  (cost=0.00..0.27 rows=1 width=32) (actual time=167.332..167.332 rows=1 loops=1)

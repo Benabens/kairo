@@ -23,10 +23,13 @@ export interface OfferLine {
 export async function officialTargets(sb: SupabaseClient, apps: { id: string; opportunity_id: string }[], offers: OfferLine[]): Promise<Map<string, OfficialTarget>> {
   const found = new Map<string, OfficialTarget>();
   if (apps.length === 0) return found;
-  const given = await sb.from("application_official_form").select("application_id,url").in("application_id", apps.map((a) => a.id));
-  const chosen = new Map(((given.error ? [] : (given.data ?? [])) as { application_id: string; url: string }[]).map((r) => [r.application_id, r.url]));
   const keptIds = [...new Set(offers.map((o) => o.duplicate_of).filter((id): id is string => typeof id === "string"))];
-  const keptRows = keptIds.length ? await sb.from("my_opportunity").select("id,url,source").in("id", keptIds) : { data: [], error: null };
+  // Les deux lectures sont indépendantes : ensemble (chantier perf-donnees, 27/11).
+  const [given, keptRows] = await Promise.all([
+    sb.from("application_official_form").select("application_id,url").in("application_id", apps.map((a) => a.id)),
+    keptIds.length ? sb.from("my_opportunity").select("id,url,source").in("id", keptIds) : Promise.resolve({ data: [], error: null }),
+  ]);
+  const chosen = new Map(((given.error ? [] : (given.data ?? [])) as { application_id: string; url: string }[]).map((r) => [r.application_id, r.url]));
   const kept = new Map(((keptRows.error ? [] : (keptRows.data ?? [])) as OfferLine[]).map((k) => [k.id, k]));
   for (const app of apps) {
     const offer = offers.find((o) => o.id === app.opportunity_id);

@@ -194,6 +194,16 @@ export async function readBank(sb: SupabaseClient, now = new Date()): Promise<Ba
   };
 }
 
+/**
+ * Les passages seuls, et le jour d'entraînement (Leviers › Vues en vrai) : sans la banque entière, la
+ * lecture la plus lourde de l'app (chantier perf-donnees, 27/11). Illisibles ou base sans la 221 :
+ * aucun, comme quand la banque dit l'entraînement indisponible.
+ */
+export async function readPassages(sb: SupabaseClient, now = new Date()): Promise<{ passages: ReturnType<typeof toReviewRow>[]; today: string }> {
+  const r = await readAll(sb, "training_review", TRAINING_REVIEW_COLS);
+  return { passages: r.error ? [] : r.rows.map(toReviewRow), today: trainingDay(now) };
+}
+
 /** Les réponses gardées de quelques questions (la fiche, une série d'entraînement). */
 export async function readAnswers(sb: SupabaseClient, exerciseIds: string[]): Promise<Record<string, QuestionAnswer[]>> {
   const out: Record<string, QuestionAnswer[]> = {};

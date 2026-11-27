@@ -30,9 +30,12 @@ function trainingFailure(error: { code?: string; message: string }): Error {
 
 /** Les firmes visées : entretiens à venir et candidatures en cours (clés normalisées). */
 export async function readTargets(sb: SupabaseClient, today: string): Promise<string[]> {
-  const upcoming = await sb.from("interview").select("company").gte("held_on", today).limit(200);
+  // Indépendantes : ensemble (chantier perf-donnees, 27/11). Les offres des candidatures suivent.
+  const [upcoming, apps] = await Promise.all([
+    sb.from("interview").select("company").gte("held_on", today).limit(200),
+    sb.from("application").select("opportunity_id").in("status", OPEN_STATUSES).limit(300),
+  ]);
   const out = new Set(((upcoming.data ?? []) as { company: string | null }[]).map((i) => companyMatchKey(i.company ?? "")));
-  const apps = await sb.from("application").select("opportunity_id").in("status", OPEN_STATUSES).limit(300);
   const ids = ((apps.data ?? []) as { opportunity_id: string | null }[]).map((a) => a.opportunity_id).filter((x): x is string => Boolean(x));
   if (ids.length) {
     const offers = await sb.from(OPPORTUNITY_VIEW).select("id,company").in("id", ids);

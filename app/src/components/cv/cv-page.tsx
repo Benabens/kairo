@@ -20,14 +20,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { toast } from "sonner";
 import { MoreMenu, type MoreItem } from "@/components/modal/more-menu";
 import { Icon } from "@/components/ui/icons";
-import { cvPdfLink } from "@/lib/cv/actions";
+import { cvPdfLink, type CvLoad } from "@/lib/cv/actions";
 import { MAX_REQUEST, type CvRow } from "@/lib/cv/db";
 import { PRO_ONLY } from "@/lib/paywall";
 import { cvMarkdown } from "@/lib/cv/markdown";
 import { EMPTY_SHEET, firstLine, personText, sheetView, STORY_PARTS } from "@/lib/cv/sheet";
 import { linesFromText, splitCv, type DraftLine } from "@/lib/cv/split";
 import { Paper, paperLineId, type PaperMark } from "./adapt/paper";
-import { JuryBlock } from "./jury-block";
+import { JuryBlock, type JuryPreload } from "./jury-block";
 import { LinePanel } from "./line-chat";
 import { readPdf, UnreadablePdf } from "./read-pdf";
 import { SheetPanel } from "./sheet-panel";
@@ -108,8 +108,11 @@ async function copy(text: string, file: string): Promise<void> {
   }
 }
 
-export function CvPage() {
-  const cv = useCv();
+/** Les lectures de l'écran, lancées par la page serveur (`app/(shell)/cv/page.tsx`). */
+export type CvPreload = { cv: Promise<CvLoad> } & JuryPreload;
+
+export function CvPage({ preload }: { preload?: CvPreload }) {
+  const cv = useCv(preload?.cv);
   const { state } = cv;
   const params = useSearchParams();
   const [lineId, setLineId] = useState<string | null>(() => params.get("ligne"));
@@ -490,7 +493,7 @@ export function CvPage() {
         <input ref={fileRef} type="file" accept="application/pdf" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readFile(e.currentTarget.files?.[0])} />
         {header}
         {demo && state.ready ? <p className="cv-demo">Démonstration : un CV fictif, rien n&apos;est enregistré.</p> : null}
-        {state.ready && !state.error && state.mode !== "closed" && !drafts && !pasting ? <JuryBlock hasCv={live.length > 0} demo={demo} /> : null}
+        {state.ready && !state.error && state.mode !== "closed" && !drafts && !pasting ? <JuryBlock hasCv={live.length > 0} demo={demo} preload={preload} /> : null}
         {body}
       </main>
     </div>

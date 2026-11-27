@@ -5,7 +5,7 @@ import { fetchAnswers, fetchBank } from "@/lib/questions/actions";
 import { applyFilter, filterQuery, filterTitle, listHref, parseFilter, SERIES_SIZE } from "@/lib/questions/bank";
 import { tagLabel } from "@/lib/questions/tags";
 import { fetchTargets } from "@/lib/training/actions";
-import { lastPassages } from "@/lib/training/items";
+import { lastPassages, trainingDay } from "@/lib/training/items";
 import { REAL_QUESTIONS } from "@/lib/training/real-questions";
 import { catalogueFor, sessionCards } from "@/lib/training/session";
 
@@ -18,10 +18,12 @@ function seriesSize(v: string | string[] | undefined): number {
 }
 
 export default async function PracticeRoute({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [bank, sp] = await Promise.all([fetchBank(), searchParams]);
+  // Les firmes aimed partent avec la banque (le jour d'entraînement ne dépend que de l'horloge) ;
+  // ignorées si l'entraînement n'est pas disponible.
+  const [bank, sp, aimed] = await Promise.all([fetchBank(), searchParams, fetchTargets(trainingDay())]);
   if (!bank.available) return <QuestionsUnavailable />;
   const { filter, sort } = parseFilter(sp);
-  const targets = bank.trainingAvailable ? await fetchTargets(bank.today) : [];
+  const targets = bank.trainingAvailable ? aimed : [];
   // Les questions vues en vrai n'entrent que quand l'entraînement (221) garde leurs passages.
   const catalogue = bank.trainingAvailable ? catalogueFor(REAL_QUESTIONS, filter) : [];
   const cards = sessionCards({

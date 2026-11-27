@@ -253,16 +253,28 @@ http
       return json(res, 200, out);
     }
     if (!url.pathname.startsWith("/rest/v1")) { res.writeHead(404); return res.end(); }
-    if (TRACE) trace.push({ at: Date.now(), method: req.method, path: url.pathname.slice("/rest/v1/".length) });
-    if (LATENCY_MS > 0) return void setTimeout(() => toRest(req, res), LATENCY_MS);
-    toRest(req, res);
+    // `query`, `end`, `bytes`, `ms_db` (27/11, perf-donnees) : de quoi compter les vagues et la sur-lecture par écran.
+    const entry = TRACE ? { at: Date.now(), method: req.method, path: url.pathname.slice("/rest/v1/".length), query: url.search.slice(0, 400) } : null;
+    if (entry) trace.push(entry);
+    if (LATENCY_MS > 0) return void setTimeout(() => toRest(req, res, entry), LATENCY_MS);
+    toRest(req, res, entry);
   })
   .listen(PORT, "127.0.0.1", () => console.log(`simulation : faux Supabase + faux modèle sur http://127.0.0.1:${PORT}`));
 
-function toRest(req, res) {
+function toRest(req, res, entry = null) {
+  const sent = Date.now();
   const upstream = http.request(
     { host: "127.0.0.1", port: UPSTREAM, method: req.method, path: (req.url ?? "").slice("/rest/v1".length) || "/", headers: { ...req.headers, host: `127.0.0.1:${UPSTREAM}` } },
-    (up) => { res.writeHead(up.statusCode ?? 502, up.headers); up.pipe(res); },
+    (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      if (entry) {
+        entry.status = up.statusCode;
+        entry.bytes = 0;
+        up.on("data", (c) => { entry.bytes += c.length; });
+        up.on("end", () => { entry.end = Date.now(); entry.ms_db = entry.end - sent; });
+      }
+      up.pipe(res);
+    },
   );
   upstream.on("error", (err) => json(res, 502, { message: `PostgREST injoignable : ${err.message}` }));
   req.pipe(upstream);
