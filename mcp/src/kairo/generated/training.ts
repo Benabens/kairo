@@ -1,6 +1,6 @@
 // Généré par `npm run sync:training` depuis app/src/lib/training/ et questions/tags.ts. Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 316cbf82f548004ce2ac1285a9c08125e52a8662bc68c6db3ec8bcefd986e368
+// Empreinte du regroupement : 2c56af75b611b3e947dda6b002b8d84c9b288c2d658b284605afba8ef1370d45
 // @ts-nocheck — typé par la façade src/kairo/entrainement.ts.
 
 // ../app/src/lib/training/fsrs.ts
@@ -176,7 +176,12 @@ var TAGS = [
   { key: "debugging", label: "Débogage", aliases: ["debogage", "debug"] },
   { key: "code-reading", label: "Lecture de code", aliases: ["lecture-de-code"] },
   // Une question de fit parle de toi : sa consigne ne fait pas proposer de compétence technique, ni l'inverse.
-  { key: "behavioral", label: "Fit / comportemental", aliases: ["fit", "comportemental"], noProse: true },
+  {
+    key: "behavioral",
+    label: "Fit / comportemental",
+    aliases: ["fit", "comportemental", "fit-motivation", "fit et motivation", "motivation"],
+    noProse: true,
+  },
 ];
 var BY_KEY = new Map(TAGS.map((t) => [t.key, t]));
 function normalizeTag(text) {

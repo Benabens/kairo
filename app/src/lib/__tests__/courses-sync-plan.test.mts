@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { interviewKind, planSync, type KairoState } from "../courses/sync-plan.ts";
-import type { InterviewNote, SubjectNote } from "../courses/vault.ts";
+import { obsidianUrl, type InterviewNote, type ProjectNote, type SubjectNote } from "../courses/vault.ts";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const OPTS = { vault: "Brain", root: "Carrière", hash };
@@ -40,6 +40,7 @@ function kairoDone(): KairoState {
       { id: "ex-2", interviewId: "iv-done", position: 3, importKey: null, toPractice: ["Delta query.", "Cours : Obsidian › Carrière/Sujets/RAG ^q-rag-02"], courseSubject: null, courseUrl: null },
     ],
     courses: [],
+    tags: [],
   };
 }
 
@@ -79,12 +80,14 @@ test("une nouvelle question du vault est créée dans son entretien, avec ce qui
       courseSubject: "rag",
       courseUrl: URL2,
       importKey: "vault:q-rag-02",
+      // « rag » n'est pas une clé du vocabulaire (tags.ts) : l'étiquette posée porte le titre de la note.
+      tagLabel: rag.label,
     },
   ]);
 });
 
 test("un entretien du vault absent de Kairo est créé (une fois), ses questions y vont", () => {
-  const plan = planSync({ subjects: [rag], interviews: [done] }, { interviews: [], exercises: [], courses: [] }, OPTS);
+  const plan = planSync({ subjects: [rag], interviews: [done] }, { interviews: [], exercises: [], courses: [], tags: [] }, OPTS);
   assert.deepEqual(plan.interviews, [
     { key: "vault:2026-11-24-d-one", company: "D ONE", heldOn: "2026-11-24", title: "1 — vibe check", role: "Stage RAG", durationMinutes: 41 },
   ]);
@@ -98,7 +101,7 @@ test("un entretien du vault absent de Kairo est créé (une fois), ses questions
 });
 
 test("une question qu'aucune note d'entretien ne cite est signalée, jamais créée au hasard", () => {
-  const plan = planSync({ subjects: [rag], interviews: [] }, { interviews: [], exercises: [], courses: [] }, OPTS);
+  const plan = planSync({ subjects: [rag], interviews: [] }, { interviews: [], exercises: [], courses: [], tags: [] }, OPTS);
   assert.deepEqual(plan.create, []);
   assert.equal(plan.warnings.length, 2);
   assert.match(plan.warnings[0], /q-rag-01.*aucune note d'entretien/);
@@ -157,6 +160,67 @@ test("vault vide et pas encore de cours dans Kairo : le cours est créé vide, a
   assert.equal(planSync({ subjects: [rag], interviews: [done] }, k, OPTS).courses[0].kind, "update");
   // Tant qu'il reste vide des deux côtés : à jour.
   assert.equal(planSync({ subjects: [{ ...rag, course: null }], interviews: [done] }, k, OPTS).courses[0].kind, "empty");
+});
+
+const fit: SubjectNote = {
+  file: "Sujets/Fit & motivation.md",
+  subject: "behavioral",
+  label: "Fit & motivation",
+  course: null,
+  questions: [{ block: "q-fit-01", title: "Présente-toi", quote: null, answered: "Je suis…", missing: [], myVersion: null }],
+};
+
+test("une question reliée (ou inchangée) reçoit la compétence de son sujet (interview_tag, mode added)", () => {
+  const plan = planSync({ subjects: [rag], interviews: [done] }, kairoDone(), OPTS);
+  assert.deepEqual(plan.tags, [
+    { exerciseId: "ex-1", tag: "rag", label: rag.label },
+    { exerciseId: "ex-2", tag: "rag", label: rag.label },
+  ]);
+  assert.equal(plan.tagsRespected, 0);
+});
+
+test("déjà posée (added) par la personne : rien ; retirée (removed) : respectée et comptée, jamais réécrite", () => {
+  const k1 = kairoDone();
+  k1.tags = [{ exerciseId: "ex-1", tag: "rag", mode: "added" }];
+  assert.deepEqual(planSync({ subjects: [rag], interviews: [done] }, k1, OPTS).tags, [{ exerciseId: "ex-2", tag: "rag", label: rag.label }]);
+
+  const k2 = kairoDone();
+  k2.tags = [{ exerciseId: "ex-2", tag: "rag", mode: "removed" }];
+  const plan2 = planSync({ subjects: [rag], interviews: [done] }, k2, OPTS);
+  assert.deepEqual(plan2.tags, [{ exerciseId: "ex-1", tag: "rag", label: rag.label }]);
+  assert.equal(plan2.tagsRespected, 1);
+});
+
+test("l'étiquette d'une compétence du vocabulaire (behavioral) ne porte pas de libellé ; une question nouvellement créée la reçoit aussi", () => {
+  const doneWithFit: InterviewNote = { ...done, blocks: [...done.blocks, { note: "Fit & motivation", block: "q-fit-01" }] };
+  const plan = planSync({ subjects: [fit], interviews: [doneWithFit] }, { interviews: [], exercises: [], courses: [], tags: [] }, OPTS);
+  const created = plan.create.find((c) => c.block === "q-fit-01");
+  assert.equal(created?.tagLabel, null);
+  assert.deepEqual(plan.tags, []); // rien n'est déjà dans Kairo : tout passe par `create`.
+});
+
+const kairoProj: ProjectNote = { file: "CV/Kairo — prépa entretien.md", subject: "kairo", label: "Kairo", course: "Kairo est un career CRM." };
+
+test("une fiche de projet du CV (« <Nom> — prépa entretien.md ») devient un sujet de type projet : même règle de cours qu'une compétence", () => {
+  const empty: KairoState = { interviews: [], exercises: [], courses: [], tags: [] };
+  const sourceUrl = obsidianUrl("Brain", kairoProj.file);
+
+  assert.deepEqual(planSync({ subjects: [], interviews: [], projects: [kairoProj] }, empty, OPTS).courses, [
+    { kind: "create", subject: "kairo", label: "Kairo", body: "Kairo est un career CRM.", sourceUrl, hash: hash("Kairo est un career CRM."), subjectKind: "project" },
+  ]);
+
+  // Déjà à jour (même corps, même empreinte synchronisée) : "same", toujours marqué projet.
+  const upToDate: KairoState = { ...empty, courses: [{ subject: "kairo", body: kairoProj.course!, syncedHash: hash(kairoProj.course!) }] };
+  assert.deepEqual(planSync({ subjects: [], interviews: [], projects: [kairoProj] }, upToDate, OPTS).courses, [
+    { kind: "same", subject: "kairo", label: "Kairo", subjectKind: "project" },
+  ]);
+
+  // Retouché dans Kairo depuis la dernière synchro : conflit, jamais écrasé sans --remplacer.
+  const touched: KairoState = { ...empty, courses: [{ subject: "kairo", body: "Kairo + ajout de Claude.", syncedHash: hash("Ancien.") }] };
+  const conflict = planSync({ subjects: [], interviews: [], projects: [kairoProj] }, touched, OPTS);
+  assert.deepEqual(conflict.courses, [{ kind: "conflict", subject: "kairo", label: "Kairo", subjectKind: "project" }]);
+  assert.ok(conflict.warnings.some((w) => /Kairo/.test(w)));
+  assert.equal(planSync({ subjects: [], interviews: [], projects: [kairoProj] }, touched, { ...OPTS, replace: true }).courses[0].kind, "update");
 });
 
 test("le type d'un entretien créé se lit dans le tour de la note, sinon « autre »", () => {

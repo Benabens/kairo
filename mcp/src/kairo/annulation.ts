@@ -45,6 +45,8 @@ export const TABLES = [
   "skill_post",
   "prep_entry",
   "subject_course",
+  "subject_course_entry",
+  "interview_tag",
   "reseau.person",
   "reseau.person_organization",
   "reseau.organization",

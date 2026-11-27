@@ -3,15 +3,20 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { obsidianUrl, parseInterviewNote, parseSubjectNote } from "../courses/vault.ts";
+import { obsidianUrl, parseInterviewNote, parseProjectNote, parseSubjectNote } from "../courses/vault.ts";
 
 /** Le vrai vault de Ben, quand il est sur la machine (jamais en CI : ces tests sont alors sautés). */
-const CARRIERE = join(homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents/Brain/Carrière");
+const VAULT_ROOT = join(homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents/Brain");
+const CARRIERE = join(VAULT_ROOT, "Carrière");
 const real = (rel: string) => {
   const p = join(CARRIERE, rel);
   return existsSync(p) ? readFileSync(p, "utf8") : null;
 };
 const skipReal = (rel: string) => (real(rel) === null ? "vault absent de cette machine" : false);
+const realCv = (name: string) => {
+  const p = join(VAULT_ROOT, "CV", name);
+  return existsSync(p) ? readFileSync(p, "utf8") : null;
+};
 
 /** Le format d'une note de sujet, réduit (même structure que les vraies). */
 const SUBJECT = `---
@@ -133,6 +138,12 @@ sujets: ["[[RAG]]", "[[Fit & motivation]]"]
   assert.equal(parseInterviewNote("x.md", "# Rien\n"), null);
 });
 
+test("« Fit & motivation » est la compétence Fit / comportemental, sous le titre de la personne", () => {
+  const fit = parseSubjectNote("Sujets/Fit & motivation.md", "# Fit & motivation\n");
+  assert.equal(fit.subject, "behavioral");
+  assert.equal(fit.label, "Fit & motivation");
+});
+
 test("vrai vault : RAG.md donne ses 7 questions, sans cours tant que Ben ne l'a pas écrit", { skip: skipReal("Sujets/RAG.md") }, () => {
   const note = parseSubjectNote("Sujets/RAG.md", real("Sujets/RAG.md")!);
   assert.equal(note.subject, "rag");
@@ -148,9 +159,52 @@ test("vrai vault : RAG.md donne ses 7 questions, sans cours tant que Ben ne l'a 
   assert.ok(note.questions.every((q) => q.answered && q.missing.length > 0));
 });
 
+const PROJECT = `---
+tags: [cv, kairo, entretien, prépa, system-design]
+créé: 2026-11-24
+---
+
+# Kairo — prépa entretien (system design + stack)
+
+> [!abstract] Pitch 20 s
+> Kairo est un **career CRM**.
+
+## Le schéma à savoir dessiner
+Sources → scraper → Supabase.
+`;
+
+test("une fiche « <Nom> — prépa entretien.md » du CV : sujet de type projet, cours sans frontmatter ni H1", () => {
+  const note = parseProjectNote("CV/Kairo — prépa entretien.md", PROJECT);
+  assert.equal(note.file, "CV/Kairo — prépa entretien.md");
+  assert.equal(note.subject, "kairo");
+  assert.equal(note.label, "Kairo");
+  assert.equal(note.course, "> [!abstract] Pitch 20 s\n> Kairo est un **career CRM**.\n\n## Le schéma à savoir dessiner\nSources → scraper → Supabase.");
+});
+
+test("une fiche de projet sans rien après son H1 n'a pas de cours", () => {
+  const note = parseProjectNote("CV/Vide — prépa entretien.md", "# Vide — prépa entretien\n");
+  assert.equal(note.subject, "vide");
+  assert.equal(note.course, null);
+});
+
+test("vrai vault : les trois fiches « prépa entretien » du CV (Kairo, Biosynex, NanoSynex)", () => {
+  for (const [file, subject] of [
+    ["Kairo — prépa entretien.md", "kairo"],
+    ["Biosynex — prépa entretien.md", "biosynex"],
+    ["NanoSynex — prépa entretien.md", "nanosynex"],
+  ] as const) {
+    const md = realCv(file);
+    if (md === null) continue; // vault absent de cette machine : pas de skip global, juste ignoré ici
+    const note = parseProjectNote(`CV/${file}`, md);
+    assert.equal(note.subject, subject, file);
+    assert.ok(note.label.length > 0 && !note.label.includes("prépa"), file);
+    assert.ok(note.course && note.course.length > 0, file);
+  }
+});
+
 test("vrai vault : Fit & motivation.md (« J'ai dit ») et la note D ONE (11 blocs)", { skip: skipReal("Sujets/Fit & motivation.md") }, () => {
   const fit = parseSubjectNote("Sujets/Fit & motivation.md", real("Sujets/Fit & motivation.md")!);
-  assert.equal(fit.subject, "fit-motivation");
+  assert.equal(fit.subject, "behavioral");
   assert.deepEqual(fit.questions.map((q) => q.block), ["q-fit-01", "q-fit-02", "q-fit-03", "q-fit-04"]);
   assert.ok(fit.questions.every((q) => q.answered));
   const iv = parseInterviewNote("Entretiens/2026-11-24 — D ONE (RAG).md", real("Entretiens/2026-11-24 — D ONE (RAG).md")!);

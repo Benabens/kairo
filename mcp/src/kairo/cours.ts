@@ -34,7 +34,18 @@ export interface CourseView {
   mis_a_jour_le: string | null;
   /** Où la personne a travaillé la question ailleurs (sa note Obsidian…), quand elle l'a relié. */
   lien: string | null;
+  /** Les ajouts au cours (227), du plus ancien au plus récent ; jamais fondus dans `texte`. */
+  ajouts: CourseEntryView[];
 }
+
+export interface CourseEntryView {
+  le: string;
+  texte: string;
+  par: "la personne" | "Claude";
+}
+
+/** Ce que `prochaine_question` rend des ajouts : les 20 derniers, coupés comme le cours. */
+const ENTRIES_READ = 20;
 
 export const COURSE_MAX = 100_000;
 export const COURSE_LABEL_MAX = 120;
@@ -116,9 +127,10 @@ async function readLink(sb: SupabaseClient, exerciseId: string): Promise<{ subje
  * de ses compétences qui a un cours, sinon sa première compétence (cours à écrire). Null : ni lien
  * ni compétence, ou base sans la 224.
  */
-export async function courseOfItem(sb: SupabaseClient, item: TrainingItem): Promise<CourseView | null> {
+export async function courseOfItem(sb: SupabaseClient, item: TrainingItem, prefer: string | null = null): Promise<CourseView | null> {
   const link = item.source === "mine" ? await readLink(sb, item.key) : { subject: null, url: null };
-  const candidates = link.subject ? [link.subject] : item.skills;
+  // Séance limitée à une compétence : le cours de cette compétence d'abord.
+  const candidates = prefer && item.skills.includes(prefer) ? [prefer] : link.subject ? [link.subject] : item.skills;
   if (!candidates.length) return null;
   const courses = await readCourses(sb, candidates);
   if (courses === null) return null;
@@ -132,5 +144,29 @@ export async function courseOfItem(sb: SupabaseClient, item: TrainingItem): Prom
     origine: course?.origin ?? null,
     mis_a_jour_le: course?.updatedAt ? course.updatedAt.slice(0, 10) : null,
     lien: link.url ?? course?.sourceUrl ?? null,
+    ajouts: course ? await readEntries(sb, subject) : [],
   };
+}
+
+/** Les ajouts au cours d'un sujet (227). Base sans la 227 : aucun. */
+export async function readEntries(sb: SupabaseClient, subject: string, max = ENTRIES_READ): Promise<CourseEntryView[]> {
+  const { data, error } = await sb
+    .from("subject_course_entry")
+    .select("id,body,origin,created_at")
+    .eq("subject", subject)
+    .order("created_at", { ascending: false })
+    .limit(max);
+  if (error) {
+    if (missing(error)) return [];
+    throw fromDbError(error);
+  }
+  return ((data ?? []) as Row[])
+    .map((r) => ({
+      le: String(r.created_at ?? "").slice(0, 10),
+      texte: personText(String(r.body ?? ""), COURSE_READ_MAX) ?? "",
+      par: r.origin === "mcp" ? ("Claude" as const) : ("la personne" as const),
+      at: String(r.created_at ?? ""),
+    }))
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(({ at: _at, ...e }) => e);
 }

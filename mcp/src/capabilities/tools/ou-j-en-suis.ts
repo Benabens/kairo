@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { defineTool } from "../../core/capability.js";
-import { type Counts, itemState, readTraining, SPACE_LABELS, SPACES, skillLabel, standing } from "../../kairo/entrainement.js";
+import {
+  type Counts,
+  itemState,
+  readTraining,
+  resolveSkill,
+  SPACE_LABELS,
+  SPACES,
+  standing,
+  subjectLabel,
+} from "../../kairo/entrainement.js";
 import { inline } from "../../kairo/tiers.js";
-import { espaceArg, questionView } from "./_entrainement.js";
+import { competenceArg, espaceArg, questionView } from "./_entrainement.js";
 
 const APP_URL = "https://app.kairocareer.app/entrainement";
 
@@ -35,7 +44,10 @@ export default defineTool({
     "Où en est l'entraînement de la personne : par espace (technique, fit, code) et par compétence, ce qui est à revoir " +
     "aujourd'hui, maîtrisé, faible, et ses derniers passages (date, question, note). Compte ses questions et les questions " +
     "vues en vrai qu'elle a déjà travaillées. Même vue que la page Entraînement de l'app.",
-  input: z.object({ espace: espaceArg.optional() }),
+  input: z.object({
+    espace: espaceArg.optional(),
+    competence: competenceArg.optional(),
+  }),
   output: z.object({
     jour: z.string(),
     total: counts,
@@ -50,7 +62,8 @@ export default defineTool({
 
   async run(ctx, input) {
     const data = await readTraining(ctx.db, ctx.clock.now());
-    const items = data.items.filter((i) => !input.espace || i.space === input.espace);
+    const skill = input.competence ? resolveSkill(input.competence, data) : null;
+    const items = data.items.filter((i) => (!input.espace || i.space === input.espace) && (!skill || i.skills.includes(skill)));
     const s = standing(items, data.today);
     const view = (i: (typeof items)[number]) => {
       const q = questionView(i, data);
@@ -77,7 +90,7 @@ export default defineTool({
         libelle: SPACE_LABELS[sp],
         ...toCounts(s.bySpace[sp]),
       })),
-      par_competence: s.bySkill.slice(0, 15).map((c) => ({ competence: skillLabel(c.skill), ...toCounts(c) })),
+      par_competence: s.bySkill.slice(0, 15).map((c) => ({ competence: subjectLabel(c.skill, data), ...toCounts(c) })),
       a_revoir: due.map(view),
       faibles: weak.map(view),
       historique: history,

@@ -209,7 +209,7 @@ export const MCP_FIRST_TRIES = [
 /**
  * S'entraîner depuis l'assistant (Entretiens v2, 16/11) : Kairo choisit la question et garde la
  * note, l'assistant pose la question et juge la réponse. Outils : `prochaine_question`,
- * `noter_reponse` et `ecrire_cours` (écritures sans confirmation), `ou_j_en_suis`.
+ * `noter_reponse`, `ecrire_cours` et `ajouter_au_cours` (écritures sans confirmation), `ou_j_en_suis`.
  */
 export const MCP_TRAINING_INTRO =
   "Kairo choisit la question, l'assistant la pose et juge ta réponse, Kairo garde la note et fixe le jour où la question reviendra : tôt si tu as raté, plus tard si c'était facile. Les questions viennent de tes propres entretiens, puis de celles posées en vrai chez les entreprises que tu vises, avec leur source. Une séance ressemble à ceci :";
@@ -227,13 +227,15 @@ export const MCP_TRAINING_STEPS: readonly Line[] = [
     "). Kairo répond quand la question reviendra ; cette note se fait sans te demander, et « annule la dernière note » la retire.",
   ],
   [
-    "Si ton cours manque ce que tu viens de rater, il te propose de le compléter avec tes mots (",
+    "Si ton cours manque ce que tu viens de rater, il te propose d'y ajouter, avec tes mots, un morceau daté (",
+    { code: "ajouter_au_cours" },
+    ") ou de le réécrire (",
     { code: "ecrire_cours" },
-    ") : le cours s'ouvre ensuite à côté de chaque question du sujet, dans ",
-    { href: "/entrainement", text: "Entraînement" },
-    " (touche c).",
+    ") : ton cours, ses ajouts et les questions du sujet sont dans ",
+    { href: "/competences", text: "Mes compétences" },
+    ".",
   ],
-  ["Il enchaîne sur la suivante, jusqu'à ce que tu t'arrêtes."],
+  ["Il enchaîne sur la suivante, jusqu'à ce que tu t'arrêtes. « Entraîne-moi sur RAG » limite la séance à une compétence ou à un projet."],
   [
     "« Où j'en suis ? » (",
     { code: "ou_j_en_suis" },

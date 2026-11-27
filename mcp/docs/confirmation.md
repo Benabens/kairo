@@ -47,7 +47,9 @@ affiche). Cowork n'a pas d'élicitation : le 04/11, six appels à `changer_etape
    d'entraînement ; vingt questions ne valent pas vingt accords) et, depuis le 17/11 (brief
    « Leviers alimentables par le MCP »), `ajouter_veille`, `modifier_veille`, `retirer_veille` (une
    fiche privée de la veille du compte, sans effet ailleurs) ; depuis le 24/11 (brief « Mon cours
-   carrière »), `ecrire_cours` (compléter son cours pendant la séance, qui ne touche que ses cours).
+   carrière »), `ecrire_cours` (compléter son cours pendant la séance, qui ne touche que ses cours) ;
+   depuis le 26/11 (brief « Mes compétences »), `ajouter_au_cours` (un ajout daté sous son cours,
+   qui ne réécrit rien). `creer_sujet` et `relier_sujet` restent confirmés.
    Détail : `docs/entrainement.md`.
 
 Les garde-fous ne changent pas : RLS, paywall vérifié avant la question, `rateLimit` (`mcp_write`),

@@ -13,6 +13,8 @@ import "../styles/aiapply.css";
 // Entretiens › Questions (27/10) : colonne secondaire d'Entretiens, banque, type d'épreuve.
 import "../styles/questions.css";
 import "../styles/training.css";
+// Mes compétences (26/11) : le Carnet des sujets, la page d'un sujet en onglets.
+import "../styles/subjects.css";
 // Accueil d'un nouveau compte (15/11, assistant en étapes choisi le 16/11) : connexion, paiement, étapes.
 import "../styles/onboarding.css";
 
