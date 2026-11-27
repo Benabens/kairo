@@ -11,7 +11,7 @@ SQL lentes, RPC/RLS coûteuses, worker et pagination de l'Inbox). Brief : `~/.co
 4. [x] Corrections sûres (pas de migration, pas de changement produit) + test de garde par classe.
 5. [x] Mesures après, même banc.
 6. [x] tsc / eslint / tests / build ; mp-code-review sur le diff.
-7. [ ] Rapport `docs/perf-donnees/RAPPORT.md` ; rebase origin/main ; PR prête ; banc arrêté.
+7. [x] Rapport `docs/perf-donnees/RAPPORT.md` ; rebase origin/main ; PR prête ; banc arrêté.
 
 ## Critère de fin
 PR prête (pas brouillon), CI verte (ou état dit), rapport écrit, banc arrêté.
@@ -32,3 +32,5 @@ PR prête (pas brouillon), CI verte (ou état dit), rapport écrit, banc arrêt�
   `screen-preload-usage.test.mts`. Rapport écrit. Reste : revue mp-code-review, rebase, PR, banc arrêté.
 - 27/11 : revue mp-code-review (2 axes) traitée (takeOnce, thenable React, readPathInput), rebase sur origin/main
   (aff98f10), tsc/eslint/1 526 tests/build verts. Reste : push, PR prête, CI, banc arrêté.
+- 27/11 : **TERMINÉ** — PR #200 prête (pas brouillon), CI verte (MCP ; App/Scraper désactivées, vérif locale verte),
+  banc arrêté, base kairo_explain supprimée. Rien fusionné, rien déployé, aucune migration.
