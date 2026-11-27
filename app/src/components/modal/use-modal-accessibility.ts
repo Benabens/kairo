@@ -11,6 +11,10 @@ const FOCUSABLE = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+/** Ce qui s'ouvre AU-DESSUS d'une fiche (la palette ⌘K, `--z-cmdk` > `--z-modal`) : le piège à focus le laisse faire. */
+const ABOVE_MODAL = ".cmdk";
+const aboveModal = (node: EventTarget | Element | null) => node instanceof Element && !!node.closest(ABOVE_MODAL);
+
 function focusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (element) => !element.hidden && element.getAttribute("aria-hidden") !== "true",
@@ -48,7 +52,7 @@ export function useModalAccessibility({
         onCloseRef.current();
         return;
       }
-      if (event.key !== "Tab" || event.defaultPrevented) return;
+      if (event.key !== "Tab" || event.defaultPrevented || aboveModal(document.activeElement)) return;
 
       const container = containerRef.current;
       if (!container) return;
@@ -71,7 +75,7 @@ export function useModalAccessibility({
 
     function onFocusIn(event: FocusEvent) {
       const container = containerRef.current;
-      if (container && event.target instanceof Node && !container.contains(event.target)) {
+      if (container && event.target instanceof Node && !container.contains(event.target) && !aboveModal(event.target)) {
         (focusableElements(container)[0] ?? container).focus({ preventScroll: true });
       }
     }

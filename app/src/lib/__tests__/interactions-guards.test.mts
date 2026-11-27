@@ -1,5 +1,6 @@
 /** Gardes de l'axe interactions (banc du 27/11, docs/perf-interactions/RAPPORT.md). Chacune ferme une classe de
- * défaut mesurée : une liste longue qui se redessine en entier à chaque geste, un survol qui bouge sous le doigt. `npm test`. */
+ * défaut mesurée : une liste longue qui se redessine en entier à chaque geste, une palette qui ferme la fiche
+ * dessous ou perd le focus, un survol qui bouge sous le doigt. `npm test`. */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,6 +52,22 @@ describe("listes longues", () => {
     const text = read("components/reseau/contacts-page.tsx");
     assert.match(text, /const deferredQuery = useDeferredValue\(query\)/);
     assert.match(text, /query: deferredQuery,/);
+  });
+});
+
+describe("palette ⌘K", () => {
+  const text = read("components/shell/command-palette.tsx");
+  it("Échap est marqué traité avant de fermer : la fiche ouverte dessous reste ouverte", () => {
+    assert.match(text, /if \(e\.key === "Escape"\) \{\s*e\.preventDefault\(\);\s*onClose\(\);/);
+  });
+  it("ouverte sur une fiche, la palette garde le focus (le piège de la fiche la laisse faire)", () => {
+    const trap = read("components/modal/use-modal-accessibility.ts");
+    assert.match(trap, /const ABOVE_MODAL = "\.cmdk";/);
+    assert.match(trap, /!container\.contains\(event\.target\) && !aboveModal\(event\.target\)/);
+  });
+  it("le focus revient à l'élément qui avait ouvert la palette", () => {
+    assert.match(text, /const \[opener\] = useState\(\(\) => \(document\.activeElement instanceof HTMLElement/);
+    assert.match(text, /opener\.focus\(\{ preventScroll: true \}\)/);
   });
 });
 

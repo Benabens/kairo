@@ -1,7 +1,8 @@
 # Perf — axe interactions, rendu et motion (27/11/2026)
 
 Branche `perf-interactions`. Brief commun : `~/.cowork-bridge/PROMPT-PERF-COMMUN.md`. **Aucune migration**, aucun
-changement de produit ni de données. Sessions sœurs : `kperf-donnees` (#200) et `kperf-chargement` (#201).
+changement de produit ni de données. Sessions sœurs : `kperf-donnees` (#200) et `kperf-chargement` (#201), toutes deux fusionnées ;
+cette branche est rebasée dessus.
 
 ## En bref
 
@@ -24,6 +25,7 @@ que si elle change. Composants rendus par scénario : Inbox j/k 7 290 → 918, E
 | 4 | Pipeline | Trier, ouvrir une fiche ou survoler une étape pendant un glisser redessine toute la liste de l'étape | Mêmes lignes que les Entreprises ; `stepCell` et `rowProps` passés au tableau recréés à chaque rendu de `Funnel` (`funnel.tsx`), et `setOver` déclenché à chaque tuile survolée pendant un glisser | `stepCell` et `rowProps` en `useCallback` sur ce qu'ils montrent (candidatures, étapes, expirations, courrier trouvé, glisser en cours), gestes lus au moment du clic ; la ligne recompare l'entreprise entière quand la colonne Étape la lit | tri : rendus **1 848 → 182**, ×4 22 → 21 ms ; fiche : ×4 **51 → 44 ms**, rendus 1 647 → 725 ; glisser : rendus 2 043 → 1 595 |
 | 5 | Courrier | Toute écriture du store redessine chaque e-mail du journal | Chaque `MailItem` appelait `useAppState()` et parcourait toutes les candidatures (`Object.values(...).find`) | L'entreprise est calculée une fois par la liste (`Map` des candidatures) ; `MailItem` en `memo`, `pick` stable | **Non mesuré** : le banc n'a pas de courrier. Même classe que 1-4, garde de test commune |
 | 6 | Survols (lien « bloc », lien fort) | Au doigt, la flèche reste décalée de 2 px après un tap (survol collé) | `.block-link:hover svg` et `.r-strong:hover svg { transform }` hors `@media (hover: hover)` (`globals.css`) | Règles déplacées sous `@media (hover: hover) and (pointer: fine)`, comme les autres survols du fichier | Plus aucun survol qui bouge hors pointeur fin (garde CSS) |
+| 7 | Palette ⌘K sur une fiche | ⌘K par-dessus une fiche ouverte : la palette s'affiche mais ne reçoit pas la saisie ; Échap ferme la fiche et laisse la palette ouverte. Hors fiche, Échap laisse le focus sur \`<body>\` | Le piège à focus de la fiche (\`use-modal-accessibility.ts\`, \`focusin\`) reprenait le focus à la palette, pourtant posée au-dessus (\`--z-cmdk\` > \`--z-modal\`) ; cmdk ne marque pas Échap comme traité ; la palette (démontée fermée depuis #201) ne rendait pas le focus | Le piège ignore la couche \`.cmdk\` ; Échap de la palette fait \`preventDefault\` (la fiche ignore une touche traitée) ; la palette retient l'élément qui l'a ouverte et le refocalise en se fermant, sauf si l'action a posé le focus ailleurs | Vérifié dans Chromium (build de prod) : focus dans la palette ✓, Échap ferme la palette seule ✓, la fiche reste ouverte ✓, le focus revient au bouton de la fiche ✓, un second Échap ferme la fiche ✓ ; hors fiche, le focus revient à la ligne de l'Inbox ✓ |
 
 Les causes 1 à 5 sont prouvées par le compteur de rendus : les noms et les nombres sont dans les JSON
 `*-renders.json`, champ `topNames`. Le temps de calcul n'en est que la conséquence. Sur ce Mac, il reste sous 100 ms
@@ -102,8 +104,8 @@ compte de démonstration, avec l'ancien compteur. Ils sont gardés pour trace, m
 ## Ce qui a été vérifié sans changement
 
 - **Modales et tiroirs** : le focus va dans la modale à l'ouverture, Tab y reste piégé, Échap ferme, et le focus revient
-  à l'élément qui l'avait ouverte (`components/modal/use-modal-accessibility.ts`). Les `<dialog>` natifs (Mon CV)
-  font de même.
+  à l'élément qui l'avait ouverte (`components/modal/use-modal-accessibility.ts`). Les `<dialog>` natifs (Mon CV) font
+  de même. Seule exception, corrigée : la palette ⌘K posée par-dessus une fiche (ligne 7).
 - **Mouvement réduit** : une règle globale (`globals.css` § `prefers-reduced-motion: reduce`) coupe animations et
   transitions. Les plis (`grid-template-rows`) et l'entrée en cascade (plafonnée à 8 lignes) la respectent.
 - **Motion de #192** : les durées et courbes passent par les jetons de `tokens.css` (`--t-fast`, `--t-med`,
@@ -146,15 +148,6 @@ compte de démonstration, avec l'ancien compteur. Ils sont gardés pour trace, m
 ## Pour les autres axes
 
 - **kperf-chargement (#201)** :
-  - **Palette ⌘K.** #201 sort la palette dans `command-palette.tsx` et la démonte fermée. J'avais fait le même
-    découpage ici, mesuré sur les gestes ⌘K, puis je l'ai retiré pour éviter le conflit. Deux défauts restent à porter
-    sur ce fichier :
-    - **Échap dans la palette ouverte par-dessus une fiche ferme aussi la fiche.** cmdk ne fait pas
-      `preventDefault`, et `use-modal-accessibility` ferme sur tout Échap non traité. Correction :
-      `e.preventDefault()` avant `close()`.
-    - **Le focus n'est pas rendu à l'élément qui avait ouvert la palette** : il retombe sur `<body>` après Échap.
-      Correction : mémoriser `document.activeElement` au montage, le refocaliser au démontage s'il est encore là et
-      que rien n'a pris le focus. Le code (12 lignes) est dans la description de la PR.
   - **Aujourd'hui : cartes qui apparaissent après coup.** `ProfileChecklist` (`components/today/profile-checklist.tsx`)
     et `TodayMailAttention` (`components/mail/mail-attention.tsx`) rendent `null` jusqu'à leur lecture, puis la carte
     s'insère en haut et pousse le reste. C'est un décalage au chargement, pas pendant un geste (CLS 0 dans les
@@ -175,6 +168,8 @@ compte de démonstration, avec l'ancien compteur. Ils sont gardés pour trace, m
 - l'un des objets stables (`rowActions`, `openRow`, `ctx`, `stepCell`, `rowProps`, `pick`) perd son `useMemo` ou
   son `useCallback` ;
 - la recherche du Réseau n'est plus différée ;
+- la palette ⌘K ne marque plus Échap comme traité, ne rend plus le focus, ou si le piège de la fiche ne la laisse
+  plus garder le focus ;
 - un `:hover` qui déplace ou agrandit sort d'un `@media (hover: hover)`.
 
 Contre-épreuve : en réintroduisant chaque défaut un par un, le test correspondant échoue.
