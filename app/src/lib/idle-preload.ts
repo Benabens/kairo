@@ -19,6 +19,8 @@ type Load<M> = () => Promise<M>;
 
 const ready = new Map<Load<unknown>, unknown>();
 const pending = new Map<Load<unknown>, Promise<unknown>>();
+/** Qui attend chaque module : tout chargement réussi (repos, `preloadNow` d'un raccourci, nouvel essai) les sert. */
+const waiting = new Map<Load<unknown>, Set<(m: unknown) => void>>();
 
 /** Le chargement de `load`, lancé une seule fois (relancé au prochain appel s'il a échoué). */
 function ensure<M>(load: Load<M>): Promise<M> {
@@ -27,6 +29,8 @@ function ensure<M>(load: Load<M>): Promise<M> {
     p = load().then(
       (m) => {
         ready.set(load, m);
+        waiting.get(load)?.forEach((serve) => serve(m));
+        waiting.delete(load);
         return m;
       },
       (e: unknown) => {
@@ -39,7 +43,7 @@ function ensure<M>(load: Load<M>): Promise<M> {
   return p;
 }
 
-/** Lance `load` tout de suite, sans jamais lever (un échec se rejouera au prochain besoin). */
+/** Lance `load` tout de suite, sans jamais lever : après un échec, l'appel suivant (⌘, ⌘K, clic) réessaie. */
 export function preloadNow<M>(load: Load<M>): void {
   ensure(load).catch(() => {});
 }
@@ -62,24 +66,14 @@ export function useIdleModule<M>(load: Load<M>, now = false, timeoutMs = 3000): 
   const [mod, setMod] = useState<M | null>(() => (ready.has(load) ? (ready.get(load) as M) : null));
   useEffect(() => {
     if (mod) return;
-    let live = true;
-    const go = () => {
-      ensure(load).then(
-        (m) => {
-          if (live) setMod(() => m);
-        },
-        () => {},
-      );
-    };
-    if (now) {
-      go();
-      return () => {
-        live = false;
-      };
-    }
-    const cancel = whenIdle(go, timeoutMs);
+    const serve = (m: unknown) => setMod(() => m as M);
+    const set = waiting.get(load) ?? new Set();
+    set.add(serve);
+    waiting.set(load, set);
+    const go = () => preloadNow(load);
+    const cancel = now ? (go(), () => {}) : whenIdle(go, timeoutMs);
     return () => {
-      live = false;
+      waiting.get(load)?.delete(serve);
       cancel();
     };
   }, [load, now, mod, timeoutMs]);

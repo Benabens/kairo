@@ -11,7 +11,8 @@ import type { OfferExpiry } from "@/lib/offer-health";
 import { selectOpportunity, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity, OpportunityWithApplication } from "@/lib/types";
 import { SPACE_LABELS } from "@/lib/constants";
-import { FicheTools, ficheContext, OfferFiche } from "./offer-fiche";
+import { OfferFiche } from "./offer-fiche";
+import { FicheTools, ficheContext } from "./fiche-tools";
 
 export function OfferPage({ initial, initialExpiry }: { initial: Opportunity; initialExpiry: OfferExpiry | null }) {
   const store = useAppStore();

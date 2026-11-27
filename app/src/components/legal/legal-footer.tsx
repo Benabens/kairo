@@ -16,9 +16,7 @@ export function LegalFooter({ className = "", entry = false }: { className?: str
       {links.map((l, i) => (
         <span key={l.href}>
           {i > 0 ? <span className="sep" aria-hidden="true">·</span> : null}
-          {/* Sans préchargement : six pages lues dès l'affichage de la connexion (~50 Ko au téléphone) pour des liens
-              rarement suivis ; le clic les lit (chantier chargement, 27/11/2026). */}
-          <Link href={l.href} prefetch={false}>{l.label}</Link>
+          <Link href={l.href}>{l.label}</Link>
         </span>
       ))}
     </nav>

@@ -5,6 +5,7 @@
 //
 // Deux cas : « au repos » (3,5 s après le chargement : les morceaux sont préchargés, l'ouverture doit être immédiate) et
 // « tout de suite » (clic 150 ms après l'affichage : la fenêtre doit s'ouvrir quand même, au pire avec son squelette).
+// « Tout de suite » peut échouer une fois sur quelques passes, sur main aussi : un ⌘K pressé avant l'hydratation est perdu.
 // Imprime, pour chaque cas, le temps clic → fenêtre ouverte et → contenu, les morceaux JS chargés après l'affichage,
 // et les erreurs de la page. Code de sortie 1 si une fenêtre ne s'ouvre pas ou si la page a levé une erreur.
 import puppeteer from "puppeteer-core";
@@ -61,8 +62,7 @@ async function scenario(when) {
   await page.goto(`${BASE}/inbox`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".feed-row", { timeout: 15000 });
   await sleep(wait);
-  const row = await page.$(".feed-row .f-title, .feed-row a, .feed-row");
-  await row.click();
+  await page.evaluate(() => (document.querySelector(".feed-row .f-title, .feed-row a, .feed-row"))?.click());
   try {
     const shown = await until(() => document.querySelector(".modal-wrap.open .modal") !== null);
     const body = await until(() => document.querySelector(".modal-wrap.open .modal-body.fiche") && !document.querySelector(".modal-wrap.open [aria-label='Chargement de la fiche']"));

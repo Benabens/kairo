@@ -22,9 +22,13 @@ import { useModalAccessibility } from "./use-modal-accessibility";
 // s'il ne l'est pas encore, la fenêtre s'ouvre tout de suite avec son en-tête et un squelette.
 const loadFiche = () => import("./offer-fiche");
 
-function FicheSkeleton() {
+function FicheSkeleton({ title, titleId }: { title: string; titleId: string }) {
   return (
-    <div className="sk-page" role="status" aria-busy="true" aria-label="Chargement de la fiche">
+    // Aussi haut qu'une fiche (presque toujours plus haute que l'écran) : la fenêtre s'ouvre à sa taille finale et ne
+    // saute pas quand le contenu arrive.
+    <div className="sk-page" style={{ minHeight: "100dvh" }} role="status" aria-busy="true" aria-label="Chargement de la fiche">
+      {/* La fenêtre est nommée par `titleId` (aria-labelledby) : le titre de l'offre, avant celui de la fiche. */}
+      <h2 id={titleId} hidden>{title}</h2>
       <div className="sk sk-h1" />
       <div className="sk sk-sub" />
       <div className="sk-cards">
@@ -116,7 +120,7 @@ export function DetailModal() {
           </div>
 
           <div ref={bodyRef} className="modal-body fiche">
-            {fiche ? <fiche.OfferFiche opp={opp} open={open} variant="modal" titleId={titleId} onClose={close} /> : <FicheSkeleton />}
+            {fiche ? <fiche.OfferFiche opp={opp} open={open} variant="modal" titleId={titleId} onClose={close} /> : <FicheSkeleton title={opp.title} titleId={titleId} />}
           </div>
         </div>
       </div>

@@ -1,7 +1,7 @@
 /** Le JS chargé par CHAQUE écran (layouts racine et du shell) ne tire plus, par import statique, les morceaux lourds
  * qui ne servent qu'après un clic ou une action : supabase-js (~58 Ko compressés), la palette ⌘K (cmdk), le corps de la
- * fiche d'une offre, la fiche d'un contact. Ils passent par `import()` / `next/dynamic` (chantier chargement, 27/11/2026,
- * `docs/perf-chargement/RAPPORT.md`). Le test suit les imports statiques depuis les layouts, entre dans le navigateur à
+ * fiche d'une offre, la fiche d'un contact. Ils passent par `import()` (`useIdleModule`, `browserSupabase`) (chantier
+ * chargement, 27/11/2026, `docs/perf-chargement/RAPPORT.md`). Le test suit les imports statiques depuis les layouts, entre dans le navigateur à
  * chaque fichier `"use client"` et échoue si l'un de ces modules y est atteint. `npm test`. */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -29,10 +29,15 @@ function resolveLocal(from: string, spec: string): string | null {
   return null;
 }
 
+function withoutComments(text: string): string {
+  return text.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
 /** Imports et réexports statiques qui gardent une valeur (les `import type` disparaissent à la compilation). */
 function staticImports(text: string): string[] {
   const out: string[] = [];
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  // Lignes `//` d'abord : un `/*` dans un commentaire de ligne (`// /api/*`) ne doit pas avaler la suite du fichier.
+  const code = withoutComments(text);
   for (const m of code.matchAll(/^\s*(import|export)\s+([^;]*?)\s+from\s+["']([^"']+)["']/gm)) {
     const clause = m[2].trim();
     if (/^type\s/.test(clause)) continue;
@@ -55,8 +60,10 @@ function clientGraph(): { files: Map<string, string[]>; packages: Map<string, st
     seen.add(key);
     const text = readFileSync(file, "utf8");
     // Un fichier d'actions serveur ne part pas dans le navigateur : il y devient une référence.
-    if (/^\s*["']use server["']/.test(text)) return;
-    const inClient = client || /^\s*["']use client["']/.test(text);
+    // La directive peut suivre un commentaire d'en-tête.
+    const head = withoutComments(text);
+    if (/^\s*["']use server["']/.test(head)) return;
+    const inClient = client || /^\s*["']use client["']/.test(head);
     const here = [...path, relative(SRC, file)];
     if (inClient && !files.has(relative(SRC, file))) files.set(relative(SRC, file), here);
     for (const spec of staticImports(text)) {
@@ -82,6 +89,14 @@ describe("fenêtres chargées à part", () => {
   it("aucune ne passe par next/dynamic (React.lazy)", () => {
     const offenders = SLOTS.filter((f) => /from\s+["']next\/dynamic["']|\blazy\s*\(/.test(readFileSync(join(SRC, f), "utf8")));
     assert.deepEqual(offenders, []);
+  });
+});
+
+describe("polices", () => {
+  it("JetBrains Mono (code seulement) n'est pas préchargée sur chaque page", () => {
+    const layout = readFileSync(join(SRC, "app/layout.tsx"), "utf8");
+    const mono = layout.match(/JetBrains_Mono\(\{[\s\S]*?\}\)/)?.[0] ?? "";
+    assert.match(mono, /preload:\s*false/);
   });
 });
 

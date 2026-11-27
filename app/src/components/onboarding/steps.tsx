@@ -225,9 +225,10 @@ function CvStep({ ctx }: { ctx: StepContext }) {
   // Le CV rejoint le dossier du compte (Mon CV, dossiers de candidature) : même dépôt que Réglages.
   const store = async (file: File): Promise<string | null> => {
     if (!ctx.userId) return null;
-    const sb = await browserSupabase();
-    if (!sb) return null;
-    const up = await sb.storage.from(DOCUMENT_BUCKET).upload(documentPath(ctx.userId, "cv"), file, { upsert: true, contentType: "application/pdf" });
+    // Le client est chargé à part : un import raté n'est pas un CV illisible, seulement un CV pas encore rangé.
+    const up = await browserSupabase()
+      .then((sb) => sb.storage.from(DOCUMENT_BUCKET).upload(documentPath(ctx.userId!, "cv"), file, { upsert: true, contentType: "application/pdf" }))
+      .catch((error: unknown) => ({ error }));
     if (up.error) return "Ton CV est lu, mais pas encore rangé dans ton dossier. Tu pourras l'ajouter dans Réglages.";
     const done = await confirmDocument("cv");
     return done.ok ? null : "Ton CV est lu, mais pas encore rangé dans ton dossier. Tu pourras l'ajouter dans Réglages.";

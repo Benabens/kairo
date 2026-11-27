@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { preloadNow, useIdleModule } from "@/lib/idle-preload";
 
@@ -17,12 +17,16 @@ export function CommandMenu() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const palette = useIdleModule(loadPalette, open);
+  // Ouverte mais pas encore arrivée, la palette n'est pas dans la page : le raccourci « n » doit quand même se taire.
+  const openRef = useRef(open);
+  openRef.current = open;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Meta" || e.key === "Control") preloadNow(loadPalette);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        preloadNow(loadPalette);
         setOpen((v) => !v);
         return;
       }
@@ -30,12 +34,14 @@ export function CommandMenu() {
       const el = e.target as HTMLElement;
       if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (el.matches("input, textarea, select, [contenteditable]")) return;
-      if (document.querySelector(".modal-wrap.open, .cmdk")) return;
+      if (openRef.current || document.querySelector(".modal-wrap.open, .cmdk")) return;
       e.preventDefault();
       if (window.location.pathname === "/capture") document.getElementById("cap-note")?.focus();
       else router.push("/capture");
     }
     function onOpen() {
+      // Après un chargement raté, le bouton Chercher réessaie.
+      preloadNow(loadPalette);
       setOpen(true);
     }
     document.addEventListener("keydown", onKey);

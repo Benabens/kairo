@@ -77,8 +77,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   // Annonces retirées vues par la recherche (125) : elles descendent sous les offres ouvertes.
   const [retiredIds, setRetiredIds] = useState<ReadonlySet<string>>(() => new Set());
   const seq = useRef(0);
-  const [mac, setMac] = useState(true);
-  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
+  // Montée seulement dans le navigateur, à l'ouverture (`command-menu.tsx`) : la plateforme se lit tout de suite,
+  // sans afficher « ⌘ » le temps d'une image sous Windows.
+  const [mac] = useState(() => /Mac|iPhone|iPad/.test(navigator.platform));
 
   useEffect(() => {
     if (!active) {

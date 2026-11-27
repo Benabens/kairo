@@ -95,7 +95,6 @@ function ago(iso: string | null): string {
   return d <= 0 ? "auj." : `${d} j`;
 }
 
-export { FicheTools, ficheContext } from "./fiche-tools";
 
 export function OfferFiche({
   opp,
