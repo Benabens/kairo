@@ -72,7 +72,7 @@ Une garde en parallèle ne rend donc jamais rien à un non-propriétaire.
   l'utilise.
 
 Vérifications finales : `tsc --noEmit` ✓, `eslint src` ✓ (0 erreur, 1 avertissement antérieur dans
-`lib/training/items.ts`), `npm test` ✓ (1 504 tests, 0 échec, 8 sautés comme sur main), `next build` ✓.
+`lib/training/items.ts`), `npm test` ✓ (1 526 tests après rebase sur main, 0 échec, 8 sautés comme sur main), `next build` ✓.
 
 ### Une lecture de page n'est prise qu'une fois (`takeOnce`)
 
