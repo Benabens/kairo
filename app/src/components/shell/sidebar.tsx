@@ -21,7 +21,7 @@ import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
 import { selectInboxCounts, selectLastRun, selectTracked, useAppState } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { setTheme, useTheme } from "@/lib/theme-client";
 import { isSidebarShortcut, SIDEBAR_WIDE } from "@/lib/sidebar";
 import { getSidebar, setSidebar, useSidebar } from "@/lib/sidebar-client";

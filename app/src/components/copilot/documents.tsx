@@ -4,7 +4,7 @@ import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentPath, documentProblem, type DocumentKind } from "@/lib/copilot-documents";
 import { confirmDocument, removeDocument, type DocumentsLoad } from "@/lib/copilot-documents-actions";
-import { getSupabase, supabaseConfigured } from "@/lib/supabase";
+import { browserSupabase, supabaseConfigured } from "@/lib/supabase-env";
 import { read as readLecture } from "@/lib/read";
 
 /**
@@ -80,7 +80,7 @@ export function DocumentControl({ kind, onChange }: { kind: DocumentKind; onChan
     try {
       // Du navigateur au stockage privé du compte, sous sa session : le serveur de l'app ne voit pas le fichier.
       if (docs.userId) {
-        const { error: failed } = await getSupabase()
+        const { error: failed } = await (await browserSupabase())
           .storage.from(DOCUMENT_BUCKET)
           .upload(documentPath(docs.userId, kind), file, { upsert: true, contentType: "application/pdf" });
         if (failed) throw new Error("upload");

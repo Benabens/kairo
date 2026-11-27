@@ -12,7 +12,7 @@ import { registerCv } from "./apply-cloud-actions";
 import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentKind, documentPath, documentsIn, type DocumentKind } from "./copilot-documents";
 import { devAuthEnabled } from "./dev-auth";
 import { isOwner } from "./owner";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { createServerSupabase } from "./supabase-server";
 
 export type DocumentsLoad =

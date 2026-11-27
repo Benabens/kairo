@@ -18,7 +18,7 @@ import {
   revokeConnectedApp,
   type ConnectedAppsState,
 } from "./oauth-consent";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { createServerSupabase } from "./supabase-server";
 
 const DEMO_APPS: ConnectedAppsState = {

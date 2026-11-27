@@ -1,7 +1,7 @@
 "use server";
 
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 /**

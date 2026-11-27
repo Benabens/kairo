@@ -8,7 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { GMAIL_BACK_COOKIE, GMAIL_STATE_COOKIE, GMAIL_STATE_TTL_S, authUrl, gmailReturnPath, parseSlots, type ConnectResult } from "@/lib/mail-gmail";
 import { gmailConfig, newAttempt } from "@/lib/mail-gmail-server";
 import { rateLimit } from "@/lib/rate-limit";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";

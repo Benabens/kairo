@@ -23,7 +23,7 @@ import { fetchAliasGroups } from "@/lib/data-actions";
 import { formatDateShort } from "@/lib/format";
 import { useSpace } from "@/lib/space";
 import { useAppState, useAppStore } from "@/lib/store";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { ACCOUNT_TIME_ZONE } from "./use-agenda";
 
 /** Quelqu'un attend : passé ce délai, la lecture est abandonnée (le worker ne la lira plus). */

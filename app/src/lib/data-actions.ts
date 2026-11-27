@@ -63,7 +63,7 @@ import type { ResearchFacts } from "./research";
 import { readResearchFacts } from "./research-db";
 import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { orgNameKey } from "./reseau/capture";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { applyOnboardingPatch, type OnboardingErrors, type OnboardingPatch, type OnboardingStep } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
 import { LAUNCH_SINCE, MOCK_LAUNCH_STATS, parseLaunchStats, type LaunchStats } from "./launch-stats";

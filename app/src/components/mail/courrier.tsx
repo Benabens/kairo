@@ -14,7 +14,7 @@ import { Icon } from "@/components/ui/icons";
 import { Tile } from "@/components/ui/atoms";
 import { OfferLink } from "@/components/ui/offer-link";
 import { formatDateTime, referenceNowMs } from "@/lib/format";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import {
   READING_LABEL,
   STEP_CHOICE_LABEL,

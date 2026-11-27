@@ -16,7 +16,7 @@ import {
   REVIEW_PASSWORD_MAX,
   reviewThrottleKeys,
 } from "@/lib/review-login";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 import type { LoginState } from "../actions";
 

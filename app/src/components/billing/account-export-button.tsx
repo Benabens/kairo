@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { assembleExport, type ExportManifest, type ExportPage } from "@/lib/account-export";
-import { getSupabase } from "@/lib/supabase";
+import { browserSupabase } from "@/lib/supabase-env";
 
 const FAILED = "L'export n'a pas abouti. Réessaie dans un moment.";
 
@@ -24,7 +24,7 @@ export function AccountExportButton({ className = "btn btn-ghost" }: { className
       const res = await fetch("/api/account/export", { method: "POST", cache: "no-store" });
       const body = (await res.json().catch(() => ({}))) as ExportManifest & { error?: string };
       if (!res.ok) throw new Error(body.error ?? FAILED);
-      const sb = getSupabase();
+      const sb = await browserSupabase();
       const file = await assembleExport(
         body,
         async (section, after, limit) => {

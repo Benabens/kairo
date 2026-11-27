@@ -12,7 +12,7 @@ import { CommandMenu } from "@/components/shell/command-menu";
 import { PageTransition } from "@/components/shell/page-transition";
 import { DetailModal } from "@/components/modal/detail-modal";
 import { OfferUrlSync } from "@/lib/offer-nav";
-import { ContactModal } from "@/components/reseau/contact-modal";
+import { ContactModalSlot } from "@/components/reseau/contact-modal-slot";
 import { NetworkStoreProvider } from "@/lib/reseau/store";
 import { getServerNetwork } from "@/lib/reseau/server";
 import { MailAttentionProvider } from "@/components/mail/mail-attention";
@@ -66,7 +66,7 @@ async function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
         </div>
         <DetailModal />
         <OfferUrlSync />
-        <ContactModal />
+        <ContactModalSlot />
         <CommandMenu />
       </SpaceProvider>
       </NetworkStoreProvider>

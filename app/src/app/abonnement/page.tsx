@@ -12,7 +12,7 @@ import { serverHasAccess } from "@/lib/data-server";
 import { CONTACT_EMAIL, LEGAL_PATHS } from "@/lib/legal";
 import { LIMITS } from "@/lib/plans";
 import { paywallView, type PaywallInput } from "@/lib/paywall-view";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 import { PaywallActions } from "./paywall-actions";
 

@@ -14,7 +14,7 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 /** Vrai si les variables d'env Supabase sont présentes (serveur ET client). */
-export const supabaseConfigured = Boolean(url && anonKey);
+export { supabaseConfigured } from "./supabase-env";
 
 let client: SupabaseClient | null = null;
 

@@ -8,7 +8,7 @@
  */
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { getSupabase } from "@/lib/supabase";
+import { browserSupabase } from "@/lib/supabase-env";
 import { captureProblem } from "@/lib/interviews/captures";
 import { deleteCaptureAction, prepareCaptureAction } from "@/lib/interviews/actions";
 import { CAPTURE_BUCKET, type Capture } from "@/lib/interviews/model";
@@ -52,7 +52,7 @@ export function CaptureStrip({
         toast.error(prepared.error);
         break;
       }
-      const { error } = await getSupabase().storage.from(CAPTURE_BUCKET).upload(prepared.value.path, file, { contentType: file.type, upsert: false });
+      const { error } = await (await browserSupabase()).storage.from(CAPTURE_BUCKET).upload(prepared.value.path, file, { contentType: file.type, upsert: false });
       if (error) {
         await deleteCaptureAction(prepared.value.id);
         toast.error("La capture n'a pas pu être envoyée. Réessaie.");

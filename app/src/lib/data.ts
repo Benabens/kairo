@@ -45,7 +45,7 @@ import {
 } from "./inbox-view";
 import { parseStandingMap, type ApplyStanding } from "./apply-standing";
 import { localApplyStanding, MOCK_APPLY_POLICIES } from "./apply-standing-local";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type { SessionUser } from "./user";
 import { DEFAULT_ALERT_THRESHOLD, isStudyLevel, NO_APPLY } from "./types";
