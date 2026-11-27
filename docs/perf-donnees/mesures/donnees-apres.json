@@ -5,8 +5,425 @@
   "req": 8,
   "waves": 1,
   "kb": 35,
-  "db": 149,
-  "done": 527,
+  "db": 153,
+  "done": 458,
+  "sk": false,
+  "detail": [
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "levier",
+    "query": "?select=id%2Ckind%2Ctitle%2Cstatus%2Cnext_day%2Cnext_what%2Copportunity_id%2Cinterview_id%2Clink%2Cnote%2Cfor_companies%2Cfor_applications%2Csuggestion%2Ccreated_at%2Cupdated_at&order=next_day.asc.nullslast&limit=200",
+    "kb": 0,
+    "ms": 2,
+    "t": 19
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "mail_gmail",
+    "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
+    "kb": 0,
+    "ms": 2,
+    "t": 19
+   },
+   {
+    "wave": 1,
+    "method": "HEAD",
+    "path": "mail_message",
+    "query": "?select=id&fate=eq.pending&next_try_at=is.null",
+    "kb": 0,
+    "ms": 2,
+    "t": 19
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "person",
+    "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
+    "kb": 0.5,
+    "ms": 3,
+    "t": 19
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/mail_gmail_slots",
+    "query": "",
+    "kb": 0.1,
+    "ms": 2,
+    "t": 19
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/reseau_bundle",
+    "query": "",
+    "kb": 0.2,
+    "ms": 6,
+    "t": 19
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/shell_bundle",
+    "query": "",
+    "kb": 6,
+    "ms": 9,
+    "t": 19
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/inbox_view",
+    "query": "",
+    "kb": 28,
+    "ms": 32,
+    "t": 19
+   }
+  ]
+ },
+ {
+  "run": 3,
+  "href": "doc /",
+  "req": 10,
+  "waves": 1,
+  "kb": 17,
+  "db": 142,
+  "done": 541,
+  "sk": false,
+  "detail": [
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "levier",
+    "query": "?select=id%2Ckind%2Ctitle%2Cstatus%2Cnext_day%2Cnext_what%2Copportunity_id%2Cinterview_id%2Clink%2Cnote%2Cfor_companies%2Cfor_applications%2Csuggestion%2Ccreated_at%2Cupdated_at&order=next_day.asc.nullslast&limit=200",
+    "kb": 0,
+    "ms": 2,
+    "t": 16
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "mail_gmail",
+    "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
+    "kb": 0,
+    "ms": 2,
+    "t": 16
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "person",
+    "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
+    "kb": 0.5,
+    "ms": 2,
+    "t": 16
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "prep_plan",
+    "query": "?select=company_key%2Cremind_on&remind_on=not.is.null&limit=100",
+    "kb": 0,
+    "ms": 2,
+    "t": 16
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/mail_gmail_slots",
+    "query": "",
+    "kb": 0.1,
+    "ms": 2,
+    "t": 16
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/reseau_bundle",
+    "query": "",
+    "kb": 0.2,
+    "ms": 6,
+    "t": 16
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/shell_bundle",
+    "query": "",
+    "kb": 6,
+    "ms": 9,
+    "t": 16
+   },
+   {
+    "wave": 1,
+    "method": "HEAD",
+    "path": "mail_message",
+    "query": "?select=id&fate=eq.pending&next_try_at=is.null",
+    "kb": 0,
+    "ms": 2,
+    "t": 17
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "my_opportunity",
+    "query": "?select=id%2Cspace%2Ckind%2Ctitle%2Ccompany%2Clocation%2Cremote%2Curl%2Csalary_min%2Csalary_max%2Ccurrency%2Csource%2Cposted_at%2Cdeadline%2Cstarts_at%2Cends_at%2Cscore%2Cscore_reason%2Cscraped_at&space=eq.internship&score=gt.0&or=%28and%28deadline.gte.2026-11-27%2Cdeadline.lte.2026-12-09%29%2Cand%28starts_at.gte.2026-11-27%2Cstarts_at.lte.2026-12-09%29%2Cand%28starts_at.lt.2026-11-27%2Cends_at.gt",
+    "kb": 0,
+    "ms": 4,
+    "t": 17
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/inbox_view",
+    "query": "",
+    "kb": 9.8,
+    "ms": 19,
+    "t": 17
+   }
+  ]
+ },
+ {
+  "run": 3,
+  "href": "doc /echeances",
+  "req": 8,
+  "waves": 1,
+  "kb": 7,
+  "db": 126,
+  "done": 511,
+  "sk": false,
+  "detail": [
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "levier",
+    "query": "?select=id%2Ckind%2Ctitle%2Cstatus%2Cnext_day%2Cnext_what%2Copportunity_id%2Cinterview_id%2Clink%2Cnote%2Cfor_companies%2Cfor_applications%2Csuggestion%2Ccreated_at%2Cupdated_at&order=next_day.asc.nullslast&limit=200",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "mail_gmail",
+    "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "person",
+    "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
+    "kb": 0.5,
+    "ms": 2,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "prep_plan",
+    "query": "?select=company_key%2Cremind_on&remind_on=not.is.null&limit=100",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/mail_gmail_slots",
+    "query": "",
+    "kb": 0.1,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/reseau_bundle",
+    "query": "",
+    "kb": 0.2,
+    "ms": 3,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/shell_bundle",
+    "query": "",
+    "kb": 6,
+    "ms": 5,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "HEAD",
+    "path": "mail_message",
+    "query": "?select=id&fate=eq.pending&next_try_at=is.null",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   }
+  ]
+ },
+ {
+  "run": 3,
+  "href": "doc /cv",
+  "req": 15,
+  "waves": 1,
+  "kb": 7,
+  "db": 126,
+  "done": 177,
+  "sk": false,
+  "detail": [
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "levier",
+    "query": "?select=id%2Ckind%2Ctitle%2Cstatus%2Cnext_day%2Cnext_what%2Copportunity_id%2Cinterview_id%2Clink%2Cnote%2Cfor_companies%2Cfor_applications%2Csuggestion%2Ccreated_at%2Cupdated_at&order=next_day.asc.nullslast&limit=200",
+    "kb": 0,
+    "ms": 2,
+    "t": 8
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "mail_gmail",
+    "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
+    "kb": 0,
+    "ms": 1,
+    "t": 8
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "person",
+    "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
+    "kb": 0.5,
+    "ms": 1,
+    "t": 8
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/mail_gmail_slots",
+    "query": "",
+    "kb": 0.1,
+    "ms": 1,
+    "t": 8
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/reseau_bundle",
+    "query": "",
+    "kb": 0.2,
+    "ms": 3,
+    "t": 8
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/shell_bundle",
+    "query": "",
+    "kb": 6,
+    "ms": 4,
+    "t": 8
+   },
+   {
+    "wave": 1,
+    "method": "HEAD",
+    "path": "mail_message",
+    "query": "?select=id&fate=eq.pending&next_try_at=is.null",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "cv_line",
+    "query": "?select=id%2Cposition%2Ckind%2Csection%2Cparent_id%2Ctext%2Cretired_at%2Csheet%2Cproposal%2Cproposal_at%2Crequested_at%2Cproposal_error%2Cproposal_retry_at&order=position.asc%2Ccreated_at.asc&limit=300",
+    "kb": 0,
+    "ms": 2,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "cv_line_chat",
+    "query": "?select=line_id%2Cstatus%2Crequested_at%2Canswered_at%2Cretry_at%2Cfiche&limit=300",
+    "kb": 0,
+    "ms": 2,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "cv_adaptation",
+    "query": "?select=id%2Copportunity_id%2Cbase%2Cbase_at%2Cjury_status%2Cjury_at%2Cjury_retry_at%2Cobjections%2Crequest%2Crequest_status%2Crequest_count%2Crequest_corrections%2Cdecisions%2Cmanual%2Cheader%2Cpdf_at%2Cpdf_digest%2Cscope%2Ctargets%2Cverdicts%2Cbattle%2Capplied_at&scope=eq.base",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "cv_line",
+    "query": "?select=id%2Ctext%2Cposition&retired_at=is.null&order=position.asc%2Ccreated_at.asc&limit=300",
+    "kb": 0,
+    "ms": 2,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "profile",
+    "query": "?select=headline%2Ckeywords&order=created_at.asc&limit=1",
+    "kb": 0.1,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "company_target",
+    "query": "?select=company%2Ctier%2Cposition&order=tier.asc%2Cposition.asc&limit=60",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "cv_base_revision",
+    "query": "?select=id%2Ccreated_at%2Cchanged%2Creverted_at&order=created_at.desc&limit=1",
+    "kb": 0,
+    "ms": 2,
+    "t": 11
+   },
+   {
+    "wave": 1,
+    "method": "GET",
+    "path": "cv_adaptation",
+    "query": "?select=id%2Copportunity_id%2Cjury_status%2Cjury_at%2Cpdf_at%2Ccreated_at&opportunity_id=not.is.null&order=created_at.desc&limit=100",
+    "kb": 0,
+    "ms": 1,
+    "t": 11
+   }
+  ]
+ },
+ {
+  "run": 3,
+  "href": "doc /leviers/vues-en-vrai",
+  "req": 8,
+  "waves": 1,
+  "kb": 7,
+  "db": 127,
+  "done": 150,
   "sk": false,
   "detail": [
    {
@@ -29,20 +446,20 @@
    },
    {
     "wave": 1,
-    "method": "HEAD",
-    "path": "mail_message",
-    "query": "?select=id&fate=eq.pending&next_try_at=is.null",
-    "kb": 0,
+    "method": "GET",
+    "path": "person",
+    "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
+    "kb": 0.5,
     "ms": 2,
     "t": 7
    },
    {
     "wave": 1,
     "method": "GET",
-    "path": "person",
-    "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
-    "kb": 0.5,
-    "ms": 2,
+    "path": "training_review",
+    "query": "?select=id%2Cexercise_id%2Creal_key%2Cgrade%2Creviewed_on%2Creviewed_at%2Cstability%2Cdifficulty%2Cdue_on%2Cfeedback%2Corigin&order=id.asc&offset=0&limit=1000",
+    "kb": 0,
+    "ms": 1,
     "t": 7
    },
    {
@@ -60,7 +477,7 @@
     "path": "rpc/reseau_bundle",
     "query": "",
     "kb": 0.2,
-    "ms": 4,
+    "ms": 3,
     "t": 7
    },
    {
@@ -74,95 +491,11 @@
    },
    {
     "wave": 1,
-    "method": "POST",
-    "path": "rpc/inbox_view",
-    "query": "",
-    "kb": 28,
-    "ms": 28,
-    "t": 7
-   }
-  ]
- },
- {
-  "run": 3,
-  "href": "doc /leviers/vues-en-vrai",
-  "req": 8,
-  "waves": 1,
-  "kb": 7,
-  "db": 128,
-  "done": 451,
-  "sk": false,
-  "detail": [
-   {
-    "wave": 1,
-    "method": "GET",
-    "path": "levier",
-    "query": "?select=id%2Ckind%2Ctitle%2Cstatus%2Cnext_day%2Cnext_what%2Copportunity_id%2Cinterview_id%2Clink%2Cnote%2Cfor_companies%2Cfor_applications%2Csuggestion%2Ccreated_at%2Cupdated_at&order=next_day.asc.nullslast&limit=200",
-    "kb": 0,
-    "ms": 2,
-    "t": 7
-   },
-   {
-    "wave": 1,
-    "method": "GET",
-    "path": "mail_gmail",
-    "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
-    "kb": 0,
-    "ms": 2,
-    "t": 7
-   },
-   {
-    "wave": 1,
-    "method": "GET",
-    "path": "person",
-    "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
-    "kb": 0.5,
-    "ms": 3,
-    "t": 7
-   },
-   {
-    "wave": 1,
-    "method": "GET",
-    "path": "training_review",
-    "query": "?select=id%2Cexercise_id%2Creal_key%2Cgrade%2Creviewed_on%2Creviewed_at%2Cstability%2Cdifficulty%2Cdue_on%2Cfeedback%2Corigin&order=id.asc&offset=0&limit=1000",
-    "kb": 0,
-    "ms": 2,
-    "t": 7
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/mail_gmail_slots",
-    "query": "",
-    "kb": 0.1,
-    "ms": 2,
-    "t": 7
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/reseau_bundle",
-    "query": "",
-    "kb": 0.2,
-    "ms": 5,
-    "t": 7
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/shell_bundle",
-    "query": "",
-    "kb": 6,
-    "ms": 7,
-    "t": 7
-   },
-   {
-    "wave": 1,
     "method": "HEAD",
     "path": "mail_message",
     "query": "?select=id&fate=eq.pending&next_try_at=is.null",
     "kb": 0,
-    "ms": 4,
+    "ms": 1,
     "t": 7
    }
   ]
@@ -173,8 +506,8 @@
   "req": 19,
   "waves": 3,
   "kb": 63,
-  "db": 375,
-  "done": 492,
+  "db": 376,
+  "done": 434,
   "sk": false,
   "detail": [
    {
@@ -184,7 +517,7 @@
     "query": "?select=id%2Ckind%2Ctitle%2Cstatus%2Cnext_day%2Cnext_what%2Copportunity_id%2Cinterview_id%2Clink%2Cnote%2Cfor_companies%2Cfor_applications%2Csuggestion%2Ccreated_at%2Cupdated_at&order=next_day.asc.nullslast&limit=200",
     "kb": 0,
     "ms": 4,
-    "t": 11
+    "t": 10
    },
    {
     "wave": 1,
@@ -192,8 +525,8 @@
     "path": "mail_gmail",
     "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
     "kb": 0,
-    "ms": 5,
-    "t": 11
+    "ms": 3,
+    "t": 10
    },
    {
     "wave": 1,
@@ -201,8 +534,8 @@
     "path": "person",
     "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
     "kb": 0.5,
-    "ms": 5,
-    "t": 11
+    "ms": 4,
+    "t": 10
    },
    {
     "wave": 1,
@@ -210,44 +543,8 @@
     "path": "interview",
     "query": "?select=id%2Ccompany%2Ckind%2Ctitle%2Cheld_on%2Clanguage&order=id.asc&offset=0&limit=1000",
     "kb": 0.5,
-    "ms": 3,
-    "t": 11
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/mail_gmail_slots",
-    "query": "",
-    "kb": 0.1,
     "ms": 5,
-    "t": 11
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/reseau_bundle",
-    "query": "",
-    "kb": 0.2,
-    "ms": 6,
-    "t": 11
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/shell_bundle",
-    "query": "",
-    "kb": 6,
-    "ms": 9,
-    "t": 11
-   },
-   {
-    "wave": 1,
-    "method": "HEAD",
-    "path": "mail_message",
-    "query": "?select=id&fate=eq.pending&next_try_at=is.null",
-    "kb": 0,
-    "ms": 4,
-    "t": 11
+    "t": 10
    },
    {
     "wave": 1,
@@ -255,8 +552,8 @@
     "path": "interview_exercise",
     "query": "?select=id%2Cinterview_id%2Cposition%2Ctitle%2Cdifficulty%2Cformat%2Csummary%2Cstatement%2Crules%2Cpitfalls%2Cto_practice%2Csignature%2Cstarter_code%2Coral_prompt%2Ctests%2Cspace%2Cspace_by%2Ccourse_subject%2Ccourse_url&order=id.asc&offset=0&limit=1000",
     "kb": 46.9,
-    "ms": 5,
-    "t": 11
+    "ms": 4,
+    "t": 10
    },
    {
     "wave": 1,
@@ -264,8 +561,8 @@
     "path": "interview_answer",
     "query": "?select=id%2Cexercise_id&order=id.asc&offset=0&limit=1000",
     "kb": 0,
-    "ms": 4,
-    "t": 11
+    "ms": 5,
+    "t": 10
    },
    {
     "wave": 1,
@@ -274,7 +571,7 @@
     "query": "?select=id%2Cexercise_id%2Cstatus%2Creviewed_at%2Creview_count%2Cmodel_answer%2Cnotes&order=id.asc&offset=0&limit=1000",
     "kb": 0,
     "ms": 4,
-    "t": 11
+    "t": 10
    },
    {
     "wave": 1,
@@ -283,7 +580,7 @@
     "query": "?select=id%2Cexercise_id%2Ctag%2Clabel%2Cmode&order=id.asc&offset=0&limit=1000",
     "kb": 8.6,
     "ms": 5,
-    "t": 11
+    "t": 10
    },
    {
     "wave": 1,
@@ -291,8 +588,8 @@
     "path": "training_review",
     "query": "?select=id%2Cexercise_id%2Creal_key%2Cgrade%2Creviewed_on%2Creviewed_at%2Cstability%2Cdifficulty%2Cdue_on%2Cfeedback%2Corigin&order=id.asc&offset=0&limit=1000",
     "kb": 0,
-    "ms": 6,
-    "t": 11
+    "ms": 3,
+    "t": 10
    },
    {
     "wave": 1,
@@ -300,8 +597,8 @@
     "path": "subject_course",
     "query": "?select=subject%2Clabel%2Cbody%2Corigin%2Csource_url%2Cupdated_at&order=subject.asc&limit=500",
     "kb": 0,
-    "ms": 4,
-    "t": 11
+    "ms": 5,
+    "t": 10
    },
    {
     "wave": 1,
@@ -309,8 +606,8 @@
     "path": "apply_profile",
     "query": "?select=data",
     "kb": 0.1,
-    "ms": 4,
-    "t": 11
+    "ms": 5,
+    "t": 10
    },
    {
     "wave": 1,
@@ -318,8 +615,44 @@
     "path": "interview",
     "query": "?select=company&held_on=gte.2026-11-27&limit=200",
     "kb": 0,
+    "ms": 5,
+    "t": 10
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/mail_gmail_slots",
+    "query": "",
+    "kb": 0.1,
+    "ms": 5,
+    "t": 10
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/reseau_bundle",
+    "query": "",
+    "kb": 0.2,
+    "ms": 6,
+    "t": 10
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/shell_bundle",
+    "query": "",
+    "kb": 6,
+    "ms": 8,
+    "t": 10
+   },
+   {
+    "wave": 1,
+    "method": "HEAD",
+    "path": "mail_message",
+    "query": "?select=id&fate=eq.pending&next_try_at=is.null",
+    "kb": 0,
     "ms": 4,
-    "t": 11
+    "t": 12
    },
    {
     "wave": 1,
@@ -328,7 +661,7 @@
     "query": "?select=opportunity_id&status=in.%28applied%2Cfollowed_up%2Creplied%2Cinterview%2Coffer%29&limit=300",
     "kb": 0.2,
     "ms": 4,
-    "t": 11
+    "t": 12
    },
    {
     "wave": 2,
@@ -337,7 +670,7 @@
     "query": "?select=id%2Ccompany&id=in.%285c2e1f4f-ba68-433c-b4b5-d79166546473%2Ce7568143-ec56-40cd-b791-51ae8973d0b4%2Cbd4e4105-e75e-48a0-9370-42a3862486e9%29",
     "kb": 0.2,
     "ms": 2,
-    "t": 139
+    "t": 140
    },
    {
     "wave": 3,
@@ -346,7 +679,7 @@
     "query": "?select=id%2Cexercise_id%2Clabel%2Clanguage%2Ccode%2Cnote%2Ccreated_at&exercise_id=in.%28794e37e7-c309-446e-8224-0d5267d8316d%2Cb6697188-6a2c-4c33-85a8-50993d6035be%2C12c0a94c-6f40-4559-bd79-13038d634fb8%2C107c09ef-5be0-4413-8655-a7948464b620%2Cf3ef8965-9ada-49b5-b944-86aaa6b87d6a%2C214b66d7-aa58-4af6-8c35-6acf6e26f854%2Cc0bc99b3-f0dc-41c1-a982-dc5622ad1f78%2Cefa8a9d2-cb65-4683-a05a-4fb0c1497098%2",
     "kb": 0,
     "ms": 2,
-    "t": 263
+    "t": 264
    }
   ]
  },
@@ -356,8 +689,8 @@
   "req": 16,
   "waves": 1,
   "kb": 63,
-  "db": 127,
-  "done": 583,
+  "db": 128,
+  "done": 614,
   "sk": false,
   "detail": [
    {
@@ -375,7 +708,7 @@
     "path": "mail_gmail",
     "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
     "kb": 0,
-    "ms": 2,
+    "ms": 1,
     "t": 11
    },
    {
@@ -384,7 +717,7 @@
     "path": "person",
     "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
     "kb": 0.5,
-    "ms": 3,
+    "ms": 2,
     "t": 11
    },
    {
@@ -394,7 +727,7 @@
     "query": "",
     "kb": 0.1,
     "ms": 2,
-    "t": 11
+    "t": 12
    },
    {
     "wave": 1,
@@ -403,7 +736,7 @@
     "query": "",
     "kb": 0.2,
     "ms": 4,
-    "t": 11
+    "t": 13
    },
    {
     "wave": 1,
@@ -411,8 +744,8 @@
     "path": "rpc/shell_bundle",
     "query": "",
     "kb": 6,
-    "ms": 7,
-    "t": 11
+    "ms": 6,
+    "t": 13
    },
    {
     "wave": 1,
@@ -421,7 +754,7 @@
     "query": "?select=id%2Ccompany%2Ckind%2Ctitle%2Cheld_on%2Clanguage&order=id.asc&offset=0&limit=1000",
     "kb": 0.5,
     "ms": 2,
-    "t": 11
+    "t": 13
    },
    {
     "wave": 1,
@@ -430,7 +763,7 @@
     "query": "?select=id%2Cinterview_id%2Cposition%2Ctitle%2Cdifficulty%2Cformat%2Csummary%2Cstatement%2Crules%2Cpitfalls%2Cto_practice%2Csignature%2Cstarter_code%2Coral_prompt%2Ctests%2Cspace%2Cspace_by%2Ccourse_subject%2Ccourse_url&order=id.asc&offset=0&limit=1000",
     "kb": 46.9,
     "ms": 4,
-    "t": 11
+    "t": 13
    },
    {
     "wave": 1,
@@ -439,7 +772,7 @@
     "query": "?select=id%2Cexercise_id&order=id.asc&offset=0&limit=1000",
     "kb": 0,
     "ms": 2,
-    "t": 11
+    "t": 13
    },
    {
     "wave": 1,
@@ -447,8 +780,8 @@
     "path": "interview_review",
     "query": "?select=id%2Cexercise_id%2Cstatus%2Creviewed_at%2Creview_count%2Cmodel_answer%2Cnotes&order=id.asc&offset=0&limit=1000",
     "kb": 0,
-    "ms": 4,
-    "t": 11
+    "ms": 3,
+    "t": 13
    },
    {
     "wave": 1,
@@ -456,8 +789,8 @@
     "path": "interview_tag",
     "query": "?select=id%2Cexercise_id%2Ctag%2Clabel%2Cmode&order=id.asc&offset=0&limit=1000",
     "kb": 8.6,
-    "ms": 3,
-    "t": 11
+    "ms": 2,
+    "t": 13
    },
    {
     "wave": 1,
@@ -466,7 +799,7 @@
     "query": "?select=id%2Cexercise_id%2Creal_key%2Cgrade%2Creviewed_on%2Creviewed_at%2Cstability%2Cdifficulty%2Cdue_on%2Cfeedback%2Corigin&order=id.asc&offset=0&limit=1000",
     "kb": 0,
     "ms": 3,
-    "t": 11
+    "t": 13
    },
    {
     "wave": 1,
@@ -474,8 +807,8 @@
     "path": "subject_course",
     "query": "?select=subject%2Clabel%2Cbody%2Corigin%2Csource_url%2Cupdated_at&order=subject.asc&limit=500",
     "kb": 0,
-    "ms": 3,
-    "t": 11
+    "ms": 2,
+    "t": 13
    },
    {
     "wave": 1,
@@ -484,7 +817,7 @@
     "query": "?select=data",
     "kb": 0.1,
     "ms": 2,
-    "t": 11
+    "t": 13
    },
    {
     "wave": 1,
@@ -493,7 +826,7 @@
     "query": "?select=id%2Cexercise_id%2Clabel%2Clanguage%2Ccode%2Cnote%2Ccreated_at&exercise_id=in.%28828d5d9c-553a-4e57-9053-3b82324e966d%29&order=created_at.asc",
     "kb": 0,
     "ms": 3,
-    "t": 11
+    "t": 13
    },
    {
     "wave": 1,
@@ -501,8 +834,8 @@
     "path": "mail_message",
     "query": "?select=id&fate=eq.pending&next_try_at=is.null",
     "kb": 0,
-    "ms": 1,
-    "t": 11
+    "ms": 3,
+    "t": 14
    }
   ]
  },
@@ -512,8 +845,8 @@
   "req": 27,
   "waves": 4,
   "kb": 8,
-  "db": 783,
-  "done": 874,
+  "db": 753,
+  "done": 818,
   "sk": false,
   "detail": [
    {
@@ -522,8 +855,8 @@
     "path": "levier",
     "query": "?select=id%2Ckind%2Ctitle%2Cstatus%2Cnext_day%2Cnext_what%2Copportunity_id%2Cinterview_id%2Clink%2Cnote%2Cfor_companies%2Cfor_applications%2Csuggestion%2Ccreated_at%2Cupdated_at&order=next_day.asc.nullslast&limit=200",
     "kb": 0,
-    "ms": 8,
-    "t": 17
+    "ms": 1,
+    "t": 9
    },
    {
     "wave": 1,
@@ -531,8 +864,8 @@
     "path": "mail_gmail",
     "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
     "kb": 0,
-    "ms": 7,
-    "t": 18
+    "ms": 2,
+    "t": 9
    },
    {
     "wave": 1,
@@ -540,8 +873,8 @@
     "path": "person",
     "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
     "kb": 0.5,
-    "ms": 7,
-    "t": 18
+    "ms": 2,
+    "t": 9
    },
    {
     "wave": 1,
@@ -549,8 +882,8 @@
     "path": "rpc/mail_gmail_slots",
     "query": "",
     "kb": 0.1,
-    "ms": 7,
-    "t": 18
+    "ms": 2,
+    "t": 9
    },
    {
     "wave": 1,
@@ -558,8 +891,8 @@
     "path": "rpc/reseau_bundle",
     "query": "",
     "kb": 0.2,
-    "ms": 8,
-    "t": 18
+    "ms": 2,
+    "t": 9
    },
    {
     "wave": 1,
@@ -567,8 +900,8 @@
     "path": "rpc/shell_bundle",
     "query": "",
     "kb": 6,
-    "ms": 18,
-    "t": 18
+    "ms": 4,
+    "t": 9
    },
    {
     "wave": 1,
@@ -576,8 +909,8 @@
     "path": "mail_message",
     "query": "?select=id&fate=eq.pending&next_try_at=is.null",
     "kb": 0,
-    "ms": 6,
-    "t": 18
+    "ms": 1,
+    "t": 9
    },
    {
     "wave": 1,
@@ -585,8 +918,8 @@
     "path": "organization",
     "query": "?select=id%2Cname%2Ckind&order=name.asc",
     "kb": 0.1,
-    "ms": 5,
-    "t": 21
+    "ms": 2,
+    "t": 10
    },
    {
     "wave": 1,
@@ -594,8 +927,8 @@
     "path": "reminder",
     "query": "?select=id%2Cperson_id%2Ckind%2Cdue_date%2Csuggested_angle%2Cfact_id%2Cstatus&status=eq.pending",
     "kb": 0,
-    "ms": 7,
-    "t": 22
+    "ms": 2,
+    "t": 10
    },
    {
     "wave": 1,
@@ -603,8 +936,8 @@
     "path": "person_group",
     "query": "?select=id%2Cname%2Ctone%2Cposition&order=position.asc%2Ccreated_at.asc",
     "kb": 0,
-    "ms": 12,
-    "t": 22
+    "ms": 1,
+    "t": 10
    },
    {
     "wave": 1,
@@ -612,8 +945,8 @@
     "path": "person_group_member",
     "query": "?select=group_id%2Cperson_id",
     "kb": 0,
-    "ms": 6,
-    "t": 22
+    "ms": 1,
+    "t": 10
    },
    {
     "wave": 1,
@@ -621,17 +954,17 @@
     "path": "self_tie",
     "query": "?select=id%2Corganization_id%2Crelation%2Cgroup_id%2Ccity%2Csource_kind&order=created_at.asc",
     "kb": 0,
-    "ms": 7,
-    "t": 22
+    "ms": 1,
+    "t": 10
    },
    {
     "wave": 1,
     "method": "GET",
     "path": "apply_profile",
-    "query": "?select=data&user_id=eq.18142fb3-2c50-439b-b672-07f75ea2f332",
+    "query": "?select=data&user_id=eq.<id-du-proprietaire-du-banc>",
     "kb": 0.1,
-    "ms": 7,
-    "t": 22
+    "ms": 1,
+    "t": 10
    },
    {
     "wave": 1,
@@ -639,8 +972,8 @@
     "path": "rpc/reseau_carnet_summary",
     "query": "",
     "kb": 0,
-    "ms": 9,
-    "t": 22
+    "ms": 1,
+    "t": 10
    },
    {
     "wave": 1,
@@ -648,8 +981,8 @@
     "path": "rpc/kairo_is_owner",
     "query": "",
     "kb": 0,
-    "ms": 4,
-    "t": 22
+    "ms": 1,
+    "t": 10
    },
    {
     "wave": 2,
@@ -657,8 +990,8 @@
     "path": "rpc/rate_limit_hit",
     "query": "",
     "kb": 0.1,
-    "ms": 8,
-    "t": 418
+    "ms": 3,
+    "t": 389
    },
    {
     "wave": 3,
@@ -666,8 +999,8 @@
     "path": "person",
     "query": "?select=id%2Cslug%2Cfirst_name%2Clast_name%2Cdescriptor%2Ctitle%2Clocation%2Ctags%2Cphone%2Cemail%2Clinkedin_url%2Cbirthday%2Cbirthday_has_year%2Cmet_at%2Cmet_on%2Cmet_context%2Csummary%2Clast_contact_at%2Cfollow_up_every_months%2Ccreated_at%2Cperson_organization%28*%2Corganization%28id%2Cname%2Ckind%29%29&order=last_contact_at.desc.nullslast",
     "kb": 0.5,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 515
    },
    {
     "wave": 3,
@@ -675,8 +1008,8 @@
     "path": "organization",
     "query": "?select=id%2Cname%2Ckind&order=name.asc",
     "kb": 0.1,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 3,
@@ -684,8 +1017,8 @@
     "path": "person_group",
     "query": "?select=id%2Cname%2Ctone%2Cposition&order=position.asc%2Ccreated_at.asc",
     "kb": 0,
-    "ms": 4,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 3,
@@ -693,8 +1026,8 @@
     "path": "person_group_member",
     "query": "?select=group_id%2Cperson_id",
     "kb": 0,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 3,
@@ -702,8 +1035,8 @@
     "path": "person",
     "query": "?select=id%2Ctie_kind%2Ctie_label&tie_kind=not.is.null",
     "kb": 0,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 3,
@@ -711,8 +1044,8 @@
     "path": "person_link",
     "query": "?select=*",
     "kb": 0,
-    "ms": 5,
-    "t": 549
+    "ms": 3,
+    "t": 516
    },
    {
     "wave": 3,
@@ -720,8 +1053,8 @@
     "path": "organization_alias",
     "query": "?select=organization_id%2Cmatch_key",
     "kb": 0.1,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 3,
@@ -729,8 +1062,8 @@
     "path": "self_tie",
     "query": "?select=id%2Corganization_id%2Crelation%2Cgroup_id%2Ccity%2Csource_kind&order=created_at.asc",
     "kb": 0,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 3,
@@ -738,8 +1071,8 @@
     "path": "rpc/reseau_company_keys",
     "query": "",
     "kb": 0.1,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 3,
@@ -747,8 +1080,8 @@
     "path": "reminder",
     "query": "?select=id%2Cperson_id%2Ckind%2Cdue_date%2Csuggested_angle%2Cfact_id%2Cstatus&status=eq.pending",
     "kb": 0,
-    "ms": 5,
-    "t": 549
+    "ms": 2,
+    "t": 516
    },
    {
     "wave": 4,
@@ -757,7 +1090,7 @@
     "query": "",
     "kb": 0,
     "ms": 2,
-    "t": 677
+    "t": 639
    }
   ]
  },
@@ -767,8 +1100,8 @@
   "req": 3,
   "waves": 1,
   "kb": 10,
-  "db": 141,
-  "done": 221,
+  "db": 135,
+  "done": 265,
   "sk": true,
   "detail": [
    {
@@ -777,8 +1110,8 @@
     "path": "prep_plan",
     "query": "?select=company_key%2Cremind_on&remind_on=not.is.null&limit=100",
     "kb": 0,
-    "ms": 3,
-    "t": 32
+    "ms": 2,
+    "t": 70
    },
    {
     "wave": 1,
@@ -786,8 +1119,8 @@
     "path": "my_opportunity",
     "query": "?select=id%2Cspace%2Ckind%2Ctitle%2Ccompany%2Clocation%2Cremote%2Curl%2Csalary_min%2Csalary_max%2Ccurrency%2Csource%2Cposted_at%2Cdeadline%2Cstarts_at%2Cends_at%2Cscore%2Cscore_reason%2Cscraped_at&space=eq.internship&score=gt.0&or=%28and%28deadline.gte.2026-11-27%2Cdeadline.lte.2026-12-09%29%2Cand%28starts_at.gte.2026-11-27%2Cstarts_at.lte.2026-12-09%29%2Cand%28starts_at.lt.2026-11-27%2Cends_at.gt",
     "kb": 0,
-    "ms": 5,
-    "t": 32
+    "ms": 2,
+    "t": 70
    },
    {
     "wave": 1,
@@ -795,8 +1128,8 @@
     "path": "rpc/inbox_view",
     "query": "",
     "kb": 9.8,
-    "ms": 20,
-    "t": 32
+    "ms": 14,
+    "t": 70
    }
   ]
  },
@@ -806,8 +1139,8 @@
   "req": 3,
   "waves": 1,
   "kb": 1,
-  "db": 125,
-  "done": 229,
+  "db": 124,
+  "done": 240,
   "sk": true,
   "detail": [
    {
@@ -817,7 +1150,7 @@
     "query": "?select=id%2Capplication_id%2Ccompany%2Crole%2Ctitle%2Ckind%2Cheld_on%2Cplatform%2Coutcome&order=held_on.desc&limit=500",
     "kb": 0.8,
     "ms": 3,
-    "t": 17
+    "t": 62
    },
    {
     "wave": 1,
@@ -825,8 +1158,8 @@
     "path": "organization",
     "query": "?select=id%2Cname&limit=5000",
     "kb": 0.1,
-    "ms": 4,
-    "t": 17
+    "ms": 2,
+    "t": 62
    },
    {
     "wave": 1,
@@ -834,8 +1167,8 @@
     "path": "organization_alias",
     "query": "?select=organization_id%2Calias&limit=5000",
     "kb": 0.1,
-    "ms": 3,
-    "t": 17
+    "ms": 2,
+    "t": 62
    }
   ]
  },
@@ -845,8 +1178,8 @@
   "req": 3,
   "waves": 1,
   "kb": 1,
-  "db": 121,
-  "done": 222,
+  "db": 123,
+  "done": 280,
   "sk": true,
   "detail": [
    {
@@ -855,8 +1188,8 @@
     "path": "interview",
     "query": "?select=id%2Capplication_id%2Ccompany%2Crole%2Ctitle%2Ckind%2Cheld_on%2Cplatform%2Coutcome&order=held_on.desc&limit=500",
     "kb": 0.8,
-    "ms": 1,
-    "t": 49
+    "ms": 2,
+    "t": 98
    },
    {
     "wave": 1,
@@ -864,8 +1197,8 @@
     "path": "organization",
     "query": "?select=id%2Cname&limit=5000",
     "kb": 0.1,
-    "ms": 1,
-    "t": 49
+    "ms": 2,
+    "t": 98
    },
    {
     "wave": 1,
@@ -873,8 +1206,8 @@
     "path": "organization_alias",
     "query": "?select=organization_id%2Calias&limit=5000",
     "kb": 0.1,
-    "ms": 1,
-    "t": 49
+    "ms": 2,
+    "t": 98
    }
   ]
  },
@@ -884,8 +1217,8 @@
   "req": 2,
   "waves": 1,
   "kb": 0,
-  "db": 125,
-  "done": 264,
+  "db": 122,
+  "done": 225,
   "sk": true,
   "detail": [
    {
@@ -895,7 +1228,7 @@
     "query": "?select=id%2Cspace%2Ckind%2Ctitle%2Ccompany%2Clocation%2Cremote%2Curl%2Csalary_min%2Csalary_max%2Ccurrency%2Csource%2Cposted_at%2Cdeadline%2Cstarts_at%2Cends_at%2Cscore%2Cscore_reason%2Cscraped_at%2Crequirements%2Cfit_verdict%2Cfit_gaps%2Cfit_checked_at&kind=eq.research_program&expired_at=is.null&order=deadline.asc.nullslast&limit=400",
     "kb": 0,
     "ms": 3,
-    "t": 66
+    "t": 28
    },
    {
     "wave": 1,
@@ -903,8 +1236,8 @@
     "path": "lab_contact",
     "query": "?select=id%2Cfirst_name%2Clast_name%2Clab_name%2Cinstitution%2Cpage_url%2Cemail%2Cauthor_ref%2Cperiod%2Clanguage%2Copportunity_id%2Creseau_person_id%2Cpapers_requested_at%2Cpapers_error%2Ccreated_at%2Clab_paper%28work_id%2Ctitle%2Cyear%2Curl%2Cvenue%2Cposition%29%2Clab_draft%28id%2Cpapers%2Cstatus%2Csubject%2Cbody%2Clinkedin%2Ccited%2Cerror%2Ccreated_at%2Cready_at%29&order=created_at.desc&limit=50",
     "kb": 0,
-    "ms": 3,
-    "t": 66
+    "ms": 2,
+    "t": 28
    }
   ]
  },
@@ -914,7 +1247,7 @@
   "req": 1,
   "waves": 1,
   "kb": 0,
-  "db": 122,
+  "db": 124,
   "done": 257,
   "sk": false,
   "detail": [
@@ -924,8 +1257,8 @@
     "path": "prep_plan",
     "query": "?select=company_key%2Cremind_on&remind_on=not.is.null&limit=100",
     "kb": 0,
-    "ms": 2,
-    "t": 63
+    "ms": 3,
+    "t": 34
    }
   ]
  },
@@ -935,8 +1268,8 @@
   "req": 1,
   "waves": 1,
   "kb": 2,
-  "db": 123,
-  "done": 227,
+  "db": 125,
+  "done": 247,
   "sk": true,
   "detail": [
    {
@@ -945,8 +1278,8 @@
     "path": "interview",
     "query": "?select=id%2Capplication_id%2Ccompany%2Crole%2Ctitle%2Ckind%2Cheld_on%2Cplatform%2Clanguage%2Cduration_minutes%2Coutcome%2Cnotes%2Ctakeaways%2Ccreated_at%2Cupdated_at%2Cinterview_exercise%28count%29&order=held_on.desc%2Ccreated_at.desc&limit=500",
     "kb": 1.7,
-    "ms": 3,
-    "t": 18
+    "ms": 5,
+    "t": 40
    }
   ]
  },
@@ -956,8 +1289,8 @@
   "req": 8,
   "waves": 1,
   "kb": 56,
-  "db": 124,
-  "done": 302,
+  "db": 125,
+  "done": 274,
   "sk": true,
   "detail": [
    {
@@ -966,8 +1299,8 @@
     "path": "interview",
     "query": "?select=id%2Ccompany%2Ckind%2Ctitle%2Cheld_on%2Clanguage&order=id.asc&offset=0&limit=1000",
     "kb": 0.5,
-    "ms": 2,
-    "t": 104
+    "ms": 3,
+    "t": 78
    },
    {
     "wave": 1,
@@ -976,7 +1309,7 @@
     "query": "?select=id%2Cinterview_id%2Cposition%2Ctitle%2Cdifficulty%2Cformat%2Csummary%2Cstatement%2Crules%2Cpitfalls%2Cto_practice%2Csignature%2Cstarter_code%2Coral_prompt%2Ctests%2Cspace%2Cspace_by%2Ccourse_subject%2Ccourse_url&order=id.asc&offset=0&limit=1000",
     "kb": 46.9,
     "ms": 2,
-    "t": 104
+    "t": 78
    },
    {
     "wave": 1,
@@ -984,8 +1317,8 @@
     "path": "interview_answer",
     "query": "?select=id%2Cexercise_id&order=id.asc&offset=0&limit=1000",
     "kb": 0,
-    "ms": 1,
-    "t": 104
+    "ms": 2,
+    "t": 78
    },
    {
     "wave": 1,
@@ -993,8 +1326,8 @@
     "path": "interview_review",
     "query": "?select=id%2Cexercise_id%2Cstatus%2Creviewed_at%2Creview_count%2Cmodel_answer%2Cnotes&order=id.asc&offset=0&limit=1000",
     "kb": 0,
-    "ms": 1,
-    "t": 104
+    "ms": 2,
+    "t": 79
    },
    {
     "wave": 1,
@@ -1003,7 +1336,7 @@
     "query": "?select=id%2Cexercise_id%2Creal_key%2Cgrade%2Creviewed_on%2Creviewed_at%2Cstability%2Cdifficulty%2Cdue_on%2Cfeedback%2Corigin&order=id.asc&offset=0&limit=1000",
     "kb": 0,
     "ms": 1,
-    "t": 104
+    "t": 79
    },
    {
     "wave": 1,
@@ -1011,8 +1344,8 @@
     "path": "subject_course",
     "query": "?select=subject%2Clabel%2Cbody%2Corigin%2Csource_url%2Cupdated_at&order=subject.asc&limit=500",
     "kb": 0,
-    "ms": 1,
-    "t": 104
+    "ms": 3,
+    "t": 79
    },
    {
     "wave": 1,
@@ -1020,8 +1353,8 @@
     "path": "apply_profile",
     "query": "?select=data",
     "kb": 0.1,
-    "ms": 1,
-    "t": 104
+    "ms": 2,
+    "t": 79
    },
    {
     "wave": 1,
@@ -1030,7 +1363,7 @@
     "query": "?select=id%2Cexercise_id%2Ctag%2Clabel%2Cmode&order=id.asc&offset=0&limit=1000",
     "kb": 8.6,
     "ms": 2,
-    "t": 104
+    "t": 79
    }
   ]
  },
@@ -1041,7 +1374,7 @@
   "waves": 0,
   "kb": 0,
   "db": 0,
-  "done": 251,
+  "done": 248,
   "sk": false,
   "detail": []
  },
@@ -1051,8 +1384,8 @@
   "req": 8,
   "waves": 1,
   "kb": 0,
-  "db": 124,
-  "done": 248,
+  "db": 146,
+  "done": 251,
   "sk": false,
   "detail": [
    {
@@ -1061,8 +1394,8 @@
     "path": "cv_line",
     "query": "?select=id%2Cposition%2Ckind%2Csection%2Cparent_id%2Ctext%2Cretired_at%2Csheet%2Cproposal%2Cproposal_at%2Crequested_at%2Cproposal_error%2Cproposal_retry_at&order=position.asc%2Ccreated_at.asc&limit=300",
     "kb": 0,
-    "ms": 3,
-    "t": 57
+    "ms": 25,
+    "t": 48
    },
    {
     "wave": 1,
@@ -1070,8 +1403,8 @@
     "path": "cv_line_chat",
     "query": "?select=line_id%2Cstatus%2Crequested_at%2Canswered_at%2Cretry_at%2Cfiche&limit=300",
     "kb": 0,
-    "ms": 4,
-    "t": 57
+    "ms": 25,
+    "t": 48
    },
    {
     "wave": 1,
@@ -1079,8 +1412,8 @@
     "path": "cv_line",
     "query": "?select=id%2Ctext%2Cposition&retired_at=is.null&order=position.asc%2Ccreated_at.asc&limit=300",
     "kb": 0,
-    "ms": 4,
-    "t": 57
+    "ms": 24,
+    "t": 48
    },
    {
     "wave": 1,
@@ -1088,8 +1421,8 @@
     "path": "profile",
     "query": "?select=headline%2Ckeywords&order=created_at.asc&limit=1",
     "kb": 0.1,
-    "ms": 3,
-    "t": 57
+    "ms": 12,
+    "t": 48
    },
    {
     "wave": 1,
@@ -1097,8 +1430,8 @@
     "path": "company_target",
     "query": "?select=company%2Ctier%2Cposition&order=tier.asc%2Cposition.asc&limit=60",
     "kb": 0,
-    "ms": 3,
-    "t": 57
+    "ms": 25,
+    "t": 48
    },
    {
     "wave": 1,
@@ -1106,8 +1439,8 @@
     "path": "cv_base_revision",
     "query": "?select=id%2Ccreated_at%2Cchanged%2Creverted_at&order=created_at.desc&limit=1",
     "kb": 0,
-    "ms": 4,
-    "t": 57
+    "ms": 13,
+    "t": 48
    },
    {
     "wave": 1,
@@ -1115,8 +1448,8 @@
     "path": "cv_adaptation",
     "query": "?select=id%2Copportunity_id%2Cbase%2Cbase_at%2Cjury_status%2Cjury_at%2Cjury_retry_at%2Cobjections%2Crequest%2Crequest_status%2Crequest_count%2Crequest_corrections%2Cdecisions%2Cmanual%2Cheader%2Cpdf_at%2Cpdf_digest%2Cscope%2Ctargets%2Cverdicts%2Cbattle%2Capplied_at&scope=eq.base",
     "kb": 0,
-    "ms": 4,
-    "t": 57
+    "ms": 25,
+    "t": 48
    },
    {
     "wave": 1,
@@ -1124,8 +1457,8 @@
     "path": "cv_adaptation",
     "query": "?select=id%2Copportunity_id%2Cjury_status%2Cjury_at%2Cpdf_at%2Ccreated_at&opportunity_id=not.is.null&order=created_at.desc&limit=100",
     "kb": 0,
-    "ms": 4,
-    "t": 57
+    "ms": 25,
+    "t": 48
    }
   ]
  },
@@ -1136,7 +1469,7 @@
   "waves": 0,
   "kb": 0,
   "db": 0,
-  "done": 551,
+  "done": 236,
   "sk": false,
   "detail": []
  },
@@ -1146,8 +1479,8 @@
   "req": 24,
   "waves": 2,
   "kb": 1,
-  "db": 353,
-  "done": 467,
+  "db": 314,
+  "done": 392,
   "sk": true,
   "detail": [
    {
@@ -1157,7 +1490,7 @@
     "query": "?select=confirm_writes&limit=1",
     "kb": 0,
     "ms": 2,
-    "t": 56
+    "t": 57
    },
    {
     "wave": 1,
@@ -1166,7 +1499,7 @@
     "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
     "kb": 0,
     "ms": 1,
-    "t": 56
+    "t": 57
    },
    {
     "wave": 1,
@@ -1175,7 +1508,7 @@
     "query": "",
     "kb": 0,
     "ms": 1,
-    "t": 56
+    "t": 57
    },
    {
     "wave": 1,
@@ -1183,8 +1516,8 @@
     "path": "rpc/mail_gmail_slots",
     "query": "",
     "kb": 0.1,
-    "ms": 2,
-    "t": 56
+    "ms": 1,
+    "t": 57
    },
    {
     "wave": 1,
@@ -1192,8 +1525,8 @@
     "path": "company_follow",
     "query": "?select=created_at%2Csource_registry%28id%2Ccompany%2Cprovider%2Cstatus%2Clast_ok_at%2Clast_count%29&order=created_at.desc",
     "kb": 0,
-    "ms": 3,
-    "t": 56
+    "ms": 1,
+    "t": 57
    },
    {
     "wave": 1,
@@ -1202,52 +1535,7 @@
     "query": "",
     "kb": 0,
     "ms": 1,
-    "t": 56
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/kairo_is_owner",
-    "query": "",
-    "kb": 0,
-    "ms": 1,
-    "t": 162
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/copilot_session_revoked",
-    "query": "",
-    "kb": 0,
-    "ms": 1,
-    "t": 162
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/kairo_has_access",
-    "query": "",
-    "kb": 0,
-    "ms": 1,
-    "t": 162
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/copilot_session_revoked",
-    "query": "",
-    "kb": 0,
-    "ms": 1,
-    "t": 162
-   },
-   {
-    "wave": 1,
-    "method": "POST",
-    "path": "rpc/kairo_has_access",
-    "query": "",
-    "kb": 0,
-    "ms": 1,
-    "t": 162
+    "t": 58
    },
    {
     "wave": 1,
@@ -1256,7 +1544,25 @@
     "query": "",
     "kb": 0,
     "ms": 2,
-    "t": 163
+    "t": 122
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/kairo_has_access",
+    "query": "",
+    "kb": 0,
+    "ms": 2,
+    "t": 122
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/copilot_session_revoked",
+    "query": "",
+    "kb": 0,
+    "ms": 2,
+    "t": 122
    },
    {
     "wave": 1,
@@ -1265,7 +1571,34 @@
     "query": "",
     "kb": 0,
     "ms": 1,
-    "t": 163
+    "t": 122
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/copilot_session_revoked",
+    "query": "",
+    "kb": 0,
+    "ms": 1,
+    "t": 122
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/kairo_has_access",
+    "query": "",
+    "kb": 0,
+    "ms": 1,
+    "t": 123
+   },
+   {
+    "wave": 1,
+    "method": "POST",
+    "path": "rpc/kairo_is_owner",
+    "query": "",
+    "kb": 0,
+    "ms": 1,
+    "t": 123
    },
    {
     "wave": 2,
@@ -1273,8 +1606,8 @@
     "path": "rpc/kairo_is_owner",
     "query": "",
     "kb": 0,
-    "ms": 1,
-    "t": 181
+    "ms": 2,
+    "t": 182
    },
    {
     "wave": 2,
@@ -1282,8 +1615,8 @@
     "path": "rpc/launch_stats",
     "query": "",
     "kb": 0.1,
-    "ms": 2,
-    "t": 181
+    "ms": 1,
+    "t": 182
    },
    {
     "wave": 2,
@@ -1291,8 +1624,8 @@
     "path": "sentinel_run",
     "query": "?select=started_at%2Cok%2Cversion%2Csteps&order=started_at.desc&limit=48",
     "kb": 0,
-    "ms": 2,
-    "t": 181
+    "ms": 1,
+    "t": 182
    },
    {
     "wave": 2,
@@ -1301,7 +1634,7 @@
     "query": "",
     "kb": 0,
     "ms": 1,
-    "t": 181
+    "t": 182
    },
    {
     "wave": 2,
@@ -1310,7 +1643,7 @@
     "query": "",
     "kb": 0,
     "ms": 1,
-    "t": 181
+    "t": 182
    },
    {
     "wave": 2,
@@ -1318,8 +1651,8 @@
     "path": "rpc/apply_platform_stats",
     "query": "",
     "kb": 0,
-    "ms": 4,
-    "t": 181
+    "ms": 3,
+    "t": 182
    },
    {
     "wave": 2,
@@ -1327,17 +1660,8 @@
     "path": "source_request",
     "query": "?select=id%2Curl%2Cstatus%2Creason%2Ccreated_at&status=neq.accepted&order=created_at.desc&limit=10",
     "kb": 0,
-    "ms": 2,
-    "t": 181
-   },
-   {
-    "wave": 2,
-    "method": "GET",
-    "path": "copilot_answer",
-    "query": "?select=scope%2Cquestion%2Clabel%2Cvalue%2Cupdated_at&order=updated_at.desc&limit=500",
-    "kb": 0,
     "ms": 1,
-    "t": 286
+    "t": 182
    },
    {
     "wave": 2,
@@ -1346,7 +1670,7 @@
     "query": "?select=id%2Cconnected_at&connected_at=not.is.null&revoked_at=is.null&order=connected_at.desc",
     "kb": 0,
     "ms": 1,
-    "t": 286
+    "t": 246
    },
    {
     "wave": 2,
@@ -1355,7 +1679,7 @@
     "query": "?select=type%2Cchoice",
     "kb": 0.5,
     "ms": 2,
-    "t": 286
+    "t": 246
    },
    {
     "wave": 2,
@@ -1363,8 +1687,17 @@
     "path": "rpc/attestation_owner_defaults",
     "query": "",
     "kb": 0,
-    "ms": 2,
-    "t": 286
+    "ms": 4,
+    "t": 246
+   },
+   {
+    "wave": 2,
+    "method": "GET",
+    "path": "copilot_answer",
+    "query": "?select=scope%2Cquestion%2Clabel%2Cvalue%2Cupdated_at&order=updated_at.desc&limit=500",
+    "kb": 0,
+    "ms": 1,
+    "t": 247
    }
   ]
  },
@@ -1375,7 +1708,7 @@
   "waves": 1,
   "kb": 0,
   "db": 123,
-  "done": 274,
+  "done": 200,
   "sk": true,
   "detail": [
    {
@@ -1384,8 +1717,8 @@
     "path": "mail_message",
     "query": "?select=id%2Cchannel%2Creceived_at%2Csender_domain%2Csubject%2Creading%2Cquote%2Capplication_id%2Ccandidates%2Cstep%2Cstep_day%2Cstep_at%2Cdue_day%2Cdue_at%2Cduration_min%2Cplatform%2Clink%2Cin_process%2Cprocess_id%2Cfate%2Cdecided_by%2Cwhy%2Cevent_id%2Cfound_company%2Cfound_title%2Ccreated_application%2Ctries%2Cnext_try_at%2Ctitle_guess&order=received_at.desc&limit=300",
     "kb": 0,
-    "ms": 1,
-    "t": 79
+    "ms": 2,
+    "t": 37
    },
    {
     "wave": 1,
@@ -1393,8 +1726,8 @@
     "path": "mail_source",
     "query": "?select=channel%2Cseen_at%2Ccursor_at%2Cerror",
     "kb": 0,
-    "ms": 1,
-    "t": 79
+    "ms": 2,
+    "t": 37
    },
    {
     "wave": 1,
@@ -1403,7 +1736,7 @@
     "query": "?select=token%2Cconfirm_code%2Cconfirm_at",
     "kb": 0,
     "ms": 1,
-    "t": 79
+    "t": 37
    },
    {
     "wave": 1,
@@ -1411,8 +1744,8 @@
     "path": "mail_gmail",
     "query": "?select=address%2Cconnected_at%2Cbackfill_since%2Cbackfill_until%2Cbackfill_done_at%2Cbackfill_read%2Cbackfill_found%2Cerror",
     "kb": 0,
-    "ms": 1,
-    "t": 79
+    "ms": 2,
+    "t": 37
    },
    {
     "wave": 1,
@@ -1421,7 +1754,7 @@
     "query": "",
     "kb": 0.1,
     "ms": 1,
-    "t": 80
+    "t": 37
    }
   ]
  }

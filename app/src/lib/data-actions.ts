@@ -1043,13 +1043,14 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
 async function officialOf(
   sb: SupabaseClient,
   offers: OfferLine[],
-  read: { data: unknown; error: unknown },
+  applications: { data: unknown; error: unknown },
 ): Promise<Map<string, { url: string; source: string | null }>> {
   const found = new Map<string, { url: string; source: string | null }>();
   if (offers.length === 0) return found;
-  // `read` : les candidatures des offres demandées, lues en même temps qu'elles ; on garde celles des offres lisibles.
+  // `applications` : les candidatures des offres demandées, lues en même temps qu'elles ; on garde celles des offres lisibles.
   const known = new Set(offers.map((o) => o.id));
-  const apps = ((read.error ? [] : (read.data ?? [])) as { id: string; opportunity_id: string }[]).filter((a) => known.has(a.opportunity_id));
+  const rows = (applications.error ? [] : (applications.data ?? [])) as { id: string; opportunity_id: string }[];
+  const apps = rows.filter((a) => known.has(a.opportunity_id));
   const targets = await officialTargets(sb, apps, offers);
   for (const app of apps) {
     const target = targets.get(app.id);

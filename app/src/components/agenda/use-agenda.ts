@@ -17,7 +17,7 @@ import { echeancesFromTimeline } from "@/lib/agenda/timeline";
 import { DEFAULT_TIME_ZONE, todayIn } from "@/lib/agenda/when";
 import type { AgendaReminder } from "@/lib/dashboard";
 import { referenceNowMs } from "@/lib/format";
-import { read } from "@/lib/read";
+import { read, takeOnce } from "@/lib/read";
 import { selectReminders, useNetworkState } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
 
@@ -67,9 +67,10 @@ function readPrep(): Promise<AgendaPrep[]> {
   return prepRead.rows;
 }
 
-/** Une lecture lancée par la page serveur (Aujourd'hui, Échéances) tient lieu de lecture fraîche. */
+/** Une lecture lancée par la page serveur (Aujourd'hui, Échéances) tient lieu de lecture fraîche, une seule fois. */
 function adoptPrep(preload: Promise<AgendaPrep[]> | undefined): void {
-  if (preload && (!prepRead || Date.now() - prepRead.at > PREP_TTL_MS)) prepRead = { at: Date.now(), rows: preload.catch(() => NO_PREP) };
+  const rows = takeOnce(preload);
+  if (rows && (!prepRead || Date.now() - prepRead.at > PREP_TTL_MS)) prepRead = { at: Date.now(), rows: rows.catch(() => NO_PREP) };
 }
 
 /** Un plan a changé son rappel : la prochaine lecture va le chercher. */

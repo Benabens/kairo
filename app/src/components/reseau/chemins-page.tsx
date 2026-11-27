@@ -23,7 +23,7 @@ import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
 import { CheminsAside } from "./chemins-aside";
 import { Avatar, Icon, ReseauTabs } from "./ui";
-import { read } from "@/lib/read";
+import { read, takeOnce } from "@/lib/read";
 
 type Search =
   | { state: "idle" }
@@ -51,6 +51,7 @@ export function CheminsPage({ preload }: { preload?: Promise<Awaited<ReturnType<
   const [side, setSide] = useState<SideData | null>(null);
   const [sideError, setSideError] = useState<string | null>(null);
   const firstSide = useRef(preload);
+  firstSide.current = preload;
 
   const offerId = params.get("offre");
   const offer = offerId ? app.opportunities[offerId] ?? null : null;
@@ -67,9 +68,8 @@ export function CheminsPage({ preload }: { preload?: Promise<Awaited<ReturnType<
   }, []);
 
   const reloadSide = useCallback(async () => {
-    const taken = firstSide.current;
-    firstSide.current = undefined;
-    const r = await (taken ? Promise.resolve(taken).catch(() => read("chemins")) : read("chemins")).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    const taken = takeOnce(firstSide.current);
+    const r = await (taken ? taken.catch(() => read("chemins")) : read("chemins")).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
     if (r.ok) {
       setSide({ self: r.self, carnet: r.carnet, suggestions: r.suggestions });
       setSideError(null);

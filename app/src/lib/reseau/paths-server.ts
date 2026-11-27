@@ -160,17 +160,22 @@ export interface PathLoad {
 export async function readPathInput(sb: SupabaseClient, company: string, today: string): Promise<PathLoad | null> {
   // Les clés de l'entreprise partent avec le Réseau, dont elles ne dépendent pas (chantier perf-donnees,
   // 27/11) : en série, chaque recherche de Chemins payait un aller-retour de plus.
-  const [keys, network, ties, links, aliases, selfRows] = await Promise.all([
-    read<{ match_key: string; organization_id: string | null; organization_name: string | null }[]>(() =>
-      sb.rpc("reseau_company_keys", { p_company: company }),
-    ),
+  const keysRead = read<{ match_key: string; organization_id: string | null; organization_name: string | null }[]>(() =>
+    sb.rpc("reseau_company_keys", { p_company: company }),
+  );
+  const rest = Promise.all([
     readNetwork(sb, { links: false }),
     readTies(sb),
     readPersonLinks(sb),
     read<{ organization_id: string; match_key: string }[]>(() => reseauSchema(sb).from("organization_alias").select("organization_id, match_key")),
     readSelfTieRows(sb),
   ]);
+  // Base sans la 148 : « indisponible », même si une autre lecture échoue (elle ne compte plus) ; et si
+  // les clés lèvent, l'échec des autres n'est jamais une promesse rejetée sans suite.
+  rest.catch(() => {});
+  const keys = await keysRead;
   if (keys.error) return null;
+  const [network, ties, links, aliases, selfRows] = await rest;
   const targetKeys = [...new Set((keys.data ?? []).map((k) => k.match_key).filter(Boolean))];
   const matched = (keys.data ?? []).find((k) => k.organization_id);
   const aliasRows = (aliases.data ?? []).map((a) => ({ organizationId: a.organization_id, matchKey: a.match_key }));

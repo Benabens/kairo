@@ -64,6 +64,9 @@ async function settle(quiet = 600, max = 15000) {
   }
   return null;
 }
+// Une erreur de page (promesse rejetée, rendu cassé) invalide la mesure : elle est comptée et affichée.
+const pageErrors = [];
+page.on("pageerror", (err) => pageErrors.push(`${page.url()} : ${err.message}`));
 let pending = 0;
 page.on("request", () => { pending++; });
 page.on("requestfinished", () => { pending--; });
@@ -125,6 +128,7 @@ for (const href of [...(ONLY ? [] : ["doc /inbox"]), ...DOCS.map((d) => `doc ${d
   const rs = results.filter((r) => r.href === href);
   lines.push(`${href.padEnd(30)} ${String(median(rs.map((r) => r.req))).padStart(4)} ${String(median(rs.map((r) => r.waves))).padStart(6)} ${String(median(rs.map((r) => r.kb))).padStart(5)} ${String(median(rs.map((r) => r.db))).padStart(6)} ${String(median(rs.map((r) => r.done))).padStart(6)}  ${rs.filter((r) => r.sk).length}/${rs.length}`);
 }
+lines.push(`erreurs de page : ${pageErrors.length}`, ...pageErrors.slice(0, 10).map((e) => `  ${e}`));
 const txt = lines.join("\n");
 console.log(txt);
 if (LABEL) {

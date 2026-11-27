@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import { takeOnce } from "../read.ts";
 
 const SRC = fileURLToPath(new URL("..", new URL("..", import.meta.url)));
 const text = (path: string) => readFileSync(join(SRC, path), "utf8");
@@ -99,5 +100,24 @@ describe("gardes en parallèle de la lecture qu'elles protègent", () => {
 
   it("les appels du copilote : révocation et abonnement demandés ensemble", () => {
     assert.match(body("lib/copilot-server.ts", "accountOf"), /Promise\.all\(\[\s*sb\.rpc\("copilot_session_revoked"\),\s*withoutSubscription \? null : sb\.rpc\("kairo_has_access"\)/);
+  });
+});
+
+describe("takeOnce : une lecture de page prise une seule fois", () => {
+  it("rend une vraie promesse d'un thenable de React (dont `.then` ne rend rien), puis plus rien", async () => {
+    // Le thenable du client RSC : `.then` appelle le rappel et rend `undefined` (React 19.1).
+    const thenable = { then(ok: (v: number) => void) { ok(42); return undefined; } } as unknown as Promise<number>;
+    const first = takeOnce(thenable);
+    assert.ok(first instanceof Promise);
+    assert.equal(await first!.catch(() => -1), 42);
+    // Composant remonté, écran repris du cache : la même promesse ne ressert pas.
+    assert.equal(takeOnce(thenable), undefined);
+    assert.equal(takeOnce(undefined), undefined);
+  });
+
+  it("chaque écran qui reçoit une lecture de page la prend par takeOnce", () => {
+    for (const file of ["components/cv/use-cv.ts", "components/cv/jury-block.tsx", "components/reseau/chemins-page.tsx", "components/mail/mail-attention.tsx", "components/agenda/use-agenda.ts"]) {
+      assert.match(text(file), /takeOnce\(/, file);
+    }
   });
 });
