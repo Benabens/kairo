@@ -52,6 +52,16 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const network = useNetworkState();
   const networkStore = useNetworkStore();
   const markOf = useMarkOf();
+  // Le focus revient à l'élément qui avait ouvert la palette (une ligne de l'Inbox, le bouton Chercher), sauf si
+  // l'action choisie l'a déjà posé ailleurs (une fiche qui s'ouvre prend le sien) : sans ça, Échap le laissait sur <body>.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  useEffect(
+    () => () => {
+      const now = document.activeElement;
+      if (opener?.isConnected && (!now || now === document.body || !now.isConnected)) opener.focus({ preventScroll: true });
+    },
+    [opener],
+  );
 
 
   // Les 15 000 offres ne tiennent pas dans cmdk : on filtre nous-mêmes
@@ -215,7 +225,12 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         loop
         shouldFilter={false}
         onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
+          // Échap ferme la palette seule : marqué traité, il ne ferme plus la fiche ouverte dessous
+          // (use-modal-accessibility ignore une touche déjà traitée).
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          }
           // Cmd / Ctrl + Entrée sur une offre : sa page dans un nouvel onglet (la palette reste ouverte).
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             const id = selectedOfferId();

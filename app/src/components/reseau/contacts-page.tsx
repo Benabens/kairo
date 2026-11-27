@@ -8,7 +8,7 @@
  * panneau, j/k pour parcourir, ↵ pour ouvrir la fiche. La logique vit dans
  * `lib/reseau/contacts.ts` (pure, testée).
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -86,11 +86,13 @@ export function ContactsPage() {
   const offers = useMemo(() => offerCountByContact(net.links), [net.links]);
 
   const group = net.groups.find((g) => g.id === groupId) ?? null;
+  // La frappe d'abord, la liste ensuite : filtrer et redessiner des centaines de contacts ne retient plus le champ.
+  const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(
     () =>
       sortContacts(
         applyFilter(net.contacts, {
-          query,
+          query: deferredQuery,
           groupId,
           orgId: orgId === ALL ? null : orgId,
           tag: tag === ALL ? null : tag,
@@ -98,7 +100,7 @@ export function ContactsPage() {
         sort,
         today,
       ),
-    [net.contacts, query, groupId, orgId, tag, sort, today],
+    [net.contacts, deferredQuery, groupId, orgId, tag, sort, today],
   );
 
   const orgOptions = useMemo(
@@ -145,6 +147,15 @@ export function ContactsPage() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [filtered, selId, store, app]);
+
+  // Une seule poignée pour toutes les lignes : une ligne mémoïsée ne se rend que si son contact change.
+  const openRow = useCallback(
+    (id: string) => {
+      setSelId(id);
+      store.openContact(id);
+    },
+    [store],
+  );
 
   function resetFilters() {
     setQuery("");
@@ -266,12 +277,9 @@ export function ContactsPage() {
                   offerCount={offers.get(c.id) ?? 0}
                   due={dueByPerson.get(c.id) ?? null}
                   groups={net.groups}
-                  style={entering ? ({ animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` } as CSSProperties) : undefined}
+                  index={i}
                   entering={entering}
-                  onOpen={() => {
-                    setSelId(c.id);
-                    store.openContact(c.id);
-                  }}
+                  onOpen={openRow}
                 />
               ))}
             </ul>
@@ -282,16 +290,29 @@ export function ContactsPage() {
   );
 }
 
-function ContactRow({
+/** Le rang ne compte que pendant l'entrée (décalage) : hors entrée, filtrer ne redessine pas les lignes restées. */
+const ContactRow = memo(ContactRowView, (a, b) =>
+  a.c === b.c &&
+  a.today === b.today &&
+  a.selected === b.selected &&
+  a.offerCount === b.offerCount &&
+  a.due === b.due &&
+  a.groups === b.groups &&
+  a.entering === b.entering &&
+  (!a.entering || a.index === b.index) &&
+  a.onOpen === b.onOpen,
+);
+
+function ContactRowView({
   c,
   today,
   selected,
   offerCount,
   due,
   groups,
-  style,
+  index,
   entering,
-  onOpen,
+  onOpen: openContact,
 }: {
   c: Contact;
   today: string;
@@ -299,10 +320,12 @@ function ContactRow({
   offerCount: number;
   due: { when: string; title: string; days: number } | null;
   groups: Group[];
-  style?: CSSProperties;
+  index: number;
   entering: boolean;
-  onOpen: () => void;
+  onOpen: (id: string) => void;
 }) {
+  const onOpen = () => openContact(c.id);
+  const style = entering ? ({ animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))` } as CSSProperties) : undefined;
   const days = daysSinceContact(c, today);
   const fresh = freshnessOf(days);
   const role = roleLine(c, today);

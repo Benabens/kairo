@@ -220,16 +220,24 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const stepCell = (_g: BookGroup, r: BookRow) => {
+  // Les deux fonctions passées au tableau ne changent qu'avec ce qu'elles montrent : ses lignes (mémoïsées, BookTable)
+  // ne se redessinent plus à l'ouverture d'une fiche, au tri ou au survol d'une tuile pendant un glisser. Les gestes
+  // (changer l'étape, garder le focus) sont lus au moment du clic.
+  const gestures = useRef({ move, keepFocus });
+  useEffect(() => {
+    gestures.current = { move, keepFocus };
+  });
+  const foundMail = state.foundMail;
+  const stepCell = useCallback((_g: BookGroup, r: BookRow) => {
     const oppId = r.opportunityId!;
     const app = applications[oppId];
     if (!app) return null;
     const sub = subStepOf(app, events[app.id] ?? []);
     const expiry = offerExpiries[oppId] ?? null;
-    const found = state.foundMail[app.id] ?? null;
+    const found = foundMail[app.id] ?? null;
     return (
       <>
-        <StepPill status={app.status} company={opportunities[oppId]?.company ?? r.company} onPick={(to) => { keepFocus(oppId); move(oppId, to); }} />
+        <StepPill status={app.status} company={opportunities[oppId]?.company ?? r.company} onPick={(to) => { gestures.current.keepFocus(oppId); gestures.current.move(oppId, to); }} />
         {sub ? <span className="ent-next">{sub}</span> : null}
         {expiry ? <span className="state-badge retired" title={expiryHeadline(expiry)}>{EXPIRED_BADGE}</span> : null}
         {found ? (
@@ -239,9 +247,9 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
         ) : null}
       </>
     );
-  };
+  }, [applications, events, offerExpiries, foundMail, opportunities]);
 
-  const rowProps = (r: BookRow) => {
+  const rowProps = useCallback((r: BookRow) => {
     const id = r.opportunityId;
     if (!id) return {};
     return {
@@ -258,7 +266,7 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
         setOver(null);
       },
     };
-  };
+  }, [dragging]);
 
   return (
     <main className="board-page">

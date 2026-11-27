@@ -12,7 +12,7 @@
  * « amazon » trouve aussi la ligne « AWS ». En-tête et colonne Entreprise figés.
  */
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import { Tile } from "@/components/ui/atoms";
 import { OfferLink } from "@/components/ui/offer-link";
 import { entreprisesHref, flatBook, type BookColumn, type BookGroup, type BookRow, type BookSort } from "@/lib/company-book";
@@ -84,7 +84,8 @@ export function BookTable({ groups, grouped, sort, onSort, today, subject, step,
   const flat = useMemo(() => (grouped ? [] : flatBook(groups, sort)), [grouped, groups, sort]);
   const visible = groups.reduce((n, g) => n + g.rows.length, 0);
   const rowsWord = (n: number) => `${formatCount(n)} ligne${n > 1 ? "s" : ""}`;
-  const ctx: RowContext = { today, step, historyLink, rowProps };
+  // Le même contexte d'un rendu à l'autre : les lignes mémoïsées ne se redessinent que si LEUR candidature change.
+  const ctx: RowContext = useMemo(() => ({ today, step, historyLink, rowProps }), [today, step, historyLink, rowProps]);
 
   function toggleSort(col: Column) {
     const by = col.key as BookColumn;
@@ -217,7 +218,26 @@ function ReapplyCell({ g, today }: { g: BookGroup; today: string }) {
   );
 }
 
-function SummaryRow({ g, ctx }: { g: BookGroup; ctx: RowContext }) {
+/**
+ * Trier ou filtrer recopie chaque entreprise (`{ ...g, rows }`, lib/company-book.ts) : on la compare donc champ
+ * par champ, ses lignes par identité. Le Pipeline passe ses fonctions (`step`, `rowProps`) en `useCallback` sur
+ * ce qu'elles montrent (components/pipeline/funnel.tsx) : elles ne changent qu'avec ses données.
+ */
+function sameGroup(a: BookGroup, b: BookGroup, rows: boolean): boolean {
+  if (a === b) return true;
+  for (const k of Object.keys(a) as (keyof BookGroup)[]) {
+    if (k === "rows") continue;
+    if (a[k] !== b[k]) return false;
+  }
+  return !rows || (a.rows.length === b.rows.length && a.rows.every((r, i) => r === b.rows[i]));
+}
+
+// La synthèse compte les candidatures de l'entreprise ; une ligne ne lit que l'entreprise et SA candidature — sauf
+// la colonne Étape du Pipeline (`ctx.step`), qui reçoit l'entreprise entière : là, ses lignes comptent aussi.
+const SummaryRow = memo(SummaryRowView, (a, b) => a.ctx === b.ctx && sameGroup(a.g, b.g, true));
+const Row = memo(RowView, (a, b) => a.r === b.r && a.child === b.child && a.ctx === b.ctx && sameGroup(a.g, b.g, !!a.ctx.step));
+
+function SummaryRowView({ g, ctx }: { g: BookGroup; ctx: RowContext }) {
   const traced = g.rows.filter((r) => r.from === "interview").length;
   const parts = [
     g.sent ? `${g.sent} candidature${g.sent > 1 ? "s" : ""}` : null,
@@ -266,7 +286,7 @@ function Outcome({ r }: { r: BookRow }) {
   );
 }
 
-function Row({ g, r, child = false, ctx }: { g: BookGroup; r: BookRow; child?: boolean; ctx: RowContext }) {
+function RowView({ g, r, child = false, ctx }: { g: BookGroup; r: BookRow; child?: boolean; ctx: RowContext }) {
   const extra = ctx.rowProps?.(r);
   const own = `ent-row${r.outcome === "rejected" ? " refused" : ""}${r.from === "interview" ? " traced" : ""}`;
   return (
