@@ -18,6 +18,7 @@ import { PAYWALL_PATH } from "@/lib/paywall";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
 import { ConsentActions } from "./consent-actions";
+import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
 
 export const metadata: Metadata = { title: "Autoriser une application", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -137,7 +138,7 @@ function ConsentCard({ view, canApprove }: { view: ConsentView; canApprove: bool
 
         <p className="login-hint">
           Le nom, le logo et le site sont déclarés par l&apos;application elle-même. Vérifie l&apos;adresse de retour : c&apos;est là que Kairo enverra
-          l&apos;autorisation. Tu n&apos;as rien lancé&nbsp;? Refuse. <Link href="/mcp">Comment marche la connexion d&apos;un assistant</Link>
+          l&apos;autorisation. Tu n&apos;as rien lancé&nbsp;? Refuse. <Link href={MCP_PAGE_URL_FR}>Comment marche la connexion d&apos;un assistant</Link>
         </p>
 
         {!canApprove ? (

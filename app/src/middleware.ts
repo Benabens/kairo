@@ -28,6 +28,6 @@ export const config = {
   // déjà avant le middleware (vérifié le 18/10) ; l'exclusion garantit qu'un visiteur sans session n'y
   // serait jamais renvoyé vers /login.
   matcher: [
-    "/((?!_next/static|_next/image|_vercel/|favicon\\.ico|manifest\\.webmanifest|logo/|apple-touch-icon).*)",
+    "/((?!_next/static|_next/image|_vercel/|favicon\\.ico|manifest\\.webmanifest|logo/|og/|apple-touch-icon).*)",
   ],
 };

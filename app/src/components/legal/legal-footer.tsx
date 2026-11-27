@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { LEGAL_LINKS, LEGAL_PATHS } from "@/lib/legal";
+import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
 
-/** Les pages publiques du pied : les pages légales, puis « Kairo dans ton assistant » (/mcp). */
-const FOOTER_LINKS = [...LEGAL_LINKS, { href: "/mcp", label: "Kairo dans ton assistant" }];
+/** Les pages publiques du pied : les pages légales, puis « Kairo dans ton assistant » (la page MCP de la landing, 27/11). */
+const FOOTER_LINKS = [...LEGAL_LINKS, { href: MCP_PAGE_URL_FR, label: "Kairo dans ton assistant" }];
 
 /**
  * Pied discret : mentions, CGU, CGV, confidentialité, cookies, MCP — réutilisable (login, Réglages, landing).

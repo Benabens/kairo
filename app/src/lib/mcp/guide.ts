@@ -9,6 +9,7 @@
  * La liste des outils vient du registre du serveur (`lib/mcp/tools.ts`, `npm run sync:mcp-tools`).
  */
 import { MCP_CAN, MCP_CANNOT } from "../oauth-consent";
+import { MCP_PAGE_URL, MCP_PAGE_URL_FR } from "./page";
 import { MCP_PROMPTS, MCP_READ_TOOLS, MCP_SERVER_VERSION, MCP_WRITE_TOOLS } from "./tools";
 
 /** L'adresse du serveur MCP public (mcp/docs/mise-en-service.md § 8). */
@@ -17,10 +18,9 @@ export const MCP_URL = "https://mcp.kairocareer.app/mcp";
 export const MCP_PRM_URL = "https://mcp.kairocareer.app/.well-known/oauth-protected-resource/mcp";
 /** L'app, adresse publique (CLAUDE.md : jamais une adresse technique Vercel). */
 export const APP_ORIGIN = "https://app.kairocareer.app";
-export const MCP_PAGE_PATH = "/mcp";
 export const MCP_MARKDOWN_PATH = "/mcp.md";
 export const MCP_SERVER_CARD_PATH = "/.well-known/mcp/server-card.json";
-export const MCP_PAGE_URL = `${APP_ORIGIN}${MCP_PAGE_PATH}`;
+export { MCP_PAGE_URL, MCP_PAGE_URL_FR };
 export const MCP_SERVER_NAME = "kairo";
 
 export const MCP_TITLE = "Kairo dans ton assistant IA";
@@ -412,6 +412,7 @@ export function llmsTxt(): string {
     `- [Guide de connexion, en Markdown](${APP_ORIGIN}${MCP_MARKDOWN_PATH}) : adresse, étapes par application, outils, sécurité`,
     `- [Fiche du serveur MCP](${APP_ORIGIN}${MCP_SERVER_CARD_PATH}) : SEP-2127`,
     `- Serveur : ${MCP_URL} (Streamable HTTP, OAuth 2.1)`,
+    `- [Page web du connecteur](${MCP_PAGE_URL}) (en français : ${MCP_PAGE_URL_FR})`,
     "",
     "## Optional",
     "",
