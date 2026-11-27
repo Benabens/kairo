@@ -7,6 +7,8 @@
 #   scripts/perf/fluidite-bench.sh build   # recompile l'app contre le banc
 #   scripts/perf/fluidite-bench.sh down
 #
+#   KAIRO_BENCH_VOLUME=1 scripts/perf/fluidite-bench.sh up   # + un gros compte (interactions-volume.sql)
+#
 # Puis : node scripts/perf/fluidite-clicks.mjs http://localhost:3121 (connexion par le lien du faux Auth).
 # Le faux Auth journalise chaque requête PostgREST dans $KAIRO_PG_DIR/sim-logs/gateway.log quand
 # KAIRO_SIM_TRACE=1 : c'est ce qui compte les requêtes par clic.
@@ -66,6 +68,8 @@ case ${1:-up} in
     mkdir -p "$LOGS"
     psql -X -q "$KAIRO_TEST_REST_DB_URL" -v ON_ERROR_STOP=1 -f "$ROOT/scripts/opening/seed.sql"
     psql -X -q "$KAIRO_TEST_REST_DB_URL" -v ON_ERROR_STOP=1 -f "$HERE/fluidite-seed.sql"
+    # Un gros compte (2 400 offres, 160 candidatures, 400 contacts) : le banc « interactions » (27/11).
+    [[ -n "${KAIRO_BENCH_VOLUME:-}" ]] && psql -X -q "$KAIRO_TEST_REST_DB_URL" -v ON_ERROR_STOP=1 -f "$HERE/interactions-volume.sql"
     stop_pid "$KAIRO_PG_DIR/sim.pid"
     nohup node "$ROOT/scripts/opening/sim_gateway.mjs" >"$LOGS/gateway.log" 2>&1 &
     echo $! >"$KAIRO_PG_DIR/sim.pid"

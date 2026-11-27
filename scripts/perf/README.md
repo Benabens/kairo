@@ -33,3 +33,25 @@ Chargement (27/11/2026, `docs/perf-chargement/RAPPORT.md`), sur le banc `fluidit
 `chargement-lighthouse.mjs <base> <sortie> [passes] [mobile|desktop|both] [écrans…]` (Lighthouse 12, 4G simulée, cache
 vidé, session gardée ; `npm i --no-save lighthouse@12 puppeteer-core`) et `chargement-verif.mjs [base]` (palette ⌘K,
 fiche d'offre et fiche contact s'ouvrent, au repos et tout de suite, sans erreur de la page).
+
+## Banc « interactions » (27/11/2026)
+
+Ce que coûte chaque geste (clic, frappe, flèche, glisser) en build de production : `interactions-inp.mjs` joue les
+22 scénarios de `interactions-scenarios.mjs` dans un seul Chromium headless et lit une trace CDP. La mesure retenue
+est le **temps de calcul du fil principal** pour le geste : la tâche qui le traite, plus la frame qui suit (style,
+mise en page, peinture). Les durées d'Event Timing de Chromium headless sont dominées par un délai de présentation
+sans rapport avec la page (16-150 ms sur une page vide) : elles sont relevées, pas retenues.
+
+```bash
+# Base, PostgREST et passerelle décalés de même : le banc ne touche pas ceux d'une autre session.
+export KAIRO_PG_DIR=$TMPDIR/kairo-perf-interactions-pg KAIRO_PG_SOCK=/tmp/kairo-pi-sock KAIRO_PG_PORT=54497 \
+       KAIRO_REST_PORT=54500 KAIRO_POSTGREST_PORT=54501 KAIRO_SIM_PORT=54502 KAIRO_FLUIDITE_PORT=3141
+KAIRO_BENCH_VOLUME=1 scripts/perf/fluidite-bench.sh up   # gros compte : interactions-volume.sql (une seule fois par base)
+cd scripts/perf && npm i --no-save playwright                                    # une fois
+node interactions-inp.mjs http://localhost:3141 3 avant                          # → interactions-avant.json
+KAIRO_INP_CPU=4 node interactions-inp.mjs http://localhost:3141 3 avant-cpu4     # processeur ralenti ×4
+KAIRO_INP_RENDERS=1 node interactions-inp.mjs http://localhost:3141 1 rendus     # + composants React rendus par geste
+KAIRO_INP_ONLY='Inbox : j ×6 puis k ×3|⌘K : naviguer ↓×6 dans les résultats' node interactions-inp.mjs …
+```
+
+Chiffres et protocole : `docs/perf-interactions/RAPPORT.md`.

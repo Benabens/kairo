@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ScoreBadge, Tile, useEntrance } from "@/components/ui/atoms";
@@ -353,6 +353,30 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     }
   }
 
+  // Les gestes d'une ligne passent par une poignée STABLE : une ligne mémoïsée (`FeedRow`) ne se rend
+  // que si SES données changent. Sans elle, chaque clic, frappe ou flèche (sélection, fiche ouverte,
+  // ⌘K, thème) rendait les 120 lignes de la fenêtre (banc interactions du 27/11).
+  // `triage` lit la liste du rendu courant : on la prend au moment du geste.
+  const triageNow = useRef(triage);
+  useLayoutEffect(() => {
+    triageNow.current = triage;
+  });
+  const rowActions = useMemo<RowActions>(
+    () => ({
+      open: (id) => store.openDrawer(id),
+      select: (id) => setSelId(id),
+      like: (id) => triageNow.current(id, "like"),
+      skip: (id) => triageNow.current(id, "skip"),
+      apply: (id) => {
+        requestFicheAction(id, "open_copilot");
+        store.openDrawer(id);
+      },
+    }),
+    [store],
+  );
+  // Le jour de référence : une ligne mémoïsée se redessine quand il change (« dans 3 j », annonce à vérifier).
+  const day = referenceDay();
+
   function openAnnonce(o: Opportunity) {
     window.open(o.url, "_blank", "noreferrer");
   }
@@ -561,15 +585,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                         mark={markOf(o)}
                         standing={view?.standing?.[o.id] ?? null}
                         sel={o.id === selId}
-                        leaving={leaving}
-                        onOpen={() => store.openDrawer(o.id)}
-                        onSelect={() => setSelId(o.id)}
-                        onLike={() => triage(o.id, "like")}
-                        onSkip={() => triage(o.id, "skip")}
-                        onApply={() => {
-                          requestFicheAction(o.id, "open_copilot");
-                          store.openDrawer(o.id);
-                        }}
+                        leaving={leaving?.id === o.id ? leaving.mode : null}
+                        day={day}
+                        actions={rowActions}
                       />
                     ))}
                     {g.key === lastShownKey && moreCount > 0 ? (
@@ -639,7 +657,38 @@ function asideParts(a: { belowTiers: number; dropped: number; unscored: number; 
   return parts;
 }
 
-function FeedRow({
+/** Les gestes d'une ligne, par identifiant : un seul objet, le même d'un rendu à l'autre. */
+interface RowActions {
+  open: (id: string) => void;
+  select: (id: string) => void;
+  like: (id: string) => void;
+  skip: (id: string) => void;
+  /** « Postuler » : la fiche s'ouvre et lance le copilote (ses questions d'abord). */
+  apply: (id: string) => void;
+}
+
+type FeedRowProps = Parameters<typeof FeedRowView>[0];
+const sameMark = (a: OfferMark | null, b: OfferMark | null) =>
+  a === b || (!!a && !!b && a.text === b.text && a.tone === b.tone && a.detail === b.detail);
+/**
+ * Une ligne ne se rend que si ce qu'elle montre change. La marque d'historique est recalculée à chaque
+ * rendu de la liste (`useMarkOf`) : comparée par valeur. Le rang ne compte que pendant l'entrée (décalage).
+ */
+const FeedRow = memo(FeedRowView, (a: FeedRowProps, b: FeedRowProps) =>
+  a.opp === b.opp &&
+  a.entering === b.entering &&
+  (!a.entering || a.index === b.index) &&
+  a.fresh === b.fresh &&
+  a.process === b.process &&
+  sameMark(a.mark, b.mark) &&
+  a.standing === b.standing &&
+  a.sel === b.sel &&
+  a.leaving === b.leaving &&
+  a.day === b.day &&
+  a.actions === b.actions,
+);
+
+function FeedRowView({
   opp,
   index,
   entering,
@@ -649,11 +698,8 @@ function FeedRow({
   standing,
   sel,
   leaving,
-  onOpen,
-  onSelect,
-  onLike,
-  onSkip,
-  onApply,
+  day,
+  actions,
 }: {
   opp: Opportunity;
   index: number;
@@ -666,21 +712,19 @@ function FeedRow({
   /** La file à candidater (migration 199) : déjà candidaté dans la firme, drapeau sourcé, compte requis. */
   standing: ApplyStanding | null;
   sel: boolean;
-  leaving: Leaving | null;
-  onOpen: () => void;
-  onSelect: () => void;
-  onLike: () => void;
-  onSkip: () => void;
-  /** « Postuler » : la fiche s'ouvre et lance le copilote (ses questions d'abord). */
-  onApply: () => void;
+  /** Cette ligne quitte la liste (Wishlist ou Ignorer) : son sens, sinon null. */
+  leaving: Leaving["mode"] | null;
+  /** Le jour de référence (`referenceDay`) : les délais et l'âge de l'annonce en dépendent. */
+  day: string;
+  actions: RowActions;
 }) {
+  const onOpen = () => actions.open(opp.id);
   const du = opp.deadline ? daysUntil(opp.deadline) : null;
   const tone = du === null ? "" : du <= 3 ? "danger" : du <= 7 ? "warn" : "";
   // Événement sans date limite de candidature : on montre son début (ou « en cours »).
   const ds = !opp.deadline && opp.startsAt ? daysUntil(opp.startsAt) : null;
   const dsTone = ds === null ? "" : ds >= 0 && ds <= 7 ? "warn" : "";
-  const leaveClass =
-    leaving?.id === opp.id ? ` leaving ${leaving.mode === "like" ? "like" : "skip"}` : "";
+  const leaveClass = leaving ? ` leaving ${leaving === "like" ? "like" : "skip"}` : "";
   const provisional = isProvisionalScore(opp);
   const presented = presentedOfferFacts(opp);
   const reason = scoreReasonText(presented.reason);
@@ -698,7 +742,7 @@ function FeedRow({
         : { tone: "", text: "À trier", title: undefined };
   // La file à candidater : quand la base la rend, elle remplace la marque d'historique de la ligne
   // (même clic : la fiche ouverte sur l'historique) et dit le drapeau et le compte requis.
-  const queue = standing ? inboxMarkOf(standing, opp.company, referenceDay()) : null;
+  const queue = standing ? inboxMarkOf(standing, opp.company, day) : null;
   const queueMark: OfferMark | null = queue?.applied
     ? { text: queue.applied, tone: appliedTone(standing!.appliedCompany!.lastStep), detail: mark?.detail ?? queue.applied }
     : null;
@@ -714,7 +758,7 @@ function FeedRow({
       // (Entrée, Cmd + Entrée) passe par les raccourcis de la liste.
       onClick={rowClick.onClick}
       onAuxClick={rowClick.onAuxClick}
-      onFocus={onSelect}
+      onFocus={() => actions.select(opp.id)}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${aged ? ", annonce à vérifier" : ""}${(queueMark ?? lineMark) ? `, ${(queueMark ?? lineMark)!.text.toLowerCase()}` : ""}${queue?.flag ? `, ${queue.flag.text.toLowerCase()}` : ""}${queue?.account ? `, ${queue.account.toLowerCase()}` : ""}${queue?.visa ? `, ${queue.visa.toLowerCase()}` : ""}${queue?.video ? `, ${queue.video.toLowerCase()}` : ""}`}
     >
       {/* La note d'abord (choix de Ben du 26/10 : « qu'on voit la note en premier »), comme sur main. */}
@@ -774,13 +818,13 @@ function FeedRow({
         <span className="f-due f-due-none" aria-hidden="true" />
       )}
       <div className="acts">
-        <button type="button" className="btn-text danger skip" title="Ignorer (e)" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
+        <button type="button" className="btn-text danger skip" title="Ignorer (e)" onClick={(e) => { e.stopPropagation(); actions.skip(opp.id); }}>
           Ignorer
         </button>
-        <button type="button" className="btn btn-ghost btn-sm btn-pill like" title="Ajouter à la Wishlist (s)" onClick={(e) => { e.stopPropagation(); onLike(); }}>
+        <button type="button" className="btn btn-ghost btn-sm btn-pill like" title="Ajouter à la Wishlist (s)" onClick={(e) => { e.stopPropagation(); actions.like(opp.id); }}>
           Wishlist
         </button>
-        <button type="button" className="btn btn-go btn-sm btn-pill" title="Postuler avec le copilote : la fiche s'ouvre et prépare le formulaire" onClick={(e) => { e.stopPropagation(); onApply(); }}>
+        <button type="button" className="btn btn-go btn-sm btn-pill" title="Postuler avec le copilote : la fiche s'ouvre et prépare le formulaire" onClick={(e) => { e.stopPropagation(); actions.apply(opp.id); }}>
           Postuler
         </button>
       </div>

@@ -8,7 +8,7 @@
  * toutes d'un coup ; créée seule, elle s'annule. Le corps d'un message n'est jamais là : objet,
  * domaine, citation.
  */
-import { useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { Tile } from "@/components/ui/atoms";
@@ -130,13 +130,27 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
   const current = rows.find((r) => r.id === picked) ?? null;
   // Écran étroit : le volet est sous la liste — il vient à l'écran quand on choisit un e-mail.
   const paneRef = useRef<HTMLElement>(null);
-  function pick(id: string) {
-    const next = id === picked ? null : id;
+  // Une poignée stable pour toutes les rangées (mémoïsées) : elle lit l'e-mail choisi au moment du clic.
+  const pickedRef = useRef(picked);
+  useLayoutEffect(() => {
+    pickedRef.current = picked;
+  });
+  const pick = useCallback((id: string) => {
+    const next = id === pickedRef.current ? null : id;
     setPicked(next);
     if (next && window.matchMedia("(max-width: 1100px)").matches) {
       requestAnimationFrame(() => paneRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
     }
-  }
+  }, []);
+  // L'entreprise de chaque rangée, lue ici une fois : une rangée ne s'abonne plus au store (chacune le faisait et
+  // parcourait toutes les candidatures — tout le journal se redessinait au moindre changement, audit du 27/11).
+  const appById = useMemo(() => new Map(Object.values(state.applications).map((a) => [a.id, a])), [state.applications]);
+  const companyOf = (row: MailRow) => {
+    const appId = row.applicationId ?? row.candidates[0] ?? null;
+    const app = appId ? appById.get(appId) ?? null : null;
+    const opp = app && !isFoundToAdd(row) ? state.opportunities[app.opportunityId] ?? null : null;
+    return opp?.company ?? row.foundCompany ?? row.senderDomain;
+  };
   const kinds = Array.from(new Set(rows.map((r) => r.reading)));
 
   return (
@@ -219,7 +233,7 @@ export function Courrier({ initial, result = null, openMail = null }: { initial:
                 <ul>
                   {listed.map((row) => (
                     <li key={row.id}>
-                      <MailItem row={row} current={row.id === picked} onPick={() => pick(row.id)} />
+                      <MailItem row={row} company={companyOf(row)} current={row.id === picked} onPick={pick} />
                     </li>
                   ))}
                 </ul>
@@ -262,14 +276,9 @@ const READING_TONE: Record<MailReading, string> = { interview: "ok", offer: "ok"
 const FATE_LABEL_TONE: Record<MailRow["fate"], string> = { pending: "warn", applied: "ok", noted: "", dismissed: "", undone: "" };
 
 /** Une rangée de la liste : l'expéditeur, l'objet, la date, les étiquettes ; le clic l'ouvre dans le volet. */
-function MailItem({ row, current, onPick }: { row: MailRow; current: boolean; onPick: () => void }) {
-  const state = useAppState();
-  const appId = row.applicationId ?? row.candidates[0] ?? null;
-  const app = appId ? Object.values(state.applications).find((a) => a.id === appId) ?? null : null;
-  const opp = app && !isFoundToAdd(row) ? state.opportunities[app.opportunityId] ?? null : null;
-  const company = opp?.company ?? row.foundCompany ?? row.senderDomain;
+const MailItem = memo(function MailItem({ row, company, current, onPick }: { row: MailRow; company: string; current: boolean; onPick: (id: string) => void }) {
   return (
-    <button type="button" className={`mail-item${current ? " on" : ""}`} aria-pressed={current} onClick={onPick}>
+    <button type="button" className={`mail-item${current ? " on" : ""}`} aria-pressed={current} onClick={() => onPick(row.id)}>
       <span className="mi-top">
         <b>{company}</b>
         <time dateTime={row.receivedAt}>{formatDateTime(row.receivedAt)}</time>
@@ -284,7 +293,7 @@ function MailItem({ row, current, onPick }: { row: MailRow; current: boolean; on
       </span>
     </button>
   );
-}
+});
 
 function emptyText(tab: JournalTab, owner: boolean, screen: MailScreen): string {
   if (tab === "found") {

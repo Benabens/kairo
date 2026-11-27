@@ -838,7 +838,8 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 }
 .block-link:hover { color: var(--accent-bright); }
 .block-link svg { transition: transform var(--t-fast); }
-.block-link:hover svg { transform: translateX(2px); }
+/* Le glissement de la flèche au survol : souris seulement (au doigt, il resterait collé après le tap). */
+@media (hover: hover) and (pointer: fine) { .block-link:hover svg { transform: translateX(2px); } }
 
 .agenda { display: flex; flex-direction: column; }
 .ag-row {
@@ -1275,8 +1276,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 :where(.page-transition[data-revealed]) > * { animation: content-in var(--t-med) var(--ease) backwards; }
 
 /* Entrée d'items de liste : fade + translateY, stagger court.
-   Fill "backwards" seulement → n'écrase pas les transforms inline
-   (drag dnd-kit) une fois l'animation terminée. */
+   Fill "backwards" seulement → n'écrase pas les transforms de la ligne
+   (sélection, sortie) une fois l'animation terminée. */
 @keyframes list-in {
   from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: none; }
@@ -1965,7 +1966,8 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 }
 .r-strong:hover { color: var(--accent-bright); }
 .r-strong svg { transition: transform var(--t-fast); }
-.r-strong:hover svg { transform: translateX(2px); }
+/* Le glissement de la flèche au survol : souris seulement (au doigt, il resterait collé après le tap). */
+@media (hover: hover) and (pointer: fine) { .r-strong:hover svg { transform: translateX(2px); } }
 .r-agrow { --lead: var(--tile); }
 
 /* ---- Capture ---- */
