@@ -75,7 +75,12 @@ déployée, compétences posées sur les 11 questions D ONE, synchro jouée, pag
 - [x] 8 · prelaunch : 0 🔴 (rapport local `PRELAUNCH-AUDIT-2026-11-27.md`, ignoré par git). PR #196, CI MCP verte
   (CI App / Scraper désactivées à la main depuis le 26/10 : équivalent lancé en local, vert).
 
-**migration prête : supabase/migrations/227_subjects.sql** (27/11) — à appliquer par Cowork. Ensuite : fusion #196,
+**EN PROD le 27/11** : 227 appliquée par Cowork (11h27), #196 fusionnée (`6031f0af`), kairo-mcp redéployé
+(63 outils), app déployée (`./deploy.sh --skip-env`, vérifications OK), synchro jouée : 11 questions D ONE = 7 rag +
+4 behavioral, 0 `fit-motivation`, projets Kairo / Biosynex / NanoSynex créés, rejeu à vide. Page vérifiée dans Chrome
+(/competences, /competences/rag, /competences/kairo, 0 erreur console).
+
+~~migration prête : supabase/migrations/227_subjects.sql~~ (27/11) — à appliquer par Cowork. Ensuite : fusion #196,
 MCP (Railway auto) + app (`./deploy.sh`), PUIS synchro réelle (jamais avant la 227 : `fit-motivation` resterait en double).
 
 Seams des tests (mp-tdd, fixés par l'orchestrateur) : outils MCP par le monde factice
