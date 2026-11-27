@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { fetchMailAttention } from "@/lib/mail-actions";
+import { read } from "@/lib/read";
 import { gmailNeedsReconnect } from "@/lib/mail-gmail";
 import { Icon } from "@/components/ui/icons";
 
@@ -15,7 +15,8 @@ export function MailAttentionProvider({ children }: { children: ReactNode }) {
   const [show, setShow] = useState(false);
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
   useEffect(() => {
-    void fetchMailAttention().then((state) => {
+    // Par une requête ordinaire, pas une action : un clic sur un lien pendant la lecture ne se perd plus.
+    void read("mail-attention").then((state) => {
       const reconnect = gmailNeedsReconnect(state.gmail.box);
       setAttention({ reconnect, pending: state.pending });
       setShow(reconnect && !localStorage.getItem(dismissedKey(day)));

@@ -28,6 +28,7 @@ import { getSidebar, setSidebar, useSidebar } from "@/lib/sidebar-client";
 import { typingIn } from "@/lib/questions/keys";
 import { userInitials, userPrimaryLine, userSecondaryLine } from "@/lib/user";
 import { useAgendaEntries } from "@/components/agenda/use-agenda";
+import { onPressLight, usePendingTarget } from "@/components/shell/nav-pending";
 import { upcomingOf } from "@/lib/agenda/agenda";
 import { useClickOutside } from "@/components/reseau/ui";
 import { Switch } from "@/components/ui/switch";
@@ -39,12 +40,22 @@ function badgeText(n: number): string {
   return n > 99 ? "99+" : String(n);
 }
 
-function RailLink({ href, icon, label, active, badge, hint, title }: { href: string; icon: IconName; label: string; active: boolean; badge?: number; hint?: string; title?: string }) {
+/** `lit` : allumé (la page affichée, ou celle qu'on vient de presser) ; `current` : la page affichée. */
+type LinkState = { lit: boolean; current: boolean };
+
+function RailLink({ href, icon, label, active, badge, hint, title }: { href: string; icon: IconName; label: string; active: LinkState; badge?: number; hint?: string; title?: string }) {
   // Le nom du lien commence par le libellé visible et porte le compteur en clair (« Inbox, 3 nouveaux ») :
   // la pastille est décorative.
   const name = badge ? `${label}, ${formatCount(badge)} ${hint ?? ""}`.trim() : label;
   return (
-    <Link className={`side-link${active ? " active" : ""}`} href={href} aria-current={active ? "page" : undefined} aria-label={name} title={title}>
+    <Link
+      className={`side-link${active.lit ? " active" : ""}`}
+      href={href}
+      aria-current={active.current ? "page" : undefined}
+      aria-label={name}
+      title={title}
+      onPointerDown={onPressLight}
+    >
       <Icon name={icon} size={18} />
       <span className="side-label" aria-hidden="true">{label}</span>
       {badge ? <span className="rail-badge" aria-hidden="true">{badgeText(badge)}</span> : null}
@@ -121,7 +132,11 @@ export function Sidebar() {
   const dueNow = useMemo(() => upcomingOf(agenda.entries, agenda.today).filter((x) => x.day === agenda.today).length, [agenda]);
   const fresh = selectInboxCounts(state, space).fresh;
 
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const matches = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  // La barre montre où l'on va dès l'appui, avant que la page suivante n'arrive (une page hors de la
+  // barre, une offre : aucun lien, comme à l'arrivée) ; `aria-current` reste sur la page affichée.
+  const litPath = usePendingTarget()?.split("?")[0] ?? pathname;
+  const isActive = (href: string): LinkState => ({ lit: matches(litPath, href), current: matches(pathname, href) });
 
   // Menu du compte : Échap et clic extérieur le ferment, le focus revient à l'avatar.
   const [menuOpen, setMenuOpen] = useState(false);

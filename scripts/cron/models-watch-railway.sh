@@ -5,7 +5,8 @@
 #
 # Variables : ANTHROPIC_API_KEY ; GH_TOKEN (jeton GitHub à grain fin, dépôt Benabens/kairo seul :
 # Contents, Issues, Pull requests en lecture-écriture) ; KAIRO_REPO (défaut Benabens/kairo) ;
-# RESEND_API_KEY, KAIRO_ALERT_TO, KAIRO_ALERT_FROM (alerte d'échec).
+# RESEND_API_KEY, KAIRO_ALERT_TO, KAIRO_OPS_FROM (alerte d'échec, texte seul : mode complet,
+# hors service aujourd'hui — le mode sans jeton passe par le gabarit commun, models_watch_cron.py).
 # Le jeton ne s'affiche jamais : git le reçoit par l'assistant d'identifiants de gh, pas par l'URL.
 set -euo pipefail
 REPO=${KAIRO_REPO:-Benabens/kairo}
@@ -15,7 +16,7 @@ alert() {
   [[ -n "${RESEND_API_KEY:-}" && -n "${KAIRO_ALERT_TO:-}" ]] || { echo "Pas de RESEND_API_KEY / KAIRO_ALERT_TO : échec dit dans le journal seulement." >&2; return 0; }
   curl -sS -o /dev/null -w 'Alerte d'"'"'échec : Resend %{http_code}\n' https://api.resend.com/emails \
     -H "Authorization: Bearer $RESEND_API_KEY" -H "Content-Type: application/json" \
-    -d "{\"from\":\"${KAIRO_ALERT_FROM:-Kairo <onboarding@resend.dev>}\",\"to\":[\"$KAIRO_ALERT_TO\"],\"subject\":\"Kairo : la veille des modèles a échoué\",\"text\":\"La veille des modèles du lundi n'a pas abouti. Journal : Railway, projet kairo, service kairo-models-watch (docs/MODELS.md).\"}" >&2 || true
+    -d "{\"from\":\"${KAIRO_OPS_FROM:-${KAIRO_ALERT_FROM:-Kairo <onboarding@resend.dev>}}\",\"to\":[\"$KAIRO_ALERT_TO\"],\"subject\":\"Échec : veille des modèles\",\"text\":\"La veille des modèles du lundi n'a pas abouti. Journal : Railway, projet kairo, service kairo-models-watch (docs/MODELS.md).\"}" >&2 || true
 }
 WORK=$(mktemp -d)
 trap 'status=$?; (( status == 0 )) || alert; rm -rf "$WORK"; exit $status' EXIT

@@ -10,9 +10,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/icons";
 import { APPLICATION_STATUS_LABELS } from "@/lib/constants";
-import { searchOpportunities } from "@/lib/data-actions";
+
 import { useAppState } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
+import { read } from "@/lib/read";
 
 interface Choice {
   id: string;
@@ -71,7 +72,7 @@ export function OfferPicker({ open, onClose }: { open: boolean; onClose: () => v
     let live = true;
     setSearching(true);
     const t = window.setTimeout(() => {
-      void searchOpportunities(q)
+      void read("search-offers", q)
         .then((r) => live && setFound(r.rows.slice(0, 20)))
         .catch(() => live && setFound([]))
         .finally(() => live && setSearching(false));

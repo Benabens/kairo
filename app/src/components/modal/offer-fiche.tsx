@@ -37,7 +37,6 @@ import { AnnonceText } from "@/components/ui/annonce-text";
 import { Tile } from "@/components/ui/atoms";
 import { AGGREGATOR_LABELS, aggregatorOf, loginFirst, platformOfOffer } from "@/lib/ats";
 import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
-import { fetchOfficialForm } from "@/lib/data-actions";
 import { nothingToOpen } from "@/lib/official-form";
 import { leaveOverlay } from "@/lib/offer-nav";
 import { takeFicheAction } from "@/lib/fiche-intent";
@@ -66,6 +65,7 @@ import {
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { ActivityType, ApplicationStatus, OpportunityWithApplication } from "@/lib/types";
 import { LevierFromOffer } from "@/components/leviers/levier-from-offer";
+import { read } from "@/lib/read";
 
 /** « Préparer l'entretien » (Mon CV) : dès qu'une réponse est arrivée, jusqu'à l'offre. */
 const PREP_STATUSES = new Set<ApplicationStatus>(["replied", "interview", "offer"]);
@@ -167,6 +167,8 @@ export function OfferFiche({
   const [dryRunRequest, setDryRunRequest] = useState(0);
   // Carte suivie : le texte de l'annonce se lit à la demande (replié en bas de la fiche).
   const [annonceOpen, setAnnonceOpen] = useState(false);
+  // Le pli est visé (survol, focus) : le texte part avant le clic, et s'ouvre déjà là.
+  const [annonceWanted, setAnnonceWanted] = useState(false);
   useEffect(() => {
     if (open) setNotes(opp.application?.notes ?? "");
     setStepPicker(false);
@@ -178,16 +180,18 @@ export function OfferFiche({
     setReapplyAsk(null);
     reapplyConfirmed.current = false;
     setAnnonceOpen(false);
+    setAnnonceWanted(false);
   }, [open, opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Annonce retirée (passe de nuit, 125) : lue à l'ouverture ; le copilote ne la prépare plus.
   const expiry = useOfferExpiry(open ? opp.id : null, initialExpiry);
 
   // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à l'ouverture de la
-  // fiche (signal) ou du pli « Texte de l'annonce » (candidature) et mis en cache par le store.
+  // fiche (signal) ou du pli « Texte de l'annonce » (candidature) — dès qu'il est visé, avant le
+  // clic — et mis en cache par le store.
   const tracked = opp.application !== null;
   const [descriptionFailed, setDescriptionFailed] = useState(false);
-  const descriptionId = open && opp.description === null && (!tracked || annonceOpen) ? opp.id : null;
+  const descriptionId = open && opp.description === null && (!tracked || annonceOpen || annonceWanted) ? opp.id : null;
   useEffect(() => {
     if (!descriptionId) return;
     let cancelled = false;
@@ -356,7 +360,7 @@ export function OfferFiche({
           // n'aurait rien à remplir là-bas. La candidature existe, la fiche montre « Formulaire
           // officiel » ; rien n'est ouvert tant que l'adresse manque (série du 13/10, point 14).
           const aggregator = aggregatorOf(opp.url);
-          if (aggregator && nothingToOpen(opp, await fetchOfficialForm(target, opp.id))) {
+          if (aggregator && nothingToOpen(opp, await read("official-form", target, opp.id))) {
             window.setTimeout(() => document.getElementById("formulaire-officiel")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
             return failed(`${company} · cette offre vient de ${AGGREGATOR_LABELS[aggregator]}, où le copilote ne remplit rien. Indique la page de candidature de l'employeur dans « Formulaire officiel », dans cette fiche.`);
           }
@@ -741,8 +745,19 @@ export function OfferFiche({
 
         {tracked ? (
           // Candidature : le texte de l'annonce reste à portée, replié (lu à l'ouverture du pli).
-          <details className="m-sect m-journal m-annonce" open={annonceOpen} onToggle={(e) => setAnnonceOpen(e.currentTarget.open)}>
-            <summary>Texte de l&apos;annonce</summary>
+          <details
+            className="m-sect m-journal m-annonce"
+            open={annonceOpen}
+            onToggle={(e) => {
+              const isOpen = e.currentTarget.open;
+              setAnnonceOpen(isOpen);
+              // Refermé : la prochaine ouverture relance la lecture si elle avait échoué.
+              if (!isOpen) setAnnonceWanted(false);
+            }}
+          >
+            <summary onPointerEnter={() => setAnnonceWanted(true)} onFocus={() => setAnnonceWanted(true)}>
+              Texte de l&apos;annonce
+            </summary>
             {annonceOpen ? description : null}
           </details>
         ) : null}

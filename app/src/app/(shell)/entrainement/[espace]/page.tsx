@@ -1,15 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BankFrame, QuestionsUnavailable } from "@/components/questions/bank-frame";
-import { QuestionsPage } from "@/components/questions/questions-page";
-import { StandingLine } from "@/components/training/standing-page";
-import { Icon } from "@/components/ui/icons";
+import { SpaceBank } from "@/components/questions/space-bank";
 import { fetchBank } from "@/lib/questions/actions";
-import { applyFilter, parseFilter } from "@/lib/questions/bank";
+import { EMPTY_FILTER } from "@/lib/questions/model";
 import { profileTags } from "@/lib/questions/tags";
-import { itemsOfBank } from "@/lib/training/items";
-import { isSpace, SPACE_LABELS, standing, type Space } from "@/lib/training/plan";
+import { isSpace, SPACE_LABELS, type Space } from "@/lib/training/plan";
 import { REAL_QUESTIONS } from "@/lib/training/real-questions";
 import { catalogueFor } from "@/lib/training/session";
 
@@ -20,54 +16,45 @@ const SUMMARY: Record<Space, string> = {
   code: "Les exercices à coder, en test en ligne ou en entretien. Écris la solution (dans S'entraîner, ou sur la plateforme d'origine), puis note-toi.",
 };
 
-type Props = { params: Promise<{ espace: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+type Props = { params: Promise<{ espace: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { espace } = await params;
   return { title: isSpace(espace) ? SPACE_LABELS[espace] : "Entraînement" };
 }
 
-export default async function SpaceRoute({ params, searchParams }: Props) {
-  const [{ espace }, sp, bank] = await Promise.all([params, searchParams, fetchBank()]);
+/**
+ * La page ne lit pas la requête : compétence, épreuve, état, tri et recherche se posent dans le
+ * navigateur (`SpaceBank`, `useBankFilter`) sur la banque déjà là — changer de filtre ne redemande
+ * rien (chantier fluidité, 24/11/2026).
+ */
+export default async function SpaceRoute({ params }: Props) {
+  const [{ espace }, bank] = await Promise.all([params, fetchBank()]);
   if (!isSpace(espace)) notFound();
   if (!bank.available) return <QuestionsUnavailable current={espace} />;
-  const parsed = parseFilter(sp);
-  const filter = { ...parsed.filter, space: espace };
-  const catalogue = bank.trainingAvailable ? catalogueFor(REAL_QUESTIONS, filter) : [];
-  const counts = standing(
-    itemsOfBank(
-      bank.questions.filter((q) => q.space === espace),
-      bank.passages,
-      catalogue,
-    ),
-    bank.today,
-  ).bySpace[espace];
+  const filter = { ...EMPTY_FILTER, space: espace };
   return (
-    <BankFrame bank={bank} filter={filter} sort={parsed.sort}>
-      <QuestionsPage
-        questions={bank.questions}
-        filter={filter}
-        sort={parsed.sort}
-        stateAvailable={bank.stateAvailable}
-        profileKeys={[...profileTags(bank.profileLanguages).keys()]}
+    <BankFrame bank={bank} filter={filter} pathSpace={espace}>
+      <SpaceBank
+        space={espace}
         title={SPACE_LABELS[espace]}
         summary={SUMMARY[espace]}
-        standing={<StandingLine counts={counts} />}
-        sessionCount={applyFilter(bank.questions, filter).length + catalogue.length}
-        empty={
-          <section className="dcard">
-            <p className="dempty">
-              Aucune de tes questions n&apos;est rangée ici pour l&apos;instant. Note un entretien : chacune de ses questions arrive dans son
-              espace, et tu peux la déplacer depuis sa fiche.
-              {catalogue.length ? " Les questions vues en vrai chez de vraies firmes (Leviers › Vues en vrai) arrivent déjà dans tes séances." : ""}
-            </p>
-            <div className="dcard-foot">
-              <Link className="btn btn-ghost btn-sm" href="/entretiens">
-                <Icon name="plus" size={14} /> Noter un entretien
-              </Link>
-            </div>
-          </section>
-        }
+        questions={bank.questions}
+        // Les colonnes du calcul seulement (pas les retours écrits) : c'est ce qui part au navigateur.
+        passages={bank.passages.map((p) => ({
+          exerciseId: p.exerciseId,
+          realKey: p.realKey,
+          grade: p.grade,
+          reviewedOn: p.reviewedOn,
+          reviewedAt: p.reviewedAt,
+          stability: p.stability,
+          difficulty: p.difficulty,
+          dueOn: p.dueOn,
+        }))}
+        today={bank.today}
+        catalogue={bank.trainingAvailable ? catalogueFor(REAL_QUESTIONS, filter) : []}
+        stateAvailable={bank.stateAvailable}
+        profileKeys={[...profileTags(bank.profileLanguages).keys()]}
       />
     </BankFrame>
   );

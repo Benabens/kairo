@@ -9,12 +9,12 @@ import { Tile } from "@/components/ui/atoms";
 import { OfferLink } from "@/components/ui/offer-link";
 import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import { formatDateShort } from "@/lib/format";
-import { fetchCopilotQuota, fetchQueueFacts } from "@/lib/data-actions";
 import { aiLine, aiPlan, heldRows, limitLine, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota, type QueueFacts, type QueueRow } from "@/lib/send-queue";
 import { SPACES } from "@/lib/constants";
 import { selectHistoryIndex, selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { localToday } from "@/lib/company-process";
 import type { OpportunityWithApplication } from "@/lib/types";
+import { read } from "@/lib/read";
 
 /**
  * « À envoyer » (chantier 3) : la Wishlist que le copilote sait ouvrir, à enchaîner une par
@@ -33,7 +33,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   const [quota, setQuota] = useState<AiQuota | null>(null);
   useEffect(() => {
     let live = true;
-    void fetchCopilotQuota().then((q) => { if (live) setQuota(q); }, () => undefined);
+    void read("copilot-quota").then((q) => { if (live) setQuota(q); }, () => undefined);
     return () => { live = false; };
   }, []);
   /** Relevés du classement et plafonds d'employeur des offres de la file ; vide tant que rien n'est lu. */
@@ -44,7 +44,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   const factIds = everything.map((o) => o.id).sort().join(",");
   useEffect(() => {
     let live = true;
-    if (factIds) void fetchQueueFacts(factIds.split(",")).then((f) => { if (live) setFacts(f); }, () => undefined);
+    if (factIds) void read("queue-facts", factIds.split(",")).then((f) => { if (live) setFacts(f); }, () => undefined);
     return () => { live = false; };
   }, [factIds]);
   /** Les offres de la file en cours : relues en base quand la personne revient sur Kairo. */

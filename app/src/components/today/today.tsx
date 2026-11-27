@@ -40,7 +40,7 @@ import {
 } from "@/lib/dashboard";
 import { formatDateShort, formatRelative, referenceNowMs } from "@/lib/format";
 import type { TodaySlice } from "@/lib/data";
-import { fetchRepostulerOffers, fetchTodaySlice } from "@/lib/data-actions";
+import { read as serverRead } from "@/lib/read";
 import { keysOf, repostulerCompanies, shortDay, type RepostulerCompany } from "@/lib/company-history";
 import { localToday } from "@/lib/company-process";
 import { relevantCount } from "@/lib/inbox-view";
@@ -104,7 +104,7 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
       try {
         await store.whenPersisted();
         const readWith = Object.keys(store.getState().applications).length;
-        const next = await fetchTodaySlice(space);
+        const next = await serverRead("today-slice", space);
         if (cancelled) return;
         readAt.current[space] = readWith;
         store.absorb([...next.deadlines, ...next.signals]);
@@ -278,7 +278,7 @@ function Repostuler({ space, rowClass, entering, onOpen }: { space: Space; rowCl
   useEffect(() => {
     if (!wanted) return;
     let live = true;
-    void fetchRepostulerOffers(wanted.split("|"), space, today).then(
+    void serverRead("repostuler", wanted.split("|"), space, today).then(
       (offers) => {
         if (!live) return;
         if (offers) store.absorb(offers);

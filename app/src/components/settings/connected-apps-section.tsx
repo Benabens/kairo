@@ -12,7 +12,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import type { McpPreferenceState } from "@/lib/mcp-preference";
-import { fetchConnectedApps, fetchMcpPreference, revokeConnectedAppAction, setMcpConfirmWritesAction } from "@/lib/oauth-grants-actions";
+import { revokeConnectedAppAction, setMcpConfirmWritesAction } from "@/lib/oauth-grants-actions";
+import { read } from "@/lib/read";
 import type { ConnectedApp, ConnectedAppsState } from "@/lib/oauth-consent";
 import { useTakePreload } from "./preload";
 
@@ -26,7 +27,7 @@ export function ConnectedAppsSection() {
   const takePreload = useTakePreload("apps");
   const load = () => {
     setState(null);
-    (takePreload() ?? fetchConnectedApps()).then(setState, () => setState({ ok: false, error: "Liste des applications illisible pour l'instant." }));
+    (takePreload() ?? read("connected-apps")).then(setState, () => setState({ ok: false, error: "Liste des applications illisible pour l'instant." }));
   };
   useEffect(load, [takePreload]);
 
@@ -74,7 +75,7 @@ function WritesPreference() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    fetchMcpPreference().then(
+    read("mcp-preference").then(
       (p) => live && setPref(p),
       () => live && setPref({ kind: "error" }),
     );

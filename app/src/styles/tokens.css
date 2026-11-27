@@ -141,6 +141,8 @@
   --t-stagger: 26ms; /* décalage entre items                 */
   --t-sort: 160ms;   /* glissement latéral d'une rangée triée */
   --t-drop: 220ms;   /* une carte déposée rejoint sa place     */
+  --t-progress: 8000ms; /* trait de navigation : avance vite, ralentit, ne finit jamais seul */
+  --t-progress-delay: 150ms; /* une page plus rapide n'en montre aucun */
   /* Ressort court, SEULE exception à la courbe unique : l'objet tenu en main (la carte
      saisie du Pipeline). Durée perçue 240 ms, rebond 0,3 (amortissement 0,7) ; la courbe
      est celle du ressort, échantillonnée jusqu'à son repos — pas dessinée à la main. */

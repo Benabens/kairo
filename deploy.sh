@@ -99,6 +99,8 @@ OPTIONAL_VARS=(
 # NEXT_PUBLIC_KAIRO_MAIL_GMAIL sont posés par scripts/setup-mail-oauth.sh (Vercel, Railway, Mac,
 # même clé partout) et ne sont VOLONTAIREMENT pas listés ici : une valeur de .env.local ne doit
 # jamais remplacer la clé de prod (aucun jeton ne se lirait plus). Un déploiement les laisse en place.
+# Même règle pour KAIRO_UNSUB_SECRET (lien « Ne plus recevoir » du résumé du jour, docs/EMAIL.md) :
+# la même valeur sur Vercel et sur Railway (kairo-digest), posée à la main depuis Bitwarden.
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
 SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY RESEND_INBOUND_WEBHOOK_SECRET MAIL_INBOUND_RPC_SECRET)
 # Stripe LIVE : les clés live sont posées dans Vercel par scripts/setup-stripe-live.sh,

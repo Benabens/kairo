@@ -1,33 +1,37 @@
 /** Le cadre des pages Questions : la colonne secondaire de l'Entraînement et ses compteurs. */
 import type { ReactNode } from "react";
-import { facets, filterTitle } from "@/lib/questions/bank";
+import { facets } from "@/lib/questions/bank";
 import { QUESTIONS_UNAVAILABLE, type BankRead } from "@/lib/questions/db";
-import type { BankFilter, BankSort } from "@/lib/questions/model";
-import { profileTags, tagLabel } from "@/lib/questions/tags";
-import { BankFacets, TrainingFrame, type TrainingSection } from "./space-nav";
+import type { BankFilter } from "@/lib/questions/model";
+import { profileTags } from "@/lib/questions/tags";
+import type { Space } from "@/lib/training/plan";
+import { BankFacets, BrowseLabel } from "./bank-facets";
+import { TrainingFrame, type TrainingSection } from "./space-nav";
 
 export function BankFrame({
   bank,
   filter,
-  sort,
+  pathSpace,
   current,
   children,
 }: {
   bank: Extract<BankRead, { available: true }>;
   filter: BankFilter;
-  sort: BankSort;
+  /** L'espace du chemin (`/entrainement/fit`) ; ailleurs, l'espace vient de la requête. */
+  pathSpace?: Space;
   /** La section allumée dans la colonne (par défaut : l'espace du filtre). */
   current?: TrainingSection;
   children: ReactNode;
 }) {
-  // Les compteurs de la colonne : ceux de l'espace de la page (ou de toutes les questions).
+  // Les compteurs de la colonne : ceux de l'espace de la page (ou de toutes les questions). Le reste
+  // du filtre (compétence, état…) se lit dans le navigateur, qui le change sans revenir ici.
   const pool = filter.space ? bank.questions.filter((q) => q.space === filter.space) : bank.questions;
   const f = facets(pool, profileTags(bank.profileLanguages));
   return (
     <TrainingFrame
       current={current ?? filter.space ?? "questions"}
-      browse={pool.length ? <BankFacets facets={f} filter={filter} sort={sort} /> : null}
-      browseLabel={filterTitle(filter, (k) => tagLabel(k))}
+      browse={pool.length ? <BankFacets facets={f} space={pathSpace} /> : null}
+      browseLabel={<BrowseLabel space={pathSpace} />}
     >
       {children}
     </TrainingFrame>

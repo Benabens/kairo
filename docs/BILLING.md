@@ -18,7 +18,7 @@ du jour et l'e-mail du jour ne vont qu'aux abonnés. **Rien n'est effacé** : to
 
 **Ce qui reste ouvert** : sa ligne `subscription`, `/abonnement` (choix mensuel / annuel → Stripe Checkout, case CGV et
 renonciation à la rétractation), `/api/billing/*` (Checkout, portail, webhook), `/api/account/export` (toutes ses données en
-JSON, migration 223 : manifeste 3 par jour, puis `kairo_account_export_page` par curseur, sans `kairo_paywall_guard` — droit d'accès ; un lien d'une heure vers chaque fichier déposé, tous buckets), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`. La suppression du compte
+JSON, migration 223 : manifeste 3 par jour, puis `kairo_account_export_page` par curseur, sans `kairo_paywall_guard` — droit d'accès ; un lien d'une heure vers chaque fichier déposé, tous buckets), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`, `/desinscription` et `/api/alerts/unsubscribe` (migration 225, `kairo_alert_unsubscribe` sans `kairo_paywall_guard` : couper le résumé du jour ne demande pas d'abonnement). La suppression du compte
 se demande par e-mail (CGU § 2), lien sur la page.
 
 **Abonnement en cours** — une seule règle, en SQL (`kairo_subscribed`), TS (`lib/paywall.ts`) et Python
@@ -162,6 +162,11 @@ Autres prérequis :
 - Médiateur, SIRET, relecture : `docs/LEGAL-TODO.md`.
 - `RESEND_API_KEY` + `KAIRO_MAIL_FROM` dans Vercel : sans elles l'e-mail de confirmation de commande
   (`lib/billing-mail.ts`, promis par les CGV § 3) ne part pas.
+  Depuis les e-mails v2 (24/11/2026), ce reçu suit le gabarit commun (`docs/EMAIL.md`) : objet
+  « Ton reçu Kairo Pro », formule, prix, débit du jour, prochaine échéance (même jour du mois, ou
+  le dernier jour d'un mois plus court), bouton « Gérer mon abonnement » (Réglages), puis le bloc
+  légal (résiliation, rétractation, CGV, CGU, contact, adresse de l'éditeur gardée), en HTML et en
+  texte ; `KAIRO_MAIL_FROM` = `Kairo <connexion@kairocareer.app>`.
 - Ouvrir le multi-utilisateur (`docs/MULTI-USER-PLAN.md`) avant toute inscription externe.
 - `ANTHROPIC_API_KEY` en secret CI pour le worker `sdk` (docs/LLM-ROUTING.md).
 - Surveiller `llm_usage` / `billing_event` la première semaine ; plafond 4 $ à ajuster avec les coûts réels.

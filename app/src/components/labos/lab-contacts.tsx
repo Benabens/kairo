@@ -14,7 +14,6 @@ import { OfferLink } from "@/components/ui/offer-link";
 import {
   addLabContact,
   addLabContactToReseau,
-  fetchLabContacts,
   removeLabContact,
   requestLabDraft,
   requestLabPapers,
@@ -33,6 +32,7 @@ import {
 } from "@/lib/labs/contact";
 import type { LabRead } from "@/lib/labs/db";
 import { useAppState, useAppStore } from "@/lib/store";
+import { read as readLecture } from "@/lib/read";
 
 const POLL_MS = 4000;
 const POLL_MAX_MS = 5 * 60_000;
@@ -66,7 +66,7 @@ export function LabContacts({ read: initial }: { read: LabRead }) {
   const since = useRef<number | null>(null);
 
   async function refresh() {
-    const next = await fetchLabContacts();
+    const next = await readLecture("lab-contacts");
     if ("contacts" in next) setRead(next);
   }
 

@@ -57,7 +57,6 @@ import {
   applyReviewAction,
   composePdfAction,
   deleteAdaptationAction,
-  loadJury,
   pdfLinkAction,
   requestMoreAction,
   revertRevisionAction,
@@ -74,6 +73,7 @@ import { Paper } from "./adapt/paper";
 import { readPdf } from "./read-pdf";
 import "@/styles/cv.css";
 import "@/styles/cv-jury.css";
+import { read } from "@/lib/read";
 
 const POLL_MS = 4000;
 const POLL_FOR_MS = 10 * 60_000;
@@ -158,7 +158,9 @@ export function AdaptPage({ target }: { target: JuryTarget }) {
 
   const refresh = useCallback(
     async (full: boolean) => {
-      const got = await loadJury(onBase ? { kind: "base" } : { kind: "offer", opportunityId }, new URLSearchParams(window.location.search).get("etat") ?? undefined);
+      const got = await read("cv-jury", onBase ? { kind: "base" } : { kind: "offer", opportunityId }, new URLSearchParams(window.location.search).get("etat") ?? undefined).catch(
+        () => ({ ok: false as const, error: "Lecture impossible pour l'instant. Réessaie dans un instant." }),
+      );
       if (!got.ok) {
         if (full) setLoadError(got.error);
         return;

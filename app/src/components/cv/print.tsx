@@ -7,7 +7,7 @@
  */
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { loadPrepAction } from "@/lib/cv/actions";
+
 import type { CvRow } from "@/lib/cv/db";
 import { EMPTY_PREP, FAMILY_LABEL, practiceDeck, rankLines, roleFamily, type Prep } from "@/lib/cv/interview";
 import { sheetView, STORY_LABEL, STORY_PARTS, type Shown } from "@/lib/cv/sheet";
@@ -17,6 +17,7 @@ import { QUESTION_LABEL } from "./sheet-panel";
 import { useCv } from "./use-cv";
 import { annonceText } from "@/lib/annonce-text";
 import "@/styles/cv.css";
+import { read } from "@/lib/read";
 
 const DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
@@ -98,7 +99,7 @@ export function CvPrint() {
 
   useEffect(() => {
     if (!applicationId) return;
-    void loadPrepAction(applicationId).then((got) => {
+    void read("prep", applicationId).then((got) => {
       if (got.ok) {
         setPrep(got.prep);
         setAnswers(got.answers);

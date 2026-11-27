@@ -17,9 +17,13 @@ import { NextResponse, type NextRequest } from "next/server";
 // sans aucune donnée du compte, lues AVANT d'avoir un compte, par une personne ou un assistant
 // (annuaire de connecteurs, lien partagé). /aide/claude, l'ancienne adresse, y redirige (next.config).
 // Le reste de /aide exige la session.
+// /desinscription + /api/alerts/unsubscribe : « Ne plus recevoir » du résumé du jour, depuis
+// l'e-mail, sans connexion (RFC 8058). Leur protection est la signature du lien (KAIRO_UNSUB_SECRET,
+// lib/unsubscribe.ts) ; la page ne fait rien au GET, seul un POST éteint l'e-mail.
 export const PUBLIC_PREFIXES = [
   "/login", "/auth", "/legal", "/mcp", "/mcp.md", "/llms.txt", "/.well-known/mcp", "/aide/claude",
   "/api/billing/webhook", "/api/mail/inbound", "/api/client-error", "/robots.txt",
+  "/desinscription", "/api/alerts/unsubscribe",
 ] as const;
 
 /** Préfixe des cookies de session posés par @supabase/ssr (chunkés `.0`, `.1`…). */

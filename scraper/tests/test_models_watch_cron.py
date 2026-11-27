@@ -20,17 +20,20 @@ class MessageTests(unittest.TestCase):
         d = models_watch.Decision(
             action="issue", current="claude-haiku-5-5", candidate="claude-haiku-6"
         )
-        subject, body = cron.message(d)
-        self.assertIn("claude-haiku-6", subject)
-        self.assertIn("prix", body)
+        mail = cron.message(d)
+        self.assertIn("claude-haiku-6", mail.subject)
+        self.assertIn("prix", mail.text)
+        self.assertIn(cron.PRICING, mail.html)
+        self.assertNotIn("{{", mail.html)
 
     def test_known_price_points_to_workflow(self) -> None:
         d = models_watch.Decision(
             action="evaluate", current="claude-haiku-5-5", candidate="claude-haiku-6"
         )
-        subject, body = cron.message(d)
-        self.assertIn("Passer à claude-haiku-6", subject)
-        self.assertIn("gh workflow run models-watch.yml", body)
+        mail = cron.message(d)
+        self.assertIn("Passer à claude-haiku-6", mail.subject)
+        self.assertIn("gh workflow run models-watch.yml", mail.text)
+        self.assertIn("gh workflow run models-watch.yml", mail.html)
 
 
 class MainTests(unittest.TestCase):
@@ -49,7 +52,10 @@ class MainTests(unittest.TestCase):
             mock.patch.object(cron, "send") as send,
         ):
             self.assertEqual(cron.main(), 1)
-        self.assertIn("échoué", send.call_args.args[0])
+        mail = send.call_args.args[0]
+        self.assertEqual(mail.subject, "Échec : veille des modèles")
+        self.assertIn("RuntimeError", mail.text)
+        self.assertIn("Ouvrir les journaux Railway", mail.html)
 
     def test_nothing_new_exits_zero_without_mail(self) -> None:
         none = models_watch.Decision(action="none", current="m", reason="à jour")

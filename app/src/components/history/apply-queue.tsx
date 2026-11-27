@@ -9,9 +9,10 @@
 import { useEffect, useState } from "react";
 import { inboxMarkOf, type ApplyStanding } from "@/lib/apply-standing";
 import { PLATFORM_LABELS, type Platform } from "@/lib/ats";
-import { fetchApplyStanding } from "@/lib/data-actions";
+
 import { referenceNowMs } from "@/lib/format";
 import type { Opportunity } from "@/lib/types";
+import { read } from "@/lib/read";
 
 /** Le jour de référence de l'app — celui de la vue de l'Inbox (`viewClock`), données d'exemple comprises. */
 export function referenceDay(): string {
@@ -31,7 +32,7 @@ export function useApplyStanding(opportunityId: string): ApplyStanding | null {
   const [state, setState] = useState<{ id: string; value: ApplyStanding | null } | null>(null);
   useEffect(() => {
     let live = true;
-    void fetchApplyStanding(opportunityId, referenceDay()).then(
+    void read("apply-standing", opportunityId, referenceDay()).then(
       (value) => { if (live) setState({ id: opportunityId, value }); },
       () => undefined,
     );

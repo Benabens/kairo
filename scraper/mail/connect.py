@@ -30,6 +30,8 @@ import httpx
 
 from apply import sealed
 from mail import gmail, sync
+from notify.ops import gmail_mail, kairo_from
+from notify.render import RESEND_API
 
 KIND = "mail_gmail"
 CHANNEL = "gmail"
@@ -49,8 +51,6 @@ TOKEN_USE = "gmail_token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 UNCONFIGURED = "Lecture de Gmail non configurée sur ce worker"
 THROTTLED_RETRY = timedelta(minutes=15)
-RESEND_API = "https://api.resend.com/emails"
-DEFAULT_FROM = "Kairo <onboarding@resend.dev>"
 
 
 def notify_reconnect(sb, user_id: str, *, post=httpx.post) -> bool:
@@ -67,6 +67,7 @@ def notify_reconnect(sb, user_id: str, *, post=httpx.post) -> bool:
                 {"p_user": user_id, "p_incident": claim["incident"]},
             ).execute()
         return False
+    mail = gmail_mail()
     try:
         post(
             RESEND_API,
@@ -76,14 +77,11 @@ def notify_reconnect(sb, user_id: str, *, post=httpx.post) -> bool:
                 "Idempotency-Key": f"gmail-expired-{user_id}-{claim['incident']}",
             },
             json={
-                "from": os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM,
+                "from": kairo_from(),
                 "to": [claim["email"]],
-                "subject": "Reconnecte Gmail dans Kairo",
-                "text": (
-                    "Ton autorisation Gmail a été retirée ou a expiré. "
-                    "Reconnecte Gmail dans Courrier : Kairo rattrapera automatiquement "
-                    "la période manquée.\n\nhttps://app.kairocareer.app/courrier"
-                ),
+                "subject": mail.subject,
+                "text": mail.text,
+                "html": mail.html,
             },
         ).raise_for_status()
         return True

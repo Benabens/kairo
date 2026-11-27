@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { formatDateTime } from "@/lib/format";
-import { captureUrlsAction, patchExerciseAction, saveAttemptAction } from "@/lib/interviews/actions";
+import { patchExerciseAction, saveAttemptAction } from "@/lib/interviews/actions";
 import { saveInventedAttemptAction, saveInventedTestsAction } from "@/lib/prep/actions";
 import type { RunResult } from "@/lib/interviews/harness";
 import { ATTEMPT_STATUS_LABELS, type Answer, type Attempt, type Capture, type Exercise } from "@/lib/interviews/model";
@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/icons";
 import { CodeEditor } from "./code-editor";
 import { MetaItems } from "./meta-line";
 import { usePython } from "./use-python";
+import { read } from "@/lib/read";
 
 const TESTS_TEMPLATE = `# Mes tests : chaque fonction dont le nom commence par test est lancée, dans l'ordre.
 # Une assertion fausse fait échouer le test.
@@ -142,7 +143,7 @@ export function PracticeWorkspace({
   const refreshUrls = useCallback(() => {
     if (captures.length === 0 || Date.now() - signedAt.current < 60_000) return;
     signedAt.current = Date.now();
-    if (source.kind === "interview") void captureUrlsAction(source.interviewId).then((res) => res.ok && setUrls(res.value));
+    if (source.kind === "interview") void read("capture-urls", source.interviewId).then((res) => res.ok && setUrls(res.value));
   }, [captures.length, source]);
   useEffect(() => refreshUrls(), [refreshUrls]);
 

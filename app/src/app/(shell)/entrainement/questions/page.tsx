@@ -12,13 +12,12 @@ export default async function QuestionsRoute({ searchParams }: { searchParams: P
   // Lu au serveur, sous la session du compte (RLS) : l'écran arrive rempli.
   const [bank, params] = await Promise.all([fetchBank(), searchParams]);
   if (!bank.available) return <QuestionsUnavailable />;
-  const { filter, sort } = parseFilter(params);
+  // L'espace de la requête fixe la colonne ; le reste du filtre se pose dans le navigateur.
+  const { filter } = parseFilter(params);
   return (
-    <BankFrame bank={bank} filter={filter} sort={sort}>
+    <BankFrame bank={bank} filter={filter}>
       <QuestionsPage
         questions={bank.questions}
-        filter={filter}
-        sort={sort}
         stateAvailable={bank.stateAvailable}
         profileKeys={[...profileTags(bank.profileLanguages).keys()]}
         title="Toutes les questions"

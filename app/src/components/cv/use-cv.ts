@@ -9,13 +9,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   deleteLineAction,
-  loadCv,
   requestSheetsAction,
   saveSheetAction,
   saveSplitAction,
   updateLineAction,
   type CvMode,
 } from "@/lib/cv/actions";
+import { read } from "@/lib/read";
 import type { ChatState } from "@/lib/cv/chat-db";
 import type { CvRow } from "@/lib/cv/db";
 import type { Sheet } from "@/lib/cv/sheet";
@@ -42,7 +42,7 @@ export function useCv() {
   live.current = state;
 
   const reload = useCallback(async (scope: "all" | "queue" = "all") => {
-    const got = await loadCv();
+    const got = await read("cv");
     if (scope === "queue") {
       // Relecture de la file : seules les colonnes du worker sont reprises. La fiche et le texte
       // restent ceux de l'écran — une relecture tombée pendant un enregistrement ne remet jamais

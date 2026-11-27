@@ -17,7 +17,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { fetchInboxView } from "@/lib/data-actions";
+import { read } from "@/lib/read";
 import type { InboxSeed } from "@/lib/data-server";
 import {
   adjustInboxView,
@@ -54,6 +54,13 @@ export interface InboxViewState {
 
 /** Délai avant de relire la suite après un tri : plusieurs « s » / « e » d'affilée font une seule lecture. */
 const REFILL_DELAY_MS = 250;
+/**
+ * Vues gardées pour des réglages déjà vus (un groupe replié puis redéplié, un filtre posé puis
+ * retiré) : six au plus, une minute au plus — au-delà, une règle d'entreprise, une offre expirée ou
+ * une nouvelle note ont pu changer les lignes, et la relecture les ferait sauter.
+ */
+const RECENT_VIEWS = 6;
+const RECENT_TTL_MS = 60_000;
 
 /**
  * `ready` : faux tant que l'écran n'a pas lu ses réglages (navigateur) — aucune lecture ne part,
@@ -71,9 +78,30 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
   );
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [recent, setRecent] = useState<ReadonlyMap<string, { loaded: Loaded; at: number }>>(() => new Map());
+  useEffect(() => {
+    if (!loaded) return;
+    setRecent((prev) => {
+      if (prev.get(loaded.key)?.loaded === loaded) return prev;
+      const next = new Map(prev);
+      next.delete(loaded.key);
+      next.set(loaded.key, { loaded, at: Date.now() });
+      for (const k of next.keys()) if (next.size > RECENT_VIEWS) next.delete(k);
+      return next;
+    });
+  }, [loaded]);
+  // La plus ancienne expire : retirée à son heure.
+  useEffect(() => {
+    if (!recent.size) return;
+    const oldest = Math.min(...[...recent.values()].map((r) => r.at));
+    const t = window.setTimeout(() => {
+      setRecent((prev) => new Map([...prev].filter(([, r]) => Date.now() - r.at < RECENT_TTL_MS)));
+    }, Math.max(0, oldest + RECENT_TTL_MS - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [recent]);
   const seq = useRef(0);
-  // Les Server Actions ne sont pas annulables côté réseau : cette chaîne évite
-  // qu'un second agrandissement lance une requête lourde avant la fin du premier.
+  // Une lecture lourde à la fois : cette chaîne évite qu'un second agrandissement
+  // lance une requête avant la fin du premier.
   const pending = useRef<Promise<void>>(Promise.resolve());
 
   // Les lignes servies avec la page entrent dans le store (fiche, tri).
@@ -98,9 +126,12 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
 
   /* ---------------- Vue affichée, à jour des tris locaux ---------------- */
   const current = loaded?.key === key ? loaded : null;
-  // Tant que la lecture des nouveaux réglages n'est pas là, on garde la vue
+  // Réglages déjà vus il y a peu : leur vue s'affiche tout de suite (un groupe se redéplie sans
+  // attendre), à jour des tris faits depuis (`delta` part de ce qui était suivi alors), et se
+  // relit derrière. Sinon, tant que la lecture des nouveaux réglages n'est pas là, on garde la vue
   // précédente — sauf si elle est d'un autre espace (ses lignes n'ont rien à faire là).
-  const shown = current ?? (loaded && loaded.query.space === query.space ? loaded : null);
+  const seen = current ? null : (recent.get(key)?.loaded ?? null);
+  const shown = current ?? seen ?? (loaded && loaded.query.space === query.space ? loaded : null);
   const delta = useMemo(
     () => (shown ? selectInboxDelta(state, shown.query.space, shown.tracked) : null),
     [state, shown],
@@ -140,7 +171,7 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
         if (cancelled) return;
         const tracked = Object.fromEntries(Object.keys(store.getState().applications).map((a) => [a, true as const]));
         const want = mode === "more" ? Math.max(1, target - offset) : limit + INBOX_BUFFER;
-        const view = await fetchInboxView(query, { offset, limit: want });
+        const view = await read("inbox-view", query, { offset, limit: want });
         if (cancelled || id !== seq.current) return;
         store.absorb(view.rows);
         store.setInboxBase(query.space, { ...view.tierCounts, fresh: view.newTotal }, Object.keys(tracked));

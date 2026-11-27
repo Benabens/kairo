@@ -2,6 +2,7 @@
 
     uv run python cron.py daily      # scan quotidien (service Railway kairo-scan, 06:00 UTC)
     uv run python cron.py season     # passe « saison » (service kairo-season, 5 fois par jour)
+    uv run python cron.py digest     # résumé du jour (service kairo-digest, 08:15 UTC)
     KAIRO_CRON_PASS=daily python cron.py   # forme de l'image Docker.cron
 
 Les services cron de Railway et les workflows de secours (scrape.yml, season.yml, lancés à
@@ -52,6 +53,7 @@ class Outcome:
 
 
 RunStep = Callable[[Step, float], Outcome]
+Notify = Callable[[str, str, str], None]  # (objet, texte, html) : email_owner
 
 
 def run_step(step: Step, timeout: float) -> Outcome:
@@ -135,7 +137,8 @@ ENQUEUE = ("llm_enqueue.py", "rescore", "--if-unscored", "--reason", "scan")
 
 
 def daily(p: Pass, *, trigger: str = "cron", mass_rescore: bool = False) -> None:
-    """Scan quotidien : sources → règles → Supabase → offres mortes → classement → alertes.
+    """Scan quotidien : sources → règles → Supabase → offres mortes → classement. Le résumé du
+    jour part ensuite, à heure fixe (`digest`).
     Aucun appel à une IA : le propriétaire est noté sur son Mac (file `llm_job`), les autres
     comptes par le worker Railway (docs/LLM-ROUTING.md)."""
     # Registre des sources (docs/SOURCES.md) : fichier, demandes de suivi, ajouts à la main.
@@ -162,17 +165,13 @@ def daily(p: Pass, *, trigger: str = "cron", mass_rescore: bool = False) -> None
     p.step(*ENQUEUE, *stale, timeout=2 * MIN, tolerated=True)
     # Classement de tous les comptes (docs/RANKING.md) : même après un échec, un scan partiel
     # reste à classer et un profil modifié depuis la veille doit être rattrapé.
-    rerank = p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN, always=True)
-    # Alertes après le classement, jamais avant (copies cachées élues, notes corrigées) ; s'il a
-    # échoué, rien ne part : les offres du jour partiront demain, encore récentes.
-    if rerank.status == "ok":
-        p.step("alerts.py", timeout=5 * MIN, always=True)
+    p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN, always=True)
 
 
 def season(p: Pass, *, trigger: str = "cron") -> None:
     """Passe « saison » (docs/SOURCES.md § 13) : les pages `season: true` du registre, pour
-    qu'un stage qui s'ouvre soit vu le jour même. L'alerte part à chaque passe, au seul compte
-    du scan : elle annonce ce qui a été noté depuis la précédente."""
+    qu'un stage qui s'ouvre soit vu le jour même dans l'Inbox. Aucun e-mail : le résumé part
+    une fois par jour, à heure fixe (`digest`), pour tous les comptes."""
     # Les listes, puis le détail des seules annonces que le catalogue ne tient pas ; `new`.
     collect = p.step("run.py", "--only", "season", timeout=10 * MIN)
     if collect.outputs.get("new") != "0":
@@ -180,13 +179,24 @@ def season(p: Pass, *, trigger: str = "cron") -> None:
         p.step("ingest.py", "--trigger", trigger, timeout=5 * MIN)
         p.step(*ENQUEUE, timeout=2 * MIN, tolerated=True)
     # Le compte du scan seulement ; le scan quotidien recalcule tous les comptes.
-    rerank = p.step("rerank.py", "--stale-facts", "--scheduled", timeout=5 * MIN, always=True)
+    p.step("rerank.py", "--stale-facts", "--scheduled", timeout=5 * MIN, always=True)
+
+
+def digest(p: Pass) -> None:
+    """Résumé du jour (docs/EMAIL.md) : UN e-mail par compte qui l'a demandé, à heure fixe
+    (08:15 UTC), après la fin garantie du scan quotidien. Il ne lit aucun site. Même règle que
+    l'alerte d'avant : il part après un classement RÉUSSI de tous les comptes (doublons du jour
+    élus, notes corrigées par la faisabilité), qu'il refait lui-même (sans IA) au lieu de dépendre
+    de l'heure de fin du scan ; classement raté → rien ne part, les offres du jour partent le
+    lendemain, encore récentes (fenêtre de 48 h d'`alerts.py`), et la passe rougit."""
+    rerank = p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN)
     if rerank.status == "ok":
-        p.step("alerts.py", "--scan-account-only", timeout=5 * MIN, always=True)
+        p.step("alerts.py", timeout=8 * MIN, always=True)
 
 
-# Délais : le scan quotidien (06:00 UTC) finit à 08:00 au plus tard, avant la première passe
-# saison (08:23) même si Railway démarre avec quelques minutes de retard ; une passe saison
+# Délais : le scan quotidien (06:00 UTC) finit à 08:00 au plus tard, avant le résumé du jour
+# (08:15, 20 min au plus) et la première passe saison (08:23) même si Railway démarre avec
+# quelques minutes de retard ; une passe saison
 # (20 min) finit bien avant la suivante, 3 h plus tard. Deux passes à la fois doubleraient le
 # débit vers un site : ce sont ces délais qui les séparent, sans verrou partagé (les horaires
 # sont ceux de docs/CRONS.md, réglés sur Railway ; test_cron.py vérifie qu'ils se tiennent).
@@ -199,6 +209,7 @@ class Plan(NamedTuple):
 PASSES = {
     "daily": Plan(daily, "le scan quotidien", 120 * MIN),
     "season": Plan(season, "la passe saison", 20 * MIN),
+    "digest": Plan(digest, "le résumé du jour", 20 * MIN),
 }
 SAID = {
     "failed": "en échec",
@@ -212,7 +223,7 @@ def run(
     name: str,
     run_step: RunStep,
     *,
-    notify: Callable[[str, str], None],
+    notify: Notify,
     clock: Callable[[], float] = time.monotonic,
     **options,
 ) -> int:
@@ -233,21 +244,30 @@ def run(
     return 1
 
 
-def _report(title: str, p: Pass, notify: Callable[[str, str], None]) -> None:
+def _report(title: str, p: Pass, notify: Notify) -> None:
     lines = "\n".join(f"  · {key} : {SAID.get(status, status)}" for key, status in p.failures)
     print(f"\n✗ {title} : rouge\n{lines}", flush=True)
-    notify(
-        f"Kairo : {title} a échoué",
-        f"Étapes en échec :\n{lines}\n\nJournal : Railway, projet kairo (docs/CRONS.md).",
+    from notify.ops import Item, ops_mail, railway_button
+
+    mail = ops_mail(
+        f"Échec : {title}",
+        title=f"{title[0].upper()}{title[1:]} a échoué",
+        why="La passe s'est arrêtée en rouge : les étapes ci-dessous n'ont pas abouti.",
+        items=[Item(key, (SAID.get(status, status),)) for key, status in p.failures],
+        button=railway_button(),
+        note="La passe suivante repart toute seule à son heure (docs/CRONS.md).",
     )
+    notify(mail.subject, mail.text, mail.html)
 
 
-def email_owner(subject: str, text: str) -> None:
-    """Alerte d'échec par Resend (RESEND_API_KEY, KAIRO_ALERT_TO, KAIRO_ALERT_FROM). Sans clé :
-    le journal seul. Ne lève jamais : une alerte ratée ne change pas l'issue de la passe."""
+def email_owner(subject: str, text: str, html: str | None = None) -> None:
+    """Alerte d'échec par Resend (RESEND_API_KEY, KAIRO_ALERT_TO), expéditeur « Kairo (ops) »
+    (KAIRO_OPS_FROM, à défaut KAIRO_ALERT_FROM). Sans clé : le journal seul. Ne lève jamais :
+    une alerte ratée ne change pas l'issue de la passe."""
     import httpx
 
-    from alerts import DEFAULT_FROM, RESEND_API
+    from notify.ops import ops_from
+    from notify.render import RESEND_API
 
     key, to = os.environ.get("RESEND_API_KEY"), os.environ.get("KAIRO_ALERT_TO")
     if not (key and to):
@@ -259,10 +279,11 @@ def email_owner(subject: str, text: str) -> None:
             timeout=20,
             headers={"Authorization": f"Bearer {key}"},
             json={
-                "from": os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM,
+                "from": ops_from(),
                 "to": [to],
                 "subject": subject,
                 "text": text,
+                **({"html": html} if html else {}),
             },
         ).raise_for_status()
         print("Alerte d'échec envoyée.")
@@ -281,10 +302,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="scan quotidien : enfiler un rattrapage sans plafond d'anciennes notes")
     args = ap.parse_args(argv)
     if not args.name:
-        ap.error("passe absente : daily ou season (argument, ou KAIRO_CRON_PASS)")
+        ap.error("passe absente : daily, season ou digest (argument, ou KAIRO_CRON_PASS)")
     # Arrêt demandé (Railway, GitHub, kill) : l'étape en cours est arrêtée avec la passe.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    options = {"trigger": args.trigger}
+    # Le résumé du jour n'écrit aucun journal de scan : il n'a pas de déclencheur à dire.
+    options = {} if args.name == "digest" else {"trigger": args.trigger}
     if args.name == "daily":
         options["mass_rescore"] = args.mass_rescore
     elif args.mass_rescore:

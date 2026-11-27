@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchLaunchStats, type LaunchStatsResult } from "@/lib/data-actions";
+import type { LaunchStatsResult } from "@/lib/data-actions";
+import { read } from "@/lib/read";
 import { dayLabel, DEFINITIONS, ratio } from "@/lib/launch-stats";
 
 const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
@@ -19,7 +20,7 @@ export function LaunchStatsSection() {
 
   useEffect(() => {
     let live = true;
-    void fetchLaunchStats().then(
+    void read("launch-stats").then(
       (r) => { if (live) setResult(r); },
       () => { if (live) setResult({ ok: false, reason: "error" }); },
     );

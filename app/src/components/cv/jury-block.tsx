@@ -12,7 +12,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { progressOf, revertMessage, targetsSummary, verdictsOf } from "@/lib/cv/adapt";
-import { adaptationsListAction, loadReview, pdfLinkAction, revertRevisionAction, startJuryFor, type AdaptLoad } from "@/lib/cv/adapt-actions";
+import { pdfLinkAction, revertRevisionAction, startJuryFor, type AdaptLoad } from "@/lib/cv/adapt-actions";
+import { read } from "@/lib/read";
 import type { AdaptedEntry } from "@/lib/cv/adapt-db";
 import { JUDGE_LABEL, JUDGE_ROLE } from "./adapt/card";
 import { OfferPicker } from "./offer-picker";
@@ -45,7 +46,7 @@ export function JuryBlock({ hasCv, demo }: { hasCv: boolean; demo: boolean }) {
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [review, list] = await Promise.all([loadReview(), adaptationsListAction()]);
+    const [review, list] = await Promise.all([read("cv-review"), read("cv-adaptations")]);
     if (review.ok) setLoad(review);
     setAdapted(list);
   }, []);

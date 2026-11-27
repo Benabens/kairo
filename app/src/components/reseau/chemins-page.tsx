@@ -16,13 +16,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { coldDraft, draftMessage, draftStage, type Draft, type DraftContext } from "@/lib/reseau/path-draft";
-import { findCompanyPaths, keepFicheOverCarnet, dismissCarnetEntry, linkCompanyToOrganization, loadChemins, type SelfSuggestion } from "@/lib/reseau/paths-actions";
+import { keepFicheOverCarnet, dismissCarnetEntry, linkCompanyToOrganization, type SelfSuggestion } from "@/lib/reseau/paths-actions";
 import type { CompanyPath, PathPerson, PathResult, Proof, Strength } from "@/lib/reseau/paths";
 import type { CarnetSummary, ChemFeatures, SelfTieView } from "@/lib/reseau/paths-server";
 import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
 import { CheminsAside } from "./chemins-aside";
 import { Avatar, Icon, ReseauTabs } from "./ui";
+import { read } from "@/lib/read";
 
 type Search =
   | { state: "idle" }
@@ -59,12 +60,12 @@ export function CheminsPage() {
     const name = company.trim();
     if (!name) return;
     setSearch({ state: "loading", company: name });
-    const r = await findCompanyPaths(name).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }));
+    const r = await read("company-paths", name).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }));
     setSearch(r.ok ? { state: "done", company: name, result: r.result, features: r.features, organization: r.organization } : { state: "error", company: name, error: r.error });
   }, []);
 
   const reloadSide = useCallback(async () => {
-    const r = await loadChemins().catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    const r = await read("chemins").catch((err: unknown) => ({ ok: false as const, error: String(err) }));
     if (r.ok) {
       setSide({ self: r.self, carnet: r.carnet, suggestions: r.suggestions });
       setSideError(null);

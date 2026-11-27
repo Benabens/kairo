@@ -6,8 +6,10 @@
  * Chaque section lisait ses données par une action serveur au montage ; Next exécute les actions
  * d'une page l'une après l'autre — huit lectures en file, 2 à 3 s après l'affichage (fin à 4,3 à
  * 8,9 s en prod). La page les lance en parallèle et passe les promesses (React 19) ; une section prend
- * la sienne au premier chargement (`takePreload`) puis relit par son action comme avant (après un
- * changement, « Réessayer »). Hors de la page (ou sans préchargement) : `undefined`, l'action.
+ * la sienne au premier chargement (`takePreload`) puis relit comme avant (après un changement,
+ * « Réessayer ») — par `POST /lecture/<nom>` pour les lectures de `lib/read-registry.ts`, hors de la
+ * file des actions (chantier fluidité, 24/11/2026). Hors de la page (ou sans préchargement) :
+ * `undefined`, la relecture.
  */
 import { createContext, useCallback, useContext, useRef, type ReactNode } from "react";
 import type { ConnectedAppsState } from "@/lib/oauth-consent";

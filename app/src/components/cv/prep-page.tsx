@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
-import { loadPrepAction, saveAnswerAction, savePrepAction } from "@/lib/cv/actions";
+import { saveAnswerAction, savePrepAction } from "@/lib/cv/actions";
 import { addAttempt, EMPTY_PREP, FAMILY_LABEL, practiceDeck, rankLines, roleFamily, toggleLine, type Card, type Family, type Prep } from "@/lib/cv/interview";
 import { interviewMarkdown } from "@/lib/cv/markdown";
 import { firstLine, newItemId, sheetView, STORY_LABEL, STORY_PARTS } from "@/lib/cv/sheet";
@@ -19,6 +19,7 @@ import { KIND_LABEL } from "./split-editor";
 import { useCv } from "./use-cv";
 import { annonceText } from "@/lib/annonce-text";
 import "@/styles/cv.css";
+import { read } from "@/lib/read";
 
 const FAMILIES = Object.keys(FAMILY_LABEL) as Family[];
 
@@ -62,7 +63,7 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
 
   useEffect(() => {
     let alive = true;
-    void loadPrepAction(applicationId).then((got) => {
+    void read("prep", applicationId).then((got) => {
       if (!alive) return;
       if (got.ok) {
         setPrep(got.prep);

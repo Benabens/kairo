@@ -8,7 +8,7 @@ import { offerMark, standingOf, type OfferMark } from "@/lib/company-history";
 import { entreprisesHref } from "@/lib/company-book";
 import { localToday } from "@/lib/company-process";
 import { compareByScore, isProvisionalScore, SPACE_LABELS, SPACES } from "@/lib/constants";
-import { searchOpportunities } from "@/lib/data-actions";
+
 import { foldText, matchesWords, SEARCH_LIMIT, SEARCH_MIN_CHARS, searchWords, splitRetired } from "@/lib/search";
 import { leaveOverlay } from "@/lib/offer-nav";
 import { offerHref, opensElsewhere } from "@/lib/offer-route";
@@ -21,6 +21,7 @@ import { useSpace } from "@/lib/space";
 import { matchesQuery } from "@/lib/reseau/contacts";
 import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import type { Opportunity } from "@/lib/types";
+import { read } from "@/lib/read";
 
 /** Délai après la dernière frappe avant d'interroger le serveur. */
 const REMOTE_DEBOUNCE_MS = 180;
@@ -127,7 +128,7 @@ export function CommandMenu() {
     setRemoteError(false);
     const timer = setTimeout(async () => {
       try {
-        const { rows, expired } = await searchOpportunities(key);
+        const { rows, expired } = await read("search-offers", key);
         // Réponse valide pour sa requête, même dépassée : on la garde en cache.
         store.absorb(rows);
         const gone = Object.keys(expired);

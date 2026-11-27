@@ -25,10 +25,12 @@ import {
 } from "@/lib/company-history";
 import { entreprisesHref } from "@/lib/company-book";
 import { localToday, processDetail } from "@/lib/company-process";
-import { fetchApplyLimits, removeCompanyApplyRule, saveCompanyApplyRule } from "@/lib/data-actions";
+import { removeCompanyApplyRule, saveCompanyApplyRule } from "@/lib/data-actions";
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 import { OfferLink } from "@/components/ui/offer-link";
+import { Fold } from "@/components/ui/fold";
+import { read } from "@/lib/read";
 
 /** Ce qu'il faut d'une offre pour son historique : l'entreprise, et de quoi reconnaître le même poste. */
 type MarkedOffer = Pick<Opportunity, "id" | "company"> & Partial<Pick<Opportunity, "title" | "kind">>;
@@ -116,7 +118,9 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
           <svg className="chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
       </div>
-      {open ? <CompanyHistoryPanel id={panelId} standing={standing} currentId={opp.id} today={today} /> : null}
+      <Fold open={open}>
+        <CompanyHistoryPanel id={panelId} standing={standing} currentId={opp.id} today={today} />
+      </Fold>
     </>
   );
 }
@@ -134,7 +138,7 @@ export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: s
   const [caps, setCaps] = useState<{ for: string; caps: Record<string, { max: number; quote: string }> } | null>(null);
   useEffect(() => {
     let live = true;
-    void fetchApplyLimits(offerIds.split(",")).then((found) => { if (live) setCaps({ for: offerIds, caps: found }); }, () => undefined);
+    void read("apply-limits", offerIds.split(",")).then((found) => { if (live) setCaps({ for: offerIds, caps: found }); }, () => undefined);
     return () => { live = false; };
   }, [offerIds]);
   const cap = caps?.for === offerIds ? capLine(history, caps.caps) : null;

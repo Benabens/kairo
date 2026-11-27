@@ -1,0 +1,13 @@
+# scripts/perf/fluidite-entry.mjs, contexte jetable de Playwright (Chrome y ignore preconnect : voir RAPPORT, Tour 2)
+== hint=none wait=400
+{"landing_ttfb":386,"click_to_login_h1":3939,"login_redirect":0,"login_dns":10,"login_connect":246,"login_ttfb":363,"login_domInteractive":1086,"login_dcl":1086,"login_load":1375,"login_resources":25,"login_jsKb":153,"login_cssKb":65}
+== hint=static wait=400
+{"landing_ttfb":312,"click_to_login_h1":2747,"login_redirect":0,"login_dns":2,"login_connect":202,"login_ttfb":303,"login_domInteractive":777,"login_dcl":777,"login_load":879,"login_resources":25,"login_jsKb":153,"login_cssKb":65}
+== hint=hover wait=400
+{"landing_ttfb":276,"click_to_login_h1":3314,"login_redirect":0,"login_dns":2,"login_connect":207,"login_ttfb":285,"login_domInteractive":830,"login_dcl":830,"login_load":1009,"login_resources":25,"login_jsKb":153,"login_cssKb":65}
+== hint=none wait=12000
+{"landing_ttfb":177,"click_to_login_h1":3426,"login_redirect":0,"login_dns":3,"login_connect":164,"login_ttfb":328,"login_domInteractive":1061,"login_dcl":1061,"login_load":1242,"login_resources":25,"login_jsKb":153,"login_cssKb":65}
+== hint=static wait=12000
+{"landing_ttfb":324,"click_to_login_h1":2901,"login_redirect":0,"login_dns":2,"login_connect":158,"login_ttfb":402,"login_domInteractive":871,"login_dcl":871,"login_load":873,"login_resources":25,"login_jsKb":153,"login_cssKb":65}
+== hint=hover wait=12000
+{"landing_ttfb":234,"click_to_login_h1":2688,"login_redirect":0,"login_dns":2,"login_connect":138,"login_ttfb":207,"login_domInteractive":684,"login_dcl":684,"login_load":813,"login_resources":25,"login_jsKb":153,"login_cssKb":65}

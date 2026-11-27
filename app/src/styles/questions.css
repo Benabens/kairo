@@ -38,8 +38,9 @@
 .ivq-group a {
   display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 10px;
   border-radius: var(--r-2); font-size: 1.25rem; font-weight: 400; color: var(--ink-2);
-  transition: background var(--t-fast), color var(--t-fast);
+  transition: background var(--t-fast), color var(--t-fast), transform var(--t-press) var(--ease);
 }
+.ivq-group a:active { transform: scale(0.98); }
 .ivq-group a:hover { background: var(--hover); color: var(--ink); }
 .ivq-group a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .ivq-group .n { margin-left: auto; font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-4); }
