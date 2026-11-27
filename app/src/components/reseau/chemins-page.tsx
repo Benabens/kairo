@@ -12,7 +12,7 @@
  * Liens profonds : ?entreprise=<nom> lance la recherche, &offre=<id> donne au brouillon
  * l'intitulé de l'offre et l'étape de la candidature (fiche d'offre › « Trouver un contact »).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { coldDraft, draftMessage, draftStage, type Draft, type DraftContext } from "@/lib/reseau/path-draft";
@@ -40,7 +40,8 @@ export interface SideData {
 const DEGREE: Record<number, string> = { 1: "1er", 2: "2e", 3: "3e" };
 const WARMTH: Record<Strength, string> = { 3: "lien fort", 2: "lien moyen", 1: "lien faible" };
 
-export function CheminsPage() {
+/** `preload` : la colonne de côté, lue par la page serveur dès la requête (chantier perf-donnees, 27/11). */
+export function CheminsPage({ preload }: { preload?: Promise<Awaited<ReturnType<typeof read<"chemins">>>> }) {
   const params = useSearchParams();
   const router = useRouter();
   const app = useAppState();
@@ -49,6 +50,7 @@ export function CheminsPage() {
   const [search, setSearch] = useState<Search>({ state: "idle" });
   const [side, setSide] = useState<SideData | null>(null);
   const [sideError, setSideError] = useState<string | null>(null);
+  const firstSide = useRef(preload);
 
   const offerId = params.get("offre");
   const offer = offerId ? app.opportunities[offerId] ?? null : null;
@@ -65,7 +67,9 @@ export function CheminsPage() {
   }, []);
 
   const reloadSide = useCallback(async () => {
-    const r = await read("chemins").catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    const taken = firstSide.current;
+    firstSide.current = undefined;
+    const r = await (taken ? Promise.resolve(taken).catch(() => read("chemins")) : read("chemins")).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
     if (r.ok) {
       setSide({ self: r.self, carnet: r.carnet, suggestions: r.suggestions });
       setSideError(null);

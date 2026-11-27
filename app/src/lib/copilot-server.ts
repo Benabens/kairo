@@ -250,16 +250,21 @@ async function accountOf(request: Request, { withoutSubscription = false }: Acco
   const claims = (data?.claims ?? {}) as { sub?: unknown; email?: unknown };
   if (error || typeof claims.sub !== "string" || claims.sub === "") refuse(401, "unauthenticated", SIGNED_OUT);
   if (!mayUseCopilot(typeof claims.email === "string" ? claims.email : null)) refuse(401, "unauthenticated", SIGNED_OUT);
+  // Les deux questions à la base partent ensemble (chantier perf-donnees, 27/11) : en série, chaque
+  // appel de Réglages au copilote payait un aller-retour de plus. L'ordre des refus ne change pas.
+  const [revoked, access] = await Promise.all([
+    sb.rpc("copilot_session_revoked"),
+    withoutSubscription ? null : sb.rpc("kairo_has_access"),
+  ]);
   // Une extension déconnectée depuis l'app : sa session est fermée, mais un jeton d'accès déjà
   // émis vit jusqu'à une heure. C'est la base qui dit (d'après le jeton présenté lui-même) s'il
   // est celui d'un appairage révoqué. Base d'avant la migration 087 : rien n'a pu l'être.
-  const revoked = await sb.rpc("copilot_session_revoked");
   if (revoked.error && !isMissingFunction(revoked.error)) throw revoked.error;
   if (revoked.data === true) refuse(401, "unauthenticated", EXTENSION_REVOKED);
   // Paywall (lib/paywall.ts) : sans abonnement en cours, le copilote est fermé comme le reste —
   // la base le refuserait de toute façon (RLS, migration 140) ; ici, la personne lit pourquoi.
   // Réponse illisible (base d'avant la 140, panne) : rien n'est fermé ici, la RLS décide.
-  if (!withoutSubscription && !accessFrom(await sb.rpc("kairo_has_access"))) {
+  if (access && !accessFrom(access)) {
     refuse(402, "subscription_required", COPILOT_SUBSCRIPTION_REQUIRED);
   }
   return { sb, userId: claims.sub as string };
@@ -896,8 +901,11 @@ async function seedOwnerRules(sb: SupabaseClient): Promise<boolean> {
 export function listAttestationChoices(request: Request): Promise<Response> {
   return respond("GET attestations", async () => {
     const sb = await sessionOf(request);
-    const seeded = await seedOwnerRules(sb);
-    const found = await sb.from("attestation_choice").select("type,choice");
+    // La lecture part avec l'écriture des règles du propriétaire (une seule fois dans la vie du compte) :
+    // relue seulement si elles viennent d'être écrites, sinon un aller-retour de plus à chaque ouverture.
+    const choicesQuery = () => sb.from("attestation_choice").select("type,choice");
+    const [seeded, first] = await Promise.all([seedOwnerRules(sb), choicesQuery()]);
+    const found = seeded ? await choicesQuery() : first;
     if (found.error) {
       if (isMissingTable(found.error)) refuse(503, "server", RULES_UNAVAILABLE);
       throw found.error;

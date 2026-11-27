@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { SentinelRunsResult } from "@/lib/data-actions";
 import { read } from "@/lib/read";
+import { useTakePreload } from "./preload";
 import { formatDateTime } from "@/lib/format";
 import { type HealthRun, type HealthStatus, secondsLabel, STATUS_LABELS, stepHealth } from "@/lib/sentinel-health";
 
@@ -22,15 +23,16 @@ function Mark({ status }: { status: HealthStatus }) {
  */
 export function HealthSection() {
   const [result, setResult] = useState<SentinelRunsResult | null>(null);
+  const takePreload = useTakePreload("sentinel");
 
   useEffect(() => {
     let live = true;
-    void read("sentinel-runs").then(
+    void (takePreload() ?? read("sentinel-runs")).then(
       (r) => { if (live) setResult(r); },
       () => { if (live) setResult({ ok: false, reason: "error" }); },
     );
     return () => { live = false; };
-  }, []);
+  }, [takePreload]);
 
   return (
     <section className="set-sect" id="sante">

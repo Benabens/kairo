@@ -16,6 +16,7 @@ import { ContactModal } from "@/components/reseau/contact-modal";
 import { NetworkStoreProvider } from "@/lib/reseau/store";
 import { getServerNetwork } from "@/lib/reseau/server";
 import { MailAttentionProvider } from "@/components/mail/mail-attention";
+import { fetchMailAttention } from "@/lib/mail-actions";
 import { NavPending } from "@/components/shell/nav-pending";
 
 // Données lues à CHAQUE requête : pas de prerender statique qui figerait un
@@ -41,6 +42,8 @@ async function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
   // illisible → null, l'espace Réseau le dit, le reste de l'app s'affiche.
   // Paywall : la question part en même temps que les lectures (aucune attente de plus). Le
   // drapeau de la base suffit à renvoyer vers le paiement, même si celui de l'app est éteint.
+  // La pastille du Courrier part avec le reste, sans être attendue (chantier perf-donnees, 27/11).
+  const mailAttention = fetchMailAttention().catch(() => null);
   const [boot, network, space, access] = await Promise.all([getServerBootstrap(), getServerNetwork(), serverSpace(), serverHasAccess()]);
   if (!access) redirect(PAYWALL_PATH);
   // Jeton frais encore refusé par PostgREST (décalage d'horloge), ou base saturée : on attend
@@ -59,7 +62,7 @@ async function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
           <div className="main">
             <Topbar />
             <NavPending />
-            <MailAttentionProvider>
+            <MailAttentionProvider preload={mailAttention}>
               <PageTransition>{children}</PageTransition>
             </MailAttentionProvider>
           </div>

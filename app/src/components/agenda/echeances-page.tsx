@@ -19,7 +19,7 @@ import { Icon, type IconName } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { Check } from "@/components/ui/check";
 import { OfferLink } from "@/components/ui/offer-link";
-import { behindOf, listedOf, shortWhen, toIcs, toMarkdown, upcomingOf, type AgendaEntry } from "@/lib/agenda/agenda";
+import { behindOf, listedOf, shortWhen, toIcs, toMarkdown, upcomingOf, type AgendaEntry, type AgendaPrep } from "@/lib/agenda/agenda";
 import type { Echeance, EcheanceKind } from "@/lib/agenda/echeance";
 import { formatDateShort } from "@/lib/format";
 import { levierHref } from "@/lib/leviers/levier";
@@ -47,7 +47,7 @@ function metaParts(x: AgendaEntry): string[] {
   return [x.label, x.company, x.durationMin ? `${x.durationMin} min` : null, x.platform, x.language, due, x.settled].filter((p): p is string => !!p);
 }
 
-export function EcheancesPage() {
+export function EcheancesPage({ prep }: { prep?: Promise<AgendaPrep[]> } = {}) {
   const store = useAppStore();
   const router = useRouter();
   const netStore = useNetworkStore();
@@ -55,7 +55,7 @@ export function EcheancesPage() {
   const [pasting, setPasting] = useState(false);
   const [editing, setEditing] = useState<Echeance | "new" | null>(null);
 
-  const { available, entries, today } = useAgendaEntries();
+  const { available, entries, today } = useAgendaEntries({ prepPreload: prep });
   const open = upcomingOf(entries, today);
   const listed = listedOf(entries, today);
   const past = behindOf(entries, today);

@@ -83,10 +83,17 @@ export async function readPersonLinks(sb: SupabaseClient): Promise<PersonLinkRow
   }));
 }
 
-export async function readSelfTies(sb: SupabaseClient, orgs: Organization[], groups: Pick<Group, "id" | "name">[]): Promise<SelfTieView[] | null> {
-  const r = await read<{ id: string; organization_id: string | null; relation: string | null; group_id: string | null; city: string | null; source_kind: string }[]>(() =>
+type SelfTieRows = Awaited<ReturnType<typeof readSelfTieRows>>;
+
+/** Les lignes de `self_tie`, sans les noms : la lecture part avec le Réseau, dont elle ne dépend pas. */
+export function readSelfTieRows(sb: SupabaseClient) {
+  return read<{ id: string; organization_id: string | null; relation: string | null; group_id: string | null; city: string | null; source_kind: string }[]>(() =>
     reseauSchema(sb).from("self_tie").select("id, organization_id, relation, group_id, city, source_kind").order("created_at"),
   );
+}
+
+/** Les liens à soi, nommés d'après les organisations et les groupes du Réseau. null : table illisible. */
+export function labelSelfTies(r: SelfTieRows, orgs: Organization[], groups: Pick<Group, "id" | "name">[]): SelfTieView[] | null {
   if (r.error) return null;
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
@@ -151,26 +158,26 @@ export interface PathLoad {
 
 /** Tout ce qu'il faut pour chercher les chemins vers `company`, lu sous la session. null : recherche indisponible (148). */
 export async function readPathInput(sb: SupabaseClient, company: string, today: string): Promise<PathLoad | null> {
-  const keys = await read<{ match_key: string; organization_id: string | null; organization_name: string | null }[]>(() =>
-    sb.rpc("reseau_company_keys", { p_company: company }),
-  );
-  if (keys.error) return null;
-  const targetKeys = [...new Set((keys.data ?? []).map((k) => k.match_key).filter(Boolean))];
-  const matched = (keys.data ?? []).find((k) => k.organization_id);
-
-  const [network, ties, links, aliases] = await Promise.all([
+  // Les clés de l'entreprise partent avec le Réseau, dont elles ne dépendent pas (chantier perf-donnees,
+  // 27/11) : en série, chaque recherche de Chemins payait un aller-retour de plus.
+  const [keys, network, ties, links, aliases, selfRows] = await Promise.all([
+    read<{ match_key: string; organization_id: string | null; organization_name: string | null }[]>(() =>
+      sb.rpc("reseau_company_keys", { p_company: company }),
+    ),
     readNetwork(sb, { links: false }),
     readTies(sb),
     readPersonLinks(sb),
     read<{ organization_id: string; match_key: string }[]>(() => reseauSchema(sb).from("organization_alias").select("organization_id, match_key")),
+    readSelfTieRows(sb),
   ]);
+  if (keys.error) return null;
+  const targetKeys = [...new Set((keys.data ?? []).map((k) => k.match_key).filter(Boolean))];
+  const matched = (keys.data ?? []).find((k) => k.organization_id);
   const aliasRows = (aliases.data ?? []).map((a) => ({ organizationId: a.organization_id, matchKey: a.match_key }));
   const { contacts, groups, organizations } = network.snapshot;
-  const [self, carnet] = await Promise.all([
-    readSelfTies(sb, organizations, groups),
-    // Le carnet des entreprises cibles, et de celles du Réseau (une organisation commune peut faire un pont).
-    readCarnetAt(sb, [...new Set([...targetKeys, ...aliasRows.map((a) => a.matchKey)])]),
-  ]);
+  const self = labelSelfTies(selfRows, organizations, groups);
+  // Le carnet des entreprises cibles, et de celles du Réseau (une organisation commune peut faire un pont).
+  const carnet = await readCarnetAt(sb, [...new Set([...targetKeys, ...aliasRows.map((a) => a.matchKey)])]);
 
   return {
     input: {

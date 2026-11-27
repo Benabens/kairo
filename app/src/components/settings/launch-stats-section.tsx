@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { LaunchStatsResult } from "@/lib/data-actions";
 import { read } from "@/lib/read";
+import { useTakePreload } from "./preload";
 import { dayLabel, DEFINITIONS, ratio } from "@/lib/launch-stats";
 
 const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
@@ -17,15 +18,16 @@ const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
  */
 export function LaunchStatsSection() {
   const [result, setResult] = useState<LaunchStatsResult | null>(null);
+  const takePreload = useTakePreload("launch");
 
   useEffect(() => {
     let live = true;
-    void read("launch-stats").then(
+    void (takePreload() ?? read("launch-stats")).then(
       (r) => { if (live) setResult(r); },
       () => { if (live) setResult({ ok: false, reason: "error" }); },
     );
     return () => { live = false; };
-  }, []);
+  }, [takePreload]);
 
   return (
     <section className="set-sect" id="lancement">

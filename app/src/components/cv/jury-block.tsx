@@ -8,7 +8,7 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { progressOf, revertMessage, targetsSummary, verdictsOf } from "@/lib/cv/adapt";
@@ -38,15 +38,24 @@ function reviewLine(load: Loaded): string | null {
   return left > 0 ? `Jury du ${when} : ${left} correction${left > 1 ? "s" : ""} à décider.` : `Jury du ${when} : tout est décidé, il reste à l'appliquer à ton CV.`;
 }
 
-export function JuryBlock({ hasCv, demo }: { hasCv: boolean; demo: boolean }) {
+/** Lu par la page serveur dès la requête, comme les lignes (`useCv`) : pris une fois, puis on relit. */
+export type JuryPreload = { review: Promise<AdaptLoad>; adaptations: Promise<AdaptedEntry[]> };
+
+export function JuryBlock({ hasCv, demo, preload }: { hasCv: boolean; demo: boolean; preload?: JuryPreload }) {
   const router = useRouter();
   const [load, setLoad] = useState<Loaded | null>(null);
   const [adapted, setAdapted] = useState<AdaptedEntry[]>([]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const first = useRef(preload);
 
   const refresh = useCallback(async () => {
-    const [review, list] = await Promise.all([read("cv-review"), read("cv-adaptations")]);
+    const taken = first.current;
+    first.current = undefined;
+    const [review, list] = await Promise.all([
+      taken ? Promise.resolve(taken.review).catch(() => read("cv-review")) : read("cv-review"),
+      taken ? Promise.resolve(taken.adaptations).catch(() => read("cv-adaptations")) : read("cv-adaptations"),
+    ]);
     if (review.ok) setLoad(review);
     setAdapted(list);
   }, []);

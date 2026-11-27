@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { read } from "@/lib/read";
 import { gmailNeedsReconnect } from "@/lib/mail-gmail";
@@ -8,15 +8,25 @@ import { Icon } from "@/components/ui/icons";
 
 const dismissedKey = (day: string) => `kairo:gmail-reconnect-dismissed:${day}`;
 type Attention = { reconnect: boolean; pending: number } | null;
+type MailAttentionRead = Awaited<ReturnType<typeof read<"mail-attention">>>;
 const MailAttentionContext = createContext<Attention>(null);
 
-export function MailAttentionProvider({ children }: { children: ReactNode }) {
+/**
+ * `preload` : la lecture lancée par le layout du shell avec sa lecture groupée (chantier perf-donnees,
+ * 27/11). Lancée au montage, elle partait ~0,3 s après l'écran, et la carte « e-mails à vérifier »
+ * d'Aujourd'hui apparaissait après coup. Prise une fois ; `null` (lecture échouée) : on relit.
+ */
+export function MailAttentionProvider({ children, preload }: { children: ReactNode; preload?: Promise<MailAttentionRead | null> }) {
   const [attention, setAttention] = useState<Attention>(null);
   const [show, setShow] = useState(false);
+  const first = useRef(preload);
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
   useEffect(() => {
+    const taken = first.current;
+    first.current = undefined;
     // Par une requête ordinaire, pas une action : un clic sur un lien pendant la lecture ne se perd plus.
-    void read("mail-attention").then((state) => {
+    const got = taken ? Promise.resolve(taken).then((s) => s ?? read("mail-attention")) : read("mail-attention");
+    void got.then((state) => {
       const reconnect = gmailNeedsReconnect(state.gmail.box);
       setAttention({ reconnect, pending: state.pending });
       setShow(reconnect && !localStorage.getItem(dismissedKey(day)));

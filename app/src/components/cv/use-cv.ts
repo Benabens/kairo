@@ -13,6 +13,7 @@ import {
   saveSheetAction,
   saveSplitAction,
   updateLineAction,
+  type CvLoad,
   type CvMode,
 } from "@/lib/cv/actions";
 import { read } from "@/lib/read";
@@ -36,13 +37,22 @@ export interface CvState {
 
 export const isPending = (l: CvRow): boolean => Boolean(l.requestedAt) && (!l.proposalAt || l.proposalAt < l.requestedAt!);
 
-export function useCv() {
+/**
+ * `preloaded` : la lecture lancée par la page serveur dès la requête (chantier perf-donnees, 27/11) —
+ * elle part avec l'écran au lieu d'attendre son montage, et un écran repris du cache des écrans
+ * (30 s) s'affiche sans squelette. Prise une fois ; ensuite, ou si elle échoue, on relit.
+ */
+export function useCv(preloaded?: Promise<CvLoad>) {
   const [state, setState] = useState<CvState>({ ready: false, error: null, mode: "demo", hasPdf: false, lines: [], chats: {}, chatOpen: false });
   const live = useRef(state);
   live.current = state;
+  const first = useRef(preloaded);
 
   const reload = useCallback(async (scope: "all" | "queue" = "all") => {
-    const got = await read("cv");
+    const taken = first.current;
+    first.current = undefined;
+    // Promesse reçue du serveur : un « thenable » de React, refait en vraie promesse.
+    const got = taken ? await Promise.resolve(taken).catch(() => read("cv")) : await read("cv");
     if (scope === "queue") {
       // Relecture de la file : seules les colonnes du worker sont reprises. La fiche et le texte
       // restent ceux de l'écran — une relecture tombée pendant un enregistrement ne remet jamais

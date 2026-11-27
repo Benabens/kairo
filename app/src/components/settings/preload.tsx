@@ -13,7 +13,8 @@
  */
 import { createContext, useCallback, useContext, useRef, type ReactNode } from "react";
 import type { ConnectedAppsState } from "@/lib/oauth-consent";
-import type { BillingSummary } from "@/lib/data-actions";
+import type { McpPreferenceState } from "@/lib/mcp-preference";
+import type { ApplyStatsResult, BillingSummary, LaunchStatsResult, SentinelRunsResult } from "@/lib/data-actions";
 import type { GmailState } from "@/lib/mail-gmail";
 import type { SourcesState } from "@/lib/sources";
 import type { DocumentsLoad } from "@/lib/copilot-documents-actions";
@@ -26,6 +27,15 @@ export type SettingsPreload = {
   billing: Promise<BillingSummary>;
   /** Lu par le store partagé des documents (`components/copilot/documents.tsx`), pas par une section. */
   documents: Promise<DocumentsLoad>;
+  /**
+   * Chantier perf-donnees (27/11) : ces quatre-là partaient au montage de leur section, après la page
+   * (2 à 3 vagues de plus, ~0,5 s sur le banc). Les trois du propriétaire ne sont lues que pour lui.
+   */
+  mcp: Promise<McpPreferenceState>;
+  launch: Promise<LaunchStatsResult>;
+  sentinel: Promise<SentinelRunsResult>;
+  /** La période par défaut de la section (30 jours) ; une autre période se relit. */
+  applyStats: Promise<ApplyStatsResult>;
 };
 
 type Taken = { [K in keyof SettingsPreload]?: SettingsPreload[K] };

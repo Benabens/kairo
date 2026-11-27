@@ -21,7 +21,7 @@ import { TodayNetwork } from "@/components/reseau/today-network";
 import { PageTools } from "@/components/shell/topbar";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
 import { useAgendaEntries } from "@/components/agenda/use-agenda";
-import { dueSoon, shortWhen, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
+import { dueSoon, shortWhen, todayAgenda, type AgendaEntry, type AgendaPrep } from "@/lib/agenda/agenda";
 import { isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import {
   bestOffers,
@@ -70,7 +70,7 @@ const AGENDA_ICON: Record<AgendaKind, IconName> = { interview: "users", test: "n
 const PROGRESS_SHOWN = 7;
 const DEADLINES_SHOWN = 7;
 
-export function Today({ seed = null }: { seed?: TodaySlice | null }) {
+export function Today({ seed = null, prep }: { seed?: TodaySlice | null; prep?: Promise<AgendaPrep[]> }) {
   const state = useAppState();
   const store = useAppStore();
   const netStore = useNetworkStore();
@@ -135,7 +135,7 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
   // échéances du compte, les rappels du Réseau, les leviers, les rappels de préparation —, au jour
   // du fuseau du compte. Ni les dates limites des offres (l'Inbox les filtre) ni une échéance
   // passée (décisions de Ben du 28/10).
-  const agendaSource = useAgendaEntries();
+  const agendaSource = useAgendaEntries({ prepPreload: prep });
   const soon = useMemo(() => dueSoon(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
   const agenda = useMemo(() => todayAgenda(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
   const openEntry = (open: AgendaEntry["open"] | AgendaItem["open"]) => {
