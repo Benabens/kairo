@@ -10,7 +10,7 @@
  * granularité du relatif est la journée ("hier", "il y a 3 j"), pas l'heure.
  */
 import { MOCK_NOW_MS } from "./mock-data";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 
 const PARIS_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
 

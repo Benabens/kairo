@@ -9,7 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { GMAIL_BACK_COOKIE, GMAIL_STATE_COOKIE, gmailReturnPath, scopeIsReadOnly, type ConnectResult } from "@/lib/mail-gmail";
 import { exchangeCode, gmailAddress, gmailConfig, readAttempt, revokeToken, sealToken } from "@/lib/mail-gmail-server";
 import { logEvent } from "@/lib/log";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";

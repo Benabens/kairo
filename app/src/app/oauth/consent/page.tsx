@@ -15,7 +15,7 @@ import {
   type ConsentView,
 } from "@/lib/oauth-consent";
 import { PAYWALL_PATH } from "@/lib/paywall";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 import { ConsentActions } from "./consent-actions";
 import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";

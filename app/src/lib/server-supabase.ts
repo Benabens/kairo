@@ -8,7 +8,7 @@ import "server-only";
 import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { devAuthEnabled } from "./dev-auth";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 

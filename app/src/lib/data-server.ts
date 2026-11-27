@@ -44,7 +44,7 @@ import { MOCK_OFFER_EXPIRIES, MOCK_OPPORTUNITIES } from "./mock-data";
 import type { OfferExpiry } from "./offer-health";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { withApplyCloudDemo } from "./apply-cloud-demo";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import type { SessionUser } from "./user";

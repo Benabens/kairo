@@ -25,10 +25,13 @@ const outfit = Outfit({
   subsets: ["latin"],
   display: "swap",
 });
+// Pas préchargée (chantier chargement, 27/11/2026) : elle ne sert qu'aux blocs de code, absents du premier écran ;
+// la précharger mettait 32 Ko de plus en tête de chaque page, connexion comprise, devant la CSS et le JS.
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jbmono",
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
 // URL de base pour résoudre les chemins Open Graph en absolu (og:image doit être

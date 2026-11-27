@@ -8,7 +8,7 @@
  */
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { getSupabase } from "@/lib/supabase";
+import { browserSupabase } from "@/lib/supabase-env";
 import { captureProblem } from "@/lib/interviews/captures";
 import { deleteCaptureAction, prepareCaptureAction } from "@/lib/interviews/actions";
 import { CAPTURE_BUCKET, type Capture } from "@/lib/interviews/model";
@@ -52,8 +52,12 @@ export function CaptureStrip({
         toast.error(prepared.error);
         break;
       }
-      const { error } = await getSupabase().storage.from(CAPTURE_BUCKET).upload(prepared.value.path, file, { contentType: file.type, upsert: false });
-      if (error) {
+      // Le client du navigateur est chargé à part : un import raté (hors ligne, version retirée) suit le même chemin
+      // qu'un envoi raté (ligne préparée retirée, bouton rendu).
+      const sent = await browserSupabase()
+        .then((sb) => sb.storage.from(CAPTURE_BUCKET).upload(prepared.value.path, file, { contentType: file.type, upsert: false }))
+        .catch((error: unknown) => ({ error }));
+      if (sent.error) {
         await deleteCaptureAction(prepared.value.id);
         toast.error("La capture n'a pas pu être envoyée. Réessaie.");
         continue;

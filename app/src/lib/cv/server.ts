@@ -10,7 +10,7 @@ import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { devAuthEnabled } from "../dev-auth";
 import { logEvent } from "../log";
-import { supabaseConfigured } from "../supabase";
+import { supabaseConfigured } from "../supabase-env";
 import { createServerSupabase } from "../supabase-server";
 
 export type Done = { ok: true } | { ok: false; error: string };

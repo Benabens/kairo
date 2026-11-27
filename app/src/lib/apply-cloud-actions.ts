@@ -28,7 +28,7 @@ import {
 import { isOwner } from "./owner";
 import { devAuthEnabled } from "./dev-auth";
 import { SealError, loadKey, seal, unseal } from "./sealed";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { createServerSupabase } from "./supabase-server";
 
 const DOCUMENTS = "apply-documents";

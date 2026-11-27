@@ -18,7 +18,7 @@ import { CONSENT_RETURN_COOKIE } from "@/lib/oauth-consent";
 import { turnstileSiteKey } from "@/lib/captcha";
 import { CAPTCHA_PENDING, LOGIN_URL_ERRORS, magicLinkErrorMessage, SIGNUP_CLOSED } from "@/lib/login-errors";
 import { siteUrl } from "@/lib/site-url";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export interface LoginState {

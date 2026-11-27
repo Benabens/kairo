@@ -28,3 +28,8 @@ Le pendant côté base : `app/src/lib/__tests__/inbox-view-sql.test.mts` (RPC SQ
 local — voir son en-tête).
 
 Chiffres du 01/10/2026 : `docs/perf-2026-10.md` ; du 26/10 : `docs/perf-2610/RAPPORT.md`.
+
+Chargement (27/11/2026, `docs/perf-chargement/RAPPORT.md`), sur le banc `fluidite-bench.sh` (build de production) :
+`chargement-lighthouse.mjs <base> <sortie> [passes] [mobile|desktop|both] [écrans…]` (Lighthouse 12, 4G simulée, cache
+vidé, session gardée ; `npm i --no-save lighthouse@12 puppeteer-core`) et `chargement-verif.mjs [base]` (palette ⌘K,
+fiche d'offre et fiche contact s'ouvrent, au repos et tout de suite, sans erreur de la page).

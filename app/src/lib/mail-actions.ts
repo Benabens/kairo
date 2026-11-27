@@ -40,7 +40,7 @@ import {
 import { GMAIL_OFF, type GmailState } from "./mail-gmail";
 import { gmailConfig } from "./mail-gmail-server";
 import { mailForwardDomain, mailForwardEnabled } from "./mail-inbound";
-import { supabaseConfigured } from "./supabase";
+import { supabaseConfigured } from "./supabase-env";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import type { Application, ApplicationEvent, Opportunity } from "./types";

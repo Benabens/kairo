@@ -15,7 +15,7 @@ import { withClockSkewRetry } from "../auth-retry";
 import { supabaseOpportunitiesByIds, toOpportunity, type OpportunityRow } from "../data";
 import { devAuthEnabled } from "../dev-auth";
 import { MOCK_OPPORTUNITIES } from "../mock-data";
-import { supabaseConfigured } from "../supabase";
+import { supabaseConfigured } from "../supabase-env";
 import { createDevOwnerSupabase } from "../supabase-dev";
 import { createServerSupabase } from "../supabase-server";
 import type { Opportunity } from "../types";

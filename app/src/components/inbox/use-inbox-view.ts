@@ -29,7 +29,7 @@ import {
 } from "@/lib/inbox-view";
 import { localApplyStanding, MOCK_APPLY_POLICIES } from "@/lib/apply-standing-local";
 import { selectInboxDelta, useAppState, useAppStore } from "@/lib/store";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 
 interface Loaded {
   key: string;

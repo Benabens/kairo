@@ -7,7 +7,7 @@
  * renvoyés, jamais levés (Next masque le message d'une erreur levée en production).
  */
 import { decideConsent, parseAuthorizationId, parseDecision, type DecisionResult } from "@/lib/oauth-consent";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export async function decideConsentAction(authorizationId: string, decision: string): Promise<DecisionResult> {
