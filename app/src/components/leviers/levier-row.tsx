@@ -35,6 +35,7 @@ import {
 } from "@/lib/leviers/levier";
 import type { Opportunity } from "@/lib/types";
 import { AreaEditor, Chip, Editable, GroupEditor, SelectEditor, TextEditor, type CloseEditor } from "./editable";
+import { Fold } from "@/components/ui/fold";
 
 const KIND_OPTIONS = LEVIER_KINDS.map((k) => (
   <option key={k} value={k}>
@@ -170,116 +171,114 @@ export function LevierRow({
         </div>
       </div>
 
-      <div id={detailsId} className="lv-details" hidden={!expanded}>
-        {expanded ? (
-          <>
-            <dl className="lv-props">
-              <div className="lv-prop">
-                <dt>Type</dt>
-                <dd>
-                  <Editable
-                    label="Type"
-                    describedBy={hintId}
-                    editor={(close) => (
-                      <SelectEditor<LevierKind> label="Type du levier" value={l.kind} close={close} onSave={(kind) => onSave({ kind })}>
-                        {KIND_OPTIONS}
-                      </SelectEditor>
-                    )}
-                  >
-                    {KIND_LABEL[l.kind]}
-                  </Editable>
-                </dd>
-              </div>
-              <div className="lv-prop">
-                <dt>Sert pour</dt>
-                <dd>
-                  <Editable
-                    label="Sert pour"
-                    empty={pour.length === 0}
-                    describedBy={hintId}
-                    editor={(close) => <ForEditor levier={l} choices={choices} close={close} onSave={onSave} />}
-                  >
-                    {pour.length ? pour.join(", ") : "Aucune entreprise ni candidature"}
-                  </Editable>
-                </dd>
-              </div>
-              {prep.length ? (
-                <div className="lv-prop">
-                  <dt>Préparation</dt>
-                  <dd className="lv-prep">
-                    {prep.map((p) => (
-                      <Link key={p.href} className="tlink" href={p.href}>
-                        {p.name}
-                      </Link>
-                    ))}
-                  </dd>
-                </div>
-              ) : null}
-              <div className="lv-prop">
-                <dt>Lié à</dt>
-                <dd className="lv-with-open">
-                  <Editable
-                    label="Lié à"
-                    empty={!linked}
-                    describedBy={hintId}
-                    editor={(close) => <LinkedEditor levier={l} choices={choices} linkedLabel={linked?.label ?? null} close={close} onSave={onSave} />}
-                  >
-                    {linked ? linked.label : "Rien dans Kairo"}
-                  </Editable>
-                  {linked ? <LinkedOpen levier={l} linked={linked} /> : null}
-                </dd>
-              </div>
-              <div className="lv-prop">
-                <dt>Lien</dt>
-                <dd className="lv-with-open">
-                  <Editable
-                    label="Lien"
-                    empty={!l.link}
-                    describedBy={hintId}
-                    editor={(close) => (
-                      <TextEditor
-                        label="Lien (adresse web)"
-                        type="url"
-                        initial={l.link ?? ""}
-                        max={LINK_MAX}
-                        placeholder="https://…"
-                        validate={(v) => (!v || isWebLink(v) ? null : "Lien invalide : l'adresse commence par https://.")}
-                        close={close}
-                        onSave={(link) => onSave({ link: link || null })}
-                      />
-                    )}
-                  >
-                    {l.link ? hostOf(l.link) : "Aucun lien"}
-                  </Editable>
-                </dd>
-              </div>
-              <div className="lv-prop lv-prop-wide">
-                <dt>Note</dt>
-                <dd>
-                  <Editable
-                    label="Note"
-                    className="lv-note"
-                    empty={!l.note}
-                    describedBy={hintId}
-                    editor={(close) => (
-                      <AreaEditor label="Note" initial={l.note ?? ""} max={NOTE_MAX} placeholder="Où tu en es, ce que tu en retires…" close={close} onSave={(note) => onSave({ note: note || null })} />
-                    )}
-                  >
-                    {l.note ?? "Aucune note"}
-                  </Editable>
-                </dd>
-              </div>
-            </dl>
-            <div className="lv-details-foot">
-              <span className="lv-added">Ajouté le {formatDateShort(l.createdAt)}</span>
-              <button type="button" className="btn btn-subtle btn-sm lv-delete" onClick={onRemove}>
-                <Icon name="trash" size={13} />
-                Supprimer
-              </button>
+      <Fold open={expanded}>
+        <div id={detailsId} className="lv-details">
+          <dl className="lv-props">
+            <div className="lv-prop">
+              <dt>Type</dt>
+              <dd>
+                <Editable
+                  label="Type"
+                  describedBy={hintId}
+                  editor={(close) => (
+                    <SelectEditor<LevierKind> label="Type du levier" value={l.kind} close={close} onSave={(kind) => onSave({ kind })}>
+                      {KIND_OPTIONS}
+                    </SelectEditor>
+                  )}
+                >
+                  {KIND_LABEL[l.kind]}
+                </Editable>
+              </dd>
             </div>
-          </>
-        ) : null}
-      </div>
+            <div className="lv-prop">
+              <dt>Sert pour</dt>
+              <dd>
+                <Editable
+                  label="Sert pour"
+                  empty={pour.length === 0}
+                  describedBy={hintId}
+                  editor={(close) => <ForEditor levier={l} choices={choices} close={close} onSave={onSave} />}
+                >
+                  {pour.length ? pour.join(", ") : "Aucune entreprise ni candidature"}
+                </Editable>
+              </dd>
+            </div>
+            {prep.length ? (
+              <div className="lv-prop">
+                <dt>Préparation</dt>
+                <dd className="lv-prep">
+                  {prep.map((p) => (
+                    <Link key={p.href} className="tlink" href={p.href}>
+                      {p.name}
+                    </Link>
+                  ))}
+                </dd>
+              </div>
+            ) : null}
+            <div className="lv-prop">
+              <dt>Lié à</dt>
+              <dd className="lv-with-open">
+                <Editable
+                  label="Lié à"
+                  empty={!linked}
+                  describedBy={hintId}
+                  editor={(close) => <LinkedEditor levier={l} choices={choices} linkedLabel={linked?.label ?? null} close={close} onSave={onSave} />}
+                >
+                  {linked ? linked.label : "Rien dans Kairo"}
+                </Editable>
+                {linked ? <LinkedOpen levier={l} linked={linked} /> : null}
+              </dd>
+            </div>
+            <div className="lv-prop">
+              <dt>Lien</dt>
+              <dd className="lv-with-open">
+                <Editable
+                  label="Lien"
+                  empty={!l.link}
+                  describedBy={hintId}
+                  editor={(close) => (
+                    <TextEditor
+                      label="Lien (adresse web)"
+                      type="url"
+                      initial={l.link ?? ""}
+                      max={LINK_MAX}
+                      placeholder="https://…"
+                      validate={(v) => (!v || isWebLink(v) ? null : "Lien invalide : l'adresse commence par https://.")}
+                      close={close}
+                      onSave={(link) => onSave({ link: link || null })}
+                    />
+                  )}
+                >
+                  {l.link ? hostOf(l.link) : "Aucun lien"}
+                </Editable>
+              </dd>
+            </div>
+            <div className="lv-prop lv-prop-wide">
+              <dt>Note</dt>
+              <dd>
+                <Editable
+                  label="Note"
+                  className="lv-note"
+                  empty={!l.note}
+                  describedBy={hintId}
+                  editor={(close) => (
+                    <AreaEditor label="Note" initial={l.note ?? ""} max={NOTE_MAX} placeholder="Où tu en es, ce que tu en retires…" close={close} onSave={(note) => onSave({ note: note || null })} />
+                  )}
+                >
+                  {l.note ?? "Aucune note"}
+                </Editable>
+              </dd>
+            </div>
+          </dl>
+          <div className="lv-details-foot">
+            <span className="lv-added">Ajouté le {formatDateShort(l.createdAt)}</span>
+            <button type="button" className="btn btn-subtle btn-sm lv-delete" onClick={onRemove}>
+              <Icon name="trash" size={13} />
+              Supprimer
+            </button>
+          </div>
+        </div>
+      </Fold>
     </li>
   );
 }

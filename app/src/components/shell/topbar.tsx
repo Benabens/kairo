@@ -11,7 +11,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
-import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
+import type { BillingSummary } from "@/lib/data-actions";
+import { read } from "@/lib/read";
 import { useAppState } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
@@ -59,7 +60,7 @@ function QuotaChip() {
   useEffect(() => {
     if (state.owner) return;
     let alive = true;
-    void fetchBillingSummary().then((v) => alive && setS(v)).catch(() => undefined);
+    void read("billing-summary").then((v) => alive && setS(v)).catch(() => undefined);
     return () => {
       alive = false;
     };

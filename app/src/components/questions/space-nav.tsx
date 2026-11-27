@@ -13,8 +13,8 @@
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { filterQuery, listHref, sameCompany, UNTAGGED, type Facet, type Facets } from "@/lib/questions/bank";
-import { EMPTY_FILTER, type BankFilter, type BankSort } from "@/lib/questions/model";
+import { filterQuery } from "@/lib/questions/bank";
+import { EMPTY_FILTER } from "@/lib/questions/model";
 import { SPACE_LABELS, SPACES, type Space } from "@/lib/training/plan";
 
 /** L'adresse de l'espace Entraînement (« Où j'en suis »). */
@@ -62,7 +62,8 @@ export function SpaceFrame({
   /** Sur la fiche d'un entretien : les espaces mènent aux questions de son entreprise. */
   company?: string;
   browse?: ReactNode;
-  browseLabel?: string | null;
+  /** Après « Parcourir les questions » : le filtre posé (« · C++ »), lu dans l'adresse. */
+  browseLabel?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -87,7 +88,7 @@ export function SpaceFrame({
               <div className="ivq-facets">{browse}</div>
               <details className="ivq-browse">
                 <summary>
-                  Parcourir les questions{browseLabel ? <b> · {browseLabel}</b> : null}
+                  Parcourir les questions{browseLabel}
                 </summary>
                 {browse}
               </details>
@@ -130,81 +131,12 @@ export function TrainingFrame({
   current: TrainingSection;
   counts?: SpaceCounts;
   browse?: ReactNode;
-  browseLabel?: string | null;
+  browseLabel?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <SpaceFrame current={current} counts={counts} browse={browse} browseLabel={browseLabel}>
       {children}
     </SpaceFrame>
-  );
-}
-
-function FacetLink({ facet, href, on, dim }: { facet: Facet; href: string; on: boolean; dim?: boolean }) {
-  return (
-    <li>
-      <Link href={href} aria-current={on ? "true" : undefined} className={`${on ? "on" : ""}${dim ? " dim" : ""}`.trim() || undefined}>
-        <span className="lbl">{facet.label}</span>
-        <span className="n">{facet.count}</span>
-      </Link>
-    </li>
-  );
-}
-
-/**
- * Les compteurs de la banque, les topics d'abord. Un clic pose (ou retire) ce filtre et garde
- * les autres.
- */
-export function BankFacets({ facets, filter, sort }: { facets: Facets; filter: BankFilter; sort: BankSort }) {
-  const toggle = (patch: Partial<BankFilter>, on: boolean): string => {
-    const key = Object.keys(patch)[0] as keyof BankFilter;
-    return listHref({ ...filter, ...(on ? { [key]: null } : patch) }, sort);
-  };
-  const topic = (t: Facet, dim?: boolean) => (
-    <FacetLink key={t.key} facet={t} href={toggle({ tag: t.key }, filter.tag === t.key)} on={filter.tag === t.key} dim={dim} />
-  );
-  return (
-    <>
-      {facets.mine.length ? (
-        <section className="ivq-group" aria-label="Ton profil">
-          <h2>Ton profil</h2>
-          <ul>{facets.mine.map((t) => topic(t, t.count === 0))}</ul>
-        </section>
-      ) : null}
-      {facets.others.length || facets.untagged ? (
-        <section className="ivq-group" aria-label="Compétences">
-          <h2>{facets.mine.length ? "Autres compétences" : "Compétences"}</h2>
-          <ul>
-            {facets.others.map((t) => topic(t))}
-            {facets.untagged ? topic({ key: UNTAGGED, label: "Sans compétence", count: facets.untagged }, true) : null}
-          </ul>
-        </section>
-      ) : null}
-      <section className="ivq-group" aria-label="Type d'épreuve">
-        <h2>Type d&apos;épreuve</h2>
-        <ul>
-          {facets.kinds.map((k) => (
-            <FacetLink key={k.key} facet={k} href={toggle({ kind: k.key }, filter.kind === k.key)} on={filter.kind === k.key} />
-          ))}
-        </ul>
-      </section>
-      <section className="ivq-group" aria-label="Entreprises">
-        <h2>Entreprises</h2>
-        <ul>
-          {facets.companies.map((c) => {
-            const on = filter.company !== null && sameCompany(c.label, filter.company);
-            return <FacetLink key={c.key} facet={c} href={toggle({ company: c.label }, on)} on={on} />;
-          })}
-        </ul>
-      </section>
-      <section className="ivq-group" aria-label="État">
-        <h2>État</h2>
-        <ul>
-          {facets.status.map((s) => (
-            <FacetLink key={s.key} facet={s} href={toggle({ status: s.key }, filter.status === s.key)} on={filter.status === s.key} />
-          ))}
-        </ul>
-      </section>
-    </>
   );
 }

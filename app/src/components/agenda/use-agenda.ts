@@ -17,7 +17,7 @@ import { echeancesFromTimeline } from "@/lib/agenda/timeline";
 import { DEFAULT_TIME_ZONE, todayIn } from "@/lib/agenda/when";
 import type { AgendaReminder } from "@/lib/dashboard";
 import { referenceNowMs } from "@/lib/format";
-import { fetchPrepReminders } from "@/lib/prep/actions";
+import { read } from "@/lib/read";
 import { selectReminders, useNetworkState } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
 
@@ -62,7 +62,7 @@ let prepRead: { at: number; rows: Promise<AgendaPrep[]> } | null = null;
 
 function readPrep(): Promise<AgendaPrep[]> {
   if (!prepRead || Date.now() - prepRead.at > PREP_TTL_MS) {
-    prepRead = { at: Date.now(), rows: fetchPrepReminders().catch(() => NO_PREP) };
+    prepRead = { at: Date.now(), rows: read("prep-reminders").catch(() => NO_PREP) };
   }
   return prepRead.rows;
 }

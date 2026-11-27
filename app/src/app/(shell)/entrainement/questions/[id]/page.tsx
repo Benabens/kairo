@@ -32,7 +32,7 @@ export default async function QuestionRoute({
   const suggestions = [...new Set([...TAGS.map((t) => t.label), ...created])].sort((a, b) => a.localeCompare(b, "fr"));
   return (
     // La colonne montre l'espace d'où l'on vient, sinon celui de la question.
-    <BankFrame bank={bank} filter={filter} sort={sort} current={filter.space ?? question.space}>
+    <BankFrame bank={bank} filter={filter} current={filter.space ?? question.space}>
       <QuestionFiche
         key={question.id}
         question={question}

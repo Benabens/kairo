@@ -37,6 +37,12 @@ const pythonWorkerPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Chaque écran déjà vu ou préchargé reste 30 s dans le navigateur : y revenir ne repasse pas par
+    // le serveur. `static` borne aussi les préchargements complets (survol, 5 min par défaut). Toute
+    // écriture du compte vide ce cache sur-le-champ : lib/screen-cache.ts.
+    staleTimes: { dynamic: 30, static: 30 },
+  },
   async headers() {
     return [
       {

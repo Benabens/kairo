@@ -3,9 +3,10 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AGGREGATOR_LABELS, aggregatorOf, PLATFORM_LABELS, platformOfOffer } from "@/lib/ats";
-import { fetchOfficialForm, saveOfficialForm, type OfficialFormState } from "@/lib/data-actions";
+import { saveOfficialForm, type OfficialFormState } from "@/lib/data-actions";
 import { officialUrlProblem, webSearchUrl } from "@/lib/official-form";
 import type { Application, Opportunity } from "@/lib/types";
+import { read } from "@/lib/read";
 
 /** Une adresse, dite courte : son hôte et le début de son chemin. */
 function shortUrl(url: string): string {
@@ -36,7 +37,7 @@ export function OfficialForm({ opp, app }: { opp: Opportunity; app: Application 
   useEffect(() => {
     let live = true;
     setState(null);
-    void fetchOfficialForm(app.id, opp.id).then((s) => { if (live) setState(s); }, () => undefined);
+    void read("official-form", app.id, opp.id).then((s) => { if (live) setState(s); }, () => undefined);
     return () => { live = false; };
   }, [app.id, opp.id]);
 

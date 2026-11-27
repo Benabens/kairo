@@ -13,7 +13,6 @@ import { formatDateFull } from "@/lib/format";
 import { companyHue, companyInitials } from "@/lib/logo";
 import {
   addResourceAction,
-  captureUrlsAction,
   deleteInterviewAction,
   deleteResourceAction,
   patchInterviewAction,
@@ -30,6 +29,7 @@ import { ExerciseForm, ExerciseItem } from "./exercise-item";
 import { InterviewForm } from "./interview-form";
 import { CaptureStrip } from "./capture-strip";
 import { OfferLink } from "@/components/ui/offer-link";
+import { read } from "@/lib/read";
 
 /** Les URL signées vivent 5 minutes : au-delà de 4, on en redemande. */
 const URL_FRESH_MS = 4 * 60_000;
@@ -52,7 +52,7 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
     if (rec.captures.length === 0) return;
     if (!force && Date.now() - signedAt.current < URL_FRESH_MS) return;
     signedAt.current = Date.now();
-    const res = await captureUrlsAction(interview.id);
+    const res = await read("capture-urls", interview.id);
     if (res.ok) setUrls(res.value);
   }, [interview.id, rec.captures.length]);
 

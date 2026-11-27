@@ -52,6 +52,7 @@ import type { Kind, Opportunity } from "@/lib/types";
 import { useInboxView } from "./use-inbox-view";
 import { requestFicheAction } from "@/lib/fiche-intent";
 import { PageTools } from "@/components/shell/topbar";
+import { Fold } from "@/components/ui/fold";
 
 const HORIZON_GLYPH = (
   <svg className="glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -548,38 +549,40 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                     <span className="n">{formatCount(g.count)}</span>
                     {g.beyond ? <span className="later">plus bas — « Afficher plus »</span> : null}
                   </button>
-                  {g.shown.map((o, i) => (
-                    <FeedRow
-                      key={o.id}
-                      index={startIndex + i}
-                      entering={entering}
-                      opp={o}
-                      fresh={selectIsNew(state, o)}
-                      process={processOf(o.company, state.companyProcesses)}
-                      mark={markOf(o)}
-                      standing={view?.standing?.[o.id] ?? null}
-                      sel={o.id === selId}
-                      leaving={leaving}
-                      onOpen={() => store.openDrawer(o.id)}
-                      onSelect={() => setSelId(o.id)}
-                      onLike={() => triage(o.id, "like")}
-                      onSkip={() => triage(o.id, "skip")}
-                      onApply={() => {
-                        requestFicheAction(o.id, "open_copilot");
-                        store.openDrawer(o.id);
-                      }}
-                    />
-                  ))}
-                  {g.key === lastShownKey && moreCount > 0 ? (
-                    <button
-                      className="btn btn-ghost btn-sm feed-more"
-                      disabled={loading}
-                      onClick={() => setLimit((l) => l + INBOX_PAGE)}
-                    >
-                      {loading ? "Chargement…" : `Afficher ${formatCount(Math.min(INBOX_PAGE, moreCount))} de plus`}
-                      <span className="mono">· {formatCount(moreCount)} restants</span>
-                    </button>
-                  ) : null}
+                  <Fold open={!g.collapsed}>
+                    {g.shown.map((o, i) => (
+                      <FeedRow
+                        key={o.id}
+                        index={startIndex + i}
+                        entering={entering}
+                        opp={o}
+                        fresh={selectIsNew(state, o)}
+                        process={processOf(o.company, state.companyProcesses)}
+                        mark={markOf(o)}
+                        standing={view?.standing?.[o.id] ?? null}
+                        sel={o.id === selId}
+                        leaving={leaving}
+                        onOpen={() => store.openDrawer(o.id)}
+                        onSelect={() => setSelId(o.id)}
+                        onLike={() => triage(o.id, "like")}
+                        onSkip={() => triage(o.id, "skip")}
+                        onApply={() => {
+                          requestFicheAction(o.id, "open_copilot");
+                          store.openDrawer(o.id);
+                        }}
+                      />
+                    ))}
+                    {g.key === lastShownKey && moreCount > 0 ? (
+                      <button
+                        className="btn btn-ghost btn-sm feed-more"
+                        disabled={loading}
+                        onClick={() => setLimit((l) => l + INBOX_PAGE)}
+                      >
+                        {loading ? "Chargement…" : `Afficher ${formatCount(Math.min(INBOX_PAGE, moreCount))} de plus`}
+                        <span className="mono">· {formatCount(moreCount)} restants</span>
+                      </button>
+                    ) : null}
+                  </Fold>
                 </div>
               );
             })

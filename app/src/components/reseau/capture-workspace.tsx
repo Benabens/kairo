@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useSearchParams } from "next/navigation";
 import { openOnKey, useEntrance } from "@/components/ui/atoms";
-import { fetchCaptureHistory } from "@/lib/reseau/actions";
 import type { CaptureHistoryItem } from "@/lib/reseau/capture";
 import { shortDate } from "@/lib/reseau/dates";
 import { todayIso } from "@/lib/reseau/labels";
@@ -18,6 +17,7 @@ import { selectContact, useNetworkState, useNetworkStore } from "@/lib/reseau/st
 import { useAppState } from "@/lib/store";
 import { CaptureFlow } from "./capture-flow";
 import { Avatar } from "./ui";
+import { read } from "@/lib/read";
 
 export function CaptureWorkspace() {
   // La lecture par l'IA de la Capture est réservée au propriétaire (api/reseau/extract).
@@ -32,7 +32,7 @@ export function CaptureWorkspace() {
   const [historyError, setHistoryError] = useState<string | null>(null);
 
   const loadHistory = useCallback(async () => {
-    const r = await fetchCaptureHistory(20).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    const r = await read("capture-history", 20).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
     if (r.ok) {
       setHistory(r.items);
       setHistoryError(null);

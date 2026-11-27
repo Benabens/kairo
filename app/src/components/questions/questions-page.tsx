@@ -14,7 +14,9 @@ import { companyHue, companyInitials } from "@/lib/logo";
 import { KIND_LABELS } from "@/lib/interviews/model";
 import { applyFilter, filterQuery, isFiltered, SERIES_SIZE, sortBank, topicGroups, UNTAGGED } from "@/lib/questions/bank";
 import { EMPTY_FILTER, REVIEW_LABELS, type BankFilter, type BankSort, type Question } from "@/lib/questions/model";
+import type { Space } from "@/lib/training/plan";
 import { TRAINING } from "./space-nav";
+import { FilterLink, replaceQuery, useBankFilter } from "./bank-url";
 import { onControl, typingIn } from "@/lib/questions/keys";
 import { tagLabel } from "@/lib/questions/tags";
 import { Icon } from "@/components/ui/icons";
@@ -39,8 +41,7 @@ function reviewedLabel(q: Question): string {
 
 export function QuestionsPage({
   questions,
-  filter,
-  sort,
+  space,
   stateAvailable,
   profileKeys,
   title = "Questions",
@@ -51,8 +52,8 @@ export function QuestionsPage({
   children,
 }: {
   questions: Question[];
-  filter: BankFilter;
-  sort: BankSort;
+  /** L'espace du chemin (`/entrainement/fit`) ; le reste du filtre et le tri se lisent dans l'adresse. */
+  space?: Space;
   stateAvailable: boolean;
   /** Les compétences du profil candidat : mises en avant sur chaque question. */
   profileKeys: string[];
@@ -69,6 +70,7 @@ export function QuestionsPage({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { filter, sort } = useBankFilter(space);
   const [q, setQ] = useState(filter.q);
   const [sel, setSel] = useState(-1);
   const search = useRef<HTMLInputElement>(null);
@@ -85,18 +87,25 @@ export function QuestionsPage({
   const rank = useMemo(() => new Map(shown.map((x, i) => [x.id, i])), [shown]);
   const at = (id: string) => rank.get(id) ?? -1;
   const query = filterQuery(live, sort);
-  // Les liens de la page : l'espace est dans le chemin (`/entrainement/fit`), pas dans la requête.
-  const here = (f: BankFilter, s: BankSort) => `${pathname}${filterQuery({ ...f, space: null }, s)}`;
+  // Les liens de la page : l'espace est dans le chemin (`/entrainement/fit`), pas dans la requête ; sur
+  // « Toutes les questions », un `?espace=` reçu reste (il fixe la colonne rendue au serveur ; le
+  // changer, c'est une navigation ordinaire : `FilterLink`).
+  const here = (f: BankFilter, s: BankSort) => `${pathname}${filterQuery({ ...f, space: space ? null : f.space }, s)}`;
   const hrefOf = useCallback((id: string) => `${TRAINING}/questions/${id}${query}`, [query]);
   const seriesCount = Math.min(sessionCount ?? shown.length, SERIES_SIZE);
+  // Un autre filtre ou un autre tri : la liste se fond (opacité, --t-med) au lieu de sauter. La
+  // frappe dans la recherche, elle, ne rejoue rien ; le premier affichage non plus.
+  const listKey = filterQuery({ ...filter, q: "" }, sort);
+  const [firstListKey] = useState(listKey);
 
-  // La recherche suit l'adresse (partageable, gardée au retour d'une fiche), sans recharger.
+  // La recherche suit l'adresse (partageable, gardée au retour d'une fiche), sans recharger ni
+  // redemander la page : la banque entière est là.
   useEffect(() => {
     const t = setTimeout(() => {
-      if (q !== filter.q) router.replace(`${pathname}${filterQuery({ ...filter, space: null, q }, sort)}`, { scroll: false });
+      if (q !== filter.q) replaceQuery(`${pathname}${filterQuery({ ...filter, space: space ? null : filter.space, q }, sort)}`);
     }, 250);
     return () => clearTimeout(t);
-  }, [q, filter, sort, pathname, router]);
+  }, [q, filter, sort, pathname, space]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -194,9 +203,9 @@ export function QuestionsPage({
           </label>
           <div className="ivq-seg" role="group" aria-label="Ranger">
             {(["topic", "recent", "review"] as const).map((s) => (
-              <Link key={s} href={here(live, s)} className={sort === s ? "on" : undefined} aria-current={sort === s ? "true" : undefined} scroll={false}>
+              <FilterLink key={s} href={here(live, s)} className={sort === s ? "on" : undefined} aria-current={sort === s ? "true" : undefined}>
                 {SORT_LABELS[s]}
-              </Link>
+              </FilterLink>
             ))}
           </div>
         </div>
@@ -207,14 +216,14 @@ export function QuestionsPage({
           {chips.map((c) => (
             <span key={c.key} className="fchip">
               {c.label} <b>{c.value}</b>
-              <Link className="x" aria-label={`Retirer le filtre ${c.label}`} href={here({ ...live, ...c.next }, sort)} scroll={false}>
+              <FilterLink className="x" aria-label={`Retirer le filtre ${c.label}`} href={here({ ...live, ...c.next }, sort)}>
                 {CLOSE}
-              </Link>
+              </FilterLink>
             </span>
           ))}
-          <Link className="tiers-reset" href={here(EMPTY_FILTER, sort)} scroll={false}>
+          <FilterLink className="tiers-reset" href={here(EMPTY_FILTER, sort)}>
             Effacer les filtres
-          </Link>
+          </FilterLink>
         </div>
       ) : null}
 
@@ -239,7 +248,7 @@ export function QuestionsPage({
           </p>
         </section>
       ) : (
-        <section className="panel feed ivq-list" ref={listRef} aria-label="Questions">
+        <section key={listKey} className={`panel feed ivq-list${listKey === firstListKey ? "" : " swap-in"}`} ref={listRef} aria-label="Questions">
           {groups.map((g) => (
             <div key={g.key} role="group" aria-label={g.label || "Questions"}>
               {g.label ? (

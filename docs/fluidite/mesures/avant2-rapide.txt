@@ -1,0 +1,66 @@
+perdue : facette C++ (adresse /entrainement/technique, titre « Entretien technique 40 »)
+perdue : facette Calcul mental (adresse /entrainement/technique, titre « Entretien technique 40 »)
+perdue : facette Probabilités (adresse /entrainement/technique, titre « Entretien technique 6 sur 40 »)
+perdue : nav / (adresse /, titre «  »)
+perdue : facette Calcul mental (adresse /entrainement/technique, titre « Entretien technique 4 sur 40 »)
+perdue : facette Finance et marchés (adresse /entrainement/technique, titre « Entretien technique 6 sur 40 »)
+perdue : facette Probabilités (adresse /entrainement/technique, titre « Entretien technique 40 »)
+perdue : facette C++ (adresse /entrainement/technique, titre « Entretien technique 40 »)
+perdue : facette Calcul mental (adresse /entrainement/technique, titre « Entretien technique 40 »)
+perdue : facette Finance et marchés (adresse /entrainement/technique, titre « Entretien technique 6 sur 40 »)
+perdue : facette Probabilités (adresse /entrainement/technique, titre « Entretien technique 40 »)
+┌─────────┬────────────────────────────────────────────────────┬──────────┬───────┬──────┬─────────┬───────────┬─────┬──────┬─────┐
+│ (index) │ interaction                                        │ feedback │ press │ done │ perdues │ squelette │ rsc │ rest │ cls │
+├─────────┼────────────────────────────────────────────────────┼──────────┼───────┼──────┼─────────┼───────────┼─────┼──────┼─────┤
+│ 0       │ '1re visite · nav /'                               │ 177      │ 65    │ 642  │ 0       │ '3/3'     │ 2   │ 3    │ 0   │
+│ 1       │ '1re visite · nav /inbox'                          │ 180      │ 109   │ 628  │ 0       │ '3/3'     │ 1   │ 1    │ 0   │
+│ 2       │ '1re visite · nav /pipeline'                       │ 215      │ 70    │ 595  │ 0       │ '3/3'     │ 1   │ 3    │ 0   │
+│ 3       │ '1re visite · nav /entreprises'                    │ 210      │ 117   │ 636  │ 0       │ '3/3'     │ 1   │ 3    │ 0   │
+│ 4       │ '1re visite · nav /labos'                          │ 141      │ 35    │ 529  │ 0       │ '3/3'     │ 1   │ 2    │ 0   │
+│ 5       │ '1re visite · nav /echeances'                      │ 183      │ 140   │ 330  │ 0       │ '3/3'     │ 1   │ 0    │ 0   │
+│ 6       │ '1re visite · nav /entretiens'                     │ 168      │ 26    │ 597  │ 0       │ '3/3'     │ 1   │ 1    │ 0   │
+│ 7       │ '1re visite · nav /entrainement'                   │ 155      │ 67    │ 654  │ 0       │ '3/3'     │ 1   │ 7    │ 0   │
+│ 8       │ '1re visite · nav /leviers'                        │ 180      │ 115   │ 326  │ 0       │ '3/3'     │ 1   │ 0    │ 0   │
+│ 9       │ '1re visite · nav /cv'                             │ 173      │ 115   │ 319  │ 0       │ '3/3'     │ 3   │ 7    │ 0   │
+│ 10      │ '1re visite · nav /reseau'                         │ 204      │ 68    │ 275  │ 0       │ '3/3'     │ 1   │ 0    │ 0   │
+│ 11      │ '1re visite · nav /reglages'                       │ 254      │ 76    │ 402  │ 0       │ '3/3'     │ 3   │ 13   │ 0   │
+│ 12      │ 'revisite · nav /'                                 │ 114      │ 66    │ 757  │ 1       │ '3/3'     │ 4   │ 12   │ 0   │
+│ 13      │ 'revisite · nav /inbox'                            │ 281      │ 111   │ 706  │ 0       │ '3/3'     │ 1   │ 1    │ 0   │
+│ 14      │ 'revisite · nav /pipeline'                         │ 253      │ 134   │ 733  │ 0       │ '3/3'     │ 1   │ 3    │ 0   │
+│ 15      │ 'revisite · nav /entreprises'                      │ 252      │ 131   │ 555  │ 0       │ '3/3'     │ 1   │ 3    │ 0   │
+│ 16      │ 'revisite · nav /labos'                            │ 192      │ 139   │ 705  │ 0       │ '3/3'     │ 1   │ 2    │ 0   │
+│ 17      │ 'revisite · nav /echeances'                        │ 128      │ 35    │ 190  │ 0       │ '3/3'     │ 1   │ 0    │ 0   │
+│ 18      │ 'revisite · nav /entretiens'                       │ 233      │ 116   │ 646  │ 0       │ '3/3'     │ 1   │ 1    │ 0   │
+│ 19      │ 'revisite · nav /entrainement'                     │ 142      │ 109   │ 502  │ 0       │ '3/3'     │ 1   │ 7    │ 0   │
+│ 20      │ 'revisite · nav /leviers'                          │ 140      │ 40    │ 245  │ 0       │ '3/3'     │ 1   │ 0    │ 0   │
+│ 21      │ 'revisite · nav /cv'                               │ 240      │ 108   │ 366  │ 0       │ '3/3'     │ 3   │ 7    │ 0   │
+│ 22      │ 'revisite · nav /reseau'                           │ 249      │ 102   │ 358  │ 0       │ '3/3'     │ 1   │ 0    │ 0   │
+│ 23      │ 'revisite · nav /reglages'                         │ 169      │ 83    │ 298  │ 0       │ '3/3'     │ 3   │ 13   │ 0   │
+│ 24      │ 'catégorie · facette C++'                          │ 374      │ 146   │ 478  │ 2       │ '0/3'     │ 1   │ 7    │ 0   │
+│ 25      │ 'catégorie · facette Calcul mental'                │ null     │ null  │ null │ 3       │ '0/3'     │ 1   │ 7    │ 0   │
+│ 26      │ 'catégorie · facette Estimation'                   │ 251      │ 194   │ 261  │ 0       │ '0/3'     │ 1   │ 7    │ 0   │
+│ 27      │ 'catégorie · facette Finance et marchés'           │ 263      │ 251   │ 315  │ 2       │ '0/3'     │ 1   │ 7    │ 0   │
+│ 28      │ 'catégorie · facette Probabilités'                 │ null     │ null  │ null │ 3       │ '0/3'     │ 1   │ 7    │ 0   │
+│ 29      │ 'onglet · onglet fit'                              │ 156      │ 86    │ 532  │ 0       │ '3/3'     │ 1   │ 7    │ 0   │
+│ 30      │ 'onglet · onglet code'                             │ 162      │ 85    │ 574  │ 0       │ '3/3'     │ 1   │ 7    │ 0   │
+│ 31      │ 'onglet · onglet technique'                        │ 182      │ 48    │ 608  │ 0       │ '3/3'     │ 1   │ 7    │ 0   │
+│ 32      │ 'déplier · Inbox : replier « Excellent »'          │ 168      │ 3     │ 173  │ 0       │ '0/3'     │ 1   │ 1    │ 0   │
+│ 33      │ 'déplier · Inbox : déplier « Excellent »'          │ 101      │ 1     │ 568  │ 0       │ '0/3'     │ 1   │ 1    │ 0   │
+│ 34      │ 'déplier · Pipeline : ouvrir une fiche'            │ 185      │ 14    │ 202  │ 0       │ '0/3'     │ 1   │ 1    │ 0   │
+│ 35      │ "déplier · Fiche : déplier « Texte de l'annonce »" │ 52       │ 1     │ 840  │ 0       │ '0/3'     │ 5   │ 5    │ 0   │
+└─────────┴────────────────────────────────────────────────────┴──────────┴───────┴──────┴─────────┴───────────┴─────┴──────┴─────┘
+┌─────────┬────────────────────────────────────────┬────────┬───────────────┬─────────────┬─────────────┬─────────────────┬──────────────┬─────────────┬────────────────────┐
+│ (index) │ target                                 │ frames │ btnFirstJumpX │ btnMaxJumpX │ btnMaxJumpY │ btnHiddenFrames │ linkMaxJumpY │ linkHeights │ clippedLabelFrames │
+├─────────┼────────────────────────────────────────┼────────┼───────────────┼─────────────┼─────────────┼─────────────────┼──────────────┼─────────────┼────────────────────┤
+│ 0       │ 'replier'                              │ 10     │ 166           │ 166         │ 39          │ 0               │ 28           │ '38/36'     │ 0                  │
+│ 1       │ 'déplier'                              │ 8      │ 52            │ 95          │ 39          │ 2               │ 28           │ '36/38'     │ 0                  │
+│ 2       │ 'replier'                              │ 8      │ 166           │ 166         │ 39          │ 0               │ 28           │ '38/36'     │ 0                  │
+│ 3       │ 'déplier'                              │ 8      │ 52            │ 112         │ 39          │ 1               │ 28           │ '36/38'     │ 0                  │
+│ 4       │ 'replier'                              │ 9      │ 166           │ 166         │ 39          │ 0               │ 28           │ '38/36'     │ 0                  │
+│ 5       │ 'déplier'                              │ 9      │ 52            │ 104         │ 39          │ 1               │ 28           │ '36/38'     │ 0                  │
+│ 6       │ 'replier ×0,1 sans glissement (avant)' │ 37     │ 166           │ 166         │ 39          │ 0               │ 28           │ '38/36'     │ 0                  │
+│ 7       │ 'déplier ×0,1 sans glissement (avant)' │ 41     │ 52            │ 52          │ 39          │ 1               │ 28           │ '36/38'     │ 5                  │
+│ 8       │ 'replier ×0,1 glissement'              │ 44     │ 166           │ 166         │ 39          │ 0               │ 28           │ '38/36'     │ 0                  │
+│ 9       │ 'déplier ×0,1 glissement'              │ 44     │ 52            │ 52          │ 39          │ 1               │ 28           │ '36/38'     │ 3                  │
+└─────────┴────────────────────────────────────────┴────────┴───────────────┴─────────────┴─────────────┴─────────────────┴──────────────┴─────────────┴────────────────────┘
+→ ../../docs/fluidite/mesures/fluidite-clicks-avant2-rapide.json

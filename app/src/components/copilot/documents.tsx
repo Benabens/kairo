@@ -3,8 +3,9 @@
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentPath, documentProblem, type DocumentKind } from "@/lib/copilot-documents";
-import { confirmDocument, loadDocuments, removeDocument, type DocumentsLoad } from "@/lib/copilot-documents-actions";
+import { confirmDocument, removeDocument, type DocumentsLoad } from "@/lib/copilot-documents-actions";
 import { getSupabase, supabaseConfigured } from "@/lib/supabase";
+import { read as readLecture } from "@/lib/read";
 
 /**
  * Réglages › Copilote › « Documents » (série du 13/10, point 16) : le CV et le relevé de notes
@@ -39,7 +40,7 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (!started) {
     started = true;
-    const load = primed ?? loadDocuments();
+    const load = primed ?? readLecture("documents");
     primed = null;
     void load.then(
       (loaded) => set(loaded.ok ? { status: "ready", userId: loaded.userId, documents: loaded.documents } : { status: "error", error: loaded.error }),

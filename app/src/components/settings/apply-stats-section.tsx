@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { doneRate, platformLines, totalOf, whyLine, type StatChannel, type StatRow } from "@/lib/apply-stats";
-import { fetchApplyStats, type ApplyStatsResult } from "@/lib/data-actions";
+import type { ApplyStatsResult } from "@/lib/data-actions";
+import { read } from "@/lib/read";
 
 const PERIODS = [7, 30, 90] as const;
 const CHANNELS: { id: StatChannel; title: string; note: string }[] = [
@@ -26,7 +27,7 @@ export function ApplyStatsSection() {
 
   useEffect(() => {
     let live = true;
-    void fetchApplyStats(days).then(
+    void read("apply-stats", days).then(
       (r) => { if (live) setResult(r); },
       () => { if (live) setResult({ ok: false, reason: "error" }); },
     );

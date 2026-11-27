@@ -13,8 +13,8 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { read } from "@/lib/read";
 import {
-  loadApplyProfile,
   saveApplyProfile,
   saveApplySensitive,
   type ApplyProfileState,
@@ -63,7 +63,7 @@ export function ApplyProfileSection() {
 
   useEffect(() => {
     let alive = true;
-    void loadApplyProfile().then((s) => {
+    void read("apply-profile").then((s) => {
       if (!alive) return;
       setLoaded(s);
       setProfile(s.profile);

@@ -1,0 +1,15 @@
+# Landing → /login en prod, profil Chrome persistant, 1,5 s sur la landing puis visée 250 ms (scripts/perf/fluidite-preconnect.mjs, RUNS=4)
+┌─────────┬──────────┬─────────┬──────┬────────────────┬──────┐
+│ (index) │ hint     │ connect │ ttfb │ domInteractive │ h1   │
+├─────────┼──────────┼─────────┼──────┼────────────────┼──────┤
+│ 0       │ 'none'   │ 102     │ 181  │ 646            │ 892  │
+│ 1       │ 'static' │ 0       │ 64   │ 456            │ 636  │
+│ 2       │ 'none'   │ 108     │ 179  │ 578            │ 687  │
+│ 3       │ 'static' │ 0       │ 73   │ 468            │ 592  │
+│ 4       │ 'none'   │ 112     │ 186  │ 535            │ 755  │
+│ 5       │ 'static' │ 0       │ 65   │ 361            │ 518  │
+│ 6       │ 'none'   │ 200     │ 271  │ 713            │ 1348 │
+│ 7       │ 'static' │ 0       │ 70   │ 384            │ 553  │
+└─────────┴──────────┴─────────┴──────┴────────────────┴──────┘
+none {"connect":112,"ttfb":186,"domInteractive":646,"clic_h1":892}
+static {"connect":0,"ttfb":70,"domInteractive":456,"clic_h1":592}
