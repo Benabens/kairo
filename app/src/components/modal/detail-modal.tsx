@@ -7,14 +7,13 @@
  * copier le lien, la page complète, l'annonce d'origine, fermer.
  */
 import { useEffect, useId, useRef } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { selectOpportunity, useAppState, useAppStore } from "@/lib/store";
 import { leaveOverlay } from "@/lib/offer-nav";
 import { offerHref, opensElsewhere } from "@/lib/offer-route";
 import type { OpportunityWithApplication } from "@/lib/types";
 import { SPACE_LABELS } from "@/lib/constants";
-import { preloadWhenIdle } from "@/lib/idle-preload";
+import { useIdleModule } from "@/lib/idle-preload";
 import { FicheTools, ficheContext } from "./fiche-tools";
 import { useModalAccessibility } from "./use-modal-accessibility";
 
@@ -22,11 +21,10 @@ import { useModalAccessibility } from "./use-modal-accessibility";
 // le premier chargement de chaque écran. Téléchargé au repos après l'affichage, il est là au clic ;
 // s'il ne l'est pas encore, la fenêtre s'ouvre tout de suite avec son en-tête et un squelette.
 const loadFiche = () => import("./offer-fiche");
-const OfferFiche = dynamic(() => loadFiche().then((m) => m.OfferFiche), { ssr: false, loading: FicheSkeleton });
 
 function FicheSkeleton() {
   return (
-    <div className="sk-page" aria-busy="true" aria-label="Chargement de la fiche">
+    <div className="sk-page" role="status" aria-busy="true" aria-label="Chargement de la fiche">
       <div className="sk sk-h1" />
       <div className="sk sk-sub" />
       <div className="sk-cards">
@@ -45,7 +43,7 @@ export function DetailModal() {
   const open = id !== null;
   const titleId = useId();
 
-  useEffect(() => preloadWhenIdle(loadFiche), []);
+  const fiche = useIdleModule(loadFiche, open);
 
   const live = id ? selectOpportunity(state, id) : null;
   // Pendant le fondu de fermeture, la fiche garde son contenu.
@@ -118,7 +116,7 @@ export function DetailModal() {
           </div>
 
           <div ref={bodyRef} className="modal-body fiche">
-            <OfferFiche opp={opp} open={open} variant="modal" titleId={titleId} onClose={close} />
+            {fiche ? <fiche.OfferFiche opp={opp} open={open} variant="modal" titleId={titleId} onClose={close} /> : <FicheSkeleton />}
           </div>
         </div>
       </div>

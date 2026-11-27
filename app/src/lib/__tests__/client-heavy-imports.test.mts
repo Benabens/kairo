@@ -73,6 +73,18 @@ function clientGraph(): { files: Map<string, string[]>; packages: Map<string, st
   return { files, packages };
 }
 
+/** Les fenêtres chargées à part passent par `useIdleModule` (`lib/idle-preload.ts`), jamais par `next/dynamic` :
+ * `React.lazy` suspend au premier rendu même fichier téléchargé, et React 19 retient alors l'affichage ~300 ms
+ * (mesuré : première ouverture de la palette 330-360 ms au lieu de 5). */
+const SLOTS = ["components/shell/command-menu.tsx", "components/modal/detail-modal.tsx", "components/reseau/contact-modal-slot.tsx"];
+
+describe("fenêtres chargées à part", () => {
+  it("aucune ne passe par next/dynamic (React.lazy)", () => {
+    const offenders = SLOTS.filter((f) => /from\s+["']next\/dynamic["']|\blazy\s*\(/.test(readFileSync(join(SRC, f), "utf8")));
+    assert.deepEqual(offenders, []);
+  });
+});
+
 describe("JS commun à tous les écrans", () => {
   const { files, packages } = clientGraph();
 

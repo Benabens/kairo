@@ -1,25 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { preloadNow, preloadWhenIdle } from "@/lib/idle-preload";
+import { preloadNow, useIdleModule } from "@/lib/idle-preload";
 
 /**
  * La palette de commandes (⌘K / Ctrl K, ou l'événement `kairo:open-cmdk` du bouton Chercher) et le
  * raccourci « n ». Ce fichier, monté sur chaque écran, ne porte que l'ouverture : la palette (cmdk,
  * recherche, résultats) est un fichier à part, téléchargé au repos du navigateur après l'affichage
- * (`preloadWhenIdle`), ou tout de suite si l'on presse ⌘ / Ctrl avant. Fermée, elle est démontée :
+ * (`useIdleModule`), ou tout de suite si l'on presse ⌘ / Ctrl avant. Fermée, elle est démontée :
  * chaque ouverture repart propre (requête, résultats, cache de la recherche).
  */
 const loadPalette = () => import("./command-palette");
-const CommandPalette = dynamic(() => loadPalette().then((m) => m.CommandPalette), { ssr: false });
 
 export function CommandMenu() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
-
-  useEffect(() => preloadWhenIdle(loadPalette), []);
+  const palette = useIdleModule(loadPalette, open);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -49,5 +46,5 @@ export function CommandMenu() {
     };
   }, [router]);
 
-  return open ? <CommandPalette onClose={() => setOpen(false)} /> : null;
+  return open && palette ? <palette.CommandPalette onClose={() => setOpen(false)} /> : null;
 }
