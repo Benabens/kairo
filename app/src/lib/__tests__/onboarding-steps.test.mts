@@ -142,7 +142,7 @@ describe("« Ton profil » sur Aujourd'hui", async () => {
       ["parcours", "cherche", "quand", "ou", "entreprises", "claude"],
     );
     assert.ok(items.every((i) => !i.done));
-    assert.equal(items.find((i) => i.key === "claude")?.href, "/aide/claude");
+    assert.equal(items.find((i) => i.key === "claude")?.href, "https://kairocareer.app/fr/mcp");
     assert.equal(checklistSummary(items), "0 sur 6 renseigné");
   });
   it("coche ce qui est renseigné et mène à Réglages pour le reste", () => {

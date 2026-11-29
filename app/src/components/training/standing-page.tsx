@@ -6,6 +6,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatDateShort } from "@/lib/format";
+import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
 import type { Question } from "@/lib/questions/model";
 import { tagLabel } from "@/lib/questions/tags";
 import { itemState, GRADE_LABELS, SPACE_LABELS, SPACES, type Counts, type Standing, type TrainingItem } from "@/lib/training/plan";
@@ -153,9 +154,9 @@ export function StandingPage({
             ChatGPT, dis simplement « entraîne-moi pour mon entretien chez Optiver » : il pose la question, juge ta réponse et note pour toi.
           </p>
           <div className="dcard-foot">
-            <Link className="btn btn-ghost btn-sm" href="/mcp#entrainement">
+            <a className="btn btn-ghost btn-sm" href={`${MCP_PAGE_URL_FR}#space-entretiens`} target="_blank" rel="noopener">
               <Icon name="help" size={14} /> S&apos;entraîner avec Claude ou ChatGPT
-            </Link>
+            </a>
           </div>
         </section>
       ) : null}

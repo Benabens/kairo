@@ -5,7 +5,7 @@
  * que la personne la masque ou que tout soit renseigné. Discrète : une ligne par réponse, celles
  * qui manquent mènent à Réglages. Ni jauge ni félicitations. Jamais pour le propriétaire.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icons";
 import { CHECKLIST_KEY, CHECKLIST_PARAM, checklistItems, checklistSummary } from "@/lib/profile-checklist";
@@ -27,6 +27,20 @@ function writeKey(value: string) {
   } catch {
     // Stockage fermé (navigation privée) : la liste vit le temps de la page.
   }
+}
+
+/** Une page de l'app : `<Link>`. La page MCP de la landing : un vrai lien externe, dans un onglet — jamais un `<Link>`
+ * préchargé, dont la requête RSC suivrait la redirection vers kairocareer.app et heurterait la CSP (sentinelle du 27/11). */
+function ItemLink({ href, children }: { href: string; children: ReactNode }) {
+  return /^https?:/.test(href) ? (
+    <a className="tp-item" href={href} target="_blank" rel="noopener">
+      {children}
+    </a>
+  ) : (
+    <Link className="tp-item" href={href}>
+      {children}
+    </Link>
+  );
 }
 
 export function ProfileChecklist() {
@@ -94,14 +108,14 @@ export function ProfileChecklist() {
                 <span className="sr-only"> : renseigné</span>
               </span>
             ) : (
-              <Link className="tp-item" href={item.href} target={item.key === "claude" ? "_blank" : undefined}>
+              <ItemLink href={item.href}>
                 <span className="tp-dot" aria-hidden="true" />
                 {item.label}
                 <span className="tp-go">
                   {item.key === "gmail" || item.key === "claude" ? "Connecter" : "Compléter"}
                   <Icon name="arrow" size={12} strokeWidth={2} />
                 </span>
-              </Link>
+              </ItemLink>
             )}
           </li>
         ))}

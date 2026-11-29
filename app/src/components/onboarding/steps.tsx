@@ -12,6 +12,7 @@ import { DOCUMENT_BUCKET, documentPath, documentProblem } from "@/lib/copilot-do
 import { confirmDocument } from "@/lib/copilot-documents-actions";
 import { languageLabel } from "@/lib/feasibility";
 import { CONNECT_RESULT, type ConnectResult } from "@/lib/mail-gmail";
+import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
 import { monthLabel, STUDY_LEVEL_LABELS, type OnboardingErrors, type OnboardingStep } from "@/lib/onboarding";
 import { factsFromCv, hasFacts, type CvFacts } from "@/lib/onboarding-cv";
 import { splitCv } from "@/lib/cv/split";
@@ -630,7 +631,7 @@ function ConnecterStep({ ctx }: { ctx: StepContext }) {
         {ctx.claudeConnected ? (
           <span className="onb-done">Connecté</span>
         ) : (
-          <a className="onb-btn onb-btn-quiet" href="/aide/claude" target="_blank" rel="noopener">
+          <a className="onb-btn onb-btn-quiet" href={MCP_PAGE_URL_FR} target="_blank" rel="noopener">
             Voir comment faire
           </a>
         )}
