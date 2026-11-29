@@ -20,6 +20,7 @@
         "category": "Productivity",
         "capabilities": ["Read", "Write"],
         "websiteURL": "https://kairocareer.app",
+        "supportURL": "https://app.kairocareer.app/legal/support",
         "privacyPolicyURL": "https://app.kairocareer.app/legal/confidentialite",
         "termsOfServiceURL": "https://app.kairocareer.app/legal/cgu",
         "defaultPrompt": [

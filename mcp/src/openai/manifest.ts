@@ -34,6 +34,7 @@ interface Iface {
   websiteURL?: string;
   privacyPolicyURL?: string;
   termsOfServiceURL?: string;
+  supportURL?: string;
   defaultPrompt?: string[];
   brandColor?: string;
   composerIcon?: string;
@@ -72,7 +73,7 @@ export function manifestProblems(m: PluginManifest): string[] {
   need((i.developerName ?? "").length > 0 && (i.developerName ?? "").length <= 80, "developerName ≤ 80");
   need((CATEGORIES as readonly string[]).includes(i.category ?? ""), "category : une de la liste du portail");
   need((i.capabilities ?? []).length <= 20 && (i.capabilities ?? []).every((c) => c.length <= 120), "capabilities ≤ 20 × 120");
-  for (const k of ["websiteURL", "privacyPolicyURL", "termsOfServiceURL"] as const) need(https(i[k]), `${k} : https`);
+  for (const k of ["websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"] as const) need(https(i[k]), `${k} : https`);
   const prompts = i.defaultPrompt ?? [];
   need(prompts.length >= 1 && prompts.length <= 3, "defaultPrompt : 1 à 3");
   need(
