@@ -4,6 +4,7 @@
  * « Profile Strength » de Simplify, sans pourcentage ni jauge). Pur : les faits viennent du store
  * (profil, entreprises cibles) et de trois lectures serveur (CV, Gmail, Claude).
  */
+import { MCP_PAGE_URL_FR } from "./mcp/page";
 import { HEADLINE_MIN } from "./onboarding";
 import type { Profile } from "./types";
 
@@ -49,7 +50,7 @@ export function checklistItems(f: ChecklistFacts): ChecklistItem[] {
     },
     { key: "entreprises", label: "Entreprises cibles", done: f.targets > 0, href: "/reglages#set-cibles" },
     f.gmail === null ? null : { key: "gmail", label: "Gmail", done: f.gmail, href: "/reglages#courrier" },
-    f.claude === null ? null : { key: "claude", label: "Claude", done: f.claude, href: f.claude ? "/reglages#applications" : "/aide/claude" },
+    f.claude === null ? null : { key: "claude", label: "Claude", done: f.claude, href: f.claude ? "/reglages#applications" : MCP_PAGE_URL_FR },
   ];
   return items.filter((i): i is ChecklistItem => i !== null);
 }

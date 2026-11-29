@@ -138,7 +138,7 @@ function ConsentCard({ view, canApprove }: { view: ConsentView; canApprove: bool
 
         <p className="login-hint">
           Le nom, le logo et le site sont déclarés par l&apos;application elle-même. Vérifie l&apos;adresse de retour : c&apos;est là que Kairo enverra
-          l&apos;autorisation. Tu n&apos;as rien lancé&nbsp;? Refuse. <Link href={MCP_PAGE_URL_FR}>Comment marche la connexion d&apos;un assistant</Link>
+          l&apos;autorisation. Tu n&apos;as rien lancé&nbsp;? Refuse. <a href={MCP_PAGE_URL_FR} target="_blank" rel="noopener">Comment marche la connexion d&apos;un assistant</a>
         </p>
 
         {!canApprove ? (

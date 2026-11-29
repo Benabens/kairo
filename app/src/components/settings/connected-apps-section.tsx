@@ -7,7 +7,6 @@
  * écrire sans me demander » (`mcp_preference`, lib/mcp-preference.ts), masqué tant que la table
  * n'existe pas.
  */
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -38,9 +37,9 @@ export function ConnectedAppsSection() {
       <p className="set-intro">
         Les applications que tu as autorisées à accéder à ton compte par le serveur MCP de Kairo. Elles lisent ton compte à ta demande,
         le modifient selon le réglage ci-dessous et n&apos;envoient jamais de candidature.{" "}
-        <Link className="tlink-btn" href={MCP_PAGE_URL_FR}>
+        <a className="tlink-btn" href={MCP_PAGE_URL_FR} target="_blank" rel="noopener">
           Connecter un assistant
-        </Link>
+        </a>
       </p>
       {state === null ? (
         <p className="dim" role="status">
