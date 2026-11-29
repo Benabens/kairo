@@ -141,6 +141,11 @@ b, strong { font-weight: 600; }
 }
 .side-toggle:focus-visible .side-tip { opacity: 1; translate: 0 0; }
 @media (hover: hover) { .side-toggle:hover .side-tip { opacity: 1; translate: 0 0; transition-delay: 300ms; } }
+/* Un clic éteint la bulle jusqu'à ce que le pointeur quitte le bouton, et aucune bulle ne vit pendant
+   le glissement : sinon elle changeait d'ancrage (à droite → dessous) et suivait le bouton, une bulle
+   blanche qui clignotait à chaque « Déplier » (retour de Ben du 29/11, mesuré image par image). */
+.side-toggle[data-tip-off] .side-tip,
+:root[data-sidebar-anim] .side-tip { opacity: 0; transition: none; }
 
 @media (min-width: 921px) {
   :root[data-sidebar="collapsed"] { --side-w: 56px; }
