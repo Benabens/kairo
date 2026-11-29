@@ -23,10 +23,10 @@ B. La page allégée : liste qui ne montre que ce qui est à Ben (masquer, tri/f
 |---|-------|-----------|------|
 | A1 | Défilement : boucle `e2e/shell/scroll.e2e.mjs` (22 écrans × bureau/téléphone) → seule /competences figée (pas de `.scroll`) → corrigé | moi | ✅ |
 | A2 | Flash « Déplier » : boucle `e2e/shell/sidebar-tip.e2e.mjs` (animations ×10, opacité de la bulle à chaque image) → 17/70 images avec bulle → corrigé (bulle éteinte au clic jusqu'à la sortie du pointeur + aucune bulle pendant le glissement) → 0 image, screencast vérifié | moi | ✅ |
-| A3 | PR bugs, CI, fusion, déploiement | moi | en cours |
-| B1 | 3 recherches (éditeur en place, liste/tri/masquer, panneaux redimensionnables) | 3 sous-agents Sonnet | en cours |
-| B2 | Labo HTML statique, 3 directions franches, vrai design Kairo + vraies données (RAG, TypeScript, Kairo — prépa entretien) ; ouvert dans Chrome ; reply « labo prêt » | moi | à faire |
-| B3 | **Attendre le choix de Ben** | — | — |
+| A3 | PR #206 fusionnée (8f667a6a), déployée le 30/11 00:17 (autodeploy, production vérifiée) ; vérif Chrome en prod à refaire une fois Ben connecté (la session Chrome de l'extension est déconnectée) | moi | ✅ |
+| B1 | 3 recherches (éditeur en place, liste/tri/masquer, panneaux redimensionnables) | 3 sous-agents Sonnet | ✅ |
+| B2 | Labo HTML statique, 3 directions franches, vrai design Kairo + vraies données (RAG, TypeScript, Kairo — prépa entretien) ; ouvert dans Chrome ; reply « labo prêt » | moi | ✅ labo `~/Documents/Claude/Projects/_labo/kairo-competences-ux2/lab/competences.html` (http://127.0.0.1:8831), 7 décisions |
+| B3 | **Attendre le choix de Ben** (export du labo) | — | en attente |
 | B4 | Implémenter la direction choisie (+ masquer un sujet : migration si besoin, NON appliquée par moi) | moi (+ codex pour tests si volume) | — |
 | B5 | Vérif locale (tsc, eslint, tests, build), prelaunch, PR, fusion, déploiement, vérif Chrome | moi | — |
 
@@ -37,3 +37,9 @@ B. La page allégée : liste qui ne montre que ce qui est à Ben (masquer, tri/f
   Aucun autre écran touché (la boucle passe les 22 écrans).
 - Diagnostic A2 : survol persistant pendant le clic → bulle opaque qui change d'ancrage (à droite
   en rail, dessous en déplié) et suit le glissement FLIP du bouton, s'estompant en ~90 ms.
+
+- Règle « contenu à toi » (B, mesurée sur les vraies données le 30/11) : 23 sujets aujourd'hui = 7 avec un
+  cours ou une question reliée à la main (`subject_course`, `interview_tag` mode `added`, `course_subject`)
+  + 16 devinés seulement par `proposeTags` (Estimation, Finance et marchés, C++…). Les 16 sortent de la
+  liste et se rouvrent en bas (« 16 sujets devinés · Afficher »). Retirer un sujet de la liste demandera
+  une persistance (colonne ou table) → migration à écrire, NON appliquée par moi.
