@@ -26,7 +26,8 @@ describe("pages légales", () => {
   });
 
   it("chaque lien du pied mène à une page qui existe, et chaque page est liée", () => {
-    const slugs = readdirSync(LEGAL_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    // `support` : la page anglaise de l'annuaire ChatGPT (supportURL, #204), hors du pied français.
+    const slugs = readdirSync(LEGAL_DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "support").map((d) => d.name).sort();
     assert.deepEqual(LEGAL_LINKS.map((l) => l.href.replace("/legal/", "")).sort(), slugs);
     assert.deepEqual(Object.values(LEGAL_PATHS).sort(), LEGAL_LINKS.map((l) => l.href).sort());
     assert.match(LEGAL_UPDATED, /^\d{4}-\d{2}-\d{2}$/);

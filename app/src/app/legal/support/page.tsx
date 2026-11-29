@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MCP_PAGE_URL } from "@/lib/mcp/page";
 import { CONTACT_EMAIL, LEGAL_PATHS } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Support · Kairo" };
@@ -21,7 +22,7 @@ export default function SupportPage() {
         <ul>
           <li>
             <b>Connect.</b> Add the Kairo app (or the MCP server <code>https://mcp.kairocareer.app/mcp</code>),
-            sign in with your Kairo account and allow access. Full guide: <Link href="/mcp">Kairo in your assistant</Link>.
+            sign in with your Kairo account and allow access. Full guide: <a href={MCP_PAGE_URL}>Kairo in your assistant</a>.
           </li>
           <li>
             <b>Writes.</b> By default every change asks for your confirmation first, and most changes can be
