@@ -140,86 +140,90 @@ export function SubjectsPage({
 
   const nothing = shown.skills.length + shown.projects.length === 0;
 
+  // Le shell bloque le document : la page défile dans son propre `.scroll`, comme les autres écrans
+  // (sans lui, rien ne bougeait à la molette ni au trackpad, retour de Ben du 29/11).
   return (
-    <div className={`page sbj-page${explicit ? " is-subject" : ""}`}>
-      <header className="iv-head sbj-head">
-        <div>
-          <h1>
-            Mes compétences {total ? <span className="n">{total}</span> : null}
-          </h1>
-          <p className="page-sum">Ce que tu prépares pour tes entretiens : tes cours, tes questions, où c&apos;est tombé.</p>
-        </div>
-      </header>
+    <div className="scroll">
+      <div className={`page sbj-page${explicit ? " is-subject" : ""}`}>
+        <header className="iv-head sbj-head">
+          <div>
+            <h1>
+              Mes compétences {total ? <span className="n">{total}</span> : null}
+            </h1>
+            <p className="page-sum">Ce que tu prépares pour tes entretiens : tes cours, tes questions, où c&apos;est tombé.</p>
+          </div>
+        </header>
 
-      <div className="sbj-grid">
-        <nav className="sbj-list" aria-label="Mes sujets">
-          {total ? (
-            <label className="sbj-search">
-              <span className="sr-only">Chercher un sujet</span>
-              <Icon name="search" size={14} />
-              <input
-                ref={searchRef}
-                type="search"
-                value={q}
-                placeholder="Chercher un sujet"
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setQ("");
-                    e.currentTarget.blur();
-                  }
-                }}
+        <div className="sbj-grid">
+          <nav className="sbj-list" aria-label="Mes sujets">
+            {total ? (
+              <label className="sbj-search">
+                <span className="sr-only">Chercher un sujet</span>
+                <Icon name="search" size={14} />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={q}
+                  placeholder="Chercher un sujet"
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setQ("");
+                      e.currentTarget.blur();
+                    }
+                  }}
+                />
+                <kbd aria-hidden="true">/</kbd>
+              </label>
+            ) : null}
+            <Rubric title="Compétences" rows={shown.skills} current={current} />
+            <Rubric title="Projets" rows={shown.projects} current={current} />
+            {total && nothing ? <p className="sbj-mute sbj-none">Aucun sujet ne porte ce nom.</p> : null}
+            {creating ? (
+              <NewSubject subjectsAvailable={subjectsAvailable} onDone={() => setCreating(false)} />
+            ) : coursesAvailable ? (
+              <button type="button" className="sbj-link" onClick={() => setCreating(true)}>
+                <Icon name="plus" size={14} /> Nouveau sujet
+              </button>
+            ) : null}
+          </nav>
+
+          <main className="sbj-detail" aria-label={view ? view.label : "Sujet"}>
+            <Link className="sbj-back" href="/competences">
+              <Icon name="chevron" size={14} className="sbj-back-i" /> Mes compétences
+            </Link>
+            {view ? (
+              <SubjectPanel
+                key={view.key}
+                view={view}
+                tab={tab}
+                onTab={setTab}
+                coursesAvailable={coursesAvailable}
+                subjectsAvailable={subjectsAvailable}
+                cvAvailable={cvAvailable}
               />
-              <kbd aria-hidden="true">/</kbd>
-            </label>
-          ) : null}
-          <Rubric title="Compétences" rows={shown.skills} current={current} />
-          <Rubric title="Projets" rows={shown.projects} current={current} />
-          {total && nothing ? <p className="sbj-mute sbj-none">Aucun sujet ne porte ce nom.</p> : null}
-          {creating ? (
-            <NewSubject subjectsAvailable={subjectsAvailable} onDone={() => setCreating(false)} />
-          ) : coursesAvailable ? (
-            <button type="button" className="sbj-link" onClick={() => setCreating(true)}>
-              <Icon name="plus" size={14} /> Nouveau sujet
-            </button>
-          ) : null}
-        </nav>
-
-        <main className="sbj-detail" aria-label={view ? view.label : "Sujet"}>
-          <Link className="sbj-back" href="/competences">
-            <Icon name="chevron" size={14} className="sbj-back-i" /> Mes compétences
-          </Link>
-          {view ? (
-            <SubjectPanel
-              key={view.key}
-              view={view}
-              tab={tab}
-              onTab={setTab}
-              coursesAvailable={coursesAvailable}
-              subjectsAvailable={subjectsAvailable}
-              cvAvailable={cvAvailable}
-            />
-          ) : (
-            <div className="sbj-empty">
-              <p>
-                <strong>Pas encore de sujet.</strong> Note un entretien : ses questions apportent leurs compétences ici. Ou crée un sujet
-                toi-même, une compétence (RAG, Probabilités) ou un projet dont tu parles en entretien.
-              </p>
-              {coursesAvailable ? (
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
-                  <Icon name="plus" size={14} /> Nouveau sujet
-                </button>
-              ) : null}
-            </div>
-          )}
-        </main>
+            ) : (
+              <div className="sbj-empty">
+                <p>
+                  <strong>Pas encore de sujet.</strong> Note un entretien : ses questions apportent leurs compétences ici. Ou crée un sujet
+                  toi-même, une compétence (RAG, Probabilités) ou un projet dont tu parles en entretien.
+                </p>
+                {coursesAvailable ? (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
+                    <Icon name="plus" size={14} /> Nouveau sujet
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </main>
+        </div>
+        {total > 1 ? (
+          <p className="sbj-keys" aria-hidden="true">
+            <kbd>j</kbd>
+            <kbd>k</kbd> changer de sujet · <kbd>/</kbd> chercher
+          </p>
+        ) : null}
       </div>
-      {total > 1 ? (
-        <p className="sbj-keys" aria-hidden="true">
-          <kbd>j</kbd>
-          <kbd>k</kbd> changer de sujet · <kbd>/</kbd> chercher
-        </p>
-      ) : null}
     </div>
   );
 }

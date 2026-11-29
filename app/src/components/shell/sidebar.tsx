@@ -100,7 +100,12 @@ function SidebarToggle({ controls }: { controls: string }) {
       aria-expanded={!collapsed}
       aria-controls={controls}
       aria-keyshortcuts={mac ? "Meta+\\" : "Control+\\"}
-      onClick={() => setSidebar(collapsed ? "expanded" : "collapsed", { animate: true })}
+      onClick={(e) => {
+        // La bulle s'éteint au clic et ne revient qu'une fois le pointeur sorti (aiapply.css).
+        if (e.detail > 0) e.currentTarget.dataset.tipOff = "";
+        setSidebar(collapsed ? "expanded" : "collapsed", { animate: true });
+      }}
+      onPointerLeave={(e) => delete e.currentTarget.dataset.tipOff}
     >
       <Icon name="sidebar" size={16} />
       <span className="side-tip" aria-hidden="true">
