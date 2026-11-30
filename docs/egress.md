@@ -6,6 +6,28 @@ répondent 402 jusqu'au 13/12. Objectif : tenir LARGEMENT dans le plan gratuit (
 d'egress, < 1 Go/mois de logs) sans rien perdre en vitesse perçue ni en fonctionnalité.
 Trois briefs : A (workers), B (lectures de l'app), C (garde-fou et logs, ci-dessous).
 
+## Bilan mesuré (01/12, intégration des briefs A/B/C)
+
+Sources des chiffres : journaux du projet (`edge_logs` du 28/11, dernier jour plein avant le 402),
+trafic entrant des services Railway (`NETWORK_RX_GB`, 7 jours au 01/12 ; c'est ce que Supabase leur
+envoie, plus TLS et en-têtes, plus tout autre site lu : une borne haute de leur egress Supabase) et
+journal de `kairo-backup`. Le tableau de bord Supabase (5,55 Go au 30/11, cycle commencé le 13/11)
+n'est pas lisible par API (voir § Garde-fou).
+
+| Source | Mesure | Go/mois (avant) | Après cette intégration |
+|---|---|---|---|
+| Sauvegarde de nuit (`pg_dump` complet, `kairo-backup`) | **mesuré** : 111-205 Mo lus par nuit (RX Railway des nuits du 29 et 30/11, archive de 58 Mo) | **≈ 4,5** | légère chaque nuit, complète tous les 30 j : ≈ 0,5 (estimé, à mesurer à la 1re nuit) |
+| Sondage des files par les workers (`llm_job`, `copilot_run`, `apply_job_claim`) | **mesuré** : 41 285 requêtes le 28/11 = 83 % des 49 495 requêtes du jour ; RX Railway ≈ 100 Mo/j (`kairo-llm-worker`) + ≈ 85 Mo/j (`kairo-copilot`) + ≈ 20 Mo/j (`kairo-apply`) | 1 à 6 (1 = corps + en-têtes estimés par A, 6 = RX Railway brut) | ≈ 0,05 une fois la 230 appliquée et `KAIRO_LISTEN_DB_URL` posée ; **rien ne change avant** |
+| Scraper (classement `rerank`, quasi-doublons, enrichissements ; `kairo-scan`, `kairo-season`) | estimé (B) : 0,7-1,2 Go/j bruts, gzip ÷ 5-10 ; RX de `kairo-scan` dominé par le scraping des sites (0,16 Go/j même en 402) | ≈ 0,5-1 | ≈ 0,1-0,2 |
+| App (Vercel) + MCP + sentinelle | **mesuré** : ≈ 4 500 requêtes/j (9 %) ; octets non mesurables (`content_length` absent des journaux) | estimé < 0,5 | sentinelle ÷ 4 sur les écrans de l'app |
+
+Le 402 ne coupe que l'API : `pg_dump` passe par le pooler et a encore tourné la nuit du 30/11.
+Les journaux (2,17 Go / 1 Go) viennent pour 83 % du même sondage (une entrée par requête).
+
+**Conclusion** : avec la sauvegarde légère (effet dès le déploiement) et le réveil par la base (effet
+après la 230), l'egress attendu est de l'ordre de 1 Go/mois, journaux ≈ 0,1 Go : l'offre gratuite
+suffit. Pro (25 $/mois, 250 Go) ne sert qu'à rouvrir la base avant le 13/12.
+
 ## Lectures (brief B, PR egress-lectures)
 
 Novembre 2026 : 5,55 Go d'egress pour un quota de 5 Go par cycle (offre gratuite, cycle 13/11 → 13/12),

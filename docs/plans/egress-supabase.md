@@ -23,3 +23,8 @@ commit, app déployée si elle change ; aucune dépendance à une migration non 
 
 ## État
 - 01/12 00:10 : plan écrit, mesures et relectures en cours.
+- 01/12 : mesures écrites (`docs/egress.md` § Bilan mesuré) ; #214 → #213 → #212 fusionnées dans
+  `egress-supabase`, garde-fou renuméroté 232 ; relectures (3 sous-agents Opus) : 0 bloquant, correctifs
+  faits (écoute seulement si la 230 est là, arriéré > 1 passe, Bitwarden kairo+perso, alertes sans état,
+  état après l'e-mail, départage par id, reprise légère sans orphelins, repli PGRST202, clé ICU).
+  Tests locaux : scraper 2 725 + DB 49, MCP 728, app 1 547 (1 échec = vault iCloud), tsc. PR à ouvrir.
