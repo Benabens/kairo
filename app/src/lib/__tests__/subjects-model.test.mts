@@ -7,7 +7,10 @@ import {
   subjectList,
   subjectOrder,
   subjectView,
-  statsLine,
+  noteText,
+  shelfCount,
+  sortSubjects,
+  visibleSubjects,
   trainHref,
   type SubjectCourse,
   type SubjectQuestionSource,
@@ -67,30 +70,51 @@ test("la liste : les cours écrits ∪ les compétences des questions, rangés e
   );
 });
 
-test("la ligne d'un sujet dit ses questions et l'état de son cours", () => {
+test("à toi, deviné, retiré : la liste ne montre que les sujets de la personne", () => {
   const list = subjectList(
     input({
-      questions: [q("a", ["rag"]), q("b", ["rag"]), q("c", ["sql"])],
-      courses: [course("rag"), course("biosynex", { kind: "project", label: "Biosynex", body: "x" }), course("ts", { body: "Les types." })],
+      questions: [
+        q("a", ["rag"]),
+        q("b", ["sql"], { tags: [{ key: "sql", label: "SQL", origin: "person" }] }),
+        q("c", ["python"]),
+        q("d", ["ts"]),
+      ],
+      courses: [course("rag"), course("ts", { hidden: true })],
     }),
   );
-  const meta = Object.fromEntries([...list.skills, ...list.projects].map((s) => [s.key, s.meta]));
-  assert.equal(meta.rag, "2 questions · Cours à écrire");
-  assert.equal(meta.sql, "1 question · Pas de cours");
-  assert.equal(meta.ts, "Cours écrit");
-  assert.equal(meta.biosynex, "Aucune question reliée · Cours écrit");
+  const flags = Object.fromEntries(list.skills.map((s) => [s.key, [s.guessed, s.hidden]]));
+  assert.deepEqual(flags, { rag: [false, false], sql: [false, false], python: [true, false], ts: [false, true] });
+  assert.deepEqual(
+    visibleSubjects(list, "", false).skills.map((s) => s.key),
+    ["rag", "sql"],
+  );
+  assert.deepEqual(shelfCount(list), { guessed: 1, hidden: 1 });
+  // Les afficher, ou chercher : tout revient.
+  assert.equal(visibleSubjects(list, "", true).skills.length, 4);
+  assert.deepEqual(
+    visibleSubjects(list, "pyth", false).skills.map((s) => s.key),
+    ["python"],
+  );
 });
 
-test("dans une rubrique : les sujets qui ont un cours d'abord, puis les plus fournis, puis par nom", () => {
-  const list = subjectList(
-    input({
-      questions: [q("a", ["zeta"]), q("b", ["zeta"]), q("c", ["alpha"]), q("d", ["beta"])],
-      courses: [course("gamma", { label: "Gamma" })],
-    }),
-  );
+test("le tri : les plus récents d'abord (cours, ajout, entretien), ou de A à Z", () => {
+  const data = input({
+    questions: [q("a", ["zeta"], { interview: iv("iv2", "Jane Street", "2026-11-28") }), q("b", ["alpha"])],
+    courses: [course("gamma", { label: "Gamma", updatedAt: "2026-11-10T08:00:00Z" }), course("beta", { label: "Beta", updatedAt: "2026-11-01T08:00:00Z" })],
+    entries: [{ id: "e1", subject: "beta", body: "x", origin: "mcp", createdAt: "2026-11-25T09:00:00Z" }],
+  });
+  const list = subjectList(data);
   assert.deepEqual(
     list.skills.map((s) => s.key),
-    ["gamma", "zeta", "alpha", "beta"],
+    ["zeta", "beta", "alpha", "gamma"],
+  );
+  assert.deepEqual(
+    subjectList(data, "alpha").skills.map((s) => s.key),
+    ["alpha", "beta", "gamma", "zeta"],
+  );
+  assert.deepEqual(
+    sortSubjects(list, "alpha").skills.map((s) => s.key),
+    ["alpha", "beta", "gamma", "zeta"],
   );
 });
 
@@ -232,16 +256,10 @@ test("un sujet inconnu n'a pas de page ; un sujet sans question est une compéte
   assert.equal(view!.courseState, "none");
 });
 
-test("la ligne d'état d'un sujet", () => {
-  const data = input({
-    questions: [q("a", ["rag"]), q("b", ["rag"], { training: { level: "learning", due: false } })],
-    courses: [course("rag")],
-  });
-  assert.equal(statsLine(subjectView(data, "rag")!), "2 questions · 1 entretien · cours à écrire");
-  const fresh = input({ questions: [q("a", ["rag"]), q("b", ["rag"])] });
-  assert.equal(statsLine(subjectView(fresh, "rag")!), "2 questions, jamais travaillées · 1 entretien · pas de cours");
-  const project = input({ courses: [course("kairo", { kind: "project", body: "x" })] });
-  assert.equal(statsLine(subjectView(project, "kairo")!), "Aucune question reliée · cours écrit");
+test("la note : le cours, puis les ajouts fondus dedans, sans date", () => {
+  assert.equal(noteText("## Cours\nTexte.  \n", [{ body: "Un ajout." }, { body: "  " }, { body: "Un autre." }]), "## Cours\nTexte.\n\nUn ajout.\n\nUn autre.");
+  assert.equal(noteText("", [{ body: "Seul." }]), "Seul.");
+  assert.equal(noteText("  ", []), "");
 });
 
 test("chercher un sujet : par son nom, sans accents ni casse ; l'ordre pour j / k suit les rubriques", () => {

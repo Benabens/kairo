@@ -426,7 +426,7 @@ Ce que la personne a écrit, avec ses mots, sur un sujet : ce qu'elle en compren
 _Avoid_ : fiche (réservé aux fiches de veille et d'entreprise), notes (réservé aux notes d'une question), leçon, résumé
 
 **Ajout au cours** :
-Un morceau daté qui s'ajoute à un cours après coup, dans l'app ou avec Claude en séance : ce qu'elle vient de comprendre ou de rater. Il ne réécrit jamais le cours et la synchro du vault n'y touche pas.
+Un morceau qui s'ajoute à un cours après coup, avec Claude en séance : ce qu'elle vient de comprendre ou de rater. Il ne réécrit jamais le cours et la synchro du vault n'y touche pas. Dans l'app, il s'affiche fondu dans le cours, sans date (choix de Ben, 30/11) ; quand la personne modifie le cours, les ajouts qu'elle avait sous les yeux y entrent pour de bon (le texte devient le cours, les ajouts sont effacés).
 _Avoid_ : note (réservé à la Note d'un passage et aux notes d'une question), commentaire, ajout de préparation (réservé à une entreprise)
 
 **Ligne liée** (d'un sujet) :

@@ -1,297 +1,243 @@
 "use client";
 
 /**
- * La page d'un sujet, en onglets (choix de Ben, labo du 26/11) : en-tête (sorte, nom, ligne
- * d'état), l'état de répétition de ses questions et « S'entraîner », puis Cours · Questions ·
- * Entretiens · Mon CV. Le cours s'écrit en place (Markdown, ⌘↵ enregistre, Échap annule) ; les
- * ajouts au cours s'empilent dessous, datés, sans jamais le réécrire.
+ * La page d'un sujet, comme une page Obsidian (choix de Ben, labo du 30/11, direction « Note ») :
+ * le titre et « S'entraîner » (avec ce qui est à revoir), une ligne de méta, puis la note. Un clic
+ * n'importe où dans la note la passe toute en texte brut, même police, sans cadre ; un clic ailleurs
+ * ou Échap la rend. Elle s'enregistre toute seule. Les ajouts au cours y sont fondus, sans date ;
+ * modifier la note les y fait entrer pour de bon. En bas, repliable : ce qui est tombé en entretien,
+ * ce qui t'a manqué, les entretiens, Mon CV.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { formatDateShort } from "@/lib/format";
-import { saveCourseAction } from "@/lib/courses/actions";
 import { safeHref } from "@/lib/courses/markdown";
 import { sourceLabel } from "@/lib/courses/model";
 import { KIND_LABELS } from "@/lib/interviews/model";
-import { addEntryAction, linkLineAction, unlinkLineAction } from "@/lib/subjects/actions";
-import {
-  ENTRY_MAX,
-  QUESTION_STATE_LABELS,
-  statsLine,
-  SUBJECT_KIND_LABELS,
-  trainHref,
-  type CourseEntry,
-  type QuestionState,
-  type SubjectView,
-} from "@/lib/subjects/model";
+import { linkLineAction, saveNoteAction, unlinkLineAction } from "@/lib/subjects/actions";
+import { noteText, QUESTION_STATE_LABELS, SUBJECT_KIND_LABELS, trainHref, type SubjectView } from "@/lib/subjects/model";
 import { CourseMarkdown } from "@/components/courses/course-markdown";
 import { Icon } from "@/components/ui/icons";
 
-export type Tab = "cours" | "questions" | "entretiens" | "cv";
-
-const TABS: Tab[] = ["cours", "questions", "entretiens", "cv"];
 const day = (d: string) => formatDateShort(`${d}T12:00:00Z`);
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
-const MISSED_SHOWN = 6;
+const SAVE_AFTER = 800;
 
-/** Enregistrer au clavier (⌘↵ ou Ctrl+↵), annuler par Échap. */
-function editKeys(e: ReactKeyboardEvent, save: () => void, cancel: () => void) {
-  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-    e.preventDefault();
-    save();
-  } else if (e.key === "Escape") {
-    e.preventDefault();
-    cancel();
+type SaveState = "idle" | "saving" | "saved" | "error";
+
+/**
+ * Où placer le curseur dans le texte brut pour un clic dans la note rendue : le nœud de texte
+ * cliqué est un morceau du Markdown (le gras, le code ne sont que des balises autour) ; on le
+ * retrouve dans la source. Introuvable : à la fin.
+ */
+function caretFromClick(e: ReactMouseEvent, source: string): number {
+  const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+  let node: Node | null = null;
+  let offset = 0;
+  if (doc.caretPositionFromPoint) {
+    const p = doc.caretPositionFromPoint(e.clientX, e.clientY);
+    if (p) ({ offsetNode: node, offset } = p);
+  } else if (document.caretRangeFromPoint) {
+    const r = document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (r) ({ startContainer: node, startOffset: offset } = r);
   }
+  const text = node?.nodeType === Node.TEXT_NODE ? (node.textContent ?? "") : "";
+  if (text.trim().length < 2) return source.length;
+  const at = source.indexOf(text);
+  return at < 0 ? source.length : at + Math.min(offset, text.length);
 }
 
-function Section({ title, aside, children }: { title: ReactNode; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="sbj-sec">
-      <div className="sbj-sec-h">
-        <h3>{title}</h3>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** Le cours du sujet, lu ou modifié en place. */
-function CourseBlock({ view, available }: { view: SubjectView; available: boolean }) {
+/** La note du sujet : lue, ou toute en texte brut le temps de l'écrire. */
+function Note({ view, available, onState }: { view: SubjectView; available: boolean; onState: (s: SaveState) => void }) {
   const router = useRouter();
-  const [course, setCourse] = useState(view.course);
+  const fromView = noteText(view.course?.body ?? "", view.entries);
+  const [text, setText] = useState(fromView);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const textRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => setCourse(view.course), [view.course]);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const caret = useRef(0);
+  // Ce que la base a ; les ajouts encore à part (ils entrent dans le cours au premier enregistrement).
+  const saved = useRef(fromView);
+  const folded = useRef(view.entries.map((e) => e.id));
+  const draft = useRef(fromView);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busy = useRef<Promise<void> | null>(null);
+  const label = view.course?.label ?? view.label;
 
-  const body = course?.body.trim() ? course.body : "";
-  const title = view.kind === "project" ? "Ce que j'en dis" : "Mon cours";
-  const source = course?.origin === "vault" ? safeHref(course.sourceUrl ?? "") : null;
+  // La page relue par le serveur (après un enregistrement, ou un ajout de Claude) : hors écriture seulement.
+  useEffect(() => {
+    if (editing) return;
+    setText(fromView);
+    saved.current = fromView;
+    draft.current = fromView;
+    folded.current = view.entries.map((e) => e.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromView]);
 
-  function start() {
-    setDraft(course?.body ?? "");
-    setEditing(true);
-    requestAnimationFrame(() => {
-      const t = textRef.current;
-      if (!t) return;
-      t.focus();
-      t.setSelectionRange(t.value.length, t.value.length);
-    });
-  }
-
-  async function save() {
-    if (busy) return;
-    setBusy(true);
-    const res = await saveCourseAction(view.key, course?.label ?? view.label, draft);
-    setBusy(false);
-    if (!res.ok) return toast.error(res.error);
-    setCourse({ ...res.value, kind: view.kind });
-    setEditing(false);
-    toast("Cours enregistré");
-    router.refresh();
-  }
-
-  const meta = course?.origin === "vault" ? (
-    <span className="sbj-src">
-      Repris de ta note Obsidian{course.updatedAt ? ` · ${formatDateShort(course.updatedAt)}` : ""}
-      {source ? (
-        <>
-          {" · "}
-          <a href={source} {...(source.startsWith("obsidian:") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
-            {sourceLabel(source)}
-          </a>
-        </>
-      ) : null}
-    </span>
-  ) : course && body ? (
-    <span className="sbj-src">
-      {course.origin === "mcp" ? "Complété avec Claude" : "Écrit par toi"}
-      {course.updatedAt ? ` · ${formatDateShort(course.updatedAt)}` : ""}
-    </span>
-  ) : null;
-
-  return (
-    <Section
-      title={title}
-      aside={
-        <>
-          {meta}
-          {available && body && !editing ? (
-            <button type="button" className="btn btn-subtle btn-sm sbj-push" onClick={start}>
-              <Icon name="pen" size={14} /> Modifier
-            </button>
-          ) : null}
-        </>
+  const save = useCallback((): Promise<void> => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const run = async (): Promise<void> => {
+      const body = draft.current;
+      if (body === saved.current) return;
+      onState("saving");
+      const ids = folded.current;
+      const res = await saveNoteAction(view.key, label, body, ids);
+      if (!res.ok) {
+        onState("error");
+        toast.error(res.error);
+        return;
       }
-    >
-      {!available ? (
-        <p className="sbj-mute" role="status">
-          Les cours ne sont pas encore disponibles. Réessaie plus tard.
-        </p>
-      ) : editing ? (
-        <div className="sbj-edit">
-          {course?.origin === "vault" ? (
-            <p className="crs-note" role="note">
-              Ce cours est repris de ton vault : ce que tu changes ici n&apos;y retourne pas, et la synchro ne l&apos;écrasera pas. Reporte-le
-              dans ta note.
-            </p>
-          ) : null}
-          <label className="sr-only" htmlFor="sbj-course-text">
-            Ton cours sur {view.label}, en Markdown
-          </label>
-          <textarea
-            id="sbj-course-text"
-            ref={textRef}
-            className="field-in sbj-text"
-            value={draft}
-            maxLength={100000}
-            placeholder={"Ce que tu en comprends, avec tes mots.\n\n## Un titre\n- un point\n**gras**, `code`"}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => editKeys(e, () => void save(), () => setEditing(false))}
-          />
-          <div className="sbj-acts">
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()} disabled={busy} aria-keyshortcuts="Meta+Enter">
-              Enregistrer <kbd aria-hidden="true">⌘↵</kbd>
-            </button>
-            <button type="button" className="btn btn-subtle btn-sm" onClick={() => setEditing(false)} disabled={busy}>
-              Annuler
-            </button>
-            <span className="sbj-hint">Markdown</span>
-          </div>
-        </div>
-      ) : body ? (
-        <CourseMarkdown source={body} />
-      ) : (
-        <div className="sbj-empty">
-          <p>
-            <strong>Pas encore écrit.</strong>{" "}
-            {view.kind === "project"
-              ? "Écris ce que tu dis de ce projet en entretien, avec tes mots : c'est contre ce texte que Claude juge tes réponses en séance."
-              : "Écris ce que tu en comprends, avec tes mots : c'est contre ce texte que Claude juge tes réponses en séance."}
-          </p>
-          <button type="button" className="btn btn-primary btn-sm" onClick={start}>
-            <Icon name="pen" size={14} /> Écrire mon cours
-          </button>
-        </div>
-      )}
-    </Section>
+      saved.current = body;
+      folded.current = folded.current.filter((id) => !ids.includes(id));
+      onState(draft.current === body ? "saved" : "saving");
+      // Des frappes pendant l'enregistrement : on repart.
+      if (draft.current !== body) await run();
+    };
+    // Un enregistrement à la fois, dans l'ordre.
+    const next = (busy.current ?? Promise.resolve()).then(run);
+    busy.current = next;
+    return next;
+  }, [view.key, label, onState]);
+
+  // En quittant le sujet (autre sujet, autre page) : ce qui n'est pas encore parti part.
+  useEffect(
+    () => () => {
+      if (draft.current !== saved.current) void saveNoteAction(view.key, label, draft.current, folded.current);
+    },
+    [view.key, label],
   );
-}
 
-/** Les ajouts au cours, datés, et le formulaire pour en écrire un. */
-function Entries({ view, available }: { view: SubjectView; available: boolean }) {
-  const router = useRouter();
-  const [entries, setEntries] = useState<CourseEntry[]>(view.entries);
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setEntries(view.entries), [view.entries]);
+  useEffect(() => {
+    if (!editing) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (draft.current !== saved.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [editing]);
 
-  async function add() {
-    if (busy || !draft.trim()) return;
-    setBusy(true);
-    const res = await addEntryAction(view.key, view.course?.label ?? view.label, draft);
-    setBusy(false);
-    if (!res.ok) return toast.error(res.error);
-    setEntries((l) => [...l, res.value]);
-    setDraft("");
-    setOpen(false);
-    toast("Ajouté au cours");
-    router.refresh();
+  const fit = () => {
+    const t = area.current;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = `${t.scrollHeight}px`;
+  };
+
+  useLayoutEffect(() => {
+    if (!editing || !area.current) return;
+    fit();
+    area.current.focus({ preventScroll: true });
+    area.current.setSelectionRange(caret.current, caret.current);
+  }, [editing]);
+
+  function open(at: number) {
+    if (!available) return;
+    caret.current = at;
+    draft.current = text;
+    setEditing(true);
+  }
+
+  async function close() {
+    setText(draft.current);
+    setEditing(false);
+    const changed = draft.current !== saved.current;
+    await save();
+    if (changed) router.refresh();
+  }
+
+  function onRenderedClick(e: ReactMouseEvent) {
+    // Un lien s'ouvre ; une sélection de texte se copie : ni l'un ni l'autre n'ouvre l'écriture.
+    if ((e.target as HTMLElement).closest("a") || window.getSelection()?.toString()) return;
+    open(caretFromClick(e, text));
+  }
+
+  if (!available) {
+    return (
+      <p className="sbj-mute" role="status">
+        Les cours ne sont pas encore disponibles. Réessaie plus tard.
+      </p>
+    );
+  }
+
+  if (editing) {
+    return (
+      <div className="sbj-writing">
+        {view.course?.origin === "vault" ? (
+          <p className="crs-note" role="note">
+            Repris de ton vault : ce que tu changes ici n&apos;y retourne pas, et la synchro ne l&apos;écrasera plus. Reporte-le dans ta
+            note.
+          </p>
+        ) : null}
+        <label className="sr-only" htmlFor="sbj-note-text">
+          Ta note sur {view.label}, en Markdown
+        </label>
+        <textarea
+          id="sbj-note-text"
+          ref={area}
+          className="sbj-raw"
+          defaultValue={text}
+          maxLength={100000}
+          spellCheck
+          placeholder={"Titres, listes, `code` : du Markdown, comme dans Obsidian."}
+          onChange={(e) => {
+            draft.current = e.target.value;
+            fit();
+            onState("idle");
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => void save(), SAVE_AFTER);
+          }}
+          onBlur={() => void close()}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (!text) {
+    return (
+      <button type="button" className="sbj-ph" onClick={() => open(0)}>
+        {view.kind === "project"
+          ? "Écris ici ce que tu dis de ce projet en entretien, avec tes mots : c'est contre ce texte que Claude juge tes réponses en séance."
+          : "Écris ici ce que tu en comprends, avec tes mots : c'est contre ce texte que Claude juge tes réponses en séance."}
+      </button>
+    );
   }
 
   return (
-    <div className="sbj-adds">
-      {entries.length ? (
-        <>
-          <h4>Ajouts</h4>
-          <ol className="sbj-add-list">
-            {entries.map((e) => (
-              <li key={e.id} className="sbj-add">
-                <p className="sbj-add-when">
-                  <time dateTime={e.createdAt}>{formatDateShort(e.createdAt)}</time>
-                  <span>{e.origin === "mcp" ? "ajouté avec Claude, en séance" : "ajouté par toi"}</span>
-                </p>
-                <CourseMarkdown source={e.body} />
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : null}
-      {!available ? (
-        <p className="sbj-mute">Les ajouts au cours ne sont pas encore disponibles.</p>
-      ) : open ? (
-        <div className="sbj-edit sbj-add-form">
-          <label htmlFor="sbj-add-text">Ce que tu ajoutes, daté d&apos;aujourd&apos;hui</label>
-          <textarea
-            id="sbj-add-text"
-            className="field-in sbj-text sbj-text-s"
-            value={draft}
-            maxLength={ENTRY_MAX}
-            placeholder="Ce que tu viens de comprendre, ou de rater. Markdown."
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => editKeys(e, () => void add(), () => setOpen(false))}
-            autoFocus
-          />
-          <div className="sbj-acts">
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void add()} disabled={busy || !draft.trim()} aria-keyshortcuts="Meta+Enter">
-              Ajouter <kbd aria-hidden="true">⌘↵</kbd>
-            </button>
-            <button type="button" className="btn btn-subtle btn-sm" onClick={() => setOpen(false)} disabled={busy}>
-              Annuler
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button type="button" className="sbj-link" onClick={() => setOpen(true)}>
-          <Icon name="plus" size={14} /> Ajouter au cours
-        </button>
-      )}
+    <div className="sbj-reading">
+      <button type="button" className="sbj-edit-skip" onClick={() => open(text.length)}>
+        Modifier la note
+      </button>
+      {/* La note se clique comme une page Obsidian ; au clavier, « Modifier la note » juste avant. */}
+      <div className="sbj-md" onClick={onRenderedClick}>
+        <CourseMarkdown source={text} />
+      </div>
     </div>
   );
 }
 
-function Missed({ view }: { view: SubjectView }) {
-  const [all, setAll] = useState(false);
-  if (!view.missed.length) return null;
-  const shown = all ? view.missed : view.missed.slice(0, MISSED_SHOWN);
+/** Un repli du bas de la page : titre, compte, contenu. */
+function Fold({ title, count, open = false, children }: { title: string; count?: number; open?: boolean; children: ReactNode }) {
   return (
-    <Section title="Ce qui t'a manqué" aside={<span className="sbj-src">tiré de « À retravailler » de chaque question</span>}>
-      <ul className="sbj-miss">
-        {shown.map((m, i) => (
-          <li key={`${m.questionId}-${i}`}>
-            <p>{m.text}</p>
-            <Link href={`/entrainement/questions/${m.questionId}`}>{m.questionTitle}</Link>
-          </li>
-        ))}
-      </ul>
-      {view.missed.length > MISSED_SHOWN && !all ? (
-        <button type="button" className="sbj-link" onClick={() => setAll(true)}>
-          Voir les {view.missed.length - MISSED_SHOWN} autres
-        </button>
-      ) : null}
-    </Section>
+    <details className="sbj-fold" open={open}>
+      <summary>
+        <Icon name="chevron" size={12} className="sbj-fold-i" />
+        {title}
+        {count ? <span className="n">{count}</span> : null}
+      </summary>
+      <div className="sbj-fold-in">{children}</div>
+    </details>
   );
 }
 
-function StateChip({ state }: { state: QuestionState }) {
-  return <span className={`sbj-state s-${state}`}>{QUESTION_STATE_LABELS[state]}</span>;
-}
-
 function Questions({ view }: { view: SubjectView }) {
-  if (!view.questions.length) {
-    return (
-      <p className="sbj-mute">
-        Aucune question reliée. Pose la compétence « {view.label} » sur une question depuis sa fiche dans Entraînement, ou demande-le à Claude
-        en séance.
-      </p>
-    );
-  }
   const q = `?competence=${encodeURIComponent(view.key)}`;
   return (
     <ul className="sbj-qs">
@@ -300,9 +246,9 @@ function Questions({ view }: { view: SubjectView }) {
           <Link href={`/entrainement/questions/${x.id}${q}`}>
             <span className="t">{x.title}</span>
             <span className="m">
-              {x.company} · {day(x.heldOn)}
+              {x.company}
+              {x.state !== "new" ? <span className={`sbj-st s-${x.state}`}> · {QUESTION_STATE_LABELS[x.state].toLowerCase()}</span> : null}
             </span>
-            <StateChip state={x.state} />
           </Link>
         </li>
       ))}
@@ -320,7 +266,6 @@ const initials = (name: string) =>
     .toUpperCase() || "?";
 
 function Interviews({ view }: { view: SubjectView }) {
-  if (!view.interviews.length) return <p className="sbj-mute">Pas encore tombé en entretien.</p>;
   return (
     <ul className="sbj-ivs">
       {view.interviews.map((i) => (
@@ -343,7 +288,7 @@ function Interviews({ view }: { view: SubjectView }) {
   );
 }
 
-function CvLines({ view, available, cvAvailable }: { view: SubjectView; available: boolean; cvAvailable: boolean }) {
+function CvLines({ view, available }: { view: SubjectView; available: boolean }) {
   const router = useRouter();
   const [lines, setLines] = useState(view.lines);
   const [choosing, setChoosing] = useState(false);
@@ -376,7 +321,6 @@ function CvLines({ view, available, cvAvailable }: { view: SubjectView; availabl
     router.refresh();
   }
 
-  if (!cvAvailable) return <p className="sbj-mute">Mon CV n&apos;est pas encore disponible.</p>;
   return (
     <>
       {lines.length ? (
@@ -390,7 +334,13 @@ function CvLines({ view, available, cvAvailable }: { view: SubjectView; availabl
                   {l.retired ? `${l.context ? " · " : ""}retirée de ton CV` : ""}
                 </span>
               </div>
-              <button type="button" className="btn btn-subtle btn-sm" onClick={() => void unlink(l.id)} disabled={busy} aria-label={`Retirer le lien avec « ${l.text} »`}>
+              <button
+                type="button"
+                className="btn btn-subtle btn-sm"
+                onClick={() => void unlink(l.id)}
+                disabled={busy}
+                aria-label={`Retirer le lien avec « ${l.text} »`}
+              >
                 Retirer
               </button>
             </li>
@@ -435,108 +385,108 @@ function CvLines({ view, available, cvAvailable }: { view: SubjectView; availabl
   );
 }
 
+const SAVE_LABELS: Record<Exclude<SaveState, "idle">, string> = { saving: "Enregistrement…", saved: "Enregistré", error: "Pas enregistré" };
+
 export function SubjectPanel({
   view,
-  tab,
-  onTab,
   coursesAvailable,
   subjectsAvailable,
   cvAvailable,
 }: {
   view: SubjectView;
-  tab: Tab;
-  onTab: (t: Tab) => void;
   coursesAvailable: boolean;
   subjectsAvailable: boolean;
   cvAvailable: boolean;
 }) {
-  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+  const [state, setState] = useState<SaveState>("idle");
   const n = view.questions.length;
-  const label: Record<Tab, string> = {
-    cours: view.kind === "project" ? "Ce que j'en dis" : "Cours",
-    questions: `Questions · ${n}`,
-    entretiens: `Entretiens · ${view.interviews.length}`,
-    cv: `Mon CV${view.lines.length ? ` · ${view.lines.length}` : ""}`,
-  };
-  const states: { key: QuestionState; one: string; many: string }[] = [
-    { key: "new", one: "nouvelle", many: "nouvelles" },
-    { key: "due", one: "à revoir", many: "à revoir" },
-    { key: "weak", one: "faible", many: "faibles" },
-    ...(view.counts.learning ? [{ key: "learning" as const, one: "en cours", many: "en cours" }] : []),
-    { key: "mastered", one: "maîtrisée", many: "maîtrisées" },
-  ];
-
-  // Flèches gauche / droite, Début et Fin entre les onglets (motif ARIA des onglets).
-  function onTabKey(e: ReactKeyboardEvent, at: number) {
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    const next = TABS[(to + TABS.length) % TABS.length];
-    onTab(next);
-    tabRefs.current[next]?.focus();
-  }
+  const due = view.counts.due;
+  const course = view.course;
+  const source = course?.origin === "vault" ? safeHref(course.sourceUrl ?? "") : null;
+  const missed = view.missed;
 
   return (
-    <article className="sbj-panel">
-      <header className="sbj-hero">
-        <div className="sbj-hero-t">
-          <p className="sbj-kind">{SUBJECT_KIND_LABELS[view.kind]}</p>
-          <h2>{view.label}</h2>
-          <p className="sbj-stats">{statsLine(view)}</p>
-        </div>
+    <article className="sbj-note">
+      <header className="sbj-title">
+        <h2>{view.label}</h2>
         {n ? (
-          <Link className="btn btn-primary" href={trainHref(view.key, n)}>
-            <Icon name="play" size={14} /> S&apos;entraîner · {plural(n, "question", "questions")}
+          <Link
+            className="btn btn-subtle btn-sm sbj-train"
+            href={trainHref(view.key, n)}
+            aria-label={`S'entraîner sur ${plural(n, "question", "questions")}${due ? `, dont ${due} à revoir` : ""}`}
+          >
+            <Icon name="play" size={12} /> S&apos;entraîner
+            {due ? <span className="sbj-due"> · {due} à revoir</span> : null}
           </Link>
         ) : null}
       </header>
-
-      {n ? (
-        <ul className="sbj-states" aria-label="Où en sont ses questions">
-          {states.map((s) => (
-            <li key={s.key} className={view.counts[s.key] ? undefined : "z"}>
-              <b>{view.counts[s.key]}</b> {view.counts[s.key] > 1 ? s.many : s.one}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <div className="sbj-tabs" role="tablist" aria-label={`${view.label} : sections`}>
-        {TABS.map((t, i) => (
-          <button
-            key={t}
-            ref={(el) => {
-              tabRefs.current[t] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`sbj-tab-${t}`}
-            aria-selected={tab === t}
-            aria-controls={`sbj-panel-${t}`}
-            tabIndex={tab === t ? 0 : -1}
-            className={tab === t ? "on" : undefined}
-            onClick={() => onTab(t)}
-            onKeyDown={(e) => onTabKey(e, i)}
-          >
-            {label[t]}
-          </button>
-        ))}
-      </div>
-
-      <div className="sbj-tabpanel" role="tabpanel" id={`sbj-panel-${tab}`} aria-labelledby={`sbj-tab-${tab}`}>
-        {tab === "cours" ? (
+      <p className="sbj-meta">
+        <span>{SUBJECT_KIND_LABELS[view.kind]}</span>
+        {course?.origin === "vault" ? (
           <>
-            <CourseBlock view={view} available={coursesAvailable} />
-            <Entries view={view} available={coursesAvailable && subjectsAvailable} />
-            <Missed view={view} />
+            <span aria-hidden="true"> · </span>
+            <span>repris d&apos;Obsidian</span>
+            {source ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <a href={source} {...(source.startsWith("obsidian:") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
+                  {source.startsWith("obsidian:") ? "Ouvrir" : sourceLabel(source)} <Icon name="external" size={11} />
+                </a>
+              </>
+            ) : null}
           </>
-        ) : tab === "questions" ? (
-          <Questions view={view} />
-        ) : tab === "entretiens" ? (
-          <Interviews view={view} />
+        ) : course?.origin === "mcp" ? (
+          <>
+            <span aria-hidden="true"> · </span>
+            <span>écrit avec Claude</span>
+          </>
+        ) : null}
+        {view.hidden ? (
+          <>
+            <span aria-hidden="true"> · </span>
+            <span>retiré de ta liste</span>
+          </>
+        ) : null}
+        <span className={`sbj-saved${state === "error" ? " err" : ""}`} role="status" aria-live="polite">
+          {state === "idle" ? "" : SAVE_LABELS[state]}
+        </span>
+      </p>
+
+      <Note view={view} available={coursesAvailable} onState={setState} />
+
+      <div className="sbj-linked">
+        {n ? (
+          <>
+            <Fold title="Tombé en entretien" count={n} open>
+              <Questions view={view} />
+            </Fold>
+            {missed.length ? (
+              <Fold title="Ce qui t'a manqué" count={missed.length}>
+                <ul className="sbj-miss">
+                  {missed.map((m, i) => (
+                    <li key={`${m.questionId}-${i}`}>
+                      <p>{m.text}</p>
+                      <Link href={`/entrainement/questions/${m.questionId}`}>{m.questionTitle}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
+            ) : null}
+            <Fold title="Entretiens" count={view.interviews.length}>
+              <Interviews view={view} />
+            </Fold>
+          </>
         ) : (
-          <CvLines view={view} available={coursesAvailable && subjectsAvailable} cvAvailable={cvAvailable} />
+          <p className="sbj-mute sbj-noq">
+            Aucune question d&apos;entretien reliée. Pose la compétence « {view.label} » sur une question depuis Entraînement, ou demande-le
+            à Claude en séance.
+          </p>
         )}
+        {cvAvailable ? (
+          <Fold title="Mon CV" count={view.lines.length}>
+            <CvLines view={view} available={coursesAvailable && subjectsAvailable} />
+          </Fold>
+        ) : null}
       </div>
     </article>
   );
