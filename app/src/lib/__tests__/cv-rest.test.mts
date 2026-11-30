@@ -117,6 +117,19 @@ describe("Mon CV (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_RE
     assert.equal(psql(`select sheet->>'notes' from public.cv_line where id = '${bullet.id}'`), "Les ventes arrivaient en CSV.");
   });
 
+  it("l'attente d'une proposition ne relit que la file des lignes demandées, jamais celles d'un autre compte", async () => {
+    const read = await D.readCv(carole);
+    assert.ok(read.available);
+    const [first, second] = read.lines;
+    const queue = await D.readCvQueue(carole, [second.id]);
+    assert.deepEqual(queue.map((q) => q.id), [second.id]);
+    assert.equal(queue[0].proposal?.story.action?.text, "J'ai écrit un script pandas.");
+    // Ni texte ni fiche : les seules colonnes du worker.
+    assert.deepEqual(Object.keys(queue[0]).sort(), ["id", "proposal", "proposalAt", "proposalError", "proposalRetryAt", "requestedAt"]);
+    assert.deepEqual(await D.readCvQueue(ben, [first.id, second.id]), []);
+    assert.deepEqual(await D.readCvQueue(carole, []), []);
+  });
+
   it("demander des propositions ouvre un job par compte, au bon backend", async () => {
     const read = await D.readCv(carole);
     assert.ok(read.available);

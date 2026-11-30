@@ -43,7 +43,7 @@ import { fetchConnectedApps, fetchMcpPreference } from "@/lib/oauth-grants-actio
 import { fetchCompanyPrep, fetchPrepReminders } from "@/lib/prep/actions";
 import { listApplyJobs, loadApplyProfile } from "@/lib/apply-cloud-actions";
 import { loadDocuments } from "@/lib/copilot-documents-actions";
-import { loadCv, loadPrepAction } from "@/lib/cv/actions";
+import { loadCv, loadCvQueue, loadPrepAction } from "@/lib/cv/actions";
 import { adaptationsListAction, adaptedOffersAction, loadJury, loadReview } from "@/lib/cv/adapt-actions";
 import { loadThreadAction } from "@/lib/cv/chat-actions";
 import { fetchLabContacts } from "@/lib/labs/actions";
@@ -73,6 +73,7 @@ export const READS = {
   "mcp-preference": fetchMcpPreference,
   "apply-profile": loadApplyProfile,
   cv: loadCv,
+  "cv-queue": loadCvQueue,
   "cv-review": loadReview,
   "cv-adaptations": adaptationsListAction,
   // Tour 2 (25/11) : les dernières lectures au montage encore en actions. Le cache des écrans
