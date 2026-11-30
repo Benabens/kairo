@@ -24,15 +24,18 @@ def payload(table="llm_job", kind="capture_extract", backend="sdk", due=None) ->
 class FakeConn:
     """Une connexion d'écoute : `push` dépose une notification, `fail` la fait tomber."""
 
-    def __init__(self) -> None:
+    def __init__(self, triggers: bool = True) -> None:
         self.inbox: queue.Queue = queue.Queue()
         self.sql: list[str] = []
         self.closed = False
+        self.triggers = triggers
 
     def execute(self, sql: str):
         if self.closed:
             raise ConnectionError("fermée")
         self.sql.append(sql)
+        row = (1,) if self.triggers or "pg_trigger" not in sql else None
+        return SimpleNamespace(fetchone=lambda: row)
 
     def notifies(self, timeout: float):
         end = time.monotonic() + timeout
@@ -58,16 +61,17 @@ class FakeConn:
 class Connector:
     """Rend des FakeConn ; une exception de `errors` est levée à la place d'une connexion."""
 
-    def __init__(self, errors: list[BaseException] | None = None) -> None:
+    def __init__(self, errors: list[BaseException] | None = None, triggers: bool = True) -> None:
         self.errors = list(errors or [])
         self.conns: list[FakeConn] = []
         self.calls = 0
+        self.triggers = triggers
 
     def __call__(self, _url: str, _label: str) -> FakeConn:
         self.calls += 1
         if self.errors:
             raise self.errors.pop(0)
-        conn = FakeConn()
+        conn = FakeConn(triggers=self.triggers)
         self.conns.append(conn)
         return conn
 
@@ -112,7 +116,8 @@ def test_the_first_wait_after_connecting_looks_at_the_queue_once() -> None:
     w = waker(conn)
     try:
         assert until(lambda: w.listening)
-        assert conn.conns[0].sql == [f"LISTEN {wakeup.CHANNEL}"]
+        assert conn.conns[0].sql[-1] == f"LISTEN {wakeup.CHANNEL}"
+        assert "pg_trigger" in conn.conns[0].sql[0]  # la 230 est là avant d'écouter
         assert w.wait(1.0) == [wakeup.KICK]
         assert w.wait(0.1) == []
     finally:
@@ -378,3 +383,28 @@ def test_the_filet_is_five_minutes_and_never_below_thirty_seconds(monkeypatch) -
     assert wakeup.filet_s() == 30
     monkeypatch.setenv(wakeup.FILET_ENV, "abc")
     assert wakeup.filet_s() == 300
+
+
+# --------------------------------------------------------------------------- #
+# Base pas encore migrée (230) ou pooler en mode transaction : jamais d'écoute muette
+# --------------------------------------------------------------------------- #
+def test_without_the_230_triggers_it_never_listens_and_keeps_the_old_pace() -> None:
+    logs: list[str] = []
+    conn = Connector(triggers=False)
+    w = waker(conn, logs=logs, no_notify_retry_s=0.05)
+    try:
+        assert until(lambda: conn.calls >= 3)  # réessaie (ici vite), sans jamais écouter
+        assert not w.listening
+        assert all(not any(q.startswith("LISTEN") for q in c.sql) for c in conn.conns)
+        assert all(c.closed for c in conn.conns[:-1])
+        said = [m for m in logs if "pas d'écoute" in m]
+        assert len(said) == 1 and "230" in said[0]  # dit une fois, pas à chaque essai
+        assert w.wait(0.05) == []  # le worker garde son rythme de sondage
+    finally:
+        w.stop()
+
+
+def test_the_transaction_pooler_is_refused_before_connecting() -> None:
+    with pytest.raises(wakeup.NoNotify):
+        wakeup.check_url("postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres")
+    wakeup.check_url("postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres")

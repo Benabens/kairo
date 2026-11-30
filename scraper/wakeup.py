@@ -51,6 +51,10 @@ REMINDER_EVERY = 20
 MIN_GAP_S = 0.5
 # Pas d'attente sur la connexion d'écoute : l'arrêt et la veille sont vus dans la seconde.
 TICK_S = 1.0
+# Sans les déclencheurs de la 230 (base pas encore migrée, ou après son retour arrière), une écoute
+# ne recevrait rien : le worker garde son ancien rythme et l'écoute réessaie toutes les 30 min.
+TRIGGER = "llm_job_notify_insert"
+NO_TRIGGER_RETRY_S = 30 * 60.0
 # Écart entre l'horloge murale et l'horloge monotone au-delà duquel le Mac a dormi : la
 # connexion est sans doute morte, on la refait tout de suite au lieu d'attendre les keepalives.
 SLEEP_JUMP_S = 30.0
@@ -178,6 +182,16 @@ class Note:
 KICK = Note(table="")
 
 
+class NoNotify(Exception):
+    """L'écoute ne recevrait rien : déclencheurs absents ou pooler en mode transaction."""
+
+
+def check_url(url: str) -> None:
+    """Le pooler en mode transaction (port 6543) ne garde pas un LISTEN : refusé d'emblée."""
+    if ":6543/" in url or url.rstrip("/").endswith(":6543"):
+        raise NoNotify("pooler en mode transaction (6543) : il faut le mode session (5432)")
+
+
 def _connect(url: str, label: str):
     import psycopg  # noqa: PLC0415 — seuls les workers qui écoutent en ont besoin
 
@@ -214,6 +228,7 @@ class Waker:
         backoff_max_s: float = BACKOFF_MAX_S,
         quota_sleep_s: float | None = None,
         min_gap_s: float = MIN_GAP_S,
+        no_notify_retry_s: float = NO_TRIGGER_RETRY_S,
     ) -> None:
         self.url = url
         self.accept = accept
@@ -238,6 +253,8 @@ class Waker:
         self._conn = None
         self._thread: threading.Thread | None = None
         self._last_wake = 0.0
+        self.no_notify_retry_s = no_notify_retry_s
+        self._no_notify_said = False
 
     @classmethod
     def from_env(
@@ -345,6 +362,19 @@ class Waker:
             try:
                 self._listen_once(failures)
                 failures = 0
+            except NoNotify as exc:
+                self.listening = False
+                self._close()
+                if self._halt.is_set():
+                    return
+                if not self._no_notify_said:
+                    self._no_notify_said = True
+                    self.log(
+                        f"  · pas d'écoute {self.label} ({exc}) : sondage à l'ancien rythme, "
+                        f"nouvel essai toutes les {NO_TRIGGER_RETRY_S / 60:.0f} min"
+                    )
+                self._halt.wait(self.no_notify_retry_s)
+                continue
             except Exception as exc:  # noqa: BLE001 — la boucle d'écoute survit à tout
                 self.listening = False
                 self._close()
@@ -374,9 +404,13 @@ class Waker:
                 conn.close()
 
     def _listen_once(self, failures: int) -> None:
+        check_url(self.url)
         conn = self._connect(self.url, self.label)
         self._conn = conn
         self.connections += 1
+        found = conn.execute(f"select 1 from pg_trigger where tgname = '{TRIGGER}'").fetchone()
+        if found is None:
+            raise NoNotify("déclencheurs de la migration 230 absents")
         conn.execute(f"LISTEN {CHANNEL}")
         self.gate.ok()
         if failures:
