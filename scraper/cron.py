@@ -188,10 +188,14 @@ def digest(p: Pass) -> None:
     l'alerte d'avant : il part après un classement RÉUSSI de tous les comptes (doublons du jour
     élus, notes corrigées par la faisabilité), qu'il refait lui-même (sans IA) au lieu de dépendre
     de l'heure de fin du scan ; classement raté → rien ne part, les offres du jour partent le
-    lendemain, encore récentes (fenêtre de 48 h d'`alerts.py`), et la passe rougit."""
+    lendemain, encore récentes (fenêtre de 48 h d'`alerts.py`), et la passe rougit. Le relevé du
+    quota Supabase (`quota_guard.py`) ferme la passe, quoi qu'il soit arrivé avant."""
     rerank = p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN)
     if rerank.status == "ok":
         p.step("alerts.py", timeout=8 * MIN, always=True)
+    # Garde-fou du quota Supabase (docs/egress.md § Garde-fou) : relevé de l'usage par l'API de
+    # gestion, alertes 60/80 %, mode sobre. Toujours, base en panne comprise : c'est là qu'il sert.
+    p.step("quota_guard.py", timeout=3 * MIN, always=True)
 
 
 # Délais : le scan quotidien (06:00 UTC) finit à 08:00 au plus tard, avant le résumé du jour

@@ -21,12 +21,15 @@ fait le § 4.
 | `email-link` | **libre** | toutes les 4 h (0 h, 4 h, 8 h… UTC) | `/login` → « Recevoir un lien et un code » → l'e-mail arrive dans la boîte du compte (seuil 120 s) → un **faux scanner** suit le lien (HEAD puis GET, sans cookies, comme Microsoft Safe Links) → la personne ouvre le lien, clique « Se connecter » sur la page `/auth/confirm` → elle est connectée et arrive sur `/abonnement`. Si un GET recommence à consommer le jeton (régression du correctif lien-scanner, `9db25496`, en prod le 02/11), l'étape rougit et l'alerte nomme le bug du 29/10. |
 | `email-code` | **abonné** | toutes les 4 h (2 h, 6 h, 10 h… UTC) | Le code à 6 chiffres de l'e-mail, tapé dans le champ « Code reçu par e-mail » de `/login` puis « Se connecter avec le code », connecte (sinon vérifié par l'API, en avertissement). Si l'e-mail n'a pas de code (gabarits `supabase/templates/` pas encore posés dans Supabase par `scripts/auth/email-templates.mjs`) : avertissement, connexion par le lien. `SENTINELLE_REQUIRE_CODE=1` en fait un échec : à poser dès que le premier passage a trouvé le code. |
 | `checkout` | **libre** | chaque heure | Le compte sans abonnement est gardé sur `/abonnement` ; la page montre 9 € et 79 € ; « S'abonner » ouvre Stripe Checkout en **LIVE** (`cs_live_…`) au bon montant (mensuel les heures paires, annuel les impaires), lu dans toutes les frames visibles du récapitulatif Stripe. Arrêt sur la page de Stripe : aucune carte, aucun paiement. |
-| `pages` | **abonné** | chaque heure | Aujourd'hui, Inbox, une fiche d'offre, Pipeline, Entreprises, Entraînement, Courrier, Mon CV s'ouvrent à leur adresse, sans réponse 5xx (Vercel ou Supabase), sans erreur de console, sans l'écran « Quelque chose a lâché », sous 10 s chacun. |
-| `wishlist` | **abonné** | chaque heure | Sur la fiche d'une offre : « Ajouter à la Wishlist », candidature constatée via la Data API sous la RLS du compte, puis « Annuler », disparition constatée de la même façon, puis la fiche repropose « Ajouter à la Wishlist ». |
+| `pages` | **abonné** | toutes les 4 h (1 h, 5 h, 9 h… UTC) | Aujourd'hui, Inbox, une fiche d'offre, Pipeline, Entreprises, Entraînement, Courrier, Mon CV s'ouvrent à leur adresse, sans réponse 5xx (Vercel ou Supabase), sans erreur de console, sans l'écran « Quelque chose a lâché », sous 10 s chacun. |
+| `wishlist` | **abonné** | toutes les 4 h (avec `pages`) | Sur la fiche d'une offre : « Ajouter à la Wishlist », candidature constatée via la Data API sous la RLS du compte, puis « Annuler », disparition constatée de la même façon, puis la fiche repropose « Ajouter à la Wishlist ». |
 | `history` | — | chaque heure | Le passage est enregistré en base (`sentinel_record`). Avertissement si l'état n'est pas durable (bucket ou clé absents) : sans lui, ni série d'échecs (donc ni alerte), ni session gardée, et aucune reconnexion par e-mail hors des étapes `email-*` (le plafond sur 24 h ne compterait rien) ; le point du jour (semaine du lundi, rappel) ne se fait qu'à son heure. |
 
 Après un premier échec, une étape « toutes les 4 h » rejoue **une fois** l'heure suivante, pour
 que « deux échecs de suite » prenne une heure et pas huit. Au-delà, elle reprend son rythme.
+Les écrans de l'abonné (`pages`, `wishlist`) sont espacés depuis le 30/11/2026 (chantier egress,
+`docs/egress.md` § Logs) : chaque passage lisait huit écrans de données et ajoutait ~47 requêtes
+aux journaux Supabase, 24 fois par jour. `SENTINELLE_APP_EVERY_H=1` rétablit le rythme horaire.
 
 **Ce qui n'est pas vérifié, et pourquoi** : l'inscription d'un compte neuf (une seule fois, au
 premier passage ; une inscription répétée créerait des comptes à effacer — phase 2, § 7) ; la
@@ -144,7 +147,7 @@ affiché ni écrit sur disque. Vérifier d'abord l'existant avec `railway servic
 | `BUCKET_REGION` | `${{kairo-sentinelle-state.REGION}}` | référence |
 | `SENTINELLE_GOOGLE_CLIENT_ID` | `949968751837-he7g0dhuh5hdk4nvll8e376l20cmiftk.apps.googleusercontent.com` | public : lu le 02/11 dans la redirection de `/auth/v1/authorize` (client « Kairo ») |
 
-Optionnelles (défauts du code) : `SENTINELLE_EMAIL_EVERY_H` (4), `SENTINELLE_EMAIL_DAILY_MAX`
+Optionnelles (défauts du code) : `SENTINELLE_EMAIL_EVERY_H` (4), `SENTINELLE_APP_EVERY_H` (4), `SENTINELLE_EMAIL_DAILY_MAX`
 (16 e-mails de connexion sur 24 h ; au-delà, plus aucun envoi), `SENTINELLE_FAILS_BEFORE_ALERT`
 (2), `SENTINELLE_DIGEST_HOUR_UTC` (6), `SENTINELLE_PAGE_MAX_MS` (10000),
 `SENTINELLE_LANDING_MAX_MS` (4000), `SENTINELLE_DELIVERY_MAX_MS` (120000),
