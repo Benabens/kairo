@@ -26,9 +26,9 @@ B. La page allégée : liste qui ne montre que ce qui est à Ben (masquer, tri/f
 | A3 | PR #206 fusionnée (8f667a6a), déployée le 30/11 00:17 (autodeploy, production vérifiée) ; vérif Chrome en prod à refaire une fois Ben connecté (la session Chrome de l'extension est déconnectée) | moi | ✅ |
 | B1 | 3 recherches (éditeur en place, liste/tri/masquer, panneaux redimensionnables) | 3 sous-agents Sonnet | ✅ |
 | B2 | Labo HTML statique, 3 directions franches, vrai design Kairo + vraies données (RAG, TypeScript, Kairo — prépa entretien) ; ouvert dans Chrome ; reply « labo prêt » | moi | ✅ labo `~/Documents/Claude/Projects/_labo/kairo-competences-ux2/lab/competences.html` (http://127.0.0.1:8831), 7 décisions |
-| B3 | **Attendre le choix de Ben** (export du labo) | — | en attente |
-| B4 | Implémenter la direction choisie (+ masquer un sujet : migration si besoin, NON appliquée par moi) | moi (+ codex pour tests si volume) | — |
-| B5 | Vérif locale (tsc, eslint, tests, build), prelaunch, PR, fusion, déploiement, vérif Chrome | moi | — |
+| B3 | Choix de Ben (30/11) : A Note · B toute la note en texte · pas de dates · C tri dans le titre de groupe · A ⋯ au survol · B « à revoir » dans le bouton · séparateur actuel gardé (fixe, ne glisse plus : ce point du critère de fin tombe) | Ben | fait |
+| B4 | Implémenté (commit « la page Note ») ; migration prête : `supabase/migrations/229_subject_hidden.sql` (NON appliquée, « Retirer de la liste » caché sans elle) | moi | fait |
+| B5 | tsc/eslint/1 541 tests/build OK, Playwright headless (bureau + téléphone), prelaunch `PRELAUNCH-AUDIT-2026-11-30-competences-note.md` (0 🔴) ; PR, CI, fusion, déploiement : en cours | moi | en cours |
 
 ## Notes
 
