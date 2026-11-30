@@ -1,5 +1,7 @@
 # COPILOT.md — le copilote de candidature, pour tous les comptes (exploitation)
 
+> **Depuis le 30/11 (migration 230)** : le worker ne sonde plus sa file, il est réveillé par `LISTEN kairo_jobs` (variable `KAIRO_LISTEN_DB_URL`), filet de 5 min, sommeil de 30 min sur 402 — `docs/WORKERS-REVEIL.md`.
+
 > Décision de Ben du 12/10/2026 : le copilote devient LA fonction de Kairo, pour tous les
 > utilisateurs. Spec : `docs/COPILOT-SPEC.md`. Historique du jalon S1 : `docs/copilot-s1/RAPPORT-S1.md`.
 > Ce document dit comment ça tourne, ce qu'il faut poser en prod, combien ça coûte, et quoi faire

@@ -535,7 +535,7 @@ class OwnerLaunchAgentTests(unittest.TestCase):
     def test_it_carries_no_secret_and_no_address(self) -> None:
         self.assertEqual(
             sorted(self.agent["EnvironmentVariables"]),
-            ["ALLOWED_EMAIL", "HOME", "PATH", "PYTHONUNBUFFERED"],
+            ["ALLOWED_EMAIL", "HOME", "KAIRO_SECRETS_FROM_BWS", "PATH", "PYTHONUNBUFFERED"],
         )
         self.assertNotIn("@", PLIST.read_text(encoding="utf-8"))
 
