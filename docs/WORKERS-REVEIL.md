@@ -28,8 +28,19 @@ de journal).
 
 ## Mesure (banc local, `scraper/bench/egress_workers.py`)
 
-Voir la PR : requêtes/heure et octets/jour des boucles du worker Railway, file vide, avant /
-après, et délai de prise d'une note de la Capture.
+Les quatre boucles du worker Railway (llm principale + voie rapide, copilote, apply), file
+vide, 30/11 :
+
+| | requêtes/h | octets/jour | prise d'une note de la Capture |
+|---|---|---|---|
+| avant (sondage) | 2 202 | 18,9 Mo | 1,3 – 2,7 s |
+| après, fenêtre de 170 s (filet pas encore passé) | 0 | 0 | 0,05 – 0,27 s |
+| après, filet forcé à 30 s | 600 | 6,2 Mo | 0,02 s |
+| **après, filet réel de 5 min** (÷ 10) | **≈ 60** | **≈ 0,62 Mo** | < 0,3 s |
+
+Avant : `GET llm_job` 805/h, `apply_job_claim` 720/h, `GET copilot_run` 678/h. Les octets sont
+ceux de la passerelle locale (en-têtes compris, ~360 o par réponse vide) ; derrière Supabase, les
+en-têtes sont plus lourds, d'où l'estimation de la PR à ~0,8 Ko par requête.
 
 ## Mise en service (Cowork, après fusion)
 
