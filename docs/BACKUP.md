@@ -8,7 +8,17 @@ Service `kairo-backup` (projet Railway `kairo`), 02:40 UTC, `scripts/backup/nigh
 
 1. **Dump** (`scripts/backup/dump.sh`) : les comptes (`auth.users`, `auth.identities`) et les schémas `public` + `reseau`, dans un seul instantané, avec un manifeste du nombre de lignes par table.
 2. **Restauration d'essai** (`scripts/backup/verify.sh`) : le dump est rechargé dans un Postgres jetable lancé dans le conteneur et chaque table est comparée au manifeste. Un écart fait échouer la passe.
-3. **Chiffrement** avec `age` (clé publique), puis dépôt dans le bucket Railway privé **`kairo-backups`** (préfixe `kairo/`), **gardé 14 jours** : la purge suit chaque dépôt réussi, jamais une nuit en échec. Pourquoi ce bucket et pas Supabase Storage : `docs/CRONS.md` § Le bucket.
+3. **Chiffrement** avec `age` (clé publique), puis dépôt dans le bucket Railway privé **`kairo-backups`** (préfixe `kairo/`), **légères gardées 14 jours, complètes 65 jours** (§ Complète et légère) : la purge suit chaque dépôt réussi, jamais une nuit en échec. Pourquoi ce bucket et pas Supabase Storage : `docs/CRONS.md` § Le bucket.
+
+## Complète et légère
+
+Depuis le 30/11/2026 (chantier egress, `docs/egress.md`) : lire toute la base chaque nuit coûtait ~150-175 Mo d'egress Supabase par nuit (le pooler compte), soit l'essentiel du quota de 5 Go par mois. Le catalogue partagé (`opportunity` 122 Mo, `opportunity_user` 29 Mo) se reconstruit par le scraper ; les données des comptes, non.
+
+- **Complète** (`kairo-backup-<date>.tar.age`, `BACKUP_MODE=full`) : toute la base, comme avant. Une nuit l'écrit dès qu'aucune complète de moins de `BACKUP_FULL_EVERY_DAYS` jours (30) n'est dans le bucket (bucket illisible = complète). Gardée `BACKUP_FULL_KEEP_DAYS` jours (65), et la plus récente n'est jamais effacée.
+- **Légère** (`kairo-light-<date>.tar.age`, `BACKUP_MODE=light`) : tout, sauf le catalogue, réduit aux offres dont une autre table dépend (clés étrangères vers `opportunity`, lues dans `pg_constraint`) ou ajoutées par un compte (`added_by`), avec leurs lectures. Fichiers `catalogue-*.copy` + `.columns` dans l'archive, `mode=light` dans `meta.txt`. ~5-8 Mo lus par nuit.
+- `BACKUP_MODE=full|light` sur le service force le mode (le secours manuel `backup.yml` reste en complète).
+- **Restaurer une légère** : `restore.sh <légère> --confirm <hôte> --catalogue <dossier de la dernière complète déchiffrée>` recharge d'abord le catalogue de la complète, puis la légère par-dessus (ses offres remplacent celles de même id / url / empreinte). Sans `--catalogue`, le catalogue ne contient que les offres gardées (le scraper reconstruit le reste en une passe). La restauration d'essai (`verify.sh`) charge la légère seule, clés étrangères comprises.
+- Tests : `scraper/tests/test_backup_light_db.py` (Postgres local : contenu, restauration d'essai, reprise complète + légère, nuit complète puis légère avec rclone local).
 
 Le service ne détient que la clé publique : même avec un accès à Railway, une sauvegarde ne se déchiffre pas sans la clé privée de Ben.
 
@@ -19,7 +29,7 @@ Secours manuel : `gh workflow run backup.yml` fait la même sauvegarde sur GitHu
 | | |
 |---|---|
 | Perte maximale de données | 24 h (une sauvegarde par nuit) |
-| Rétention | 14 jours |
+| Rétention | légères 14 jours, complètes 65 jours (au moins une gardée) |
 | Taille | base de 72 Mo le 06/10/2026, archive de l'ordre de 15 Mo ; 14 archives ≈ 210 Mo dans le bucket (0,015 $ / Go / mois) |
 | Non couvert | les fichiers de Supabase Storage (aucun aujourd'hui ; à ajouter avec les captures de Candidater) et la configuration du projet (Auth, SMTP : `docs/DOMAIN.md`, `docs/EMAIL.md`) |
 

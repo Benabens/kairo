@@ -508,8 +508,10 @@ def run(
             f"▸ doublons : {report.duplicates_set} ligne(s) cachée(s) derrière une autre source, "
             f"{report.duplicates_cleared} rendue(s) visible(s)"
         )
-    if if_changed and facts and not (
-        report.facts or report.duplicates_set or report.duplicates_cleared
+    if (
+        if_changed
+        and facts
+        and not (report.facts or report.duplicates_set or report.duplicates_cleared)
     ):
         log("▸ rien de neuf au catalogue : lectures des comptes inchangées, non relues")
         return report
