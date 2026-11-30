@@ -1,4 +1,4 @@
-"""Tests SQL du garde-fou de quota (migration 230, docs/egress.md § Garde-fou) : le drapeau du mode
+"""Tests SQL du garde-fou de quota (migration 232, docs/egress.md § Garde-fou) : le drapeau du mode
 sobre se lit sous tous les rôles par `kairo_sober_mode()`, la table des réglages reste fermée, le
 relevé écrit son état sous service_role. Ignoré sans KAIRO_TEST_DB_URL."""
 

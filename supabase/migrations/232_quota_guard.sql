@@ -1,6 +1,6 @@
--- 230 — Garde-fou de quota Supabase : drapeau « mode sobre » + état du relevé (30/11/2026,
--- chantier egress, docs/egress.md § Garde-fou). Numéro 230 : 228 est pris par la PR #209 et 229
--- laissé aux briefs A/B du même chantier ; à renuméroter à la fusion si besoin.
+-- 232 — Garde-fou de quota Supabase : drapeau « mode sobre » + état du relevé (30/11/2026,
+-- chantier egress, docs/egress.md § Garde-fou). Écrite en 230, renumérotée 232 à l'intégration (01/12) : 230 = job_notify
+-- (brief A), 231 = egress_lectures (brief B).
 --
 -- Le relevé quotidien (`scraper/quota_guard.py`, étape finale de `cron.py digest`) lit l'usage du
 -- projet par l'API de gestion Supabase, projette la fin du cycle (du 13 au 13) et prévient Ben à
@@ -10,7 +10,7 @@
 -- `quota_guard` garde l'état du relevé (cycle, seuils déjà prévenus, dernier relevé chiffré) :
 -- des nombres seulement, jamais une clé ni une adresse.
 --
--- Additive (trois colonnes, une fonction). Retour arrière : supabase/rollback/230_quota_guard_down.sql.
+-- Additive (trois colonnes, une fonction). Retour arrière : supabase/rollback/232_quota_guard_down.sql.
 
 alter table public.kairo_config
   add column if not exists sober_mode boolean not null default false,

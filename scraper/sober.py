@@ -11,7 +11,7 @@ Ordre de lecture, du plus fort au plus faible :
 
 1. `KAIRO_SOBER_MODE` (`1`/`on`/`true` ou `0`/`off`/`false`) : la main de Ben ou de Cowork,
    variable Railway ou du LaunchAgent, lisible sans la base. Vide = automatique.
-2. La base (`kairo_sober_mode()`, migration 230), au plus une fois toutes les 30 min par
+2. La base (`kairo_sober_mode()`, migration 232), au plus une fois toutes les 30 min par
    processus : relire ce drapeau à chaque tour coûterait lui-même de l'egress.
 3. Base injoignable : une réponse 402 (quota dépassé, le projet est restreint) vaut mode sobre ;
    sinon la dernière valeur lue, gardée dans un petit fichier local (`KAIRO_SOBER_CACHE`, défaut
@@ -110,7 +110,7 @@ def sober_mode(
         return bool(_read_cache(path))
     try:
         value = read(client)
-    except Exception as exc:  # noqa: BLE001 — base injoignable, fonction absente (230) : repli
+    except Exception as exc:  # noqa: BLE001 — base injoignable, fonction absente (232) : repli
         value = True if is_quota_refusal(exc) else bool(_read_cache(path))
         _memo.update(at=now, value=value)
         return value

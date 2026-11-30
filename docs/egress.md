@@ -162,7 +162,7 @@ Si `/platform/` refuse le jeton : seul repli honnête, relever à la main sur la
 
 ### Mise en place (Cowork, après fusion)
 
-1. **Migration 230** (`supabase/migrations/230_quota_guard.sql`, additive, testée en local :
+1. **Migration 232** (`supabase/migrations/232_quota_guard.sql`, additive, testée en local :
    `scraper/tests/test_quota_guard_db.py`). À appliquer quand la base répondra de nouveau (13/12),
    AVANT de compter sur le drapeau. Sans elle, le relevé alerte quand même (sans dédoublonnage
    par cycle : décision « sans état » chaque jour) et le dit dans son journal.

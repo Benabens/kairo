@@ -1,4 +1,4 @@
--- Retour arrière de 230 : plus de drapeau ni d'état du relevé ; quota_guard.py le dit dans son
+-- Retour arrière de 232 : plus de drapeau ni d'état du relevé ; quota_guard.py le dit dans son
 -- journal et continue d'alerter (sans dédoublonnage par cycle), sober.py lit l'environnement seul.
 drop function if exists public.kairo_sober_mode();
 alter table public.kairo_config

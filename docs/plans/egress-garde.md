@@ -23,5 +23,5 @@ Critère de fin : PR ouverte, tests verts en local, récapitulatif (fichiers, ga
 
 - 30/11 : worktree créé, plan écrit.
 - 30/11 : tout livré dans la PR (tests locaux verts) ; reste côté Cowork/Ben : jeton
-  SUPABASE_ACCESS_TOKEN, migration 230 après le 13/12, premier `--dry-run` (routes /platform/ non
+  SUPABASE_ACCESS_TOKEN, migration 232 (ex-230) après le 13/12, premier `--dry-run` (routes /platform/ non
   vérifiées avec un jeton personnel).
