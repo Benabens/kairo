@@ -43,9 +43,17 @@ pg_restore --schema-only -f - "$DIR/kairo-data.dump" 2>/dev/null \
 # `public` qui n'existe pas encore à cet instant — avertissement attendu, d'où `|| true`.
 # Le contrôle qui compte est la comparaison des lignes plus bas.
 pg_restore --dbname="$TARGET" --no-owner "$DIR/kairo-auth.dump" >/dev/null 2>"$DIR/.restore-auth.log" || true
-# Données : aucune erreur tolérée. Le dump recrée le schéma `public` lui-même.
+# Données : aucune erreur tolérée. Le dump recrée le schéma `public` lui-même. En trois temps
+# (structure, données, puis index et clés) : une sauvegarde légère charge entre les deux
+# derniers les offres gardées du catalogue, que les clés étrangères attendent.
 psql "$TARGET" -Xq -v ON_ERROR_STOP=1 -c "drop schema if exists public cascade" 2>/dev/null
-pg_restore --dbname="$TARGET" --no-owner --exit-on-error "$DIR/kairo-data.dump" >/dev/null
+pg_restore --dbname="$TARGET" --no-owner --exit-on-error --section=pre-data "$DIR/kairo-data.dump" >/dev/null
+pg_restore --dbname="$TARGET" --no-owner --exit-on-error --section=data "$DIR/kairo-data.dump" >/dev/null
+for t in opportunity opportunity_user; do
+  [[ -f "$DIR/catalogue-$t.copy" ]] || continue
+  psql "$TARGET" -Xq -v ON_ERROR_STOP=1 -c "\\copy public.$t ($(cat "$DIR/catalogue-$t.columns")) from '$DIR/catalogue-$t.copy'"
+done
+pg_restore --dbname="$TARGET" --no-owner --exit-on-error --section=post-data "$DIR/kairo-data.dump" >/dev/null
 
 FAIL=0
 TOTAL=0
