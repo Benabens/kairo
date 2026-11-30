@@ -492,10 +492,13 @@ def enrich_private_offers(
     adresse est celle d'un site du registre, ou une annonce Greenhouse / Lever (lue par l'API
     du fournisseur). Titre, société et lieu saisis restent ceux du compte ; aucune autre
     adresse n'est lue."""
+    # Seules celles qui attendent un texte, et sans le texte des autres (egress, docs/egress.md).
     rows = (
         client.table("opportunity")
-        .select("id,url,description,posted_at,deadline,added_by,source")
+        .select("id,url,posted_at,deadline,added_by,source")
         .eq("source", "custom:manual")
+        .not_.is_("added_by", "null")
+        .or_("description.is.null,description.eq.")
         .execute()
         .data
     )

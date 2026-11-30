@@ -48,6 +48,18 @@ class _FakeTable:
         self._filters.append((col + " is", val))
         return self
 
+    @property
+    def not_(self):
+        """`not_.is_(col, "null")` : `col IS NOT NULL`."""
+        table = self
+
+        class _Not:
+            def is_(self, col, val):
+                table._filters.append((col + " is not", val))
+                return table
+
+        return _Not()
+
     def or_(self, *_a):
         return self  # visibilité (catalogue / offres privées) : prouvée en SQL, pas ici
 
@@ -91,7 +103,10 @@ class _FakeTable:
 
     def _matches(self, r: dict) -> bool:
         for c, v in self._filters:
-            if c.endswith(" is"):
+            if c.endswith(" is not"):
+                if (r.get(c[:-7]) is None) == (v == "null"):
+                    return False
+            elif c.endswith(" is"):
                 base, _, key = c[:-3].partition("->>")
                 value = (r.get(base) or {}).get(key) if key else r.get(base)
                 if (value is None) != (v == "null"):

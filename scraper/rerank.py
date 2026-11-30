@@ -319,17 +319,20 @@ def refresh_duplicates(client, *, dry_run: bool, pending: Pending | None = None)
     )
     if pending is not None:
         rows = pending.apply(rows, "cluster_key")
-    described = {
+    # Les offres SANS texte, bien moins nombreuses que les autres : le complément se déduit
+    # (avant : les identifiants de tout le catalogue décrit, à chaque passe).
+    bare = {
         r["id"]
         for r in _pages(
             lambda: (
                 client.table("opportunity")
                 .select("id")
                 .is_("added_by", "null")
-                .not_.is_("description", "null")
+                .is_("description", "null")
             )
         )
     }
+    described = {r["id"] for r in rows} - bare
     changes = plan_duplicates(rows, described)
     if not dry_run:
         _set_facts(client, changes)
