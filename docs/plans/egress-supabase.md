@@ -27,4 +27,8 @@ commit, app déployée si elle change ; aucune dépendance à une migration non 
   `egress-supabase`, garde-fou renuméroté 232 ; relectures (3 sous-agents Opus) : 0 bloquant, correctifs
   faits (écoute seulement si la 230 est là, arriéré > 1 passe, Bitwarden kairo+perso, alertes sans état,
   état après l'e-mail, départage par id, reprise légère sans orphelins, repli PGRST202, clé ICU).
-  Tests locaux : scraper 2 725 + DB 49, MCP 728, app 1 547 (1 échec = vault iCloud), tsc. PR à ouvrir.
+  Tests locaux : scraper 2 725 + DB 49, MCP 728, app 1 547 (1 échec = vault iCloud), tsc.
+- 01/12 00:28 : PR #215 CI verte (MCP, Sentinelle), FUSIONNÉE (`830eb90a`) ; #212-#214 closes par la fusion.
+  Railway redéployé (workers : « pas d'écoute… ancien rythme » + sommeil 402, comme prévu) ; app déployée
+  par `deploy.sh` (contrôles verts). **Critère de fin atteint.** Reste hors session : 230-232 au retour de la
+  base, `KAIRO_LISTEN_DB_URL`, `SUPABASE_ACCESS_TOKEN`, LaunchAgents du Mac.
