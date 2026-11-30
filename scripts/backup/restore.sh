@@ -73,6 +73,18 @@ insert into public.opportunity ($opp_cols) select $opp_cols from kept_opportunit
 delete from public.opportunity_user u using kept_reading k
  where u.user_id = k.user_id and u.opportunity_id = k.opportunity_id;
 insert into public.opportunity_user ($reading_cols) select $reading_cols from kept_reading;
+-- Catalogue de la complète plus ancien (jusqu'à 30 j) : la légère a TOUTES les offres ajoutées
+-- par un compte ; une offre privée de la complète absente de la légère appartenait à un compte
+-- supprimé depuis (ne pas la ressusciter). Puis plus aucune ligne orpheline : les clés
+-- étrangères n'ont pas été vérifiées (rôle « replica ») et le dump suivant les refuserait.
+delete from public.opportunity o
+ where o.added_by is not null and not exists (select 1 from kept_opportunity k where k.id = o.id);
+delete from public.opportunity_user u
+ where not exists (select 1 from public.opportunity o where o.id = u.opportunity_id)
+    or not exists (select 1 from auth.users a where a.id = u.user_id);
+update public.opportunity o set duplicate_of = null
+ where o.duplicate_of is not null
+   and not exists (select 1 from public.opportunity d where d.id = o.duplicate_of);
 commit;
 SQL
 fi

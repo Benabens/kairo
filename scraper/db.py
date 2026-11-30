@@ -695,7 +695,7 @@ def _fuzzy_candidates(client: Client) -> list[dict]:
     try:
         return client.rpc("catalogue_fuzzy_candidates", {}).execute().data or []
     except Exception as exc:  # noqa: BLE001 — migration 231 pas encore appliquée
-        if "catalogue_fuzzy_candidates" not in str(exc) and "PGRST202" not in str(exc):
+        if not _function_missing(exc):  # droits refusés, base en panne… : remonte
             raise
     rows: list[dict] = []
     page = 0

@@ -28,10 +28,10 @@ Secours manuel : `gh workflow run backup.yml` fait la même sauvegarde sur GitHu
 
 | | |
 |---|---|
-| Perte maximale de données | 24 h (une sauvegarde par nuit) |
+| Perte maximale de données | 24 h pour les comptes et tout ce qu'ils ont écrit ; jusqu'à 30 j pour le catalogue partagé et ses enrichissements (repris de la dernière complète, le scraper le reremplit) |
 | Rétention | légères 14 jours, complètes 65 jours (au moins une gardée) |
-| Taille | base de 72 Mo le 06/10/2026, archive de l'ordre de 15 Mo ; 14 archives ≈ 210 Mo dans le bucket (0,015 $ / Go / mois) |
-| Non couvert | les fichiers de Supabase Storage (aucun aujourd'hui ; à ajouter avec les captures de Candidater) et la configuration du projet (Auth, SMTP : `docs/DOMAIN.md`, `docs/EMAIL.md`) |
+| Taille | complète : archive de 58 Mo et ~150 Mo lus dans la base par nuit (mesuré le 29-30/11/2026) ; légère : à mesurer à la première nuit ; 14 archives ≈ 210 Mo dans le bucket (0,015 $ / Go / mois) |
+| Non couvert | les fichiers de Supabase Storage (buckets des CV et des entretiens : pas sauvegardés) et la configuration du projet (Auth, SMTP : `docs/DOMAIN.md`, `docs/EMAIL.md`) |
 
 ## Mise en place (Ben, une fois)
 

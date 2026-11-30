@@ -23,8 +23,8 @@ as $$
   with keyed as (
     select m.id, m.title, m.company, m.location, m.score, m.deadline, m.source, m.url, m.description,
            count(*) over (
-             partition by lower(regexp_replace(m.title, '[^[:alnum:]]+', '', 'g')),
-                          lower(regexp_replace(m.company, '[^[:alnum:]]+', '', 'g'))
+             partition by lower(regexp_replace(m.title collate "und-x-icu", '[^[:alnum:]]+', '', 'g')),
+                          lower(regexp_replace(m.company collate "und-x-icu", '[^[:alnum:]]+', '', 'g'))
            ) as n
     from public.my_opportunity m
     where m.added_by is null

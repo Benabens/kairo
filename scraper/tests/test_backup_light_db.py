@@ -133,10 +133,9 @@ def test_an_unknown_mode_is_refused(tmp_path: Path) -> None:
     assert done.returncode == 2 and "full ou light" in done.stderr
 
 
-def test_restore_puts_the_light_backup_over_the_last_full_catalogue(seeded, tmp_path: Path) -> None:
-    """Reprise réelle : la complète redonne tout le catalogue, la légère ses offres et le reste."""
+def restore(full: Path, light: Path, check) -> None:
+    """Reprise réelle dans une base neuve « migrée et sans compte » ; `check(conn)` y regarde."""
     psycopg = pytest.importorskip("psycopg")
-    full, light = dump(tmp_path, "full"), dump(tmp_path, "light")
     target = DB_URL.rsplit("/", 1)[0] + "/kairo_restore_target"
     admin = psycopg.connect(DB_URL, autocommit=True)
     admin.execute("drop database if exists kairo_restore_target")
@@ -180,18 +179,64 @@ def test_restore_puts_the_light_backup_over_the_last_full_catalogue(seeded, tmp_
         )
         assert done.returncode == 0, done.stdout + done.stderr
         with psycopg.connect(target) as conn:
-            restored = conn.execute("select count(*) from public.opportunity").fetchone()[0]
-            loose = conn.execute(
-                "select 1 from public.opportunity where id = %s", (seeded["loose"],)
-            ).fetchone()
-            applied = conn.execute(
-                "select 1 from public.application where opportunity_id = %s", (seeded["applied"],)
-            ).fetchone()
-        assert restored == manifest(full)["public.opportunity"]
-        assert loose is not None and applied is not None
+            check(conn)
     finally:
         admin.execute("drop database if exists kairo_restore_target with (force)")
         admin.close()
+
+
+def test_restore_puts_the_light_backup_over_the_last_full_catalogue(seeded, tmp_path: Path) -> None:
+    """Reprise réelle : la complète redonne tout le catalogue, la légère ses offres et le reste."""
+    full, light = dump(tmp_path, "full"), dump(tmp_path, "light")
+
+    def check(conn) -> None:
+        restored = conn.execute("select count(*) from public.opportunity").fetchone()[0]
+        loose = conn.execute(
+            "select 1 from public.opportunity where id = %s", (seeded["loose"],)
+        ).fetchone()
+        applied = conn.execute(
+            "select 1 from public.application where opportunity_id = %s", (seeded["applied"],)
+        ).fetchone()
+        assert restored == manifest(full)["public.opportunity"]
+        assert loose is not None and applied is not None
+
+    restore(full, light, check)
+
+
+def test_restore_never_brings_back_an_account_deleted_since_the_full(seeded, tmp_path) -> None:
+    """Un compte supprimé entre la complète (≤ 30 j) et la légère : ni son offre privée ni ses
+    lectures ne reviennent, et aucune ligne ne vise une offre ou un compte absents."""
+    psycopg = pytest.importorskip("psycopg")
+    with psycopg.connect(DB_URL, autocommit=True) as conn:
+        cur = conn.cursor()
+        as_admin(cur)
+        gone = make_user(cur, "backup-gone@example.org")
+        mine = add_offer(
+            cur, "Gone Private", "Delta", url="https://example.org/backup-gone", added_by=gone
+        )
+        note(cur, gone, seeded["loose"], 60)
+        full = dump(tmp_path, "full")
+        cur.execute("delete from public.opportunity where id = %s", (mine,))
+        cur.execute("delete from auth.users where id = %s", (gone,))
+    light = dump(tmp_path, "light")
+
+    def check(conn) -> None:
+        assert (
+            conn.execute("select 1 from public.opportunity where id = %s", (mine,)).fetchone()
+            is None
+        )
+        orphans = conn.execute(
+            "select count(*) from public.opportunity_user u "
+            "where not exists (select 1 from public.opportunity o where o.id = u.opportunity_id) "
+            "or not exists (select 1 from auth.users a where a.id = u.user_id)"
+        ).fetchone()[0]
+        dangling = conn.execute(
+            "select count(*) from public.opportunity o where o.duplicate_of is not null "
+            "and not exists (select 1 from public.opportunity d where d.id = o.duplicate_of)"
+        ).fetchone()[0]
+        assert orphans == 0 and dangling == 0
+
+    restore(full, light, check)
 
 
 def test_the_night_is_full_once_then_light(tmp_path: Path) -> None:
