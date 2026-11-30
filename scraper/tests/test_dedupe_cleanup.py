@@ -19,12 +19,20 @@ class Catalogue:
         self.offers = offers
         self.tracked = tracked or []
         self.deleted: list[str] = []
+        self.read: list[tuple[str, str | None]] = []
 
     def table(self, name: str) -> Catalogue:
-        self._table, self._delete = name, False
+        self._table, self._delete, self._ids = name, False, None
+        self.read.append((name, None))
         return self
 
-    def select(self, _columns: str) -> Catalogue:
+    def rpc(self, name: str, _params: dict) -> Catalogue:
+        # migration 231 : les candidats, sans texte, avec la longueur de la description
+        self._table, self._delete, self._ids = f"rpc:{name}", False, None
+        return self
+
+    def select(self, columns: str) -> Catalogue:
+        self.read[-1] = (self._table, columns)
         return self
 
     def is_(self, *_a) -> Catalogue:
@@ -47,14 +55,34 @@ class Catalogue:
         return self
 
     def in_(self, _column: str, ids: list[str]) -> Catalogue:
-        self.deleted.extend(ids)
+        if self._delete:
+            self.deleted.extend(ids)
+        self._ids = ids
         return self
 
     def execute(self) -> SimpleNamespace:
         if self._delete:
             return SimpleNamespace(data=[])
         if self._table == personal.VIEW:
-            return SimpleNamespace(data=self.offers)
+            cols = self.read[-1][1].split(",")
+            return SimpleNamespace(data=[{k: o.get(k) for k in cols} for o in self.offers])
+        if self._table == "rpc:catalogue_fuzzy_candidates":
+            light = [
+                {**{k: v for k, v in o.items() if k != "description"},
+                 "description_len": len(o.get("description") or "")}
+                for o in self.offers
+            ]
+            return SimpleNamespace(data=light)
+        if self._table == "opportunity" and self._ids is not None:
+            return SimpleNamespace(
+                data=[
+                    {"id": o["id"], "description": o["description"]}
+                    for o in self.offers
+                    if o["id"] in self._ids
+                ]
+            )
+        if self._table == "opportunity":
+            return SimpleNamespace(data=[{"description": "texte"}])
         return SimpleNamespace(data=[{"opportunity_id": i} for i in self.tracked])
 
 
@@ -90,6 +118,38 @@ class FuzzyCleanupTests(unittest.TestCase):
         ])
         report = db.collapse_fuzzy_duplicates(base, dry_run=False)
         self.assertEqual((report.merged, base.deleted), (1, ["copie"]))
+
+
+
+class WithoutMigration231(Catalogue):
+    """La base n'a pas encore la RPC : PostgREST répond PGRST202."""
+
+    def rpc(self, name: str, _params: dict) -> Catalogue:
+        raise RuntimeError(f"PGRST202 Could not find the function public.{name}")
+
+
+class FuzzyCandidatesTests(unittest.TestCase):
+    def test_sans_la_migration_le_catalogue_se_lit_sans_ses_textes(self) -> None:
+        offers = [
+            row("a", "linkedin", "https://www.linkedin.com/jobs/view/1", description="long texte"),
+            row("b", "indeed", "https://fr.indeed.com/viewjob?jk=x", description="court"),
+            row("seule", "indeed", "https://fr.indeed.com/viewjob?jk=y", title="Autre poste"),
+        ]
+        base = WithoutMigration231(offers)
+        report = db.collapse_fuzzy_duplicates(base, dry_run=True)
+        self.assertEqual((report.merged, base.deleted), (1, []))
+        view_reads = [cols for table, cols in base.read if table == personal.VIEW]
+        self.assertTrue(view_reads and all("description" not in cols for cols in view_reads))
+        # Les textes : seulement ceux des offres groupées, jamais celui de l'offre seule.
+        self.assertIn(("opportunity", "id,description"), base.read)
+
+    def test_une_autre_erreur_de_la_base_n_est_pas_avalee(self) -> None:
+        class Broken(Catalogue):
+            def rpc(self, _name: str, _params: dict) -> Catalogue:
+                raise RuntimeError("connexion perdue")
+
+        with self.assertRaises(RuntimeError):
+            db.collapse_fuzzy_duplicates(Broken([]), dry_run=True)
 
 
 if __name__ == "__main__":

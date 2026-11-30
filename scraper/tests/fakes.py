@@ -27,18 +27,6 @@ class _FakeTable:
         self._filters.append((col, tuple(vals)))
         return self
 
-    @property
-    def not_(self):
-        """`.not_.in_(col, vals)` : col NOT IN vals (le seul usage du worker)."""
-        table = self
-
-        class _Not:
-            def in_(self, col, vals):
-                table._filters.append((col + " not in", tuple(vals)))
-                return table
-
-        return _Not()
-
     def neq(self, col, val):
         self._filters.append((col + "!=", val))
         return self
@@ -59,6 +47,22 @@ class _FakeTable:
         """`col IS NULL` (val = "null") ; `col` peut être une clé jsonb (« payload->>again »)."""
         self._filters.append((col + " is", val))
         return self
+
+    @property
+    def not_(self):
+        """`.not_.in_(col, vals)` : col NOT IN vals ; `.not_.is_(col, "null")` : col IS NOT NULL."""
+        table = self
+
+        class _Not:
+            def in_(self, col, vals):
+                table._filters.append((col + " not in", tuple(vals)))
+                return table
+
+            def is_(self, col, val):
+                table._filters.append((col + " is not", val))
+                return table
+
+        return _Not()
 
     def or_(self, *_a):
         return self  # visibilité (catalogue / offres privées) : prouvée en SQL, pas ici
@@ -105,6 +109,9 @@ class _FakeTable:
         for c, v in self._filters:
             if c.endswith(" not in"):
                 if r.get(c[:-7]) in v:
+                    return False
+            elif c.endswith(" is not"):
+                if (r.get(c[:-7]) is None) == (v == "null"):
                     return False
             elif c.endswith(" is"):
                 base, _, key = c[:-3].partition("->>")

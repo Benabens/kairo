@@ -178,8 +178,11 @@ def season(p: Pass, *, trigger: str = "cron") -> None:
         p.step("score.py", "--backend", "none", timeout=5 * MIN)
         p.step("ingest.py", "--trigger", trigger, timeout=5 * MIN)
         p.step(*ENQUEUE, timeout=2 * MIN, tolerated=True)
-    # Le compte du scan seulement ; le scan quotidien recalcule tous les comptes.
-    p.step("rerank.py", "--stale-facts", "--scheduled", timeout=5 * MIN, always=True)
+    # Le compte du scan seulement ; le scan quotidien recalcule tous les comptes. Sans annonce
+    # relue ni doublon déplacé, ses lectures ne sont pas relues (--if-changed, egress).
+    p.step(
+        "rerank.py", "--stale-facts", "--if-changed", "--scheduled", timeout=5 * MIN, always=True
+    )
 
 
 def digest(p: Pass) -> None:

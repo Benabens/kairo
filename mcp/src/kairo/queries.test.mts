@@ -48,6 +48,53 @@ describe("bestOpportunities", () => {
     );
   });
 
+  it("sans les offres suivies : lit le classement par fenêtres, jusqu'à en avoir assez (jamais 5 000 lignes d'un coup)", async () => {
+    // 120 offres de notes toutes distinctes ; les 60 meilleures sont déjà suivies.
+    const offers = Array.from({ length: 120 }, (_, i) => ({
+      id: `o-${i}`,
+      kind: "internship",
+      title: `Poste ${i}`,
+      company: "Acme",
+      location: "Paris",
+      score: 200 - i,
+      scraped_at: "2026-01-01T00:00:00Z",
+      expired_at: null,
+    }));
+    const applications = offers.slice(0, 60).map((o, i) => ({ id: `a-${i}`, opportunity_id: o.id, status: "applied" }));
+    const fake = createFakeClient({ my_opportunity: offers, application: applications }) as unknown as SupabaseClient;
+    const windows: [number, number][] = [];
+    const spied = {
+      from(table: string) {
+        const q = fake.from(table) as unknown as { select: (c: string) => unknown };
+        if (table !== "my_opportunity") return q;
+        return new Proxy(q, {
+          get(target, prop, receiver) {
+            const value = Reflect.get(target, prop, receiver);
+            if (prop !== "select" || typeof value !== "function") return value;
+            return (cols: string) => {
+              const built = value.call(target, cols) as Record<string, unknown>;
+              const range = built.range as (a: number, b: number) => unknown;
+              built.range = (a: number, b: number) => {
+                windows.push([a, b]);
+                return range.call(built, a, b);
+              };
+              return built;
+            };
+          },
+        });
+      },
+    } as unknown as SupabaseClient;
+    const rows = await bestOpportunities(spied, { scoreMin: 1, limite: 5, excludeTracked: true });
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      ["o-60", "o-61", "o-62", "o-63", "o-64"],
+    );
+    assert.deepEqual(windows, [
+      [0, 49],
+      [50, 99],
+    ]);
+  });
+
   it("score_min relève la barre", async () => {
     const rows = await bestOpportunities(client(), { scoreMin: 90, limite: 20 });
     assert.deepEqual(
