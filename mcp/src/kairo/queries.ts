@@ -56,7 +56,9 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
     if (country) q = q.or(country.orExpr);
     else if (f.pays) q = q.ilike("location", likeContains(f.pays));
     if (f.entreprise) q = q.ilike("company", likeContains(f.entreprise));
-    return q.order("score", { ascending: false, nullsFirst: false }).order("scraped_at", { ascending: false });
+    // `id` départage les ex aequo (même note, même `scraped_at` d'un upsert) : chaque fenêtre est une requête
+    // à part, sans clé unique une offre pourrait sortir deux fois ou jamais.
+    return q.order("score", { ascending: false, nullsFirst: false }).order("scraped_at", { ascending: false }).order("id");
   };
   if (!f.excludeTracked) {
     const { data, error } = await query().limit(country ? f.limite : paysFetchLimit(f.limite, false));
@@ -66,24 +68,32 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
   // Sans les offres déjà suivies : d'abord les offres suivies du compte (quelques centaines d'identifiants),
   // puis le classement par fenêtres, jusqu'à en avoir assez. Avant : 5 000 offres lues à chaque appel pour en
   // garder une dizaine (egress, docs/egress.md). Même borne de 5 000 offres parcourues au plus.
-  let applications = sb.from("application").select("opportunity_id");
-  if (f.inclureIgnorees) applications = applications.neq("status", "ignored");
-  const { data: tracked, error: trackedError } = await applications.limit(TRACKED_MAX);
-  if (trackedError) throw fromDbError(trackedError);
-  const followed = new Set(((tracked ?? []) as { opportunity_id: string }[]).map((a) => a.opportunity_id));
-  const window = Math.min(Math.max(f.limite * 2, 50) * (country ? PAYS_OVERFETCH_FACTOR : 1), BEST_SCAN_MAX);
+  // PostgREST rend 1 000 lignes au plus par requête (max_rows) : les candidatures se lisent par pages.
+  const followed = new Set<string>();
+  for (let from = 0; from < TRACKED_MAX; from += PAGE_MAX) {
+    let applications = sb.from("application").select("opportunity_id");
+    if (f.inclureIgnorees) applications = applications.neq("status", "ignored");
+    const { data: tracked, error: trackedError } = await applications.order("opportunity_id").range(from, from + PAGE_MAX - 1);
+    if (trackedError) throw fromDbError(trackedError);
+    const rows = (tracked ?? []) as { opportunity_id: string }[];
+    for (const a of rows) followed.add(a.opportunity_id);
+    if (rows.length < PAGE_MAX) break;
+  }
+  const window = Math.min(Math.max(f.limite * 2, 50) * (country ? PAYS_OVERFETCH_FACTOR : 1), PAGE_MAX);
   const kept: OpportunityRow[] = [];
+  const seen = new Set<string>();
   for (let from = 0; from < BEST_SCAN_MAX; from += window) {
     const { data, error } = await query().range(from, Math.min(from + window, BEST_SCAN_MAX) - 1);
     if (error) throw fromDbError(error);
     const page = (data ?? []) as unknown as OpportunityRow[];
-    kept.push(
-      ...filterByCountry(
-        page.filter((row) => !followed.has(row.id)),
-        country,
-        f.limite,
-      ),
-    );
+    for (const row of filterByCountry(
+      page.filter((r) => !followed.has(r.id) && !seen.has(r.id)),
+      country,
+      f.limite,
+    )) {
+      seen.add(row.id);
+      kept.push(row);
+    }
     if (kept.length >= f.limite || page.length < window) break;
   }
   return kept.slice(0, f.limite);
@@ -92,6 +102,8 @@ export async function bestOpportunities(sb: SupabaseClient, f: BestOpportunities
 /** Offres parcourues au plus par `bestOpportunities` sans les offres suivies ; candidatures lues au plus. */
 const BEST_SCAN_MAX = 5_000;
 const TRACKED_MAX = 10_000;
+/** Lignes rendues au plus par une requête PostgREST (`max_rows` de Supabase). */
+const PAGE_MAX = 1_000;
 
 /** Détail d'une offre — null si absente ou hors de la lecture du compte (RLS). */
 export async function opportunityDetail(sb: SupabaseClient, id: string): Promise<OpportunityDetailRow | null> {
