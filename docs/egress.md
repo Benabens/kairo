@@ -1,12 +1,15 @@
-# Egress Supabase — les lectures (chantier egress-lectures, 30/11/2026)
+# Egress et quotas Supabase (chantier du 30/11/2026)
+
+## Lectures (brief B, PR egress-lectures)
 
 Novembre 2026 : 5,55 Go d'egress pour un quota de 5 Go par cycle (offre gratuite, cycle 13/11 → 13/12),
 donc 402 sur toute l'API jusqu'au 13/12. Cible : **< 1 Go par mois**, sans perte de vitesse perçue ni de
-fonctionnalité. Ce fichier couvre les lectures **hors boucles des workers** (app, MCP, scraper, sauvegarde,
+fonctionnalité. Cette section couvre les lectures **hors boucles des workers** (app, MCP, scraper, sauvegarde,
 sentinelle, extension) ; les workers (`llm_worker`, `copilot_worker`, `apply_worker`, `capture_worker` :
-~20 k + 17 k + 4,3 k requêtes par jour) sont traités par la session `egress-workers`.
+~20 k + 17 k + 4,3 k requêtes par jour) sont traités par le brief A (`egress-workers`), le garde-fou et les
+logs par le brief C (§ Garde-fou, § Logs).
 
-## Comment c'est estimé
+### Comment c'est estimé
 
 La prod n'était pas lisible pendant le chantier (402). Tailles réelles lues par
 `supabase inspect db table-stats --linked` : `opportunity` 122 Mo + 17 Mo d'index (~43 300 offres),
@@ -19,7 +22,7 @@ compte l'egress après compression (non vérifiable pendant le chantier), les oc
 fois plus petits, ce qui explique que la somme brute ci-dessous dépasse les ~700 Mo/jour observés au pire.
 L'ordre des postes, lui, ne change pas, ni les gains relatifs.
 
-## Inventaire, trié par octets par jour (avant)
+### Inventaire, trié par octets par jour (avant)
 
 | # | Lecture | Fréquence | Avant (brut / jour) | Après (brut / jour) | Changement |
 |---|---|---|---|---|---|
@@ -42,7 +45,7 @@ sur le tableau de bord Supabase au cycle du 13/12.
 
 Le poste qui reste dominant est le n° 1 (le classement du propriétaire, deux fois par jour) : voir « Reste ».
 
-## Ordre de mise en place
+### Ordre de mise en place
 
 Aucun : la migration **231** (`supabase/migrations/231_egress_lectures.sql`, additive, NON appliquée) peut
 venir avant ou après le code. Sans elle, `db._fuzzy_candidates` se rabat sur la vue lue sans description,
@@ -51,7 +54,7 @@ base. La sauvegarde légère n'a besoin d'aucune variable nouvelle (Dockerfile i
 après le déploiement écrit une complète si aucune `kairo-backup-*` de moins de 30 jours n'est dans le
 bucket.
 
-## Tests
+### Tests
 
 - `scraper/tests/test_egress_db.py` (Postgres local) : la RPC 231 trouve tout groupe que Python formerait,
   sans texte ; offre seule et offre privée exclues ; seul `service_role` peut l'appeler (anon et
@@ -64,7 +67,16 @@ bucket.
   compte voisin (PostgREST local, deux comptes).
 - `mcp/src/kairo/queries.test.mts` : fenêtres demandées et offres rendues de `meilleures_offres`.
 
-## Reste (non fait dans ce chantier)
+### Mode sobre (contrat du brief C, à brancher après sa fusion)
+
+Le mode sobre (`kairo_config.sober_mode`, `scraper/sober.py`, PR egress-garde) n'existe pas encore sur
+main : rien n'y est branché ici, pour ne pas lier les deux PR. Ce qu'il voudra dire pour les lectures :
+les passes saison sautent leur classement (`rerank.py --stale-facts`), quelle que soit `--if-changed` ; la
+sauvegarde reste légère même au-delà de 30 jours (une complète au plus tous les 60 jours) ; le résumé du
+jour garde son classement (sinon les verdicts de l'IA n'arrivent pas dans l'e-mail). Rien de coupé
+côté app : ses lectures sont déjà à la demande.
+
+### Reste (non fait dans ce chantier)
 
 - **Classement incrémental** (poste n° 1) : la passe 3 relit tout le catalogue du compte pour recalculer
   quelques centaines de lectures. Ne relire que les offres modifiées depuis la dernière passe demande de
