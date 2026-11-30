@@ -51,6 +51,7 @@ from pathlib import Path
 import apply_plan
 import apply_runner
 import db
+import wakeup
 from apply import cloud, sealed
 from apply import profile as prof
 from apply.egress import EgressProxy
@@ -463,10 +464,14 @@ def _watch(client, job: dict, worker: str, child: subprocess.Popen, timeout: int
 
 class _Health(BaseHTTPRequestHandler):
     last_poll = time.monotonic()
+    # Le repos prévu après le dernier regard (filet, sommeil pour quota) : la boucle est vivante
+    # tant que ce repos n'est pas dépassé de plus d'une minute.
+    resting = 0.0
 
     def do_GET(self) -> None:  # noqa: N802 — nom imposé par http.server
         age = time.monotonic() - _Health.last_poll
-        ok = self.path.split("?")[0] == "/health" and age < 10 * 60
+        budget = max(10 * 60, _Health.resting + 60)
+        ok = self.path.split("?")[0] == "/health" and age < budget
         body = json.dumps({"ok": ok}).encode()
         self.send_response(200 if ok else 503)
         self.send_header("content-type", "application/json")
@@ -507,26 +512,68 @@ def main() -> None:
     except sealed.SealError as exc:
         log(f"⚠ {exc} : les réponses sensibles des profils ne seront pas lues")
     log(f"exécuteur {worker} — envoi réel {'OUVERT' if send_enabled() else 'fermé'}")
+    # Écoute de `kairo_jobs` (migration 230) : un travail mis en file réveille l'exécuteur dans
+    # la seconde ; sans notification, une prise (`apply_job_claim`, qui reprend aussi les travaux
+    # d'un exécuteur mort) toutes les 5 min. Sans écoute : l'ancien sondage (5 s, puis 20 s).
+    waker = None if args.once else wakeup.Waker.from_env(accept=job_note, label="apply", log=log)
+    serve(client, worker, waker=waker, once=args.once)
+
+
+def job_note(note: wakeup.Note) -> bool:
+    """Les notifications qui réveillent l'exécuteur : un travail de la file `apply_job`."""
+    return note.table == "apply_job"
+
+
+def serve(
+    client,
+    worker: str,
+    *,
+    waker: wakeup.Waker | None = None,
+    once: bool = False,
+    filet: float | None = None,
+    sleep=time.sleep,
+    stopped=lambda: False,
+    supervise_job=None,
+) -> None:
+    """La boucle de l'exécuteur : prendre un travail, le surveiller, recommencer ; entre deux,
+    attendre une notification (ou le filet), ou sonder à l'ancien rythme sans écoute. Une
+    coupure pour quota (402) : une ligne, puis 30 min de sommeil par essai."""
+    supervise_job = supervise_job or supervise
+    filet = wakeup.filet_s() if filet is None else filet
+    gate = wakeup.QuotaGate("exécuteur", log)
     last_job = time.monotonic()
-    while True:
+    while not stopped():
         _Health.last_poll = time.monotonic()
+        rest = None
         try:
             jobs = client.rpc("apply_job_claim", {"p_worker": worker}).execute().data or []
+            gate.ok()
         except Exception as exc:  # noqa: BLE001 — base injoignable : on réessaie
-            log(f"· file injoignable ({type(exc).__name__})")
+            rest = gate.check(exc)
+            if rest is None:
+                log(f"· file injoignable ({type(exc).__name__})")
             jobs = []
         if jobs:
             last_job = time.monotonic()
             job = jobs[0]
             log(f"— {job['kind']} {str(job['id'])[:8]} (tentative {job['attempts']})")
-            supervise(client, job, worker)
-        elif args.once:
+            supervise_job(client, job, worker)
+            if once:
+                return
+            continue
+        if once:
             return
+        if rest is None:
+            if waker is not None and waker.listening:
+                rest = filet
+            else:
+                idle = time.monotonic() - last_job > IDLE_AFTER_S
+                rest = IDLE_POLL_SECONDS if idle else POLL_SECONDS
+        _Health.resting = rest
+        if waker is not None:
+            waker.wait(rest, stopped)
         else:
-            idle = time.monotonic() - last_job > IDLE_AFTER_S
-            time.sleep(IDLE_POLL_SECONDS if idle else POLL_SECONDS)
-        if args.once and jobs:
-            return
+            sleep(rest)
 
 
 if __name__ == "__main__":

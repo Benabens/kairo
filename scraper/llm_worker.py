@@ -48,6 +48,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -64,6 +65,7 @@ import cv_sheet
 import db
 import lab_contact
 import lab_worker
+import wakeup
 from mail import connect as mail_connect
 from mail import read as mail_read
 from mail import resend as mail_resend
@@ -162,6 +164,9 @@ CAPTURE_PURGE_EVERY_MIN = 5
 # effacée passé 10 minutes, par un ménage qui repasse toutes les 5.
 CAPTURE_KEEP_MIN = 10
 _CAPTURE_COLUMNS = "id,user_id,kind,payload,backend,status,attempts,created_at"
+# Ce que la voie rapide lit pour CHOISIR un job : jamais le contenu (la note, le bilan) — le job
+# est relu par son id au moment de le servir (egress, 30/11).
+_LANE_PICK_COLUMNS = "id,user_id,kind,backend,status,attempts,created_at"
 
 
 @dataclass(frozen=True)
@@ -338,25 +343,25 @@ def backends_of(backend: str) -> list[str]:
     return [backend, NO_LLM] if backend == routing.SDK else [backend]
 
 
-def pick_jobs(client, backend: str, limit: int) -> list[dict]:
+def pick_jobs(client, backend: str, limit: int, skip_kinds: tuple[str, ...] = ()) -> list[dict]:
     """Les jobs dus, les plus anciens d'abord. Pour le backend facturé, ceux des abonnés
     passent devant (à statut égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
     pas derrière les jobs des comptes sans abonnement, que le worker referme. Le worker
     facturé prend aussi les jobs sans IA de tous les comptes, en premier — lus à part, pour
-    qu'une longue file de jobs d'IA ne les repousse pas hors de la fenêtre relue."""
+    qu'une longue file de jobs d'IA ne les repousse pas hors de la fenêtre relue. `skip_kinds` :
+    les jobs qu'un autre fil sert (la voie rapide) ne sont pas lus — ni leur contenu."""
 
     def due(job_backend: str, count: int) -> list[dict]:
-        return (
+        query = (
             client.table("llm_job")
             .select("id,user_id,kind,payload,backend,status,attempts,progress,usage")
             .eq("backend", job_backend)
             .in_("status", ["queued", "waiting"])
             .lte("run_after", now().isoformat())
-            .order("created_at")
-            .limit(count)
-            .execute()
-            .data
         )
+        if skip_kinds:
+            query = query.not_.in_("kind", list(skip_kinds))
+        return query.order("created_at").limit(count).execute().data
 
     first = due(NO_LLM, limit) if NO_LLM in backends_of(backend) else []
     rows = due(backend, max(limit, PICK_POOL))
@@ -1161,7 +1166,9 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
     lane = FAST_LANES[job["kind"]]
     job_id = job["id"]
     rows = client.table("llm_job").select(_CAPTURE_COLUMNS).eq("id", job_id).execute().data
-    job = rows[0] if rows else job
+    # Le choix ne lit pas le contenu (`_LANE_PICK_COLUMNS`) : un job effacé entre-temps (ménage)
+    # n'a plus rien à servir.
+    job = rows[0] if rows else {**job, "status": "gone"}
     if job.get("status") not in ("queued", "waiting"):
         log(f"  · {job_id[:8]} {lane.label} déjà pris ou fermé — ignoré")
         return "skipped"
@@ -1487,7 +1494,7 @@ def pick_cv_jobs(client, backend: str, limit: int = 2, kind: str = cv_sheet.KIND
     d'abord."""
     return (
         client.table("llm_job")
-        .select(_CAPTURE_COLUMNS)
+        .select(_LANE_PICK_COLUMNS)
         .eq("backend", backend)
         .eq("kind", kind)
         .in_("status", ["queued", "waiting"])
@@ -2165,7 +2172,7 @@ def pick_lab_jobs(client, backend: str, limit: int = 2) -> list[dict]:
     """Les jobs « Écrire à un labo » en file pour CE backend, tour à tour entre comptes."""
     return (
         client.table("llm_job")
-        .select(_CAPTURE_COLUMNS)
+        .select(_LANE_PICK_COLUMNS)
         .eq("backend", backend)
         .eq("kind", lab_worker.KIND)
         .in_("status", ["queued", "waiting"])
@@ -2181,7 +2188,7 @@ def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
     d'abord."""
     return (
         client.table("llm_job")
-        .select(_CAPTURE_COLUMNS)
+        .select(_LANE_PICK_COLUMNS)
         .eq("backend", backend)
         .in_("kind", list(FAST_LANES))
         .in_("status", ["queued", "waiting"])
@@ -2229,6 +2236,12 @@ def lane_has_work(client, backend: str) -> bool:
     return bool(rows)
 
 
+def lane_note(backend: str) -> Callable[[wakeup.Note], bool]:
+    """Les notifications qui réveillent la voie rapide de CE backend."""
+    kinds = set(lane_kinds())
+    return lambda n: n.table == "llm_job" and n.backend == backend and n.kind in kinds
+
+
 def serve_captures(
     client,
     backend: str,
@@ -2237,21 +2250,38 @@ def serve_captures(
     stop: threading.Event,
     log=print,
     idle: float | None = None,
+    waker: wakeup.Waker | None = None,
+    filet: float | None = None,
 ) -> None:
     """Voie rapide des notes de la Capture, jusqu'à l'arrêt. Un incident (réseau, base) ne
-    l'arrête pas : on repasse. Rythme serré (`interval`) pendant CAPTURE_HOT_MIN minutes après
-    un job servi ; sinon une sonde unique toutes les `idle` secondes."""
+    l'arrête pas : on repasse ; une coupure pour quota (402) l'endort 30 min (une ligne).
+
+    Avec `waker` (écoute de `kairo_jobs`, migration 230) : réveillée par chaque job qui entre en
+    file pour elle, sinon un seul regard (`lane_has_work`) toutes les `filet` secondes ; le
+    ménage des notes ne passe que si une note ou un bilan est entré depuis peu. Sans écoute
+    (pas d'URL, connexion perdue) : l'ancien rythme — serré (`interval`) pendant
+    CAPTURE_HOT_MIN minutes après un job servi, sinon une sonde toutes les `idle` secondes."""
     idle = CAPTURE_IDLE_S.get(backend, interval) if idle is None else idle
+    filet = wakeup.filet_s() if filet is None else filet
+    gate = wakeup.QuotaGate("voie rapide", log)
     next_purge = now()
     hot_until = now()
+    woken = True  # premier passage : un regard sur la file
+    first = True  # et un ménage : la file a pu se remplir sans nous
     while not stop.is_set():
+        listening = waker is not None and waker.listening
         wait = interval if now() < hot_until else max(interval, idle)
         try:
             if now() >= next_purge:
                 next_purge = now() + timedelta(minutes=CAPTURE_PURGE_EVERY_MIN)
-                purge_captures(client, log=log)
-            if now() >= hot_until and not lane_has_work(client, backend):
-                stop.wait(wait)
+                if first or _purge_due(waker, listening):
+                    purge_captures(client, log=log)
+                first = False
+            # Écoute : un regard (filet) seulement si aucune notification ne nous a réveillés.
+            probe = not woken if listening else now() >= hot_until
+            if probe and not lane_has_work(client, backend):
+                gate.ok()
+                woken = _lane_rest(waker, listening, wait, filet, next_purge, stop)
                 continue
             hot_until = now() + timedelta(minutes=CAPTURE_HOT_MIN)
             wait = interval
@@ -2279,9 +2309,35 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_lab_job(client, job, backend, log=log)
+            gate.ok()
         except Exception as exc:  # noqa: BLE001
+            rest = gate.check(exc)
+            if rest is not None:
+                stop.wait(rest)
+                woken = True  # au réveil : un regard sur la file
+                continue
             log(f"  ⚠ voie des captures interrompue ({type(exc).__name__}: {exc})")
+        woken = _lane_rest(waker, listening, wait, filet, next_purge, stop)
+
+
+def _purge_due(waker: wakeup.Waker | None, listening: bool) -> bool:
+    """Le ménage des voies rapides (deux RPC) n'a d'objet que si une note ou un bilan est entré
+    en file depuis CAPTURE_KEEP_MIN + 2 passages de ménage. Sans écoute, on ne le sait pas :
+    toujours."""
+    if not listening or waker is None:
+        return True
+    seen = waker.last_seen("llm_job", FAST_LANES)
+    window = (CAPTURE_KEEP_MIN + 2 * CAPTURE_PURGE_EVERY_MIN) * 60
+    return seen is not None and time.monotonic() - seen < window
+
+
+def _lane_rest(waker, listening: bool, wait: float, filet: float, next_purge, stop) -> bool:
+    """Le repos de la voie rapide ; True si une notification l'a réveillée."""
+    if not listening:
         stop.wait(wait)
+        return False
+    until_purge = max(1.0, (next_purge - now()).total_seconds())
+    return bool(waker.wait(min(filet, until_purge), stop.is_set))
 
 
 def requeue_stale(client, backend: str, *, log=print) -> int:
@@ -2371,6 +2427,23 @@ def enqueue_daily(client, *, log=print) -> int:
     return queued
 
 
+# Ce que la boucle principale laisse au fil de la voie rapide quand il tourne à côté d'elle.
+SEPARATE_LANE: tuple[str, ...] = (
+    capture_extract.KIND,
+    cv_sheet.KIND,
+    cv_jury.KIND,
+    cv_chat.KIND,
+    lab_worker.KIND,
+)
+
+
+def main_note(backend: str, lane: tuple[str, ...]) -> Callable[[wakeup.Note], bool]:
+    """Les notifications qui réveillent la boucle principale de CE backend (sans la voie
+    rapide quand un fil à part la tient)."""
+    backends, skip = set(backends_of(backend)), set(lane)
+    return lambda n: n.table == "llm_job" and n.backend in backends and n.kind not in skip
+
+
 def serve(
     client,
     backend: str,
@@ -2380,60 +2453,85 @@ def serve(
     stop: threading.Event,
     log=print,
     capture_client=None,
+    waker: wakeup.Waker | None = None,
+    capture_waker: wakeup.Waker | None = None,
+    filet: float | None = None,
 ):
     """Boucle du worker (Railway) : file, notation du jour, jusqu'à SIGTERM. `capture_client` :
     un second client de base — les notes de la Capture ont alors leur fil à elles, et cette
-    boucle les lui laisse."""
+    boucle les lui laisse.
+
+    `waker` (migration 230) : réveillée par chaque job qui entre en file pour elle, sinon une
+    passe toutes les max(`interval`, `filet`) secondes (le ménage et la notation du jour suivent
+    ce rythme). Sans écoute : une passe toutes les `interval` secondes, comme avant. Une coupure
+    pour quota (402) l'endort 30 min, une ligne au journal."""
     lane: tuple[str, ...] = ()
     if capture_client is not None:
-        lane = (capture_extract.KIND, cv_sheet.KIND, cv_jury.KIND, cv_chat.KIND, lab_worker.KIND)
+        lane = SEPARATE_LANE
         threading.Thread(
             target=serve_captures,
             args=(capture_client, backend),
-            kwargs={"interval": CAPTURE_POLL_S[backend], "stop": stop, "log": log},
+            kwargs={
+                "interval": CAPTURE_POLL_S[backend],
+                "stop": stop,
+                "log": log,
+                "waker": capture_waker,
+            },
             name="captures",
             daemon=True,
         ).start()
+    filet = max(interval, wakeup.filet_s() if filet is None else filet)
+    gate = wakeup.QuotaGate("worker", log)
     daily_done: str | None = None
     daily_retry = now()
     next_sweep = now()
     next_gmail = now()
     while not stop.is_set():
         today = now()
-        if today >= next_sweep:
-            next_sweep = today + timedelta(minutes=STALE_SWEEP_MIN)
-            try:
-                requeue_stale(client, backend, log=log)
-            except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
-                log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
-            purge_mail(client, log=log)
-        # Les boîtes Gmail connectées (177) : le worker Railway enfile pour TOUS les comptes ; le
-        # Mac du propriétaire lit les siennes (backend claude-cli), le worker Railway les autres.
-        if backend == routing.SDK and today >= next_gmail:
-            next_gmail = today + timedelta(minutes=GMAIL_EVERY_MIN)
-            enqueue_gmail(client, log=log)
-        if (
-            backend == routing.SDK
-            and today.hour >= DAILY_HOUR_UTC
-            and daily_done != f"{today:%Y-%m-%d}"
-            and today >= daily_retry
-        ):
-            try:
-                enqueue_daily(client, log=log)
-                daily_done = f"{today:%Y-%m-%d}"
-            except Exception as exc:  # noqa: BLE001 — la file continue ; nouvel essai dans 1 h
-                daily_retry = today + timedelta(hours=1)
-                log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
         try:
-            for job in pick_jobs(client, backend, limit):
+            if today >= next_sweep:
+                next_sweep = today + timedelta(minutes=STALE_SWEEP_MIN)
+                try:
+                    requeue_stale(client, backend, log=log)
+                except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
+                    if wakeup.is_quota_error(exc):
+                        raise
+                    log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
+                purge_mail(client, log=log)
+            # Les boîtes Gmail connectées (177) : le worker Railway enfile pour TOUS les comptes ;
+            # le Mac du propriétaire lit les siennes (claude-cli), le worker Railway les autres.
+            if backend == routing.SDK and today >= next_gmail:
+                next_gmail = today + timedelta(minutes=GMAIL_EVERY_MIN)
+                enqueue_gmail(client, log=log)
+            if (
+                backend == routing.SDK
+                and today.hour >= DAILY_HOUR_UTC
+                and daily_done != f"{today:%Y-%m-%d}"
+                and today >= daily_retry
+            ):
+                try:
+                    enqueue_daily(client, log=log)
+                    daily_done = f"{today:%Y-%m-%d}"
+                except Exception as exc:  # noqa: BLE001 — la file continue ; nouvel essai dans 1 h
+                    if wakeup.is_quota_error(exc):
+                        raise
+                    daily_retry = today + timedelta(hours=1)
+                    log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
+            for job in pick_jobs(client, backend, limit, skip_kinds=lane):
                 if stop.is_set():
                     break
-                if job["kind"] in lane:
-                    continue  # une note de la Capture : sa voie rapide s'en charge
                 run_job(client, job, backend, log=log)
+            gate.ok()
         except Exception as exc:  # noqa: BLE001 — réseau / base : la boucle survit, on repasse
+            rest = gate.check(exc)
+            if rest is not None:
+                stop.wait(rest)
+                continue
             log(f"  ⚠ passe interrompue ({type(exc).__name__}: {exc})")
-        stop.wait(interval)
+        if waker is not None and waker.listening:
+            waker.wait(filet, stop.is_set)
+        else:
+            stop.wait(interval)
 
 
 def main() -> None:
@@ -2485,12 +2583,17 @@ def main() -> None:
             f"modèle {llm.default_model()}",
             flush=True,
         )
+        say = lambda m: print(m, flush=True)  # noqa: E731
+        waker = wakeup.Waker.from_env(
+            accept=lane_note(args.backend), label=f"voie rapide {args.backend}", log=say
+        )
         serve_captures(
             client,
             args.backend,
             interval=CAPTURE_POLL_S[args.backend],
             stop=stop,
-            log=lambda m: print(m, flush=True),
+            log=say,
+            waker=waker,
         )
         print("Arrêt demandé — worker arrêté proprement.", flush=True)
         return
@@ -2501,16 +2604,27 @@ def main() -> None:
             f"modèle {llm.default_model()}",
             flush=True,
         )
+        say = lambda m: print(m, flush=True)  # noqa: E731
+        # Mac : `com.ben.kairo-capture-worker` (--captures) tient déjà la voie rapide ;
+        # une seconde voie doublerait les sondes de la file (16/11).
+        capture_client = None if args.sans_captures else db.get_client()
+        lane = () if capture_client is None else SEPARATE_LANE
         serve(
             client,
             args.backend,
             interval=args.interval,
             limit=args.limit,
             stop=stop,
-            log=lambda m: print(m, flush=True),
-            # Mac : `com.ben.kairo-capture-worker` (--captures) tient déjà la voie rapide ;
-            # une seconde voie doublerait les sondes de la file (16/11).
-            capture_client=None if args.sans_captures else db.get_client(),
+            log=say,
+            capture_client=capture_client,
+            waker=wakeup.Waker.from_env(
+                accept=main_note(args.backend, lane), label=f"worker {args.backend}", log=say
+            ),
+            capture_waker=None
+            if capture_client is None
+            else wakeup.Waker.from_env(
+                accept=lane_note(args.backend), label=f"voie rapide {args.backend}", log=say
+            ),
         )
         print("Arrêt demandé — worker arrêté proprement.", flush=True)
         return

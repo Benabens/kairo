@@ -44,6 +44,7 @@ import apply_plan
 import db
 import fit
 import personal
+import wakeup
 from apply import ats, cloud, copilot, fill, sealed, work_rights
 from apply import profile as prof
 from apply.greenhouse import board_and_id, fetch_education, fetch_schema, valid_job
@@ -798,6 +799,101 @@ def _someone_is_filling(client, now: datetime | None = None) -> bool:
     return bool(rows)
 
 
+def task_note(backend: str, *, fallback: bool = False):
+    """Les notifications qui réveillent ce worker : les tâches de son backend ; pour le worker
+    du cloud (`fallback`), aussi celles du Mac, qu'il remplit par les règles s'il ne répond pas."""
+    backends = {backend, routing.CLI} if fallback else {backend}
+    return lambda n: n.table == "copilot_task" and n.backend in backends
+
+
+def _mac_wait_seconds() -> int:
+    return int(os.environ.get(MAC_WAIT_ENV) or MAC_WAIT_SECONDS)
+
+
+def _queue_has_work(client, backend: str, *, fallback: bool = False) -> bool:
+    """Le filet (écoute en place, aucune notification depuis 5 min) : UNE lecture d'un id au
+    plus — une tâche en file pour ce backend (ou pour le Mac, `fallback`), ou une tâche dont le
+    worker a disparu (battement de plus de 2 min, reprise par `copilot_task_claim`)."""
+    # Guillemets : la valeur porte des « : » (syntaxe des filtres logiques de PostgREST).
+    stale = f'"{(datetime.now(UTC) - timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")}"'
+    backends = [backend, routing.CLI] if fallback else [backend]
+    rows = (
+        client.table("copilot_task")
+        .select("id")
+        .in_("backend", backends)
+        .or_(f"status.eq.queued,and(status.eq.running,heartbeat_at.lt.{stale})")
+        .limit(1)
+        .execute()
+        .data
+    )
+    return bool(rows)
+
+
+class Pace:
+    """Le rythme du worker en continu.
+
+    Avec écoute (`waker` à l'écoute de `kairo_jobs`) : une passe à chaque tâche qui entre en
+    file ; sinon un seul regard (`has_work`, une lecture d'un id) toutes les `filet` secondes.
+    Le worker du cloud (`fallback`) qui apprend qu'une tâche du Mac est en file revient voir
+    MAC_WAIT_SECONDS plus tard : si le Mac dort, il la remplit par les règles seules.
+    Sans écoute (pas d'URL, connexion perdue) : l'ancien rythme — rien sans remplissage vivant
+    (`filling`, une lecture par passe), passes serrées tant qu'il vit (spec § 7.1)."""
+
+    def __init__(
+        self,
+        *,
+        run,
+        filling,
+        has_work,
+        rests: tuple[float, float],
+        waker: wakeup.Waker | None = None,
+        fallback: bool = False,
+        filet: float | None = None,
+        stopped=None,
+        clock=time.monotonic,
+    ) -> None:
+        self.run, self.filling, self.has_work = run, filling, has_work
+        self.busy, self.idle = rests
+        self.waker, self.fallback = waker, fallback
+        self.filet = wakeup.filet_s() if filet is None else filet
+        self.stopped = stopped or (lambda: _stop)
+        self.clock = clock
+        self.live = False
+        self.woken = True  # premier passage : un regard sur la file
+        self.recheck: float | None = None
+
+    def listening(self) -> bool:
+        return self.waker is not None and self.waker.listening
+
+    def one_pass(self) -> int:
+        if self.listening():
+            due = self.recheck is not None and self.clock() >= self.recheck
+            if due:
+                self.recheck = None
+            if not (self.woken or due) and not self.has_work():
+                return 0
+            return self.run()
+        self.live = self.filling()
+        return self.run() if self.live else 0
+
+    def pause(self, done: int) -> float:
+        if self.listening():
+            if self.recheck is not None:
+                return max(0.5, min(self.filet, self.recheck - self.clock()))
+            return self.filet
+        return 0.2 if done else self.busy if self.live else self.idle
+
+    def wait(self, seconds: float) -> None:
+        if self.waker is None:
+            wait_unless_stopped(seconds)
+            return
+        notes = self.waker.wait(seconds, self.stopped)
+        self.woken = bool(notes)
+        if self.fallback and any(n.backend == routing.CLI for n in notes):
+            at = self.clock() + _mac_wait_seconds() + 1
+            self.recheck = at if self.recheck is None else min(self.recheck, at)
+
+
 _stop = False
 
 
@@ -840,7 +936,8 @@ def serve(
     et 9 Mo de traces pendant la coupure de la nuit du 13/10. Le journal dit la panne une fois
     (« passe interrompue », avec le TYPE de l'erreur : réseau ou autre, il ne présume pas),
     la rappelle de loin en loin, dit son retour — jamais le message de l'erreur, qui peut citer
-    une adresse ou une valeur. `once` : une passe unique dit sa panne (elle remonte)."""
+    une adresse ou une valeur. `once` : une passe unique dit sa panne (elle remonte). Le service
+    coupé pour quota (402) : une ligne, puis 30 min de sommeil par essai (`wakeup.QuotaGate`)."""
     if once:
         # Une passe, rien d'autre : ni repos à calculer, ni panne maquillée.
         one_pass()
@@ -848,14 +945,24 @@ def serve(
     # Lus à l'appel, pas à la définition : l'arrêt demandé et l'attente sont ceux du module.
     wait = wait or wait_unless_stopped
     stopped = stopped or (lambda: _stop)
+    gate = wakeup.QuotaGate("copilote", log)
     failures = 0
     while not stopped():
         try:
             rest = pause(one_pass())
+            gate.ok()
             if failures:
                 log(f"  · service rétabli après {failures} essai(s)")
             failures = 0
         except Exception as e:  # noqa: BLE001 — réseau, base : la boucle survit
+            quota = gate.check(e)
+            if quota is not None:
+                # Coupure pour quota (402) : une ligne, 30 min de sommeil, pas de relance serrée.
+                rest = quota
+                if stopped():
+                    return
+                wait(rest)
+                continue
             failures += 1
             rest = RETRY_SECONDS[min(failures, len(RETRY_SECONDS)) - 1]
             if failures == 1:
@@ -957,23 +1064,29 @@ def main() -> None:
             queues.append(db.get_client())
         return queues[0] if user is None else db.get_client(user)
 
-    busy, idle = IDLE_SECONDS[args.backend]
-
-    live = {"now": False}
-
-    def one_pass() -> int:
-        # Une passe unique (`--once`) prend toujours ; en continu, rien sans remplissage vivant.
-        if not args.once:
-            live["now"] = _someone_is_filling(client_for(None))
-            if not live["now"]:
-                return 0
+    def run() -> int:
         return run_once(client_for, args.backend, worker, account=account, stranded=stranded)
 
-    def pause(done: int) -> float:
-        # Interrogation serrée tant qu'un remplissage est vivant, sinon repos (spec § 7.1).
-        return 0.2 if done else busy if live["now"] else idle
-
-    serve(one_pass, pause, once=args.once)
+    if args.once:
+        serve(run, lambda _done: 0, once=True)
+        return
+    fallback = stranded is not None
+    # Écoute de `kairo_jobs` (migration 230) : une tâche qui entre en file réveille le worker
+    # dans la seconde ; sans notification, un regard sur la file toutes les 5 min (filet).
+    waker = wakeup.Waker.from_env(
+        accept=task_note(args.backend, fallback=fallback),
+        label=f"copilote {args.backend}",
+        log=lambda m: print(m, flush=True),
+    )
+    pace = Pace(
+        run=run,
+        filling=lambda: _someone_is_filling(client_for(None)),
+        has_work=lambda: _queue_has_work(client_for(None), args.backend, fallback=fallback),
+        rests=IDLE_SECONDS[args.backend],
+        waker=waker,
+        fallback=fallback,
+    )
+    serve(pace.one_pass, pace.pause, wait=pace.wait)
 
 
 if __name__ == "__main__":

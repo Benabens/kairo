@@ -279,7 +279,7 @@ class LoopTests(unittest.TestCase):
         stop = threading.Event()
         sweeps: list[int] = []
 
-        def pick(*_a):
+        def pick(*_a, **_k):
             if len(sweeps) >= 2:
                 stop.set()
             return []
@@ -301,7 +301,7 @@ class LoopTests(unittest.TestCase):
         stop = threading.Event()
         passes: list[int] = []
 
-        def pick(*_a):
+        def pick(*_a, **_k):
             passes.append(1)
             if len(passes) == 1:
                 raise ConnectionError("base injoignable")

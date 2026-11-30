@@ -27,6 +27,18 @@ class _FakeTable:
         self._filters.append((col, tuple(vals)))
         return self
 
+    @property
+    def not_(self):
+        """`.not_.in_(col, vals)` : col NOT IN vals (le seul usage du worker)."""
+        table = self
+
+        class _Not:
+            def in_(self, col, vals):
+                table._filters.append((col + " not in", tuple(vals)))
+                return table
+
+        return _Not()
+
     def neq(self, col, val):
         self._filters.append((col + "!=", val))
         return self
@@ -91,7 +103,10 @@ class _FakeTable:
 
     def _matches(self, r: dict) -> bool:
         for c, v in self._filters:
-            if c.endswith(" is"):
+            if c.endswith(" not in"):
+                if r.get(c[:-7]) in v:
+                    return False
+            elif c.endswith(" is"):
                 base, _, key = c[:-3].partition("->>")
                 value = (r.get(base) or {}).get(key) if key else r.get(base)
                 if (value is None) != (v == "null"):

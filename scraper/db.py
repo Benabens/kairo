@@ -22,6 +22,7 @@ from typing import Any
 from dotenv import load_dotenv
 from supabase import Client, ClientOptions, create_client
 
+import local_secrets
 import personal
 from dedupe import direct_posting, fuzzy_key, variant_note
 from scoring import ranking
@@ -91,6 +92,8 @@ def get_client(acting_for: str | None = None) -> Client:
     variable d'environnement n'est requise pour le reconnaître (la CI n'a pas ALLOWED_EMAIL).
     """
     load_dotenv(ROOT / ".env")
+    if not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        local_secrets.load()  # LaunchAgent du Mac : Bitwarden, dans le processus
     url = os.environ.get("SUPABASE_URL")
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
