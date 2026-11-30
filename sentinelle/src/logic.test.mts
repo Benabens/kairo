@@ -134,8 +134,23 @@ describe("planRun : les e-mails de connexion ne partent pas à chaque passage", 
     assert.ok(!steps(8).includes("email-code"));
     assert.ok(steps(10).includes("email-code"));
     assert.ok(!steps(9).includes("email-link") && !steps(9).includes("email-code"));
-    for (const h of [0, 9, 23])
-      assert.ok(["landing", "google", "callback", "checkout", "pages", "wishlist"].every((s) => steps(h).includes(s as never)));
+    for (const h of [0, 9, 23]) assert.ok(["landing", "google", "callback", "checkout"].every((s) => steps(h).includes(s as never)));
+  });
+  it("écrans de l'abonné aux heures 1, 5, 9… seulement (quota Supabase), jamais avec un e-mail", () => {
+    const steps = (h: number) => planRun(cfg, emptyState(), at(`2026-11-02T${String(h).padStart(2, "0")}:17:00Z`)).steps;
+    const hours = Array.from({ length: 24 }, (_, h) => h).filter((h) => steps(h).includes("pages"));
+    assert.deepEqual(hours, [1, 5, 9, 13, 17, 21]);
+    for (const h of hours) assert.ok(steps(h).includes("wishlist") && !steps(h).some((s) => s.startsWith("email-")));
+    const plan = planRun(cfg, emptyState(), at("2026-11-02T10:17:00Z"));
+    assert.match(plan.skipped.pages ?? "", /une fois toutes les 4 h, quota Supabase/);
+    const hourly = loadConfig({ SENTINELLE_APP_EVERY_H: "1" });
+    assert.ok(planRun(hourly, emptyState(), at("2026-11-02T10:17:00Z")).steps.includes("pages"));
+  });
+  it("écran en échec : rejoué l'heure suivante, pour que la panne soit dite en une heure", () => {
+    const state = emptyState();
+    state.streaks.pages = { failures: 1, alertedAt: null, lastStatus: "fail", lastAt: "2026-11-02T09:17:00Z" };
+    const steps = planRun(cfg, state, at("2026-11-02T10:17:00Z")).steps;
+    assert.ok(steps.includes("pages") && !steps.includes("wishlist"));
   });
   it("rejoue une fois l'heure suivante après un premier échec, pas au-delà", () => {
     const state = emptyState();
