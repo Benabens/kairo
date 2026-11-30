@@ -152,27 +152,6 @@ def readings(
     return sorted(out, key=lambda r: order[r.metric.key])
 
 
-def yesterday(rows: list[Reading], daily: dict[str, dict[date, float]], start, end, now):
-    """Les lectures telles qu'elles étaient un jour plus tôt (série sans le dernier jour) : de quoi
-    dire, sans état, qu'un seuil vient d'être franchi."""
-    before = now - timedelta(days=1)
-    out = []
-    for r in rows:
-        series = daily.get(r.metric.key, {})
-        last = max(series) if series else None
-        if not r.metric.cumulative or last is None:
-            out.append(r)
-            continue
-        total = sum(v for d, v in series.items() if d >= start.date())
-        kept = {d: v for d, v in series.items() if d != last}
-        share = (total - series[last]) / total if total > 0 else 1.0
-        usage = r.usage * share
-        out.append(
-            Reading(r.metric, usage, r.limit, usage * projection_factor(kept, start, end, before))
-        )
-    return out
-
-
 # --- Décision (pure) ----------------------------------------------------------------------------
 
 
@@ -192,7 +171,6 @@ def decide(
     state: dict[str, Any] | None,
     cycle: str,
     *,
-    previous: list[Reading] | None = None,
     sober_was: bool = False,
     now: datetime | None = None,
 ) -> Decision:
@@ -200,21 +178,17 @@ def decide(
 
     Avec un état (`kairo_config.quota_guard`) : un seuil s'annonce une fois par mesure et par
     cycle ; le mode sobre, allumé dans un cycle, y reste (pas de clignotement d'un jour à l'autre
-    quand la projection oscille) et repart de zéro au cycle suivant. Sans état (base injoignable,
-    `state=None`) : on annonce seulement un seuil franchi depuis la veille (`previous`)."""
+    quand la projection oscille) et repart de zéro au cycle suivant. Sans état (base injoignable ou
+    migration 232 absente, `state=None`) : chaque jour, le plus haut seuil franchi de chaque
+    mesure — mieux vaut le redire tous les matins que de le rater."""
     same = bool(state) and state.get("cycle") == cycle
     alerted: dict[str, list[int]] = (
         {k: list(v) for k, v in state.get("alerted", {}).items()} if same else {}
     )
     alerts = []
-    before = {p.metric.key: p for p in previous or []}
     for r in rows:
-        for t in crossed(r):
-            if state is None:
-                was = before.get(r.metric.key)
-                if was is not None and was.level >= t:
-                    continue
-            elif t in alerted.get(r.metric.key, []):
+        for t in crossed(r)[-1:] if state is None else crossed(r):
+            if state is not None and t in alerted.get(r.metric.key, []):
                 continue
             alerts.append((r, t))
             alerted.setdefault(r.metric.key, []).append(t)
@@ -265,8 +239,9 @@ def message(
     last_day = (end - timedelta(days=1)).date()
     if decision.sober and sober_written:
         sober = (
-            "Mode sobre ALLUMÉ (kairo_config.sober_mode) : les workers et l'app espacent leurs "
-            "lectures jusqu'au prochain cycle."
+            "Mode sobre ALLUMÉ (kairo_config.sober_mode, jusqu'au prochain cycle). Au 01/12, aucun "
+            "service ne le lit encore : les workers ne sondent déjà plus (réveil par la base) ; "
+            "pour freiner davantage, suspendre kairo-backup et kairo-season sur Railway."
         )
     elif decision.sober:
         sober = (
@@ -384,7 +359,10 @@ def read_state(client: Any) -> tuple[dict[str, Any] | None, bool]:
     try:
         rows = client.table("kairo_config").select("quota_guard,sober_mode").limit(1).execute().data
     except Exception as exc:  # noqa: BLE001
-        print(f"État illisible ({type(exc).__name__}) : décision sans état (série de la veille).")
+        print(
+            f"État illisible ({type(exc).__name__}) : décision sans état "
+            "(le plus haut seuil franchi, redit chaque jour)."
+        )
         return None, False
     row = rows[0] if rows else {}
     return dict(row.get("quota_guard") or {}), bool(row.get("sober_mode"))
@@ -422,20 +400,22 @@ def run(
     for r in rows:
         print(f"{r.metric.label} : {' · '.join(describe(r))}")
     state, sober_was = read_state(client) if client is not None else (None, False)
-    previous = yesterday(rows, daily, start, end, now) if state is None else None
-    decision = decide(
-        rows, state, start.date().isoformat(), previous=previous, sober_was=sober_was, now=now
-    )
+    decision = decide(rows, state, start.date().isoformat(), sober_was=sober_was, now=now)
     print(
         f"Cycle {start:%d/%m} → {end:%d/%m} · mode sobre : {'oui' if decision.sober else 'non'} · "
         f"à annoncer : {[f'{r.metric.key} {t} %' for r, t in decision.alerts] or 'rien'}"
     )
     if dry:
         return 0
-    written = state is not None and write_state(client, decision, sober_was, now)
+    # L'e-mail d'abord : un seuil n'est noté « prévenu » dans l'état qu'une fois l'e-mail parti
+    # (`notify` rend False s'il a échoué), sinon il serait perdu pour tout le cycle.
     if decision.alerts:
-        mail = message(decision, rows, end, slug, sober_written=written)
-        notify(mail.subject, mail.text, mail.html)
+        mail = message(decision, rows, end, slug, sober_written=state is not None)
+        if notify(mail.subject, mail.text, mail.html) is False:
+            print("Alerte de quota non envoyée : état inchangé, elle repartira au prochain relevé.")
+            return 1
+    if state is not None and not write_state(client, decision, sober_was, now) and decision.sober:
+        print("Mode sobre non écrit en base : poser KAIRO_SOBER_MODE=1 (docs/egress.md).")
     return 0
 
 

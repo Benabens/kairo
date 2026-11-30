@@ -154,25 +154,15 @@ def test_une_base_pleine_previent_sans_allumer_le_mode_sobre() -> None:
     assert [t for _, t in d.alerts] == [60, 80] and not d.sober
 
 
-def test_sans_etat_seul_un_seuil_franchi_depuis_la_veille_est_annonce() -> None:
-    today = [reading("EGRESS", 4.2), reading("LOG_INGESTION", 0.9)]
-    yesterday = [reading("EGRESS", 3.8), reading("LOG_INGESTION", 0.7)]
-    d = qg.decide(today, None, "2026-11-13", previous=yesterday)
+def test_sans_etat_le_plus_haut_seuil_franchi_est_redit_chaque_jour() -> None:
+    # Sans état (232 absente, base en 402), aucune « veille » fiable : le seuil le plus haut de
+    # chaque mesure part chaque matin, jamais rien de raté (relecture du 01/12).
+    today = [reading("EGRESS", 4.2), reading("LOG_INGESTION", 0.9), reading("DATABASE_SIZE", 0.1)]
+    d = qg.decide(today, None, "2026-11-13")
     assert [(r.metric.key, t) for r, t in d.alerts] == [("EGRESS", 80), ("LOG_INGESTION", 80)]
-    d = qg.decide(today, None, "2026-11-13", previous=today)
-    assert d.alerts == []
-
-
-def test_la_veille_se_recalcule_depuis_la_serie() -> None:
-    start, end = NOV
-    now = datetime(2026, 11, 23, 8, 0, tzinfo=UTC)
-    daily = {"EGRESS": series("2026-11-13", [0.2] * 10 + [1.0])}  # 3 Go dont 1 Go aujourd'hui
-    rows = qg.readings(
-        [{"metric": "EGRESS", "usage": 3.0, "pricing_free_units": 5}], daily, start, end, now
-    )
-    before = qg.yesterday(rows, daily, start, end, now)
-    assert before[0].usage == pytest.approx(2.0)
-    assert before[0].level < rows[0].level
+    assert qg.decide(today, None, "2026-11-13").alerts == d.alerts
+    d = qg.decide([reading("DATABASE_SIZE", 0.45)], None, "2026-11-13")
+    assert [t for _, t in d.alerts] == [80]
 
 
 # --- Relevé de bout en bout (API et base factices) ---------------------------------------------
@@ -305,13 +295,21 @@ def test_dry_run_n_ecrit_ni_n_envoie_rien() -> None:
     assert sent == [] and db.row["quota_guard"] == {}
 
 
-def test_base_en_402_seuils_deja_passes_la_veille_aucun_doublon() -> None:
+def test_base_en_402_le_seuil_depasse_repart_chaque_matin() -> None:
     sent: list = []
-    qg.run(
-        fake_api(5.55), FakeDb(down=True), notify=lambda *m: sent.append(m), now=at("2026-11-30")
-    )
-    # Sans état, la veille (série sans le dernier jour) était déjà au-dessus des deux seuils.
-    assert sent == []
+    for day in ("2026-11-30", "2026-12-01"):
+        qg.run(fake_api(5.55), FakeDb(down=True), notify=lambda *m: sent.append(m), now=at(day))
+    # Sans état : redit chaque jour (le plus haut seuil seulement), jamais raté.
+    assert [m[0] for m in sent] == ["Quota Supabase : 80 % (egress)"] * 2
+
+
+def test_e_mail_rate_le_seuil_n_est_pas_note_prevenu() -> None:
+    db = FakeDb()
+    assert qg.run(fake_api(4.5), db, notify=lambda *m: False, now=at("2026-11-30")) == 1
+    assert db.row["quota_guard"] == {}  # rien d'écrit : il repartira au prochain relevé
+    sent: list = []
+    assert qg.run(fake_api(4.5), db, notify=lambda *m: sent.append(m), now=at("2026-12-01")) == 0
+    assert len(sent) == 1
 
 
 def test_base_en_402_seuil_franchi_aujourd_hui_l_alerte_dit_de_poser_la_variable() -> None:

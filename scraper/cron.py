@@ -267,10 +267,10 @@ def _report(title: str, p: Pass, notify: Notify) -> None:
     notify(mail.subject, mail.text, mail.html)
 
 
-def email_owner(subject: str, text: str, html: str | None = None) -> None:
+def email_owner(subject: str, text: str, html: str | None = None) -> bool:
     """Alerte d'échec par Resend (RESEND_API_KEY, KAIRO_ALERT_TO), expéditeur « Kairo (ops) »
     (KAIRO_OPS_FROM, à défaut KAIRO_ALERT_FROM). Sans clé : le journal seul. Ne lève jamais :
-    une alerte ratée ne change pas l'issue de la passe."""
+    une alerte ratée ne change pas l'issue de la passe ; rend True si l'e-mail est parti."""
     import httpx
 
     from notify.ops import ops_from
@@ -279,7 +279,7 @@ def email_owner(subject: str, text: str, html: str | None = None) -> None:
     key, to = os.environ.get("RESEND_API_KEY"), os.environ.get("KAIRO_ALERT_TO")
     if not (key and to):
         print("Pas de RESEND_API_KEY / KAIRO_ALERT_TO : échec dit dans le journal seulement.")
-        return
+        return False
     try:
         httpx.post(
             RESEND_API,
@@ -294,8 +294,10 @@ def email_owner(subject: str, text: str, html: str | None = None) -> None:
             },
         ).raise_for_status()
         print("Alerte d'échec envoyée.")
+        return True
     except Exception as exc:  # noqa: BLE001
         print(f"Alerte d'échec non envoyée — {type(exc).__name__}")
+        return False
 
 
 def main(argv: list[str] | None = None) -> int:

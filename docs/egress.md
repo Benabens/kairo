@@ -129,9 +129,10 @@ côté app : ses lectures sont déjà à la demande.
 
 État du relevé : `kairo_config.quota_guard` (cycle, seuils déjà annoncés, dernier relevé ; des
 nombres seulement). Base injoignable (402) : l'état ne se lit pas ; le relevé décide alors **sans
-état**, en recalculant la veille depuis la série journalière (sans son dernier jour) et n'annonce
-qu'un seuil franchi depuis la veille : pas de doublon quotidien pendant une panne. Le drapeau ne
-s'écrit pas ; l'e-mail le dit et demande de poser `KAIRO_SOBER_MODE=1` (§ Contrat).
+état** et redit chaque matin le plus haut seuil franchi de chaque mesure (un e-mail par jour au
+plus) : mieux vaut un rappel quotidien qu'un seuil raté. Le drapeau ne s'écrit pas ; l'e-mail le
+dit et demande de poser `KAIRO_SOBER_MODE=1` (§ Contrat). Avec état, un seuil n'est noté
+« prévenu » qu'une fois l'e-mail parti (un envoi raté repart au relevé suivant, la passe rougit).
 
 Coût du relevé : 4 appels à l'API de gestion (hors quota du projet) et 2 requêtes PostgREST par
 jour (lecture + écriture d'une ligne) : négligeable.
