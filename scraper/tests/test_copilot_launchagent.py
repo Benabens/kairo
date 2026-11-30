@@ -39,11 +39,11 @@ class LaunchAgentTests(unittest.TestCase):
         self.assertEqual(self.agent["EnvironmentVariables"]["PYTHONUNBUFFERED"], "1")
 
     def test_it_carries_no_secret(self) -> None:
-        # Les clés restent dans le `.env` du dépôt (ignoré par git), lu par le worker. Seule
-        # variable en plus : l'identité du propriétaire, qui n'est pas un secret.
+        # Les clés sont lues dans Bitwarden par le worker (KAIRO_SECRETS_FROM_BWS, un drapeau) ;
+        # seule autre variable : l'identité du propriétaire, qui n'est pas un secret.
         self.assertEqual(
             sorted(self.agent["EnvironmentVariables"]),
-            ["ALLOWED_EMAIL", "HOME", "PATH", "PYTHONUNBUFFERED"],
+            ["ALLOWED_EMAIL", "HOME", "KAIRO_SECRETS_FROM_BWS", "PATH", "PYTHONUNBUFFERED"],
         )
 
     def test_it_names_the_owner_without_carrying_anyones_address(self) -> None:

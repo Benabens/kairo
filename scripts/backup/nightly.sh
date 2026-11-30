@@ -5,6 +5,11 @@
 #   dump (dump.sh) → restauration d'essai dans un Postgres JETABLE lancé ici (verify.sh)
 #   → chiffrement age (clé PUBLIQUE) → dépôt dans le bucket privé → purge au-delà de 14 jours.
 #
+# Complète une nuit par mois, légère les autres (docs/BACKUP.md § Complète et légère) : la
+# complète relisait chaque nuit tout le catalogue (~150 Mo d'egress Supabase par nuit). Une nuit
+# est complète s'il n'y a pas d'archive complète de moins de BACKUP_FULL_EVERY_DAYS jours (30) :
+# une complète en échec est donc refaite dès la nuit suivante. BACKUP_MODE=full|light force.
+#
 # Une sauvegarde qui ne se restaure pas fait échouer la passe : sortie non nulle + alerte
 # Resend. La purge ne tourne qu'après un dépôt réussi : des nuits en échec n'effacent jamais
 # les archives d'avant. Rien ici ne peut DÉCHIFFRER une archive (la clé privée reste à Ben).
@@ -21,6 +26,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+FULL_EVERY_DAYS=${BACKUP_FULL_EVERY_DAYS:-30}
+FULL_KEEP_DAYS=${BACKUP_FULL_KEEP_DAYS:-65}  # deux complètes au moins
 PREFIX=kairo
 PORT=${BACKUP_SCRATCH_PORT:-54329}  # Postgres jetable de la restauration d'essai
 
@@ -90,8 +97,17 @@ if [[ "$RCLONE_CONFIG_BACKUPS_TYPE" == s3 ]]; then
 fi
 DEST="backups:$BACKUP_S3_BUCKET/$PREFIX"
 
+STAGE="choix complète ou légère"
+MODE=${BACKUP_MODE:-}
+if [[ -z "$MODE" ]]; then
+  # Liste illisible (bucket injoignable) : complète, le choix sûr.
+  recent=$(within 60 rclone lsf "$DEST" --include 'kairo-backup-*.tar.age' --max-age "${FULL_EVERY_DAYS}d" 2>/dev/null || true)
+  if [[ -n "$recent" ]]; then MODE=light; else MODE=full; fi
+fi
+echo "▶ sauvegarde $MODE"
+
 STAGE="dump"
-within 600 "$HERE/dump.sh" "$WORK/backup"
+BACKUP_MODE=$MODE within 600 "$HERE/dump.sh" "$WORK/backup"
 
 STAGE="restauration d'essai"
 # Postgres jetable, dans le conteneur : rien d'écouté hors de 127.0.0.1, détruit à la sortie.
@@ -101,7 +117,9 @@ VERIFY_DB_URL="postgresql://postgres@127.0.0.1:$PORT/postgres" within 600 "$HERE
 pg_ctl -D "$WORK/pg" -m fast -w stop >/dev/null
 
 STAGE="chiffrement"
-name="kairo-backup-$(date -u +%Y%m%d-%H%M).tar.age"
+# Les complètes gardent leur nom d'avant (kairo-backup-*) ; les légères s'en distinguent.
+if [[ "$MODE" == full ]]; then kind=backup; else kind=light; fi
+name="kairo-$kind-$(date -u +%Y%m%d-%H%M).tar.age"
 tar -C "$WORK/backup" -cf - . | age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/$name"
 rm -rf "$WORK/backup"
 size=$(du -h "$WORK/$name" | cut -f1)
@@ -111,8 +129,12 @@ within 300 rclone copyto "$WORK/$name" "$DEST/$name"
 [[ "$(within 60 rclone lsf "$DEST/$name")" == "$name" ]] || { echo "✗ archive absente du bucket après dépôt" >&2; exit 1; }
 
 STAGE="purge"
-within 120 rclone delete "$DEST" --min-age "${KEEP_DAYS}d" --include 'kairo-backup-*.tar.age'
-kept=$(within 60 rclone lsf "$DEST" --include 'kairo-backup-*.tar.age' | wc -l | tr -d ' ')
+within 120 rclone delete "$DEST" --min-age "${KEEP_DAYS}d" --include 'kairo-light-*.tar.age'
+# Une complète n'est effacée que s'il en reste une plus récente dans la fenêtre : jamais la dernière.
+if [[ -n "$(within 60 rclone lsf "$DEST" --include 'kairo-backup-*.tar.age' --max-age "${FULL_KEEP_DAYS}d")" ]]; then
+  within 120 rclone delete "$DEST" --min-age "${FULL_KEEP_DAYS}d" --include 'kairo-backup-*.tar.age'
+fi
+kept=$(within 60 rclone lsf "$DEST" --include 'kairo-{backup,light}-*.tar.age' | wc -l | tr -d ' ')
 
 STAGE="fin"
-echo "✅ sauvegarde $name ($size), restauration d'essai conforme au manifeste ; $kept archive(s) gardée(s) (${KEEP_DAYS} jours)"
+echo "✅ sauvegarde $MODE $name ($size), restauration d'essai conforme au manifeste ; $kept archive(s) gardée(s) (légères ${KEEP_DAYS} jours, complètes ${FULL_KEEP_DAYS})"

@@ -13,7 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentPath } from "../copilot-documents";
 import { logEvent } from "../log";
 import { readChats, type ChatState } from "./chat-db";
-import { deleteLine, readAnswers, readCv, readPrep, requestSheets, saveAnswer, savePrep, saveSheet, saveSplit, savedLines, updateLineText, type CvRow } from "./db";
+import { deleteLine, readAnswers, readCv, readCvQueue, readPrep, requestSheets, saveAnswer, savePrep, saveSheet, saveSplit, savedLines, updateLineText, type CvQueueRow, type CvRow } from "./db";
 import { demoChats, demoCv } from "./demo";
 import { parsePrep, type Prep } from "./interview";
 import { planSplit } from "./plan";
@@ -43,6 +43,18 @@ export async function loadCv(): Promise<CvLoad> {
     return { ok: true, mode: "db", lines: read.lines, hasPdf, chats: chats.available ? Object.fromEntries(chats.chats) : {}, chatOpen: chats.available };
   } catch (err) {
     return failed(err, "Ton CV n'a pas pu être lu. Recharge la page.");
+  }
+}
+
+/** La file des propositions seulement (l'attente de `use-cv`) : jamais le texte, les fiches ni les documents. */
+export async function loadCvQueue(ids: unknown): Promise<{ ok: true; lines: CvQueueRow[] } | { ok: false; error: string }> {
+  try {
+    const me = await account();
+    if (!me) return { ok: true, lines: [] };
+    const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id.length <= 64) : [];
+    return { ok: true, lines: await readCvQueue(me.sb, wanted) };
+  } catch (err) {
+    return failed(err, "Les propositions n'ont pas pu être relues.");
   }
 }
 

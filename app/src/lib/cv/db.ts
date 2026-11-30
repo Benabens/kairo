@@ -81,6 +81,29 @@ export async function readCv(sb: SupabaseClient): Promise<CvRead> {
   return { available: true, lines: ((data ?? []) as Row[]).map(toRow) };
 }
 
+/** L'état des propositions d'une ligne, tel que le worker l'écrit : ce que relit l'attente d'une proposition. */
+export type CvQueueRow = Pick<CvRow, "id" | "proposal" | "proposalAt" | "requestedAt" | "proposalError" | "proposalRetryAt">;
+const QUEUE_COLUMNS = "id,proposal,proposal_at,requested_at,proposal_error,proposal_retry_at";
+
+/**
+ * Les seules lignes qui attendent (ou viennent de recevoir) une proposition, et leurs seules colonnes de
+ * file : pendant l'attente, la page relisait tout le CV toutes les 8 secondes (texte, fiches, documents,
+ * discussions — egress, docs/egress.md). `ids` : les lignes que l'écran attend (300 au plus).
+ */
+export async function readCvQueue(sb: SupabaseClient, ids: string[]): Promise<CvQueueRow[]> {
+  if (!ids.length) return [];
+  const { data, error } = await sb.from("cv_line").select(QUEUE_COLUMNS).in("id", ids.slice(0, 300));
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Pick<Row, "id" | "proposal" | "proposal_at" | "requested_at" | "proposal_error" | "proposal_retry_at">[]).map((r) => ({
+    id: r.id,
+    proposal: parseProposal(r.proposal),
+    proposalAt: r.proposal_at,
+    requestedAt: r.requested_at,
+    proposalError: r.proposal_error,
+    proposalRetryAt: r.proposal_retry_at,
+  }));
+}
+
 /** Ce qu'il faut savoir des lignes enregistrées pour planifier un nouveau découpage. */
 export function savedLines(lines: CvRow[]): SavedLine[] {
   return lines.map((l) => ({

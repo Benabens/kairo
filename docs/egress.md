@@ -1,0 +1,289 @@
+# Egress et quotas Supabase (chantier du 30/11/2026)
+
+Le 30/11/2026, le projet `ealoldcwufvzytyhonpi` (plan gratuit, cycle du 13/11 au 13/12) a passé son
+quota d'egress (5,55 Go / 5 Go) et d'ingestion de logs (2,17 Go / 1 Go) : tous les services
+répondent 402 jusqu'au 13/12. Objectif : tenir LARGEMENT dans le plan gratuit (< 1 Go/mois
+d'egress, < 1 Go/mois de logs) sans rien perdre en vitesse perçue ni en fonctionnalité.
+Trois briefs : A (workers), B (lectures de l'app), C (garde-fou et logs, ci-dessous).
+
+## Bilan mesuré (01/12, intégration des briefs A/B/C)
+
+Sources des chiffres : journaux du projet (`edge_logs` du 28/11, dernier jour plein avant le 402),
+trafic entrant des services Railway (`NETWORK_RX_GB`, 7 jours au 01/12 ; c'est ce que Supabase leur
+envoie, plus TLS et en-têtes, plus tout autre site lu : une borne haute de leur egress Supabase) et
+journal de `kairo-backup`. Le tableau de bord Supabase (5,55 Go au 30/11, cycle commencé le 13/11)
+n'est pas lisible par API (voir § Garde-fou).
+
+| Source | Mesure | Go/mois (avant) | Après cette intégration |
+|---|---|---|---|
+| Sauvegarde de nuit (`pg_dump` complet, `kairo-backup`) | **mesuré** : 111-205 Mo lus par nuit (RX Railway des nuits du 29 et 30/11, archive de 58 Mo) | **≈ 4,5** | légère chaque nuit, complète tous les 30 j : ≈ 0,5 (estimé, à mesurer à la 1re nuit) |
+| Sondage des files par les workers (`llm_job`, `copilot_run`, `apply_job_claim`) | **mesuré** : 41 285 requêtes le 28/11 = 83 % des 49 495 requêtes du jour ; RX Railway ≈ 100 Mo/j (`kairo-llm-worker`) + ≈ 85 Mo/j (`kairo-copilot`) + ≈ 20 Mo/j (`kairo-apply`) | 1 à 6 (1 = corps + en-têtes estimés par A, 6 = RX Railway brut) | ≈ 0,05 une fois la 230 appliquée et `KAIRO_LISTEN_DB_URL` posée ; **rien ne change avant** |
+| Scraper (classement `rerank`, quasi-doublons, enrichissements ; `kairo-scan`, `kairo-season`) | estimé (B) : 0,7-1,2 Go/j bruts, gzip ÷ 5-10 ; RX de `kairo-scan` dominé par le scraping des sites (0,16 Go/j même en 402) | ≈ 0,5-1 | ≈ 0,1-0,2 |
+| App (Vercel) + MCP + sentinelle | **mesuré** : ≈ 4 500 requêtes/j (9 %) ; octets non mesurables (`content_length` absent des journaux) | estimé < 0,5 | sentinelle ÷ 4 sur les écrans de l'app |
+
+Le 402 ne coupe que l'API : `pg_dump` passe par le pooler et a encore tourné la nuit du 30/11.
+Les journaux (2,17 Go / 1 Go) viennent pour 83 % du même sondage (une entrée par requête).
+
+**Conclusion** : avec la sauvegarde légère (effet dès le déploiement) et le réveil par la base (effet
+après la 230), l'egress attendu est de l'ordre de 1 Go/mois, journaux ≈ 0,1 Go : l'offre gratuite
+suffit. Pro (25 $/mois, 250 Go) ne sert qu'à rouvrir la base avant le 13/12.
+
+## Lectures (brief B, PR egress-lectures)
+
+Novembre 2026 : 5,55 Go d'egress pour un quota de 5 Go par cycle (offre gratuite, cycle 13/11 → 13/12),
+donc 402 sur toute l'API jusqu'au 13/12. Cible : **< 1 Go par mois**, sans perte de vitesse perçue ni de
+fonctionnalité. Cette section couvre les lectures **hors boucles des workers** (app, MCP, scraper, sauvegarde,
+sentinelle, extension) ; les workers (`llm_worker`, `copilot_worker`, `apply_worker`, `capture_worker` :
+~20 k + 17 k + 4,3 k requêtes par jour) sont traités par le brief A (`egress-workers`), le garde-fou et les
+logs par le brief C (§ Garde-fou, § Logs).
+
+### Comment c'est estimé
+
+La prod n'était pas lisible pendant le chantier (402). Tailles réelles lues par
+`supabase inspect db table-stats --linked` : `opportunity` 122 Mo + 17 Mo d'index (~43 300 offres),
+`opportunity_user` 29 Mo (~44 100 lectures), `application` ~1 Mo, tout le reste < 1 Mo. Une ligne lue
+= la taille brute de ses colonnes en JSON (PostgREST) ou en COPY (`pg_dump`). Le pooler et les connexions
+psycopg comptent aussi.
+
+Les chiffres sont des **tailles brutes**. Le client Python (httpx) demande la compression gzip : si Supabase
+compte l'egress après compression (non vérifiable pendant le chantier), les octets facturés sont plusieurs
+fois plus petits, ce qui explique que la somme brute ci-dessous dépasse les ~700 Mo/jour observés au pire.
+L'ordre des postes, lui, ne change pas, ni les gains relatifs.
+
+### Inventaire, trié par octets par jour (avant)
+
+| # | Lecture | Fréquence | Avant (brut / jour) | Après (brut / jour) | Changement |
+|---|---|---|---|---|---|
+| 1 | Classement planifié, passe 3 par compte (`rerank.py --all` : `my_opportunity`, 20 colonnes, ~43 k lignes ≈ 37 Mo par compte) | scan 06:00 + résumé 08:15, sur ~5 comptes avec profil | 2 × 5 × 37 ≈ **370 Mo** | 2 × (1 + abonnés) × 37 ≈ **75 Mo** (propriétaire seul) | seuls les comptes qui ont accès (même règle que `kairo_has_access`) |
+| 2 | Quasi-doublons à chaque ingestion (`db.collapse_fuzzy_duplicates`, toute la vue AVEC description ≈ 70 Mo) | ingestion du scan + passes saison qui trouvent du neuf (jusqu'à 6) | 2 à 6 × 70 ≈ **140-420 Mo** | 2 à 6 × ~3 Mo ≈ **6-18 Mo** | RPC `catalogue_fuzzy_candidates()` (231) : seules les offres dont titre + société reviennent ≥ 2 fois, sans texte (longueur seulement) ; le texte du seul gagnant à la fusion |
+| 3 | Classement des passes saison (`rerank.py --stale-facts`, compte du scan) | 5 par jour | 5 × 37 ≈ **185 Mo** | 0 à 2 × 37 ≈ **0-75 Mo** | `--if-changed` : sans annonce relue ni doublon déplacé, la passe 3 est sautée |
+| 4 | Sauvegarde nocturne (`pg_dump` de toute la base par le pooler) | 1 par nuit | **150-175 Mo** | 5-8 Mo + 175 Mo / 30 ≈ **11-14 Mo** | légère chaque nuit (catalogue réduit aux offres dont une table dépend), complète une fois par mois (`docs/BACKUP.md` § Complète et légère) |
+| 5 | Doublons du classement (`refresh_duplicates` : identifiants des offres décrites, en plus des grappes) | ~8 par jour | 8 × ~2 Mo ≈ **16 Mo** | ≈ **0,5 Mo** | lit les offres SANS description (une poignée), le reste s'en déduit |
+| 6 | MCP `meilleures_offres` avec offres suivies exclues (5 000 lignes de classement à chaque appel) | quelques appels par jour | ~5 × 4 Mo ≈ **20 Mo** | ~5 × 0,1 Mo ≈ **0,5 Mo** | suivies lues d'abord, classement par fenêtres de 50-250 lignes, arrêt dès qu'il y a assez d'offres |
+| 7 | Mon CV, attente d'une proposition (tout le CV toutes les 8 s) | ~10-20 relectures par proposition | ~3-5 Mo | ~0,1 Mo | `read("cv-queue")` : les 6 colonnes de la file pour les seules lignes en attente |
+| 8 | Offres manuelles à enrichir (`registry_jobs.enrich_private_offers`, avec leur texte) | 1 par jour | < 1 Mo | ≈ 0 | filtre en base (sans texte, ajoutées par un compte), plus de description relue |
+| 9 | Middleware `kairo_has_access` | chaque navigation | ~0,5 Ko par appel | inchangé | déjà gardé 60 s par compte et par instance (« oui » seulement, jamais de fuite entre comptes) ; une réponse booléenne : rien à gagner en octets |
+| 10 | Sentinelle (`select=id&limit`) | 24 par jour | < 0,1 Mo | inchangé | déjà sobre |
+| — | Extension du copilote | — | 0 | 0 | ne lit pas la base (passe par l'app) |
+
+**Total du périmètre (brut)** : ~730-1 200 Mo/jour avant → **~95-185 Mo/jour** après, soit environ **÷ 7**.
+Ramené au mois : 22-36 Go bruts → 3-5,5 Go bruts ; avec la compression gzip que demandent les clients
+(rapport typique 5 à 8 sur du JSON répétitif), de l'ordre de **0,4-1 Go par mois** facturés — à confirmer
+sur le tableau de bord Supabase au cycle du 13/12.
+
+Le poste qui reste dominant est le n° 1 (le classement du propriétaire, deux fois par jour) : voir « Reste ».
+
+### Ordre de mise en place
+
+Aucun : la migration **231** (`supabase/migrations/231_egress_lectures.sql`, additive, NON appliquée) peut
+venir avant ou après le code. Sans elle, `db._fuzzy_candidates` se rabat sur la vue lue sans description,
+puis va chercher le texte des seules offres groupées (déjà ÷ 20 environ). Avec elle, tout le tri se fait en
+base. La sauvegarde légère n'a besoin d'aucune variable nouvelle (Dockerfile inchangé) ; la première nuit
+après le déploiement écrit une complète si aucune `kairo-backup-*` de moins de 30 jours n'est dans le
+bucket.
+
+### Tests
+
+- `scraper/tests/test_egress_db.py` (Postgres local) : la RPC 231 trouve tout groupe que Python formerait,
+  sans texte ; offre seule et offre privée exclues ; seul `service_role` peut l'appeler (anon et
+  authenticated refusés).
+- `scraper/tests/test_dedupe_cleanup.py` : avec et sans la 231, et une autre erreur n'est pas avalée.
+- `scraper/tests/test_rerank_accounts.py` : paywall allumé / éteint / illisible, `--if-changed`.
+- `scraper/tests/test_backup_light_db.py` : contenu de la légère, restauration d'essai, reprise complète +
+  légère, nuit complète puis légère.
+- `app/src/lib/__tests__/cv-rest.test.mts` : la file du CV ne rend que les colonnes du worker et rien du
+  compte voisin (PostgREST local, deux comptes).
+- `mcp/src/kairo/queries.test.mts` : fenêtres demandées et offres rendues de `meilleures_offres`.
+
+### Mode sobre (contrat du brief C, à brancher après sa fusion)
+
+Le mode sobre (`kairo_config.sober_mode`, `scraper/sober.py`, PR egress-garde) n'existe pas encore sur
+main : rien n'y est branché ici, pour ne pas lier les deux PR. Ce qu'il voudra dire pour les lectures :
+les passes saison sautent leur classement (`rerank.py --stale-facts`), quelle que soit `--if-changed` ; la
+sauvegarde reste légère même au-delà de 30 jours (une complète au plus tous les 60 jours) ; le résumé du
+jour garde son classement (sinon les verdicts de l'IA n'arrivent pas dans l'e-mail). Rien de coupé
+côté app : ses lectures sont déjà à la demande.
+
+### Reste (non fait dans ce chantier)
+
+- **Classement incrémental** (poste n° 1) : la passe 3 relit tout le catalogue du compte pour recalculer
+  quelques centaines de lectures. Ne relire que les offres modifiées depuis la dernière passe demande de
+  revoir `plan_readings` (copies cachées, médianes) : chantier à part, ~70 Mo/jour bruts en jeu.
+- **`router.refresh()` de l'Entraînement** (`question-fiche.tsx` à chaque note, `subject-panel`,
+  `subjects-page`, `course-sheet`, `interview-detail`, `veille-page`, `tag-editor`) : chaque appel relit le
+  layout entier (`shell_bundle` + `reseau_bundle`). Les remplacer par une relecture ciblée (`read()`) demande
+  de passer ces pages en données client ; à mesurer d'abord sur le compte du propriétaire.
+- **Plafonds de `shell_bundle`** (2 000 lignes) et `fetchMailAttention` (3 requêtes par navigation) : à
+  mesurer en vrai avant d'y toucher.
+- **MCP `readReseau`** : tout le réseau relu après chaque écriture du Réseau.
+- **Passe de nuit du Mac** (LaunchAgents `com.ben.kairo-*`) : vérifier qu'elle ne double pas le scan Railway.
+- **`mail_sync`** (96 passes par jour) : vérifier que ses RPC restent bornées.
+- `unstable_cache` / cache HTTP : aucune page publique ne lit la base (`/aide`, `/legal`, `/llms.txt`,
+  `/mcp.md` sont statiques ; `/abonnement` lit le compte connecté) : rien à mettre en cache partagé.
+- Compression : non vérifiable pendant le 402 ; le client Python la demande déjà, `supabase-js` (app, MCP)
+  passe par `fetch` qui la demande aussi.
+
+## Garde-fou
+
+### Ce qu'il fait
+
+`scraper/quota_guard.py`, chaque jour, en dernière étape de `cron.py digest` (service Railway
+`kairo-digest`, 08:15 UTC ; `always` : il tourne même quand le classement ou l'e-mail du jour ont
+échoué, et surtout quand la base répond 402) :
+
+1. Relève l'usage de l'**organisation** (le quota du plan gratuit est celui de l'organisation :
+   tout projet qu'elle contient compte) : egress, egress en cache, ingestion de logs, taille de la
+   base, comptes actifs (MAU), avec le quota du plan renvoyé par l'API (`pricing_free_units` ;
+   repli : 5 Go, 5 Go, 1 Go, 0,5 Go, 50 000).
+2. Projette la fin du cycle (dates de l'abonnement si l'API les donne, sinon du 13 au 13) : réalisé
+   + rythme × jours restants, le rythme étant le plus fort de la moyenne du cycle et de celle des
+   3 derniers jours complets (une montée de fin de cycle, comme fin novembre, ne se lisse pas).
+   Avant 2 jours de cycle : réalisé seul. La taille de la base est un niveau : pas de projection.
+3. **Alerte à 60 % puis à 80 %**, réalisé OU projeté : un e-mail « Kairo (ops) » à `KAIRO_ALERT_TO`
+   (Resend, gabarit commun des e-mails techniques), **une fois par seuil, par mesure et par cycle**.
+   L'e-mail donne toutes les mesures (réalisé, projection), l'état du mode sobre et un bouton vers
+   la page d'usage de l'organisation.
+4. **À 80 %** d'egress, d'egress en cache ou de logs (les mesures que des lectures font monter) :
+   allume le **mode sobre** (`kairo_config.sober_mode`, `sober_since`). Il reste allumé jusqu'à la
+   fin du cycle (pas de clignotement quand la projection redescend grâce à lui) et s'éteint au
+   premier relevé d'un nouveau cycle sous 80 %. Une base pleine (taille) alerte sans l'allumer :
+   lire moins ne la vide pas.
+
+État du relevé : `kairo_config.quota_guard` (cycle, seuils déjà annoncés, dernier relevé ; des
+nombres seulement). Base injoignable (402) : l'état ne se lit pas ; le relevé décide alors **sans
+état** et redit chaque matin le plus haut seuil franchi de chaque mesure (un e-mail par jour au
+plus) : mieux vaut un rappel quotidien qu'un seuil raté. Le drapeau ne s'écrit pas ; l'e-mail le
+dit et demande de poser `KAIRO_SOBER_MODE=1` (§ Contrat). Avec état, un seuil n'est noté
+« prévenu » qu'une fois l'e-mail parti (un envoi raté repart au relevé suivant, la passe rougit).
+
+Coût du relevé : 4 appels à l'API de gestion (hors quota du projet) et 2 requêtes PostgREST par
+jour (lecture + écriture d'une ligne) : négligeable.
+
+### Source des chiffres (à savoir avant d'y toucher)
+
+L'API de gestion **publique** (v1) n'a aucun endpoint d'usage ni de cycle de facturation (OpenAPI
+`https://api.supabase.com/api/v1-json` relu le 30/11/2026). Le relevé lit donc les routes du
+tableau de bord, relevées dans le code de `supabase/apps/studio` :
+
+| Route | Sert à | Forme lue |
+|---|---|---|
+| `GET /v1/projects/{ref}` (publique) | slug de l'organisation | `organization_slug` (ou variable `SUPABASE_ORG_SLUG`) |
+| `GET /platform/organizations/{slug}/billing/subscription` | dates du cycle | `current_period_start` / `_end` (Unix) ; absente → 13 au 13 |
+| `GET /platform/organizations/{slug}/usage?start&end` | réalisé + quota | `usages[]` : `metric`, `usage` (Go pour les octets), `pricing_free_units`, `unlimited` |
+| `GET /platform/organizations/{slug}/usage/daily?start&end` | série pour la projection | `usages[]` : `date`, `metric`, `usage_original` (octets) ; absente → projection linéaire |
+
+Mesures : `EGRESS`, `CACHED_EGRESS`, `LOG_INGESTION`, `DATABASE_SIZE`, `MONTHLY_ACTIVE_USERS`.
+**Non contractuel** : ces routes peuvent changer sans préavis, et **personne n'a encore vérifié
+qu'elles acceptent un jeton personnel** (le tableau de bord y envoie son jeton de session). Un
+refus (401/403) ou une forme inattendue fait échouer l'étape en le disant : la passe `digest`
+rougit, l'e-mail d'échec nomme `quota_guard.py`, le journal Railway donne la raison. Jamais un
+chiffre deviné. **Premier essai à faire** (Cowork, une fois le jeton posé) :
+depuis `scraper/`, `railway run --service kairo-digest -- uv run python quota_guard.py --dry-run`
+(les variables du service, rien d'écrit ni d'envoyé ; ou `bwsr all -- …` une fois le jeton rangé).
+Si `/platform/` refuse le jeton : seul repli honnête, relever à la main sur la page Usage et poser
+`KAIRO_SOBER_MODE` ; le dire dans `docs/CHANTIERS.md`.
+
+### Mise en place (Cowork, après fusion)
+
+1. **Migration 232** (`supabase/migrations/232_quota_guard.sql`, additive, testée en local :
+   `scraper/tests/test_quota_guard_db.py`). À appliquer quand la base répondra de nouveau (13/12),
+   AVANT de compter sur le drapeau. Sans elle, le relevé alerte quand même (sans dédoublonnage
+   par cycle : décision « sans état » chaque jour) et le dit dans son journal.
+2. **Jeton** : Ben crée un jeton d'accès personnel (supabase.com/dashboard/account/tokens, nom
+   « kairo-quota-guard »). **Absent de Bitwarden au 30/11/2026** (seule `SUPABASE_SERVICE_ROLE_KEY`
+   y est) : le ranger dans le projet `kairo` sous `SUPABASE_ACCESS_TOKEN`, puis le poser sur le
+   service `kairo-digest` (variable Railway, jamais affichée). Attention : un jeton personnel ouvre
+   TOUS les projets du compte en écriture ; il ne va que sur ce service.
+3. Optionnel : `SUPABASE_ORG_SLUG` sur `kairo-digest` (économise un appel ; l'organisation est
+   celle du projet). Rien d'autre : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`,
+   `KAIRO_ALERT_TO`, `KAIRO_OPS_FROM` y sont déjà.
+4. Aucun service Railway à créer : l'étape part avec la passe `digest` dès la fusion (watch
+   pattern `scraper/**`). Sans jeton, elle écrit « relevé désactivé » et sort verte.
+
+### Contrat du mode sobre (pour les briefs A et B)
+
+| Qui | Comment lire | Coût |
+|---|---|---|
+| Worker / script Python | `from sober import sober_mode` puis `sober_mode(client)` (`scraper/sober.py`) | une RPC au plus toutes les 30 min par processus |
+| App (Vercel), MCP | RPC `kairo_sober_mode()` (booléen, exécutable par anon / authenticated / service_role) | à mettre en cache côté serveur (ex. 30 min), jamais à chaque requête |
+| Ben / Cowork, à la main | variable `KAIRO_SOBER_MODE=1` (ou `0`) sur les services Railway et dans les LaunchAgents du Mac | — |
+
+Ordre de `sober_mode()` : `KAIRO_SOBER_MODE` (`1`/`on`/`true`, `0`/`off`/`false` ; force, lisible
+sans la base) → la base (mémoire de 30 min par processus) → base injoignable : une réponse 402
+vaut sobre, sinon le dernier état lu (fichier `KAIRO_SOBER_CACHE`, défaut
+`~/.cache/kairo/sober.json`), sinon faux. Ne lève jamais.
+
+Ce que « sobre » veut dire est décidé par chaque brief, pas ici : par exemple espacer le
+polling quand la file est vide, ne pas précharger, ne relire une liste que sur action. Règle
+commune : jamais de fonctionnalité coupée en silence, jamais d'écriture perdue. Éteindre à la
+main : `update public.kairo_config set sober_mode = false, sober_since = null where id = true;`
+(le relevé ne le rallume que si une mesure est encore à 80 %).
+
+### Si le seuil sonne
+
+1. 60 % : regarder la ventilation sur la page Usage (egress REST / auth / storage / pooler) et
+   comparer aux gains attendus des briefs A et B ; rien d'automatique.
+2. 80 % : le mode sobre est allumé. Vérifier que les workers l'ont vu (journal Railway, LaunchAgents
+   `com.ben.kairo-*`) ; si la base n'a pas pu l'écrire, poser `KAIRO_SOBER_MODE=1`.
+3. Projection > 100 % malgré le mode sobre : couper ce qui n'est pas vital jusqu'au 13 (passes
+   saison `kairo-season`, workers du Mac), dans cet ordre, et le noter dans `docs/CHANTIERS.md`.
+
+## Logs
+
+Cible : < 1 Go/mois d'ingestion (2,17 Go sur le cycle du 13/11, soit ~130 Mo/jour).
+
+### D'où viennent les logs
+
+Supabase ingère ses propres journaux : passerelle API (une entrée par requête HTTP, avec ses
+métadonnées : de l'ordre de 2 à 3 Ko chacune, d'après 2,17 Go pour ~45 000 requêtes/jour sur
+17 jours), Postgres, Auth, pooler (Supavisor), Storage. **L'app n'envoie aucun journal à Supabase** :
+`lib/log.ts` écrit dans Vercel, les erreurs vont à Sentry (`docs/OBSERVABILITY.md`) ; aucune table de
+journal applicatif en base.
+
+| Source | Volume (24 h du 28/11) | Levier | Où |
+|---|---|---|---|
+| Polling des workers (`llm_job`, `copilot_run`, `apply_job_claim`) | ~41 000 req/jour, l'essentiel | attente sur la file au lieu du polling, pause quand vide | brief A |
+| App (bundles, `kairo_has_access` à chaque requête) | quelques milliers | cache, moins d'appels par page | brief B |
+| Sentinelle (compte abonné, horaire) | ~1 300 req/jour (estimation : ~55 requêtes Supabase par passage dont ~47 pour les écrans et la Wishlist) | écrans de l'abonné toutes les 4 h | ce brief, ci-dessous |
+| Relevé du quota | 2 req/jour | — | ce brief |
+| Postgres | faible (réglages par défaut, ci-dessous) | rien à couper | ce brief |
+
+### Sentinelle : écrans de l'abonné toutes les 4 h
+
+`pages` (8 écrans) et `wishlist` passent de chaque heure à une fois toutes les 4 h
+(`SENTINELLE_APP_EVERY_H`, défaut 4 ; aux heures 1, 5, 9… UTC, jamais à l'heure d'un e-mail de
+connexion). Comme les étapes e-mail, une étape en échec rejoue **une fois l'heure suivante** : une
+panne d'écran est toujours dite en une heure (2 échecs de suite). Ce qui reste horaire, sans
+données de compte ou presque : landing, Google, retours d'auth, paywall + Checkout.
+Rien de perdu pour le débogage : la panne est vue au pire 4 h plus tard au lieu d'1 h, et
+`SENTINELLE_APP_EVERY_H=1` rétablit l'ancien rythme sans redéploiement de code.
+
+Gain estimé : 18 passages d'écrans de moins par jour × ~47 requêtes ≈ **850 requêtes/jour** ≈
+**2 Mo/jour de logs** (~65 Mo/mois) ; et en egress, 18 × (8 écrans de données, estimé 0,5 à 1,5 Mo
+par passage) ≈ **9 à 27 Mo/jour** (0,3 à 0,8 Go/mois). Estimations, pas des mesures : la prod
+répond 402 ; à vérifier sur la page Usage (egress REST) au prochain cycle.
+
+### Postgres : réglages de journalisation
+
+Aucune migration ne touche aux réglages de journalisation, et il n'y a ni `pg_cron` ni `raise log`
+dans le schéma (vérifié le 30/11/2026). Les défauts de la plateforme sont sobres
+(supabase.com/docs/guides/database/postgres/postgres-log-config) : `log_statement = ddl`,
+`log_min_duration_statement = -1` (éteint), `log_min_messages = warning`,
+`log_connections = false`, `log_disconnections = false`, pgaudit non réglé. **Rien à changer**,
+à condition qu'aucun réglage n'ait été posé à la main sur un rôle. À vérifier une fois la base
+revenue (lecture seule) :
+
+```sql
+select name, setting, source from pg_settings
+where name in ('log_statement', 'log_min_duration_statement', 'log_min_messages',
+               'log_connections', 'log_disconnections', 'log_duration')
+   or name like 'pgaudit.%' or name like 'auto_explain.%';
+select rolname, rolconfig from pg_roles
+where rolname in ('postgres', 'anon', 'authenticated', 'service_role', 'authenticator')
+  and rolconfig is not null;
+```
+
+Si un `log_statement = all`, un `log_min_duration_statement = 0` ou un `pgaudit.log` apparaît :
+`alter role <rôle> reset <réglage>;` (et `log_connections` : `supabase --experimental
+postgres-config update --config log_connections=false`). Ne pas baisser `log_min_messages` sous
+`warning` ni couper `log_min_error_statement = error` : ce sont les erreurs qui servent au débogage.

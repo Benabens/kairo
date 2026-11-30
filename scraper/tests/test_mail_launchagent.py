@@ -23,6 +23,7 @@ def test_une_passe_toutes_les_quinze_minutes_sur_l_abonnement():
     assert sorted(agent["EnvironmentVariables"]) == [
         "ALLOWED_EMAIL",
         "HOME",
+        "KAIRO_SECRETS_FROM_BWS",
         "PATH",
         "PYTHONUNBUFFERED",
     ]

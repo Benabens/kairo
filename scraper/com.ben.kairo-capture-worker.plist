@@ -21,9 +21,9 @@
   <string>com.ben.kairo-capture-worker</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/opt/homebrew/bin/uv</string>
-    <string>run</string>
-    <string>python</string>
+    <!-- Python du venv, lancé DIRECTEMENT (plus `uv run`) : `launchctl kickstart -k` tuait
+         `uv` et laissait Python orphelin — deux workers sur la même file (30/11). -->
+    <string>/Users/abensurbenjamin/Projects/kairo/scraper/.venv/bin/python3</string>
     <string>llm_worker.py</string>
     <string>--backend</string>
     <string>claude-cli</string>
@@ -54,6 +54,11 @@
     <string>__ALLOWED_EMAIL__</string>
     <!-- Le journal s'écrit ligne à ligne (sinon il reste dans le tampon de Python). -->
     <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+    <!-- Les clés (service_role, connexion d'écoute KAIRO_LISTEN_DB_URL…) sont lues dans
+         Bitwarden PAR le worker (scraper/local_secrets.py, clé d'accès du trousseau) : aucun
+         processus parent comme `bws run`, aucun secret dans ce fichier. -->
+    <key>KAIRO_SECRETS_FROM_BWS</key>
     <string>1</string>
   </dict>
 </dict>

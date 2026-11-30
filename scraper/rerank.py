@@ -319,17 +319,20 @@ def refresh_duplicates(client, *, dry_run: bool, pending: Pending | None = None)
     )
     if pending is not None:
         rows = pending.apply(rows, "cluster_key")
-    described = {
+    # Les offres SANS texte, bien moins nombreuses que les autres : le complément se déduit
+    # (avant : les identifiants de tout le catalogue décrit, à chaque passe).
+    bare = {
         r["id"]
         for r in _pages(
             lambda: (
                 client.table("opportunity")
                 .select("id")
                 .is_("added_by", "null")
-                .not_.is_("description", "null")
+                .is_("description", "null")
             )
         )
     }
+    described = {r["id"] for r in rows} - bare
     changes = plan_duplicates(rows, described)
     if not dry_run:
         _set_facts(client, changes)
@@ -445,10 +448,29 @@ def print_report(
 # Run
 # --------------------------------------------------------------------------- #
 def accounts_to_rerank(client) -> list[str]:
-    """Tous les comptes qui ont un profil, plus le propriétaire (identifiants)."""
+    """Les comptes qui ont un profil ET accès à Kairo, plus le propriétaire (identifiants).
+
+    Même règle que `kairo_has_access()` (migration 140) : paywall allumé, un compte sans
+    abonnement en cours ne voit aucune offre (RLS) — recalculer ses ~40 000 lectures trois fois
+    par jour ne servait qu'à relire le catalogue (~35 Mo d'egress par compte et par passe). Il
+    retrouve un classement frais dès son abonnement : un changement de profil enfile son
+    propre recalcul (job `rerank`), et la passe planifiée suivante le reprend."""
     ids = [r["user_id"] for r in _pages(lambda: client.table("profile").select("id,user_id"))]
     owner = db.owner_id(client)
-    return list(dict.fromkeys([*([owner] if owner else []), *[i for i in ids if i]]))
+    accounts = list(dict.fromkeys([*([owner] if owner else []), *[i for i in ids if i]]))
+    if not _paywall_on(client):
+        return accounts
+    paying = routing.subscribed_users(client, {a for a in accounts if a != owner})
+    return [a for a in accounts if a == owner or a in paying]
+
+
+def _paywall_on(client) -> bool:
+    """`kairo_config.paywall` (migration 140) ; illisible ou absent : éteint (tous les comptes)."""
+    try:
+        rows = client.table("kairo_config").select("paywall").limit(1).execute().data or []
+    except Exception:  # noqa: BLE001 — base sans la 140 : pas de paywall
+        return False
+    return bool(rows and rows[0].get("paywall"))
 
 
 def run(
@@ -458,6 +480,7 @@ def run(
     dry_run: bool,
     facts: bool = True,
     stale_only: bool = False,
+    if_changed: bool = False,
     top: int = 0,
     client_for: Callable[[str], object] | None = None,
     log: Callable[[str], None] = print,
@@ -466,7 +489,12 @@ def run(
 
     `stale_only` (le job d'un compte) : les annonces à relire le sont, mais les doublons ne
     sont réélus que si l'une d'elles l'a été — la clé de doublon ne change pas sans cela, et
-    cette passe relit tout le catalogue."""
+    cette passe relit tout le catalogue.
+
+    `if_changed` (la passe saison) : aucune annonce relue et aucun doublon déplacé → les
+    lectures des comptes ne peuvent pas avoir changé, la passe 3 (tout le catalogue de chaque
+    compte, ~35 Mo d'egress) est sautée. Un profil modifié et une note de l'IA enfilent leur
+    propre job `rerank` ; le scan quotidien et le résumé du jour refont tout."""
     report = Report()
     pending = Pending() if dry_run else None
     if facts:
@@ -480,6 +508,13 @@ def run(
             f"▸ doublons : {report.duplicates_set} ligne(s) cachée(s) derrière une autre source, "
             f"{report.duplicates_cleared} rendue(s) visible(s)"
         )
+    if (
+        if_changed
+        and facts
+        and not (report.facts or report.duplicates_set or report.duplicates_cleared)
+    ):
+        log("▸ rien de neuf au catalogue : lectures des comptes inchangées, non relues")
+        return report
     client_for = client_for or (lambda user_id: db.get_client(acting_for=user_id))
     owner = db.owner_id(client)
     verb = "à écrire" if dry_run else "écrite(s)"
@@ -500,7 +535,9 @@ def main() -> None:
         description="Recalcule le classement (faisabilité, doublons) sans appeler d'IA."
     )
     who = ap.add_mutually_exclusive_group()
-    who.add_argument("--all", action="store_true", help="tous les comptes qui ont un profil")
+    who.add_argument(
+        "--all", action="store_true", help="tous les comptes qui ont un profil et accès à Kairo"
+    )
     who.add_argument("--user", default=None, help="email d'un compte précis")
     who.add_argument(
         "--user-id",
@@ -517,6 +554,12 @@ def main() -> None:
         action="store_true",
         help="relit les annonces à relire ; les doublons seulement si l'une d'elles l'a été "
         "(le job d'un compte)",
+    )
+    ap.add_argument(
+        "--if-changed",
+        action="store_true",
+        help="ne relit les lectures des comptes que si une annonce ou un doublon a changé "
+        "(la passe saison)",
     )
     ap.add_argument(
         "--scheduled",
@@ -560,6 +603,7 @@ def main() -> None:
         dry_run=args.dry_run,
         facts=not args.skip_facts,
         stale_only=args.stale_facts,
+        if_changed=args.if_changed,
         top=args.report,
     )
     total = sum(report.accounts.values())

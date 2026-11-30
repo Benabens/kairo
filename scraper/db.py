@@ -22,6 +22,7 @@ from typing import Any
 from dotenv import load_dotenv
 from supabase import Client, ClientOptions, create_client
 
+import local_secrets
 import personal
 from dedupe import direct_posting, fuzzy_key, variant_note
 from scoring import ranking
@@ -91,6 +92,8 @@ def get_client(acting_for: str | None = None) -> Client:
     variable d'environnement n'est requise pour le reconnaître (la CI n'a pas ALLOWED_EMAIL).
     """
     load_dotenv(ROOT / ".env")
+    if not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        local_secrets.load()  # LaunchAgent du Mac : Bitwarden, dans le processus
     url = os.environ.get("SUPABASE_URL")
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
@@ -674,10 +677,56 @@ def _rank(row: dict, tracked: set[str]) -> tuple:
         row["id"] in tracked,
         _is_posting(row),
         row["score"] if row["score"] is not None else -1,
-        len(row.get("description") or ""),
+        row.get("description_len", len(row.get("description") or "")),
         row.get("deadline") is not None,
         row["id"],
     )
+
+
+def _fuzzy_candidates(client: Client) -> list[dict]:
+    """Offres du catalogue qui PEUVENT appartenir à un groupe de quasi-doublons, sans leur texte.
+
+    La base fait le premier tri (RPC `catalogue_fuzzy_candidates`, migration 231 : titre et
+    société réduits à leurs lettres et chiffres, clé plus grossière que `fuzzy_key`) et ne
+    renvoie que les offres concernées, avec la longueur de leur description. Avant : tout le
+    catalogue, description comprise, à chaque ingestion (~70 Mo d'egress par appel).
+    Migration absente : tout le catalogue, mais sans description, puis les descriptions des
+    seules offres groupées."""
+    try:
+        return client.rpc("catalogue_fuzzy_candidates", {}).execute().data or []
+    except Exception as exc:  # noqa: BLE001 — migration 231 pas encore appliquée
+        if not _function_missing(exc):  # droits refusés, base en panne… : remonte
+            raise
+    rows: list[dict] = []
+    page = 0
+    while True:
+        batch = (
+            client.table(personal.VIEW)
+            .select("id,title,company,location,score,deadline,source,url")
+            .is_("added_by", "null")
+            .order("id")
+            .range(page * 1000, page * 1000 + 999)
+            .execute()
+            .data
+        )
+        rows.extend(batch)
+        if len(batch) < 1000:
+            break
+        page += 1
+    sizes: dict[tuple[str, str, str], int] = {}
+    for r in rows:
+        key = fuzzy_key(r["title"], r["company"], r.get("location"))
+        sizes[key] = sizes.get(key, 0) + 1
+    grouped = [r for r in rows if sizes[fuzzy_key(r["title"], r["company"], r.get("location"))] > 1]
+    lengths: dict[str, int] = {}
+    ids = [r["id"] for r in grouped]
+    for i in range(0, len(ids), 100):
+        for d in (
+            client.table("opportunity").select("id,description").in_("id", ids[i : i + 100])
+            .execute().data
+        ):
+            lengths[d["id"]] = len(d.get("description") or "")
+    return [{**r, "description_len": lengths.get(r["id"], 0)} for r in grouped]
 
 
 def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeReport:
@@ -693,24 +742,7 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
     rapport dit ce qui fusionnerait. La suppression n'a lieu que sur demande
     explicite (`dedupe_cleanup.py --apply`).
     """
-    cols = "id,title,company,location,description,score,deadline,source,url"
-    rows: list[dict] = []
-    page = 0
-    while True:
-        batch = (
-            client.table(personal.VIEW)
-            .select(cols)
-            .is_("added_by", "null")
-            .order("id")
-            .range(page * 1000, page * 1000 + 999)
-            .execute()
-            .data
-        )
-        rows.extend(batch)
-        if len(batch) < 1000:
-            break
-        page += 1
-
+    rows = _fuzzy_candidates(client)
     tracked = tracked_opportunity_ids(client)
 
     groups: dict[tuple[str, str], list[dict]] = {}
@@ -745,7 +777,12 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
         )
         if not dry_run:
             if variant_locs:
-                new_desc = variant_note(winner.get("description"), variant_locs)
+                # Le texte du gagnant seulement, lu au moment d'y apposer la trace.
+                desc = (
+                    client.table("opportunity").select("description").eq("id", winner["id"])
+                    .execute().data
+                )
+                new_desc = variant_note(desc[0]["description"] if desc else None, variant_locs)
                 client.table("opportunity").update({"description": new_desc}).eq(
                     "id", winner["id"]
                 ).execute()

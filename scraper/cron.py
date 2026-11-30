@@ -178,8 +178,11 @@ def season(p: Pass, *, trigger: str = "cron") -> None:
         p.step("score.py", "--backend", "none", timeout=5 * MIN)
         p.step("ingest.py", "--trigger", trigger, timeout=5 * MIN)
         p.step(*ENQUEUE, timeout=2 * MIN, tolerated=True)
-    # Le compte du scan seulement ; le scan quotidien recalcule tous les comptes.
-    p.step("rerank.py", "--stale-facts", "--scheduled", timeout=5 * MIN, always=True)
+    # Le compte du scan seulement ; le scan quotidien recalcule tous les comptes. Sans annonce
+    # relue ni doublon déplacé, ses lectures ne sont pas relues (--if-changed, egress).
+    p.step(
+        "rerank.py", "--stale-facts", "--if-changed", "--scheduled", timeout=5 * MIN, always=True
+    )
 
 
 def digest(p: Pass) -> None:
@@ -188,10 +191,14 @@ def digest(p: Pass) -> None:
     l'alerte d'avant : il part après un classement RÉUSSI de tous les comptes (doublons du jour
     élus, notes corrigées par la faisabilité), qu'il refait lui-même (sans IA) au lieu de dépendre
     de l'heure de fin du scan ; classement raté → rien ne part, les offres du jour partent le
-    lendemain, encore récentes (fenêtre de 48 h d'`alerts.py`), et la passe rougit."""
+    lendemain, encore récentes (fenêtre de 48 h d'`alerts.py`), et la passe rougit. Le relevé du
+    quota Supabase (`quota_guard.py`) ferme la passe, quoi qu'il soit arrivé avant."""
     rerank = p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN)
     if rerank.status == "ok":
         p.step("alerts.py", timeout=8 * MIN, always=True)
+    # Garde-fou du quota Supabase (docs/egress.md § Garde-fou) : relevé de l'usage par l'API de
+    # gestion, alertes 60/80 %, mode sobre. Toujours, base en panne comprise : c'est là qu'il sert.
+    p.step("quota_guard.py", timeout=3 * MIN, always=True)
 
 
 # Délais : le scan quotidien (06:00 UTC) finit à 08:00 au plus tard, avant le résumé du jour
@@ -260,10 +267,10 @@ def _report(title: str, p: Pass, notify: Notify) -> None:
     notify(mail.subject, mail.text, mail.html)
 
 
-def email_owner(subject: str, text: str, html: str | None = None) -> None:
+def email_owner(subject: str, text: str, html: str | None = None) -> bool:
     """Alerte d'échec par Resend (RESEND_API_KEY, KAIRO_ALERT_TO), expéditeur « Kairo (ops) »
     (KAIRO_OPS_FROM, à défaut KAIRO_ALERT_FROM). Sans clé : le journal seul. Ne lève jamais :
-    une alerte ratée ne change pas l'issue de la passe."""
+    une alerte ratée ne change pas l'issue de la passe ; rend True si l'e-mail est parti."""
     import httpx
 
     from notify.ops import ops_from
@@ -272,7 +279,7 @@ def email_owner(subject: str, text: str, html: str | None = None) -> None:
     key, to = os.environ.get("RESEND_API_KEY"), os.environ.get("KAIRO_ALERT_TO")
     if not (key and to):
         print("Pas de RESEND_API_KEY / KAIRO_ALERT_TO : échec dit dans le journal seulement.")
-        return
+        return False
     try:
         httpx.post(
             RESEND_API,
@@ -287,8 +294,10 @@ def email_owner(subject: str, text: str, html: str | None = None) -> None:
             },
         ).raise_for_status()
         print("Alerte d'échec envoyée.")
+        return True
     except Exception as exc:  # noqa: BLE001
         print(f"Alerte d'échec non envoyée — {type(exc).__name__}")
+        return False
 
 
 def main(argv: list[str] | None = None) -> int:

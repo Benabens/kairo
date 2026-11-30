@@ -1,5 +1,7 @@
 # Worker `sdk` — l'IA des comptes non propriétaires (Railway)
 
+> **Depuis le 30/11 (migration 230)** : le worker ne sonde plus sa file, il est réveillé par `LISTEN kairo_jobs` (variable `KAIRO_LISTEN_DB_URL`), filet de 5 min, sommeil de 30 min sur 402 — `docs/WORKERS-REVEIL.md`.
+
 Le worker lit la file `llm_job` (backend `sdk`) et note, pour chaque compte, les meilleures offres
 du catalogue avec la clé API Claude. Le compte de Ben n'y passe jamais (Mac, `claude-cli`).
 Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-ROUTING.md`.

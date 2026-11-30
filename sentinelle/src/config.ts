@@ -30,6 +30,8 @@ export interface Config {
   google: { clientId: string | null; redirectUri: string | null };
   /** Un e-mail de connexion toutes les `emailEveryHours` heures par étape (lien, code), décalées. */
   emailEveryHours: number;
+  /** Les écrans de l'abonné (pages, Wishlist) toutes les `appEveryHours` heures (quota Supabase). */
+  appEveryHours: number;
   /** Plafond d'e-mails de connexion demandés par la sentinelle sur 24 h glissantes (quota Resend). */
   emailDailyMax: number;
   failsBeforeAlert: number;
@@ -122,6 +124,7 @@ export function loadConfig(env: Env = process.env): Config {
       redirectUri: str(env, "SENTINELLE_GOOGLE_REDIRECT_URI") ?? (supabaseUrl ? `${supabaseUrl}/auth/v1/callback` : null),
     },
     emailEveryHours: int(env, "SENTINELLE_EMAIL_EVERY_H", 4, 1, 24),
+    appEveryHours: int(env, "SENTINELLE_APP_EVERY_H", 4, 1, 24),
     emailDailyMax: int(env, "SENTINELLE_EMAIL_DAILY_MAX", 16, 0, 200),
     failsBeforeAlert: int(env, "SENTINELLE_FAILS_BEFORE_ALERT", 2, 1, 10),
     digestHourUtc: int(env, "SENTINELLE_DIGEST_HOUR_UTC", 6, 0, 23),

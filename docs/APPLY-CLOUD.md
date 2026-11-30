@@ -1,5 +1,7 @@
 # APPLY-CLOUD.md — Candidater pour tous, dans le cloud (Railway), clic par clic
 
+> **Depuis le 30/11 (migration 230)** : le worker ne sonde plus sa file, il est réveillé par `LISTEN kairo_jobs` (variable `KAIRO_LISTEN_DB_URL`), filet de 5 min, sommeil de 30 min sur 402 — `docs/WORKERS-REVEIL.md`.
+
 > Durée : ~20 min. Coût : Railway Hobby (~5 $/mois, déjà payé pour Cortex) + l'usage du
 > conteneur (au repos : presque rien ; un essai = ~30 s de Chromium, ~600 Mo de mémoire).
 > **Rien n'est envoyé tant que `KAIRO_APPLY_SEND_ENABLED` ne vaut pas `1`** : le service

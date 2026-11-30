@@ -50,13 +50,13 @@ export function useCv(preloaded?: Promise<CvLoad>) {
   first.current = preloaded;
 
   const reload = useCallback(async (scope: "all" | "queue" = "all") => {
-    const taken = takeOnce(first.current);
-    const got = taken ? await taken.catch(() => read("cv")) : await read("cv");
     if (scope === "queue") {
-      // Relecture de la file : seules les colonnes du worker sont reprises. La fiche et le texte
-      // restent ceux de l'écran — une relecture tombée pendant un enregistrement ne remet jamais
-      // l'ancienne fiche sous les doigts de la personne.
-      if (!got.ok) return;
+      // Relecture de la file : les seules lignes en attente, les seules colonnes du worker
+      // (`cv-queue` — avant, tout le CV toutes les 8 s). La fiche et le texte restent ceux de
+      // l'écran — une relecture tombée pendant un enregistrement ne remet jamais l'ancienne
+      // fiche sous les doigts de la personne.
+      const got = await read("cv-queue", live.current.lines.filter(isPending).map((l) => l.id)).catch(() => null);
+      if (!got?.ok) return;
       const fresh = new Map(got.lines.map((l) => [l.id, l]));
       setState((s) => ({
         ...s,
@@ -67,6 +67,8 @@ export function useCv(preloaded?: Promise<CvLoad>) {
       }));
       return;
     }
+    const taken = takeOnce(first.current);
+    const got = taken ? await taken.catch(() => read("cv")) : await read("cv");
     if (got.ok) setState({ ready: true, error: null, mode: got.mode, hasPdf: got.hasPdf, lines: got.lines, chats: got.chats, chatOpen: got.chatOpen });
     else setState((s) => ({ ...s, ready: true, error: got.error }));
   }, []);
