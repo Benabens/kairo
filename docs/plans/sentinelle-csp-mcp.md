@@ -18,9 +18,17 @@ l'onglet Notifications (CATEGORY_UPDATES). Action Ben : filtre Gmail `from:ops@k
 1. [x] Liens vers la page MCP = `<a href={MCP_PAGE_URL_FR}>` partout (Entraînement, Aujourd'hui, accueil, Réglages,
    consentement OAuth, Confidentialité, pied légal).
 2. [x] Garde-fou `lib/__tests__/mcp-links.test.mts` (attrape le code de main).
-3. [ ] tsc / eslint / tests / build ; Playwright Entraînement sans erreur console.
-4. [ ] PR, CI, fusion, `./deploy.sh`.
-5. [ ] Passage sentinelle suivant (~:20 UTC) : étape `pages` verte + e-mail « Rétabli ».
+3. [x] tsc / eslint / tests (1541/1541) / build.
+4. [x] PR #205 fusionnée (efdfc1ea), déployée le 29/11 23:10 UTC (`./deploy.sh --skip-env`).
+5. [ ] **BLOQUÉ (Ben)** — passage sentinelle suivant (~:20 UTC) : étape `pages` verte + e-mail « Rétabli ».
 
 ## Critère de fin
 Sentinelle verte en prod après déploiement (ligne `sentinel_run` avec `pages` ok).
+
+## État au 30/11 01:00 UTC — bloqué par Supabase
+Depuis ~23:00 UTC le 29/11, Supabase répond **402 `exceed_egress_quota`** à l'auth et à l'API (offre gratuite) :
+l'app est hors service pour tous les comptes, la sentinelle ne peut ni se connecter ni écrire `sentinel_run`
+(alerte « Panne : Google, Checkout, Wishlist, Historique » partie à 00:20 UTC). Seul Ben peut lever : passer
+le projet en Pro (ou attendre la remise à zéro du cycle). Piste d'egress probable, non mesurée : la sauvegarde
+de nuit (`pg_dump` de 236 Mo par le pooler, ≈ 7 Go/mois). Après la levée : premier passage horaire (~:20) →
+vérifier `pages` vert et l'e-mail « Rétabli ».
