@@ -2285,7 +2285,8 @@ def serve_captures(
                 continue
             hot_until = now() + timedelta(minutes=CAPTURE_HOT_MIN)
             wait = interval
-            for job in pick_capture_jobs(client, backend):
+            captures = pick_capture_jobs(client, backend)
+            for job in captures:
                 if stop.is_set():
                     break
                 run_capture_job(client, job, backend, log=log)
@@ -2310,6 +2311,12 @@ def serve_captures(
                     break
                 run_lab_job(client, job, backend, log=log)
             gate.ok()
+            if listening and captures:
+                # Des notes ont été prises (5 au plus par passe) : d'autres attendent peut-être,
+                # sans nouvelle notification. Repasser au rythme chaud, pas au filet.
+                stop.wait(wait)
+                woken = True
+                continue
         except Exception as exc:  # noqa: BLE001
             rest = gate.check(exc)
             if rest is not None:
@@ -2517,7 +2524,9 @@ def serve(
                         raise
                     daily_retry = today + timedelta(hours=1)
                     log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
-            for job in pick_jobs(client, backend, limit, skip_kinds=lane):
+            jobs = pick_jobs(client, backend, limit, skip_kinds=lane)
+            picked = len(jobs)
+            for job in jobs:
                 if stop.is_set():
                     break
                 run_job(client, job, backend, log=log)
@@ -2528,7 +2537,12 @@ def serve(
                 stop.wait(rest)
                 continue
             log(f"  ⚠ passe interrompue ({type(exc).__name__}: {exc})")
-        if waker is not None and waker.listening:
+            picked = 0
+        # Une passe pleine laisse sans doute un arriéré, que rien ne notifiera : l'ancien rythme,
+        # pas le filet de 5 min, tant que la file n'est pas vide.
+        if picked >= limit:
+            stop.wait(interval)
+        elif waker is not None and waker.listening:
             waker.wait(filet, stop.is_set)
         else:
             stop.wait(interval)

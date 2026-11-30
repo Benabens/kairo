@@ -428,3 +428,26 @@ def test_the_health_probe_allows_the_planned_rest() -> None:
         assert budget == 1860
     finally:
         apply_worker._Health.resting = 0.0
+
+
+def test_a_full_pass_leaves_a_backlog_the_loop_drains_at_its_old_pace() -> None:
+    # 5 jobs par passe (limit=5) : une passe pleine repasse au rythme d'avant, pas au filet de
+    # 5 min, car les jobs restants ne notifient plus rien.
+    stop = threading.Event()
+    backlog = [list(range(5)), list(range(5)), [1]]
+    waker = FakeWaker([], stop=stop)
+    with mock.patch.object(llm_worker, "run_job"):
+        main_loop(waker, stop, lambda *a, **k: backlog.pop(0) if backlog else [], interval=0.0)
+    assert not backlog
+    assert waker.timeouts == [300]  # le filet seulement après la passe non pleine
+
+
+def test_the_lane_after_taking_notes_looks_again_without_waiting_the_filet() -> None:
+    stop = threading.Event()
+    batches = [[{"id": 1}] * 5, [{"id": 2}]]
+    waker = FakeWaker([[NOTE]], stop=stop)
+    with mock.patch.object(llm_worker, "run_capture_job"):
+        lane(waker, stop, pick=lambda *a: batches.pop(0) if batches else [])
+    assert not batches
+    # Le repos avant la note, puis un seul autre, une fois la file vide (pas un par lot).
+    assert len(waker.timeouts) == 2 and all(t > 290 for t in waker.timeouts)
