@@ -52,6 +52,13 @@ def _token() -> str | None:
     return token or None
 
 
+# Projets Bitwarden Secrets Manager lus, par ordre de priorité (~/.claude/CLAUDE.md § Secrets).
+PROJECTS = (
+    "1962abe0-6b2e-4149-8c37-b50a01682abf",  # kairo
+    "77d57bdd-bb47-4f35-bd1a-b50a016869b7",  # perso
+)
+
+
 def load(*, run=subprocess.run, token=_token) -> list[str]:
     """Pose les variables manquantes depuis Bitwarden ; rend leurs NOMS (jamais les valeurs).
     Une fois par processus ; rien si `KAIRO_SECRETS_FROM_BWS` n'est pas à 1."""
@@ -74,11 +81,19 @@ def load(*, run=subprocess.run, token=_token) -> list[str]:
         items = json.loads(out.stdout or "[]")
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return []
-    added: list[str] = []
+    # Seulement les projets de Kairo (kairo, puis perso pour GITHUB_TOKEN & co, comme `bwsr all`) :
+    # une clé homonyme du projet cortex ne doit jamais brancher un worker sur une autre base.
+    rank = {pid: i for i, pid in enumerate(PROJECTS)}
+    chosen: dict[str, tuple[int, str]] = {}
     for item in items if isinstance(items, list) else []:
-        key, value = item.get("key"), item.get("value")
-        fresh = isinstance(key, str) and key.isidentifier() and not os.environ.get(key)
-        if fresh and isinstance(value, str):
+        key, value, pid = item.get("key"), item.get("value"), item.get("projectId")
+        if pid not in rank or not isinstance(key, str) or not isinstance(value, str):
+            continue
+        if key not in chosen or rank[pid] < chosen[key][0]:
+            chosen[key] = (rank[pid], value)
+    added: list[str] = []
+    for key, (_, value) in chosen.items():
+        if key.isidentifier() and not os.environ.get(key):
             os.environ[key] = value
             added.append(key)
     return sorted(added)
