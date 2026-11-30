@@ -44,10 +44,20 @@ const SEED: SubjectCourse[] = [
 
 // Sur `globalThis` : en développement, chaque route a sa copie du module ; l'état doit être le même partout.
 const shared = globalThis as {
-  __kairoSubjectsDemo?: { kinds: Map<string, SubjectKind>; entries: CourseEntry[]; links: CvLink[] };
+  __kairoSubjectsDemo?: {
+    kinds: Map<string, SubjectKind>;
+    labels: Map<string, string>;
+    hidden: Set<string>;
+    deleted: Set<string>;
+    entries: CourseEntry[];
+    links: CvLink[];
+  };
 };
 shared.__kairoSubjectsDemo ??= {
   kinds: new Map(SEED.map((c) => [c.subject, c.kind])),
+  labels: new Map(),
+  hidden: new Set(),
+  deleted: new Set(),
   entries: [
     { id: "d0000000-0000-4000-8000-000000000001", subject: "rag", origin: "app", createdAt: day("2026-11-24"), body: "Mise à jour d'une page : **Graph delta query** + `deltaLink` comme point de reprise. On indexe la nouvelle version, puis on retire l'ancienne par `document_id`." },
     { id: "d0000000-0000-4000-8000-000000000002", subject: "rag", origin: "mcp", createdAt: day("2026-11-25"), body: "Fusion lexical + sémantique : les scores ne sont pas comparables, on fusionne les **rangs** (Reciprocal Rank Fusion, k ≈ 60)." },
@@ -66,12 +76,15 @@ export function demoSubjects(): SubjectsData {
   const written = new Map((bank.available ? bank.courses : []).map((c) => [c.subject, c]));
   const courses = new Map<string, SubjectCourse>(SEED.map((c) => [c.subject, c]));
   for (const [k, c] of written) courses.set(k, { ...c, kind: store.kinds.get(k) ?? courses.get(k)?.kind ?? "skill" });
+  for (const k of store.deleted) courses.delete(k);
+  for (const [k, c] of courses) courses.set(k, { ...c, label: store.labels.get(k) ?? c.label, hidden: store.hidden.has(k) });
   return {
     coursesAvailable: true,
     subjectsAvailable: true,
+    hiddenAvailable: true,
     courses: [...courses.values()],
-    entries: [...store.entries],
-    cvLinks: [...store.links],
+    entries: store.entries.filter((e) => courses.has(e.subject)),
+    cvLinks: store.links.filter((l) => courses.has(l.subject)),
     cvLines: demoCv().map((l) => ({ id: l.id, text: l.text, section: l.section, parentId: l.parentId, retired: l.retiredAt !== null })),
   };
 }
@@ -84,19 +97,13 @@ function demoCourse(subject: string): SubjectCourse | undefined {
 export function demoCreateSubject(input: { subject: string; label: string; kind: SubjectKind }): { created: boolean } {
   if (demoCourse(input.subject)) return { created: false };
   store.kinds.set(input.subject, input.kind);
+  store.deleted.delete(input.subject);
   demoSaveCourse({ subject: input.subject, label: input.label, body: "" });
   return { created: true };
 }
 
 function ensure(subject: string, label: string): void {
   if (!demoCourse(subject)) demoCreateSubject({ subject, label, kind: "skill" });
-}
-
-export function demoAddEntry(input: { subject: string; label: string; body: string }): CourseEntry {
-  ensure(input.subject, input.label);
-  const e: CourseEntry = { id: crypto.randomUUID(), subject: input.subject, body: input.body, origin: "app", createdAt: new Date().toISOString() };
-  store.entries.push(e);
-  return e;
 }
 
 export function demoLinkLine(input: { subject: string; label: string; cvLineId: string }): void {
@@ -106,4 +113,29 @@ export function demoLinkLine(input: { subject: string; label: string; cvLineId: 
 
 export function demoUnlinkLine(subject: string, cvLineId: string): void {
   store.links = store.links.filter((l) => !(l.subject === subject && l.cvLineId === cvLineId));
+}
+
+export function demoSaveNote(input: { subject: string; label: string; body: string; folded: readonly string[] }): void {
+  store.deleted.delete(input.subject);
+  demoSaveCourse({ subject: input.subject, label: store.labels.get(input.subject) ?? input.label, body: input.body });
+  store.entries = store.entries.filter((e) => !(e.subject === input.subject && input.folded.includes(e.id)));
+}
+
+export function demoRename(input: { subject: string; label: string }): void {
+  ensure(input.subject, input.label);
+  store.labels.set(input.subject, input.label);
+}
+
+export function demoSetHidden(input: { subject: string; label: string; hidden: boolean }): void {
+  ensure(input.subject, input.label);
+  if (input.hidden) store.hidden.add(input.subject);
+  else store.hidden.delete(input.subject);
+}
+
+export function demoDelete(subject: string): void {
+  store.deleted.add(subject);
+  store.hidden.delete(subject);
+  store.labels.delete(subject);
+  store.entries = store.entries.filter((e) => e.subject !== subject);
+  store.links = store.links.filter((l) => l.subject !== subject);
 }

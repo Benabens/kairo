@@ -1,8 +1,8 @@
 /**
- * « Mes compétences » en base (224, 227), sous la session du compte : la RLS ne rend et
- * n'accepte que ses lignes. Sans la 227 (colonne `kind` ou tables absentes), la page tourne : tout
- * est une compétence, pas d'ajouts ni de lignes liées ; sans la 224, pas de cours. Jamais une
- * panne de l'écran. Aucun contenu au journal.
+ * « Mes compétences » en base (224, 227, 229), sous la session du compte : la RLS ne rend et
+ * n'accepte que ses lignes. Sans la 229 (`hidden_at`), on ne peut pas retirer un sujet de la liste ;
+ * sans la 227 (colonne `kind` ou tables absentes), tout est une compétence, pas d'ajouts ni de
+ * lignes liées ; sans la 224, pas de cours. Jamais une panne de l'écran. Aucun contenu au journal.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { COURSE_COLS, COURSES_UNAVAILABLE, toCourse } from "../courses/db";
@@ -10,6 +10,7 @@ import { isSubjectKind, type CourseEntry, type CvLineRef, type CvLink, type Subj
 
 export const ENTRIES_UNAVAILABLE = "Les ajouts au cours ne sont pas encore disponibles. Réessaie plus tard.";
 export const LINKS_UNAVAILABLE = "Relier une ligne de Mon CV n'est pas encore disponible. Réessaie plus tard.";
+export const HIDE_UNAVAILABLE = "Retirer un sujet de la liste n'est pas encore disponible. Réessaie plus tard.";
 export const PROJECTS_UNAVAILABLE = "Les projets ne sont pas encore disponibles : crée-le comme compétence, ou réessaie plus tard.";
 const WRITE_FAILED = "L'enregistrement n'a pas abouti. Réessaie.";
 
@@ -25,6 +26,8 @@ export interface SubjectsData {
   coursesAvailable: boolean;
   /** La 227 est-elle là (sortes, ajouts, lignes liées) ? */
   subjectsAvailable: boolean;
+  /** La 229 est-elle là (retirer un sujet de la liste) ? */
+  hiddenAvailable: boolean;
   courses: SubjectCourse[];
   entries: CourseEntry[];
   cvLinks: CvLink[];
@@ -33,7 +36,7 @@ export interface SubjectsData {
 }
 
 export function toSubjectCourse(r: Row): SubjectCourse {
-  return { ...toCourse(r), kind: isSubjectKind(r.kind) ? r.kind : "skill" };
+  return { ...toCourse(r), kind: isSubjectKind(r.kind) ? r.kind : "skill", hidden: typeof r.hidden_at === "string" };
 }
 
 export function toEntry(r: Row): CourseEntry {
@@ -49,14 +52,18 @@ export function toEntry(r: Row): CourseEntry {
 const ENTRY_COLS = "id,subject,body,origin,created_at";
 const CV_COLS = "id,section,parent_id,text,retired_at";
 
-async function readCourses(sb: SupabaseClient): Promise<{ courses: SubjectCourse[]; available: boolean; kinds: boolean }> {
+async function readCourses(sb: SupabaseClient): Promise<{ courses: SubjectCourse[]; available: boolean; kinds: boolean; hidden: boolean }> {
+  const all = await sb.from("subject_course").select(`${COURSE_COLS},kind,hidden_at`).order("subject").limit(500);
+  if (!all.error) return { courses: ((all.data ?? []) as Row[]).map(toSubjectCourse), available: true, kinds: true, hidden: true };
+  if (!isMissing(all.error)) throw new Error(COURSES_UNAVAILABLE);
+  // Sans la 229 : personne n'a encore retiré de sujet.
   const full = await sb.from("subject_course").select(`${COURSE_COLS},kind`).order("subject").limit(500);
-  if (!full.error) return { courses: ((full.data ?? []) as Row[]).map(toSubjectCourse), available: true, kinds: true };
+  if (!full.error) return { courses: ((full.data ?? []) as Row[]).map(toSubjectCourse), available: true, kinds: true, hidden: false };
   if (!isMissing(full.error)) throw new Error(COURSES_UNAVAILABLE);
   // Sans la 227 : les cours de la 224, tous des compétences.
   const plain = await sb.from("subject_course").select(COURSE_COLS).order("subject").limit(500);
-  if (!plain.error) return { courses: ((plain.data ?? []) as Row[]).map(toSubjectCourse), available: true, kinds: false };
-  if (isMissing(plain.error)) return { courses: [], available: false, kinds: false };
+  if (!plain.error) return { courses: ((plain.data ?? []) as Row[]).map(toSubjectCourse), available: true, kinds: false, hidden: false };
+  if (isMissing(plain.error)) return { courses: [], available: false, kinds: false, hidden: false };
   throw new Error(COURSES_UNAVAILABLE);
 }
 
@@ -86,6 +93,7 @@ export async function readSubjects(sb: SupabaseClient): Promise<SubjectsData> {
   return {
     coursesAvailable: courses.available,
     subjectsAvailable,
+    hiddenAvailable: courses.hidden,
     courses: courses.courses,
     entries: entries ?? [],
     cvLinks: links ?? [],
@@ -133,17 +141,6 @@ async function ensureCourse(sb: SupabaseClient, userId: string, subject: string,
   if (error) throw failure(error, unavailable);
 }
 
-export async function addEntry(sb: SupabaseClient, userId: string, input: { subject: string; label: string; body: string }): Promise<CourseEntry> {
-  await ensureCourse(sb, userId, input.subject, input.label, ENTRIES_UNAVAILABLE);
-  const { data, error } = await sb
-    .from("subject_course_entry")
-    .insert({ user_id: userId, subject: input.subject, body: input.body, origin: "app" })
-    .select(ENTRY_COLS)
-    .single();
-  if (error) throw failure(error, ENTRIES_UNAVAILABLE);
-  return toEntry(data as Row);
-}
-
 export async function linkLine(sb: SupabaseClient, userId: string, input: { subject: string; label: string; cvLineId: string }): Promise<void> {
   await ensureCourse(sb, userId, input.subject, input.label, LINKS_UNAVAILABLE);
   const { error } = await sb.from("subject_cv_line").insert({ user_id: userId, subject: input.subject, cv_line_id: input.cvLineId });
@@ -154,4 +151,49 @@ export async function linkLine(sb: SupabaseClient, userId: string, input: { subj
 export async function unlinkLine(sb: SupabaseClient, subject: string, cvLineId: string): Promise<void> {
   const { error } = await sb.from("subject_cv_line").delete().eq("subject", subject).eq("cv_line_id", cvLineId);
   if (error) throw failure(error, LINKS_UNAVAILABLE);
+}
+
+/**
+ * Enregistrer la note d'un sujet : le cours prend tout le texte, et les ajouts qui y étaient
+ * fondus (ceux que la personne avait sous les yeux en écrivant) sont effacés : leur texte est
+ * désormais dans le cours. Un ajout arrivé entre-temps (Claude, en séance) n'est pas touché.
+ */
+export async function saveNote(
+  sb: SupabaseClient,
+  userId: string,
+  input: { subject: string; label: string; body: string; folded: readonly string[] },
+): Promise<void> {
+  const { error } = await sb
+    .from("subject_course")
+    .upsert({ user_id: userId, subject: input.subject, label: input.label, body: input.body, origin: "app" }, { onConflict: "user_id,subject" });
+  if (error) throw failure(error, COURSES_UNAVAILABLE);
+  if (!input.folded.length) return;
+  const del = await sb.from("subject_course_entry").delete().eq("subject", input.subject).in("id", [...input.folded]);
+  if (del.error) throw failure(del.error, ENTRIES_UNAVAILABLE);
+}
+
+/** Renommer un sujet : son titre seulement (sa clé, son cours et ses liens ne bougent pas). */
+export async function renameSubject(sb: SupabaseClient, userId: string, input: { subject: string; label: string }): Promise<void> {
+  await ensureCourse(sb, userId, input.subject, input.label, COURSES_UNAVAILABLE);
+  const { error } = await sb.from("subject_course").update({ label: input.label }).eq("subject", input.subject);
+  if (error) throw failure(error, COURSES_UNAVAILABLE);
+}
+
+/** Retirer un sujet de la liste, ou l'y remettre (229). Rien d'autre ne bouge. */
+export async function setHidden(sb: SupabaseClient, userId: string, input: { subject: string; label: string; hidden: boolean }): Promise<void> {
+  await ensureCourse(sb, userId, input.subject, input.label, COURSES_UNAVAILABLE);
+  const { error } = await sb
+    .from("subject_course")
+    .update({ hidden_at: input.hidden ? new Date().toISOString() : null })
+    .eq("subject", input.subject);
+  if (error) throw failure(error, HIDE_UNAVAILABLE);
+}
+
+/**
+ * Supprimer un sujet : son cours, ses ajouts et ses lignes liées (clés en cascade, 227). Ses
+ * questions et leurs compétences restent dans Entraînement.
+ */
+export async function deleteSubject(sb: SupabaseClient, subject: string): Promise<void> {
+  const { error } = await sb.from("subject_course").delete().eq("subject", subject);
+  if (error) throw failure(error, COURSES_UNAVAILABLE);
 }
