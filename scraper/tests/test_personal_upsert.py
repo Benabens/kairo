@@ -37,7 +37,7 @@ class _Query:
         self.filters.append(lambda r: r.get(col) is None)
         return self
 
-    def upsert(self, payload, on_conflict: str = "") -> _Query:
+    def upsert(self, payload, on_conflict: str = "", **_options) -> _Query:
         self.payload = payload if isinstance(payload, list) else [payload]
         self.key = on_conflict
         return self

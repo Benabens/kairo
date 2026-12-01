@@ -102,7 +102,7 @@ class _Recorder:
     def table(self, _name):
         return self
 
-    def upsert(self, payload, on_conflict=""):
+    def upsert(self, payload, on_conflict="", **_options):
         self.rows += payload
         return self
 

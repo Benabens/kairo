@@ -37,6 +37,8 @@ import argparse
 import re
 from dataclasses import dataclass
 
+from postgrest import ReturnMethod
+
 # Bornes tenues aussi par la base (migration 151).
 MAX_QUOTE = 300
 _BOUNDS = {"D": 730, "W": 104, "M": 36, "Y": 3}
@@ -247,7 +249,8 @@ def backfill(client, *, apply: bool, log=print) -> int:
         by_company[row.get("company") or "?"] = by_company.get(row.get("company") or "?", 0) + 1
         if apply:
             client.table("opportunity").update(
-                {"reapply_wait": wanted[0], "reapply_quote": wanted[1]}
+                {"reapply_wait": wanted[0], "reapply_quote": wanted[1]},
+                returning=ReturnMethod.minimal,
             ).eq("id", row["id"]).execute()
     verb = "écrites" if apply else "à écrire (essai à blanc : --apply pour écrire)"
     log(f"délais de recandidature : {changed} annonce(s) {verb}")

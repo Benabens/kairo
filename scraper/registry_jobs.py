@@ -34,6 +34,8 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+from postgrest import ReturnMethod
+
 from sources import registry
 from sources.boards import CONNECTORS
 from sources.boards.core import BoardTarget, Stub, iso_date, plain_text
@@ -553,7 +555,9 @@ def enrich_private_offers(
         for column in ("posted_at", "deadline"):
             if not row.get(column) and found.get(column):
                 fields[column] = found[column]
-        client.table("opportunity").update(fields).eq("id", row["id"]).execute()
+        client.table("opportunity").update(fields, returning=ReturnMethod.minimal).eq(
+            "id", row["id"]
+        ).execute()
         done += 1
     return done
 

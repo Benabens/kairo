@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from postgrest import ReturnMethod
+
 # Catalogue visible + lecture du compte pour lequel le client agit.
 VIEW = "my_opportunity"
 TABLE = "opportunity_user"
@@ -113,8 +115,12 @@ def write(client: Any, rows: list[dict], user_id: str | None = None) -> None:
         groups.setdefault(tuple(sorted(fields)), []).append(payload)
     for payloads in groups.values():
         for i in range(0, len(payloads), _CHUNK):
+            # Rien n'est relu : sans `return=minimal`, chaque ligne écrite revenait en entier
+            # (des milliers par passe de classement, docs/egress.md).
             client.table(TABLE).upsert(
-                payloads[i : i + _CHUNK], on_conflict="user_id,opportunity_id"
+                payloads[i : i + _CHUNK],
+                on_conflict="user_id,opportunity_id",
+                returning=ReturnMethod.minimal,
             ).execute()
 
 

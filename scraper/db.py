@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from postgrest import ReturnMethod
 from supabase import Client, ClientOptions, create_client
 
 import local_secrets
@@ -143,7 +144,9 @@ def update_offer(
     """
     facts, reading = personal.split(payload)
     if facts and (shared_fact or getattr(client, "kairo_is_owner", False)):
-        client.table("opportunity").update(facts).eq("id", opportunity_id).execute()
+        client.table("opportunity").update(facts, returning=ReturnMethod.minimal).eq(
+            "id", opportunity_id
+        ).execute()
     if reading:
         personal.write(client, [{"opportunity_id": opportunity_id, **reading}])
 
@@ -354,6 +357,13 @@ def _merge(prev: dict, new: dict) -> dict:
 _URL_CONSTRAINTS = ("opportunity_url_key", "opportunity_catalog_url_key")
 
 
+def _upsert(client: Client, rows: list[dict] | dict, key: str) -> list[dict]:
+    """Upsert au catalogue qui ne relit que ce dont `_save_catalogue` a besoin (avant : chaque
+    ligne écrite revenait en entier, texte de l'annonce compris)."""
+    query = client.table("opportunity").upsert(rows, on_conflict=key)
+    return query.select("id,dedupe_hash").execute().data
+
+
 def _save_catalogue(
     client: Client, rows: list[dict], report: UpsertReport, bucket: str, key: str
 ) -> dict[str, str]:
@@ -370,23 +380,18 @@ def _save_catalogue(
         # Seules les colonnes FOURNIES partent : une colonne absente garde sa valeur en base.
         payloads = [{c: row[c] for c in columns if c in row} for row in chunk]
         try:
-            keep(client.table("opportunity").upsert(payloads, on_conflict=key).execute().data)
+            keep(_upsert(client, payloads, key))
         except Exception:
             for row in payloads:
                 try:
-                    keep(client.table("opportunity").upsert(row, on_conflict=key).execute().data)
+                    keep(_upsert(client, row, key))
                 except Exception as exc:  # noqa: BLE001 — on journalise, le run continue
                     # Cas rare : l'url de la ligne appartient déjà à une AUTRE
                     # ligne (contrainte unique). On réécrit sans toucher l'url.
                     if any(name in str(exc) for name in _URL_CONSTRAINTS) and "url" in row:
                         try:
                             retry = {k: v for k, v in row.items() if k != "url"}
-                            keep(
-                                client.table("opportunity")
-                                .upsert(retry, on_conflict=key)
-                                .execute()
-                                .data
-                            )
+                            keep(_upsert(client, retry, key))
                             continue
                         except Exception as exc2:  # noqa: BLE001
                             exc = exc2

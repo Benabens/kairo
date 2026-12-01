@@ -35,6 +35,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
+from postgrest import ReturnMethod
 
 import research_read
 from requirements import parse_response
@@ -379,9 +380,9 @@ def cmd_read(args: argparse.Namespace) -> int:
             failed += 1
             print(f"  ✗ {row['title'][:60]} — {type(exc).__name__}")
             continue
-        client.table("opportunity").update(columns_of(row, reading, now=datetime.now(UTC))).eq(
-            "id", row["id"]
-        ).execute()
+        client.table("opportunity").update(
+            columns_of(row, reading, now=datetime.now(UTC)), returning=ReturnMethod.minimal
+        ).eq("id", row["id"]).execute()
         read += 1
         dl = reading.deadline or "date limite non lue"
         print(
