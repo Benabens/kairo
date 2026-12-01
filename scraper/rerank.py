@@ -269,19 +269,26 @@ def code_fingerprint(root: Path = ROOT) -> str:
     scoring = (f"scoring/{path.name}" for path in (root / "scoring").glob("*.py"))
     digest = hashlib.sha256()
     for name in sorted({*_CODE_FILES, *scoring}):
-        digest.update(name.encode() + b"\0" + (root / name).read_bytes() + b"\0")
+        path = root / name  # absent (image incomplète) : compté comme tel, jamais d'arrêt
+        digest.update(name.encode() + b"\0" + (path.read_bytes() if path.exists() else b"") + b"\0")
     return digest.hexdigest()[:16]
 
 
-def _rpc_or_none(client, name: str, params: dict):
-    """`.data` de la fonction, ou None si la base ne la connaît pas (migration 233 absente :
-    l'appelant fait la passe complète, comme avant)."""
+def _shortcut(what: str, call):
+    """Le résultat d'un raccourci de la migration 233, ou None : migration absente, délai
+    dépassé, base muette… L'appelant fait alors la passe complète, comme avant — un raccourci
+    en panne coûte des octets, jamais une note."""
     try:
-        return client.rpc(name, params).execute().data
+        return call()
     except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
-        if ranking.function_missing(exc):
-            return None
-        raise
+        if not ranking.function_missing(exc):
+            print(f"  ⚠ {what} indisponible ({str(exc)[:160]}) : passe complète")
+        return None
+
+
+def _rpc_or_none(client, name: str, params: dict):
+    """`.data` de la fonction, ou None (voir `_shortcut`)."""
+    return _shortcut(name, lambda: client.rpc(name, params).execute().data)
 
 
 def _set_facts(client, rows: list[dict]) -> None:
@@ -366,9 +373,14 @@ def refresh_duplicates(client, *, dry_run: bool, pending: Pending | None = None)
         else _rpc_or_none(client, "kairo_cluster_digest", {"p_code": code_fingerprint()})
     )
     if digest is not None:
-        stored = (
-            client.table("rank_state").select("digest").eq("key", _CLUSTERS).limit(1).execute()
-        ).data
+        stored = _shortcut(
+            "rank_state",
+            lambda: (
+                (client.table("rank_state").select("digest").eq("key", _CLUSTERS).limit(1))
+                .execute()
+                .data
+            ),
+        )
         if stored and stored[0]["digest"] == digest:
             return 0, 0
     rows = _pages(
@@ -394,11 +406,22 @@ def refresh_duplicates(client, *, dry_run: bool, pending: Pending | None = None)
     if not dry_run:
         _set_facts(client, changes)
         if digest is not None:
-            client.table("rank_state").upsert(
-                {"key": _CLUSTERS, "digest": digest, "updated_at": datetime.now(UTC).isoformat()},
-                on_conflict="key",
-                returning=ReturnMethod.minimal,
-            ).execute()
+            _shortcut(
+                "rank_state",
+                lambda: (
+                    client.table("rank_state")
+                    .upsert(
+                        {
+                            "key": _CLUSTERS,
+                            "digest": digest,
+                            "updated_at": datetime.now(UTC).isoformat(),
+                        },
+                        on_conflict="key",
+                        returning=ReturnMethod.minimal,
+                    )
+                    .execute()
+                ),
+            )
     elif pending is not None:
         pending.duplicate_of.update({c["id"]: c["duplicate_of"] for c in changes})
     hidden = sum(1 for c in changes if c["duplicate_of"])
@@ -448,10 +471,11 @@ def fetch_readings_of(client, ids: list[str]) -> list[dict]:
 
 
 def seal(client, seen: dict[str, str]) -> None:
-    """Pose les empreintes lues avant le calcul sur les lectures du compte (migration 233)."""
+    """Pose les empreintes lues avant le calcul sur les lectures du compte (migration 233).
+    Un lot non posé est seulement relu à la passe suivante."""
     pairs = [{"id": k, "seen": v} for k, v in seen.items()]
     for i in range(0, len(pairs), _SEAL_CHUNK):
-        client.rpc("kairo_rank_seal", {"p_seen": pairs[i : i + _SEAL_CHUNK]}).execute()
+        _rpc_or_none(client, "kairo_rank_seal", {"p_seen": pairs[i : i + _SEAL_CHUNK]})
 
 
 def fetch_tracked(client, user_id: str) -> set[str]:

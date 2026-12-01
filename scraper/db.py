@@ -75,8 +75,14 @@ _WRITE_CHUNK = 200  # lignes par POST
 # Champs de contenu nullables : une re-scrape qui ne les fournit plus (date ou
 # salaire disparus du listing) ne doit pas écraser une valeur connue par NULL.
 _PRESERVE_IF_NONE = [
-    "description", "salary_min", "salary_max", "currency", "posted_at", "deadline",
-    "starts_at", "ends_at",
+    "description",
+    "salary_min",
+    "salary_max",
+    "currency",
+    "posted_at",
+    "deadline",
+    "starts_at",
+    "ends_at",
 ]
 
 
@@ -107,9 +113,7 @@ def get_client(acting_for: str | None = None) -> Client:
     named = (os.environ.get("KAIRO_USER_EMAIL") or "").strip().lower()
     user_id = acting_for or (routing.user_id_for(client, named) if named else owner)
     if user_id:
-        client = create_client(
-            url, key, options=ClientOptions(headers={"x-kairo-user": user_id})
-        )
+        client = create_client(url, key, options=ClientOptions(headers={"x-kairo-user": user_id}))
     client.kairo_user_id = user_id
     # Seules les passes du propriétaire corrigent un fait du catalogue (kind, espace)
     # d'après un LLM : la notation d'un autre compte n'écrit que SA lecture.
@@ -196,12 +200,14 @@ def _texts(client: Client, ids: list[str]) -> dict[str, str | StoredText | None]
         if not getattr(client, "kairo_md5_missing", False):
             try:
                 rows = (
-                    client.table("opportunity").select("id,description_md5").in_("id", chunk)
-                ).execute().data
+                    (client.table("opportunity").select("id,description_md5").in_("id", chunk))
+                    .execute()
+                    .data
+                )
             except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
-                if not ranking.column_missing(exc):
-                    raise
-                client.kairo_md5_missing = True  # type: ignore[attr-defined]
+                # Migration absente : le texte, désormais. Autre panne : le texte, cette fois.
+                if ranking.column_missing(exc):
+                    client.kairo_md5_missing = True  # type: ignore[attr-defined]
             else:
                 for r in rows or []:
                     md5 = r["description_md5"]
@@ -535,9 +541,7 @@ def upsert_opportunities(
     if any(_has_reading(r) for r in rows):
         personal.user_of(client)  # compte inconnu : on refuse AVANT d'écrire quoi que ce soit
     existing = _fetch_by(client, "dedupe_hash", [r["dedupe_hash"] for r in rows])
-    unmatched_urls = [
-        r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")
-    ]
+    unmatched_urls = [r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")]
     by_url = _fetch_by(client, "url", unmatched_urls) if unmatched_urls else {}
     still_unmatched = [url for url in unmatched_urls if url not in by_url]
     by_posting = _fetch_by_posting(client, still_unmatched) if still_unmatched else {}
@@ -582,11 +586,23 @@ def upsert_opportunities(
 
     report.inserted = len(new_rows)
     report.updated = len(changed_rows) + len(url_rows) + len(reading_only)
-    _save(client, new_rows, report, "inserted", "dedupe_hash",
-          readings=[r for r in new_rows if _has_reading(r)])
+    _save(
+        client,
+        new_rows,
+        report,
+        "inserted",
+        "dedupe_hash",
+        readings=[r for r in new_rows if _has_reading(r)],
+    )
     for bucket_rows, key in ((changed_rows, "dedupe_hash"), (url_rows, "id")):
-        _save(client, bucket_rows, report, "updated", key,
-              readings=[r for r in bucket_rows if r["_reading_changed"]])
+        _save(
+            client,
+            bucket_rows,
+            report,
+            "updated",
+            key,
+            readings=[r for r in bucket_rows if r["_reading_changed"]],
+        )
     personal.write(client, [{"opportunity_id": r["id"], **_reading(r)} for r in reading_only])
     return report
 
@@ -594,8 +610,15 @@ def upsert_opportunities(
 # Ce qui, dans scraper/profile.yaml, décrit BEN (sa recherche, ses entreprises, ses lieux) —
 # le reste du fichier est du vocabulaire de règles, valable pour tout le monde.
 _OWNER_PROFILE_KEYS = (
-    "headline", "global_context", "domains", "priority_companies", "core_keywords",
-    "keywords", "exclude_keywords", "locations", "exclude_locations",
+    "headline",
+    "global_context",
+    "domains",
+    "priority_companies",
+    "core_keywords",
+    "keywords",
+    "exclude_keywords",
+    "locations",
+    "exclude_locations",
 )
 
 
@@ -644,14 +667,16 @@ def upsert_profile(client: Client, profile: dict) -> str:
     res = client.table("profile").select("id").eq("user_id", user_id).limit(1).execute()
     if res.data:
         return "déjà en base — conservé (les réglages de l'app font foi)"
-    client.table("profile").insert({
-        "user_id": user_id,
-        "headline": str(profile.get("headline", "")).strip(),
-        "keywords": list(profile.get("keywords", [])),
-        "exclude_keywords": list(profile.get("exclude_keywords", [])),
-        "locations": list(profile.get("locations", [])),
-        "alert_threshold": int(profile.get("alert_threshold", 75)),
-    }).execute()
+    client.table("profile").insert(
+        {
+            "user_id": user_id,
+            "headline": str(profile.get("headline", "")).strip(),
+            "keywords": list(profile.get("keywords", [])),
+            "exclude_keywords": list(profile.get("exclude_keywords", [])),
+            "locations": list(profile.get("locations", [])),
+            "alert_threshold": int(profile.get("alert_threshold", 75)),
+        }
+    ).execute()
     return "créé depuis profile.yaml"
 
 
@@ -729,9 +754,9 @@ def delete_opportunities(client: Client, ids: list[str]) -> int:
 # --------------------------------------------------------------------------- #
 @dataclass
 class DedupeReport:
-    groups: int = 0          # groupes contenant des quasi-doublons
-    merged: int = 0          # lignes supprimées (variantes fusionnées)
-    kept_tracked: int = 0    # variantes conservées car suivies au kanban
+    groups: int = 0  # groupes contenant des quasi-doublons
+    merged: int = 0  # lignes supprimées (variantes fusionnées)
+    kept_tracked: int = 0  # variantes conservées car suivies au kanban
     examples: list[str] = field(default_factory=list)
 
 
@@ -794,8 +819,11 @@ def _fuzzy_candidates(client: Client) -> list[dict]:
     ids = [r["id"] for r in grouped]
     for i in range(0, len(ids), 100):
         for d in (
-            client.table("opportunity").select("id,description").in_("id", ids[i : i + 100])
-            .execute().data
+            client.table("opportunity")
+            .select("id,description")
+            .in_("id", ids[i : i + 100])
+            .execute()
+            .data
         ):
             lengths[d["id"]] = len(d.get("description") or "")
     return [{**r, "description_len": lengths.get(r["id"], 0)} for r in grouped]
@@ -851,8 +879,11 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
             if variant_locs:
                 # Le texte du gagnant seulement, lu au moment d'y apposer la trace.
                 desc = (
-                    client.table("opportunity").select("description").eq("id", winner["id"])
-                    .execute().data
+                    client.table("opportunity")
+                    .select("description")
+                    .eq("id", winner["id"])
+                    .execute()
+                    .data
                 )
                 new_desc = variant_note(desc[0]["description"] if desc else None, variant_locs)
                 client.table("opportunity").update({"description": new_desc}).eq(

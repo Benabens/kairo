@@ -53,6 +53,8 @@ class _Query:
         self.base.calls.append((self.table, "write" if self.payload else "read"))
         if self.payload is None and self.table == "opportunity":
             # Le texte d'une offre du catalogue, ou son empreinte (colonne calculée, 233).
+            if "description_md5" in self.cols and self.base.md5_error:
+                raise RuntimeError(self.base.md5_error)
             if "description_md5" in self.cols and not self.base.has_md5:
                 raise RuntimeError("42703: column opportunity.description_md5 does not exist")
             rows = [o for o in self.base.offers if all(f(o) for f in self.filters)]
@@ -89,6 +91,7 @@ class FakeBase:
         self.selects: list[tuple[str, str]] = []
         self.payloads: list[list[dict]] = []
         self.has_md5 = True  # migration 233 appliquée
+        self.md5_error: str | None = None  # panne passagère de la lecture des empreintes
         self._ids = (f"id-{n}" for n in itertools.count(1))
 
     def table(self, name: str) -> _Query:
@@ -366,6 +369,18 @@ class DescriptionFingerprintTests(unittest.TestCase):
         self.scan(base, offer("A", source="jobspy:linkedin", description="texte LinkedIn"))
         self.scan(base, offer("A", source="ats:greenhouse:acme", description=None))
         self.assertIsNone(base.offers[0]["description"])
+
+    def test_une_panne_de_l_empreinte_relit_le_texte_cette_fois_seulement(self) -> None:
+        base = FakeBase(BEN)
+        self.scan(base, offer("A", description="v1"))
+        base.md5_error = "57014: canceling statement due to statement timeout"
+        self.scan(base, offer("A", description="v2"))
+        self.assertIn(("opportunity", "id,description"), base.selects)
+        self.assertEqual(base.offers[0]["description"], "v2")
+        base.md5_error = None
+        self.scan(base, offer("A", description="v2"))
+        self.assertIn(("opportunity", "id,description_md5"), base.selects)
+        self.assertEqual(base.writes(), [])
 
     def test_sans_la_migration_233_le_texte_est_relu_comme_avant(self) -> None:
         base = FakeBase(BEN)

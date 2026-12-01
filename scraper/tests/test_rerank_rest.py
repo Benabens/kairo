@@ -733,8 +733,41 @@ def test_the_duplicate_election_is_skipped_when_nothing_it_reads_moved(admin, cl
     with mock.patch.object(rerank, "plan_duplicates", wraps=rerank.plan_duplicates) as plan:
         rerank.refresh_duplicates(client, dry_run=False)
     assert plan.call_count == 1
-    admin.execute(
-        "update public.opportunity set description = %s where company = 'Snap'", (TEXT,)
-    )
+    admin.execute("update public.opportunity set description = %s where company = 'Snap'", (TEXT,))
     run(clients, dry_run=False)
+    assert full_plan(clients) == NOTHING_LEFT
+
+
+class _Broken:
+    """Un client dont les raccourcis de la 233 tombent en panne (délai dépassé)."""
+
+    def __init__(self, client) -> None:
+        self._client = client
+
+    def rpc(self, name: str, params: dict):
+        if name in {"kairo_rank_dirty", "kairo_cluster_digest", "kairo_rank_seal"}:
+            raise RuntimeError("57014: canceling statement due to statement timeout")
+        return self._client.rpc(name, params)
+
+    def __getattr__(self, name: str):
+        return getattr(self._client, name)
+
+
+def test_a_shortcut_that_fails_gives_the_full_pass_not_a_failed_one(admin, clients, capsys):
+    import rerank
+
+    if dirty_of(clients, OWNER_ID) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    admin.execute(
+        "update public.opportunity set title = title || ' (2027)' where company = 'Amazon.com'"
+    )
+    client, client_for = clients
+    rerank.run(
+        _Broken(client),
+        [OWNER_ID, ALICE_ID],
+        client_for=lambda user_id: _Broken(client_for(user_id)),
+        log=lambda _m: None,
+        dry_run=False,
+    )
+    assert "passe complète" in capsys.readouterr().out
     assert full_plan(clients) == NOTHING_LEFT
