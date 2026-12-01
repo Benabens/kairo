@@ -14,6 +14,7 @@ compte au nom duquel le client agit. Les offres ajoutées à la main par un comp
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -163,11 +164,62 @@ def _chunks(items: list, size: int) -> list[list]:
     return [items[i : i + size] for i in range(0, len(items), size)]
 
 
+class StoredText:
+    """Le texte d'une annonce tel qu'il est en base, connu par son empreinte seulement
+    (`description_md5`, migration 233) : égal à un texte de même md5. Une ligne qui le garde
+    est écrite SANS sa colonne — la base garde ce texte, qui n'a jamais quitté la base."""
+
+    __slots__ = ("md5",)
+
+    def __init__(self, md5: str) -> None:
+        self.md5 = md5
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, StoredText):
+            return self.md5 == other.md5
+        if isinstance(other, str):
+            return hashlib.md5(other.encode("utf-8", "surrogatepass")).hexdigest() == self.md5
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self.md5)
+
+    def __repr__(self) -> str:
+        return f"StoredText({self.md5[:8]}…)"
+
+
+def _texts(client: Client, ids: list[str]) -> dict[str, str | StoredText | None]:
+    """Le texte de ces offres du catalogue — par son empreinte quand la base la donne
+    (migration 233 absente : le texte lui-même, comme avant)."""
+    out: dict[str, str | StoredText | None] = {}
+    for chunk in _chunks(ids, _SELECT_CHUNK):
+        if not getattr(client, "kairo_md5_missing", False):
+            try:
+                rows = (
+                    client.table("opportunity").select("id,description_md5").in_("id", chunk)
+                ).execute().data
+            except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
+                if not ranking.column_missing(exc):
+                    raise
+                client.kairo_md5_missing = True  # type: ignore[attr-defined]
+            else:
+                for r in rows or []:
+                    md5 = r["description_md5"]
+                    out[r["id"]] = StoredText(md5) if md5 else None
+                continue
+        rows = client.table("opportunity").select("id,description").in_("id", chunk).execute().data
+        out.update({r["id"]: r["description"] for r in rows or []})
+    return out
+
+
 def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]:
     """Offres du CATALOGUE indexées par `column`, avec la lecture du compte du client
-    (colonnes comparées + `id`). Les offres privées d'un compte ne se rapprochent jamais."""
+    (colonnes comparées + `id`). Les offres privées d'un compte ne se rapprochent jamais.
+
+    Le texte de l'annonce n'est pas téléchargé : son empreinte suffit à dire s'il a changé
+    (`StoredText`) — avant, chaque annonce revue par le scan ramenait son texte entier."""
     out: dict[str, dict] = {}
-    cols = ",".join(["id", *OPPORTUNITY_COLUMNS])
+    cols = ",".join(["id", *(c for c in OPPORTUNITY_COLUMNS if c != "description")])
     for chunk in _chunks(values, _SELECT_CHUNK):
         res = (
             client.table(personal.VIEW)
@@ -178,6 +230,9 @@ def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]
         )
         for row in res.data:
             out[row[column]] = row
+    texts = _texts(client, [row["id"] for row in out.values()]) if out else {}
+    for row in out.values():
+        row["description"] = texts.get(row["id"])
     return out
 
 
@@ -376,9 +431,16 @@ def _save_catalogue(
         for r in data or []:
             saved[r["dedupe_hash"]] = r["id"]
 
-    for chunk in _chunks(rows, _WRITE_CHUNK):
+    # Un texte gardé tel qu'en base (`StoredText`) ne part pas : la base le garde. Ces lignes
+    # vont dans des lots à part — dans un lot, une colonne absente d'une ligne y serait NULL.
+    kept = [row for row in rows if isinstance(row.get("description"), StoredText)]
+    sent = [row for row in rows if not isinstance(row.get("description"), StoredText)]
+    for chunk in [*_chunks(sent, _WRITE_CHUNK), *_chunks(kept, _WRITE_CHUNK)]:
         # Seules les colonnes FOURNIES partent : une colonne absente garde sa valeur en base.
-        payloads = [{c: row[c] for c in columns if c in row} for row in chunk]
+        payloads = [
+            {c: row[c] for c in columns if c in row and not isinstance(row[c], StoredText)}
+            for row in chunk
+        ]
         try:
             keep(_upsert(client, payloads, key))
         except Exception:
@@ -503,6 +565,11 @@ def upsert_opportunities(
             continue
         claimed.add(prev["id"])
         merged = {**_merge(prev, row), "id": prev["id"]}
+        if (
+            isinstance(prev.get("description"), StoredText)
+            and merged.get("description") == prev["description"]
+        ):
+            merged["description"] = prev["description"]  # même texte : il reste en base
         facts = _changed(prev, merged, CATALOGUE_COLUMNS)
         reading = _changed(prev, merged, READING_COLUMNS)
         if not facts and not reading:

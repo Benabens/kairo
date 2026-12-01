@@ -7,6 +7,7 @@ Le faux client ci-dessous tient les deux tables et la vue `my_opportunity` (le c
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import re
 import unittest
@@ -19,6 +20,10 @@ BEN = "ben"
 ALICE = "alice"
 
 
+def _md5(text: str | None) -> str | None:
+    return hashlib.md5(text.encode()).hexdigest() if text is not None else None
+
+
 class _Query:
     def __init__(self, base: FakeBase, table: str) -> None:
         self.base, self.table = base, table
@@ -26,7 +31,9 @@ class _Query:
         self.payload = None
         self.key = ""
 
-    def select(self, _cols: str) -> _Query:
+    def select(self, cols: str) -> _Query:
+        self.cols = cols
+        self.base.selects.append((self.table, cols))
         return self
 
     def in_(self, col: str, vals: list) -> _Query:
@@ -44,6 +51,20 @@ class _Query:
 
     def execute(self) -> SimpleNamespace:
         self.base.calls.append((self.table, "write" if self.payload else "read"))
+        if self.payload is None and self.table == "opportunity":
+            # Le texte d'une offre du catalogue, ou son empreinte (colonne calculée, 233).
+            if "description_md5" in self.cols and not self.base.has_md5:
+                raise RuntimeError("42703: column opportunity.description_md5 does not exist")
+            rows = [o for o in self.base.offers if all(f(o) for f in self.filters)]
+            if "description_md5" in self.cols:
+                return SimpleNamespace(
+                    data=[
+                        {"id": o["id"], "description_md5": _md5(o.get("description"))} for o in rows
+                    ]
+                )
+            return SimpleNamespace(
+                data=[{"id": o["id"], "description": o.get("description")} for o in rows]
+            )
         if self.payload is None:
             assert self.table == personal.VIEW, self.table
             return SimpleNamespace(
@@ -51,6 +72,7 @@ class _Query:
             )
         keys = {tuple(sorted(row)) for row in self.payload}
         assert len(keys) == 1, f"lot aux colonnes non uniformes : {keys}"
+        self.base.payloads.append((self.table, [dict(row) for row in self.payload]))
         return SimpleNamespace(
             data=[self.base.upsert(self.table, row, self.key) for row in self.payload]
         )
@@ -64,6 +86,9 @@ class FakeBase:
         self.offers: list[dict] = []
         self.readings: list[dict] = []
         self.calls: list[tuple[str, str]] = []
+        self.selects: list[tuple[str, str]] = []
+        self.payloads: list[list[dict]] = []
+        self.has_md5 = True  # migration 233 appliquée
         self._ids = (f"id-{n}" for n in itertools.count(1))
 
     def table(self, name: str) -> _Query:
@@ -276,6 +301,83 @@ class UpsertSplitsFactsAndReadingTests(unittest.TestCase):
         )
 
 
+class DescriptionFingerprintTests(unittest.TestCase):
+    """Le texte d'une annonce revue n'est plus téléchargé pour savoir s'il a changé : son
+    empreinte (`description_md5`, migration 233) suffit, et une ligne dont le texte n'a pas
+    changé est écrite sans lui (la base le garde)."""
+
+    def scan(self, base: FakeBase, *rows: dict) -> db.UpsertReport:
+        base.calls.clear()
+        base.payloads.clear()
+        base.selects.clear()
+        return db.upsert_opportunities(base, list(rows))
+
+    def catalogue_payloads(self, base: FakeBase) -> list[dict]:
+        return [row for table, rows in base.payloads if table == "opportunity" for row in rows]
+
+    def test_le_texte_d_une_annonce_revue_n_est_jamais_telecharge(self) -> None:
+        base = FakeBase(BEN)
+        self.scan(base, offer("A", description="un long texte"))
+        self.scan(base, offer("A", description="un long texte"))
+        view_cols = [cols for table, cols in base.selects if table == personal.VIEW]
+        self.assertTrue(view_cols)
+        self.assertTrue(all("description" not in cols.split(",") for cols in view_cols))
+        self.assertIn(("opportunity", "id,description_md5"), base.selects)
+        self.assertEqual(base.writes(), [])  # même texte : rien n'a changé
+
+    def test_un_texte_inchange_n_est_pas_reecrit_avec_un_autre_fait(self) -> None:
+        base = FakeBase(BEN)
+        self.scan(base, offer("A", description="un long texte"))
+        report = self.scan(base, offer("A", description="un long texte", deadline="2026-12-24"))
+        self.assertEqual(report.updated, 1)
+        [sent] = self.catalogue_payloads(base)
+        self.assertNotIn("description", sent)
+        self.assertEqual(sent["deadline"], "2026-12-24")
+        self.assertEqual(base.offers[0]["description"], "un long texte")
+
+    def test_un_texte_change_est_ecrit(self) -> None:
+        base = FakeBase(BEN)
+        self.scan(base, offer("A", description="v1"))
+        self.scan(base, offer("A", description="v2"))
+        self.assertEqual(self.catalogue_payloads(base)[0]["description"], "v2")
+        self.assertEqual(base.offers[0]["description"], "v2")
+
+    def test_une_annonce_revue_sans_texte_garde_le_sien(self) -> None:
+        base = FakeBase(BEN)
+        self.scan(base, offer("A", description="v1"))
+        self.scan(base, offer("A", description=None, deadline="2026-12-24"))
+        self.assertNotIn("description", self.catalogue_payloads(base)[0])
+        self.assertEqual(base.offers[0]["description"], "v1")
+
+    def test_textes_gardes_et_textes_neufs_partent_en_lots_uniformes(self) -> None:
+        base = FakeBase(BEN)
+        self.scan(base, offer("A", description="a1"), offer("B", description="b1"))
+        # Le faux client refuse un lot dont les lignes n'ont pas les mêmes colonnes.
+        self.scan(
+            base,
+            offer("A", description="a2", deadline="2026-12-24"),
+            offer("B", description="b1", deadline="2026-12-24"),
+        )
+        texts = {o["title"]: o["description"] for o in base.offers}
+        self.assertEqual(texts, {"A": "a2", "B": "b1"})
+
+    def test_une_offre_rouverte_ne_garde_pas_le_texte_de_la_source_fermee(self) -> None:
+        base = FakeBase(BEN)
+        self.scan(base, offer("A", source="jobspy:linkedin", description="texte LinkedIn"))
+        self.scan(base, offer("A", source="ats:greenhouse:acme", description=None))
+        self.assertIsNone(base.offers[0]["description"])
+
+    def test_sans_la_migration_233_le_texte_est_relu_comme_avant(self) -> None:
+        base = FakeBase(BEN)
+        base.has_md5 = False
+        self.scan(base, offer("A", description="v1"))
+        self.scan(base, offer("A", description="v1", deadline="2026-12-24"))
+        self.assertIn(("opportunity", "id,description"), base.selects)
+        self.assertEqual(self.catalogue_payloads(base)[0]["description"], "v1")
+        self.scan(base, offer("A", description="v2", deadline="2026-12-24"))
+        self.assertEqual(base.offers[0]["description"], "v2")
+
+
 class KeyedBase(FakeBase):
     """Une base qui a la migration 105 : `kairo_catalogue_by_url` retrouve l'offre du
     catalogue de même clé d'annonce (ici : le numéro en fin d'adresse)."""
@@ -291,9 +393,13 @@ class KeyedBase(FakeBase):
         found = []
         for url in params["p_urls"]:
             match = next(
-                (o for o in self.offers
-                 if o.get("added_by") is None and o.get("url")
-                 and self._key(o["url"]) == self._key(url)),
+                (
+                    o
+                    for o in self.offers
+                    if o.get("added_by") is None
+                    and o.get("url")
+                    and self._key(o["url"]) == self._key(url)
+                ),
                 None,
             )
             if match:
@@ -315,10 +421,16 @@ class UpsertFindsAPostingUnderAnotherAddressTests(unittest.TestCase):
     """L'empreinte d'une annonce directe change (son identifiant y entre) et son adresse peut
     avoir changé de forme : l'offre déjà au catalogue est mise à jour EN PLACE, pas doublée."""
 
-    OLD = dict(dedupe_hash="h-contenu", url="https://job-boards.greenhouse.io/acme/jobs/700",
-               source="ats:greenhouse:acme")
-    NEW = dict(dedupe_hash="h-annonce-700", url="https://www.acme.com/jobs?gh_jid=700",
-               source="ats:greenhouse:acme")
+    OLD = dict(
+        dedupe_hash="h-contenu",
+        url="https://job-boards.greenhouse.io/acme/jobs/700",
+        source="ats:greenhouse:acme",
+    )
+    NEW = dict(
+        dedupe_hash="h-annonce-700",
+        url="https://www.acme.com/jobs?gh_jid=700",
+        source="ats:greenhouse:acme",
+    )
 
     def test_retrouvee_par_sa_cle_d_annonce(self) -> None:
         base = KeyedBase(BEN)
@@ -333,8 +445,11 @@ class UpsertFindsAPostingUnderAnotherAddressTests(unittest.TestCase):
     def test_une_autre_annonce_reste_une_nouvelle_offre(self) -> None:
         base = KeyedBase(BEN)
         db.upsert_opportunities(base, [offer("Quant Intern", **self.OLD)])
-        other = dict(dedupe_hash="h-annonce-701", url="https://www.acme.com/jobs?gh_jid=701",
-                     source="ats:greenhouse:acme")
+        other = dict(
+            dedupe_hash="h-annonce-701",
+            url="https://www.acme.com/jobs?gh_jid=701",
+            source="ats:greenhouse:acme",
+        )
         report = db.upsert_opportunities(base, [offer("Quant Intern", **other)])
         self.assertEqual((report.inserted, report.updated), (1, 0))
         self.assertEqual(len(base.offers), 2)  # deux annonces homonymes : deux offres
@@ -372,12 +487,20 @@ class UpsertFindsAPostingUnderAnotherAddressTests(unittest.TestCase):
 
     def test_l_offre_privee_d_un_compte_n_est_jamais_rapprochee(self) -> None:
         base = KeyedBase(BEN)
-        base.offers.append({"id": "priv", "added_by": ALICE, "title": "Quant Intern",
-                            "dedupe_hash": "manual:alice:x", "url": self.OLD["url"]})
+        base.offers.append(
+            {
+                "id": "priv",
+                "added_by": ALICE,
+                "title": "Quant Intern",
+                "dedupe_hash": "manual:alice:x",
+                "url": self.OLD["url"],
+            }
+        )
         report = db.upsert_opportunities(base, [offer("Quant Intern", **self.NEW)])
         self.assertEqual(report.inserted, 1)
-        self.assertEqual(next(o for o in base.offers if o["id"] == "priv")["dedupe_hash"],
-                         "manual:alice:x")
+        self.assertEqual(
+            next(o for o in base.offers if o["id"] == "priv")["dedupe_hash"], "manual:alice:x"
+        )
 
 
 class AnsweringBase(FakeBase):
@@ -402,10 +525,18 @@ class ReservedSourceWriteTests(unittest.TestCase):
 
     RESERVED = "ats:socgen:careers.societegenerale.com"
     ROWS = (
-        dict(title="Stage Contrôle de Gestion", source=RESERVED, dedupe_hash="h-sg",
-             url="https://careers.societegenerale.com/offres-d-emploi/stage-26000H6B-fr"),
-        dict(title="Quant Intern", source="ats:greenhouse:drweng", dedupe_hash="h-drw",
-             url="https://job-boards.greenhouse.io/drweng/jobs/1"),
+        dict(
+            title="Stage Contrôle de Gestion",
+            source=RESERVED,
+            dedupe_hash="h-sg",
+            url="https://careers.societegenerale.com/offres-d-emploi/stage-26000H6B-fr",
+        ),
+        dict(
+            title="Quant Intern",
+            source="ats:greenhouse:drweng",
+            dedupe_hash="h-drw",
+            url="https://job-boards.greenhouse.io/drweng/jobs/1",
+        ),
     )
 
     def write(self, base: FakeBase) -> db.UpsertReport:
@@ -435,8 +566,14 @@ class ReservedSourceWriteTests(unittest.TestCase):
 
     def test_sans_source_reservee_la_base_n_est_pas_interrogee(self) -> None:
         base = AnsweringBase(BEN, public=True)
-        rows = [offer("Quant Intern", source="ats:greenhouse:drweng", dedupe_hash="h-drw",
-                      url="https://job-boards.greenhouse.io/drweng/jobs/1")]
+        rows = [
+            offer(
+                "Quant Intern",
+                source="ats:greenhouse:drweng",
+                dedupe_hash="h-drw",
+                url="https://job-boards.greenhouse.io/drweng/jobs/1",
+            )
+        ]
         db.upsert_opportunities(base, rows, reserved={self.RESERVED})
         self.assertEqual(base.asked, [])
 

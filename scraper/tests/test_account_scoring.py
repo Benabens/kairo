@@ -387,7 +387,9 @@ class UsageJournalTests(unittest.TestCase):
 
         from scoring import routing
 
-        db = FakeDb({"profile": [dict(PROFILE_ROW)], "my_opportunity": [offer(1, "Data Intern")]})
+        # `main()` lit la date du jour : une offre du jour, pas une date fixe sortie de la fenêtre.
+        fresh = offer(1, "Data Intern", scraped_at=f"{date.today().isoformat()}T06:00:00+00:00")
+        db = FakeDb({"profile": [dict(PROFILE_ROW)], "my_opportunity": [fresh]})
         client = ScriptedClient()
         route = routing.Route("alice@example.com", routing.SDK, client, [])
         with (
