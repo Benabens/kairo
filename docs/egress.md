@@ -12,7 +12,7 @@ Sources des chiffres : journaux du projet (`edge_logs` du 28/11, dernier jour pl
 trafic entrant des services Railway (`NETWORK_RX_GB`, 7 jours au 01/12 ; c'est ce que Supabase leur
 envoie, plus TLS et en-têtes, plus tout autre site lu : une borne haute de leur egress Supabase) et
 journal de `kairo-backup`. Le tableau de bord Supabase (5,55 Go au 30/11, cycle commencé le 13/11)
-n'est pas lisible par API (voir § Garde-fou).
+n'est pas lisible par API ; le garde-fou l'estime depuis les journaux (§ Garde-fou › Estimation).
 
 | Source | Mesure | Go/mois (avant) | Après cette intégration |
 |---|---|---|---|
@@ -131,69 +131,110 @@ côté app : ses lectures sont déjà à la demande.
 `kairo-digest`, 08:15 UTC ; `always` : il tourne même quand le classement ou l'e-mail du jour ont
 échoué, et surtout quand la base répond 402) :
 
-1. Relève l'usage de l'**organisation** (le quota du plan gratuit est celui de l'organisation :
-   tout projet qu'elle contient compte) : egress, egress en cache, ingestion de logs, taille de la
-   base, comptes actifs (MAU), avec le quota du plan renvoyé par l'API (`pricing_free_units` ;
-   repli : 5 Go, 5 Go, 1 Go, 0,5 Go, 50 000).
-2. Projette la fin du cycle (dates de l'abonnement si l'API les donne, sinon du 13 au 13) : réalisé
-   + rythme × jours restants, le rythme étant le plus fort de la moyenne du cycle et de celle des
-   3 derniers jours complets (une montée de fin de cycle, comme fin novembre, ne se lisse pas).
-   Avant 2 jours de cycle : réalisé seul. La taille de la base est un niveau : pas de projection.
-3. **Alerte à 60 % puis à 80 %**, réalisé OU projeté : un e-mail « Kairo (ops) » à `KAIRO_ALERT_TO`
-   (Resend, gabarit commun des e-mails techniques), **une fois par seuil, par mesure et par cycle**.
-   L'e-mail donne toutes les mesures (réalisé, projection), l'état du mode sobre et un bouton vers
-   la page d'usage de l'organisation.
-4. **À 80 %** d'egress, d'egress en cache ou de logs (les mesures que des lectures font monter) :
-   allume le **mode sobre** (`kairo_config.sober_mode`, `sober_since`). Il reste allumé jusqu'à la
-   fin du cycle (pas de clignotement quand la projection redescend grâce à lui) et s'éteint au
-   premier relevé d'un nouveau cycle sous 80 %. Une base pleine (taille) alerte sans l'allumer :
-   lire moins ne la vide pas.
+1. **Estime** l'usage de l'**organisation** (le quota du plan gratuit est celui de l'organisation :
+   tous ses projets sont lus, un seul au 01/12) : egress et ingestion de logs, depuis le début du
+   cycle (du 13 au 13), d'après les journaux du projet (§ Estimation). Quota : celui du plan
+   gratuit (5 Go, 1 Go ; plan lu par `GET /v1/organizations/{slug}`) ou `KAIRO_QUOTA_EGRESS_GB` /
+   `KAIRO_QUOTA_LOGS_GB` s'ils sont posés ; un autre plan sans ces variables fait échouer le relevé.
+2. Projette la fin du cycle : estimé + rythme × jours restants, le rythme étant le plus fort de la
+   moyenne du cycle et de celle des 3 derniers jours complets (une montée de fin de cycle, comme fin
+   novembre, ne se lisse pas). Avant 2 jours de cycle : estimé seul.
+3. **Alerte à 50 % puis à 80 %**, estimé OU projeté (50 et non 60 : ce sont des estimations) : un
+   e-mail « Kairo (ops) » à `KAIRO_ALERT_TO` (Resend, gabarit commun des e-mails techniques), **une
+   fois par seuil, par mesure et par cycle**. Sujet « Quota Supabase (estimé) : … » ; l'e-mail dit
+   que les chiffres sont estimés, donne les deux mesures (estimé, projection), l'état du mode sobre
+   et un bouton vers la page d'usage de l'organisation.
+4. **À 80 %** d'egress ou de logs : allume le **mode sobre** (`kairo_config.sober_mode`,
+   `sober_since`). Il reste allumé jusqu'à la fin du cycle (pas de clignotement quand la projection
+   redescend grâce à lui) et s'éteint au premier relevé d'un nouveau cycle sous 80 %.
 
-État du relevé : `kairo_config.quota_guard` (cycle, seuils déjà annoncés, dernier relevé ; des
-nombres seulement). Base injoignable (402) : l'état ne se lit pas ; le relevé décide alors **sans
-état** et redit chaque matin le plus haut seuil franchi de chaque mesure (un e-mail par jour au
-plus) : mieux vaut un rappel quotidien qu'un seuil raté. Le drapeau ne s'écrit pas ; l'e-mail le
-dit et demande de poser `KAIRO_SOBER_MODE=1` (§ Contrat). Avec état, un seuil n'est noté
-« prévenu » qu'une fois l'e-mail parti (un envoi raté repart au relevé suivant, la passe rougit).
+Taille de la base et comptes actifs (MAU) ne sont plus relevés : aucune route v1 ne les donne
+(`/analytics/endpoints/metrics`, Prometheus, répond 402 tant que la base est bloquée ; à essayer
+après le 13/12). La base fait ≈ 0,17 Go sur 0,5 Go au 01/12.
 
-Coût du relevé : 4 appels à l'API de gestion (hors quota du projet) et 2 requêtes PostgREST par
-jour (lecture + écriture d'une ligne) : négligeable.
+État du relevé : `kairo_config.quota_guard` (cycle, seuils déjà annoncés, dernier relevé, et les
+compteurs des jours complets du cycle déjà lus, `days` ; des nombres seulement). Base injoignable
+(402) ou migration 232 absente : l'état ne se lit pas ; le relevé relit alors **tout le cycle**
+dans les journaux, décide **sans état** et redit chaque matin le plus haut seuil franchi de chaque
+mesure (un e-mail par jour au plus) : mieux vaut un rappel quotidien qu'un seuil raté. Le drapeau
+ne s'écrit pas ; l'e-mail le dit et demande de poser `KAIRO_SOBER_MODE=1` (§ Contrat). Avec état,
+un seuil n'est noté « prévenu » qu'une fois l'e-mail parti (un envoi raté repart au relevé
+suivant, la passe rougit).
+
+Coût du relevé : 3 appels à l'API de gestion + 2 requêtes de journaux (hier, aujourd'hui) avec
+état ; sans état, une requête de journaux par jour du cycle (jusqu'à 31). Hors quota du projet.
+L'API des journaux accepte 10 requêtes par minute (`x-ratelimit-*`, mesuré le 01/12) à ~4 s
+chacune : le relevé attend la fenêtre annoncée, tout le cycle se relit en 2 à 3 min (essai du
+01/12 : 19 jours, 2 min 34 s ; délai de l'étape : 6 min). Plus 2 requêtes PostgREST (lecture +
+écriture d'une ligne).
 
 ### Source des chiffres (à savoir avant d'y toucher)
 
-L'API de gestion **publique** (v1) n'a aucun endpoint d'usage ni de cycle de facturation (OpenAPI
-`https://api.supabase.com/api/v1-json` relu le 30/11/2026). Le relevé lit donc les routes du
-tableau de bord, relevées dans le code de `supabase/apps/studio` :
+L'API de gestion **publique** (v1) n'a aucune route d'usage, d'egress ni de cycle de facturation
+(OpenAPI `https://api.supabase.com/api/v1-json` relu le 01/12/2026 ; `/v1/organizations/{slug}/
+entitlements` ne donne aucun quota d'egress). Les routes du tableau de bord (`/platform/
+organizations/{slug}/usage`, `/usage/daily`) **refusent les jetons personnels (401, essai du
+01/12)** : abandonnées. Le relevé lit donc les journaux :
 
-| Route | Sert à | Forme lue |
-|---|---|---|
-| `GET /v1/projects/{ref}` (publique) | slug de l'organisation | `organization_slug` (ou variable `SUPABASE_ORG_SLUG`) |
-| `GET /platform/organizations/{slug}/billing/subscription` | dates du cycle | `current_period_start` / `_end` (Unix) ; absente → 13 au 13 |
-| `GET /platform/organizations/{slug}/usage?start&end` | réalisé + quota | `usages[]` : `metric`, `usage` (Go pour les octets), `pricing_free_units`, `unlimited` |
-| `GET /platform/organizations/{slug}/usage/daily?start&end` | série pour la projection | `usages[]` : `date`, `metric`, `usage_original` (octets) ; absente → projection linéaire |
+| Route (v1, publique) | Sert à |
+|---|---|
+| `GET /v1/projects/{ref}` | slug de l'organisation (`organization_slug`, ou variable `SUPABASE_ORG_SLUG`) |
+| `GET /v1/organizations/{slug}` | plan (`free`) |
+| `GET /v1/organizations/{slug}/projects` | projets de l'organisation |
+| `GET /v1/projects/{ref}/analytics/endpoints/logs?sql&iso_timestamp_start&iso_timestamp_end` | compteurs d'un jour (24 h au plus par requête) |
 
-Mesures : `EGRESS`, `CACHED_EGRESS`, `LOG_INGESTION`, `DATABASE_SIZE`, `MONTHLY_ACTIVE_USERS`.
-**Non contractuel** : ces routes peuvent changer sans préavis, et **personne n'a encore vérifié
-qu'elles acceptent un jeton personnel** (le tableau de bord y envoie son jeton de session). Un
-refus (401/403) ou une forme inattendue fait échouer l'étape en le disant : la passe `digest`
-rougit, l'e-mail d'échec nomme `quota_guard.py`, le journal Railway donne la raison. Jamais un
-chiffre deviné. **Premier essai à faire** (Cowork, une fois le jeton posé) :
-depuis `scraper/`, `railway run --service kairo-digest -- uv run python quota_guard.py --dry-run`
-(les variables du service, rien d'écrit ni d'envoyé ; ou `bwsr all -- …` une fois le jeton rangé).
-Si `/platform/` refuse le jeton : seul repli honnête, relever à la main sur la page Usage et poser
-`KAIRO_SOBER_MODE` ; le dire dans `docs/CHANTIERS.md`.
+`logs.all` est retiré (410) ; `logs` prend du SQL ClickHouse sur une table unique `logs`
+(`source`, `event_message`, `log_attributes`, une map). Tout le cycle du 13/11 y était encore
+lisible le 01/12, bien que l'organisation annonce 1 jour de rétention. Requête par jour :
+requêtes de la passerelle (`source = 'edge_logs'`), dont celles qui ont un
+`response.headers.content_length` (et la somme de ces corps), dont les 402, et le texte brut de
+tous les journaux (`length(event_message) + length(toString(log_attributes))`).
+
+### Estimation (calibrée sur le cycle de novembre)
+
+Ce que les journaux ne disent pas : la taille des grosses réponses (PostgREST les envoie en
+morceaux, sans `content_length` : 85 203 réponses sur 1,67 M du 13 au 29/11 ; les autres sont
+surtout les sondages des workers, « [] » de 2 octets), les en-têtes, et tout ce qui passe par le
+pooler (`pg_dump` de la sauvegarde). D'où, par jour :
+
+- **egress** = (réponses à taille connue + 402) × 500 o + corps connus + réponses sans taille ×
+  24 000 o + pooler du jour ;
+- **pooler** = 160 Mo/jour jusqu'au 30/11 (sauvegarde complète chaque nuit, RX Railway mesuré
+  111-205 Mo), 17 Mo/jour depuis le 01/12 (légère + une complète par mois, estimé) ;
+  `KAIRO_POOLER_EGRESS_MB_DAY` remplace les deux ;
+- **logs** = texte brut des journaux × 0,46.
+
+Calibration : du 13 au 29/11, le tableau de bord disait 5,55 Go d'egress et 2,17 Go de logs ; les
+journaux donnent 1 586 882 réponses à taille connue (4,8 Mo de corps), 85 203 sans, 4,72 Go de
+texte brut. 500 o d'en-têtes (0,79 Go) et 17 × 160 Mo de pooler (2,72 Go) laissent 2,04 Go pour
+85 203 réponses, soit **≈ 24 Ko par réponse sans taille** ; 2,17 / 4,72 = **0,46**. Le test
+`test_la_calibration_retombe_sur_le_tableau_de_bord_de_novembre` le vérifie. Essai réel du 01/12
+(08:00 UTC passé) : 5,75 Go d'egress estimés (les 5,55 + les nuits du 30/11 et du 01/12),
+2,20 Go de logs.
+
+Limites, à connaître : un seul point de calibration ; la part en-têtes / grosses réponses / pooler
+est un choix (une autre répartition donne le même total de novembre mais pas le même futur) ; une
+grosse réponse vaut 24 Ko quelle que soit sa route. Sur le cycle du 13/12, l'egress estimé pèse
+surtout les réponses sans taille : **à recalibrer** sur la page Usage vers le 20/12 (corriger
+`UNSIZED_RESPONSE_BYTES`, `LOG_BYTES_PER_RAW_BYTE`, `POOLER_BYTES` dans `quota_guard.py`). Jusqu'au
+13/12, la projection est pessimiste (elle prolonge le rythme de novembre, sauvegarde complète
+comprise) : la base est de toute façon bloquée.
+
+Un refus (401/403), une réponse de journaux inattendue (`{"error": …}`, colonne absente) ou une
+limite de débit qui ne se lève pas fait échouer l'étape en le disant : la passe `digest` rougit,
+l'e-mail d'échec nomme `quota_guard.py`, le journal Railway donne la raison. Essai : depuis
+`scraper/`, `railway run --service kairo-digest -- uv run python quota_guard.py --dry-run` (les
+variables du service, rien d'écrit ni d'envoyé).
 
 ### Mise en place (Cowork, après fusion)
 
 1. **Migration 232** (`supabase/migrations/232_quota_guard.sql`, additive, testée en local :
    `scraper/tests/test_quota_guard_db.py`). À appliquer quand la base répondra de nouveau (13/12),
    AVANT de compter sur le drapeau. Sans elle, le relevé alerte quand même (sans dédoublonnage
-   par cycle : décision « sans état » chaque jour) et le dit dans son journal.
-2. **Jeton** : Ben crée un jeton d'accès personnel (supabase.com/dashboard/account/tokens, nom
-   « kairo-quota-guard »). **Absent de Bitwarden au 30/11/2026** (seule `SUPABASE_SERVICE_ROLE_KEY`
-   y est) : le ranger dans le projet `kairo` sous `SUPABASE_ACCESS_TOKEN`, puis le poser sur le
-   service `kairo-digest` (variable Railway, jamais affichée). Attention : un jeton personnel ouvre
-   TOUS les projets du compte en écriture ; il ne va que sur ce service.
+   par cycle, tout le cycle relu chaque jour) et le dit dans son journal.
+2. **Jeton** : `SUPABASE_ACCESS_TOKEN` (jeton personnel, Bitwarden projet `kairo`) est posé sur
+   `kairo-digest` depuis le 01/12. Un jeton personnel ouvre TOUS les projets du compte en
+   écriture : il ne va que sur ce service.
 3. Optionnel : `SUPABASE_ORG_SLUG` sur `kairo-digest` (économise un appel ; l'organisation est
    celle du projet). Rien d'autre : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`,
    `KAIRO_ALERT_TO`, `KAIRO_OPS_FROM` y sont déjà.
@@ -221,8 +262,8 @@ main : `update public.kairo_config set sober_mode = false, sober_since = null wh
 
 ### Si le seuil sonne
 
-1. 60 % : regarder la ventilation sur la page Usage (egress REST / auth / storage / pooler) et
-   comparer aux gains attendus des briefs A et B ; rien d'automatique.
+1. 50 % (estimé) : vérifier le chiffre réel et la ventilation sur la page Usage (egress REST /
+   auth / storage / pooler) et comparer aux gains attendus des briefs A et B ; rien d'automatique.
 2. 80 % : le mode sobre est allumé. Vérifier que les workers l'ont vu (journal Railway, LaunchAgents
    `com.ben.kairo-*`) ; si la base n'a pas pu l'écrire, poser `KAIRO_SOBER_MODE=1`.
 3. Projection > 100 % malgré le mode sobre : couper ce qui n'est pas vital jusqu'au 13 (passes

@@ -196,9 +196,10 @@ def digest(p: Pass) -> None:
     rerank = p.step("rerank.py", "--all", "--scheduled", timeout=10 * MIN)
     if rerank.status == "ok":
         p.step("alerts.py", timeout=8 * MIN, always=True)
-    # Garde-fou du quota Supabase (docs/egress.md § Garde-fou) : relevé de l'usage par l'API de
-    # gestion, alertes 60/80 %, mode sobre. Toujours, base en panne comprise : c'est là qu'il sert.
-    p.step("quota_guard.py", timeout=3 * MIN, always=True)
+    # Garde-fou du quota Supabase (docs/egress.md § Garde-fou) : usage estimé par les journaux (API
+    # de gestion v1), alertes 50/80 %, mode sobre. Toujours, base en panne comprise : c'est là qu'il
+    # sert. 6 min : base en 402, tout le cycle se relit (une requête par jour, 429 vite).
+    p.step("quota_guard.py", timeout=6 * MIN, always=True)
 
 
 # Délais : le scan quotidien (06:00 UTC) finit à 08:00 au plus tard, avant le résumé du jour

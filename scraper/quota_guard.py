@@ -4,24 +4,23 @@
     uv run python quota_guard.py --dry-run  # relevé et décision au journal, rien d'écrit
 
 Le 13/11/2026, le projet a passé son quota d'egress (5,55 Go / 5 Go) : tous les services ont
-répondu 402 jusqu'à la fin du cycle, et personne ne l'a vu venir. Ce relevé lit chaque jour l'usage
-de l'organisation (egress, egress en cache, ingestion de logs, taille de la base, MAU), projette la
-fin du cycle (du 13 au 13, ou les dates de l'abonnement quand l'API les donne) et prévient Ben à
-60 % puis 80 %, réalisé OU projeté, une fois par seuil, par mesure et par cycle. À 80 % sur une
-mesure que les lectures font monter (egress, egress en cache, logs), il allume le mode sobre
-(`kairo_config.sober_mode`, contrat de lecture : `sober.py`), éteint au premier relevé d'un
-nouveau cycle sous 80 %.
+répondu 402 jusqu'à la fin du cycle, et personne ne l'a vu venir. Ce relevé ESTIME chaque jour
+l'egress et l'ingestion de logs de l'organisation, projette la fin du cycle (du 13 au 13) et
+prévient Ben à 50 % puis 80 %, estimé OU projeté, une fois par seuil, par mesure et par cycle.
+À 80 %, il allume le mode sobre (`kairo_config.sober_mode`, contrat de lecture : `sober.py`),
+éteint au premier relevé d'un nouveau cycle sous 80 %.
 
-Source : l'API de gestion n'a AUCUN endpoint public (v1) d'usage ni de cycle (OpenAPI relu le
-30/11/2026). Le relevé lit donc les routes du tableau de bord (`/platform/organizations/{slug}/
-usage`, `/usage/daily`, `/billing/subscription`, code de `supabase/apps/studio`), avec le jeton
-d'accès personnel `SUPABASE_ACCESS_TOKEN`. Routes non contractuelles : un refus (401/403) ou une
-forme inattendue fait échouer le relevé en le disant (sortie 1, l'e-mail d'échec de la passe le
-porte) ; jamais un relevé deviné.
+Source : l'API de gestion publique (v1) n'a aucune route d'usage (OpenAPI relu le 01/12/2026) et
+les routes du tableau de bord (`/platform/…/usage`) refusent les jetons personnels (401, essai du
+01/12). Le relevé lit donc les journaux du projet par `GET /v1/projects/{ref}/analytics/endpoints/
+logs` (SQL, 24 h par requête) : requêtes de la passerelle, octets des réponses quand le journal les
+donne, texte brut des journaux ; et en tire une estimation calibrée sur le cycle de novembre
+(§ Estimation ci-dessous, docs/egress.md). Un refus (401/403) ou une réponse inattendue fait
+échouer le relevé en le disant (sortie 1, l'e-mail d'échec de la passe le porte).
 
-Sans `SUPABASE_ACCESS_TOKEN` : une ligne au journal, sortie 0 (le service tourne avant que Cowork
-ait posé le jeton). Base injoignable (402) : les alertes se décident sans état, par le relevé de
-la veille recalculé depuis la série journalière (pas de doublon), et le mode sobre ne s'écrit pas.
+Sans `SUPABASE_ACCESS_TOKEN` : une ligne au journal, sortie 0. Base injoignable (402) : les
+alertes se décident sans état (le plus haut seuil franchi, redit chaque jour), le mode sobre ne
+s'écrit pas, et tout le cycle est relu dans les journaux (sinon seuls hier et aujourd'hui).
 """
 
 from __future__ import annotations
@@ -30,46 +29,69 @@ import argparse
 import calendar
 import os
 import sys
-from collections.abc import Callable, Iterable
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
 API = "https://api.supabase.com"
-THRESHOLDS = (60, 80)
+THRESHOLDS = (50, 80)  # sur une estimation, on prévient tôt
 SOBER_AT = 80
 ANCHOR_DAY = 13  # le cycle du plan gratuit court du 13 au 13 (relevé le 30/11/2026)
 RECENT_DAYS = 3  # rythme récent : la moyenne des 3 derniers jours complets
 MIN_DAYS_TO_PROJECT = 2  # avant 2 jours de cycle, la projection n'est qu'un bruit : réalisé seul
+GB = 1_000_000_000
+
+# --- Estimation (docs/egress.md § Garde-fou › Estimation) -------------------------------------
+# Calibrée sur le cycle du 13 au 29/11/2026 : 5,55 Go d'egress et 2,17 Go de logs au tableau de
+# bord, pour 1 673 535 requêtes de la passerelle dont 1 586 882 à taille connue (4,8 Mo de corps)
+# et 85 203 sans (réponses en morceaux), et 4,72 Go de texte brut de journaux. La sauvegarde de
+# nuit (pg_dump par le pooler, absent des journaux) lisait alors ≈ 160 Mo par nuit (RX Railway).
+SIZED_RESPONSE_BYTES = 500  # en-têtes d'une réponse dont le journal donne le corps
+UNSIZED_RESPONSE_BYTES = 24_000  # (5,55 Go − 0,79 − 0,005 − 17 × 0,16) / 85 203 réponses
+# Egress du pooler par jour (invisible dans les journaux), daté : la sauvegarde complète de chaque
+# nuit jusqu'au 30/11, puis la légère (+ une complète par mois, PR #215) : ≈ 0,5 Go/mois, estimé.
+POOLER_BYTES = ((date.min, 160_000_000), (date(2026, 12, 1), 17_000_000))
+LOG_BYTES_PER_RAW_BYTE = 0.46  # 2,17 Go facturés / 4,72 Go de texte brut
+RETRIES = 6  # l'API des journaux : 10 requêtes par minute (en-têtes x-ratelimit-*), ~4 s chacune
+
+LOGS_SQL = """
+select
+  countIf(source = 'edge_logs') as requests,
+  countIf(source = 'edge_logs'
+          and mapContains(log_attributes, 'response.headers.content_length')) as sized,
+  sumIf(toInt64OrZero(log_attributes['response.headers.content_length']),
+        source = 'edge_logs') as body,
+  countIf(source = 'edge_logs'
+          and log_attributes['response.status_code'] = '402') as refused,
+  sum(length(event_message) + length(toString(log_attributes))) as raw
+from logs
+"""
 
 
 @dataclass(frozen=True, slots=True)
 class Metric:
-    key: str  # nom de la mesure dans l'API (`PricingMetric` du tableau de bord)
+    key: str  # nom de la mesure au tableau de bord (`PricingMetric`)
     label: str
-    unit: str  # "Go" (octets côté API) ou "" (un compte)
-    free: float  # quota du plan gratuit, dans l'unité de `usage` (Go, ou compte) : repli seulement
-    cumulative: bool  # grandit tout le cycle (projetable) ; sinon un niveau (taille de la base)
-    sober: bool  # le mode sobre (moins de lectures) la fait baisser
+    free: float  # quota du plan gratuit, en Go
 
 
 METRICS = (
-    Metric("EGRESS", "Egress", "Go", 5, True, True),
-    Metric("CACHED_EGRESS", "Egress en cache", "Go", 5, True, True),
-    Metric("LOG_INGESTION", "Ingestion de logs", "Go", 1, True, True),
-    Metric("DATABASE_SIZE", "Taille de la base", "Go", 0.5, False, False),
-    Metric("MONTHLY_ACTIVE_USERS", "Comptes actifs du mois (MAU)", "", 50_000, True, False),
+    Metric("EGRESS", "Egress", 5),
+    Metric("LOG_INGESTION", "Ingestion de logs", 1),
 )
 BY_KEY = {m.key: m for m in METRICS}
+LIMIT_ENV = {"EGRESS": "KAIRO_QUOTA_EGRESS_GB", "LOG_INGESTION": "KAIRO_QUOTA_LOGS_GB"}
 
 
 @dataclass(frozen=True, slots=True)
 class Reading:
     metric: Metric
-    usage: float  # réalisé, dans l'unité de l'API (Go ou compte)
+    usage: float  # estimé depuis le début du cycle, en Go
     limit: float
-    projected: float  # fin de cycle, même unité ; = usage pour un niveau
+    projected: float  # fin de cycle, en Go
 
     @property
     def ratio(self) -> float:
@@ -85,7 +107,63 @@ class Reading:
         return 100 * max(self.ratio, self.projected_ratio)
 
 
-# --- Cycle et projection (purs, testés sans réseau) ------------------------------------------
+@dataclass(frozen=True, slots=True)
+class DayCounts:
+    """Ce que les journaux d'un jour (ou d'un morceau de jour) disent, tous projets confondus."""
+
+    requests: int = 0  # requêtes de la passerelle (edge_logs)
+    sized: int = 0  # dont la réponse a un content_length au journal
+    body: int = 0  # somme de ces content_length, en octets
+    refused: int = 0  # dont la réponse est un 402 (base bloquée : quelques octets)
+    raw: int = 0  # texte brut de tous les journaux (message + attributs), en octets
+    span: float = 1.0  # part du jour couverte (aujourd'hui : jusqu'à l'heure du relevé)
+
+    def __add__(self, other: DayCounts) -> DayCounts:
+        return DayCounts(
+            self.requests + other.requests,
+            self.sized + other.sized,
+            self.body + other.body,
+            self.refused + other.refused,
+            self.raw + other.raw,
+            max(self.span, other.span),
+        )
+
+    def encode(self) -> list[int]:
+        return [self.requests, self.sized, self.body, self.refused, self.raw]
+
+
+# --- Estimation, cycle et projection (purs, testés sans réseau) --------------------------------
+
+
+def pooler_bytes(day: date, env=os.environ) -> float:
+    """Egress du pooler un jour donné : `KAIRO_POOLER_EGRESS_MB_DAY` s'il est posé (tous les
+    jours), sinon la valeur datée de `POOLER_BYTES`."""
+    raw = env.get("KAIRO_POOLER_EGRESS_MB_DAY")
+    if raw:
+        return float(raw) * 1_000_000
+    return [b for since, b in POOLER_BYTES if since <= day][-1]
+
+
+def egress_bytes(c: DayCounts, pooler: float) -> float:
+    unsized = max(0, c.requests - c.sized - c.refused)
+    return (
+        (c.sized + c.refused) * SIZED_RESPONSE_BYTES
+        + c.body
+        + unsized * UNSIZED_RESPONSE_BYTES
+        + pooler * c.span
+    )
+
+
+def log_bytes(c: DayCounts) -> float:
+    return c.raw * LOG_BYTES_PER_RAW_BYTE
+
+
+def series(days: dict[date, DayCounts], env=os.environ) -> dict[str, dict[date, float]]:
+    """Série journalière estimée par mesure, en Go."""
+    return {
+        "EGRESS": {d: egress_bytes(c, pooler_bytes(d, env)) / GB for d, c in days.items()},
+        "LOG_INGESTION": {d: log_bytes(c) / GB for d, c in days.items()},
+    }
 
 
 def cycle_bounds(now: datetime, anchor: int = ANCHOR_DAY) -> tuple[datetime, datetime]:
@@ -108,7 +186,7 @@ def cycle_bounds(now: datetime, anchor: int = ANCHOR_DAY) -> tuple[datetime, dat
 def projection_factor(
     daily: dict[date, float], start: datetime, end: datetime, now: datetime
 ) -> float:
-    """Total projeté en fin de cycle / réalisé, d'après la série journalière (unités brutes).
+    """Total projeté en fin de cycle / réalisé, d'après la série journalière.
 
     Rythme retenu : le plus fort de la moyenne du cycle et de celle des 3 derniers jours complets
     (une montée en fin de cycle, comme fin novembre, ne se lisse pas dans la moyenne). Sans série
@@ -128,28 +206,38 @@ def projection_factor(
 
 
 def readings(
-    usages: Iterable[dict[str, Any]],
     daily: dict[str, dict[date, float]],
+    limits: dict[str, float],
     start: datetime,
     end: datetime,
     now: datetime,
 ) -> list[Reading]:
-    """Une lecture par mesure suivie, d'après `/usage` (réalisé, quota) et `/usage/daily`."""
+    """Une lecture par mesure : estimé depuis le début du cycle, quota, projection."""
     out = []
-    for row in usages:
-        metric = BY_KEY.get(str(row.get("metric", "")))
-        if metric is None or row.get("unlimited"):
-            continue
-        usage = float(row.get("usage") or 0)
-        limit = float(row.get("pricing_free_units") or 0) or metric.free
-        factor = (
-            projection_factor(daily.get(metric.key, {}), start, end, now)
-            if metric.cumulative
-            else 1.0
-        )
-        out.append(Reading(metric, usage, limit, usage * factor))
-    order = {m.key: i for i, m in enumerate(METRICS)}
-    return sorted(out, key=lambda r: order[r.metric.key])
+    for metric in METRICS:
+        per = {d: v for d, v in daily.get(metric.key, {}).items() if start.date() <= d}
+        usage = sum(per.values())
+        factor = projection_factor(per, start, end, now)
+        out.append(Reading(metric, usage, limits[metric.key], usage * factor))
+    return out
+
+
+def quota_limits(plan: str, env=os.environ) -> dict[str, float]:
+    """Quotas par mesure, en Go : `KAIRO_QUOTA_*_GB` s'ils sont posés, sinon ceux du plan gratuit.
+    Un autre plan sans variables : relevé en échec plutôt qu'un quota deviné."""
+    out = {}
+    for m in METRICS:
+        raw = env.get(LIMIT_ENV[m.key])
+        if raw:
+            out[m.key] = float(raw)
+        elif plan == "free":
+            out[m.key] = float(m.free)
+        else:
+            raise GuardError(
+                f"plan « {plan} » : quota de {m.label.lower()} inconnu, poser {LIMIT_ENV[m.key]} "
+                "sur kairo-digest (docs/egress.md § Garde-fou)."
+            )
+    return out
 
 
 # --- Décision (pure) ----------------------------------------------------------------------------
@@ -192,7 +280,7 @@ def decide(
                 continue
             alerts.append((r, t))
             alerted.setdefault(r.metric.key, []).append(t)
-    sober_now = any(r.metric.sober and r.level >= SOBER_AT for r in rows)
+    sober_now = any(r.level >= SOBER_AT for r in rows)
     sober = sober_now or (same and bool(state.get("sober")) and sober_was)
     new_state = {
         "cycle": cycle,
@@ -210,23 +298,15 @@ def decide(
 # --- E-mail -------------------------------------------------------------------------------------
 
 
-def fmt(value: float, unit: str) -> str:
-    if unit == "Go":
-        return f"{value:.2f}".replace(".", ",") + " Go"
-    return f"{value:,.0f}".replace(",", " ")
+def fmt(value: float) -> str:
+    return f"{value:.2f}".replace(".", ",") + " Go"
 
 
 def describe(r: Reading) -> tuple[str, ...]:
-    lines = [
-        f"Réalisé : {fmt(r.usage, r.metric.unit)} / {fmt(r.limit, r.metric.unit)} "
-        f"({100 * r.ratio:.0f} %)"
-    ]
-    if r.metric.cumulative:
-        lines.append(
-            f"Projection fin de cycle : {fmt(r.projected, r.metric.unit)} "
-            f"({100 * r.projected_ratio:.0f} %)"
-        )
-    return tuple(lines)
+    return (
+        f"Estimé : {fmt(r.usage)} / {fmt(r.limit)} ({100 * r.ratio:.0f} %)",
+        f"Projection fin de cycle : {fmt(r.projected)} ({100 * r.projected_ratio:.0f} %)",
+    )
 
 
 def message(
@@ -249,16 +329,21 @@ def message(
             "KAIRO_SOBER_MODE=1 sur les services Railway et les LaunchAgents du Mac."
         )
     else:
-        sober = "Mode sobre éteint (il s'allume à 80 % d'egress ou de logs)."
+        sober = "Mode sobre éteint (il s'allume à 80 % estimés d'egress ou de logs)."
     return ops_mail(
-        f"Quota Supabase : {top} % ({names})",
-        title=f"Quota Supabase : seuil de {top} % atteint",
+        f"Quota Supabase (estimé) : {top} % ({names})",
+        title=f"Quota Supabase : seuil de {top} % atteint (estimation)",
         why=(
-            f"Le relevé du jour (réalisé ou projeté jusqu'au {last_day:%d/%m}) passe {top} % "
+            f"L'estimation du jour (réalisé ou projeté jusqu'au {last_day:%d/%m}) passe {top} % "
             "du plan gratuit. Au-delà de 100 %, tout Kairo répond 402 jusqu'au cycle suivant."
         ),
         items=[Item(r.metric.label, describe(r)) for r in rows],
-        paragraphs=[sober, "Que faire : docs/egress.md (§ Garde-fou, § Si le seuil sonne)."],
+        paragraphs=[
+            "Chiffres ESTIMÉS d'après les journaux du projet (aucune route publique ne donne "
+            "l'usage) : à confirmer sur la page Usage de Supabase.",
+            sober,
+            "Que faire : docs/egress.md (§ Garde-fou, § Si le seuil sonne).",
+        ],
         button=("Ouvrir l'usage Supabase", f"https://supabase.com/dashboard/org/{org}/usage"),
         note="Relevé quotidien : étape quota_guard.py du service kairo-digest (08:15 UTC).",
     )
@@ -281,26 +366,50 @@ def project_ref(env=os.environ) -> str:
     raise GuardError("SUPABASE_PROJECT_REF (ou SUPABASE_URL) manquant : projet inconnu.")
 
 
-class Api:
-    """Les quatre lectures du relevé, avec le jeton d'accès personnel."""
+def iso(t: datetime) -> str:
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    def __init__(self, token: str, http: Any = None) -> None:
+
+class Api:
+    """Les lectures du relevé (API de gestion v1), avec le jeton d'accès personnel."""
+
+    def __init__(
+        self, token: str, http: Any = None, sleep: Callable[[float], None] = time.sleep
+    ) -> None:
         import httpx
 
         self._http = http or httpx.Client(
-            base_url=API, timeout=30, headers={"Authorization": f"Bearer {token}"}
+            base_url=API, timeout=60, headers={"Authorization": f"Bearer {token}"}
         )
+        self._sleep = sleep
+        self.log_queries = 0
 
     def get(self, path: str, **params: str) -> Any:
-        res = self._http.get(path, params=params or None)
+        for _ in range(RETRIES):
+            res = self._http.get(path, params=params or None)
+            if res.status_code != 429:
+                break
+            self._sleep(self._reset(res))
+        if res.headers.get("x-ratelimit-remaining") == "0":
+            self._sleep(self._reset(res))  # fenêtre épuisée : attendre avant la requête suivante
         if res.status_code in (401, 403):
             raise GuardError(
-                f"{path} refuse le jeton ({res.status_code}) : SUPABASE_ACCESS_TOKEN expiré, ou "
-                "route du tableau de bord fermée aux jetons personnels (docs/egress.md)."
+                f"{path} refuse le jeton ({res.status_code}) : SUPABASE_ACCESS_TOKEN expiré ou "
+                "révoqué (docs/egress.md § Garde-fou)."
             )
         if res.status_code >= 400:
             raise GuardError(f"{path} : HTTP {res.status_code}")
         return res.json()
+
+    @staticmethod
+    def _reset(res: Any) -> float:
+        """Secondes avant la fenêtre suivante (en-têtes de l'API), 10 s sans en-tête."""
+        for header in ("retry-after", "x-ratelimit-reset"):
+            try:
+                return min(65.0, float(res.headers[header]) + 1)
+            except (KeyError, ValueError):
+                continue
+        return 10.0
 
     def org_slug(self, ref: str) -> str:
         slug = os.environ.get("SUPABASE_ORG_SLUG") or self.get(f"/v1/projects/{ref}").get(
@@ -310,48 +419,70 @@ class Api:
             raise GuardError("organisation du projet introuvable (organization_slug absent).")
         return slug
 
-    def cycle(self, slug: str, now: datetime) -> tuple[datetime, datetime]:
-        """Les dates de l'abonnement si l'API les donne, sinon le cycle du 13 au 13."""
-        try:
-            sub = self.get(f"/platform/organizations/{slug}/billing/subscription")
-            start = datetime.fromtimestamp(int(sub["current_period_start"]), UTC)
-            end = datetime.fromtimestamp(int(sub["current_period_end"]), UTC)
-            if start <= now < end:
-                return start, end
-        except (GuardError, KeyError, TypeError, ValueError):
-            pass
-        return cycle_bounds(now)
+    def plan(self, slug: str) -> str:
+        return str(self.get(f"/v1/organizations/{slug}").get("plan") or "inconnu")
 
-    def usage(self, slug: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
+    def project_refs(self, slug: str, ref: str) -> list[str]:
+        """Les projets de l'organisation (le quota est le sien) ; au moins celui de Kairo."""
+        body = self.get(f"/v1/organizations/{slug}/projects")
+        refs = [p["ref"] for p in body.get("projects", []) if p.get("ref")]
+        return refs or [ref]
+
+    def counts(self, ref: str, start: datetime, end: datetime) -> DayCounts:
+        """Les compteurs des journaux d'un projet entre `start` et `end` (24 h au plus)."""
+        self.log_queries += 1
         body = self.get(
-            f"/platform/organizations/{slug}/usage", start=start.isoformat(), end=end.isoformat()
+            f"/v1/projects/{ref}/analytics/endpoints/logs",
+            sql=LOGS_SQL,
+            iso_timestamp_start=iso(start),
+            iso_timestamp_end=iso(end),
         )
-        rows = body.get("usages") if isinstance(body, dict) else None
-        if not isinstance(rows, list) or not any(r.get("metric") in BY_KEY for r in rows):
-            raise GuardError("/usage : réponse sans `usages[].metric` connu (forme changée ?).")
-        return rows
-
-    def daily(self, slug: str, start: datetime, end: datetime) -> dict[str, dict[date, float]]:
-        """Série journalière brute par mesure ; vide si la route manque (projection linéaire)."""
+        rows = body.get("result") if isinstance(body, dict) else None
+        if not isinstance(rows, list) or len(rows) != 1:
+            error = str(body.get("error"))[:200] if isinstance(body, dict) else "forme inconnue"
+            raise GuardError(f"journaux de {ref} ({start:%d/%m}) illisibles : {error}")
         try:
-            body = self.get(
-                f"/platform/organizations/{slug}/usage/daily",
-                start=start.isoformat(),
-                end=end.isoformat(),
+            row = rows[0]
+            return DayCounts(
+                *(int(row[k] or 0) for k in ("requests", "sized", "body", "refused", "raw")),
+                span=min(1.0, (end - start).total_seconds() / 86_400),
             )
-        except GuardError as exc:
-            print(f"Série journalière illisible ({exc}) : projection linéaire.")
-            return {}
-        out: dict[str, dict[date, float]] = {}
-        for row in body.get("usages", []) if isinstance(body, dict) else []:
-            try:
-                day = date.fromisoformat(str(row["date"])[:10])
-                value = float(row.get("usage_original", row.get("usage", 0)) or 0)
-            except (KeyError, TypeError, ValueError):
-                continue
-            per = out.setdefault(str(row.get("metric", "")), {})
-            per[day] = per.get(day, 0.0) + value
-        return out
+        except (KeyError, TypeError, ValueError) as exc:
+            raise GuardError(f"journaux de {ref} : colonne {exc} absente (forme ?)") from exc
+
+
+def collect(
+    api: Api, refs: list[str], start: datetime, now: datetime, known: dict[date, DayCounts]
+) -> dict[date, DayCounts]:
+    """Les compteurs de chaque jour du cycle jusqu'à `now` : les jours complets déjà relevés
+    (`known`, tirés de l'état) ne sont pas relus ; aujourd'hui, jusqu'à la minute du relevé."""
+    out: dict[date, DayCounts] = {}
+    day = start
+    now = now.replace(second=0, microsecond=0)
+    while day < now:
+        nxt = min(day + timedelta(days=1), now)
+        if nxt - day == timedelta(days=1) and day.date() in known:
+            out[day.date()] = known[day.date()]
+        else:
+            total = DayCounts(span=0.0)
+            for ref in refs:
+                total = total + api.counts(ref, day, nxt)
+            out[day.date()] = total
+        day = nxt
+    return out
+
+
+def known_days(state: dict[str, Any] | None, cycle: str) -> dict[date, DayCounts]:
+    """Les jours complets déjà relevés dans ce cycle (`state.days`, des nombres seulement)."""
+    if not state or state.get("cycle") != cycle:
+        return {}
+    out = {}
+    for key, values in (state.get("days") or {}).items():
+        try:
+            out[date.fromisoformat(key)] = DayCounts(*(int(v) for v in values))
+        except (TypeError, ValueError):
+            continue
+    return out
 
 
 def read_state(client: Any) -> tuple[dict[str, Any] | None, bool]:
@@ -361,7 +492,7 @@ def read_state(client: Any) -> tuple[dict[str, Any] | None, bool]:
     except Exception as exc:  # noqa: BLE001
         print(
             f"État illisible ({type(exc).__name__}) : décision sans état "
-            "(le plus haut seuil franchi, redit chaque jour)."
+            "(le plus haut seuil franchi, redit chaque jour), tout le cycle relu."
         )
         return None, False
     row = rows[0] if rows else {}
@@ -394,13 +525,26 @@ def run(
     now = now or datetime.now(UTC)
     ref = project_ref()
     slug = api.org_slug(ref)
-    start, end = api.cycle(slug, now)
-    daily = api.daily(slug, start, end)
-    rows = readings(api.usage(slug, start, end), daily, start, end, now)
-    for r in rows:
-        print(f"{r.metric.label} : {' · '.join(describe(r))}")
+    limits = quota_limits(api.plan(slug))
+    start, end = cycle_bounds(now)
+    cycle = start.date().isoformat()
     state, sober_was = read_state(client) if client is not None else (None, False)
-    decision = decide(rows, state, start.date().isoformat(), sober_was=sober_was, now=now)
+    known = known_days(state, cycle)
+    days = collect(api, api.project_refs(slug, ref), start, now, known)
+    rows = readings(series(days), limits, start, end, now)
+    total = sum(days.values(), DayCounts(span=0.0))
+    print(
+        f"Journaux : {len(days)} jour(s) du cycle, {api.log_queries} requête(s) à l'API "
+        f"({len(known)} jour(s) déjà relevé(s)) ; {total.requests} requêtes de la passerelle, "
+        f"{max(0, total.requests - total.sized - total.refused)} sans taille, "
+        f"{total.refused} refusées (402)."
+    )
+    for r in rows:
+        print(f"{r.metric.label} (estimation) : {' · '.join(describe(r))}")
+    decision = decide(rows, state, cycle, sober_was=sober_was, now=now)
+    decision.state["days"] = {
+        d.isoformat(): c.encode() for d, c in sorted(days.items()) if d < now.date()
+    }
     print(
         f"Cycle {start:%d/%m} → {end:%d/%m} · mode sobre : {'oui' if decision.sober else 'non'} · "
         f"à annoncer : {[f'{r.metric.key} {t} %' for r, t in decision.alerts] or 'rien'}"
