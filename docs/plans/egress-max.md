@@ -51,7 +51,7 @@ non appliquée qui casse la prod ; actions du 13/12 écrites dans `docs/CHANTIER
   une clé absente effacerait le dossier ; gain ≈ 0,03-0,05 Go/mois réels. Listé dans `docs/egress.md`.
 - Images : **ABANDONNÉ** (mesuré négligeable ; URL plus longues = compromis de sécurité).
 - Raccourcis de la 233 en panne (délai, base muette) → passe complète, jamais une passe ratée.
-- Garde-fou : seuils 50/80 (fait).
+- Garde-fou : seuils 50/80 → fait par la PR #217 (autre session, `egress-garde-v1`) ; mon commit retiré (conflit).
 
 ## État
 - 01/12 : plan écrit ; inventaire (3 sous-agents Sonnet) + mesures faites ; garde-fou 50/80 fait (tests verts).

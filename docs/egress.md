@@ -43,7 +43,7 @@ Octets bruts (JSON) ; le gzip, demandé par `httpx` et `fetch`, divise le réel 
 | Ingestion (`db._fetch_by`) | 21 Mo/j (7 064 annonces revues le 28/11) ; texte = 5,7 Ko sur 7,1 Ko par ligne | **-0,5 Go/mois** (texte remplacé par son md5) | `description_md5` (233) ; une ligne dont le texte n'a pas changé est écrite sans lui |
 | Écritures du scraper (renvoi des lignes) | chaque ligne écrite revenait entière (texte compris) | **-0,05 à -0,15 Go/mois** (estimé) | `returning=minimal`, ou `id,dedupe_hash` seulement pour le catalogue ; sans migration, effet dès le déploiement |
 | Sauvegarde | 6 Mo lus par nuit légère (01/12) contre 111-205 Mo | déjà fait (#213) | rien à refaire |
-| Garde-fou | seuils 60/80 | **50/80** | e-mail ops plus tôt |
+| Garde-fou | seuils 60/80 | **50/80** | fait par la PR #217 (`egress-garde-v1`), pas ici |
 
 **Total** : ≈ 8-11 Go/mois bruts en moins (≈ 1-2 Go/mois réels après gzip), le premier poste restant
 (passe 3) divisé par plus de 30. **Qualité** : identique par construction, prouvée sur Postgres +
