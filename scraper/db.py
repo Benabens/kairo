@@ -171,7 +171,10 @@ def _chunks(items: list, size: int) -> list[list]:
 class StoredText:
     """Le texte d'une annonce tel qu'il est en base, connu par son empreinte seulement
     (`description_md5`, migration 233) : égal à un texte de même md5. Une ligne qui le garde
-    est écrite SANS sa colonne — la base garde ce texte, qui n'a jamais quitté la base."""
+    (la source n'a pas redonné de texte) est écrite SANS sa colonne : la base garde ce texte,
+    qui n'a jamais quitté la base. Un texte redonné identique, lui, repart tel quel avec
+    l'écriture (envoyer ne coûte pas d'egress) : une ligne supprimée entre-temps et recréée
+    par l'upsert le retrouve."""
 
     __slots__ = ("md5",)
 
@@ -569,11 +572,6 @@ def upsert_opportunities(
             continue
         claimed.add(prev["id"])
         merged = {**_merge(prev, row), "id": prev["id"]}
-        if (
-            isinstance(prev.get("description"), StoredText)
-            and merged.get("description") == prev["description"]
-        ):
-            merged["description"] = prev["description"]  # même texte : il reste en base
         facts = _changed(prev, merged, CATALOGUE_COLUMNS)
         reading = _changed(prev, merged, READING_COLUMNS)
         if not facts and not reading:

@@ -328,13 +328,15 @@ class DescriptionFingerprintTests(unittest.TestCase):
         self.assertIn(("opportunity", "id,description_md5"), base.selects)
         self.assertEqual(base.writes(), [])  # même texte : rien n'a changé
 
-    def test_un_texte_inchange_n_est_pas_reecrit_avec_un_autre_fait(self) -> None:
+    def test_un_texte_inchange_repart_avec_un_autre_fait_sans_etre_telecharge(self) -> None:
         base = FakeBase(BEN)
         self.scan(base, offer("A", description="un long texte"))
         report = self.scan(base, offer("A", description="un long texte", deadline="2026-12-24"))
         self.assertEqual(report.updated, 1)
         [sent] = self.catalogue_payloads(base)
-        self.assertNotIn("description", sent)
+        # Envoyé (pas d'egress) : une ligne supprimée entre la lecture et l'écriture, recréée par
+        # l'upsert, garde son texte.
+        self.assertEqual(sent["description"], "un long texte")
         self.assertEqual(sent["deadline"], "2026-12-24")
         self.assertEqual(base.offers[0]["description"], "un long texte")
 

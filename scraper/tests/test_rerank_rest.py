@@ -619,7 +619,8 @@ def dirty_of(clients, user_id: str) -> list[tuple[str, str | None]] | None:
     from scoring import ranking
 
     client = clients[1](user_id)
-    version = f"{ranking.load(client, user_id).version}:{rerank.code_fingerprint()}"
+    ranker = ranking.load(client, user_id)
+    version = f"{ranker.version}:{ranker.inputs}:{rerank.code_fingerprint()}"
     return rerank.fetch_dirty(client, version)
 
 
@@ -770,4 +771,29 @@ def test_a_shortcut_that_fails_gives_the_full_pass_not_a_failed_one(admin, clien
         dry_run=False,
     )
     assert "passe complète" in capsys.readouterr().out
+    assert full_plan(clients) == NOTHING_LEFT
+
+
+def test_a_raw_profile_change_under_the_same_version_is_read_again(admin, clients):
+    """« EEA » et « EU » donnent la même version (profil normalisé), mais l'éligibilité lit
+    parfois le brut : l'empreinte des entrées brutes fait tout relire pour ce compte."""
+    from scoring import ranking
+
+    if dirty_of(clients, OWNER_ID) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    run(clients, dry_run=False)
+    run(clients, dry_run=False)
+    assert dirty_of(clients, OWNER_ID) == []
+    client = clients[1](OWNER_ID)
+    before = ranking.load(client, OWNER_ID)
+    admin.execute(
+        "update public.profile set work_countries = array_replace(work_countries, 'EU', 'EEA') "
+        "where user_id = %s",
+        (OWNER_ID,),
+    )
+    after = ranking.load(client, OWNER_ID)
+    assert after.version == before.version and after.inputs != before.inputs
+    assert dirty_of(clients, OWNER_ID)  # tout le compte, pas rien
+    assert dirty_of(clients, ALICE_ID) == []
+    run(clients, dry_run=False)
     assert full_plan(clients) == NOTHING_LEFT

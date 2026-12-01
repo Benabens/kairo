@@ -274,6 +274,11 @@ def code_fingerprint(root: Path = ROOT) -> str:
     return digest.hexdigest()[:16]
 
 
+# Lue à l'IMPORT : le code qui tourne. Lue au premier appel, un `git pull` pendant la passe de
+# nuit du Mac scellerait des lectures de l'ancien code avec l'empreinte du nouveau.
+code_fingerprint()
+
+
 def _shortcut(what: str, call):
     """Le résultat d'un raccourci de la migration 233, ou None : migration absente, délai
     dépassé, base muette… L'appelant fait alors la passe complète, comme avant — un raccourci
@@ -511,7 +516,7 @@ def rerank_account(
         ranker = ranking.load(client, user_id)
         found = None
         if not (dry_run or top):
-            found = fetch_dirty(client, f"{ranker.version}:{code_fingerprint()}")
+            found = fetch_dirty(client, f"{ranker.version}:{ranker.inputs}:{code_fingerprint()}")
         if found is None:
             rows, dirty = fetch_readings(client), None
         else:
@@ -536,7 +541,10 @@ def rerank_account(
                 read = {r["id"] for r in rows}
                 seal(client, {oid: seen for oid, seen in dirty.items() if oid in read})
         written += len(writes) + len(fits)
-        if dry_run or ranking.load(client, user_id).version == ranker.version:
+        if dry_run:
+            break
+        again = ranking.load(client, user_id)
+        if (again.version, again.inputs) == (ranker.version, ranker.inputs):
             break
     if top:
         print_report(rows, writes, top, log)
