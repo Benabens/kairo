@@ -155,7 +155,9 @@ def test_ingestion_writes_the_catalogue_once_and_each_account_its_reading(client
     assert db.upsert_profile(clients["ben"], {"headline": "autre"}).startswith("déjà")
     rows = [
         offer("Quant Intern", score=92, score_reason="quant"),
-        offer("Senior Trader", score=0, score_reason="[écarté par règles] senior", rule_action="drop"),
+        offer(
+            "Senior Trader", score=0, score_reason="[écarté par règles] senior", rule_action="drop"
+        ),
         offer("Data Intern", score=None, score_reason=None, score_version=None),
     ]
     report = db.upsert_opportunities(clients["ben"], rows)
@@ -206,15 +208,24 @@ def test_each_account_rescoring_sees_its_own_backlog_and_its_own_private_offers(
     # Sans note pour Ben : l'offre non notée et SON ajout manuel (jamais celui d'Alice,
     # jamais l'offre écartée par ses règles).
     assert {r["title"] for r in unscored} == {"Data Intern", "Ajout manuel de Ben"}
-    assert {r["title"] for r in stale} == {"Quantitative Intern"}  # notée en v1, version courante v2
+    assert {r["title"] for r in stale} == {
+        "Quantitative Intern"
+    }  # notée en v1, version courante v2
     assert rescore.count_stale(clients["ben"], versions) == 1
     assert rescore.count_unscored(clients["ben"]) == 2
     unscored, stale = rescore.fetch_candidates(clients["alice"], versions, 50, 50, False)
-    assert {r["title"] for r in unscored} == {"Senior Trader", "Data Intern", "Ajout manuel d'Alice"}
+    assert {r["title"] for r in unscored} == {
+        "Senior Trader",
+        "Data Intern",
+        "Ajout manuel d'Alice",
+    }
     assert {r["title"] for r in stale} == {"Quantitative Intern"}
 
-    row = next(r for r in rescore.fetch_candidates(clients["alice"], versions, 50, 50, False)[0]
-               if r["title"] == "Data Intern")
+    row = next(
+        r
+        for r in rescore.fetch_candidates(clients["alice"], versions, 50, 50, False)[0]
+        if r["title"] == "Data Intern"
+    )
     # Le classement de chaque compte, lu dans SON profil (aucun champ déclaré ici : la note
     # d'intérêt est écrite telle quelle).
     from scoring import ranking
@@ -225,7 +236,10 @@ def test_each_account_rescoring_sees_its_own_backlog_and_its_own_private_offers(
     )
     assert reading(admin, ALICE_ID, "Data Intern") == (55, "moyen pour elle", None)
     admin.execute("select kind, space from public.opportunity where title = 'Data Intern'")
-    assert admin.fetchone() == ("internship", "internship")  # sa notation ne corrige pas le catalogue
+    assert admin.fetchone() == (
+        "internship",
+        "internship",
+    )  # sa notation ne corrige pas le catalogue
     rescore.make_writer(clients["ben"], "v2", ranking.load(clients["ben"], OWNER_ID))(
         row, llm.Scored(71, "correct", "job")
     )
@@ -240,10 +254,14 @@ def test_requirements_are_shared_and_eligibility_is_personal(clients, admin):
     import requirements
 
     today = date.today()
-    found = requirements.fetch_candidates(clients["ben"], days=None, kinds=(), limit=50, today=today)
+    found = requirements.fetch_candidates(
+        clients["ben"], days=None, kinds=(), limit=50, today=today
+    )
     assert "Quantitative Intern" in {r["title"] for r in found}
     assert "Senior Trader" not in {r["title"] for r in found}  # écartée par SES règles
-    assert requirements.count_candidates(clients["ben"], days=None, kinds=(), today=today) == len(found)
+    assert requirements.count_candidates(clients["ben"], days=None, kinds=(), today=today) == len(
+        found
+    )
     row = next(r for r in found if r["title"] == "Quantitative Intern")
     extracted = {"study_level": {"min": "msc", "quote": "Master's degree required"}}
     verdict = fit.assess(extracted, {"identity": {"study_level": "bsc"}}, today)
@@ -256,12 +274,31 @@ def test_requirements_are_shared_and_eligibility_is_personal(clients, admin):
     stored, fit_verdict, checked = admin.fetchone()
     assert stored == extracted and fit_verdict == verdict.verdict and checked
     # Alice lit les MÊMES exigences (fait de l'annonce) ; son éligibilité n'est pas celle de Ben.
-    mine = clients["alice"].table("my_opportunity").select("requirements,fit_verdict").eq("id", row["id"]).execute().data
+    mine = (
+        clients["alice"]
+        .table("my_opportunity")
+        .select("requirements,fit_verdict")
+        .eq("id", row["id"])
+        .execute()
+        .data
+    )
     assert mine == [{"requirements": extracted, "fit_verdict": None}]
-    done, _ = requirements.refit(clients["alice"], {"identity": {"study_level": "phd"}}, today, log=lambda _m: None)
+    done, _ = requirements.refit(
+        clients["alice"], {"identity": {"study_level": "phd"}}, today, log=lambda _m: None
+    )
     assert done == 1
-    mine = clients["alice"].table("my_opportunity").select("fit_verdict").eq("id", row["id"]).execute().data
-    assert mine[0]["fit_verdict"] == fit.assess(extracted, {"identity": {"study_level": "phd"}}, today).verdict
+    mine = (
+        clients["alice"]
+        .table("my_opportunity")
+        .select("fit_verdict")
+        .eq("id", row["id"])
+        .execute()
+        .data
+    )
+    assert (
+        mine[0]["fit_verdict"]
+        == fit.assess(extracted, {"identity": {"study_level": "phd"}}, today).verdict
+    )
     assert reading(admin, OWNER_ID, "Quantitative Intern") == (93, "quant", "keep")
 
 
@@ -282,7 +319,10 @@ def test_every_other_script_query_runs_and_stays_inside_its_account(clients, adm
     assert {r["title"] for r in requirements_report.fetch_analysed(ben)} == {"Quantitative Intern"}
     assert len(score_diff.fetch_scores(ben)) == 3  # hors offre écartée par ses règles
     assert reset_dropped_scores.fetch_scored_drops(ben) == []
-    admin.execute("update public.opportunity_user set score = 12 where rule_action = 'drop' and user_id = %s", (OWNER_ID,))
+    admin.execute(
+        "update public.opportunity_user set score = 12 where rule_action = 'drop' and user_id = %s",
+        (OWNER_ID,),
+    )
     assert titles(reset_dropped_scores.fetch_scored_drops(ben)) == {"Senior Trader"}
     assert reset_dropped_scores.fetch_scored_drops(alice) == []
 
@@ -307,7 +347,11 @@ def test_maintenance_spares_what_any_account_tracks_and_every_private_offer(clie
     import db
 
     past = (datetime.now(UTC) - timedelta(days=30)).date().isoformat()
-    for title, added_by in (("Hackathon fini", None), ("Hackathon suivi par Alice", None), ("Hackathon privé", ALICE_ID)):
+    for title, added_by in (
+        ("Hackathon fini", None),
+        ("Hackathon suivi par Alice", None),
+        ("Hackathon privé", ALICE_ID),
+    ):
         admin.execute(
             "insert into public.opportunity (dedupe_hash, title, company, kind, space, source, ends_at, added_by) "
             "values (%s, %s, 'Org', 'hackathon', 'program', 'custom:rest-test', %s, %s) returning id",
@@ -319,8 +363,12 @@ def test_maintenance_spares_what_any_account_tracks_and_every_private_offer(clie
                 (ALICE_ID, admin.fetchone()[0]),
             )
     cutoff = (datetime.now(UTC) - timedelta(days=7)).date().isoformat()
-    assert {r["title"] for r in db.fetch_expired_events(clients["ben"], cutoff)} == {"Hackathon fini"}
-    assert db.tracked_opportunity_ids(clients["ben"]) >= {offer_id(admin, "Hackathon suivi par Alice")}
+    assert {r["title"] for r in db.fetch_expired_events(clients["ben"], cutoff)} == {
+        "Hackathon fini"
+    }
+    assert db.tracked_opportunity_ids(clients["ben"]) >= {
+        offer_id(admin, "Hackathon suivi par Alice")
+    }
     # Quasi-doublons : seul le catalogue est comparé (les offres privées n'y entrent jamais).
     admin.execute(
         "insert into public.opportunity (dedupe_hash, title, company, location, source, added_by) "
@@ -344,3 +392,39 @@ def test_a_reply_is_capped_at_1000_rows_and_the_tracked_set_is_paginated(clients
     )
     assert len(clients["ben"].table("application").select("opportunity_id").execute().data) == 1000
     assert len(db.tracked_opportunity_ids(clients["ben"])) >= 1100
+
+
+def test_the_text_is_compared_by_its_fingerprint_and_never_lost(clients, admin):
+    import db
+
+    admin.execute("select to_regprocedure('public.description_md5(public.opportunity)')")
+    if admin.fetchone()[0] is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    text = "Stage en finance quantitative — Zürich, équipe « marchés » 📈\nAucun prérequis."
+    first = offer("Fingerprint Intern", description=text)
+    assert db.upsert_opportunities(clients["ben"], [first]).inserted == 1
+    # Même texte (accents, guillemets, emoji : md5 des octets UTF-8 des deux côtés) : rien.
+    report = db.upsert_opportunities(
+        clients["ben"], [offer("Fingerprint Intern", description=text)]
+    )
+    assert (report.updated, report.unchanged) == (0, 1)
+    # Un autre fait change, le texte non : la ligne est écrite, le texte reste en base.
+    report = db.upsert_opportunities(
+        clients["ben"], [offer("Fingerprint Intern", description=text, deadline="2026-12-24")]
+    )
+    assert report.updated == 1
+    admin.execute(
+        "select description, deadline::text from public.opportunity where title = %s",
+        ("Fingerprint Intern",),
+    )
+    assert admin.fetchone() == (text, "2026-12-24")
+    # Le texte change : il est écrit.
+    report = db.upsert_opportunities(
+        clients["ben"],
+        [offer("Fingerprint Intern", description=text + " Mis à jour.", deadline="2026-12-24")],
+    )
+    assert report.updated == 1
+    admin.execute(
+        "select description from public.opportunity where title = %s", ("Fingerprint Intern",)
+    )
+    assert admin.fetchone()[0] == text + " Mis à jour."
