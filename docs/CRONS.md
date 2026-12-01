@@ -108,7 +108,7 @@ Jamais une valeur secrète dans un fichier du dépôt ni dans un message. Les r�
 | `KAIRO_ALERT_FROM` | `Kairo <kairo@kairocareer.app>` (offres, Gmail ; était `alertes@` avant le 24/11/2026) | — |
 | `KAIRO_OPS_FROM` | `Kairo (ops) <ops@kairocareer.app>` (e-mails techniques au propriétaire) | — |
 | `KAIRO_UNSUB_SECRET` | secret du lien « Ne plus recevoir » (kairo-digest seulement) | Bitwarden, projet `kairo` ; **la même valeur** que la variable Vercel du projet `app` (elle vérifie les liens) |
-| `SUPABASE_ACCESS_TOKEN` | jeton d'accès personnel Supabase (kairo-digest seulement : relevé du quota) | Bitwarden, projet `kairo` — **à créer par Ben** (absent au 30/11/2026) ; sans lui, le relevé se dit désactivé et la passe reste verte (`docs/egress.md` § Garde-fou) |
+| `SUPABASE_ACCESS_TOKEN` | jeton d'accès personnel Supabase (kairo-digest seulement : relevé du quota, estimé par les journaux de l'API v1) | Bitwarden, projet `kairo` ; posé sur `kairo-digest` le 01/12/2026 ; sans lui, le relevé se dit désactivé et la passe reste verte (`docs/egress.md` § Garde-fou) |
 | `KAIRO_APP_URL` | `https://app.kairocareer.app` | variable GitHub du même nom |
 | `KAIRO_RECONCILE_APPLY` | `1` (kairo-scan seulement) | variable GitHub du même nom |
 | `ALLOWED_EMAIL` | `${{kairo-llm-worker.ALLOWED_EMAIL}}` — optionnelle, **décision de Ben** | absente sur GitHub : l'enfilement du propriétaire se sautait (comportement d'aujourd'hui, gardé si elle n'est pas posée). Posée, la file du Mac reçoit le rattrapage dès la fin du scan au lieu d'attendre le lendemain matin. |
