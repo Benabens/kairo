@@ -28,6 +28,43 @@ Les journaux (2,17 Go / 1 Go) viennent pour 83 % du même sondage (une entrée p
 après la 230), l'egress attendu est de l'ordre de 1 Go/mois, journaux ≈ 0,1 Go : l'offre gratuite
 suffit. Pro (25 $/mois, 250 Go) ne sert qu'à rouvrir la base avant le 13/12.
 
+## egress-max (02/12) : classement incrémental, texte par empreinte, écritures sans renvoi
+
+Brief `kairo-egress-max` : réduire encore, sans rien perdre (fraîcheur, couverture, classement, vitesse,
+MCP). Plan : `docs/plans/egress-max.md`. Chiffres « avant » **mesurés** en prod (lecture seule, 01-02/12 :
+tailles en SQL, journaux Railway des passes) ; « après » **estimés** tant que la 233 n'est pas appliquée
+(base en 402) : à mesurer le 13/12 (journal « N offre(s) à relire » de `kairo-scan` / `kairo-digest`).
+Octets bruts (JSON) ; le gzip, demandé par `httpx` et `fetch`, divise le réel par 5 à 10.
+
+| Poste | Avant (mesuré) | Après | Comment |
+|---|---|---|---|
+| Passe 3 du classement (`rerank.py`, lectures d'un compte) | 40 Mo par compte et par passe (propriétaire : 43 277 lectures) ; 6-8 passes/j ≈ **7-10 Go/mois** | quelques centaines de lignes par passe (offres changées + leurs groupes), **< 0,3 Go/mois** (estimé) | `kairo_rank_dirty` / `kairo_rank_seal` (233) : empreinte par lecture (ligne + groupe de doublons + kanban + version du classement + code) ; seules celles qui ont bougé sont relues et réécrites |
+| Passe 2 (élection des doublons) | 6,5 Mo par passe, 3-7 passes/j ≈ 0,6-1,4 Go/mois | sautée quand rien de ce qu'elle lit n'a bougé (passe du résumé, saisons sans scan) : **-0,2 à -0,6 Go/mois** (estimé) | `kairo_cluster_digest` + `rank_state` (233) |
+| Ingestion (`db._fetch_by`) | 21 Mo/j (7 064 annonces revues le 28/11) ; texte = 5,7 Ko sur 7,1 Ko par ligne | **-0,5 Go/mois** (texte remplacé par son md5) | `description_md5` (233) ; une ligne dont le texte n'a pas changé est écrite sans lui |
+| Écritures du scraper (renvoi des lignes) | chaque ligne écrite revenait entière (texte compris) | **-0,05 à -0,15 Go/mois** (estimé) | `returning=minimal`, ou `id,dedupe_hash` seulement pour le catalogue ; sans migration, effet dès le déploiement |
+| Sauvegarde | 6 Mo lus par nuit légère (01/12) contre 111-205 Mo | déjà fait (#213) | rien à refaire |
+| Garde-fou | seuils 60/80 | **50/80** | e-mail ops plus tôt |
+
+**Total** : ≈ 8-11 Go/mois bruts en moins (≈ 1-2 Go/mois réels après gzip), le premier poste restant
+(passe 3) divisé par plus de 30. **Qualité** : identique par construction, prouvée sur Postgres +
+PostgREST locaux : après chacun de 10 changements (titre, note refaite, suivi/abandon d'une copie au
+kanban, copie nouvelle, offre réservée, profil changé puis rétabli…), la passe incrémentale laisse
+**zéro** écriture à une passe complète (`test_after_any_change_incremental_leaves_nothing_for_a_full_pass`).
+**Vitesse** : la passe 3 du propriétaire (~20 s) tombe à quelques secondes (`kairo_rank_dirty` : 1,6-1,9 s
+à chaud en prod pour 43 277 offres, sous le délai de 8 s).
+**Sécurité de repli** : migration absente, délai dépassé ou base muette sur un raccourci → la passe
+complète d'avant, avec une ligne au journal (testé). Premier passage après la 233 : une passe complète
+par compte (rien n'est encore scellé), puis incrémental.
+
+Non fait, mesuré trop petit ou trop risqué pour ce qu'il rapporte :
+- **`dossier` hors de `shell_bundle`** (748 Ko des 1,36 Mo du propriétaire, dont `fields` 508 Ko et `page`
+  194 Ko ; 7-12 navigations/j ≈ 0,2-0,3 Go/mois bruts, ≈ 0,03-0,05 réels) : `application_save` écrit
+  `dossier = excluded.dossier`, une clé absente EFFACERAIT le dossier du copilote. À faire avec une 234 qui
+  garde le dossier quand la clé manque, `shell_bundle` sans dossier, dossier lu à l'ouverture de la fiche.
+- **`reseau_bundle.offers`** (364 Ko) : colonnes à resserrer d'après ce que le Réseau affiche (gain < 0,1 Go/mois).
+- **Images (Storage)** : 7 fiches Veille, 63 captures d'entretien : négligeable ; URL signées plus longues =
+  lien fuité valable plus longtemps (compromis de sécurité), pas fait.
+
 ## Lectures (brief B, PR egress-lectures)
 
 Novembre 2026 : 5,55 Go d'egress pour un quota de 5 Go par cycle (offre gratuite, cycle 13/11 → 13/12),
@@ -106,9 +143,7 @@ côté app : ses lectures sont déjà à la demande.
 
 ### Reste (non fait dans ce chantier)
 
-- **Classement incrémental** (poste n° 1) : la passe 3 relit tout le catalogue du compte pour recalculer
-  quelques centaines de lectures. Ne relire que les offres modifiées depuis la dernière passe demande de
-  revoir `plan_readings` (copies cachées, médianes) : chantier à part, ~70 Mo/jour bruts en jeu.
+- ~~**Classement incrémental**~~ : fait par egress-max (233), voir § egress-max.
 - **`router.refresh()` de l'Entraînement** (`question-fiche.tsx` à chaque note, `subject-panel`,
   `subjects-page`, `course-sheet`, `interview-detail`, `veille-page`, `tag-editor`) : chaque appel relit le
   layout entier (`shell_bundle` + `reseau_bundle`). Les remplacer par une relecture ciblée (`read()`) demande
