@@ -63,3 +63,5 @@ non appliquée qui casse la prod ; actions du 13/12 écrites dans `docs/CHANTIER
   (entrées brutes du profil dans l'empreinte, code lu à l'import, texte identique renvoyé). Seuils 50/80
   laissés à #217 (fusion simulée sans conflit). Tests locaux : scraper 3 805, REST 69 + app 58, app 1 560
   sur base neuve (140 migrations). Pas de CI GitHub sur scraper/ et supabase/ (désactivée).
+- 02/12 : PR #218 fusionnée (main `64c46a6d`), Railway redéployé (kairo-scan, kairo-digest, kairo-season,
+  kairo-llm-worker, kairo-copilot, kairo-apply : SUCCESS). Chantier clos ; reste la 233 le 13/12 (CHANTIERS).
