@@ -14,8 +14,10 @@ le profil, le barème ou l'annonce a changé — sans jamais rappeler une IA.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import eligibility, feasibility, top_firms
 from . import signals as signals_reader
@@ -85,6 +87,10 @@ class Ranker:
     seeker: feasibility.Seeker
     version: str
     targets: top_firms.AccountTargets | None = None
+    # Empreinte des valeurs BRUTES lues (ligne `profile`, entreprises cibles) : `version` hache
+    # le profil normalisé, l'éligibilité lit parfois le brut (« EEA » vs « EU », école citée
+    # telle qu'écrite). Les empreintes de la passe 3 incrémentale (233) en dépendent.
+    inputs: str = ""
 
     @classmethod
     def from_profile(
@@ -212,5 +218,8 @@ def target_rows(client, user_id: str) -> list[dict]:
 def load(client, user_id: str) -> Ranker:
     """Le classement du compte `user_id`, d'après sa ligne `profile` (vide = rien ne bouge) et
     SA liste d'entreprises cibles (vide = aucune : rien n'est posé d'office)."""
-    targets = top_firms.for_account(top_firms.load(), target_rows(client, user_id))
-    return Ranker.from_profile(profile_row(client, user_id), targets, institutions())
+    row, rows = profile_row(client, user_id), target_rows(client, user_id)
+    targets = top_firms.for_account(top_firms.load(), rows)
+    raw = json.dumps([row, rows], sort_keys=True, default=str, ensure_ascii=False)
+    inputs = hashlib.sha256(raw.encode()).hexdigest()[:16]
+    return replace(Ranker.from_profile(row, targets, institutions()), inputs=inputs)

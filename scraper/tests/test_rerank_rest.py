@@ -607,3 +607,193 @@ def test_the_scheduled_run_covers_every_account_not_only_the_owner(admin, client
     assert "sur 2 compte(s)" in capsys.readouterr().out
     assert readings(admin, ALICE_ID)[STAGE]["flags"] == ["niveau:trop-haut"]
     assert "niveau:trop-haut" in readings(admin, OWNER_ID)[STAGE]["flags"]  # lui aussi bachelor
+
+
+# --------------------------------------------------------------------------- #
+# Passe 3 incrémentale (migration 233) : elle doit écrire exactement ce que la passe complète
+# écrirait. Preuve : après chaque changement, la passe incrémentale réelle, puis un essai à
+# blanc COMPLET (sans empreinte) ne trouve plus rien à écrire, pour aucun compte.
+# --------------------------------------------------------------------------- #
+def dirty_of(clients, user_id: str) -> list[tuple[str, str | None]] | None:
+    import rerank
+    from scoring import ranking
+
+    client = clients[1](user_id)
+    ranker = ranking.load(client, user_id)
+    version = f"{ranker.version}:{ranker.inputs}:{rerank.code_fingerprint()}"
+    return rerank.fetch_dirty(client, version)
+
+
+def full_plan(clients) -> dict:
+    report = run(clients, dry_run=True)  # essai à blanc : toujours la passe complète
+    return {
+        "facts": report.facts,
+        "duplicates": (report.duplicates_set, report.duplicates_cleared),
+        "accounts": report.accounts,
+    }
+
+
+NOTHING_LEFT = {"facts": 0, "duplicates": (0, 0), "accounts": {OWNER_ID: 0, ALICE_ID: 0}}
+
+
+def offer_id(admin, company: str) -> str:
+    admin.execute("select id from public.opportunity where company = %s", (company,))
+    return admin.fetchone()[0]
+
+
+def test_incremental_needs_nothing_once_everything_is_read(admin, clients):
+    if dirty_of(clients, OWNER_ID) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    run(clients, dry_run=False)
+    assert dirty_of(clients, OWNER_ID) == []
+    assert dirty_of(clients, ALICE_ID) == []
+    assert full_plan(clients) == NOTHING_LEFT
+
+
+def test_a_changed_kept_row_is_read_again_with_its_whole_group(admin, clients):
+    if dirty_of(clients, OWNER_ID) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    kept = str(offer_id(admin, "Amazon.com"))
+    # Une note d'IA refaite sur la ligne gardée (le worker remet la lecture « à recalculer ») :
+    # ses copies en dépendent, la ligne et ses trois copies sont relues, rien d'autre.
+    admin.execute(
+        "update public.opportunity_user set score = 70, score_reason = 'note 70', "
+        "base_score = null, base_reason = null, rank_version = null "
+        "where user_id = %s and opportunity_id = %s",
+        (OWNER_ID, kept),
+    )
+    admin.execute(
+        "select id::text from public.opportunity where id = %s or duplicate_of = %s", (kept, kept)
+    )
+    group = {r[0] for r in admin.fetchall()}
+    found = dirty_of(clients, OWNER_ID)
+    assert len(group) == 4  # la ligne gardée et ses trois copies
+    assert {oid for oid, seen in found if seen is not None} == group
+    assert {oid for oid, _seen in found} == group
+    assert dirty_of(clients, ALICE_ID) == []  # elle ne voit pas cette annonce
+    run(clients, dry_run=False, facts=False)
+    assert readings(admin, OWNER_ID)[(AMAZON, "Amazon.com")]["base"] == 70
+    assert full_plan(clients) == NOTHING_LEFT
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        # Catalogue : un titre change (faits relus, clé de doublon changée, groupe réélu).
+        "update public.opportunity set title = title || ' (2027)' where company = 'Amazon.com'",
+        "update public.opportunity set title = replace(title, ' (2027)', '') "
+        "where company = 'Amazon.com'",
+        # Une copie notée à nouveau par l'IA (lecture remise « à recalculer »).
+        "update public.opportunity_user set score = 61, score_reason = 'note 61', "
+        "base_score = null, base_reason = null, rank_version = null "
+        f"where user_id = '{OWNER_ID}' and opportunity_id = "
+        "(select id from public.opportunity where company = 'Amazon Web Services')",
+        # Le kanban : une copie suivie, puis plus suivie.
+        "insert into public.application (user_id, opportunity_id) select "
+        f"'{OWNER_ID}', id from public.opportunity where company = 'Amazon'",
+        f"delete from public.application where user_id = '{OWNER_ID}' and opportunity_id = "
+        "(select id from public.opportunity where company = 'Amazon')",
+        # Une nouvelle copie d'une annonce déjà là (LinkedIn) : élue copie, puis cachée.
+        "insert into public.opportunity (space, kind, title, company, location, url, "
+        "dedupe_hash, source, scraped_at) values ('internship', 'internship', "
+        "'Software Engineering Intern', 'Snap Inc.', 'Dublin, County Dublin, Ireland', "
+        "'https://jobs.example/rk-snap-copy', 'rk-rest-snap-copy', 'linkedin', "
+        "'2026-11-30T06:00:00+00:00')",
+        # Visibilité : l'annonce de la page carrières Acme réservée au propriétaire, puis rouverte.
+        "update public.opportunity set owner_only = true where company = 'Acme'",
+        "update public.opportunity set owner_only = false where company = 'Acme'",
+        # Le profil d'un compte : sa version change, tout est relu pour lui.
+        f"update public.profile set languages = '{{en}}' where user_id = '{OWNER_ID}'",
+        f"update public.profile set languages = '{{fr,en}}' where user_id = '{OWNER_ID}'",
+    ],
+)
+def test_after_any_change_incremental_leaves_nothing_for_a_full_pass(admin, clients, change):
+    if dirty_of(clients, OWNER_ID) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    admin.execute(change)
+    run(clients, dry_run=False)
+    assert full_plan(clients) == NOTHING_LEFT
+    # Ce que la passe vient d'écrire a changé de contexte : relu une fois, rien n'y change,
+    # empreinte posée — puis plus rien à relire.
+    again = run(clients, dry_run=False)
+    assert again.accounts == {OWNER_ID: 0, ALICE_ID: 0}
+    assert dirty_of(clients, OWNER_ID) == [] and dirty_of(clients, ALICE_ID) == []
+
+
+def test_the_duplicate_election_is_skipped_when_nothing_it_reads_moved(admin, clients):
+    import rerank
+
+    client = clients[0]
+    if rerank._rpc_or_none(client, "kairo_cluster_digest", {"p_code": "x"}) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    run(clients, dry_run=False)
+    with mock.patch.object(rerank, "plan_duplicates", side_effect=AssertionError("relu")):
+        assert rerank.refresh_duplicates(client, dry_run=False) == (0, 0)
+    # Une annonce perd son texte : ce que lit l'élection a bougé, elle est refaite.
+    admin.execute("update public.opportunity set description = null where company = 'Snap'")
+    with mock.patch.object(rerank, "plan_duplicates", wraps=rerank.plan_duplicates) as plan:
+        rerank.refresh_duplicates(client, dry_run=False)
+    assert plan.call_count == 1
+    admin.execute("update public.opportunity set description = %s where company = 'Snap'", (TEXT,))
+    run(clients, dry_run=False)
+    assert full_plan(clients) == NOTHING_LEFT
+
+
+class _Broken:
+    """Un client dont les raccourcis de la 233 tombent en panne (délai dépassé)."""
+
+    def __init__(self, client) -> None:
+        self._client = client
+
+    def rpc(self, name: str, params: dict):
+        if name in {"kairo_rank_dirty", "kairo_cluster_digest", "kairo_rank_seal"}:
+            raise RuntimeError("57014: canceling statement due to statement timeout")
+        return self._client.rpc(name, params)
+
+    def __getattr__(self, name: str):
+        return getattr(self._client, name)
+
+
+def test_a_shortcut_that_fails_gives_the_full_pass_not_a_failed_one(admin, clients, capsys):
+    import rerank
+
+    if dirty_of(clients, OWNER_ID) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    admin.execute(
+        "update public.opportunity set title = title || ' (2027)' where company = 'Amazon.com'"
+    )
+    client, client_for = clients
+    rerank.run(
+        _Broken(client),
+        [OWNER_ID, ALICE_ID],
+        client_for=lambda user_id: _Broken(client_for(user_id)),
+        log=lambda _m: None,
+        dry_run=False,
+    )
+    assert "passe complète" in capsys.readouterr().out
+    assert full_plan(clients) == NOTHING_LEFT
+
+
+def test_a_raw_profile_change_under_the_same_version_is_read_again(admin, clients):
+    """« EEA » et « EU » donnent la même version (profil normalisé), mais l'éligibilité lit
+    parfois le brut : l'empreinte des entrées brutes fait tout relire pour ce compte."""
+    from scoring import ranking
+
+    if dirty_of(clients, OWNER_ID) is None:
+        pytest.skip("migration 233 non appliquée à cette base")
+    run(clients, dry_run=False)
+    run(clients, dry_run=False)
+    assert dirty_of(clients, OWNER_ID) == []
+    client = clients[1](OWNER_ID)
+    before = ranking.load(client, OWNER_ID)
+    admin.execute(
+        "update public.profile set work_countries = array_replace(work_countries, 'EU', 'EEA') "
+        "where user_id = %s",
+        (OWNER_ID,),
+    )
+    after = ranking.load(client, OWNER_ID)
+    assert after.version == before.version and after.inputs != before.inputs
+    assert dirty_of(clients, OWNER_ID)  # tout le compte, pas rien
+    assert dirty_of(clients, ALICE_ID) == []
+    run(clients, dry_run=False)
+    assert full_plan(clients) == NOTHING_LEFT

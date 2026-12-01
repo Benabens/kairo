@@ -14,12 +14,14 @@ compte au nom duquel le client agit. Les offres ajoutées à la main par un comp
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from postgrest import ReturnMethod
 from supabase import Client, ClientOptions, create_client
 
 import local_secrets
@@ -73,8 +75,14 @@ _WRITE_CHUNK = 200  # lignes par POST
 # Champs de contenu nullables : une re-scrape qui ne les fournit plus (date ou
 # salaire disparus du listing) ne doit pas écraser une valeur connue par NULL.
 _PRESERVE_IF_NONE = [
-    "description", "salary_min", "salary_max", "currency", "posted_at", "deadline",
-    "starts_at", "ends_at",
+    "description",
+    "salary_min",
+    "salary_max",
+    "currency",
+    "posted_at",
+    "deadline",
+    "starts_at",
+    "ends_at",
 ]
 
 
@@ -105,9 +113,7 @@ def get_client(acting_for: str | None = None) -> Client:
     named = (os.environ.get("KAIRO_USER_EMAIL") or "").strip().lower()
     user_id = acting_for or (routing.user_id_for(client, named) if named else owner)
     if user_id:
-        client = create_client(
-            url, key, options=ClientOptions(headers={"x-kairo-user": user_id})
-        )
+        client = create_client(url, key, options=ClientOptions(headers={"x-kairo-user": user_id}))
     client.kairo_user_id = user_id
     # Seules les passes du propriétaire corrigent un fait du catalogue (kind, espace)
     # d'après un LLM : la notation d'un autre compte n'écrit que SA lecture.
@@ -143,7 +149,9 @@ def update_offer(
     """
     facts, reading = personal.split(payload)
     if facts and (shared_fact or getattr(client, "kairo_is_owner", False)):
-        client.table("opportunity").update(facts).eq("id", opportunity_id).execute()
+        client.table("opportunity").update(facts, returning=ReturnMethod.minimal).eq(
+            "id", opportunity_id
+        ).execute()
     if reading:
         personal.write(client, [{"opportunity_id": opportunity_id, **reading}])
 
@@ -160,11 +168,67 @@ def _chunks(items: list, size: int) -> list[list]:
     return [items[i : i + size] for i in range(0, len(items), size)]
 
 
+class StoredText:
+    """Le texte d'une annonce tel qu'il est en base, connu par son empreinte seulement
+    (`description_md5`, migration 233) : égal à un texte de même md5. Une ligne qui le garde
+    (la source n'a pas redonné de texte) est écrite SANS sa colonne : la base garde ce texte,
+    qui n'a jamais quitté la base. Un texte redonné identique, lui, repart tel quel avec
+    l'écriture (envoyer ne coûte pas d'egress) : une ligne supprimée entre-temps et recréée
+    par l'upsert le retrouve."""
+
+    __slots__ = ("md5",)
+
+    def __init__(self, md5: str) -> None:
+        self.md5 = md5
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, StoredText):
+            return self.md5 == other.md5
+        if isinstance(other, str):
+            return hashlib.md5(other.encode("utf-8", "surrogatepass")).hexdigest() == self.md5
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self.md5)
+
+    def __repr__(self) -> str:
+        return f"StoredText({self.md5[:8]}…)"
+
+
+def _texts(client: Client, ids: list[str]) -> dict[str, str | StoredText | None]:
+    """Le texte de ces offres du catalogue — par son empreinte quand la base la donne
+    (migration 233 absente : le texte lui-même, comme avant)."""
+    out: dict[str, str | StoredText | None] = {}
+    for chunk in _chunks(ids, _SELECT_CHUNK):
+        if not getattr(client, "kairo_md5_missing", False):
+            try:
+                rows = (
+                    (client.table("opportunity").select("id,description_md5").in_("id", chunk))
+                    .execute()
+                    .data
+                )
+            except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
+                # Migration absente : le texte, désormais. Autre panne : le texte, cette fois.
+                if ranking.column_missing(exc):
+                    client.kairo_md5_missing = True  # type: ignore[attr-defined]
+            else:
+                for r in rows or []:
+                    md5 = r["description_md5"]
+                    out[r["id"]] = StoredText(md5) if md5 else None
+                continue
+        rows = client.table("opportunity").select("id,description").in_("id", chunk).execute().data
+        out.update({r["id"]: r["description"] for r in rows or []})
+    return out
+
+
 def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]:
     """Offres du CATALOGUE indexées par `column`, avec la lecture du compte du client
-    (colonnes comparées + `id`). Les offres privées d'un compte ne se rapprochent jamais."""
+    (colonnes comparées + `id`). Les offres privées d'un compte ne se rapprochent jamais.
+
+    Le texte de l'annonce n'est pas téléchargé : son empreinte suffit à dire s'il a changé
+    (`StoredText`) — avant, chaque annonce revue par le scan ramenait son texte entier."""
     out: dict[str, dict] = {}
-    cols = ",".join(["id", *OPPORTUNITY_COLUMNS])
+    cols = ",".join(["id", *(c for c in OPPORTUNITY_COLUMNS if c != "description")])
     for chunk in _chunks(values, _SELECT_CHUNK):
         res = (
             client.table(personal.VIEW)
@@ -175,6 +239,9 @@ def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]
         )
         for row in res.data:
             out[row[column]] = row
+    texts = _texts(client, [row["id"] for row in out.values()]) if out else {}
+    for row in out.values():
+        row["description"] = texts.get(row["id"])
     return out
 
 
@@ -354,6 +421,13 @@ def _merge(prev: dict, new: dict) -> dict:
 _URL_CONSTRAINTS = ("opportunity_url_key", "opportunity_catalog_url_key")
 
 
+def _upsert(client: Client, rows: list[dict] | dict, key: str) -> list[dict]:
+    """Upsert au catalogue qui ne relit que ce dont `_save_catalogue` a besoin (avant : chaque
+    ligne écrite revenait en entier, texte de l'annonce compris)."""
+    query = client.table("opportunity").upsert(rows, on_conflict=key)
+    return query.select("id,dedupe_hash").execute().data
+
+
 def _save_catalogue(
     client: Client, rows: list[dict], report: UpsertReport, bucket: str, key: str
 ) -> dict[str, str]:
@@ -366,27 +440,29 @@ def _save_catalogue(
         for r in data or []:
             saved[r["dedupe_hash"]] = r["id"]
 
-    for chunk in _chunks(rows, _WRITE_CHUNK):
+    # Un texte gardé tel qu'en base (`StoredText`) ne part pas : la base le garde. Ces lignes
+    # vont dans des lots à part — dans un lot, une colonne absente d'une ligne y serait NULL.
+    kept = [row for row in rows if isinstance(row.get("description"), StoredText)]
+    sent = [row for row in rows if not isinstance(row.get("description"), StoredText)]
+    for chunk in [*_chunks(sent, _WRITE_CHUNK), *_chunks(kept, _WRITE_CHUNK)]:
         # Seules les colonnes FOURNIES partent : une colonne absente garde sa valeur en base.
-        payloads = [{c: row[c] for c in columns if c in row} for row in chunk]
+        payloads = [
+            {c: row[c] for c in columns if c in row and not isinstance(row[c], StoredText)}
+            for row in chunk
+        ]
         try:
-            keep(client.table("opportunity").upsert(payloads, on_conflict=key).execute().data)
+            keep(_upsert(client, payloads, key))
         except Exception:
             for row in payloads:
                 try:
-                    keep(client.table("opportunity").upsert(row, on_conflict=key).execute().data)
+                    keep(_upsert(client, row, key))
                 except Exception as exc:  # noqa: BLE001 — on journalise, le run continue
                     # Cas rare : l'url de la ligne appartient déjà à une AUTRE
                     # ligne (contrainte unique). On réécrit sans toucher l'url.
                     if any(name in str(exc) for name in _URL_CONSTRAINTS) and "url" in row:
                         try:
                             retry = {k: v for k, v in row.items() if k != "url"}
-                            keep(
-                                client.table("opportunity")
-                                .upsert(retry, on_conflict=key)
-                                .execute()
-                                .data
-                            )
+                            keep(_upsert(client, retry, key))
                             continue
                         except Exception as exc2:  # noqa: BLE001
                             exc = exc2
@@ -468,9 +544,7 @@ def upsert_opportunities(
     if any(_has_reading(r) for r in rows):
         personal.user_of(client)  # compte inconnu : on refuse AVANT d'écrire quoi que ce soit
     existing = _fetch_by(client, "dedupe_hash", [r["dedupe_hash"] for r in rows])
-    unmatched_urls = [
-        r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")
-    ]
+    unmatched_urls = [r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")]
     by_url = _fetch_by(client, "url", unmatched_urls) if unmatched_urls else {}
     still_unmatched = [url for url in unmatched_urls if url not in by_url]
     by_posting = _fetch_by_posting(client, still_unmatched) if still_unmatched else {}
@@ -510,11 +584,23 @@ def upsert_opportunities(
 
     report.inserted = len(new_rows)
     report.updated = len(changed_rows) + len(url_rows) + len(reading_only)
-    _save(client, new_rows, report, "inserted", "dedupe_hash",
-          readings=[r for r in new_rows if _has_reading(r)])
+    _save(
+        client,
+        new_rows,
+        report,
+        "inserted",
+        "dedupe_hash",
+        readings=[r for r in new_rows if _has_reading(r)],
+    )
     for bucket_rows, key in ((changed_rows, "dedupe_hash"), (url_rows, "id")):
-        _save(client, bucket_rows, report, "updated", key,
-              readings=[r for r in bucket_rows if r["_reading_changed"]])
+        _save(
+            client,
+            bucket_rows,
+            report,
+            "updated",
+            key,
+            readings=[r for r in bucket_rows if r["_reading_changed"]],
+        )
     personal.write(client, [{"opportunity_id": r["id"], **_reading(r)} for r in reading_only])
     return report
 
@@ -522,8 +608,15 @@ def upsert_opportunities(
 # Ce qui, dans scraper/profile.yaml, décrit BEN (sa recherche, ses entreprises, ses lieux) —
 # le reste du fichier est du vocabulaire de règles, valable pour tout le monde.
 _OWNER_PROFILE_KEYS = (
-    "headline", "global_context", "domains", "priority_companies", "core_keywords",
-    "keywords", "exclude_keywords", "locations", "exclude_locations",
+    "headline",
+    "global_context",
+    "domains",
+    "priority_companies",
+    "core_keywords",
+    "keywords",
+    "exclude_keywords",
+    "locations",
+    "exclude_locations",
 )
 
 
@@ -572,14 +665,16 @@ def upsert_profile(client: Client, profile: dict) -> str:
     res = client.table("profile").select("id").eq("user_id", user_id).limit(1).execute()
     if res.data:
         return "déjà en base — conservé (les réglages de l'app font foi)"
-    client.table("profile").insert({
-        "user_id": user_id,
-        "headline": str(profile.get("headline", "")).strip(),
-        "keywords": list(profile.get("keywords", [])),
-        "exclude_keywords": list(profile.get("exclude_keywords", [])),
-        "locations": list(profile.get("locations", [])),
-        "alert_threshold": int(profile.get("alert_threshold", 75)),
-    }).execute()
+    client.table("profile").insert(
+        {
+            "user_id": user_id,
+            "headline": str(profile.get("headline", "")).strip(),
+            "keywords": list(profile.get("keywords", [])),
+            "exclude_keywords": list(profile.get("exclude_keywords", [])),
+            "locations": list(profile.get("locations", [])),
+            "alert_threshold": int(profile.get("alert_threshold", 75)),
+        }
+    ).execute()
     return "créé depuis profile.yaml"
 
 
@@ -657,9 +752,9 @@ def delete_opportunities(client: Client, ids: list[str]) -> int:
 # --------------------------------------------------------------------------- #
 @dataclass
 class DedupeReport:
-    groups: int = 0          # groupes contenant des quasi-doublons
-    merged: int = 0          # lignes supprimées (variantes fusionnées)
-    kept_tracked: int = 0    # variantes conservées car suivies au kanban
+    groups: int = 0  # groupes contenant des quasi-doublons
+    merged: int = 0  # lignes supprimées (variantes fusionnées)
+    kept_tracked: int = 0  # variantes conservées car suivies au kanban
     examples: list[str] = field(default_factory=list)
 
 
@@ -722,8 +817,11 @@ def _fuzzy_candidates(client: Client) -> list[dict]:
     ids = [r["id"] for r in grouped]
     for i in range(0, len(ids), 100):
         for d in (
-            client.table("opportunity").select("id,description").in_("id", ids[i : i + 100])
-            .execute().data
+            client.table("opportunity")
+            .select("id,description")
+            .in_("id", ids[i : i + 100])
+            .execute()
+            .data
         ):
             lengths[d["id"]] = len(d.get("description") or "")
     return [{**r, "description_len": lengths.get(r["id"], 0)} for r in grouped]
@@ -779,8 +877,11 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
             if variant_locs:
                 # Le texte du gagnant seulement, lu au moment d'y apposer la trace.
                 desc = (
-                    client.table("opportunity").select("description").eq("id", winner["id"])
-                    .execute().data
+                    client.table("opportunity")
+                    .select("description")
+                    .eq("id", winner["id"])
+                    .execute()
+                    .data
                 )
                 new_desc = variant_note(desc[0]["description"] if desc else None, variant_locs)
                 client.table("opportunity").update({"description": new_desc}).eq(

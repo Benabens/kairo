@@ -43,6 +43,7 @@ from pathlib import Path
 
 import yaml
 from dotenv import load_dotenv
+from postgrest import ReturnMethod
 
 from deadlines_llm import _fold
 from scoring import top_firms
@@ -473,7 +474,8 @@ def _read_greenhouse_forms(client, limit: int = 100) -> int:
         except Exception:  # noqa: BLE001 — le prochain scan réessaie, aucune règle inventée
             continue
         client.table("opportunity").update(
-            {"form_questions": facts["questions"], "form_flags": facts["flags"]}
+            {"form_questions": facts["questions"], "form_flags": facts["flags"]},
+            returning=ReturnMethod.minimal,
         ).eq("id", row["id"]).execute()
         written += 1
     return written

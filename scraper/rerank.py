@@ -31,14 +31,17 @@ ne font rien tant que ce premier recalcul n'a pas eu lieu.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 
 from dotenv import load_dotenv
+from postgrest import ReturnMethod
 
 import db
 import personal
@@ -62,6 +65,22 @@ _READING_SELECT = (
 )
 _PRIVATE_SELECT = "id,title,location,description,requirements"
 _READING_KEYS = ("score", "score_reason", *ranking.RANK_COLUMNS)
+# Passe 3 incrémentale (migration 233) : au-delà de tant d'offres à relire, toutes les offres
+# du compte par pages (moins de requêtes que par identifiants) ; identifiants par requête GET.
+_DIRTY_FULL = 5000
+_ID_CHUNK = 150
+_SEAL_CHUNK = 5000
+_CLUSTERS = "clusters"  # clé de `rank_state` : empreinte de la dernière élection des doublons
+# Ce dont dépendent les passes 2 et 3 en plus des données : leur code et les fichiers qu'il lit.
+# Une mise en ligne qui change l'un d'eux fait tout relire une fois.
+_CODE_FILES = (
+    "rerank.py",
+    "dedupe.py",
+    "fit.py",
+    "sources/research.py",
+    "top_firms.yaml",
+    "research_programs.yaml",
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -243,6 +262,40 @@ def _pages(build: Callable[[], object], page: int = _PAGE) -> list[dict]:
     return [row for batch in _iter_pages(build, page) for row in batch]
 
 
+@cache
+def code_fingerprint(root: Path = ROOT) -> str:
+    """Empreinte du code du classement et des doublons (et des fichiers qu'il lit) : elle entre
+    dans les empreintes de la migration 233, pour qu'un code changé fasse tout relire."""
+    scoring = (f"scoring/{path.name}" for path in (root / "scoring").glob("*.py"))
+    digest = hashlib.sha256()
+    for name in sorted({*_CODE_FILES, *scoring}):
+        path = root / name  # absent (image incomplète) : compté comme tel, jamais d'arrêt
+        digest.update(name.encode() + b"\0" + (path.read_bytes() if path.exists() else b"") + b"\0")
+    return digest.hexdigest()[:16]
+
+
+# Lue à l'IMPORT : le code qui tourne. Lue au premier appel, un `git pull` pendant la passe de
+# nuit du Mac scellerait des lectures de l'ancien code avec l'empreinte du nouveau.
+code_fingerprint()
+
+
+def _shortcut(what: str, call):
+    """Le résultat d'un raccourci de la migration 233, ou None : migration absente, délai
+    dépassé, base muette… L'appelant fait alors la passe complète, comme avant — un raccourci
+    en panne coûte des octets, jamais une note."""
+    try:
+        return call()
+    except Exception as exc:  # noqa: BLE001 — APIError de postgrest, ou erreur du pilote
+        if not ranking.function_missing(exc):
+            print(f"  ⚠ {what} indisponible ({str(exc)[:160]}) : passe complète")
+        return None
+
+
+def _rpc_or_none(client, name: str, params: dict):
+    """`.data` de la fonction, ou None (voir `_shortcut`)."""
+    return _shortcut(name, lambda: client.rpc(name, params).execute().data)
+
+
 def _set_facts(client, rows: list[dict]) -> None:
     for i in range(0, len(rows), _WRITE):
         client.rpc("kairo_catalogue_facts_set", {"p_rows": rows[i : i + _WRITE]}).execute()
@@ -313,7 +366,28 @@ def refresh_facts(
 
 
 def refresh_duplicates(client, *, dry_run: bool, pending: Pending | None = None) -> tuple[int, int]:
-    """Passe 2. (lignes nouvellement cachées, lignes rendues visibles)."""
+    """Passe 2. (lignes nouvellement cachées, lignes rendues visibles).
+
+    L'élection est une fonction de ce qu'elle lit (et du code) : quand la base dit que rien
+    n'en a bougé depuis la dernière (`kairo_cluster_digest`, migration 233), elle rendrait les
+    mêmes doublons — le catalogue n'est pas relu. L'empreinte est prise AVANT la lecture : ce
+    qui change pendant la passe sera relu à la suivante."""
+    digest = (
+        None
+        if dry_run
+        else _rpc_or_none(client, "kairo_cluster_digest", {"p_code": code_fingerprint()})
+    )
+    if digest is not None:
+        stored = _shortcut(
+            "rank_state",
+            lambda: (
+                (client.table("rank_state").select("digest").eq("key", _CLUSTERS).limit(1))
+                .execute()
+                .data
+            ),
+        )
+        if stored and stored[0]["digest"] == digest:
+            return 0, 0
     rows = _pages(
         lambda: client.table("opportunity").select(_CLUSTER_SELECT).is_("added_by", "null")
     )
@@ -336,6 +410,23 @@ def refresh_duplicates(client, *, dry_run: bool, pending: Pending | None = None)
     changes = plan_duplicates(rows, described)
     if not dry_run:
         _set_facts(client, changes)
+        if digest is not None:
+            _shortcut(
+                "rank_state",
+                lambda: (
+                    client.table("rank_state")
+                    .upsert(
+                        {
+                            "key": _CLUSTERS,
+                            "digest": digest,
+                            "updated_at": datetime.now(UTC).isoformat(),
+                        },
+                        on_conflict="key",
+                        returning=ReturnMethod.minimal,
+                    )
+                    .execute()
+                ),
+            )
     elif pending is not None:
         pending.duplicate_of.update({c["id"]: c["duplicate_of"] for c in changes})
     hidden = sum(1 for c in changes if c["duplicate_of"])
@@ -352,9 +443,44 @@ def fetch_readings(client) -> list[dict]:
         texts = _pages(
             lambda: client.table(personal.VIEW).select(_PRIVATE_SELECT).not_.is_("added_by", "null")
         )
-        own = {t["id"]: signals.read(t) for t in texts}
-        rows = [{**r, "signals": own[r["id"]]} if r["id"] in own else r for r in rows]
+        rows = _with_own_facts(rows, texts)
     return rows
+
+
+def _with_own_facts(rows: list[dict], texts: list[dict]) -> list[dict]:
+    own = {t["id"]: signals.read(t) for t in texts}
+    return [{**r, "signals": own[r["id"]]} if r["id"] in own else r for r in rows]
+
+
+def _by_ids(client, select: str, ids: list[str]) -> list[dict]:
+    out: list[dict] = []
+    for i in range(0, len(ids), _ID_CHUNK):
+        chunk = ids[i : i + _ID_CHUNK]
+        out.extend(client.table(personal.VIEW).select(select).in_("id", chunk).execute().data or [])
+    return out
+
+
+def fetch_dirty(client, version: str) -> list[tuple[str, str | None]] | None:
+    """Les offres du compte à relire et leurs groupes de doublons (`kairo_rank_dirty`,
+    migration 233) : [(id, empreinte)], l'empreinte vide pour une offre qui ne fait que
+    compléter son groupe. None : migration absente."""
+    data = _rpc_or_none(client, "kairo_rank_dirty", {"p_version": version})
+    return None if data is None else [(row[0], row[1]) for row in data]
+
+
+def fetch_readings_of(client, ids: list[str]) -> list[dict]:
+    """`fetch_readings` restreint à ces offres (passe incrémentale)."""
+    rows = _by_ids(client, _READING_SELECT, ids)
+    private = [r["id"] for r in rows if r.get("added_by")]
+    return _with_own_facts(rows, _by_ids(client, _PRIVATE_SELECT, private)) if private else rows
+
+
+def seal(client, seen: dict[str, str]) -> None:
+    """Pose les empreintes lues avant le calcul sur les lectures du compte (migration 233).
+    Un lot non posé est seulement relu à la passe suivante."""
+    pairs = [{"id": k, "seen": v} for k, v in seen.items()]
+    for i in range(0, len(pairs), _SEAL_CHUNK):
+        _rpc_or_none(client, "kairo_rank_seal", {"p_seen": pairs[i : i + _SEAL_CHUNK]})
 
 
 def fetch_tracked(client, user_id: str) -> set[str]:
@@ -379,20 +505,46 @@ def rerank_account(
 
     Le compte peut modifier son profil pendant que la passe écrit (plusieurs secondes sur un
     gros compte) : elle est rejouée tant que le profil relu à la fin n'est plus celui du
-    début, pour ne jamais laisser un classement calculé sur un profil déjà remplacé."""
+    début, pour ne jamais laisser un classement calculé sur un profil déjà remplacé.
+
+    Incrémentale (migration 233) : seules les offres dont l'empreinte a bougé sont relues,
+    avec leurs groupes de doublons, et seules elles peuvent être réécrites — une offre dont
+    rien n'a bougé recevrait la lecture qu'elle a déjà. Essai à blanc et compte-rendu : la
+    passe complète, comme avant."""
     written = 0
     for _ in range(_MAX_ACCOUNT_PASSES):
         ranker = ranking.load(client, user_id)
-        rows = fetch_readings(client)
+        found = None
+        if not (dry_run or top):
+            found = fetch_dirty(client, f"{ranker.version}:{ranker.inputs}:{code_fingerprint()}")
+        if found is None:
+            rows, dirty = fetch_readings(client), None
+        else:
+            dirty = {oid: seen for oid, seen in found if seen is not None}
+            ids = [oid for oid, _seen in found]
+            many = len(ids) > _DIRTY_FULL
+            rows = fetch_readings(client) if many else fetch_readings_of(client, ids)
+            log(f"  {len(dirty)} offre(s) à relire ({len(ids)} avec leurs doublons)")
         if pending is not None:
             rows = pending.apply(rows, "signals", "duplicate_of")
         writes = plan_readings(rows, ranker, fetch_tracked(client, user_id))
         fits = plan_eligibility(rows, ranker)
+        if dirty is not None:
+            writes = [w for w in writes if w["opportunity_id"] in dirty]
+            fits = [w for w in fits if w["opportunity_id"] in dirty]
         if not dry_run:
             personal.write(client, writes, user_id=user_id)
             personal.write(client, fits, user_id=user_id)
+            if dirty:
+                # Seulement les offres effectivement lues et calculées : une offre sortie de la
+                # vue entre-temps n'a pas eu sa lecture, elle ne reçoit pas d'empreinte.
+                read = {r["id"] for r in rows}
+                seal(client, {oid: seen for oid, seen in dirty.items() if oid in read})
         written += len(writes) + len(fits)
-        if dry_run or ranking.load(client, user_id).version == ranker.version:
+        if dry_run:
+            break
+        again = ranking.load(client, user_id)
+        if (again.version, again.inputs) == (ranker.version, ranker.inputs):
             break
     if top:
         print_report(rows, writes, top, log)

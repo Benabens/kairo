@@ -26,7 +26,10 @@ SQL = Path(__file__).resolve().parents[2] / "supabase"
 MIGRATION = SQL / "migrations/165_cv_prep.sql"
 ROLLBACK = SQL / "rollback/165_cv_prep_down.sql"
 # Les migrations qui dépendent de la 165 se retirent avant elle (ordre inverse).
-LATER_ROLLBACKS = [SQL / "rollback/198_cv_discussion_down.sql"]
+LATER_ROLLBACKS = [
+    SQL / "rollback/227_subjects_down.sql",  # subject_cv_line pointe vers cv_line
+    SQL / "rollback/198_cv_discussion_down.sql",
+]
 
 # Ce que fait l'app (app/src/lib/cv/db.ts) : la personne écrit ses lignes sous son jeton.
 ADD = "insert into public.cv_line (position, kind, section, text) values (%s, %s, %s, %s) returning id"

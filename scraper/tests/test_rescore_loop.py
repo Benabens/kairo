@@ -105,11 +105,11 @@ class WriterTests(unittest.TestCase):
             self._table = name
             return self
 
-        def update(self, payload):
+        def update(self, payload, **_options):
             self.written.setdefault(self._table, []).append(payload)
             return self
 
-        def upsert(self, payload, on_conflict=""):
+        def upsert(self, payload, on_conflict="", **_options):
             self.written.setdefault(self._table, []).extend(payload)
             return self
 

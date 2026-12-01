@@ -44,6 +44,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import httpx
+from postgrest import ReturnMethod
 
 import personal
 from notify import digest, unsubscribe
@@ -376,7 +377,9 @@ def _journal(client, sent: int, errors: list[str], now: datetime) -> None:
             if line not in errors and not str(line).startswith(_QUOTA_LINE)
         ]
         fields["errors"] = [*before, *errors][:30]
-    client.table("scrape_run").update(fields).eq("id", runs[0]["id"]).execute()
+    client.table("scrape_run").update(fields, returning=ReturnMethod.minimal).eq(
+        "id", runs[0]["id"]
+    ).execute()
 
 
 def run(

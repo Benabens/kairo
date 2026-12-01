@@ -130,7 +130,7 @@ class _Writes:
         assert name == "source_seen"
         return self
 
-    def upsert(self, rows, on_conflict=None):
+    def upsert(self, rows, on_conflict=None, **_options):
         self.calls.append((rows, on_conflict))
         return self
 
