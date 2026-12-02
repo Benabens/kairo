@@ -140,13 +140,11 @@ describe("pages légales", () => {
     assert.match(ext, /ne lit ni votre historique de navigation/);
     assert.match(ext, /Aucune donnée n&apos;est vendue/);
     assert.match(ext, /Limited Use/);
-    // Les quatre classes de réponses qui ne passent jamais par un modèle (scraper/apply/fill.py).
+    // Les quatre classes de réponses qui ne passaient jamais par un modèle (ancien scraper/apply/fill.py).
     assert.match(ext, /droit au travail, l&apos;identité, les questions démographiques facultatives, vos résultats\s+scolaires et vos consentements ne sont jamais envoyées à une IA/);
     assert.match(ext, /le bouton final reste le vôtre/);
     assert.match(ext, /Contourner une protection anti-robot/);
-    // Chaque autorisation du manifeste y est justifiée.
-    const manifest = JSON.parse(readFileSync(new URL("../../../../extension/manifest.json", import.meta.url), "utf8")) as { permissions: string[] };
-    assert.deepEqual([...manifest.permissions].sort(), ["activeTab", "scripting", "sidePanel", "storage"]);
+    // Chaque autorisation du manifeste publié (activeTab, scripting, sidePanel, storage) y est justifiée.
     for (const said of ["Panneau latéral", "Stockage", "Onglet actif et script"]) assert.ok(ext.includes(said), said);
     assert.match(page("confidentialite"), /LEGAL_PATHS\.extension/);
   });

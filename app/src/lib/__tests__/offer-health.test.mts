@@ -1,11 +1,10 @@
 /** Offres retirées (migration 125) et « en process » par entreprise (126) — modules purs :
- * ce que la fiche, l'Inbox, la file « À envoyer » et le copilote en disent. Test réel du 17/10. */
+ * ce que la fiche et l'Inbox en disent. Test réel du 17/10. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 const H = await import("../offer-health");
 const P = await import("../company-process");
-const Q = await import("../send-queue");
 const { NO_APPLY } = await import("../types");
 
 describe("offre retirée : lecture et mots", () => {
@@ -55,31 +54,6 @@ describe("en process par entreprise : alias explicites seulement", () => {
     assert.equal(P.processLine(qrt), "En process chez QRT depuis le 12 oct. · OA envoyé");
     assert.equal(P.processLine({ ...qrt, note: null }), "En process chez QRT depuis le 12 oct.");
     assert.equal(P.confirmQuestion(qrt), "Tu es déjà en process chez QRT (depuis le 12 oct.). Préparer quand même une nouvelle candidature ?");
-  });
-});
-
-type Card = Parameters<typeof Q.sendQueue>[0][number];
-function card(id: string, company: string): Card {
-  return {
-    id, title: `Poste ${id}`, company, url: "https://job-boards.greenhouse.io/acme/jobs/1", source: "ats:greenhouse:acme", score: 80, deadline: null,
-    application: { id: `app-${id}`, opportunityId: id, status: "saved", appliedAt: null, lastContactAt: null, nextAction: null, nextActionDate: null, notes: null, ...NO_APPLY, applyStatus: null },
-  } as unknown as Card;
-}
-
-describe("file « À envoyer » : retirées et entreprises en process", () => {
-  it("une offre retirée sort de la file", () => {
-    const facts = { dead: { expired: { at: "2026-10-17T06:00:00Z", reason: "http_gone" as const, evidence: "HTTP 404" } } };
-    const rows = Q.sendQueue([card("dead", "Flow Traders"), card("ok", "Optiver")], {}, facts);
-    assert.deepEqual(rows.map((r) => r.id), ["ok"]);
-  });
-
-  it("une entreprise en process : la ligne reste visible, hors du lot, avec la raison", () => {
-    const processes = P.parseCompanyProcesses([{ id: "p1", company: "QRT", since: "2026-10-12", note: null, keys: ["qrt", "qube research technologies"] }]);
-    const rows = Q.sendQueue([card("qrt", "Qube Research & Technologies"), card("ok", "Optiver")], {}, {}, undefined, processes);
-    assert.deepEqual(rows.map((r) => r.id), ["ok", "qrt"]);
-    assert.deepEqual(Q.queuePlan(rows).now, ["app-ok"]);
-    assert.deepEqual(Q.heldRows(rows).map((r) => r.id), ["qrt"]);
-    assert.equal(Q.queueRowNote(rows[1]), "Hors file · en process chez QRT depuis le 12 oct. : confirme depuis la fiche");
   });
 });
 

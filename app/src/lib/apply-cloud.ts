@@ -90,10 +90,10 @@ export function jobView(job: ApplyJob): JobView {
     return { title, line: doing, tone: "active" };
   }
   if (job.status === "cancelled") return { title, line: "Annulé.", tone: "muted" };
-  // Arrêté sur un obstacle que le copilote lève : UNE phrase, la sienne (jamais « recopie à la main »).
+  // Arrêté sur un obstacle que la personne lève devant la page : UNE phrase, la sienne.
   const over = handover(job);
   if (job.status === "failed") return { title, line: over?.line ?? job.message ?? "N'a pas abouti. Réessaie dans un moment.", tone: over ? "warn" : "error" };
-  if (job.status === "needs_human") return { title, line: over?.line ?? job.message ?? "À finir avec le copilote.", tone: "warn" };
+  if (job.status === "needs_human") return { title, line: over?.line ?? job.message ?? "À finir sur la page de l'employeur.", tone: "warn" };
   if (job.kind === "plan") return { title, line: "Dossier prêt à relire.", tone: "ok" };
   if (job.kind === "send") return { title, line: "Candidature envoyée.", tone: "ok" };
   const r = job.result ?? {};
@@ -104,28 +104,29 @@ export function jobView(job: ApplyJob): JobView {
 }
 
 /**
- * « À finir avec le copilote » (chantier 3) : le cloud ne laisse jamais sans issue. Quand
+ * « À finir sur la page » (chantier 3) : le cloud ne laisse jamais sans issue. Quand
  * l'exécuteur s'arrête pour une raison que la personne lève en étant devant la page —
  * protection anti-robot, champ introuvable, étape inconnue, connexion demandée, plateforme que
- * le cloud ne gère pas, formulaire injoignable, essai planté, envoi fermé — le copilote prend le
- * relais : il rouvre l'annonce dans son navigateur, avec le dossier déjà préparé.
+ * le cloud ne gère pas, formulaire injoignable, essai planté, envoi fermé — elle finit sur la
+ * page de l'employeur, elle-même ou avec Claude, son dossier déjà préparé (le copilote, qui
+ * prenait ce relais, est retiré le 02/12/2026).
  * Pas quand l'issue est ailleurs (quota, profil à remplir, dossier à relancer), ni après un
  * envoi interrompu, qui ne se rejoue jamais.
  */
 const HANDOVER_LINES: Record<string, string> = {
-  captcha: "La page a une protection anti-robot : le cloud s'arrête là. Finis avec le copilote — ton dossier est prêt, tu passes la protection et tu envoies.",
-  handover: "Le cloud n'a pas su aller au bout de ce formulaire. Finis avec le copilote : il rouvre l'annonce et y écrit ton dossier, tu relis et tu envoies.",
-  send_closed: "Kairo n'envoie pas à ta place. Finis avec le copilote : il rouvre l'annonce, y écrit ton dossier, et c'est toi qui cliques sur Envoyer.",
-  unsupported: "Le cloud ne sait pas préparer ce formulaire. Candidate avec le copilote : il ouvre l'annonce et remplit ce qu'il reconnaît.",
-  unreachable: "Le cloud n'a pas pu joindre le formulaire. Essaie avec le copilote : il l'ouvre dans ton navigateur.",
-  login_required: "Ce site demande de se connecter : le cloud ne le fait pas à ta place. Connecte-toi, puis finis avec le copilote.",
-  crash: "L'essai du cloud n'a pas abouti. Finis avec le copilote : il rouvre l'annonce et y écrit ton dossier.",
+  captcha: "La page a une protection anti-robot : le cloud s'arrête là. Ton dossier est prêt : finis sur la page de l'employeur, toi-même ou avec Claude.",
+  handover: "Le cloud n'a pas su aller au bout de ce formulaire. Ton dossier est prêt : finis sur la page de l'employeur, toi-même ou avec Claude.",
+  send_closed: "Kairo n'envoie pas à ta place. Ton dossier est prêt : c'est toi qui cliques sur Envoyer, sur la page de l'employeur.",
+  unsupported: "Le cloud ne sait pas préparer ce formulaire. Candidate sur la page de l'employeur, toi-même ou avec Claude.",
+  unreachable: "Le cloud n'a pas pu joindre le formulaire. Ouvre-le dans ton navigateur et candidate là, toi-même ou avec Claude.",
+  login_required: "Ce site demande de se connecter : le cloud ne le fait pas à ta place. Connecte-toi, puis finis sur la page, toi-même ou avec Claude.",
+  crash: "L'essai du cloud n'a pas abouti. Ton dossier est prêt : finis sur la page de l'employeur, toi-même ou avec Claude.",
 };
 
 export function handover(job: ApplyJob): { line: string } | null {
   if (job.status !== "needs_human" && job.status !== "failed") return null;
   const reason = job.result?.reason;
-  // Travail d'avant les raisons : « à toi de finir » vaut le copilote ; un échec sans raison, non.
+  // Travail d'avant les raisons : « à toi de finir » vaut un relais ; un échec sans raison, non.
   if (reason === undefined) return job.status === "needs_human" ? { line: HANDOVER_LINES.handover } : null;
   const line = HANDOVER_LINES[reason];
   return line ? { line } : null;
@@ -141,17 +142,17 @@ export interface CloudActions {
   /** Dernier essai à blanc terminé SUR CE dossier (même empreinte), s'il existe. */
   lastDryRun: ApplyJob | null;
   /**
-   * « Finir avec le copilote » : le cloud a fait sa part (dossier vérifié, il reste à envoyer) ou
+   * « À finir sur la page » : le cloud a fait sa part (dossier vérifié, il reste à envoyer) ou
    * s'est arrêté sur un obstacle que la personne lève devant la page. La phrase dit lequel.
    */
-  copilot: { line: string } | null;
+  finish: { line: string } | null;
 }
 
-const READY_TO_SEND = "Dossier vérifié sur la page. Envoie-le avec le copilote : il rouvre l'annonce et y écrit ton dossier, et c'est toi qui cliques sur Envoyer.";
+const READY_TO_SEND = "Dossier vérifié sur la page. C'est toi qui envoies : ouvre l'annonce et candidate, toi-même ou avec Claude.";
 
 /**
- * L'envoi par le cloud est-il proposé ? NON en v1 (décision de Ben du 07/10, docs/COPILOT-SPEC.md
- * § 13 : « le cloud ne clique pas ») : presque tous les formulaires ont une protection
+ * L'envoi par le cloud est-il proposé ? NON en v1 (décision de Ben du 07/10 : « le cloud ne
+ * clique pas ») : presque tous les formulaires ont une protection
  * anti-robot, un envoi demandé ici finirait en « à toi de finir ». Le travail `send` reste dans
  * le modèle ; l'ouvrir demande ce drapeau ET l'interrupteur de l'exécuteur (docs/APPLY-CLOUD.md).
  */
@@ -172,10 +173,10 @@ export function cloudActions(
   const sent = app.applyStatus === "submitted" || app.applyStatus === "submitting";
   let sendHint: string | null = null;
   // Le cloud ne clique pas sur Envoyer (décision du 07/10) : quand le dossier est vérifié, ou quand
-  // son dernier travail s'est arrêté, c'est le copilote qui finit — jamais « recopie à la main ».
+  // son dernier travail s'est arrêté, la phrase dit à la personne comment finir sur la page.
   const latest = jobs[0] ?? null;
   const stopped = latest && !busy ? handover(latest) : null;
-  const copilot = sent || busy ? null : (stopped ?? (!sendOpen && approved && clean ? { line: READY_TO_SEND } : null));
+  const finish = sent || busy ? null : (stopped ?? (!sendOpen && approved && clean ? { line: READY_TO_SEND } : null));
   if (sendOpen && !sent && prepared) {
     if (!approved) sendHint = "Pour envoyer : relis et valide le dossier, puis lance un essai à blanc.";
     else if (!clean) sendHint = lastDryRun ? "Pour envoyer : règle les écarts, puis relance un essai à blanc." : "Pour envoyer : lance d'abord un essai à blanc de ce dossier.";
@@ -186,6 +187,6 @@ export function cloudActions(
     canSend: sendOpen && !busy && approved && clean,
     sendHint: busy ? null : sendHint,
     lastDryRun,
-    copilot,
+    finish,
   };
 }

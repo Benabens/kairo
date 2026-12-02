@@ -90,9 +90,6 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     "deadlines": (320, 50),
     "requirements": (600, 340),
     "apply_plan": (4000, 1600),
-    # Une tâche du copilote : le choix groupé des listes + au plus un brouillon
-    # (docs/COPILOT-SPEC.md § 17.1 ; mesure : docs/COPILOT.md).
-    "copilot": (9000, 800),
     # Une note de la Capture : règles + schéma (≈ 1 800 tokens), jusqu'à 150 contacts connus,
     # la note (6 000 caractères au plus) ; sortie bornée à 2 000. Majorant, non mesuré.
     "capture_extract": (6000, 700),

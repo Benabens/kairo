@@ -28,14 +28,11 @@ export function ApplyCloud({
   opp,
   app,
   dryRunRequest = 0,
-  onCopilot,
 }: {
   opp: Opportunity;
   app: Application;
   /** Compteur incrémenté par l'action principale de la fiche (« Lancer un essai à blanc »). */
   dryRunRequest?: number;
-  /** « Finir avec le copilote » : rouvre l'annonce dans le navigateur de la personne, dossier prêt. */
-  onCopilot?: () => void;
 }) {
   const store = useAppStore();
   const [jobs, setJobs] = useState<ApplyJob[] | null>(null);
@@ -164,18 +161,13 @@ export function ApplyCloud({
         </div>
       ) : (
         <div className="cloud-actions">
-          {actions.copilot && onCopilot ? (
-            <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={onCopilot}>
-              Finir avec le copilote
-            </button>
-          ) : null}
           {actions.canSend ? (
             <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={() => setConfirming(true)}>
               Envoyer la candidature…
             </button>
           ) : null}
           {actions.canDryRun ? (
-            <button type="button" className={`btn btn-sm ${actions.canSend || (actions.copilot && onCopilot) ? "btn-ghost" : "btn-primary"}`} disabled={pending} onClick={() => void request("dry_run")}>
+            <button type="button" className={`btn btn-sm ${actions.canSend ? "btn-ghost" : "btn-primary"}`} disabled={pending} onClick={() => void request("dry_run")}>
               {actions.lastDryRun ? "Relancer un essai à blanc" : "Lancer un essai à blanc"}
             </button>
           ) : null}
@@ -196,8 +188,8 @@ export function ApplyCloud({
           ) : null}
         </div>
       )}
-      {/* La phrase du copilote, sauf si la ligne du dernier travail la dit déjà. */}
-      {actions.copilot && onCopilot && !confirming && actions.copilot.line !== view?.line ? <p className="cloud-hint">{actions.copilot.line}</p> : null}
+      {/* Comment finir sur la page, sauf si la ligne du dernier travail le dit déjà. */}
+      {actions.finish && !confirming && actions.finish.line !== view?.line ? <p className="cloud-hint">{actions.finish.line}</p> : null}
       {actions.sendHint && !confirming ? <p className="cloud-hint">{actions.sendHint}</p> : null}
     </section>
   );

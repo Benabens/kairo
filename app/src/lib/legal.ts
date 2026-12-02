@@ -107,8 +107,8 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
   },
   {
     name: "Railway Corp.",
-    role: "serveur qui remplit les formulaires de candidature (Candidater), prépare les réponses du copilote, exécute la notation par l'IA et lit les e-mails reçus à une adresse de suivi",
-    data: "dossier de candidature validé (CV, réponses), le temps du remplissage ; profil candidat et questions du formulaire, le temps de préparer les réponses du copilote ; textes des offres à noter ; un e-mail de recruteur, le temps de sa lecture",
+    role: "serveur qui prépare et essaie les dossiers de candidature (Candidater), exécute la notation par l'IA et lit les e-mails reçus à une adresse de suivi",
+    data: "dossier de candidature (CV, réponses) et questions du formulaire, le temps de le préparer et de l'essayer ; textes des offres à noter ; un e-mail de recruteur, le temps de sa lecture",
     location: "États-Unis ou Union européenne selon la région du service (clauses contractuelles types)",
     address: "548 Market St PMB 68956, San Francisco, CA 94104, États-Unis",
     url: "https://railway.com",
@@ -177,7 +177,10 @@ export const LEGAL_PATHS = {
   cgu: "/legal/cgu",
   privacy: "/legal/confidentialite",
   cookies: "/legal/cookies",
-  /** Confidentialité de l'extension Chrome du copilote (lien de sa fiche du Chrome Web Store). */
+  /**
+   * Confidentialité de l'extension Chrome du copilote (lien de sa fiche du Chrome Web Store) :
+   * le copilote est retiré (02/12/2026), la page reste tant que la fiche du Store est en ligne.
+   */
   extension: "/legal/extension",
 } as const;
 

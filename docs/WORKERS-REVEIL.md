@@ -11,7 +11,7 @@ de journal).
   `apply_job` : insertion, retour à `queued`/`waiting`, `run_after` déplacé) envoie
   `pg_notify('kairo_jobs', {"t","k","b","due"})` — table, genre, backend, heure à venir. Ni
   compte, ni identifiant, ni contenu.
-- **`scraper/wakeup.py`** : chaque boucle (llm : principale + voie rapide ; copilote ; apply)
+- **`scraper/wakeup.py`** : chaque boucle (llm : principale + voie rapide ; apply ; copilote jusqu'au 02/12/2026)
   écoute le canal sur UNE connexion Postgres (`KAIRO_LISTEN_DB_URL`, sinon `SUPABASE_DB_URL` ;
   **pooler en mode session, port 5432** — le mode transaction (6543) ne garde pas un LISTEN).
   Réveil dans la seconde ; sans notification, **un seul regard toutes les 5 min** (filet,
@@ -28,7 +28,7 @@ de journal).
 
 ## Mesure (banc local, `scraper/bench/egress_workers.py`)
 
-Les quatre boucles du worker Railway (llm principale + voie rapide, copilote, apply), file
+Les boucles du worker Railway (llm principale + voie rapide, apply ; copilote jusqu'au 02/12), file
 vide, 30/11 :
 
 | | requêtes/h | octets/jour | prise d'une note de la Capture |
@@ -47,7 +47,7 @@ en-têtes sont plus lourds, d'où l'estimation de la PR à ~0,8 Ko par requête.
 1. Appliquer la migration **230** (additive ; retour : `supabase/rollback/230_job_notify_down.sql`).
 2. Variable **`KAIRO_LISTEN_DB_URL`** = l'URL du *Session pooler* (même forme que
    `SUPABASE_DB_URL` du service `kairo-backup`, `docs/BACKUP.md` § 3) :
-   - Railway : services `kairo-llm-worker`, `kairo-copilot`, `kairo-apply` (redéploiement
+   - Railway : services `kairo-llm-worker`, `kairo-apply` (`kairo-copilot` arrêté le 02/12) (redéploiement
      automatique) ;
    - Mac : secret `KAIRO_LISTEN_DB_URL` dans Bitwarden (projet kairo), créé par un script qui ne
      l'affiche jamais (`bws secret create`).
@@ -58,7 +58,7 @@ en-têtes sont plus lourds, d'où l'estimation de la PR à ~0,8 Ko par requête.
    ```sh
    cd ~/Projects/kairo
    OWNER=$(grep '^ALLOWED_EMAIL=' app/.env.local | cut -d= -f2- | tr -d "\"'")
-   for a in capture-worker copilot-worker llm-worker mail-sync; do
+   for a in capture-worker llm-worker mail-sync; do
      launchctl bootout gui/$(id -u)/com.ben.kairo-$a 2>/dev/null
      sed "s|__ALLOWED_EMAIL__|$OWNER|" scraper/com.ben.kairo-$a.plist \
        > ~/Library/LaunchAgents/com.ben.kairo-$a.plist

@@ -59,7 +59,7 @@ par compte (rien n'est encore scellé), puis incrémental.
 Non fait, mesuré trop petit ou trop risqué pour ce qu'il rapporte :
 - **`dossier` hors de `shell_bundle`** (748 Ko des 1,36 Mo du propriétaire, dont `fields` 508 Ko et `page`
   194 Ko ; 7-12 navigations/j ≈ 0,2-0,3 Go/mois bruts, ≈ 0,03-0,05 réels) : `application_save` écrit
-  `dossier = excluded.dossier`, une clé absente EFFACERAIT le dossier du copilote. À faire avec une 234 qui
+  `dossier = excluded.dossier`, une clé absente EFFACERAIT le dossier de la candidature. À faire avec une migration qui
   garde le dossier quand la clé manque, `shell_bundle` sans dossier, dossier lu à l'ouverture de la fiche.
 - **`reseau_bundle.offers`** (364 Ko) : colonnes à resserrer d'après ce que le Réseau affiche (gain < 0,1 Go/mois).
 - **Images (Storage)** : 7 fiches Veille, 63 captures d'entretien : négligeable ; URL signées plus longues =

@@ -6,7 +6,6 @@
  * avec les colonnes Postgres (snake_case) le jour où l'on branchera Supabase.
  */
 
-import type { FieldClass, Widget, WriteReason, WriteStatus } from "./copilot";
 import type { Eligibility } from "./eligibility";
 import type { CoverageReport } from "./coverage";
 import type { OrgKind, RelationKind } from "./reseau/types";
@@ -137,7 +136,7 @@ export interface DossierField {
   answered?: boolean;
   /** Champ sensible : où la réponse vit dans apply/profile.yaml. */
   profileKey?: string | null;
-  /* Dossier V2 (copilote, docs/COPILOT-SPEC.md § 6.1) : tous absents d'un dossier V1. */
+  /* Dossier V2 (copilote, docs/archive/copilote/COPILOT-SPEC.md § 6.1) : tous absents d'un dossier V1. */
   /** Clé de la question dans le relevé de la page (JSON `survey_key`). */
   surveyKey?: string;
   /** Pilote reconnu sur la page. */
@@ -153,6 +152,45 @@ export interface DossierField {
   /** Clés du planificateur non typées ici (role, wanted…) : conservées telles quelles. */
   extras?: Record<string, unknown>;
 }
+
+/* Champs d'un dossier V2 écrits par l'ancien copilote (retiré le 02/12/2026) : gardés pour lire les dossiers déjà en base. */
+/** Pilote reconnu sur le contrôle (spec § 8.2) ; `unknown` = contrôle vu, aucun pilote. */
+export type Widget =
+  | "text"
+  | "textarea"
+  | "native_select"
+  | "radio_group"
+  | "checkbox"
+  | "checkbox_group"
+  | "react_select"
+  | "combobox_remote"
+  | "phone_intl"
+  | "file"
+  | "date_parts"
+  | "chosen"
+  | "dropdown_custom"
+  | "contenteditable"
+  | "unknown";
+
+/** Classe d'une question : décide qui a le droit d'y répondre (spec § 6.1, § 7.2). */
+export type FieldClass = "plain" | "free_text" | "work_auth" | "eeo" | "attestation";
+
+/** Résultat de l'écriture RELUE d'un champ dans la page. */
+export type WriteStatus = "ok" | "failed" | "skipped";
+
+/** Pourquoi une écriture n'a pas eu lieu ou pas pris (codes stables, jamais une valeur). */
+export type WriteReason =
+  | "not_found" //      contrôle introuvable sur la page
+  | "hidden" //         contrôle invisible ou hors écran : jamais écrit
+  | "no_option" //      aucune option de la liste ne correspond
+  | "ambiguous" //      plusieurs options candidates : aucune choisie
+  | "no_driver" //      contrôle inconnu
+  | "no_mark" //        champ incertain dont la marque n'a pas pu être posée : pas écrit
+  | "occupied" //       la page porte déjà une valeur que ni le dossier ni le copilote n'y ont mise : jamais écrasée
+  | "forbidden" //      mot de passe, paiement, captcha, bouton final
+  | "verify_failed" //  la relecture ne montre pas la valeur voulue
+  | "no_file" //        document absent de l'appareil
+  | "error";
 
 /** Statut d'un champ après un essai de l'exécuteur (apply_runner.py). */
 export type RunnerFieldStatus =

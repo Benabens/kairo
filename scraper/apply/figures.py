@@ -1,4 +1,4 @@
-"""Copilote — les chiffres d'un texte rédigé (test réel du 13/10, point 23).
+"""Remplissage des dossiers — les chiffres d'un texte rédigé (test réel du 13/10, point 23).
 
 Constat : un brouillon collé dans un formulaire citait « 37k lines » et « 35 career boards »,
 que la personne avait retirés de son CV — sa banque de réponses n'avait pas suivi. Un chiffre

@@ -36,7 +36,7 @@ import {
   type ApplySensitive,
   type YesNo,
 } from "@/lib/apply-profile";
-import { DocumentControl } from "@/components/copilot/documents";
+import { DocumentControl } from "@/components/documents/documents";
 import { GradeTables } from "./grade-tables";
 import { ResearchList } from "./research-list";
 
@@ -75,13 +75,13 @@ export function ApplyProfileSection() {
     };
   }, []);
 
-  // Arrivée depuis le copilote (« Ajouter une publication ») : la section se charge après la
+  // Arrivée par l'ancre (« Ajouter une publication ») : la section se charge après la
   // page, le navigateur ne l'a pas trouvée — on y va une fois qu'elle est là.
   useEffect(() => {
     if (loaded && window.location.hash === `#${RESEARCH_ANCHOR}`) document.getElementById(RESEARCH_ANCHOR)?.scrollIntoView({ block: "start" });
   }, [loaded]);
 
-  // Compte propriétaire : son profil candidat vit sur son Mac. Le copilote peut l'envoyer ici
+  // Compte propriétaire : son profil candidat vit sur son Mac. Il peut l'envoyer ici
   // (« Ajouter une publication ») : la section lui dit où écrire.
   if (loaded?.owner) {
     return (
@@ -206,7 +206,7 @@ export function ApplyProfileSection() {
       </Row>
 
       <Row label="CV" help="Un PDF de 5 Mo au plus. Joint à chaque candidature.">
-        {/* Le même document que dans Copilote › Documents : un dépôt fait là se lit ici. */}
+        {/* Le même document que dans Profil candidat › Documents : un dépôt fait là se lit ici. */}
         <DocumentControl kind="cv" onChange={(present) => edit({ ...profile, documents: { cv_general: present ? CV_NAME : "" } })} />
       </Row>
 

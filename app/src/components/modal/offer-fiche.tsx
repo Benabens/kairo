@@ -11,7 +11,7 @@
  * gras, liens) sans jamais insérer ni exécuter le HTML de l'employeur (`lib/annonce-text.ts`).
  */
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ApplyCloud } from "./apply-cloud";
@@ -23,23 +23,17 @@ import { ResearchSection } from "./research-section";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
-import { AgedCopyNotice, CompanyProcessLine, ProcessConfirm, RetiredNotice, useOfferExpiry } from "./offer-state";
-import { localToday, processOf } from "@/lib/company-process";
-import { reapplyQuestion, standingOf } from "@/lib/company-history";
+import { AgedCopyNotice, CompanyProcessLine, RetiredNotice, useOfferExpiry } from "./offer-state";
+import { processOf } from "@/lib/company-process";
 import { entreprisesHref } from "@/lib/company-book";
 import { CompanyHistoryLine } from "@/components/history/company-history";
 import { ApplyQueuePanel } from "@/components/history/apply-queue";
 import { useAdaptedOffers } from "@/components/cv/use-adapted";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
-import { PairExtension } from "@/components/copilot/pair-extension";
 import { OfficialForm } from "@/components/modal/official-form";
 import { AnnonceText } from "@/components/ui/annonce-text";
 import { Tile } from "@/components/ui/atoms";
-import { AGGREGATOR_LABELS, aggregatorOf, loginFirst, platformOfOffer } from "@/lib/ats";
-import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
-import { nothingToOpen } from "@/lib/official-form";
 import { leaveOverlay } from "@/lib/offer-nav";
-import { takeFicheAction } from "@/lib/fiche-intent";
 import { opensElsewhere } from "@/lib/offer-route";
 import type { OfferExpiry } from "@/lib/offer-health";
 import { presentedOfferFacts } from "@/lib/offer-presentation";
@@ -62,10 +56,9 @@ import {
   formatRelative,
   formatSalary,
 } from "@/lib/format";
-import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
+import { useAppState, useAppStore } from "@/lib/store";
 import type { ActivityType, ApplicationStatus, OpportunityWithApplication } from "@/lib/types";
 import { LevierFromOffer } from "@/components/leviers/levier-from-offer";
-import { read } from "@/lib/read";
 
 /** « Préparer l'entretien » (Mon CV) : dès qu'une réponse est arrivée, jusqu'à l'offre. */
 const PREP_STATUSES = new Set<ApplicationStatus>(["replied", "interview", "offer"]);
@@ -124,20 +117,10 @@ export function OfferFiche({
   // Sélecteur d'étape du Parcours et liaison au Réseau : ouverts à la demande (actions).
   const [stepPicker, setStepPicker] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
-  const [pairOpen, setPairOpen] = useState(false);
-  /** « Candidater avec le copilote » est en cours : un second clic ne crée pas un second remplissage. */
-  const copilotBusy = useRef(false);
   // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
   const [focusRequest, setFocusRequest] = useState(0);
-  // « En process » dans l'entreprise (126) : formulaire ouvert par le menu « Plus » (compteur),
-  // question avant le copilote, et la réponse « Préparer quand même » pour le prochain envoi.
+  // « En process » dans l'entreprise (126) : formulaire ouvert par le menu « Plus » (compteur).
   const [processEdit, setProcessEdit] = useState(0);
-  const [processAsk, setProcessAsk] = useState<{ message?: string } | null>(null);
-  const processConfirmed = useRef(false);
-  // Délai de recandidature pas écoulé, ou règle de saison avec une candidature déjà partie
-  // (historique par entreprise, 150-151) : la question avant le copilote, jamais un blocage.
-  const [reapplyAsk, setReapplyAsk] = useState<{ message: string } | null>(null);
-  const reapplyConfirmed = useRef(false);
   const [dryRunRequest, setDryRunRequest] = useState(0);
   // Carte suivie : le texte de l'annonce se lit à la demande (replié en bas de la fiche).
   const [annonceOpen, setAnnonceOpen] = useState(false);
@@ -149,15 +132,11 @@ export function OfferFiche({
     setLinkOpen(false);
     setFocusRequest(0);
     setProcessEdit(0);
-    setProcessAsk(null);
-    processConfirmed.current = false;
-    setReapplyAsk(null);
-    reapplyConfirmed.current = false;
     setAnnonceOpen(false);
     setAnnonceWanted(false);
   }, [open, opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Annonce retirée (passe de nuit, 125) : lue à l'ouverture ; le copilote ne la prépare plus.
+  // Annonce retirée (passe de nuit, 125) : lue à l'ouverture ; Kairo ne la prépare plus.
   const expiry = useOfferExpiry(open ? opp.id : null, initialExpiry);
 
   // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à l'ouverture de la
@@ -201,8 +180,8 @@ export function OfferFiche({
   const stepColor = stepCol?.colorVar ?? "var(--st-archived)";
   const cloud = venueOf(state) === "cloud";
   const ficheActs = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp), cloud });
-  // Une offre retirée ne s'ouvre plus dans le copilote : le bandeau dit pourquoi.
-  const actions = expiry ? { ...ficheActs, copilot: false } : ficheActs;
+  // Une offre retirée : plus de formulaire officiel à régler, le bandeau dit pourquoi.
+  const actions = expiry ? { ...ficheActs, officialForm: false } : ficheActs;
   const process = processOf(opp.company, state.companyProcesses);
   const place = opp.remote || presented.location.trim() ? cityOf({ ...opp, location: presented.location }) : "";
   const Title = variant === "page" ? "h1" : "h2";
@@ -282,103 +261,6 @@ export function OfferFiche({
         );
         return;
       }
-      case "open_copilot": {
-        if (copilotBusy.current) return;
-        // Déjà en process dans l'entreprise (126) : la question d'abord, jamais en silence.
-        if (processOf(company, state.companyProcesses) && !processConfirmed.current) {
-          setProcessAsk({});
-          return;
-        }
-        // Trop tôt pour repostuler (délai de l'annonce ou le sien), ou une candidature par saison : la question d'abord.
-        const day = localToday();
-        const standing = standingOf(company, oppId, selectHistoryIndex(state), state.postingRules[oppId], { title: opp.title, kind: opp.kind });
-        const tooEarly = standing ? reapplyQuestion(standing, day) : null;
-        if (tooEarly && !reapplyConfirmed.current) {
-          setReapplyAsk({ message: tooEarly });
-          return;
-        }
-        const confirmInProcess = processConfirmed.current;
-        processConfirmed.current = false;
-        const confirmReapply = reapplyConfirmed.current;
-        reapplyConfirmed.current = false;
-        // Tout de suite : le clic a été pris (l'extension est cherchée, puis le remplissage créé).
-        copilotBusy.current = true;
-        const pending = toast.loading(`${company} · préparation du copilote…`);
-        // Le résultat REMPLACE ce toast d'attente (même identifiant). Le fermer puis en ouvrir un
-        // autre ne marche pas quand la réponse arrive dans l'instant — sans extension, justement :
-        // l'attente restait affichée pour toujours et masquait le message (série du 13/10, point 15).
-        // Un type explicite (réussite / échec) : sans lui le toast garderait son état « en attente »
-        // — la roue qui tourne, et aucune fermeture automatique.
-        const done = (message: string): void => void toast.success(message, { id: pending });
-        const failed = (message: string, help?: { label: string; url: string }): void => {
-          // Avec une action (« Guide d'installation », « Comment la recharger ») : le temps de la lire et de cliquer.
-          toast.error(message, { id: pending, ...(help ? { duration: 12_000, action: { label: help.label, onClick: () => window.open(help.url, "_blank", "noopener,noreferrer") } } : {}) });
-        };
-        // Eightfold, Workday, Oracle : le site demande un compte candidat avant le formulaire.
-        const gated = loginFirst(platformOfOffer(opp));
-        void (async () => {
-          // L'extension d'abord : sans elle rien n'est créé, pas même la candidature d'une offre
-          // pas encore suivie (elle ne part pas en Wishlist pour rien).
-          const ready = await copilotReady();
-          if (!ready.ok) {
-            // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
-            if (ready.signedOut) setPairOpen(true);
-            return failed(ready.message, ready.help);
-          }
-          // Offre pas encore suivie : la candidature se crée maintenant (Wishlist), puis s'ouvre.
-          const fresh = !app;
-          if (fresh) store.follow(oppId);
-          const target = app?.id ?? store.getState().applications[oppId]?.id;
-          if (!target) return failed("Cette offre n'a pas pu être ajoutée à ta Wishlist. Réessaie dans un instant.");
-          // Offre vue sur un agrégateur dont on ne connaît pas le formulaire officiel : le copilote
-          // n'aurait rien à remplir là-bas. La candidature existe, la fiche montre « Formulaire
-          // officiel » ; rien n'est ouvert tant que l'adresse manque (série du 13/10, point 14).
-          const aggregator = aggregatorOf(opp.url);
-          if (aggregator && nothingToOpen(opp, await read("official-form", target, opp.id))) {
-            window.setTimeout(() => document.getElementById("formulaire-officiel")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
-            return failed(`${company} · cette offre vient de ${AGGREGATOR_LABELS[aggregator]}, où le copilote ne remplit rien. Indique la page de candidature de l'employeur dans « Formulaire officiel », dans cette fiche.`);
-          }
-          const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId, confirmInProcess, confirmReapply });
-          if (!r.ok) {
-            if (r.signedOut) setPairOpen(true);
-            // Le serveur sait un process que cette fiche ignorait (autre onglet) : la question, ici.
-            if (r.inProcess) {
-              toast.dismiss(pending);
-              setProcessAsk({ message: r.message });
-              return;
-            }
-            // Le serveur voit un délai que la fiche ignorait (annonce lue entre-temps) : la question, ici.
-            if (r.reapply) {
-              toast.dismiss(pending);
-              setReapplyAsk({ message: r.message });
-              return;
-            }
-            // Extension muette, trop ancienne… : l'action mène là où ça se règle (guide de l'app, fiche du store).
-            return failed(r.message, r.help);
-          }
-          done(
-            r.generic
-              ? // Plateforme que Kairo ne connaît pas : c'est la personne qui mène l'onglet jusqu'au formulaire.
-                gated
-                ? `${company} · annonce ouverte. Ce site demande une connexion : connecte-toi toi-même (Kairo ne le fait jamais à ta place), va jusqu'au formulaire, puis clique l'icône Kairo.`
-                : `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
-              : r.resumed
-                ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
-                : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
-          );
-          // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
-          if (r.rulesSeeded) toast(RULES_SEEDED_NOTE);
-        })()
-          .catch(() => failed("Le copilote n'a pas pu être ouvert. Réessaie dans un instant."))
-          .finally(() => {
-            copilotBusy.current = false;
-          });
-        return;
-      }
-      case "connect_copilot":
-        setPairOpen(true);
-        requestAnimationFrame(() => document.getElementById("copilote-fiche")?.scrollIntoView({ block: "center", behavior: "smooth" }));
-        return;
       case "cloud_dry_run":
         // Le bloc « Essai et envoi » lance l'essai et vient à l'écran : c'est là que le résultat s'affiche.
         setDryRunRequest((n) => n + 1);
@@ -410,19 +292,6 @@ export function OfferFiche({
       }
     }
   }
-
-  // « Postuler » depuis une liste (lib/fiche-intent.ts) : la fiche qui s'ouvre lance l'action demandée,
-  // avec toutes ses questions d'abord (en process, trop tôt, extension, agrégateur). Une fois par ouverture.
-  const runRef = useRef(run);
-  useEffect(() => {
-    runRef.current = run;
-  });
-  useEffect(() => {
-    if (!open) return;
-    const asked = takeFicheAction(opp.id);
-    if (!asked || (asked === "open_copilot" && !actions.copilot)) return;
-    runRef.current(asked);
-  }, [open, opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const description =
     opp.description === null ? (
@@ -503,11 +372,6 @@ export function OfferFiche({
               {ACTION_LABELS[actions.primary]}
             </button>
           ) : null}
-          {actions.copilot ? (
-            <button className="btn btn-go btn-pill" onClick={() => run("open_copilot")}>
-              {ACTION_LABELS.open_copilot}
-            </button>
-          ) : null}
           <Link
             className="btn btn-ghost btn-pill"
             href={`/cv/offre/${opp.id}`}
@@ -552,34 +416,6 @@ export function OfferFiche({
             ]}
           />
         </div>
-        {processAsk ? (
-          <ProcessConfirm
-            process={process}
-            message={processAsk.message}
-            onConfirm={() => {
-              processConfirmed.current = true;
-              setProcessAsk(null);
-              run("open_copilot");
-            }}
-            onCancel={() => setProcessAsk(null)}
-          />
-        ) : null}
-        {reapplyAsk ? (
-          <ProcessConfirm
-            process={null}
-            message={reapplyAsk.message}
-            onConfirm={() => {
-              // La réponse « en process », s'il y en a eu une, tient toujours : elle n'est lue qu'à l'ouverture.
-              reapplyConfirmed.current = true;
-              setReapplyAsk(null);
-              run("open_copilot");
-            }}
-            onCancel={() => {
-              setReapplyAsk(null);
-              processConfirmed.current = false;
-            }}
-          />
-        ) : null}
 
         <CompanyProcessLine company={opp.company} editRequest={processEdit} />
         <CompanyHistoryLine opp={opp} />
@@ -662,18 +498,11 @@ export function OfferFiche({
           </dl>
         </section>
 
-        {pairOpen ? (
-          <div className="m-sect" id="copilote-fiche">
-            <h3>Connecter l&apos;extension du copilote</h3>
-            <PairExtension />
-            <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
-          </div>
-        ) : null}
         {/* Offre vue sur un agrégateur, pas encore envoyée : où candidater pour de bon. */}
-        {app && actions.copilot ? <OfficialForm opp={opp} app={app} /> : null}
+        {app && actions.officialForm ? <OfficialForm opp={opp} app={app} /> : null}
         <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
         <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
-        {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} onCopilot={actions.copilot ? () => run("open_copilot") : undefined} /> : null}
+        {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} /> : null}
 
         {!tracked ? (
           <section className="m-sect m-annonce" aria-labelledby={`${titleId}-desc`}>

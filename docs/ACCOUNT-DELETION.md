@@ -33,6 +33,7 @@ select jsonb_build_object(
   'notes',         (select jsonb_agg(to_jsonb(t)) from public.opportunity_user t where user_id = '<uid>'),
   'offres_privees',(select jsonb_agg(to_jsonb(t)) from public.opportunity t where added_by = '<uid>'),
   'profil_candidat',(select jsonb_agg(to_jsonb(t)) from public.apply_profile t where user_id = '<uid>'),
+  -- 'reponses_retenues' (copilot_answer) : table du copilote, retirée par la 234 — ligne à garder tant qu'elle n'est pas appliquée.
   'reponses_retenues',(select jsonb_agg(to_jsonb(t)) from public.copilot_answer t where user_id = '<uid>'),
   'reglages_pipeline',(select jsonb_agg(to_jsonb(t)) from public.pipeline_pref t where user_id = '<uid>'),
   'a_faire',       (select jsonb_agg(to_jsonb(t)) from public.todo t where user_id = '<uid>'),

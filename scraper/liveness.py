@@ -1,7 +1,7 @@
 """Une annonce répond-elle encore ? — verdict d'UNE offre du catalogue.
 
 Test réel du 17/10/2026 : des offres mortes restaient en tête de l'Inbox à 86-88 (Pinely,
-Flow Traders, IMC) et le copilote chargeait à vide. On interroge donc l'annonce elle-même,
+Flow Traders, IMC) et se préparaient à vide. On interroge donc l'annonce elle-même,
 au plus près de la plateforme :
 
 - Greenhouse, Lever : l'API publique de l'annonce (404 = retirée) ;

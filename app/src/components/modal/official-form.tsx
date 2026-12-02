@@ -21,7 +21,7 @@ function shortUrl(url: string): string {
 
 /**
  * Fiche d'une offre vue sur un agrégateur (LinkedIn, Indeed) : où candidater pour de bon.
- * Le copilote ne lit ni n'écrit rien sur un agrégateur, et Kairo ne le lit jamais par robot :
+ * On ne candidate pas sur un agrégateur, et Kairo ne le lit jamais par robot :
  * l'adresse officielle vient du catalogue (la même annonce, tenue d'une page carrière) ou de la
  * personne — elle choisit parmi les annonces de l'employeur, ou colle l'adresse
  * (`lib/official-form.ts`, migration 112). Rien à montrer : rien n'est rendu.
@@ -56,7 +56,7 @@ export function OfficialForm({ opp, app }: { opp: Opportunity; app: Application 
     setError(null);
     setUrl("");
     setState((s) => (s ? { ...s, chosen: next === null ? null : next.trim() } : s));
-    toast.success(next === null ? `${opp.company} · adresse retirée.` : `${opp.company} · le copilote ouvrira cette page de candidature.`);
+    toast.success(next === null ? `${opp.company} · adresse retirée.` : `${opp.company} · page de candidature enregistrée.`);
   }
 
   function submit(event: FormEvent): void {
@@ -71,7 +71,7 @@ export function OfficialForm({ opp, app }: { opp: Opportunity; app: Application 
       <h3>Formulaire officiel</h3>
       {state.chosen ? (
         <>
-          <p>Le copilote ouvrira cette page à la place de l&apos;annonce {from} :</p>
+          <p>Candidate sur cette page plutôt que sur l&apos;annonce {from} :</p>
           <p className="official-url">
             <a className="tlink-btn" href={state.chosen} target="_blank" rel="noopener noreferrer">{shortUrl(state.chosen)}</a>
             <button type="button" className="tlink-btn" onClick={() => void save(null)} disabled={busy}>Retirer</button>
@@ -80,12 +80,12 @@ export function OfficialForm({ opp, app }: { opp: Opportunity; app: Application 
       ) : state.kept ? (
         <p>
           Kairo connaît cette annonce sur le site de l&apos;employeur ({platform}) : c&apos;est{" "}
-          <a className="tlink-btn" href={state.kept.url} target="_blank" rel="noopener noreferrer">cette page</a> que le copilote ouvrira.
+          <a className="tlink-btn" href={state.kept.url} target="_blank" rel="noopener noreferrer">cette page</a> où candidater.
           Ce n&apos;est pas la bonne ? Indique la tienne ci-dessous.
         </p>
       ) : (
         <p>
-          Cette offre vient de {from}, où le copilote ne remplit rien. Indique la page de candidature
+          Cette offre vient de {from}, où l&apos;on ne candidate pas. Indique la page de candidature
           de l&apos;employeur : il l&apos;ouvrira à la place.
         </p>
       )}

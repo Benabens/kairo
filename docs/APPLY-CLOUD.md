@@ -71,7 +71,7 @@ possible, au prix de ne plus pouvoir les corriger dans la fiche : décision de B
 
 **Limite à connaître** : presque tous les formulaires Greenhouse portent un reCAPTCHA. Dans
 le cloud il n'y a pas de fenêtre à rendre à l'utilisateur : un envoi bloqué finit en « à toi
-de finir » — depuis le 12/10, **« à finir avec le copilote »** : la fiche propose le bouton, le copilote rouvre l'annonce dans le navigateur de la personne et y écrit le dossier préparé (`apply_job.result.reason`, `handover` dans `app/src/lib/apply-cloud.ts`). L'essai à blanc, lui,
+de finir » — **« à finir sur la page »** : la fiche dit, par une phrase par raison, que le dossier est prêt et que la personne finit sur la page de l'employeur, elle-même ou avec Claude par le MCP (`apply_job.result.reason`, `handover` dans `app/src/lib/apply-cloud.ts` ; du 12/10 au 02/12, c'était « à finir avec le copilote », retiré). L'essai à blanc, lui,
 marche partout. C'est la raison de l'interrupteur d'envoi fermé par défaut.
 
 **Risque résiduel** : Chromium tourne sans bac à sable noyau (Railway refuse les espaces de
@@ -163,8 +163,8 @@ avec un message clair.
 
 ## 6. L'envoi réel : fermé en v1
 
-Décision de Ben du 07/10 (`docs/COPILOT-SPEC.md` § 13) : **le cloud ne clique pas en v1**, la
-voie d'envoi est le copilote. Le travail `send` reste dans le modèle, fermé à deux endroits :
+Décision de Ben du 07/10 (`docs/archive/copilote/COPILOT-SPEC.md` § 13) : **le cloud ne clique pas
+en v1**, c'est la personne qui envoie (elle-même ou avec Claude ; le copilote est retiré le 02/12). Le travail `send` reste dans le modèle, fermé à deux endroits :
 
 - l'app ne le propose pas et le refuse (`CLOUD_SEND_OPEN = false`, `app/src/lib/apply-cloud.ts`) :
   un dossier validé dont l'essai est passé affiche « ouvre la page de l'annonce » ;

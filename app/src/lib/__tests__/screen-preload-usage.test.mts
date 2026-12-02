@@ -98,9 +98,6 @@ describe("gardes en parallèle de la lecture qu'elles protègent", () => {
     });
   }
 
-  it("les appels du copilote : révocation et abonnement demandés ensemble", () => {
-    assert.match(body("lib/copilot-server.ts", "accountOf"), /Promise\.all\(\[\s*sb\.rpc\("copilot_session_revoked"\),\s*withoutSubscription \? null : sb\.rpc\("kairo_has_access"\)/);
-  });
 });
 
 describe("takeOnce : une lecture de page prise une seule fois", () => {

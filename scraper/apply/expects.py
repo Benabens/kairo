@@ -1,4 +1,6 @@
-"""Copilote — ce qu'une question ATTEND quand ce n'est pas un texte (test réel du 13/10, point 23).
+"""Remplissage — ce qu'une question ATTEND quand ce n'est pas un texte.
+
+Test réel du 13/10, point 23.
 
 Constat : chez Lever, les « Prompts » d'une carte « VIDEO PROMPTS… URL » attendaient l'adresse
 d'une vidéo non répertoriée ; le copilote y a collé un texte rédigé. Un champ de saisie ne dit pas

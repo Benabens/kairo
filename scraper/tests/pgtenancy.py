@@ -68,6 +68,15 @@ def as_admin(cur) -> None:
     cur.execute("select set_config('request.headers', '', true)")
 
 
+def copilot_run_stub(cur) -> None:
+    """Une `copilot_run` vide quand la 234 l'a retirée : les migrations d'avant (191, 210) et
+    leurs retours arrière, rejoués par un test, la lisent encore. Dans la transaction du test."""
+    cur.execute(
+        "create table if not exists public.copilot_run "
+        "(id uuid, user_id uuid, application_id uuid, created_at timestamptz)"
+    )
+
+
 def has_legacy_columns(cur) -> bool:
     """Vrai tant que la 036 n'a pas retiré les colonnes personnelles d'`opportunity`."""
     cur.execute(

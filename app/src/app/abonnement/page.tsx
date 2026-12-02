@@ -88,7 +88,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
             <>
               <p className="paywall-quota">
                 Chaque jour, {LIMITS.llm_scores_per_day} offres notées par l&apos;IA&nbsp;; chaque mois,{" "}
-                {LIMITS.apply_dossiers_per_month} candidatures aidées par le copilote. Le pipeline, les relances et le Réseau sont sans limite.
+                {LIMITS.apply_dossiers_per_month} dossiers de candidature préparés par l&apos;IA. Le pipeline, les relances et le Réseau sont sans limite.
               </p>
               <p className="login-hint">
                 La page de paiement te demande d&apos;accepter les <Link href={LEGAL_PATHS.cgv}>CGV</Link> et les{" "}

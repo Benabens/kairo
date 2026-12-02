@@ -5,7 +5,7 @@ personne a écrit (« 5.4 / 6 », « 16/20 », « 3.7 » + échelle 4), la cible
 formulaire offre (une question d'échelle : « 0.0 - 4.0 », « 0.0 - 5.0 » ; ou, à défaut, la plus
 haute borne des tranches). La conversion est une PROPORTION (valeur × échelle cible ÷ échelle
 source) : une convention parmi d'autres, qui sous-estime une échelle exigeante — c'est pourquoi
-le copilote la dit et la propose toujours « à vérifier », avec les autres échelles en
+elle se dit et se propose toujours « à vérifier », avec les autres échelles en
 alternative. La personne peut déclarer dans son profil la TABLE de conversion reconnue pour son
 échelle (des points note d'origine → note convertie) : elle passe alors devant la proportion,
 qui reste proposée.
@@ -16,6 +16,9 @@ personne parle — des seuils sur son échelle pour les mentions (`ClassTable`),
 le pourcentage (`Table` vers 100). Sans table : rien n'est proposé, la question est à elle.
 
 Module pur : ni profil, ni dossier — des nombres et des libellés d'options.
+
+Gardé au retrait du copilote (02/12/2026) : règle de remplissage réutilisable par le
+planificateur ou le MCP ; branché nulle part aujourd'hui.
 """
 
 from __future__ import annotations

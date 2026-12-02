@@ -10,7 +10,7 @@
  * Rien de ce que contient le CV n'entre dans un journal.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentPath } from "../copilot-documents";
+import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentPath } from "../account-documents";
 import { logEvent } from "../log";
 import { readChats, type ChatState } from "./chat-db";
 import { deleteLine, readAnswers, readCv, readCvQueue, readPrep, requestSheets, saveAnswer, savePrep, saveSheet, saveSplit, savedLines, updateLineText, type CvQueueRow, type CvRow } from "./db";
@@ -64,7 +64,7 @@ export async function cvPdfLink(): Promise<{ ok: true; url: string } | { ok: fal
     const me = await account();
     if (!me) return { ok: false, error: "Pas de CV déposé ici." };
     const { data, error } = await me.sb.storage.from(DOCUMENT_BUCKET).createSignedUrl(documentPath(me.userId, "cv"), DOCUMENT_LINK_SECONDS);
-    if (error || !data?.signedUrl) return { ok: false, error: "Ton CV n'a pas pu être ouvert. Dépose-le à nouveau dans Réglages › Copilote." };
+    if (error || !data?.signedUrl) return { ok: false, error: "Ton CV n'a pas pu être ouvert. Dépose-le à nouveau dans Réglages › Profil candidat." };
     return { ok: true, url: data.signedUrl };
   } catch (err) {
     return failed(err, "Ton CV n'a pas pu être ouvert.");

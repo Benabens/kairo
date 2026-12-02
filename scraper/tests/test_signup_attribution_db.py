@@ -16,7 +16,16 @@ from pathlib import Path
 
 import pytest
 
-from tests.pgtenancy import OWNER_ID, add_offer, as_admin, as_anon, as_owner, as_user, make_user
+from tests.pgtenancy import (
+    OWNER_ID,
+    add_offer,
+    as_admin,
+    as_anon,
+    as_owner,
+    as_user,
+    copilot_run_stub,
+    make_user,
+)
 
 psycopg = pytest.importorskip("psycopg")
 
@@ -41,6 +50,7 @@ def db():
 def cur(db):
     c = db.cursor()
     as_admin(c)
+    copilot_run_stub(c)
     c.execute(MIGRATION)
     return c
 

@@ -207,14 +207,18 @@ def test_une_ligne_free_active_n_ouvre_rien(cur, people):
 def test_les_rpc_qui_enfilent_un_travail_refusent_sans_abonnement(db, cur, people):
     alice, bob = people
     paywall(cur, True)
-    for call, args in (
+    calls = [
         ("select public.llm_job_enqueue('rescore', '{}'::jsonb)", ()),
         (
             "select public.capture_job_enqueue('lina, nordlys capital', %s::jsonb)",
             (json.dumps(CAPTURE),),
         ),
-        ("select * from public.copilot_pairing_start('ABC', %s)", ("0" * 64,)),
-    ):
+    ]
+    # Appairage du copilote : jusqu'à la 234, qui le retire.
+    cur.execute("select to_regprocedure('public.copilot_pairing_start(text, text)') is not null")
+    if cur.fetchone()[0]:
+        calls.append(("select * from public.copilot_pairing_start('ABC', %s)", ("0" * 64,)))
+    for call, args in calls:
         refused(db, lambda c, q=call, a=args: (as_user(c, bob), c.execute(q, a)), why="Abonnement")
     # L'abonnée, elle, enfile.
     as_user(cur, alice)

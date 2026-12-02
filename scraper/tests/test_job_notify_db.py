@@ -130,6 +130,9 @@ def test_a_burst_in_one_transaction_is_one_notification(conn, listener, users) -
 
 def test_copilot_tasks_and_apply_jobs_are_announced_too(conn, listener, users) -> None:
     cur = conn.cursor()
+    cur.execute("select to_regclass('public.copilot_task') is not null")
+    if not cur.fetchone()[0]:
+        pytest.skip("copilote retiré (234) : test_apply_jobs_are_announced_too le remplace")
     user = users[0]
     cur.execute(
         "insert into public.opportunity (dedupe_hash, title, company, url, source) "
@@ -171,6 +174,34 @@ def test_copilot_tasks_and_apply_jobs_are_announced_too(conn, listener, users) -
         assert drain(listener) == []
         cur.execute("update public.copilot_task set status = 'queued' where id = %s", (task,))
         assert [n["t"] for n in drain(listener)] == ["copilot_task"]
+    finally:
+        as_admin(cur)
+        cur.execute("delete from public.application where opportunity_id = %s", (offer,))
+        cur.execute("delete from public.opportunity where id = %s", (offer,))
+
+
+def test_apply_jobs_are_announced_too(conn, listener, users) -> None:
+    cur = conn.cursor()
+    user = users[0]
+    cur.execute(
+        "insert into public.opportunity (dedupe_hash, title, company, url, source) "
+        "values (%s, 'Stage', 'Acme', 'https://example.com/x', 'test') returning id",
+        (uuid.uuid4().hex,),
+    )
+    offer = cur.fetchone()[0]
+    try:
+        cur.execute(
+            "insert into public.application (opportunity_id, user_id, status) "
+            "values (%s, %s, 'saved') returning id",
+            (offer, user),
+        )
+        app = cur.fetchone()[0]
+        drain(listener)
+        cur.execute(
+            "insert into public.apply_job (user_id, application_id, kind) values (%s, %s, 'plan')",
+            (user, app),
+        )
+        assert {"t": "apply_job", "k": "plan", "b": "", "due": None} in drain(listener)
     finally:
         as_admin(cur)
         cur.execute("delete from public.application where opportunity_id = %s", (offer,))

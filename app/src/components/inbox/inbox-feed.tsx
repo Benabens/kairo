@@ -50,7 +50,6 @@ import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
 import type { Kind, Opportunity } from "@/lib/types";
 import { useInboxView } from "./use-inbox-view";
-import { requestFicheAction } from "@/lib/fiche-intent";
 import { PageTools } from "@/components/shell/topbar";
 import { Fold } from "@/components/ui/fold";
 
@@ -367,10 +366,6 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
       select: (id) => setSelId(id),
       like: (id) => triageNow.current(id, "like"),
       skip: (id) => triageNow.current(id, "skip"),
-      apply: (id) => {
-        requestFicheAction(id, "open_copilot");
-        store.openDrawer(id);
-      },
     }),
     [store],
   );
@@ -663,8 +658,6 @@ interface RowActions {
   select: (id: string) => void;
   like: (id: string) => void;
   skip: (id: string) => void;
-  /** « Postuler » : la fiche s'ouvre et lance le copilote (ses questions d'abord). */
-  apply: (id: string) => void;
 }
 
 type FeedRowProps = Parameters<typeof FeedRowView>[0];
@@ -823,9 +816,6 @@ function FeedRowView({
         </button>
         <button type="button" className="btn btn-ghost btn-sm btn-pill like" title="Ajouter à la Wishlist (s)" onClick={(e) => { e.stopPropagation(); actions.like(opp.id); }}>
           Wishlist
-        </button>
-        <button type="button" className="btn btn-go btn-sm btn-pill" title="Postuler avec le copilote : la fiche s'ouvre et prépare le formulaire" onClick={(e) => { e.stopPropagation(); actions.apply(opp.id); }}>
-          Postuler
         </button>
       </div>
     </article>

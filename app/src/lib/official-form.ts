@@ -1,8 +1,7 @@
 /**
  * Le formulaire OFFICIEL d'une offre vue sur un agrégateur (LinkedIn, Indeed) — module pur.
  *
- * « Candidater avec le copilote » ouvrait l'agrégateur, où le copilote ne lit ni n'écrit rien
- * (série du 13/10, point 14). Kairo ne lit jamais un agrégateur par robot : l'adresse où
+ * Un agrégateur n'est pas un formulaire de candidature (série du 13/10, point 14). Kairo ne lit jamais un agrégateur par robot : l'adresse où
  * candidater pour de bon vient
  *  - du CATALOGUE, quand il tient la même annonce d'une page carrière (`opportunity.duplicate_of`,
  *    migration 091 — la ligne gardée de son groupe de doublons) ;
@@ -10,9 +9,7 @@
  *    colle l'adresse (`application_official_form`, migration 112).
  * Rien n'est deviné : sans l'une ni l'autre, la fiche propose de le trouver.
  *
- * Ce module ne donne qu'une adresse. Ce que le copilote y remplit se décide, comme toujours,
- * sur la page (worker, `_form_of`) : une annonce reconnue, périmètre entier ; un site inconnu,
- * l'essentiel, après le oui de la personne.
+ * Ce module ne donne qu'une adresse : la personne (ou Claude, par le MCP) y candidate.
  */
 import { AGGREGATOR_LABELS, aggregatorOf } from "./ats";
 
@@ -60,7 +57,7 @@ export function officialUrlProblem(url: string): string | null {
 }
 
 /**
- * L'adresse que le copilote ouvre à la place de celle de l'offre ; null : celle de l'offre reste
+ * L'adresse où candidater à la place de celle de l'offre ; null : celle de l'offre reste
  * (elle n'est pas d'un agrégateur, ou rien d'officiel n'est connu).
  */
 export function officialTarget(offer: OfferAddress, known: { chosen?: string | null; kept?: OfferAddress | null }): OfficialTarget | null {
@@ -74,7 +71,7 @@ export function officialTarget(offer: OfferAddress, known: { chosen?: string | n
 
 /**
  * Rien à ouvrir : l'offre vient d'un agrégateur et l'on SAIT (`known` lu) qu'aucune adresse
- * officielle n'est connue. Le copilote n'y remplirait rien : la fiche demande d'abord l'adresse.
+ * officielle n'est connue : on ne remplit rien sur un agrégateur, la fiche demande d'abord l'adresse.
  * `known` null — on ne sait pas (base d'avant la 112, lecture ratée) : rien n'est retenu.
  */
 export function nothingToOpen(offer: OfferAddress, known: { chosen?: string | null; kept?: OfferAddress | null } | null): boolean {

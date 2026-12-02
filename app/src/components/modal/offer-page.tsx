@@ -3,7 +3,7 @@
 /**
  * La page d'une offre (`/offres/<id>`) : la même fiche que la fenêtre, en page. Le serveur la
  * rend avec son texte et son état ; la ligne entre ensuite dans le store, pour que les actions
- * (Wishlist, copilote, notes…) et les autres écrans la voient.
+ * (Wishlist, notes…) et les autres écrans la voient.
  */
 import { useEffect, useId } from "react";
 import Link from "next/link";

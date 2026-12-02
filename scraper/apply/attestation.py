@@ -1,5 +1,8 @@
 """Cases de consentement et d'attestation : les reconnaître, lire leur sens, appliquer le
-choix de la personne (docs/COPILOT-SPEC.md § 7.5, migration 083).
+choix de la personne (migration 083).
+
+Gardé au retrait du copilote (02/12/2026) : règle de remplissage réutilisable par le
+planificateur ou le MCP ; branché nulle part aujourd'hui.
 
 Règle de Ben : une case n'est JAMAIS cochée d'office — seulement selon un choix enregistré par
 TYPE de case, sous le jeton de la personne. Ce module ne lit ni n'écrit ces choix : on les lui

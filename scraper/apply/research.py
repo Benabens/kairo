@@ -1,4 +1,4 @@
-"""Copilote — publications et recherche (brief du 26/10/2026).
+"""Remplissage des dossiers — publications et recherche (brief du 26/10/2026).
 
 Des formulaires (sociétés quant, labos, programmes de recherche) demandent « publications »,
 « lien arXiv », « research experience », « papers / posters ». La personne en tient la liste
@@ -238,7 +238,7 @@ _RX_NOTHING = re.compile(
     re.I,
 )
 NOTHING = "N/A"
-# Ce que le panneau propose pour compléter la liste (`ADD_LINKS`, app/src/lib/copilot.ts).
+# Ce que le panneau propose pour compléter la liste (`ADD_LINKS` de l'ancien panneau du copilote).
 ADD_PUBLICATION, ADD_WORK = "publication", "work"
 
 _PUBLISHABLE = ("paper", "preprint", "workshop", "poster")
@@ -282,7 +282,7 @@ _STATUS_FR = {
     "submitted": "soumis",
     "in_preparation": "en préparation",
 }
-# Une raison reste sous ce que le panneau affiche (400, `MAX_WHY_CHARS`, app/src/lib/copilot.ts).
+# Une raison reste sous ce que l'ancien panneau du copilote affichait (400, `MAX_WHY_CHARS`).
 _WHY_LIMIT = 380
 
 

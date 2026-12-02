@@ -279,7 +279,7 @@ _Avoid_ : utilisateur, moi, profil
 
 **Ton parcours** :
 Ce que tu as dit de toi au Réseau : tes écoles, tes employeurs, ta ville, les groupes dont tu fais partie. Rien n'y entre sans toi.
-_Avoid_ : profil (le profil candidat est celui du copilote)
+_Avoid_ : profil (le profil candidat est celui des dossiers de candidature)
 
 **Lien** :
 Ce qui relie deux points du Réseau (toi, un contact, une personne du carnet, une organisation, un groupe), toujours avec sa preuve.
@@ -316,7 +316,7 @@ _Avoid_ : conflit, doublon
 ### Mon CV (préparation aux entretiens)
 
 **CV** :
-Le PDF que la personne a déposé dans Réglages › Copilote › Documents ; un seul par compte.
+Le PDF que la personne a déposé dans Réglages › Profil candidat › Documents ; un seul par compte.
 _Avoid_ : résumé, curriculum
 
 **Ligne** :
@@ -343,7 +343,7 @@ _Avoid_ : chat, conversation, entretien (un Entretien est un vrai rendez-vous)
 
 **Matériau** :
 Ce que la personne verse sur une Ligne sans le dire dans la Discussion : un texte, des notes, le résumé d'un dépôt de code, d'un document ou d'une conversation, envoyé depuis Claude ; une Source au même titre que ce qu'elle dit.
-_Avoid_ : pièce jointe, document (un Document est un fichier du copilote)
+_Avoid_ : pièce jointe, document (un Document est un fichier du compte : CV, relevé)
 
 **Histoire** :
 L'ancienne forme de la Fiche (situation, objectif, ce que la personne a fait, résultat) ; ce qui y est écrit se relit dans les rubriques Contexte, Ce que j'ai fait et Résultats.
@@ -505,5 +505,5 @@ Le CV de base auquel on a appliqué les Corrections gardées ou modifiées, pour
 _Avoid_ : CV final, nouveau CV
 
 **PDF adapté** :
-Le PDF d'une page de la Version adaptée, à la mise en forme commune à tous les comptes ; rattaché à l'offre, le copilote le dépose à la place du CV pour cette candidature.
+Le PDF d'une page de la Version adaptée, à la mise en forme commune à tous les comptes ; rattaché à l'offre, il se joint à la place du CV pour cette candidature.
 _Avoid_ : CV généré, export

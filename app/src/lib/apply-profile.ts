@@ -9,7 +9,7 @@
  * Tout ce qui vient du navigateur passe par `cleanProfile` / `cleanSensitive` : clés connues
  * seulement, longueurs bornées, réponses fermées prises dans leurs listes.
  *
- * Décision de Ben du 13/10 (premier vrai envoi) : le copilote ne devine plus un fait sur la
+ * Décision de Ben du 13/10 (premier vrai envoi) : Kairo ne devine plus un fait sur la
  * personne. Ce que ce profil ne dit pas lui est demandé ; rien n'y est supposé — ni un mois,
  * ni un « ne pas répondre » aux questions de diversité.
  */
@@ -23,7 +23,7 @@ export interface ApplyProfileData {
   skills: { programming_languages: string[] };
   education: {
     school: string; degree: string; field: string;
-    /** Les autres noms de sa discipline, du préféré au moins préféré : le copilote n'en choisit jamais une voisine à sa place. */
+    /** Les autres noms de sa discipline, du préféré au moins préféré : Kairo n'en choisit jamais une voisine à sa place. */
     field_aliases: string[];
     start_year: number | null; /** Mois de début des études (1 à 12). */ start_month: number | null;
     graduation_year: number | null; /** Mois prévu du diplôme (1 à 12). */ graduation_month: number | null;
@@ -37,7 +37,7 @@ export interface ApplyProfileData {
   spoken_languages: string[];
   /** Les mots qui désignent les postes qu'elle préfère, dans l'ordre (« quant », « software »). */
   role_preference: string[];
-  /** Ses travaux de recherche, dans son ordre : le copilote les cite tels quels, avec leur statut (scraper/apply/research.py). */
+  /** Ses travaux de recherche, dans son ordre : les dossiers les citent tels quels, avec leur statut (scraper/apply/research.py). */
   research: ResearchItem[];
   /** `semester_end` / `next_semester_start` : fin du semestre en cours et reprise des cours (AAAA-MM-JJ) — questions de stage d'été. */
   availability: { earliest_start: string; relocation: YesNo; onsite: YesNo; semester_end: string; next_semester_start: string };
@@ -57,7 +57,7 @@ export const RESEARCH_KIND_LABELS: Record<ResearchKind, string> = {
   report: "Rapport de projet de recherche",
   thesis: "Mémoire ou thèse",
 };
-/** Où en est un travail (miroir : `STATUSES`). Vide : non dit — le copilote n'en écrit aucun. */
+/** Où en est un travail (miroir : `STATUSES`). Vide : non dit — aucun n'est écrit. */
 export const RESEARCH_STATUSES = ["published", "accepted", "submitted", "in_preparation"] as const;
 export type ResearchStatus = (typeof RESEARCH_STATUSES)[number];
 export const RESEARCH_STATUS_LABELS: Record<ResearchStatus, string> = {
@@ -85,7 +85,7 @@ export interface ResearchItem {
 export const RESEARCH_MAX = 15;
 /** Ce que sa liste peut peser (le profil entier tient en 32 Ko, migration 050) : au-delà, les derniers travaux ne sont pas gardés. */
 const RESEARCH_MAX_BYTES = 9_000;
-/** L'ancre de la section dans Réglages : le copilote y envoie (« Ajouter une publication »). */
+/** L'ancre de la section dans Réglages : on y envoie (« Ajouter une publication »). */
 export const RESEARCH_ANCHOR = "recherche";
 
 export function emptyResearchItem(): ResearchItem {
@@ -126,7 +126,7 @@ export const EEO_LABELS: Record<EeoKey, string> = {
 };
 /**
  * « Ne pas répondre », pour chaque question : une réponse comme une autre, que la personne
- * CHOISIT (décision du 13/10) — jamais un défaut. Le copilote la traduit dans la façon de ne
+ * CHOISIT (décision du 13/10) — jamais un défaut. Le dossier la traduit dans la façon de ne
  * pas répondre que propose chaque formulaire.
  */
 export const EEO_DECLINE: Record<EeoKey, string> = {
@@ -136,7 +136,7 @@ export const EEO_DECLINE: Record<EeoKey, string> = {
   veteran: "I don't wish to answer",
   disability: "I do not want to answer",
 };
-/** Réponses proposées, dans la langue des formulaires (le copilote retrouve la même sous d'autres mots : « Male » / « Man »). */
+/** Réponses proposées, dans la langue des formulaires (le dossier retrouve la même sous d'autres mots : « Male » / « Man »). */
 export const EEO_OPTIONS: Record<EeoKey, readonly string[]> = {
   gender: ["Male", "Female", "Non-binary", EEO_DECLINE.gender],
   race: [

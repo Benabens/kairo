@@ -19,7 +19,6 @@ import {
   fetchApplyStanding,
   fetchApplyStats,
   fetchBillingSummary,
-  fetchCopilotQuota,
   fetchDescription,
   fetchEligibility,
   fetchInboxView,
@@ -30,7 +29,6 @@ import {
   fetchOfferExpiry,
   fetchOfficialForm,
   fetchPostingRules,
-  fetchQueueFacts,
   fetchRepostulerOffers,
   fetchResearchFacts,
   fetchSentinelRuns,
@@ -42,7 +40,7 @@ import { fetchGmailState, fetchMailAttention, fetchMailForEvents, fetchPendingRe
 import { fetchConnectedApps, fetchMcpPreference } from "@/lib/oauth-grants-actions";
 import { fetchCompanyPrep, fetchPrepReminders } from "@/lib/prep/actions";
 import { listApplyJobs, loadApplyProfile } from "@/lib/apply-cloud-actions";
-import { loadDocuments } from "@/lib/copilot-documents-actions";
+import { loadDocuments } from "@/lib/account-documents-actions";
 import { loadCv, loadCvQueue, loadPrepAction } from "@/lib/cv/actions";
 import { adaptationsListAction, adaptedOffersAction, loadJury, loadReview } from "@/lib/cv/adapt-actions";
 import { loadThreadAction } from "@/lib/cv/chat-actions";
@@ -89,8 +87,6 @@ export const READS = {
   "research-facts": fetchResearchFacts,
   "mail-for-events": fetchMailForEvents,
   "pending-rejection": fetchPendingRejection,
-  "copilot-quota": fetchCopilotQuota,
-  "queue-facts": fetchQueueFacts,
   documents: loadDocuments,
   "connected-apps": fetchConnectedApps,
   "posting-rules": fetchPostingRules,

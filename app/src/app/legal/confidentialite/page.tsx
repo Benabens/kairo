@@ -111,7 +111,7 @@ export default function ConfidentialitePage() {
             votre CV à une offre : une copie des lignes de votre CV, ce que l&apos;IA y relève contre cette
             offre, vos décisions, et l&apos;en-tête du PDF (le nom et les coordonnées que vous y écrivez), qui ne
             sert qu&apos;au PDF et n&apos;est jamais envoyé à l&apos;IA ; le PDF est rangé dans un espace privé de
-            votre compte et joint par le copilote à votre candidature à cette offre. La discussion d&apos;une
+            votre compte, pour votre candidature à cette offre. La discussion d&apos;une
             ligne : ce que vous écrivez ou dictez à son sujet, ce que vous y ajoutez depuis votre assistant par le
             connecteur Kairo, et la fiche que l&apos;IA en tire (chaque élément renvoie à ce que vous avez dit) ;
             seul le texte nous parvient : la dictée est faite par votre navigateur, sur votre appareil quand il

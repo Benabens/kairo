@@ -20,7 +20,7 @@ import {
 
 /**
  * Réglages › Profil candidat › Recherche et publications (brief du 26/10) : ses travaux, que le
- * copilote cite quand un formulaire demande ses publications, un lien arXiv ou son expérience de
+ * dossier de candidature cite quand un formulaire demande ses publications, un lien arXiv ou son expérience de
  * recherche — chacun avec son statut, rien d'ajouté (scraper/apply/research.py).
  *
  * Un travail se lit en une ligne ; un double-clic (ou « Modifier ») l'ouvre. Il s'enregistre au

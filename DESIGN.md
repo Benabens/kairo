@@ -29,7 +29,8 @@ Rapport : `docs/refonte-aiapply/RAPPORT.md` ; captures `design-refs/aiapply/` (r
 - **Inbox** : la structure de main (titre, chapeau, barre « une ligne », puces, en-têtes de palier) et un tableau sans bord
   (`.jobs-thead` / `.jobs-row`) : **la note d'abord** (pastille ★ teintée au palier), entreprise + statut en couleur,
   intitulé + raison de la note + lieu · type · marques, échéance, actions toujours visibles (Ignorer · Wishlist ·
-  Postuler, colonne à largeur fixe). « Postuler » ouvre la fiche et lance le copilote.
+  Postuler, colonne à largeur fixe). « Postuler » ouvrait la fiche et lançait le copilote (retiré le 02/12/2026 :
+  l'Inbox garde Ignorer · Wishlist).
 - **Fiche** : logo 50 px, puces grises (`.fit-chip`), badge « 90/100 | Excellent » au palier (`.fit-badge`), actions en
   ligne, colonne grise collante (`.fit-aside` : « Pourquoi ce score », « Exigences » = Ce qui colle / Écarts), « En bref ».
 - **Courrier** : liste (`.mail-item`, étiquettes pastel `.mtag`) + volet de lecture (`.mail-pane`), état vide ;

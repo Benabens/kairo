@@ -209,7 +209,7 @@ export function CvPage({ preload }: { preload?: CvPreload }) {
       const link = await cvPdfLink();
       if (!link.ok) throw new UnreadablePdf(link.error);
       const res = await fetch(link.url);
-      if (!res.ok) throw new UnreadablePdf("Ton CV n'a pas pu être ouvert. Dépose-le à nouveau dans Réglages › Copilote.");
+      if (!res.ok) throw new UnreadablePdf("Ton CV n'a pas pu être ouvert. Dépose-le à nouveau dans Réglages › Profil candidat.");
       setDrafts(splitCv(await readPdf(await res.arrayBuffer())));
     } catch (err) {
       setReadError(err instanceof UnreadablePdf ? err.message : "Ton CV n'a pas pu être lu. Colle son texte à la place.");
@@ -317,7 +317,7 @@ export function CvPage({ preload }: { preload?: CvPreload }) {
   } else if (state.mode === "closed") {
     body = (
       <div className="dcard cv-empty-card">
-        <p className="dempty">« Mon CV » arrive bientôt sur ton compte. Ton CV déposé t&apos;attend dans Réglages › Copilote.</p>
+        <p className="dempty">« Mon CV » arrive bientôt sur ton compte. Ton CV déposé t&apos;attend dans Réglages › Profil candidat.</p>
       </div>
     );
   } else if (drafts) {
@@ -344,7 +344,7 @@ export function CvPage({ preload }: { preload?: CvPreload }) {
     );
   } else if (state.lines.length === 0) {
     // Premier passage : une seule porte, le PDF déposé ici (lu dans le navigateur, jamais envoyé ni
-    // gardé : le document du copilote reste celui de Réglages › Copilote).
+    // gardé : le document du compte reste celui de Réglages › Profil candidat).
     body = (
       <div className={`cv-drop${dragging ? " is-over" : ""}`} {...dropProps}>
         <Icon name="upload" size={28} strokeWidth={1.5} />

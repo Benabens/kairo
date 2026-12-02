@@ -150,7 +150,7 @@ NO_LLM_PASS_TIMEOUT_S = 900
 
 
 # Capture du Réseau (migration 115) : la voie rapide regarde la file toutes les 2 s (Railway)
-# ou 3 s (Mac), comme le worker du copilote ; le ménage des notes restées en file passe
+# ou 3 s (Mac), comme le faisait le worker du copilote ; le ménage des notes restées en file passe
 # toutes les 5 minutes.
 CAPTURE_POLL_S: dict[str, float] = {routing.SDK: 2.0, routing.CLI: 3.0}
 # Au repos (aucun job des voies rapides depuis CAPTURE_HOT_MIN minutes), la voie ne regarde plus

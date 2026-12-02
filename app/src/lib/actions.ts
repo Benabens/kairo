@@ -17,8 +17,6 @@ export type ActionId =
   | "show_local"
   | "validate"
   | "copy_dry_run"
-  | "open_copilot"
-  | "connect_copilot"
   | "cloud_dry_run"
   | "note_step"
   | "archive"
@@ -36,8 +34,6 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   show_local: "Voir ce qui manque",
   validate: "Valider le dossier",
   copy_dry_run: "Copier la commande de l'essai",
-  open_copilot: "Candidater avec le copilote",
-  connect_copilot: "Connecter l'extension",
   cloud_dry_run: "Lancer un essai à blanc",
   note_step: "Noter la suite",
   archive: "Archiver",
@@ -54,8 +50,8 @@ export function dryRunCommand(applicationId: string): string {
 export interface FicheActions {
   primary: ActionId | null;
   secondary: ActionId | null;
-  /** « Candidater avec le copilote » : un bouton à part, sous l'action principale. */
-  copilot: boolean;
+  /** « Formulaire officiel » : montré tant que rien n'est envoyé, sur une offre qui a une adresse web. */
+  officialForm: boolean;
   more: ActionId[];
 }
 
@@ -71,18 +67,15 @@ export function ficheActions(
 ): FicheActions {
   const link: ActionId[] = canLinkNetwork ? ["link_network"] : [];
   const greenhouse = isGreenhouse(opp);
-  // Copilote (décision de Ben du 12/10) : pour TOUT compte, sur toute offre qu'il sait
-  // remplir, tant que rien n'est envoyé. L'extension remplit le formulaire dans le navigateur
-  // de la personne, qui relit et envoie. Un bouton à part : l'action principale ne bouge pas.
-  // Une plateforme que le copilote remplit (Greenhouse, Lever) — ou, en mode générique, toute
-  // annonce qui a une adresse web sûre : la personne y va, confirme le site, il remplit ce qu'il reconnaît.
+  // Le formulaire officiel (où candidater pour de bon) se règle tant que rien n'est envoyé, sur une
+  // annonce reconnue ou qui a une adresse web sûre.
   const fillable = greenhouse || postingOf(opp.url) !== null || /^https:\/\//i.test(opp.url ?? "");
   if (!app) {
     return {
       primary: "wishlist",
       secondary: "ignore",
-      copilot: fillable,
-      more: [...(fillable ? (["connect_copilot"] as ActionId[]) : []), ...(greenhouse ? (["prepare"] as ActionId[]) : []), "applied_elsewhere", ...link, "find_contact"],
+      officialForm: fillable,
+      more: [...(greenhouse ? (["prepare"] as ActionId[]) : []), "applied_elsewhere", ...link, "find_contact"],
     };
   }
   const step = currentStepOf(app, events);
@@ -100,8 +93,7 @@ export function ficheActions(
   else if (AFTER_SEND.includes(step)) primary = "note_step";
   const more: ActionId[] = [];
   const beforeSend = step === "wishlist" || step.startsWith("prep_");
-  const copilot = beforeSend && fillable;
-  if (copilot) more.push("connect_copilot");
+  const officialForm = beforeSend && fillable;
   if (beforeSend && primary !== "applied") more.push("applied");
   if (step === "wishlist" && greenhouse && primary !== "prepare" && !app.applyStatus) more.push("prepare");
   if (!CLOSED.includes(step)) more.push("archive");
@@ -110,5 +102,5 @@ export function ficheActions(
   // Réseau › Chemins : en entretien, écrire à quelqu'un de la maison se fait maintenant — visible ; sinon dans « Plus ».
   const interviewing = INTERVIEW.includes(step);
   if (!interviewing) more.push("find_contact");
-  return { primary, secondary: interviewing ? "find_contact" : null, copilot, more };
+  return { primary, secondary: interviewing ? "find_contact" : null, officialForm, more };
 }

@@ -26,8 +26,8 @@ Dans le doute, rien :
     uv run python apply_limits.py --backfill --apply    # écrit les plafonds du catalogue existant
 
 L'ingestion appelle `sync` après chaque scan (les annonces dont le texte vient d'être lu).
-La file et le serveur du copilote s'en servent : `app/src/lib/send-queue.ts`,
-`app/src/lib/copilot-server.ts` (`refuseOverEmployerLimit`).
+La file « À envoyer » et le serveur du copilote s'en servaient (retirés le 02/12/2026) ; la
+fiche de l'offre lit toujours `apply_limit`.
 """
 
 from __future__ import annotations

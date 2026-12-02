@@ -1,10 +1,10 @@
 """Banc egress des workers (chantier egress, 30/11/2026) : requêtes et octets par heure, avant /
 après l'écoute de `kairo_jobs` (migration 230), mesurés sur la passerelle PostgREST LOCALE.
 
-Les VRAIES boucles du worker Railway (llm_worker.serve + sa voie rapide, le rythme du copilote,
-l'exécuteur apply) tournent `--seconds` secondes chacune, file vide, derrière un proxy qui compte
-chaque requête et les octets rendus (ce que Supabase facture en egress). Puis, à l'écoute, un job
-de la Capture est enfilé en base : délai jusqu'à sa prise.
+Les VRAIES boucles du worker Railway (llm_worker.serve + sa voie rapide, l'exécuteur apply ; le
+copilote, retiré le 02/12/2026, n'y est plus) tournent `--seconds` secondes chacune, file vide,
+derrière un proxy qui compte chaque requête et les octets rendus (ce que Supabase facture en
+egress). Puis, à l'écoute, un job de la Capture est enfilé en base : délai jusqu'à sa prise.
 
     cd scraper && ./tests/pg/embedded.sh up && ./tests/pg/rest.sh up
     KAIRO_TEST_REST_URL=http://127.0.0.1:54380 \\
@@ -98,9 +98,8 @@ def proxy(upstream: str, counter: Counter) -> ThreadingHTTPServer:
 
 
 def run_workers(seconds: float, *, listen_url: str | None, probe=None) -> dict:
-    """Le worker Railway (sdk) : boucle principale + voie rapide, copilote, exécuteur."""
+    """Le worker Railway (sdk) : boucle principale + voie rapide, exécuteur."""
     import apply_worker
-    import copilot_worker
     import db
     import llm_worker
     import wakeup
@@ -124,10 +123,9 @@ def run_workers(seconds: float, *, listen_url: str | None, probe=None) -> dict:
     wakers = [
         make(llm_worker.main_note(routing.SDK, lane), "bench-main"),
         make(llm_worker.lane_note(routing.SDK), "bench-lane"),
-        make(copilot_worker.task_note(routing.SDK, fallback=True), "bench-copilot"),
         make(apply_worker.job_note, "bench-apply"),
     ]
-    main_waker, lane_waker, copilot_waker, apply_waker = wakers
+    main_waker, lane_waker, apply_waker = wakers
     client = db.get_client()
 
     def llm():
@@ -141,26 +139,6 @@ def run_workers(seconds: float, *, listen_url: str | None, probe=None) -> dict:
             capture_client=db.get_client(),
             waker=main_waker,
             capture_waker=lane_waker,
-        )
-
-    def copilot():
-        queue = db.get_client()
-        pace = copilot_worker.Pace(
-            run=lambda: len(
-                queue.rpc("copilot_task_claim", {"p_backend": routing.SDK, "p_worker": "bench"})
-                .execute()
-                .data
-                or []
-            ),
-            filling=lambda: copilot_worker._someone_is_filling(queue),
-            has_work=lambda: copilot_worker._queue_has_work(queue, routing.SDK, fallback=True),
-            rests=copilot_worker.IDLE_SECONDS[routing.SDK],
-            waker=copilot_waker,
-            fallback=True,
-            stopped=stop.is_set,
-        )
-        copilot_worker.serve(
-            pace.one_pass, pace.pause, wait=pace.wait, stopped=stop.is_set, log=say
         )
 
     def apply():
@@ -178,7 +156,7 @@ def run_workers(seconds: float, *, listen_url: str | None, probe=None) -> dict:
         mock.patch.object(llm_worker, "run_job", return_value="done"),
         mock.patch.object(apply_worker, "log", say),
     ):
-        threads = [threading.Thread(target=f, daemon=True) for f in (llm, copilot, apply)]
+        threads = [threading.Thread(target=f, daemon=True) for f in (llm, apply)]
         start = time.monotonic()
         for t in threads:
             t.start()

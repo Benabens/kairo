@@ -271,7 +271,7 @@ describe("Le jury depuis Claude", () => {
     assert.deepEqual([offerAdaptation(w).request, offerAdaptation(w).request_status], [args.demande, "queued"]);
   });
 
-  it("pdf_cv_adapte compose le PDF d'une page, le range pour le copilote et rend un lien court", async () => {
+  it("pdf_cv_adapte compose le PDF d'une page, le range avec la candidature et rend un lien court", async () => {
     const w = cvDb();
     await assert.rejects(pdf.run(ctx(w), { offre_id: CVF.offer }), asksFirst);
     const out = await pdf.run(ctx(w, { confirmer: YES }), { offre_id: CVF.offer });

@@ -82,20 +82,29 @@ MSG_SEALED = "Tes réponses sensibles sont illisibles : ressaisis-les dans Régl
 MSG_CHANGED = "Le dossier a changé depuis ta demande : relance l'essai."
 MSG_STALE = "Ton profil a changé depuis la préparation du dossier : prépare-le à nouveau."
 MSG_SEND_CLOSED = (
-    "Kairo n'envoie pas à ta place. Ton dossier est prêt : à finir avec le copilote, "
-    "c'est toi qui cliques sur Envoyer."
+    "Kairo n'envoie pas à ta place. Ton dossier est prêt : termine-la toi-même sur la page "
+    "de l'employeur (ou avec Claude), c'est toi qui cliques sur Envoyer."
 )
 MSG_SEND_CAP = "Tu as atteint le nombre d'envois possibles aujourd'hui. Réessaie demain."
 MSG_QUOTA = "Tu as préparé tous les dossiers prévus par ton abonnement ce mois-ci."
 MSG_SUBSCRIPTION = (
     "La préparation des dossiers est réservée aux abonnés : abonne-toi pour continuer."
 )
-MSG_NOT_GREENHOUSE = "Le cloud ne sait pas préparer ce formulaire : candidate avec le copilote."
+MSG_NOT_GREENHOUSE = (
+    "Le cloud ne sait pas préparer ce formulaire : candidate toi-même sur la page de l'employeur "
+    "(ou avec Claude)."
+)
 MSG_UNREACHABLE = "Le formulaire de l'annonce est injoignable pour l'instant. Réessaie plus tard."
 MSG_OUT_OF_SCOPE = "Cette offre est hors de ta cible : Kairo ne prépare pas le dossier."
 MSG_DUPLICATE = "Tu as déjà une candidature pour ce poste."
-MSG_HAND_OVER = "Le cloud n'a pas su aller au bout de ce formulaire : à finir avec le copilote."
-MSG_CAPTCHA = "La page a une protection anti-robot : à finir avec le copilote."
+MSG_HAND_OVER = (
+    "Le cloud n'a pas su aller au bout de ce formulaire : termine-la toi-même sur la page de "
+    "l'employeur (ou avec Claude)."
+)
+MSG_CAPTCHA = (
+    "La page a une protection anti-robot : termine-la toi-même sur la page de l'employeur "
+    "(ou avec Claude)."
+)
 MSG_CRASH = "L'essai n'a pas abouti. Réessaie dans un moment."
 MSG_SEND_INTERRUPTED = (
     "L'envoi a été interrompu. Vérifie auprès de l'entreprise s'il est arrivé avant de recommencer."
@@ -107,7 +116,7 @@ def log(msg: str) -> None:
 
 
 # Pourquoi un travail s'est arrêté — code stable écrit dans `apply_job.result.reason`. La fiche
-# le lit pour proposer « à finir avec le copilote » quand la personne, devant la page, peut
+# le lit pour dire « à finir sur la page » quand la personne, devant la page, peut
 # lever l'obstacle (app/src/lib/apply-cloud.ts, `handover`) : le cloud ne laisse jamais sans issue.
 REASONS = {
     MSG_GONE: "gone",
@@ -375,6 +384,10 @@ def process(client, job: dict, *, key: bytes | None, workdir: Path, run=apply_ru
     if not prof.known(prof.get(profile, "identity.email")[0]):
         return outcome("failed", MSG_PROFILE)
     if job["kind"] == "plan":
+        # Le plan (celui de `preparer_candidature`, MCP) voit aussi les documents déposés dans
+        # Réglages › Profil candidat (CV, relevé) : ils passent devant ceux du profil. Repris du
+        # copilote au retrait (02/12/2026). L'essai, lui, ne joint que ce qu'il sait déposer.
+        documents = {**documents, **cloud.stored_documents(client, job["user_id"])}
         return run_plan(client, job, app, profile, bank, documents)
     return run_form(client, job, app, profile, documents, workdir, run=run)
 

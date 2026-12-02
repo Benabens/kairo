@@ -5,7 +5,7 @@
  * Préparer = demander au planificateur de Kairo un BROUILLON de dossier (`apply_job` `plan` pour un
  * compte public, `llm_job` `apply_plan` pour le propriétaire — comme `queueApply` de l'app). Rien
  * n'est jamais envoyé : l'envoi réel est fermé (`apply_runner --send` jamais, `send` jamais demandé).
- * Le planificateur suit les règles du copilote (il ne devine pas, il demande ; une valeur saisie par
+ * Le planificateur suit les règles de remplissage (il ne devine pas, il demande ; une valeur saisie par
  * la personne n'est jamais remplacée ; re-préparation = copie dans `dossier_previous`).
  */
 import { z } from "zod";

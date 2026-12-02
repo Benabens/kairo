@@ -28,7 +28,7 @@ months »), un plafond sans période (« one application to the Academy program 
     uv run python reapply_delays.py --backfill --apply    # écrit les délais du catalogue existant
 
 L'ingestion appelle `sync` après chaque scan. L'app s'en sert : `app/src/lib/company-history.ts`
-(marque des offres, fiche, file « À envoyer », serveur du copilote).
+(marque des offres, fiche, MCP).
 """
 
 from __future__ import annotations

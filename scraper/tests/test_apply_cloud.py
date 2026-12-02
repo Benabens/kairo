@@ -46,6 +46,13 @@ class FakeBucket:
     def upload(self, path: str, body: bytes, _options=None) -> None:
         self.files[(self.name, path)] = body
 
+    def list(self, folder: str) -> list[dict]:
+        return [
+            {"name": path.split("/", 1)[1]}
+            for (bucket, path) in self.files
+            if bucket == self.name and path.startswith(f"{folder}/")
+        ]
+
 
 class FakeCloudDb(FakeDb):
     def __init__(self, store: dict, files: dict | None = None) -> None:
@@ -487,6 +494,27 @@ def test_the_monthly_quota_of_the_plan_is_checked_before_preparing(tmp_path):
     assert mine["dossier"] is None
 
 
+def test_the_plan_sees_the_documents_left_in_the_settings(tmp_path):
+    """Repris du copilote (02/12/2026) : le relevé déposé dans Réglages › Profil candidat est
+    connu du plan (celui du MCP) ; l'essai sur la page, lui, garde les documents du profil."""
+    files = {
+        (cloud.BUCKET_DOCUMENTS, f"{ALICE}/cv.pdf"): PDF,
+        (cloud.BUCKET_DOCUMENTS, f"{ALICE}/transcript.pdf"): PDF,
+        (cloud.BUCKET_DOCUMENTS, f"{BOB}/autre.pdf"): PDF,
+    }
+    mine = application(apply_status="queued", dossier=None, dossier_hash=None)
+    db = FakeCloudDb(store_with(mine, opportunity=[opportunity()]), files)
+    seen = {}
+
+    def fake_plan(_client, _job, _app, _profile, _bank, documents):
+        seen.update(documents)
+        return apply_worker.outcome("done", None)
+
+    with mock.patch.object(apply_worker, "run_plan", side_effect=fake_plan):
+        process(db, job("plan", dossier_hash=None), tmp_path)
+    assert seen == {"documents.cv_general": "cv.pdf", "documents.transcript": "transcript.pdf"}
+
+
 def test_without_a_subscription_nothing_is_prepared(tmp_path):
     mine = application(apply_status="queued", dossier=None, dossier_hash=None)
     db = FakeCloudDb(store_with(mine, opportunity=[opportunity()], subscription=[]))
@@ -499,7 +527,7 @@ def test_without_a_subscription_nothing_is_prepared(tmp_path):
 
 # --------------------------------------------------------------------------- #
 # Chantier 3 : chaque arrêt dit POURQUOI, par un code stable — c'est lui que la fiche lit pour
-# proposer « à finir avec le copilote » (app/src/lib/apply-cloud.ts, `handover`).
+# dire « à finir sur la page » (app/src/lib/apply-cloud.ts, `handover`).
 # --------------------------------------------------------------------------- #
 def test_every_message_to_the_user_has_its_stable_reason():
     messages = {
@@ -525,9 +553,9 @@ def test_a_blocked_outcome_carries_its_reason_and_keeps_its_summary():
     assert "reason" not in (apply_worker.outcome("done", None, result={"ok": True})["result"])
 
 
-def test_the_reasons_the_copilot_can_take_over_are_the_ones_the_app_knows():
+def test_the_reasons_the_person_can_take_over_are_the_ones_the_app_knows():
     # Les mêmes codes que `HANDOVER_LINES` (app/src/lib/apply-cloud.ts) : s'ils divergent, la
-    # fiche ne propose plus le copilote là où le cloud s'arrête.
+    # fiche ne dit plus comment finir là où le cloud s'arrête.
     source = (Path(__file__).resolve().parents[2] / "app/src/lib/apply-cloud.ts").read_text(
         encoding="utf-8"
     )

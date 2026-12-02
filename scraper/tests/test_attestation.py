@@ -1,8 +1,9 @@
 """Cases de consentement : les reconnaître par des règles ÉCRITES (jamais par un modèle), lire
 leur sens, repérer une clause étrangère, puis appliquer le choix de la personne, type par
-type (docs/COPILOT-SPEC.md § 7.5). Les formulations « vraies » sont celles relevées le 07/10
-sur les 14 formulaires du banc (extension/bench/fixtures/greenhouse) ; les autres viennent de
-la spec. Rien ici ne se calcule : chaque attendu est écrit."""
+type (docs/archive/copilote/COPILOT-SPEC.md § 7.5). Les formulations « vraies » sont celles
+relevées le 07/10 sur les 14 formulaires du banc (extension/bench/fixtures/greenhouse, retiré
+le 02/12/2026) ; les autres viennent de la spec. Rien ici ne se calcule : chaque attendu est
+écrit."""
 
 from __future__ import annotations
 

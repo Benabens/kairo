@@ -306,7 +306,7 @@ export function HeaderInspector({ header, onSave, onFromCv, onClose }: { header:
   );
 }
 
-/** Fin de parcours : où en sont les décisions, puis le PDF (rattaché à l'offre, joint par le copilote). */
+/** Fin de parcours : où en sont les décisions, puis le PDF (rattaché à l'offre). */
 export function PdfBar({
   decided,
   total,
@@ -336,7 +336,7 @@ export function PdfBar({
     : stale
       ? "Le PDF ne suit plus tes dernières décisions."
       : hasPdf
-        ? "Le copilote joindra ce PDF à ta candidature à cette offre, à la place de ton CV."
+        ? "Ce PDF est rattaché à cette offre : joins-le à ta candidature, à la place de ton CV."
         : left > 0
           ? `Ce qui n'est pas décidé reste tel quel dans le PDF.`
           : total > 0

@@ -16,6 +16,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SPACES } from "@/lib/constants";
+import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
 import { inProgressCount } from "@/lib/pipeline-funnel";
 import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
 import { selectInboxCounts, selectLastRun, selectTracked, useAppState } from "@/lib/store";
@@ -206,7 +207,12 @@ export function Sidebar() {
 
       <div className="side-foot">
         <nav className="side-sec" aria-label="Support">
-          <RailLink href="/aide/extension" icon="help" label="Aide" active={isActive("/aide")} />
+          {/* Aide = le guide du connecteur MCP (landing) : depuis le retrait du copilote (02/12), Claude ou
+              ChatGPT remplit les candidatures. Un <a>, jamais un <Link> : la page vit hors de l'app. */}
+          <a className="side-link" href={MCP_PAGE_URL_FR} aria-label="Aide">
+            <Icon name="help" size={18} />
+            <span className="side-label" aria-hidden="true">Aide</span>
+          </a>
           <RailLink href="/reglages" icon="settings" label="Réglages" active={isActive("/reglages")} />
         </nav>
 
@@ -253,10 +259,10 @@ export function Sidebar() {
                 <Icon name="settings" size={15} />
                 Réglages
               </Link>
-              <Link className="side-menu-item" href="/aide/extension">
+              <a className="side-menu-item" href={MCP_PAGE_URL_FR}>
                 <Icon name="help" size={15} />
                 Aide
-              </Link>
+              </a>
               {supabaseConfigured ? (
                 <a className="side-menu-item" href="/auth/signout">
                   <Icon name="logout" size={15} />
