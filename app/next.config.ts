@@ -71,6 +71,8 @@ const nextConfig: NextConfig = {
       // (/mcp.md), llms.txt et la fiche du serveur restent servis ici.
       { source: "/mcp", destination: "https://kairocareer.app/mcp", permanent: true },
       { source: "/aide/claude", destination: "https://kairocareer.app/mcp", permanent: true },
+      // Ancienne aide de l'extension (copilote retiré le 02/12/2026) : l'extension installée et sa fiche du Store y renvoient.
+      { source: "/aide/extension", destination: "https://kairocareer.app/fr/mcp", permanent: true },
       { source: "/entretiens/questions/entrainement", destination: "/entrainement/serie", permanent: true },
       { source: "/entretiens/questions/:id", destination: "/entrainement/questions/:id", permanent: true },
       { source: "/entretiens/questions", destination: "/entrainement/questions", permanent: true },

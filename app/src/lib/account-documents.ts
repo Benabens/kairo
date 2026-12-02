@@ -3,7 +3,8 @@
  *
  * Ils se déposent une fois dans Réglages › Profil candidat (ou à l'accueil) et vivent dans le
  * stockage privé du compte (`apply-documents/<compte>/…`, migration 050 : PDF, 5 Mo, chacun son
- * dossier) : Mon CV les lit, l'essai du cloud (`scraper/apply/cloud.py`) les joint.
+ * dossier) : Mon CV les lit ; le plan d'un dossier de candidature (`scraper/apply_worker.py`, celui
+ * du MCP) sait qu'ils existent et propose de les joindre.
  *
  * Jamais dans un journal, un rapport ni un prompt : ni le contenu, ni le lien.
  */

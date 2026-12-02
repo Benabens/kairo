@@ -28,7 +28,7 @@ retiré.** Ancienne doc du copilote : `docs/archive/copilote/`. Plan : `docs/pla
 | `scraper/apply/planner.py` + `profile.py`, `expects.py`, `figures.py`, `research.py` | **Le MCP s'en sert** : `preparer_candidature` → job `apply_job` `plan` / `llm_job` `apply_plan`. La qualité de remplissage passe par lui. Les règles du copilote qu'il couvrait (langues, rôles, droit au travail, questions à poser) ont leurs tests sous `test_planner_*` |
 | `scraper/apply/grades.py`, `attestation.py` | Règles de remplissage réutilisables (notes, cases d'attestation) ; branchées nulle part aujourd'hui, gardées pour le MCP |
 | `kairo-apply` (Railway) + `apply_worker.py`, `apply/cloud.py` | **Le MCP en a besoin** : plan du dossier et essai à blanc |
-| Profil candidat, réponses sensibles (`apply_profile`, `apply_profile_secret`), Documents (CV, relevé) | L'app et le MCP (`preparer_candidature`, réponses sensibles du profil) |
+| Profil candidat, réponses sensibles (`apply_profile`, `apply_profile_secret`), Documents (CV, relevé) | L'app et le MCP (`preparer_candidature`, réponses sensibles du profil). **Repris du copilote** : seul son worker faisait connaître au planificateur les documents déposés dans Réglages (relevé de notes) ; c'est maintenant le job `plan` d'`apply_worker.py` (test `test_the_plan_sees_the_documents_left_in_the_settings`) |
 | `application_official_form` (112), politique de stockage du relevé (113) | Adresse où candidater ; documents du compte |
 | Mon CV, jury, `pdf_cv_adapte` | MCP et app ; seul le texte « pour le copilote » change |
 | `/legal/extension` | La fiche du Chrome Web Store pointe dessus : à garder tant qu'elle est en ligne |
@@ -43,7 +43,7 @@ retiré.** Ancienne doc du copilote : `docs/archive/copilote/`. Plan : `docs/pla
 | Railway `kairo-copilot` (`ccfac85b-…`, ~0,6 $/mois) | **Arrêté** (déploiement retiré, sans suppression). Suppression définitive : sur confirmation de Ben |
 | LaunchAgent `com.ben.kairo-copilot-worker` (Mac) | **Déchargé**, plist mise de côté dans `~/Library/LaunchAgents/disabled/` |
 | Railway `copilote-relay` | **Pas Kairo** : c'est l'app macOS/iOS « Copilote » (`~/Projects/copilote-ios`). Non touché |
-| Fonction edge `copilot-pair` (Supabase, ACTIVE en prod) | Retirée du dépôt ; à supprimer en prod (`supabase functions delete copilot-pair`) sur confirmation de Ben |
+| Fonction edge `copilot-pair` (Supabase) | Retirée du dépôt et **supprimée en prod au déploiement** (sinon une extension pouvait encore s'appairer sans écran pour la révoquer). Retour : redéployer sa source depuis l'historique git (`git show 251f5662:supabase/functions/copilot-pair/index.ts`) |
 | Extension sur le Chrome Web Store | Rien fait (consigne). À dépublier par Ben ; ensuite seulement, retirer `/legal/extension` |
 | Variables Vercel `NEXT_PUBLIC_KAIRO_EXTENSION_*`, variables de `kairo-copilot` | Plus lues ; à supprimer avec le service |
 | `~/.cowork-bridge/autodeploy.sh` (`kickstart … kairo-copilot-worker`) | Sans effet une fois l'agent déchargé ; ligne à retirer par Cowork |
@@ -58,12 +58,19 @@ données du copilote. Le code déployé ne dépend pas d'elle (fonctionne avant 
   (+ vue `copilot_first_try`), `copilot_pairing`, `copilot_dossier`, `copilot_answer`,
   `attestation_choice`, `attestation_wording` ; 15 fonctions `copilot_*` / `attestation_owner_defaults` ;
   le déclencheur `copilot_run_close_with_application` sur `application` ; la règle d'abus `copilot_batch`.
+- **Ferme les sessions Supabase des extensions encore appairées** (`auth.sessions` de `copilot_pairing.session_id`, ce que faisait la déconnexion de Réglages) : sans la table ni l'écran, plus personne ne pourrait les révoquer. Testé : la session de l'extension part, celle du navigateur et celle d'un autre compte restent. Le retour arrière ne les rend pas (l'extension se ré-appaire).
 - Réécrit sans elles : `apply_platform_stats`, `launch_stats`, `mail_found_undo`,
   `kairo_account_export_catalog`.
 - Garde : `application_official_form`, stockage du relevé, `apply_job`, `application_event.source`.
 - Testée sur la base de répétition : 234 appliquée → aucun objet du copilote ; tests `*_db` verts
   avant (233) et après (234) ; 234 puis retour arrière → schéma identique à la 233 (`pg_dump`
   comparé, seul un CHECK équivalent change de parenthèses).
+
+Effets connus, acceptés :
+- après la 234, une carte que le copilote avait remplie sans l'envoyer (aucune étape) compte comme
+  « intacte » pour « Annuler » du Courrier (`mail_found_undo`) et `retirer_du_pipeline` (MCP) ;
+- les retours arrière d'anciennes migrations (093, 176, 191, 210, 223, 224, 227) recréent des
+  fonctions qui lisent `copilot_run` : rejouer d'abord le retour arrière de la 234.
 
 **Avant de l'appliquer** (Cowork), sauvegarder les données :
 

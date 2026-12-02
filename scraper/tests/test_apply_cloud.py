@@ -46,6 +46,13 @@ class FakeBucket:
     def upload(self, path: str, body: bytes, _options=None) -> None:
         self.files[(self.name, path)] = body
 
+    def list(self, folder: str) -> list[dict]:
+        return [
+            {"name": path.split("/", 1)[1]}
+            for (bucket, path) in self.files
+            if bucket == self.name and path.startswith(f"{folder}/")
+        ]
+
 
 class FakeCloudDb(FakeDb):
     def __init__(self, store: dict, files: dict | None = None) -> None:
@@ -485,6 +492,27 @@ def test_the_monthly_quota_of_the_plan_is_checked_before_preparing(tmp_path):
         out = process(db, job("plan", dossier_hash=None), tmp_path)
     assert (out["status"], out["message"]) == ("failed", apply_worker.MSG_QUOTA)
     assert mine["dossier"] is None
+
+
+def test_the_plan_sees_the_documents_left_in_the_settings(tmp_path):
+    """Repris du copilote (02/12/2026) : le relevé déposé dans Réglages › Profil candidat est
+    connu du plan (celui du MCP) ; l'essai sur la page, lui, garde les documents du profil."""
+    files = {
+        (cloud.BUCKET_DOCUMENTS, f"{ALICE}/cv.pdf"): PDF,
+        (cloud.BUCKET_DOCUMENTS, f"{ALICE}/transcript.pdf"): PDF,
+        (cloud.BUCKET_DOCUMENTS, f"{BOB}/autre.pdf"): PDF,
+    }
+    mine = application(apply_status="queued", dossier=None, dossier_hash=None)
+    db = FakeCloudDb(store_with(mine, opportunity=[opportunity()]), files)
+    seen = {}
+
+    def fake_plan(_client, _job, _app, _profile, _bank, documents):
+        seen.update(documents)
+        return apply_worker.outcome("done", None)
+
+    with mock.patch.object(apply_worker, "run_plan", side_effect=fake_plan):
+        process(db, job("plan", dossier_hash=None), tmp_path)
+    assert seen == {"documents.cv_general": "cv.pdf", "documents.transcript": "transcript.pdf"}
 
 
 def test_without_a_subscription_nothing_is_prepared(tmp_path):

@@ -384,6 +384,10 @@ def process(client, job: dict, *, key: bytes | None, workdir: Path, run=apply_ru
     if not prof.known(prof.get(profile, "identity.email")[0]):
         return outcome("failed", MSG_PROFILE)
     if job["kind"] == "plan":
+        # Le plan (celui de `preparer_candidature`, MCP) voit aussi les documents déposés dans
+        # Réglages › Profil candidat (CV, relevé) : ils passent devant ceux du profil. Repris du
+        # copilote au retrait (02/12/2026). L'essai, lui, ne joint que ce qu'il sait déposer.
+        documents = {**documents, **cloud.stored_documents(client, job["user_id"])}
         return run_plan(client, job, app, profile, bank, documents)
     return run_form(client, job, app, profile, documents, workdir, run=run)
 

@@ -58,7 +58,7 @@ export function RetiredNotice({ expiry }: { expiry: OfferExpiry }) {
       <p>
         {expiryWhy(expiry)}
         {expiry.evidence ? <> Vu : {expiry.evidence}.</> : null}{" "}
-        <span className="dim">Sortie de ton Inbox et de la file « À envoyer » ; elle reste ici et au Pipeline.</span>
+        <span className="dim">Sortie de ton Inbox ; elle reste ici et au Pipeline.</span>
       </p>
     </div>
   );

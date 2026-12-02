@@ -17,7 +17,9 @@
 -- (étapes déjà posées : la timeline les dit encore « avec le copilote »), `apply_job`.
 --
 -- 1. Les fonctions qui LISENT ces tables sont réécrites sans elles (même signature, mêmes droits).
--- 2. Le déclencheur du copilote sur `application` (121) part avant sa fonction.
+-- 2. Le déclencheur du copilote sur `application` (121) part avant sa fonction ; les sessions
+--    Supabase des extensions encore appairées (087) sont FERMÉES : sans la table ni l'écran de
+--    Réglages, plus personne ne pourrait les voir ni les révoquer (le retour arrière ne les rend pas).
 -- 3. Vue, tables (leurs déclencheurs, politiques et droits partent avec elles), fonctions.
 -- 4. La règle d'abus `copilot_batch` (089) n'a plus d'action à limiter.
 
@@ -362,9 +364,16 @@ AS $function$
 $function$;
 
 -- ---------------------------------------------------------------------------------------
--- 2. Déclencheur du copilote sur les candidatures (121)
+-- 2. Déclencheur du copilote sur les candidatures (121), sessions des extensions
 -- ---------------------------------------------------------------------------------------
 drop trigger if exists copilot_run_close_with_application on public.application;
+
+-- Sessions des extensions appairées (ce que faisait `copilot_pairing_revoke`, pour toutes).
+delete from auth.sessions s
+ using public.copilot_pairing p
+ where p.session_id is not null
+   and s.id = p.session_id
+   and s.user_id = p.user_id;
 
 -- ---------------------------------------------------------------------------------------
 -- 3. Vue, tables et fonctions du copilote
