@@ -1,6 +1,6 @@
 /**
  * L'historique par entreprise en base (migrations 150-152) : lu avec le chargement du shell et
- * par le serveur du copilote, écrit depuis la fiche. Le client est injecté (cookies du compte,
+ * écrit depuis la fiche. Le client est injecté (cookies du compte,
  * ou jeton de l'extension) : la RLS ne rend que ses lignes.
  *
  * Sans les migrations : aucun délai noté, aucun nom réuni par le Réseau, aucun délai d'annonce,

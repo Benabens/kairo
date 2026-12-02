@@ -8,7 +8,7 @@ import { useTakePreload } from "./preload";
 
 const PERIODS = [7, 30, 90] as const;
 const CHANNELS: { id: StatChannel; title: string; note: string }[] = [
-  { id: "copilot", title: "Copilote (extension)", note: "Une ligne par plateforme du formulaire. Envoyée : la page de confirmation a été vue après le clic de la personne." },
+  { id: "copilot", title: "Copilote (extension, retiré le 02/12/2026)", note: "Une ligne par plateforme du formulaire. Envoyée : la page de confirmation a été vue après le clic de la personne." },
   { id: "cloud", title: "Cloud (kairo-apply)", note: "Une ligne par plateforme et par étape (une candidature passe par plusieurs). Abouti : dossier prêt, essai concluant ou envoi fait. L'envoi par le cloud est fermé." },
 ];
 const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
@@ -19,7 +19,7 @@ const REFUSALS: Record<"forbidden" | "unavailable" | "error", string> = {
 
 /**
  * Réglages (propriétaire) → « Candidater : réussite par plateforme ». Tous comptes confondus :
- * ce que le copilote et le cloud ont lancé, préparé, envoyé, et ce qui a bloqué — et pourquoi.
+ * ce que le cloud (et l'ancien copilote) ont lancé, préparé, envoyé, et ce qui a bloqué — et pourquoi.
  * Des comptes seulement (migration 093) : aucune candidature, aucun compte n'y est nommé.
  */
 export function ApplyStatsSection() {
@@ -41,7 +41,7 @@ export function ApplyStatsSection() {
     <section className="set-sect" id="candidater-plateformes">
       <h2>Candidater : réussite par plateforme</h2>
       <p className="set-intro">
-        Tous comptes confondus : ce que le copilote et le cloud ont lancé, préparé et envoyé, et ce qui a bloqué.
+        Tous comptes confondus : ce que le cloud (et l&apos;ancien copilote, retiré le 02/12) ont lancé, préparé et envoyé, et ce qui a bloqué.
         Des comptes seulement, aucune candidature n&apos;est nommée.
       </p>
       <div className="stats-period" role="group" aria-label="Période">

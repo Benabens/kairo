@@ -15,7 +15,7 @@ export const LIST_COLUMNS =
 /** Colonnes d'une offre pour la fiche détaillée (`offre`) : + description et éligibilité. */
 export const DETAIL_COLUMNS = LIST_COLUMNS + ",description,expired_reason,expired_evidence,fit_verdict,fit_gaps,fit_checked_at";
 
-/** Colonnes d'une candidature pour le suivi — jamais `dossier` (volumineux, données du copilote). */
+/** Colonnes d'une candidature pour le suivi — jamais `dossier` (volumineux, réponses du dossier). */
 export const APPLICATION_COLUMNS =
   "id,opportunity_id,status,applied_at,last_contact_at,next_action,next_action_date,notes,next_due_at,updated_at";
 

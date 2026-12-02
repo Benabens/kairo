@@ -454,7 +454,7 @@ export function tableFrom(sb: SupabaseClient, table: Table) {
  * Une candidature que rien n'a touchée depuis sa création — même règle que l'Annuler du Courrier
  * (176, `mail_found_undo`), étendue à la carte elle-même : encore dans Repéré, jamais envoyée, sans
  * dossier ni note ni capture, au plus sa ligne de création dans la timeline, et rien de rattaché
- * ailleurs dans Kairo (étape de timeline, entretien, préparation, copilote, formulaire officiel,
+ * ailleurs dans Kairo (étape de timeline, entretien, préparation, ancien copilote, formulaire officiel,
  * dossier demandé, échéance, e-mail). `propres` = lignes de timeline écrites par l'écriture qu'on
  * annule (elles partent avec la carte). Rend la raison du refus, ou null si la carte est intacte.
  */
@@ -497,6 +497,7 @@ export async function carteTouchee(
     ["application_event", "application_id", "une étape de timeline y est rattachée"],
     ["interview", "application_id", "un entretien y est rattaché"],
     ["cv_interview", "application_id", "une préparation d'entretien y est rattachée"],
+    // Copilote retiré le 02/12/2026 : la table reste jusqu'à la migration 234 (puis absente, donc sautée).
     ["copilot_run", "application_id", "le copilote a travaillé dessus"],
     ["application_official_form", "application_id", "un formulaire officiel y est rattaché"],
     ["apply_job", "application_id", "une préparation de dossier a été demandée"],

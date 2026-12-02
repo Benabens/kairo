@@ -1,6 +1,6 @@
 /**
  * « En process » par entreprise en base (`company_process`, migration 126) : lu avec le
- * chargement du shell et par le serveur du copilote, écrit depuis la fiche. Le client est
+ * chargement du shell, écrit depuis la fiche. Le client est
  * injecté (cookies du compte, ou jeton de l'extension) : la RLS ne rend que ses lignes.
  *
  * Sans la 126 : aucune entreprise en process (rien n'est montré, rien n'est refusé), et une

@@ -25,7 +25,7 @@ export type SettingsPreload = {
   gmail: Promise<GmailState>;
   apps: Promise<ConnectedAppsState>;
   billing: Promise<BillingSummary>;
-  /** Lu par le store partagé des documents (`components/copilot/documents.tsx`), pas par une section. */
+  /** Lu par le store partagé des documents (`components/documents/documents.tsx`), pas par une section. */
   documents: Promise<DocumentsLoad>;
   /**
    * Chantier perf-donnees (27/11) : ces quatre-là partaient au montage de leur section, après la page

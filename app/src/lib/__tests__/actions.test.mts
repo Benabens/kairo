@@ -119,58 +119,37 @@ describe("réponse sensible OUVERTE ajoutée au profil local, puis dossier re-pr
   });
 });
 
-describe("copilote : « Candidater avec le copilote », pour tous les comptes (décision de Ben du 12/10)", () => {
+describe("formulaire officiel : réglable tant que rien n'est envoyé, sur une offre qui a une adresse web (copilote retiré le 02/12)", () => {
   const of = (a: App | null, opp = GH, cloud = false) => A.ficheActions(opp, a, [], { canLinkNetwork: false, cloud });
-  const linkedin = { source: "linkedin", url: "https://www.linkedin.com/jobs/view/1" };
 
-  it("un bouton à part sur toute offre que le copilote sait remplir, tant que rien n'est envoyé ; l'action principale ne change pas", () => {
-    assert.equal(of(app({})).copilot, true);
+  it("sur une offre reconnue ou qui a une adresse web sûre, avant l'envoi ; l'action principale ne change pas", () => {
+    assert.equal(of(app({})).officialForm, true);
     const ready = app({ applyStatus: "ready", dossier: dossier([F.name, F.open(true), F.visa("No"), F.hear("LinkedIn")]) });
     assert.equal(primaryOf(ready), "validate");
-    assert.equal(of(ready).copilot, true);
-    assert.equal(A.ACTION_LABELS.open_copilot, "Candidater avec le copilote");
-    // Un bouton, pas une ligne de menu en double.
-    assert.equal(of(app({})).more.includes("open_copilot"), false);
-  });
-
-  it("dès la fiche d'une offre pas encore suivie : la candidature se crée au clic", () => {
-    const fresh = of(null);
-    assert.deepEqual([fresh.copilot, fresh.primary, fresh.secondary], [true, "wishlist", "ignore"]);
-  });
-
-  it("pour tout compte, pas seulement le propriétaire — son cerveau tourne dans le cloud", () => {
-    assert.equal(of(app({}), GH, true).copilot, true);
-    assert.equal(of(null, GH, true).copilot, true);
-  });
-
-  it("« Connecter l'extension » (le code à taper dans son panneau) : dans « Plus », là où le copilote est proposé — et seulement là", () => {
-    assert.equal(of(app({})).more[0], "connect_copilot");
-    assert.equal(of(null).more.includes("connect_copilot"), true);
-    assert.equal(of(app({}), GH, true).more.includes("connect_copilot"), true);
-    assert.equal(A.ACTION_LABELS.connect_copilot, "Connecter l'extension");
-    assert.equal(of(app({}), linkedin).more.includes("connect_copilot"), true);
-  });
-
-  it("Lever aussi (chantier 2), et toute annonce qui a une adresse web : le copilote y va en mode générique", () => {
-    const lever = { source: "ats:lever:palantir", url: "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c" };
-    assert.deepEqual([of(app({}), lever).copilot, of(null, lever, true).copilot], [true, true]);
-    // « Préparer » (le dossier du cloud) reste une affaire Greenhouse : il lit l'API de Greenhouse.
-    assert.equal(of(null, lever).more.includes("prepare"), false);
-    // Plateforme reconnue sans adaptateur (Ashby), agrégateur (LinkedIn), portail maison : le bouton est là.
+    assert.equal(of(ready).officialForm, true);
+    assert.deepEqual([of(null).officialForm, of(null).primary, of(null).secondary], [true, "wishlist", "ignore"]);
     for (const url of ["https://jobs.ashbyhq.com/cohere/8c035d3d-081d-4c8a-914a-72f4efaad254", "https://www.linkedin.com/jobs/view/1", "https://careers.example.org/apply/42"]) {
-      const offer = { source: "x", url };
-      assert.deepEqual([of(app({}), offer).copilot, of(null, offer, true).copilot, of(app({}), offer).more[0]], [true, true, "connect_copilot"], url);
+      assert.deepEqual([of(app({}), { source: "x", url }).officialForm, of(null, { source: "x", url }, true).officialForm], [true, true], url);
     }
+  });
+
+  it("plus aucune action du copilote, nulle part", () => {
+    for (const a of [of(app({})), of(null), of(app({}), GH, true)]) {
+      assert.equal(a.more.some((id) => String(id).includes("copilot")), false);
+    }
+    assert.equal(Object.keys(A.ACTION_LABELS).some((id) => id.includes("copilot")), false);
+    // « Préparer » (le dossier du cloud) reste une affaire Greenhouse : il lit l'API de Greenhouse.
+    const lever = { source: "ats:lever:palantir", url: "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c" };
+    assert.equal(of(null, lever).more.includes("prepare"), false);
   });
 
   it("jamais sans adresse web sûre, ni une fois la candidature envoyée ou close", () => {
     for (const url of ["", "http://careers.example.org/apply/42", "mailto:jobs@example.org", "javascript:alert(1)"]) {
-      assert.equal(of(app({}), { source: "manual", url }).copilot, false, url);
-      assert.equal(of(null, { source: "manual", url }).more.includes("connect_copilot"), false, url);
+      assert.equal(of(app({}), { source: "manual", url }).officialForm, false, url);
     }
     const sent = of(app({ status: "applied", applyStatus: "submitted", currentStep: "sent" }));
-    assert.deepEqual([sent.copilot, sent.more.includes("connect_copilot")], [false, false]);
-    assert.equal(of(app({ status: "rejected" })).copilot, false);
+    assert.equal(sent.officialForm, false);
+    assert.equal(of(app({ status: "rejected" })).officialForm, false);
   });
 });
 

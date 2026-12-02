@@ -184,15 +184,15 @@ describe("fiche : ce que le cloud propose, jamais un bouton voué à l'échec", 
     assert.deepEqual([a.canSend, a.sendHint], [true, null]);
   });
 
-  it("v1 : le cloud n'envoie pas — un dossier validé et vérifié se finit avec le copilote", () => {
+  it("v1 : le cloud n'envoie pas — un dossier validé et vérifié se finit sur la page, par la personne", () => {
     assert.equal(C.CLOUD_SEND_OPEN, false);
     const validated = app({ applyStatus: "approved", dossier, dossierHash: "h2" });
     const clean = job({ result: { ok: true }, dossierHash: "h2" });
     const a = C.cloudActions(validated, [clean]);
     assert.deepEqual([a.canSend, a.canDryRun], [false, true]);
-    // Depuis le chantier 3 : plus de « recopie tes réponses à la main » — le copilote finit.
+    // Depuis le chantier 3 : plus de « recopie tes réponses à la main » — la phrase dit comment finir.
     assert.equal(a.sendHint, null);
-    assert.match(a.copilot!.line, /Envoie-le avec le copilote/);
+    assert.match(a.finish!.line, /C'est toi qui envoies/);
     // Avant cela, aucune promesse d'envoi n'est faite.
     assert.equal(C.cloudActions(app({ applyStatus: "ready", dossier, dossierHash: "h2" }), []).sendHint, null);
     assert.equal(C.cloudActions(validated, []).sendHint, null);
@@ -215,8 +215,8 @@ describe("fiche : ce que le cloud propose, jamais un bouton voué à l'échec", 
     const v = C.jobView(job({ result: { ok: false, gaps: 3, captcha: true } }));
     assert.equal(v.tone, "warn");
     assert.match(v.line, /3 champs à régler.*anti-robot.*Rien n'a été envoyé/);
-    // Un travail arrêté d'avant les raisons : « à toi de finir » se dit maintenant avec le copilote (chantier 3).
-    assert.match(C.jobView(job({ status: "needs_human", message: "À toi de finir." })).line, /Finis avec le copilote/);
+    // Un travail arrêté d'avant les raisons : « à toi de finir » se dit maintenant « finis sur la page » (retrait du copilote, 02/12).
+    assert.match(C.jobView(job({ status: "needs_human", message: "À toi de finir." })).line, /finis sur la page/);
     assert.equal(C.jobView(job({ kind: "send" })).line, "Candidature envoyée.");
     assert.equal(C.jobView(job({ status: "failed", message: null })).tone, "error");
   });
@@ -257,15 +257,15 @@ describe("un compte du cloud ne lit jamais « sur ton Mac »", () => {
   });
 });
 
-describe("le cloud ne laisse jamais sans issue : « à finir avec le copilote » (chantier 3)", () => {
+describe("le cloud ne laisse jamais sans issue : « à finir sur la page » (chantier 3)", () => {
   const blocked = (status: Job["status"], reason?: string, kind: Job["kind"] = "dry_run") =>
     job({ kind, status, message: "message de l'exécuteur", result: reason ? ({ reason } as Job["result"]) : null });
 
-  it("protection anti-robot, champ introuvable ou étape inconnue, envoi fermé : le copilote prend le relais, dossier prêt", () => {
+  it("protection anti-robot, champ introuvable ou étape inconnue, envoi fermé : la personne finit sur la page, dossier prêt", () => {
     for (const reason of ["captcha", "handover", "send_closed"]) {
       const h = C.handover(blocked("needs_human", reason));
       assert.ok(h, reason);
-      assert.match(h!.line, /copilote/, reason);
+      assert.match(h!.line, /sur la page|toi-même ou avec Claude/, reason);
     }
     assert.match(C.handover(blocked("needs_human", "captcha"))!.line, /protection anti-robot/);
   });
@@ -274,20 +274,20 @@ describe("le cloud ne laisse jamais sans issue : « à finir avec le copilote »
     for (const reason of ["unsupported", "unreachable", "login_required", "crash"]) {
       const h = C.handover(blocked("failed", reason, reason === "unsupported" ? "plan" : "dry_run"));
       assert.ok(h, reason);
-      assert.match(h!.line, /copilote/, reason);
+      assert.match(h!.line, /sur la page|toi-même ou avec Claude/, reason);
     }
   });
 
-  it("là où le copilote n'y peut rien, il n'est pas proposé : l'issue est ailleurs", () => {
+  it("là où la page n'y peut rien, aucun relais n'est proposé : l'issue est ailleurs", () => {
     // Quota, profil vide, dossier ou profil changé, offre hors cible, doublon, candidature disparue.
     for (const reason of ["quota", "profile", "sealed", "changed", "stale", "out_of_scope", "duplicate", "gone", "send_cap"]) {
       assert.equal(C.handover(blocked("failed", reason)), null, reason);
     }
-    // Un envoi interrompu ne se rejoue jamais, ni par le cloud ni par le copilote : vérifier d'abord auprès de l'entreprise.
+    // Un envoi interrompu ne se rejoue jamais, ni par le cloud ni à la main : vérifier d'abord auprès de l'entreprise.
     assert.equal(C.handover(blocked("needs_human", "send_interrupted", "send")), null);
   });
 
-  it("un travail d'avant ce changement (sans raison) : « à toi de finir » vaut le copilote ; un échec sans raison, non", () => {
+  it("un travail d'avant ce changement (sans raison) : « à toi de finir » vaut un relais ; un échec sans raison, non", () => {
     assert.ok(C.handover(blocked("needs_human")));
     assert.equal(C.handover(blocked("failed")), null);
   });
@@ -297,40 +297,40 @@ describe("le cloud ne laisse jamais sans issue : « à finir avec le copilote »
   });
 });
 
-describe("la fiche propose le copilote dès que le cloud a fait sa part ou s'est arrêté (chantier 3)", () => {
+describe("la fiche dit comment finir dès que le cloud a fait sa part ou s'est arrêté (chantier 3)", () => {
   const ready = app({ applyStatus: "approved", dossier, dossierHash: "h1" });
 
-  it("dossier validé et vérifié sur la page : il reste à envoyer — avec le copilote, pas à la main", () => {
+  it("dossier validé et vérifié sur la page : il reste à envoyer — c'est la personne qui envoie", () => {
     const clean = job({ kind: "dry_run", status: "done", result: { ok: true } });
     const a = C.cloudActions(ready, [clean]);
-    assert.match(a.copilot!.line, /copilote/);
-    assert.match(a.copilot!.line, /c'est toi qui cliques sur Envoyer/);
+    assert.match(a.finish!.line, /avec Claude/);
+    assert.match(a.finish!.line, /C'est toi qui envoies/);
     // Plus de consigne « recopie tes réponses à la main ».
     assert.equal(a.sendHint, null);
   });
 
-  it("le dernier travail s'est arrêté sur un obstacle que la personne lève devant la page : sa phrase, et le copilote", () => {
+  it("le dernier travail s'est arrêté sur un obstacle que la personne lève devant la page : sa phrase", () => {
     const captcha = job({ kind: "dry_run", status: "needs_human", message: "x", result: { reason: "captcha" } as Job["result"] });
-    assert.match(C.cloudActions(ready, [captcha]).copilot!.line, /protection anti-robot/);
+    assert.match(C.cloudActions(ready, [captcha]).finish!.line, /protection anti-robot/);
     // Un travail plus récent a abouti : l'obstacle d'avant n'est plus d'actualité.
     const drafted = app({ applyStatus: "drafted", dossier, dossierHash: "h1" });
-    assert.equal(C.cloudActions(drafted, [job({ kind: "plan", status: "done" }), captcha]).copilot, null);
+    assert.equal(C.cloudActions(drafted, [job({ kind: "plan", status: "done" }), captcha]).finish, null);
   });
 
   it("rien pendant qu'un travail tourne, ni une fois la candidature envoyée", () => {
     const captcha = job({ kind: "dry_run", status: "needs_human", result: { reason: "captcha" } as Job["result"] });
-    assert.equal(C.cloudActions(ready, [job({ status: "running" }), captcha]).copilot, null);
-    assert.equal(C.cloudActions(app({ applyStatus: "submitted", dossier, dossierHash: "h1" }), [captcha]).copilot, null);
+    assert.equal(C.cloudActions(ready, [job({ status: "running" }), captcha]).finish, null);
+    assert.equal(C.cloudActions(app({ applyStatus: "submitted", dossier, dossierHash: "h1" }), [captcha]).finish, null);
   });
 });
 
 describe("la ligne d'un travail arrêté ne dit jamais « recopie à la main »", () => {
-  it("obstacle que le copilote lève : sa phrase, en avertissement — pas le message brut de l'exécuteur", () => {
+  it("obstacle que la personne lève : sa phrase, en avertissement — pas le message brut de l'exécuteur", () => {
     const v = C.jobView(job({ status: "needs_human", message: "À toi de finir : ouvre la page de l'annonce, le dossier te donne chaque réponse.", result: { reason: "handover" } as Job["result"] }));
-    assert.match(v.line, /Finis avec le copilote/);
+    assert.match(v.line, /finis sur la page/);
     assert.doesNotMatch(v.line, /ouvre la page de l'annonce/);
     const failed = C.jobView(job({ kind: "plan", status: "failed", message: "x", result: { reason: "unsupported" } as Job["result"] }));
-    assert.deepEqual([failed.tone, /copilote/.test(failed.line)], ["warn", true]);
+    assert.deepEqual([failed.tone, /sur la page/.test(failed.line)], ["warn", true]);
   });
 
   it("issue ailleurs (quota, profil) : le message de l'exécuteur, en erreur", () => {

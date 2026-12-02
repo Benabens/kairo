@@ -8,8 +8,8 @@ import { browserSupabase, supabaseConfigured } from "@/lib/supabase-env";
 import { read as readLecture } from "@/lib/read";
 
 /**
- * Réglages › Copilote › « Documents » (série du 13/10, point 16) : le CV et le relevé de notes
- * se déposent une fois ; le copilote les joint aux formulaires qui les demandent. Pour tous les
+ * Réglages › Profil candidat › « Documents » (série du 13/10, point 16) : le CV et le relevé de
+ * notes se déposent une fois ; Mon CV et les dossiers de candidature s'en servent. Pour tous les
  * comptes. Le fichier va du navigateur au stockage privé du compte, sous sa session.
  *
  * L'état est partagé par tous les contrôles de la page (le CV se règle aussi dans « Profil
@@ -144,7 +144,7 @@ export function Documents() {
   return (
     <>
       <p className="set-intro">
-        Dépose-les une fois : le copilote les joint aux formulaires qui les demandent. PDF, 5 Mo au plus.
+        Dépose-les une fois : Mon CV et tes dossiers de candidature s&apos;en servent. PDF, 5 Mo au plus.
         Ils restent dans ton espace privé et ne partent que dans les candidatures que tu remplis.
       </p>
       <ul className="doc-list">

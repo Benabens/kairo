@@ -1,7 +1,7 @@
 /** Les documents d'un compte (CV, relevé de notes) — module pur (série du 13/10, point 16). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DOCUMENTS, documentKind, documentPath, documentProblem, documentsIn } from "../account-documents";
+import { documentKind, documentPath, documentProblem, documentsIn } from "../account-documents";
 
 const PDF = new TextEncoder().encode("%PDF-1.7");
 
@@ -24,9 +24,5 @@ describe("documents du compte", () => {
     assert.equal(documentProblem({ type: "application/pdf", size: 1000 }, new TextEncoder().encode("<html>")), "Il faut un fichier PDF.");
     assert.equal(documentProblem({ type: "image/png", size: 1000 }, PDF), "Il faut un fichier PDF.");
     assert.equal(documentProblem({ type: "application/pdf", size: 5 * 1024 * 1024 + 1 }, PDF), "Ce fichier dépasse 5 Mo.");
-  });
-
-  it("un document qui manque dit quoi faire", () => {
-    for (const spec of Object.values(DOCUMENTS)) assert.match(spec.missing, /Réglages › Copilote/);
   });
 });

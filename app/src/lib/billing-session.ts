@@ -94,7 +94,7 @@ export async function quotaOf(sb: SupabaseClient, userId: string, sub: Subscript
     {
       scoresToday: sum(today, ["score", "rescore"]),
       deadlinesToday: sum(today, ["deadlines", "requirements"]),
-      // Dossiers préparés + candidatures aidées par l'IA du copilote (`items` = 1 à la première
+      // Dossiers préparés + candidatures aidées par l'IA de l'ancien copilote, retiré le 02/12 (`items` = 1 à la première
       // tâche payée d'une candidature dans le mois, 0 ensuite : scraper/copilot_worker.py).
       dossiersMonth: sum(rows, ["apply_plan", "copilot"]),
       spendMonthUsd: rows.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0),

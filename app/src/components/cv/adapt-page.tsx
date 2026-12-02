@@ -9,7 +9,7 @@
  * Rien n'est appliqué sans décision ; une décision se voit tout de suite dans l'aperçu ; « Annuler »
  * remonte les décisions une à une (⌘Z). En tête, le verdict de chaque Juge (jamais un score) filtre
  * le panneau. Ce qu'il faut confirmer et ce qui n'a pas de correction possible vont dans des bacs
- * à part. Fin de parcours : N décidées sur M, puis le PDF que le copilote joindra à CETTE
+ * à part. Fin de parcours : N décidées sur M, puis le PDF rattaché à CETTE
  * candidature. Sous 1100 px, un panneau à la fois (onglets Jury / CV). Textes : docs/cv-jury/COPY.md.
  */
 import Link from "next/link";
@@ -680,7 +680,7 @@ export function AdaptPage({ target }: { target: JuryTarget }) {
                 ? `Relancer efface les corrections et décisions de ce jury, et repart de ton CV de base actuel.${onBase && load?.revision && !load.revision.revertedAt ? ` L'application du ${dateFr(load.revision.createdAt)} reste annulable.` : ""}`
                 : confirm === "apply"
                   ? `Appliquer ces corrections à ton CV de base ? ${changedCount} ligne${changedCount > 1 ? "s" : ""} change${changedCount > 1 ? "nt" : ""} ; une ligne retirée passe « hors du CV actuel » avec sa fiche. Tu pourras annuler.`
-                  : "Le copilote reprendra ton CV de base pour cette offre."}
+                  : "Ta candidature à cette offre reprendra ton CV de base."}
             </p>
             <div className="jc-acts is-end">
               <button type="button" className="btn btn-ghost btn-sm" onClick={closeConfirm}>

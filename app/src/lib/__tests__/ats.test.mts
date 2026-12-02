@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const { postingOf, platformOf, platformOfSource, platformOfOffer, loginFirst, accountRequired, profileStepAfterLogin, FILLED_BY_COPILOT, postingFromRef } = await import("../ats");
+const { postingOf, platformOf, platformOfSource, platformOfOffer, loginFirst, accountRequired, profileStepAfterLogin, postingFromRef } = await import("../ats");
 const vectors = JSON.parse(readFileSync(new URL("../fixtures/ats-vectors.json", import.meta.url), "utf8")) as {
   postings: { url: string; provider: string; ref: string; formUrl: string; stage: string }[];
   none: string[];
@@ -33,7 +33,7 @@ describe("l'annonce que désigne une adresse (ce qui CHOISIT le formulaire servi
   });
 });
 
-describe("la plateforme d'une adresse, même quand le copilote ne la remplit pas encore", () => {
+describe("la plateforme d'une adresse, quelle qu'elle soit", () => {
   for (const v of vectors.recognized) {
     it(`${new URL(v.url).hostname} → ${v.provider}`, () => assert.equal(platformOf(v.url), v.provider));
   }
@@ -47,9 +47,6 @@ describe("la plateforme d'une adresse, même quand le copilote ne la remplit pas
     assert.equal(accountRequired("apple"), true);
   });
 
-  it("le copilote remplit Greenhouse, Lever et Ashby (chacun a son banc) ; le reste est reconnu, pas encore rempli", () => {
-    assert.deepEqual([...FILLED_BY_COPILOT].sort(), ["ashby", "greenhouse", "lever"]);
-  });
 });
 
 describe("la plateforme d'une offre : ce que dit sa source d'abord, son adresse ensuite (test réel Millennium, 13/10)", () => {
@@ -83,7 +80,7 @@ describe("la plateforme d'une offre : ce que dit sa source d'abord, son adresse 
     assert.equal(platformOfOffer({ source: null, url: null }), null);
   });
 
-  it("les plateformes où un compte candidat est demandé AVANT le formulaire : la personne se connecte, jamais le copilote", () => {
+  it("les plateformes où un compte candidat est demandé AVANT le formulaire : la personne se connecte elle-même", () => {
     assert.deepEqual(["eightfold", "oracle", "workday"].map((p) => loginFirst(p as never)), [true, true, true]);
     assert.deepEqual(["greenhouse", "lever", "ashby", "generic", null].map((p) => loginFirst(p as never)), [false, false, false, false, false]);
     // Eightfold : après la connexion, « crée ton profil » — un clic de la personne (test réel du 13/10).

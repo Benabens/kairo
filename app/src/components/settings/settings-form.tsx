@@ -35,7 +35,7 @@ import { InviteSection } from "./invite-section";
 import { HealthSection } from "./health-section";
 import { LaunchStatsSection } from "./launch-stats-section";
 import { ConnectedAppsSection } from "./connected-apps-section";
-import { CopilotSection } from "./copilot-section";
+import { Documents } from "@/components/documents/documents";
 import { CoverageSection } from "./coverage-section";
 import { LlmJobsSection } from "./llm-jobs-section";
 import { MailSection } from "./mail-section";
@@ -86,16 +86,16 @@ const TAG_FOLD = 24;
 /**
  * Réglages, rangés en onglets (retour de Ben du 02/11 : « il y a 1 milliard d'infos, je comprends
  * pas ») : chaque onglet est un sujet, un seul à l'écran. Tous les panneaux restent montés (`hidden`
- * sur les autres) : les lectures et les ancres de toujours marchent — `#copilote`, `#documents`,
+ * sur les autres) : les lectures et les ancres de toujours marchent — `#candidat`, `#documents`,
  * `#ap-title`, `#recherche` (extension, aide), `#sub-title` / `#abonnement` (pastille de quota),
  * `#etudes` (Labos), `#sources` — l'ancre ouvre l'onglet qui la contient puis y mène.
- * L'extension reste dans Copilote : le panneau déjà installé dit « Réglages › Copilote ».
+ * L'onglet « Copilote » est devenu « Profil candidat » au retrait du copilote (02/12) : `#copilote` y mène encore.
  */
-type TabKey = "profil" | "copilote" | "connexions" | "compte" | "apparence" | "avance";
+type TabKey = "profil" | "candidat" | "connexions" | "compte" | "apparence" | "avance";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "profil", label: "Profil de recherche" },
-  { key: "copilote", label: "Copilote" },
+  { key: "candidat", label: "Profil candidat" },
   { key: "connexions", label: "Connexions" },
   { key: "compte", label: "Compte & abonnement" },
   { key: "apparence", label: "Apparence" },
@@ -111,11 +111,10 @@ const ANCHOR_TAB: Record<string, TabKey> = {
   sources: "profil",
   "set-cibles": "profil",
   "email-du-jour": "profil",
-  documents: "copilote",
-  "cases-de-consentement": "copilote",
-  "reponses-retenues": "copilote",
-  recherche: "copilote",
-  "ap-title": "copilote",
+  copilote: "candidat",
+  documents: "candidat",
+  recherche: "candidat",
+  "ap-title": "candidat",
   courrier: "connexions",
   applications: "connexions",
   "sub-title": "compte",
@@ -168,7 +167,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
       const key = tabOfAnchor(anchor);
       if (!key) return;
       setTab(key);
-      if (isTabKey(anchor) && anchor !== "copilote") return;
+      if (isTabKey(anchor)) return;
       let tries = 0;
       const seek = () => {
         const el = document.getElementById(anchor);
@@ -331,7 +330,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
               <Field
                 label="Pays sans visa"
                 count={profile.workCountries.length}
-                help="Là où tu peux travailler sans démarche. Le copilote y répond aussi « autorisé·e, sans parrainage »."
+                help="Là où tu peux travailler sans démarche. Tes dossiers de candidature y répondent aussi « autorisé·e, sans parrainage »."
               >
                 <PlaceChoices list="workCountries" places={profile} onChange={patch} />
               </Field>
@@ -339,7 +338,7 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
               <Field
                 label="Pays avec visa"
                 count={profile.visaCountries.length}
-                help="Là où tu partirais avec un visa. Le copilote y répond « parrainage de visa requis »."
+                help="Là où tu partirais avec un visa. Tes dossiers y répondent « parrainage de visa requis »."
               >
                 <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
               </Field>
@@ -433,11 +432,14 @@ export function SettingsForm({ preload }: { preload?: SettingsPreload }) {
         )}
 
         {panel(
-          "copilote",
+          "candidat",
           <>
             <ApplyProfileSection />
-            {/* Copilote : pour tous les comptes (décision de Ben du 12/10) — extension, documents, règles de cases. */}
-            <CopilotSection />
+            {/* CV et relevé de notes du compte (Mon CV, dossiers de candidature) ; `#documents` y mène. */}
+            <section className="set-sect" id="documents" aria-labelledby="set-documents">
+              <h2 id="set-documents">Documents</h2>
+              <Documents />
+            </section>
           </>,
         )}
 

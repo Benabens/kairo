@@ -1,6 +1,6 @@
 /**
  * L'historique par entreprise (idée de Ben, 16 et 20/10/2026) — module PUR, une règle pour
- * l'Inbox, Aujourd'hui, la fiche, la file « À envoyer » et le serveur du copilote.
+ * l'Inbox, Aujourd'hui et la fiche.
  *
  * « Déjà postulé chez cette boîte ? » : sur chaque offre, ce que le compte a déjà envoyé dans
  * l'entreprise, jusqu'où c'est allé, où ça a bloqué, et quand il peut retenter. Deux intérêts :
@@ -241,7 +241,7 @@ function pastOf(entry: HistoryEntry): PastApplication | null {
   const tracedSteps = traces.flatMap((t) => (STEP_OF_INTERVIEW[t.kind] ? [STEP_OF_INTERVIEW[t.kind]] : []));
   const stepRank = Math.max(0, ...[step, ...stepsSeen].map((s) => REACH[s] ?? 0));
   const outcome = (OUTCOMES as Step[]).includes(step) ? (step as Outcome) : null;
-  // « Envoyée » ne se lit que dans la candidature (même règle que le serveur du copilote) : un
+  // « Envoyée » ne se lit que dans la candidature : un
   // entretien noté dans Entretiens ne fait jamais partir une carte de la Wishlist.
   const sent = stepRank > 0 || outcome !== null || Boolean(app.appliedAt || app.submittedAt);
   // Une offre ignorée dans l'Inbox n'est pas une candidature.
@@ -654,7 +654,7 @@ function source(rule: ReapplyRule): string {
 }
 
 /**
- * La question avant que le copilote prépare une candidature : le délai n'est pas écoulé, ou
+ * La question avant de préparer une candidature : le délai n'est pas écoulé, ou
  * l'entreprise limite les candidatures par saison et une est déjà partie. null : rien à demander.
  * Une question, jamais un refus définitif : la personne juge (« for this position » ou toute
  * l'entreprise, OA passé ou non — Kairo ne le sait pas).

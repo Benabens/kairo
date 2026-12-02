@@ -12,7 +12,7 @@
  * par le layout racine). Une écriture ajoutée demain est couverte sans rien faire ; une LECTURE en
  * action serveur viderait le cache pour rien : les lectures passent par `read()` (lib/read.ts).
  *
- * Les écritures faites hors de cet onglet (extension du copilote, autre onglet, Claude par le MCP)
+ * Les écritures faites hors de cet onglet (autre onglet, Claude par le MCP)
  * ne se voient pas ici : le cache se vide aussi quand on revient sur l'onglet ou la fenêtre.
  *
  * Vider le cache passe par l'état interne du routeur de Next (`prefetchCache`) : il n'existe pas

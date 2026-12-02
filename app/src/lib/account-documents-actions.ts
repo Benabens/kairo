@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Réglages › Copilote › « Documents » : ce que le compte a déposé (CV, relevé de notes), et la
+ * Réglages › Profil candidat › « Documents » : ce que le compte a déposé (CV, relevé de notes), et la
  * suite d'un dépôt fait par le navigateur. Le fichier va du navigateur au stockage privé du
  * compte, sous sa session (`apply-documents/<compte>/…`, migration 050) : le serveur de l'app ne
  * le voit pas, et rien n'en est écrit dans un journal.

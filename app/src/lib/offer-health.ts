@@ -5,7 +5,7 @@
  * répond 404, redirige vers une page d'erreur, dit « Page not found », l'annonce n'est plus
  * dans la liste de son board, ou c'est une reprise LinkedIn / Indeed trop ancienne. L'offre
  * n'est jamais supprimée : elle sort de l'Inbox et de la file « À envoyer », la fiche dit
- * quand et pourquoi, le copilote ne la prépare plus.
+ * quand et pourquoi, Kairo ne la prépare plus.
  */
 import { AGGREGATOR_LABELS, aggregatorOf } from "./ats";
 import { formatDateShort } from "./format";
@@ -58,11 +58,6 @@ export function expiryHeadline(e: OfferExpiry): string {
 
 export function expiryWhy(e: OfferExpiry): string {
   return e.reason ? WHY[e.reason] : "L'annonce ne répond plus.";
-}
-
-/** Le refus du copilote (409 `offer_expired`) : ce qui s'est passé, et que rien n'a été préparé. */
-export function expiredRefusal(company: string, e: OfferExpiry): string {
-  return `${company} · offre retirée : l'annonce n'est plus en ligne (vu le ${formatDateShort(e.at)}). Rien n'a été préparé.`;
 }
 
 /* ------------------------------------------------------------------ */

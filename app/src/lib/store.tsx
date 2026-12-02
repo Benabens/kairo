@@ -123,7 +123,7 @@ export interface AppState {
   profile: Profile;
   /** Réglages du tableau du Pipeline : limites d'en-cours, colonnes repliées, couloirs. */
   pipelinePrefs: PipelinePrefs;
-  /** Entreprises où le compte est déjà en process (126) : badge de l'Inbox, file, copilote. */
+  /** Entreprises où le compte est déjà en process (126) : badge de l'Inbox et fiche. */
   companyProcesses: CompanyProcess[];
   /** Organisations du Réseau à plusieurs noms (150) : l'historique par entreprise les réunit. */
   companyAliasGroups: string[][];

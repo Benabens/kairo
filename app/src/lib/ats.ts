@@ -1,14 +1,14 @@
 /**
- * La table des plateformes de candidature (ATS) — module pur, partagé par l'app et l'extension.
+ * La table des plateformes de candidature (ATS) — module pur.
  *
  * Deux questions, deux niveaux de confiance :
  *  - `platformOf(url)` : de quelle plateforme est cette adresse ? Une étiquette, pour dire à la
- *    personne ce que le copilote sait faire ici. Elle n'ouvre aucun droit.
+ *    personne sur quelle plateforme elle candidate. Elle n'ouvre aucun droit.
  *  - `postingOf(url)` : quelle ANNONCE cette adresse désigne-t-elle, et où est son formulaire ?
  *    C'est par elle qu'un document se rattache à un remplissage — or une adresse est choisie
  *    par qui publie le lien. Seul compte donc ce qui CHOISIT le formulaire servi : l'hôte exact
  *    et le chemin entier, en https. Jamais le fragment, jamais un paramètre, jamais un hôte
- *    « qui ressemble » (revue de sécurité du 08/10, `extension/src/page/adapters/job-ref.ts`).
+ *    « qui ressemble » (revue de sécurité du 08/10).
  *
  * Greenhouse garde sa lecture d'origine (`runJobRef`, `job-ref.ts` : référence `<board>/<id>`,
  * sans préfixe). Les autres plateformes ont une référence préfixée : `lever:<société>/<id>`,
@@ -22,11 +22,13 @@
  * L'étiquette d'une OFFRE se lit par `platformOfOffer` : sa source d'abord (le collecteur sait
  * quelle plateforme il a lue, même sur le domaine de l'employeur — Eightfold sur
  * `campusjobs.mlp.com`), son adresse ensuite. Comme `platformOf`, elle n'ouvre aucun droit :
- * ce que le copilote remplit se décide sur la PAGE.
+ * ce qui se remplit se décide sur la PAGE.
  */
-import type { Provider } from "./copilot";
 
-/** Toute plateforme reconnue — plus large que ce que le copilote remplit (`Provider`). */
+/** Plateformes dont Kairo connaît le formulaire (Greenhouse, Lever, Ashby…). */
+export type Provider = "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "generic";
+
+/** Toute plateforme reconnue — plus large que `Provider`. */
 export type Platform = Provider | "amazon" | "apple" | "eightfold" | "icims" | "oracle" | "successfactors" | "teamtailor" | "workable" | "personio" | "taleo";
 
 /** Le nom à montrer d'une plateforme. `generic` : formulaire que Kairo ne connaît pas. */
@@ -49,20 +51,6 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   taleo: "Taleo",
 };
 export const AGGREGATOR_LABELS = { linkedin: "LinkedIn", indeed: "Indeed" } as const;
-
-/** Les plateformes dont le copilote sait remplir le formulaire aujourd'hui. */
-export const FILLED_BY_COPILOT: readonly Provider[] = ["greenhouse", "lever", "ashby"];
-
-/**
- * Les plateformes que le copilote ne remplit PAS, même au clic (mode générique) : Workday —
- * formulaire en étapes, listes maison, compte par employeur (test du 17/10, NVIDIA, points 31 et
- * 41 ; `docs/copilot-s5/WORKDAY.md`). La file le dit avant de partir, le panneau dès l'ouverture.
- */
-export const NOT_FILLED: readonly Platform[] = ["workday"];
-
-export function notFilled(platform: Platform | null | undefined): boolean {
-  return platform != null && NOT_FILLED.includes(platform);
-}
 
 export type PostingStage = "posting" | "form" | "confirmation";
 
@@ -99,7 +87,7 @@ function parse(url: string | URL): URL | null {
   }
 }
 
-/** L'annonce que cette adresse désigne ; null : aucune que le copilote sache rattacher. */
+/** L'annonce que cette adresse désigne ; null : aucune que Kairo sache rattacher. */
 export function postingOf(url: string | URL): Posting | null {
   const u = parse(url);
   // Ni identifiants dans l'adresse, ni port : une annonce se lit sur l'hôte nu de sa plateforme
@@ -145,7 +133,7 @@ export function postingFromRef(ref: unknown): Posting | null {
 }
 
 /**
- * Un agrégateur d'annonces : le copilote n'y lit ni n'y remplit rien, la personne passe par le
+ * Un agrégateur d'annonces : Kairo n'y lit rien, la personne passe par le
  * site de l'employeur. « www.linkedin.com. » est le même site : le point final d'un nom d'hôte
  * ne change rien (revue de sécurité du 12/10).
  */
@@ -208,10 +196,10 @@ export function platformOfOffer(offer: { source?: string | null; url?: string | 
 
 /**
  * Les plateformes qui demandent un compte candidat AVANT d'afficher le formulaire, et ce que ce
- * compte demande en plus. La personne s'y connecte elle-même : le copilote ne crée jamais de
+ * compte demande en plus. La personne s'y connecte elle-même : Kairo ne crée jamais de
  * compte et ne tape jamais de mot de passe. Eightfold : constaté le 13/10 (Millennium) — après
  * la connexion, une étape « crée ton profil » dont elle clique elle-même le bouton ; Workday,
- * Oracle : `docs/COPILOT-PLATFORMS.md`.
+ * Oracle : constatés au test du 17/10.
  */
 const LOGIN_FIRST: Partial<Record<Platform, { profileStep: boolean }>> = {
   workday: { profileStep: false },

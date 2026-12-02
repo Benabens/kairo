@@ -2,10 +2,9 @@
  * « En process » par entreprise (migration 126, test réel du 17/10, #38) — module pur.
  *
  * La personne dit elle-même qu'elle est déjà en process dans une entreprise (OA, entretiens,
- * candidature faite hors Kairo) : l'Inbox le montre sur les offres de l'entreprise, la file
- * « À envoyer » les garde hors du lot, et le copilote demande confirmation avant d'y préparer
- * une nouvelle candidature. Une entreprise se reconnaît par son nom normalisé (la clé du
- * Réseau, `orgNameKey` = `reseau.organization_match_key`) et par les alias EXPLICITES de son
+ * candidature faite hors Kairo) : l'Inbox le montre sur les offres de l'entreprise, et
+ * `confirmQuestion` dit la question à poser avant d'y préparer une nouvelle candidature. Une
+ * entreprise se reconnaît par son nom normalisé (la clé du Réseau, `orgNameKey` = `reseau.organization_match_key`) et par les alias EXPLICITES de son
  * organisation dans le Réseau — la base rend ces clés (`company_process_list`), jamais par
  * ressemblance.
  */
@@ -66,17 +65,8 @@ export function processLine(p: CompanyProcess): string {
   return `En process ${processDetail(p)}`;
 }
 
-/** La question avant que le copilote prépare une candidature dans l'entreprise. */
+/** La question avant de préparer une candidature dans l'entreprise. */
 export function confirmQuestion(p: CompanyProcess): string {
   return `Tu es déjà en process chez ${p.company} (depuis le ${day(p.since)}). Préparer quand même une nouvelle candidature ?`;
 }
 
-/** Le refus du copilote sans confirmation (409 `company_in_process`). */
-export function inProcessRefusal(p: CompanyProcess): string {
-  return `Tu es déjà en process chez ${p.company} (depuis le ${day(p.since)}). Confirme pour préparer une nouvelle candidature.`;
-}
-
-/** Ce que la file « À envoyer » dit d'une ligne qu'elle garde hors du lot. */
-export function heldLine(p: CompanyProcess): string {
-  return `en process chez ${p.company} depuis le ${day(p.since)} : confirme depuis la fiche`;
-}

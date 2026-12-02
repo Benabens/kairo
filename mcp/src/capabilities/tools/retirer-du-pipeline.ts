@@ -11,7 +11,7 @@ export default defineTool({
   title: "Retirer une candidature jamais envoyée",
   description:
     "Retire du Pipeline une candidature encore dans « Repéré » (Wishlist), JAMAIS envoyée et que rien n'a touchée " +
-    "(ni étape, ni note, ni entretien, ni préparation, ni copilote, ni formulaire, ni échéance, ni e-mail) : même geste " +
+    "(ni étape, ni note, ni entretien, ni préparation, ni formulaire, ni échéance, ni e-mail) : même geste " +
     "que « Retour dans l'Inbox » de l'app (la carte et sa ligne de timeline partent, l'offre revient dans l'Inbox). " +
     "Sinon refuse en disant pourquoi : une carte qui a vécu se déplace avec `changer_etape` (Refusé, Sans nouvelles…). " +
     "Demande d'abord la confirmation de la personne. Rend un jeton `annuler` qui remet la carte à l'identique (7 jours).",

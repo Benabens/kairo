@@ -64,7 +64,7 @@ export async function cvPdfLink(): Promise<{ ok: true; url: string } | { ok: fal
     const me = await account();
     if (!me) return { ok: false, error: "Pas de CV déposé ici." };
     const { data, error } = await me.sb.storage.from(DOCUMENT_BUCKET).createSignedUrl(documentPath(me.userId, "cv"), DOCUMENT_LINK_SECONDS);
-    if (error || !data?.signedUrl) return { ok: false, error: "Ton CV n'a pas pu être ouvert. Dépose-le à nouveau dans Réglages › Copilote." };
+    if (error || !data?.signedUrl) return { ok: false, error: "Ton CV n'a pas pu être ouvert. Dépose-le à nouveau dans Réglages › Profil candidat." };
     return { ok: true, url: data.signedUrl };
   } catch (err) {
     return failed(err, "Ton CV n'a pas pu être ouvert.");

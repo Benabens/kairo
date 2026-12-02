@@ -3,11 +3,10 @@
 /**
  * Fiche : ce que Kairo sait de l'état de l'offre en dehors d'elle (test réel du 17/10).
  *
- * - Annonce retirée (passe de nuit, migration 125) : un bandeau dit quand et pourquoi ; le
- *   copilote ne la prépare plus (la fiche retire son bouton, le serveur refuse).
+ * - Annonce retirée (passe de nuit, migration 125) : un bandeau dit quand et pourquoi ; la
+ *   fiche ne propose plus de la préparer.
  * - « En process » dans l'entreprise (126) : saisi à la main ici ; l'Inbox le montre sur les
- *   offres de l'entreprise, la file « À envoyer » les garde hors du lot, et le copilote demande
- *   confirmation avant d'y préparer une nouvelle candidature.
+ *   offres de l'entreprise.
  */
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
@@ -128,7 +127,7 @@ export function CompanyProcessLine({ company, editRequest }: { company: string; 
     setBusy(false);
     if (error) return void toast.error(error);
     setEditing(false);
-    toast.success(`${process?.company ?? company} · en process, noté. Le copilote te demandera confirmation avant d'y préparer une candidature.`);
+    toast.success(`${process?.company ?? company} · en process, noté.`);
   }
 
   async function remove(): Promise<void> {
@@ -168,22 +167,3 @@ export function CompanyProcessLine({ company, editRequest }: { company: string; 
   );
 }
 
-/** La question avant que le copilote prépare une candidature dans une entreprise en process. */
-export function ProcessConfirm({ process, message, onConfirm, onCancel }: {
-  process: CompanyProcess | null;
-  /** Le refus du serveur, quand c'est lui qui a vu le process (liste de la fiche pas à jour). */
-  message?: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="process-confirm" role="alert">
-      <p>{process ? confirmQuestion(process) : message}</p>
-      {process?.note ? <p className="dim">{process.note}</p> : null}
-      <div className="process-acts">
-        <button type="button" className="btn btn-primary btn-sm" onClick={onConfirm}>Préparer quand même</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>Annuler</button>
-      </div>
-    </div>
-  );
-}

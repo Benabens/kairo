@@ -31,7 +31,6 @@ import { useSpace } from "@/lib/space";
 import { historyIndexWith, selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { currentStepOf, fmtDay, KANBAN_OF_STEP, STEP_LABELS } from "@/lib/timeline";
 import type { Application, ApplicationEvent, ApplicationStatus } from "@/lib/types";
-import { SendQueue } from "./send-queue";
 import { AddCardForm } from "./add-form";
 
 /** Le type des données d'une ligne glissée : l'offre de la candidature. */
@@ -84,7 +83,6 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
   const tracked = useMemo(() => selectTracked(state, space), [state, space]);
   const statuses = tracked.map((o) => o.application!.status);
   const counts = funnelCounts(statuses);
-  const open = tracked.filter((o) => isOpenStep(stepOf(o.application!.status)?.id ?? "closed"));
   const elsewhere = tracked.length === 0
     ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABELS[s.id] }))
     : [];
@@ -345,8 +343,6 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
             </h2>
           </div>
 
-          {/* La Wishlist que le copilote sait ouvrir, à enchaîner une par une : seulement à l'étape Wishlist. */}
-          {step === "saved" && !searching ? <SendQueue tracked={open} /> : null}
 
           <div className="toolbar ent-toolbar">
             <label className="r-search ent-search">
@@ -423,7 +419,7 @@ export function Funnel({ interviews, names }: { interviews: InterviewTrace[]; na
 function EmptyStep({ step }: { step: FunnelStep }) {
   const how: Record<FunnelStepId, string> = {
     saved: "Une offre de l'Inbox mise en Wishlist arrive ici ; une annonce vue ailleurs s'ajoute avec « Ajouter ».",
-    applied: "Une candidature envoyée arrive ici : change sa pastille en « Candidaté », ou le copilote le fait à l'envoi.",
+    applied: "Une candidature envoyée arrive ici : change sa pastille en « Candidaté ».",
     followed_up: "",
     replied: "Une réponse arrive : glisse sa ligne depuis Candidaté sur cette étape, ou change sa pastille.",
     interview: "Un entretien est calé : glisse sa ligne sur cette étape, ou change sa pastille.",

@@ -230,7 +230,7 @@ export async function pdfLink(sb: SupabaseClient, userId: string, adaptationId: 
 
 export async function deleteAdaptation(sb: SupabaseClient, userId: string, adaptationId: string): Promise<void> {
   if (!isUuid(adaptationId)) throw new Error("Adaptation inconnue.");
-  // Le PDF d'abord : sans lui, le copilote reprend le CV de base, même si la suite échoue.
+  // Le PDF d'abord : sans lui, la candidature reprend le CV de base, même si la suite échoue.
   await sb.storage.from(ADAPTED_BUCKET).remove([adaptedPath(userId, adaptationId)]);
   const { error } = await sb.from("cv_adaptation").delete().eq("id", adaptationId);
   if (error) throw new Error(error.message);

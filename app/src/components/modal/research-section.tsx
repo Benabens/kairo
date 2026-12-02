@@ -4,7 +4,7 @@
  * Fiche d'un programme de recherche (CONTEXT.md) : ce que sa page officielle dit — date limite,
  * dates, financement, dossier académique —, chaque fait avec sa phrase, telle que le code l'a
  * vérifiée mot pour mot. Le dossier académique est une tâche de la personne : Kairo ne le rédige
- * pas (le copilote non plus). Lu à l'ouverture de la fiche ; rien n'est déduit.
+ * pas. Lu à l'ouverture de la fiche ; rien n'est déduit.
  */
 import { useEffect, useState } from "react";
 
@@ -62,7 +62,7 @@ export function ResearchSection({ opp }: { opp: Opportunity }) {
                     </li>
                   ))}
                 </ul>
-                <p className="elig-foot">C&apos;est ton dossier : Kairo ne le rédige pas, le copilote n&apos;y écrit rien.</p>
+                <p className="elig-foot">C&apos;est ton dossier : Kairo ne le rédige pas.</p>
               </dd>
             </>
           ) : null}

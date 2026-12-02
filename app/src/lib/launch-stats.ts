@@ -39,7 +39,7 @@ export const LAUNCH_SINCE = "2026-10-11";
 export const DEFINITIONS = {
   activated: "Activé : a suivi ou ignoré au moins une offre dans les 24 h après l’inscription.",
   activeJ7:
-    "Actif à J7 : une connexion ou une action (offre suivie ou ignorée, candidature déplacée, copilote) 7 jours ou plus après l’inscription. Seuls les comptes de 7 jours et plus comptent.",
+    "Actif à J7 : une connexion ou une action (offre suivie ou ignorée, candidature déplacée) 7 jours ou plus après l’inscription. Seuls les comptes de 7 jours et plus comptent.",
   source: "Source : le paramètre utm_source du lien suivi avant l’inscription ; « direct » sans lien de campagne. Ton compte n’est jamais compté.",
 } as const;
 

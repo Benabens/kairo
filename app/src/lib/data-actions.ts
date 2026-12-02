@@ -52,7 +52,7 @@ import { parseStandingMap, type ApplyStanding } from "./apply-standing";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled, checkoutClosedReason } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
-import { limitsFor, type QuotaStatus } from "./plans";
+import type { QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
@@ -68,10 +68,9 @@ import { applyOnboardingPatch, type OnboardingErrors, type OnboardingPatch, type
 import { parseStats, type StatRow } from "./apply-stats";
 import { LAUNCH_SINCE, MOCK_LAUNCH_STATS, parseLaunchStats, type LaunchStats } from "./launch-stats";
 import { MOCK_SENTINEL_RUNS, parseRuns, type HealthRun } from "./sentinel-health";
-import type { AiQuota, QueueFacts } from "./send-queue";
 import { aggregatorOf } from "./ats";
 import { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, type OfficialCandidate } from "./official-form";
-import { officialTargets, type OfferLine } from "./official-form-db";
+import type { OfferLine } from "./official-form-db";
 import { MOCK_APPLY_STATS } from "./mock-data";
 import { isOwner } from "./owner";
 import { serverSupabase } from "./server-supabase";
@@ -962,101 +961,6 @@ export interface BillingSummary {
   stripeEnabled: boolean;
   /** Un NOUVEL abonnement peut être souscrit (vente en règle : lib/billing.ts). */
   checkoutOpen: boolean;
-}
-
-/**
- * Le quota « candidatures aidées par l'IA » du compte pour le mois en cours — ce que la file
- * « À envoyer » dit AVANT de partir (décision de Ben du 12/10 : hors quota, le formulaire est
- * rempli par les règles seules, jamais refusé). Même lecture que le worker
- * (`scraper/copilot_worker.py`, `_budget`) : le registre `copilot_dossier` du mois, sous la RLS
- * du compte, et la limite de son plan. null : illisible — la file ne dit alors rien de l'IA.
- */
-export async function fetchCopilotQuota(): Promise<AiQuota | null> {
-  const sb = await serverSupabase();
-  if (!sb) return null;
-  try {
-    // Le propriétaire est servi par son abonnement (claude-cli) : pas de quota.
-    if (await isOwner(sb)) return { unlimited: true, limit: 0, aided: [] };
-    const me = await billingIdentity(sb);
-    if (!me) return null;
-    const sub = await subscriptionOf(sb, me.userId);
-    const now = new Date();
-    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-    const { data, error } = await sb.from("copilot_dossier").select("application_id").eq("user_id", me.userId).eq("month", month);
-    if (error) return null;
-    return {
-      unlimited: false,
-      // Sans abonnement : aucune candidature aidée par l'IA (règles seules).
-      limit: sub.subscribed ? limitsFor(sub.limits).apply_dossiers_per_month : 0,
-      aided: ((data ?? []) as { application_id: string }[]).map((r) => r.application_id),
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Ce que la file « À envoyer » lit de ses offres en plus de leur carte, sous la RLS du compte :
- * les relevés de SON classement (`rank_flags`, migration 092 — un stage qui exige un niveau
- * au-dessus du sien passe derrière) et le plafond de candidatures que l'annonce énonce
- * (`apply_limit`, migration 111). Ce qui ne se lit pas (panne, migration pas encore appliquée)
- * manque, simplement : la file n'en dit alors rien.
- */
-export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFacts> {
-  const ids = [...new Set(opportunityIds)].filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 500);
-  const facts: QueueFacts = {};
-  if (ids.length === 0) return facts;
-  try {
-    const sb = await serverSupabase();
-    if (!sb) return facts;
-    const [flags, caps, expiries, apps] = await Promise.all([
-      sb.from("my_opportunity").select("id,rank_flags,url,source,duplicate_of").in("id", ids),
-      sb.from("opportunity").select("id,apply_limit,apply_limit_quote").in("id", ids).not("apply_limit", "is", null),
-      // Annonces retirées (125) : elles sortent de la file. Sans la 125 : aucune.
-      readOfferExpiries(sb, ids),
-      // Les candidatures de ces offres, pour leur formulaire officiel : lues avec le reste plutôt qu'après.
-      sb.from("application").select("id,opportunity_id").in("opportunity_id", ids),
-    ]);
-    const offers = (flags.error ? [] : (flags.data ?? [])) as { id: string; rank_flags: unknown; url: string | null; source: string | null; duplicate_of: string | null }[];
-    for (const row of offers) {
-      facts[row.id] = { rankFlags: Array.isArray(row.rank_flags) ? row.rank_flags.filter((f): f is string => typeof f === "string") : [] };
-    }
-    // Offres vues sur un agrégateur : leur formulaire officiel, s'il est connu (lib/official-form.ts).
-    for (const [id, official] of await officialOf(sb, offers, apps)) facts[id] = { ...facts[id], official };
-    for (const row of (caps.error ? [] : (caps.data ?? [])) as { id: string; apply_limit: unknown; apply_limit_quote: unknown }[]) {
-      const max = row.apply_limit;
-      // Jamais un plafond sans la phrase de l'annonce qui le dit.
-      if (typeof max !== "number" || !Number.isInteger(max) || max < 1 || typeof row.apply_limit_quote !== "string" || !row.apply_limit_quote.trim()) continue;
-      facts[row.id] = { ...facts[row.id], applyLimit: { max, quote: row.apply_limit_quote.trim() } };
-    }
-    for (const [id, expired] of Object.entries(expiries)) facts[id] = { ...facts[id], expired };
-  } catch {
-    // Illisible : la file garde son ordre par note et échéance.
-  }
-  return facts;
-}
-
-/**
- * Le formulaire officiel des offres SUIVIES de la liste (identifiant d'offre → cible), sous la
- * RLS du compte : voir `officialTargets`.
- */
-async function officialOf(
-  sb: SupabaseClient,
-  offers: OfferLine[],
-  applications: { data: unknown; error: unknown },
-): Promise<Map<string, { url: string; source: string | null }>> {
-  const found = new Map<string, { url: string; source: string | null }>();
-  if (offers.length === 0) return found;
-  // `applications` : les candidatures des offres demandées, lues en même temps qu'elles ; on garde celles des offres lisibles.
-  const known = new Set(offers.map((o) => o.id));
-  const rows = (applications.error ? [] : (applications.data ?? [])) as { id: string; opportunity_id: string }[];
-  const apps = rows.filter((a) => known.has(a.opportunity_id));
-  const targets = await officialTargets(sb, apps, offers);
-  for (const app of apps) {
-    const target = targets.get(app.id);
-    if (target) found.set(app.opportunity_id, { url: target.url, source: target.source });
-  }
-  return found;
 }
 
 /** Ce que la fiche montre du formulaire officiel d'une offre vue sur un agrégateur. */

@@ -33,7 +33,7 @@ export default defineTool({
   title: "Mon CV : composer le PDF adapté à une offre",
   description:
     "Compose le PDF d'une page du CV adapté à UNE offre, d'après les décisions de la personne (`decider_jury`) — comme « Générer le PDF » " +
-    "dans l'app —, le range pour le copilote (qui le joindra à CETTE candidature) et rend un lien de téléchargement valable 5 minutes. " +
+    "dans l'app —, le range avec CETTE candidature (à joindre au formulaire à la place du CV) et rend un lien de téléchargement valable 5 minutes. " +
     "Ce qui n'est pas décidé reste tel quel. Le jury sans offre n'a pas de PDF : il s'applique au CV de base (`appliquer_crible`). " +
     "Par le connecteur web, le PDF se génère dans l'app (le lien de la page est rendu). Demande la confirmation.",
   input: z.object({ offre_id: uuidArg("offre_id").describe("L'offre dont le jury a été décidé.") }),
@@ -58,7 +58,7 @@ export default defineTool({
         statut: "dans_l_app" as const,
         lien: null,
         expire_dans_s: null,
-        message: `Ouvre ${page} et clique « Générer le PDF » : il tient compte de tes décisions, et le copilote le joindra à cette candidature.`,
+        message: `Ouvre ${page} et clique « Générer le PDF » : il tient compte de tes décisions, et se range avec cette candidature.`,
       };
     }
     await assertWriteAccess(ctx.db);
@@ -75,7 +75,7 @@ export default defineTool({
     if (
       (await confirmer(
         ctx,
-        `Composer le PDF de ton CV adapté à « ${label} » ? Le copilote le joindra à cette candidature, à la place de ton CV. ` +
+        `Composer le PDF de ton CV adapté à « ${label} » ? Il se range avec cette candidature, à joindre à la place de ton CV. ` +
           `En-tête imprimé : ton nom${imprime.length ? ` et ${imprime.join(", ")}` : ", sans coordonnées"} (à changer dans l'app, ${page}).`,
       )) === "refuse"
     ) {
@@ -117,7 +117,7 @@ export default defineTool({
       statut: "compose" as const,
       lien: link.data?.signedUrl ?? null,
       expire_dans_s: link.data?.signedUrl ? LINK_SECONDS : null,
-      message: `PDF d'une page composé pour « ${label} » : le copilote le joindra à cette candidature.${link.data?.signedUrl ? " Lien de téléchargement valable 5 minutes." : ` Télécharge-le depuis ${page}.`}`,
+      message: `PDF d'une page composé pour « ${label} » : à joindre à cette candidature, à la place de ton CV.${link.data?.signedUrl ? " Lien de téléchargement valable 5 minutes." : ` Télécharge-le depuis ${page}.`}`,
     };
   },
 
