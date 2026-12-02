@@ -25,3 +25,10 @@ Branche `retrait-copilote`, worktree `worktrees/sans-copilote`.
 ## État
 - [x] 1. Inventaire lancé ; Railway vérifié : `copilote-relay` = projet de l'app macOS/iOS
   « Copilote » (`~/Projects/copilote-ios`), PAS Kairo → on n'y touche pas.
+- [x] 2-4. Retrait scraper, app, MCP (textes), extension, `copilot-pair`, CI, deploy.sh, docs (archivées
+  dans `docs/archive/copilote/`) — inventaire : `docs/retrait-copilote/INVENTAIRE.md`.
+- [x] 5. Migration 234 + retour arrière écrits et testés en local (NON appliqués ; tests `*_db` verts à la
+  233 et à la 234 ; retour arrière = schéma de la 233). Noté dans `docs/CHANTIERS.md`.
+- [x] Vérifs locales : app tsc/eslint/1180 tests/build, MCP 728, scraper 2286 (3 échecs préexistants).
+  Prelaunch du 03/12 : 0 bloquant (rapport hors dépôt, ignoré par git : copie dans le vault, projet Kairo).
+- [ ] 6. Relecture, PR, CI, fusion, déploiement app + MCP, arrêt `kairo-copilot` + LaunchAgent.
