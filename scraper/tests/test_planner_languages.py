@@ -1,4 +1,4 @@
-"""Copilote — les cases « langues » (série du 13/10, point 19).
+"""Remplissage des dossiers — les cases « langues » (série du 13/10, point 19).
 
 Constat : sur le formulaire Palantir (Lever), aucune case de « Language Skill(s) (Check all
 that apply) » n'était cochée alors que le profil dit ses langues. Le libellé n'était pas

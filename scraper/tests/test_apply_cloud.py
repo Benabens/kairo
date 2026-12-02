@@ -499,7 +499,7 @@ def test_without_a_subscription_nothing_is_prepared(tmp_path):
 
 # --------------------------------------------------------------------------- #
 # Chantier 3 : chaque arrêt dit POURQUOI, par un code stable — c'est lui que la fiche lit pour
-# proposer « à finir avec le copilote » (app/src/lib/apply-cloud.ts, `handover`).
+# dire « à finir sur la page » (app/src/lib/apply-cloud.ts, `handover`).
 # --------------------------------------------------------------------------- #
 def test_every_message_to_the_user_has_its_stable_reason():
     messages = {
@@ -525,9 +525,9 @@ def test_a_blocked_outcome_carries_its_reason_and_keeps_its_summary():
     assert "reason" not in (apply_worker.outcome("done", None, result={"ok": True})["result"])
 
 
-def test_the_reasons_the_copilot_can_take_over_are_the_ones_the_app_knows():
+def test_the_reasons_the_person_can_take_over_are_the_ones_the_app_knows():
     # Les mêmes codes que `HANDOVER_LINES` (app/src/lib/apply-cloud.ts) : s'ils divergent, la
-    # fiche ne propose plus le copilote là où le cloud s'arrête.
+    # fiche ne dit plus comment finir là où le cloud s'arrête.
     source = (Path(__file__).resolve().parents[2] / "app/src/lib/apply-cloud.ts").read_text(
         encoding="utf-8"
     )

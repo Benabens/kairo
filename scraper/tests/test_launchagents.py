@@ -16,7 +16,7 @@ PYTHON_AGENTS = [p for p in WORKERS if "nightly" not in p.name]
 
 def test_every_python_agent_is_listed() -> None:
     names = {p.name for p in PYTHON_AGENTS}
-    for agent in ("capture-worker", "copilot-worker", "llm-worker", "mail-sync"):
+    for agent in ("capture-worker", "llm-worker", "mail-sync"):
         assert f"com.ben.kairo-{agent}.plist" in names
 
 

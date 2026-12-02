@@ -1,8 +1,8 @@
 """Réveil des workers sur événement (migration 230) au lieu de sonder leur file en boucle.
 
 Le plan gratuit de Supabase a sauté le 28/11 (egress 5,55 Go / 5 Go) : les workers lisaient
-leur file toutes les 2 à 20 s (~20 000 GET llm_job, ~17 000 GET copilot_run, ~4 300
-apply_job_claim par jour, autant de lignes de journal). Désormais :
+leur file toutes les 2 à 20 s (~20 000 GET llm_job, ~17 000 GET copilot_run — copilote retiré
+le 02/12/2026 —, ~4 300 apply_job_claim par jour, autant de lignes de journal). Désormais :
 
 - un job qui entre en file le dit sur le canal `kairo_jobs` (trigger `kairo_job_notify`) ; le
   worker l'écoute sur UNE connexion Postgres (pooler en mode session, `KAIRO_LISTEN_DB_URL`,

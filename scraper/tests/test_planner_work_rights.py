@@ -1,4 +1,4 @@
-"""Copilote — droit au travail et sponsoring PAR PAYS (série du 13/10, point 21).
+"""Planificateur — droit au travail et sponsoring PAR PAYS (série du 13/10, point 21).
 
 Constat : pour un poste à Londres, le risque d'un « No » à « Will you require sponsorship? »
 alors qu'un citoyen français a besoin d'un visa au Royaume-Uni. Le compte déclare déjà, dans
@@ -11,22 +11,10 @@ from __future__ import annotations
 
 import copy
 import unittest
-from unittest import mock
 
-import copilot_worker as worker
-from apply import copilot, work_rights
+from apply import work_rights
 from apply.planner import Planner, Question
-from tests.fakes import FakeDb
-from tests.test_apply_pinterest import BANK, PROFILE
-from tests.test_copilot_resolve import SCHEMA, SURVEY, question
-from tests.test_copilot_worker import (
-    TASK,
-    USER,
-    OtherPlatformTests,
-    _Queue,
-    fields,
-    lever_question,
-)
+from tests.test_apply_pinterest import PROFILE
 
 SELECT = "multi_value_single_select"
 YES_NO = ["Yes", "No"]
@@ -180,99 +168,3 @@ class ReviewTests(unittest.TestCase):
         without = Planner(profile(), {}, llm=None).field_for(q, LONDON)
         self.assertEqual(with_rights, without)
         self.assertNotIn("advice", with_rights)
-
-    def test_a_question_only_the_page_asks_follows_the_same_rule(self) -> None:
-        # Greenhouse : une question que l'API ne donne pas, lue dans la page. Le poste est aux
-        # États-Unis (déclarés « avec visa ») et le profil candidat n'en dit rien.
-        p = copy.deepcopy(PROFILE)
-        p["work_authorization"] = {"EU": {"authorized": "yes", "sponsorship_required": "no"}}
-        survey = copy.deepcopy(SURVEY)
-        survey["questions"].append(
-            question("page_sponsor", "Will you require visa sponsorship to work here?")
-        )
-        dossier = copilot.resolve(
-            Planner(p, BANK, llm=None, rights=RIGHTS),
-            survey=survey,
-            schema=SCHEMA,
-            token="pinterest",
-            job_id="7838577",
-            url="https://job-boards.greenhouse.io/pinterest/jobs/7838577",
-        )
-        f = next(f for f in dossier["fields"] if f.get("survey_key") == "page_sponsor")
-        self.assertEqual((f["kind"], f["value"], f["answered"]), ("sensitive", "Yes", True))
-
-
-class WorkerTests(unittest.TestCase):
-    """La tâche d'un compte lit SES pays déclarés (table `profile`), jamais ceux d'un autre."""
-
-    def db(self, *, mine: dict | None, other: dict | None = None) -> FakeDb:
-        rows = OtherPlatformTests.lever(self).store
-        rows["copilot_run"][0]["survey"]["questions"].append(
-            lever_question(
-                "cards[7][field0]",
-                SPONSOR,
-                type="multi_value_single_select",
-                widget="radio_group",
-                options=["Yes", "No"],
-                optionsState="complete",
-            )
-        )
-        rows["my_opportunity"][0]["location"] = "London, England, United Kingdom"
-        rows["profile"] = [
-            {"user_id": user, **row} for user, row in ((USER, mine), ("user-other", other)) if row
-        ]
-        return FakeDb(rows)
-
-    def sponsorship(self, db: FakeDb) -> dict:
-        queue = _Queue(dict(TASK))
-        local = profile(EU={"authorized": "yes", "sponsorship_required": "no"})
-        with mock.patch.object(worker.prof, "load_profile", lambda: local):
-            done = worker.run_once(
-                lambda user: queue if user is None else db,
-                "claude-cli",
-                "mac:claude-cli",
-                account=worker.local_account(BANK, None),
-                log=[].append,
-            )
-        self.assertEqual(done, 1)
-        self.assertEqual(queue.updates[-1][3]["status"], "done", queue.updates[-1][3])
-        return fields(db)["cards[7][field0]"]
-
-    def test_the_declared_countries_of_the_account_answer(self) -> None:
-        f = self.sponsorship(
-            self.db(mine={"work_countries": ["EU", "CH"], "visa_countries": ["GB"]})
-        )
-        self.assertEqual((f["kind"], f["value"], f["answered"]), ("sensitive", "Yes", True))
-
-    def test_retained_answers_do_not_drop_the_declared_countries(self) -> None:
-        # Un compte qui a des réponses retenues : le planificateur est refait avec son profil
-        # complété — ses pays déclarés (et ses documents) doivent suivre.
-        db = self.db(mine={"work_countries": ["EU", "CH"], "visa_countries": ["GB"]})
-        db.store["copilot_answer"] = [
-            {
-                "user_id": USER,
-                "label": "Favourite colour",
-                "value": "Blue",
-                "options": None,
-                "scope": "",
-                "profile_key": None,
-                "updated_at": "2026-10-13T10:00:00+00:00",
-            }
-        ]
-        f = self.sponsorship(db)
-        self.assertEqual((f["value"], f["answered"]), ("Yes", True))
-
-    def test_the_countries_of_another_account_are_not_mine(self) -> None:
-        f = self.sponsorship(
-            self.db(mine=None, other={"work_countries": [], "visa_countries": ["GB"]})
-        )
-        self.assertEqual((f["value"], f["answered"]), ("", False))
-
-    def test_an_account_that_declared_nothing_changes_nothing(self) -> None:
-        f = self.sponsorship(self.db(mine={"work_countries": [], "visa_countries": []}))
-        self.assertEqual((f["value"], f["answered"]), ("", False))
-        self.assertIsNone(worker.declared_rights(FakeDb({}), USER))
-
-
-if __name__ == "__main__":
-    unittest.main()

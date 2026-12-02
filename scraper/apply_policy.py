@@ -282,7 +282,7 @@ def rules_in_texts(texts: list[str]) -> list[dict]:
 
 
 def form_facts_from_questions(parsed: list) -> dict[str, list]:
-    """Faits publics des questions déjà lues par le copilote (toute plateforme)."""
+    """Faits publics des questions déjà lues (toute plateforme, ancien copilote compris)."""
     from apply.expects import VIDEO, wanted
 
     labels = [q.label for q in parsed if q.label]
@@ -298,7 +298,7 @@ def form_facts_from_questions(parsed: list) -> dict[str, list]:
 
 
 def form_facts(schema: dict) -> dict[str, list]:
-    """Faits publics d'un formulaire Greenhouse, via le même parseur que le copilote."""
+    """Faits publics d'un formulaire Greenhouse, via le parseur du planificateur."""
     from apply.greenhouse import questions
 
     return form_facts_from_questions(questions(schema))

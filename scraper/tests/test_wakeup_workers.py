@@ -10,7 +10,6 @@ import pytest
 from postgrest.exceptions import APIError
 
 import apply_worker
-import copilot_worker
 import llm_worker
 import wakeup
 from scoring import routing
@@ -268,102 +267,6 @@ def test_wake_filters_match_backend_kind_and_lane() -> None:
     assert not main_ok(wakeup.Note("llm_job", "rescore", routing.CLI))
     mac = llm_worker.main_note(routing.CLI, ())
     assert not mac(wakeup.Note("llm_job", "rerank", llm_worker.NO_LLM))
-
-
-# --------------------------------------------------------------------------- #
-# copilot_worker
-# --------------------------------------------------------------------------- #
-def pace(waker, *, has_work=False, filling=False, fallback=False, clock=None):
-    calls = {"run": 0, "has_work": 0, "filling": 0}
-
-    def count(name, value):
-        def f():
-            calls[name] += 1
-            return value
-
-        return f
-
-    p = copilot_worker.Pace(
-        run=count("run", 1),
-        filling=count("filling", filling),
-        has_work=count("has_work", has_work),
-        rests=(2, 12),
-        waker=waker,
-        fallback=fallback,
-        filet=300,
-        stopped=lambda: False,
-        clock=clock or (lambda: 0.0),
-    )
-    return p, calls
-
-
-def test_copilot_woken_by_a_task_claims_without_any_probe() -> None:
-    p, calls = pace(FakeWaker([[wakeup.Note("copilot_task", "resolve", routing.CLI)]]))
-    p.one_pass()  # démarrage
-    p.wait(p.pause(1))
-    p.one_pass()
-    assert calls == {"run": 2, "has_work": 0, "filling": 0}
-    assert p.pause(0) == 300
-
-
-def test_copilot_at_rest_costs_one_light_probe_per_filet() -> None:
-    p, calls = pace(FakeWaker([[], []]))
-    p.one_pass()
-    for _ in range(2):
-        p.wait(p.pause(0))
-        p.one_pass()
-    assert calls == {"run": 1, "has_work": 2, "filling": 0}
-
-
-def test_copilot_without_listening_keeps_the_live_fill_gate() -> None:
-    p, calls = pace(None, filling=False)
-    assert p.one_pass() == 0
-    assert p.pause(0) == 12
-    assert calls == {"run": 0, "has_work": 0, "filling": 1}
-
-
-def test_the_cloud_worker_comes_back_for_a_task_the_mac_left_waiting() -> None:
-    now = {"t": 0.0}
-    cli = wakeup.Note("copilot_task", "resolve", routing.CLI)
-    p, calls = pace(FakeWaker([[cli], []]), fallback=True, clock=lambda: now["t"])
-    p.one_pass()
-    p.wait(p.pause(1))  # la tâche du Mac arrive
-    p.one_pass()  # trop tôt : le Mac a MAC_WAIT_SECONDS pour la prendre
-    wait = p.pause(0)
-    assert 0 < wait <= copilot_worker.MAC_WAIT_SECONDS + 1
-    p.wait(wait)  # rien de neuf : délai écoulé
-    now["t"] = wait
-    p.one_pass()  # l'heure est venue : une passe sans sonde
-    assert calls["run"] == 3 and calls["has_work"] == 0
-    assert p.pause(0) == 300
-
-
-def test_copilot_sleeps_on_a_quota_cut_and_says_it_once() -> None:
-    logs, rests, passes = [], [], []
-
-    def one_pass():
-        passes.append(1)
-        raise QUOTA
-
-    copilot_worker.serve(
-        one_pass,
-        lambda _d: 1,
-        wait=rests.append,
-        stopped=lambda: len(passes) >= 4,
-        log=logs.append,
-    )
-    assert len([line for line in logs if "402" in line]) == 1
-    assert rests == [0.0, 0.0, 0.0]  # QUOTA_SLEEP_S (raccourci ici), jamais RETRY_SECONDS
-    assert not any("interrompue" in line for line in logs)
-
-
-def test_copilot_wakes_for_its_tasks_and_the_cloud_one_for_the_macs_too() -> None:
-    mac = copilot_worker.task_note(routing.CLI)
-    cloud = copilot_worker.task_note(routing.SDK, fallback=True)
-    assert mac(wakeup.Note("copilot_task", "resolve", routing.CLI))
-    assert not mac(wakeup.Note("copilot_task", "resolve", routing.SDK))
-    assert cloud(wakeup.Note("copilot_task", "resolve", routing.CLI))
-    assert not cloud(wakeup.Note("llm_job", "resolve", routing.SDK))
 
 
 # --------------------------------------------------------------------------- #

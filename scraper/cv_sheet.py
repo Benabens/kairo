@@ -168,7 +168,7 @@ def quote_in(source: str, quote: str) -> bool:
 # de parcours, jamais l'identité, les liens, la disponibilité ni une réponse sensible.
 PROFILE_SECTIONS = ("education", "employment", "skills", "spoken_languages")
 MAX_PROFILE_CHARS = 3000
-# Les notes et mentions sont hors de portée d'un modèle (règle du copilote, CLAUDE.md).
+# Les notes et mentions sont hors de portée d'un modèle (règle de remplissage, CLAUDE.md).
 _GRADE_KEY = re.compile(r"gpa|grade|note|mention|transcript|ranking|classement|rank", re.I)
 # Coordonnées écrites dans une ligne (pied de page, rubrique « Références ») : jamais au modèle.
 _CONTACT = re.compile(

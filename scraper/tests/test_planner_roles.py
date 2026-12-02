@@ -1,4 +1,4 @@
-"""Copilote — la préférence de rôle (série du 13/10, point 22).
+"""Remplissage des dossiers — la préférence de rôle (série du 13/10, point 22).
 
 Constat : « only apply to one internship » — le copilote a choisi « Development » seul alors
 que la personne préfère la quant. Elle écrit une fois, dans son profil, les mots qui désignent
