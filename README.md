@@ -31,7 +31,7 @@ Railway (workers) · Resend · Claude Haiku 5.5 (scoring) · Vercel.
 | Comptes | plusieurs comptes possibles (catalogue partagé, lecture par compte). Inscriptions **fermées** : un seul compte. Décision de Ben : ouverture directement avec l'offre Pro (PR #20, `docs/OPENING-CHECKLIST.md` sur la branche `opening`). |
 | Base | Supabase, migrations en prod : 001-028, 030-036, 040, 041, 050, 051, 070, 071, 072, 080, 081, 083, 084, 087. Seule Cowork les applique. |
 | Workers | Railway, un seul projet `kairo` : `kairo-llm-worker` (IA des comptes non propriétaires, `claude-haiku-5-5`, plafond 50 $ / mois) et `kairo-apply` (essai à blanc d'une candidature, envoi réel fermé). |
-| Copilote de candidature | jalon S1 dans la PR #17 (extension Chrome + panneau), pas dans main. Banc de 30 vrais formulaires : PR #19. |
+| Copilote de candidature | **retiré le 02/12/2026** (décision de Ben : Claude ou ChatGPT remplissent les candidatures par le connecteur MCP). Inventaire : `docs/retrait-copilote/INVENTAIRE.md` ; ancienne doc : `docs/archive/copilote/`. |
 | Reste côté consoles | DNS Resend (4 enregistrements), Google OAuth (origine + écran de consentement à publier), secrets de sauvegarde. |
 
 L'état qui fait foi pour les agents : [CLAUDE.md](CLAUDE.md). Historique : [docs/HISTORY.md](docs/HISTORY.md).
@@ -43,7 +43,7 @@ apply/         profil candidat local du propriétaire (gitignoré) — voir appl
 supabase/      migrations SQL (source de vérité du schéma) + retours arrière
 scripts/       exploitation : domaine, sauvegarde, mesures de vitesse, Stripe
 .github/       CI (ci-app · ci-scraper · ci-rest) ; scrape · season · backup · models-watch = secours manuel (les crons tournent sur Railway, docs/CRONS.md)
-docs/          contrats et guides (TENANCY, DOMAIN, LLM-WORKER, APPLY-CLOUD, COPILOT-SPEC…) ; docs/prompts/ = briefs donnés aux agents
+docs/          contrats et guides (TENANCY, DOMAIN, LLM-WORKER, APPLY-CLOUD…) ; docs/prompts/ = briefs donnés aux agents
 ```
 
 | Aujourd'hui | Pipeline |

@@ -1,5 +1,5 @@
 # Serveur MCP Kairo en HTTP — service Railway « kairo-mcp » (projet `kairo` EXISTANT,
-# 048a0378-…, EU West ; à côté de kairo-llm-worker, kairo-apply, kairo-copilot).
+# 048a0378-…, EU West ; à côté de kairo-llm-worker, kairo-apply ; kairo-copilot arrêté le 02/12/2026).
 # Contexte de build = le dossier `mcp/` (répertoire racine du service sur Railway), config
 # `mcp/deploy/railway.json`. Mise en service : mcp/docs/mise-en-service.md (Cowork).
 #

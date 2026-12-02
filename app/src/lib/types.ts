@@ -136,7 +136,7 @@ export interface DossierField {
   answered?: boolean;
   /** Champ sensible : où la réponse vit dans apply/profile.yaml. */
   profileKey?: string | null;
-  /* Dossier V2 (copilote, docs/COPILOT-SPEC.md § 6.1) : tous absents d'un dossier V1. */
+  /* Dossier V2 (copilote, docs/archive/copilote/COPILOT-SPEC.md § 6.1) : tous absents d'un dossier V1. */
   /** Clé de la question dans le relevé de la page (JSON `survey_key`). */
   surveyKey?: string;
   /** Pilote reconnu sur la page. */

@@ -1,7 +1,7 @@
 """Règles du planificateur corrigées ou écrites d'après le banc des 30 vrais formulaires
-(docs/COPILOT-BENCH.md, 09/10). Les libellés sont ceux des formulaires ; le profil est fictif.
-Une valeur fausse dans un champ « sûr » est plus grave qu'un champ vide : la personne ne la
-relira pas."""
+(docs/archive/copilote/COPILOT-BENCH.md, 09/10). Les libellés sont ceux des formulaires ; le
+profil est fictif. Une valeur fausse dans un champ « sûr » est plus grave qu'un champ vide : la
+personne ne la relira pas."""
 
 from __future__ import annotations
 
