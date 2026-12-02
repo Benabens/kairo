@@ -1,7 +1,7 @@
 /** Les documents d'un compte (CV, relevé de notes) — module pur (série du 13/10, point 16). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DOCUMENTS, documentKind, documentPath, documentProblem, documentsIn } from "../copilot-documents";
+import { DOCUMENTS, documentKind, documentPath, documentProblem, documentsIn } from "../account-documents";
 
 const PDF = new TextEncoder().encode("%PDF-1.7");
 

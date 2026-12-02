@@ -2,8 +2,8 @@
 
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentPath, documentProblem, type DocumentKind } from "@/lib/copilot-documents";
-import { confirmDocument, removeDocument, type DocumentsLoad } from "@/lib/copilot-documents-actions";
+import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentPath, documentProblem, type DocumentKind } from "@/lib/account-documents";
+import { confirmDocument, removeDocument, type DocumentsLoad } from "@/lib/account-documents-actions";
 import { browserSupabase, supabaseConfigured } from "@/lib/supabase-env";
 import { read as readLecture } from "@/lib/read";
 

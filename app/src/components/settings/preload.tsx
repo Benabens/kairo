@@ -17,8 +17,8 @@ import type { McpPreferenceState } from "@/lib/mcp-preference";
 import type { ApplyStatsResult, BillingSummary, LaunchStatsResult, SentinelRunsResult } from "@/lib/data-actions";
 import type { GmailState } from "@/lib/mail-gmail";
 import type { SourcesState } from "@/lib/sources";
-import type { DocumentsLoad } from "@/lib/copilot-documents-actions";
-import { primeDocuments } from "@/components/copilot/documents";
+import type { DocumentsLoad } from "@/lib/account-documents-actions";
+import { primeDocuments } from "@/components/documents/documents";
 
 export type SettingsPreload = {
   sources: Promise<SourcesState>;

@@ -8,8 +8,8 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
 import { Switch } from "@/components/ui/switch";
-import { DOCUMENT_BUCKET, documentPath, documentProblem } from "@/lib/copilot-documents";
-import { confirmDocument } from "@/lib/copilot-documents-actions";
+import { DOCUMENT_BUCKET, documentPath, documentProblem } from "@/lib/account-documents";
+import { confirmDocument } from "@/lib/account-documents-actions";
 import { languageLabel } from "@/lib/feasibility";
 import { CONNECT_RESULT, type ConnectResult } from "@/lib/mail-gmail";
 import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";

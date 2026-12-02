@@ -36,7 +36,7 @@ import {
   type ApplySensitive,
   type YesNo,
 } from "@/lib/apply-profile";
-import { DocumentControl } from "@/components/copilot/documents";
+import { DocumentControl } from "@/components/documents/documents";
 import { GradeTables } from "./grade-tables";
 import { ResearchList } from "./research-list";
 

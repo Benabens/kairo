@@ -3,7 +3,7 @@ import { SettingsForm } from "@/components/settings/settings-form";
 import { fetchApplyStats, fetchBillingSummary, fetchLaunchStats, fetchSentinelRuns, fetchSources } from "@/lib/data-actions";
 import { fetchGmailState } from "@/lib/mail-actions";
 import { fetchConnectedApps, fetchMcpPreference } from "@/lib/oauth-grants-actions";
-import { loadDocuments } from "@/lib/copilot-documents-actions";
+import { loadDocuments } from "@/lib/account-documents-actions";
 import { isOwner } from "@/lib/owner";
 import { serverSupabase } from "@/lib/server-supabase";
 

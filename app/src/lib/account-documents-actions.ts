@@ -9,7 +9,7 @@
 import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registerCv } from "./apply-cloud-actions";
-import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentKind, documentPath, documentsIn, type DocumentKind } from "./copilot-documents";
+import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentKind, documentPath, documentsIn, type DocumentKind } from "./account-documents";
 import { devAuthEnabled } from "./dev-auth";
 import { isOwner } from "./owner";
 import { supabaseConfigured } from "./supabase-env";

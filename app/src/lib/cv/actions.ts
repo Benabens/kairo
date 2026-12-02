@@ -10,7 +10,7 @@
  * Rien de ce que contient le CV n'entre dans un journal.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentPath } from "../copilot-documents";
+import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentPath } from "../account-documents";
 import { logEvent } from "../log";
 import { readChats, type ChatState } from "./chat-db";
 import { deleteLine, readAnswers, readCv, readCvQueue, readPrep, requestSheets, saveAnswer, savePrep, saveSheet, saveSplit, savedLines, updateLineText, type CvQueueRow, type CvRow } from "./db";

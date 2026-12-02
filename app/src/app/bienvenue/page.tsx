@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { OnboardingFlow } from "@/components/onboarding/flow";
 import { answersFrom } from "@/components/onboarding/model";
-import { loadDocuments } from "@/lib/copilot-documents-actions";
+import { loadDocuments } from "@/lib/account-documents-actions";
 import { EMPTY_PROFILE, readOwnProfile } from "@/lib/data";
 import { serverHasAccess, serverOnboarded } from "@/lib/data-server";
 import { fetchGmailState } from "@/lib/mail-actions";

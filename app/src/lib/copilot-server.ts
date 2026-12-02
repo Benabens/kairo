@@ -71,7 +71,7 @@ import { readCompanyProcesses } from "./company-process-db";
 import { expiredRefusal } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 import { officialTargets } from "./official-form-db";
-import { ADAPTED_BUCKET, adaptedPath, DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
+import { ADAPTED_BUCKET, adaptedPath, DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./account-documents";
 import { fetchAllRows, fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";

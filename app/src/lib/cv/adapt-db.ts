@@ -7,7 +7,7 @@
  * Table absente — la 179 n'est pas encore appliquée : `available: false`, sans erreur.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ADAPTED_BUCKET, adaptedPath } from "../copilot-documents";
+import { ADAPTED_BUCKET, adaptedPath } from "../account-documents";
 import { basePlan, parseAdaptation, parseHeader, type Adaptation, type Decisions, type Header, type ManualCorrection } from "./adapt";
 import { isMissing, isUuid } from "./db";
 

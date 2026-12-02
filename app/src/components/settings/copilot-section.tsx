@@ -1,7 +1,7 @@
 "use client";
 
 import { ConsentRules } from "@/components/copilot/consent-rules";
-import { Documents } from "@/components/copilot/documents";
+import { Documents } from "@/components/documents/documents";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { RetainedAnswers } from "@/components/copilot/retained-answers";
 import { INSTALL_GUIDE, installUrl } from "@/lib/copilot-client";
