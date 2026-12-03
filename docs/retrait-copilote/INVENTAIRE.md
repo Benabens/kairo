@@ -40,10 +40,10 @@ retiré.** Ancienne doc du copilote : `docs/archive/copilote/`. Plan : `docs/pla
 
 | Élément | État |
 |---|---|
-| Railway `kairo-copilot` (`ccfac85b-…`, ~0,6 $/mois) | **Arrêté** (déploiement retiré, sans suppression). Suppression définitive : sur confirmation de Ben |
+| Railway `kairo-copilot` (`ccfac85b-…`, ~0,6 $/mois) | **Arrêté le 03/12** : déploiement retiré (`railway down`), redéploiement automatique coupé (watch pattern `docs/archive/copilote/RETIRE-NE-PAS-REDEPLOYER`, était `scraper/**`), service et variables gardés. Suppression définitive : sur confirmation de Ben |
 | LaunchAgent `com.ben.kairo-copilot-worker` (Mac) | **Déchargé**, plist mise de côté dans `~/Library/LaunchAgents/disabled/` |
 | Railway `copilote-relay` | **Pas Kairo** : c'est l'app macOS/iOS « Copilote » (`~/Projects/copilote-ios`). Non touché |
-| Fonction edge `copilot-pair` (Supabase) | Retirée du dépôt et **supprimée en prod au déploiement** (sinon une extension pouvait encore s'appairer sans écran pour la révoquer). Retour : redéployer sa source depuis l'historique git (`git show 251f5662:supabase/functions/copilot-pair/index.ts`) |
+| Fonction edge `copilot-pair` (Supabase) | Retirée du dépôt ; **encore ACTIVE en prod** (suppression refusée à la session par le garde-fou : à faire par Ben, `supabase functions delete copilot-pair --project-ref ealoldcwufvzytyhonpi`). Tant qu'elle vit, une extension peut encore s'appairer (session de son propre compte) sans écran pour la révoquer ; la 234 fermera ces sessions. Source : `git show 251f5662:supabase/functions/copilot-pair/index.ts` |
 | Extension sur le Chrome Web Store | Rien fait (consigne). À dépublier par Ben ; ensuite seulement, retirer `/legal/extension` |
 | Variables Vercel `NEXT_PUBLIC_KAIRO_EXTENSION_*`, variables de `kairo-copilot` | Plus lues ; à supprimer avec le service |
 | `~/.cowork-bridge/autodeploy.sh` (`kickstart … kairo-copilot-worker`) | Sans effet une fois l'agent déchargé ; ligne à retirer par Cowork |

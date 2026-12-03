@@ -31,4 +31,11 @@ Branche `retrait-copilote`, worktree `worktrees/sans-copilote`.
   233 et à la 234 ; retour arrière = schéma de la 233). Noté dans `docs/CHANTIERS.md`.
 - [x] Vérifs locales : app tsc/eslint/1180 tests/build, MCP 728, scraper 2286 (3 échecs préexistants).
   Prelaunch du 03/12 : 0 bloquant (rapport hors dépôt, ignoré par git : copie dans le vault, projet Kairo).
-- [ ] 6. Relecture, PR, CI, fusion, déploiement app + MCP, arrêt `kairo-copilot` + LaunchAgent.
+- [x] 6. Relecture (Opus : sessions d'extension fermées par la 234, relevé de notes repris dans le plan,
+  redirection /aide/extension), PR #220 (CI · MCP verte), fusionnée le 03/12 (d282c1cc) ; app déployée
+  (autodeploy, « Production vérifiée »), kairo-mcp / kairo-apply / kairo-llm-worker redéployés (SUCCESS).
+  `kairo-copilot` arrêté (déploiement retiré, watch pattern coupé) ; LaunchAgent déchargé, plist dans
+  `~/Library/LaunchAgents/disabled/`.
+- [ ] Ben : `copilot-pair` (edge, encore active), suppression définitive de `kairo-copilot`, extension du
+  Store, migration 234 (après le 13/12, sur confirmation). Cowork : retirer la ligne `kickstart …
+  kairo-copilot-worker` de `~/.cowork-bridge/autodeploy.sh`.
