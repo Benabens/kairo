@@ -9,7 +9,7 @@ ou 236 absente : tout est allumé, nouvel essai au bout de 10 s — une panne ne
 valeur `false` écrite par `kairo_switch_set` coupe. Ne lève jamais (sauf nom inconnu : erreur de
 programmation).
 
-Couper / rallumer : `scripts/switches.sh off ai_scoring "raison"` (docs/SWITCHES.md).
+Couper / rallumer : `bwsr all -- uv run python switches.py off ai_scoring "raison"` (docs/SWITCHES.md).
 """
 
 from __future__ import annotations
