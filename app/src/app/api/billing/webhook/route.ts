@@ -64,8 +64,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     event = constructWebhookEvent(raw, signature);
   } catch (err) {
     // Secret de signature désaccordé (rotation, mauvais mode) : Stripe rejoue puis abandonne.
-    // N'importe qui peut poster ici : une alerte par heure et par instance au plus (quota Sentry).
-    if (Date.now() - lastSignatureAlert >= 3_600_000) {
+    // N'importe qui peut poster ici : une alerte par heure et par instance au plus (quota Sentry),
+    // et seulement si une signature Stripe est là (la sonde de deploy.sh et les robots n'en ont pas).
+    if (signature && Date.now() - lastSignatureAlert >= 3_600_000) {
       lastSignatureAlert = Date.now();
       stripeAlert("Webhook Stripe : signature refusée", "signature", "warning");
     }

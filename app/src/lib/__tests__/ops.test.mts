@@ -138,6 +138,7 @@ describe("suivi des erreurs", () => {
     assert.equal(options.enabled, false);
     assert.equal(options.sendDefaultPii, false);
     assert.equal(options.tracesSampleRate, 0);
+    assert.equal(options.attachStacktrace, false, "le titre d'une alerte doit être son message");
   });
 });
 

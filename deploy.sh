@@ -244,7 +244,9 @@ fi
 echo "▶ Déploiement en production…"
 # stdout = résultat, progression sur stderr. En terminal la CLI écrit l'URL nue ;
 # hors TTY (script, agent) elle écrit un objet JSON — on gère les deux.
-RAW=$(vercel deploy --prod --yes)
+# Release = SHA git (Sentry, /api/health) : un déploiement par la CLI n'a pas VERCEL_GIT_COMMIT_SHA.
+RELEASE="$(git rev-parse HEAD)$(git diff --quiet HEAD -- app || echo -dirty)"
+RAW=$(vercel deploy --prod --yes --env KAIRO_RELEASE="$RELEASE")
 if [[ "$RAW" == \{* ]]; then
   DEPLOY_URL=$(printf '%s\n' "$RAW" | sed -nE 's/^ *"url": *"([^"]+)".*/\1/p' | head -n 1)
 else

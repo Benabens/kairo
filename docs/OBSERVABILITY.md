@@ -105,7 +105,7 @@ délai d'alerte de 1 à 2 h.
 | MCP | `railway ssh --service kairo-mcp` puis `node -e` qui écrit une ligne `error` (ou redémarrage avec un `SENTRY_DSN` de test) | issue dans `kairo-mcp` |
 | Workers | `bwsr all -- env SENTRY_DSN=<dsn kairo-workers> uv run python -c "import ops_sentry as o; o.init('test'); o.alert('alerte de test', fingerprint=['test']); o.flush()"` (dans `scraper/`) | issue dans `kairo-workers` |
 | Moniteur de sauvegarde | la nuit suivante, ou un battement `?status=error` (voir `checkin` de `nightly.sh`) | Sentry › Crons › `kairo-backup` |
-| Webhook Stripe | Stripe › Webhooks › « Envoyer un événement de test » vers une adresse de test, ou `curl -X POST https://app.kairocareer.app/api/billing/webhook -d '{}'` (signature refusée, une alerte par heure au plus) | issue `Webhook Stripe : signature refusée` (warning) |
+| Webhook Stripe | Stripe › Webhooks › « Envoyer un événement de test » vers une adresse de test, ou `curl -X POST https://app.kairocareer.app/api/billing/webhook -H 'stripe-signature: t=1,v1=0' -d '{}'` (signature refusée ; sans en-tête `stripe-signature`, rien ne part : c'est la sonde de `deploy.sh`) | issue `Webhook Stripe : signature refusée` (warning) |
 | Dépense IA | `uv run python -c "import ops_sentry as o; from scoring import routing; o.init('test'); routing.warn_spend(41, 50); o.flush()"` avec `SENTRY_DSN` de `kairo-workers` | issue « Dépense IA … 80 % » |
 | File de jobs | logique testée (`tests/test_ops_sentry.py::QueueWatch`) ; en vrai : un job `queued` vieux de plus d'1 h | issue `llm-queue-late` |
 | Sentinelle | `SENTINELLE_ONLY=services,crons npm run run:local` (dans `sentinelle/`) | lignes `services` et `crons` du journal |

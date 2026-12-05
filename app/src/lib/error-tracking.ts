@@ -50,16 +50,24 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   return event;
 }
 
+/** SHA git du déploiement : celui de Vercel (déploiement par Git), sinon celui que pose deploy.sh. */
+export function releaseSha(): string | undefined {
+  return process.env.VERCEL_GIT_COMMIT_SHA || process.env.KAIRO_RELEASE || undefined;
+}
+
 export function sentryOptions() {
   const dsn = sentryDsn();
   return {
     dsn,
     enabled: Boolean(dsn) && process.env.NODE_ENV === "production",
     environment: process.env.VERCEL_ENV ?? "development",
-    release: process.env.VERCEL_GIT_COMMIT_SHA,
+    release: releaseSha(),
     // Erreurs seulement : ni traces de performance, ni profils, ni rejeu de session.
     tracesSampleRate: 0,
     sendDefaultPii: false,
+    // Sans cela, un captureMessage porte une pile synthétique et l'issue (donc l'objet de
+    // l'e-mail) prend le nom de la fonction minifiée du haut de pile (« N.with ») au lieu du message.
+    attachStacktrace: false,
     beforeSend: scrubEvent,
   };
 }
