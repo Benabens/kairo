@@ -39,6 +39,16 @@ create table if not exists auth.sessions (
   created_at timestamptz not null default now()
 );
 
+-- Consentements du serveur OAuth de Supabase (clients MCP), réduits à ce que lit l'entonnoir (237).
+create table if not exists auth.oauth_consents (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  client_id  uuid not null default gen_random_uuid(),
+  scopes     text not null default '',
+  granted_at timestamptz not null default now(),
+  revoked_at timestamptz
+);
+
 -- Les claims du JWT sont posés par les tests via set_config('request.jwt.claims', …, true).
 create or replace function auth.jwt() returns jsonb
 language sql stable as $$
