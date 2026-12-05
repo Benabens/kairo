@@ -61,15 +61,31 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<strin
 /** Portail propre à Kairo (créé par scripts/setup-stripe-live.sh) ; cherché une fois par instance. */
 let portalConfig: Promise<string | null> | null = null;
 
-export async function createPortalSession(customerId: string, origin: string): Promise<string> {
+/** `card` : le portail s'ouvre directement sur la mise à jour de la carte (lien de l'e-mail
+ * « paiement refusé ») et revient sur Réglages une fois la carte enregistrée. */
+export async function createPortalSession(customerId: string, origin: string, opts: { card?: boolean } = {}): Promise<string> {
   portalConfig ??= findPortalConfiguration(stripe()).catch(() => null);
   const configuration = await portalConfig;
+  const returnUrl = `${origin}/reglages#abonnement`;
   const session = await stripe().billingPortal.sessions.create({
     customer: customerId,
-    return_url: `${origin}/reglages`,
+    return_url: returnUrl,
     ...(configuration ? { configuration } : {}),
+    ...(opts.card
+      ? { flow_data: { type: "payment_method_update" as const, after_completion: { type: "redirect" as const, redirect: { return_url: returnUrl } } } }
+      : {}),
   });
   return session.url;
+}
+
+/** Résiliation programmée annulée : l'abonnement repart, sans nouveau paiement d'ici l'échéance.
+ * Le webhook (`customer.subscription.updated`) remet `cancel_at_period_end` à faux en base. */
+export async function resumeSubscription(subscriptionId: string): Promise<void> {
+  const s = stripe();
+  const sub = await s.subscriptions.retrieve(subscriptionId);
+  if (sub.status === "canceled" || sub.status === "incomplete_expired") throw new Error("Abonnement terminé : il faut se réabonner.");
+  // `cancel_at` (date de fin fixée) et `cancel_at_period_end` sont deux façons de résilier : on lève les deux.
+  await s.subscriptions.update(subscriptionId, sub.cancel_at && !sub.cancel_at_period_end ? { cancel_at: "" } : { cancel_at_period_end: false });
 }
 
 /** Vérifie la signature et reconstruit l'événement (lève si invalide). */

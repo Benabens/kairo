@@ -6,13 +6,16 @@
  * `billing_apply` (jeton BILLING_RPC_SECRET, jamais la service-role sur Vercel).
  * Sans STRIPE_WEBHOOK_SECRET / BILLING_RPC_SECRET : 503, rien n'est appliqué.
  * À la première application d'un checkout réussi : e-mail de confirmation de
- * commande (lib/billing-mail.ts), si Resend est configuré.
+ * commande (lib/billing-mail.ts), si Resend est configuré. Puis, une fois par événement : reçu
+ * de renouvellement, paiement refusé, résiliation enregistrée, abonnement terminé
+ * (lib/account-mail.ts, `billingMailFor`). Un e-mail raté ne fait jamais rejouer Stripe.
  */
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { accountMail, billingMailFor, type BillingMail } from "@/lib/account-mail";
 import { applyStripeEvent } from "@/lib/billing";
 import { sendMail, subscriptionConfirmationMail } from "@/lib/billing-mail";
-import { constructWebhookEvent, webhookEnabled } from "@/lib/billing-server";
+import { constructWebhookEvent, stripe, webhookEnabled } from "@/lib/billing-server";
 import { isBillingInterval } from "@/lib/plans";
 import { siteUrl } from "@/lib/site-url";
 
@@ -23,6 +26,20 @@ function anonClient() {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("Supabase non configuré.");
   return createClient(url, key, { auth: { persistSession: false } });
+}
+
+/** Destinataire : l'adresse portée par l'événement, sinon celle du client Stripe (lue une fois). */
+async function sendBillingMail(m: BillingMail): Promise<boolean> {
+  try {
+    let to = m.to;
+    if (!to && m.customerId) {
+      const customer = await stripe().customers.retrieve(m.customerId);
+      to = "deleted" in customer && customer.deleted ? null : (customer.email ?? null);
+    }
+    return to ? await sendMail(to, accountMail(m.kind, m.values)) : false;
+  } catch {
+    return false;
+  }
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -82,5 +99,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       subscriptionConfirmationMail({ site: siteUrl(), interval: isBillingInterval(chosen) ? chosen : "monthly", paidCents: session.amount_total }),
     );
   }
+  const billingMail = data === true ? billingMailFor(event, siteUrl()) : null;
+  if (billingMail) mailed = await sendBillingMail(billingMail);
   return NextResponse.json({ received: true, applied: data === true, type: event.type, user: userId, mailed });
 }

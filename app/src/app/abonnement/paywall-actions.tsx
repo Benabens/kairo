@@ -93,7 +93,8 @@ function Confirming() {
         .then((ok) => {
           if (ok) {
             setActive(true);
-            timer = setTimeout(() => window.location.assign("/"), 900);
+            // La page se relit : abonné, elle montre la confirmation (ou l'accueil d'un nouveau compte).
+            timer = setTimeout(() => window.location.reload(), 600);
           }
           else if (tries < CONFIRM_TRIES) timer = setTimeout(poll, CONFIRM_EVERY_MS);
           else setLate(true);
@@ -107,7 +108,7 @@ function Confirming() {
     return () => clearTimeout(timer);
   }, []);
 
-  if (active) return <p className="login-msg ok" role="status">Abonnement actif. Ouverture de Kairo…</p>;
+  if (active) return <p className="login-msg ok" role="status">Abonnement actif.</p>;
   if (late) {
     return (
       <p className="login-msg error" role="alert">

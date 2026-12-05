@@ -74,6 +74,93 @@ export const RECEIPT = {
   editor: "{{editor}}",
 };
 
+/**
+ * E-mails du compte et de l'abonnement (chantier compte-legal, 05/12/2026), envoyés par l'app :
+ * bienvenue (fin de l'accueil), webhook Stripe (renouvellement, paiement refusé, résiliation prévue,
+ * fin de l'abonnement) et suppression du compte. Même forme que les autres : titre, pourquoi, détail,
+ * au plus UN bouton (`url` = emplacement de son lien ; null = aucun bouton), pied court.
+ */
+export const ACCOUNT = {
+  welcome: {
+    subject: "Bienvenue dans Kairo",
+    preheader: "Ton compte est prêt. Kairo note les offres pour toi et te dit lesquelles valent ta candidature.",
+    title: "Bienvenue dans Kairo",
+    why: "Ton compte est prêt : Kairo lit les offres de stage et d'emploi, les note selon ton profil et garde les meilleures pour toi.",
+    facts: [] as Array<[string, string]>,
+    detail:
+      "Les premières notes arrivent dans l'heure. Commence par Aujourd'hui : ce qui mérite ton attention s'y trouve, le reste attend dans l'Inbox. Ton profil se règle à tout moment dans Réglages.",
+    cta: "Ouvrir Kairo",
+    url: "app_url",
+    footer: "Une question, une idée ? Réponds à cet e-mail : il arrive directement chez nous.",
+  },
+  invoice: {
+    subject: "Ton paiement Kairo Pro est reçu",
+    preheader: "{{charged}} débités le {{date}}. Prochaine échéance le {{next}}.",
+    title: "Paiement reçu",
+    why: "Ton abonnement Kairo Pro continue. Voici le détail de ce paiement.",
+    facts: [
+      ["Formule", "{{plan}}"],
+      ["Montant", "{{charged}}"],
+      ["Date", "{{date}}"],
+      ["Prochaine échéance", "{{next}}"],
+    ] as Array<[string, string]>,
+    detail: "La facture se télécharge depuis le bouton ci-dessous. {{vat}}.",
+    cta: "Voir la facture",
+    url: "invoice_url",
+    footer: "{{editor}}",
+  },
+  paymentFailed: {
+    subject: "Ton paiement Kairo Pro n'est pas passé",
+    preheader: "Mets ta carte à jour pour garder ton accès. Rien n'est perdu.",
+    title: "Ton paiement n'est pas passé",
+    why: "Ta banque a refusé le prélèvement de {{charged}} pour Kairo Pro.",
+    facts: [] as Array<[string, string]>,
+    detail:
+      "Le paiement sera retenté automatiquement dans les prochains jours. Pour garder ton accès, mets ta carte à jour maintenant : tes candidatures et tes réglages ne bougent pas en attendant.",
+    cta: "Mettre à jour ma carte",
+    url: "card_url",
+    footer: "Ta carte est la bonne et tu ne comprends pas le refus ? Ta banque saura te dire pourquoi.",
+  },
+  cancelScheduled: {
+    subject: "Ta résiliation est enregistrée",
+    preheader: "Kairo Pro reste ouvert jusqu'au {{end}}. Plus aucun prélèvement ensuite.",
+    title: "Kairo Pro s'arrête le {{end}}",
+    why: "Tu as résilié ton abonnement. Aucun prélèvement ne suivra.",
+    facts: [] as Array<[string, string]>,
+    detail:
+      "Tu gardes tout Kairo jusqu'au {{end}}. Ensuite, tes candidatures, ton Réseau et tes réglages restent conservés : tu les retrouves si tu reviens. Changé d'avis ? Reprends ton abonnement en un clic, sans nouveau paiement d'ici là.",
+    cta: "Reprendre l'abonnement",
+    url: "manage_url",
+    footer: "Tu peux aussi exporter tes données ou supprimer ton compte depuis Réglages › Compte & abonnement.",
+  },
+  ended: {
+    subject: "Ton abonnement Kairo Pro est terminé",
+    preheader: "Tes données sont conservées. Réabonne-toi pour tout retrouver.",
+    title: "Kairo Pro est terminé",
+    why: "Ton abonnement a pris fin le {{end}} : Kairo ne note plus de nouvelles offres pour toi.",
+    facts: [] as Array<[string, string]>,
+    detail:
+      "Tes candidatures, ton Réseau et tes réglages restent conservés. Réabonne-toi pour reprendre là où tu t'étais arrêté, ou exporte tes données depuis la page d'abonnement.",
+    cta: "Me réabonner",
+    url: "subscribe_url",
+    footer: "Tu veux que tout soit effacé ? La suppression du compte se fait depuis la même page.",
+  },
+  deleted: {
+    subject: "Ton compte Kairo est supprimé",
+    preheader: "Ton compte et tes données sont effacés. Aucun prélèvement ne suivra.",
+    title: "Ton compte est supprimé",
+    why: "Comme tu l'as demandé le {{date}}, ton compte Kairo et ses données ont été effacés.",
+    facts: [] as Array<[string, string]>,
+    detail:
+      "Ton abonnement est résilié et ta carte n'est plus enregistrée. Tes candidatures, ton Réseau, tes fichiers et tes réglages sont effacés, et l'accès de Kairo à Gmail est retiré. Les sauvegardes chiffrées s'effacent d'elles-mêmes sous 14 jours ; les factures déjà émises restent conservées, comme la loi l'exige.",
+    cta: null,
+    url: null,
+    footer: "Tu n'as pas demandé cette suppression ? Écris-nous tout de suite à {{contact}}.",
+  },
+} as const;
+
+export type AccountKey = keyof typeof ACCOUNT;
+
 export const DIGEST = {
   // Objet gardé par Ben au labo (24/11) : celui d'avant, accord compris (`scraper/notify/digest.py`).
   title: "Tes meilleures offres du jour",

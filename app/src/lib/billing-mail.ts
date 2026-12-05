@@ -4,7 +4,7 @@
  * (`emails/`, `lib/mail/templates.gen.ts`) + texte. Partie pure = le contenu ; l'envoi passe par
  * l'API Resend et se désactive sans RESEND_API_KEY / KAIRO_MAIL_FROM.
  */
-import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "./legal";
+import { CONTACT_EMAIL, EDITOR, editorLine, LEGAL_PATHS } from "./legal";
 import { fillTemplate } from "./mail/fill";
 import { RECEIPT_COPY as COPY, RECEIPT_HTML } from "./mail/templates.gen";
 import { PRICES, type BillingInterval } from "./plans";
@@ -61,7 +61,7 @@ export function subscriptionConfirmationMail(input: {
     cgv_url: `${site}${LEGAL_PATHS.cgv}`,
     cgu_url: `${site}${LEGAL_PATHS.cgu}`,
     contact: CONTACT_EMAIL,
-    editor: `${EDITOR.legalName} — ${EDITOR.address} — SIREN ${EDITOR.siren}`,
+    editor: editorLine(),
   };
   // Le texte n'est pas du HTML : valeurs telles quelles (fillTemplate les échappe pour le HTML).
   const plain = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (_, k: string) => values[k] ?? "");
@@ -93,13 +93,13 @@ export function mailEnabled(): boolean {
 }
 
 /** Envoi par Resend ; ne lève jamais (un e-mail raté ne doit pas faire rejouer le webhook). */
-export async function sendMail(to: string, mail: Mail): Promise<boolean> {
+export async function sendMail(to: string, mail: Mail, opts: { replyTo?: string | null } = {}): Promise<boolean> {
   if (!mailEnabled()) return false;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: process.env.KAIRO_MAIL_FROM, to, reply_to: CONTACT_EMAIL, subject: mail.subject, text: mail.text, html: mail.html }),
+      body: JSON.stringify({ from: process.env.KAIRO_MAIL_FROM, to, reply_to: opts.replyTo ?? CONTACT_EMAIL, subject: mail.subject, text: mail.text, html: mail.html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;

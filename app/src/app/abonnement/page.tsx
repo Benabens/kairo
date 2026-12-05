@@ -8,7 +8,7 @@ import { LegalFooter } from "@/components/legal/legal-footer";
 import { EntryFrame } from "@/components/onboarding/entry";
 import { checkoutClosedReason } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
-import { serverHasAccess } from "@/lib/data-server";
+import { serverHasAccess, serverOnboarded } from "@/lib/data-server";
 import { CONTACT_EMAIL, LEGAL_PATHS } from "@/lib/legal";
 import { LIMITS } from "@/lib/plans";
 import { paywallView, type PaywallInput } from "@/lib/paywall-view";
@@ -35,6 +35,39 @@ const DEMO: Record<string, Partial<PaywallInput>> = {
   ferme: { checkoutOpen: false },
 };
 
+function fmtDate(iso: string | null): string | null {
+  return iso ? new Date(iso).toLocaleDateString("fr-CH", { day: "numeric", month: "long", year: "numeric" }) : null;
+}
+
+/**
+ * Retour de Stripe, abonnement arrivé, compte déjà accueilli : la confirmation, ici, plutôt qu'un
+ * renvoi muet vers l'app. (Un nouveau compte passe par l'accueil, qui le dit sur son premier écran.)
+ */
+function PaidScreen({ email, renewsOn }: { email: string; renewsOn: string | null }) {
+  return (
+    <EntryFrame stage="paywall">
+      <main className="login-wrap">
+        <div className="login-card panel paywall paywall-paid">
+          <div>
+            <h1>Kairo Pro est actif</h1>
+            <p className="login-lede">Ton paiement est reçu : tout Kairo t&apos;est ouvert, l&apos;IA comprise.</p>
+          </div>
+          <dl className="paywall-facts">
+            {renewsOn ? (
+              <div><dt>Prochain prélèvement</dt><dd>{renewsOn}</dd></div>
+            ) : null}
+            <div><dt>Reçu</dt><dd>envoyé à <b>{email}</b></dd></div>
+          </dl>
+          <Link className="btn btn-primary paywall-cta" href="/" autoFocus>Ouvrir Kairo</Link>
+          <p className="login-hint">
+            Carte, factures et résiliation : <Link href="/reglages#abonnement">Réglages › Compte &amp; abonnement</Link>.
+          </p>
+        </div>
+      </main>
+    </EntryFrame>
+  );
+}
+
 /**
  * Page d'abonnement (hors shell) — là où le paywall envoie un compte connecté sans abonnement
  * en cours (lib/paywall.ts), et où mène « S'abonner » depuis Réglages. Une seule offre, Kairo
@@ -49,6 +82,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
   let input: PaywallInput;
   let email: string;
   if (!supabaseConfigured) {
+    if (etat === "paye") return <PaidScreen email="toi@exemple.fr" renewsOn={fmtDate("2027-01-05T10:00:00Z")} />;
     input = { status: "none", hasCustomer: false, closed: true, billing: back, checkoutOpen: true, ...DEMO[etat ?? "nouveau"] };
     email = "toi@exemple.fr";
   } else {
@@ -58,8 +92,13 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
     // Le propriétaire n'a pas d'abonnement Kairo ; un abonné en cours n'a rien à acheter ici.
     if (me.owner) redirect("/reglages#abonnement");
     const [sub, access] = await Promise.all([subscriptionOf(sb, me.userId), serverHasAccess()]);
-    // Retour de Stripe, paiement passé : l'accueil le confirme (« Ton abonnement Kairo Pro est actif »).
-    if (sub.subscribed) redirect(back === "success" ? "/bienvenue?abonnement=actif" : "/");
+    if (sub.subscribed) {
+      if (back !== "success") redirect("/");
+      // Retour de Stripe, paiement passé : un nouveau compte le lit sur l'accueil (« Ton abonnement
+      // Kairo Pro est actif ») ; un compte déjà accueilli (réabonnement), sur la confirmation ci-dessus.
+      if (!(await serverOnboarded())) redirect("/bienvenue?abonnement=actif");
+      return <PaidScreen email={me.email} renewsOn={fmtDate(sub.cancelAtPeriodEnd ? null : sub.currentPeriodEnd)} />;
+    }
     input = {
       status: sub.status,
       hasCustomer: Boolean(sub.stripeCustomerId),
@@ -87,8 +126,8 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
           {view.action === "checkout" || view.action === "closed" ? (
             <>
               <p className="paywall-quota">
-                Chaque jour, {LIMITS.llm_scores_per_day} offres notées par l&apos;IA&nbsp;; chaque mois,{" "}
-                {LIMITS.apply_dossiers_per_month} dossiers de candidature préparés par l&apos;IA. Le pipeline, les relances et le Réseau sont sans limite.
+                Chaque jour, {LIMITS.llm_scores_per_day} offres notées par l&apos;IA. Le pipeline, les relances et le Réseau sont sans
+                limite.
               </p>
               <p className="login-hint">
                 La page de paiement te demande d&apos;accepter les <Link href={LEGAL_PATHS.cgv}>CGV</Link> et les{" "}
@@ -116,7 +155,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
             <GmailRevoke />
             <p>Une question&nbsp;: écris à <a href={CONTACT_MAIL}>{CONTACT_EMAIL}</a>.</p>
           </section>
-          <DeleteAccountSection />
+          <DeleteAccountSection email={email} />
           <LegalFooter entry />
         </div>
       </main>

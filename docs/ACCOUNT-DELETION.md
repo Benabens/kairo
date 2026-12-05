@@ -2,8 +2,33 @@
 
 Les CGU (§ 2) et la politique de confidentialité (§ 7-8) promettent la suppression du compte
 sur simple e-mail, données effacées sous 30 jours, et une réponse à toute demande RGPD sous
-un mois. Il n'y a pas de bouton dans l'app : c'est cette procédure, à la main, par Ben ou
-Cowork. Compter dix minutes.
+un mois.
+
+**Trois chemins, une seule procédure** (`app/src/lib/account-delete.ts`, chantier compte-legal,
+05/12/2026) : abonnement résilié tout de suite (Stripe), client Stripe supprimé, fichiers des
+cinq buckets effacés, données et compte effacés (`kairo_account_erase`, migration 240), e-mail
+« Ton compte Kairo est supprimé » à l'adresse du compte. Une étape qui échoue arrête tout avant
+l'effacement (« Rien n'a été effacé de ton compte »).
+
+1. **La personne, dans l'app** : Réglages › Compte & abonnement › *Supprimer mon compte…* (ou la
+   page d'abonnement, ouverte sans abonnement). Elle retape l'adresse de son compte (casse et
+   espaces ignorés) ; route `/api/account/delete` → `deleteOwnAccount`.
+2. **Le propriétaire, page admin** (chantier admin-backoffice) : `deleteAccountAsOwner(sb, uid)`
+   (`app/src/lib/account-delete-server.ts`), depuis la session de Ben, à la demande écrite de la
+   personne. `kairo_owner_delete_begin` ouvre une fenêtre de 15 minutes pour CE compte : les
+   politiques Storage `owner_deletion_*` ne donnent ses fichiers au propriétaire que pendant
+   cette fenêtre ; `kairo_delete_account_as_owner` refuse hors fenêtre. Jamais de service-role.
+3. **À la main** (repli, si l'app est en panne) : la procédure ci-dessous.
+
+Journal : `public.account_deletion` (`account_id`, `self` / `owner`, début, fin), fermé à l'API,
+sans donnée personnelle ; il survit au compte. Le compte propriétaire est refusé partout.
+
+La résiliation porte le commentaire `kairo:account-deleted` : le webhook n'envoie donc pas
+l'e-mail « abonnement terminé » en plus de celui de la suppression.
+
+## Procédure à la main (repli)
+
+Par Ben ou Cowork, compter dix minutes.
 
 ## 0. Vérifier la demande
 
@@ -56,8 +81,9 @@ compartiments `apply-documents` et `apply-captures`.
    le client → annuler l'abonnement tout de suite, puis *Supprimer le client*. Les factures
    déjà émises restent chez Stripe (obligation comptable, dix ans) : c'est écrit dans la
    politique de confidentialité.
-2. **Fichiers** — ils ne partent PAS avec le compte : Supabase → Storage → `apply-documents`
-   puis `apply-captures` → supprimer le dossier `<uid>`.
+2. **Fichiers** — ils ne partent PAS avec le compte : Supabase → Storage → `apply-documents`,
+   `apply-captures`, `cv-adapted`, `interview-files`, `skill-post-images` → supprimer le dossier
+   `<uid>`.
 3. **Le compte** : Supabase → Authentication → Users → le compte → *Delete user*. Toutes ses
    lignes partent en cascade (profil, candidatures, journal, notes, offres privées, profil
    candidat et réponses chiffrées, réseau, jobs et usage d'IA, abonnement, compteurs).
