@@ -265,5 +265,31 @@ class WorkerCapTests(unittest.TestCase):
         self.assertTrue(self.ran)
 
 
+class BlockedAccountTests(unittest.TestCase):
+    """Accès suspendu par le propriétaire (migration 240) : aucun plan, abonné ou non."""
+
+    def test_a_blocked_subscriber_has_no_plan_and_no_paid_call(self) -> None:
+        db = db_with([])
+        db.rpcs = {"kairo_blocked_accounts": lambda _p: ["u1"]}
+        self.assertEqual(routing.subscription_for(db, "u1", NOW)["status"], "blocked")
+        with self.assertRaises(routing.NoSubscription):
+            routing.check_quota(db, "u1", 0.001, NOW)
+        self.assertEqual(routing.subscribed_users(db, {"u1"}, NOW), set())
+        self.assertEqual(routing.subscribed_users(db, None, NOW), set())
+
+    def test_others_are_untouched_and_the_list_is_read_once_per_window(self) -> None:
+        db = db_with([])
+        calls = []
+        db.rpcs = {"kairo_blocked_accounts": lambda _p: calls.append(1) or ["someone-else"]}
+        self.assertEqual(routing.subscription_for(db, "u1", NOW)["plan"], plans.PRO)
+        self.assertEqual(routing.subscribed_users(db, {"u1"}, NOW), {"u1"})
+        self.assertEqual(len(calls), 1)
+
+    def test_before_migration_240_nobody_is_blocked(self) -> None:
+        db = db_with([])  # pas de RPC : PGRST202, comme une migration non appliquée
+        self.assertEqual(routing.blocked_users(db), frozenset())
+        self.assertEqual(routing.subscription_for(db, "u1", NOW)["plan"], plans.PRO)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,12 +32,17 @@ alter table auth.users add column if not exists last_sign_in_at timestamptz;
 alter table auth.users add column if not exists raw_app_meta_data jsonb not null default '{}'::jsonb;
 
 -- Les sessions de Supabase Auth, réduites à ce que la migration 087 en touche : fermer la
--- session d'une extension déconnectée depuis l'app (`delete from auth.sessions`).
+-- session d'une extension déconnectée depuis l'app (`delete from auth.sessions`) ; la 240 lit
+-- `updated_at` / `refreshed_at` (dernière activité d'un compte) — mêmes types qu'en prod.
 create table if not exists auth.sessions (
-  id         uuid primary key default gen_random_uuid(),
-  user_id    uuid not null references auth.users(id) on delete cascade,
-  created_at timestamptz not null default now()
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz,
+  refreshed_at timestamp
 );
+alter table auth.sessions add column if not exists updated_at timestamptz;
+alter table auth.sessions add column if not exists refreshed_at timestamp;
 
 -- Consentements du serveur OAuth de Supabase (clients MCP), réduits à ce que lit l'entonnoir (237).
 create table if not exists auth.oauth_consents (
