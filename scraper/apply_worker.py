@@ -508,7 +508,7 @@ def main() -> None:
     ap.add_argument("--job", help="(interne) traite ce travail déjà pris")
     ap.add_argument("--workdir", help="(interne) dossier de travail de ce travail")
     args = ap.parse_args()
-    ops_sentry.init(os.environ.get("RAILWAY_SERVICE_NAME") or "kairo-apply")
+    ops_sentry.init("kairo-apply")
     client = db.get_client()
     if args.job:
         # L'enfant agit POUR le compte du travail (docs/TENANCY.md) : tout ce que les modules

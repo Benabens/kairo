@@ -8,6 +8,7 @@ export type Status = "ok" | "fail" | "warn" | "skip";
 
 export const STEP_IDS = [
   "services",
+  "crons",
   "landing",
   "google",
   "callback",
@@ -22,7 +23,8 @@ export const STEP_IDS = [
 export type StepId = (typeof STEP_IDS)[number];
 
 export const STEP_LABELS: Record<StepId, string> = {
-  services: "Services : sondes et crons Railway",
+  services: "Services : app et MCP répondent",
+  crons: "Crons Railway : horaires et créneaux",
   landing: "Landing → page de connexion",
   google: "Google : départ vers l'écran de Google",
   callback: "Retours d'authentification (codes invalides)",

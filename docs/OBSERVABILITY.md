@@ -12,14 +12,14 @@ Le reste (Railway, Stripe, la sentinelle) y aboutit ou écrit lui-même.
 | Erreur serveur de l'app (page, route, action) | `instrumentation.ts` → Sentry `kairo-app` | e-mail Sentry |
 | Erreur d'écran chez un visiteur | `/api/client-error` → Sentry `kairo-app` | e-mail Sentry |
 | Webhook Stripe en échec (signature refusée, abonnement non appliqué) | `api/billing/webhook` → Sentry `kairo-app` (`stripe-webhook`) | e-mail Sentry ; Stripe écrit aussi après des échecs répétés |
-| Service Railway planté, build raté, manque de mémoire | webhook Railway → `/api/ops/railway` → Sentry `kairo-app` (`railway`, tag `service`) | e-mail Sentry ; **redémarrage en boucle** = pic > 20/h |
+| Service Railway planté, build raté, manque de mémoire | webhook Railway → `/api/ops/railway` → Sentry `kairo-app` (`railway`, tag `service`, une issue par service, type et semaine) | e-mail Sentry au 1er plantage de la semaine ; plantages en rafale = pic > 20/h |
 | Erreur du MCP HTTP (ligne `error` du journal, exception) | `mcp/src/observability/error-tracking.ts` → Sentry `kairo-mcp` | e-mail Sentry |
 | Exception d'un worker Python ou d'une étape de cron | `scraper/ops_sentry.py` → Sentry `kairo-workers` (tags `service`, `etape`) | e-mail Sentry |
 | Passe de cron rouge (scan, saison, résumé, veille, sauvegarde) | le cron lui-même (`cron.py`, `nightly.sh`, `models_watch_cron.py`) | e-mail « Échec : … » (Kairo ops) |
-| Cron qui **ne tourne plus** (horaire perdu, créneau sauté) | sentinelle, étape `services` (API Railway) ; sauvegarde : moniteur Sentry `kairo-backup` | e-mail « Panne » de la sentinelle (2e échec de suite) ; e-mail Sentry si la nuit n'a pas battu |
-| Site, app ou MCP injoignable | sentinelle (chaque heure) : landing, connexion, `/api/health`, `mcp…/healthz` | e-mail « Panne » / « Rétabli » |
-| Dépense IA à 80 % puis 100 % du plafond (`KAIRO_SPEND_CAP_USD`, 50 $) | `routing.warn_spend` (appelé par `check_global_cap`) → Sentry `kairo-workers` (`ia-spend`, un par palier et par mois) | e-mail Sentry |
-| File de jobs IA en retard (> 1 h sans être prise) | `llm_worker.watch_queue`, toutes les 15 min → Sentry (`llm-queue-late`) | e-mail Sentry |
+| Cron qui **ne tourne plus** (horaire perdu, créneau sauté) | sentinelle, étape `crons` (API Railway, jeton requis) ; sauvegarde : moniteur Sentry `kairo-backup` | e-mail « Panne » de la sentinelle (2e échec de suite) ; e-mail Sentry si la nuit n'a pas battu |
+| Site, app ou MCP injoignable | sentinelle (chaque heure) : étape `landing` (kairocareer.app → connexion), étape `services` (`/api/health`, `mcp…/healthz`) | e-mail « Panne » / « Rétabli » |
+| Dépense IA à 80 % puis 100 % du plafond (`KAIRO_SPEND_CAP_USD`, 50 $) | `routing.warn_spend` : avant chaque job payant (`check_global_cap`) **et** au tour de surveillance du worker (15 min) → Sentry `kairo-workers` (`ia-spend`, un par palier et par mois) | e-mail Sentry |
+| File de jobs IA en retard (> 1 h sans être prise) | tour de surveillance de `llm_worker` (15 min), **y compris worker inactif** → Sentry (`llm-queue-late`) | e-mail Sentry |
 | Worker IA inactif (clé Anthropic absente) | `llm_worker.main` au démarrage → Sentry (`worker-inactif`) | e-mail Sentry |
 
 Les e-mails Sentry partent vers l'adresse du compte Sentry de Ben ; ceux de Kairo ops vers
@@ -55,9 +55,19 @@ derniers de bout en bout par le vrai SDK) :
 - ni requête, ni en-têtes, ni cookies, ni corps, ni IP, ni compte (sauf l'identifiant dans l'app) ;
 - ni variables locales, ni lignes de code source autour d'une erreur (un CV, une note y passent) ;
 - d'un fil d'Ariane, seulement catégorie, niveau, heure ;
-- adresses e-mail, jetons (JWT, clés `sk-`, `whsec_`, `Bearer …`) et paramètres d'URL effacés de
-  tout texte (message, exception, étiquettes) ;
+- adresses e-mail, jetons (JWT, `sk-`, `whsec_`, `sb_secret_`, Google `ya29.`/`1//`/`AIza`,
+  `Bearer …`) et paramètres d'URL effacés de tout texte (message, exception, étiquettes,
+  empreinte) ; les valeurs que Postgres recopie dans ses erreurs (« Failing row contains (…) »,
+  « Key (…)=(…) », « DETAIL: … ») aussi — elles portent le contenu de la ligne refusée ;
+- les messages d'alerte maison ne citent jamais le texte d'une exception, seulement son type ;
 - Python : aucune intégration activée d'office (celle d'Anthropic décrirait les prompts).
+
+### Quota (offre gratuite : 5 000 événements par mois, toute l'org)
+
+Une erreur en boucle ne doit pas épuiser le quota et rendre muettes les autres alertes du mois :
+le MCP envoie au plus 25 événements par message et 100 en tout par heure ; la signature Stripe
+refusée (route publique) une alerte par heure ; les alertes Python sont dédupliquées par
+empreinte (une par heure et par processus).
 
 Sentry est un sous-traitant : il figure à la page Confidentialité.
 
@@ -67,18 +77,24 @@ Projet `kairo`, événements `Deployment.crashed`, `Deployment.failed`, `Deploym
 vers `https://app.kairocareer.app/api/ops/railway?token=<KAIRO_OPS_WEBHOOK_SECRET>`. Le secret
 est une variable Vercel de l'app et vit dans Bitwarden (`kairo`). Sans le bon secret : 401. La
 route ne garde que type, service et environnement (étiquettes bornées), puis une issue Sentry par
-service et par type.
+service, par type et par semaine ISO : un cron qui plante chaque nuit écrit une fois par semaine,
+même si l'issue de la semaine précédente est restée ouverte. Le secret apparaît dans les journaux
+de requêtes de Vercel et l'historique de Railway : le faire tourner s'il fuit (nouvelle valeur dans
+Bitwarden, Vercel, puis `update-webhook`).
 
-## Sentinelle, étape `services`
+## Sentinelle, étapes `services` et `crons`
 
-À chaque passage (`sentinelle/src/steps/services.ts`), sans navigateur ni base :
+À chaque passage (`sentinelle/src/steps/services.ts`), sans navigateur ni base, deux étapes (donc
+deux séries d'échecs : un cron en retard qui dure ne masque pas une nouvelle panne de l'app) :
 
-1. `app.kairocareer.app/api/health` et `mcp.kairocareer.app/healthz` répondent 200 ;
-2. si `RAILWAY_API_TOKEN` (jeton de **projet** Railway, environnement production) est posé sur
-   `kairo-sentinelle` : chaque cron de `SENTINELLE_CRONS` a un horaire, chacun a tourné à son
-   dernier créneau (marge 90 min), aucun service continu n'est resté planté. Sans jeton : `warn`.
+1. `services` : `app.kairocareer.app/api/health` et `mcp.kairocareer.app/healthz` répondent 200 ;
+2. `crons`, si `RAILWAY_API_TOKEN` (jeton de **projet** Railway, environnement production) est
+   posé sur `kairo-sentinelle` : chaque cron de `SENTINELLE_CRONS` a un horaire, chacun a tourné à
+   son dernier créneau (marge 90 min), aucun service continu n'est resté planté. Sans jeton ou API
+   muette : `warn`.
 
-Une étape rouge deux passages de suite = e-mail « Panne », puis « Rétabli » (docs/SENTINELLE.md).
+Une étape rouge deux passages de suite = e-mail « Panne », puis « Rétabli » (docs/SENTINELLE.md) :
+délai d'alerte de 1 à 2 h.
 
 ## Tester chaque canal
 
@@ -89,7 +105,10 @@ Une étape rouge deux passages de suite = e-mail « Panne », puis « Rétabli �
 | MCP | `railway ssh --service kairo-mcp` puis `node -e` qui écrit une ligne `error` (ou redémarrage avec un `SENTRY_DSN` de test) | issue dans `kairo-mcp` |
 | Workers | `bwsr all -- env SENTRY_DSN=<dsn kairo-workers> uv run python -c "import ops_sentry as o; o.init('test'); o.alert('alerte de test', fingerprint=['test']); o.flush()"` (dans `scraper/`) | issue dans `kairo-workers` |
 | Moniteur de sauvegarde | la nuit suivante, ou un battement `?status=error` (voir `checkin` de `nightly.sh`) | Sentry › Crons › `kairo-backup` |
-| Sentinelle | `SENTINELLE_ONLY=services npm run run:local` (dans `sentinelle/`) | ligne `services` du journal |
+| Webhook Stripe | Stripe › Webhooks › « Envoyer un événement de test » vers une adresse de test, ou `curl -X POST https://app.kairocareer.app/api/billing/webhook -d '{}'` (signature refusée, une alerte par heure au plus) | issue `Webhook Stripe : signature refusée` (warning) |
+| Dépense IA | `uv run python -c "import ops_sentry as o; from scoring import routing; o.init('test'); routing.warn_spend(41, 50); o.flush()"` avec `SENTRY_DSN` de `kairo-workers` | issue « Dépense IA … 80 % » |
+| File de jobs | logique testée (`tests/test_ops_sentry.py::QueueWatch`) ; en vrai : un job `queued` vieux de plus d'1 h | issue `llm-queue-late` |
+| Sentinelle | `SENTINELLE_ONLY=services,crons npm run run:local` (dans `sentinelle/`) | lignes `services` et `crons` du journal |
 
 Après un test, résoudre l'issue dans Sentry (sinon la vraie panne suivante du même type ne
 renvoie pas d'e-mail : elle s'ajoute à l'issue ouverte).
@@ -118,6 +137,11 @@ Règle pour tout nouveau journal : passer par `logEvent`, jamais d'e-mail, jamai
 
 - **Supabase coupé** (402, quota) : vu indirectement (crons rouges, sentinelle), pas en tant que
   tel. Le garde-fou de quota (`quota_guard.py`) prévient avant.
+- **La sentinelle elle-même** : si elle perd son horaire, rien ne le dit (elle est dans
+  `SENTINELLE_CRONS`, mais c'est elle qui vérifie). Le seul moniteur cron gratuit de Sentry sert
+  à la sauvegarde.
+- **Dépense hors file** : les appels Anthropic hors `llm_job` (veille des modèles) ne comptent pas
+  dans le plafond.
 - **Source maps de l'app** : piles d'appels minifiées tant que `SENTRY_AUTH_TOKEN` manque.
 - **GitHub Actions** : presque tout est désactivé ; les runs restants (CI · MCP, CI · Sentinelle)
   écrivent eux-mêmes à Ben en cas d'échec.

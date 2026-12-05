@@ -1,15 +1,17 @@
 /**
- * Étape « services » (docs/OBSERVABILITY.md) : sans navigateur, à chaque passage.
+ * Étapes « services » et « crons » (docs/OBSERVABILITY.md) : sans navigateur, à chaque passage.
+ * Deux étapes, donc deux séries d'échecs : un cron en retard qui dure ne masque pas une panne
+ * nouvelle de l'app ou du MCP (l'e-mail part au 2e échec de suite D'UNE étape).
  *
- * 1. Sondes : `/api/health` de l'app et `/healthz` du MCP répondent 200 (aucune lecture de base).
- * 2. Railway, si `RAILWAY_API_TOKEN` est posé (jeton de projet, environnement production) :
+ * 1. `services` : `/api/health` de l'app et `/healthz` du MCP répondent 200 (aucune lecture de base).
+ * 2. `crons`, si `RAILWAY_API_TOKEN` est posé (jeton de projet, environnement production) :
  *    - chaque cron attendu a un horaire (kairo-models-watch l'avait perdu, 09/11 → 05/12) ;
  *    - chaque cron a tourné à son dernier créneau (marge `CRON_GRACE_MS`) ;
  *    - aucun service continu n'est resté sur un déploiement planté ou raté.
  *    Les plantages eux-mêmes arrivent déjà par le webhook Railway → Sentry ; ici on voit ce que
  *    le webhook ne peut pas voir : ce qui ne s'est PAS produit.
  *
- * Sans jeton : la partie Railway est dite « non vérifiée » (warn), les sondes comptent seules.
+ * Sans jeton : `crons` est « non vérifiée » (warn).
  */
 
 import type { RunContext } from "../context.js";
@@ -139,28 +141,31 @@ export async function services(run: RunContext, fetchFn: Fetch = fetch): Promise
   const problems = (await Promise.all([probe(fetchFn, `${cfg.appUrl}/api/health`), probe(fetchFn, `${cfg.mcpUrl}/healthz`)])).filter(
     (p): p is string => p !== null,
   );
-  let railwayNote = "";
-  let warn = false;
-  if (cfg.railway) {
-    try {
-      const list = await readRailway(fetchFn, cfg.railway);
-      problems.push(...railwayProblems(list, cfg.expectedCrons, new Date()));
-      railwayNote = ` ; Railway : ${list.length} services, ${list.filter((s) => s.cronSchedule).length} crons à l'heure`;
-    } catch (err) {
-      warn = true;
-      railwayNote = ` ; Railway non lu (${err instanceof Error ? err.message : "erreur"})`;
-    }
-  } else {
-    warn = true;
-    railwayNote = " ; crons Railway non vérifiés (RAILWAY_API_TOKEN absent)";
+  const ms = Date.now() - t0;
+  if (problems.length) return { id: "services", status: "fail", ms, detail: problems.join(" ; ") };
+  return { id: "services", status: "ok", ms, detail: "app et MCP répondent." };
+}
+
+export async function crons(run: RunContext, fetchFn: Fetch = fetch): Promise<StepResult> {
+  const { cfg } = run;
+  const t0 = Date.now();
+  if (!cfg.railway) {
+    return { id: "crons", status: "warn", ms: 0, detail: "crons Railway non vérifiés (RAILWAY_API_TOKEN absent)." };
   }
-  if (problems.length) {
-    return { id: "services", status: "fail", ms: Date.now() - t0, detail: problems.join(" ; ") };
+  try {
+    const list = await readRailway(fetchFn, cfg.railway);
+    const problems = railwayProblems(list, cfg.expectedCrons, new Date());
+    const ms = Date.now() - t0;
+    if (problems.length) return { id: "crons", status: "fail", ms, detail: problems.join(" ; ") };
+    const n = list.filter((s) => s.cronSchedule).length;
+    return { id: "crons", status: "ok", ms, detail: `${list.length} services, ${n} crons à l'heure.` };
+  } catch (err) {
+    // API Railway muette ou jeton refusé : à regarder, pas une panne de Kairo.
+    return {
+      id: "crons",
+      status: "warn",
+      ms: Date.now() - t0,
+      detail: `Railway non lu (${err instanceof Error ? err.message : "erreur"}).`,
+    };
   }
-  return {
-    id: "services",
-    status: warn ? "warn" : "ok",
-    ms: Date.now() - t0,
-    detail: `app et MCP répondent${railwayNote}.`,
-  };
 }

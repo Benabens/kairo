@@ -333,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("passe absente : daily, season ou digest (argument, ou KAIRO_CRON_PASS)")
     # Arrêt demandé (Railway, GitHub, kill) : l'étape en cours est arrêtée avec la passe.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    ops_sentry.init(os.environ.get("RAILWAY_SERVICE_NAME") or f"kairo-{args.name}")
+    ops_sentry.init(f"kairo-{args.name}")
     # Le résumé du jour n'écrit aucun journal de scan : il n'a pas de déclencheur à dire.
     options = {} if args.name == "digest" else {"trigger": args.trigger}
     if args.name == "daily":

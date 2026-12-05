@@ -15,14 +15,41 @@ import type { LogFields, LogSink } from "./logger.js";
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const TOKEN =
-  /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*|\b(?:sk|rk|pk|whsec|re|ghp|gho|github_pat|sk-ant)[-_][\w-]{12,}|[Bb]earer\s+[\w.~+/-]{12,}/g;
+  /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*|\b(?:sk|rk|pk|whsec|re|ghp|gho|github_pat|sk-ant|sb_secret|sb_publishable)[-_][\w-]{12,}|\bya29\.[\w-]{12,}|\b1\/\/[\w-]{12,}|\bAIza[\w-]{20,}|[Bb]earer\s+[\w.~+/-]{12,}/g;
 const QUERY = /(https?:\/\/[^\s?#"']+)\?[^\s"']*/g;
+/** Valeurs recopiées par Postgres (« Failing row contains (…) », « Key (…)=(…) », « DETAIL: … »). */
+const PG_ROW = /Failing row contains[^\n]*|Key \(.*?\)=\(.*?\)|DETAIL:[\s\S]*/g;
 
 let ready = false;
 
+/**
+ * Plafond d'envoi : le quota gratuit (5 000 événements par mois) est partagé par toute l'org ; une
+ * erreur en boucle ne doit pas l'épuiser et rendre muettes les autres alertes du mois. Au plus
+ * `PER_MESSAGE_PER_HOUR` envois par message et `TOTAL_PER_HOUR` en tout, par heure et par instance
+ * (assez pour franchir la règle « plus de 20 en 1 h »).
+ */
+const PER_MESSAGE_PER_HOUR = 25;
+const TOTAL_PER_HOUR = 100;
+let hourStart = 0;
+let hourTotal = 0;
+const hourByMessage = new Map<string, number>();
+
+export function underCeiling(msg: string, now = Date.now()): boolean {
+  if (now - hourStart >= 3_600_000) {
+    hourStart = now;
+    hourTotal = 0;
+    hourByMessage.clear();
+  }
+  const seen = hourByMessage.get(msg) ?? 0;
+  if (seen >= PER_MESSAGE_PER_HOUR || hourTotal >= TOTAL_PER_HOUR) return false;
+  hourByMessage.set(msg, seen + 1);
+  hourTotal += 1;
+  return true;
+}
+
 /** Efface d'un texte les adresses e-mail, les jetons et les paramètres d'URL. */
 export function scrubText(text: string): string {
-  return text.replace(QUERY, "$1").replace(TOKEN, "[jeton]").replace(EMAIL, "[e-mail]");
+  return text.replace(PG_ROW, "[valeurs]").replace(QUERY, "$1").replace(TOKEN, "[jeton]").replace(EMAIL, "[e-mail]");
 }
 
 /** Retire d'un événement tout ce qui peut porter une donnée personnelle. */
@@ -102,8 +129,9 @@ export function reportLogLine(line: string): void {
   }
   if (parsed.level !== "error" || typeof parsed.msg !== "string") return;
   const { msg, level: _level, ts: _ts, ...fields } = parsed;
+  if (!underCeiling(msg)) return;
   Sentry.withScope((scope) => {
-    scope.setFingerprint(["log", msg]);
+    scope.setFingerprint(["log", scrubText(msg)]);
     for (const [key, value] of Object.entries(fields)) {
       if (value !== null && value !== undefined) scope.setTag(key, scrubText(String(value)).slice(0, 200));
     }

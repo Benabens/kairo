@@ -1,6 +1,6 @@
 /**
  * Horaires cron (5 champs, UTC, forme de Railway) : la dernière heure prévue avant un instant.
- * Sert à l'étape « services » : un cron dont la dernière exécution est plus vieille que son
+ * Sert à l’étape « crons » : un cron dont la dernière exécution est plus vieille que son
  * dernier créneau (plus une marge) n'a pas tourné — le cas de kairo-models-watch, muet du 09/11
  * au 05/12 parce que son horaire avait disparu.
  */

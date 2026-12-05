@@ -3,9 +3,10 @@
  *
  * Railway poste un événement à chaque plantage, échec de build ou manque de mémoire d'un
  * service du projet `kairo`. On n'en garde que des étiquettes bornées (type, service,
- * environnement) : la route en fait une issue Sentry groupée par service et par type, et la
- * règle d'alerte écrit à Ben à la première occurrence, puis au pic (> 20 en 1 h = redémarrage
- * en boucle).
+ * environnement) : la route en fait une issue Sentry groupée par service, par type et par
+ * SEMAINE (`alertFingerprint`), et la règle d'alerte écrit à Ben à la première occurrence de la
+ * semaine — une issue restée ouverte ne rend donc pas muet un plantage de la semaine suivante —
+ * puis au pic (> 20 en 1 h : redémarrages en boucle d'un service continu).
  *
  * Le secret voyage dans l'adresse (`?token=`) : l'outil de création du webhook ne pose pas
  * d'en-tête. Comparaison en temps constant ; aucun secret configuré = route fermée.
@@ -74,4 +75,18 @@ export function alertMessage(alert: RailwayAlert): string {
           ? "n'a pas pu être déployé"
           : `événement ${alert.type}`;
   return `Railway : ${alert.service} ${what} (${alert.environment})`;
+}
+
+/** Semaine ISO (« 2026-W49 ») : un service qui plante tous les jours écrit une fois par semaine. */
+export function isoWeek(now: Date): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1);
+  const week = Math.ceil(((d.getTime() - yearStart) / 86_400_000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+export function alertFingerprint(alert: RailwayAlert, now: Date): string[] {
+  return ["railway", alert.service, alert.type, isoWeek(now)];
 }

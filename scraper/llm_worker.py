@@ -2473,6 +2473,28 @@ QUEUE_WATCH_MIN = 15
 QUEUE_LATE_MIN = 60
 
 
+def watch(client, backend: str, *, log=print) -> None:
+    """Le tour de surveillance (toutes les `QUEUE_WATCH_MIN` min) : file en retard et paliers de
+    la dépense du mois. Deux petites requêtes ; jamais d'exception sauf coupure pour quota."""
+    watch_queue(client, backend, log=log)
+    try:
+        routing.warn_spend(routing.global_monthly_spend_usd(client), plans.global_spend_cap_usd())
+    except Exception as exc:  # noqa: BLE001 — la surveillance ne casse jamais la file
+        if wakeup.is_quota_error(exc):
+            raise
+        log(f"  ⚠ dépense du mois non relue ({type(exc).__name__})")
+
+
+def watch_idle(backend: str, stop: threading.Event, *, log=print) -> None:
+    """Worker inactif (clé absente) : rien d'autre que le tour de surveillance. Base coupée :
+    on attend le tour suivant, sans bruit."""
+    while not stop.wait(QUEUE_WATCH_MIN * 60):
+        try:
+            watch(db.get_client(), backend, log=log)
+        except Exception as exc:  # noqa: BLE001 — 402, réseau : nouvel essai au tour suivant
+            log(f"  · surveillance différée ({type(exc).__name__})")
+
+
 def watch_queue(client, backend: str, *, log=print) -> int:
     """Nombre de jobs dus depuis plus de `QUEUE_LATE_MIN` minutes et pas pris ; s'il y en a,
     une alerte (une issue Sentry tant que le retard dure). Jamais d'exception."""
@@ -2585,7 +2607,7 @@ def serve(
                     log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
             if backend == routing.SDK and today >= next_queue_watch:
                 next_queue_watch = today + timedelta(minutes=QUEUE_WATCH_MIN)
-                watch_queue(client, backend, log=log)
+                watch(client, backend, log=log)
             jobs = pick_jobs(client, backend, limit, skip_kinds=lane + paused)
             picked = len(jobs)
             for job in jobs:
@@ -2600,7 +2622,7 @@ def serve(
                 continue
             log(f"  ⚠ passe interrompue ({type(exc).__name__}: {exc})")
             ops_sentry.alert(
-                f"Worker {backend} : passe interrompue ({type(exc).__name__}: {exc})",
+                f"Worker {backend} : passe interrompue ({type(exc).__name__})",
                 fingerprint=["worker-passe", backend, type(exc).__name__],
             )
             picked = 0
@@ -2637,7 +2659,7 @@ def main() -> None:
     if args.loop or args.captures:
         signal.signal(signal.SIGTERM, request_stop)
         signal.signal(signal.SIGINT, request_stop)
-    ops_sentry.init(os.environ.get("RAILWAY_SERVICE_NAME") or f"llm-worker-{args.backend}")
+    ops_sentry.init(f"llm-worker-{args.backend}")
     if args.backend == routing.SDK and not os.environ.get("ANTHROPIC_API_KEY"):
         print("Worker sdk inactif : ANTHROPIC_API_KEY absente (aucun appel payant).", flush=True)
         # Le 05/12 la clé a été vidée sans que personne le sache : l'IA des abonnés était coupée.
@@ -2647,7 +2669,9 @@ def main() -> None:
         )
         ops_sentry.flush()
         if args.loop:
-            stop.wait()  # reste en vie sans rien faire : pas de redémarrages en boucle
+            # Reste en vie sans appel payant (pas de redémarrages en boucle), mais la file et la
+            # dépense restent surveillées : une file qui grossit sans worker doit se voir.
+            watch_idle(args.backend, stop)
         return
     # Chaque job porte son backend décidé en base. L'identité canonique du propriétaire
     # vient de kairo_owner_id(), via db.get_client(); aucune adresse locale n'est requise.

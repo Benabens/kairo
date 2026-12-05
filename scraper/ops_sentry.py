@@ -27,10 +27,14 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # Jetons reconnaissables : JWT (eyJ…), clés Stripe / Anthropic / Resend / GitHub, en-têtes Bearer.
 _TOKEN = re.compile(
     r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"
-    r"|\b(?:sk|rk|pk|whsec|re|ghp|gho|github_pat|sk-ant)[-_][\w-]{12,}"
+    r"|\b(?:sk|rk|pk|whsec|re|ghp|gho|github_pat|sk-ant|sb_secret|sb_publishable)[-_][\w-]{12,}"
+    r"|\bya29\.[\w-]{12,}|\b1//[\w-]{12,}|\bAIza[\w-]{20,}"
     r"|(?i:bearer)\s+[\w.~+/-]{12,}"
 )
 _QUERY = re.compile(r"(https?://[^\s?#\"']+)\?[^\s\"']*")
+# Détails de Postgres qui recopient des valeurs de la ligne (texte de CV, nom, adresse) :
+# « Failing row contains (…) », « Key (email)=(…) », et tout ce qui suit « DETAIL: ».
+_PG_ROW = re.compile(r"Failing row contains[^\n]*|Key \(.*?\)=\(.*?\)|DETAIL:.*", re.S)
 
 _lock = threading.Lock()
 _last_alert: dict[str, float] = {}
@@ -38,7 +42,9 @@ _ready = False
 
 
 def scrub_text(text: str) -> str:
-    """Efface d'un texte les adresses e-mail, les jetons et les paramètres d'URL."""
+    """Efface d'un texte les adresses e-mail, les jetons, les paramètres d'URL et les valeurs
+    recopiées par Postgres dans ses messages d'erreur."""
+    text = _PG_ROW.sub("[valeurs]", text)
     text = _QUERY.sub(r"\1", text)
     text = _TOKEN.sub("[jeton]", text)
     return _EMAIL.sub("[e-mail]", text)
@@ -62,7 +68,8 @@ def scrub_event(event: dict, _hint: dict | None = None) -> dict:
     if isinstance(logentry, dict):
         event["logentry"] = {
             "message": scrub_text(str(logentry.get("message") or "")),
-            "params": [_scrub_value(p) for p in logentry.get("params") or []],
+            # Un paramètre non textuel (dict, liste) est rendu en texte pour être filtré lui aussi.
+            "params": [scrub_text(str(p)) for p in logentry.get("params") or []],
         }
     for exc in (event.get("exception") or {}).get("values") or []:
         if isinstance(exc.get("value"), str):
@@ -99,12 +106,14 @@ def scrub_breadcrumb(crumb: dict, _hint: dict | None = None) -> dict:
     return _crumb(crumb)
 
 
-def init(service: str) -> bool:
-    """Branche Sentry pour ce service. Vrai si actif (DSN présent)."""
+def init(fallback_service: str) -> bool:
+    """Branche Sentry pour ce service (nom Railway, à défaut `fallback_service`). Vrai si actif."""
     global _ready
+    service = os.environ.get("RAILWAY_SERVICE_NAME") or fallback_service
     dsn = (os.environ.get("SENTRY_DSN") or "").strip()
     if not dsn:
         return False
+    os.environ.setdefault("SENTRY_AGENT_HINTS", "0")  # pas de conseils du SDK dans les journaux
     import sentry_sdk
 
     sentry_sdk.init(
@@ -162,6 +171,14 @@ def alert(
     return True
 
 
+def capture(exc: BaseException) -> None:
+    """Une exception rattrapée qui doit quand même alerter (filtrée comme les autres)."""
+    if _ready:
+        import sentry_sdk
+
+        sentry_sdk.capture_exception(exc)
+
+
 def flush(timeout: float = 5.0) -> None:
     """À appeler avant la sortie d'un cron : sinon l'envoi en tâche de fond est perdu."""
     if _ready:
@@ -178,19 +195,23 @@ def _run_script(argv: list[str]) -> None:
     import sys
 
     script, *rest = argv
-    service = os.environ.get("RAILWAY_SERVICE_NAME") or "kairo-cron"
-    if init(service):
+    if init("kairo-cron"):
         import sentry_sdk
 
         sentry_sdk.set_tag("etape", script)
     sys.argv = [script, *rest]
-    try:
-        runpy.run_path(script, run_name="__main__")
-    finally:
-        flush()
+    # Une exception non rattrapée remonte jusqu'à l'excepthook de Sentry ; l'envoi se fait à la
+    # sortie (intégration atexit), pas dans un `finally`.
+    runpy.run_path(script, run_name="__main__")
+    flush()
 
 
 if __name__ == "__main__":
     import sys
 
-    _run_script(sys.argv[1:])
+    # Lancé en script, ce fichier est `__main__` ; le script joué, lui, fait `import ops_sentry`.
+    # On passe par le module importé pour que les deux voient le même état (`_ready`) : sinon
+    # `alert()` resterait muet dans les étapes de cron (bug relevé à la relecture du 05/12).
+    import ops_sentry
+
+    ops_sentry._run_script(sys.argv[1:])

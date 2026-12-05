@@ -47,6 +47,17 @@ class ScrubText(unittest.TestCase):
             self.assertNotIn(leak, out)
         self.assertIn("https://app.kairocareer.app/auth/confirm", out)
 
+    def test_postgres_row_values_are_erased(self) -> None:
+        text = (
+            'new row violates check constraint "cv_len" Failing row contains (42, Ada Lovelace, '
+            "CV (complet), ada)."
+        )
+        out = ops_sentry.scrub_text(text)
+        self.assertNotIn("Lovelace", out)
+        self.assertIn("check constraint", out)
+        dup = "duplicate key value violates unique constraint\nDETAIL:  Key (email)=(x) exists."
+        self.assertNotIn("Key (email)", ops_sentry.scrub_text(dup))
+
 
 class EndToEnd(unittest.TestCase):
     def setUp(self) -> None:
@@ -164,6 +175,39 @@ class QueueWatch(unittest.TestCase):
         with mock.patch.object(ops_sentry, "alert") as alert:
             self.assertEqual(llm_worker.watch_queue(self._client(0, []), "sdk", log=print), 0)
         alert.assert_not_called()
+
+    def test_the_watch_round_also_checks_the_month_spend(self) -> None:
+        import llm_worker
+        from scoring import routing
+
+        with (
+            mock.patch.object(ops_sentry, "alert"),
+            mock.patch.object(routing, "global_monthly_spend_usd", return_value=41.0),
+            mock.patch.object(routing, "warn_spend") as warn,
+        ):
+            llm_worker.watch(self._client(0, []), "sdk", log=lambda *_: None)
+        self.assertEqual(warn.call_args.args[0], 41.0)
+
+    def test_an_idle_worker_keeps_watching(self) -> None:
+        """Clé absente : le worker ne traite rien mais fait quand même le tour de surveillance."""
+        import threading
+
+        import llm_worker
+
+        stop = threading.Event()
+        rounds = []
+
+        def one_round(*_args, **_kw) -> None:
+            rounds.append(1)
+            stop.set()
+
+        with (
+            mock.patch.object(llm_worker, "QUEUE_WATCH_MIN", 0),
+            mock.patch.object(llm_worker.db, "get_client", return_value=object()),
+            mock.patch.object(llm_worker, "watch", side_effect=one_round),
+        ):
+            llm_worker.watch_idle("sdk", stop, log=lambda *_: None)
+        self.assertEqual(rounds, [1])
 
 
 if __name__ == "__main__":

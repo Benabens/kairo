@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertMessage, parseRailwayEvent, tokenMatches } from "../railway-webhook.ts";
+import { alertFingerprint, alertMessage, isoWeek, parseRailwayEvent, tokenMatches } from "../railway-webhook.ts";
 import { isPublicPath } from "../auth-guard.ts";
 
 test("webhook Railway : un plantage devient une alerte nommant le service", () => {
@@ -52,4 +52,16 @@ test("surveillance : la sonde et le webhook passent sans session", () => {
   assert.equal(isPublicPath("/api/health"), true);
   assert.equal(isPublicPath("/api/ops/railway"), true);
   assert.equal(isPublicPath("/api/ops"), false);
+});
+
+test("webhook Railway : une issue par service, type et semaine", () => {
+  assert.equal(isoWeek(new Date("2026-12-05T12:00:00Z")), "2026-W49");
+  assert.equal(isoWeek(new Date("2027-01-01T12:00:00Z")), "2026-W53");
+  const alert = parseRailwayEvent({ type: "Deployment.crashed", resource: { service: { name: "kairo-scan" } } })!;
+  assert.deepEqual(alertFingerprint(alert, new Date("2026-12-07T06:00:00Z")), [
+    "railway",
+    "kairo-scan",
+    "Deployment.crashed",
+    "2026-W50",
+  ]);
 });

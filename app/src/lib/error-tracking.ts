@@ -18,6 +18,17 @@ export function sentryDsn(): string | undefined {
 }
 
 /** Retire d'un événement tout ce qui peut porter une donnée personnelle. */
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const TOKEN =
+  /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*|\b(?:sk|rk|pk|whsec|re|ghp|gho|github_pat|sk-ant|sb_secret|sb_publishable)[-_][\w-]{12,}|\bya29\.[\w-]{12,}|\b1\/\/[\w-]{12,}|\bAIza[\w-]{20,}|[Bb]earer\s+[\w.~+/-]{12,}/g;
+const PG_ROW = /Failing row contains[^\n]*|Key \(.*?\)=\(.*?\)|DETAIL:[\s\S]*/g;
+
+/** Efface d'un texte d'erreur adresses e-mail, jetons et valeurs recopiées par Postgres
+ * (mêmes règles que `scraper/ops_sentry.py` et `mcp/src/observability/error-tracking.ts`). */
+export function scrubText(text: string): string {
+  return text.replace(PG_ROW, "[valeurs]").replace(TOKEN, "[jeton]").replace(EMAIL, "[e-mail]");
+}
+
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.request) {
     const url = event.request.url?.split(/[?#]/)[0];
@@ -31,6 +42,10 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.transaction) event.transaction = event.transaction.split(/[?#]/)[0];
   delete event.extra;
   delete event.server_name;
+  if (typeof event.message === "string") event.message = scrubText(event.message);
+  for (const exc of event.exception?.values ?? []) {
+    if (typeof exc.value === "string") exc.value = scrubText(exc.value);
+  }
   event.breadcrumbs = event.breadcrumbs?.map(({ timestamp, category, level, type }) => ({ timestamp, category, level, type }));
   return event;
 }

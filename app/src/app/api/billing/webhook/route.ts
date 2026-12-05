@@ -43,6 +43,8 @@ async function sendBillingMail(m: BillingMail): Promise<boolean> {
   }
 }
 
+let lastSignatureAlert = 0;
+
 /** Échec du webhook → issue Sentry (kairo-app) groupée par cause ; ni compte ni montant. */
 function stripeAlert(message: string, cause: string, level: "warning" | "error", eventType?: string): void {
   Sentry.withScope((scope) => {
@@ -61,9 +63,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     event = constructWebhookEvent(raw, signature);
   } catch (err) {
-    // Secret de signature désaccordé (rotation, mauvais mode) : Stripe rejoue puis abandonne ;
-    // une issue par jour suffit à le voir (alerte « nouvelle erreur »).
-    stripeAlert("Webhook Stripe : signature refusée", "signature", "warning");
+    // Secret de signature désaccordé (rotation, mauvais mode) : Stripe rejoue puis abandonne.
+    // N'importe qui peut poster ici : une alerte par heure et par instance au plus (quota Sentry).
+    if (Date.now() - lastSignatureAlert >= 3_600_000) {
+      lastSignatureAlert = Date.now();
+      stripeAlert("Webhook Stripe : signature refusée", "signature", "warning");
+    }
     return NextResponse.json({ error: `signature invalide : ${err instanceof Error ? err.message : err}` }, { status: 400 });
   }
   const update = applyStripeEvent(event);

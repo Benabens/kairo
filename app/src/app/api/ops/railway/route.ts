@@ -6,7 +6,7 @@
  */
 import * as Sentry from "@sentry/nextjs";
 import { logEvent } from "@/lib/log";
-import { alertMessage, parseRailwayEvent, tokenMatches } from "@/lib/railway-webhook";
+import { alertFingerprint, alertMessage, parseRailwayEvent, tokenMatches } from "@/lib/railway-webhook";
 
 export const runtime = "nodejs";
 
@@ -51,7 +51,7 @@ export async function POST(request: Request): Promise<Response> {
     scope.setTag("service", alert.service);
     scope.setTag("railway_event", alert.type);
     scope.setTag("railway_env", alert.environment);
-    scope.setFingerprint(["railway", alert.service, alert.type]);
+    scope.setFingerprint(alertFingerprint(alert, new Date()));
     Sentry.captureMessage(alertMessage(alert), "error");
   });
   await Sentry.flush(2000);

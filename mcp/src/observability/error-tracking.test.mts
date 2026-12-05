@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import * as Sentry from "@sentry/node";
-import { closeErrorTracking, flushErrors, initErrorTracking, reportLogLine, scrubText } from "./error-tracking.js";
+import { closeErrorTracking, flushErrors, initErrorTracking, reportLogLine, scrubText, underCeiling } from "./error-tracking.js";
 import { createLogger } from "./logger.js";
 
 describe("suivi des erreurs : rien de personnel ne part", () => {
@@ -13,6 +13,21 @@ describe("suivi des erreurs : rien de personnel ne part", () => {
       assert.ok(!out.includes(leak), leak);
     }
     assert.ok(out.includes("https://mcp.kairocareer.app/oauth"));
+  });
+
+  it("efface les valeurs recopiées par Postgres", () => {
+    const out = scrubText('violates check constraint "x" Failing row contains (42, Ada Lovelace, CV (complet)).');
+    assert.ok(!out.includes("Lovelace"));
+    assert.ok(out.includes("check constraint"));
+    assert.ok(!scrubText("duplicate key\nDETAIL:  Key (email)=(ada) exists.").includes("ada"));
+  });
+
+  it("plafonne les envois d'un message en boucle (quota partagé)", () => {
+    const t0 = 10 * 3_600_000;
+    let sent = 0;
+    for (let i = 0; i < 40; i++) if (underCeiling("boucle", t0 + i)) sent++;
+    assert.equal(sent, 25);
+    assert.equal(underCeiling("boucle", t0 + 3_600_000), true, "une heure plus tard, ça repart");
   });
 
   it("sans SENTRY_DSN, inerte", () => {
