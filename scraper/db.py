@@ -26,6 +26,7 @@ from supabase import Client, ClientOptions, create_client
 
 import local_secrets
 import personal
+import scan_memory
 from dedupe import direct_posting, fuzzy_key, variant_note
 from scoring import ranking
 from scoring.eligibility import RESEARCH_KIND
@@ -108,17 +109,27 @@ def get_client(acting_for: str | None = None) -> Client:
         raise SystemExit("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquants (scraper/.env).")
     from scoring import routing  # import tardif : routing importe db
 
-    client = create_client(url, key)
+    origin = {"X-Client-Info": client_label()}
+    client = create_client(url, key, options=ClientOptions(headers=origin))
     owner = owner_id(client)
     named = (os.environ.get("KAIRO_USER_EMAIL") or "").strip().lower()
     user_id = acting_for or (routing.user_id_for(client, named) if named else owner)
     if user_id:
-        client = create_client(url, key, options=ClientOptions(headers={"x-kairo-user": user_id}))
+        client = create_client(
+            url, key, options=ClientOptions(headers={**origin, "x-kairo-user": user_id})
+        )
     client.kairo_user_id = user_id
     # Seules les passes du propriétaire corrigent un fait du catalogue (kind, espace)
     # d'après un LLM : la notation d'un autre compte n'écrit que SA lecture.
     client.kairo_is_owner = bool(user_id) and user_id == owner
     return client
+
+
+def client_label(env=os.environ) -> str:
+    """Qui appelle, pour les journaux de la passerelle (`x-client-info`, regroupé par le
+    garde-fou : `quota_guard.py --report`) : le service Railway (`kairo-scan`…), sinon le Mac."""
+    name = env.get("RAILWAY_SERVICE_NAME") or "mac"
+    return name if name.startswith("kairo-") else f"kairo-{name}"
 
 
 def owner_id(client: Client) -> str | None:
@@ -161,6 +172,8 @@ class UpsertReport:
     inserted: int = 0
     updated: int = 0
     unchanged: int = 0
+    # Dont, sans relecture : la mémoire du scan (scan_memory.py, migration 235).
+    remembered: int = 0
     errors: list[str] = field(default_factory=list)
 
 
@@ -543,8 +556,22 @@ def upsert_opportunities(
     rows = [r for r in rows if r.get("source") not in doubtful]
     if any(_has_reading(r) for r in rows):
         personal.user_of(client)  # compte inconnu : on refuse AVANT d'écrire quoi que ce soit
-    existing = _fetch_by(client, "dedupe_hash", [r["dedupe_hash"] for r in rows])
-    unmatched_urls = [r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")]
+    # Offres que le scan rapporte comme à une passe où elles étaient inchangées, et que la base
+    # dit intactes depuis : même décision (inchangée) sans les relire (scan_memory.py).
+    memory = scan_memory.Memory.open(client)
+    # Une empreinte rendue deux fois par ce lot avec deux contenus : ni sautée ni retenue.
+    prints: dict[str, str | None] = {}
+    for r in rows:
+        fp = scan_memory.fingerprint(r, OPPORTUNITY_COLUMNS)
+        prints[r["dedupe_hash"]] = fp if prints.get(r["dedupe_hash"], fp) == fp else None
+    sure = {h: fp for h, fp in prints.items() if fp}
+    hits = memory.unchanged(client, sure) if memory else {}
+    existing = _fetch_by(client, "dedupe_hash", [h for h in prints if h not in hits])
+    unmatched_urls = [
+        r["url"]
+        for r in rows
+        if r["dedupe_hash"] not in existing and r["dedupe_hash"] not in hits and r.get("url")
+    ]
     by_url = _fetch_by(client, "url", unmatched_urls) if unmatched_urls else {}
     still_unmatched = [url for url in unmatched_urls if url not in by_url]
     by_posting = _fetch_by_posting(client, still_unmatched) if still_unmatched else {}
@@ -557,6 +584,12 @@ def upsert_opportunities(
     # Offres du catalogue déjà reprises par une ligne de CE lot.
     claimed: set[str] = set()
     for row in rows:
+        if row["dedupe_hash"] in hits:
+            # Comme une ligne relue et trouvée inchangée (ou déjà reprise par ce lot).
+            claimed.add(hits[row["dedupe_hash"]])
+            report.unchanged += 1
+            report.remembered += 1
+            continue
         prev = existing.get(row["dedupe_hash"])
         by_hash = prev is not None
         if prev is None:
@@ -576,6 +609,8 @@ def upsert_opportunities(
         reading = _changed(prev, merged, READING_COLUMNS)
         if not facts and not reading:
             report.unchanged += 1
+            if memory and by_hash and (fp := prints[row["dedupe_hash"]]):
+                memory.remember(row["dedupe_hash"], prev["id"], fp, _has_reading(prev))
         elif not facts:
             reading_only.append(merged)
         else:
@@ -602,6 +637,13 @@ def upsert_opportunities(
             readings=[r for r in bucket_rows if r["_reading_changed"]],
         )
     personal.write(client, [{"opportunity_id": r["id"], **_reading(r)} for r in reading_only])
+    if memory:
+        memory.save()
+        if memory.horizon is not None:
+            print(
+                f"   mémoire du scan : {report.remembered} offre(s) inchangée(s) sans relecture, "
+                f"{len(memory.entries)} en mémoire"
+            )
     return report
 
 

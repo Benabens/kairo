@@ -4,6 +4,11 @@
 # Image Python seule, comme le runner GitHub d'avant : aucune source du scan n'ouvre de navigateur.
 FROM python:3.12-slim
 
+# rclone : la mémoire du scan dans son bucket (scan_memory.py, docs/egress.md § Mémoire du scan).
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends rclone ca-certificates >/dev/null \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1
 
