@@ -14,6 +14,7 @@ import { LIMITS } from "@/lib/plans";
 import { paywallView, type PaywallInput } from "@/lib/paywall-view";
 import { supabaseConfigured } from "@/lib/supabase-env";
 import { createServerSupabase } from "@/lib/supabase-server";
+import { ViewAsBanner } from "@/components/view-as/view-as-banner";
 import { PaywallActions } from "./paywall-actions";
 
 export const metadata: Metadata = { title: "Abonnement" };
@@ -33,6 +34,7 @@ const DEMO: Record<string, Partial<PaywallInput>> = {
   retour: { billing: "success" },
   annule: { billing: "cancel" },
   ferme: { checkoutOpen: false },
+  suspendu: { blocked: true },
 };
 
 function fmtDate(iso: string | null): string | null {
@@ -91,8 +93,14 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
     if (!me) redirect("/login");
     // Le propriétaire n'a pas d'abonnement Kairo ; un abonné en cours n'a rien à acheter ici.
     if (me.owner) redirect("/reglages#abonnement");
-    const [sub, access] = await Promise.all([subscriptionOf(sb, me.userId), serverHasAccess()]);
-    if (sub.subscribed) {
+    const [sub, access, suspended] = await Promise.all([
+      subscriptionOf(sb, me.userId),
+      serverHasAccess(),
+      // Accès suspendu (241) : abonné ou non, la page le dit (sinon `/` et cette page se renverraient
+      // l'une à l'autre). Fonction absente ou illisible : pas de suspension.
+      sb.rpc("kairo_access_blocked").then((r) => r.data === true, () => false),
+    ]);
+    if (sub.subscribed && !suspended) {
       if (back !== "success") redirect("/");
       // Retour de Stripe, paiement passé : un nouveau compte le lit sur l'accueil (« Ton abonnement
       // Kairo Pro est actif ») ; un compte déjà accueilli (réabonnement), sur la confirmation ci-dessus.
@@ -105,6 +113,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
       closed: !access,
       billing: back,
       checkoutOpen: checkoutClosedReason() === null,
+      blocked: suspended,
     };
     email = me.email;
   }
@@ -159,6 +168,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
           <LegalFooter entry />
         </div>
       </main>
+      {supabaseConfigured ? <ViewAsBanner /> : null}
     </EntryFrame>
   );
 }

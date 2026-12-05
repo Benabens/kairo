@@ -18,6 +18,7 @@ import { getServerNetwork } from "@/lib/reseau/server";
 import { MailAttentionProvider } from "@/components/mail/mail-attention";
 import { fetchMailAttention } from "@/lib/mail-actions";
 import { NavPending } from "@/components/shell/nav-pending";
+import { ViewAsBanner } from "@/components/view-as/view-as-banner";
 
 // Données lues à CHAQUE requête : pas de prerender statique qui figerait un
 // snapshot Supabase au moment du build (likes/déplacements doivent survivre
@@ -71,6 +72,7 @@ async function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
         <OfferUrlSync />
         <ContactModalSlot />
         <CommandMenu />
+        <ViewAsBanner />
       </SpaceProvider>
       </NetworkStoreProvider>
     </AppStoreProvider>

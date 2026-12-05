@@ -18,10 +18,12 @@ export interface PaywallInput {
   billing: "success" | "cancel" | null;
   /** Un nouvel abonnement peut être souscrit (lib/billing.ts, `billingClosedReason`). */
   checkoutOpen: boolean;
+  /** Accès suspendu par l'exploitant (migration 240) : rien à acheter, les données restent. */
+  blocked?: boolean;
 }
 
 export interface PaywallView {
-  kind: "subscribe" | "ended" | "payment_issue" | "confirming";
+  kind: "subscribe" | "ended" | "payment_issue" | "confirming" | "suspended";
   title: string;
   lede: string;
   /** Phrase secondaire, sous le chapeau. */
@@ -29,7 +31,7 @@ export interface PaywallView {
   /** Message d'état (retour de paiement, paiement fermé). */
   notice: string | null;
   /** Ce que propose le bouton principal. */
-  action: "checkout" | "portal" | "closed" | "none";
+  action: "checkout" | "portal" | "closed" | "none" | "contact";
   /** Kairo reste ouvert à ce compte : un lien d'y retourner. */
   backToApp: boolean;
 }
@@ -42,6 +44,19 @@ export function paywallView(input: PaywallInput): PaywallView {
     backToApp: !input.closed,
   });
 
+  if (input.blocked) {
+    // Un abonnement en cours reste gérable (le résilier, surtout) : la suspension ne touche pas Stripe.
+    const live = input.hasCustomer && LIVE_SUBSCRIPTION_STATUSES.includes(input.status);
+    return {
+      kind: "suspended",
+      title: "Ton accès est suspendu",
+      lede: "Kairo ne s'ouvre plus pour ce compte pour l'instant. Tes données sont conservées et tu peux les exporter ci-dessous.",
+      note: live ? "Ton abonnement continue tant que tu ne le résilies pas : tu peux le gérer ou le résilier dans le portail de paiement." : null,
+      notice: null,
+      action: live ? "portal" : "contact",
+      backToApp: false,
+    };
+  }
   if (input.billing === "success") {
     return view({
       kind: "confirming",

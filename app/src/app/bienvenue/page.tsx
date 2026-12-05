@@ -13,6 +13,7 @@ import { isOnboardingScreen, ONBOARDING_COOKIE, resumeScreen, resumeSpaces } fro
 import { PAYWALL_PATH } from "@/lib/paywall";
 import { accountId, serverSupabase } from "@/lib/server-supabase";
 import { readCompanyTargets } from "@/lib/targets-db";
+import { ViewAsBanner } from "@/components/view-as/view-as-banner";
 
 export const metadata: Metadata = { title: "Bienvenue" };
 export const dynamic = "force-dynamic";
@@ -52,6 +53,7 @@ export default async function WelcomePage({
   const gmailOffered = gmail.available && gmail.configured && (!!gmail.box || !gmailFull(gmail));
 
   return (
+    <>
     <OnboardingFlow
       screen={screen}
       answers={answersFrom(profile, resumeSpaces(resume, account), targets)}
@@ -61,5 +63,7 @@ export default async function WelcomePage({
       claudeConnected={apps.ok && apps.apps.length > 0}
       paid={params.abonnement === "actif"}
     />
+    <ViewAsBanner />
+    </>
   );
 }
