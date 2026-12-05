@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import ops_sentry
 from scoring import llm, plans
 
 CLI, SDK = "claude-cli", "sdk"
@@ -407,6 +408,34 @@ def engaged_usd(client, exclude_job_id: str | None = None) -> float:
     return plans.estimate_usd("score", offers, batch=True) if offers else 0.0
 
 
+# Paliers d'alerte du plafond global (docs/OBSERVABILITY.md § Dépense IA) : un e-mail par palier
+# et par mois — l'empreinte Sentry porte le mois, la règle d'alerte n'écrit qu'à la 1re fois.
+SPEND_ALERT_STEPS: tuple[tuple[int, str], ...] = ((100, "error"), (80, "warning"))
+
+
+def warn_spend(
+    spent: float, cap: float, now: datetime | None = None, *, reached: bool = False
+) -> int | None:
+    """Prévient Ben quand la dépense du mois franchit 80 % puis 100 % de `KAIRO_SPEND_CAP_USD`
+    (ou qu'un job attend parce que le plafond est atteint). Rend le palier signalé, ou None.
+    Plafond à 0 = IA coupée exprès : rien à signaler."""
+    if cap <= 0:
+        return None
+    pct = 100.0 * spent / cap
+    month = f"{(now or datetime.now(UTC)):%Y-%m}"
+    for step, level in SPEND_ALERT_STEPS:
+        if pct >= step or (reached and step == 100):
+            ops_sentry.alert(
+                f"Dépense IA à {pct:.0f} % du plafond : {spent:.2f} $ sur {cap:.2f} $ ce mois-ci"
+                + (" — les jobs payants attendent" if step == 100 else ""),
+                fingerprint=["ia-spend", month, str(step)],
+                level=level,
+                tags={"palier": str(step)},
+            )
+            return step
+    return None
+
+
 def check_global_cap(
     client, estimated_usd: float = 0.0, now: datetime | None = None, engaged: float = 0.0
 ) -> None:
@@ -415,6 +444,7 @@ def check_global_cap(
     GlobalCapReached, le job attend."""
     cap = plans.global_spend_cap_usd()
     spent = global_monthly_spend_usd(client, now) + max(0.0, engaged)
+    warn_spend(spent, cap, now, reached=spent + max(0.0, estimated_usd) > cap)
     if spent + max(0.0, estimated_usd) > cap:
         raise GlobalCapReached(
             f"plafond global atteint : {spent:.2f} $ dépensés ou engagés ce mois-ci + "

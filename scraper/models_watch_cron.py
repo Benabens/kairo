@@ -21,6 +21,7 @@ import sys
 import httpx
 
 import models_watch
+import ops_sentry
 from notify.ops import Item, Mail, ops_from, ops_mail, railway_button
 from notify.render import RESEND_API
 from scoring import models
@@ -110,6 +111,14 @@ def send(mail: Mail) -> None:
 
 
 def main() -> int:
+    ops_sentry.init(os.environ.get("RAILWAY_SERVICE_NAME") or "kairo-models-watch")
+    try:
+        return _main()
+    finally:
+        ops_sentry.flush()
+
+
+def _main() -> int:
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("✗ ANTHROPIC_API_KEY absente : veille impossible", file=sys.stderr)
         send(failure("La clé ANTHROPIC_API_KEY est absente du service kairo-models-watch."))
@@ -129,6 +138,10 @@ def main() -> int:
         return 0
     except Exception as err:  # noqa: BLE001 — tout échec doit prévenir
         print(f"✗ veille des modèles : {err!r}", file=sys.stderr)
+        if ops_sentry.active():
+            import sentry_sdk
+
+            sentry_sdk.capture_exception(err)
         with contextlib.suppress(Exception):
             send(failure(f"La veille du lundi n'a pas abouti : {type(err).__name__}."))
         return 1

@@ -13,14 +13,17 @@ import { createTokenVerifier } from "./auth/http/verify.js";
 import { createKairoEngine, DOC_URL } from "./bootstrap.js";
 import { tokenBucketQuota } from "./core/quota.js";
 import { discoverRegistry } from "./core/registry.js";
+import { captureFatal, flushErrors, initErrorTracking, teeSink } from "./observability/error-tracking.js";
 import { createLogger } from "./observability/logger.js";
 import { loadHttpConfig } from "./transport/http/config.js";
 import { sharedRateLimitQuota } from "./transport/http/quota.js";
 import { serveHttp } from "./transport/http.js";
 
 async function main(): Promise<void> {
+  // Sentry (projet kairo-mcp) : les lignes `error` du journal et les exceptions non rattrapées.
+  initErrorTracking("kairo-mcp");
   const config = loadHttpConfig();
-  const log = createLogger({ level: config.logLevel, base: { service: "kairo-mcp" } });
+  const log = createLogger({ level: config.logLevel, base: { service: "kairo-mcp" }, sink: teeSink() });
   const registry = await discoverRegistry();
   const quota = sharedRateLimitQuota({ registry, local: tokenBucketQuota({ capacity: 120, refillPerSecond: 2 }), log });
   const engine = await createKairoEngine({ registry, quota, log, stateKey: config.stateKey });
@@ -66,7 +69,9 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => stop("SIGINT"));
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error("[kairo-mcp] erreur au démarrage :", err instanceof Error ? err.message : err);
+  captureFatal(err);
+  await flushErrors();
   process.exit(1);
 });

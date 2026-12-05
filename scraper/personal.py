@@ -72,6 +72,9 @@ class NoAccount(RuntimeError):
 def user_of(client: Any) -> str:
     """Le compte pour lequel ce client agit (posé par `db.get_client`)."""
     user_id = getattr(client, "kairo_user_id", None)
+    down = getattr(client, "kairo_db_down", None)
+    if not user_id and isinstance(down, str):
+        raise NoAccount(f"compte du propriétaire illisible : {down} — aucune note écrite")
     if not user_id:
         raise NoAccount(
             "compte inconnu : ALLOWED_EMAIL / KAIRO_USER_EMAIL absent ou sans compte Kairo "

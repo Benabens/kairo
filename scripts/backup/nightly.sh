@@ -27,6 +27,8 @@
 #   BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY,
 #   BACKUP_S3_REGION       bucket Railway « kairo-backups » (références de variables)
 #   RESEND_API_KEY, KAIRO_ALERT_TO, KAIRO_OPS_FROM     alerte d'échec (sans elles : le journal)
+#   SENTRY_DSN             projet kairo-workers : battement du moniteur Sentry « kairo-backup »
+#                          (pas de battement à l'heure = e-mail de Sentry ; sans elle : rien)
 #   BACKUP_RECORD_POOLER   0 pour ne pas écrire les octets lus dans kairo_config (garde-fou)
 #                          sur le gabarit commun des e-mails techniques (alert.json, généré par emails/)
 # Répétition sans bucket : RCLONE_CONFIG_BACKUPS_TYPE=local et BACKUP_S3_BUCKET=<dossier>.
@@ -103,13 +105,24 @@ epoch_of() {
     || date -u -j -f '%Y%m%d-%H%M' "${s:0:13}" +%s 2>/dev/null || true
 }
 
+# checkin <in_progress|ok|error> : battement du moniteur Sentry « kairo-backup » (40 2 * * *,
+# docs/OBSERVABILITY.md). Une nuit sans « ok » — sauvegarde ratée OU cron qui n'a pas tourné —
+# devient un e-mail de Sentry. Jamais bloquant : 5 s au plus, échec ignoré, DSN jamais affiché.
+checkin() {
+  local dsn=${SENTRY_DSN:-} key host project
+  [[ "$dsn" =~ ^https://([0-9a-f]+)@([^/]+)/([0-9]+)$ ]] || return 0
+  key=${BASH_REMATCH[1]} host=${BASH_REMATCH[2]} project=${BASH_REMATCH[3]}
+  curl -sS -o /dev/null -m 5 "https://$host/api/$project/cron/kairo-backup/$key/?status=$1" 2>/dev/null || true
+}
+
 STAGE="réglages"
+checkin in_progress
 WORK=$(mktemp -d)
 cleanup() {
   if [[ -f "$WORK/pg/postmaster.pid" ]]; then pg_ctl -D "$WORK/pg" -m immediate -w stop >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
-trap 'status=$?; (( status == 0 )) || alert "$STAGE"; cleanup; exit $status' EXIT
+trap 'status=$?; if (( status == 0 )); then checkin ok; else alert "$STAGE"; checkin error; fi; cleanup; exit $status' EXIT
 # Processus 1 du conteneur : sans piège, bash ignorerait le SIGTERM de Railway (arrêt du service).
 trap 'exit 143' TERM INT
 

@@ -13,7 +13,7 @@ import type { Config } from "./config.js";
 import type { State } from "./state.js";
 import type { StepId } from "./types.js";
 
-export const ORDER: StepId[] = ["landing", "google", "callback", "email-link", "email-code", "checkout", "pages", "wishlist"];
+export const ORDER: StepId[] = ["services", "landing", "google", "callback", "email-link", "email-code", "checkout", "pages", "wishlist"];
 
 export interface Plan {
   steps: StepId[];

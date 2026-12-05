@@ -9,6 +9,11 @@ import type { AccountKey } from "./types.js";
 export interface Config {
   landingUrl: string;
   appUrl: string;
+  mcpUrl: string;
+  /** Jeton de projet Railway (lecture) : crons qui n'ont pas tourné, services plantés. */
+  railway: { token: string; projectId: string; environmentId: string } | null;
+  /** Services qui doivent avoir un horaire cron (docs/CRONS.md). */
+  expectedCrons: string[];
   supabaseUrl: string | null;
   /** Clé publique (anon) : la même que celle du navigateur. Jamais la service-role. */
   supabaseAnonKey: string | null;
@@ -88,6 +93,17 @@ function bucket(env: Env): Config["bucket"] {
   return { endpoint, name, accessKeyId, secretAccessKey, region: str(env, "BUCKET_REGION") ?? "auto" };
 }
 
+/** Les crons du projet (docs/CRONS.md) ; la sentinelle elle-même en est un. */
+const DEFAULT_CRONS = "kairo-scan,kairo-season,kairo-digest,kairo-backup,kairo-models-watch,kairo-sentinelle";
+
+/** RAILWAY_PROJECT_ID et RAILWAY_ENVIRONMENT_ID sont posés par Railway dans chaque service. */
+function railway(env: Env): Config["railway"] {
+  const token = str(env, "RAILWAY_API_TOKEN");
+  const projectId = str(env, "RAILWAY_PROJECT_ID");
+  const environmentId = str(env, "RAILWAY_ENVIRONMENT_ID");
+  return token && projectId && environmentId ? { token, projectId, environmentId } : null;
+}
+
 function email(env: Env, key: string): string | null {
   const v = str(env, key)?.toLowerCase() ?? null;
   if (v !== null && !/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) throw new Error(`${key} : adresse e-mail invalide.`);
@@ -103,6 +119,12 @@ export function loadConfig(env: Env = process.env): Config {
   return {
     landingUrl: url(env, "KAIRO_LANDING_URL", "https://kairocareer.app"),
     appUrl: url(env, "KAIRO_APP_URL", "https://app.kairocareer.app"),
+    mcpUrl: url(env, "KAIRO_MCP_URL", "https://mcp.kairocareer.app"),
+    railway: railway(env),
+    expectedCrons: (str(env, "SENTINELLE_CRONS") ?? DEFAULT_CRONS)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
     supabaseUrl,
     supabaseAnonKey: str(env, "SUPABASE_ANON_KEY"),
     rpcSecret: str(env, "SENTINELLE_RPC_SECRET"),

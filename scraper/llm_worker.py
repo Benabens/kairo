@@ -65,6 +65,7 @@ import cv_sheet
 import db
 import lab_contact
 import lab_worker
+import ops_sentry
 import switches
 import wakeup
 from mail import connect as mail_connect
@@ -2465,6 +2466,47 @@ def main_note(backend: str, lane: tuple[str, ...]) -> Callable[[wakeup.Note], bo
     return lambda n: n.table == "llm_job" and n.backend in backends and n.kind not in skip
 
 
+# File en retard (docs/OBSERVABILITY.md § File de jobs) : toutes les 15 min, une requête sur le
+# plus vieux job dû depuis plus d'une heure et pas pris. Un job en `waiting` dont l'heure n'est pas
+# venue (plafond, quota du plan) attend exprès : il ne compte pas.
+QUEUE_WATCH_MIN = 15
+QUEUE_LATE_MIN = 60
+
+
+def watch_queue(client, backend: str, *, log=print) -> int:
+    """Nombre de jobs dus depuis plus de `QUEUE_LATE_MIN` minutes et pas pris ; s'il y en a,
+    une alerte (une issue Sentry tant que le retard dure). Jamais d'exception."""
+    late_before = now() - timedelta(minutes=QUEUE_LATE_MIN)
+    try:
+        res = (
+            client.table("llm_job")
+            .select("kind,run_after", count="exact")
+            .eq("backend", backend)
+            .in_("status", ["queued", "waiting"])
+            .lte("run_after", late_before.isoformat())
+            .order("run_after")
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:  # noqa: BLE001 — la surveillance ne casse jamais la file
+        if wakeup.is_quota_error(exc):
+            raise
+        log(f"  ⚠ file non relue ({type(exc).__name__})")
+        return 0
+    late = int(res.count or 0)
+    if late and res.data:
+        oldest = datetime.fromisoformat(str(res.data[0]["run_after"]).replace("Z", "+00:00"))
+        hours = (now() - oldest).total_seconds() / 3600
+        log(f"  ⚠ {late} job(s) {backend} en retard (le plus vieux : {hours:.1f} h)")
+        ops_sentry.alert(
+            f"File IA en retard : {late} job(s) {backend} attendent depuis plus d'une heure "
+            f"(le plus vieux : {hours:.1f} h, {res.data[0]['kind']})",
+            fingerprint=["llm-queue-late", backend],
+            level="warning",
+        )
+    return late
+
+
 def serve(
     client,
     backend: str,
@@ -2507,6 +2549,7 @@ def serve(
     daily_retry = now()
     next_sweep = now()
     next_gmail = now()
+    next_queue_watch = now() + timedelta(minutes=QUEUE_WATCH_MIN)
     while not stop.is_set():
         today = now()
         try:
@@ -2540,6 +2583,9 @@ def serve(
                         raise
                     daily_retry = today + timedelta(hours=1)
                     log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
+            if backend == routing.SDK and today >= next_queue_watch:
+                next_queue_watch = today + timedelta(minutes=QUEUE_WATCH_MIN)
+                watch_queue(client, backend, log=log)
             jobs = pick_jobs(client, backend, limit, skip_kinds=lane + paused)
             picked = len(jobs)
             for job in jobs:
@@ -2553,6 +2599,10 @@ def serve(
                 stop.wait(rest)
                 continue
             log(f"  ⚠ passe interrompue ({type(exc).__name__}: {exc})")
+            ops_sentry.alert(
+                f"Worker {backend} : passe interrompue ({type(exc).__name__}: {exc})",
+                fingerprint=["worker-passe", backend, type(exc).__name__],
+            )
             picked = 0
         # Une passe pleine laisse sans doute un arriéré, que rien ne notifiera : l'ancien rythme,
         # pas le filet de 5 min, tant que la file n'est pas vide.
@@ -2587,8 +2637,15 @@ def main() -> None:
     if args.loop or args.captures:
         signal.signal(signal.SIGTERM, request_stop)
         signal.signal(signal.SIGINT, request_stop)
+    ops_sentry.init(os.environ.get("RAILWAY_SERVICE_NAME") or f"llm-worker-{args.backend}")
     if args.backend == routing.SDK and not os.environ.get("ANTHROPIC_API_KEY"):
         print("Worker sdk inactif : ANTHROPIC_API_KEY absente (aucun appel payant).", flush=True)
+        # Le 05/12 la clé a été vidée sans que personne le sache : l'IA des abonnés était coupée.
+        ops_sentry.alert(
+            "Worker IA inactif : ANTHROPIC_API_KEY absente — plus aucun job payant ne tourne",
+            fingerprint=["worker-inactif", args.backend],
+        )
+        ops_sentry.flush()
         if args.loop:
             stop.wait()  # reste en vie sans rien faire : pas de redémarrages en boucle
         return

@@ -51,6 +51,7 @@ from pathlib import Path
 import apply_plan
 import apply_runner
 import db
+import ops_sentry
 import wakeup
 from apply import cloud, sealed
 from apply import profile as prof
@@ -507,6 +508,7 @@ def main() -> None:
     ap.add_argument("--job", help="(interne) traite ce travail déjà pris")
     ap.add_argument("--workdir", help="(interne) dossier de travail de ce travail")
     args = ap.parse_args()
+    ops_sentry.init(os.environ.get("RAILWAY_SERVICE_NAME") or "kairo-apply")
     client = db.get_client()
     if args.job:
         # L'enfant agit POUR le compte du travail (docs/TENANCY.md) : tout ce que les modules

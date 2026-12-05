@@ -112,7 +112,13 @@ def get_client(acting_for: str | None = None) -> Client:
 
     origin = {"X-Client-Info": client_label()}
     client = create_client(url, key, options=ClientOptions(headers=origin))
-    owner = owner_id(client)
+    # Base coupée au démarrage (402, réseau) : le client reste créé — les workers continus ont
+    # leur propre sommeil — et la raison voyage avec lui jusqu'au message de `personal.user_of`.
+    down: str | None = None
+    try:
+        owner = owner_id(client)
+    except DatabaseUnavailable as exc:
+        owner, down = None, str(exc)
     named = (os.environ.get("KAIRO_USER_EMAIL") or "").strip().lower()
     user_id = acting_for or (routing.user_id_for(client, named) if named else owner)
     if user_id:
@@ -120,6 +126,7 @@ def get_client(acting_for: str | None = None) -> Client:
             url, key, options=ClientOptions(headers={**origin, "x-kairo-user": user_id})
         )
     client.kairo_user_id = user_id
+    client.kairo_db_down = None if user_id else down
     # Seules les passes du propriétaire corrigent un fait du catalogue (kind, espace)
     # d'après un LLM : la notation d'un autre compte n'écrit que SA lecture.
     client.kairo_is_owner = bool(user_id) and user_id == owner
@@ -133,17 +140,33 @@ def client_label(env=os.environ) -> str:
     return name if name.startswith("kairo-") else f"kairo-{name}"
 
 
+class DatabaseUnavailable(RuntimeError):
+    """La base ne répond pas (coupée pour quota — 402 —, réseau) : pas un compte inconnu."""
+
+
+# Fonction absente (migration 030 non appliquée) : PostgREST PGRST202, Postgres 42883.
+_MISSING_FUNCTION = {"PGRST202", "42883"}
+
+
 def owner_id(client: Client) -> str | None:
     """Identifiant du compte du propriétaire, demandé à la base ; avant la migration 030
-    (fonction absente), celui de l'adresse ALLOWED_EMAIL. None si aucun des deux."""
+    (fonction absente), celui de l'adresse ALLOWED_EMAIL. None si aucun des deux.
+
+    Une base qui refuse de répondre lève `DatabaseUnavailable` : avant le 05/12 l'erreur était
+    avalée et un Supabase coupé (402) devenait « compte inconnu » dans l'e-mail d'échec."""
+    from postgrest.exceptions import APIError
+
     from scoring import routing  # import tardif : routing importe db
 
     try:
         found = client.rpc("kairo_owner_id").execute().data
         if isinstance(found, str) and found:
             return found
-    except Exception:  # noqa: BLE001 — fonction absente (030 non appliquée) : repli ci-dessous
-        pass
+    except APIError as exc:
+        if exc.code not in _MISSING_FUNCTION:
+            raise DatabaseUnavailable(f"base indisponible : {exc.message}") from exc
+    except Exception as exc:  # noqa: BLE001 — réseau, DNS, délai : la base n'a pas répondu
+        raise DatabaseUnavailable(f"base indisponible : {type(exc).__name__}") from exc
     email = routing.owner_email()
     return routing.user_id_for(client, email) if email else None
 
