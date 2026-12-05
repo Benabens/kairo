@@ -190,6 +190,43 @@ Clés posées le 07/10. Pour les reposer ou changer la clé Claude du worker :
 demande la clé Claude en saisie masquée, n'affiche aucune valeur ; pose aussi la clé de profil
 candidat dans Vercel).
 
+## Staging (environnement de test, gratuit)
+
+Mis en place le 05/12/2026 (chantier analytics-hygiene, `docs/plans/analytics-hygiene.md`). Rien de payant.
+
+| Pièce | Où | État |
+|---|---|---|
+| Base | projet Supabase gratuit `kairo-staging` (`zuhndkoyaukaycmezzir`, eu-west-1), toutes les migrations du dépôt, `kairo_config` : inscriptions et paywall ouverts | **en pause** depuis le 05/12 : il est dans la MÊME organisation que la prod, dont le quota d'egress (compté par organisation) est dépassé — Supabase coupe alors tous ses projets, et chaque test de staging mangerait le quota de la prod. À déplacer dans une organisation à part (voir plus bas) |
+| App | preview Vercel du projet `app` (variables « Preview » = base de staging, `KAIRO_ALLOW_TEST_BILLING=1`, jamais la clé service), alias **https://kairocareer-staging.vercel.app** | derrière la protection SSO de Vercel (se connecter à Vercel pour l'ouvrir) |
+| Paiement | Stripe **test** du compte Kairo (`acct_1UegX0…`) | clé de test à créer (Ben) ; la clé de test rangée dans Bitwarden appartient au compte Benabens/Cortex, jamais à utiliser ici |
+| E-mails d'auth | aucun : l'offre gratuite refuse nos gabarits sans SMTP à soi ; on se connecte par un lien généré (`login-link.mjs`) | — |
+
+Scripts (`scripts/staging/`, tous refusent la référence de prod) :
+
+```bash
+scripts/staging/migrate.sh [--list]      # migrations manquantes → staging (registre kairo_staging.applied)
+scripts/staging/auth.sh                  # adresse du site + redirections (config.toml)
+scripts/staging/sql.sh "select …"        # une requête sur staging
+scripts/staging/preview.sh [révision]    # preview Vercel + alias kairocareer-staging.vercel.app
+set -a; source ~/.config/kairo/staging-app.env; set +a
+node scripts/staging/login-link.mjs moi+essai@example.com   # lien de connexion, aucun e-mail envoyé
+```
+
+La CLI Supabase passe par un dossier de lien hors dépôt (`~/.config/kairo/staging-link`) : le lien prod du
+dépôt n'est jamais touché. Clés de staging : `~/.config/kairo/staging-app.env` et `staging-keys.json` (600,
+hors dépôt) — à ranger dans Bitwarden (`kairo`, préfixe `STAGING_`) par Ben. Le secret interne du webhook de
+paiement de staging (`BILLING_RPC_SECRET`) est propre à staging (base + Vercel Preview).
+
+**Projet en pause** : il se rendort après 7 jours sans activité ; `supabase projects restore`, ou le dashboard,
+le réveille (rien n'est perdu).
+
+**Le déplacer dans sa propre organisation** (quota d'egress séparé de la prod) : Ben crée une organisation
+gratuite « Kairo staging » dans le dashboard ; puis un projet gratuit dedans, et
+`KAIRO_STAGING_REF=<nouvelle réf> scripts/staging/migrate.sh && … auth.sh`, nouvelles clés dans
+`staging-app.env`, variables Preview de Vercel (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`BILLING_RPC_SECRET`) reposées, `scripts/staging/preview.sh`. L'offre gratuite autorise deux projets actifs : la
+prod et staging, l'ancien restant en pause.
+
 ## (Re)déployer
 
 ```bash
