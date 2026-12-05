@@ -24,6 +24,8 @@ export const PUBLIC_PREFIXES = [
   "/login", "/auth", "/legal", "/fr/legal", "/mcp", "/mcp.md", "/llms.txt", "/.well-known/mcp", "/aide/claude",
   "/api/billing/webhook", "/api/mail/inbound", "/api/client-error", "/robots.txt",
   "/desinscription", "/api/alerts/unsubscribe",
+  // Surveillance (docs/OBSERVABILITY.md) : sonde sans base, webhook Railway à secret.
+  "/api/health", "/api/ops/railway",
 ] as const;
 
 /** Préfixe des cookies de session posés par @supabase/ssr (chunkés `.0`, `.1`…). */

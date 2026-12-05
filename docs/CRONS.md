@@ -204,8 +204,12 @@ le scan et les passes saison n'en envoient plus.
 
 - Passe rouge : e-mail « Échec : le scan quotidien » (une ligne par étape, bouton vers les
   journaux), expéditeur « Kairo (ops) ». Sauvegarde rouge : « Échec : sauvegarde de la nuit ».
-  Veille rouge : « Échec : veille des modèles ». Un cron qui ne démarre pas du tout (build cassé, horaire mal saisi) n'envoie rien :
-  `railway cron list` (et les e-mails d'échec de build de Railway).
+  Veille rouge : « Échec : veille des modèles ». Un cron qui ne démarre pas du tout (build cassé,
+  horaire perdu — kairo-models-watch, du 09/11 au 05/12) : sentinelle, étape `services` (créneau
+  sauté, horaire absent), webhook Railway → Sentry (build raté, plantage) et, pour la sauvegarde,
+  le moniteur Sentry `kairo-backup`. Détail : docs/OBSERVABILITY.md.
+- Exceptions des étapes : Sentry `kairo-workers` (chaque étape passe par `ops_sentry.py`).
+  `SENTRY_DSN` est posé sur chaque service cron.
 - `railway cron list --service <service>` : `SKIPPED` = le run d'avant tournait encore (il ne
   devrait plus arriver : délais du code) ; `CRASHED` = sortie non nulle.
 - Coût attendu : quelques dizaines de minutes de calcul par jour, de l'ordre de 1 à 2 $ par mois

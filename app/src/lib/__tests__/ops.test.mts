@@ -124,6 +124,15 @@ describe("suivi des erreurs", () => {
     assert.deepEqual(event.breadcrumbs, [{ timestamp: 1, category: "fetch", level: undefined, type: undefined }]);
     assert.doesNotMatch(JSON.stringify(event), /secret|jeton|example\.com|1\.2\.3\.4|visa/);
   });
+  it("efface du message et de l'exception adresses, jetons et lignes de Postgres", () => {
+    const event = scrubEvent({
+      type: undefined,
+      message: "échec pour ada@example.org",
+      exception: { values: [{ type: "Error", value: "Failing row contains (42, Ada Lovelace, CV). sb_secret_abcdefghijklmnop" }] },
+    });
+    assert.doesNotMatch(JSON.stringify(event), /ada@example|Lovelace|sb_secret_abc/);
+    assert.match(event.message ?? "", /échec pour \[e-mail\]/);
+  });
   it("reste inerte sans DSN, et hors production", () => {
     const options = sentryOptions();
     assert.equal(options.enabled, false);

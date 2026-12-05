@@ -13,6 +13,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "playwright>=1.63.0",
     "cryptography>=50.0.0",
+    "sentry-sdk>=2.40,<3",
 ]
 
 [dependency-groups]

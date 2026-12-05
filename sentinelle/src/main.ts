@@ -22,11 +22,14 @@ import { emailCode, emailLink } from "./steps/email.js";
 import { google } from "./steps/google.js";
 import { landing } from "./steps/landing.js";
 import { pages } from "./steps/pages.js";
+import { crons, services } from "./steps/services.js";
 import { wishlist } from "./steps/wishlist.js";
 import { captureName, storeFor } from "./store.js";
 import type { RunRecord, StepId, StepResult } from "./types.js";
 
 const STEPS: Partial<Record<StepId, (run: RunContext) => Promise<StepResult>>> = {
+  services: (run) => services(run),
+  crons: (run) => crons(run),
   landing,
   google,
   callback: (run) => callback(run),

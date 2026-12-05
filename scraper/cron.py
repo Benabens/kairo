@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
+import ops_sentry
+
 HERE = Path(__file__).resolve().parent
 MIN = 60
 
@@ -65,8 +67,10 @@ def run_step(step: Step, timeout: float) -> Outcome:
     started = time.monotonic()
     with tempfile.NamedTemporaryFile("r", encoding="utf-8", suffix=".out") as out:
         env = {**os.environ, "GITHUB_OUTPUT": out.name}
+        # Un script passe par ops_sentry.py : ses exceptions non rattrapées partent vers Sentry.
+        wrap = ["ops_sentry.py"] if step.argv[0].endswith(".py") else []
         proc = subprocess.Popen(
-            [sys.executable, *step.argv], cwd=HERE, env=env, start_new_session=True
+            [sys.executable, *wrap, *step.argv], cwd=HERE, env=env, start_new_session=True
         )
         try:
             status = "ok" if proc.wait(timeout=timeout) == 0 else "failed"
@@ -329,6 +333,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("passe absente : daily, season ou digest (argument, ou KAIRO_CRON_PASS)")
     # Arrêt demandé (Railway, GitHub, kill) : l'étape en cours est arrêtée avec la passe.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    ops_sentry.init(f"kairo-{args.name}")
     # Le résumé du jour n'écrit aucun journal de scan : il n'a pas de déclencheur à dire.
     options = {} if args.name == "digest" else {"trigger": args.trigger}
     if args.name == "daily":
@@ -341,7 +346,10 @@ def main(argv: list[str] | None = None) -> int:
 
         switches.say_off("scan", PASSES[args.name].title)
         return 0
-    return run(args.name, run_step, notify=email_owner, **options)
+    try:
+        return run(args.name, run_step, notify=email_owner, **options)
+    finally:
+        ops_sentry.flush()
 
 
 if __name__ == "__main__":
