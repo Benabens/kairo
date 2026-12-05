@@ -1615,6 +1615,26 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 /* ============ Abonnement (Réglages) ============ */
 .sub-quotas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; font-variant-numeric: tabular-nums; }
 .sub-quotas .dim { margin-left: 4px; }
+/* Résiliation programmée (compte-legal, 05/12) : la date de fin d'abord, « Reprendre » à côté. */
+.sub-ending { justify-content: space-between; gap: 8px 16px; }
+.sub-ending p { color: var(--ink-2); }
+.sub-ending b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Supprimer le compte : un encadré à bordure entière teintée (pas de liseré latéral), la conséquence
+   en premier, l'adresse à retaper, « Supprimer définitivement » en rouge, actif seulement quand elle correspond. */
+.set-danger { display: flex; flex-direction: column; gap: 12px; max-width: 560px; margin-top: 4px; padding: 14px 16px; border: 1px solid color-mix(in oklab, var(--danger) 38%, var(--line)); border-radius: var(--r-3); background: color-mix(in oklab, var(--danger) 5%, var(--bg-card)); }
+.set-danger-text { display: flex; flex-direction: column; gap: 8px; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.set-danger-text b { color: var(--ink); font-weight: 600; }
+.set-danger-text ul { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; }
+.set-danger-text li::marker { color: var(--danger); }
+.set-danger label { font-size: 1.2rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.set-danger-mail { color: var(--ink); font-weight: 600; }
+.set-danger .field-in:focus-visible { border-color: color-mix(in oklab, var(--danger) 60%, var(--line)); outline: none; }
+.set-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.btn-danger { background: var(--danger); color: oklch(18% 0.02 22); font-weight: 600; border: 1px solid transparent; }
+.btn-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--danger) 88%, white); }
+.btn-danger:disabled { background: transparent; color: var(--ink-4); border-color: var(--line); cursor: not-allowed; }
+@media (pointer: coarse) { .set-actions .btn { min-height: 44px; } }
+@media (max-width: 640px) { .set-actions .btn { flex: 1 1 100%; } .set-danger { padding: 12px; } }
 .set-static .btn + .btn { margin-left: 8px; }
 
 /* ============ Pages légales (publiques, hors shell) ============ */
@@ -3305,6 +3325,13 @@ textarea.lv-in { height: auto; }
 .paywall-account a:not(.btn), .paywall .login-msg a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .paywall-account a:not(.btn):hover { color: var(--ink); }
 .paywall-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Confirmation après paiement (compte-legal, 05/12) : deux faits, un seul bouton. */
+.paywall-facts { display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); }
+.paywall-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 1.25rem; }
+.paywall-facts dt { color: var(--ink-3); }
+.paywall-facts dd { color: var(--ink-2); text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.paywall-facts b { color: var(--ink); font-weight: 550; }
+.paywall-paid .paywall-cta { text-decoration: none; }
 @media (pointer: coarse) { .paywall-actions .btn, .paywall-cta { min-height: 44px; } }
 
 /* ── Consentement OAuth du serveur MCP (/oauth/consent, 26/10/2026) : la carte de l'abonnement,

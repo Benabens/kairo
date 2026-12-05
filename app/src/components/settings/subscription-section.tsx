@@ -16,6 +16,7 @@ import { PAYWALL_PATH } from "@/lib/paywall";
 import { PRICES } from "@/lib/plans";
 import { useTakePreload } from "./preload";
 import { LegalFooter } from "@/components/legal/legal-footer";
+import { DeleteAccountSection } from "./delete-account-section";
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "";
@@ -77,8 +78,26 @@ export function SubscriptionSection() {
   const managed = s.subscribed || s.hasCustomer;
   // Stripe peut fixer une date de fin (`cancel_at`) sans le drapeau « fin de période » : même fin.
   const ending = s.cancelAtPeriodEnd || Boolean(s.cancelAt);
+  const endsOn = s.cancelAt ?? s.currentPeriodEnd;
+  // « Reprendre l'abonnement » : la résiliation est levée chez Stripe, sans passer par le portail ;
+  // le webhook remet la base à jour, l'écran se relit tout de suite (même état côté Stripe).
+  const resume = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/billing/resume", { method: "POST" });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error ?? "L'abonnement n'a pas pu être repris. Réessaie dans un moment.");
+      setS({ ...s, cancelAtPeriodEnd: false, cancelAt: null });
+      toast("Abonnement repris : il se renouvellera normalement.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "L'abonnement n'a pas pu être repris. Réessaie dans un moment.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <section className="set-sect" aria-labelledby="sub-title">
+    <>
+    <section className="set-sect" aria-labelledby="sub-title" id="abonnement">
       <h2 id="sub-title">Abonnement</h2>
       {s.owner ? (
         <div className="set-field">
@@ -91,18 +110,27 @@ export function SubscriptionSection() {
             <div className="lab"><b>Plan</b><span>Kairo Pro : {PRICES.monthlyEur} € par mois ou {PRICES.yearlyEur} € par an, sans engagement.</span></div>
             <p className="set-static">
               {s.subscribed ? <b>Kairo Pro</b> : <b>Sans abonnement</b>}
-              {s.subscribed && ending && (s.cancelAt ?? s.currentPeriodEnd) ? <span className="dim">· se termine le {fmtDate(s.cancelAt ?? s.currentPeriodEnd)}</span> : null}
               {s.subscribed && !ending && s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
               {s.status === "past_due" ? <span className="dim">· paiement en attente</span> : null}
               {!s.subscribed ? <span className="dim">· l&apos;IA de Kairo est réservée aux abonnés</span> : null}
             </p>
           </div>
+          {s.subscribed && ending && endsOn ? (
+            <div className="set-field" id="resiliation">
+              <div className="lab"><b>Résiliation</b><span>Tu gardes tout Kairo jusqu&apos;à cette date, puis plus rien n&apos;est prélevé. Tes données restent à toi.</span></div>
+              <div className="set-static sub-ending">
+                <p role="status">Ton abonnement s&apos;arrête le <b>{fmtDate(endsOn)}</b>.</p>
+                <button type="button" className="btn btn-primary" disabled={!s.stripeEnabled || busy} onClick={resume} aria-busy={busy}>
+                  {busy ? "Reprise…" : "Reprendre l'abonnement"}
+                </button>
+              </div>
+            </div>
+          ) : null}
           {s.quota ? (
             <div className="set-field">
-              <div className="lab"><b>Quotas</b><span>Consommé aujourd&apos;hui / ce mois-ci. La notation par l&apos;IA s&apos;arrête au plafond ; le reste de Kairo continue.</span></div>
+              <div className="lab"><b>Quotas</b><span>Consommé aujourd&apos;hui. La notation par l&apos;IA s&apos;arrête au plafond ; le reste de Kairo continue.</span></div>
               <p className="set-static sub-quotas">
                 <span>{s.quota.usage.scoresToday} utilisées · {s.quota.scoresRemaining} restantes <span className="dim">sur le quota IA du jour</span></span>
-                <span>{s.quota.usage.dossiersMonth} / {s.quota.limits.apply_dossiers_per_month} dossiers <span className="dim">ce mois-ci</span></span>
               </p>
             </div>
           ) : null}
@@ -114,13 +142,13 @@ export function SubscriptionSection() {
           <div className="set-field">
             <div className="lab"><b>{managed ? "Gérer" : "S'abonner"}</b><span>
               {managed
-                ? "Carte, factures et résiliation : tout se fait dans le portail Stripe. Résilier garde l'accès jusqu'à la fin de la période payée."
+                ? "Carte, factures et résiliation, dans le portail de paiement Stripe. Résilier garde l'accès jusqu'à la fin de la période payée."
                 : "Mensuel ou annuel, premier prélèvement le jour de la souscription."}
             </span></div>
             <p className="set-static">
               {managed ? (
                 <button className="btn btn-ghost" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/portal")} title={s.stripeEnabled ? "" : "bientôt"}>
-                  {s.stripeEnabled ? (ending ? "Reprendre" : "Gérer l'abonnement") : "Gérer — bientôt"}
+                  {s.stripeEnabled ? "Gérer l'abonnement" : "Gérer — bientôt"}
                 </button>
               ) : (
                 <Link className="btn btn-primary" href={PAYWALL_PATH}>Voir l&apos;abonnement</Link>
@@ -135,5 +163,8 @@ export function SubscriptionSection() {
         </>
       )}
     </section>
+    {/* Le compte propriétaire ne se supprime pas ici (la base refuse aussi). */}
+    {s.owner ? null : <DeleteAccountSection email={s.email} />}
+    </>
   );
 }

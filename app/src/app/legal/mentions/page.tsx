@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MediatorLine } from "@/components/legal/mediator";
-import { CONTACT_EMAIL, EDITOR, HOSTS, LEGAL_PATHS, PUBLISHER } from "@/lib/legal";
+import { CONTACT_EMAIL, EDITOR, editorAddress, HOSTS, LEGAL_PATHS, PUBLISHER } from "@/lib/legal";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Mentions légales" };
@@ -13,7 +13,7 @@ export default function MentionsPage() {
       <section>
         <h2>Éditeur</h2>
         <p>
-          Kairo ({siteUrl()}) est édité par <b>{EDITOR.legalName}</b>, {EDITOR.form}, {EDITOR.address}.
+          Kairo ({siteUrl()}) est édité par <b>{EDITOR.legalName}</b>, {EDITOR.form}, {editorAddress()}.
         </p>
         <ul>
           <li>SIREN : {EDITOR.siren} (Registre national des entreprises) · SIRET : {EDITOR.siret}</li>

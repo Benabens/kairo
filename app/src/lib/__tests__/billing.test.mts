@@ -207,7 +207,8 @@ describe("checkout : consentement, pas d'essai", () => {
     assert.match(html, /79 € par an/);
     assert.match(html, /24 novembre 2027/);
     assert.match(html, /TVA non applicable, art\. 293 B du CGI/);
-    assert.match(html, /8 rue du Général Ducrot, 67000 Strasbourg/);
+    assert.match(html, /Benabens/);
+    assert.doesNotMatch(html + mail.text, /Ducrot|67000/);
     assert.match(html, /SIREN 130 707 144/);
     assert.ok(html.includes(`href="${site}/reglages#abonnement"`) && html.includes(`href="${site}/legal/cgv"`));
     assert.equal(html.match(/class="btn"/g)?.length, 1);

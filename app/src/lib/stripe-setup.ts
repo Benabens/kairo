@@ -19,7 +19,8 @@ export const PRO_PRICES = [
 ] as const;
 type ProPrice = (typeof PRO_PRICES)[number];
 const PRODUCT_NAME = "Kairo Pro";
-const PRODUCT_DESCRIPTION = "Abonnement mensuel à Kairo Pro : notation des offres par l'IA, échéances et dossiers de candidature étendus.";
+const PRODUCT_DESCRIPTION =
+  "Kairo Pro : les offres de stage notées par l'IA pour ton profil, ton pipeline, tes relances et ton réseau. Mensuel ou annuel, sans engagement.";
 
 export interface SetupOptions {
   /** Adresse publique de l'app, sans barre finale (https://app.kairocareer.app). */

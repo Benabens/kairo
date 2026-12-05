@@ -4,7 +4,7 @@
  * (`emails/`, `lib/mail/templates.gen.ts`) + texte. Partie pure = le contenu ; l'envoi passe par
  * l'API Resend et se désactive sans RESEND_API_KEY / KAIRO_MAIL_FROM.
  */
-import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "./legal";
+import { CONTACT_EMAIL, EDITOR, editorLine, LEGAL_PATHS } from "./legal";
 import { fillTemplate } from "./mail/fill";
 import { RECEIPT_COPY as COPY, RECEIPT_HTML } from "./mail/templates.gen";
 import { PRICES, type BillingInterval } from "./plans";
@@ -61,7 +61,7 @@ export function subscriptionConfirmationMail(input: {
     cgv_url: `${site}${LEGAL_PATHS.cgv}`,
     cgu_url: `${site}${LEGAL_PATHS.cgu}`,
     contact: CONTACT_EMAIL,
-    editor: `${EDITOR.legalName} — ${EDITOR.address} — SIREN ${EDITOR.siren}`,
+    editor: editorLine(),
   };
   // Le texte n'est pas du HTML : valeurs telles quelles (fillTemplate les échappe pour le HTML).
   const plain = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (_, k: string) => values[k] ?? "");

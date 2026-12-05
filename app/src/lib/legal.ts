@@ -13,23 +13,34 @@ export const PUBLISHER = "Benjamin Abensur";
 export const LANDING_HOST = "kairocareer.app";
 
 /**
- * Éditeur : entreprise individuelle (micro-entreprise), source = vault `projet/Benabens`.
- * Vie privée (demande de Ben, 08/11/2026) : `address` est le siège déclaré, aujourd'hui le domicile
- * familial. Elle ne s'affiche QUE là où la loi l'exige — mentions légales (LCEN art. 6-III), CGV et
- * e-mail de confirmation de commande (C. conso. L221-5, L221-13). Partout ailleurs, renvoyer vers les
- * mentions légales. Une domiciliation commerciale la remplacera : changer cette seule ligne.
+ * Éditeur : Benabens, entreprise individuelle (micro-entreprise), source = vault `projet/Benabens`.
+ * Vie privée (décisions de Ben du 08/11 et du 05/12/2026) : le siège déclaré est le domicile familial
+ * et ne s'affiche NULLE PART (ni pages, ni e-mails, ni landing). Une adresse de domiciliation est
+ * légalement nécessaire (LCEN art. 6-III, C. conso. L221-5) : à faire par Ben (docs/LEGAL-TODO.md).
+ * Tant que `address` est null, les pages écrivent `ADDRESS_PENDING` ; une fois la domiciliation
+ * obtenue, la poser ici (une seule ligne) et elle s'affiche là où la loi l'exige.
  */
 export const EDITOR = {
   brand: "Benabens",
   legalName: "Benabens — Benjamin Abensur EI",
   form: "entrepreneur individuel (micro-entreprise)",
-  address: "8 rue du Général Ducrot, 67000 Strasbourg, France",
+  address: null as string | null,
   siren: "130 707 144",
   siret: "en cours d'attribution",
   ape: "5829C",
   vat: "TVA non applicable, art. 293 B du CGI",
   court: "Strasbourg",
 } as const;
+
+/** Ce que les pages écrivent tant que la domiciliation n'est pas posée dans `EDITOR.address`. */
+export const ADDRESS_PENDING = "adresse de domiciliation en cours, communiquée sur simple demande à " + CONTACT_EMAIL;
+export const ADDRESS_PENDING_EN = "registered business address being set up, available on request at " + CONTACT_EMAIL;
+
+/** L'adresse postale de l'éditeur, ou la mention d'attente : jamais le domicile. */
+export const editorAddress = (lang: "fr" | "en" = "fr"): string => EDITOR.address ?? (lang === "en" ? ADDRESS_PENDING_EN : ADDRESS_PENDING);
+
+/** Pied des e-mails de vente : éditeur, SIREN, adresse seulement si une domiciliation est posée. */
+export const editorLine = (): string => [EDITOR.legalName, EDITOR.address, `SIREN ${EDITOR.siren}`].filter(Boolean).join(" — ");
 
 /**
  * Médiateur de la consommation (art. L. 612-1 du Code de la consommation), exigé de qui vend

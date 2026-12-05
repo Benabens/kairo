@@ -2,14 +2,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { outputs } from "./build";
+import { accountConst, outputs } from "./build";
+import { ACCOUNT } from "./copy";
 import { C } from "./tokens";
 
 const ROOT = new URL("../../", import.meta.url);
 const out = await outputs();
 const pages = Object.entries(out).filter(([rel, v]) => rel.endsWith(".html") && v.includes("<!DOCTYPE"));
 // Le reçu (app) et l'e-mail technique (sentinelle) vivent dans un module TS généré : on relit leur chaîne.
-for (const [rel, name] of [["app/src/lib/mail/templates.gen.ts", "RECEIPT_HTML"], ["sentinelle/src/templates.gen.ts", "OPS_HTML"]] as const) {
+const GEN = [
+  ["app/src/lib/mail/templates.gen.ts", "RECEIPT_HTML"],
+  ...Object.keys(ACCOUNT).map((k) => ["app/src/lib/mail/templates.gen.ts", accountConst(k)]),
+  ["sentinelle/src/templates.gen.ts", "OPS_HTML"],
+] as const;
+for (const [rel, name] of GEN) {
   const m = (out[rel] as string).match(new RegExp(`export const ${name} = ("(?:[^"\\\\]|\\\\.)*")`));
   pages.push([`${rel} ${name}`, JSON.parse(m?.[1] ?? '""')]);
 }
@@ -22,7 +28,7 @@ test("les fichiers générés sont à jour (sinon : cd emails && npm run build)"
 });
 
 test("chaque e-mail : français, sombre déclaré, aperçu, 560 px, logo servi par l'app", () => {
-  assert.equal(pages.length, 8);
+  assert.equal(pages.length, 8 + Object.keys(ACCOUNT).length);
   for (const [rel, v] of pages) {
     assert.match(v, /<html[^>]*lang="fr"/, rel);
     assert.match(v, /<meta name="color-scheme" content="dark"/, rel);
@@ -37,6 +43,9 @@ test("chaque e-mail : français, sombre déclaré, aperçu, 560 px, logo servi p
 test("UNE action principale par e-mail (les e-mails techniques : au plus une, insérée à l'envoi)", () => {
   for (const rel of ["supabase/templates/magic_link.html", "supabase/templates/confirmation.html", "supabase/templates/invite.html", "scraper/notify/templates/digest.html", "scraper/notify/templates/gmail.html"]) {
     assert.equal(html(rel).match(/class="btn"/g)?.length, 1, rel);
+  }
+  for (const [rel, v] of pages.filter(([r]) => /_HTML$/.test(r) && !/OPS_HTML/.test(r))) {
+    assert.ok((v.match(/class="btn"/g)?.length ?? 0) <= 1, rel);
   }
   assert.equal(html("scraper/notify/templates/ops.html").match(/class="btn"/g), null);
   assert.match(html("scraper/notify/templates/ops.html"), /\{\{button_html\}\}/);

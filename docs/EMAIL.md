@@ -142,7 +142,25 @@ reçoit le nombre d'offres annoncées au compte du scan, ses erreurs, et la lign
 
 - **Reçu Kairo Pro** (`app/src/lib/billing-mail.ts`, webhook Stripe) : formule, prix, débit du
   jour, prochaine échéance, bouton « Gérer mon abonnement », puis le bloc légal (résiliation,
-  rétractation, CGV, CGU, contact, adresse de l'éditeur) — `docs/BILLING.md`.
+  rétractation, CGV, CGU, contact, identité de l'éditeur — sans son adresse personnelle, décision du 05/12) — `docs/BILLING.md`.
+- **Compte et abonnement** (chantier compte-legal, 05/12/2026 ; textes `emails/src/copy.ts` `ACCOUNT`,
+  gabarits générés `WELCOME_HTML` … `DELETED_HTML`, remplissage `app/src/lib/account-mail.ts`) :
+  - **Bienvenue** : à la fin de l'accueil, une seule fois (`finishOnboarding`, au premier
+    `onboarded_at`), envoyé après la réponse (`after`).
+  - **Paiement reçu** (renouvellement) : `invoice.paid` avec `billing_reason = subscription_cycle`
+    et un montant > 0 ; bouton vers la facture Stripe. Le premier paiement garde le reçu ci-dessus.
+  - **Paiement refusé** : `invoice.payment_failed`, première tentative seulement ; bouton
+    `/abonnement/carte` (portail Stripe ouvert sur la mise à jour de la carte, connexion exigée).
+  - **Résiliation enregistrée** : `customer.subscription.updated` quand `cancel_at_period_end`
+    passe à vrai (ou `cancel_at` est posé) ; bouton « Reprendre l'abonnement » → Réglages.
+  - **Abonnement terminé** : `customer.subscription.deleted`, sauf résiliation par suppression
+    du compte (commentaire `kairo:account-deleted`).
+  - **Compte supprimé** : par `deleteAccount`, sans bouton ; « Tu n'as pas demandé cette
+    suppression ? Écris-nous ».
+  Les e-mails du webhook ne partent qu'à la première application d'un événement (`billing_event`) :
+  un rejeu de Stripe n'en renvoie pas. Un envoi raté ne fait jamais répondre 500 au webhook.
+  Destinataire : l'adresse de l'événement, sinon celle du client Stripe. Les e-mails clients de
+  Stripe (reçus, échecs) sont à **couper** dans le dashboard Stripe pour éviter les doublons.
 - **Reconnecte Gmail** (`scraper/mail/connect.py`) : à l'adresse du compte, une fois par incident,
   bouton vers Courrier.
 - **E-mails techniques** (`scraper/notify/ops.py`, `scripts/backup/alert.json`,

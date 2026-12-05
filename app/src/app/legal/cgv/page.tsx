@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MediatorLine } from "@/components/legal/mediator";
-import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "@/lib/legal";
+import { CONTACT_EMAIL, EDITOR, editorAddress, LEGAL_PATHS } from "@/lib/legal";
 import { LIMITS, PRICES, SPEND_CAP_USD_PER_MONTH } from "@/lib/plans";
 import { PAYWALL_PATH } from "@/lib/paywall";
 
@@ -18,7 +18,7 @@ export default function CgvPage() {
       <section>
         <h2>1. Vendeur</h2>
         <p>
-          {EDITOR.legalName}, {EDITOR.form}, {EDITOR.address}. SIREN {EDITOR.siren}, SIRET {EDITOR.siret}.
+          {EDITOR.legalName}, {EDITOR.form}, {editorAddress()}. SIREN {EDITOR.siren}, SIRET {EDITOR.siret}.
           Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
@@ -26,8 +26,7 @@ export default function CgvPage() {
         <h2>2. Offre et prix</h2>
         <p>
           L&apos;accès à Kairo est réservé aux abonnés. <b>Kairo Pro</b> — {PRICES.monthlyEur} € par mois, ou{" "}
-          {PRICES.yearlyEur} € par an : {LIMITS.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
-          {LIMITS.apply_dossiers_per_month} dossiers de candidature par mois ; pipeline, relances et réseau sans
+          {PRICES.yearlyEur} € par an : {LIMITS.llm_scores_per_day} offres notées par l&apos;IA par jour ; pipeline, relances et réseau sans
           limite.
         </p>
         <p>

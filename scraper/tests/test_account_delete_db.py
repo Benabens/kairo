@@ -175,3 +175,117 @@ def test_un_compte_n_efface_que_ses_captures(db, people):
         "select split_part(name, '/', 1) from storage.objects where bucket_id = 'apply-captures'"
     )
     assert [row[0] for row in cur.fetchall()] == [bob]
+
+
+# --- 240 : suppression par le propriétaire (page admin) et journal ---------------------------
+
+BEGIN = "select public.kairo_owner_delete_begin(%s, %s)"
+AS_OWNER = "select public.kairo_delete_account_as_owner(%s, %s)"
+
+
+def test_la_suppression_par_soi_meme_est_notee_au_journal(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    as_user(cur, alice, "alice@example.org")
+    cur.execute(DELETE, (SECRET,))
+    as_admin(cur)
+    cur.execute("select actor, finished_at is not null from public.account_deletion where account_id = %s", (alice,))
+    assert cur.fetchone() == ("self", True)
+
+
+def test_le_proprietaire_supprime_un_compte_en_deux_temps(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    as_admin(cur)
+    cur.execute(
+        "update public.subscription set stripe_customer_id = 'cus_a', stripe_subscription_id = 'sub_a', "
+        "status = 'active' where user_id = %s",
+        (alice,),
+    )
+    as_owner(cur)
+    cur.execute(BEGIN, (alice, SECRET))
+    info = cur.fetchone()[0]
+    assert info == {"email": "alice@example.org", "stripe_customer_id": "cus_a", "stripe_subscription_id": "sub_a", "status": "active"}
+    cur.execute(AS_OWNER, (alice, SECRET))
+    assert set(counts(cur, alice).values()) == {0}
+    assert set(counts(cur, bob).values()) == {1}
+    cur.execute("select count(*) from public.mail_gmail_revoke where user_id = %s", (alice,))
+    assert cur.fetchone()[0] == 1
+    cur.execute("select actor, finished_at is not null from public.account_deletion where account_id = %s", (alice,))
+    assert cur.fetchone() == ("owner", True)
+
+
+def owner_refused(db, sql: str, args: tuple, why: str) -> None:
+    import psycopg
+
+    with pytest.raises(psycopg.Error, match=why), db.transaction():
+        db.cursor().execute(sql, args)
+
+
+def test_sans_etape_1_ou_apres_15_minutes_le_proprietaire_ne_supprime_rien(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    as_owner(cur)
+    owner_refused(db, AS_OWNER, (alice, SECRET), "non commencée ou expirée")
+    cur.execute(BEGIN, (alice, SECRET))
+    as_admin(cur)
+    cur.execute("update public.account_deletion set started_at = now() - interval '16 minutes' where account_id = %s", (alice,))
+    as_owner(cur)
+    owner_refused(db, AS_OWNER, (alice, SECRET), "non commencée ou expirée")
+    assert set(counts(cur, alice).values()) == {1}
+
+
+def test_un_compte_ordinaire_ne_peut_ni_commencer_ni_supprimer_un_autre(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    as_user(cur, bob, "bob@example.org")
+    owner_refused(db, BEGIN, (alice, SECRET), "réservé au propriétaire")
+    owner_refused(db, AS_OWNER, (alice, SECRET), "réservé au propriétaire")
+    assert set(counts(cur, alice).values()) == {1}
+
+
+def test_le_proprietaire_ne_se_supprime_pas_et_le_jeton_est_exige(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    as_admin(cur)
+    cur.execute("select public.kairo_owner_id()")
+    owner = cur.fetchone()[0]
+    as_owner(cur)
+    owner_refused(db, BEGIN, (owner, SECRET), "compte propriétaire")
+    owner_refused(db, BEGIN, (alice, "faux"), "jeton invalide")
+
+
+def test_le_journal_et_l_effacement_brut_sont_fermes_a_l_api(db, people):
+    import psycopg
+
+    alice, _ = people
+    cur = db.cursor()
+    as_user(cur, alice, "alice@example.org")
+    for sql, args in (
+        ("select * from public.account_deletion", ()),
+        ("select public.kairo_account_erase(%s)", (alice,)),
+    ):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), db.transaction():
+            db.cursor().execute(sql, args)
+
+
+def test_le_proprietaire_ne_voit_les_fichiers_que_du_compte_qu_il_supprime(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    as_admin(cur)
+    for user in (alice, bob):
+        cur.execute(
+            "insert into storage.objects (bucket_id, name) values ('apply-documents', %s)",
+            (f"{user}/cv.pdf",),
+        )
+    as_owner(cur)
+    cur.execute("select count(*) from storage.objects where bucket_id = 'apply-documents'")
+    assert cur.fetchone()[0] == 0  # rien en temps normal
+    cur.execute(BEGIN, (alice, SECRET))
+    cur.execute("select split_part(name, '/', 1) from storage.objects where bucket_id = 'apply-documents'")
+    assert [row[0] for row in cur.fetchall()] == [alice]
+    cur.execute("delete from storage.objects where bucket_id = 'apply-documents'")
+    assert cur.rowcount == 1
+    as_admin(cur)
+    cur.execute("select split_part(name, '/', 1) from storage.objects where bucket_id = 'apply-documents'")
+    assert [row[0] for row in cur.fetchall()] == [bob]

@@ -61,6 +61,17 @@ Captures de `/abonnement` sans Supabase : `npm run dev` puis `/abonnement?etat=n
   `kairo_pro_monthly`, essai 7 j au premier abonnement seulement, client Stripe réutilisé, case CGV + CGU
   obligatoire avec renonciation à la rétractation — `lib/legal.ts` `checkoutConsentText`) ; `POST /api/billing/portal` → Customer
   Portal ; `POST /api/billing/webhook` (signature vérifiée sur le corps brut, 6 événements, idempotent).
+- **Résiliation et reprise** (05/12/2026, compte-legal) : le webhook range `cancel_at_period_end` /
+  `cancel_at` (208) ; Réglages dit « Ton abonnement s'arrête le … » avec **Reprendre l'abonnement**
+  (`POST /api/billing/resume` : lève `cancel_at_period_end` ou `cancel_at` chez Stripe, sans passer
+  par le portail). `GET /abonnement/carte` ouvre le portail sur la mise à jour de la carte (lien de
+  l'e-mail « paiement refusé »). E-mails du cycle : `docs/EMAIL.md` › Compte et abonnement.
+- **Après le paiement** : `/abonnement?billing=success` attend l'abonnement (une lecture toutes les
+  2 s, 40 s au plus), puis se relit : nouveau compte → accueil (« Ton abonnement Kairo Pro est
+  actif ») ; compte déjà accueilli → écran « Kairo Pro est actif » (prochain prélèvement, reçu).
+- **Description du produit** (`lib/stripe-setup.ts`, mise à jour en live le 05/12) : « Kairo Pro : les
+  offres de stage notées par l'IA pour ton profil, ton pipeline, tes relances et ton réseau. Mensuel
+  ou annuel, sans engagement. » (plus de « dossiers de candidature », retirés avec le copilote).
 - Réglages → **Abonnement** : plan, quotas du jour / du mois, plafond API, boutons Pro / Gérer ;
   bandeau « quota atteint » ; propriétaire = « Owner — abonnement Claude ». Sans clés : boutons
   grisés « bientôt », rien ne casse.

@@ -1,0 +1,48 @@
+# Chantier compte-legal (05/12/2026) — compte, abonnement, e-mails clés, légal, support
+
+Brief Cowork du 05/12 au soir (tâche `cl-20261205-231734-a19b`). Worktree `worktrees/compte-legal`.
+
+## Ce qui existait déjà (vérifié le 05/12)
+- Suppression de compte : bouton dans Réglages › Compte & abonnement et sur `/abonnement`, route
+  `/api/account/delete`, RPC `kairo_delete_own_account` (209, **en prod**), résiliation Stripe immédiate,
+  client Stripe supprimé, fichiers des 5 buckets effacés, révocation Gmail par `mail_gmail_revoke`
+  (177, le scraper révoque). Confirmation par le mot SUPPRIMER. `docs/ACCOUNT-DELETION.md` était périmé.
+- Résiliation : colonnes `cancel_at_period_end` / `cancel_at` (208, **en prod**) écrites par le webhook ;
+  Réglages affichait « se termine le … » et un bouton « Reprendre » qui ouvrait le portail.
+- Reçu Kairo Pro au premier paiement (gabarit « Nuit »).
+- Compte Stripe dédié « Kairo » (`acct_1UegX0KFbjxTpoPy`) : existe, rien à demander à Ben là-dessus.
+
+## Étapes
+1. **Compte & abonnement (PR 1)**
+   - suppression : confirmation par saisie de l'adresse du compte ; fonction serveur réutilisable
+     `deleteAccount()` (`lib/account-delete-server.ts`) pour la page admin ; variante propriétaire
+     `kairo_delete_account_as_owner` (migration 240, additive) + politique Storage du propriétaire ;
+     e-mail « compte supprimé » ; doc ACCOUNT-DELETION réécrite.
+   - résiliation : « Ton abonnement s'arrête le … », bouton « Reprendre l'abonnement » (route
+     `/api/billing/resume`, Stripe `cancel_at_period_end=false`), même chose sur `/abonnement`.
+   - e-mails (gabarit « Nuit », `emails/`) : bienvenue (fin de l'accueil), reçu de renouvellement
+     (facture), paiement échoué (lien « Mettre à jour ma carte » → `/abonnement/carte` → portail),
+     résiliation prévue, abonnement terminé, compte supprimé. Envoi par le webhook, un e-mail par
+     événement (idempotence `billing_event`).
+   - après paiement : écran de confirmation dans l'app.
+   - tests d'abord (mp-tdd) : suppression (pure + SQL), webhook → e-mail.
+2. **Légal + support (PR 2)**
+   - adresse de l'éditeur retirée partout (emplacement « domiciliation en cours »), éditeur Benabens.
+   - pages EN par défaut (`/legal/*`) + FR (`/fr/legal/*`) ; liens FR de l'app vers le FR.
+   - bouton « Un souci, une idée ? » → e-mail à ben@kairocareer.app (page, compte, navigateur).
+3. **Landing (PR kairo-landing)** : pages légales statiques EN + `/fr/`, liens du pied de page.
+4. **Ops** : description du produit Stripe, DNS (SPF/DKIM/DMARC), migrations, déploiement, prelaunch.
+
+## Critère de fin
+CI verte, prelaunch passé, PR fusionnées, 240 appliquée, app + landing déployées, suppression testée
+de bout en bout sur un compte de test créé pour l'occasion, e-mails rendus et vérifiés.
+
+## État
+- 05/12 : exploration faite, plan écrit.
+- 05/12 nuit : **étape 1 codée** — 240 + tests SQL (52 verts, retour arrière rejoué), `deleteAccount` +
+  `account-delete-server.ts` (propriétaire compris), route par saisie de l'adresse, 6 e-mails « Nuit »,
+  webhook → e-mails, bienvenue en fin d'accueil, `/api/billing/resume`, `/abonnement/carte`, écran
+  « Kairo Pro est actif », message après suppression sur `/login`. Adresse de l'éditeur déjà retirée
+  (mentions, CGV, reçu) dans cette étape. Mentions « dossiers de candidature » retirées (copilote parti).
+  Description du produit Stripe mise à jour **en live**. App : 1 203 tests verts, tsc OK ; captures
+  1440/390 vérifiées (Réglages, suppression, confirmation, connexion).

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { CONTACT_EMAIL, EDITOR, HOSTS, LANDING_HOST, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
+const { CONTACT_EMAIL, EDITOR, editorAddress, editorLine, HOSTS, LANDING_HOST, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
 
 const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
 const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
@@ -39,11 +39,20 @@ describe("pages légales", () => {
     assert.equal(EDITOR.ape, "5829C");
     assert.equal(EDITOR.vat, "TVA non applicable, art. 293 B du CGI");
     assert.equal(EDITOR.siret, "en cours d'attribution");
-    assert.ok(EDITOR.address.trim().length > 10, "adresse du siège renseignée");
     for (const slug of ["mentions", "cgv"]) {
       const src = page(slug);
-      for (const field of ["EDITOR.legalName", "EDITOR.address", "EDITOR.siren", "EDITOR.siret", "EDITOR.vat"]) assert.ok(src.includes(field), `${slug} : ${field}`);
+      for (const field of ["EDITOR.legalName", "editorAddress(", "EDITOR.siren", "EDITOR.siret", "EDITOR.vat"]) assert.ok(src.includes(field), `${slug} : ${field}`);
     }
+  });
+
+  it("n'affichent pas l'adresse personnelle de l'éditeur : domiciliation en attente (décision de Ben du 05/12)", () => {
+    // L'adresse du siège de la micro-entreprise est celle d'un domicile privé : jamais à l'écran ni
+    // dans un e-mail. Tant qu'une adresse de domiciliation n'est pas prise, la mention le dit.
+    assert.equal(EDITOR.address, null);
+    assert.match(editorAddress(), /domiciliation/);
+    assert.match(editorAddress("en"), /registered business address/);
+    assert.doesNotMatch(editorLine(), /Strasbourg|67\d{3}/);
+    for (const slug of ["mentions", "cgv", "confidentialite", "cgu", "cookies"]) assert.doesNotMatch(page(slug), /Strasbourg|67\d{3}/);
   });
 
   it("n'affichent l'adresse et le nom complet que là où la loi les exige (vie privée de l'éditeur)", () => {

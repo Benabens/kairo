@@ -5,7 +5,7 @@
  * sa place dans l'e-mail est un marqueur `Slot`, remplacé par `{{<nom>_html}}`.
  */
 import type { ReactNode } from "react";
-import { AUTH, authLink, type AuthKey, DIGEST, GMAIL, OPS, RECEIPT } from "./copy";
+import { ACCOUNT, type AccountKey, AUTH, authLink, type AuthKey, DIGEST, GMAIL, OPS, RECEIPT } from "./copy";
 import { Button, Closing, CodeBox, Facts, Heading, Ink, Item, Label, OfferRow, Para, RULE, Shell, TextLink } from "./kit";
 import { C } from "./tokens";
 
@@ -59,6 +59,21 @@ export function ReceiptMail() {
           {"{{contact}}"}
         </TextLink>
       </Para>
+    </Shell>
+  );
+}
+
+/** Un e-mail du compte ou de l'abonnement (`ACCOUNT`) : titre, pourquoi, détails, au plus un bouton. */
+export function AccountMail({ k }: { k: AccountKey }) {
+  const m = ACCOUNT[k];
+  return (
+    <Shell preheader={m.preheader} footer={<Ink>{m.footer}</Ink>}>
+      <Heading title={m.title} why={m.why} />
+      {m.facts.length ? <Facts rows={m.facts} /> : null}
+      <Para top={16} bottom={m.cta ? 0 : 26}>
+        <Ink>{m.detail}</Ink>
+      </Para>
+      {m.cta && m.url ? <Button href={`{{${m.url}}}`} label={m.cta} bottom={28} /> : null}
     </Shell>
   );
 }
