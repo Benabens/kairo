@@ -8,6 +8,10 @@
 # postgres:17 ; Mac : scraper/tests/pg/embedded.sh). Le script y crée la base
 # `kairo_restore_check`, la remplit, la compare, puis la supprime. Jamais la prod :
 # refus net si l'hôte ressemble à Supabase.
+#
+# VERIFY_KEYS_OUT=<fichier> : écrit aussi, depuis la copie restaurée, les empreintes de clé des
+# lignes suivies (plan.sql, périmètre scope.sql) : le départ d'une chaîne d'incrémentales
+# (incr.sh), calculé ici sans rien relire de la prod.
 set -euo pipefail
 
 DIR=${1:?usage : verify.sh <dossier de sauvegarde>}
@@ -70,4 +74,20 @@ done <"$DIR/manifest.tsv"
 rm -f "$DIR/.restore-auth.log"
 
 (( FAIL == 0 )) || { echo "✗ restauration incomplète" >&2; exit 1; }
+if [[ -n "${VERIFY_KEYS_OUT:-}" ]]; then
+  # Une instruction COPY par table, tirée du plan, toutes vers le même fichier (\o).
+  PGTZ=UTC psql "$TARGET" -XAtq -v ON_ERROR_STOP=1 >/dev/null <<SQL
+\\i '$HERE/scope.sql'
+\\i '$HERE/plan.sql'
+\\o '$VERIFY_KEYS_OUT.sql'
+select format('copy (select %L, %s from %s x where %s) to stdout;', name, key, name, scope)
+from _plan order by name;
+\\o '$VERIFY_KEYS_OUT'
+\\i '$VERIFY_KEYS_OUT.sql'
+\\o
+SQL
+  rm -f "$VERIFY_KEYS_OUT.sql"
+  LC_ALL=C sort -o "$VERIFY_KEYS_OUT" "$VERIFY_KEYS_OUT"
+  echo "   clés suivies : $(wc -l <"$VERIFY_KEYS_OUT" | tr -d ' ')"
+fi
 echo "✅ restauration vérifiée : $(wc -l <"$DIR/manifest.tsv" | tr -d ' ') tables, $TOTAL lignes identiques au manifeste"

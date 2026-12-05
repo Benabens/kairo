@@ -239,8 +239,9 @@ def test_restore_never_brings_back_an_account_deleted_since_the_full(seeded, tmp
     restore(full, light, check)
 
 
-def test_the_night_is_full_once_then_light(tmp_path: Path) -> None:
-    """Bucket vide : complète ; la nuit suivante trouve une complète récente : légère."""
+def test_the_night_is_full_once_then_incremental(tmp_path: Path) -> None:
+    """Bucket vide : complète ; la nuit suivante trouve une complète récente et son état :
+    incrémentale (la légère, quand la chaîne recommence : test_backup_incr_db.py)."""
     if not all(shutil.which(tool) for tool in ("rclone", "age", "age-keygen", "initdb")):
         pytest.skip("rclone, age ou initdb absent")
     key = tmp_path / "key.txt"
@@ -259,7 +260,7 @@ def test_the_night_is_full_once_then_light(tmp_path: Path) -> None:
         "BACKUP_SCRATCH_PORT": "54398",
     }
     env.pop("RESEND_API_KEY", None)
-    for expected in ("backup", "light"):
+    for expected in ("backup", "incr"):
         done = subprocess.run(
             ["bash", str(BACKUP / "nightly.sh")],
             env=env,
