@@ -439,7 +439,9 @@ def test_nouveau_cycle_les_jours_en_memoire_ne_servent_plus() -> None:
     ]
     state = db.row["quota_guard"]
     assert sorted(state["days"]) == ["2026-12-13", "2026-12-14"]
-    assert state["pooler"] == {}  # ce que la sauvegarde a écrit au cycle d'avant ne compte plus
+    # La nuit du 12 (cycle d'avant) ne compte plus ; celle du 13, notée avant le relevé qui
+    # change de cycle, est gardée.
+    assert state["pooler"] == {"2026-12-13": 21_000_000}
 
 
 def test_le_pooler_ecrit_par_la_sauvegarde_est_garde_et_compte() -> None:

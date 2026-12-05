@@ -707,8 +707,10 @@ def run(
     )
     days = merge_days(old_days, new_days)
     routes = top_routes(add_routes(old_routes, new_routes))
-    same = bool(state) and state.get("cycle") == cycle
-    pooler = dict((state or {}).get("pooler") or {}) if same else {}
+    # Octets du pooler notés par la sauvegarde, jours de ce cycle seulement : la nuit du premier
+    # jour d'un cycle est notée (02:40) avant le relevé qui change de cycle (08:15).
+    measured = (state or {}).get("pooler") or {}
+    pooler = {k: v for k, v in measured.items() if k >= cycle}
     rows = readings(estimate(days, start, end, now, pooler=pooler), limits)
     total = sum(new_days.values(), DayCounts(span=0.0))
     elapsed = elapsed_days(start, now)
@@ -729,7 +731,7 @@ def run(
         days={d.isoformat(): c.store() for d, c in sorted(days.items())},
         routes=routes,
         read_until=max(begin, until).isoformat(),
-        pooler={k: v for k, v in pooler.items() if k >= cycle},
+        pooler=pooler,
     )
     print(
         f"Cycle {start:%d/%m} → {end:%d/%m} · mode sobre : {'oui' if decision.sober else 'non'} · "
