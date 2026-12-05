@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { readFileSync } from "node:fs";
 import { supportMail } from "../support";
 
 const base = {
@@ -57,5 +58,15 @@ describe("support : « Un souci, une idée ? »", () => {
     assert.doesNotMatch(out.mail.subject, /\n/);
     assert.equal(out.replyTo, null);
     assert.ok(out.mail.text.length < 3000);
+  });
+});
+
+describe("routes du compte : un POST venu d'un autre site est refusé", () => {
+  it("suppression, reprise d'abonnement et support passent par sameOriginPost avant tout", () => {
+    for (const r of ["account/delete", "billing/resume", "support"]) {
+      const src = readFileSync(new URL(`../../app/api/${r}/route.ts`, import.meta.url), "utf8");
+      const body = src.slice(src.indexOf("export async function POST"));
+      assert.match(body.split("\n")[1], /sameOriginPost\(request\.headers\)/, r);
+    }
   });
 });

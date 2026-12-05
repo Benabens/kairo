@@ -1,5 +1,6 @@
 /** POST /api/support { message, page } → { ok } : « Un souci, une idée ? », envoyé à CONTACT_EMAIL. */
 import { NextResponse } from "next/server";
+import { sameOriginPost } from "@/lib/auth-link";
 import { sendMail } from "@/lib/billing-mail";
 import { billingIdentity } from "@/lib/billing-session";
 import { CONTACT_EMAIL } from "@/lib/legal";
@@ -8,6 +9,7 @@ import { createServerSupabase } from "@/lib/supabase-server";
 import { supportMail } from "@/lib/support";
 
 export async function POST(request: Request): Promise<Response> {
+  if (!sameOriginPost(request.headers)) return NextResponse.json({ error: "Requête refusée : elle ne vient pas de Kairo." }, { status: 403 });
   const body = (await request.json().catch(() => null)) as { message?: unknown; page?: unknown } | null;
   const sb = await createServerSupabase();
   const me = await billingIdentity(sb);

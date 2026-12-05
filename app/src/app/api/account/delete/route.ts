@@ -1,5 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
+import { sameOriginPost } from "@/lib/auth-link";
 import { confirmationMatches } from "@/lib/account-delete";
 import { deleteOwnAccount } from "@/lib/account-delete-server";
 import { billingIdentity } from "@/lib/billing-session";
@@ -9,6 +10,7 @@ import { createServerSupabase } from "@/lib/supabase-server";
  * (abonnement, carte, fichiers, données, e-mail) vit dans lib/account-delete-server.ts, partagée
  * avec la page admin. */
 export async function POST(request: Request): Promise<Response> {
+  if (!sameOriginPost(request.headers)) return NextResponse.json({ error: "Requête refusée : elle ne vient pas de Kairo." }, { status: 403 });
   const body = (await request.json().catch(() => null)) as { confirmation?: unknown } | null;
   const sb = await createServerSupabase();
   const me = await billingIdentity(sb);

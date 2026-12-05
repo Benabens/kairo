@@ -1,12 +1,14 @@
 /** POST /api/billing/resume → { ok } : annule la résiliation programmée (Réglages › « Reprendre l'abonnement »). */
 import { NextResponse } from "next/server";
+import { sameOriginPost } from "@/lib/auth-link";
 import { billingEnabled, resumeSubscription } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
 import { CONTACT_EMAIL } from "@/lib/legal";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createServerSupabase } from "@/lib/supabase-server";
 
-export async function POST(): Promise<Response> {
+export async function POST(request: Request): Promise<Response> {
+  if (!sameOriginPost(request.headers)) return NextResponse.json({ error: "Requête refusée : elle ne vient pas de Kairo." }, { status: 403 });
   if (!billingEnabled()) return NextResponse.json({ error: "Le paiement est indisponible pour l'instant." }, { status: 503 });
   const sb = await createServerSupabase();
   const me = await billingIdentity(sb);
