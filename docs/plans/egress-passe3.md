@@ -48,4 +48,11 @@ Egress 5,6 / 5 Go · Log Ingestion 2,2 / 1 Go · **Log Query 175,8 / 100 Go** ·
   Réglages de journalisation Postgres vérifiés (lecture seule) : rien à changer.
   Suite scraper : 3 243 verts, 3 rouges **déjà rouges sur main** (`test_registry.py` ×2,
   `test_coverage_guard.py` : données du registre, hors chantier).
-- Reste : 6 (PR, CI, fusion, déploiement Railway : `kairo-backup`, crons du scraper).
+- 05/12 : PR #222, prelaunch (prêt, 0 🔴), relecture Opus : 9 constats, 8 corrigés (2 bloquants de
+  la reprise : identifiants `generated always`, offre privée effacée par son adresse ; chaînes à
+  recommencer : autre base, frontière hors base, structure changée, table sans clé, étendue > purge ;
+  mémoire : horizon venu d'ailleurs, code de décision et projet dans le fichier, lecture à `""`),
+  1 documenté (limite de la légère, #213). Bloquants reproduits par les tests avant correction.
+  Suite scraper : 3 249 verts (mêmes 3 rouges de main). CI GitHub éteinte : vérification locale.
+- Reste : fusion, puis builds Railway (`kairo-backup` ; `kairo-scan` / `kairo-season` / `kairo-digest`
+  pour rclone), première nuit incrémentale à lire (« octets lus sur le pooler »).
