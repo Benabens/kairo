@@ -40,7 +40,8 @@ export async function replayJobAction(jobId: string): Promise<ActionResult> {
     return FAILED;
   }
   const outcome = String(data);
-  revalidatePath("/admin", "layout");
+  // Pas de nouveau rendu : la ligne garde « Remis en file. » sous les yeux (rechargée, elle quitterait
+  // la liste des travaux à surveiller sans que rien ne le dise).
   return { ok: outcome === "requeued", message: REPLAY_MESSAGES[outcome] ?? FAILED.message };
 }
 

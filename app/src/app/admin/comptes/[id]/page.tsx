@@ -189,7 +189,13 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
             <GiftMonthsForm
               userId={a.user_id}
               disabled={!stripe}
-              note={detail.stripeNote ?? giftNote(detail.subscription)}
+              note={
+                !stripe
+                  ? "Stripe n’est pas configuré ici."
+                  : detail.stripeNote
+                    ? "Stripe n’a pas répondu : la façon d’offrir sera choisie au moment de l’envoi."
+                    : giftNote(detail.subscription)
+              }
             />
           )}
           {a.is_owner ? null : <BlockForm userId={a.user_id} blocked={Boolean(a.blocked_at)} reason={detail.blockReason} />}

@@ -36,7 +36,7 @@ export function getSupabase(): SupabaseClient {
  * renouvellement de la session (`/auth/v1/`). Storage n'est pas couvert par la base (ADR 0006) :
  * ses écritures tombent sous le même refus.
  */
-const readOnlyAwareFetch: typeof fetch = (input, init) => {
+export const readOnlyAwareFetch: typeof fetch = (input, init) => {
   const page = typeof document !== "undefined" ? document.documentElement.dataset : null;
   if (!page || page.kairoReadOnly !== "1") return fetch(input, init);
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();

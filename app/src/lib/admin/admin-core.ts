@@ -270,7 +270,8 @@ export function auditLabel(action: string, detail: Record<string, unknown>): str
 // Formats
 // ---------------------------------------------------------------------------------------------
 const EUR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
-const USD = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "USD" });
+// « 2,46 $ » plutôt que « 2,46 $US » : l'écran ne montre que des dollars américains.
+const USD = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol" });
 
 export function eur(cents: number): string {
   return EUR.format(cents / 100);

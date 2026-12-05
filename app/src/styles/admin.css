@@ -98,7 +98,9 @@
 .adm-sect-head p { margin: 0; font-size: 1.2rem; color: var(--ink-3); }
 .adm-h3 { margin: 0 0 6px; font-size: 1.25rem; font-weight: 600; color: var(--ink-2); }
 
-/* Tableaux : ceux des Réglages, un cran plus denses. */
+/* Tableaux : ceux des Réglages, un cran plus denses. Le cadre défilant contient aussi les textes
+   réservés aux lecteurs d'écran (position absolue) : sans lui, ils élargissent la page sur mobile. */
+.adm .stats-scroll { position: relative; }
 .adm-table td, .adm-table th { vertical-align: middle; }
 .adm-table a { color: var(--ink); text-decoration: none; }
 .adm-table a:hover { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 3px; }
@@ -111,6 +113,7 @@
 .adm-mark-gap { margin-left: 4px; }
 .adm-neg { color: var(--danger) !important; }
 .adm-quiet { color: var(--ink-4); }
+.adm-table time { white-space: nowrap; }
 .adm-mini { font-size: 1.2rem; }
 .adm-mini th, .adm-mini td { padding: 6px 8px; }
 .adm-mini tr:first-child th, .adm-mini tr:first-child td { border-top: 0; }
@@ -119,7 +122,7 @@
 .adm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
 .adm-search { flex: 1 1 240px; max-width: 360px; }
 .adm-search input { width: 100%; }
-.adm-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-3); }
+.adm-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-3); white-space: nowrap; }
 .adm-count { margin-left: auto; font-size: 1.2rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* Journal. */
@@ -144,7 +147,7 @@
 .adm-action-do { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .adm-action-do .field-in { width: 100%; }
 .adm-inline { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
-.adm-inline .field-in { width: auto; }
+.adm-inline .field-in { width: auto; height: 27px; padding-block: 0; font-size: 1.2rem; }
 .adm-danger { border: 1px solid color-mix(in oklab, var(--danger) 50%, var(--line)); background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); }
 .adm-danger:hover { background: color-mix(in oklab, var(--danger) 22%, transparent); }
 .adm-done, .adm-error { margin: 0; font-size: 1.2rem; line-height: 1.45; text-align: right; }

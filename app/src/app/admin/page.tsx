@@ -32,7 +32,7 @@ export default async function AdminPage() {
           <dt>Comptes</dt>
           <dd className="adm-fig">{o.accounts}</dd>
           <dd className="adm-fig-sub">
-            {o.accounts_this_month} ce mois-ci · {o.onboarded} accueils finis
+            {o.accounts_this_month} ce mois-ci · {o.onboarded} accueil{o.onboarded > 1 ? "s" : ""} fini{o.onboarded > 1 ? "s" : ""}
           </dd>
         </div>
         <div>
