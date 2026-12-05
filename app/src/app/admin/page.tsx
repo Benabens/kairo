@@ -40,6 +40,7 @@ export default async function AdminPage() {
           <dd className="adm-fig">{money ? money.paying : o.subscribed}</dd>
           <dd className="adm-fig-sub">
             {money ? `${money.gifted} offert${money.gifted > 1 ? "s" : ""}` : "abonnements en cours"}
+            {money?.failing ? ` · ${money.failing} paiement${money.failing > 1 ? "s" : ""} échoué${money.failing > 1 ? "s" : ""}` : ""}
             {o.blocked ? ` · ${o.blocked} suspendu${o.blocked > 1 ? "s" : ""}` : ""}
           </dd>
         </div>
@@ -100,8 +101,10 @@ export default async function AdminPage() {
                   {ago(a.at, now)}
                 </time>
                 <span>{auditLabel(a.action, a.detail ?? {})}</span>
-                {a.target_user ? (
-                  <Link href={`/admin/comptes/${a.target_user}`}>{a.email ?? "compte supprimé"}</Link>
+                {a.target_user && a.email ? (
+                  <Link href={`/admin/comptes/${a.target_user}`}>{a.email}</Link>
+                ) : a.target_user ? (
+                  <span className="adm-quiet">compte supprimé</span>
                 ) : null}
               </li>
             ))}

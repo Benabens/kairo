@@ -135,6 +135,7 @@ export function AccountsTable({ accounts, now }: { accounts: Account[]; now: str
                         </span>
                       )}
                       {a.blocked_at ? <span className="health-mark is-fail adm-mark-gap">Suspendu</span> : null}
+                      {a.interval ? <span className="adm-acc-sub">{a.interval}</span> : null}
                     </td>
                     <td>{seen ? <time dateTime={seen}>{ago(seen, at)}</time> : "jamais"}</td>
                     <td className="num">{a.scored_offers}</td>

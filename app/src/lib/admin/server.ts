@@ -13,6 +13,7 @@ import { supabaseConfigured } from "../supabase-env";
 import { createServerSupabase } from "../supabase-server";
 import {
   fullyDiscounted,
+  intervalLabel,
   marginCents,
   monthStartSeconds,
   monthlyShareCents,
@@ -71,6 +72,8 @@ export interface AccountRow {
 
 export interface Account extends AccountRow {
   state: SubscriptionState;
+  /** Formule de l'abonnement Stripe en cours, `null` sans abonnement ou sans Stripe. */
+  interval: "mensuel" | "annuel" | null;
   /** Part mensuelle de l'abonnement, remise déduite (centimes d'euro), `null` sans Stripe. */
   revenueMonthCents: number | null;
   /** Encaissé depuis l'inscription (centimes d'euro), `null` sans Stripe. */
@@ -144,6 +147,7 @@ export function enrich(row: AccountRow, stripe: StripeOverview | null, now: Date
       cancelAtPeriodEnd: row.cancel_at_period_end,
       fullyDiscounted: sub ? fullyDiscounted(sub, nowS) : false,
     }),
+    interval: row.is_owner ? null : intervalLabel(sub),
     revenueMonthCents,
     revenueTotalCents,
     marginMonthCents: revenueMonthCents === null ? null : marginCents(revenueMonthCents, costMonth),
@@ -156,7 +160,7 @@ export interface AdminHome {
   accounts: Account[];
   jobs: JobRow[];
   audit: AuditRow[];
-  money: { mrrCents: number; churn: Churn; paying: number; gifted: number } | null;
+  money: { mrrCents: number; churn: Churn; paying: number; gifted: number; failing: number } | null;
   /** Stripe illisible (clé absente, panne) : la phrase pour l'écran. */
   stripeNote: string | null;
 }
@@ -181,8 +185,10 @@ export async function loadAdminHome(sb: SupabaseClient, now = new Date()): Promi
     ? {
         mrrCents: mrrCents(stripe.data.subscriptions, Math.floor(now.getTime() / 1000)),
         churn: churnOfMonth(stripe.data.subscriptions, monthStartSeconds(now)),
-        paying: others.filter((a) => a.subscribed && a.state !== "gifted").length,
+        // Payants : prélevés sans incident (résiliation prévue comprise) ; les paiements échoués à part.
+        paying: others.filter((a) => a.subscribed && (a.state === "active" || a.state === "cancel_scheduled")).length,
         gifted: others.filter((a) => a.subscribed && a.state === "gifted").length,
+        failing: others.filter((a) => a.state === "payment_failed").length,
       }
     : null;
   return {

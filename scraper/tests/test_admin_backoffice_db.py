@@ -326,6 +326,12 @@ def test_un_travail_en_cours_au_dela_du_delai_se_rejoue(db, people):
 # ------------------------------------------------------------------------------------------------
 # Vue lecture seule
 # ------------------------------------------------------------------------------------------------
+def open_view(cur, target: str) -> None:
+    """Ce que fait « Ouvrir la vue » : la vue s'inscrit au journal (sans elle, l'en-tête n'ouvre rien)."""
+    as_owner(cur)
+    cur.execute("select public.admin_view_as_start(%s)", (target,))
+
+
 def view_as(cur, target: str, who: str = OWNER_ID, extra: dict | None = None) -> None:
     claims = {"role": "authenticated", "sub": who, "email": "x@example.org", **(extra or {})}
     cur.execute("reset role")
@@ -347,6 +353,7 @@ def test_la_vue_lit_comme_le_compte_vise_et_refuse_toute_ecriture(db, people):
         "insert into public.todo (user_id, text) values (%s, 'Relancer Léa'), (%s, 'Bob')",
         (alice, bob),
     )
+    open_view(cur, alice)
     view_as(cur, alice)
     cur.execute(
         "select auth.uid(), auth.jwt() ->> 'email', "
@@ -367,8 +374,46 @@ def test_la_vue_lit_comme_le_compte_vise_et_refuse_toute_ecriture(db, people):
 def test_la_vue_ferme_aussi_l_administration(db, people):
     psycopg = pytest.importorskip("psycopg")
     cur = db.cursor()
+    open_view(cur, people["alice"])
     view_as(cur, people["alice"])
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        cur.execute("select public.admin_overview()")
+
+
+def test_un_jeton_du_proprietaire_seul_n_ouvre_aucune_vue(db, people):
+    """Sans « Ouvrir la vue » de moins de 30 min, pas refermée, l'en-tête est refusé."""
+    psycopg = pytest.importorskip("psycopg")
+    cur = db.cursor()
+    alice, bob = people["alice"], people["bob"]
+
+    def refused() -> None:
+        cur.execute("savepoint s")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege, match="aucune vue ouverte"):
+            view_as(cur, alice)
+        cur.execute("rollback to savepoint s")
+
+    refused()
+    open_view(cur, bob)  # une vue ouverte sur un autre compte n'ouvre pas celui-ci
+    refused()
+    open_view(cur, alice)
+    cur.execute("select public.admin_view_as_stop(%s)", (alice,))
+    refused()
+    as_admin(cur)
+    cur.execute(
+        "insert into public.admin_audit_log (actor, action, target_user, at) "
+        "values (%s, 'view_as_start', %s, now() - interval '31 minutes')",
+        (OWNER_ID, alice),
+    )
+    refused()
+
+
+def test_un_jeton_mcp_du_proprietaire_n_administre_rien(db, people):
+    psycopg = pytest.importorskip("psycopg")
+    cur = db.cursor()
+    as_owner(cur)
+    claims = {"role": "authenticated", "sub": OWNER_ID, "email": "x@example.org", "client_id": "claude"}
+    cur.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps(claims),))
+    with pytest.raises(psycopg.errors.InsufficientPrivilege, match="Accès réservé"):
         cur.execute("select public.admin_overview()")
 
 
@@ -438,7 +483,7 @@ def test_le_journal_ne_se_modifie_ni_ne_s_efface(db, people):
     as_owner(cur)
     cur.execute(
         "select public.admin_audit_record('gift_months', %s, %s::jsonb)",
-        (people["alice"], json.dumps({"months": 2, "mode": "coupon"})),
+        (people["alice"], json.dumps({"months": 2, "mode": "extend"})),
     )
     as_admin(cur)
     for sql in (
@@ -449,13 +494,35 @@ def test_le_journal_ne_se_modifie_ni_ne_s_efface(db, people):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             cur.execute(sql)
         cur.execute("rollback to savepoint s")
-    assert audit(cur, people["alice"]) == [("gift_months", {"months": 2, "mode": "coupon"})]
+    # Ni la Data API ni un worker (service_role) n'y lisent, n'y écrivent ou ne le vident.
+    as_service(cur)
+    for sql in (
+        "select count(*) from public.admin_audit_log",
+        "insert into public.admin_audit_log (action) values ('block')",
+        "truncate public.admin_audit_log",
+    ):
+        cur.execute("savepoint s")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            cur.execute(sql)
+        cur.execute("rollback to savepoint s")
+    assert audit(cur, people["alice"]) == [("gift_months", {"months": 2, "mode": "extend"})]
 
 
 def test_le_journal_refuse_une_action_ou_un_detail_hors_liste(db, people):
     psycopg = pytest.importorskip("psycopg")
     cur = db.cursor()
-    for action, detail in (("block", {}), ("gift_months", {"email": "alice@example.org"})):
+    for action, detail in (
+        ("block", {}),
+        ("gift_months", {"email": "alice@example.org"}),
+        ("account_delete", {"months": 1}),
+        # Des valeurs connues, jamais de texte libre.
+        ("gift_months", {"months": 5}),
+        ("gift_months", {"months": "2"}),
+        ("gift_months", {"mode": "coupon"}),
+        ("gift_months", {"until": "Alice Martin, 12 rue X"}),
+        ("account_delete", {"result": "ok"}),
+        ("account_delete", {"result": "failed", "step": "alice@example.org"}),
+    ):
         as_owner(cur)
         cur.execute("savepoint s")
         with pytest.raises(psycopg.errors.InvalidParameterValue):
@@ -465,6 +532,27 @@ def test_le_journal_refuse_une_action_ou_un_detail_hors_liste(db, people):
             )
         cur.execute("rollback to savepoint s")
     assert audit(cur, people["alice"]) == []
+
+
+def test_la_suppression_s_inscrit_avant_et_jamais_sur_le_proprietaire(db, people):
+    psycopg = pytest.importorskip("psycopg")
+    cur = db.cursor()
+    as_owner(cur)
+    for detail in ({"result": "started"}, {"result": "failed", "step": "files"}):
+        cur.execute(
+            "select public.admin_audit_record('account_delete', %s, %s::jsonb)",
+            (people["alice"], json.dumps(detail)),
+        )
+    cur.execute("savepoint s")
+    with pytest.raises(psycopg.errors.InvalidParameterValue):
+        cur.execute(
+            "select public.admin_audit_record('account_delete', %s, '{}'::jsonb)", (OWNER_ID,)
+        )
+    cur.execute("rollback to savepoint s")
+    assert audit(cur, people["alice"]) == [
+        ("account_delete", {"result": "started"}),
+        ("account_delete", {"result": "failed", "step": "files"}),
+    ]
 
 
 def test_les_appels_mcp_se_comptent_par_jour(db, people):

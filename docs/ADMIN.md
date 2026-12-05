@@ -15,9 +15,13 @@ verrous, chacun suffisant :
    qui répond 404 à tout autre compte, connecté ou non. Chaque action serveur revérifie
    (`ownerClient()`), l'identifiant du compte visé est validé (UUID).
 2. **Base** : chaque RPC `admin_*` commence par `kairo_private.admin_guard()` (refus 42501 hors
-   propriétaire). Même appelée à la main avec un jeton d'abonné, elle ne rend rien.
+   propriétaire, et pour un jeton MCP du propriétaire : seule la session de l'app administre). Même
+   appelée à la main avec un jeton d'abonné, elle ne rend rien.
 3. **Tables** : `admin_audit_log`, `account_block`, `mcp_usage_daily` ont la RLS active sans politique et
-   aucun droit pour `anon` / `authenticated` : la Data API ne les ouvre à personne.
+   aucun droit pour `anon` / `authenticated` (ni pour `service_role` sur le journal) : la Data API ne les
+   ouvre à personne. Le journal refuse UPDATE et DELETE (déclencheur) ; TRUNCATE reste au seul rôle
+   propriétaire de la table (restauration de la sauvegarde). Ses détails sont des valeurs connues, jamais
+   du texte libre (`admin_audit_record` refuse le reste).
 
 Vercel n'a jamais la service-role : les RPC gardées sont la seule porte.
 
@@ -63,23 +67,32 @@ par mois et par travail, travaux récents, journal, actions.
 | Offrir N mois | voir ci-dessous | `gift_months` (mois, façon, date de fin) |
 | Voir comme ce compte | vue lecture seule, 30 min | `view_as_start` / `view_as_stop` |
 | Ouvrir dans Stripe | lien vers le client (tableau de bord test ou live selon la clé) | — |
+| Supprimer le compte | la procédure de Réglages (chantier compte-legal, `deleteAccountAsOwner`, migration 240) : abonnement résilié, client Stripe, fichiers, données, e-mail de confirmation | `account_delete` (demandée AVANT, arrêtée + étape si elle échoue ; la fin est dans `account_deletion`) |
 
-Le propriétaire ne peut ni se suspendre (contrainte en base) ni s'offrir de mois, ni se voir lui-même.
-**Supprimer un compte** : pas depuis l'administration. La personne le fait dans Réglages › Supprimer mon
-compte (chantier compte-legal) ; la fiche le dit.
+Le propriétaire ne peut ni se suspendre (contrainte en base) ni s'offrir de mois, ni se voir, ni se
+supprimer lui-même. **Supprimer** : seulement à la demande écrite de la personne (elle peut aussi le faire
+seule dans Réglages) ; l'adresse du compte est à retaper, revérifiée côté serveur. Sans la migration 240 en
+base, la suppression s'arrête « avant de commencer » et le compte reste entier.
 
 ### Offrir N mois (1, 2, 3, 6 ou 12)
 
-Le brief disait « coupon Stripe ». Un coupon ne marche que sur un abonnement mensuel déjà payant ; la
-façon est donc choisie selon l'abonnement, et la fiche l'annonce avant l'envoi :
+Le brief disait « coupon Stripe ». Écart assumé : un coupon posé sur l'abonnement **remplace** ses remises
+(code promo de lancement, parrainage), et sur un annuel il offrirait l'année entière. La façon est lue chez
+Stripe au moment de l'envoi (pas dans la base, qui attend le webhook), et la fiche l'annonce avant :
 
-- **mensuel payant** : coupon `kairo-gift-<N>m` (100 %, N mois, réutilisé s'il existe) posé sur
-  l'abonnement. Les N prochaines factures passent à 0 €, puis le prix normal reprend.
-- **annuel, ou déjà offert / en essai** : l'échéance est repoussée de N mois (`trial_end`, sans prorata).
-  Rien n'est prélevé d'ici là.
-- **aucun abonnement en cours** : un abonnement offert sans carte (`trial_end` à N mois,
-  `missing_payment_method: cancel`) : il s'arrête seul à son terme, aucun prélèvement possible. Marqué
-  `metadata.gift = "admin"` : compté « Offert », jamais dans le MRR ni le churn.
+- **abonnement en cours** (mensuel ou annuel, payé, offert, en essai, en retard de paiement) : l'échéance est
+  repoussée de N mois depuis la fin de ce qui est déjà payé (`trial_end`, sans prorata). Rien n'est prélevé
+  d'ici là ; ensuite le prix reprend, remises comprises. Un abonnement offert prolongé reste borné.
+- **aucun** : un abonnement offert (`trial_end` à N mois, `cancel_at` à la même date,
+  `missing_payment_method: cancel`) : il s'arrête à son terme même si une carte est restée chez Stripe ;
+  aucun prélèvement possible. Marqué `metadata.gift = "admin"` : compté « Offert », jamais dans le MRR ni le
+  churn.
+
+Deux envois simultanés n'en font qu'un (clés d'idempotence Stripe, client créé une seule fois par compte) ;
+un second envoi ensuite prolonge le même abonnement. Essayé en mode test Stripe le 06/12 (abonnement offert
+borné et sans facture malgré une carte enregistrée, double envoi = un seul abonnement, échéance repoussée
+avec code promo gardé, sans facture de prorata). Si le journal refuse l'écriture après le oui de Stripe,
+l'écran le dit (« note-le à la main ») et l'erreur part dans les journaux.
 
 ## Vue lecture seule (« voir comme »)
 
@@ -89,17 +102,26 @@ serveur de l'app, pour le propriétaire seulement, ajoute l'en-tête `x-kairo-vi
 transaction en lecture seule : Postgres refuse toute écriture, fonctions `security definer` comprises
 (code 25006). Un bandeau en bas de l'écran le dit et ferme la vue.
 
+La base n'ouvre la vue que si le journal porte un `view_as_start` du propriétaire sur ce compte de moins de
+30 minutes, sans `view_as_stop` après : un jeton du propriétaire volé, seul, n'ouvre aucun compte, et
+« Quitter la vue » la referme aussi en base.
+
 Garanties en plus : le middleware refuse toute requête non GET pendant la vue (actions serveur comprises,
-sauf `/admin` et la sortie de la vue) ; le client du navigateur n'envoie que des lectures (avec l'en-tête)
-et refuse le reste avant le réseau ; un jeton MCP (`client_id`) ou un autre compte qui pose l'en-tête est
-refusé (42501).
+sauf `/admin`, la sortie de la vue et la déconnexion, qui efface aussi le cookie de la vue) ; le client du
+navigateur n'envoie que des lectures (avec l'en-tête) et refuse le reste avant le réseau ; un jeton MCP
+(`client_id`) ou un autre compte qui pose l'en-tête est refusé (42501).
 
 Limites connues, assumées :
 
-- une **lecture faite par action serveur** (rare : quelques panneaux qui chargent à la demande) échoue
-  pendant la vue, avec le message de lecture seule ;
+- une **lecture faite par action serveur** ou par `POST /lecture/*` (rare : quelques panneaux qui chargent à
+  la demande) échoue pendant la vue, avec le message de lecture seule ;
 - **Storage** (fichiers privés : CV, captures) n'est pas couvert par la base : la vue ne les ouvre pas ;
 - les écrans hors base (état du Gmail connecté, Stripe du compte) montrent ceux du propriétaire ou rien.
+
+Suspension : les données se ferment tout de suite (RLS, `kairo_has_access()`) ; l'écran « suspendu »
+arrive en 1 min au plus (cache du middleware), le worker s'arrête en 30 s, une liste déjà en cache côté
+Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son compte et se réinscrit repart sans suspension
+(nouveau compte) : la suspendre à nouveau.
 
 ## Vérifier
 
@@ -109,3 +131,5 @@ Limites connues, assumées :
 - Banc local (headless, base locale) : `scripts/perf/fluidite-bench.sh` avec `PGRST_DB_PRE_REQUEST=public.kairo_pre_request`,
   parcours complet (404 pour un abonné, page du propriétaire, rejouer, suspendre / rendre, vue lecture seule
   avec écriture directe refusée, mobile 390 px) : 26/26 le 06/12.
+- Mois offerts : essayés contre Stripe en mode test (paramètres exacts de `giftMonthsTo`, clients jetables
+  supprimés ensuite).

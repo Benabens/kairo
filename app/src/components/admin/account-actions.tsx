@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { GIFT_MONTHS } from "@/lib/admin/admin-core";
 import {
   blockAccountAction,
+  deleteAccountAction,
   giftMonthsAction,
   startViewAsAction,
   unblockAccountAction,
@@ -161,6 +163,83 @@ export function BlockForm({ userId, blocked, reason }: { userId: string; blocked
             </button>
           ) : null}
         </span>
+        <Result result={result} />
+      </div>
+    </form>
+  );
+}
+
+// Comme Réglages › Supprimer le compte : l'adresse retapée, casse et espaces autour ignorés.
+const sameAddress = (typed: string, email: string) => typed.trim().toLowerCase() === email.trim().toLowerCase();
+
+export function DeleteAccountForm({ userId, email }: { userId: string; email: string | null }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const ready = Boolean(email) && sameAddress(typed, email ?? "");
+
+  return (
+    <form
+      className="adm-action"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready) return;
+        start(async () => {
+          const r = await deleteAccountAction(userId, typed);
+          setResult(r);
+          // Le compte n'existe plus : sa fiche non plus. Le journal de la vue d'ensemble garde la trace.
+          if (r.ok) router.replace("/admin");
+        });
+      }}
+    >
+      <div className="adm-action-text">
+        <h3>Supprimer le compte</h3>
+        <p>
+          Seulement à la demande écrite de la personne (elle peut aussi le faire elle-même, dans Réglages). L’abonnement est résilié, ses fichiers et
+          ses données sont effacés, et elle reçoit l’e-mail de confirmation. Rien ne se récupère ensuite.
+        </p>
+      </div>
+      <div className="adm-action-do">
+        {open ? (
+          <>
+            <label className="sr-only" htmlFor="adm-delete-confirm">
+              Adresse du compte, pour confirmer
+            </label>
+            <input
+              id="adm-delete-confirm"
+              className="field-in"
+              placeholder="Retape l’adresse du compte"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={pending}
+            />
+            <span className="adm-inline">
+              <button type="submit" className="btn btn-sm adm-danger" disabled={pending || !ready} aria-busy={pending}>
+                {pending ? "Suppression…" : "Supprimer définitivement"}
+              </button>
+              {!pending ? (
+                <button
+                  type="button"
+                  className="btn btn-text btn-sm"
+                  onClick={() => {
+                    setOpen(false);
+                    setTyped("");
+                  }}
+                >
+                  Garder le compte
+                </button>
+              ) : null}
+            </span>
+          </>
+        ) : (
+          <button type="button" className="btn btn-text danger btn-sm" onClick={() => setOpen(true)} disabled={!email}>
+            Supprimer le compte…
+          </button>
+        )}
         <Result result={result} />
       </div>
     </form>

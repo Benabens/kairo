@@ -606,10 +606,16 @@ def accounts_to_rerank(client) -> list[str]:
     abonnement en cours ne voit aucune offre (RLS) — recalculer ses ~40 000 lectures trois fois
     par jour ne servait qu'à relire le catalogue (~35 Mo d'egress par compte et par passe). Il
     retrouve un classement frais dès son abonnement : un changement de profil enfile son
-    propre recalcul (job `rerank`), et la passe planifiée suivante le reprend."""
+    propre recalcul (job `rerank`), et la passe planifiée suivante le reprend. Un compte suspendu
+    (241) n'est jamais repris, paywall allumé ou non."""
     ids = [r["user_id"] for r in _pages(lambda: client.table("profile").select("id,user_id"))]
     owner = db.owner_id(client)
-    accounts = list(dict.fromkeys([*([owner] if owner else []), *[i for i in ids if i]]))
+    blocked = routing.blocked_users(client)
+    accounts = [
+        a
+        for a in dict.fromkeys([*([owner] if owner else []), *[i for i in ids if i]])
+        if a == owner or str(a) not in blocked
+    ]
     if not _paywall_on(client):
         return accounts
     paying = routing.subscribed_users(client, {a for a in accounts if a != owner})

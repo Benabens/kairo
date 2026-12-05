@@ -126,10 +126,11 @@ describe("mois offerts", () => {
     assert.equal(giftMonths("1; drop"), null);
   });
 
-  it("remise sur un mensuel, échéance repoussée sur un annuel ou un essai, abonnement offert sinon", () => {
-    assert.equal(giftMode(sub()), "coupon");
-    assert.equal(giftMode(sub({ status: "past_due" })), "coupon");
+  it("échéance repoussée sur tout abonnement en cours, abonnement offert sinon", () => {
+    assert.equal(giftMode(sub()), "extend");
+    assert.equal(giftMode(sub({ status: "past_due" })), "extend");
     assert.equal(giftMode(sub({ items: [yearly] })), "extend");
+    assert.equal(giftMode(sub({ status: "active", endedAt: 1 })), "trial");
     assert.equal(giftMode(sub({ status: "trialing" })), "extend");
     assert.equal(giftMode(sub({ status: "canceled" })), "trial");
     assert.equal(giftMode(null), "trial");
@@ -149,7 +150,7 @@ describe("libellés", () => {
   });
 
   it("le journal dit l'action en mots", () => {
-    assert.equal(auditLabel("gift_months", { months: 3, mode: "coupon" }), "3 mois offerts (remise de 100 %)");
+    assert.equal(auditLabel("gift_months", { months: 3, mode: "extend" }), "3 mois offerts (échéance repoussée)");
     assert.equal(auditLabel("gift_months", { months: 1, mode: "trial" }), "1 mois offert (abonnement offert)");
     assert.equal(auditLabel("job_replay", { kind: "rescore" }), "Travail rejoué : Notation des offres");
     assert.equal(auditLabel("block", {}), "Accès suspendu");

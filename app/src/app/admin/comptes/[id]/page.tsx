@@ -17,7 +17,7 @@ import { adminSupabase, loadAccount } from "@/lib/admin/server";
 import { stripeCustomerUrl } from "@/lib/admin/stripe-admin";
 import { billingEnabled } from "@/lib/billing-server";
 import { formatDateFull, formatDateTime } from "@/lib/format";
-import { BlockForm, GiftMonthsForm, ViewAsButton } from "@/components/admin/account-actions";
+import { BlockForm, DeleteAccountForm, GiftMonthsForm, ViewAsButton } from "@/components/admin/account-actions";
 import { JobsTable } from "@/components/admin/jobs-table";
 
 export const dynamic = "force-dynamic";
@@ -27,10 +27,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MONTH = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 function giftNote(sub: StripeSubscriptionFacts | null): string {
-  const mode = giftMode(sub);
-  if (mode === "coupon") return "Abonnement mensuel : les prochaines factures passent à 0 € pendant ces mois, puis le prix normal reprend.";
-  if (mode === "extend") return "La prochaine échéance est repoussée d’autant : rien n’est prélevé d’ici là.";
-  return "Pas d’abonnement en cours : un abonnement offert, sans carte, qui s’arrête seul à son terme. Aucun prélèvement.";
+  if (giftMode(sub) === "extend") return "La prochaine échéance est repoussée d’autant : rien n’est prélevé d’ici là, puis le prix reprend, remises comprises.";
+  return "Pas d’abonnement en cours : un abonnement offert, qui s’arrête seul à son terme. Aucun prélèvement, même avec une carte enregistrée.";
 }
 
 export default async function AccountPage({ params }: { params: Promise<{ id: string }> }) {
@@ -86,7 +84,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
             {a.is_owner
               ? "abonnement Claude"
               : a.current_period_end && a.subscribed
-                ? `${a.cancel_at_period_end ? "s’arrête" : "renouvelé"} le ${formatDateFull(a.trial_end ?? a.current_period_end)}`
+                ? `${a.interval ? `${a.interval}, ` : ""}${a.cancel_at_period_end ? "s’arrête" : "renouvelé"} le ${formatDateFull(a.trial_end ?? a.current_period_end)}`
                 : "aucun en cours"}
           </dd>
         </div>
@@ -135,7 +133,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         </div>
         <p className="stats-note">
           Revenu du mois : la part mensuelle de l’abonnement, remise déduite (79 € par an comptent 6,58 €). Depuis l’inscription : ce que Stripe a
-          réellement encaissé.
+          réellement encaissé. Marge au taux fixe de 1,12 $ pour 1 €.
         </p>
 
         {detail.costByMonth.length > 0 ? (
@@ -216,16 +214,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
               ) : null}
             </div>
           </div>
-          {a.is_owner ? null : (
-            <div className="adm-action">
-              <div className="adm-action-text">
-                <h3>Supprimer le compte</h3>
-                <p>
-                  La personne supprime son compte elle-même, dans Réglages › Supprimer mon compte. Pas de suppression depuis l’administration.
-                </p>
-              </div>
-            </div>
-          )}
+          {a.is_owner ? null : <DeleteAccountForm userId={a.user_id} email={a.email} />}
         </div>
       </section>
 

@@ -11,6 +11,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { purgeSupabaseCookies } from "@/lib/auth-guard";
+import { VIEW_AS_COOKIE_LOCAL, VIEW_AS_COOKIE_SECURE } from "@/lib/view-as-core";
 
 function signOut(request: NextRequest): NextResponse {
   const url = request.nextUrl.clone();
@@ -18,6 +19,10 @@ function signOut(request: NextRequest): NextResponse {
   url.search = url.searchParams.has("error") ? `?error=${url.searchParams.get("error")}` : "";
   const response = NextResponse.redirect(url);
   purgeSupabaseCookies(request, response);
+  // Une vue lecture seule ouverte (administration) se referme avec la session.
+  for (const name of [VIEW_AS_COOKIE_SECURE, VIEW_AS_COOKIE_LOCAL]) {
+    if (request.cookies.has(name)) response.cookies.set(name, "", { httpOnly: true, secure: name === VIEW_AS_COOKIE_SECURE, sameSite: "strict", path: "/", maxAge: 0 });
+  }
   return response;
 }
 

@@ -9,7 +9,7 @@ import type Stripe from "stripe";
 import { STRIPE_APP_TAG } from "../billing";
 import { billingEnabled, isLiveKey, proPriceId, stripe } from "../billing-server";
 import { STRIPE_PRODUCT_ID } from "../plans";
-import { addMonths, giftMode, type GiftMode, type GiftMonths, type StripeItem, type StripeSubscriptionFacts } from "./admin-core";
+import { addMonths, GIFT_EXTENDS, type GiftMode, type GiftMonths, type StripeItem, type StripeSubscriptionFacts } from "./admin-core";
 
 /** Encaissements lus depuis l'ouverture des paiements de Kairo (aucune facture Kairo avant). */
 const PAID_SINCE = Math.floor(Date.UTC(2026, 9, 1) / 1000);
@@ -110,7 +110,6 @@ export interface GiftTarget {
   userId: string;
   email: string;
   stripeCustomerId: string | null;
-  stripeSubscriptionId: string | null;
 }
 
 export interface GiftResult {
@@ -119,63 +118,59 @@ export interface GiftResult {
   until: number | null;
 }
 
-async function giftCoupon(months: GiftMonths): Promise<string> {
-  const id = `kairo-gift-${months}m`;
-  const existing = await stripe().coupons.retrieve(id).catch(() => null);
-  if (existing && existing.valid) return id;
-  const coupon = await stripe().coupons.create({
-    id,
-    percent_off: 100,
-    duration: "repeating",
-    duration_in_months: months,
-    name: `Kairo · ${months} mois offert${months > 1 ? "s" : ""}`,
-    metadata: { app: STRIPE_APP_TAG, kind: "admin_gift" },
-  });
-  return coupon.id;
+/** L'abonnement Kairo encore en cours de ce client, lu chez Stripe (la base attend le webhook). */
+async function liveSubscription(customerId: string): Promise<Stripe.Subscription | null> {
+  const list = await stripe().subscriptions.list({ customer: customerId, status: "all", limit: 20 });
+  return list.data.find((s) => sellsKairo(s) && GIFT_EXTENDS.has(s.status)) ?? null;
 }
 
 /**
  * Offre `months` mois au compte (CONTEXT.md « Mois offerts ») : jamais un prélèvement que la
- * personne n'a pas choisi. Le webhook recopie ensuite l'abonnement en base, comme pour un paiement.
+ * personne n'a pas choisi, et ses remises restent. Le webhook recopie ensuite l'abonnement en base.
+ *  - un abonnement en cours (mensuel ou annuel, payé ou déjà offert) : son échéance est repoussée
+ *    (`trial_end`, depuis la fin de ce qui est déjà payé) ; le prix, remises comprises, reprend après ;
+ *  - aucun : un abonnement offert, qui s'arrête à son terme (`cancel_at`) même si une carte est
+ *    restée chez Stripe ; jamais compté dans le MRR (`metadata.gift`).
+ * Deux envois simultanés n'en font qu'un (clés d'idempotence) ; un second envoi ensuite prolonge le
+ * même abonnement, jamais un deuxième.
  */
 export async function giftMonthsTo(target: GiftTarget, months: GiftMonths, now = new Date()): Promise<GiftResult> {
   const nowS = Math.floor(now.getTime() / 1000);
-  let current: Stripe.Subscription | null = null;
-  if (target.stripeSubscriptionId) {
-    current = await stripe().subscriptions.retrieve(target.stripeSubscriptionId, { expand: ["discounts"] }).catch(() => null);
-    if (current && !sellsKairo(current)) current = null;
-  }
-  const mode = giftMode(current ? await factsOf(current) : null);
-
-  if (current && mode === "coupon") {
-    await stripe().subscriptions.update(current.id, { discounts: [{ coupon: await giftCoupon(months) }] });
-    const periodEnd = current.items?.data?.[0]?.current_period_end ?? nowS;
-    return { mode, until: addMonths(periodEnd, months) };
-  }
-  if (current && mode === "extend") {
-    // L'échéance part de la fin de ce qui est déjà payé (ou offert) : rien n'est perdu.
-    const from = Math.max(current.trial_end ?? 0, current.items?.data?.[0]?.current_period_end ?? 0, nowS);
-    const until = addMonths(from, months);
-    await stripe().subscriptions.update(current.id, { trial_end: until, proration_behavior: "none" });
-    return { mode, until };
-  }
-
+  const once = (what: string) => ({ idempotencyKey: `kairo-gift:${target.userId}:${what}:${months}:${Math.floor(nowS / 60)}` });
   const customer =
     target.stripeCustomerId ??
     (
-      await stripe().customers.create({
-        email: target.email,
-        metadata: { app: STRIPE_APP_TAG, user_id: target.userId },
-      })
+      await stripe().customers.create(
+        { email: target.email, metadata: { app: STRIPE_APP_TAG, user_id: target.userId } },
+        { idempotencyKey: `kairo-gift-customer:${target.userId}` },
+      )
     ).id;
+
+  const current = await liveSubscription(customer);
+  if (current) {
+    const from = Math.max(current.trial_end ?? 0, current.items?.data?.[0]?.current_period_end ?? 0, nowS);
+    const until = addMonths(from, months);
+    const gift = current.metadata?.gift === "admin";
+    await stripe().subscriptions.update(
+      current.id,
+      // Un abonnement offert le reste : il s'arrête toujours à la fin des mois offerts.
+      { trial_end: until, proration_behavior: "none", ...(gift ? { cancel_at: until } : {}) },
+      once(`extend:${current.id}`),
+    );
+    return { mode: "extend", until };
+  }
+
   const until = addMonths(nowS, months);
-  await stripe().subscriptions.create({
-    customer,
-    items: [{ price: await proPriceId("monthly") }],
-    trial_end: until,
-    // Sans carte enregistrée à la fin des mois offerts : l'abonnement s'arrête, aucun prélèvement.
-    trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
-    metadata: { app: STRIPE_APP_TAG, user_id: target.userId, gift: "admin" },
-  });
+  await stripe().subscriptions.create(
+    {
+      customer,
+      items: [{ price: await proPriceId("monthly") }],
+      trial_end: until,
+      trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
+      cancel_at: until,
+      metadata: { app: STRIPE_APP_TAG, user_id: target.userId, gift: "admin" },
+    },
+    once("trial"),
+  );
   return { mode: "trial", until };
 }

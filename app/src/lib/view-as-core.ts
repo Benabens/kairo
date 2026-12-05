@@ -71,7 +71,8 @@ const VIEW_AS_CLOSED_PREFIXES = ["/api/mail/google", "/api/billing", "/api/accou
  * sortie de la vue, `VIEW_AS_STOP_PATH`).
  */
 export function viewAsVerdict(input: { method: string; path: string }): "pass" | "refuse" {
-  if (adminPath(input.path)) return "pass";
+  // La déconnexion n'écrit rien en base et referme aussi la vue (cookie effacé).
+  if (adminPath(input.path) || input.path === "/auth/signout") return "pass";
   if (VIEW_AS_CLOSED_PREFIXES.some((p) => input.path === p || input.path.startsWith(`${p}/`))) return "refuse";
   if (input.method === "GET" || input.method === "HEAD") return "pass";
   return "refuse";

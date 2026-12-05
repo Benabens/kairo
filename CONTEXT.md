@@ -522,7 +522,7 @@ _Avoid_ : utilisateur, client, user
 Ce que Stripe dit de l'abonnement d'un compte : actif, offert, résiliation prévue, paiement échoué, annulé, ou aucun. Seuls actif, offert et paiement échoué (Stripe retente la carte) ouvrent l'accès.
 
 **Mois offerts** :
-Des mois d'accès sans paiement donnés par le propriétaire : une remise de 100 % sur un abonnement en cours, ou un abonnement offert sans carte qui s'arrête seul à son terme. Jamais un prélèvement que la personne n'a pas choisi.
+Des mois d'accès sans paiement donnés par le propriétaire : l'échéance de l'abonnement en cours repoussée d'autant (ses remises restent), ou un abonnement offert qui s'arrête seul à son terme. Jamais un prélèvement que la personne n'a pas choisi.
 
 **Accès suspendu** :
 Un compte que le propriétaire a bloqué : il n'entre plus dans l'app et Kairo ne fait plus aucun appel d'IA pour lui ; rien n'est effacé, l'abonnement Stripe n'est pas touché.

@@ -53,8 +53,10 @@ security definer
 set search_path = ''
 as $$
 begin
-  -- Pendant une vue lecture seule, `auth.uid()` est le compte visé : la garde refuse aussi.
-  if not coalesce(public.kairo_is_owner(), false) then
+  -- Pendant une vue lecture seule, `auth.uid()` est le compte visé : la garde refuse aussi. Un jeton
+  -- MCP du propriétaire (`client_id`) n'administre rien : seule la session de l'app.
+  if not coalesce(public.kairo_is_owner(), false)
+     or nullif(coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id', ''), '') is not null then
     raise exception using errcode = '42501', message = 'Accès réservé.';
   end if;
 end;
@@ -69,7 +71,7 @@ create table if not exists public.admin_audit_log (
   at          timestamptz not null default now(),
   actor       uuid not null,
   action      text not null check (action in (
-                'gift_months', 'block', 'unblock', 'view_as_start', 'view_as_stop', 'job_replay')),
+                'gift_months', 'block', 'unblock', 'view_as_start', 'view_as_stop', 'job_replay', 'account_delete')),
   target_user uuid,
   detail      jsonb not null default '{}'::jsonb
               check (jsonb_typeof(detail) = 'object' and pg_column_size(detail) <= 2048)
@@ -94,6 +96,16 @@ revoke all on function public.admin_audit_frozen() from public, anon, authentica
 drop trigger if exists admin_audit_log_frozen on public.admin_audit_log;
 create trigger admin_audit_log_frozen before update or delete on public.admin_audit_log
   for each row execute function public.admin_audit_frozen();
+-- Ni la Data API ni un worker ne lisent, n'écrivent ou ne vident le journal : seules les RPC gardées.
+-- TRUNCATE reste au seul propriétaire de la table (postgres : sauvegarde, restauration qui vide la
+-- cible), qui passerait outre un déclencheur de toute façon.
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'revoke all on table public.admin_audit_log from service_role';
+  end if;
+end;
+$$;
 
 create or replace function kairo_private.admin_log(p_action text, p_user uuid, p_detail jsonb default '{}'::jsonb)
 returns void
@@ -274,6 +286,19 @@ begin
     into u from auth.users au where au.id = target;
   if not found then
     raise exception using errcode = '42501', message = 'Vue lecture seule : compte introuvable.';
+  end if;
+  -- Une vue ouverte depuis l'administration (journal, `admin_view_as_start`) il y a moins de 30
+  -- minutes et pas refermée : un jeton du propriétaire, seul, n'ouvre aucun compte.
+  if not exists (
+    select 1 from public.admin_audit_log l
+     where l.target_user = target and l.action = 'view_as_start'
+       and l.actor = public.kairo_owner_id()
+       and l.at > now() - interval '30 minutes'
+       and not exists (
+         select 1 from public.admin_audit_log s
+          where s.target_user = target and s.action = 'view_as_stop' and s.at >= l.at)
+  ) then
+    raise exception using errcode = '42501', message = 'Vue lecture seule : aucune vue ouverte sur ce compte.';
   end if;
   return claims || jsonb_build_object(
     'sub', u.id::text,
@@ -746,16 +771,32 @@ set search_path = ''
 as $$
 declare
   detail jsonb := coalesce(p_detail, '{}'::jsonb);
+  -- Les actions faites hors de la base, et les clés que chacune peut noter.
+  allowed text[] := case p_action
+    when 'gift_months' then array['months', 'mode', 'until']        -- Stripe
+    when 'account_delete' then array['result', 'step']              -- procédure de compte-legal (240)
+  end;
 begin
   perform kairo_private.admin_guard();
-  if p_action is distinct from 'gift_months' then
+  if allowed is null then
     raise exception using errcode = '22023', message = 'Action inconnue.';
   end if;
+  -- La suppression s'inscrit AVANT d'effacer le compte (et à l'arrêt, s'il s'arrête) : il existe encore.
   if not exists (select 1 from auth.users u where u.id = p_user) then
     raise exception using errcode = 'P0002', message = 'Compte introuvable.';
   end if;
+  if p_user = public.kairo_owner_id() then
+    raise exception using errcode = '22023', message = 'Pas sur ton propre compte.';
+  end if;
+  -- Des valeurs connues, jamais de texte libre.
   if jsonb_typeof(detail) <> 'object'
-     or exists (select 1 from jsonb_object_keys(detail) k where k not in ('months', 'mode', 'until')) then
+     or exists (select 1 from jsonb_object_keys(detail) k where k <> all (allowed))
+     or (detail ? 'months' and (jsonb_typeof(detail -> 'months') <> 'number'
+                                or (detail ->> 'months')::numeric not in (1, 2, 3, 6, 12)))
+     or (detail ? 'mode' and detail ->> 'mode' not in ('extend', 'trial'))
+     or (detail ? 'until' and coalesce(detail ->> 'until', '') !~ '^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$')
+     or (detail ? 'result' and detail ->> 'result' not in ('started', 'failed'))
+     or (detail ? 'step' and detail ->> 'step' not in ('begin', 'subscription', 'customer', 'files', 'data')) then
     raise exception using errcode = '22023', message = 'Détail refusé.';
   end if;
   perform kairo_private.admin_log(p_action, p_user, detail);

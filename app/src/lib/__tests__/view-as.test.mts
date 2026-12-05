@@ -51,9 +51,11 @@ describe("ce que le middleware laisse passer pendant la vue", () => {
     assert.equal(v.viewAsVerdict({ method: "GET", path: "/api/billingx" }), "pass");
   });
 
-  it("l'administration et la sortie de la vue restent ouvertes", () => {
+  it("l'administration, la sortie de la vue et la déconnexion restent ouvertes", () => {
     assert.equal(v.viewAsVerdict({ method: "POST", path: "/admin" }), "pass");
     assert.equal(v.viewAsVerdict({ method: "POST", path: v.VIEW_AS_STOP_PATH }), "pass");
+    assert.equal(v.viewAsVerdict({ method: "POST", path: "/auth/signout" }), "pass");
+    assert.equal(v.viewAsVerdict({ method: "POST", path: "/auth/signoutx" }), "refuse");
     assert.equal(v.adminPath("/administration"), false);
     assert.equal(v.viewAsVerdict({ method: "POST", path: "/administration" }), "refuse");
   });

@@ -37,6 +37,14 @@ de test non propriétaire, page complète pour le propriétaire, « voir comme �
   (cookie httpOnly + en-tête + base en lecture seule + middleware + client du navigateur), état « suspendu »
   de la page d'abonnement. Banc local headless 26/26 (404 abonné, rejouer, suspendre / rendre, vue avec
   écriture directe refusée 25006, mobile 390 px sans débordement). Doc : `docs/ADMIN.md`.
-- Reste : relecture sécurité (mp-code-review) et ses correctifs → PR → CI → prelaunch → fusion → 241 en
-  prod (`supabase db query --linked -f …` puis `migration repair`, jamais `db push`) → `./deploy.sh` →
-  vérification en prod (base en 402 jusqu'au ~13/12 : REST et Auth refusés, vérifier ce qui peut l'être).
+- 06/12 (suite) : rebasée sur main (compte-legal fusionné avec sa 240) → migration renumérotée **241**.
+  Suppression branchée sur `deleteAccountAsOwner` (journal avant / arrêt). Relecture mp-code-review (deux
+  axes + sécurité) et correctifs : mois offerts sans coupon (remises gardées), abonnement offert borné
+  (`cancel_at`), idempotence et façon lue chez Stripe (essayé en mode test) ; vue ouverte seulement après un
+  `view_as_start` < 30 min non refermé ; garde refusant un jeton MCP ; journal fermé à service_role, valeurs
+  contrôlées ; déconnexion qui referme la vue ; comptes suspendus hors reclassement ; 234 filtrée
+  `to_regclass`. Tests : app 54/54, base 100/100 (avec sauvegarde / restauration), suite scraper sans
+  régression (échecs registre / couverture déjà présents sur main).
+- Reste : PR → CI → prelaunch → fusion → 241 en prod (`supabase db query --linked -f …` puis
+  `migration repair`, jamais `db push`) → `./deploy.sh` → vérification en prod (base en 402 jusqu'au
+  ~13/12 : REST et Auth refusés, vérifier ce qui peut l'être).

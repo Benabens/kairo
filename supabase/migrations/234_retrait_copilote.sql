@@ -366,6 +366,8 @@ AS $function$
   cross join lateral (
     select case when v.t = 'opportunity' then 'added_by' when v.s = 'reseau' then 'owner_id' else 'user_id' end as col
   ) a
+  -- Seulement les tables présentes : juste avant comme après la 241 (account_block, mcp_usage_daily).
+  where to_regclass(pg_catalog.quote_ident(v.s) || '.' || pg_catalog.quote_ident(v.t)) is not null
 $function$;
 
 -- ---------------------------------------------------------------------------------------

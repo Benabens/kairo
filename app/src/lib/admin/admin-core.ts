@@ -157,6 +157,14 @@ export function churnOfMonth(subs: StripeSubscriptionFacts[], monthStart: number
   return { ended, atStart: atStart.length, rate: atStart.length ? ended / atStart.length : null };
 }
 
+/** « mensuel » ou « annuel » pour un abonnement Stripe en cours ; null s'il est terminé ou inconnu. */
+export function intervalLabel(sub: StripeSubscriptionFacts | null): "mensuel" | "annuel" | null {
+  if (!sub || sub.endedAt !== null) return null;
+  if (sub.items.some((i) => i.interval === "year")) return "annuel";
+  if (sub.items.some((i) => i.interval === "month")) return "mensuel";
+  return null;
+}
+
 /** Début du mois UTC en cours, en secondes (comme la base : `date_trunc('month', now() at time zone 'utc')`). */
 export function monthStartSeconds(now: Date): number {
   return Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000);
@@ -186,18 +194,17 @@ export function giftMonths(raw: unknown): GiftMonths | null {
 }
 
 /**
- * Comment offrir des mois à un compte : une remise de 100 % sur un abonnement mensuel qui paie
- * (`coupon`) ; l'échéance repoussée d'autant sur un abonnement annuel qui paie (`extend` — une
- * remise « N mois » sur un annuel offrirait l'année entière) ; un abonnement offert sans carte, qui
- * s'arrête seul à son terme, pour un compte sans abonnement en cours (`trial`).
+ * Comment offrir des mois à un compte : l'échéance de l'abonnement en cours repoussée d'autant
+ * (`extend`, mensuel ou annuel, ses remises gardées — un coupon les remplacerait) ; un abonnement
+ * offert qui s'arrête à son terme pour un compte sans abonnement en cours (`trial`).
  */
-export type GiftMode = "coupon" | "extend" | "trial";
+export type GiftMode = "extend" | "trial";
+
+/** Statuts Stripe d'un abonnement qu'on prolonge plutôt que d'en ouvrir un second. */
+export const GIFT_EXTENDS: ReadonlySet<string> = new Set(["active", "trialing", "past_due", "unpaid"]);
 
 export function giftMode(sub: StripeSubscriptionFacts | null): GiftMode {
-  if (!sub || !["active", "past_due", "trialing"].includes(sub.status)) return "trial";
-  if (sub.status === "trialing") return "extend";
-  const yearly = sub.items.some((i) => i.interval === "year");
-  return yearly ? "extend" : "coupon";
+  return sub && sub.endedAt === null && GIFT_EXTENDS.has(sub.status) ? "extend" : "trial";
 }
 
 /** Fin d'une période prolongée de `months` mois (calendaire, UTC), en secondes. */
@@ -248,9 +255,11 @@ export function auditLabel(action: string, detail: Record<string, unknown>): str
     case "gift_months": {
       const months = Number(detail.months);
       const n = Number.isFinite(months) && months > 0 ? `${months} mois offert${months > 1 ? "s" : ""}` : "Mois offerts";
-      const how = detail.mode === "coupon" ? "remise de 100 %" : detail.mode === "extend" ? "échéance repoussée" : detail.mode === "trial" ? "abonnement offert" : null;
+      const how = detail.mode === "extend" ? "échéance repoussée" : detail.mode === "trial" ? "abonnement offert" : null;
       return how ? `${n} (${how})` : n;
     }
+    case "account_delete":
+      return detail.result === "failed" ? "Suppression du compte arrêtée, compte gardé" : "Suppression du compte demandée";
     case "block":
       return "Accès suspendu";
     case "unblock":
