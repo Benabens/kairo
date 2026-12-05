@@ -100,7 +100,7 @@ délai d'alerte de 1 à 2 h.
 
 | Canal | Comment déclencher | Où vérifier |
 |---|---|---|
-| Webhook Railway | outil `test-webhook` du MCP Railway sur le webhook du projet (`Deployment.crashed`) | issue « Railway : … a planté » dans `kairo-app`, puis e-mail |
+| Webhook Railway | `curl -X POST "https://app.kairocareer.app/api/ops/railway?token=$KAIRO_OPS_WEBHOOK_SECRET" -d '{"type":"Deployment.crashed","resource":{"service":{"name":"kairo-test-alerte"}}}'` sous `bwsr kairo --` (204 attendu). **Pas** `test-webhook` ni `list-webhooks` du MCP Railway : ils affichent l'adresse, donc le secret | issue « Railway : kairo-test-alerte a planté » dans `kairo-app`, puis e-mail |
 | App | `curl -X POST https://app.kairocareer.app/api/client-error -H 'origin: https://app.kairocareer.app' -d '{"name":"Test","message":"alerte de test","path":"/"}'` | issue `Test: alerte de test` |
 | MCP | `railway ssh --service kairo-mcp` puis `node -e` qui écrit une ligne `error` (ou redémarrage avec un `SENTRY_DSN` de test) | issue dans `kairo-mcp` |
 | Workers | `bwsr all -- env SENTRY_DSN=<dsn kairo-workers> uv run python -c "import ops_sentry as o; o.init('test'); o.alert('alerte de test', fingerprint=['test']); o.flush()"` (dans `scraper/`) | issue dans `kairo-workers` |
