@@ -169,6 +169,16 @@ class QueueWatch(unittest.TestCase):
         self.assertEqual(late, 3)
         self.assertEqual(alert.call_args.kwargs["fingerprint"], ["llm-queue-late", "sdk"])
 
+    def test_kinds_paused_by_a_switch_are_not_late(self) -> None:
+        import llm_worker
+
+        client = self._client(0, [])
+        query = client.table.return_value
+        query.not_ = query
+        with mock.patch.object(ops_sentry, "alert"):
+            llm_worker.watch_queue(client, "sdk", skip_kinds=("score",), log=lambda *_: None)
+        query.in_.assert_any_call("kind", ["score"])
+
     def test_an_empty_queue_is_silent(self) -> None:
         import llm_worker
 
@@ -204,6 +214,7 @@ class QueueWatch(unittest.TestCase):
         with (
             mock.patch.object(llm_worker, "QUEUE_WATCH_MIN", 0),
             mock.patch.object(llm_worker.db, "get_client", return_value=object()),
+            mock.patch.object(llm_worker, "paused_kinds", return_value=()),
             mock.patch.object(llm_worker, "watch", side_effect=one_round),
         ):
             llm_worker.watch_idle("sdk", stop, log=lambda *_: None)

@@ -2473,10 +2473,11 @@ QUEUE_WATCH_MIN = 15
 QUEUE_LATE_MIN = 60
 
 
-def watch(client, backend: str, *, log=print) -> None:
+def watch(client, backend: str, *, skip_kinds: tuple[str, ...] = (), log=print) -> None:
     """Le tour de surveillance (toutes les `QUEUE_WATCH_MIN` min) : file en retard et paliers de
-    la dépense du mois. Deux petites requêtes ; jamais d'exception sauf coupure pour quota."""
-    watch_queue(client, backend, log=log)
+    la dépense du mois. Deux petites requêtes ; jamais d'exception sauf coupure pour quota.
+    `skip_kinds` : les familles coupées par un interrupteur, qui attendent exprès."""
+    watch_queue(client, backend, skip_kinds=skip_kinds, log=log)
     try:
         routing.warn_spend(routing.global_monthly_spend_usd(client), plans.global_spend_cap_usd())
     except Exception as exc:  # noqa: BLE001 — la surveillance ne casse jamais la file
@@ -2490,26 +2491,27 @@ def watch_idle(backend: str, stop: threading.Event, *, log=print) -> None:
     on attend le tour suivant, sans bruit."""
     while not stop.wait(QUEUE_WATCH_MIN * 60):
         try:
-            watch(db.get_client(), backend, log=log)
+            client = db.get_client()
+            watch(client, backend, skip_kinds=paused_kinds(client), log=log)
         except Exception as exc:  # noqa: BLE001 — 402, réseau : nouvel essai au tour suivant
             log(f"  · surveillance différée ({type(exc).__name__})")
 
 
-def watch_queue(client, backend: str, *, log=print) -> int:
+def watch_queue(client, backend: str, *, skip_kinds: tuple[str, ...] = (), log=print) -> int:
     """Nombre de jobs dus depuis plus de `QUEUE_LATE_MIN` minutes et pas pris ; s'il y en a,
     une alerte (une issue Sentry tant que le retard dure). Jamais d'exception."""
     late_before = now() - timedelta(minutes=QUEUE_LATE_MIN)
     try:
-        res = (
+        query = (
             client.table("llm_job")
             .select("kind,run_after", count="exact")
             .eq("backend", backend)
             .in_("status", ["queued", "waiting"])
             .lte("run_after", late_before.isoformat())
-            .order("run_after")
-            .limit(1)
-            .execute()
         )
+        if skip_kinds:
+            query = query.not_.in_("kind", list(skip_kinds))
+        res = query.order("run_after").limit(1).execute()
     except Exception as exc:  # noqa: BLE001 — la surveillance ne casse jamais la file
         if wakeup.is_quota_error(exc):
             raise
@@ -2607,7 +2609,7 @@ def serve(
                     log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
             if backend == routing.SDK and today >= next_queue_watch:
                 next_queue_watch = today + timedelta(minutes=QUEUE_WATCH_MIN)
-                watch(client, backend, log=log)
+                watch(client, backend, skip_kinds=paused, log=log)
             jobs = pick_jobs(client, backend, limit, skip_kinds=lane + paused)
             picked = len(jobs)
             for job in jobs:
