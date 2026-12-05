@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { envelope, modernMeta, testAuth, testEngine } from "../testing/context.js";
 import { APP_IDS } from "../testing/fixtures.js";
-import { writeDb } from "../testing/write-db.js";
+import { writeDb, YES } from "../testing/write-db.js";
 import { MCP_WRITE_OFF, writesEnabledReader } from "./switches.js";
 
 type R = Record<string, unknown>;
@@ -42,6 +42,26 @@ describe("interrupteur mcp_write", () => {
       ),
     );
     assert.notEqual(done.isError, true, textOf(done));
+  });
+
+  it("coupé entre la tâche et sa confirmation : rien n'est lancé, la question reste posée", async () => {
+    let on = true;
+    const w = writeDb(TODAY);
+    const engine = await testEngine({ writesEnabled: () => on });
+    const caps = { elicitation: { form: {} }, extensions: { "io.modelcontextprotocol/tasks": {} } };
+    const send = (method: string, params: R) =>
+      engine.handle(envelope(method, { ...params, _meta: modernMeta(caps) }, { auth: testAuth(w.client) }));
+    const created = await send("tools/call", { name: "preparer_candidature", arguments: { candidature_id: APP_IDS.interview } });
+    assert.equal(created.status, "input_required");
+
+    on = false;
+    await assert.rejects(send("tasks/update", { taskId: created.taskId, inputResponses: { confirmer: YES } }));
+    assert.equal(w.db.apply_job.length, 0);
+    assert.equal((await send("tasks/get", { taskId: created.taskId })).status, "input_required");
+
+    on = true;
+    await send("tasks/update", { taskId: created.taskId, inputResponses: { confirmer: YES } });
+    assert.equal(w.db.apply_job.length, 1);
   });
 
   it("lecteur : une lecture par minute pour tout le serveur, allumé si la base ne répond pas", async () => {

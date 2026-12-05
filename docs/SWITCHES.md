@@ -7,9 +7,9 @@ la valeur 60 s) ; rien n'est effacé, ce qui attend reprend à la remise en marc
 | Nom | Ce qui s'arrête | Ce qui continue | Où c'est lu |
 |---|---|---|---|
 | `scan` | passes `daily` et `season` (aucun site lu ; la passe reste verte, pas d'alerte) | résumé du jour (`digest`), workers, app | `scraper/cron.py` (`scan_switch_on`) |
-| `ai_scoring` | le worker ne prend plus aucun job de notation ni de lecture par le modèle (`KINDS` : score, rescore, deadlines, requirements, apply_plan, research_read, apply_policy_read) ; la notation du jour n'est pas enfilée | les jobs restent en file ; Capture, Mon CV, Courrier transféré, classement sans IA | `scraper/llm_worker.py` (`paused_kinds`) |
+| `ai_scoring` | le worker ne prend plus aucun job de notation ni de lecture par le modèle (`KINDS` : score, rescore, deadlines, requirements, apply_plan, research_read, apply_policy_read) ; la notation du jour n'est pas enfilée ; la relance nocturne du Mac (`rescore.py`, `rescore_all.sh`, `requirements.py`) s'arrête aussitôt | les jobs restent en file ; Capture, Mon CV, Courrier transféré, classement sans IA | `scraper/llm_worker.py` (`paused_kinds`), `rescore.py`, `requirements.py` |
 | `gmail_sync` | lecture des boîtes Gmail connectées (job `mail_gmail`, enfilement périodique), sync du Mac (`mail_sync.py run`), « Connecter Gmail » (message « en pause ») | les jetons restent ; reprise au point où elle s'était arrêtée | `llm_worker.py`, `mail_sync.py`, `app/src/app/api/mail/google/start/route.ts` |
-| `mcp_write` | tout outil MCP d'écriture (refus lisible, rien n'est lu ni écrit) | tous les outils de lecture | `mcp/src/core/engine.ts` (`writesEnabled`), `mcp/src/kairo/switches.ts` |
+| `mcp_write` | tout outil MCP d'écriture (refus lisible, rien n'est lu ni écrit), y compris la confirmation d'une tâche créée avant la coupure (la question reste posée) | tous les outils de lecture | `mcp/src/core/engine.ts` (`writesEnabled`, `ctx.writesOn`), `mcp/src/extensions/tasks.ts`, `mcp/src/kairo/switches.ts` |
 | `signups` | = `kairo_config.signup_open` (même colonne, pas de second drapeau) : une adresse nouvelle se voit répondre « inscriptions fermées », le trigger d'inscription refuse tout nouveau compte | les comptes existants se connectent (lien, code, Google) | `app/src/app/login/actions.ts`, trigger `kairo_signup_allowlist` |
 
 ## Couper, rallumer, lire

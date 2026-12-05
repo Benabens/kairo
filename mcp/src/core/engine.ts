@@ -237,6 +237,11 @@ export function createEngine(opts: EngineOptions): Engine {
       request: { id: env.id, method: env.method, client, meta },
       input: broker,
       charge: (action, cost) => quota.take(auth.principal.userId, action, cost),
+      async writesOn() {
+        if (!(await writesEnabledFor(auth))) {
+          throw new KairoError("indisponible", opts.writesOffMessage ?? "Les écritures sont momentanément en pause.");
+        }
+      },
       async progress(progress, total, message) {
         const token = meta.progressToken;
         if (token === undefined || env.signal.aborted) return;

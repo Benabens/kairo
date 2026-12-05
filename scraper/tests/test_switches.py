@@ -73,3 +73,24 @@ def test_the_worker_leaves_cut_jobs_in_the_queue(monkeypatch):
     assert "capture_extract" not in paused and "rerank" not in paused
     state.update(ai_scoring=True, gmail_sync=False)
     assert llm_worker.paused_kinds(object()) == ("mail_gmail",)
+
+
+def test_the_owner_nightly_rescore_and_requirements_stop_when_ai_scoring_is_cut(monkeypatch, capsys):
+    import db
+    import requirements
+    import rescore
+
+    monkeypatch.setattr(switches, "is_on", lambda name, client=None, **_: name != "ai_scoring")
+    monkeypatch.setattr(db, "get_client", lambda: object())
+
+    def boom(*_a, **_k):
+        raise AssertionError("aucune lecture ni appel après la coupure")
+
+    monkeypatch.setattr(db, "merge_profile_from_db", boom)
+    monkeypatch.setattr(requirements, "profile_for", lambda _c: {})
+    monkeypatch.setattr(requirements.routing, "resolve_for_user", boom)
+    for mod, argv in ((rescore, ["rescore.py", "--limit", "0"]), (requirements, ["requirements.py", "--days", "60"])):
+        monkeypatch.setattr("sys.argv", argv)
+        mod.main()
+    out = capsys.readouterr().out
+    assert out.count("interrupteur « ai_scoring » coupé") == 2

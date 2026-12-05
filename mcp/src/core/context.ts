@@ -39,4 +39,9 @@ export interface Ctx {
   charge(action: string, cost: number): Promise<void>;
   /** `notifications/progress` si le client a fourni un `progressToken` ; sinon ne fait rien. */
   progress(progress: number, total?: number, message?: string): Promise<void>;
+  /**
+   * Jette `indisponible` si l'interrupteur « mcp_write » est coupé (migration 236). À appeler avant
+   * toute écriture lancée HORS de `tools/call` (confirmation d'une tâche) : `tools/call` le fait déjà.
+   */
+  writesOn?(): Promise<void>;
 }
