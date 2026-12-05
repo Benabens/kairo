@@ -1,0 +1,25 @@
+# Configuration auth de la base de STAGING (kairo-staging), poussée par scripts/staging/auth.sh.
+project_id = "kairo-staging"
+
+[auth]
+enabled = true
+site_url = "https://kairocareer-staging.vercel.app"
+additional_redirect_urls = ["https://kairocareer-staging.vercel.app/**", "http://localhost:3000/**", "http://127.0.0.1:3000/**"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[storage.vector]
+enabled = false
+
+# Gabarits d'e-mail : NON posés — l'offre gratuite les refuse sans SMTP à soi (« entitlement_required »).
+# Staging n'envoie donc que le gabarit par défaut de Supabase ; les tests et la connexion à la main passent
+# par un lien généré par la clé service (scripts/staging/login-link.mjs), sans aucun e-mail.
