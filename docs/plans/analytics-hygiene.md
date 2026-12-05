@@ -40,13 +40,15 @@ Chantiers parallèles à ne pas toucher : `admin-backoffice`, `observabilite`, `
 - 06/12 : **A fait** — PR #223 fusionnée, 236 appliquée et inscrite en prod, Railway (worker, MCP) redéployé,
   app déployée par l'auto-déploiement de Cowork. Relecture : relance nocturne du Mac et confirmation de tâche MCP
   ajoutées. Essai réel de `switches.py off/on` en prod : impossible tant que la prod est en 402 (egress).
-- **B fait** (PR `funnel`) : `kairo_funnel` (237) + `scraper/funnel.py` + `docs/ANALYTICS.md` ; testée sur
-  Postgres local et sur la base de staging. Pas de PostHog (voir décisions).
+- **B fait** — PR #225 fusionnée, **237 appliquée et inscrite en prod le 06/12** (appel réel en service : 6 semaines,
+  comptes seuls) : `kairo_funnel` + `scraper/funnel.py` + `docs/ANALYTICS.md`. Relecture : « offre notée » est
+  posée par le worker (automatique) → marche « offre retenue » ajoutée (premier vrai geste). Pas de PostHog.
+  Staging porte l'ancienne 237 (sans « offre retenue ») : la rejouer au réveil (`sql.sh -f`).
 - **C fait** — PR #224 fusionnée : base `kairo-staging` migrée (001→237), auth réglée, preview
   https://kairocareer-staging.vercel.app (variables Preview posées, `BILLING_RPC_SECRET` propre à staging).
   **En pause** : même organisation que la prod → bloquée par le 402 et mangerait son quota. Reste (Ben) : une
   organisation Supabase à part, puis recréer le projet dedans (DEPLOY.md § Staging).
-- **D écrit** (PR `e2e-ci`) : `app/e2e/billing/journey.e2e.mjs` + `.github/workflows/e2e-billing.yml` (PR auth /
+- **D écrit** (PR #228, workflow vert en CI par le chemin « sauté ») : `app/e2e/billing/journey.e2e.mjs` + `.github/workflows/e2e-billing.yml` (PR auth /
   paiement + à la main, 15 min, saut vert sans secrets). Pas encore joué en vrai : staging indisponible et pas de
   clé Stripe de test Kairo. Reste : clé de test (Ben), secrets `STAGING_*` + `STRIPE_TEST_SECRET_KEY` dans gh
   (session suivante, une fois staging réveillé), un run vert.
