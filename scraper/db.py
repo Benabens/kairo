@@ -14,6 +14,7 @@ compte au nom duquel le client agit. Les offres ajoutées à la main par un comp
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 from dataclasses import dataclass, field
@@ -370,6 +371,22 @@ def _has_reading(row: dict) -> bool:
     return any(row.get(c) not in (None, "", []) for c in READING_COLUMNS)
 
 
+def _reading_kept(row: dict) -> bool:
+    """Vrai si la lecture du compte porte une valeur que la vue ne rendrait pas sans elle :
+    sa disparition changerait la décision (`""` compris ; des drapeaux vides valent l'absence,
+    la vue rend `{}`). Mémoire du scan : une telle lecture effacée fait relire l'offre."""
+    return any(row.get(c) not in (None, []) for c in READING_COLUMNS)
+
+
+@functools.cache
+def _decision_print() -> str:
+    """Empreinte du code qui décide si une offre revue a changé (ce module, personal.py, les
+    colonnes du classement) : la mémoire du scan n'est valable que pour lui et repart de zéro
+    quand il change (une passe relit tout, une fois)."""
+    text = Path(__file__).read_text() + Path(personal.__file__).read_text() + repr(RANK_COLUMNS)
+    return hashlib.md5(text.encode()).hexdigest()
+
+
 def source_is_public(source: str | None) -> bool:
     """Miroir de la liste blanche de `public.kairo_source_is_public` (migration 070) : pages
     carrières et sources maison seulement. Tout le reste est réservé au propriétaire.
@@ -558,7 +575,7 @@ def upsert_opportunities(
         personal.user_of(client)  # compte inconnu : on refuse AVANT d'écrire quoi que ce soit
     # Offres que le scan rapporte comme à une passe où elles étaient inchangées, et que la base
     # dit intactes depuis : même décision (inchangée) sans les relire (scan_memory.py).
-    memory = scan_memory.Memory.open(client)
+    memory = scan_memory.Memory.open(client, _decision_print())
     # Une empreinte rendue deux fois par ce lot avec deux contenus : ni sautée ni retenue.
     prints: dict[str, str | None] = {}
     for r in rows:
@@ -610,7 +627,7 @@ def upsert_opportunities(
         if not facts and not reading:
             report.unchanged += 1
             if memory and by_hash and (fp := prints[row["dedupe_hash"]]):
-                memory.remember(row["dedupe_hash"], prev["id"], fp, _has_reading(prev))
+                memory.remember(row["dedupe_hash"], prev["id"], fp, _reading_kept(prev))
         elif not facts:
             reading_only.append(merged)
         else:

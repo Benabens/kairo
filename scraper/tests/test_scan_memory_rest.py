@@ -176,3 +176,40 @@ def test_one_offer_reported_twice_with_two_contents_is_read_again(ben, admin) ->
     report, _ = ingest(ben, twice)
     assert (report.updated, report.unchanged, report.remembered) == (1, 3, 2)
     assert reading(admin, OWNER_ID, "Intern 00") == (99, "nouvelle", "keep")
+
+
+def test_another_decision_code_or_another_base_starts_again(
+    ben, admin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import db
+
+    rows = batch(3)
+    ingest(ben, rows)
+    ingest(ben, rows)
+    assert ingest(ben, rows)[0].remembered == 3
+    # Le code qui décide a changé (nouvelle version de l'ingestion) : tout est relu une fois.
+    monkeypatch.setattr(db, "_decision_print", lambda: "une autre version")
+    assert ingest(ben, rows)[0].remembered == 0
+    assert ingest(ben, rows)[0].remembered == 3
+    # Une autre base (reprise dans un nouveau projet) : de même.
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:1/autre-projet")
+    assert ingest(ben, rows)[0].remembered == 0
+
+
+def test_an_empty_text_reading_that_disappears_is_read_again(ben, admin) -> None:
+    # Une lecture qui ne porte que des textes vides : son effacement change la décision
+    # (le vide revient en base), la mémoire ne doit pas le sauter.
+    bare = offer(
+        "Vide", score=None, score_reason="", score_version=None, rule_action=None, rule_flags=[]
+    )
+    ingest(ben, [bare])
+    admin.execute(
+        "insert into public.opportunity_user (user_id, opportunity_id, score_reason) "
+        "select %s, id, '' from public.opportunity where title = 'Vide'",
+        (OWNER_ID,),
+    )
+    report, _ = ingest(ben, [bare])
+    assert (report.unchanged, report.remembered) == (1, 0)
+    admin.execute("delete from public.opportunity_user where user_id = %s", (OWNER_ID,))
+    report, _ = ingest(ben, [bare])
+    assert report.remembered == 0 and report.updated == 1

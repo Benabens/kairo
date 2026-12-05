@@ -15,6 +15,8 @@ DÉDIÉ (`KAIRO_MEMORY_S3_*`, par rclone ; jamais celui des sauvegardes : le scr
 pouvoir les effacer) ; sans lui, pas de mémoire. Ailleurs (Mac), `~/.cache/kairo/scan-memory`
 (`KAIRO_SCAN_MEMORY_DIR`). Perdue, illisible, ou migration 235 absente : rien n'est sauté, tout
 est relu comme avant, et elle se reconstruit au fil des passes. `KAIRO_SCAN_MEMORY=0` l'éteint.
+Elle ne vaut que pour une base (le projet de SUPABASE_URL) et pour le code qui décide
+(`logic`, empreinte donnée par db.py) : l'un ou l'autre change, elle repart de zéro.
 Elle ne contient ni texte ni lecture : des identifiants, des empreintes et des numéros.
 """
 
@@ -31,6 +33,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 VERSION = 1
 KEEP_DAYS = 30  # une offre que le scan ne revoit plus est oubliée
@@ -111,10 +114,20 @@ class Memory:
     """La mémoire d'un compte. Entrée : empreinte d'upsert → [id, empreinte de l'apport,
     horizon (xid), lecture avec valeur, jour de la dernière vérification]."""
 
-    def __init__(self, user_id: str, path: Path, env: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        user_id: str,
+        path: Path,
+        env: dict[str, str] | None = None,
+        *,
+        project: str = "",
+        logic: str = "",
+    ) -> None:
         self.user_id = user_id
         self.path = path
         self.env = env
+        self.project = project
+        self.logic = logic
         self.remote = (
             f"{_REMOTE}:{env['KAIRO_MEMORY_S3_BUCKET']}/scan-memory/{user_id}.json.gz"
             if env
@@ -128,8 +141,9 @@ class Memory:
         self.skipped = 0
 
     @classmethod
-    def open(cls, client: Any) -> Memory | None:
-        """La mémoire du compte de ce client, chargée ; None si elle ne peut pas durer."""
+    def open(cls, client: Any, logic: str = "") -> Memory | None:
+        """La mémoire du compte de ce client, chargée ; None si elle ne peut pas durer.
+        `logic` : empreinte du code qui décide (une entrée d'un autre code est ignorée)."""
         user_id = getattr(client, "kairo_user_id", None)
         if not user_id or os.environ.get("KAIRO_SCAN_MEMORY") == "0":
             return None
@@ -137,7 +151,10 @@ class Memory:
         if env is None and os.environ.get("RAILWAY_SERVICE_NAME"):
             return None  # disque éphémère, pas de bucket : elle mourrait avec la passe
         root = os.environ.get("KAIRO_SCAN_MEMORY_DIR") or Path.home() / ".cache/kairo/scan-memory"
-        memory = cls(str(user_id), Path(root) / f"{user_id}.json.gz", env)
+        project = urlparse(os.environ.get("SUPABASE_URL") or "").netloc
+        memory = cls(
+            str(user_id), Path(root) / f"{user_id}.json.gz", env, project=project, logic=logic
+        )
         memory.entries = memory._read(fetch=True)
         return memory
 
@@ -152,7 +169,8 @@ class Memory:
             return {}
         if not isinstance(data, dict):
             return {}
-        if (data.get("v"), data.get("user")) != (VERSION, self.user_id):
+        mine = (VERSION, self.user_id, self.project, self.logic)
+        if (data.get("v"), data.get("user"), data.get("project"), data.get("logic")) != mine:
             return {}
         rows = data.get("rows")
         return rows if isinstance(rows, dict) else {}
@@ -233,7 +251,14 @@ class Memory:
         rows = {h: e for h, e in merged.items() if int(e[4]) >= floor}
         body = gzip.compress(
             json.dumps(
-                {"v": VERSION, "user": self.user_id, "rows": rows}, separators=(",", ":")
+                {
+                    "v": VERSION,
+                    "user": self.user_id,
+                    "project": self.project,
+                    "logic": self.logic,
+                    "rows": rows,
+                },
+                separators=(",", ":"),
             ).encode()
         )
         self.path.parent.mkdir(parents=True, exist_ok=True)

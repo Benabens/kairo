@@ -80,6 +80,12 @@ disparu (`changed`). Les autres reçoivent la décision qu'elles auraient reçue
 - **Repli** : mémoire perdue ou illisible, migration 235 absente, base muette sur la vérification →
   tout est relu comme avant, et la mémoire se refait. `KAIRO_SCAN_MEMORY=0` l'éteint. Entrées non
   revues depuis 30 jours oubliées.
+- **Elle repart de zéro** (relecture du 05/12) quand le code qui décide change (empreinte de
+  `db.py`, `personal.py` et des colonnes du classement : une passe relit tout, une fois, après un
+  déploiement qui touche `db.py`) ou quand la base change (projet de `SUPABASE_URL`). La 235 fait
+  relire toute entrée dont l'horizon est plus loin que le prochain numéro de transaction (retour
+  dans le temps, PITR, reprise). Une lecture qui ne porte que des textes vides compte comme une
+  lecture : son effacement fait relire.
 - Limite connue : l'appartenance au propriétaire (`kairo_owner_id`) qui changerait ne fait pas
   relire (elle ne change jamais). Tests : `scraper/tests/test_scan_memory_rest.py` (PostgREST local :
   offre intacte non relue ; faits retouchés, note changée, lecture effacée, offre effacée → relue et

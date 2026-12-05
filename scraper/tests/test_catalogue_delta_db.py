@@ -69,29 +69,55 @@ def test_only_the_workers_can_ask(cur) -> None:
     assert cur.fetchone()[0] > 0
 
 
-def test_what_must_be_read_again(cur) -> None:
-    ada = make_user(cur, "ada@example.com")
+@pytest.fixture
+def live():
+    """Écritures validées (les horizons sont ceux de vraies transactions), effacées à la fin."""
+    psycopg = pytest.importorskip("psycopg")
+    conn = psycopg.connect(DB_URL, autocommit=True)
+    cur = conn.cursor()
+    as_admin(cur)
+    made: dict[str, list[str]] = {"users": [], "offers": []}
+    yield conn, cur, made
+    as_admin(cur)
+    cur.execute("delete from public.opportunity where id = any(%s::uuid[])", (made["offers"],))
+    cur.execute("delete from auth.users where id = any(%s::uuid[])", (made["users"],))
+    conn.close()
+
+
+def horizon(cur) -> int:
+    cur.execute("select pg_snapshot_xmin(pg_current_snapshot())::text::bigint")
+    return cur.fetchone()[0]
+
+
+def test_what_must_be_read_again(live) -> None:
+    conn, cur, made = live
+    before = horizon(cur)  # un horizon pris avant ces écritures
+    ada = make_user(cur, "ada-delta@example.com")
+    made["users"].append(ada)
     as_admin(cur)
     public = add_offer(cur, "Public")
     bare = add_offer(cur, "Sans lecture")
     reserved = add_offer(cur, "Réservée", owner_only=True)
     personal = add_offer(cur, "Perso", added_by=ada)
+    made["offers"] += [public, bare, reserved, personal]
     note(cur, ada, public, 70)
     note(cur, OWNER_ID, bare, 10)  # la lecture d'un autre compte ne compte pas pour Ada
-    cur.execute("select txid_current()")
-    written = cur.fetchone()[0]
-    after = written + 1  # un horizon pris après ces écritures
+    after = horizon(cur)  # un horizon pris après
 
     h = {o: f"t-{o}" for o in (public, bare, reserved, personal)}
-    as_service(cur, ada)
-    asked = {h[public]: True, h[bare]: False, h[reserved]: False, h[personal]: False}
-    found = delta(cur, {**asked, "t-absente": False}, after)
-    # Invisible pour Ada (réservée au propriétaire), personnelle (hors catalogue), absente.
-    assert found == {h[reserved]: "gone", h[personal]: "gone", "t-absente": "gone"}
-    # Une lecture qui avait une valeur et qui a disparu : à relire.
-    assert delta(cur, {h[bare]: True}, after) == {h[bare]: "changed"}
-    # Horizon pris avant l'écriture (la ligne, ou la lecture d'Ada) : à relire.
-    assert delta(cur, {h[public]: True}, written) == {h[public]: "changed"}
-
-    as_service(cur, OWNER_ID)
-    assert delta(cur, {h[reserved]: False, h[bare]: True}, after) == {}
+    with conn.transaction():
+        as_service(cur, ada)
+        asked = {h[public]: True, h[bare]: False, h[reserved]: False, h[personal]: False}
+        found = delta(cur, {**asked, "t-absente": False}, after)
+        # Invisible pour Ada (réservée au propriétaire), personnelle (hors catalogue), absente.
+        assert found == {h[reserved]: "gone", h[personal]: "gone", "t-absente": "gone"}
+        # Une lecture qui avait une valeur et qui a disparu : à relire.
+        assert delta(cur, {h[bare]: True}, after) == {h[bare]: "changed"}
+        # Horizon pris avant l'écriture (la ligne, ou la lecture d'Ada) : à relire.
+        assert delta(cur, {h[public]: True}, before) == {h[public]: "changed"}
+        # Horizon plus loin que le prochain numéro de cette base (retour dans le temps, reprise
+        # d'une sauvegarde) : à relire, même intacte.
+        assert delta(cur, {h[public]: True}, after + 10**7) == {h[public]: "changed"}
+    with conn.transaction():
+        as_service(cur, OWNER_ID)
+        assert delta(cur, {h[reserved]: False, h[bare]: True}, after) == {}

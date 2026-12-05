@@ -30,7 +30,9 @@ $$;
 --   · 'changed' la ligne, ou la lecture du compte qui appelle (service_role + x-kairo-user,
 --               comme la vue `my_opportunity`), a été écrite depuis l'horizon (`xmin` au
 --               moins aussi récent : toute écriture, de n'importe qui, en pose un neuf), ou
---               la lecture qui avait une valeur a disparu.
+--               la lecture qui avait une valeur a disparu, ou l'horizon ne vient pas de cette
+--               base telle qu'elle est (numéro plus loin que le prochain : retour dans le
+--               temps, reprise d'une sauvegarde ; ou trop ancien pour être comparé).
 -- Les autres sont telles que lors de leur dernière lecture. Comparaison en âge (32 bits,
 -- `age`), comme la sauvegarde incrémentale : sans effet de bouclage des numéros.
 create or replace function public.kairo_catalogue_delta(p_hashes text[], p_since bigint[], p_read boolean[])
@@ -39,10 +41,11 @@ language sql stable security invoker
 set search_path = pg_catalog, public
 as $$
   with k as (
-    select h, (s % 4294967296)::text::xid as s, r
+    select h, s as s8, (s % 4294967296)::text::xid as s, r
     from unnest(p_hashes, p_since, p_read) as k(h, s, r)
   ), me as (
-    select public.kairo_uid() as uid, public.kairo_owner_id() as owner
+    select public.kairo_uid() as uid, public.kairo_owner_id() as owner,
+           pg_snapshot_xmax(pg_current_snapshot())::text::bigint as next_xid
   )
   select coalesce(jsonb_agg(jsonb_build_array(k.h, case when o.id is null then 'gone' else 'changed' end)), '[]'::jsonb)
   from k
@@ -51,6 +54,7 @@ as $$
     on o.dedupe_hash = k.h and o.added_by is null and (not o.owner_only or me.uid = me.owner)
   left join public.opportunity_user ou on ou.opportunity_id = o.id and ou.user_id = me.uid
   where o.id is null
+     or k.s8 > me.next_xid or me.next_xid - k.s8 > 1000000000
      or age(o.xmin) <= age(k.s)
      or (ou.opportunity_id is not null and age(ou.xmin) <= age(k.s))
      or (k.r and ou.opportunity_id is null)
