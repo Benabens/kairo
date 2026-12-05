@@ -3,9 +3,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { CONTACT_EMAIL, EDITOR, HOSTS, LANDING_HOST, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
+const { CONTACT_EMAIL, EDITOR, editorAddress, editorLine, HOSTS, LANDING_HOST, LEGAL_LINKS, LEGAL_LINKS_EN, LEGAL_PATHS, LEGAL_PATHS_EN, LEGAL_UPDATED, legalCounterpart, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
 
-const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
+const LEGAL_DIR = new URL("../../app/fr/legal/", import.meta.url);
+const LEGAL_DIR_EN = new URL("../../app/legal/", import.meta.url);
 const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
 
 describe("pages légales", () => {
@@ -28,9 +29,24 @@ describe("pages légales", () => {
   it("chaque lien du pied mène à une page qui existe, et chaque page est liée", () => {
     // `support` : la page anglaise de l'annuaire ChatGPT (supportURL, #204), hors du pied français.
     const slugs = readdirSync(LEGAL_DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "support").map((d) => d.name).sort();
-    assert.deepEqual(LEGAL_LINKS.map((l) => l.href.replace("/legal/", "")).sort(), slugs);
+    assert.deepEqual(LEGAL_LINKS.map((l) => l.href.replace("/fr/legal/", "")).sort(), slugs);
     assert.deepEqual(Object.values(LEGAL_PATHS).sort(), LEGAL_LINKS.map((l) => l.href).sort());
     assert.match(LEGAL_UPDATED, /^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("existent en anglais (/legal/*, par défaut) et en français (/fr/legal/*), mêmes slugs, liées entre elles", () => {
+    const dirs = (u: URL) => readdirSync(u, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    assert.deepEqual(dirs(LEGAL_DIR_EN), dirs(LEGAL_DIR));
+    assert.deepEqual(LEGAL_LINKS_EN.map((l) => l.href.replace("/legal/", "")).sort(), LEGAL_LINKS.map((l) => l.href.replace("/fr/legal/", "")).sort());
+    for (const [k, fr] of Object.entries(LEGAL_PATHS)) assert.equal(LEGAL_PATHS_EN[k as keyof typeof LEGAL_PATHS_EN], fr.slice(3), k);
+    for (const l of [...LEGAL_LINKS, ...LEGAL_LINKS_EN]) assert.equal(isPublicPath(l.href), true, l.href);
+    assert.equal(legalCounterpart("/legal/cgv"), "/fr/legal/cgv");
+    assert.equal(legalCounterpart("/fr/legal/confidentialite"), "/legal/confidentialite");
+    for (const slug of dirs(LEGAL_DIR_EN)) {
+      const en = readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR_EN), "utf8");
+      assert.doesNotMatch(en, /LEGAL_PATHS\./, `${slug} (EN) : liens vers les pages anglaises`);
+      assert.doesNotMatch(en, /Strasbourg|67\d{3}/, `${slug} (EN) : jamais l'adresse de l'éditeur`);
+    }
   });
 
   it("identifient l'éditeur : Benabens EI, SIREN, APE, franchise de TVA, SIRET en attente", () => {
@@ -39,11 +55,22 @@ describe("pages légales", () => {
     assert.equal(EDITOR.ape, "5829C");
     assert.equal(EDITOR.vat, "TVA non applicable, art. 293 B du CGI");
     assert.equal(EDITOR.siret, "en cours d'attribution");
-    assert.ok(EDITOR.address.trim().length > 10, "adresse du siège renseignée");
     for (const slug of ["mentions", "cgv"]) {
       const src = page(slug);
-      for (const field of ["EDITOR.legalName", "EDITOR.address", "EDITOR.siren", "EDITOR.siret", "EDITOR.vat"]) assert.ok(src.includes(field), `${slug} : ${field}`);
+      for (const field of ["EDITOR.legalName", "editorAddress(", "EDITOR.siren", "EDITOR.siret", "EDITOR.vat"]) assert.ok(src.includes(field), `${slug} : ${field}`);
     }
+  });
+
+  it("n'affichent pas l'adresse personnelle de l'éditeur : domiciliation en attente (décision de Ben du 05/12)", () => {
+    // L'adresse du siège de la micro-entreprise est celle d'un domicile privé : jamais à l'écran ni
+    // dans un e-mail. Tant qu'une adresse de domiciliation n'est pas prise, la mention le dit.
+    assert.equal(EDITOR.address, null);
+    assert.match(editorAddress(), /domiciliation/);
+    assert.match(editorAddress("en"), /registered business address/);
+    assert.doesNotMatch(editorLine(), /Strasbourg|67\d{3}/);
+    // Ni l'adresse ni la ville du siège, même au détour d'une valeur de lib/legal.ts (tribunal, hébergeur…).
+    assert.doesNotMatch(JSON.stringify(EDITOR), /Strasbourg|67\d{3}/);
+    for (const slug of ["mentions", "cgv", "confidentialite", "cgu", "cookies"]) assert.doesNotMatch(page(slug), /Strasbourg|67\d{3}/);
   });
 
   it("n'affichent l'adresse et le nom complet que là où la loi les exige (vie privée de l'éditeur)", () => {
@@ -151,6 +178,6 @@ describe("pages légales", () => {
 
   it("le texte de la case du paiement pointe vers les CGV et les CGU du site courant", () => {
     const t = checkoutConsentText("https://kairocareer.app");
-    assert.ok(t.includes("(https://kairocareer.app/legal/cgv)") && t.includes("(https://kairocareer.app/legal/cgu)"));
+    assert.ok(t.includes("(https://kairocareer.app/fr/legal/cgv)") && t.includes("(https://kairocareer.app/fr/legal/cgu)"));
   });
 });

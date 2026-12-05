@@ -17,6 +17,7 @@
  * doit pouvoir dire pourquoi l'écriture a échoué.
  */
 import { headers } from "next/headers";
+import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   mockManualAdd,
@@ -52,6 +53,9 @@ import { parseStandingMap, type ApplyStanding } from "./apply-standing";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled, checkoutClosedReason } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
+import { accountMail } from "./account-mail";
+import { sendMail } from "./billing-mail";
+import { siteUrl } from "./site-url";
 import type { QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
@@ -724,6 +728,12 @@ export async function finishOnboarding(patch: OnboardingPatch = {}): Promise<Onb
     // seul) ; elle écrit chaque note déjà corrigée par le profil enregistré.
     await enqueueOrLog(sb, "rerank", { reason: "onboarding" });
     await enqueueOrLog(sb, "rescore", { reason: "onboarding" });
+    // Bienvenue : une seule fois, au premier passage à « accueilli » (le cas déjà accueilli est sorti
+    // plus haut). Après la réponse : l'écran de fin n'attend pas Resend ; un échec ne bloque rien.
+    const me = await billingIdentity(sb);
+    if (me && !me.owner) {
+      after(() => sendMail(me.email, accountMail("welcome", { app_url: siteUrl() })).then(() => {}));
+    }
     return { ok: true };
   } catch (err) {
     console.error("[kairo/bienvenue] profil non enregistré :", err instanceof Error ? err.message : err);

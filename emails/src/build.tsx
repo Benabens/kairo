@@ -12,9 +12,10 @@ import { dirname } from "node:path";
 import { render } from "@react-email/render";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AUTH, type AuthKey, DIGEST, GMAIL, OPS, RECEIPT } from "./copy";
+import { ACCOUNT, type AccountKey, AUTH, type AuthKey, DIGEST, GMAIL, OPS, RECEIPT } from "./copy";
 import { CSS } from "./kit";
 import {
+  AccountMail,
   AuthMail,
   ButtonRow,
   DigestClosing,
@@ -104,6 +105,9 @@ function fragmentButton(label: string, href: string): string {
   return BUTTON.replace("{{label}}", label).replace("{{href}}", href);
 }
 
+/** `paymentFailed` → `PAYMENT_FAILED_HTML` : une constante par e-mail du compte dans templates.gen.ts. */
+export const accountConst = (k: string) => `${k.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}_HTML`;
+
 export async function outputs(): Promise<Record<string, string>> {
   const ops = await page(<OpsMail />);
   const opsFragments = {
@@ -119,6 +123,10 @@ export async function outputs(): Promise<Record<string, string>> {
   out["app/src/lib/mail/templates.gen.ts"] = ts({
     RECEIPT_HTML: await page(<ReceiptMail />),
     RECEIPT_COPY: RECEIPT,
+    ...Object.fromEntries(
+      await Promise.all((Object.keys(ACCOUNT) as AccountKey[]).map(async (k) => [accountConst(k), await page(<AccountMail k={k} />)])),
+    ),
+    ACCOUNT_COPY: ACCOUNT,
   });
 
   out["sentinelle/src/templates.gen.ts"] = ts({ OPS_HTML: ops, OPS_FRAGMENTS: opsFragments, OPS_COPY: { ...OPS, railway: RAILWAY } });

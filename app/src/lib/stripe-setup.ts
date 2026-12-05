@@ -7,7 +7,7 @@
  */
 import type Stripe from "stripe";
 import { HANDLED_EVENTS } from "./billing";
-import { LEGAL_PATHS } from "./legal";
+import { LEGAL_PATHS_EN } from "./legal";
 import { LIMITS, LOOKUP_KEYS, PRICES, SPEND_CAP_USD_PER_MONTH, STRIPE_PRODUCT_ID } from "./plans";
 
 /** Étiquette de la configuration de portail de Kairo (le compte Stripe sert aussi Cortex). */
@@ -19,7 +19,8 @@ export const PRO_PRICES = [
 ] as const;
 type ProPrice = (typeof PRO_PRICES)[number];
 const PRODUCT_NAME = "Kairo Pro";
-const PRODUCT_DESCRIPTION = "Abonnement mensuel à Kairo Pro : notation des offres par l'IA, échéances et dossiers de candidature étendus.";
+const PRODUCT_DESCRIPTION =
+  "Kairo Pro : les offres de stage notées par l'IA pour ton profil, ton pipeline, tes relances et ton réseau. Mensuel ou annuel, sans engagement.";
 
 export interface SetupOptions {
   /** Adresse publique de l'app, sans barre finale (https://app.kairocareer.app). */
@@ -57,8 +58,8 @@ export function portalParams(site: string) {
   return {
     business_profile: {
       headline: "Kairo Pro — carte, factures, résiliation",
-      privacy_policy_url: `${site}${LEGAL_PATHS.privacy}`,
-      terms_of_service_url: `${site}${LEGAL_PATHS.cgv}`,
+      privacy_policy_url: `${site}${LEGAL_PATHS_EN.privacy}`,
+      terms_of_service_url: `${site}${LEGAL_PATHS_EN.cgv}`,
     },
     default_return_url: `${site}/reglages`,
     features: {

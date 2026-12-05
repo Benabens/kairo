@@ -30,6 +30,8 @@ export default async function LoginPage({
   const error = typeof params.error === "string" ? params.error : undefined;
   const urlError = error ? LOGIN_URL_ERRORS[error] : null;
   const next = safeNextPath(typeof params.next === "string" ? params.next : null);
+  // Arrivée juste après « Supprimer définitivement » (Réglages) : la fin se dit, elle n'est pas muette.
+  const deleted = params.compte === "supprime";
   // Google refuse les navigateurs intégrés (Outlook, Teams…) : on le dit avant le clic.
   const embedded = google === false ? null : embeddedBrowser(h.get("user-agent"));
   const open = signupOpen();
@@ -48,6 +50,11 @@ export default async function LoginPage({
                 : "Kairo est un espace personnel : continue avec Google, ou reçois un lien et un code par email."}
             </p>
           </div>
+          {deleted ? (
+            <p className="login-msg ok" role="status">
+              Ton compte et ses données sont supprimés. Un e&#8209;mail de confirmation est en route.
+            </p>
+          ) : null}
           {urlError ? <p className="login-msg error" role="alert">{urlError}</p> : null}
           {embedded ? <p className="login-msg warn" role="note">{embeddedBrowserNotice(embedded)}</p> : null}
           <GoogleButton enabled={google} attribution={attribution} />

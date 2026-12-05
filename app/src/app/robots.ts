@@ -10,6 +10,6 @@ import type { MetadataRoute } from "next";
  */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: "*", allow: ["/$", "/login", "/og/", "/legal/", "/mcp$", "/mcp.md", "/llms.txt", "/.well-known/mcp/"], disallow: "/" }],
+    rules: [{ userAgent: "*", allow: ["/$", "/login", "/og/", "/legal/", "/fr/legal/", "/mcp$", "/mcp.md", "/llms.txt", "/.well-known/mcp/"], disallow: "/" }],
   };
 }

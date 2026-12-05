@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { cancelIfRunning, deleteCustomerIfAny, listFilesUnder } = await import("../account-delete");
+const { cancelIfRunning, confirmationMatches, deleteAccount, deleteCustomerIfAny, listFilesUnder } = await import("../account-delete");
+const { ACCOUNT_DELETED_COMMENT } = await import("../account-mail");
 
 type Entry = { name: string; id: string | null };
 
@@ -58,8 +59,9 @@ describe("cancelIfRunning", () => {
         if (status instanceof Error) throw status;
         return { status };
       },
-      async cancel(id: string) {
+      async cancel(id: string, params?: { cancellation_details?: { comment?: string } }) {
         cancelled.push(id);
+        assert.equal(params?.cancellation_details?.comment, ACCOUNT_DELETED_COMMENT);
         return {};
       },
     };
@@ -117,5 +119,104 @@ describe("deleteCustomerIfAny", () => {
   it("toute autre erreur arrête la suppression (le compte reste, on peut relancer)", async () => {
     const boom = Object.assign(new Error("api down"), { code: "api_error" });
     await assert.rejects(() => deleteCustomerIfAny(customers(boom), "cus_1"));
+  });
+});
+
+describe("confirmationMatches : la personne retape l'adresse de son compte", () => {
+  it("accepte l'adresse, sans tenir compte de la casse ni des espaces autour", () => {
+    assert.equal(confirmationMatches(" Ada@Example.org ", "ada@example.org"), true);
+  });
+  it("refuse une autre adresse, le vide, l'ancien mot SUPPRIMER, et un compte sans adresse", () => {
+    assert.equal(confirmationMatches("bob@example.org", "ada@example.org"), false);
+    assert.equal(confirmationMatches("", "ada@example.org"), false);
+    assert.equal(confirmationMatches("SUPPRIMER", "ada@example.org"), false);
+    assert.equal(confirmationMatches("", ""), false);
+    assert.equal(confirmationMatches(null, "ada@example.org"), false);
+  });
+});
+
+describe("deleteAccount : abonnement, carte, fichiers, données, puis l'e-mail", () => {
+  /** Un monde en mémoire : chaque étape note ce qu'elle fait, une étape peut échouer. */
+  function world(opts: { fail?: string; status?: string; files?: string[]; stripe?: boolean } = {}) {
+    const log: string[] = [];
+    const sent: Array<{ to: string; subject: string; text: string }> = [];
+    const files = new Set(opts.files ?? ["u1/cv.pdf"]);
+    const boom = (step: string) => {
+      if (opts.fail === step) throw Object.assign(new Error(step), { code: "api_error" });
+    };
+    const deps = {
+      stripe: opts.stripe === false ? null : {
+        subscriptions: {
+          async retrieve() { return { status: opts.status ?? "active" }; },
+          async cancel(id: string, params?: { cancellation_details?: { comment?: string } }) {
+            boom("subscription");
+            log.push(`cancel ${id} ${params?.cancellation_details?.comment ?? ""}`.trim());
+            return {};
+          },
+        },
+        customers: { async del(id: string) { boom("customer"); log.push(`del ${id}`); return {}; } },
+      },
+      bucket: (name: string) => ({
+        async list(prefix: string) {
+          return { data: name === "apply-documents" ? [...files].filter((f) => f.startsWith(`${prefix}/`)).map((f) => ({ name: f.split("/")[1] as string, id: f })) : [], error: null };
+        },
+        async remove(paths: string[]) {
+          if (opts.fail === "files") return { error: { message: "denied" } };
+          for (const p of paths) { files.delete(p); log.push(`rm ${p}`); }
+          return { error: null };
+        },
+      }),
+      async begin() { boom("begin"); log.push("begin"); },
+      async eraseData() { boom("data"); log.push("erase"); },
+      async sendMail(to: string, mail: { subject: string; text: string }) { sent.push({ to, ...mail }); return true; },
+      now: new Date("2026-12-05T20:00:00Z"),
+    };
+    return { log, sent, files, deps };
+  }
+  const target = { userId: "u1", email: "ada@example.org", stripeSubscriptionId: "sub_1", stripeCustomerId: "cus_1", subscriptionStatus: "active" };
+
+  it("dans l'ordre : résiliation marquée « compte supprimé », client Stripe, fichiers, données ; puis l'e-mail", async () => {
+    const w = world();
+    const out = await deleteAccount(target, w.deps);
+    assert.deepEqual(out, { ok: true, mailed: true });
+    assert.deepEqual(w.log, ["begin", `cancel sub_1 ${ACCOUNT_DELETED_COMMENT}`, "del cus_1", "rm u1/cv.pdf", "erase"]);
+    assert.equal(w.sent.length, 1);
+    assert.equal(w.sent[0]?.to, "ada@example.org");
+    assert.equal(w.sent[0]?.subject, "Ton compte Kairo est supprimé");
+    assert.match(w.sent[0]?.text ?? "", /5 décembre 2026/);
+  });
+
+  for (const step of ["begin", "subscription", "customer", "files", "data"]) {
+    it(`un échec à l'étape « ${step} » arrête tout : rien après, aucun e-mail, le compte peut relancer`, async () => {
+      const w = world({ fail: step });
+      const out = await deleteAccount(target, w.deps);
+      assert.equal(out.ok, false);
+      if (!out.ok) {
+        assert.equal(out.step, step);
+        assert.match(out.message, /ben@kairocareer\.app/);
+      }
+      assert.equal(w.sent.length, 0);
+      assert.ok(!w.log.includes("erase"));
+    });
+  }
+
+  it("un abonnement déjà terminé n'est pas rappelé chez Stripe ; sans client Stripe, rien à effacer là-bas", async () => {
+    const w = world({ status: "canceled" });
+    const out = await deleteAccount({ ...target, stripeCustomerId: null, subscriptionStatus: "canceled" }, w.deps);
+    assert.equal(out.ok, true);
+    assert.deepEqual(w.log, ["begin", "rm u1/cv.pdf", "erase"]);
+  });
+
+  it("Stripe injoignable d'ici alors qu'un abonnement court peut-être : on ne supprime pas", async () => {
+    const w = world({ stripe: false });
+    const out = await deleteAccount(target, w.deps);
+    assert.equal(out.ok, false);
+    if (!out.ok) assert.equal(out.step, "subscription");
+    assert.deepEqual(w.log, ["begin"]);
+  });
+
+  it("un compte sans adresse est supprimé sans e-mail", async () => {
+    const w = world();
+    assert.deepEqual(await deleteAccount({ ...target, email: null }, w.deps), { ok: true, mailed: false });
   });
 });
