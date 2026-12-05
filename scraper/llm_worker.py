@@ -65,6 +65,7 @@ import cv_sheet
 import db
 import lab_contact
 import lab_worker
+import switches
 import wakeup
 from mail import connect as mail_connect
 from mail import read as mail_read
@@ -341,6 +342,19 @@ def backends_of(backend: str) -> list[str]:
     """Les backends dont un worker prend les jobs : le sien, et — pour le worker toujours
     allumé (sdk) — les jobs sans IA de tous les comptes."""
     return [backend, NO_LLM] if backend == routing.SDK else [backend]
+
+
+def paused_kinds(client) -> tuple[str, ...]:
+    """Les jobs que les interrupteurs coupent (migration 236, docs/SWITCHES.md) : ils restent en
+    file, intacts, et partent à la reprise. `ai_scoring` : la notation et les lectures du modèle
+    (KINDS) ; `gmail_sync` : la lecture des boîtes Gmail (`mail_gmail`). Le reste (Capture, Mon
+    CV, Courrier transféré, classement sans IA) n'est pas concerné."""
+    paused: tuple[str, ...] = ()
+    if not switches.is_on("ai_scoring", client):
+        paused += tuple(KINDS)
+    if not switches.is_on("gmail_sync", client):
+        paused += (mail_connect.KIND,)
+    return paused
 
 
 def pick_jobs(client, backend: str, limit: int, skip_kinds: tuple[str, ...] = ()) -> list[dict]:
@@ -2507,7 +2521,8 @@ def serve(
                 purge_mail(client, log=log)
             # Les boîtes Gmail connectées (177) : le worker Railway enfile pour TOUS les comptes ;
             # le Mac du propriétaire lit les siennes (claude-cli), le worker Railway les autres.
-            if backend == routing.SDK and today >= next_gmail:
+            paused = paused_kinds(client)
+            if backend == routing.SDK and today >= next_gmail and mail_connect.KIND not in paused:
                 next_gmail = today + timedelta(minutes=GMAIL_EVERY_MIN)
                 enqueue_gmail(client, log=log)
             if (
@@ -2515,6 +2530,7 @@ def serve(
                 and today.hour >= DAILY_HOUR_UTC
                 and daily_done != f"{today:%Y-%m-%d}"
                 and today >= daily_retry
+                and "rescore" not in paused
             ):
                 try:
                     enqueue_daily(client, log=log)
@@ -2524,7 +2540,7 @@ def serve(
                         raise
                     daily_retry = today + timedelta(hours=1)
                     log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
-            jobs = pick_jobs(client, backend, limit, skip_kinds=lane)
+            jobs = pick_jobs(client, backend, limit, skip_kinds=lane + paused)
             picked = len(jobs)
             for job in jobs:
                 if stop.is_set():
@@ -2642,7 +2658,11 @@ def main() -> None:
         )
         print("Arrêt demandé — worker arrêté proprement.", flush=True)
         return
-    jobs = pick_jobs(client, args.backend, args.limit)
+    paused = paused_kinds(client)
+    for name, kind in (("ai_scoring", "rescore"), ("gmail_sync", mail_connect.KIND)):
+        if kind in paused:
+            switches.say_off(name, "ces jobs restent en file")
+    jobs = pick_jobs(client, args.backend, args.limit, skip_kinds=paused)
     print(
         f"▸ worker {args.backend} — {len(jobs)} job(s) à traiter · "
         f"propriétaire {routing.owner_email() or '(non défini)'} · modèle {llm.default_model()}"

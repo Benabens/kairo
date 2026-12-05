@@ -125,6 +125,7 @@ export const CONNECT_RESULT = {
   paywall: `${PRO_ONLY} : la connexion Gmail en fait partie.`,
   busy: "Trop de tentatives : réessaie dans une heure.",
   unavailable: "La connexion Gmail n'est pas encore ouverte.",
+  paused: "La synchronisation avec Gmail est momentanément en pause. Réessaie un peu plus tard.",
   error: "La connexion a échoué : réessaie. Rien n'a été gardé.",
 } as const;
 

@@ -10,6 +10,7 @@ import { type Quota, tokenBucketQuota } from "./core/quota.js";
 import { discoverRegistry, type Registry } from "./core/registry.js";
 import { createStateSealer } from "./core/request-state.js";
 import { type ConfirmWritesReader, confirmWritesReader } from "./kairo/preference.js";
+import { MCP_WRITE_OFF, type WritesEnabledReader, writesEnabledReader } from "./kairo/switches.js";
 import { createLogger, type Logger, levelFromEnv } from "./observability/logger.js";
 import type { Tracer } from "./observability/tracing.js";
 
@@ -62,6 +63,8 @@ export interface KairoEngineOptions {
   stateKey?: Uint8Array;
   /** Réglage « écritures sans confirmation » du compte. Défaut : `mcp_preference` sous la RLS (cache 60 s). */
   confirmWrites?: ConfirmWritesReader;
+  /** Interrupteur « mcp_write » (236). Défaut : `kairo_switches()`, cache 60 s. */
+  writesEnabled?: WritesEnabledReader;
 }
 
 export async function createKairoEngine(opts: KairoEngineOptions = {}): Promise<Engine> {
@@ -70,6 +73,8 @@ export async function createKairoEngine(opts: KairoEngineOptions = {}): Promise<
     registry: opts.registry ?? (await discoverRegistry()),
     server: { ...SERVER_INFO, instructions: INSTRUCTIONS },
     confirmWrites: opts.confirmWrites ?? confirmWritesReader({ log }),
+    writesEnabled: opts.writesEnabled ?? writesEnabledReader(),
+    writesOffMessage: MCP_WRITE_OFF,
     sealer: createStateSealer(opts.stateKey ?? randomBytes(32)),
     // Garde-fou par processus : 120 appels en rafale, 2 rendus par seconde.
     quota: opts.quota ?? tokenBucketQuota({ capacity: 120, refillPerSecond: 2 }),

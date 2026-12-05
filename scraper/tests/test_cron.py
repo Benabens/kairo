@@ -244,3 +244,13 @@ def test_the_documented_schedules_never_overlap_given_the_pass_deadlines() -> No
     assert daily_end + margin <= digest[0]
     for start, following in zip(season, season[1:] + [daily[0] + day], strict=True):
         assert start + season_len + margin <= following
+
+
+def test_a_cut_scan_switch_skips_the_scan_and_the_season_but_not_the_digest(monkeypatch) -> None:
+    played: list[str] = []
+    monkeypatch.setattr(cron, "scan_switch_on", lambda: False)
+    monkeypatch.setattr(cron, "run", lambda name, *_a, **_k: played.append(name) or 0)
+    assert cron.main(["daily"]) == 0
+    assert cron.main(["season"]) == 0
+    assert cron.main(["digest"]) == 0
+    assert played == ["digest"]
