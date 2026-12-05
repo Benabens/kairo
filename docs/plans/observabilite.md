@@ -82,11 +82,11 @@ par panne, e-mail à la 1re occurrence, à la régression, à la réapparition, 
 - [x] 1. Inventaire + diagnostic (ci-dessus)
 - [x] 2. Réparer models-watch (horaire)
 - [x] 3. Sentry : projets, règles d'alerte, moniteur cron backup
-- [ ] 4. Code (PR 1) : scraper `ops_sentry.py` + correctif `owner_id` ; MCP `@sentry/node` ;
+- [x] 4. Code (PR 1) : scraper `ops_sentry.py` + correctif `owner_id` ; MCP `@sentry/node` ;
       app `/api/health`, `/api/ops/railway`, Stripe ; sentinelle étapes `crons` + `health` ;
       `nightly.sh` check-in ; docs
-- [ ] 5. Relecture du filtrage (mp-code-review), prelaunch
-- [ ] 6. Variables (Vercel, Railway, Bitwarden), fusion, déploiement
+- [x] 5. Relecture du filtrage (mp-code-review, suites dans 37c71824), prelaunch (PRELAUNCH-AUDIT-2026-12-06.md, 0 🔴)
+- [ ] 6. Variables (Vercel, Railway, Bitwarden) : FAITES le 06/12 (DSN + KAIRO_OPS_WEBHOOK_SECRET dans Bitwarden, SENTRY_DSN + secret sur Vercel, SENTRY_DSN sur kairo-mcp et les 7 services Python via la variable partagée KAIRO_SENTRY_DSN_WORKERS, sans redéploiement) ; reste fusion, déploiement
 - [ ] 7. Webhook Railway créé ; alertes de test par canal, arrivée vérifiée dans Gmail
 - [ ] 8. `docs/OBSERVABILITY.md`, `docs/CHANTIERS.md`, réponse Cowork
 
