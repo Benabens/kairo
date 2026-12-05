@@ -29,8 +29,24 @@ Chantiers parallèles à ne pas toucher : `admin-backoffice`, `observabilite`, `
 ## Décisions prises (et pourquoi)
 - Interrupteurs dans une **table Supabase** plutôt qu'Edge Config : le scraper, le worker Railway et le MCP la lisent
   déjà (une seule source) ; inscriptions = `kairo_config.signup_open` existant (pas de second drapeau).
-- Analytics : événements du parcours **côté serveur** (pas de traceur dans le navigateur → pas de consentement
-  ePrivacy) ; identifiant = HMAC du compte (jamais l'e-mail ni l'uuid brut).
+- Analytics (révisé le 05/12) : **aucun outil tiers** — l'entonnoir se compte depuis la base (`kairo_funnel`, 237) +
+  Vercel Web Analytics (haut) + sessions Checkout Stripe ; PostHog seulement pour des replays, qui imposent un
+  bandeau : décision de Ben (`docs/ANALYTICS.md`).
+- Staging = projet Supabase gratuit séparé ; l'E2E fait tourner l'app sur le runner (`next start` + `stripe listen`)
+  plutôt que sur la preview (protégée par le SSO Vercel).
 
 ## État
-- 05/12 : plan écrit, exploration en cours.
+- 05/12 : plan écrit.
+- 06/12 : **A fait** — PR #223 fusionnée, 236 appliquée et inscrite en prod, Railway (worker, MCP) redéployé,
+  app déployée par l'auto-déploiement de Cowork. Relecture : relance nocturne du Mac et confirmation de tâche MCP
+  ajoutées. Essai réel de `switches.py off/on` en prod : impossible tant que la prod est en 402 (egress).
+- **B fait** (PR `funnel`) : `kairo_funnel` (237) + `scraper/funnel.py` + `docs/ANALYTICS.md` ; testée sur
+  Postgres local et sur la base de staging. Pas de PostHog (voir décisions).
+- **C fait** — PR #224 fusionnée : base `kairo-staging` migrée (001→237), auth réglée, preview
+  https://kairocareer-staging.vercel.app (variables Preview posées, `BILLING_RPC_SECRET` propre à staging).
+  **En pause** : même organisation que la prod → bloquée par le 402 et mangerait son quota. Reste (Ben) : une
+  organisation Supabase à part, puis recréer le projet dedans (DEPLOY.md § Staging).
+- **D écrit** (PR `e2e-ci`) : `app/e2e/billing/journey.e2e.mjs` + `.github/workflows/e2e-billing.yml` (PR auth /
+  paiement + à la main, 15 min, saut vert sans secrets). Pas encore joué en vrai : staging indisponible et pas de
+  clé Stripe de test Kairo. Reste : clé de test (Ben), secrets `STAGING_*` + `STRIPE_TEST_SECRET_KEY` dans gh
+  (session suivante, une fois staging réveillé), un run vert.

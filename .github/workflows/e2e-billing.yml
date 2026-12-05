@@ -1,0 +1,111 @@
+# E2E du parcours payant (docs/BILLING.md § E2E) : inscription → onboarding → paywall → Checkout Stripe
+# (mode TEST) → accès Pro → résiliation, contre la base de STAGING (DEPLOY.md § Staging), jamais la prod.
+# L'app tourne sur le runner (`next build` + `next start`, lancé par le script) ; le webhook Stripe arrive
+# par `stripe listen --forward-to`. Aucun e-mail : les comptes de test naissent par l'API Admin de staging.
+#
+# Quota GitHub (Ben ne paie pas GitHub) : seulement sur une PR prête qui touche l'auth ou le paiement,
+# ou à la main (`gh workflow run e2e-billing.yml --ref <branche>`) ; jamais sur main, jamais pour la doc ;
+# 15 min au plus, une seule exécution par branche (la précédente est annulée).
+# Sans les secrets de staging, le job le dit et s'arrête vert ; sans clé Stripe de test, il joue les
+# étapes 1-3 (inscription, onboarding, paywall) et le dit.
+name: E2E · parcours payant
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "app/src/app/login/**"
+      - "app/src/app/auth/**"
+      - "app/src/app/abonnement/**"
+      - "app/src/app/bienvenue/**"
+      - "app/src/app/api/billing/**"
+      - "app/src/lib/billing*.ts"
+      - "app/src/lib/paywall.ts"
+      - "app/src/lib/auth*.ts"
+      - "app/src/middleware.ts"
+      - "app/e2e/billing/**"
+      - ".github/workflows/e2e-billing.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-billing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journey:
+    name: E2E · inscription → paiement → résiliation (staging)
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      BILLING_RPC_SECRET: ${{ secrets.STAGING_BILLING_RPC_SECRET }}
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+      KAIRO_STAGING_REF: zuhndkoyaukaycmezzir
+      KAIRO_SIGNUP_OPEN: "1"
+      KAIRO_PAYWALL: "1"
+      KAIRO_ALLOW_TEST_BILLING: "1"
+      ALLOWED_EMAIL: staging-owner@example.com
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+    steps:
+      - name: Secrets de staging présents ?
+        id: pre
+        working-directory: .
+        run: |
+          if [[ -z "$NEXT_PUBLIC_SUPABASE_URL" || -z "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
+            echo "::notice::E2E sauté : secrets STAGING_* absents (DEPLOY.md § Staging)."
+            echo "run=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          [[ "$NEXT_PUBLIC_SUPABASE_URL" == *"$KAIRO_STAGING_REF"* ]] || { echo "::error::la base n'est pas staging"; exit 1; }
+          echo "run=1" >> "$GITHUB_OUTPUT"
+          [[ -n "$STRIPE_SECRET_KEY" ]] || echo "::notice::Pas de clé Stripe de test : étapes 4-5 sautées."
+      - uses: actions/checkout@v4
+        if: steps.pre.outputs.run == '1'
+      - uses: actions/setup-node@v4
+        if: steps.pre.outputs.run == '1'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Dépendances + build
+        if: steps.pre.outputs.run == '1'
+        run: npm ci && npx next build
+      - name: Playwright (même version que la sentinelle)
+        if: steps.pre.outputs.run == '1'
+        run: |
+          npm i --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+          echo "PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: Webhook Stripe vers le runner (stripe listen)
+        if: steps.pre.outputs.run == '1' && env.STRIPE_SECRET_KEY != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo stripe/stripe-cli --pattern '*linux_x86_64.tar.gz' --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP"/stripe_*_linux_x86_64.tar.gz -C "$RUNNER_TEMP"
+          WHSEC=$("$RUNNER_TEMP/stripe" listen --api-key "$STRIPE_SECRET_KEY" --print-secret)
+          echo "::add-mask::$WHSEC"
+          echo "STRIPE_WEBHOOK_SECRET=$WHSEC" >> "$GITHUB_ENV"
+          nohup "$RUNNER_TEMP/stripe" listen --api-key "$STRIPE_SECRET_KEY" \
+            --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed \
+            --forward-to http://127.0.0.1:3000/api/billing/webhook > "$RUNNER_TEMP/stripe-listen.log" 2>&1 &
+      - name: Parcours
+        if: steps.pre.outputs.run == '1'
+        run: node e2e/billing/journey.e2e.mjs --shots "$RUNNER_TEMP/shots"
+      - name: Captures en cas d'échec
+        if: failure() && steps.pre.outputs.run == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-billing-shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 3
