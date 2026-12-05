@@ -14,7 +14,7 @@ Cowork après la fusion (§ Procédure) ; état réel : `railway cron list --ser
 | `kairo-scan` | scan quotidien : `cron.py daily` (registre, sources, règles, ingestion, offres mortes, enfilement, classement ; le résumé du jour part ensuite, `kairo-digest`) | `/scraper` | `Dockerfile.cron` | `0 6 * * *` | 120 min |
 | `kairo-season` | passe saison : `cron.py season` (pages `season: true`, `docs/SOURCES.md` § 13) | `/scraper` | `Dockerfile.cron` | `23 8,11,14,17,20 * * *` | 20 min |
 | `kairo-digest` | résumé du jour : `cron.py digest` (`alerts.py` : un e-mail par compte qui l'a demandé, propriétaire compris ; `docs/EMAIL.md`) — variable du service `KAIRO_CRON_PASS=digest` ; reclasse d'abord tous les comptes, sans IA ; finit par le relevé du quota Supabase (`quota_guard.py`, `docs/egress.md` § Garde-fou) | `/scraper` | `Dockerfile.cron` | `15 8 * * *` | 20 min |
-| `kairo-backup` | sauvegarde : `scripts/backup/nightly.sh` (dump, restauration d'essai, chiffrement, bucket, purge 14 j) | `/scripts/backup` | `Dockerfile` | `40 2 * * *` | par commande réseau (≈ 25 min au plus) |
+| `kairo-backup` | sauvegarde : `scripts/backup/nightly.sh` (complète, légère ou incrémentale, restauration d’essai, chiffrement, bucket, purge 21 j) | `/scripts/backup` | `Dockerfile` | `40 2 * * *` | par commande réseau (≈ 25 min au plus) |
 | `kairo-models-watch` | veille des modèles **sans jeton GitHub** : `scraper/models_watch_cron.py` (check seul, e-mail si un modèle est à évaluer ou à tarifer ; l'issue / la PR : `gh workflow run models-watch.yml`), `docs/MODELS.md` | `/scraper` | `Dockerfile.cron` + start command `/app/.venv/bin/python models_watch_cron.py` | `23 5 * * 1` | — |
 | `kairo-sentinelle` | parcours synthétiques en prod (landing, connexion, Google, paywall + Checkout LIVE sans payer, écrans d'un abonné), alerte au 2e échec de suite : `docs/SENTINELLE.md` | `/sentinelle` | `Dockerfile` | `17 * * * *` | 12 min (`SENTINELLE_DEADLINE_MIN`) |
 
@@ -112,6 +112,19 @@ Jamais une valeur secrète dans un fichier du dépôt ni dans un message. Les r�
 | `KAIRO_APP_URL` | `https://app.kairocareer.app` | variable GitHub du même nom |
 | `KAIRO_RECONCILE_APPLY` | `1` (kairo-scan seulement) | variable GitHub du même nom |
 | `ALLOWED_EMAIL` | `${{kairo-llm-worker.ALLOWED_EMAIL}}` — optionnelle, **décision de Ben** | absente sur GitHub : l'enfilement du propriétaire se sautait (comportement d'aujourd'hui, gardé si elle n'est pas posée). Posée, la file du Mac reçoit le rattrapage dès la fin du scan au lieu d'attendre le lendemain matin. |
+
+Mémoire du scan (`kairo-scan` et `kairo-season` ; `docs/egress.md` § Mémoire du scan) : bucket
+Railway **dédié** `kairo-scan-memory` (pas `kairo-backups` : le scraper ne doit pas pouvoir effacer
+les sauvegardes), à créer avec la migration 235 (13/12). Sans ces variables, pas de mémoire : tout
+est relu comme avant.
+
+| Variable | Valeur |
+|---|---|
+| `KAIRO_MEMORY_S3_ENDPOINT` | `${{kairo-scan-memory.ENDPOINT}}` |
+| `KAIRO_MEMORY_S3_BUCKET` | `${{kairo-scan-memory.BUCKET}}` |
+| `KAIRO_MEMORY_S3_ACCESS_KEY_ID` | `${{kairo-scan-memory.ACCESS_KEY_ID}}` |
+| `KAIRO_MEMORY_S3_SECRET_ACCESS_KEY` | `${{kairo-scan-memory.SECRET_ACCESS_KEY}}` |
+| `KAIRO_MEMORY_S3_REGION` | `${{kairo-scan-memory.REGION}}` |
 
 Optionnelles, absentes sur GitHub aussi (défauts du code) : `JSEARCH_API_KEY`,
 `KAIRO_ALERT_MAX_MAILS`, `KAIRO_MAX_NEW_SCORES`, `KAIRO_MAX_RESCORE_STALE`,

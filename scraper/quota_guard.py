@@ -2,6 +2,7 @@
 
     uv run python quota_guard.py            # relevé, alertes, drapeau (fin de `cron.py digest`)
     uv run python quota_guard.py --dry-run  # relevé et décision au journal, rien d'écrit
+    uv run python quota_guard.py --report   # sources du cycle, lues dans l'état : AUCUNE requête
 
 Le 13/11/2026, le projet a passé son quota d'egress (5,55 Go / 5 Go) : tous les services ont
 répondu 402 jusqu'à la fin du cycle, et personne ne l'a vu venir. Ce relevé ESTIME chaque jour
@@ -14,19 +15,25 @@ Source : l'API de gestion publique (v1) n'a aucune route d'usage (OpenAPI relu l
 les routes du tableau de bord (`/platform/…/usage`) refusent les jetons personnels (401, essai du
 01/12). Le relevé lit donc les journaux du projet par `GET /v1/projects/{ref}/analytics/endpoints/
 logs` (SQL, 24 h par requête) : requêtes de la passerelle, octets des réponses quand le journal les
-donne, texte brut des journaux ; et en tire une estimation calibrée sur le cycle de novembre
-(§ Estimation ci-dessous, docs/egress.md). Un refus (401/403) ou une réponse inattendue fait
-échouer le relevé en le disant (sortie 1, l'e-mail d'échec de la passe le porte).
+donne, texte brut des journaux, par route, rôle et client ; et en tire une estimation calibrée sur
+le cycle de novembre (§ Estimation ci-dessous, docs/egress.md). Un refus (401/403) ou une réponse
+inattendue fait échouer le relevé en le disant (sortie 1, l'e-mail d'échec de la passe le porte).
+
+Chaque minute de journaux n'est lue QU'UNE FOIS (`read_until` dans l'état) : la lecture des journaux
+a son propre quota (100 Go par cycle, passé à 176 % en novembre-décembre 2026 quand ce relevé
+relisait tout le cycle chaque matin, base en 402), et le plan gratuit ne garde qu'un jour de
+journaux. Ce qui n'a pas été lu (relevé manqué, état illisible) est extrapolé au rythme mesuré.
 
 Sans `SUPABASE_ACCESS_TOKEN` : une ligne au journal, sortie 0. Base injoignable (402) : les
 alertes se décident sans état (le plus haut seuil franchi, redit chaque jour), le mode sobre ne
-s'écrit pas, et tout le cycle est relu dans les journaux (sinon seuls hier et aujourd'hui).
+s'écrit pas, et seules les dernières 24 h sont lues (le reste du cycle est extrapolé).
 """
 
 from __future__ import annotations
 
 import argparse
 import calendar
+import contextlib
 import os
 import sys
 import time
@@ -56,9 +63,34 @@ UNSIZED_RESPONSE_BYTES = 24_000  # (5,55 Go − 0,79 − 0,005 − 17 × 0,16) /
 POOLER_BYTES = ((date.min, 160_000_000), (date(2026, 12, 1), 17_000_000))
 LOG_BYTES_PER_RAW_BYTE = 0.46  # 2,17 Go facturés / 4,72 Go de texte brut
 RETRIES = 6  # l'API des journaux : 10 requêtes par minute (en-têtes x-ratelimit-*), ~4 s chacune
+LAG = timedelta(minutes=5)  # les dernières minutes de journaux sont encore en route
+RETENTION = timedelta(hours=23, minutes=50)  # le plan gratuit garde un jour de journaux (05/12)
+TOP_ROUTES = 40  # sources gardées dans l'état (les autres sont cumulées sous « autres »)
 
-LOGS_SQL = """
+# Une ligne par (route, rôle, client) : la même lecture sert l'estimation et le compteur par
+# source. Route : table ou fonction de l'API de données (`rest:<table>`, `rpc:<fonction>`),
+# `auth:<route>`, `storage`… ; les journaux hors passerelle (postgres_logs, auth_logs…) gardent
+# leur source. Client : `x-client-info` (supabase-js, supabase-ssr ; `kairo-<service>` pour les
+# services Railway, `db.py`) ou à défaut l'agent HTTP, jusqu'au premier « / ».
+_PATH = "log_attributes['request.path']"
+_HEAD = "log_attributes['request.headers.{}']"
+_ROLE = "log_attributes['request.sb.jwt.{}.payload.role']"
+LOGS_SQL = f"""
 select
+  multiIf(
+    source != 'edge_logs', source,
+    startsWith({_PATH}, '/rest/v1/rpc/'),
+      concat('rpc:', extract({_PATH}, '^/rest/v1/rpc/([^/?]+)')),
+    startsWith({_PATH}, '/rest/v1/'), concat('rest:', extract({_PATH}, '^/rest/v1/([^/?]+)')),
+    startsWith({_PATH}, '/auth/v1/'), concat('auth:', extract({_PATH}, '^/auth/v1/([^/?]+)')),
+    startsWith({_PATH}, '/storage/v1/'), 'storage',
+    startsWith({_PATH}, '/realtime/'), 'realtime',
+    startsWith({_PATH}, '/functions/'), 'functions',
+    'autre') as route,
+  if({_ROLE.format("authorization")} != '', {_ROLE.format("authorization")},
+     {_ROLE.format("apikey")}) as role,
+  substring(splitByChar('/', if({_HEAD.format("x_client_info")} != '',
+     {_HEAD.format("x_client_info")}, {_HEAD.format("user_agent")}))[1], 1, 40) as client,
   countIf(source = 'edge_logs') as requests,
   countIf(source = 'edge_logs'
           and mapContains(log_attributes, 'response.headers.content_length')) as sized,
@@ -68,6 +100,7 @@ select
           and log_attributes['response.status_code'] = '402') as refused,
   sum(length(event_message) + length(toString(log_attributes))) as raw
 from logs
+group by route, role, client
 """
 
 
@@ -116,9 +149,10 @@ class DayCounts:
     body: int = 0  # somme de ces content_length, en octets
     refused: int = 0  # dont la réponse est un 402 (base bloquée : quelques octets)
     raw: int = 0  # texte brut de tous les journaux (message + attributs), en octets
-    span: float = 1.0  # part du jour couverte (aujourd'hui : jusqu'à l'heure du relevé)
+    span: float = 1.0  # part du jour LUE dans les journaux (le reste est extrapolé)
 
     def __add__(self, other: DayCounts) -> DayCounts:
+        """Deux projets sur la même fenêtre : les compteurs s'ajoutent, la part lue reste."""
         return DayCounts(
             self.requests + other.requests,
             self.sized + other.sized,
@@ -128,42 +162,54 @@ class DayCounts:
             max(self.span, other.span),
         )
 
+    def then(self, other: DayCounts) -> DayCounts:
+        """Deux fenêtres successives du même jour : les parts lues s'ajoutent aussi."""
+        return DayCounts(
+            *(a + b for a, b in zip(self.encode(), other.encode(), strict=True)),
+            span=min(1.0, self.span + other.span),
+        )
+
     def encode(self) -> list[int]:
         return [self.requests, self.sized, self.body, self.refused, self.raw]
+
+    def store(self) -> list[int]:
+        """Pour l'état : les compteurs, puis les secondes lues."""
+        return [*self.encode(), round(self.span * 86_400)]
+
+    @classmethod
+    def load(cls, values: list[Any]) -> DayCounts:
+        """Depuis l'état ; une entrée à 5 nombres (avant le 05/12) vaut un jour entier lu."""
+        nums = [int(v) for v in values]
+        if len(nums) == 5:
+            return cls(*nums)
+        if len(nums) != 6:
+            raise ValueError(values)
+        return cls(*nums[:5], span=min(1.0, nums[5] / 86_400))
 
 
 # --- Estimation, cycle et projection (purs, testés sans réseau) --------------------------------
 
 
-def pooler_bytes(day: date, env=os.environ) -> float:
-    """Egress du pooler un jour donné : `KAIRO_POOLER_EGRESS_MB_DAY` s'il est posé (tous les
-    jours), sinon la valeur datée de `POOLER_BYTES`."""
+def pooler_bytes(day: date, env=os.environ, measured: dict[str, Any] | None = None) -> float:
+    """Egress du pooler un jour donné : ce que la sauvegarde de la nuit a mesuré
+    (`quota_guard.pooler`, écrit par `scripts/backup/nightly.sh`), sinon
+    `KAIRO_POOLER_EGRESS_MB_DAY` s'il est posé, sinon la valeur datée de `POOLER_BYTES`."""
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        return float((measured or {})[day.isoformat()])
     raw = env.get("KAIRO_POOLER_EGRESS_MB_DAY")
     if raw:
         return float(raw) * 1_000_000
     return [b for since, b in POOLER_BYTES if since <= day][-1]
 
 
-def egress_bytes(c: DayCounts, pooler: float) -> float:
+def edge_bytes(c: DayCounts) -> float:
+    """Egress des réponses de la passerelle (sans le pooler, invisible dans les journaux)."""
     unsized = max(0, c.requests - c.sized - c.refused)
-    return (
-        (c.sized + c.refused) * SIZED_RESPONSE_BYTES
-        + c.body
-        + unsized * UNSIZED_RESPONSE_BYTES
-        + pooler * c.span
-    )
+    return (c.sized + c.refused) * SIZED_RESPONSE_BYTES + c.body + unsized * UNSIZED_RESPONSE_BYTES
 
 
 def log_bytes(c: DayCounts) -> float:
     return c.raw * LOG_BYTES_PER_RAW_BYTE
-
-
-def series(days: dict[date, DayCounts], env=os.environ) -> dict[str, dict[date, float]]:
-    """Série journalière estimée par mesure, en Go."""
-    return {
-        "EGRESS": {d: egress_bytes(c, pooler_bytes(d, env)) / GB for d, c in days.items()},
-        "LOG_INGESTION": {d: log_bytes(c) / GB for d, c in days.items()},
-    }
 
 
 def cycle_bounds(now: datetime, anchor: int = ANCHOR_DAY) -> tuple[datetime, datetime]:
@@ -183,43 +229,117 @@ def cycle_bounds(now: datetime, anchor: int = ANCHOR_DAY) -> tuple[datetime, dat
     return at(*shift(now.year, now.month, -1)), here
 
 
-def projection_factor(
-    daily: dict[date, float], start: datetime, end: datetime, now: datetime
-) -> float:
-    """Total projeté en fin de cycle / réalisé, d'après la série journalière.
-
-    Rythme retenu : le plus fort de la moyenne du cycle et de celle des 3 derniers jours complets
-    (une montée en fin de cycle, comme fin novembre, ne se lisse pas dans la moyenne). Sans série
-    exploitable : extrapolation linéaire du réalisé. Avant 2 jours de cycle : 1 (réalisé seul)."""
-    elapsed = (now - start).total_seconds() / 86_400
-    remaining = max(0.0, (end - now).total_seconds() / 86_400)
-    if elapsed < MIN_DAYS_TO_PROJECT:
-        return 1.0
-    days = {d: v for d, v in daily.items() if start.date() <= d <= now.date()}
-    realized = sum(days.values())
-    if realized <= 0:
-        return 1.0 + remaining / elapsed
-    full = sorted(d for d in days if d < now.date())[-RECENT_DAYS:]
-    recent = sum(days[d] for d in full) / len(full) if full else 0.0
-    rate = max(realized / elapsed, recent)
-    return (realized + rate * remaining) / realized
+def elapsed_days(start: datetime, now: datetime) -> dict[date, float]:
+    """Part écoulée de chaque jour du cycle jusqu'à `now` (1 pour un jour passé)."""
+    out: dict[date, float] = {}
+    day = datetime.combine(start.date(), datetime.min.time(), tzinfo=UTC)
+    while day < now:
+        nxt = day + timedelta(days=1)
+        out[day.date()] = (min(nxt, now) - max(day, start)).total_seconds() / 86_400
+        day = nxt
+    return out
 
 
-def readings(
-    daily: dict[str, dict[date, float]],
-    limits: dict[str, float],
+def extrapolate(
+    measured: dict[date, float], covered: dict[date, float], start: datetime, now: datetime
+) -> tuple[float, float]:
+    """(estimé, rythme pour la projection, par jour) d'une mesure tirée des journaux.
+
+    Estimé : le lu, plus le non-lu (relevé manqué, état illisible, journaux plus vieux qu'un jour)
+    au rythme moyen du lu. Rythme projeté : le plus fort de ce rythme moyen et de celui des
+    3 derniers jours complets lus au moins à moitié (une montée en fin de cycle, comme fin novembre,
+    ne se lisse pas dans la moyenne)."""
+    elapsed = elapsed_days(start, now)
+    days = {d: v for d, v in measured.items() if d in elapsed}
+    read = sum(min(covered.get(d, 0.0), elapsed[d]) for d in days)
+    total = sum(days.values())
+    rate = total / read if read > 0 else 0.0
+    usage = total + rate * max(0.0, sum(elapsed.values()) - read)
+    full = sorted(d for d in days if d < now.date() and covered.get(d, 0.0) >= 0.5)[-RECENT_DAYS:]
+    seen = sum(covered[d] for d in full)
+    recent = sum(days[d] for d in full) / seen if seen else 0.0
+    return usage, max(rate, recent)
+
+
+def estimate(
+    days: dict[date, DayCounts],
     start: datetime,
     end: datetime,
     now: datetime,
-) -> list[Reading]:
+    env=os.environ,
+    pooler: dict[str, Any] | None = None,
+) -> dict[str, tuple[float, float]]:
+    """Par mesure : (estimé depuis le début du cycle, projeté en fin de cycle), en Go.
+
+    Le pooler (sauvegarde de nuit) compte chaque jour écoulé, qu'il y ait des journaux lus ou non.
+    Avant 2 jours de cycle, la projection n'est qu'un bruit : réalisé seul."""
+    covered = {d: c.span for d, c in days.items()}
+    elapsed = elapsed_days(start, now)
+    remaining = max(0.0, (end - now).total_seconds() / 86_400)
+    project = sum(elapsed.values()) >= MIN_DAYS_TO_PROJECT
+    edge, edge_rate = extrapolate({d: edge_bytes(c) for d, c in days.items()}, covered, start, now)
+    logs, logs_rate = extrapolate({d: log_bytes(c) for d, c in days.items()}, covered, start, now)
+    pool = sum(pooler_bytes(d, env, pooler) * part for d, part in elapsed.items())
+    pool_rate = pooler_bytes(now.date(), env, pooler)
+    egress = edge + pool
+    return {
+        "EGRESS": (
+            egress / GB,
+            (egress + (edge_rate + pool_rate) * remaining * project) / GB,
+        ),
+        "LOG_INGESTION": (logs / GB, (logs + logs_rate * remaining * project) / GB),
+    }
+
+
+def readings(estimated: dict[str, tuple[float, float]], limits: dict[str, float]) -> list[Reading]:
     """Une lecture par mesure : estimé depuis le début du cycle, quota, projection."""
     out = []
-    for metric in METRICS:
-        per = {d: v for d, v in daily.get(metric.key, {}).items() if start.date() <= d}
-        usage = sum(per.values())
-        factor = projection_factor(per, start, end, now)
-        out.append(Reading(metric, usage, limits[metric.key], usage * factor))
+    for m in METRICS:
+        usage, projected = estimated.get(m.key, (0.0, 0.0))
+        out.append(Reading(m, usage, limits[m.key], projected))
     return out
+
+
+# --- Sources (compteur par route, rôle et client) ---------------------------------------------
+
+Routes = dict[str, list[int]]  # « route · rôle · client » → DayCounts.encode()
+
+
+def add_routes(into: Routes, more: Routes) -> Routes:
+    out = {k: list(v) for k, v in into.items()}
+    for key, values in more.items():
+        have = out.setdefault(key, [0] * len(values))
+        out[key] = [a + b for a, b in zip(have, values, strict=True)]
+    return out
+
+
+def route_cost(values: list[int]) -> tuple[float, float]:
+    """(egress, logs) estimés d'une source, en octets."""
+    c = DayCounts(*values)
+    return edge_bytes(c), log_bytes(c)
+
+
+def top_routes(routes: Routes, keep: int = TOP_ROUTES) -> Routes:
+    """Les `keep` sources les plus lourdes (egress + logs estimés), le reste sous « autres »."""
+    ranked = sorted(routes.items(), key=lambda kv: -sum(route_cost(kv[1])))
+    out = dict(ranked[:keep])
+    for _, values in ranked[keep:]:
+        out = add_routes(out, {"autres": values})
+    return out
+
+
+def route_lines(routes: Routes, n: int = 8) -> list[str]:
+    """Les sources les plus lourdes, une ligne chacune (e-mail, `--report`)."""
+    egress = sum(route_cost(v)[0] for v in routes.values()) or 1.0
+    logs = sum(route_cost(v)[1] for v in routes.values()) or 1.0
+    lines = []
+    for key, values in sorted(routes.items(), key=lambda kv: -sum(route_cost(kv[1])))[:n]:
+        e, lg = route_cost(values)
+        lines.append(
+            f"{key} : {values[0]} requêtes · egress ≈ {e / 1e6:.0f} Mo ({100 * e / egress:.0f} %)"
+            f" · logs ≈ {lg / 1e6:.0f} Mo ({100 * lg / logs:.0f} %)"
+        )
+    return lines
 
 
 def quota_limits(plan: str, env=os.environ) -> dict[str, float]:
@@ -310,7 +430,13 @@ def describe(r: Reading) -> tuple[str, ...]:
 
 
 def message(
-    decision: Decision, rows: list[Reading], end: datetime, org: str, *, sober_written: bool
+    decision: Decision,
+    rows: list[Reading],
+    end: datetime,
+    org: str,
+    *,
+    sober_written: bool,
+    routes: dict[str, list[int]] | None = None,
 ):
     from notify.ops import Item, ops_mail
 
@@ -337,7 +463,17 @@ def message(
             f"L'estimation du jour (réalisé ou projeté jusqu'au {last_day:%d/%m}) passe {top} % "
             "du plan gratuit. Au-delà de 100 %, tout Kairo répond 402 jusqu'au cycle suivant."
         ),
-        items=[Item(r.metric.label, describe(r)) for r in rows],
+        items=[Item(r.metric.label, describe(r)) for r in rows]
+        + (
+            [
+                Item(
+                    "Sources les plus lourdes (journaux lus du cycle)",
+                    tuple(route_lines(routes, 5)),
+                )
+            ]
+            if routes
+            else []
+        ),
         paragraphs=[
             "Chiffres ESTIMÉS d'après les journaux du projet (aucune route publique ne donne "
             "l'usage) : à confirmer sur la page Usage de Supabase.",
@@ -428,8 +564,9 @@ class Api:
         refs = [p["ref"] for p in body.get("projects", []) if p.get("ref")]
         return refs or [ref]
 
-    def counts(self, ref: str, start: datetime, end: datetime) -> DayCounts:
-        """Les compteurs des journaux d'un projet entre `start` et `end` (24 h au plus)."""
+    def counts(self, ref: str, start: datetime, end: datetime) -> tuple[DayCounts, Routes]:
+        """Les compteurs des journaux d'un projet entre `start` et `end` (24 h au plus), au total
+        et par source."""
         self.log_queries += 1
         body = self.get(
             f"/v1/projects/{ref}/analytics/endpoints/logs",
@@ -438,50 +575,84 @@ class Api:
             iso_timestamp_end=iso(end),
         )
         rows = body.get("result") if isinstance(body, dict) else None
-        if not isinstance(rows, list) or len(rows) != 1:
+        if not isinstance(rows, list) or (isinstance(body, dict) and body.get("error")):
             error = str(body.get("error"))[:200] if isinstance(body, dict) else "forme inconnue"
             raise GuardError(f"journaux de {ref} ({start:%d/%m}) illisibles : {error}")
+        span = min(1.0, (end - start).total_seconds() / 86_400)
+        total, routes = DayCounts(span=span), {}
         try:
-            row = rows[0]
-            return DayCounts(
-                *(int(row[k] or 0) for k in ("requests", "sized", "body", "refused", "raw")),
-                span=min(1.0, (end - start).total_seconds() / 86_400),
-            )
+            for row in rows:
+                c = DayCounts(
+                    *(int(row[k] or 0) for k in ("requests", "sized", "body", "refused", "raw")),
+                    span=span,
+                )
+                total = total + c
+                key = " · ".join(str(row.get(k) or "-") for k in ("route", "role", "client"))
+                routes = add_routes(routes, {key: c.encode()})
         except (KeyError, TypeError, ValueError) as exc:
             raise GuardError(f"journaux de {ref} : colonne {exc} absente (forme ?)") from exc
+        return total, routes
 
 
-def collect(
-    api: Api, refs: list[str], start: datetime, now: datetime, known: dict[date, DayCounts]
-) -> dict[date, DayCounts]:
-    """Les compteurs de chaque jour du cycle jusqu'à `now` : les jours complets déjà relevés
-    (`known`, tirés de l'état) ne sont pas relus ; aujourd'hui, jusqu'à la minute du relevé."""
-    out: dict[date, DayCounts] = {}
-    day = start
-    now = now.replace(second=0, microsecond=0)
-    while day < now:
-        nxt = min(day + timedelta(days=1), now)
-        if nxt - day == timedelta(days=1) and day.date() in known:
-            out[day.date()] = known[day.date()]
-        else:
-            total = DayCounts(span=0.0)
-            for ref in refs:
-                total = total + api.counts(ref, day, nxt)
-            out[day.date()] = total
-        day = nxt
+def windows(start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+    """[start, end) coupé à minuit UTC : un morceau par jour."""
+    out = []
+    while start < end:
+        midnight = datetime.combine(start.date() + timedelta(days=1), datetime.min.time(), UTC)
+        out.append((start, min(midnight, end)))
+        start = out[-1][1]
     return out
 
 
-def known_days(state: dict[str, Any] | None, cycle: str) -> dict[date, DayCounts]:
-    """Les jours complets déjà relevés dans ce cycle (`state.days`, des nombres seulement)."""
+def to_read(state: dict[str, Any] | None, cycle: str, start: datetime, now: datetime):
+    """La fenêtre de journaux encore jamais lue : de `read_until` (même cycle) à `now` moins
+    les dernières minutes, jamais plus loin qu'un jour en arrière (rétention, 24 h par requête)."""
+    end = (now - LAG).replace(second=0, microsecond=0)
+    begin = max(start, end - RETENTION)
+    if state and state.get("cycle") == cycle and state.get("read_until"):
+        with contextlib.suppress(TypeError, ValueError):
+            begin = max(begin, datetime.fromisoformat(state["read_until"]))
+    return begin, end
+
+
+def collect(
+    api: Api, refs: list[str], begin: datetime, end: datetime
+) -> tuple[dict[date, DayCounts], Routes]:
+    """Les compteurs de la fenêtre [begin, end), par jour et par source, tous projets."""
+    days: dict[date, DayCounts] = {}
+    routes: Routes = {}
+    for lo, hi in windows(begin, end):
+        total = DayCounts(span=0.0)
+        for ref in refs:
+            counted, by_route = api.counts(ref, lo, hi)
+            total = total + counted
+            routes = add_routes(routes, by_route)
+        days[lo.date()] = days[lo.date()].then(total) if lo.date() in days else total
+    return days, routes
+
+
+def known(state: dict[str, Any] | None, cycle: str) -> tuple[dict[date, DayCounts], Routes]:
+    """Ce que les relevés précédents de ce cycle ont lu (`state.days`, `state.routes`)."""
     if not state or state.get("cycle") != cycle:
-        return {}
-    out = {}
+        return {}, {}
+    days = {}
     for key, values in (state.get("days") or {}).items():
         try:
-            out[date.fromisoformat(key)] = DayCounts(*(int(v) for v in values))
+            days[date.fromisoformat(key)] = DayCounts.load(values)
         except (TypeError, ValueError):
             continue
+    routes = {
+        str(k): [int(x) for x in v]
+        for k, v in (state.get("routes") or {}).items()
+        if isinstance(v, list) and len(v) == 5
+    }
+    return days, routes
+
+
+def merge_days(old: dict[date, DayCounts], new: dict[date, DayCounts]) -> dict[date, DayCounts]:
+    out = dict(old)
+    for d, c in new.items():
+        out[d] = out[d].then(c) if d in out else c
     return out
 
 
@@ -492,7 +663,7 @@ def read_state(client: Any) -> tuple[dict[str, Any] | None, bool]:
     except Exception as exc:  # noqa: BLE001
         print(
             f"État illisible ({type(exc).__name__}) : décision sans état "
-            "(le plus haut seuil franchi, redit chaque jour), tout le cycle relu."
+            "(le plus haut seuil franchi, redit chaque jour), dernières 24 h lues, reste extrapolé."
         )
         return None, False
     row = rows[0] if rows else {}
@@ -529,22 +700,39 @@ def run(
     start, end = cycle_bounds(now)
     cycle = start.date().isoformat()
     state, sober_was = read_state(client) if client is not None else (None, False)
-    known = known_days(state, cycle)
-    days = collect(api, api.project_refs(slug, ref), start, now, known)
-    rows = readings(series(days), limits, start, end, now)
-    total = sum(days.values(), DayCounts(span=0.0))
+    old_days, old_routes = known(state, cycle)
+    begin, until = to_read(state, cycle, start, now)
+    new_days, new_routes = (
+        collect(api, api.project_refs(slug, ref), begin, until) if begin < until else ({}, {})
+    )
+    days = merge_days(old_days, new_days)
+    routes = top_routes(add_routes(old_routes, new_routes))
+    # Octets du pooler notés par la sauvegarde, jours de ce cycle seulement : la nuit du premier
+    # jour d'un cycle est notée (02:40) avant le relevé qui change de cycle (08:15).
+    measured = (state or {}).get("pooler") or {}
+    pooler = {k: v for k, v in measured.items() if k >= cycle}
+    rows = readings(estimate(days, start, end, now, pooler=pooler), limits)
+    total = sum(new_days.values(), DayCounts(span=0.0))
+    elapsed = elapsed_days(start, now)
+    read = sum(min(c.span, elapsed.get(d, 0.0)) for d, c in days.items())
     print(
-        f"Journaux : {len(days)} jour(s) du cycle, {api.log_queries} requête(s) à l'API "
-        f"({len(known)} jour(s) déjà relevé(s)) ; {total.requests} requêtes de la passerelle, "
-        f"{max(0, total.requests - total.sized - total.refused)} sans taille, "
-        f"{total.refused} refusées (402)."
+        f"Journaux : {begin:%d/%m %H:%M} → {until:%d/%m %H:%M} lus en {api.log_queries} "
+        f"requête(s) à l'API ({total.requests} requêtes de la passerelle, "
+        f"{max(0, total.requests - total.sized - total.refused)} sans taille, {total.refused} "
+        f"refusées) ; {read:.1f} j lus sur {sum(elapsed.values()):.1f} j de "
+        "cycle, le reste extrapolé."
     )
     for r in rows:
         print(f"{r.metric.label} (estimation) : {' · '.join(describe(r))}")
+    for line in route_lines(routes, 5):
+        print(f"  {line}")
     decision = decide(rows, state, cycle, sober_was=sober_was, now=now)
-    decision.state["days"] = {
-        d.isoformat(): c.encode() for d, c in sorted(days.items()) if d < now.date()
-    }
+    decision.state.update(
+        days={d.isoformat(): c.store() for d, c in sorted(days.items())},
+        routes=routes,
+        read_until=max(begin, until).isoformat(),
+        pooler=pooler,
+    )
     print(
         f"Cycle {start:%d/%m} → {end:%d/%m} · mode sobre : {'oui' if decision.sober else 'non'} · "
         f"à annoncer : {[f'{r.metric.key} {t} %' for r, t in decision.alerts] or 'rien'}"
@@ -554,7 +742,7 @@ def run(
     # L'e-mail d'abord : un seuil n'est noté « prévenu » dans l'état qu'une fois l'e-mail parti
     # (`notify` rend False s'il a échoué), sinon il serait perdu pour tout le cycle.
     if decision.alerts:
-        mail = message(decision, rows, end, slug, sober_written=state is not None)
+        mail = message(decision, rows, end, slug, sober_written=state is not None, routes=routes)
         if notify(mail.subject, mail.text, mail.html) is False:
             print("Alerte de quota non envoyée : état inchangé, elle repartira au prochain relevé.")
             return 1
@@ -563,21 +751,64 @@ def run(
     return 0
 
 
+def report(client: Any, now: datetime | None = None) -> int:
+    """Les sources du cycle telles que les relevés les ont lues : l'état seul, aucune requête
+    aux journaux (règle « ne pas interroger les logs en boucle », docs/REGLES.md)."""
+    now = now or datetime.now(UTC)
+    start, _ = cycle_bounds(now)
+    state, _ = read_state(client)
+    days, routes = known(state, start.date().isoformat())
+    if not days:
+        print("Rien de relevé dans ce cycle (état vide ou illisible).")
+        return 0
+    lus = sum(c.span for c in days.values())
+    print(
+        f"Cycle du {start:%d/%m} : {len(days)} jour(s), {lus:.1f} j de journaux lus, "
+        f"jusqu'au {state.get('read_until', '?')}."
+    )
+    for d, c in sorted(days.items()):
+        print(
+            f"  {d:%d/%m} lu {100 * c.span:.0f} % : {c.requests} requêtes · egress ≈ "
+            f"{edge_bytes(c) / 1e6:.0f} Mo (sans pooler) · logs ≈ {log_bytes(c) / 1e6:.0f} Mo"
+        )
+    pooler = (state or {}).get("pooler") or {}
+    if pooler:
+        print(
+            "  pooler (mesuré par la sauvegarde) : "
+            + ", ".join(f"{k[5:]} {float(v) / 1e6:.0f} Mo" for k, v in sorted(pooler.items()))
+        )
+    for line in route_lines(routes, TOP_ROUTES):
+        print(f"  {line}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
         "--dry-run", action="store_true", help="relevé et décision au journal seulement"
     )
+    ap.add_argument(
+        "--report", action="store_true", help="sources du cycle lues dans l'état, sans journaux"
+    )
     args = ap.parse_args(argv)
+    client = None
+    if os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+        from supabase import ClientOptions, create_client
+
+        client = create_client(
+            os.environ["SUPABASE_URL"],
+            os.environ["SUPABASE_SERVICE_ROLE_KEY"],
+            options=ClientOptions(headers={"X-Client-Info": "kairo-quota-guard"}),
+        )
+    if args.report:
+        if client is None:
+            print("--report lit l'état en base : SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY requis.")
+            return 1
+        return report(client)
     token = os.environ.get("SUPABASE_ACCESS_TOKEN")
     if not token:
         print("Pas de SUPABASE_ACCESS_TOKEN : relevé du quota Supabase désactivé (docs/egress.md).")
         return 0
-    client = None
-    if os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
-        from supabase import create_client
-
-        client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     from cron import email_owner
 
     try:

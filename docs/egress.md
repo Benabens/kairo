@@ -28,6 +28,84 @@ Les journaux (2,17 Go / 1 Go) viennent pour 83 % du même sondage (une entrée p
 après la 230), l'egress attendu est de l'ordre de 1 Go/mois, journaux ≈ 0,1 Go : l'offre gratuite
 suffit. Pro (25 $/mois, 250 Go) ne sert qu'à rouvrir la base avant le 13/12.
 
+## 3e passe (05/12) : sauvegarde incrémentale, mémoire du scan, journaux lus une fois
+
+Relevé du 05/12 (cycle 13/11 → 13/12) : egress 5,6 / 5 Go, ingestion de logs 2,2 / 1 Go, **lecture
+de logs 175,8 / 100 Go**, base 0,26 / 0,5 Go ; API en 402 jusqu'au 13/12. Exigence de Ben : **zéro
+perte de qualité** (fraîcheur et couverture du scan, classement, vitesse de l'app, MCP) ; ce qui
+dégraderait n'est pas fait, il est listé. Plan et état : `docs/plans/egress-passe3.md`.
+
+| Poste | Avant (mesuré) | Après | Mesuré ou estimé | Effet |
+|---|---|---|---|---|
+| Sauvegarde de nuit | légère ≈ 21 Mo/nuit (réseau Railway, nuit du 05/12) + complète ≈ 150 Mo/mois ≈ **0,8 Go/mois** | incrémentale ≈ 1-4 Mo/nuit, une légère toutes les 7 nuits, complète mensuelle : ≈ **0,3 Go/mois** (**−0,5**) | légère mesurée ; incrémentale estimée (`pg_stat_user_tables` sur 159 jours : ≈ 6 % des offres et des lectures écrites par jour, le reste < 0,3 Mo/j), mesurée à la 1re nuit | au déploiement (1re nuit : légère, faute d'état ; ensuite incrémentale) |
+| Ingestion du scan (`db._fetch_by`) | 21 Mo/j avant la 233 (7 064 offres revues le 28/11), ≈ 4 Mo/j après | ≈ 0,4 Mo/j (**−0,1 Go/mois**) | PostgREST local : 30 offres revues, 21 041 octets lus sans mémoire, 7 avec | après la 235 + bucket `kairo-scan-memory` (13/12) |
+| Lecture des journaux (« Log Query ») | 175,8 Go sur le cycle (garde-fou sans état relisant tout le cycle chaque matin) | ≈ 2-5 Go/mois, ≈ 0,3 après la 230 | estimé (un jour de journaux relu par jour) | au déploiement (`kairo-digest`, 08:15) |
+| Ingestion des journaux | 2,2 Go (83 % : sondage des workers) | ≈ 0,4 Go/mois après la 230 (brief A) ; +≈ 30 Mo/mois d'en-tête `X-Client-Info` | estimé | 230 + `KAIRO_LISTEN_DB_URL` (13/12) |
+| Cache Vercel (offres, entreprises, leviers, guides) | ≈ 25 pages de l'app par jour (Web Analytics, 15-28/11 : 350 vues), texte d'une offre 5,6 Ko en moyenne | **non fait** : < 0,01 Go/mois à gagner (ci-dessous) | mesuré | — |
+
+**Total attendu après le 13/12** (230 à 235 appliquées) : sauvegarde ≈ 0,3 + workers ≈ 0,05 + scraper
+≈ 0,1 + app/MCP/sentinelle < 0,5 ≈ **0,6-1 Go/mois d'egress**, journaux ≈ 0,4 Go/mois ingérés et
+≈ 0,3-5 Go/mois lus : largement dans l'offre gratuite. Vitesse : rien ne change côté app ; le scan
+relit ≈ 90 % de lignes en moins (un aller-retour de quelques millisecondes au lieu de ~90 lots de 80).
+
+### Sauvegarde incrémentale
+
+`docs/BACKUP.md` § Incrémentales : chaîne base (complète ou légère) + au plus 6 incrémentales, état
+des clés en clair dans le bucket (empreintes, aucune donnée), reprise base + incrémentales testée en
+local à l'identique (`scraper/tests/test_backup_incr_db.py`). Les octets lus chaque nuit sont mesurés
+dans le conteneur et donnés au garde-fou (`quota_guard.pooler`), qui ne les devine plus.
+
+### Mémoire du scan
+
+`scraper/scan_memory.py` + migration 235. L'ingestion relisait chaque offre que le scan revoyait (la
+ligne et la lecture du compte, ~7 000 par jour) pour décider si elle avait changé. Cette décision est
+une fonction pure de ce que le scan apporte et de la ligne en base (`_merge`, `_changed` ; aucune
+horloge). La mémoire garde, pour chaque offre trouvée **inchangée par son empreinte d'upsert** : son
+id, l'empreinte de ce que le scan apportait, l'horizon de la lecture (xmin de l'instantané, pris
+AVANT toute lecture de la passe) et si la lecture du compte avait une valeur. À la passe suivante,
+une offre rapportée à l'identique est envoyée à `kairo_catalogue_delta` (de l'ingress, gratuit), qui
+ne rend que celles à relire : effacées ou devenues invisibles (`gone`), ou dont la ligne ou la
+lecture du compte a été écrite depuis l'horizon, par n'importe qui (`xmin`), ou dont la lecture a
+disparu (`changed`). Les autres reçoivent la décision qu'elles auraient reçue : inchangées.
+
+- **Ce qui n'est jamais retenu** : une ligne écrite (son écriture la fera relire une fois), une
+  ligne rapprochée par adresse ou par clé d'annonce, une ligne reprise par une autre du même lot.
+  L'ordre du lot et la règle « la première fait foi » sont gardés.
+- **Où elle vit** : un fichier par compte (`<compte>.json.gz`, ≈ 2 Mo pour 40 000 offres :
+  identifiants, empreintes, numéros). Sur Railway, dans un bucket **dédié** `kairo-scan-memory`
+  (`KAIRO_MEMORY_S3_*`, rclone ; jamais le bucket des sauvegardes : le scraper n'a pas à pouvoir les
+  effacer) ; sans lui, pas de mémoire (le disque ne survit pas à la passe). Sur le Mac,
+  `~/.cache/kairo/scan-memory`. Deux passes en même temps (scan, saison) : fusion entrée par entrée,
+  chacune revérifiée par la base avant de servir.
+- **Repli** : mémoire perdue ou illisible, migration 235 absente, base muette sur la vérification →
+  tout est relu comme avant, et la mémoire se refait. `KAIRO_SCAN_MEMORY=0` l'éteint. Entrées non
+  revues depuis 30 jours oubliées.
+- **Elle repart de zéro** (relecture du 05/12) quand le code qui décide change (empreinte de
+  `db.py`, `personal.py` et des colonnes du classement : une passe relit tout, une fois, après un
+  déploiement qui touche `db.py`) ou quand la base change (projet de `SUPABASE_URL`). La 235 fait
+  relire toute entrée dont l'horizon est plus loin que le prochain numéro de transaction (retour
+  dans le temps, PITR, reprise). Une lecture qui ne porte que des textes vides compte comme une
+  lecture : son effacement fait relire.
+- Limite connue : l'appartenance au propriétaire (`kairo_owner_id`) qui changerait ne fait pas
+  relire (elle ne change jamais). Tests : `scraper/tests/test_scan_memory_rest.py` (PostgREST local :
+  offre intacte non relue ; faits retouchés, note changée, lecture effacée, offre effacée → relue et
+  même décision qu'avant ; apport changé ; mémoire perdue ; 235 absente ; bucket dédié sur Railway).
+- Non fait : la lecture des notes réutilisables avant le scoring (`fetch_scored_opportunities`,
+  colonnes courtes) et `known_urls` (adresses des connecteurs) : quelques Mo par jour, même
+  mécanisme possible plus tard si le garde-fou les montre en tête (`quota_guard.py --report`).
+
+### Cache Vercel : non fait, et pourquoi
+
+Les écrans visés (offres, entreprises, leviers) lisent des **lectures du compte** (note, suivi,
+leviers de la personne) : un cache partagé servirait à l'un ce que la RLS et le paywall réservent à
+l'autre ; par compte, il ne partage rien (≈ 25 pages vues par jour en tout). Seul le texte d'une
+offre est commun (5,6 Ko en moyenne, 9 Ko au 90e centile, 23 480 offres) : même à 25 fiches ouvertes
+par jour, ≈ 4 Mo/mois. Il est écrit par le scraper, qui n'a aucun moyen d'invalider un cache Vercel
+sans une route de revalidation authentifiée de plus. Les guides du MCP sont dans le code, sans
+lecture de base ; le MCP tourne sur Railway, hors du cache de Vercel. Gain < 0,01 Go/mois contre
+un risque de fuite et de texte périmé : refusé (exigence « zéro perte de qualité »). Les vrais
+postes de l'app ont été traités par le brief B (`shell_bundle`, `inbox_view`, perf #200-#202).
+
 ## egress-max (02/12) : classement incrémental, texte par empreinte, écritures sans renvoi
 
 Brief `kairo-egress-max` : réduire encore, sans rien perdre (fraîcheur, couverture, classement, vitesse,
@@ -42,7 +120,7 @@ Octets bruts (JSON) ; le gzip, demandé par `httpx` et `fetch`, divise le réel 
 | Passe 2 (élection des doublons) | 6,5 Mo par passe, 3-7 passes/j ≈ 0,6-1,4 Go/mois | sautée quand rien de ce qu'elle lit n'a bougé (passe du résumé, saisons sans scan) : **-0,2 à -0,6 Go/mois** (estimé) | `kairo_cluster_digest` + `rank_state` (233) |
 | Ingestion (`db._fetch_by`) | 21 Mo/j (7 064 annonces revues le 28/11) ; texte = 5,7 Ko sur 7,1 Ko par ligne | **-0,5 Go/mois** (texte remplacé par son md5) | `description_md5` (233) ; une ligne dont le texte n'a pas changé est écrite sans lui |
 | Écritures du scraper (renvoi des lignes) | chaque ligne écrite revenait entière (texte compris) | **-0,05 à -0,15 Go/mois** (estimé) | `returning=minimal`, ou `id,dedupe_hash` seulement pour le catalogue ; sans migration, effet dès le déploiement |
-| Sauvegarde | 6 Mo lus par nuit légère (01/12) contre 111-205 Mo | déjà fait (#213) | rien à refaire |
+| Sauvegarde | légère : **≈ 21 Mo** lus par nuit (mesuré le 05/12 ; 6 Mo estimés le 01/12) contre 111-205 Mo | incrémentale (3e passe, ci-dessous) | — |
 | Garde-fou | seuils 60/80 | **50/80** | fait par la PR #217 (`egress-garde-v1`), pas ici |
 
 **Total** : ≈ 8-11 Go/mois bruts en moins (≈ 1-2 Go/mois réels après gzip), le premier poste restant
@@ -94,7 +172,7 @@ L'ordre des postes, lui, ne change pas, ni les gains relatifs.
 | 1 | Classement planifié, passe 3 par compte (`rerank.py --all` : `my_opportunity`, 20 colonnes, ~43 k lignes ≈ 37 Mo par compte) | scan 06:00 + résumé 08:15, sur ~5 comptes avec profil | 2 × 5 × 37 ≈ **370 Mo** | 2 × (1 + abonnés) × 37 ≈ **75 Mo** (propriétaire seul) | seuls les comptes qui ont accès (même règle que `kairo_has_access`) |
 | 2 | Quasi-doublons à chaque ingestion (`db.collapse_fuzzy_duplicates`, toute la vue AVEC description ≈ 70 Mo) | ingestion du scan + passes saison qui trouvent du neuf (jusqu'à 6) | 2 à 6 × 70 ≈ **140-420 Mo** | 2 à 6 × ~3 Mo ≈ **6-18 Mo** | RPC `catalogue_fuzzy_candidates()` (231) : seules les offres dont titre + société reviennent ≥ 2 fois, sans texte (longueur seulement) ; le texte du seul gagnant à la fusion |
 | 3 | Classement des passes saison (`rerank.py --stale-facts`, compte du scan) | 5 par jour | 5 × 37 ≈ **185 Mo** | 0 à 2 × 37 ≈ **0-75 Mo** | `--if-changed` : sans annonce relue ni doublon déplacé, la passe 3 est sautée |
-| 4 | Sauvegarde nocturne (`pg_dump` de toute la base par le pooler) | 1 par nuit | **150-175 Mo** | 5-8 Mo + 175 Mo / 30 ≈ **11-14 Mo** | légère chaque nuit (catalogue réduit aux offres dont une table dépend), complète une fois par mois (`docs/BACKUP.md` § Complète et légère) |
+| 4 | Sauvegarde nocturne (`pg_dump` de toute la base par le pooler) | 1 par nuit | **150-175 Mo** | 5-8 Mo + 175 Mo / 30 ≈ **11-14 Mo** | légère chaque nuit (catalogue réduit aux offres dont une table dépend), complète une fois par mois (`docs/BACKUP.md` § Complète, légère, incrémentale) |
 | 5 | Doublons du classement (`refresh_duplicates` : identifiants des offres décrites, en plus des grappes) | ~8 par jour | 8 × ~2 Mo ≈ **16 Mo** | ≈ **0,5 Mo** | lit les offres SANS description (une poignée), le reste s'en déduit |
 | 6 | MCP `meilleures_offres` avec offres suivies exclues (5 000 lignes de classement à chaque appel) | quelques appels par jour | ~5 × 4 Mo ≈ **20 Mo** | ~5 × 0,1 Mo ≈ **0,5 Mo** | suivies lues d'abord, classement par fenêtres de 50-250 lignes, arrêt dès qu'il y a assez d'offres |
 | 7 | Mon CV, attente d'une proposition (tout le CV toutes les 8 s) | ~10-20 relectures par proposition | ~3-5 Mo | ~0,1 Mo | `read("cv-queue")` : les 6 colonnes de la file pour les seules lignes en attente |
@@ -187,21 +265,36 @@ Taille de la base et comptes actifs (MAU) ne sont plus relevés : aucune route v
 (`/analytics/endpoints/metrics`, Prometheus, répond 402 tant que la base est bloquée ; à essayer
 après le 13/12). La base fait ≈ 0,17 Go sur 0,5 Go au 01/12.
 
-État du relevé : `kairo_config.quota_guard` (cycle, seuils déjà annoncés, dernier relevé, et les
-compteurs des jours complets du cycle déjà lus, `days` ; des nombres seulement). Base injoignable
-(402) ou migration 232 absente : l'état ne se lit pas ; le relevé relit alors **tout le cycle**
-dans les journaux, décide **sans état** et redit chaque matin le plus haut seuil franchi de chaque
-mesure (un e-mail par jour au plus) : mieux vaut un rappel quotidien qu'un seuil raté. Le drapeau
-ne s'écrit pas ; l'e-mail le dit et demande de poser `KAIRO_SOBER_MODE=1` (§ Contrat). Avec état,
-un seuil n'est noté « prévenu » qu'une fois l'e-mail parti (un envoi raté repart au relevé
+État du relevé : `kairo_config.quota_guard` (cycle, seuils déjà annoncés, dernier relevé ; `days` :
+les compteurs de chaque jour du cycle avec la part du jour lue ; `read_until` : la dernière minute lue ;
+`routes` : le cumul du cycle par source ; `pooler` : les octets lus chaque nuit par la sauvegarde,
+écrits par `nightly.sh` ; des nombres et des noms de routes seulement). **Chaque minute des journaux
+est lue une seule fois** (depuis le 05/12) : un relevé lit `[read_until, maintenant − 5 min]`, coupé à
+minuit, au plus les 23 h 50 que garde encore l'API ; ce qu'aucun relevé n'a lu (relevés manqués,
+rétention dépassée) est extrapolé au rythme lu. Base injoignable (402) ou migration 232 absente :
+l'état ne se lit pas ; le relevé lit **les dernières 24 h seulement** (avant le 05/12 : tout le cycle,
+chaque matin — l'origine des 175,8 Go de « Log Query » de novembre, § Journaux), décide **sans état**
+et redit chaque matin le plus haut seuil franchi de chaque mesure (un e-mail par jour au plus). Le
+drapeau ne s'écrit pas ; l'e-mail le dit et demande de poser `KAIRO_SOBER_MODE=1` (§ Contrat). Avec
+état, un seuil n'est noté « prévenu » qu'une fois l'e-mail parti (un envoi raté repart au relevé
 suivant, la passe rougit).
 
-Coût du relevé : 3 appels à l'API de gestion + 2 requêtes de journaux (hier, aujourd'hui) avec
-état ; sans état, une requête de journaux par jour du cycle (jusqu'à 31). Hors quota du projet.
-L'API des journaux accepte 10 requêtes par minute (`x-ratelimit-*`, mesuré le 01/12) à ~4 s
-chacune : le relevé attend la fenêtre annoncée, tout le cycle se relit en 2 à 3 min (essai du
-01/12 : 19 jours, 2 min 34 s ; délai de l'étape : 6 min). Plus 2 requêtes PostgREST (lecture +
-écriture d'une ligne).
+**Par source** (compteur quotidien, 05/12) : la même requête groupe les journaux par route
+(`rest:<table>`, `rpc:<fonction>`, `auth:<route>`, stockage…), rôle (celui du jeton) et client
+(`X-Client-Info`, sinon l'agent HTTP coupé au premier « / »). Les services Railway se nomment
+`kairo-<service>` (`db.client_label`, d'après `RAILWAY_SERVICE_NAME` ; `kairo-mac` sur le Mac) ; le
+garde-fou lui-même, `kairo-quota-guard`. Les 40 sources les plus lourdes du cycle sont gardées dans
+l'état (le reste en « autres »), les 5 premières vont au journal de la passe et à l'e-mail d'alerte
+(« Sources les plus lourdes »). Les lire sans rien coûter :
+`cd scraper && bwsr all -- uv run python quota_guard.py --report` (l'état seul, **aucune requête de
+journaux**). Cet en-tête ajoute ≈ 20 octets par requête aux journaux (≈ 30 Mo/mois au volume de
+novembre, ≈ 5 Mo après la 230) : le prix de savoir qui consomme.
+
+Coût du relevé : 3 appels à l'API de gestion + 1 à 2 requêtes de journaux (la fenêtre non lue, coupée à
+minuit) ; sans état, 2. Ces requêtes **comptent** dans le « Log Query » du projet (octets lus, 100 Go
+par mois sur l'offre gratuite) : ≈ un jour de journaux relu par jour, ≈ 2-5 Go/mois au volume de
+novembre, ≈ 0,3 après la 230. L'API des journaux accepte 10 requêtes par minute (`x-ratelimit-*`,
+mesuré le 01/12) à ~4 s chacune. Plus 2 requêtes PostgREST (lecture + écriture d'une ligne).
 
 ### Source des chiffres (à savoir avant d'y toucher)
 
@@ -234,9 +327,10 @@ pooler (`pg_dump` de la sauvegarde). D'où, par jour :
 
 - **egress** = (réponses à taille connue + 402) × 500 o + corps connus + réponses sans taille ×
   24 000 o + pooler du jour ;
-- **pooler** = 160 Mo/jour jusqu'au 30/11 (sauvegarde complète chaque nuit, RX Railway mesuré
-  111-205 Mo), 17 Mo/jour depuis le 01/12 (légère + une complète par mois, estimé) ;
-  `KAIRO_POOLER_EGRESS_MB_DAY` remplace les deux ;
+- **pooler** = ce que la sauvegarde de la nuit a mesuré (`quota_guard.pooler.<jour>`, écrit par
+  `nightly.sh` depuis le 05/12, une fois la 232 appliquée), sinon `KAIRO_POOLER_EGRESS_MB_DAY`, sinon
+  160 Mo/jour jusqu'au 30/11 (complète chaque nuit, RX Railway mesuré 111-205 Mo) et 17 Mo/jour
+  depuis le 01/12 (estimé ; mesuré le 05/12 : ≈ 21 Mo par légère, ≈ 1-4 Mo par incrémentale) ;
 - **logs** = texte brut des journaux × 0,46.
 
 Calibration : du 13 au 29/11, le tableau de bord disait 5,55 Go d'egress et 2,17 Go de logs ; les
@@ -324,6 +418,26 @@ journal applicatif en base.
 | Relevé du quota | 2 req/jour | — | ce brief |
 | Postgres | faible (réglages par défaut, ci-dessous) | rien à couper | ce brief |
 
+### Journaux : ce qui gonfle l'ingestion et la lecture (05/12)
+
+**Ingestion (2,2 Go / 1 Go au 05/12).** Une entrée de passerelle par requête HTTP ; 83 % des requêtes
+du 28/11 étaient le sondage des files par les workers (`llm_job`, `copilot_run`, `apply_job_claim`),
+réglé à la source par la 230 et le réveil par la base (`KAIRO_LISTEN_DB_URL`, brief A) : rien ne change
+avant le 13/12. Pendant le 402, l'échantillon du 05/12 (26 requêtes en 10 min) montre surtout
+`auth:token · anon · node` : le rafraîchissement de session de l'app, refusé, retenté à chaque page ;
+il s'arrête de lui-même quand la base rouvre. `copilot_run` a disparu (retrait du copilote, 03/12).
+
+**Lecture (« Log Query » 175,8 Go / 100 Go).** Facturée aux octets que lisent les requêtes sur les
+journaux. Presque tout vient du garde-fou : base en 402 et migration 232 absente, il n'avait pas
+d'état et relisait **tout le cycle** chaque matin, avec une requête qui lisait le texte entier de
+chaque entrée (`toString(log_attributes)`, `event_message`) : 20 à 23 requêtes par jour du 02 au
+05/12 (1,70 M de requêtes de la passerelle relues le 02/12), plus les essais de mise au point du 01/12.
+Corrigé à la source le 05/12 : chaque minute lue une fois (`read_until`), sans état les dernières 24 h
+seulement, colonnes nommées et regroupées par source dans la base des journaux (§ Garde-fou) ;
+≈ 2-5 Go/mois de lecture au volume de novembre, ≈ 0,3 après la 230. Les agents ne relancent pas de
+requêtes de journaux en boucle (`docs/REGLES.md`). Rétention d'un jour depuis le 05/12 : une erreur
+de lecture ne se rattrape pas, elle s'extrapole.
+
 ### Sentinelle : écrans de l'abonné toutes les 4 h
 
 `pages` (8 écrans) et `wishlist` passent de chaque heure à une fois toutes les 4 h
@@ -358,6 +472,11 @@ select rolname, rolconfig from pg_roles
 where rolname in ('postgres', 'anon', 'authenticated', 'service_role', 'authenticator')
   and rolconfig is not null;
 ```
+
+**Vérifié le 05/12/2026** (lecture seule, API de gestion, base en 402) : `log_statement = ddl`,
+`log_min_duration_statement = -1`, `log_min_messages = warning`, `log_connections` / `log_disconnections`
+/ `log_duration` éteints, `pgaudit.log = none`, `auto_explain.log_min_duration = 10 s` ; aucun réglage
+de journalisation posé sur un rôle (seulement des délais et `search_path`). Rien à changer.
 
 Si un `log_statement = all`, un `log_min_duration_statement = 0` ou un `pgaudit.log` apparaît :
 `alter role <rôle> reset <réglage>;` (et `log_connections` : `supabase --experimental
