@@ -113,6 +113,19 @@ Jamais une valeur secrète dans un fichier du dépôt ni dans un message. Les r�
 | `KAIRO_RECONCILE_APPLY` | `1` (kairo-scan seulement) | variable GitHub du même nom |
 | `ALLOWED_EMAIL` | `${{kairo-llm-worker.ALLOWED_EMAIL}}` — optionnelle, **décision de Ben** | absente sur GitHub : l'enfilement du propriétaire se sautait (comportement d'aujourd'hui, gardé si elle n'est pas posée). Posée, la file du Mac reçoit le rattrapage dès la fin du scan au lieu d'attendre le lendemain matin. |
 
+Mémoire du scan (`kairo-scan` et `kairo-season` ; `docs/egress.md` § Mémoire du scan) : bucket
+Railway **dédié** `kairo-scan-memory` (pas `kairo-backups` : le scraper ne doit pas pouvoir effacer
+les sauvegardes), à créer avec la migration 235 (13/12). Sans ces variables, pas de mémoire : tout
+est relu comme avant.
+
+| Variable | Valeur |
+|---|---|
+| `KAIRO_MEMORY_S3_ENDPOINT` | `${{kairo-scan-memory.ENDPOINT}}` |
+| `KAIRO_MEMORY_S3_BUCKET` | `${{kairo-scan-memory.BUCKET}}` |
+| `KAIRO_MEMORY_S3_ACCESS_KEY_ID` | `${{kairo-scan-memory.ACCESS_KEY_ID}}` |
+| `KAIRO_MEMORY_S3_SECRET_ACCESS_KEY` | `${{kairo-scan-memory.SECRET_ACCESS_KEY}}` |
+| `KAIRO_MEMORY_S3_REGION` | `${{kairo-scan-memory.REGION}}` |
+
 Optionnelles, absentes sur GitHub aussi (défauts du code) : `JSEARCH_API_KEY`,
 `KAIRO_ALERT_MAX_MAILS`, `KAIRO_MAX_NEW_SCORES`, `KAIRO_MAX_RESCORE_STALE`,
 `KAIRO_AGGREGATOR_MAX_AGE_DAYS`.
