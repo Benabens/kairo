@@ -15,6 +15,7 @@ WEEK = {
     "profil_rempli": 8,
     "abonnes": 3,
     "offre_notee": 3,
+    "offre_retenue": 2,
     "candidature": 2,
     "assistant_connecte": 1,
     "payants_aujourd_hui": 3,

@@ -7,6 +7,9 @@
 -- Le haut de l'entonnoir (visites de la landing, de /login) vit dans Vercel Web Analytics, les sessions
 -- Checkout ouvertes puis abandonnées dans Stripe : docs/ANALYTICS.md dit où lire chaque marche.
 --
+-- « Offre notée » = le worker a noté au moins une offre pour le compte (automatique, sans action de la
+-- personne : dit que la notation a démarré). « Offre retenue » = au moins une offre gardée dans le suivi
+-- (une ligne `application`, quel que soit son statut) : le premier vrai geste sur une offre.
 -- « Assistant connecté » = un consentement OAuth accordé à un client MCP (auth.oauth_consents, serveur
 -- OAuth de Supabase), même révoqué depuis.
 -- Lecture : propriétaire ou clé service (`select public.kairo_funnel();`, `scraper/funnel.py`).
@@ -42,9 +45,10 @@ begin
                     where s.user_id = a.id and s.status in ('active', 'trialing', 'past_due')
                       and not coalesce(s.cancel_at_period_end, false)) as paying_now,
            exists (select 1 from public.opportunity_user o where o.user_id = a.id and o.score is not null) as scored,
+           exists (select 1 from public.application x where x.user_id = a.id) as kept,
            exists (select 1 from public.application x
                     where x.user_id = a.id and (x.applied_at is not null or x.submitted_at is not null)) as applied,
-           exists (select 1 from auth.oauth_consents c where c.user_id = a.id and c.granted_at is not null) as mcp,
+           exists (select 1 from auth.oauth_consents c where c.user_id = a.id) as mcp,
            exists (select 1 from public.subscription s
                     where s.user_id = a.id and s.stripe_subscription_id is not null
                       and (s.status = 'canceled' or coalesce(s.cancel_at_period_end, false))) as cancelled
@@ -62,6 +66,7 @@ begin
                'abonnes', count(*) filter (where subscribed),
                'payants_aujourd_hui', count(*) filter (where paying_now),
                'offre_notee', count(*) filter (where scored),
+               'offre_retenue', count(*) filter (where kept),
                'candidature', count(*) filter (where applied),
                'assistant_connecte', count(*) filter (where mcp),
                'resilies', count(*) filter (where cancelled)) as w

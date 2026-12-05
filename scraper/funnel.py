@@ -9,7 +9,7 @@ identifiant ni une adresse ; le propriétaire est exclu. Ajoute, si une clé Str
 (`STRIPE_RESTRICTED_KEY_LIVE`, lecture seule), les sessions Checkout ouvertes / payées / abandonnées
 sur la même période : la marche « paywall → paiement » que la base ne voit pas. Le haut de
 l'entonnoir (visites de la landing, de /login) est dans Vercel Web Analytics.
-Une requête par lancement : rien ne boucle (egress).
+Un appel à la base par lancement (egress), quelques pages Stripe au plus : rien ne boucle.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ STEPS = (
     ("profil_rempli", "profil rempli"),
     ("abonnes", "abonnés"),
     ("offre_notee", "offre notée"),
+    ("offre_retenue", "offre retenue"),
     ("candidature", "candidature"),
     ("assistant_connecte", "assistant"),
     ("payants_aujourd_hui", "payants auj."),

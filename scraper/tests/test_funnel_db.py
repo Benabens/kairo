@@ -61,6 +61,23 @@ def test_each_step_counts_only_the_accounts_that_reached_it_and_never_the_owner(
         (a, b),
     )
     cur.execute("insert into auth.oauth_consents (user_id) values (%s)", (a,))
+    cur.execute(
+        "insert into public.opportunity (space, kind, title, company, location, url, dedupe_hash,"
+        " description, source) values ('internship', 'internship', 'Stage', 'Acme', 'Paris',"
+        " 'https://jobs.example/funnel', 'funnel-237', 'Texte.', 'custom:funnel-test') returning id"
+    )
+    opp = cur.fetchone()[0]
+    # notée par le worker pour a et b ; a l'a retenue puis y a candidaté
+    cur.execute(
+        "insert into public.opportunity_user (user_id, opportunity_id, score) values (%s, %s, 80),"
+        " (%s, %s, 40)",
+        (a, opp, b, opp),
+    )
+    cur.execute(
+        "insert into public.application (user_id, opportunity_id, status, applied_at)"
+        " values (%s, %s, 'applied', now())",
+        (a, opp),
+    )
     # le propriétaire a tout fait : il ne compte nulle part
     cur.execute(
         "insert into auth.oauth_consents (user_id)"
@@ -76,7 +93,9 @@ def test_each_step_counts_only_the_accounts_that_reached_it_and_never_the_owner(
     assert total(f, "payants_aujourd_hui") == 1
     assert total(f, "resilies") == 1
     assert total(f, "assistant_connecte") == 1
-    assert total(f, "candidature") == 0
+    assert total(f, "offre_notee") == 2
+    assert total(f, "offre_retenue") == 1
+    assert total(f, "candidature") == 1
 
 
 def test_the_output_holds_counts_only_no_identifier_or_address(cur):

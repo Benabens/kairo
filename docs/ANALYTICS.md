@@ -12,7 +12,7 @@ identifiant ni un contenu.
 |---|---|---|
 | Visites de la landing, de `/login` (par page, pays, référent) | Vercel Web Analytics (sans cookie, déjà en place, `PRELAUNCH-AUDIT-2026-10-26-analytics.md`) | Vercel › projets `app` et `kairo-landing` › Analytics |
 | Inscriptions par source (`?ref=`, `utm_*`), onboarding, activée sous 24 h, active à J7 | `launch_stats()` (191) | `select public.launch_stats();` |
-| Inscription → profil rempli → abonnement → offre notée → candidature → assistant connecté → résiliation, **par semaine d'inscription** | `kairo_funnel()` (237) | `cd scraper && bwsr all -- uv run python funnel.py` |
+| Inscription → profil rempli → abonnement → offre notée → offre retenue → candidature → assistant connecté → résiliation, **par semaine d'inscription** | `kairo_funnel()` (237) | `cd scraper && bwsr all -- uv run python funnel.py` |
 | Paywall → Checkout ouvert → payé / abandonné | Stripe (sessions Checkout) | même commande (ligne « Stripe Checkout »), ou Stripe › Paiements |
 
 `kairo_funnel()` : propriétaire ou clé service seulement (`42501` sinon), propriétaire exclu des comptes,
@@ -20,8 +20,11 @@ fonction en lecture (une requête par lancement, aucun sondage). Définitions :
 
 - **profil rempli** = `profile.onboarded_at` posé (fin de `/bienvenue`) ;
 - **abonnés** = a souscrit au moins une fois (`subscription.stripe_subscription_id`) ; **payants auj.** = abonnement
-  actif, non résilié ; **résiliés** = résilié ou résiliation programmée ;
-- **offre notée** = au moins une offre notée pour le compte (`opportunity_user.score`) ;
+  actif, non résilié (y compris `trialing` / `past_due`, qui n'ont pas encore payé) ; **résiliés** = résilié ou résiliation programmée ;
+- **offre notée** = le worker a noté au moins une offre pour le compte (`opportunity_user.score`) : automatique,
+  sans geste de la personne, dit seulement que la notation a démarré ;
+- **offre retenue** = au moins une offre gardée dans le suivi (une ligne `application`, tout statut) : le premier
+  vrai geste sur une offre — c'est la marche « premier usage » à suivre ;
 - **candidature** = au moins une candidature envoyée (`application.applied_at` ou `submitted_at`) ;
 - **assistant** = au moins un consentement OAuth accordé à un client MCP (`auth.oauth_consents`), même révoqué.
 
