@@ -357,7 +357,7 @@ AS $function$
     ('public', 'rate_limit_counter', null, false, null, null, null, 'Compteur interne des limites d''usage.'),
     ('public', 'kairo_internal_account', null, false, null, null, null,
        'Marqueur interne d''exploitation (compte de test ou de service).'),
-    -- Exploitation : l'administration du propriétaire (240, lignes portées ici pour que la 234 appliquée après la 240 les garde)
+    -- Exploitation : l'administration du propriétaire (241, lignes portées ici pour que la 234 appliquée après la 241 les garde)
     ('public', 'account_block', null, false, null, null, null,
        'Suspension d''accès décidée par l''exploitant ; elle est dite à l''écran quand elle s''applique.'),
     ('public', 'mcp_usage_daily', null, false, null, null, null,

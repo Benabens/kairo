@@ -1,5 +1,5 @@
 /**
- * Vue lecture seule (migration 240, ADR 0006) : le cookie, et ce que le middleware laisse passer.
+ * Vue lecture seule (migration 241, ADR 0006) : le cookie, et ce que le middleware laisse passer.
  * La garantie est en base (tests SQL) ; ici, la seconde barrière.
  */
 import { strict as assert } from "node:assert";

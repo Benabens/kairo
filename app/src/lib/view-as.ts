@@ -1,6 +1,6 @@
 /**
  * Vue lecture seule côté serveur (RSC, actions, routes) : le cookie de la requête. Les règles sont
- * dans `view-as-core.ts` ; la garantie, en base (migration 240, docs/adr/0006).
+ * dans `view-as-core.ts` ; la garantie, en base (migration 241, docs/adr/0006).
  */
 import "server-only";
 import { cookies, headers } from "next/headers";

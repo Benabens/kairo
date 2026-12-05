@@ -29,7 +29,7 @@ export function getSupabase(): SupabaseClient {
 }
 
 /**
- * Pendant une vue lecture seule (migration 240), le navigateur porte le jeton du propriétaire. Le
+ * Pendant une vue lecture seule (migration 241), le navigateur porte le jeton du propriétaire. Le
  * bandeau de la vue pose `data-kairo-read-only` et `data-kairo-view-as` sur la page : les lectures de
  * PostgREST portent alors l'en-tête de la vue (la base lit comme le compte visé, en lecture seule,
  * après avoir vérifié le jeton du propriétaire) ; toute écriture est refusée ici, sauf le

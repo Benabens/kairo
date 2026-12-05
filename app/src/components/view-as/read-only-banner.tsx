@@ -7,7 +7,7 @@ import "@/styles/view-as.css";
 /**
  * Bandeau de la vue lecture seule, en tête de l'app. Il marque aussi la page (`data-kairo-read-only`,
  * `data-kairo-view-as`) : le client Supabase du navigateur lit alors comme le compte visé et refuse
- * toute écriture (lib/supabase.ts). La garantie reste en base (migration 240).
+ * toute écriture (lib/supabase.ts). La garantie reste en base (migration 241).
  */
 export function ReadOnlyBanner({ userId, email }: { userId: string; email: string }) {
   useLayoutEffect(() => {

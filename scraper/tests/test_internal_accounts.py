@@ -79,7 +79,7 @@ def _client(internal: list[dict] | Exception):
         ],
         "kairo_internal_account": internal,
     }
-    # Aucun compte suspendu (migration 240) : la RPC rend une liste vide.
+    # Aucun compte suspendu (migration 241) : la RPC rend une liste vide.
     no_block = SimpleNamespace(execute=lambda: SimpleNamespace(data=[]))
     return SimpleNamespace(
         kairo_user_id=ME, table=lambda name: _Query(tables[name]), rpc=lambda *_a: no_block

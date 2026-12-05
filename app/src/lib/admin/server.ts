@@ -1,7 +1,7 @@
 /**
  * Administration (/admin) — accès et lectures côté serveur. Deux verrous : ici, `isOwner()` demandé
  * à la base (404 pour tout autre compte) ; en base, chaque RPC `admin_*` refait la garde
- * (`kairo_private.admin_guard`, migration 240). Le client est TOUJOURS celui du propriétaire, même
+ * (`kairo_private.admin_guard`, migration 241). Le client est TOUJOURS celui du propriétaire, même
  * pendant une vue lecture seule (`viewAs: false`).
  */
 import "server-only";

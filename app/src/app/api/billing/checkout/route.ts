@@ -29,7 +29,7 @@ export async function POST(request: Request): Promise<Response> {
     logEvent("warn", "billing_checkout_closed", { userId: me.userId, reason: closed });
     return NextResponse.json({ error: "Le plan Pro n'est pas encore ouvert." }, { status: 503 });
   }
-  // Accès suspendu par l'exploitant (240) : pas de nouvel abonnement tant que dure la suspension.
+  // Accès suspendu par l'exploitant (241) : pas de nouvel abonnement tant que dure la suspension.
   const suspended = await sb.rpc("kairo_access_blocked").then((r) => r.data === true, () => false);
   if (suspended) return NextResponse.json({ error: "Ton accès est suspendu : écris-nous pour en parler." }, { status: 403 });
   const limit = await rateLimit(sb, "billing_checkout");

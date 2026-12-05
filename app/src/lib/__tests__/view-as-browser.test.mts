@@ -1,6 +1,6 @@
 /**
  * Vue lecture seule, côté navigateur (lib/supabase.ts) : les lectures portent l'en-tête de la vue,
- * les écritures n'atteignent jamais le réseau. La garantie reste en base (migration 240).
+ * les écritures n'atteignent jamais le réseau. La garantie reste en base (migration 241).
  */
 import { strict as assert } from "node:assert";
 import { afterEach, beforeEach, describe, it } from "node:test";

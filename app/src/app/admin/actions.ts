@@ -2,7 +2,7 @@
 
 /**
  * Actions de l'administration. Chacune : client du propriétaire (sinon refus), identifiants
- * vérifiés, RPC gardée en base (migration 240) qui journalise. Les mois offerts passent par Stripe
+ * vérifiés, RPC gardée en base (migration 241) qui journalise. Les mois offerts passent par Stripe
  * puis s'inscrivent au journal ; le webhook recopie ensuite l'abonnement en base.
  */
 import { revalidatePath } from "next/cache";

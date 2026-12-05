@@ -4,7 +4,7 @@ Chantier `admin-backoffice` (05-06/12/2026). Une page de l'app réservée au com
 inscrit, qui paie, ce que coûte l'IA de chacun face à ce qu'il rapporte, les travaux d'IA en panne, et
 quelques gestes sur un compte. Glossaire : `CONTEXT.md` § Exploitation. Décision de la vue lecture seule :
 `docs/adr/0006-vue-lecture-seule-par-la-base.md`. Modèle de données : en-tête de
-`supabase/migrations/240_admin_backoffice.sql`.
+`supabase/migrations/241_admin_backoffice.sql`.
 
 ## Qui y entre
 

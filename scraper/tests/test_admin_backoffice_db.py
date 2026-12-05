@@ -1,4 +1,4 @@
-"""Tests SQL de l'administration du propriétaire (migration 240, chantier admin-backoffice).
+"""Tests SQL de l'administration du propriétaire (migration 241, chantier admin-backoffice).
 
 - Toute RPC d'administration refuse un compte tiers et un visiteur ; seul le propriétaire passe.
 - La liste des comptes agrège coût IA, candidatures, offres notées, appels MCP et travaux, sans
@@ -27,8 +27,8 @@ from tests.pgtenancy import OWNER_ID, as_admin, as_anon, as_owner, as_service, a
 
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 SQL = Path(__file__).resolve().parents[2] / "supabase"
-MIGRATION = SQL / "migrations/240_admin_backoffice.sql"
-ROLLBACK = SQL / "rollback/240_admin_backoffice_down.sql"
+MIGRATION = SQL / "migrations/241_admin_backoffice.sql"
+ROLLBACK = SQL / "rollback/241_admin_backoffice_down.sql"
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
 ADMIN_CALLS = [
@@ -483,7 +483,7 @@ def test_les_appels_mcp_se_comptent_par_jour(db, people):
 # ------------------------------------------------------------------------------------------------
 # Retour arrière
 # ------------------------------------------------------------------------------------------------
-def test_le_retour_arriere_rend_l_etat_d_avant_puis_la_240_se_rejoue(db, people):
+def test_le_retour_arriere_rend_l_etat_d_avant_puis_la_241_se_rejoue(db, people):
     psycopg = pytest.importorskip("psycopg")
     cur = db.cursor()
     alice = people["alice"]

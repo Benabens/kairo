@@ -1,6 +1,6 @@
 /**
  * Vue lecture seule (« voir l'app comme ce compte ») — règles pures, partagées par le middleware,
- * le client Supabase du serveur et la page /admin. La garantie est en base (migration 240,
+ * le client Supabase du serveur et la page /admin. La garantie est en base (migration 241,
  * docs/adr/0006) : l'en-tête `x-kairo-view-as` n'a d'effet que sur un jeton du propriétaire, et la
  * transaction passe alors en lecture seule. Ici : le cookie qui porte la vue, et le refus des
  * écritures par le middleware (deuxième barrière, message clair).

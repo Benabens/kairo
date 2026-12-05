@@ -55,7 +55,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (path.startsWith("/auth/")) return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });
-  // Vue lecture seule (migration 240, docs/adr/0006) : l'en-tête n'a d'effet en base que sur un
+  // Vue lecture seule (migration 241, docs/adr/0006) : l'en-tête n'a d'effet en base que sur un
   // jeton du propriétaire ; pour tout autre compte, il est ignoré. /admin garde le propriétaire.
   const secure = secureRequest(request.headers.get("x-forwarded-proto"), request.headers.get("host"));
   const view = parseViewAs(request.cookies.get(viewAsCookieName(secure))?.value);

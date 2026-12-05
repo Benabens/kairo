@@ -1,6 +1,6 @@
 /**
  * Sortie de la vue lecture seule (formulaire POST du bandeau et de /admin). Le cookie part toujours ;
- * la fermeture s'inscrit au journal quand c'est bien le propriétaire (RPC gardée, migration 240).
+ * la fermeture s'inscrit au journal quand c'est bien le propriétaire (RPC gardée, migration 241).
  * Le middleware laisse passer ce seul POST pendant une vue (lib/view-as-core.ts).
  */
 import { NextResponse, type NextRequest } from "next/server";

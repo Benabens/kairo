@@ -68,7 +68,7 @@ describe("page d'abonnement", () => {
   });
 });
 
-describe("page d'abonnement d'un compte suspendu (240)", () => {
+describe("page d'abonnement d'un compte suspendu (241)", () => {
   it("sans abonnement : la suspension est dite, rien à acheter, pas d'attente de paiement", () => {
     const v = paywallView({ ...base, blocked: true });
     assert.equal(v.kind, "suspended");

@@ -1,4 +1,4 @@
--- 240_admin_backoffice.sql — l'administration du propriétaire (chantier admin-backoffice, 05/12/2026).
+-- 241_admin_backoffice.sql — l'administration du propriétaire (chantier admin-backoffice, 05/12/2026).
 -- ADDITIVE et réversible (retour arrière en bas de ce commentaire). Aucune donnée existante n'est
 -- modifiée ; seules des fonctions sont redéfinies, à corps égal plus la suspension d'accès.
 --
@@ -38,7 +38,7 @@
 --     (`to_regclass`), pour rester juste avant ET après la 234 (retrait du copilote, non appliquée),
 --     qui porte les mêmes deux lignes. Le journal n'y figure pas : pas de colonne de compte.
 --
--- Retour arrière : supabase/rollback/240_admin_backoffice_down.sql (testé : 240 → retour → 240).
+-- Retour arrière : supabase/rollback/241_admin_backoffice_down.sql (testé : 241 → retour → 241).
 
 -- ------------------------------------------------------------------------------------------------
 -- 0. Garde commune
@@ -79,7 +79,7 @@ create index if not exists admin_audit_log_target_idx on public.admin_audit_log 
 alter table public.admin_audit_log enable row level security;  -- aucune politique : personne
 revoke all on table public.admin_audit_log from public, anon, authenticated;
 comment on table public.admin_audit_log is
-  'Journal des actions du propriétaire sur un compte (240). Ajout seulement ; identifiant de compte sans clé étrangère, aucune adresse.';
+  'Journal des actions du propriétaire sur un compte (241). Ajout seulement ; identifiant de compte sans clé étrangère, aucune adresse.';
 
 create or replace function public.admin_audit_frozen()
 returns trigger
@@ -118,7 +118,7 @@ create table if not exists public.account_block (
 alter table public.account_block enable row level security;
 revoke all on table public.account_block from public, anon, authenticated;
 comment on table public.account_block is
-  'Comptes dont le propriétaire a suspendu l''accès (240) : ni app, ni IA, ni e-mail ; rien n''est effacé.';
+  'Comptes dont le propriétaire a suspendu l''accès (241) : ni app, ni IA, ni e-mail ; rien n''est effacé.';
 
 -- La règle d'accès pour un compte donné (worker, middleware, RLS) — même règle que la 140, plus la
 -- suspension. Ordre : le propriétaire d'abord (jamais suspendu), puis la suspension, puis le paywall.
@@ -206,7 +206,7 @@ create table if not exists public.mcp_usage_daily (
 alter table public.mcp_usage_daily enable row level security;
 revoke all on table public.mcp_usage_daily from public, anon, authenticated;
 comment on table public.mcp_usage_daily is
-  'Appels du serveur MCP (HTTP) par compte et par jour UTC (240), comptés depuis rate_limit_counter.';
+  'Appels du serveur MCP (HTTP) par compte et par jour UTC (241), comptés depuis rate_limit_counter.';
 
 -- Chaque passage de `rate_limit_hit('mcp_call')` écrit la ligne du compteur (insertion, ou mise à
 -- jour de `hits`) : un appel = une écriture = un de plus ici.
@@ -324,7 +324,7 @@ begin
       end if;
       return;
     end if;
-    -- Vue lecture seule (240) : jeton du propriétaire + en-tête posé par le serveur de l'app.
+    -- Vue lecture seule (241) : jeton du propriétaire + en-tête posé par le serveur de l'app.
     if (claims ->> 'sub') = public.kairo_owner_id()::text then
       if strpos(coalesce(current_setting('request.headers', true), ''), 'x-kairo-view-as') > 0 then
         viewed := kairo_private.view_as_claims();
@@ -348,7 +348,7 @@ begin
   end if;
 end $$;
 comment on function public.kairo_pre_request() is
-  'PostgREST db-pre-request : rôle kairo_mcp → authenticated seulement avec la preuve du serveur MCP (187) ; vue lecture seule du propriétaire par x-kairo-view-as, claims du compte visé et transaction en lecture seule (240).';
+  'PostgREST db-pre-request : rôle kairo_mcp → authenticated seulement avec la preuve du serveur MCP (187) ; vue lecture seule du propriétaire par x-kairo-view-as, claims du compte visé et transaction en lecture seule (241).';
 
 -- ------------------------------------------------------------------------------------------------
 -- 5. RPC d'administration
@@ -961,7 +961,7 @@ as $$
     ('public', 'rate_limit_counter', null, false, null, null, null, 'Compteur interne des limites d''usage.'),
     ('public', 'kairo_internal_account', null, false, null, null, null,
        'Marqueur interne d''exploitation (compte de test ou de service).'),
-    -- Exploitation : l'administration du propriétaire (240)
+    -- Exploitation : l'administration du propriétaire (241)
     ('public', 'account_block', null, false, null, null, null,
        'Suspension d''accès décidée par l''exploitant ; elle est dite à l''écran quand elle s''applique.'),
     ('public', 'mcp_usage_daily', null, false, null, null, null,
@@ -970,7 +970,7 @@ as $$
   cross join lateral (
     select case when v.t = 'opportunity' then 'added_by' when v.s = 'reseau' then 'owner_id' else 'user_id' end as col
   ) a
-  -- 240 : juste avant comme après la 234 (tables du copilote retirées).
+  -- 241 : juste avant comme après la 234 (tables du copilote retirées).
   where to_regclass(pg_catalog.quote_ident(v.s) || '.' || pg_catalog.quote_ident(v.t)) is not null
 $$;
 

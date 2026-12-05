@@ -1,7 +1,7 @@
 /**
  * Administration du propriétaire (/admin) — règles pures, sans réseau : état de l'abonnement d'un
  * compte, part mensuelle d'un abonnement Stripe, MRR, churn du mois, marge, libellés. Vocabulaire :
- * CONTEXT.md § Exploitation. Les données viennent des RPC gardées de la migration 240 et de Stripe.
+ * CONTEXT.md § Exploitation. Les données viennent des RPC gardées de la migration 241 et de Stripe.
  */
 
 /** 1 € = 1,1206 $ (BCE, taux de référence retenu dans docs/PRICING-COSTS.md). */

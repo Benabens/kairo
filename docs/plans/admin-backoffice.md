@@ -30,13 +30,13 @@ CI verte, prelaunch passé, migrations appliquées en prod, app déployée, `/ad
 de test non propriétaire, page complète pour le propriétaire, « voir comme » sans écriture possible.
 
 ## État
-- 05/12 : contexte lu ; modèle de données et sécurité (migration 240 + retour arrière testé 240 → retour →
-  240, tests base à deux comptes `scraper/tests/test_admin_backoffice_db.py`, worker `routing.py`), ADR 0006.
+- 05/12 : contexte lu ; modèle de données et sécurité (migration 241 + retour arrière testé 241 → retour →
+  241, tests base à deux comptes `scraper/tests/test_admin_backoffice_db.py`, worker `routing.py`), ADR 0006.
   Écart assumé : pas de nouvelle table de coût, `llm_usage` porte déjà tokens + coût + `user_id` par appel.
 - 06/12 : page `/admin` (vue d'ensemble, comptes, à surveiller + rejouer, fiche, journal), vue lecture seule
   (cookie httpOnly + en-tête + base en lecture seule + middleware + client du navigateur), état « suspendu »
   de la page d'abonnement. Banc local headless 26/26 (404 abonné, rejouer, suspendre / rendre, vue avec
   écriture directe refusée 25006, mobile 390 px sans débordement). Doc : `docs/ADMIN.md`.
-- Reste : relecture sécurité (mp-code-review) et ses correctifs → PR → CI → prelaunch → fusion → 240 en
+- Reste : relecture sécurité (mp-code-review) et ses correctifs → PR → CI → prelaunch → fusion → 241 en
   prod (`supabase db query --linked -f …` puis `migration repair`, jamais `db push`) → `./deploy.sh` →
   vérification en prod (base en 402 jusqu'au ~13/12 : REST et Auth refusés, vérifier ce qui peut l'être).

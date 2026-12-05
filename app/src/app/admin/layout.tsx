@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Administration du propriétaire (hors shell). Tout autre compte reçoit la page introuvable : la
- * garde est ici (`isOwner()` demandé à la base) ET dans chaque RPC (migration 240).
+ * garde est ici (`isOwner()` demandé à la base) ET dans chaque RPC (migration 241).
  */
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await adminSupabase();

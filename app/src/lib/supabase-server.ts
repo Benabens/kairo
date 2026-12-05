@@ -3,7 +3,7 @@
  * cookies de LA requête : la session magic link porte le rôle `authenticated`,
  * seul autorisé par la RLS depuis la migration 003.
  *
- * Vue lecture seule (migration 240, docs/adr/0006) : quand le cookie de la vue est là ET que le
+ * Vue lecture seule (migration 241, docs/adr/0006) : quand le cookie de la vue est là ET que le
  * jeton est celui du propriétaire (demandé à la base, jamais déduit), chaque requête porte
  * l'en-tête `x-kairo-view-as` — la base lit alors comme le compte visé, en lecture seule — et les
  * claims vus par le serveur sont ceux de ce compte (les pages lisent leur compte dans le jeton).

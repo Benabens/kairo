@@ -1,4 +1,4 @@
-/* Bandeau de la vue lecture seule (administration, migration 240) : fixe en bas, au-dessus de tout
+/* Bandeau de la vue lecture seule (administration, migration 241) : fixe en bas, au-dessus de tout
    sauf rien — il doit rester visible sur chaque écran de l'app pendant la vue. */
 .ro-banner {
   position: fixed;

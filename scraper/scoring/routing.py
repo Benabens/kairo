@@ -222,15 +222,15 @@ def running(row: dict, now: datetime | None = None) -> bool:
     return ends > (now or datetime.now(UTC)) - PERIOD_GRACE
 
 
-# Comptes suspendus (240) relus au plus toutes les 30 s par client : `subscription_for` passe
+# Comptes suspendus (241) relus au plus toutes les 30 s par client : `subscription_for` passe
 # avant chaque appel payant, la liste (presque toujours vide) n'a pas à suivre à la seconde.
 BLOCKED_TTL = timedelta(seconds=30)
 _blocked_cache: dict = {"client": None, "at": None, "ids": frozenset()}
 
 
 def blocked_users(client, now: datetime | None = None) -> frozenset[str]:
-    """Les comptes dont le propriétaire a suspendu l'accès (migration 240, page /admin) : ni IA,
-    ni notation du jour, ni e-mail du jour, quel que soit leur abonnement. Avant la 240 (fonction
+    """Les comptes dont le propriétaire a suspendu l'accès (migration 241, page /admin) : ni IA,
+    ni notation du jour, ni e-mail du jour, quel que soit leur abonnement. Avant la 241 (fonction
     absente) : aucun."""
     now = now or datetime.now(UTC)
     cached = _blocked_cache
@@ -254,7 +254,7 @@ def blocked_users(client, now: datetime | None = None) -> frozenset[str]:
 
 def subscription_for(client, user_id: str, now: datetime | None = None) -> dict:
     """Abonnement du compte : `plan` = PRO s'il est en cours, sinon None (aucun quota). Un
-    compte suspendu (240) n'a aucun plan, abonné ou non."""
+    compte suspendu (241) n'a aucun plan, abonné ou non."""
     if str(user_id) in blocked_users(client):
         return {"plan": None, "status": "blocked", "limits": None}
     try:
@@ -308,7 +308,7 @@ def subscribed_users(
     client, user_ids: set[str] | None = None, now: datetime | None = None
 ) -> set[str]:
     """Parmi ces comptes (tous si None), ceux qui ont un abonnement en cours — jamais un compte
-    suspendu (240)."""
+    suspendu (241)."""
     if user_ids is not None and not user_ids:
         return set()
     blocked = blocked_users(client)

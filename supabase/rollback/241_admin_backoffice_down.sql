@@ -1,4 +1,4 @@
--- Retour arrière de 240 (administration du propriétaire). Les fonctions redéfinies reprennent leur
+-- Retour arrière de 241 (administration du propriétaire). Les fonctions redéfinies reprennent leur
 -- corps d'avant (187 + 213 pour la pré-requête, 140, 176) ; le catalogue d'export garde son filtre
 -- d'existence (juste avant comme après la 234) sans les deux tables retirées ici. Le journal
 -- d'administration, les suspensions et les appels MCP comptés sont effacés avec leurs tables.
@@ -249,7 +249,7 @@ as $$
   cross join lateral (
     select case when v.t = 'opportunity' then 'added_by' when v.s = 'reseau' then 'owner_id' else 'user_id' end as col
   ) a
-  -- 240 : juste avant comme après la 234 (tables du copilote retirées).
+  -- 241 : juste avant comme après la 234 (tables du copilote retirées).
   where to_regclass(pg_catalog.quote_ident(v.s) || '.' || pg_catalog.quote_ident(v.t)) is not null
 $$;
 revoke all on function public.kairo_account_export_catalog() from public, anon, authenticated;

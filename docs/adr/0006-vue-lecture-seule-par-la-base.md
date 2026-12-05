@@ -1,6 +1,6 @@
 # 0006 — La Vue lecture seule passe par la base : en-tête du serveur, claims du compte, transaction en lecture seule
 
-Date : 05/12/2026 · Chantier admin-backoffice (brief Cowork) · Migration 240.
+Date : 05/12/2026 · Chantier admin-backoffice (brief Cowork) · Migration 241.
 
 ## Contexte
 

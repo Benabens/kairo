@@ -18,7 +18,7 @@ export interface PaywallInput {
   billing: "success" | "cancel" | null;
   /** Un nouvel abonnement peut être souscrit (lib/billing.ts, `billingClosedReason`). */
   checkoutOpen: boolean;
-  /** Accès suspendu par l'exploitant (migration 240) : rien à acheter, les données restent. */
+  /** Accès suspendu par l'exploitant (migration 241) : rien à acheter, les données restent. */
   blocked?: boolean;
 }
 
