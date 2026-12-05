@@ -98,10 +98,8 @@ def digests(url: str, tables: list[str], scoped: set[str]) -> dict[str, str]:
         if t in scoped:
             col = "id" if t == "public.opportunity" else "opportunity_id"
             where = f" where x.{col} in (select id from _scope)"
-        lines.append(
-            f"select '{t}', count(*), md5(coalesce(string_agg(x::text, E'\\n' order by x::text), ''))"
-            f" from {t} x{where};"
-        )
+        agg = "md5(coalesce(string_agg(x::text, E'\\n' order by x::text), ''))"
+        lines.append(f"select '{t}', count(*), {agg} from {t} x{where};")
     lines.append(
         "select format('%I.%I', schemaname, sequencename), coalesce(last_value, 0) "
         "from pg_sequences where schemaname in ('public', 'reseau') order by 1;"
@@ -120,7 +118,9 @@ def restore(
     chaîne), `kairo_incr_target` (effacée par `drop_target`)."""
     psql(DB_URL, f"drop database if exists {TARGET} with (force); create database {TARGET};")
     subprocess.run(
-        ["psql", target_url(), "-Xq", "-f", str(BACKUP / "prelude.sql")], env=ENV, check=True,
+        ["psql", target_url(), "-Xq", "-f", str(BACKUP / "prelude.sql")],
+        env=ENV,
+        check=True,
         capture_output=True,
     )
     schema_from = catalogue or chain_base
@@ -128,8 +128,14 @@ def restore(
         if name == "kairo-data.dump":
             psql(target_url(), "drop schema public cascade;")
         subprocess.run(
-            ["pg_restore", "--dbname", target_url(), "--no-owner", "--schema-only",
-             str(schema_from / name)],
+            [
+                "pg_restore",
+                "--dbname",
+                target_url(),
+                "--no-owner",
+                "--schema-only",
+                str(schema_from / name),
+            ],
             env=ENV,
             capture_output=True,
         )
@@ -200,16 +206,16 @@ def churn_once(cur, user, offers, made) -> None:
     made["users"].append(other)
     as_admin(cur)
     cur.execute(
-        "insert into public.application (opportunity_id, user_id, status) "
-        "values (%s, %s, 'saved')",
+        "insert into public.application (opportunity_id, user_id, status) values (%s, %s, 'saved')",
         (offers["old"], user),
     )
     cur.execute(
         "delete from public.application where opportunity_id = %s and user_id = %s",
         (offers["dropped"], user),
     )
-    cur.execute("update public.opportunity set title = 'Applied (v2)' where id = %s",
-                (offers["applied"],))
+    cur.execute(
+        "update public.opportunity set title = 'Applied (v2)' where id = %s", (offers["applied"],)
+    )
     cur.execute("delete from public.opportunity where id = %s", (offers["hand"],))
     note(cur, other, offers["applied"], 75)
     note(cur, user, offers["old"], 80)
