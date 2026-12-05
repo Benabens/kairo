@@ -43,7 +43,7 @@ const shotsAt = args.indexOf("--shots");
 const SHOTS = shotsAt >= 0 ? args[shotsAt + 1] : null;
 if (SHOTS && !DRY_RUN) mkdirSync(SHOTS, { recursive: true });
 
-const STAGING_REF = "zuhndkoyaukaycmezzir";
+const STAGING_REF = process.env.KAIRO_STAGING_REF ?? "zuhndkoyaukaycmezzir";
 const PROD_REF = "ealoldcwufvzytyhonpi";
 
 /** Jamais la prod, quoi qu'il arrive : vérifié avant le premier appel admin. Arrête tout de suite. */

@@ -1,7 +1,7 @@
 # E2E du parcours payant (docs/BILLING.md § E2E) : inscription → onboarding → paywall → Checkout Stripe
 # (mode TEST) → accès Pro → résiliation, contre la base de STAGING (DEPLOY.md § Staging), jamais la prod.
-# L'app tourne sur le runner (`next build` + `next start`, lancé par le script) ; le webhook Stripe arrive
-# par `stripe listen --forward-to`. Aucun e-mail : les comptes de test naissent par l'API Admin de staging.
+# L'app tourne sur le runner (`next build` ici, `next start` lancé par le script) ; le webhook Stripe arrive
+# par `stripe listen --forward-to`, lancé lui aussi par le script. Aucun e-mail : les comptes de test naissent par l'API Admin de staging.
 #
 # Quota GitHub (Ben ne paie pas GitHub) : seulement sur une PR prête qui touche l'auth ou le paiement,
 # ou à la main (`gh workflow run e2e-billing.yml --ref <branche>`) ; jamais sur main, jamais pour la doc ;
@@ -86,19 +86,14 @@ jobs:
           npm i --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
           npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
           echo "PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
-      - name: Webhook Stripe vers le runner (stripe listen)
+      - name: CLI Stripe dans le PATH (le script lance `stripe listen` et passe son secret à `next start`)
         if: steps.pre.outputs.run == '1' && env.STRIPE_SECRET_KEY != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download --repo stripe/stripe-cli --pattern '*linux_x86_64.tar.gz' --dir "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP"/stripe_*_linux_x86_64.tar.gz -C "$RUNNER_TEMP"
-          WHSEC=$("$RUNNER_TEMP/stripe" listen --api-key "$STRIPE_SECRET_KEY" --print-secret)
-          echo "::add-mask::$WHSEC"
-          echo "STRIPE_WEBHOOK_SECRET=$WHSEC" >> "$GITHUB_ENV"
-          nohup "$RUNNER_TEMP/stripe" listen --api-key "$STRIPE_SECRET_KEY" \
-            --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed \
-            --forward-to http://127.0.0.1:3000/api/billing/webhook > "$RUNNER_TEMP/stripe-listen.log" 2>&1 &
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Parcours
         if: steps.pre.outputs.run == '1'
         run: node e2e/billing/journey.e2e.mjs --shots "$RUNNER_TEMP/shots"
