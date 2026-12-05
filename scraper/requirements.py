@@ -62,6 +62,7 @@ from dotenv import load_dotenv
 import db
 import fit
 import personal
+import switches
 from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
 from dedupe import direct_posting
@@ -1220,6 +1221,9 @@ def main() -> None:
             f"Recalculé : {done} annonce(s), {blocking} bloquante(s) — "
             "depuis le profil du compte, aucun appel LLM."
         )
+        return
+    if not args.dry_run and not switches.is_on("ai_scoring", client):
+        switches.say_off("ai_scoring", "exigences")
         return
 
     kinds: tuple[str, ...] = tuple(args.kind) if args.kind else DEFAULT_KINDS

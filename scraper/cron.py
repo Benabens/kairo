@@ -301,6 +301,20 @@ def email_owner(subject: str, text: str, html: str | None = None) -> bool:
         return False
 
 
+def scan_switch_on() -> bool:
+    """L'interrupteur « scan » (migration 236, docs/SWITCHES.md) ; allumé si la base ne répond
+    pas — la passe dira elle-même ce qui ne va pas."""
+    import switches
+
+    try:
+        import db
+
+        client = db.get_client()
+    except Exception:  # noqa: BLE001 — variables absentes, base injoignable : on ne coupe rien
+        client = None
+    return switches.is_on("scan", client)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("name", nargs="?", choices=sorted(PASSES),
@@ -321,6 +335,12 @@ def main(argv: list[str] | None = None) -> int:
         options["mass_rescore"] = args.mass_rescore
     elif args.mass_rescore:
         ap.error("--mass-rescore ne vaut que pour le scan quotidien")
+    # Scan coupé : la passe ne lit aucun site et reste verte (aucune alerte d'échec).
+    if args.name in ("daily", "season") and not scan_switch_on():
+        import switches
+
+        switches.say_off("scan", PASSES[args.name].title)
+        return 0
     return run(args.name, run_step, notify=email_owner, **options)
 
 

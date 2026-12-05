@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
+import { switchOn } from "@/lib/switches";
 import {
   ATTRIBUTION_COOKIE,
   ATTRIBUTION_COOKIE_MAX_AGE,
@@ -66,11 +67,13 @@ export async function sendMagicLink(
     .toLowerCase();
   if (!email) return { error: "Entre ton adresse email." };
 
-  const open = signupOpen();
-  if (!open) {
+  if (!signupOpen()) {
     if (!ownerEmail()) return { error: NO_ALLOWLIST };
     if (!mayEnter(email)) return { error: SIGNUP_CLOSED };
   }
+  // Interrupteur « signups » (236, = kairo_config.signup_open) : coupé, un compte existant
+  // reçoit toujours son lien, une adresse nouvelle se voit répondre « inscriptions fermées ».
+  const open = signupOpen() && (await switchOn("signups"));
 
   // Défi anti-robot (lib/captcha.ts) : s'il est en place, pas de jeton = pas d'envoi.
   const captchaToken = String(formData.get("captchaToken") ?? "").trim();

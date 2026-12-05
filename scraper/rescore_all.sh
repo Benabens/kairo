@@ -62,6 +62,10 @@ for ((i = 1; i <= MAX_RUNS; i++)); do
 
   log "=== passe $i terminée (exit $rc) — cette passe : ${scored:-0}/${planned:-0} renotées · cumul : $tot · stale restantes ≈ $remaining"
 
+  if printf '%s\n' "$chunk" | grep -qF 'interrupteur « ai_scoring » coupé'; then
+    log "=== ARRÊT — notation IA coupée par l'interrupteur (docs/SWITCHES.md) : rien n'est noté"
+    exit 0
+  fi
   if printf '%s\n' "$chunk" | grep -qE 'Rien à noter'; then
     log "=== TERMINÉ — backlog épuisé après $i passe(s) : $tot offre(s) renotée(s)"
     exit 0

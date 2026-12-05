@@ -67,6 +67,9 @@ export async function testEngine(
     stateKey?: Uint8Array;
     /** Réglage « écritures sans confirmation » : `false` = mode `aucune`. Défaut : lu dans la base (absent = confirmer). */
     confirmWrites?: boolean | ((auth: AuthContext) => Promise<boolean>);
+    /** Interrupteur « mcp_write » : défaut permis (les tests n'ont pas de `kairo_switches`). */
+    /** Interrupteur « mcp_write » : valeur fixe, ou lue à chaque appel (bascule en cours de test). */
+    writesEnabled?: boolean | (() => boolean);
   } = {},
 ): Promise<Engine> {
   const cw = opts.confirmWrites;
@@ -77,6 +80,7 @@ export async function testEngine(
     clock: opts.clock,
     stateKey: opts.stateKey ?? new Uint8Array(32).fill(7),
     ...(cw !== undefined && { confirmWrites: typeof cw === "boolean" ? async () => cw : cw }),
+    writesEnabled: async () => (typeof opts.writesEnabled === "function" ? opts.writesEnabled() : (opts.writesEnabled ?? true)),
   });
 }
 

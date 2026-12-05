@@ -32,6 +32,7 @@ from pathlib import Path
 import httpx
 
 import db
+import switches
 from mail import gmail, sync
 from scoring import routing
 
@@ -90,6 +91,9 @@ def _failed(sb, owner: str, error: str, *, dry_run: bool, detail: str) -> int:
 
 def cmd_run(args) -> int:
     sb, owner, owner_email = _owner_or_exit()
+    if not switches.is_on("gmail_sync", sb):  # migration 236, docs/SWITCHES.md
+        switches.say_off("gmail_sync", "synchronisation de la boîte")
+        return 0
     try:
         source = _source(sb, owner)
     except Exception:  # noqa: BLE001 — table absente : la 155 n'est pas appliquée

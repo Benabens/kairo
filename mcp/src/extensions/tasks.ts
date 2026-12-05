@@ -223,6 +223,7 @@ export default defineExtension({
       const parsed = answer?.action === "accept" ? CONFIRMATION.safeParse(answer.content ?? {}) : null;
       if (parsed && !parsed.success) return {}; // réponse invalide : la question reste posée (spec élicitation)
       if (parsed?.data.confirmer === true) {
+        await ctx.writesOn?.(); // interrupteur coupé : refus lisible, la question reste posée
         try {
           const { table, jobId } = await adapter.start(ctx, row.args);
           await transition(ctx.db, id, "input_required", { state: "started", job_table: table, job_id: jobId, status_message: null });

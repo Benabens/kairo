@@ -9,6 +9,7 @@ import { GMAIL_BACK_COOKIE, GMAIL_STATE_COOKIE, GMAIL_STATE_TTL_S, authUrl, gmai
 import { gmailConfig, newAttempt } from "@/lib/mail-gmail-server";
 import { rateLimit } from "@/lib/rate-limit";
 import { supabaseConfigured } from "@/lib/supabase-env";
+import { switchOn } from "@/lib/switches";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ function back(request: NextRequest, result: ConnectResult) {
 export async function GET(request: NextRequest) {
   const cfg = gmailConfig();
   if (!cfg || !supabaseConfigured) return back(request, "unavailable");
+  // Interrupteur « gmail_sync » (236, docs/SWITCHES.md) : pas de nouvelle connexion pendant la pause.
+  if (!(await switchOn("gmail_sync"))) return back(request, "paused");
   const sb = await createServerSupabase();
   const { data } = await sb.auth.getUser();
   const user = data.user;

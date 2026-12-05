@@ -93,6 +93,12 @@ export interface EngineOptions {
    * jamais jeter (doute = vrai) ; mis en cache par l'appelant (≤ 60 s).
    */
   confirmWrites?: (auth: AuthContext) => Promise<boolean>;
+  /**
+   * Interrupteur global des écritures (kairo/switches.ts) : faux = tout outil d'écriture est refusé
+   * avant d'être exécuté, avec `writesOffMessage`. Défaut : permis. Ne doit jamais jeter (doute = permis).
+   */
+  writesEnabled?: (auth: AuthContext) => Promise<boolean>;
+  writesOffMessage?: string;
 }
 
 export interface Engine {
@@ -161,6 +167,14 @@ export function createEngine(opts: EngineOptions): Engine {
       return true;
     }
   };
+  const writesEnabledFor = async (auth: AuthContext): Promise<boolean> => {
+    if (!opts.writesEnabled) return true;
+    try {
+      return (await opts.writesEnabled(auth)) !== false;
+    } catch {
+      return true;
+    }
+  };
   const { instructions: _i, ...serverInfo } = opts.server;
   const shortInfo = { name: serverInfo.name, version: serverInfo.version, ...(serverInfo.title && { title: serverInfo.title }) };
 
@@ -223,6 +237,11 @@ export function createEngine(opts: EngineOptions): Engine {
       request: { id: env.id, method: env.method, client, meta },
       input: broker,
       charge: (action, cost) => quota.take(auth.principal.userId, action, cost),
+      async writesOn() {
+        if (!(await writesEnabledFor(auth))) {
+          throw new KairoError("indisponible", opts.writesOffMessage ?? "Les écritures sont momentanément en pause.");
+        }
+      },
       async progress(progress, total, message) {
         const token = meta.progressToken;
         if (token === undefined || env.signal.aborted) return;
@@ -401,6 +420,10 @@ export function createEngine(opts: EngineOptions): Engine {
     // Outil d'écriture : `confirme` est retiré des arguments quel que soit le mode (ignoré quand le
     // client sait éliciter : la question reste obligatoire). core/confirmation.ts.
     const write = isWriteTool(tool);
+    if (write && !(await writesEnabledFor(auth))) {
+      toolLog.info("écriture refusée : interrupteur mcp_write coupé");
+      return toolError(new KairoError("indisponible", opts.writesOffMessage ?? "Les écritures sont momentanément en pause."));
+    }
     const split = splitConfirme(params.arguments ?? {});
     const parsed = tool.input.safeParse(write ? split.args : (params.arguments ?? {}));
     if (!parsed.success) return toolError(new KairoError("entree_invalide", `Arguments refusés — ${zodIssues(parsed.error)}`));

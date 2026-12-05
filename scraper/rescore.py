@@ -46,6 +46,7 @@ from dotenv import load_dotenv
 
 import db
 import personal
+import switches
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
 from scoring import jobs, limiter, llm, plans, ranking, routing
 from scoring.version import SPACES, score_versions, still_valid_versions
@@ -526,6 +527,9 @@ def main() -> None:
     started = time.monotonic()
 
     client = db.get_client()
+    if not args.dry_run and not switches.is_on("ai_scoring", client):
+        switches.say_off("ai_scoring", "rescore")
+        return
     profile = db.merge_profile_from_db(client, load_profile())
     versions = score_versions(profile, args.model, "llm")
     # Notes d'un modèle précédent : toujours valables (un changement de modèle ne périme rien).
