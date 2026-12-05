@@ -153,7 +153,7 @@ describe("checkout : consentement, pas d'essai", () => {
     const p = checkoutParams(input, "price_1", site);
     assert.equal(p.consent_collection?.terms_of_service, "required");
     const msg = p.custom_text?.terms_of_service_acceptance?.message ?? "";
-    assert.ok(msg.includes(`(${site}/legal/cgv)`) && msg.includes(`(${site}/legal/cgu)`), msg);
+    assert.ok(msg.includes(`(${site}/fr/legal/cgv)`) && msg.includes(`(${site}/fr/legal/cgu)`), msg);
     assert.match(msg, /commence\s+tout de suite/);
     assert.match(msg, /renoncer à mon droit de rétractation de 14 jours/);
     assert.ok(msg.length <= 1200, "limite Stripe du texte personnalisé");
@@ -192,7 +192,7 @@ describe("checkout : consentement, pas d'essai", () => {
     assert.doesNotMatch(yearly.text, /par mois/);
     assert.match(mail.text, /TVA non applicable, art\. 293 B du CGI/);
     assert.match(mail.text, /renoncer à ton droit de rétractation de 14 jours/);
-    assert.ok(mail.text.includes(`${site}/legal/cgv`) && mail.text.includes(`${site}/reglages`));
+    assert.ok(mail.text.includes(`${site}/fr/legal/cgv`) && mail.text.includes(`${site}/reglages`));
     assert.match(mail.text, /SIREN 130 707 144/);
     assert.doesNotMatch(mail.text, /essai/);
   });
@@ -208,9 +208,9 @@ describe("checkout : consentement, pas d'essai", () => {
     assert.match(html, /24 novembre 2027/);
     assert.match(html, /TVA non applicable, art\. 293 B du CGI/);
     assert.match(html, /Benabens/);
-    assert.doesNotMatch(html + mail.text, /Ducrot|67000/);
+    assert.doesNotMatch(html + mail.text, /Strasbourg|67\d{3}/);
     assert.match(html, /SIREN 130 707 144/);
-    assert.ok(html.includes(`href="${site}/reglages#abonnement"`) && html.includes(`href="${site}/legal/cgv"`));
+    assert.ok(html.includes(`href="${site}/reglages#abonnement"`) && html.includes(`href="${site}/fr/legal/cgv"`));
     assert.equal(html.match(/class="btn"/g)?.length, 1);
     assert.doesNotMatch(html, /\{\{/);
     assert.match(subscriptionConfirmationMail({ site, now: new Date("2026-01-31T12:00:00Z") }).text, /Prochaine échéance : 28 février 2026/);

@@ -55,3 +55,5 @@ drop function if exists public.kairo_account_erase(uuid);
 drop table if exists public.account_deletion;
 
 notify pgrst, 'reload schema';
+
+delete from public.rate_limit_rule where scope = 'support';

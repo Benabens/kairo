@@ -27,11 +27,13 @@ export const PAYWALL_OPEN_PREFIXES = [
   PAYWALL_PATH,
   "/oauth",
   "/legal",
+  "/fr/legal",
   "/aide",
   "/login",
   "/auth",
   "/api/billing",
   "/api/account",
+  "/api/support",
   "/api/client-error",
   "/robots.txt",
 ] as const;

@@ -35,6 +35,7 @@ import { useClickOutside } from "@/components/reseau/ui";
 import { Switch } from "@/components/ui/switch";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { KairoMark } from "./brand";
+import { SupportButton } from "./support-button";
 
 /** Pastille au-delà de 99 : « 99+ » (la valeur exacte reste dans le nom du lien). */
 function badgeText(n: number): string {
@@ -213,6 +214,7 @@ export function Sidebar() {
             <Icon name="help" size={18} />
             <span className="side-label" aria-hidden="true">Aide</span>
           </a>
+          <SupportButton />
           <RailLink href="/reglages" icon="settings" label="Réglages" active={isActive("/reglages")} />
         </nav>
 

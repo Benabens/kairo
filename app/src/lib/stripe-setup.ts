@@ -7,7 +7,7 @@
  */
 import type Stripe from "stripe";
 import { HANDLED_EVENTS } from "./billing";
-import { LEGAL_PATHS } from "./legal";
+import { LEGAL_PATHS_EN } from "./legal";
 import { LIMITS, LOOKUP_KEYS, PRICES, SPEND_CAP_USD_PER_MONTH, STRIPE_PRODUCT_ID } from "./plans";
 
 /** Étiquette de la configuration de portail de Kairo (le compte Stripe sert aussi Cortex). */
@@ -58,8 +58,8 @@ export function portalParams(site: string) {
   return {
     business_profile: {
       headline: "Kairo Pro — carte, factures, résiliation",
-      privacy_policy_url: `${site}${LEGAL_PATHS.privacy}`,
-      terms_of_service_url: `${site}${LEGAL_PATHS.cgv}`,
+      privacy_policy_url: `${site}${LEGAL_PATHS_EN.privacy}`,
+      terms_of_service_url: `${site}${LEGAL_PATHS_EN.cgv}`,
     },
     default_return_url: `${site}/reglages`,
     features: {

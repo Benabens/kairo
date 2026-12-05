@@ -21,7 +21,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // l'e-mail, sans connexion (RFC 8058). Leur protection est la signature du lien (KAIRO_UNSUB_SECRET,
 // lib/unsubscribe.ts) ; la page ne fait rien au GET, seul un POST éteint l'e-mail.
 export const PUBLIC_PREFIXES = [
-  "/login", "/auth", "/legal", "/mcp", "/mcp.md", "/llms.txt", "/.well-known/mcp", "/aide/claude",
+  "/login", "/auth", "/legal", "/fr/legal", "/mcp", "/mcp.md", "/llms.txt", "/.well-known/mcp", "/aide/claude",
   "/api/billing/webhook", "/api/mail/inbound", "/api/client-error", "/robots.txt",
   "/desinscription", "/api/alerts/unsubscribe",
 ] as const;

@@ -93,13 +93,13 @@ export function mailEnabled(): boolean {
 }
 
 /** Envoi par Resend ; ne lève jamais (un e-mail raté ne doit pas faire rejouer le webhook). */
-export async function sendMail(to: string, mail: Mail): Promise<boolean> {
+export async function sendMail(to: string, mail: Mail, opts: { replyTo?: string | null } = {}): Promise<boolean> {
   if (!mailEnabled()) return false;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: process.env.KAIRO_MAIL_FROM, to, reply_to: CONTACT_EMAIL, subject: mail.subject, text: mail.text, html: mail.html }),
+      body: JSON.stringify({ from: process.env.KAIRO_MAIL_FROM, to, reply_to: opts.replyTo ?? CONTACT_EMAIL, subject: mail.subject, text: mail.text, html: mail.html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;

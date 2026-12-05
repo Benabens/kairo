@@ -180,4 +180,9 @@ create policy owner_deletion_delete on storage.objects for delete to authenticat
          and (select public.kairo_is_owner())
          and public.kairo_owner_deleting((storage.foldername(name))[1]));
 
+-- « Un souci, une idée ? » (formulaire de support de l'app) : cinq messages par heure et par compte.
+insert into public.rate_limit_rule (scope, max_hits, window_seconds, note) values
+  ('support', 5, 3600, 'Message au support (« Un souci, une idée ? »)')
+on conflict (scope) do nothing;
+
 notify pgrst, 'reload schema';

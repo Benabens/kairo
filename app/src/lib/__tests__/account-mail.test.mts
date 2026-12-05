@@ -137,6 +137,6 @@ describe("accountMail : rendu", () => {
     const mail = accountMail("invoice", { charged: "9 €", date: "1 décembre 2025", next: "1 janvier 2026", plan: "Kairo Pro, mensuel", invoice_url: "https://x" });
     assert.match(mail.text, /293 B/);
     assert.match(mail.text, /Benabens/);
-    assert.doesNotMatch(mail.text + mail.html, /Ducrot|67000/);
+    assert.doesNotMatch(mail.text + mail.html, /Strasbourg|67\d{3}/);
   });
 });

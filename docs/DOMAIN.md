@@ -12,6 +12,12 @@ Décision de Ben du 08/10/2026 :
 
 Domaine acheté chez **Spaceship**, DNS chez Spaceship. État à tout moment : `scripts/domain/check.sh` (lecture seule).
 
+**E-mail, vérifié le 05/12/2026** (en-têtes d'un vrai envoi reçu par Gmail) : DKIM `pass` (`d=kairocareer.app`,
+`s=resend`), SPF `pass` (enveloppe `rsend.kairocareer.app`, Amazon SES eu-west-1), DMARC `pass` mais en
+**`p=none` sans `rua`** (`_dmarc` = `v=DMARC1; p=none;`) : rien n'est bloqué, aucun rapport ne revient. À faire par Ben
+dans Spaceship (pas d'accès API au DNS) : `_dmarc` → `v=DMARC1; p=quarantine; rua=mailto:ben@kairocareer.app; adkim=r; aspf=r`
+(l'alignement passe déjà : DKIM signé par le domaine même). Les avertissements « Resend absent » plus bas datent du 09/10.
+
 **Où on en est (09/10/2026)** : **la bascule est faite** (PR #16, main `9c60300`, déployée le 09/10). `check.sh` est vert sur les blocs DNS, App et Landing : CNAME `app`, `/login` 200, certificat, les deux anciennes adresses en 308, landing en 200. Restent, côté consoles :
 - **Resend** (§ 1 et § 3) : domaine à créer, 4 enregistrements DNS absents (SPF, MX, DKIM, DMARC) — seuls points rouges de `check.sh` ;
 - **Google** (§ 4) : origine `https://app.kairocareer.app` sur le client « Kairo », écran de consentement à publier ;

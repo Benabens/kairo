@@ -1,139 +1,136 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "@/lib/legal";
+import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS_EN } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Conditions d'utilisation" };
+export const metadata: Metadata = { title: "Terms of use" };
 
 export default function CguPage() {
   return (
     <>
-      <h1>Conditions d&apos;utilisation</h1>
+      <h1>Terms of use</h1>
       <p className="legal-lede">
-        Ces conditions s&apos;appliquent à toute personne qui crée un compte Kairo. L&apos;accès au service est
-        réservé aux abonnés de Kairo Pro, dont l&apos;abonnement relève en plus des{" "}
-        <Link href={LEGAL_PATHS.cgv}>conditions générales de vente</Link>.
+        These terms apply to anyone who creates a Kairo account. Access to the service is reserved for Kairo Pro
+        subscribers, whose subscription is additionally governed by the{" "}
+        <Link href={LEGAL_PATHS_EN.cgv}>terms of sale</Link>.
       </p>
       <section>
-        <h2>1. Le service</h2>
+        <h2>1. The service</h2>
         <p>
-          Kairo rassemble des offres de stages, d&apos;emplois et de programmes publiées sur des sites tiers, les
-          note à l&apos;aide de règles et d&apos;une intelligence artificielle, aide à suivre ses candidatures et
-          son réseau, et prépare des dossiers de candidature. Il est édité par {EDITOR.brand} («
-          l&apos;éditeur »), désigné dans les <Link href={LEGAL_PATHS.mentions}>mentions légales</Link>.
+          Kairo gathers internship, job and programme listings published on third-party sites, scores them using
+          rules and artificial intelligence, helps you track your applications and your network, and prepares
+          application files. It is published by {EDITOR.brand} (&quot;the publisher&quot;), identified in the{" "}
+          <Link href={LEGAL_PATHS_EN.mentions}>legal notice</Link>.
         </p>
       </section>
       <section>
-        <h2>2. Compte</h2>
+        <h2>2. Account</h2>
         <p>
-          Le compte est personnel : une personne, une adresse e-mail. Il faut avoir au moins seize ans pour en
-          créer un, et être majeur ou autorisé par son représentant légal pour souscrire le plan Pro. Vous gardez
-          l&apos;accès à votre boîte e-mail et à votre compte Google sous votre contrôle : toute action faite
-          depuis votre session est réputée venir de vous. Vous pouvez supprimer votre compte à tout moment en
-          écrivant à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          The account is personal: one person, one e-mail address. You must be at least sixteen to create one, and
+          of legal age or authorised by your legal representative to subscribe to the Pro plan. You keep access to
+          your e-mail inbox and your Google account under your control: any action taken from your session is
+          deemed to come from you. You may delete your account at any time by writing to{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
       <section>
-        <h2>3. Offres et notes produites par l&apos;IA</h2>
+        <h2>3. Listings and AI-generated scores</h2>
         <p>
-          Les annonces viennent de sites tiers ; Kairo n&apos;en affiche qu&apos;un extrait et renvoie vers la page
-          d&apos;origine, qui fait seule foi. Les notes, échéances, exigences et avis d&apos;éligibilité sont
-          produits par des règles et par une IA : ils sont <b>indicatifs</b>, peuvent être incomplets ou erronés,
-          et ne remplacent pas la lecture de l&apos;annonce. Kairo n&apos;est ni un employeur, ni un cabinet de
-          recrutement, ni un intermédiaire de placement, et ne garantit ni un entretien ni un poste.
+          Listings come from third-party sites; Kairo displays only an excerpt and links back to the original
+          page, which alone is authoritative. Scores, deadlines, requirements and eligibility opinions are produced
+          by rules and by AI: they are <b>indicative</b>, may be incomplete or wrong, and do not replace reading the
+          listing itself. Kairo is neither an employer, nor a recruitment agency, nor a placement intermediary, and
+          guarantees neither an interview nor a position.
         </p>
       </section>
       <section>
-        <h2>4. Candidater</h2>
+        <h2>4. Apply</h2>
         <p>
-          La fonction Candidater prépare un dossier à partir de votre profil, puis remplit le formulaire de
-          l&apos;employeur à votre place. Elle obéit à quatre règles :
+          The Apply feature prepares a file from your profile, then fills in the employer&apos;s form on your
+          behalf. It follows four rules:
         </p>
         <ul>
           <li>
-            <b>Vous validez chaque envoi.</b> Aucune candidature ne part sans que vous ayez relu le dossier et
-            confirmé l&apos;envoi, annonce par annonce.
+            <b>You validate every submission.</b> No application is sent without you having reviewed the file and
+            confirmed the submission, listing by listing.
           </li>
           <li>
-            <b>Vous répondez de vos réponses.</b> Les informations du dossier (parcours, diplômes, droit au
-            travail, disponibilités, réponses aux questions de l&apos;employeur) sont les vôtres : vous en
-            garantissez l&apos;exactitude et vous en restez seul responsable vis-à-vis de l&apos;employeur, y
-            compris quand une réponse a été proposée par l&apos;IA.
+            <b>You are responsible for your answers.</b> The information in the file (background, qualifications,
+            right to work, availability, answers to the employer&apos;s questions) is yours: you guarantee its
+            accuracy and remain solely responsible for it to the employer, including when an answer was suggested
+            by AI.
           </li>
           <li>
-            <b>Les attestations ne sont jamais cochées pour vous.</b> Déclarations sur l&apos;honneur,
-            consentements et attestations légales du formulaire restent à cocher par vous.
+            <b>Attestations are never ticked for you.</b> Sworn statements, consents and legal attestations on the
+            form remain for you to tick.
           </li>
           <li>
-            <b>Kairo s&apos;arrête quand il ne sait pas.</b> Face à un contrôle anti-robot ou à une question
-            inconnue, le remplissage s&apos;interrompt et vous rend la main.
+            <b>Kairo stops when it does not know.</b> Faced with an anti-bot check or an unfamiliar question,
+            filling in stops and control is handed back to you.
           </li>
         </ul>
         <p>
-          Vous utilisez Candidater pour postuler en votre nom, à des offres qui vous intéressent réellement. Les
-          sites des employeurs ont leurs propres conditions : s&apos;ils refusent ou bloquent un envoi,
-          l&apos;éditeur n&apos;en répond pas. Un envoi accepté par le formulaire ne garantit pas que la
-          candidature sera lue.
+          You use Apply to apply under your own name, for listings that genuinely interest you. Employers&apos;
+          sites have their own terms: if they refuse or block a submission, the publisher is not liable for it. A
+          submission accepted by the form does not guarantee the application will be read.
         </p>
       </section>
       <section>
-        <h2>5. Réseau et Capture</h2>
+        <h2>5. Network and Capture</h2>
         <p>
-          L&apos;espace Réseau vous sert à noter vos contacts professionnels et vos échanges. Vous y êtes
-          responsable des informations que vous saisissez sur d&apos;autres personnes : n&apos;y mettez que des
-          données obtenues loyalement, utiles à votre recherche, et rien de sensible (santé, opinions, vie
-          privée). La Capture envoie le texte ou l&apos;image que vous collez à un modèle d&apos;IA pour en
-          extraire un contact. Le détail figure dans la{" "}
-          <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
+          The Network space is for noting your professional contacts and exchanges. You are responsible for the
+          information you enter about other people: enter only data obtained fairly, useful to your search, and
+          nothing sensitive (health, opinions, private life). Capture sends the text or image you paste to an AI
+          model to extract a contact from it. Details are in the{" "}
+          <Link href={LEGAL_PATHS_EN.privacy}>privacy policy</Link>.
         </p>
       </section>
       <section>
-        <h2>6. Usages interdits</h2>
+        <h2>6. Prohibited uses</h2>
         <ul>
-          <li>Candidater en masse, pour le compte d&apos;autrui, ou avec des informations fausses.</li>
-          <li>Extraire le catalogue d&apos;offres par un robot, le revendre ou le republier.</li>
-          <li>Partager un compte, contourner les quotas, créer plusieurs comptes pour cumuler les essais.</li>
-          <li>Utiliser le Réseau pour de la prospection commerciale ou pour constituer un fichier de personnes.</li>
-          <li>Chercher à accéder aux données d&apos;un autre compte ou à perturber le service.</li>
+          <li>Applying in bulk, on behalf of someone else, or with false information.</li>
+          <li>Extracting the listings catalogue by a bot, reselling it or republishing it.</li>
+          <li>Sharing an account, bypassing quotas, creating several accounts to accumulate trials.</li>
+          <li>Using the Network for commercial prospecting or to build a file of people.</li>
+          <li>Attempting to access another account&apos;s data or to disrupt the service.</li>
         </ul>
         <p>
-          En cas de manquement grave, l&apos;éditeur peut suspendre le compte après vous avoir écrit, ou sans
-          délai si la sécurité du service ou les droits d&apos;un tiers sont en jeu. Un abonnement en cours est
-          alors remboursé pour la période non utilisée, sauf fraude.
+          In the event of a serious breach, the publisher may suspend the account after writing to you, or without
+          delay if the security of the service or a third party&apos;s rights are at stake. An ongoing subscription
+          is then refunded for the unused period, except in the case of fraud.
         </p>
       </section>
       <section>
-        <h2>7. Vos contenus</h2>
+        <h2>7. Your content</h2>
         <p>
-          Votre CV, vos notes, vos dossiers et vos contacts restent les vôtres. Vous donnez à l&apos;éditeur le
-          seul droit de les héberger et de les traiter pour vous fournir le service. Ils ne sont ni vendus, ni
-          montrés à d&apos;autres utilisateurs, ni utilisés pour entraîner un modèle d&apos;IA.
+          Your CV, your notes, your files and your contacts remain yours. You grant the publisher only the right to
+          host and process them to provide you with the service. They are never sold, shown to other users, or
+          used to train an AI model.
         </p>
       </section>
       <section>
-        <h2>8. Disponibilité et évolution</h2>
+        <h2>8. Availability and changes</h2>
         <p>
-          L&apos;éditeur fait de son mieux pour que Kairo soit disponible, sans engagement de continuité : des
-          interruptions sont possibles pour maintenance ou du fait d&apos;un prestataire. Les fonctions peuvent
-          évoluer. Toute modification importante de ces conditions est annoncée par e-mail ou dans
-          l&apos;application au moins quinze jours avant son entrée en vigueur ; vous pouvez alors fermer votre
-          compte si elle ne vous convient pas.
+          The publisher does its best to keep Kairo available, with no commitment to continuity: interruptions are
+          possible for maintenance or because of a provider. Features may change. Any material change to these
+          terms is announced by e-mail or within the application at least fifteen days before it takes effect; you
+          may then close your account if it does not suit you.
         </p>
       </section>
       <section>
-        <h2>9. Responsabilité</h2>
+        <h2>9. Liability</h2>
         <p>
-          L&apos;éditeur répond des dommages directs causés par sa faute. Il ne répond pas du contenu des
-          annonces, des décisions des employeurs, ni des conséquences d&apos;une information inexacte fournie par
-          l&apos;utilisateur. Pour un utilisateur professionnel, sa responsabilité est limitée au montant payé au
-          cours des douze derniers mois. Rien ici ne limite les droits que la loi garantit au consommateur.
+          The publisher is liable for direct damage caused by its fault. It is not liable for the content of
+          listings, employers&apos; decisions, or the consequences of inaccurate information provided by the user.
+          For a professional user, its liability is limited to the amount paid over the previous twelve months.
+          Nothing here limits the rights the law guarantees to consumers.
         </p>
       </section>
       <section>
-        <h2>10. Droit applicable</h2>
+        <h2>10. Applicable law</h2>
         <p>
-          Ces conditions sont soumises au droit français, sous réserve des règles impératives du pays de
-          résidence du consommateur. Réclamations, médiation et tribunaux compétents : voir les{" "}
-          <Link href={LEGAL_PATHS.cgv}>conditions générales de vente</Link>, article 10.
+          These terms are governed by French law, subject to the mandatory rules of the consumer&apos;s country of
+          residence. Complaints, mediation and competent courts: see the{" "}
+          <Link href={LEGAL_PATHS_EN.cgv}>terms of sale</Link>, article 10.
         </p>
       </section>
     </>

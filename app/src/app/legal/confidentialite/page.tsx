@@ -1,364 +1,351 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_EMAIL, EDITOR, LANDING_HOST, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
-import { MCP_PAGE_URL_FR } from "@/lib/mcp/page";
+import { CONTACT_EMAIL, EDITOR, LANDING_HOST, LEGAL_PATHS_EN, SUBPROCESSORS } from "@/lib/legal";
+import { MCP_PAGE_URL } from "@/lib/mcp/page";
 
-export const metadata: Metadata = { title: "Politique de confidentialité" };
+export const metadata: Metadata = { title: "Privacy policy" };
 
 export default function ConfidentialitePage() {
   return (
     <>
-      <h1>Politique de confidentialité</h1>
+      <h1>Privacy policy</h1>
       <p className="legal-lede">
-        Quelles données Kairo traite, pourquoi, avec qui, combien de temps, et comment exercer vos droits. Cette
-        politique applique le Règlement général sur la protection des données (RGPD), la loi Informatique et
-        Libertés et, pour les personnes en Suisse, la loi fédérale sur la protection des données (nLPD).
+        What data Kairo processes, why, with whom, for how long, and how to exercise your rights. This policy
+        applies the General Data Protection Regulation (GDPR), the French Data Protection Act and, for people in
+        Switzerland, the Federal Act on Data Protection (nFADP).
       </p>
       <section>
-        <h2>1. Responsable du traitement</h2>
+        <h2>1. Data controller</h2>
         <p>
-          {EDITOR.brand}, l&apos;éditeur de Kairo (identité et coordonnées complètes dans les{" "}
-          <Link href={LEGAL_PATHS.mentions}>mentions légales</Link>). Toute demande :{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. L&apos;éditeur n&apos;a pas désigné de délégué à
-          la protection des données, sa taille ne l&apos;y obligeant pas.
+          {EDITOR.brand}, the publisher of Kairo (full identity and contact details in the{" "}
+          <Link href={LEGAL_PATHS_EN.mentions}>legal notice</Link>). For any request:{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. The publisher has not appointed a data protection
+          officer, as its size does not require it.
         </p>
       </section>
       <section>
-        <h2>2. Données traitées, finalités et bases légales</h2>
+        <h2>2. Data processed, purposes and legal bases</h2>
         <ul>
           <li>
-            <b>Compte</b> — adresse e-mail, identifiant Google si vous l&apos;utilisez, dates de connexion. Pour
-            vous identifier et sécuriser l&apos;accès. Base : exécution du contrat. Et, si vous l&apos;avez
-            demandé à l&apos;accueil ou dans Réglages, pour vous envoyer l&apos;e-mail du jour (base : votre
-            consentement, retirable à tout moment dans Réglages).
+            <b>Account</b> — e-mail address, Google identifier if you use it, sign-in dates. To identify you and
+            secure access. Basis: performance of the contract. And, if you asked for it on the home page or in
+            Settings, to send you the daily e-mail (basis: your consent, which you can withdraw at any time in
+            Settings).
           </li>
           <li>
-            <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, entreprises visées (rêve ou
-            cible), niveau d&apos;études, dates, réglages d&apos;alerte. Pour trier et noter les offres.
-            Base : exécution du contrat.
+            <b>Search profile</b> — target titles, keywords, locations, target companies (dream or target), level of
+            study, dates, alert settings. To sort and score listings. Basis: performance of the contract.
           </li>
           <li>
-            <b>Candidatures et suivi</b> — offres suivies, statuts, notes personnelles, relances, événements.
-            Base : exécution du contrat.
+            <b>Applications and tracking</b> — tracked listings, statuses, personal notes, follow-ups, events. Basis:
+            performance of the contract.
           </li>
           <li>
-            <b>Profil candidat et dossiers</b> — CV, coordonnées, parcours, réponses aux questions des
-            employeurs, captures d&apos;écran du formulaire rempli. Pour préparer la candidature et, après
-            votre validation, la transmettre à l&apos;employeur que vous avez choisi. Base : exécution du contrat.
+            <b>Candidate profile and files</b> — CV, contact details, background, answers to employers&apos;
+            questions, screenshots of the filled-in form. To prepare the application and, once you validate it, to
+            send it to the employer you chose. Basis: performance of the contract.
           </li>
           <li>
-            <b>Extension Kairo pour Chrome</b> — si vous l&apos;installez, elle relève les questions du
-            formulaire de candidature que vous remplissez et y écrit vos réponses ; le détail est dans la{" "}
-            <Link href={LEGAL_PATHS.extension}>page de l&apos;extension</Link>. Base : exécution du contrat.
+            <b>Kairo Chrome extension</b> — if you install it, it reads the questions of the application form you
+            are filling in and writes your answers into it; details are on the{" "}
+            <Link href={LEGAL_PATHS_EN.extension}>extension page</Link>. Basis: performance of the contract.
           </li>
           <li>
-            <b>Réponses sensibles d&apos;un dossier</b> — certaines annonces posent des questions facultatives
-            (handicap, origine, genre, statut d&apos;ancien combattant). Vous seul décidez d&apos;y répondre ;
-            la réponse n&apos;est transmise qu&apos;à l&apos;employeur concerné, n&apos;est jamais envoyée à
-            une IA et n&apos;apparaît dans aucun journal. Base : votre consentement explicite, que vous retirez
-            en effaçant la réponse.
+            <b>Sensitive answers in a file</b> — some listings ask optional questions (disability, origin, gender,
+            veteran status). Only you decide whether to answer; the answer is passed on only to the employer
+            concerned, is never sent to an AI and never appears in any log. Basis: your explicit consent, which you
+            withdraw by deleting the answer.
           </li>
           <li>
-            <b>Réseau</b> — les contacts et échanges que vous enregistrez (voir l&apos;article 3).
+            <b>Network</b> — the contacts and exchanges you record (see article 3).
           </li>
           <li>
-            <b>Entretiens et entraînement</b> — vos entretiens (entreprise, date, questions, vos réponses, les
-            captures que vous ajoutez), les notes de vos séances d&apos;entraînement (de 1 à 4, la date, le retour
-            écrit par vous ou par l&apos;assistant que vous avez connecté) et ce que vous ajoutez à la préparation
-            d&apos;une entreprise, avec sa source, et vos cours (ce que vous écrivez sur chaque sujet, dans Kairo, avec
-            l&apos;assistant connecté, ou repris de vos propres notes si vous lancez vous-même leur synchronisation). Pour vous entraîner et décider quand une question revient ; Kairo
-            n&apos;appelle aucune IA pour noter. Base : exécution du contrat.
+            <b>Interviews and practice</b> — your interviews (company, date, questions, your answers, the
+            screenshots you add), the notes from your practice sessions (from 1 to 4, the date, the feedback written
+            by you or by the assistant you connected) and what you add to a company&apos;s preparation, with its
+            source, and your courses (what you write on each topic, in Kairo, with the connected assistant, or taken
+            from your own notes if you start their sync yourself). To help you practise and decide when a question
+            comes up again; Kairo calls no AI to grade. Basis: performance of the contract.
           </li>
           <li>
-            <b>Veille compétences</b> — les posts que vous gardez : votre résumé, les compétences qu&apos;ils citent,
-            leur lien, leur date et le nom de leur auteur tel qu&apos;il est publié ; pour une cible, le rôle visé, les
-            priorités, les projets à faire, les sources citées, vos notes et, si vous l&apos;ajoutez, la capture du post
-            (image gardée dans un espace privé de votre compte, montrée par un lien qui expire au bout d&apos;une heure). Pour
-            repérer les compétences recherchées ; vous retirez une fiche ou sa capture à tout moment. Base : exécution du
-            contrat.
+            <b>Skills watch</b> — the posts you keep: your summary, the skills they mention, their link, their date
+            and the name of their author as published; for a target, the role aimed for, priorities, projects to do,
+            cited sources, your notes and, if you add it, the post&apos;s screenshot (kept in a private area of your
+            account, shown by a link that expires after one hour). To spot the skills in demand; you remove an entry
+            or its screenshot at any time. Basis: performance of the contract.
           </li>
           <li>
-            <b>Suivi des e-mails de recruteurs</b> — si vous faites suivre vos e-mails de recruteurs à votre
-            adresse de suivi : pour chaque e-mail qui concerne une de vos candidatures, le domaine de
-            l&apos;expéditeur, l&apos;objet, la date, la phrase qui justifie sa lecture (300 caractères au plus)
-            et ce que Kairo en a fait. Le reste de l&apos;e-mail et l&apos;adresse de l&apos;expéditeur ne sont
-            jamais gardés. Un e-mail qui peut annoncer une candidature absente de Kairo (accusé de
-            réception, refus, test, entretien) est lu pour la retrouver : Kairo garde alors aussi le nom de
-            l&apos;employeur et l&apos;intitulé du poste tels qu&apos;écrits dans l&apos;e-mail, et ajoute la
-            candidature à votre Pipeline, ou vous la propose. Un e-mail qui ne parle d&apos;aucune
-            candidature n&apos;est pas gardé. L&apos;objet ou la phrase citée peuvent nommer un recruteur.
-            Pour mettre vos candidatures à jour et retrouver celles que vous n&apos;avez pas saisies.
-            Base : exécution du contrat, pour une fonction que vous activez et pouvez arrêter à tout moment.
+            <b>Recruiter e-mail tracking</b> — if you forward your recruiter e-mails to your tracking address: for
+            each e-mail concerning one of your applications, the sender&apos;s domain, the subject, the date, the
+            sentence that justified reading it (300 characters at most) and what Kairo did with it. The rest of the
+            e-mail and the sender&apos;s address are never kept. An e-mail that may announce an application missing
+            from Kairo (acknowledgement, rejection, test, interview) is read to find it: Kairo then also keeps the
+            employer&apos;s name and the job title as written in the e-mail, and adds the application to your
+            Pipeline, or suggests it to you. An e-mail that does not relate to any application is not kept. The
+            subject or the cited sentence may name a recruiter. To keep your applications up to date and find those
+            you did not enter yourself. Basis: performance of the contract, for a feature you enable and can stop at
+            any time.
           </li>
           <li id="gmail">
-            <b>Boîte Gmail connectée</b> — si vous connectez Gmail : un accès en <b>lecture seule</b> à votre
-            boîte (autorisation Google « gmail.readonly », rien d&apos;autre), par un jeton chiffré
-            (AES-256-GCM) avec une clé gardée hors de la base, jamais transmis à votre navigateur ;
-            l&apos;adresse de la boîte ; où en est la relecture des mois passés (des dates et des nombres).
-            Kairo n&apos;ouvre que les e-mails qui peuvent concerner une candidature (plateformes de
-            recrutement, domaines de vos employeurs, objets qui parlent d&apos;une candidature) et n&apos;en
-            garde que ce que dit le point précédent, jamais le corps ; il n&apos;écrit, n&apos;envoie ni ne
-            supprime rien dans votre boîte. « Déconnecter » retire l&apos;accès chez Google et efface le
-            jeton ; vous pouvez aussi le retirer depuis votre compte Google. Base : exécution du contrat,
-            pour une fonction que vous activez et pouvez arrêter à tout moment.
+            <b>Connected Gmail inbox</b> — if you connect Gmail: <b>read-only</b> access to your inbox (Google&apos;s
+            &quot;gmail.readonly&quot; authorisation, nothing else), through an encrypted token (AES-256-GCM) with a
+            key kept outside the database, never sent to your browser; the inbox address; how far the re-read of
+            past months has gone (dates and numbers). Kairo only opens e-mails that may relate to an application
+            (recruiting platforms, your employers&apos; domains, subjects that mention an application) and keeps
+            only what the previous point says, never the body; it never writes, sends or deletes anything in your
+            inbox. &quot;Disconnect&quot; removes the access at Google and erases the token; you can also remove it
+            from your Google account. Basis: performance of the contract, for a feature you enable and can stop at
+            any time.
           </li>
           <li>
-            <b>Mon CV</b> — les lignes de votre CV (jamais l&apos;en-tête ni vos coordonnées), ce que vous écrivez
-            pour les préparer, les propositions du modèle et vos préparations d&apos;entretien. Pour vous préparer
-            aux entretiens. Le PDF est lu dans votre navigateur ; seules les lignes que vous validez sont
-            enregistrées. Pour une proposition, l&apos;IA lit ces lignes, ce que vous avez écrit pour la
-            ligne et le parcours de votre profil candidat, jamais vos notes ni vos coordonnées. Pour adapter
-            votre CV à une offre : une copie des lignes de votre CV, ce que l&apos;IA y relève contre cette
-            offre, vos décisions, et l&apos;en-tête du PDF (le nom et les coordonnées que vous y écrivez), qui ne
-            sert qu&apos;au PDF et n&apos;est jamais envoyé à l&apos;IA ; le PDF est rangé dans un espace privé de
-            votre compte, pour votre candidature à cette offre. La discussion d&apos;une
-            ligne : ce que vous écrivez ou dictez à son sujet, ce que vous y ajoutez depuis votre assistant par le
-            connecteur Kairo, et la fiche que l&apos;IA en tire (chaque élément renvoie à ce que vous avez dit) ;
-            seul le texte nous parvient : la dictée est faite par votre navigateur, sur votre appareil quand il
-            le permet, sinon par son service de reconnaissance vocale (Google pour Chrome, Apple pour Safari),
-            ce que la page vous dit avant la première dictée. Pour relire votre CV contre vos cibles (sans
-            offre) : votre intitulé recherché, vos mots-clés et vos entreprises cibles, et, si vous appliquez
-            les corrections, une trace de vos lignes avant et après, pour pouvoir revenir en arrière. Base :
-            exécution du contrat.
+            <b>My CV</b> — the lines of your CV (never the header nor your contact details), what you write to
+            prepare them, the model&apos;s suggestions and your interview preparations. To get you ready for
+            interviews. The PDF is read in your browser; only the lines you validate are stored. For a suggestion,
+            the AI reads these lines, what you wrote for the line and your candidate profile&apos;s background,
+            never your notes nor your contact details. To adapt your CV to a listing: a copy of the lines of your
+            CV, what the AI finds against that listing, your decisions, and the PDF header (the name and contact
+            details you write in it), which is used only for the PDF and is never sent to the AI; the PDF is stored
+            in a private area of your account, for your application to that listing. Discussing a line: what you
+            write or dictate about it, what you add to it from your assistant through the Kairo connector, and the
+            note the AI draws from it (each element refers back to what you said); only the text reaches us: dictation
+            is done by your browser, on your device when it supports it, otherwise by its speech-recognition
+            service (Google for Chrome, Apple for Safari), which the page tells you before the first dictation. To
+            review your CV against your targets (without a listing): your target title, your keywords and your
+            target companies, and, if you apply the corrections, a record of your lines before and after, so you can
+            go back. Basis: performance of the contract.
           </li>
           <li>
-            <b>Études</b> — l&apos;école où vous êtes inscrit, son pays, vos nationalités et votre année
-            d&apos;études, si vous les renseignez (Réglages › Études). Pour vous dire à quels programmes de
-            recherche vous pouvez postuler et les classer en conséquence, par un calcul sans IA. Seuls votre école,
-            votre niveau et votre année d&apos;études partent à un modèle, et seulement pour un brouillon « Écrire à un
-            labo » (ci-dessous) ; vos nationalités et le pays jamais. Elles n&apos;apparaissent dans aucun
-            journal. Base : exécution du contrat, pour une fonction facultative.
+            <b>Studies</b> — the school you are enrolled at, its country, your nationalities and your year of study,
+            if you provide them (Settings › Studies). To tell you which research programmes you can apply to and
+            rank them accordingly, by a calculation without AI. Only your school, your level and your year of study
+            are sent to a model, and only for a &quot;Write to a lab&quot; draft (below); your nationalities and
+            country never are. They never appear in any log. Basis: performance of the contract, for an optional
+            feature.
           </li>
           <li>
-            <b>Écrire à un labo</b> — les responsables de labo que vous ajoutez (nom, établissement, page, et
-            leur e-mail et identifiant ORCID ou OpenAlex si vous les donnez), leurs publications publiques, la
-            période que vous demandez et les brouillons écrits pour vous. Pour vous aider à écrire une première
-            prise de contact. Kairo ne cherche jamais un nom lui-même et n&apos;envoie rien : vous copiez le
-            brouillon. Les publications sont lues dans OpenAlex (données ouvertes, OurResearch) avec le seul
-            identifiant du responsable ; rien de vous n&apos;y est envoyé. Pour un brouillon, l&apos;IA lit les
-            publications choisies, le nom du responsable (pour l&apos;adresser), la période, votre école, votre
-            niveau et votre année d&apos;études, et les faits des lignes validées de votre CV, jamais vos
-            coordonnées ni celles du responsable. Bases : exécution du contrat (fonction
-            facultative) ; pour les données professionnelles publiques du responsable, intérêt légitime de
-            votre démarche.
+            <b>Write to a lab</b> — the lab heads you add (name, institution, page, and their e-mail and ORCID or
+            OpenAlex identifier if you give them), their public publications, the period you request and the drafts
+            written for you. To help you write a first outreach message. Kairo never searches for a name itself and
+            sends nothing: you copy the draft. Publications are read in OpenAlex (open data, OurResearch) using only
+            the head&apos;s identifier; nothing of yours is sent there. For a draft, the AI reads the chosen
+            publications, the head&apos;s name (to address them), the period, your school, your level and your year
+            of study, and the facts from the validated lines of your CV, never your contact details nor the
+            head&apos;s. Bases: performance of the contract (optional feature); for the head&apos;s public
+            professional data, the legitimate interest of your outreach.
           </li>
           <li>
-            <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
-            client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
-            quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt
-            légitime (prévention des abus).
+            <b>AI usage and billing</b> — number of requests, estimated cost, plan, Stripe customer and subscription
+            identifiers, proof of your acceptance of the terms. To apply quotas, bill and keep accounts. Bases:
+            performance of the contract, legal obligation, legitimate interest (abuse prevention).
           </li>
           <li>
-            <b>Mesure d&apos;audience</b> — pages vues, site de provenance, pays, région et ville, type
-            d&apos;appareil, système et navigateur, en statistiques anonymes et agrégées, sans cookie ni identifiant
-            persistant (Vercel Web Analytics, sur l&apos;application et sur {LANDING_HOST}). Pour savoir quelles pages
-            servent et d&apos;où viennent les visites. Base : intérêt légitime.
+            <b>Audience measurement</b> — pages viewed, referring site, country, region and city, device type,
+            operating system and browser, as anonymous and aggregated statistics, with no cookie and no persistent
+            identifier (Vercel Web Analytics, on the application and on {LANDING_HOST}). To know which pages are
+            used and where visits come from. Basis: legitimate interest.
           </li>
           <li>
-            <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
-            Base : intérêt légitime.
+            <b>Technical logs</b> — IP address, browser, errors. For security and diagnosis. Basis: legitimate
+            interest.
           </li>
           <li>
-            <b>Provenance de l&apos;inscription</b> — si vous arrivez par un lien de campagne, son nom
-            (par exemple « linkedin » ou « invite »), gardé une fois avec votre compte. Pour savoir quels canaux
-            font connaître Kairo, en chiffres agrégés seulement. Ni adresse, ni page visitée, ni texte libre.
-            Base : intérêt légitime. Effacée avec votre compte.
+            <b>Sign-up source</b> — if you arrive through a campaign link, its name (for example &quot;linkedin&quot;
+            or &quot;invite&quot;), kept once with your account. To know which channels make Kairo known, in
+            aggregated figures only. No address, no page visited, no free text. Basis: legitimate interest. Erased
+            with your account.
           </li>
         </ul>
         <p>
-          Les offres affichées sont des annonces publiques collectées sur leurs sites d&apos;origine ; elles
-          peuvent mentionner le nom d&apos;un recruteur, repris tel que publié. Kairo ne procède à aucune
-          prospection, ne vend aucune donnée et n&apos;établit aucun profil publicitaire.
+          The listings displayed are public listings collected from their original sites; they may mention a
+          recruiter&apos;s name, taken as published. Kairo carries out no prospecting, sells no data and builds no
+          advertising profile.
         </p>
         <p>
-          La page Entreprises affiche l&apos;icône publique du site d&apos;un employeur quand Kairo connaît ce
-          site par son annonce : votre navigateur la demande directement à ce site, sans lui dire d&apos;où vient
-          la demande ; ce site voit alors votre adresse IP, comme lorsque vous ouvrez l&apos;annonce. Rien
-          n&apos;est copié ni gardé par Kairo.
+          The Companies page shows an employer&apos;s public site icon when Kairo knows that site from its listing:
+          your browser requests it directly from that site, without telling it where the request comes from; that
+          site then sees your IP address, as it would when you open the listing. Nothing is copied or kept by Kairo.
         </p>
       </section>
       <section>
-        <h2>3. Les contacts que vous enregistrez dans le Réseau</h2>
+        <h2>3. The contacts you record in the Network</h2>
         <p>
-          Le Réseau contient des données sur d&apos;autres personnes : nom, poste, organisation, coordonnées
-          professionnelles, liens entre contacts, notes sur vos échanges. Elles viennent de vous : par saisie, par
-          la Capture d&apos;un texte, ou par l&apos;import de vos propres exports (votre fichier de relations
-          LinkedIn, vos contacts Google ou une vCard).
+          The Network holds data about other people: name, role, organisation, professional contact details, links
+          between contacts, notes on your exchanges. It comes from you: typed in, through Capture of a text, or by
+          importing your own exports (your LinkedIn connections file, your Google contacts or a vCard).
         </p>
         <ul>
           <li>
-            <b>Rôles.</b> Vous décidez de ce que vous enregistrez et pourquoi : pour un usage strictement
-            personnel de votre carnet d&apos;adresses, la loi ne vous impose pas de formalité. L&apos;éditeur
-            héberge ces données pour votre compte et n&apos;en fait aucun usage propre.
+            <b>Roles.</b> You decide what you record and why: for strictly personal use of your address book, the
+            law does not require any formality. The publisher hosts this data on your behalf and makes no use of it
+            itself.
           </li>
           <li>
-            <b>Base légale.</b> Intérêt légitime : tenir un carnet de contacts professionnels pour sa recherche
-            de stage ou d&apos;emploi, avec des données limitées à la sphère professionnelle.
+            <b>Legal basis.</b> Legitimate interest: keeping a book of professional contacts for your internship or
+            job search, with data limited to the professional sphere.
           </li>
           <li>
-            <b>Cloisonnement.</b> Vos contacts ne sont visibles que de vous. Ils ne sont jamais rapprochés des
-            contacts d&apos;un autre utilisateur, ni utilisés pour contacter ces personnes à votre place.
+            <b>Separation.</b> Your contacts are visible only to you. They are never matched against another
+            user&apos;s contacts, nor used to contact these people on your behalf.
           </li>
           <li>
-            <b>Capture.</b> Le texte collé est envoyé au modèle Claude d&apos;Anthropic pour en extraire le
-            contact. Kairo ne le garde que le temps de cette lecture, quinze minutes au plus, puis
-            l&apos;efface.
+            <b>Capture.</b> The text you paste is sent to Anthropic&apos;s Claude model to extract the contact from
+            it. Kairo keeps it only for the time it takes to read it, fifteen minutes at most, then erases it.
           </li>
           <li>
-            <b>Dictée.</b> Si vous dictez une note au lieu de la taper, c&apos;est la reconnaissance vocale de
-            votre navigateur qui transcrit votre voix (dans Chrome, par le service de Google ; dans Safari,
-            par celui d&apos;Apple). Kairo ne reçoit jamais le son, seulement le texte que vous envoyez.
+            <b>Dictation.</b> If you dictate a note instead of typing it, your browser&apos;s speech recognition
+            transcribes your voice (in Chrome, by Google&apos;s service; in Safari, by Apple&apos;s). Kairo never
+            receives the sound, only the text you send.
           </li>
           <li>
-            <b>Import de vos contacts (carnet).</b> Le fichier est lu dans votre navigateur ; Kairo n&apos;en
-            garde que le nom, l&apos;entreprise, le poste, la date de mise en relation, l&apos;adresse du profil
-            LinkedIn et l&apos;e-mail — jamais un téléphone, une adresse postale, un anniversaire ou une note.
-            Ces personnes ne servent qu&apos;à vous montrer, à vous seul, qui peut vous ouvrir une porte dans une
-            entreprise (« Chemins ») ; elles ne sont envoyées à aucun modèle d&apos;IA, et Kairo ne lit jamais
-            LinkedIn lui-même. Vous effacez un carnet entier depuis Réseau › Chemins ; « Ignorer » écarte une
-            personne de vos chemins et s&apos;en souvient au prochain import.
+            <b>Importing your contacts (address book).</b> The file is read in your browser; Kairo keeps only the
+            name, company, role, date you connected, LinkedIn profile address and e-mail — never a phone number, a
+            postal address, a birthday or a note. These people are used only to show you, and only you, who might
+            open a door into a company (&quot;Paths&quot;); they are never sent to any AI model, and Kairo never
+            reads LinkedIn itself. You can erase an entire address book from Network › Paths; &quot;Ignore&quot;
+            excludes a person from your paths and remembers it on the next import.
           </li>
           <li>
-            <b>Rien de deviné.</b> Kairo ne déduit d&apos;un nom ou d&apos;un indice ni un lien entre deux
-            personnes, ni une appartenance (communauté, origine, religion ou toute autre donnée sensible) : seuls
-            comptent les liens et les groupes que vous avez posés vous-même.
+            <b>Nothing guessed.</b> Kairo never infers from a name or a clue either a link between two people, or a
+            membership (community, origin, religion or any other sensitive data): only the links and groups you
+            yourself set up count.
           </li>
           <li>
-            <b>Durée.</b> Tant que vous gardez le contact ou le carnet ; tout est effacé avec votre compte.
+            <b>Duration.</b> For as long as you keep the contact or the address book; everything is erased with your
+            account.
           </li>
           <li>
-            <b>Droits des personnes enregistrées.</b> Si vous pensez figurer dans le Réseau d&apos;un
-            utilisateur, écrivez à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> : l&apos;éditeur vous
-            indique si c&apos;est le cas, transmet votre demande à l&apos;utilisateur et, sur votre demande,
-            efface ou corrige ces données sous un mois.
+            <b>Rights of recorded individuals.</b> If you believe you appear in a user&apos;s Network, write to{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>: the publisher tells you whether that is the
+            case, forwards your request to the user and, at your request, erases or corrects this data within a
+            month.
           </li>
         </ul>
       </section>
       <section>
-        <h2>4. Intelligence artificielle</h2>
+        <h2>4. Artificial intelligence</h2>
         <p>
-          La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
-          lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances, celle des
-          e-mails de recruteurs, les propositions et la discussion de « Mon CV », la relecture de votre CV contre une offre ou contre vos cibles et les
-          brouillons « Écrire à un labo » passent par le modèle Claude
-          d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan collé n&apos;est
-          gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les échéances que
-          vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires
-          s&apos;engagent contractuellement à ne pas entraîner leurs modèles sur ces données. Aucune décision
-          produisant un effet juridique n&apos;est prise automatiquement : une note classe des offres pour
-          vous, c&apos;est vous qui décidez de postuler. Un e-mail de recruteur ne change le statut d&apos;une
-          candidature, ou n&apos;en ajoute une à votre Pipeline, que si sa lecture est sûre (phrase, employeur
-          et intitulé retrouvés mot pour mot, expéditeur authentifié, employeur prouvé) ; ce changement est
-          affiché dans le Courrier et vous l&apos;annulez d&apos;un clic. Kairo ne répond jamais
-          à un e-mail et ne suit aucun lien qu&apos;il contient.
+          Scoring, extracting deadlines and requirements, preparing files, reading Capture notes, reading a summary
+          pasted into the Deadlines page, reading recruiter e-mails, the suggestions and discussion in &quot;My
+          CV&quot;, reviewing your CV against a listing or against your targets, and &quot;Write to a lab&quot;
+          drafts go through Anthropic&apos;s Claude model. Only the elements needed for the task are sent. A pasted
+          summary is kept only for the time it takes to read it, fifteen minutes at most, then erased: only the
+          deadlines you validate are stored, with the sentence from the summary that states them. These providers
+          commit contractually not to train their models on this data. No decision producing a legal effect is
+          taken automatically: a score ranks listings for you, you decide whether to apply. A recruiter e-mail only
+          changes an application&apos;s status, or adds one to your Pipeline, if the reading is certain (sentence,
+          employer and job title matched word for word, sender authenticated, employer verified); this change is
+          shown in Mail and you can undo it with one click. Kairo never replies to an e-mail and never follows a
+          link it contains.
         </p>
         <p id="assistant-connecte">
-          <b>Assistant connecté (serveur MCP).</b> Si vous connectez Kairo à un assistant (Claude, ChatGPT,
-          un éditeur de code… voir <a href={MCP_PAGE_URL_FR}>Kairo dans ton assistant</a>), cet assistant lit, à votre demande et dans
-          votre conversation, les données de votre compte dont il a besoin : offres, candidatures,
-          échéances, Réseau, Mon CV. Ce que vous lui confiez relève alors des conditions de l&apos;assistant
-          que vous avez choisi, pas de Kairo. Par défaut, il n&apos;écrit rien sans votre confirmation ; vous
-          pouvez l&apos;en dispenser dans Réglages › Applications connectées. Il ne reçoit jamais
-          vos coordonnées imprimées sur le CV ni vos réponses aux questions sensibles des formulaires.
-          Pour pouvoir annuler une modification faite depuis l&apos;assistant, Kairo garde l&apos;état
-          d&apos;avant pendant sept jours. Vous retirez l&apos;accès à tout moment dans Réglages › Applications
-          connectées.
+          <b>Connected assistant (MCP server).</b> If you connect Kairo to an assistant (Claude, ChatGPT, a code
+          editor… see <a href={MCP_PAGE_URL}>Kairo in your assistant</a>), that assistant reads, at your request and
+          within your conversation, the account data it needs: listings, applications, deadlines, Network, My CV.
+          What you share with it is then governed by the terms of the assistant you chose, not by Kairo. By
+          default, it writes nothing without your confirmation; you can waive this in Settings › Connected
+          applications. It never receives your contact details printed on the CV nor your answers to sensitive form
+          questions. So that a change made from the assistant can be undone, Kairo keeps the prior state for seven
+          days. You can remove access at any time in Settings › Connected applications.
         </p>
         <p id="google-limited-use">
-          L&apos;utilisation et le transfert à toute autre application des informations reçues des API
-          Google par Kairo respectent la{" "}
+          Kairo&apos;s use and transfer to any other application of information received from Google APIs complies
+          with the{" "}
           <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
-            Politique relative aux données utilisateur des services d&apos;API Google
+            Google API Services User Data Policy
           </a>
-          , y compris les exigences d&apos;utilisation limitée (Limited Use). Les données de votre boîte
-          Gmail ne servent qu&apos;à mettre à jour et retrouver vos candidatures dans Kairo ; elles ne sont
-          transmises qu&apos;au modèle qui lit un e-mail pour cette tâche ; elles ne sont ni vendues, ni
-          utilisées pour de la publicité, ni pour entraîner un modèle d&apos;IA ; personne ne les lit, sauf
-          avec votre accord explicite, pour la sécurité ou si la loi l&apos;exige.
+          , including the Limited Use requirements. Data from your Gmail inbox is used only to update and find your
+          applications in Kairo; it is passed only to the model that reads an e-mail for that task; it is never
+          sold, never used for advertising, never used to train an AI model; no one reads it, except with your
+          explicit consent, for security, or where the law requires it.
         </p>
       </section>
       <section>
-        <h2>5. Destinataires et sous-traitants</h2>
+        <h2>5. Recipients and subprocessors</h2>
         <p>
-          Vos données ne sont accessibles qu&apos;à vous, à l&apos;éditeur pour l&apos;assistance et la sécurité,
-          aux employeurs auxquels vous décidez d&apos;envoyer une candidature, et aux prestataires suivants, liés
-          par un contrat de sous-traitance :
+          Your data is accessible only to you, to the publisher for support and security, to the employers you
+          decide to send an application to, and to the following providers, bound by a data-processing agreement:
         </p>
         <ul>
           {SUBPROCESSORS.map((s) => (
             <li key={s.name}>
-              <b>{s.name}</b> — {s.role}. Données : {s.data}. Lieu : {s.location}.
+              <b>{s.name}</b> — {s.en.role}. Data: {s.en.data}. Location: {s.en.location}.
             </li>
           ))}
         </ul>
       </section>
       <section>
-        <h2>6. Transferts hors de l&apos;Union européenne et de la Suisse</h2>
+        <h2>6. Transfers outside the European Union and Switzerland</h2>
         <p>
-          La base de données est hébergée en Irlande. Certains prestataires sont établis aux États-Unis : les
-          transferts reposent sur la décision d&apos;adéquation du Data Privacy Framework quand le prestataire
-          y adhère, et sur les clauses contractuelles types de la Commission européenne, reconnues par le
-          Préposé fédéral suisse, dans les autres cas. Vous pouvez en demander une copie à l&apos;adresse de
-          contact.
+          The database is hosted in Ireland. Some providers are based in the United States: these transfers rely on
+          the Data Privacy Framework adequacy decision where the provider adheres to it, and on the European
+          Commission&apos;s standard contractual clauses, recognised by the Swiss Federal Data Protection and
+          Information Commissioner, in other cases. You may request a copy at the contact address.
         </p>
       </section>
       <section>
-        <h2>7. Durées de conservation</h2>
+        <h2>7. Retention periods</h2>
         <ul>
-          <li>Compte, profil, candidatures, dossiers, Réseau, entretiens, entraînement, veille : tant que le compte existe, puis effacement sous trente jours après sa suppression.</li>
-          <li>Captures d&apos;écran des formulaires remplis : quatre-vingt-dix jours.</li>
-          <li>Compte inactif depuis deux ans : effacement après un e-mail d&apos;avertissement resté sans réponse pendant trente jours.</li>
-          <li>Factures et pièces comptables : dix ans (obligation légale).</li>
-          <li>Journaux techniques : quatre-vingt-dix jours au plus.</li>
-          <li>Journal du courrier (domaine, objet, date, phrase citée) : quatre cents jours au plus, ou
-            jusqu&apos;à ce que vous effaciez la ligne ; e-mails reçus à votre adresse de suivi et pas encore
-            lus : sept jours au plus dans la file de Kairo.</li>
-          <li>Accès à votre boîte Gmail (jeton chiffré, adresse de la boîte) : jusqu&apos;à ce que vous
-            déconnectiez Gmail ou supprimiez votre compte.</li>
-          <li>Offres collectées : tant qu&apos;elles sont utiles au service.</li>
+          <li>
+            Account, profile, applications, files, Network, interviews, practice, watch: for as long as the account
+            exists, then erasure within thirty days after it is deleted.
+          </li>
+          <li>Screenshots of filled-in forms: ninety days.</li>
+          <li>
+            Account inactive for two years: erasure after a warning e-mail that goes unanswered for thirty days.
+          </li>
+          <li>Invoices and accounting records: ten years (legal obligation).</li>
+          <li>Technical logs: ninety days at most.</li>
+          <li>
+            Mail log (domain, subject, date, cited sentence): four hundred days at most, or until you delete the
+            line; e-mails received at your tracking address and not yet read: seven days at most in Kairo&apos;s
+            queue.
+          </li>
+          <li>
+            Access to your Gmail inbox (encrypted token, inbox address): until you disconnect Gmail or delete your
+            account.
+          </li>
+          <li>Collected listings: for as long as they remain useful to the service.</li>
         </ul>
       </section>
       <section>
-        <h2>8. Vos droits</h2>
+        <h2>8. Your rights</h2>
         <p>
-          Vous pouvez accéder à vos données, les faire rectifier ou effacer, en limiter le traitement, vous y
-          opposer, les récupérer dans un format réutilisable, retirer un consentement et donner des directives
-          sur leur sort après votre décès. Écrivez à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>{" "}
-          depuis l&apos;adresse du compte : réponse sous un mois, sans frais.
+          You may access your data, have it corrected or erased, restrict its processing, object to it, retrieve it
+          in a reusable format, withdraw consent and give instructions about its fate after your death. Write to{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from your account address: reply within a month,
+          free of charge.
         </p>
         <p>
-          Sans attendre de réponse, « Exporter mes données » (Réglages › Compte &amp; abonnement) télécharge,
-          abonné ou non, un fichier JSON des données de votre compte — candidatures, profil, Mon CV, Entretiens
-          et entraînement, Courrier, Leviers, Réseau, labos, notes des offres, journaux des calculs faits pour
-          vous — et un lien vers chacun de vos fichiers déposés. Le fichier dit aussi ce qui n&apos;y figure
-          pas et pourquoi : les secrets de connexion (jetons, empreintes), quelques compteurs internes et vos
-          réponses sensibles, gardées chiffrées, que nous vous transmettons sur demande écrite à l&apos;adresse
-          ci-dessus. Trois exports par jour au plus.
+          Without waiting for a reply, &quot;Export my data&quot; (Settings › Account &amp; subscription) downloads,
+          whether subscribed or not, a JSON file of your account data — applications, profile, My CV, Interviews and
+          practice, Mail, Levers, Network, labs, listing scores, logs of calculations made for you — and a link to
+          each of your uploaded files. The file also states what is not included, and why: sign-in secrets (tokens,
+          fingerprints), a few internal counters and your sensitive answers, kept encrypted, which we send you on
+          written request at the address above. Three exports per day at most.
         </p>
         <p>
-          Vous pouvez aussi saisir l&apos;autorité de contrôle : en France la CNIL (
-          <a href="https://www.cnil.fr">cnil.fr</a>), en Suisse le Préposé fédéral à la protection des données et
-          à la transparence (<a href="https://www.edoeb.admin.ch">edoeb.admin.ch</a>), ou celle de votre pays de
-          résidence.
-        </p>
-      </section>
-      <section>
-        <h2>9. Sécurité</h2>
-        <p>
-          Connexion chiffrée (HTTPS), cloisonnement des données par compte dans la base, connexion sans mot de
-          passe, secrets hors du code, accès de l&apos;éditeur limité au nécessaire. En cas de violation de
-          données présentant un risque pour vous, l&apos;éditeur prévient l&apos;autorité compétente sous
-          soixante-douze heures et vous en informe.
+          You may also refer the matter to the supervisory authority: in France the CNIL (
+          <a href="https://www.cnil.fr">cnil.fr</a>), in Switzerland the Federal Data Protection and Information
+          Commissioner (<a href="https://www.edoeb.admin.ch">edoeb.admin.ch</a>), or that of your country of
+          residence.
         </p>
       </section>
       <section>
-        <h2>10. Cookies, mineurs, mises à jour</h2>
+        <h2>9. Security</h2>
         <p>
-          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement, et la mesure d&apos;audience
-          n&apos;en dépose aucun : voir la{" "}
-          <Link href={LEGAL_PATHS.cookies}>page cookies</Link>. Le service s&apos;adresse à des personnes d&apos;au
-          moins seize ans. Toute modification importante de cette politique est annoncée par e-mail ou dans
-          l&apos;application avant son entrée en vigueur.
+          Encrypted connection (HTTPS), per-account data separation in the database, passwordless sign-in, secrets
+          kept outside the code, publisher access limited to what is necessary. In the event of a data breach
+          presenting a risk to you, the publisher notifies the competent authority within seventy-two hours and
+          informs you of it.
+        </p>
+      </section>
+      <section>
+        <h2>10. Cookies, minors, updates</h2>
+        <p>
+          Kairo uses only cookies necessary for it to work, and audience measurement sets none at all: see the{" "}
+          <Link href={LEGAL_PATHS_EN.cookies}>cookies page</Link>. The service is intended for people aged at least
+          sixteen. Any material change to this policy is announced by e-mail or within the application before it
+          takes effect.
         </p>
       </section>
     </>

@@ -46,3 +46,12 @@ de bout en bout sur un compte de test créé pour l'occasion, e-mails rendus et 
   (mentions, CGV, reçu) dans cette étape. Mentions « dossiers de candidature » retirées (copilote parti).
   Description du produit Stripe mise à jour **en live**. App : 1 203 tests verts, tsc OK ; captures
   1440/390 vérifiées (Réglages, suppression, confirmation, connexion).
+- 06/12 : **étape 2 codée** — pages légales en anglais par défaut (`/legal/*`, 7 pages traduites) et en
+  français (`/fr/legal/*`), lien de langue en tête, pied de page dans la langue, portail Stripe vers l'anglais,
+  e-mails et consentement de paiement vers le français ; ville du siège retirée aussi de la clause du tribunal
+  (et testée sur toutes les valeurs de `EDITOR`). Bouton « Un souci, une idée ? » (barre latérale, `<dialog>`
+  natif, ⌘/Ctrl+Entrée) → `/api/support` (session, 5 messages/h via `rate_limit_rule` dans la 240) →
+  e-mail à ben@kairocareer.app, réponse directe à la personne (`reply_to`). Landing : branche
+  `landing-legal-fr` (liens FR → `/fr/legal/*`, sources régénérées), à publier après le déploiement de l'app.
+  DNS vérifié sur un vrai envoi : DKIM/SPF/DMARC `pass`, DMARC en `p=none` sans `rua` → liste de Ben.
+  App : tests verts, tsc OK, `next build` OK ; captures 1440/390 (pages EN/FR, fenêtre de support).

@@ -1,8 +1,14 @@
 # Pages légales — état et reste à faire (06/10/2026, chantier 4 du lancement public)
 
-Éditeur : **Benabens — Benjamin Abensur EI** (micro-entreprise), 8 rue du Général Ducrot, 67000 Strasbourg,
-SIREN 130 707 144, APE 5829C, franchise en base (TVA non applicable, art. 293 B du CGI). Droit français.
+Éditeur : **Benabens — Benjamin Abensur EI** (micro-entreprise), SIREN 130 707 144, APE 5829C, franchise en base (TVA non applicable, art. 293 B du CGI). Droit français.
 Source : vault Brain, `projet/Benabens/Création micro-entreprise.md`. Tout part de `app/src/lib/legal.ts`.
+**Adresse : jamais affichée** (décision de Ben du 05/12/2026) — le siège déclaré est un domicile privé.
+Pages, e-mails et landing écrivent « adresse de domiciliation en cours, communiquée sur simple demande »
+(`editorAddress()`), en attendant une domiciliation (point 0 ci-dessous).
+
+Langues (05/12/2026) : anglais par défaut à `/legal/*`, français à `/fr/legal/*` (mêmes slugs, lien
+« Version française » / « English version » en tête de page). L'app, en français, lie le français ;
+la landing anglaise lie `/legal/*`, la française `/fr/legal/*`.
 
 ## En place
 | Page | Contenu |
@@ -17,6 +23,11 @@ Au paiement : case obligatoire dans Stripe Checkout (CGV + CGU, exécution immé
 rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de commande (si Resend est branché).
 
 ## À faire par Ben avant d'encaisser
+0. **Adresse de domiciliation** (obligatoire : LCEN art. 6-III pour les mentions légales, C. conso.
+   L. 221-5 et L. 111-1 pour la vente à distance — une adresse « sur demande » ne suffit pas durablement).
+   Prendre une domiciliation commerciale (société de domiciliation agréée, ~10-30 €/mois, ou espace de
+   coworking qui domicilie), transférer le siège de l'EI au guichet unique (INPI), puis poser la ligne
+   dans `EDITOR.address` (`lib/legal.ts`) : elle s'affiche alors dans les mentions, les CGV et les reçus.
 1. **Médiateur de la consommation** (CM2C ou SMP, ~30-50 € pour 3 ans) : adhérer, puis remplir la
    constante `MEDIATOR` de `lib/legal.ts` (nom, adresse postale, site en `https://`). `/legal/cgv` § 10 et
    `/legal/mentions` l'affichent toutes deux (`<MediatorLine />`) ; tant qu'elle est vide elles montrent

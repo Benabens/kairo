@@ -1,126 +1,119 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MediatorLine } from "@/components/legal/mediator";
-import { CONTACT_EMAIL, EDITOR, editorAddress, LEGAL_PATHS } from "@/lib/legal";
+import { CONTACT_EMAIL, EDITOR, editorAddress, editorSiret, LEGAL_PATHS_EN } from "@/lib/legal";
 import { LIMITS, PRICES, SPEND_CAP_USD_PER_MONTH } from "@/lib/plans";
 import { PAYWALL_PATH } from "@/lib/paywall";
 
-export const metadata: Metadata = { title: "Conditions générales de vente" };
+export const metadata: Metadata = { title: "Terms of sale" };
 
 export default function CgvPage() {
   return (
     <>
-      <h1>Conditions générales de vente</h1>
+      <h1>Terms of sale</h1>
       <p className="legal-lede">
-        Ces conditions régissent l&apos;abonnement à Kairo Pro, la seule offre de Kairo. L&apos;usage du service
-        lui-même relève des <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link>.
+        These terms govern the subscription to Kairo Pro, Kairo&apos;s only offer. Use of the service itself is
+        governed by the <Link href={LEGAL_PATHS_EN.cgu}>terms of use</Link>.
       </p>
       <section>
-        <h2>1. Vendeur</h2>
+        <h2>1. Seller</h2>
         <p>
-          {EDITOR.legalName}, {EDITOR.form}, {editorAddress()}. SIREN {EDITOR.siren}, SIRET {EDITOR.siret}.
-          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          {EDITOR.legalName}, individual entrepreneur (micro-enterprise), {editorAddress("en")}. SIREN{" "}
+          {EDITOR.siren}, SIRET {editorSiret("en")}. Contact: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
       <section>
-        <h2>2. Offre et prix</h2>
+        <h2>2. Offer and price</h2>
         <p>
-          L&apos;accès à Kairo est réservé aux abonnés. <b>Kairo Pro</b> — {PRICES.monthlyEur} € par mois, ou{" "}
-          {PRICES.yearlyEur} € par an : {LIMITS.llm_scores_per_day} offres notées par l&apos;IA par jour ; pipeline, relances et réseau sans
-          limite.
+          Access to Kairo is reserved for subscribers. <b>Kairo Pro</b> — €{PRICES.monthlyEur} per month, or €
+          {PRICES.yearlyEur} per year: {LIMITS.llm_scores_per_day} listings scored by AI per day; unlimited
+          pipeline, follow-ups and network.
         </p>
         <p>
-          Le prix est le prix total à payer. {EDITOR.vat} : aucune taxe ne s&apos;y ajoute. Les quotas en vigueur
-          sont ceux affichés sur la <Link href={PAYWALL_PATH}>page d&apos;abonnement</Link> au moment de la
-          souscription.
-        </p>
-      </section>
-      <section>
-        <h2>3. Commande et paiement</h2>
-        <p>
-          La souscription se fait depuis la page d&apos;abonnement de l&apos;application, sur une page de paiement
-          hébergée par Stripe. Elle
-          récapitule le prix et le montant prélevé le jour même ; la commande est conclue
-          quand vous validez cette page après avoir coché la case d&apos;acceptation. Vous recevez ensuite par
-          e-mail la confirmation de la commande, avec un lien vers ces conditions ; vos factures restent
-          disponibles dans le portail de gestion de l&apos;abonnement. L&apos;éditeur ne reçoit ni ne conserve
-          votre numéro de carte.
+          The price is the total amount payable. VAT not applicable, Article 293 B of the French General Tax Code:
+          no tax is added to it. The quotas in force are those shown on the{" "}
+          <Link href={PAYWALL_PATH}>subscription page</Link> at the time of subscribing.
         </p>
       </section>
       <section>
-        <h2>4. Prélèvement et renouvellement</h2>
+        <h2>3. Order and payment</h2>
         <p>
-          L&apos;abonnement est payant dès la souscription : votre moyen de paiement est débité le jour de la
-          commande de {PRICES.monthlyEur} € (formule mensuelle) ou de {PRICES.yearlyEur} € (formule annuelle).
-          L&apos;abonnement se renouvelle ensuite chaque mois ou chaque année, à la même date, par tacite
-          reconduction et au prix en vigueur, jusqu&apos;à sa résiliation. Il n&apos;y a pas de période
-          d&apos;essai.
+          Subscribing happens from the application&apos;s subscription page, on a payment page hosted by Stripe. It
+          summarises the price and the amount charged that same day; the order is concluded once you confirm this
+          page after ticking the acceptance box. You then receive by e-mail the order confirmation, with a link to
+          these terms; your invoices remain available in the subscription management portal. The publisher never
+          receives nor retains your card number.
         </p>
       </section>
       <section>
-        <h2>5. Résiliation</h2>
+        <h2>4. Billing and renewal</h2>
         <p>
-          Vous pouvez résilier à tout moment, sans motif ni frais, depuis Réglages → Abonnement → Gérer
-          l&apos;abonnement, ou en écrivant à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. La
-          résiliation prend effet à la fin de la période en cours : l&apos;accès reste ouvert jusque-là, puis se
-          ferme. Vos données sont conservées : vous pouvez les exporter à tout moment depuis la page
-          d&apos;abonnement, et vous les retrouvez si vous vous réabonnez. Un paiement qui échoue après les
-          relances de Stripe met fin à l&apos;abonnement de la même façon. La période entamée n&apos;est pas
-          remboursée, sauf dans les cas prévus par la loi.
+          The subscription is payable from the moment you subscribe: your payment method is charged on the day of
+          the order, €{PRICES.monthlyEur} (monthly plan) or €{PRICES.yearlyEur} (yearly plan). The subscription then
+          renews each month or each year, on the same date, by automatic renewal and at the then-current price,
+          until cancelled. There is no trial period.
         </p>
       </section>
       <section>
-        <h2>6. Droit de rétractation</h2>
+        <h2>5. Cancellation</h2>
         <p>
-          Le consommateur dispose en principe de quatorze jours pour se rétracter d&apos;un contrat conclu à
-          distance. Kairo fournit un contenu et un service numériques dont l&apos;exécution commence dès la
-          souscription : en cochant la case d&apos;acceptation sur la page de paiement, vous demandez
-          expressément cette exécution immédiate et vous reconnaissez renoncer à votre droit de rétractation
-          (article L. 221-28 du Code de la consommation). Cette renonciation vous est confirmée par e-mail avec
-          la commande.
+          You may cancel at any time, without reason or charge, from Settings → Subscription → Manage subscription,
+          or by writing to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Cancellation takes effect at the
+          end of the current period: access remains open until then, and then closes. Your data is retained: you can
+          export it at any time from the subscription page, and you find it again if you resubscribe. A payment
+          that fails after Stripe&apos;s retries ends the subscription in the same way. The period already started
+          is not refunded, except where the law provides otherwise.
         </p>
       </section>
       <section>
-        <h2>7. Quotas et plafond d&apos;usage</h2>
+        <h2>6. Right of withdrawal</h2>
         <p>
-          Les quotas de l&apos;abonnement s&apos;appliquent par jour ou par mois. Un plafond de sécurité limite en
-          plus le coût d&apos;intelligence artificielle de chaque compte à{" "}
-          {SPEND_CAP_USD_PER_MONTH.toLocaleString("fr-FR")} $ par mois. Au-delà, la notation repasse en
-          « règles seules » (sans IA) jusqu&apos;au mois suivant, et l&apos;application le signale. Un plafond
-          commun à tous les comptes peut aussi suspendre l&apos;IA quelques heures. Aucun montant n&apos;est
-          jamais facturé au-delà du prix de l&apos;abonnement.
+          Consumers generally have fourteen days to withdraw from a distance contract. Kairo supplies digital
+          content and a digital service whose performance begins as soon as you subscribe: by ticking the
+          acceptance box on the payment page, you expressly request this immediate performance and acknowledge that
+          you waive your right of withdrawal (Article L. 221-28 of the French Consumer Code). This waiver is
+          confirmed to you by e-mail with the order.
         </p>
       </section>
       <section>
-        <h2>8. Changement de prix ou d&apos;offre</h2>
+        <h2>7. Quotas and usage cap</h2>
         <p>
-          Tout changement de prix ou de quotas d&apos;un abonnement en cours est annoncé par e-mail au moins
-          trente jours avant le renouvellement concerné. Vous pouvez alors résilier sans frais avant qu&apos;il
-          s&apos;applique.
+          Subscription quotas apply per day or per month. A safety cap additionally limits each account&apos;s
+          artificial-intelligence cost to {SPEND_CAP_USD_PER_MONTH.toLocaleString("en-GB")} US$ per month. Beyond
+          that, scoring reverts to &quot;rules only&quot; (no AI) until the following month, and the application
+          flags this. A cap shared across all accounts may also suspend AI for a few hours. No amount is ever
+          charged beyond the subscription price.
         </p>
       </section>
       <section>
-        <h2>9. Garanties légales</h2>
+        <h2>8. Change of price or offer</h2>
         <p>
-          Le consommateur bénéficie de la garantie légale de conformité des contenus et services numériques
-          (articles L. 224-25-12 et suivants du Code de la consommation) pendant toute la durée de
-          l&apos;abonnement. En cas de défaut, écrivez à l&apos;adresse de contact : l&apos;éditeur remet le
-          service en conformité ou, à défaut, réduit le prix ou rembourse la période concernée.
+          Any change to the price or quotas of an ongoing subscription is announced by e-mail at least thirty days
+          before the renewal concerned. You may then cancel free of charge before it applies.
         </p>
       </section>
       <section>
-        <h2>10. Réclamation, médiation, droit applicable</h2>
+        <h2>9. Legal guarantees</h2>
         <p>
-          Toute réclamation s&apos;adresse d&apos;abord à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
-          Si elle reste sans solution pendant plus de deux mois, le consommateur peut saisir gratuitement le
-          médiateur de la consommation (articles L. 612-1 et suivants du Code de la consommation) :{" "}
-          <MediatorLine />. Il peut aussi utiliser les voies de recours de son pays de résidence.
+          Consumers benefit from the legal guarantee of conformity for digital content and services (Articles L.
+          224-25-12 et seq. of the French Consumer Code) for the entire duration of the subscription. In the event
+          of a defect, write to the contact address: the publisher brings the service back into conformity or,
+          failing that, reduces the price or refunds the period concerned.
+        </p>
+      </section>
+      <section>
+        <h2>10. Complaints, mediation, applicable law</h2>
+        <p>
+          Any complaint should first be addressed to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. If it
+          remains unresolved for more than two months, the consumer may refer the matter free of charge to the
+          consumer mediator (Articles L. 612-1 et seq. of the French Consumer Code): <MediatorLine lang="en" />. They
+          may also use the remedies available in their country of residence.
         </p>
         <p>
-          Ces conditions sont soumises au droit français. Le consommateur qui réside dans un autre pays de
-          l&apos;Union européenne ou en Suisse garde le bénéfice des règles impératives de son pays. À défaut
-          d&apos;accord amiable, les tribunaux compétents sont ceux du domicile du consommateur ou, à son choix,
-          ceux de {EDITOR.court}.
+          These terms are governed by French law. Consumers residing in another country of the European Union or in
+          Switzerland retain the benefit of the mandatory rules of their own country. Failing an amicable
+          agreement, the competent courts are those of the consumer&apos;s domicile or, at their choice, those with jurisdiction over the
+          publisher&apos;s registered office, under the French Code of Civil Procedure.
         </p>
       </section>
     </>
