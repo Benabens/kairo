@@ -10,6 +10,7 @@
  * de renouvellement, paiement refusé, résiliation enregistrée, abonnement terminé
  * (lib/account-mail.ts, `billingMailFor`). Un e-mail raté ne fait jamais rejouer Stripe.
  */
+import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { accountMail, billingMailFor, type BillingMail } from "@/lib/account-mail";
@@ -42,6 +43,18 @@ async function sendBillingMail(m: BillingMail): Promise<boolean> {
   }
 }
 
+let lastSignatureAlert = 0;
+
+/** Échec du webhook → issue Sentry (kairo-app) groupée par cause ; ni compte ni montant. */
+function stripeAlert(message: string, cause: string, level: "warning" | "error", eventType?: string): void {
+  Sentry.withScope((scope) => {
+    scope.setTag("side", "billing");
+    if (eventType) scope.setTag("stripe_event", eventType);
+    scope.setFingerprint(["stripe-webhook", cause]);
+    Sentry.captureMessage(message, level);
+  });
+}
+
 export async function POST(request: Request): Promise<NextResponse> {
   if (!webhookEnabled()) return NextResponse.json({ error: "webhook désactivé" }, { status: 503 });
   const signature = request.headers.get("stripe-signature") ?? "";
@@ -50,6 +63,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     event = constructWebhookEvent(raw, signature);
   } catch (err) {
+    // Secret de signature désaccordé (rotation, mauvais mode) : Stripe rejoue puis abandonne.
+    // N'importe qui peut poster ici : une alerte par heure et par instance au plus (quota Sentry).
+    if (Date.now() - lastSignatureAlert >= 3_600_000) {
+      lastSignatureAlert = Date.now();
+      stripeAlert("Webhook Stripe : signature refusée", "signature", "warning");
+    }
     return NextResponse.json({ error: `signature invalide : ${err instanceof Error ? err.message : err}` }, { status: 400 });
   }
   const update = applyStripeEvent(event);
@@ -88,7 +107,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   // Compte supprimé (route /api/account/delete) : la résiliation qu'elle a demandée revient ici
   // sans compte à mettre à jour. Rien à appliquer ; un 500 ferait rejouer Stripe pendant 3 jours.
   if (error?.code === "23503") return NextResponse.json({ received: true, applied: false, type: event.type, user: userId, reason: "compte supprimé" });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    // L'abonnement payé n'est pas appliqué : Stripe rejoue pendant 3 jours, Ben doit le savoir.
+    stripeAlert(`Webhook Stripe : abonnement non appliqué (${error.code ?? "sans code"})`, "rpc", "error", event.type);
+    await Sentry.flush(2000);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   // `applied` n'est vrai qu'une fois par événement (billing_event) : un seul e-mail, même si Stripe rejoue.
   let mailed = false;
   if (data === true && event.type === "checkout.session.completed" && update.email) {
