@@ -179,6 +179,50 @@ landing). Le Checkout exige l'acceptation des CGV et des CGU (`consent_collectio
 required`) ; Stripe garde la preuve sur la session (`consent.terms_of_service = accepted`). Points à
 compléter par Ben : `docs/LEGAL-TODO.md`.
 
+## E2E du parcours payant (`app/e2e/billing/journey.e2e.mjs`, 06/12/2026)
+
+Script Playwright (`e2e-billing`) qui rejoue tout le parcours contre la base de **STAGING**
+(`zuhndkoyaukaycmezzir`) seulement, jamais la prod : inscription par lien magique admin
+(`auth.admin.generateLink`, **aucun e-mail envoyé**), onboarding/paywall (`/bienvenue` et une page
+protégée renvoient vers `/abonnement` sans abonnement, tarifs 9 €/mois et 79 €/an affichés), puis —
+seulement si `STRIPE_SECRET_KEY` (clé de **test**) est posée — paiement Stripe Checkout (carte
+`4242 4242 4242 4242`), onboarding réel (les 7 étapes « Plus tard »), Inbox accessible, résiliation
+(portail + annulation immédiate par l'API Stripe pour prouver la fermeture sans attendre un mois), et
+nettoyage (utilisateur Supabase supprimé, abonnement Stripe restant annulé).
+
+**Lancer en local** :
+
+```bash
+cd app
+set -a; source ~/.config/kairo/staging-app.env; set +a
+npx next build
+PLAYWRIGHT=/tmp/kairo-pw/node_modules/playwright/index.mjs node e2e/billing/journey.e2e.mjs [--shots <dossier>]
+```
+
+(`playwright@1.63.0` dans un dossier à part, comme `e2e/auth-link/scanner.e2e.mjs` :
+`npm i --prefix /tmp/kairo-pw playwright@1.63.0` puis `npx --prefix /tmp/kairo-pw playwright install
+chromium` si besoin — jamais installé globalement.)
+
+`--dry-run` : affiche le plan (étapes prévues selon l'environnement déjà en place) sans toucher au
+réseau, à Stripe ni à Supabase, et sans lancer l'app — pour relire le script sans dépenser de quota.
+
+**Ce qui est sauté sans `STRIPE_SECRET_KEY`** : les étapes 4 (paiement) et 5 (résiliation) — le script
+le dit clairement (« Stripe : étapes 4-5 sautées… ») et sort en 0 après avoir fait 1-3 et le nettoyage.
+Une clé **LIVE** posée par erreur est détectée par `GET /v1/balance` (jamais en lisant le préfixe de
+la clé) et refusée (sortie 2), avant toute autre action.
+
+**Avec la clé** : le webhook est livré en local par `stripe listen --forward-to
+http://127.0.0.1:<port>/api/billing/webhook` (lancé par le script lui-même si la CLI `stripe` est
+installée ; sinon étapes 4-5 sautées avec un message clair) — le secret `whsec_…` qu'il affiche est
+injecté dans l'environnement de `next start`, jamais écrit sur disque. `BILLING_RPC_SECRET` doit déjà
+correspondre à la ligne `billing_secret` de la base de staging (déjà le cas : posé dans
+`~/.config/kairo/staging-app.env`).
+
+**Règles dures respectées** : jamais la prod (vérifié avant tout appel admin, refus sinon) ; jamais
+d'e-mail envoyé (`generateLink`, pas `signInWithOtp`) ; jamais de secret affiché, journalisé ou
+committé ; Playwright headless seulement (`chromium.launch()` par défaut, jamais `channel: "chrome"`
+visible) ; adresses de test `e2e-<horodatage>-<aléa>@example.com`.
+
 ## État au 28/09 (mode test, clé restreinte) — avant le passage à 15 €
 
 `GET /api/billing/diag` (propriétaire seulement) : clé restreinte `rk_test` OK pour prix (lookup_keys :
