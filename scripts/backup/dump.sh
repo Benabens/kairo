@@ -111,7 +111,9 @@ where c.relkind = 'r'
   and (n.nspname in ('public', 'reseau') or (n.nspname = 'auth' and c.relname in ('users', 'identities')))
 order by 1;
 select 'server_version=' || current_setting('server_version');
-select 'boundary=' || (pg_snapshot_xmin(pg_current_snapshot())::text::bigint % 4294967296);
+select 'boundary=' || pg_snapshot_xmin(pg_current_snapshot())::text;
+select 'cluster=' || case when has_function_privilege('pg_catalog.pg_control_system()', 'execute')
+                          then (select system_identifier::text from pg_control_system()) else '?' end;
 select 'migration=' || coalesce(case when to_regclass('supabase_migrations.schema_migrations') is not null
   then (xpath('/row/v/text()', query_to_xml('select max(version) as v from supabase_migrations.schema_migrations', false, true, '')))[1]::text end, '?');
 commit;
@@ -119,7 +121,7 @@ SQL
 exec 3>&-
 wait "$HOLDER" || { echo "✗ lecture du manifeste en échec" >&2; exit 1; }
 
-sed -n '2,$p' "$WORK/out" | grep -Ev '^(server_version|boundary|migration)=' >"$OUT/manifest.tsv"
+sed -n '2,$p' "$WORK/out" | grep -Ev '^(server_version|boundary|cluster|migration)=' >"$OUT/manifest.tsv"
 if [[ "$MODE" == light ]]; then
   # Le manifeste décrit ce que contient la sauvegarde : pour le catalogue, les lignes copiées
   # (COPY texte : une ligne par rangée, les retours à la ligne des valeurs sont échappés).
@@ -133,7 +135,7 @@ fi
   echo "taken_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "mode=$MODE"
   echo "name=${BACKUP_NAME:-}"
-  grep -E '^(server_version|boundary|migration)=' "$WORK/out"
+  grep -E '^(server_version|boundary|cluster|migration)=' "$WORK/out"
   echo "pg_dump=$(pg_dump --version)"
 } >"$OUT/meta.txt"
 

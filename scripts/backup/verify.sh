@@ -75,19 +75,31 @@ rm -f "$DIR/.restore-auth.log"
 
 (( FAIL == 0 )) || { echo "✗ restauration incomplète" >&2; exit 1; }
 if [[ -n "${VERIFY_KEYS_OUT:-}" ]]; then
-  # Une instruction COPY par table, tirée du plan, toutes vers le même fichier (\o).
+  # Une instruction COPY par table, tirée du plan, toutes vers le même fichier (\o) ; à côté,
+  # l'empreinte de la structure (`<fichier>.schema`, plan.sql). Une table sans clé primaire :
+  # pas d'état (la chaîne ne peut pas la suivre), la sauvegarde reste bonne.
   PGTZ=UTC psql "$TARGET" -XAtq -v ON_ERROR_STOP=1 >/dev/null <<SQL
 \\i '$HERE/scope.sql'
 \\i '$HERE/plan.sql'
+\\o '$VERIFY_KEYS_OUT.nokey'
+select name from _plan where key = '' order by name;
+\\o '$VERIFY_KEYS_OUT.schema'
+select print from _schema;
 \\o '$VERIFY_KEYS_OUT.sql'
 select format('copy (select %L, %s from %s x where %s) to stdout;', name, key, name, scope)
-from _plan order by name;
+from _plan where key <> '' order by name;
 \\o '$VERIFY_KEYS_OUT'
 \\i '$VERIFY_KEYS_OUT.sql'
 \\o
 SQL
   rm -f "$VERIFY_KEYS_OUT.sql"
-  LC_ALL=C sort -o "$VERIFY_KEYS_OUT" "$VERIFY_KEYS_OUT"
-  echo "   clés suivies : $(wc -l <"$VERIFY_KEYS_OUT" | tr -d ' ')"
+  if [[ -s "$VERIFY_KEYS_OUT.nokey" ]]; then
+    echo "   ⚠ table(s) sans clé primaire ($(paste -sd, "$VERIFY_KEYS_OUT.nokey")) : pas d'état, pas d'incrémentale"
+    rm -f "$VERIFY_KEYS_OUT" "$VERIFY_KEYS_OUT.schema"
+  else
+    LC_ALL=C sort -o "$VERIFY_KEYS_OUT" "$VERIFY_KEYS_OUT"
+    echo "   clés suivies : $(wc -l <"$VERIFY_KEYS_OUT" | tr -d ' ')"
+  fi
+  rm -f "$VERIFY_KEYS_OUT.nokey"
 fi
 echo "✅ restauration vérifiée : $(wc -l <"$DIR/manifest.tsv" | tr -d ' ') tables, $TOTAL lignes identiques au manifeste"

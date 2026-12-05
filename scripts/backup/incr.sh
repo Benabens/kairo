@@ -2,8 +2,15 @@
 # Sauvegarde INCRÉMENTALE de la base Kairo (docs/BACKUP.md § Incrémentales) : seulement ce qui a
 # changé depuis la sauvegarde précédente de la chaîne, lu dans UN instantané.
 #
-#   SUPABASE_DB_URL=… BACKUP_SINCE=<xid> BACKUP_PREV_KEYS=<clés.tsv> \
+#   SUPABASE_DB_URL=… BACKUP_SINCE=<xid8> BACKUP_PREV_KEYS=<clés.tsv> \
+#     BACKUP_PREV_SCHEMA=<empreinte> BACKUP_PREV_CLUSTER=<identifiant> \
 #     [BACKUP_NAME=… BACKUP_PREV=… BACKUP_BASE=…] incr.sh <dossier de sortie> <clés à écrire>
+#
+# Refus (« chaîne à recommencer », nightly.sh fait alors une légère) : autre base que celle de la
+# chaîne (identifiant du cluster : reprise, nouveau projet), frontière hors de cette base (numéro
+# de transaction plus loin que le prochain : retour dans le temps), tables ou colonnes changées
+# depuis la base de la chaîne (migration : la reprise rejoue sur la structure de la base), table
+# sans clé primaire. Sans ces refus, une incrémentale manquerait des lignes en silence.
 #
 # Lignes écrites : celles qu'une transaction a écrites depuis l'instantané précédent (`xmin` au
 # moins aussi récent que son xmin, BACKUP_SINCE : un sur-ensemble sûr de ce qu'il ne voyait pas),
@@ -30,6 +37,9 @@ KEYS_OUT=${2:?usage : incr.sh <dossier de sortie> <clés à écrire>}
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL manquante (docs/BACKUP.md)}"
 [[ "${BACKUP_SINCE:-}" =~ ^[0-9]+$ ]] || { echo "✗ BACKUP_SINCE (xid de l'instantané précédent) absent ou invalide" >&2; exit 2; }
 [[ -f "${BACKUP_PREV_KEYS:-}" ]] || { echo "✗ BACKUP_PREV_KEYS (clés de la sauvegarde précédente) absent" >&2; exit 2; }
+[[ "${BACKUP_PREV_SCHEMA:-}" =~ ^[0-9a-f]{32}$ ]] || { echo "✗ BACKUP_PREV_SCHEMA (empreinte de la structure) absente ou invalide" >&2; exit 2; }
+[[ "${BACKUP_PREV_CLUSTER:-}" =~ ^([0-9]+|\?)$ ]] || { echo "✗ BACKUP_PREV_CLUSTER (identifiant de la base) absent ou invalide" >&2; exit 2; }
+SINCE32=$((BACKUP_SINCE % 4294967296))  # `xmin` d'une ligne : 32 bits, comparé en âge
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export PGTZ=UTC LC_ALL=C
 
@@ -48,12 +58,42 @@ create index on _prev (t, h);
 analyze _prev;
 \\i '$HERE/scope.sql'
 \\i '$HERE/plan.sql'
+do \$guard\$
+declare
+  next_xid bigint := pg_snapshot_xmax(pg_current_snapshot())::text::bigint;
+  here text := case when has_function_privilege('pg_catalog.pg_control_system()', 'execute')
+                    then (select system_identifier::text from pg_control_system()) else '?' end;
+begin
+  if exists (select 1 from _plan where key = '') then
+    raise exception 'chaîne à recommencer : table sans clé primaire (%)',
+      (select string_agg(name, ', ') from _plan where key = '');
+  end if;
+  if here <> '$BACKUP_PREV_CLUSTER' then
+    raise exception 'chaîne à recommencer : autre base que celle de la chaîne (reprise, nouveau projet)';
+  end if;
+  if $BACKUP_SINCE > next_xid or next_xid - $BACKUP_SINCE > 1000000000 then
+    raise exception 'chaîne à recommencer : frontière % hors de cette base (prochain numéro %)',
+      $BACKUP_SINCE, next_xid;
+  end if;
+  if (select print from _schema) <> '$BACKUP_PREV_SCHEMA' then
+    raise exception 'chaîne à recommencer : tables ou colonnes changées depuis la base de la chaîne';
+  end if;
+end
+\$guard\$;
+\\o '$WORK/boundary'
+select pg_snapshot_xmin(pg_current_snapshot())::text;
+select 'cluster=' || case when has_function_privilege('pg_catalog.pg_control_system()', 'execute')
+                          then (select system_identifier::text from pg_control_system()) else '?' end;
+select 'schema=' || print from _schema;
+select 'server_version=' || current_setting('server_version');
+select 'migration=' || coalesce(case when to_regclass('supabase_migrations.schema_migrations') is not null
+  then (xpath('/row/v/text()', query_to_xml('select max(version) as v from supabase_migrations.schema_migrations', false, true, '')))[1]::text end, '?');
 \\o '$OUT/tables.tsv'
 select concat_ws(E'\t', name, key, xcols, scope, cols) from _plan order by name;
 \\o '$WORK/run.sql'
 select format('copy (select %s, %s from %s x where %s and (age(x.xmin) <= age(%L::xid) or not exists '
               '(select 1 from _prev p where p.t = %L and p.h = %s))) to stdout \\g %L',
-              key, xcols, name, scope, '$BACKUP_SINCE', name, key, '$OUT/rows/' || name || '.copy')
+              key, xcols, name, scope, '$SINCE32', name, key, '$OUT/rows/' || name || '.copy')
 from _plan order by name;
 select format('copy (select h from _prev where t = %L except select %s from %s x where %s) to stdout \\g %L',
               name, key, name, scope, '$WORK/gone/' || name)
@@ -68,11 +108,6 @@ from _plan order by name;
 select '\\o ''$OUT/sequences.tsv''';
 select 'select concat_ws(E''\\t'', format(''%I.%I'', schemaname, sequencename), last_value) '
        'from pg_sequences where schemaname in (''public'', ''reseau'') order by 1;';
-select '\\o ''$WORK/boundary''';
-select 'select pg_snapshot_xmin(pg_current_snapshot())::text::bigint % 4294967296;';
-select 'select ''server_version='' || current_setting(''server_version'');';
-select 'select ''migration='' || coalesce(case when to_regclass(''supabase_migrations.schema_migrations'') is not null '
-       'then (xpath(''/row/v/text()'', query_to_xml(''select max(version) as v from supabase_migrations.schema_migrations'', false, true, '''')))[1]::text end, ''?'');';
 select '\\o';
 \\o
 \\i '$WORK/run.sql'

@@ -6,7 +6,11 @@
 -- xcols      colonnes écrites (sans les générées, recalculées au chargement), alias `x`, dans
 --            l'ordre de la table ; `cols` : les mêmes sans alias
 -- scope      prédicat des lignes suivies : tout, sauf le catalogue (offres de `_scope`, scope.sql)
--- Une table sans clé primaire fait échouer la sauvegarde (clé vide) : aucune ne l'est au 05/12.
+-- Une table sans clé primaire a une clé vide : pas d'incrémentale (incr.sh refuse, verify.sh
+-- n'écrit pas d'état), les complètes et les légères continuent. Aucune ne l'est au 05/12.
+-- `_schema` (une ligne, `print`) : empreinte des tables, clés et colonnes de public et reseau.
+-- Une chaîne d'incrémentales ne se rejoue que sur la structure de sa base : quand l'empreinte
+-- change (migration), incr.sh refuse et la nuit fait une légère.
 set client_min_messages = warning;
 drop table if exists _plan;
 create temp table _plan as
@@ -35,8 +39,8 @@ select format('%I.%I', t.nspname, t.relname) as name,
         from pg_attribute
         where attrelid = t.oid and attnum > 0 and not attisdropped and attgenerated = '') as cols
 from t;
-do $$ begin
-  if exists (select 1 from _plan where key = '') then
-    raise exception 'table sans clé primaire : %', (select string_agg(name, ', ') from _plan where key = '');
-  end if;
-end $$;
+drop table if exists _schema;
+create temp table _schema as
+select md5(coalesce(string_agg(concat_ws(':', name, key, cols), ';' order by name), '')) as print
+from _plan
+where name !~ '^auth[.]';

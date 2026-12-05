@@ -62,19 +62,24 @@ def base(tmp: Path, mode: str) -> tuple[Path, Path]:
     return out, keys
 
 
+def chain_env(prev: Path, keys: Path, name: str) -> dict[str, str]:
+    """Ce que nightly.sh passe à incr.sh depuis l'état de l'archive précédente."""
+    schema = meta(prev, "schema") or Path(f"{keys}.schema").read_text().strip()
+    return {
+        "SUPABASE_DB_URL": DB_URL,
+        "BACKUP_SINCE": meta(prev, "boundary"),
+        "BACKUP_PREV_KEYS": str(keys),
+        "BACKUP_PREV_SCHEMA": schema,
+        "BACKUP_PREV_CLUSTER": meta(prev, "cluster"),
+        "BACKUP_NAME": name,
+        "BACKUP_PREV": meta(prev, "name"),
+        "BACKUP_BASE": meta(prev, "base") or meta(prev, "name"),
+    }
+
+
 def incr(tmp: Path, prev: Path, keys: Path, name: str) -> tuple[Path, Path]:
     out, new = tmp / name, tmp / f"{name}.keys"
-    sh(
-        "incr.sh",
-        str(out),
-        str(new),
-        SUPABASE_DB_URL=DB_URL,
-        BACKUP_SINCE=meta(prev, "boundary"),
-        BACKUP_PREV_KEYS=str(keys),
-        BACKUP_NAME=name,
-        BACKUP_PREV=meta(prev, "name"),
-        BACKUP_BASE=meta(prev, "base") or meta(prev, "name"),
-    )
+    sh("incr.sh", str(out), str(new), **chain_env(prev, keys, name))
     return out, new
 
 
@@ -193,6 +198,9 @@ def world():
     made = {"users": [user], "offers": list(offers.values())}
     yield cur, user, offers, made
     as_admin(cur)
+    cur.execute(
+        "delete from public.opportunity_merge_log where user_id = any(%s::uuid[])", (made["users"],)
+    )
     cur.execute("delete from public.opportunity where id = any(%s::uuid[])", (made["offers"],))
     cur.execute("delete from auth.users where id = any(%s::uuid[])", (made["users"],))
     conn.close()
@@ -222,14 +230,21 @@ def churn_once(cur, user, offers, made) -> None:
 
 
 def churn_twice(cur, user, offers, made) -> None:
-    """Puis : le second compte supprimé (cascades), une nouvelle offre privée, une lecture
-    refaite."""
+    """Puis : le second compte supprimé (cascades), une nouvelle offre privée à la même adresse
+    qu'une offre du catalogue (permis : l'adresse n'est unique qu'au catalogue), une lecture
+    refaite, une ligne d'une table à identifiant généré (`generated always`)."""
     as_admin(cur)
     cur.execute("delete from auth.users where id = %s", (made["users"].pop(),))
     made["offers"].append(
-        add_offer(cur, "Hand 2", "Eps", url="https://example.org/incr-hand2", added_by=user)
+        add_offer(cur, "Hand 2", "Eps", url="https://example.org/incr-applied", added_by=user)
     )
     note(cur, user, offers["applied"], 90)
+    cur.execute(
+        "insert into public.opportunity_merge_log "
+        "(user_id, private_id, catalogue_id, url_key, private_row) "
+        "values (%s, %s, %s, 'example.org/incr-hand', '{}')",
+        (user, offers["hand"], offers["applied"]),
+    )
 
 
 def test_full_then_two_incrementals_restore_every_row(world, tmp_path: Path) -> None:
@@ -284,6 +299,7 @@ def test_a_corrupt_state_is_refused_at_restore_and_heals_the_next_night(
     assert len(kept) < len(lines)
     corrupt = tmp_path / "corrupt.keys"
     corrupt.write_text("\n".join(kept) + "\n")
+    Path(f"{corrupt}.schema").write_text(Path(f"{keys}.schema").read_text())
     churn_once(cur, user, offers, made)
     good, good_keys = incr(tmp_path, full, keys, "incr-good")
     bad, bad_keys = incr(tmp_path, full, corrupt, "incr-bad")
@@ -364,3 +380,36 @@ def test_the_nights_chain_full_incrementals_then_light_and_restore_from_the_buck
     restore(dirs[0], *dirs[1:])
     # Rien n'a été écrit depuis la 3e nuit : la reprise de sa chaîne rend la base telle quelle.
     assert digests(target_url(), tables, set()) == digests(DB_URL, tables, set())
+
+
+def test_a_chain_is_restarted_rather_than_wrong(world, tmp_path: Path) -> None:
+    """Ce qu'une incrémentale ne saurait pas rejouer juste la fait refuser (nightly.sh fait
+    alors une légère) : autre base, frontière venue d'ailleurs (retour dans le temps, reprise),
+    structure changée depuis la base de la chaîne."""
+    cur, user, offers, made = world
+    full, keys = base(tmp_path, "full")
+    assert meta(full, "cluster").isdigit()
+
+    def refused(**change: str) -> str:
+        env = {**ENV, **chain_env(full, keys, "incr-x"), **change}
+        out = tmp_path / "incr-x"
+        shutil.rmtree(out, ignore_errors=True)
+        done = subprocess.run(
+            ["bash", str(BACKUP / "incr.sh"), str(out), str(tmp_path / "incr-x.keys")],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert done.returncode != 0, done.stdout
+        return done.stderr
+
+    assert "autre base" in refused(BACKUP_PREV_CLUSTER="1")
+    assert "hors de cette base" in refused(BACKUP_SINCE=str(int(meta(full, "boundary")) + 10**7))
+    assert "changées" in refused(BACKUP_PREV_SCHEMA="0" * 32)
+    cur.execute("alter table public.opportunity_merge_log add column kairo_test_extra int")
+    try:
+        assert "changées" in refused()
+    finally:
+        cur.execute("alter table public.opportunity_merge_log drop column kairo_test_extra")
+    incr(tmp_path, full, keys, "incr-ok")  # la même base, rien de changé : acceptée

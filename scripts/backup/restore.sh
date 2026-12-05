@@ -66,8 +66,10 @@ export PGTZ=UTC  # empreintes de clé (plan.sql) : la même sortie texte que sur
 
 # apply_incr <dossier> : une incrémentale, en une transaction (rôle « replica » : ni déclencheurs
 # ni cascades). Par table : effacements par empreinte de clé, ancienne version des lignes écrites
-# (et, pour une offre, celle du catalogue qui porte la même adresse ou la même empreinte), puis
-# les lignes écrites ; enfin les séquences.
+# (et, pour une offre, une autre qui porte la même empreinte, ou la même adresse au catalogue :
+# l'adresse n'est unique que là, deux comptes peuvent ajouter la même annonce à la main), puis
+# les lignes écrites, identifiants générés compris (`overriding system value`) ; enfin les
+# séquences.
 apply_incr() {
   local d=$1 sql name key xcols scope cols seq value
   sql=$(mktemp)
@@ -85,9 +87,10 @@ apply_incr() {
         echo "\\copy _c from '$d/rows/$name.copy'"
         echo "delete from $name x where $key in (select _key from _c);"
         if [[ "$name" == public.opportunity ]]; then
-          echo "delete from public.opportunity o using _c k where o.url = k.url or o.dedupe_hash = k.dedupe_hash;"
+          echo "delete from public.opportunity o using _c k where o.dedupe_hash = k.dedupe_hash"
+          echo "   or (o.added_by is null and k.added_by is null and o.url = k.url);"
         fi
-        echo "insert into $name ($cols) select $cols from _c;"
+        echo "insert into $name ($cols) overriding system value select $cols from _c;"
         echo "drop table _c;"
       fi
     done <"$d/tables.tsv"

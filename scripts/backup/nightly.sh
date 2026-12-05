@@ -37,7 +37,10 @@ KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
 CHAIN_MAX=${BACKUP_CHAIN_MAX:-6}
 # Une incrémentale ne se restaure qu'avec la base de sa chaîne : légères et incrémentales sont
 # gardées KEEP_DAYS + une chaîne, pour que tout point des KEEP_DAYS derniers jours se restaure.
+# Une chaîne couvre donc au plus CHAIN_MAX + 1 jours, nuits manquées comprises : au-delà (base
+# plus vieille que ça), une légère recommence, sinon la purge effacerait sa base avant elle.
 CHAIN_KEEP_DAYS=$((KEEP_DAYS + CHAIN_MAX + 1))
+CHAIN_SPAN_SECONDS=$(((CHAIN_MAX + 1) * 86400))
 FULL_EVERY_DAYS=${BACKUP_FULL_EVERY_DAYS:-30}
 FULL_KEEP_DAYS=${BACKUP_FULL_KEEP_DAYS:-65}  # deux complètes au moins
 PREFIX=kairo
@@ -92,6 +95,13 @@ record_pooler() {
 }
 # stamp <nom d'archive> : sa date (kairo-<sorte>-AAAAMMJJ-HHMM[SS].tar.age), pour trier.
 stamp() { sed -E 's/^kairo-[a-z]+-([0-9]{8}-[0-9]{4,6})\.tar\.age$/\1/'; }
+# epoch_of <AAAAMMJJ-HHMM…> : secondes depuis 1970 (UTC), GNU date (conteneur) ou BSD (Mac) ;
+# vide si illisible.
+epoch_of() {
+  local s=$1
+  date -u -d "${s:0:4}-${s:4:2}-${s:6:2} ${s:9:2}:${s:11:2}" +%s 2>/dev/null \
+    || date -u -j -f '%Y%m%d-%H%M' "${s:0:13}" +%s 2>/dev/null || true
+}
 
 STAGE="réglages"
 WORK=$(mktemp -d)
@@ -148,13 +158,19 @@ if [[ "$MODE" == incr ]]; then
     since=$(sed -n 's/^boundary=//p' "$WORK/prev/meta")
     base=$(sed -n 's/^base=//p' "$WORK/prev/meta")
     nkeys=$(sed -n 's/^keys=//p' "$WORK/prev/meta")
+    schema=$(sed -n 's/^schema=//p' "$WORK/prev/meta")
+    cluster=$(sed -n 's/^cluster=//p' "$WORK/prev/meta")
+    born=$(epoch_of "$(printf '%s' "$base" | stamp)")
     # Un état amputé ferait manquer des effacements (la reprise le refuserait) : on le vérifie
     # (gzip a déjà vérifié son intégrité, `keys=` vérifie qu'il va avec son .meta).
     if ! [[ "$chain" =~ ^[0-9]+$ && "$since" =~ ^[0-9]+$ && -n "$base" \
+      && "$schema" =~ ^[0-9a-f]{32}$ && "$cluster" =~ ^([0-9]+|\?)$ \
       && "$nkeys" == "$(wc -l <"$WORK/prev/keys.tsv" | tr -d ' ')" ]]; then
       echo "   état de $latest illisible : légère"; MODE=light
     elif (( chain >= CHAIN_MAX )) && [[ -z "${BACKUP_MODE:-}" ]]; then
       echo "   chaîne de $base pleine ($chain incrémentales) : légère"; MODE=light
+    elif [[ -z "$born" ]] || (( $(date -u +%s) - born >= CHAIN_SPAN_SECONDS )); then
+      echo "   base de la chaîne ($base) de plus de $((CHAIN_MAX + 1)) jours : légère"; MODE=light
     fi
   else
     echo "   pas d'état pour ${latest:-« aucune archive »} : légère"; MODE=light
@@ -169,12 +185,16 @@ echo "▶ sauvegarde $MODE ($name)"
 rx0=$(rx_bytes)
 if [[ "$MODE" == incr ]]; then
   STAGE="dump incrémental"
-  if BACKUP_SINCE=$since BACKUP_PREV_KEYS="$WORK/prev/keys.tsv" BACKUP_NAME=$name BACKUP_PREV=$latest \
+  if BACKUP_SINCE=$since BACKUP_PREV_KEYS="$WORK/prev/keys.tsv" BACKUP_PREV_SCHEMA=$schema \
+    BACKUP_PREV_CLUSTER=$cluster BACKUP_NAME=$name BACKUP_PREV=$latest \
     BACKUP_BASE=$base within 600 "$HERE/incr.sh" "$WORK/backup" "$WORK/keys.tsv"; then
-    printf 'boundary=%s\nchain=%s\nbase=%s\n' "$(sed -n 's/^boundary=//p' "$WORK/backup/meta.txt")" \
-      "$((chain + 1))" "$base" >"$WORK/state.meta"
+    printf 'boundary=%s\nchain=%s\nbase=%s\nschema=%s\ncluster=%s\n' \
+      "$(sed -n 's/^boundary=//p' "$WORK/backup/meta.txt")" "$((chain + 1))" "$base" \
+      "$(sed -n 's/^schema=//p' "$WORK/backup/meta.txt")" "$(sed -n 's/^cluster=//p' "$WORK/backup/meta.txt")" \
+      >"$WORK/state.meta"
   else
-    # Une incrémentale refusée (clés incohérentes, base muette) ne coûte pas la nuit : légère.
+    # Une incrémentale refusée (chaîne à recommencer, clés incohérentes, base muette) ne coûte
+    # pas la nuit : légère.
     echo "⚠ incrémentale en échec : repli sur une légère cette nuit (docs/BACKUP.md § Incrémentales)" >&2
     rm -rf "$WORK/backup" "$WORK/keys.tsv"
     MODE=light; name="kairo-light-$(date -u +%Y%m%d-%H%M%S).tar.age"
@@ -196,7 +216,10 @@ if [[ "$MODE" != incr ]]; then
   VERIFY_DB_URL="postgresql://postgres@127.0.0.1:$PORT/postgres" VERIFY_KEYS_OUT="$WORK/keys.tsv" \
     within 600 "$HERE/verify.sh" "$WORK/backup"
   pg_ctl -D "$WORK/pg" -m fast -w stop >/dev/null
-  printf 'boundary=%s\nchain=0\nbase=%s\n' "$(sed -n 's/^boundary=//p' "$WORK/backup/meta.txt")" "$name" >"$WORK/state.meta"
+  printf 'boundary=%s\nchain=0\nbase=%s\nschema=%s\ncluster=%s\n' \
+    "$(sed -n 's/^boundary=//p' "$WORK/backup/meta.txt")" "$name" \
+    "$(cat "$WORK/keys.tsv.schema" 2>/dev/null || true)" "$(sed -n 's/^cluster=//p' "$WORK/backup/meta.txt")" \
+    >"$WORK/state.meta"
 fi
 
 STAGE="chiffrement"
@@ -210,10 +233,14 @@ within 300 rclone copyto "$WORK/$name" "$DEST/$name"
 # L'état APRÈS l'archive : une archive sans état ne fait que forcer une légère la nuit suivante ;
 # un état sans archive casserait la chaîne. Empreintes de clé et numéros de transaction seulement.
 STAGE="état de la chaîne"
-echo "keys=$(wc -l <"$WORK/keys.tsv" | tr -d ' ')" >>"$WORK/state.meta"
-gzip -c "$WORK/keys.tsv" >"$WORK/keys.gz"
-within 120 rclone copyto "$WORK/keys.gz" "$DEST/state/$name.keys.gz"
-within 60 rclone copyto "$WORK/state.meta" "$DEST/state/$name.meta"
+if [[ -f "$WORK/keys.tsv" ]]; then
+  echo "keys=$(wc -l <"$WORK/keys.tsv" | tr -d ' ')" >>"$WORK/state.meta"
+  gzip -c "$WORK/keys.tsv" >"$WORK/keys.gz"
+  within 120 rclone copyto "$WORK/keys.gz" "$DEST/state/$name.keys.gz"
+  within 60 rclone copyto "$WORK/state.meta" "$DEST/state/$name.meta"
+else
+  echo "⚠ pas d'état pour cette archive (table sans clé primaire) : la nuit suivante fera une légère"
+fi
 
 STAGE="purge"
 within 120 rclone delete "$DEST" --min-age "${CHAIN_KEEP_DAYS}d" --include 'kairo-{light,incr}-*.tar.age'
