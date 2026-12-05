@@ -4,19 +4,22 @@
 --
 -- Ce que la page /admin lit et fait passe par des RPC `security definer` qui commencent toutes par
 -- `kairo_private.admin_guard()` : propriétaire (`kairo_is_owner()`, identifiant constant de la 030)
--- ou refus 42501. Aucune table nouvelle n'est exposée par la Data API (schéma `kairo_private`), et
--- Vercel n'a jamais la service-role : c'est la seule porte. Glossaire : CONTEXT.md § Exploitation.
+-- ou refus 42501. Les trois tables nouvelles sont dans `public` pour être dans la sauvegarde
+-- (scripts/backup : public et reseau seulement ; la RLS lit `account_block` à chaque requête, une
+-- base restaurée sans elle fermerait tout), RLS active SANS politique et aucun droit pour anon ni
+-- authenticated : la Data API ne les ouvre à personne. Vercel n'a jamais la service-role : les RPC
+-- gardées sont la seule porte. Glossaire : CONTEXT.md § Exploitation.
 --
---  1. `kairo_private.admin_audit_log` — journal des actions du propriétaire sur un compte (mois
+--  1. `public.admin_audit_log` — journal des actions du propriétaire sur un compte (mois
 --     offerts, accès suspendu / rendu, vue lecture seule, travail rejoué). Jamais modifié ni effacé
 --     (déclencheur) ; pas de clé étrangère vers auth.users : la trace survit à la suppression d'un
 --     compte, réduite à un identifiant (aucune adresse n'y est écrite).
---  2. `kairo_private.account_block` — accès suspendu. `kairo_has_access()` (140) et
+--  2. `public.account_block` — accès suspendu. `kairo_has_access()` (140) et
 --     `mail_has_access()` (176) passent par `kairo_account_has_access(p_user)` : propriétaire, OU
 --     non suspendu ET (paywall éteint OU abonnement en cours). Le propriétaire n'est jamais
 --     suspendu (contrainte). Côté Python : `kairo_blocked_accounts()` (service_role), lu par
 --     scoring/routing.py — ni IA, ni e-mail du jour, ni notation pour un compte suspendu.
---  3. `kairo_private.mcp_usage_daily` — appels MCP (HTTP) par compte et par jour, comptés par un
+--  3. `public.mcp_usage_daily` — appels MCP (HTTP) par compte et par jour, comptés par un
 --     déclencheur sur `rate_limit_counter` (portée `mcp_call`, une ligne par appel compté) :
 --     `rate_limit_hit` est inchangée.
 --  4. Vue lecture seule (« voir comme ») : `kairo_pre_request()` (187) reconnaît l'en-tête
@@ -30,20 +33,12 @@
 --     admin_account, admin_jobs_health, admin_job_replay, admin_account_block,
 --     admin_account_unblock, admin_view_as_start, admin_view_as_stop, admin_audit_record,
 --     admin_audit_recent.
---  6. Catalogue d'export (227) : `account_block` et `mcp_usage_daily` y sont décidées (non exportées, avec
---     raison) ; le catalogue ne nomme plus que des tables qui existent (`to_regclass`), pour rester
---     juste avant ET après la 234 (retrait du copilote, non appliquée). Le journal n'y figure pas : il ne porte pas de colonne de compte (identifiant visé seulement).
---     La 234 porte les mêmes deux lignes.
+--  6. Catalogue d'export (227) : `account_block` et `mcp_usage_daily` y sont décidées (non
+--     exportées, avec raison) ; le catalogue ne nomme plus que des tables qui existent
+--     (`to_regclass`), pour rester juste avant ET après la 234 (retrait du copilote, non appliquée),
+--     qui porte les mêmes deux lignes. Le journal n'y figure pas : pas de colonne de compte.
 --
--- Retour arrière (dans l'ordre) :
---   alter role authenticator set pgrst.db_pre_request to 'public.kairo_pre_request';  -- inchangé
---   rejouer le corps de kairo_pre_request de la 187 (+ `alter function … set search_path = ''`, 213) ;
---   rejouer kairo_has_access de la 140, mail_has_access de la 176, le catalogue de la 227 ;
---   drop trigger rate_limit_counter_mcp_usage on public.rate_limit_counter;
---   drop function public.admin_* , public.kairo_account_has_access(uuid),
---     public.kairo_access_blocked(), public.kairo_blocked_accounts(), kairo_private.admin_guard(),
---     kairo_private.view_as_claims(), kairo_private.mcp_usage_count(), kairo_private.admin_audit_frozen();
---   drop table kairo_private.admin_audit_log, kairo_private.account_block, kairo_private.mcp_usage_daily;
+-- Retour arrière : supabase/rollback/240_admin_backoffice_down.sql (testé : 240 → retour → 240).
 
 -- ------------------------------------------------------------------------------------------------
 -- 0. Garde commune
@@ -69,7 +64,7 @@ revoke all on function kairo_private.admin_guard() from public;
 -- ------------------------------------------------------------------------------------------------
 -- 1. Journal d'administration
 -- ------------------------------------------------------------------------------------------------
-create table if not exists kairo_private.admin_audit_log (
+create table if not exists public.admin_audit_log (
   id          bigint generated always as identity primary key,
   at          timestamptz not null default now(),
   actor       uuid not null,
@@ -79,14 +74,14 @@ create table if not exists kairo_private.admin_audit_log (
   detail      jsonb not null default '{}'::jsonb
               check (jsonb_typeof(detail) = 'object' and pg_column_size(detail) <= 2048)
 );
-create index if not exists admin_audit_log_at_idx on kairo_private.admin_audit_log (at desc);
-create index if not exists admin_audit_log_target_idx on kairo_private.admin_audit_log (target_user, at desc);
-alter table kairo_private.admin_audit_log enable row level security;  -- aucune politique : personne
-revoke all on table kairo_private.admin_audit_log from public, anon, authenticated;
-comment on table kairo_private.admin_audit_log is
+create index if not exists admin_audit_log_at_idx on public.admin_audit_log (at desc);
+create index if not exists admin_audit_log_target_idx on public.admin_audit_log (target_user, at desc);
+alter table public.admin_audit_log enable row level security;  -- aucune politique : personne
+revoke all on table public.admin_audit_log from public, anon, authenticated;
+comment on table public.admin_audit_log is
   'Journal des actions du propriétaire sur un compte (240). Ajout seulement ; identifiant de compte sans clé étrangère, aucune adresse.';
 
-create or replace function kairo_private.admin_audit_frozen()
+create or replace function public.admin_audit_frozen()
 returns trigger
 language plpgsql
 set search_path = ''
@@ -95,9 +90,10 @@ begin
   raise exception using errcode = '42501', message = 'Le journal d''administration ne se modifie pas.';
 end;
 $$;
-drop trigger if exists admin_audit_log_frozen on kairo_private.admin_audit_log;
-create trigger admin_audit_log_frozen before update or delete on kairo_private.admin_audit_log
-  for each row execute function kairo_private.admin_audit_frozen();
+revoke all on function public.admin_audit_frozen() from public, anon, authenticated;
+drop trigger if exists admin_audit_log_frozen on public.admin_audit_log;
+create trigger admin_audit_log_frozen before update or delete on public.admin_audit_log
+  for each row execute function public.admin_audit_frozen();
 
 create or replace function kairo_private.admin_log(p_action text, p_user uuid, p_detail jsonb default '{}'::jsonb)
 returns void
@@ -105,7 +101,7 @@ language sql
 security definer
 set search_path = ''
 as $$
-  insert into kairo_private.admin_audit_log (actor, action, target_user, detail)
+  insert into public.admin_audit_log (actor, action, target_user, detail)
   values (auth.uid(), p_action, p_user, coalesce(p_detail, '{}'::jsonb));
 $$;
 revoke all on function kairo_private.admin_log(text, uuid, jsonb) from public;
@@ -113,15 +109,15 @@ revoke all on function kairo_private.admin_log(text, uuid, jsonb) from public;
 -- ------------------------------------------------------------------------------------------------
 -- 2. Accès suspendu
 -- ------------------------------------------------------------------------------------------------
-create table if not exists kairo_private.account_block (
+create table if not exists public.account_block (
   user_id    uuid primary key references auth.users (id) on delete cascade,
   blocked_at timestamptz not null default now(),
   reason     text check (reason is null or char_length(reason) <= 200),
   constraint account_block_never_owner check (user_id <> public.kairo_owner_id())
 );
-alter table kairo_private.account_block enable row level security;
-revoke all on table kairo_private.account_block from public, anon, authenticated;
-comment on table kairo_private.account_block is
+alter table public.account_block enable row level security;
+revoke all on table public.account_block from public, anon, authenticated;
+comment on table public.account_block is
   'Comptes dont le propriétaire a suspendu l''accès (240) : ni app, ni IA, ni e-mail ; rien n''est effacé.';
 
 -- La règle d'accès pour un compte donné (worker, middleware, RLS) — même règle que la 140, plus la
@@ -136,7 +132,7 @@ as $$
   select p_user is not null and (
     p_user = public.kairo_owner_id()
     or (
-      not exists (select 1 from kairo_private.account_block b where b.user_id = p_user)
+      not exists (select 1 from public.account_block b where b.user_id = p_user)
       and (not public.kairo_paywall_on() or public.kairo_subscribed(p_user))
     )
   )
@@ -180,7 +176,7 @@ security definer
 set search_path = ''
 as $$
   select auth.uid() is not null
-     and exists (select 1 from kairo_private.account_block b where b.user_id = auth.uid())
+     and exists (select 1 from public.account_block b where b.user_id = auth.uid())
 $$;
 revoke all on function public.kairo_access_blocked() from public, anon;
 grant execute on function public.kairo_access_blocked() to authenticated;
@@ -193,7 +189,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select b.user_id from kairo_private.account_block b
+  select b.user_id from public.account_block b
 $$;
 revoke all on function public.kairo_blocked_accounts() from public, anon, authenticated;
 grant execute on function public.kairo_blocked_accounts() to service_role;
@@ -201,38 +197,38 @@ grant execute on function public.kairo_blocked_accounts() to service_role;
 -- ------------------------------------------------------------------------------------------------
 -- 3. Appels MCP par jour
 -- ------------------------------------------------------------------------------------------------
-create table if not exists kairo_private.mcp_usage_daily (
+create table if not exists public.mcp_usage_daily (
   user_id uuid not null references auth.users (id) on delete cascade,
   day     date not null,
   calls   integer not null default 0 check (calls >= 0),
   primary key (user_id, day)
 );
-alter table kairo_private.mcp_usage_daily enable row level security;
-revoke all on table kairo_private.mcp_usage_daily from public, anon, authenticated;
-comment on table kairo_private.mcp_usage_daily is
+alter table public.mcp_usage_daily enable row level security;
+revoke all on table public.mcp_usage_daily from public, anon, authenticated;
+comment on table public.mcp_usage_daily is
   'Appels du serveur MCP (HTTP) par compte et par jour UTC (240), comptés depuis rate_limit_counter.';
 
 -- Chaque passage de `rate_limit_hit('mcp_call')` écrit la ligne du compteur (insertion, ou mise à
 -- jour de `hits`) : un appel = une écriture = un de plus ici.
-create or replace function kairo_private.mcp_usage_count()
+create or replace function public.mcp_usage_count()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  insert into kairo_private.mcp_usage_daily as d (user_id, day, calls)
+  insert into public.mcp_usage_daily as d (user_id, day, calls)
   values (new.user_id, (now() at time zone 'utc')::date, 1)
   on conflict (user_id, day) do update set calls = d.calls + 1;
   return null;
 end;
 $$;
-revoke all on function kairo_private.mcp_usage_count() from public;
+revoke all on function public.mcp_usage_count() from public, anon, authenticated;
 drop trigger if exists rate_limit_counter_mcp_usage on public.rate_limit_counter;
 create trigger rate_limit_counter_mcp_usage
   after insert or update of hits on public.rate_limit_counter
   for each row when (new.scope = 'mcp_call')
-  execute function kairo_private.mcp_usage_count();
+  execute function public.mcp_usage_count();
 
 -- ------------------------------------------------------------------------------------------------
 -- 4. Vue lecture seule
@@ -401,7 +397,7 @@ begin
     'onboarded', (select count(*) from accounts a join public.profile p on p.user_id = a.id
                    where p.onboarded_at is not null),
     'subscribed', (select count(*) from accounts a where public.kairo_subscribed(a.id)),
-    'blocked', (select count(*) from accounts a join kairo_private.account_block b on b.user_id = a.id),
+    'blocked', (select count(*) from accounts a join public.account_block b on b.user_id = a.id),
     'ai_cost_month_usd', (select coalesce(sum(l.cost_usd), 0) from public.llm_usage l
                            where l.created_at >= month_start),
     'jobs_failed_14d', (select count(*) from public.llm_job j
@@ -471,7 +467,7 @@ begin
   ),
   apps as (select a.user_id, count(*) as n from public.application a group by a.user_id),
   mcp as (
-    select m.user_id, sum(m.calls)::bigint as n from kairo_private.mcp_usage_daily m
+    select m.user_id, sum(m.calls)::bigint as n from public.mcp_usage_daily m
      where m.day > (now() at time zone 'utc')::date - 30 group by m.user_id
   ),
   cost as (
@@ -504,7 +500,7 @@ begin
     left join public.profile p on p.user_id = a.id
     left join public.signup_attribution sa on sa.user_id = a.id
     left join public.subscription s on s.user_id = a.id
-    left join kairo_private.account_block b on b.user_id = a.id
+    left join public.account_block b on b.user_id = a.id
     left join scored on scored.user_id = a.id
     left join apps on apps.user_id = a.id
     left join mcp on mcp.user_id = a.id
@@ -534,7 +530,7 @@ begin
   end if;
   return jsonb_build_object(
     'account', row_json,
-    'block_reason', (select b.reason from kairo_private.account_block b where b.user_id = p_user),
+    'block_reason', (select b.reason from public.account_block b where b.user_id = p_user),
     'stripe_subscription_id', (select s.stripe_subscription_id from public.subscription s where s.user_id = p_user),
     'jobs', coalesce((
       select jsonb_agg(j order by j.created_at desc) from (
@@ -565,11 +561,11 @@ begin
       ) k), '[]'::jsonb),
     'mcp_daily', coalesce((
       select jsonb_agg(jsonb_build_object('day', m.day, 'calls', m.calls) order by m.day desc)
-        from kairo_private.mcp_usage_daily m
+        from public.mcp_usage_daily m
        where m.user_id = p_user and m.day > (now() at time zone 'utc')::date - 30), '[]'::jsonb),
     'audit', coalesce((
       select jsonb_agg(jsonb_build_object('at', l.at, 'action', l.action, 'detail', l.detail) order by l.at desc)
-        from (select * from kairo_private.admin_audit_log x
+        from (select * from public.admin_audit_log x
                where x.target_user = p_user order by x.at desc limit 30) l), '[]'::jsonb)
   );
 end;
@@ -672,7 +668,7 @@ begin
   if reason is not null and char_length(reason) > 200 then
     reason := left(reason, 200);
   end if;
-  insert into kairo_private.account_block as b (user_id, reason)
+  insert into public.account_block as b (user_id, reason)
   values (p_user, reason)
   on conflict (user_id) do update set reason = excluded.reason;
   perform kairo_private.admin_log('block', p_user, jsonb_build_object('with_reason', reason is not null));
@@ -689,7 +685,7 @@ set search_path = ''
 as $$
 begin
   perform kairo_private.admin_guard();
-  delete from kairo_private.account_block b where b.user_id = p_user;
+  delete from public.account_block b where b.user_id = p_user;
   if not found then
     return 'not_blocked';
   end if;
@@ -778,7 +774,7 @@ begin
   perform kairo_private.admin_guard();
   return query
   select l.at, l.action, l.target_user, u.email::text, l.detail
-    from kairo_private.admin_audit_log l
+    from public.admin_audit_log l
     left join auth.users u on u.id = l.target_user
    order by l.at desc
    limit least(greatest(coalesce(p_limit, 20), 1), 100);
@@ -808,8 +804,9 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------------------------------------
--- 6. Catalogue d'export (227) : les deux tables de l'exploitation qui portent un compte (suspension, appels MCP), décidées ; seules les tables
---    qui existent (la 234, non appliquée, retire celles du copilote et porte les mêmes lignes).
+-- 6. Catalogue d'export (227) : les deux tables de l'exploitation qui portent un compte
+--    (suspension, appels MCP), décidées ; seules les tables qui existent (la 234, non appliquée,
+--    retire celles du copilote et porte les mêmes lignes).
 -- ------------------------------------------------------------------------------------------------
 create or replace function public.kairo_account_export_catalog()
 returns table (
@@ -965,9 +962,9 @@ as $$
     ('public', 'kairo_internal_account', null, false, null, null, null,
        'Marqueur interne d''exploitation (compte de test ou de service).'),
     -- Exploitation : l'administration du propriétaire (240)
-    ('kairo_private', 'account_block', 'account_block', false, null, null, null,
+    ('public', 'account_block', null, false, null, null, null,
        'Suspension d''accès décidée par l''exploitant ; elle est dite à l''écran quand elle s''applique.'),
-    ('kairo_private', 'mcp_usage_daily', 'mcp_usage_daily', false, null, null, null,
+    ('public', 'mcp_usage_daily', null, false, null, null, null,
        'Compteur interne des appels de Claude (MCP) par jour, pour l''exploitation.')
   ) as v(s, t, section, exported, keep, drop, page_rows, reason)
   cross join lateral (

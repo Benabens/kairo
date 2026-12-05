@@ -19,12 +19,16 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from pathlib import Path
 
 import pytest
 
 from tests.pgtenancy import OWNER_ID, as_admin, as_anon, as_owner, as_service, as_user, make_user
 
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
+SQL = Path(__file__).resolve().parents[2] / "supabase"
+MIGRATION = SQL / "migrations/240_admin_backoffice.sql"
+ROLLBACK = SQL / "rollback/240_admin_backoffice_down.sql"
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
 ADMIN_CALLS = [
@@ -81,7 +85,8 @@ def job(cur, user: str, kind: str = "rescore", status: str = "failed", **cols) -
 def audit(cur, user: str) -> list[tuple[str, dict]]:
     as_admin(cur)
     cur.execute(
-        "select action, detail from kairo_private.admin_audit_log where target_user = %s order by id",
+        "select action, detail from public.admin_audit_log "
+        "where target_user = %s order by id",
         (user,),
     )
     return [(a, d) for a, d in cur.fetchall()]
@@ -123,7 +128,7 @@ def test_les_tables_de_l_exploitation_restent_hors_de_portee(db, people):
         as_owner(cur)
         cur.execute("savepoint s")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            cur.execute(f"select count(*) from kairo_private.{table}")
+            cur.execute(f"select count(*) from public.{table}")
         cur.execute("rollback to savepoint s")
 
 
@@ -230,7 +235,7 @@ def test_le_proprietaire_ne_se_suspend_jamais(db, people):
     assert cur.fetchone()[0] == "not_allowed"
     as_admin(cur)
     with pytest.raises(psycopg.errors.CheckViolation):
-        cur.execute("insert into kairo_private.account_block (user_id) values (%s)", (OWNER_ID,))
+        cur.execute("insert into public.account_block (user_id) values (%s)", (OWNER_ID,))
 
 
 def test_la_regle_du_paywall_est_inchangee_hors_suspension(db, people):
@@ -344,7 +349,8 @@ def test_la_vue_lit_comme_le_compte_vise_et_refuse_toute_ecriture(db, people):
     )
     view_as(cur, alice)
     cur.execute(
-        "select auth.uid(), auth.jwt() ->> 'email', current_setting('transaction_read_only'), public.kairo_is_owner()"
+        "select auth.uid(), auth.jwt() ->> 'email', "
+        "current_setting('transaction_read_only'), public.kairo_is_owner()"
     )
     assert cur.fetchone() == (uuid.UUID(alice), "alice@example.org", "on", False)
     cur.execute("select text from public.todo")
@@ -436,8 +442,8 @@ def test_le_journal_ne_se_modifie_ni_ne_s_efface(db, people):
     )
     as_admin(cur)
     for sql in (
-        "update kairo_private.admin_audit_log set action = 'block' where true",
-        "delete from kairo_private.admin_audit_log where true",
+        "update public.admin_audit_log set action = 'block' where true",
+        "delete from public.admin_audit_log where true",
     ):
         cur.execute("savepoint s")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -469,6 +475,48 @@ def test_les_appels_mcp_se_comptent_par_jour(db, people):
         cur.execute("select * from public.rate_limit_hit('mcp_call')")
     cur.execute("select * from public.rate_limit_hit('mcp_write')")
     as_admin(cur)
-    cur.execute("select day, calls from kairo_private.mcp_usage_daily where user_id = %s", (alice,))
+    cur.execute("select day, calls from public.mcp_usage_daily where user_id = %s", (alice,))
     rows = cur.fetchall()
     assert len(rows) == 1 and rows[0][1] == 2
+
+
+# ------------------------------------------------------------------------------------------------
+# Retour arrière
+# ------------------------------------------------------------------------------------------------
+def test_le_retour_arriere_rend_l_etat_d_avant_puis_la_240_se_rejoue(db, people):
+    psycopg = pytest.importorskip("psycopg")
+    cur = db.cursor()
+    alice = people["alice"]
+    as_owner(cur)
+    cur.execute("select public.admin_account_block(%s, null)", (alice,))
+    as_admin(cur)
+    cur.execute(ROLLBACK.read_text(encoding="utf-8"))
+    cur.execute(
+        "select to_regclass('public.admin_audit_log'), "
+        "to_regclass('public.account_block'), "
+        "to_regprocedure('public.admin_overview()'), "
+        "(select prosrc like '%view-as%' from pg_proc where proname = 'kairo_pre_request'), "
+        "(select proconfig from pg_proc where proname = 'kairo_pre_request')"
+    )
+    assert cur.fetchone() == (None, None, None, False, ['search_path=""'])
+    assert access_of(cur, alice) is True  # la suspension est partie avec sa table
+    as_admin(cur)
+    cur.execute(
+        "select count(*) from public.kairo_account_export_catalog() "
+        "where table_name in ('account_block', 'mcp_usage_daily')"
+    )
+    assert cur.fetchone()[0] == 0
+    # Le banc 187 tient toujours : un jeton OAuth sans preuve est refusé.
+    view_as_claims = {"role": "authenticated", "sub": alice, "client_id": "claude"}
+    cur.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps(view_as_claims),))
+    cur.execute("set local role authenticated")
+    cur.execute("savepoint s")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        cur.execute("select public.kairo_pre_request()")
+    cur.execute("rollback to savepoint s")
+
+    as_admin(cur)
+    cur.execute(MIGRATION.read_text(encoding="utf-8"))
+    as_owner(cur)
+    cur.execute("select (public.admin_overview()) ->> 'blocked'")
+    assert cur.fetchone()[0] == "0"

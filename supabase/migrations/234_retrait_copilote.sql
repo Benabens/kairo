@@ -358,9 +358,9 @@ AS $function$
     ('public', 'kairo_internal_account', null, false, null, null, null,
        'Marqueur interne d''exploitation (compte de test ou de service).'),
     -- Exploitation : l'administration du propriétaire (240, lignes portées ici pour que la 234 appliquée après la 240 les garde)
-    ('kairo_private', 'account_block', 'account_block', false, null, null, null,
+    ('public', 'account_block', null, false, null, null, null,
        'Suspension d''accès décidée par l''exploitant ; elle est dite à l''écran quand elle s''applique.'),
-    ('kairo_private', 'mcp_usage_daily', 'mcp_usage_daily', false, null, null, null,
+    ('public', 'mcp_usage_daily', null, false, null, null, null,
        'Compteur interne des appels de Claude (MCP) par jour, pour l''exploitation.')
   ) as v(s, t, section, exported, keep, drop, page_rows, reason)
   cross join lateral (
