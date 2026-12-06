@@ -55,7 +55,7 @@ function KClip({ id }: { id: string }) {
 }
 
 /** Les cinq lettres, dans les unités du générateur. */
-function Letters({ clipId }: { clipId: string }) {
+function Letters({ clipId, dotClassName }: { clipId: string; dotClassName?: string }) {
   return (
     <g>
       {/* k : fût, puis chevron « < » d'un seul trait, sommet rond */}
@@ -80,7 +80,7 @@ function Letters({ clipId }: { clipId: string }) {
       {/* i-comète : exactement la gravure de la stèle (fût, traînée, point) */}
       <rect x="1285.8" y="-269.7" width="110.3" height="269.7" rx="55.2" />
       <rect x="1285.8" y="-490.3" width="110.3" height="147.1" rx="55.2" />
-      <circle cx="1340.9" cy="-661.9" r="98.1" />
+      <circle className={dotClassName} cx="1340.9" cy="-661.9" r="98.1" />
       {/* r : fût qui se coude vers la droite */}
       <path
         d="M1588.5,0L1588.5,-237.1A204,204 0 0,1 1792.5,-441.1L1843.5,-441.1"
@@ -139,9 +139,12 @@ export function KairoLockup({
 export function KairoWordmark({
   height = 15,
   className,
+  dotClassName,
 }: {
   height?: number;
   className?: string;
+  /** Classe du point du i-comète, seul (l'entrée de l'app en fait la bille de la landing). */
+  dotClassName?: string;
 }) {
   const id = useSvgId();
   const width = round2((WORD.w / WORD.h) * height);
@@ -158,7 +161,7 @@ export function KairoWordmark({
       <defs>
         <KClip id={`${id}-k`} />
       </defs>
-      <Letters clipId={`${id}-k`} />
+      <Letters clipId={`${id}-k`} dotClassName={dotClassName} />
     </svg>
   );
 }
