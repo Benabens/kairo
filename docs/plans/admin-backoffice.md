@@ -45,6 +45,12 @@ de test non propriétaire, page complète pour le propriétaire, « voir comme �
   contrôlées ; déconnexion qui referme la vue ; comptes suspendus hors reclassement ; 234 filtrée
   `to_regclass`. Tests : app 54/54, base 100/100 (avec sauvegarde / restauration), suite scraper sans
   régression (échecs registre / couverture déjà présents sur main).
-- Reste : PR → CI → prelaunch → fusion → 241 en prod (`supabase db query --linked -f …` puis
-  `migration repair`, jamais `db push`) → `./deploy.sh` → vérification en prod (base en 402 jusqu'au
-  ~13/12 : REST et Auth refusés, vérifier ce qui peut l'être).
+- 06/12 : **EN PROD.** PR #231 fusionnée (7265f6f4) ; audit prelaunch « prête sous conditions », 0 bloquant
+  (rapport local `docs/PRELAUNCH-AUDIT-2026-12-06-admin.md`, ignoré par git) ; 241 essayée en prod dans une
+  transaction annulée, puis appliquée seule + `migration repair` ; vérifiée en base (compte tiers refusé,
+  journal fermé, `pgrst.db_pre_request` en place) ; `./deploy.sh --skip-env` (aucune variable nouvelle :
+  plafond 50 $ par défaut, comme le worker), vérification du script verte ; worker LLM et scan Railway
+  redéployés depuis main. Banc local 31/31 (dont suppression d'un compte de test).
+- Reste, hors de ce chantier : la base de prod est en 402 (quota d'egress) : l'app entière, `/admin`
+  compris, attend le déblocage pour un essai réel avec la session du propriétaire. La suppression depuis la
+  fiche attend la 240 de compte-legal en prod (sans elle : arrêt propre « avant de commencer »).
