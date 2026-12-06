@@ -55,3 +55,14 @@ de bout en bout sur un compte de test créé pour l'occasion, e-mails rendus et 
   `landing-legal-fr` (liens FR → `/fr/legal/*`, sources régénérées), à publier après le déploiement de l'app.
   DNS vérifié sur un vrai envoi : DKIM/SPF/DMARC `pass`, DMARC en `p=none` sans `rua` → liste de Ben.
   App : tests verts, tsc OK, `next build` OK ; captures 1440/390 (pages EN/FR, fenêtre de support).
+- 06/12 : **fusionné et en prod** — PR #227 (`857f4ea5`), app déployée avec main par une autre session ; audit
+  prelaunch 0 🔴 (vault : « Audit prelaunch - compte, légal, support (2026-12-06) ») ; `sameOriginPost` ajouté
+  aux 3 POST pendant l'audit. Landing : PR #233 fusionnée, publiée (kairo-landing `501b25c`), liens FR →
+  `/fr/legal/*` vérifiés en ligne. **Migration 240 NON appliquée** : l'outil Supabase demande une validation
+  manuelle (deux essais expirés). Sans elle : la suppression par soi-même marche (fonction 222 en prod, sans
+  journal), le support n'a pas de quota (`rateLimit` laisse passer), la suppression par la page admin échoue.
+  **Test de bout en bout en prod non fait** : les inscriptions sont fermées (`kairo_config.signup_open`), un compte
+  de test ne peut pas se créer sans les ouvrir — décision de Ben. À faire, dans l'ordre : appliquer la 240
+  (fichier tel quel, puis `insert into supabase_migrations.schema_migrations (version, name) values ('240',
+  'account_deletion')`), puis créer un compte de test (inscriptions ouvertes une minute, ou ouverture publique),
+  message de support, suppression par Réglages, vérifier l'e-mail et `account_deletion.finished_at`.
