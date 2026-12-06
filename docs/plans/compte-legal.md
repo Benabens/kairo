@@ -66,3 +66,16 @@ de bout en bout sur un compte de test créé pour l'occasion, e-mails rendus et 
   (fichier tel quel, puis `insert into supabase_migrations.schema_migrations (version, name) values ('240',
   'account_deletion')`), puis créer un compte de test (inscriptions ouvertes une minute, ou ouverture publique),
   message de support, suppression par Réglages, vérifier l'e-mail et `account_deletion.finished_at`.
+- 06/12 soir (suite, décisions de Ben) : **240 appliquée** par Cowork, inscrite au registre (`schema_migrations`).
+  Suppression vérifiée **en prod, côté base**, sur deux comptes de test créés en SQL avec une donnée témoin :
+  `kairo_delete_own_account` (mauvais jeton refusé ; vrai jeton → compte et données effacés, journal `self`
+  terminé) et `kairo_owner_delete_begin` → `kairo_owner_deleting` → `kairo_delete_account_as_owner` (journal
+  `owner` terminé). Aucun compte de test ne reste ; le propriétaire est intact. **Test dans l'app impossible** :
+  l'API Supabase répond 402 à tout (auth/v1/otp, token refresh, REST) depuis le dépassement du quota de transfert,
+  donc ni inscription ni connexion. À rejouer après la remise à zéro : inscription d'un alias
+  `abensurbenjamin+…@gmail.com` (code lu dans Gmail), paywall, abonnement (mois offert depuis /admin, pas de
+  vrai paiement), résiliation / reprise, support, suppression par Réglages (Stripe + e-mail). Clé Stripe
+  restreinte de Bitwarden (`rk_live_`) : lecture et écriture sur abonnements, clients et portail vérifiées par des
+  appels sans effet ; celle de Vercel est « sensible » (illisible), elle sera prouvée par la reprise
+  d'abonnement réelle. DMARC (`p=none`) et e-mails clients de Stripe : le Chrome agent n'a aucune session Stripe ni
+  Spaceship et il n'y a pas de clé API Spaceship → restent à Ben.
