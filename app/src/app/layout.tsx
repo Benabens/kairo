@@ -19,6 +19,7 @@ import "../styles/entretien.css";
 import "../styles/subjects.css";
 // Accueil d'un nouveau compte (15/11, assistant en étapes choisi le 16/11) : connexion, paiement, étapes.
 import "../styles/onboarding.css";
+import "../styles/entry-hero.css";
 
 // Outfit partout, chiffres compris (choix de Ben du 26/10 : DA « AIApply », la police de la référence) ;
 // JetBrains Mono ne sert plus qu'au code (éditeur des Entretiens, extraits, commandes : `--font-code`).
