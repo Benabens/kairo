@@ -1,0 +1,41 @@
+/* Bandeau de la vue lecture seule (administration, migration 241) : fixe en bas, au-dessus de tout
+   sauf rien — il doit rester visible sur chaque écran de l'app pendant la vue. */
+.ro-banner {
+  position: fixed;
+  inset-inline: 0;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: calc(var(--z-toast) + 1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  margin-inline: auto;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--accent) 22%, var(--bg-raised));
+  box-shadow: var(--sh-3);
+  color: var(--ink);
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+.ro-banner-text { overflow-wrap: anywhere; }
+.ro-banner strong { font-weight: 600; }
+.ro-banner-quit {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--accent-solid);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ro-banner-quit:hover { background: var(--accent-solid-h); }
+.ro-banner-quit:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+@media (max-width: 520px) {
+  .ro-banner { border-radius: var(--r-4); padding: 10px 12px; }
+}

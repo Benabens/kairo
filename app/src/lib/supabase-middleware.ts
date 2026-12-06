@@ -30,6 +30,7 @@ import {
 import { devAuthEnabled } from "./dev-auth";
 import { CONSENT_PATH, CONSENT_RETURN_COOKIE, CONSENT_RETURN_MAX_AGE_S, afterLoginPath, consentReturnPath } from "./oauth-consent";
 import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, accessFrom, paywallEnabled, paywallExempt, paywallVerdict } from "./paywall";
+import { READ_ONLY_MESSAGE, VIEW_AS_HEADER, adminPath, parseViewAs, secureRequest, viewAsCookieName, viewAsVerdict } from "./view-as-core";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -54,7 +55,13 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (path.startsWith("/auth/")) return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });
+  // Vue lecture seule (migration 241, docs/adr/0006) : l'en-tête n'a d'effet en base que sur un
+  // jeton du propriétaire ; pour tout autre compte, il est ignoré. /admin garde le propriétaire.
+  const secure = secureRequest(request.headers.get("x-forwarded-proto"), request.headers.get("host"));
+  const view = parseViewAs(request.cookies.get(viewAsCookieName(secure))?.value);
+  const viewing = view && !adminPath(path) ? view : null;
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    ...(viewing ? { global: { headers: { [VIEW_AS_HEADER]: viewing.userId } } } : {}),
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (cookiesToSet) => {
@@ -131,6 +138,13 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return toLogin;
   }
 
+  // Pendant une vue, rien ne s'écrit : la base refuserait de toute façon (transaction en lecture
+  // seule) ; ici, une réponse claire au lieu d'une erreur. Un cookie posé par un autre compte ne
+  // lui ouvre rien — il ne fait que fermer ses propres écritures jusqu'à la sortie de la vue.
+  if (isAuthed && view && viewAsVerdict({ method: request.method, path }) === "refuse") {
+    return withCookies(NextResponse.json({ error: READ_ONLY_MESSAGE, code: "read_only" }, { status: 403 }), response);
+  }
+
   if (isAuthed && path === "/login") {
     const next = afterLoginPath(request.cookies.get(CONSENT_RETURN_COOKIE)?.value);
     const q = next.indexOf("?");
@@ -151,13 +165,15 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // les données tout de suite.
   if (isAuthed && paywallEnabled() && !paywallExempt(path)) {
     let hasAccess = true;
-    if (!accessRecentlyGranted(userId)) {
+    // Pendant une vue, la base répond pour le compte visé : le « oui » se garde sous ce couple.
+    const accessKey = userId && viewing ? `${userId}:${viewing.userId}` : userId;
+    if (!accessRecentlyGranted(accessKey)) {
       try {
         const answer = await supabase.rpc("kairo_has_access");
         hasAccess = accessFrom(answer);
         // Seul un « oui » explicite est gardé : une erreur laisse passer (la RLS garde le verrou),
         // sans que ce passage vaille pour la minute qui suit.
-        rememberAccess(userId, !answer.error && answer.data === true);
+        rememberAccess(accessKey, !answer.error && answer.data === true);
       } catch {
         /* injoignable : la base garde le verrou */
       }

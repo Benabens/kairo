@@ -67,3 +67,21 @@ describe("page d'abonnement", () => {
     assert.equal(yearlyPerMonth, "6,58");
   });
 });
+
+describe("page d'abonnement d'un compte suspendu (241)", () => {
+  it("sans abonnement : la suspension est dite, rien à acheter, pas d'attente de paiement", () => {
+    const v = paywallView({ ...base, blocked: true });
+    assert.equal(v.kind, "suspended");
+    assert.equal(v.title, "Ton accès est suspendu");
+    assert.match(v.lede, /données sont conservées/);
+    assert.equal(v.action, "contact");
+    assert.equal(v.backToApp, false);
+  });
+
+  it("abonné : l'abonnement reste gérable (le résilier) dans le portail", () => {
+    const v = paywallView({ ...base, blocked: true, status: "active", hasCustomer: true, billing: "success" });
+    assert.equal(v.kind, "suspended");
+    assert.equal(v.action, "portal");
+    assert.match(v.note ?? "", /résilier/);
+  });
+});

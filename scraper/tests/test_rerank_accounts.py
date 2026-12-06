@@ -49,6 +49,7 @@ def accounts(monkeypatch):
         return {PAYING} & set(user_ids)
 
     monkeypatch.setattr(rerank.routing, "subscribed_users", subscribed)
+    monkeypatch.setattr(rerank.routing, "blocked_users", lambda _client: frozenset())
     return asked
 
 
@@ -61,6 +62,12 @@ def test_paywall_on_only_the_owner_and_the_subscribers(accounts) -> None:
 def test_paywall_off_or_unknown_every_account(accounts, paywall) -> None:
     assert rerank.accounts_to_rerank(Config(paywall)) == [OWNER, PAYING, LAPSED]
     assert accounts == []
+
+
+@pytest.mark.parametrize("paywall", [True, False])
+def test_a_suspended_account_is_never_reranked(accounts, monkeypatch, paywall) -> None:
+    monkeypatch.setattr(rerank.routing, "blocked_users", lambda _client: frozenset({PAYING, LAPSED}))
+    assert rerank.accounts_to_rerank(Config(paywall)) == [OWNER]
 
 
 @pytest.mark.parametrize(

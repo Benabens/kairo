@@ -39,6 +39,13 @@ export function PaywallActions({ action }: { action: PaywallView["action"] }) {
   };
 
   if (action === "none") return <Confirming />;
+  if (action === "contact") {
+    return (
+      <a className="btn btn-ghost paywall-cta" href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Mon compte Kairo")}`}>
+        Écrire à {CONTACT_EMAIL}
+      </a>
+    );
+  }
   if (action === "portal") {
     return (
       <>

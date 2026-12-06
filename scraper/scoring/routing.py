@@ -222,8 +222,41 @@ def running(row: dict, now: datetime | None = None) -> bool:
     return ends > (now or datetime.now(UTC)) - PERIOD_GRACE
 
 
+# Comptes suspendus (241) relus au plus toutes les 30 s par client : `subscription_for` passe
+# avant chaque appel payant, la liste (presque toujours vide) n'a pas à suivre à la seconde.
+BLOCKED_TTL = timedelta(seconds=30)
+_blocked_cache: dict = {"client": None, "at": None, "ids": frozenset()}
+
+
+def blocked_users(client, now: datetime | None = None) -> frozenset[str]:
+    """Les comptes dont le propriétaire a suspendu l'accès (migration 241, page /admin) : ni IA,
+    ni notation du jour, ni e-mail du jour, quel que soit leur abonnement. Avant la 241 (fonction
+    absente) : aucun."""
+    now = now or datetime.now(UTC)
+    cached = _blocked_cache
+    if cached["client"] is client and cached["at"] and now - cached["at"] < BLOCKED_TTL:
+        return cached["ids"]
+    try:
+        rows = client.rpc("kairo_blocked_accounts").execute().data or []
+    except Exception as exc:  # noqa: BLE001
+        missing = getattr(exc, "code", None) in ("PGRST202", "42883") or any(
+            hint in str(exc) for hint in ("PGRST202", "42883", "Could not find the function")
+        )
+        if not missing:
+            raise
+        rows = []
+    ids = frozenset(
+        str(r.get("kairo_blocked_accounts") if isinstance(r, dict) else r) for r in rows if r
+    )
+    _blocked_cache.update(client=client, at=now, ids=ids)
+    return ids
+
+
 def subscription_for(client, user_id: str, now: datetime | None = None) -> dict:
-    """Abonnement du compte : `plan` = PRO s'il est en cours, sinon None (aucun quota)."""
+    """Abonnement du compte : `plan` = PRO s'il est en cours, sinon None (aucun quota). Un
+    compte suspendu (241) n'a aucun plan, abonné ou non."""
+    if str(user_id) in blocked_users(client):
+        return {"plan": None, "status": "blocked", "limits": None}
     try:
         rows = (
             client.table("subscription")
@@ -274,9 +307,11 @@ def internal_users(client) -> set[str]:
 def subscribed_users(
     client, user_ids: set[str] | None = None, now: datetime | None = None
 ) -> set[str]:
-    """Parmi ces comptes (tous si None), ceux qui ont un abonnement en cours."""
+    """Parmi ces comptes (tous si None), ceux qui ont un abonnement en cours — jamais un compte
+    suspendu (241)."""
     if user_ids is not None and not user_ids:
         return set()
+    blocked = blocked_users(client)
     out: set[str] = set()
     offset = 0
     while True:
@@ -284,7 +319,7 @@ def subscribed_users(
         if user_ids is not None:
             query = query.in_("user_id", sorted(user_ids))
         page = query.order("user_id").range(offset, offset + 999).execute().data
-        out |= {r["user_id"] for r in page if running(r, now)}
+        out |= {r["user_id"] for r in page if running(r, now) and str(r["user_id"]) not in blocked}
         if len(page) < 1000:
             return out
         offset += 1000

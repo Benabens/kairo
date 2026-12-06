@@ -356,11 +356,18 @@ AS $function$
        'Copies de 7 jours pour annuler une écriture de Claude ; l''état actuel est dans les sections.'),
     ('public', 'rate_limit_counter', null, false, null, null, null, 'Compteur interne des limites d''usage.'),
     ('public', 'kairo_internal_account', null, false, null, null, null,
-       'Marqueur interne d''exploitation (compte de test ou de service).')
+       'Marqueur interne d''exploitation (compte de test ou de service).'),
+    -- Exploitation : l'administration du propriétaire (241, lignes portées ici pour que la 234 appliquée après la 241 les garde)
+    ('public', 'account_block', null, false, null, null, null,
+       'Suspension d''accès décidée par l''exploitant ; elle est dite à l''écran quand elle s''applique.'),
+    ('public', 'mcp_usage_daily', null, false, null, null, null,
+       'Compteur interne des appels de Claude (MCP) par jour, pour l''exploitation.')
   ) as v(s, t, section, exported, keep, drop, page_rows, reason)
   cross join lateral (
     select case when v.t = 'opportunity' then 'added_by' when v.s = 'reseau' then 'owner_id' else 'user_id' end as col
   ) a
+  -- Seulement les tables présentes : juste avant comme après la 241 (account_block, mcp_usage_daily).
+  where to_regclass(pg_catalog.quote_ident(v.s) || '.' || pg_catalog.quote_ident(v.t)) is not null
 $function$;
 
 -- ---------------------------------------------------------------------------------------

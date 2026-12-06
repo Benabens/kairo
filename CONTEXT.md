@@ -507,3 +507,48 @@ _Avoid_ : CV final, nouveau CV
 **PDF adapté** :
 Le PDF d'une page de la Version adaptée, à la mise en forme commune à tous les comptes ; rattaché à l'offre, il se joint à la place du CV pour cette candidature.
 _Avoid_ : CV généré, export
+
+### Exploitation : l'administration du propriétaire
+
+**Propriétaire** :
+Le compte de Ben, désigné par son identifiant : seul à ouvrir l'administration, jamais facturé (son IA passe par son abonnement Claude), jamais bloqué.
+_Avoid_ : admin, owner (à l'écran)
+
+**Compte** :
+Une personne inscrite sur Kairo : une adresse, une date d'inscription, un abonnement ou aucun.
+_Avoid_ : utilisateur, client, user
+
+**État de l'abonnement** :
+Ce que Stripe dit de l'abonnement d'un compte : actif, offert, résiliation prévue, paiement échoué, annulé, ou aucun. Seuls actif, offert et paiement échoué (Stripe retente la carte) ouvrent l'accès.
+
+**Mois offerts** :
+Des mois d'accès sans paiement donnés par le propriétaire : l'échéance de l'abonnement en cours repoussée d'autant (ses remises restent), ou un abonnement offert qui s'arrête seul à son terme. Jamais un prélèvement que la personne n'a pas choisi.
+
+**Accès suspendu** :
+Un compte que le propriétaire a bloqué : il n'entre plus dans l'app et Kairo ne fait plus aucun appel d'IA pour lui ; rien n'est effacé, l'abonnement Stripe n'est pas touché.
+_Avoid_ : banni, désactivé, supprimé
+
+**Coût IA** (d'un compte) :
+Ce que Kairo paie aux fournisseurs de modèles pour les appels faits pour ce compte, en dollars ; celui du propriétaire est nul.
+
+**Revenu** (d'un compte) :
+Sur le mois en cours : la part mensuelle de son abonnement, remise déduite (79 € par an comptent 6,58 € par mois). Depuis l'inscription : ce que Stripe a réellement encaissé.
+
+**Marge** :
+Le revenu moins le coût IA, en euros, sur le même horizon (mois en cours ou depuis l'inscription), avant frais Stripe et cotisations.
+
+**MRR** :
+La somme des parts mensuelles des abonnements en cours qui paient (un abonnement offert compte zéro).
+
+**Churn du mois** :
+Les abonnements terminés depuis le 1er du mois, rapportés à ceux qui étaient en cours le 1er.
+
+**Travail en échec** / **Travail bloqué** :
+Un travail d'IA d'un compte abandonné après ses essais / resté en file ou en cours bien au-delà de son délai normal. **Rejouer** le remet en file une fois, comme neuf ; jamais un envoi de candidature.
+
+**Vue lecture seule** :
+L'app telle qu'un compte la voit, ouverte par le propriétaire pour trente minutes au plus ; rien ne peut y être écrit, ni par l'écran ni par la base.
+_Avoid_ : impersonation, connexion en tant que
+
+**Journal d'administration** :
+La trace datée de chaque action du propriétaire sur un compte (mois offerts, accès suspendu ou rendu, vue lecture seule, travail rejoué) ; on n'y efface rien.

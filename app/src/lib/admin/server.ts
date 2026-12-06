@@ -1,0 +1,251 @@
+/**
+ * Administration (/admin) — accès et lectures côté serveur. Deux verrous : ici, `isOwner()` demandé
+ * à la base (404 pour tout autre compte) ; en base, chaque RPC `admin_*` refait la garde
+ * (`kairo_private.admin_guard`, migration 241). Le client est TOUJOURS celui du propriétaire, même
+ * pendant une vue lecture seule (`viewAs: false`).
+ */
+import "server-only";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { isOwner } from "../owner";
+import { supabaseConfigured } from "../supabase-env";
+import { createServerSupabase } from "../supabase-server";
+import {
+  fullyDiscounted,
+  intervalLabel,
+  marginCents,
+  monthStartSeconds,
+  monthlyShareCents,
+  subscriptionState,
+  churnOfMonth,
+  mrrCents,
+  type Churn,
+  type StripeSubscriptionFacts,
+  type SubscriptionState,
+} from "./admin-core";
+import { stripeOverview, type StripeOverview } from "./stripe-admin";
+
+/** Le client du propriétaire, ou `null` (pas de Supabase, autre compte, session absente). Une seule
+ *  question à la base par rendu (layout et page la posent tous deux). */
+export const ownerClient = cache(async (): Promise<SupabaseClient | null> => {
+  if (!supabaseConfigured) return null;
+  const sb = await createServerSupabase({ viewAs: false });
+  return (await isOwner(sb)) ? sb : null;
+});
+
+/** Pour les pages : le client du propriétaire, sinon la page n'existe pas (404). */
+export async function adminSupabase(): Promise<SupabaseClient> {
+  const sb = await ownerClient();
+  if (!sb) notFound();
+  return sb;
+}
+
+export interface AccountRow {
+  user_id: string;
+  email: string | null;
+  is_owner: boolean;
+  created_at: string;
+  last_sign_in_at: string | null;
+  last_seen_at: string | null;
+  onboarded_at: string | null;
+  source: string | null;
+  medium: string | null;
+  campaign: string | null;
+  ref: string | null;
+  plan: string | null;
+  status: string;
+  subscribed: boolean;
+  cancel_at_period_end: boolean;
+  current_period_end: string | null;
+  trial_end: string | null;
+  stripe_customer_id: string | null;
+  blocked_at: string | null;
+  scored_offers: number;
+  applications: number;
+  mcp_calls_30d: number;
+  ai_cost_month_usd: number;
+  ai_cost_total_usd: number;
+  jobs_failed_14d: number;
+  jobs_stuck: number;
+}
+
+export interface Account extends AccountRow {
+  state: SubscriptionState;
+  /** Formule de l'abonnement Stripe en cours, `null` sans abonnement ou sans Stripe. */
+  interval: "mensuel" | "annuel" | null;
+  /** Part mensuelle de l'abonnement, remise déduite (centimes d'euro), `null` sans Stripe. */
+  revenueMonthCents: number | null;
+  /** Encaissé depuis l'inscription (centimes d'euro), `null` sans Stripe. */
+  revenueTotalCents: number | null;
+  marginMonthCents: number | null;
+  marginTotalCents: number | null;
+}
+
+export interface Overview {
+  accounts: number;
+  accounts_this_month: number;
+  onboarded: number;
+  subscribed: number;
+  blocked: number;
+  ai_cost_month_usd: number;
+  jobs_failed_14d: number;
+  jobs_stuck: number;
+}
+
+export interface JobRow {
+  id: string;
+  user_id: string;
+  email: string | null;
+  kind: string;
+  backend: string;
+  status: string;
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  run_after: string | null;
+  stuck: boolean;
+}
+
+export interface AuditRow {
+  at: string;
+  action: string;
+  target_user: string | null;
+  email: string | null;
+  detail: Record<string, unknown>;
+}
+
+/** L'abonnement Stripe qui décrit un client : celui en cours, sinon le plus récent. */
+function currentSubscription(subs: StripeSubscriptionFacts[], customerId: string | null): StripeSubscriptionFacts | null {
+  if (!customerId) return null;
+  const mine = subs.filter((s) => s.customerId === customerId);
+  return mine.find((s) => s.endedAt === null) ?? mine.sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
+}
+
+const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+export function enrich(row: AccountRow, stripe: StripeOverview | null, now: Date): Account {
+  const nowS = Math.floor(now.getTime() / 1000);
+  const sub = stripe ? currentSubscription(stripe.subscriptions, row.stripe_customer_id) : null;
+  const costMonth = num(row.ai_cost_month_usd);
+  const costTotal = num(row.ai_cost_total_usd);
+  const revenueMonthCents = stripe && !row.is_owner ? (sub ? monthlyShareCents(sub, nowS) : 0) : null;
+  const revenueTotalCents = stripe && !row.is_owner ? (row.stripe_customer_id ? stripe.paidByCustomer.get(row.stripe_customer_id) ?? 0 : 0) : null;
+  return {
+    ...row,
+    ai_cost_month_usd: costMonth,
+    ai_cost_total_usd: costTotal,
+    scored_offers: num(row.scored_offers),
+    applications: num(row.applications),
+    mcp_calls_30d: num(row.mcp_calls_30d),
+    jobs_failed_14d: num(row.jobs_failed_14d),
+    jobs_stuck: num(row.jobs_stuck),
+    state: subscriptionState({
+      status: row.status,
+      cancelAtPeriodEnd: row.cancel_at_period_end,
+      fullyDiscounted: sub ? fullyDiscounted(sub, nowS) : false,
+    }),
+    interval: row.is_owner ? null : intervalLabel(sub),
+    revenueMonthCents,
+    revenueTotalCents,
+    marginMonthCents: revenueMonthCents === null ? null : marginCents(revenueMonthCents, costMonth),
+    marginTotalCents: revenueTotalCents === null ? null : marginCents(revenueTotalCents, costTotal),
+  };
+}
+
+export interface AdminHome {
+  overview: Overview;
+  accounts: Account[];
+  jobs: JobRow[];
+  audit: AuditRow[];
+  money: { mrrCents: number; churn: Churn; paying: number; gifted: number; failing: number } | null;
+  /** Stripe illisible (clé absente, panne) : la phrase pour l'écran. */
+  stripeNote: string | null;
+}
+
+export async function loadAdminHome(sb: SupabaseClient, now = new Date()): Promise<AdminHome> {
+  const [overview, accounts, jobs, audit, stripe] = await Promise.all([
+    sb.rpc("admin_overview"),
+    // Une ligne par compte, tout agrégé en base (PostgREST rend 1 000 lignes au plus : très au-delà
+    // du nombre de comptes ; à paginer le jour où il le faudra).
+    sb.rpc("admin_accounts"),
+    sb.rpc("admin_jobs_health"),
+    sb.rpc("admin_audit_recent", { p_limit: 12 }),
+    stripeOverview().then(
+      (data) => ({ data, error: null as string | null }),
+      () => ({ data: null, error: "Stripe n’a pas répondu : revenus, MRR et churn manquent pour l’instant." }),
+    ),
+  ]);
+  for (const r of [overview, accounts, jobs, audit]) if (r.error) throw new Error(r.error.message);
+  const rows = ((accounts.data ?? []) as AccountRow[]).map((r) => enrich(r, stripe.data, now));
+  const others = rows.filter((a) => !a.is_owner);
+  const money = stripe.data
+    ? {
+        mrrCents: mrrCents(stripe.data.subscriptions, Math.floor(now.getTime() / 1000)),
+        churn: churnOfMonth(stripe.data.subscriptions, monthStartSeconds(now)),
+        // Payants : prélevés sans incident (résiliation prévue comprise) ; les paiements échoués à part.
+        paying: others.filter((a) => a.subscribed && (a.state === "active" || a.state === "cancel_scheduled")).length,
+        gifted: others.filter((a) => a.subscribed && a.state === "gifted").length,
+        failing: others.filter((a) => a.state === "payment_failed").length,
+      }
+    : null;
+  return {
+    overview: overview.data as Overview,
+    accounts: rows,
+    jobs: (jobs.data ?? []) as JobRow[],
+    audit: (audit.data ?? []) as AuditRow[],
+    money,
+    stripeNote: stripe.error ?? (stripe.data ? null : "Stripe n’est pas configuré ici : revenus, MRR et churn manquent."),
+  };
+}
+
+export interface AccountDetail {
+  account: Account;
+  blockReason: string | null;
+  stripeSubscriptionId: string | null;
+  jobs: (Omit<JobRow, "user_id" | "email">)[];
+  costByMonth: { month: string; usd: number; calls: number; input_tokens: number; output_tokens: number }[];
+  costByKindMonth: { kind: string; usd: number; calls: number }[];
+  mcpDaily: { day: string; calls: number }[];
+  audit: { at: string; action: string; detail: Record<string, unknown> }[];
+  /** L'abonnement Stripe qui décrit le compte (`null` : aucun, ou Stripe absent). */
+  subscription: StripeSubscriptionFacts | null;
+  stripeNote: string | null;
+}
+
+export async function loadAccount(sb: SupabaseClient, userId: string, now = new Date()): Promise<AccountDetail | null> {
+  const res = await sb.rpc("admin_account", { p_user: userId });
+  const [stripe] = await Promise.all([
+    // Le seul client Stripe de ce compte (aucun : rien à demander).
+    stripeOverview((res.data as { account?: AccountRow } | null)?.account?.stripe_customer_id ?? null).then(
+      (data) => ({ data, error: null as string | null }),
+      () => ({ data: null, error: "Stripe n’a pas répondu : le revenu manque pour l’instant." }),
+    ),
+  ]);
+  if (res.error) throw new Error(res.error.message);
+  const d = res.data as {
+    account: AccountRow;
+    block_reason: string | null;
+    stripe_subscription_id: string | null;
+    jobs: AccountDetail["jobs"];
+    cost_by_month: AccountDetail["costByMonth"];
+    cost_by_kind_month: AccountDetail["costByKindMonth"];
+    mcp_daily: AccountDetail["mcpDaily"];
+    audit: AccountDetail["audit"];
+  } | null;
+  if (!d) return null;
+  return {
+    account: enrich(d.account, stripe.data, now),
+    blockReason: d.block_reason,
+    stripeSubscriptionId: d.stripe_subscription_id,
+    jobs: d.jobs ?? [],
+    costByMonth: (d.cost_by_month ?? []).map((m) => ({ ...m, usd: num(m.usd), calls: num(m.calls) })),
+    costByKindMonth: (d.cost_by_kind_month ?? []).map((k) => ({ ...k, usd: num(k.usd), calls: num(k.calls) })),
+    mcpDaily: d.mcp_daily ?? [],
+    audit: d.audit ?? [],
+    subscription: stripe.data ? currentSubscription(stripe.data.subscriptions, d.account.stripe_customer_id) : null,
+    stripeNote: stripe.error ?? (stripe.data ? null : "Stripe n’est pas configuré ici : le revenu manque."),
+  };
+}
