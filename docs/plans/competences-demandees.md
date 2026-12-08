@@ -89,3 +89,9 @@ vers les offres, et `competences_demandees` rend la même chose par le MCP.
     SQL 40 verts (242 + paywall), app 1259, MCP 742, build vert.
   - prelaunch : 0 🔴 (vault « Audit prelaunch - compétences demandées (2026-12-08) ») ; cibles
     tactiles 44 px corrigées.
+- 08/12 nuit : PR #241 FUSIONNÉE (main `7aad9405`, CI MCP verte), app déployée par `deploy.sh`
+  (production vérifiée), `kairo-mcp` redéployé seul depuis main (SUCCESS). En prod sans la 242 :
+  `rpc/skill_demand` → PGRST202 (bloc masqué), `/healthz` 200.
+  **Reste** : Cowork applique la 242 → rattrapage `skill_demand.py refresh` → fiche « AI Engineer
+  2026 » (rôle « AI Engineer ») par `ajouter_veille` sur le MCP de prod, sources de
+  `scratchpad/ai-engineer-2026.json` → vérifier le bloc en prod → état final.
