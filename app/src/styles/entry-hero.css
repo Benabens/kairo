@@ -1,36 +1,40 @@
 /* ==========================================================================
-   Entrée façon hero — labo (docs/plans/entree-hero.md), `?hero=a|b|c|d`.
+   Entrée façon hero — labo, round 2 (docs/plans/entree-hero.md), `?hero=e|f|g|h`.
    Sans paramètre, aucune de ces règles ne s'applique (tout passe par .eh).
-   La bille dorée est celle de la landing (Kairos sur le fil) : seul ajout de
-   couleur à l'accent périwinkle, réservé à cet objet.
+   Le fond est libre (shader ou canevas plein écran, chargé après l'affichage) ;
+   la carte, elle, reste celle de l'app.
    ========================================================================== */
 
-:root {
-  /* La bille de la landing (kairo-landing, matériau du hero) : champagne #d8c39a tiré à 35 % vers #c9a266,
-     reflet #fff0da. Ici en dégradé radial, sans moteur 3D. */
-  --eh-gold-hi: #fff0da;
-  --eh-gold: #d3b788;
-  --eh-gold-lo: #4e3b1f;
-}
-
 .onb-entry:has(.eh) { position: relative; overflow: clip; isolation: isolate; }
-/* Colonnes fixées par la page, pas par le contenu : un SVG à 100 % ou un conteneur de requête n'ont pas de largeur propre. */
+/* Colonnes fixées par la page, pas par le contenu. */
 .onb-entry:has(.eh) .onb-entry-grid {
   grid-template-columns: minmax(0, 1fr) minmax(0, 400px); justify-content: stretch;
   width: min(100%, 1176px); margin-inline: auto; gap: clamp(56px, 7vw, 128px);
 }
-.onb-entry:has(.eh) .login-card { position: relative; z-index: 1; }
+.onb-entry:has(.eh) .login-card {
+  position: relative; z-index: 1;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 60px -18px rgb(0 0 0 / 0.65), 0 8px 18px -10px rgb(0 0 0 / 0.5);
+}
 
-.eh { min-width: 0; }
+/* Le fond : posé tout de suite (vide), visible à sa première image, en fondu. */
+.eh-canvas {
+  position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%;
+  pointer-events: none; opacity: 0; transition: opacity 900ms var(--ease);
+}
+.eh[data-live] .eh-canvas { opacity: 1; }
+.eh-canvas-crisp { image-rendering: pixelated; }
+
+.eh { min-width: 0; position: relative; }
 .eh-title {
   margin: 30px 0 0; color: var(--ink); text-wrap: balance;
   font-size: clamp(3.2rem, 1.4rem + 2.6vw, 5.2rem); font-weight: 650; letter-spacing: -0.03em; line-height: 1.04;
 }
-.eh-promise { color: var(--ink-3); font-size: 1.6rem; line-height: 1.55; max-width: 46ch; margin: 16px 0 0; }
+.eh-promise { color: var(--ink-3); font-size: 1.6rem; line-height: 1.55; max-width: 46ch; margin: 16px 0 0; text-wrap: pretty; }
+.eh-promise b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Les quatre temps, en rangée (B, C, D). */
+/* Les quatre temps, en rangée. */
 .eh-steps-row {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 36px !important;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 40px !important;
   border-top: 1px solid var(--line);
 }
 .eh-steps-row li {
@@ -42,113 +46,72 @@
 .eh-steps-row li[data-state="now"] { color: var(--ink); border-top-color: var(--accent); }
 .eh-steps-row li[data-state="now"] b { color: var(--accent-bright); }
 
-/* ---------- A · Le fil ---------- */
-.eh-fil-scene { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.eh-fil-scene canvas { display: block; opacity: 0; transition: opacity 360ms var(--ease); }
-.eh-fil[data-live] .eh-fil-scene canvas { opacity: 1; }
-
-/* Rendu serveur (et mouvement réduit) : la même lame, immobile, en CSS. */
-.eh-fil-rail { position: relative; height: 1px; margin-top: 112px; }
-.eh-fil-rail::before {
-  content: ""; position: absolute; left: -100vw; right: -100vw; top: 0; height: 125px;
+/* ---------- E · L'heure ---------- */
+.onb-entry:has(.eh-heure) {
   background:
-    linear-gradient(90deg, transparent, rgb(214 222 236 / 0.45) 30%, rgb(214 222 236 / 0.45) 70%, transparent) top / 100% 1.5px no-repeat,
-    linear-gradient(#4b4b53, #18181c) 0 1.5px / 100% 5px no-repeat,
-    linear-gradient(rgb(42 42 46 / 0.96), rgb(20 20 24 / 0.9) 35%, rgb(12 12 15 / 0)) 0 5px / 100% 120px no-repeat;
-  transition: opacity 360ms var(--ease);
+    radial-gradient(42% 46% at 68% 38%, rgb(255 214 170 / 0.07), transparent 72%),
+    linear-gradient(#0d0e13, #14131a);
 }
-.eh-fil-ball {
-  position: absolute; bottom: 1px; left: calc(var(--eh-step) * 25%); width: 44px; height: 44px; margin-left: -22px;
-  border-radius: 50%; background: radial-gradient(circle at 36% 30%, var(--eh-gold-hi), var(--eh-gold) 42%, var(--eh-gold-lo));
-  transition: opacity 360ms var(--ease);
+.eh-heure-clock {
+  display: inline-block; margin: 34px 0 0 -0.05em; padding: 0; border-radius: var(--r-2);
+  font-size: clamp(7.2rem, 2.4rem + 7.4vw, 13.6rem); font-weight: 200; line-height: 0.86; letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums; color: var(--ink);
+  cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: pan-y;
 }
-.eh-fil[data-live] .eh-fil-rail::before,
-.eh-fil[data-live] .eh-fil-ball { opacity: 0; }
+.eh-heure-clock:focus-visible { outline: 2px solid var(--accent); outline-offset: 8px; }
+.eh-heure-digits { opacity: 0; transition: opacity 400ms var(--ease); }
+.eh-heure-digits[data-ready] { opacity: 1; }
+.eh-heure-digits i { font-style: normal; color: var(--ink-4); margin-inline: 0.02em; }
+.eh-heure-where {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 14px 0 0;
+  font-size: 1.2rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3);
+}
+.eh-heure-where button {
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--accent-bright);
+  background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.eh-heure-hint { color: var(--ink-4); }
+.eh-heure-copy .eh-title { margin-top: 38px; font-size: clamp(2.8rem, 1.4rem + 1.9vw, 4.2rem); }
+.eh-heure-passes { margin: 14px 0 0; max-width: 48ch; font-size: 1.55rem; line-height: 1.55; color: var(--ink-3); }
+.eh-heure-passes span { transition: color 300ms var(--ease); }
+.eh-heure-passes b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.eh-heure-passes[data-at="lecture"] [data-pass="lecture"],
+.eh-heure-passes[data-at="resume"] [data-pass="resume"] { color: var(--ink); }
+.eh-heure-passes[data-at="lecture"] [data-pass="lecture"] b,
+.eh-heure-passes[data-at="resume"] [data-pass="resume"] b { color: #ffd9a8; }
 
-.eh-fil-steps { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 22px !important; }
-.eh-fil-steps li { display: grid; align-content: start; gap: 3px; padding-right: 14px; font-size: 1.3rem; line-height: 1.35; color: var(--ink-4); }
-.eh-fil-steps li b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.eh-fil-steps li[data-state="done"] { color: var(--ink-3); }
-.eh-fil-steps li[data-state="now"] { color: var(--ink); }
-.eh-fil-steps li[data-state="now"] b { color: var(--accent-bright); }
+/* ---------- F · La mise au point ---------- */
+.onb-entry:has(.eh-point) {
+  background:
+    radial-gradient(circle, rgb(153 158 175 / 0.16) 1px, transparent 1.6px) 0 0 / 5px 5px,
+    #0a0b0d;
+}
+.eh-point-legend {
+  display: flex; gap: 22px; margin: 30px 0 0; font-size: 1.2rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3);
+}
+.eh-point-legend span { display: inline-flex; align-items: center; gap: 9px; }
+.eh-point-legend span::before { content: ""; width: 16px; height: 12px; border-radius: 2px; }
+.eh-point-legend [data-k="bruit"]::before {
+  background: radial-gradient(circle, rgb(153 158 175 / 0.75) 1px, transparent 1.6px) 0 0 / 4px 4px;
+}
+.eh-point-legend [data-k="net"]::before {
+  background: repeating-linear-gradient(transparent 0 3px, var(--accent-bright) 3px 5px, transparent 5px 6px);
+}
 
-/* ---------- B · Le flux ---------- */
-.eh-flux-fig { margin: 34px 0 0; }
-.eh-flux-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: inherit; }
-.eh-flux-src text { font-size: 14px; fill: var(--ink-3); }
-.eh-flux-lines path { fill: none; stroke: var(--line-strong); stroke-width: 1; }
-.eh-flux-pulses path {
-  fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round;
-  stroke-dasharray: 9 100; stroke-dashoffset: 109;
-  animation: eh-pulse 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+/* ---------- G · Les fenêtres ---------- */
+.onb-entry:has(.eh-fenetres) {
+  background: linear-gradient(to top, #24181f 0%, #121830 22%, #070910 70%, #04050a 100%);
 }
-.eh-flux-pulses .eh-flux-out { stroke: var(--accent-bright); stroke-width: 2; stroke-dasharray: 16 100; animation-duration: 1.9s; }
-@keyframes eh-pulse { to { stroke-dashoffset: 0; } }
-.eh-flux-hub circle { fill: var(--bg-panel); stroke: var(--accent-line); stroke-width: 1; }
-.eh-flux-hub .eh-flux-core { fill: var(--accent); stroke: none; transform-box: fill-box; transform-origin: center; animation: eh-core 1.9s var(--ease) infinite; }
-@keyframes eh-core { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.35); } }
-.eh-flux-hub text { font-size: 12px; fill: var(--ink-4); }
-.eh-flux-dest text { font-size: 15px; font-weight: 600; fill: var(--ink); }
-.eh-flux-dest .eh-flux-dest-sub { font-size: 12px; font-weight: 400; fill: var(--ink-4); }
-.eh-flux-list { display: none; }
+.eh-fenetres .eh-promise b { color: #c7cdff; }
 
-.eh-flux-clock { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 24px; margin-top: 28px; }
-.eh-flux-next { display: grid; gap: 2px; margin: 0; }
-.eh-flux-next span { font-size: 1.2rem; color: var(--ink-4); }
-.eh-flux-next b { font-size: 2.6rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ink); line-height: 1.15; }
-.eh-flux-next em { font-style: normal; font-size: 1.3rem; color: var(--ink-3); }
-.eh-flux-passes { margin: 0; align-self: end; font-size: 1.3rem; line-height: 1.55; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-
-/* ---------- C · Le mot ---------- */
-.eh-mot-word { position: relative; width: 78%; margin: 0 0 6px; }
-.eh-mot-svg { display: block; width: 100%; height: auto; overflow: visible; }
-.eh-mot-grid { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.eh-mot-grid line, .eh-mot-grid circle {
-  fill: none; stroke: color-mix(in oklab, var(--accent) 38%, transparent); stroke-width: 1;
-  vector-effect: non-scaling-stroke; stroke-dasharray: 2 5;
+/* ---------- H · Le tri ---------- */
+.onb-entry:has(.eh-tri) { background: radial-gradient(80% 60% at 30% 40%, #13141b, #0b0c10 70%); }
+.eh-tri .eh-title {
+  text-shadow: 0 0 calc(var(--eh-tri-glow, 0) * 26px) rgb(160 170 255 / calc(var(--eh-tri-glow, 0) * 0.85));
 }
-.eh-mot-notes { position: absolute; inset: 0 auto 0 calc(100% + 18px); width: 16ch; }
-.eh-mot-notes li {
-  position: absolute; left: 0; transform: translateY(-115%); white-space: nowrap;
-  font-size: 1.1rem; color: var(--ink-4); font-variant-numeric: tabular-nums;
+.eh-tri-slot {
+  min-height: 1.6em; margin: 22px 0 0; font-size: clamp(1.8rem, 0.9rem + 1.2vw, 2.6rem); font-weight: 400; line-height: 1.6;
 }
-.eh-gold-dot { fill: url(#eh-gold); transform-box: fill-box; transform-origin: 50% 100%; animation: eh-drop 1150ms 180ms both; }
-/* Une chute, deux rebonds qui s'éteignent : le poids de la bille, pas un ressort décoratif. */
-@keyframes eh-drop {
-  0% { transform: translateY(-1100px); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
-  58% { transform: translateY(0) scale(1.08, 0.9); animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1); }
-  74% { transform: translateY(-120px); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
-  86% { transform: translateY(0) scale(1.03, 0.97); animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1); }
-  93% { transform: translateY(-26px); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
-  100% { transform: translateY(0); }
-}
-.eh-mot .eh-title { margin-top: 34px; }
-
-/* ---------- D · La règle ---------- */
-/* La règle court d'un bord à l'autre : la fenêtre part 100vw à gauche du côté gauche (repère cqi = sa largeur),
-   aujourd'hui tombe à 22 % de ce côté (l'été suivant reste avant la carte). .onb-entry coupe ce qui dépasse. */
-.eh-regle { container-type: inline-size; }
-.eh-regle-fig { margin: 48px 0 0; }
-.eh-regle-window { position: relative; left: -100vw; width: calc(100cqi + 200vw); height: 128px; overflow: hidden; }
-.eh-regle-svg {
-  display: block; overflow: visible; font-family: inherit;
-  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 88%, transparent);
-  translate: calc(100vw + 22cqi - var(--eh-today)) 0; animation: eh-slide 1600ms var(--ease) both;
-}
-@keyframes eh-slide { from { translate: calc(100vw + 22cqi - var(--eh-today) + 640px) 0; } }
-.eh-regle-base { stroke: var(--line-strong); stroke-width: 1; }
-.eh-tick line { stroke: var(--line-strong); stroke-width: 1; }
-.eh-tick-week line { stroke: var(--ink-4); }
-.eh-tick-month line { stroke: var(--ink-3); }
-.eh-tick text { font-size: 13px; fill: var(--ink-3); }
-.eh-tick .eh-tick-year { font-size: 12px; fill: var(--ink-4); font-variant-numeric: tabular-nums; }
-.eh-regle-summer { fill: var(--accent-soft); }
-.eh-regle-summer-label { font-size: 13px; fill: var(--accent-bright); }
-.eh-regle-now line { stroke: var(--accent); stroke-width: 1.5; }
-.eh-regle-ball { fill: url(#eh-gold); transform-box: fill-box; transform-origin: 50% 100%; animation: eh-drop 1000ms 1150ms both; }
-.eh-regle-cap { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-top: 4px; }
-.eh-regle-cap b { font-size: 1.5rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.eh-regle-cap span { font-size: 1.3rem; color: var(--ink-4); }
 
 /* ---------- Téléphone ---------- */
 @media (max-width: 960px) {
@@ -157,30 +120,15 @@
   .eh-promise { font-size: 1.5rem; }
   .eh-steps-row { display: none; }
 
-  .eh-fil-rail { margin-top: 64px; }
-  .eh-fil-ball { width: 26px; height: 26px; margin-left: -13px; }
-  .eh-fil-rail::before { height: 61px; }
-  .eh-fil-steps { margin-top: 12px !important; }
-  .eh-fil-steps li { font-size: 1.2rem; }
-  .eh-fil-steps li:not([data-state="now"]) span {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-  }
+  .eh-heure-clock { margin-top: 22px; font-size: 6.4rem; }
+  .eh-heure-hint { display: none; }
+  .eh-heure-copy .eh-title { margin-top: 22px; font-size: 2.8rem; }
+  .eh-heure-passes { font-size: 1.4rem; }
 
-  .eh-flux-fig { display: none; }
-  .eh-flux-passes { display: none; }
-  .eh-flux-list { display: block; margin: 18px 0 0; font-size: 1.3rem; line-height: 1.5; color: var(--ink-3); }
-  .eh-flux-clock { grid-template-columns: 1fr; margin-top: 14px; }
-  .eh-flux-next b { font-size: 2rem; }
-
-  .eh-mot-word { width: 100%; }
-  .eh-mot-notes { display: none; }
-  .eh-mot .eh-title { margin-top: 22px; }
-
-  .eh-regle-fig { margin-top: 28px; }
+  .eh-point-legend { display: none; }
+  .eh-tri-slot { margin-top: 14px; font-size: 1.5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .eh-flux-pulses, .eh-flux-hub .eh-flux-core { animation: none; }
-  .eh-flux-pulses path { display: none; }
-  .eh-gold-dot, .eh-regle-ball, .eh-regle-svg { animation: none; }
+  .eh-canvas, .eh-heure-digits, .eh-heure-passes span { transition: none; }
 }
