@@ -15,12 +15,12 @@ LaunchAgents en marche, sentinelle verte, app et MCP testés en lecture, `CHANTI
    `kairo-backup.SUPABASE_DB_URL`) + secret Bitwarden pour le Mac.
 3. [x] Bucket Railway `kairo-scan-memory` + 5 variables `KAIRO_MEMORY_S3_*` sur `kairo-scan`,
    `kairo-season`.
-4. [ ] Relancer services Railway en échec, LaunchAgents du Mac (`uv sync` + rechargement),
+4. [x] Relancer services Railway en échec, LaunchAgents du Mac (`uv sync` + rechargement),
    synchro Gmail ; rattraper une passe (scan) si sûr.
 5. [x] 234 : sauvegarde `--data-only` des tables du copilote, puis application seule.
-6. [ ] Vérifier : app (connexion, Aujourd'hui, Inbox, Entraînement, Leviers), MCP lecture,
+6. [x] Vérifier : app (connexion, Aujourd'hui, Inbox, Entraînement, Leviers), MCP lecture,
    sentinelle, journaux backup/scan, `quota_guard.py --report`.
-7. [ ] `docs/CHANTIERS.md` à jour, PR doc fusionnée.
+7. [x] `docs/CHANTIERS.md` à jour, PR doc fusionnée.
 
 ## État
 
@@ -31,6 +31,9 @@ LaunchAgents en marche, sentinelle verte, app et MCP testés en lecture, `CHANTI
 - `KAIRO_LISTEN_DB_URL` déjà sur Railway ; secret Bitwarden créé ; LaunchAgents rechargés.
 - Bucket `kairo-scan-memory` + variables ; scan de rattrapage lancé 18:14 UTC.
 - Sentinelle verte (18:19 UTC) ; MCP en lecture OK ; sauvegarde de la nuit incrémentale (9,7 Mo).
+- Scan de rattrapage tué à 19:09 UTC pendant `rerank.py` par le redéploiement de la fusion #241 ;
+  classement complet relancé depuis le Mac (3 comptes, 44 977 offres relues, 79 lectures, sans IA).
+- `quota_guard --report` vide jusqu'au résumé du 09/12 08:15 (le relevé est sa dernière étape).
 - Reste (Ben) : `ANTHROPIC_API_KEY` vide sur Railway, jeton Gmail du Mac, 226.
 - Incident mineur : 235-241 appliquées par erreur sur le Postgres local de répétition d'une
   ancienne session (port 54341, scratchpad egress3) — base jetable, pas la prod.
