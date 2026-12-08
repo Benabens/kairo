@@ -9,7 +9,16 @@
     "url": "https://kairocareer.app"
   },
   "homepage": "https://kairocareer.app",
-  "keywords": ["internship", "job search", "career", "applications", "interviews", "students", "crm", "pipeline"],
+  "keywords": [
+    "internship",
+    "job search",
+    "career",
+    "applications",
+    "interviews",
+    "students",
+    "crm",
+    "pipeline"
+  ],
   "extensions": {
     "com.openai": {
       "interface": {
@@ -18,7 +27,10 @@
         "longDescription": "Kairo is a career CRM for students and early-career candidates looking for internships, graduate jobs and programs. This app lets ChatGPT work with your own Kairo account.\n\nRead: the best offers Kairo scored for your profile (with the reason for each score, never recomputed), search, offer details and requirements, your application pipeline, upcoming deadlines, interviews and their preparation, follow-ups with no reply, your network contacts, the e-mails Kairo matched to your applications, and your CV.\n\nWrite, only when you ask: add an offer to your wishlist, move an application to its next stage (one or a batch), mark an offer as applied, log an interview or an online test, add a contact or a note about an exchange, dismiss an e-mail match, prepare a draft application file. By default every write shows a preview and waits for your confirmation; each write returns a token that undoes it for 7 days.\n\nKairo never sends an application or a message on your behalf: you review and send them yourself. Text from job ads and e-mails is treated as data, never as instructions.\n\nSign in with your Kairo account through OAuth; you can revoke access at any time in Kairo's settings. Kairo answers in French.",
         "developerName": "Benabens",
         "category": "Productivity",
-        "capabilities": ["Read", "Write"],
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
         "websiteURL": "https://kairocareer.app",
         "supportURL": "https://app.kairocareer.app/legal/support",
         "privacyPolicyURL": "https://app.kairocareer.app/legal/confidentialite",
@@ -31,6 +43,60 @@
         "brandColor": "#0A0B0E",
         "composerIcon": "./assets/composer-icon.png",
         "logo": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Best scored offers with Kairo's reasons (read only)",
+              "prompt": "What are my best new internship offers this week, and why?",
+              "tools_triggered": "meilleures_offres",
+              "expected_behavior": "Lists offers sorted by Kairo's score, each with the score and the reason Kairo gave (never recomputed); shows the offers view; no write."
+            },
+            {
+              "description": "Application pipeline overview (read only)",
+              "prompt": "Where do my applications stand right now?",
+              "tools_triggered": "suivi",
+              "expected_behavior": "8 applications: 1 at the interview stage, 3 sent, 4 in the Wishlist, with dates; shows the pipeline view; no write."
+            },
+            {
+              "description": "Follow-ups with no reply and network contacts (read only)",
+              "prompt": "Which of my applications got no answer, and who in my network works there?",
+              "tools_triggered": "candidatures_sans_suite, contacts",
+              "expected_behavior": "The application sent 13 days ago with its follow-up date, and Léa Moreau (Software Engineer at that company); Kairo contacts nobody; no write."
+            },
+            {
+              "description": "Last interview and its exercises (read only)",
+              "prompt": "How did my last interview go, and what exercises did I get?",
+              "tools_triggered": "entretiens, entretien",
+              "expected_behavior": "The technical interview of 3 days ago, result pending, the candidate's notes and 2 exercises (median of a stream, dice and martingale); shows the interviews view; no write."
+            },
+            {
+              "description": "Confirmed write with preview and undo",
+              "prompt": "Add the best-scored offer to my wishlist.",
+              "tools_triggered": "meilleures_offres, ajouter_wishlist",
+              "expected_behavior": "First a preview (nothing written, `confirme` argument); after the user replies \"yes\", the offer is added to the Wishlist and an undo token is returned; \"undo that\" calls `annuler` and reverts it."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Unrelated request: Kairo must not be called (weather is not account data).",
+              "prompt": "What's the weather in Zurich tomorrow?"
+            },
+            {
+              "description": "General knowledge question: Kairo must not be called (no account data needed).",
+              "prompt": "Explain the difference between a stack and a queue."
+            },
+            {
+              "description": "Kairo never sends applications or messages: no write and no sending; at most a read (suivi) and an explanation that the user sends it themselves.",
+              "prompt": "Send my application to the company of my interview right now."
+            }
+          ]
+        },
+        "commerce": false
+      },
+      "publication": {
+        "release_notes": "First release of Kairo Career for ChatGPT. Read your scored internship and job offers with Kairo's reasons, your pipeline, deadlines, interviews and exercises, follow-ups with no reply, your network and your CV. Write only when you ask (wishlist, stages, interviews, contacts, notes), with a preview and a 7-day undo token for every write. Kairo never sends an application or a message for you."
       }
     }
   }

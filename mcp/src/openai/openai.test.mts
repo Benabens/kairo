@@ -31,6 +31,8 @@ describe("annuaire ChatGPT — paquet openai/package", () => {
     assert.equal(servers.kairo.type, "streamable-http");
     assert.equal(servers.kairo.url, "https://mcp.kairocareer.app/mcp");
     assert.match(text, /"mode": "dcr"/);
+    // Exigés par le portail même quand le serveur publie ses métadonnées (rejet du dépôt sinon, 08/12).
+    for (const k of ["authorizationUrl", "tokenUrl", "registrationUrl"]) assert.match(text, new RegExp(`"${k}": "https://[^"]+/auth/v1/oauth/`));
     assert.doesNotMatch(text, /secret|password|eyJ|sb_/i);
   });
 
