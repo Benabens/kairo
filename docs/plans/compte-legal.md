@@ -79,3 +79,17 @@ de bout en bout sur un compte de test créé pour l'occasion, e-mails rendus et 
   appels sans effet ; celle de Vercel est « sensible » (illisible), elle sera prouvée par la reprise
   d'abonnement réelle. DMARC (`p=none`) et e-mails clients de Stripe : le Chrome agent n'a aucune session Stripe ni
   Spaceship et il n'y a pas de clé API Spaceship → restent à Ben.
+- 08/12 : **test de bout en bout en prod PASSÉ** (Supabase de nouveau joignable ; inscriptions déjà ouvertes).
+  Compte de test `abensurbenjamin+kairo-e2e-1208@gmail.com` (code lu dans Gmail, navigateur headless) :
+  inscription → paywall → Stripe Checkout ouvert depuis le paywall (prix, code promo, case CGV ; **non payé** :
+  `payment_method_collection: "always"` exige une carte même avec un code 100 %, et la prod n'a que la clé live)
+  → accès Pro donné comme « mois offerts » (abonnement `trialing` sans moyen de paiement, `metadata.user_id`,
+  `missing_payment_method: cancel`), recopié par le webhook en 3 s → accueil en 7 étapes → « Aujourd'hui » →
+  support (« Merci, c'est envoyé », e-mail chez ben@kairocareer.app) → résiliation au portail Stripe (le portail
+  pose `cancel_at`, pas `cancel_at_period_end` ; Réglages affiche bien « Ton abonnement s'arrête le 11 décembre
+  2026 ») → « Reprendre l'abonnement » OK (donc la clé Stripe de Vercel écrit sur les abonnements) → nouvelle
+  résiliation → suppression par Réglages (saisie de l'adresse) → `/login?compte=supprime`. Base : compte, abonnement
+  et fichiers effacés, journal `self` clos ; Stripe : abonnement `canceled`, client effacé, une seule facture à 0 €,
+  aucun débit. E-mails reçus : code, « Bienvenue dans Kairo », « Ta résiliation est enregistrée », « Ton compte
+  Kairo est supprimé ». Écarts mineurs : la 2e résiliation n'a pas renvoyé d'e-mail (une seule « résiliation
+  enregistrée » pour deux résiliations) ; sur le paywall, « Supprimer mon compte… » passe sur trois lignes.
