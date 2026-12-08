@@ -229,7 +229,7 @@ end $function$;
 CREATE OR REPLACE FUNCTION public.kairo_account_export_catalog()
  RETURNS TABLE(schema_name text, table_name text, section text, account_column text, exported boolean, keep_columns text[], drop_columns text[], page_rows integer, reason text)
  LANGUAGE sql
- IMMUTABLE
+ STABLE  -- comme la 241 : lit le catalogue (to_regclass)
  SET search_path TO ''
 AS $function$
   select v.s, v.t,
