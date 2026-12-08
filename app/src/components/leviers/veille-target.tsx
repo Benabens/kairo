@@ -4,14 +4,17 @@
  * Une cible de compétences (222) : « ce que je viserais pour devenir <rôle> » — la capture du post
  * en vignette (cliquable, agrandie dans une fenêtre), les compétences rangées par priorité, les
  * projets à faire (cochables), les sources, les notes. Les compétences se cliquent : les fiches
- * qui les citent.
+ * qui les citent. Avec la 242 : la Prochaine compétence et ce que demandent les offres du rôle
+ * (`veille-demand.tsx`), avant la feuille de route de la fiche.
  */
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { formatDateShort } from "@/lib/format";
 import { PRIORITY_LABELS, priorityOf, projectProgress, skillKey, SKILL_PRIORITIES, type SkillPost, type SkillPriority } from "@/lib/leviers/veille";
+import type { SkillDemand } from "@/lib/leviers/demand";
 import { Check } from "@/components/ui/check";
 import { Icon } from "@/components/ui/icons";
+import { DemandBlocks } from "./veille-demand";
 
 const day = (d: string) => formatDateShort(`${d}T12:00:00Z`);
 const ORIGIN: Record<SkillPost["origin"], string | null> = { app: null, mcp: "ajoutée depuis un assistant", vault: "depuis ton vault" };
@@ -37,6 +40,7 @@ function byPriority(p: SkillPost): { level: SkillPriority | null; skills: string
 export function TargetCard({
   post,
   image,
+  demand,
   pathname,
   skill,
   onToggleProject,
@@ -45,6 +49,8 @@ export function TargetCard({
 }: {
   post: SkillPost;
   image: string | null;
+  /** Ce que demandent les Offres du rôle (242) ; absent = bloc masqué. */
+  demand: SkillDemand | null;
   pathname: string;
   skill: string | null;
   onToggleProject: (index: number, done: boolean) => void;
@@ -89,8 +95,10 @@ export function TargetCard({
         </div>
       </div>
 
+      {demand ? <DemandBlocks demand={demand} /> : null}
+
       <section className="vt-part" aria-label="Compétences">
-        <h3>Compétences</h3>
+        <h3>{demand ? "Compétences de ta fiche" : "Compétences"}</h3>
         <div className="vt-levels">
           {groups.map((g) => (
             <div key={g.level ?? "none"} className={`vt-level${g.level ? ` is-${g.level}` : ""}`}>

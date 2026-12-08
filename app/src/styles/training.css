@@ -228,6 +228,61 @@
   .vt-level { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 
+/* ---- Fiche cible : compétences demandées par les offres (242, veille-demand.tsx) ---- */
+.vd-next-v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.vd-next-l { font-size: 1.7rem; font-weight: 600; line-height: 1.25; color: var(--ink); }
+.vd-why { max-width: 68ch; margin-top: 2px; font-size: 1.3rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.vd-next .vd-link { margin-top: 6px; }
+.vd-rule { max-width: 72ch; margin: -2px 0 10px; font-size: 1.2rem; line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
+.vd-empty { font-size: 1.3rem; line-height: 1.5; color: var(--ink-2); }
+.vd-empty + .vd-list { margin-top: 8px; }
+.vd-list { list-style: none; margin: 0 -8px; padding: 0; display: flex; flex-direction: column; }
+.vd-row {
+  display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 4ch 92px 12px; align-items: center; gap: 12px;
+  width: 100%; min-height: 32px; padding: 4px 8px; border-radius: var(--r-2); text-align: left;
+  transition: background var(--t-fast);
+}
+@media (hover: hover) and (pointer: fine) { .vd-row:hover { background: var(--hover); } }
+.vd-row:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.vd-lbl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 1.3rem; font-weight: 500; color: var(--ink); }
+/* Même retrait pour toutes les lignes : le point « indispensable » ne décale pas le libellé. */
+.vd-dot { flex: none; width: 6px; }
+.vd-lbl-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-bar { height: 4px; border-radius: var(--r-pill); background: var(--bg-inset); overflow: hidden; }
+.vd-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.vd-n { text-align: right; font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.vd-held { display: inline-flex; align-items: center; gap: 4px; font-size: 1.15rem; color: var(--ink-3); }
+.vd-held svg { color: var(--ok); }
+.vd-chev { color: var(--ink-3); transition: transform var(--t-fast) var(--ease); }
+.vd-row[aria-expanded="true"] .vd-chev { transform: rotate(180deg); }
+/* Acquise : la ligne passe au second plan, la barre aussi. */
+.vd-list li.is-held .vd-lbl { color: var(--ink-3); }
+.vd-list li.is-held .vd-bar span { background: var(--line-strong); }
+.vd-link {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0; margin-top: 4px;
+  font-size: 1.2rem; font-weight: 500; color: var(--accent-bright);
+}
+.vd-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.vd-link:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
+.vd-offers { margin: 4px 0 8px; padding: 6px 0 6px 12px; border-left: 1px solid var(--line); }
+.vd-list .vd-offers { margin-left: 16px; }
+.vd-offers ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.vd-offers-note { padding: 2px 8px 4px; font-size: 1.15rem; color: var(--ink-3); }
+.vd-offer { display: flex; flex-direction: column; gap: 1px; padding: 5px 8px; border-radius: var(--r-2); transition: background var(--t-fast); }
+@media (hover: hover) and (pointer: fine) { .vd-offer:hover { background: var(--hover); } .vd-offer:hover .vd-offer-t { color: var(--accent-bright); } }
+.vd-offer:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.vd-offer-t { font-size: 1.3rem; font-weight: 500; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
+.vd-offer-m { font-size: 1.15rem; color: var(--ink-3); }
+.vd-offers.is-loading { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+.vd-offers.is-loading .sk { height: 12px; width: min(420px, 90%); }
+.vd-offers.is-loading .sk.short { width: min(260px, 60%); }
+@media (prefers-reduced-motion: reduce) { .vd-chev, .vd-row, .vd-offer { transition: none; } }
+@media (max-width: 640px) {
+  .vd-row { grid-template-columns: minmax(0, 1fr) 56px 3ch 16px 12px; gap: 8px; min-height: 40px; }
+  .vd-held-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vd-list .vd-offers { margin-left: 8px; }
+}
+
 /* ---- Préparation : tes ajouts ---- */
 .prep-mine { display: flex; flex-direction: column; gap: 14px; }
 .prep-mine li + li { padding-top: 14px; border-top: 1px solid var(--line-soft); }
@@ -267,7 +322,8 @@
   .trs-hrow .iv-date { grid-column: 2; }
 }
 @media (pointer: coarse) {
-  .trg-b, .lvt a, .vl-skills a, .vl-chip { min-height: 44px; }
+  .trg-b, .lvt a, .vl-skills a, .vl-chip, .vd-row, .vd-offer, .vd-link { min-height: 44px; }
+  .vd-offer { justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .trg-b { transition: none; }

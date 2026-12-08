@@ -90,6 +90,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": false
     },
     {
+      "name": "competences_demandees",
+      "title": "Compétences demandées",
+      "write": false
+    },
+    {
       "name": "contacts",
       "title": "Contacts du Réseau",
       "write": false

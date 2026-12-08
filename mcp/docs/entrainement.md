@@ -14,6 +14,7 @@ Glossaire : `CONTEXT.md` § Entraînement.
 | `modifier_veille(id, …mêmes champs, cocher?, retirer_capture?)` | écriture **solo** | Seuls les champs donnés changent ; une liste donnée remplace ; `cocher` coche un projet par son titre. |
 | `retirer_veille(id)` | écriture **solo** | La fiche part ; `annuler` la remet à l'identique (7 jours). |
 | `veille_competences(competence?, cibles?, limite?)` | lecture | Les fiches (cibles comprises) et les compétences les plus citées, avec combien les disent indispensables (même clé que le vocabulaire des questions). |
+| `competences_demandees(fiche?, role?, competence?, limite?)` | lecture | Pour un rôle visé : ce que demandent les offres ouvertes de Kairo dont le titre contient les mots du rôle (compétence · nombre d'offres · acquise ou non · priorité de la fiche), la prochaine compétence avec son pourquoi chiffré, et les offres (id pour `offre`). Migration 242 ; sans elle, « pas encore disponible ». |
 | `noter_preparation(entreprise, tour, resume, source_url?, …)` | écriture confirmée | Un ajout PRIVÉ de préparation (entreprise × tour), mis à jour s'il existe. **Officiel seulement** si la source est sur un domaine officiel déjà connu de la fiche (`officialHosts`), sinon « retours de candidats », raison dite. Le catalogue public n'est jamais modifié. |
 
 `preparation_entretien` rend en plus `mes_ajouts` (à part du catalogue) ; `ajouter_exercices`

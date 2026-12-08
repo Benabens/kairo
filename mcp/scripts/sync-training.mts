@@ -26,6 +26,7 @@ const ENTRY = [
   'export { REAL_QUESTIONS, validateRealQuestions } from "./training/real-questions";',
   'export { normalizeTag, tagLabel, vocabularyKey, isTagKey } from "./questions/tags";',
   'export { citedSkills, cleanSkills, skillKey, cleanSourceUrl, cleanPriority, cleanProjects, cleanSources, projectProgress, priorityOf, PRIORITY_LABELS, SKILL_PRIORITIES, MAX_SKILLS, MAX_PROJECTS, MAX_SOURCES, MAX_NOTES, MAX_ROLE } from "./leviers/veille";',
+  'export { parseDemand, parseDemandOffers, offersLabel, whyNext, roleRule } from "./leviers/demand";',
 ].join("\n");
 
 const OPTIONS = {

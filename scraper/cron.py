@@ -150,6 +150,9 @@ def daily(p: Pass, *, trigger: str = "cron", mass_rescore: bool = False) -> None
     p.step("run.py", timeout=85 * MIN)  # 25 à 70 min mesurées en octobre
     p.step("score.py", "--backend", "none", timeout=10 * MIN)
     p.step("ingest.py", "--trigger", trigger, timeout=15 * MIN)
+    # Compétences demandées (migration 242) : les offres que le déclencheur n'a pas lues (avant la
+    # 242, dictionnaire changé). Tout en base, sans IA ; sans la 242, rien à faire.
+    p.step("skill_demand.py", "refresh", timeout=5 * MIN, tolerated=True)
     # Programmes de recherche (docs/recherche/RAPPORT.md) : leurs pages officielles, une
     # requête chacune par le client poli ; une page nouvelle ou changée est enfilée pour la
     # lecture du propriétaire (job `research_read`). Aucune IA ici.
