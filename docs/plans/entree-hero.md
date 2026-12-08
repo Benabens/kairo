@@ -28,6 +28,27 @@ Labo servi en local, vérifié en Playwright, PR brouillon ouverte, CI MCP verte
 - **Attend le choix de Ben** (export du labo). Ensuite : garder la direction choisie, retirer les autres et
   leur CSS, rendre le choix par défaut (plus de `?hero=`), puis PR prête.
 
+## Round 2 (08/12) — Ben : « j'aime 0 » sur A-D, on repart de zéro (`PROMPT-ENTREE-HERO-2.md`)
+1. Recherche : corpus de 12-20 références capturées soi-même (Awwwards SOTD / Dev Awards 2026, Elements
+   login, heros shader ; Codrops, Godly, Land-book, Mobbin auth ; entrées Linear, Vercel, Raycast, Arc/Dia,
+   Cursor, Perplexity, Stripe, Framer, Rauno, Family) → `docs/plans/entree-hero-moodboard.md` + captures
+   `docs/plans/entree-hero-refs/`, 3-5 principes. Exécutants : 3 sous-agents Sonnet (Awwwards / galeries /
+   produits tech), revue et tri par moi.
+2. Lien concret référence → ce que fait Kairo, une phrase par piste.
+3. 4 directions neuves (rien du round 1), `?hero=` sur /login et /abonnement, carte instantanée, shader en
+   différé, reduced-motion, 390 soigné, poids. Puis retrait du code du round 1.
+4. Labo mis à jour, Playwright 1440/390, design-critique, PR #236 mise à jour (brouillon).
+- État (08/12) : étapes 1 à 4 faites. Moodboard `docs/plans/entree-hero-moodboard.md` (17 réfs capturées, 5 principes).
+  Directions E L'heure, F La mise au point, G Les fenêtres, H Le tri ; code du round 1 retiré. Vérifié en local :
+  Playwright 1440/390 sur /login et /abonnement, 0 erreur console ; mouvement réduit = fond figé (H : rien ne
+  bouge) ; poids gzip E 6,9 Ko, F 5,4, G 5,9, H 4,4 (dont 4,0 / 3,3 / 3,7 / 2,3 chargés après l'affichage).
+  **Attend le choix de Ben** (labo).
+- Auto-revue (design-critique) : G est la plus forte en image fixe (lisible, aucun chiffre, le lien « pages
+  lues » se comprend sans légende). E est la plus riche (vraie heure, vrais passages, lumière qui tourne) mais
+  le soir la tache de lune est discrète et, sur /abonnement, la carte haute en cache une partie. F frappe sur
+  ordinateur, chargée au-dessus de la carte en 390. H ne vit que 20 s puis le fond redevient uni : la plus
+  faible au repos, à garder seulement si Ben veut un mouvement narratif et pas un décor.
+
 ## Servir le labo (local seulement)
 1. `cd app && env -u NODE_ENV DEV_SKIP_AUTH=true npm run build` puis
    `DEV_SKIP_AUTH=true NODE_ENV=production npx next start -p 3031 -H 127.0.0.1`.
