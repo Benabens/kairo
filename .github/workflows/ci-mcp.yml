@@ -42,6 +42,7 @@ on:
       - "app/src/lib/training/**"
       - "app/src/lib/questions/tags.ts"
       - "app/src/lib/leviers/veille.ts"
+      - "app/src/lib/leviers/demand.ts"
       # Témoin partagé worker ↔ MCP des masques (notes scolaires, coordonnées) : src/kairo/cv-mask.test.mts.
       - "scraper/tests/fixtures/cvjury/masks.json"
       - "!**/*.md"

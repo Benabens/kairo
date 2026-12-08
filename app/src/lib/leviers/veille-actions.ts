@@ -9,9 +9,11 @@
 import { prose } from "../interviews/input";
 import { accountId, serverSupabase } from "../server-supabase";
 import { trainingDay } from "../training/items";
+import type { DemandOffers } from "./demand";
+import { readDemandOffers } from "./demand-db";
 import { cleanPriority, cleanProjects, cleanSkills, cleanSourceUrl, cleanSources, MAX_NOTES, MAX_ROLE, type SkillPost } from "./veille";
 import * as db from "./veille-db";
-import { demoVeille } from "./veille-demo";
+import { demoDemandOffers, demoVeille } from "./veille-demo";
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -163,4 +165,22 @@ export async function restorePostAction(post: SkillPost): Promise<Result<SkillPo
     if (post.imagePath && me && post.imagePath.startsWith(`${me}/`)) await db.restoreImage(sb, post.id, post.imagePath);
     return { ...back, imagePath: post.imagePath };
   });
+}
+
+/** Offres d'une compétence dépliées depuis la fiche : les plus récentes, pas plus. */
+const DEMAND_OFFERS = 20;
+const SKILL_KEY = /^[a-z0-9][a-z0-9+#.-]{0,39}$/; // = `job_skill_key_check` (242)
+
+/**
+ * Les Offres du rôle qui citent une compétence (toutes si `skill` est null), lues au clic sur la
+ * fiche (242). Rien à lire (fonction absente, accès coupé) : une erreur dite, pas une liste vide.
+ */
+export async function demandOffersAction(role: string, skill: string | null): Promise<Result<DemandOffers>> {
+  const r = String(role ?? "").trim();
+  if (!r || r.length > MAX_ROLE) return { ok: false, error: "Rôle illisible. Recharge la page." };
+  if (skill !== null && !SKILL_KEY.test(String(skill))) return { ok: false, error: "Compétence inconnue. Recharge la page." };
+  const sb = await serverSupabase();
+  if (!sb) return { ok: true, value: demoDemandOffers(skill) };
+  const read = await readDemandOffers(sb, r, skill, DEMAND_OFFERS).catch(() => null);
+  return read ? { ok: true, value: read } : { ok: false, error: "Les offres ne se lisent pas pour l'instant. Réessaie plus tard." };
 }

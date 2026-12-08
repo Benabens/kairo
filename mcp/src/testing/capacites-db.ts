@@ -148,6 +148,8 @@ export function capDb(today = TODAY, opts: CapDbOptions = {}): WriteDb {
             Object.assign(row, { fate: "pending", updated_at: new Date().toISOString() });
             return row;
           },
+          // Fonctions propres à un test (après celles du banc : il peut les remplacer).
+          ...opts.rpc,
         },
   });
   const db = w.db;

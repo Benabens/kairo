@@ -1,6 +1,6 @@
 // Généré par `npm run sync:training` depuis app/src/lib/training/ et questions/tags.ts. Ne pas éditer.
 // biome-ignore-all lint: code de l'app regroupé par esbuild, relu et testé à la source (app/src/lib/).
-// Empreinte du regroupement : 2c56af75b611b3e947dda6b002b8d84c9b288c2d658b284605afba8ef1370d45
+// Empreinte du regroupement : 59c0c7d1c17b6ad9984d9a4b1bdc5d7433a1d2017d7626e4c56e31d68fa24fc7
 // @ts-nocheck — typé par la façade src/kairo/entrainement.ts.
 
 // ../app/src/lib/training/fsrs.ts
@@ -184,8 +184,8 @@ var TAGS = [
   },
 ];
 var BY_KEY = new Map(TAGS.map((t) => [t.key, t]));
-function normalizeTag(text) {
-  return text
+function normalizeTag(text2) {
+  return text2
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
@@ -197,8 +197,8 @@ function normalizeTag(text) {
     .slice(0, 40)
     .replace(/-+$/, "");
 }
-function vocabularyKey(text) {
-  const n = normalizeTag(text);
+function vocabularyKey(text2) {
+  const n = normalizeTag(text2);
   if (!n) return null;
   for (const t of TAGS) {
     if (t.key === n || normalizeTag(t.label) === n || t.aliases?.some((a) => normalizeTag(a) === n)) return t.key;
@@ -361,7 +361,7 @@ function lastPassages(rows) {
     const key = r.exerciseId ?? r.realKey;
     if (!key) continue;
     const prev = out.get(key);
-    const count = (prev?.count ?? 0) + 1;
+    const count2 = (prev?.count ?? 0) + 1;
     const later = !prev || r.reviewedOn > prev.on || (r.reviewedOn === prev.on && r.reviewedAt > prev.at);
     if (later) {
       out.set(key, {
@@ -370,9 +370,9 @@ function lastPassages(rows) {
         grade: r.grade,
         dueOn: r.dueOn,
         memory: { stability: r.stability, difficulty: r.difficulty },
-        count,
+        count: count2,
       });
-    } else prev.count = count;
+    } else prev.count = count2;
   }
   return new Map([...out].map(([k, { at: _at, ...last }]) => [k, last]));
 }
@@ -1736,6 +1736,89 @@ function priorityOf(post, label) {
   return null;
 }
 
+// ../app/src/lib/leviers/demand.ts
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var isRow = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var text = (v) => (typeof v === "string" && v.trim() ? v : null);
+var count = (v) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+var priority = (v) => (SKILL_PRIORITIES.includes(v) ? v : null);
+function toSkill(r) {
+  if (!isRow(r)) return null;
+  const key = text(r.key);
+  const label = text(r.label);
+  const offers = count(r.offers);
+  if (!key || !label || offers === null) return null;
+  return { key, label, offers, priority: priority(r.priority), held: r.held === "competences" || r.held === "cv" };
+}
+function toNext(r) {
+  const s = toSkill(r);
+  if (!s || !isRow(r)) return null;
+  return { key: s.key, label: s.label, offers: s.offers, priority: s.priority, basis: r.basis === "fiche" ? "fiche" : "offers" };
+}
+function parseDemand(raw) {
+  if (!isRow(raw)) return null;
+  const role = text(raw.role);
+  const offers = count(raw.offers);
+  if (!role || offers === null || !Array.isArray(raw.skills)) return null;
+  const held = {};
+  if (isRow(raw.held)) {
+    for (const [k, v] of Object.entries(raw.held)) if (v === "competences" || v === "cv") held[k] = v;
+  }
+  return {
+    role,
+    words: Array.isArray(raw.words) ? raw.words.filter((w) => typeof w === "string" && !!w) : [],
+    offers,
+    skills: raw.skills.map(toSkill).filter((s) => !!s),
+    next: toNext(raw.next),
+    held,
+  };
+}
+function parseDemandOffers(raw) {
+  if (!isRow(raw) || !Array.isArray(raw.offers)) return null;
+  const offers = [];
+  for (const r of raw.offers) {
+    if (!isRow(r) || typeof r.id !== "string" || !UUID.test(r.id)) continue;
+    const title = text(r.title);
+    if (!title) continue;
+    offers.push({
+      id: r.id,
+      title,
+      company: text(r.company),
+      location: text(r.location),
+      kind: text(r.kind),
+      postedOn: text(r.posted_at)?.slice(0, 10) ?? null,
+    });
+  }
+  return { total: count(raw.total) ?? offers.length, offers };
+}
+function offersLabel(n) {
+  if (n === 0) return "aucune offre";
+  return `${n.toLocaleString("fr-FR")} offre${n > 1 ? "s" : ""}`;
+}
+var IN_FICHE = { core: "indispensable", useful: "utile", bonus: "citée" };
+function whyNext(d) {
+  const n = d.next;
+  if (!n) return null;
+  if (n.basis === "fiche") {
+    const level = n.priority ? ` ${IN_FICHE[n.priority]}` : "";
+    return `Aucune offre ouverte du rôle pour l'instant : c'est la première compétence${level} de ta fiche qui te manque.`;
+  }
+  const where =
+    d.offers === 1
+      ? "dans la seule offre du rôle"
+      : n.offers === d.offers
+        ? `dans les ${d.offers.toLocaleString("fr-FR")} offres du rôle`
+        : `dans ${n.offers.toLocaleString("fr-FR")} offres sur ${d.offers.toLocaleString("fr-FR")}`;
+  const fiche = n.priority ? `, ${IN_FICHE[n.priority]} dans ta fiche` : "";
+  return `Demandée ${where}${fiche}, absente de tes compétences et de ton CV.`;
+}
+function roleRule(words2) {
+  if (!words2.length) return null;
+  const q = words2.map((w) => `« ${w} »`);
+  const list = q.length === 1 ? q[0] : `${q.slice(0, -1).join(", ")} et ${q[q.length - 1]}`;
+  return `Offres ouvertes dont le titre contient ${list}`;
+}
+
 export {
   citedSkills,
   cleanPriority,
@@ -1760,12 +1843,16 @@ export {
   MAX_SOURCES,
   nextPassage,
   normalizeTag,
+  offersLabel,
   PRIORITY_LABELS,
+  parseDemand,
+  parseDemandOffers,
   pickNext,
   priorityOf,
   projectProgress,
   REAL_QUESTIONS,
   RETENTION,
+  roleRule,
   SKILL_PRIORITIES,
   SPACE_LABELS,
   SPACES,
@@ -1778,4 +1865,5 @@ export {
   trainingItems,
   validateRealQuestions,
   vocabularyKey,
+  whyNext,
 };

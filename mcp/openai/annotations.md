@@ -1,6 +1,6 @@
 # Annotations des outils (généré par `npm run openai:package`, ne pas éditer)
 
-62 outils servis en HTTP : 22 en lecture, 40 en écriture dont 26 destructifs.
+63 outils servis en HTTP : 23 en lecture, 40 en écriture dont 26 destructifs.
 Justifications en anglais, à coller dans le portail. Source : `src/openai/justifications.ts`.
 
 | Tool | Title | readOnlyHint | destructiveHint | openWorldHint |
@@ -22,6 +22,7 @@ Justifications en anglais, à coller dans le portail. Source : `src/openai/justi
 | `changer_etape` | Changer l'étape d'une candidature | false — Writes to the user's Kairo account, only on the user's request (a preview and confirmation come first by default). | true — Changes an application's stage, overwriting the previous stage (kept in the timeline). | false — Acts only inside the signed-in user's private Kairo account; it never publishes, sends or contacts anyone outside it. |
 | `changer_etape_lot` | Changer l'étape de plusieurs candidatures | false — Writes to the user's Kairo account, only on the user's request (a preview and confirmation come first by default). | true — Changes the stage of several applications at once, overwriting their previous stages. | false — Acts only inside the signed-in user's private Kairo account; it never publishes, sends or contacts anyone outside it. |
 | `chercher` | Recherche libre | true — Reads the signed-in user's own Kairo account (offers, pipeline, deadlines, interviews, contacts, CV) and changes nothing. | false — Read-only: it cannot delete or overwrite anything. | false — Acts only inside the signed-in user's private Kairo account; it never publishes, sends or contacts anyone outside it. |
+| `competences_demandees` | Compétences demandées | true — Reads the signed-in user's own Kairo account (offers, pipeline, deadlines, interviews, contacts, CV) and changes nothing. | false — Read-only: it cannot delete or overwrite anything. | false — Acts only inside the signed-in user's private Kairo account; it never publishes, sends or contacts anyone outside it. |
 | `contacts` | Contacts du Réseau | true — Reads the signed-in user's own Kairo account (offers, pipeline, deadlines, interviews, contacts, CV) and changes nothing. | false — Read-only: it cannot delete or overwrite anything. | false — Acts only inside the signed-in user's private Kairo account; it never publishes, sends or contacts anyone outside it. |
 | `courrier` | Courrier détecté (Gmail) | true — Reads the signed-in user's own Kairo account (offers, pipeline, deadlines, interviews, contacts, CV) and changes nothing. | false — Read-only: it cannot delete or overwrite anything. | false — Acts only inside the signed-in user's private Kairo account; it never publishes, sends or contacts anyone outside it. |
 | `courrier_a_verifier` | Courrier à vérifier | true — Reads the signed-in user's own Kairo account (offers, pipeline, deadlines, interviews, contacts, CV) and changes nothing. | false — Read-only: it cannot delete or overwrite anything. | false — Acts only inside the signed-in user's private Kairo account; it never publishes, sends or contacts anyone outside it. |

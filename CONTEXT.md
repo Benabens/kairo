@@ -189,7 +189,29 @@ _Avoid_ : post, article, note de veille
 
 **Compétence citée** :
 Une compétence ou un outil nommé en toutes lettres par une Fiche de veille ; jamais déduite du sujet. « Les plus citées » les compte sur toutes les fiches du compte.
-_Avoid_ : tendance, compétence demandée
+_Avoid_ : tendance, compétence demandée (c'est celle des offres, ci-dessous)
+
+**Fiche cible** :
+Une Fiche de veille qui porte un Rôle visé : « ce que je viserais pour devenir <rôle> », avec la priorité de chaque compétence, les projets à faire et ses sources. À ne pas confondre avec les Cibles du profil (Mon CV).
+_Avoid_ : cible (seul), roadmap, objectif
+
+**Rôle visé** :
+L'intitulé de poste d'une Fiche cible (« AI Engineer »). Ses mots, sans année ni niveau (stage, junior, senior…), désignent les Offres du rôle.
+
+**Offres du rôle** :
+Les offres que le compte voit, encore ouvertes et sans doublon, dont le titre contient chaque mot du Rôle visé (au singulier ou au pluriel, ou sous un autre nom tenu par Kairo : « AI » = « Artificial Intelligence »). Une règle sur le titre seul, jamais sur la description.
+_Avoid_ : offres similaires, offres recommandées
+
+**Compétence demandée** :
+Une compétence du vocabulaire de Kairo nommée dans le titre ou le texte d'une Offre du rôle. Elle compte une fois par offre ; son chiffre est un nombre d'offres, jamais un poids.
+_Avoid_ : tendance, score de compétence, compétence citée (celle des fiches)
+
+**Compétence acquise** :
+Une compétence que la personne a déjà, au sens de Kairo : un sujet de Mes compétences qui a du contenu (cours écrit, ajout ou ligne de CV reliée), ou une compétence nommée dans une ligne de son CV de base. Jamais déduite d'autre chose.
+
+**Prochaine compétence** :
+La Compétence demandée par le plus d'Offres du rôle qui n'est pas une Compétence acquise ; à égalité, la plus prioritaire dans la Fiche cible. Elle vient toujours avec son pourquoi chiffré (« demandée dans 21 offres sur 48, absente de tes compétences »).
+_Avoid_ : prochain skill (en UI), recommandation
 
 ### Suivi par e-mail
 

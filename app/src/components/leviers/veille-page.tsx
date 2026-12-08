@@ -17,6 +17,7 @@ import { addPostAction, clearImageAction, deletePostAction, editPostAction, rest
 import { citedSkills, cleanSkills, skillKey, type SkillPost } from "@/lib/leviers/veille";
 import { Icon } from "@/components/ui/icons";
 import { LeviersTabs } from "./leviers-tabs";
+import type { SkillDemand } from "@/lib/leviers/demand";
 import { host, TargetCard } from "./veille-target";
 
 const day = (d: string) => formatDateShort(`${d}T12:00:00Z`);
@@ -26,12 +27,15 @@ const EMPTY: PostDraft = { summary: "", skills: "", author: "", url: "", postedO
 export function VeillePage({
   initial,
   images,
+  demands,
   available,
   skill,
 }: {
   initial: SkillPost[];
   /** URL signée de la capture, par fiche. */
   images: Record<string, string>;
+  /** Ce que demandent les Offres du rôle, par fiche cible (242). */
+  demands: Record<string, SkillDemand>;
   available: boolean;
   skill: string | null;
 }) {
@@ -255,6 +259,7 @@ export function VeillePage({
                       key={p.id}
                       post={p}
                       image={p.imagePath ? (images[p.id] ?? null) : null}
+                      demand={demands[p.id] ?? null}
                       pathname={pathname}
                       skill={skill}
                       onToggleProject={(i, done) => toggleProject(p, i, done)}
