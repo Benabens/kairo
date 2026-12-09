@@ -3343,6 +3343,12 @@ textarea.lv-in { height: auto; }
 .paywall-account a:not(.btn), .paywall .login-msg a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .paywall-account a:not(.btn):hover { color: var(--ink); }
 .paywall-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* « Supprimer le compte » sous « Ton compte » (09/12) : à plat et en une colonne, comme lui. La rangée
+   de Réglages (libellé 200 px + bouton) laissait ~120 px au bouton dans la carte : 3 lignes. */
+.paywall .set-sect { margin-top: 0; padding: 16px 0 0; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.paywall .set-sect > h2 { font-size: 1.3rem; font-weight: 600; color: var(--ink); margin-bottom: 10px; padding-bottom: 0; border-bottom: 0; }
+.paywall .set-field { grid-template-columns: 1fr; gap: 10px; padding: 0; border-top: 0; }
+.paywall .set-static .btn { white-space: nowrap; }
 /* Confirmation après paiement (compte-legal, 05/12) : deux faits, un seul bouton. */
 .paywall-facts { display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); }
 .paywall-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 1.25rem; }
