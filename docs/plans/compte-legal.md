@@ -93,3 +93,15 @@ de bout en bout sur un compte de test créé pour l'occasion, e-mails rendus et 
   aucun débit. E-mails reçus : code, « Bienvenue dans Kairo », « Ta résiliation est enregistrée », « Ton compte
   Kairo est supprimé ». Écarts mineurs : la 2e résiliation n'a pas renvoyé d'e-mail (une seule « résiliation
   enregistrée » pour deux résiliations) ; sur le paywall, « Supprimer mon compte… » passe sur trois lignes.
+- 09/12 : les deux écarts du 08/12 traités (PR compte-legal-suite).
+  - Bouton du paywall : la rangée de Réglages (libellé 200 px + bouton) laissait ~120 px au bouton dans la carte
+    de 440 px. Sur le paywall, la section est à plat et sur une colonne, comme « Ton compte » (`globals.css`,
+    `.paywall .set-sect`). Vérifié sur une page témoin avec le CSS de prod, à 1440 et 390 px : une ligne.
+  - 2e e-mail de résiliation : **pas de bug**. Il est parti (18:22:14, événement `evt_1UkT1k…` appliqué en base),
+    Gmail l'a rangé dans la même conversation que le premier, et le test du 08/12 comptait des conversations.
+    Ajout d'un test sur les trois événements réels (résilier → reprendre → résilier : 2 e-mails, 0 pour la reprise).
+  - Tâches planifiées après le 402 : scan vert le 09/12 (06:55 UTC) ; passe saison verte depuis le 08/12 20:26
+    (5 passes vertes le 09/12) ; résumé du jour rouge le 09/12 à 08:19 sur `quota_guard.py` seul (plan « pro » :
+    `KAIRO_QUOTA_EGRESS_GB` manquante, alertes envoyées quand même), variable posée et relance verte à 19:11 ;
+    sentinelle verte. Reste ouvert, hors chantier : file IA `sdk` en retard (KAIRO-WORKERS-2B,
+    `ANTHROPIC_API_KEY` vide sur Railway, à Ben).

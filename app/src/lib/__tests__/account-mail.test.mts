@@ -93,6 +93,17 @@ describe("billingMailFor : quel événement Stripe donne quel e-mail", () => {
     assert.equal(m?.values.end, "1 février 2026");
   });
 
+  it("résilier, reprendre, résilier encore : deux e-mails de résiliation, aucun pour la reprise", () => {
+    // Les trois événements réels du test en prod du 08/12 (portail Stripe, puis « Reprendre » dans Kairo).
+    const end = 1_797_012_925;
+    const first = billingMailFor(ev("customer.subscription.updated", sub({ cancel_at: end }), { cancel_at: null }), SITE);
+    const resumed = billingMailFor(ev("customer.subscription.updated", sub({ cancel_at: null }), { cancel_at: end }), SITE);
+    const again = billingMailFor(ev("customer.subscription.updated", sub({ cancel_at: end }), { cancel_at: null }), SITE);
+    assert.equal(first?.kind, "cancelScheduled");
+    assert.equal(resumed, null);
+    assert.equal(again?.kind, "cancelScheduled");
+  });
+
   it("reprendre l'abonnement n'envoie rien", () => {
     assert.equal(billingMailFor(ev("customer.subscription.updated", sub(), { cancel_at_period_end: true }), SITE), null);
   });
