@@ -20,10 +20,11 @@ from typing import Any
 
 from db import _function_missing, get_client
 
-# Un lot tient sous le délai des requêtes de PostgREST (2 000 offres ≈ 1 s mesurée) ; 40 lots
-# couvrent le catalogue entier (≈ 43 000 offres) le jour où le dictionnaire change.
-BATCH = 2000
-MAX_BATCHES = 40
+# Un lot tient sous le délai des requêtes de PostgREST : en prod (09/12), ~10 ms par offre
+# (200 offres ≈ 2 s ; 2 000 dépassaient le délai). 300 par lot ≈ 3 s ; 200 lots couvrent le
+# catalogue entier (≈ 45 000 offres) le jour où le dictionnaire change.
+BATCH = 300
+MAX_BATCHES = 200
 
 
 def refresh(client: Any, *, batch: int = BATCH, max_batches: int = MAX_BATCHES) -> int | None:
