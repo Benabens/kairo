@@ -1,4 +1,4 @@
-"""Tests SQL des Compétences demandées (migration 242, `docs/plans/competences-demandees.md`) :
+"""Tests SQL des Compétences demandées (242, 243 ; `docs/plans/competences-demandees.md`) :
 les Offres du rôle d'une Fiche cible, les compétences qu'elles nomment (une fois par offre), les
 Compétences acquises et la Prochaine compétence.
 
@@ -415,3 +415,29 @@ def test_une_offre_effacee_emporte_sa_lecture_sans_cle_etrangere(cur):
         "select count(*) from kairo_private.opportunity_skill where opportunity_id = %s", (opp,)
     )
     assert cur.fetchone()[0] == 0
+
+
+def test_un_libelle_exact_du_dictionnaire_ne_vise_que_sa_competence(cur, people):
+    """243 : « API de LLM (OpenAI, Anthropic…) » est le libellé exact de `llm-apis` ; le
+    dictionnaire y lit aussi « api », « openai »… Priorité et acquis ne vont qu'à `llm-apis`."""
+    alice, _ = people
+    add_offer(cur, "AI Engineer", description="REST APIs, OpenAI and Anthropic APIs.")
+    as_user(cur, alice)
+    post = fiche(
+        cur,
+        "AI Engineer",
+        ["API de LLM (OpenAI, Anthropic…)", "API / REST"],
+        {"API de LLM (OpenAI, Anthropic…)": "core", "API / REST": "useful"},
+    )
+    course(cur, "llm-apis", "API de LLM (OpenAI, Anthropic…)", body="Appels à Claude et GPT.")
+    got = demand(cur, "AI Engineer", post)
+    by = {s["key"]: s for s in got["skills"]}
+    assert by["api"]["priority"] == "useful"
+    assert by["llm-apis"]["priority"] == "core"
+    assert got["held"] == {"llm-apis": "competences"}
+    # Un nom qui n'est ni une clé ni un libellé reste lu par le dictionnaire.
+    as_user(cur, alice)
+    post2 = fiche(cur, "AI Engineer", ["Kubernetes et Docker"], {"Kubernetes et Docker": "bonus"})
+    assert {s["key"]: s["priority"] for s in demand(cur, "AI Engineer", post2)["skills"]}[
+        "api"
+    ] is None

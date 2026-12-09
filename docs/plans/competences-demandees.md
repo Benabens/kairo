@@ -95,3 +95,17 @@ vers les offres, et `competences_demandees` rend la même chose par le MCP.
   **Reste** : Cowork applique la 242 → rattrapage `skill_demand.py refresh` → fiche « AI Engineer
   2026 » (rôle « AI Engineer ») par `ajouter_veille` sur le MCP de prod, sources de
   `scratchpad/ai-engineer-2026.json` → vérifier le bloc en prod → état final.
+- 09/12 : 242 EN PROD (appliquée par Cowork ; le premier rattrapage avait échoué au délai PostgREST,
+  57014 → lots de 300, PR #244). Fiche « AI Engineer » créée par le MCP (id `51021c12…`, 23
+  compétences dont 9 indispensables, 7 projets, 7 sources : roadmap.sh, Latent Space, Anthropic,
+  Eugene Yan, Hamel Husain, Chip Huyen, offre Applied AI Engineer d'Anthropic ; WJLA et Built In
+  écartés, trop faibles). Vérifié en prod par `competences_demandees` (client stdio, session de
+  Ben) : 2 169 offres du rôle, prochaine compétence AWS (252 offres, utile dans la fiche),
+  « acquise » affichée, offres avec leur id.
+  Défaut vu en prod : « API / REST » affichée indispensable alors que la fiche la dit utile (le
+  libellé exact « API de LLM (OpenAI, Anthropic…) » se lisait aussi « api »). Correctif :
+  **243 `skill_demand_exact`** (un nom exact du dictionnaire ne vise que sa compétence), test
+  rouge puis vert, rollback = la fonction de la 242. **243 NON appliquée.**
+  Reste après la 243 : relire `competences_demandees` (API / REST « utile »), état final.
+  Noté hors chantier : des titres du catalogue portent `&amp;` (entités HTML non décodées à
+  l'ingestion).
