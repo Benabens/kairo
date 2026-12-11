@@ -26,6 +26,8 @@ import {
 } from "./admin-core";
 import { stripeCustomerUrl, stripeOverview, type StripeOverview } from "./stripe-admin";
 import { billingEnabled } from "../billing-server";
+import { readHealth, type Health } from "./health";
+import { SEARCH_LIMIT, searchable, type PaletteAccount } from "./palette";
 import { accountPanel, registryRow, type AccountMoney, type AccountPanel, type PanelCard, type PanelTimeline, type RegistryRow } from "./accounts";
 
 /** Le client du propriétaire, ou `null` (pas de Supabase, autre compte, session absente). Une seule
@@ -377,4 +379,39 @@ export async function loadAccountPanel(sb: SupabaseClient, userId: string, now =
   if (!panel) return null;
   const customer = (card.data as PanelCard).account.stripe_customer_id;
   return { ...panel, stripeUrl: customer && billingEnabled() ? stripeCustomerUrl(customer) : null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Admin v2, lot 4 : Santé. Deux appels en parallèle (`admin_health`, 248, et les travaux à
+// reprendre) ; base sans la 248 → un troisième, la vue d'ensemble (245), et les sections qu'elle
+// ne couvre pas le disent. Aucun appel à Railway : la sentinelle le lit et l'écrit en base.
+// ---------------------------------------------------------------------------------------------
+export async function loadHealth(sb: SupabaseClient): Promise<{ health: Health; jobs: JobRow[] }> {
+  const [raw, jobs] = await Promise.all([optionalRpc(sb, "admin_health"), loadJobs(sb)]);
+  if (raw !== null) return { health: readHealth(raw, null), jobs };
+  const overview = (await loadOverview(sb)) as { health?: unknown } | null;
+  return { health: readHealth(null, overview?.health ?? null), jobs };
+}
+
+/** Les échecs par cause, seuls (l'aperçu de « Rejouer les échecs » dans la palette). */
+export async function loadFailures(sb: SupabaseClient): Promise<Health["failed"]> {
+  const raw = await optionalRpc(sb, "admin_health");
+  if (raw !== null) return readHealth(raw, null).failed;
+  const overview = (await loadOverview(sb)) as { health?: unknown } | null;
+  return readHealth(null, overview?.health ?? null).failed;
+}
+
+/** La recherche de la palette : un appel, 8 comptes au plus ; base sans la 248 → aucun. */
+export async function searchAccounts(sb: SupabaseClient, query: string): Promise<PaletteAccount[]> {
+  if (!searchable(query)) return [];
+  const r = await sb.rpc("admin_account_search", { p_query: query.trim().slice(0, 120), p_limit: SEARCH_LIMIT });
+  if (r.error && missingRpc(r.error)) return [];
+  if (r.error) throw new Error(r.error.message);
+  return ((r.data ?? []) as { user_id: string; email: string | null; name: string | null; is_owner: boolean; blocked: boolean }[]).map((a) => ({
+    id: a.user_id,
+    email: a.email,
+    name: a.name,
+    isOwner: a.is_owner,
+    blocked: a.blocked,
+  }));
 }

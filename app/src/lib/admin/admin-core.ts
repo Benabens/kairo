@@ -361,6 +361,14 @@ export const REPLAY_MESSAGES: Record<string, string> = {
   not_found: "Ce travail n’existe plus.",
 };
 
+/** Les interrupteurs que l'administration bascule (248) ; mêmes mots que `SWITCHES` (health.ts). */
+const SWITCH_LABELS: Record<string, string> = {
+  scan: "Recherche d’offres",
+  ai_scoring: "Notation par l’IA",
+  gmail_sync: "Courrier",
+  mcp_write: "Écritures de Claude",
+};
+
 export function auditLabel(action: string, detail: Record<string, unknown>): string {
   switch (action) {
     case "gift_months": {
@@ -381,6 +389,8 @@ export function auditLabel(action: string, detail: Record<string, unknown>): str
       return "Vue lecture seule fermée";
     case "job_replay":
       return `Travail rejoué : ${jobLabel(String(detail.kind ?? ""))}`;
+    case "switch_set":
+      return `Interrupteur ${detail.enabled === true ? "rallumé" : "coupé"} : ${SWITCH_LABELS[String(detail.name)] ?? "inconnu"}`;
     default:
       return "Action";
   }
