@@ -42,8 +42,18 @@ def old_schema_name() -> str:
     return found.group(1)
 
 
+def owner_email() -> str:
+    """Avant la 030, kairo_is_owner() (014) comparait l'e-mail du JWT à l'adresse codée en
+    dur dans cette migration : on la lit au lieu de la recopier en clair ici."""
+    m014 = next((m for m in MIGRATIONS if m.name.startswith("014_")), None)
+    found = re.search(r"= '([^']+@[^']+)'", m014.read_text()) if m014 else None
+    if not found:
+        raise RuntimeError("migration 014 introuvable ou sans adresse codée en dur")
+    return found.group(1)
+
+
 OWNER = "18142fb3-2c50-439b-b672-07f75ea2f332"
-EMAIL = "proprietaire@example.com"
+EMAIL = owner_email()
 
 
 def psql(url: str, path: Path) -> None:

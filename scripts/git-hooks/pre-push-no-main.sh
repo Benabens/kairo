@@ -1,7 +1,8 @@
 #!/bin/sh
 # Garde locale (chantier repo-securite, 11/12/2026) : refuse tout push direct vers
-# refs/heads/main sur Benabens/kairo (main n'a aucune protection côté GitHub — plan
-# gratuit + privé, voir docs/REGLES.md). Passe toujours par une PR.
+# refs/heads/main sur Benabens/kairo, en complément du ruleset GitHub « Protection
+# main » (suppression/force-push interdits, PR obligatoire, bypass admin). Passe
+# toujours par une PR.
 #
 # Installée comme .git/hooks/pre-push.local (scripts/git-hooks/install.sh) : le
 # pre-push existant (gabarit ~/Projects/.github-hygiene/template) l'enchaîne déjà
