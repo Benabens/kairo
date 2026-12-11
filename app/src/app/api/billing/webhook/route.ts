@@ -51,10 +51,11 @@ async function sendBillingMail(m: BillingMail): Promise<boolean> {
  */
 async function amountsWithDiscount(subscriptionId: string, fallback: SubscriptionAmounts | null): Promise<SubscriptionAmounts | null> {
   try {
-    const sub = await stripe().subscriptions.retrieve(subscriptionId, { expand: ["discounts"] });
+    // Délai court : Stripe attend la réponse du webhook, et l'abonnement s'applique sans la remise.
+    const sub = await stripe().subscriptions.retrieve(subscriptionId, { expand: ["discounts"] }, { timeout: 5000 });
     const discount = sub.discounts?.[0];
     if (discount && typeof discount !== "string" && typeof discount.source?.coupon === "string") {
-      discount.source.coupon = await stripe().coupons.retrieve(discount.source.coupon);
+      discount.source.coupon = await stripe().coupons.retrieve(discount.source.coupon, {}, { timeout: 5000 });
     }
     const read = subscriptionAmounts(sub);
     return read.pending ? fallback : read.amounts;

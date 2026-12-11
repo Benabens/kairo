@@ -156,7 +156,7 @@ create or replace function kairo_private.admin_money(p_at timestamptz)
 returns table (
   user_id uuid, status text, share_cents integer, gifted boolean, payment_failed boolean,
   "interval" text, current_period_end timestamptz, cancel_at_period_end boolean,
-  started_at timestamptz, ended_at timestamptz, gift boolean
+  started_at timestamptz, ended_at timestamptz, gift boolean, gift_ends_at timestamptz
 )
 language sql
 stable
@@ -169,7 +169,10 @@ as $$
            or (s.status = 'active' and not s.cancel_at_period_end
                and (s.gift or (coalesce(s.percent_off, 0) >= 100 and (s.discount_end is null or s.discount_end > p_at)))),
          s.status in ('past_due', 'unpaid', 'incomplete'),
-         s."interval", s.current_period_end, s.cancel_at_period_end, s.started_at, s.ended_at, s.gift
+         s."interval", s.current_period_end, s.cancel_at_period_end, s.started_at, s.ended_at, s.gift,
+         -- Fin de la gratuité : fin d'essai, sinon fin de la remise, sinon fin de la période offerte.
+         case when s.status = 'trialing' then s.current_period_end
+              else coalesce(s.discount_end, s.current_period_end) end
     from public.subscription s
    where kairo_private.admin_counted(s.user_id)
 $$;
@@ -283,10 +286,16 @@ begin
     cancel_at_period_end = coalesce(p_cancel_at_period_end, s.cancel_at_period_end),
     cancel_at = case when p_cancel_at_period_end is null then s.cancel_at else p_cancel_at end,
     updated_at = now();
-  if p_amounts is not null then
-    perform kairo_private.subscription_set_amounts(p_user_id, p_amounts);
-  end if;
-  perform kairo_private.mrr_track(p_user_id, 'webhook', p_event_id, now());
+  -- Comptabilité de l'admin : une erreur ici (montant mal formé…) n'empêche JAMAIS d'appliquer
+  -- l'abonnement payé ci-dessus ; elle est dite au journal, l'instantané du jour rattrape le mouvement.
+  begin
+    if p_amounts is not null then
+      perform kairo_private.subscription_set_amounts(p_user_id, p_amounts);
+    end if;
+    perform kairo_private.mrr_track(p_user_id, 'webhook', p_event_id, now());
+  exception when others then
+    raise warning 'billing_apply_v3 : montants ou mouvement non écrits (%) pour %', sqlstate, p_event_id;
+  end;
   return true;
 end;
 $$;
@@ -346,7 +355,17 @@ declare
   v_user uuid;
   v_row public.admin_daily;
 begin
-  for v_user in select s.user_id from public.subscription s loop
+  -- Chaque abonnement, plus les comptes supprimés dont la dernière part écrite paie encore (leur ligne
+  -- `subscription` est partie en cascade, le webhook « deleted » n'a rien pu écrire) : départ.
+  for v_user in
+    select s.user_id from public.subscription s
+    union
+    select l.account_id
+      from (select distinct on (e.account_id) e.account_id, e.mrr_after
+              from public.subscription_mrr_event e order by e.account_id, e.at desc, e.id desc) l
+     where l.mrr_after > 0
+       and not exists (select 1 from public.subscription s where s.user_id = l.account_id)
+  loop
     perform kairo_private.mrr_track(v_user, 'snapshot', null, now());
   end loop;
   insert into public.admin_daily as d
@@ -437,6 +456,15 @@ begin
     'mrr_cents', (select coalesce(sum(share_cents), 0) from m),
     'paying', (select count(*) from m where share_cents > 0),
     'gifted', (select count(*) from m where gifted),
+    -- Offerts dont la gratuité finit sous 7 jours (fin d'essai, fin de remise de 100 %).
+    'gifts_ending_7d', (select count(*) from m
+                         where gifted and gift_ends_at >= now() and gift_ends_at < now() + interval '7 days'),
+    -- MRR du 1er (dernière part écrite avant le mois, par compte) : dénominateur du churn de revenu.
+    'mrr_at_month_start_cents', (select coalesce(sum(l.mrr_after), 0)
+                                   from (select distinct on (e.account_id) e.mrr_after
+                                           from public.subscription_mrr_event e
+                                          where e.at < month_start and kairo_private.admin_counted(e.account_id)
+                                          order by e.account_id, e.at desc, e.id desc) l),
     'payment_failed', (select count(*) from m where payment_failed),
     'renewals_30d', (select count(*) from m where "interval" = 'year' and status = 'active' and not cancel_at_period_end
                       and current_period_end >= now() and current_period_end < now() + interval '30 days'),
@@ -482,23 +510,23 @@ begin
       'last_7_days_usd', v_last7,
       -- Plafond par défaut du worker (50 $) : l'app recalcule avec KAIRO_SPEND_CAP_USD (spendProjection).
       'projection', kairo_private.spend_projection(v_spent, v_last7, now(), 50),
-      -- Coût du mois face au revenu, 10 comptes : ceux qui coûtent sans payer d'abord, puis le ratio.
+      -- Coût du mois face au revenu : les 10 comptes qui coûtent le plus (ratio nul = ne paie pas).
+      -- 1.1206 $/€ = USD_PER_EUR de app/src/lib/admin/admin-core.ts.
       'cost_ratio_top', coalesce((
         select jsonb_agg(jsonb_build_object(
                  'user_id', t.user_id, 'email', t.email, 'cost_usd', t.cost, 'revenue_cents', t.revenue,
-                 'ratio', t.ratio, 'margin_cents', t.revenue - t.cost_eur_cents) order by t.rank_free desc, t.ratio desc nulls last, t.cost desc)
+                 'ratio', t.ratio, 'margin_cents', t.revenue - t.cost_eur_cents) order by t.cost desc)
           from (
             select c.user_id, u.email, c.cost, coalesce(mm.share_cents, 0) as revenue,
                    round(c.cost * 100 / 1.1206)::integer as cost_eur_cents,
                    case when coalesce(mm.share_cents, 0) > 0
-                        then round(round(c.cost * 100 / 1.1206) / mm.share_cents, 4) end as ratio,
-                   coalesce(mm.share_cents, 0) = 0 as rank_free
+                        then round(round(c.cost * 100 / 1.1206) / mm.share_cents, 4) end as ratio
               from (select l.user_id, sum(l.cost_usd) as cost from public.llm_usage l
                      where l.created_at >= month_start group by l.user_id) c
               join auth.users u on u.id = c.user_id
               left join kairo_private.admin_money(now()) mm on mm.user_id = c.user_id
              where kairo_private.admin_counted(c.user_id) and c.cost > 0
-             order by (coalesce(mm.share_cents, 0) = 0) desc, 6 desc nulls last, c.cost desc
+             order by c.cost desc
              limit 10) t), '[]'::jsonb)),
     'health', jsonb_build_object(
       'jobs_failed_by_kind', coalesce((

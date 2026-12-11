@@ -162,7 +162,7 @@ export function churnOfMonth(subs: StripeSubscriptionFacts[], monthStart: number
  * rythme, la remise en cours, les dates. Dates en secondes. Le SQL (`kairo_private.subscription_share_cents`,
  * `admin_overview()`) applique la même règle que `monthlyShareCents` à ces colonnes.
  */
-export interface SubscriptionRow {
+export interface AdminSubscriptionRow {
   status: string;
   /** Prix d'une période, avant remise, en centimes ; null tant que le webhook ou le rattrapage ne l'a pas écrit. */
   amountCents: number | null;
@@ -177,7 +177,7 @@ export interface SubscriptionRow {
 }
 
 /** La ligne vue comme un abonnement Stripe : MRR, churn et mois offerts gardent une seule règle. */
-export function factsFromRow(row: SubscriptionRow): StripeSubscriptionFacts {
+export function factsFromRow(row: AdminSubscriptionRow): StripeSubscriptionFacts {
   return {
     id: "",
     customerId: "",
@@ -237,7 +237,7 @@ export interface SpendProjection {
 
 /**
  * « Fin du mois, à ce rythme » : dépense du mois + moyenne des 7 derniers jours × jours restants
- * (jours civils UTC après aujourd'hui). Même règle que `admin_overview() -> ai.projected_month_usd`.
+ * (jours civils UTC après aujourd'hui). Même règle que `admin_overview() -> ai.projection` (SQL `kairo_private.spend_projection`).
  */
 export function spendProjection(input: { spentUsd: number; last7DaysUsd: number; now: Date }, capUsd: number): SpendProjection {
   const d = input.now;

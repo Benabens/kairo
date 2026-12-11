@@ -90,3 +90,30 @@ def test_avant_la_245_le_worker_ecrit_sans_la_colonne():
         {"status": "failed", "last_error": "boom"},
     ]
     assert llm_worker._ERROR_KIND_COLUMN is False
+
+
+class FakeQuery(FakeTable):
+    def in_(self, *_):
+        return self
+
+    def is_(self, *_):
+        return self
+
+    def execute(self):
+        super().execute()
+        return type("R", (), {"data": [self.fields]})()
+
+
+class FakeQueryClient(FakeClient):
+    def table(self, _name):
+        return FakeQuery(self.writes, self.refuse)
+
+
+def test_les_fins_conditionnelles_et_la_capture_portent_aussi_la_categorie():
+    client = FakeQueryClient()
+    assert llm_worker._done_unless_again(client, "j1", "exit 1 : httpx.ReadTimeout")
+    llm_worker._done_unless_again(client, "j1")
+    job = {"id": "j2", "user_id": "u", "kind": "capture"}
+    llm_worker._fail_capture(client, job, "cap", "plafond global", log=lambda _m: None)
+    llm_worker._fail_capture(client, job, "error", "Error code: 429", log=lambda _m: None)
+    assert [w["error_kind"] for w in client.writes] == ["network", None, "cap", "quota"]

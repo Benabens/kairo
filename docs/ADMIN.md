@@ -60,19 +60,26 @@ par mois et par travail, travaux récents, journal, actions.
 ### Données de l'admin v2 (migration 245, couche données seulement)
 
 Sans UI pour l'instant (direction à choisir par Ben) ; tout passe par `admin_overview()`, qui garde les
-clés de la 241 et en ajoute : `morning` (instantanés J-1 et J-30, variations), `money` (MRR, payants,
-offerts, paiements refusés, renouvellements annuels sous 30 j, départs du mois, mouvements du mois,
-revenu perdu, MRR 90 j), `ai` (dépense du mois, 7 derniers jours, projection, 10 comptes coût / revenu),
+clés de la 241 et en ajoute : `morning` (instantanés J-1 et J-30, variations), `money` (MRR, MRR du 1er,
+payants, offerts et ceux qui finissent sous 7 j, paiements refusés, renouvellements annuels sous 30 j,
+départs du mois, mouvements du mois, revenu perdu, MRR 90 j), `ai` (dépense du mois, 7 derniers jours,
+projection face à 50 $, les 10 comptes qui coûtent le plus avec leur ratio coût / revenu),
 `health` (échecs par catégorie, dernier scan, sentinelle, quota), `signups` (`launch_stats`), `funnel`
 (`kairo_funnel`). Un aller-retour, ~60 ms et ~3 Ko compressés sur 200 comptes et 50 k appels d'IA.
 
 - **Montants** : `subscription.amount_cents`, `interval`, `percent_off` / `amount_off_cents`,
   `discount_end`, `gift`, `started_at`, `ended_at`, recopiés par le webhook (`billing_apply_v3`, repli
   v2). Le webhook ne déplie pas les remises : quand l'abonnement en porte une, il la relit chez Stripe
-  (lecture seule). Rattrapage une fois : `scripts/admin/backfill-subscription.mts` (essai par défaut).
+  (lecture seule, 5 s au plus). Une erreur sur les montants n'empêche jamais d'appliquer l'abonnement
+  (avertissement au journal, l'instantané rattrape). Rattrapage une fois, **juste après la 245** :
+  `scripts/admin/backfill-subscription.mts` (essai par défaut) — un webhook reçu entre les deux écrit un
+  « nouveau » daté du jour pour un abonné ancien, que le rattrapage ne corrige pas.
 - **Mouvements du MRR** : `subscription_mrr_event` (nouveau, hausse, baisse, départ, réactivation),
   écrits quand la part mensuelle d'un compte change — par le webhook, ou par l'instantané du jour
-  (remise ou essai finis sans événement). `account_id` sans clé étrangère : survit au compte.
+  (remise ou essai finis sans événement, compte supprimé avant le webhook « deleted »). `account_id` sans
+  clé étrangère : survit au compte (exception écrite dans `docs/TENANCY.md` § 2).
+- **Départs du mois** (logo churn) : même règle que la v1 (`churnOfMonth`), sur la ligne `subscription` du
+  compte : un réabonnement dans le mois efface le départ, et un abonné en mois offerts qui résilie compte.
 - **Instantané** : `admin_daily`, une ligne par jour UTC, écrite par `kairo-digest` (`admin_daily.py`,
   étape tolérée après le relevé du quota).
 - **Échecs** : `llm_job.error_kind` ∈ network, quota, cap, unreadable, access, interrupted, unknown.

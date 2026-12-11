@@ -256,8 +256,28 @@ def test_cout_de_l_ia_et_ratio_par_compte(db, people):
     assert float(top[alice]["ratio"]) == pytest.approx(0.44, abs=0.005)
     assert top[alice]["margin_cents"] == 500
     assert top[bob]["ratio"] is None and top[bob]["revenue_cents"] == 0
-    # Le compte offert qui coûte sans payer passe devant.
-    assert over["ai"]["cost_ratio_top"][0]["user_id"] == bob
+    # Les comptes qui coûtent le plus d'abord (§ d-5), payants ou non.
+    assert [r["user_id"] for r in over["ai"]["cost_ratio_top"]] == [alice, bob]
+
+
+def test_offerts_qui_finissent_sous_7_jours_et_mrr_du_1er(db, people):
+    cur = db.cursor()
+    alice, bob, carol = people["alice"], people["bob"], people["carol"]
+    sub(cur, bob, status="'trialing'", current_period_end="now() + interval '3 days'")
+    sub(cur, carol, status="'trialing'", current_period_end="now() + interval '20 days'")
+    month_start = "date_trunc('month', now() at time zone 'utc') at time zone 'utc'"
+    cur.execute(
+        "insert into public.subscription_mrr_event "
+        "(account_id, at, mrr_before, mrr_after, movement, source) values "
+        f"(%s, {month_start} - interval '20 days', 0, 900, 'new', 'backfill'), "
+        f"(%s, {month_start} - interval '10 days', 900, 450, 'contraction', 'webhook'), "
+        f"(%s, {month_start} + interval '1 second', 0, 658, 'new', 'webhook')",
+        (alice, alice, carol),
+    )
+    money = overview(cur)["money"]
+    assert money["gifted"] == 2
+    assert money["gifts_ending_7d"] == 1
+    assert money["mrr_at_month_start_cents"] == 450
 
 
 def test_travaux_en_echec_par_categorie(db, people):
@@ -388,6 +408,17 @@ def test_le_webhook_pose_les_montants_et_les_mouvements(db, people):
     assert moves["churn"]["delta_cents"] == -450 and moves["reactivation"]["accounts"] == 1
 
 
+def test_un_montant_illisible_n_empeche_pas_l_abonnement(db, people):
+    cur = db.cursor()
+    bob = people["bob"]
+    assert apply(cur, bob, "evt_bad", "active", {**MONTHLY, "amount_cents": "neuf"}) is True
+    as_admin(cur)
+    cur.execute("select status, amount_cents from public.subscription where user_id = %s", (bob,))
+    assert cur.fetchone() == ("active", None)
+    cur.execute("select count(*) from public.billing_event where id = 'evt_bad'")
+    assert cur.fetchone()[0] == 1
+
+
 def test_le_webhook_v2_reste_utilisable(db, people):
     cur = db.cursor()
     as_anon(cur)
@@ -429,6 +460,20 @@ def test_l_instantane_du_jour_est_idempotent_et_rattrape_une_remise_finie(db, pe
     )
     assert cur.fetchone() == (1, 900, 1)
     assert events(cur, alice) == [("new", 0, 450), ("expansion", 450, 900)]
+
+
+def test_l_instantane_ecrit_le_depart_d_un_compte_supprime(db, people):
+    cur = db.cursor()
+    alice = people["alice"]
+    apply(cur, alice, "evt_a", "active", MONTHLY)
+    as_admin(cur)
+    # Compte supprimé (sa ligne `subscription` part en cascade) avant le webhook « deleted ».
+    cur.execute("delete from auth.users where id = %s", (alice,))
+    as_service(cur)
+    cur.execute("select public.admin_daily_snapshot()")
+    cur.execute("select public.admin_daily_snapshot()")
+    as_admin(cur)
+    assert events(cur, alice) == [("new", 0, 900), ("churn", 900, 0)]
 
 
 def test_le_rattrapage_pose_les_montants_et_un_seul_nouveau(db, people):

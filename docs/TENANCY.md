@@ -38,6 +38,7 @@ Règles valables partout :
 - politique `using (user_id = (select auth.uid()))` (+ `with check` identique), toujours avec `(select …)` ;
 - `anon` n'a aucune politique et aucun `execute` (le retirer **nommément** : Supabase l'accorde par défaut) ;
 - supprimer un compte = supprimer la ligne `auth.users` : tout part en cascade (effacement RGPD).
+- exception, les journaux d'exploitation sans aucun droit de compte (RLS sans politique, `revoke all`) : `account_deletion` (240) et `subscription_mrr_event` (245) portent `account_id` **sans** clé étrangère, pour que la preuve d'effacement et l'historique du revenu survivent au compte ; ils ne contiennent ni texte ni contenu du compte (un identifiant, des montants, des dates) et restent hors de l'export.
 
 ## 3. `opportunity` — ce qui reste, ce qui part
 

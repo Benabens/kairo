@@ -68,8 +68,8 @@ const INTERVALS = ["day", "week", "month", "year"] as const;
 /**
  * Montants d'un abonnement Stripe (pur) : prix d'une période avant remise (somme des articles), rythme,
  * remise en cours si l'objet la détaille, abonnement offert par l'admin, début et fin. `pending` : une
- * remise n'est connue que par son identifiant (le webhook ne déplie rien) — `retrieve` avec
- * `expand: ["discounts.source.coupon"]` la détaille.
+ * remise n'est connue que par son identifiant (le webhook ne déplie rien) — le webhook relit alors
+ * l'abonnement et son coupon chez Stripe (`amountsWithDiscount`, lecture seule).
  */
 export function subscriptionAmounts(sub: Stripe.Subscription): { amounts: SubscriptionAmounts; pending: boolean } {
   const items = sub.items?.data ?? [];
