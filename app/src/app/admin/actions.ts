@@ -121,7 +121,7 @@ export async function blockAccountAction(userId: string, reason: string): Promis
   if (!UUID.test(userId)) return FAILED;
   const sb = await ownerClient();
   if (!sb) return REFUSED;
-  const { data, error } = await sb.rpc("admin_account_block", { p_user: userId, p_reason: reason.trim().slice(0, 200) || null });
+  const { data, error } = await sb.rpc("admin_account_block", { p_user: userId, p_reason: (typeof reason === "string" ? reason.trim().slice(0, 200) : "") || null });
   if (error) {
     logEvent("warn", "admin.block_failed", { code: error.code });
     return FAILED;
