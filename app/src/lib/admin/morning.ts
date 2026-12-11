@@ -6,15 +6,22 @@
  * requête par ligne. Lecture défensive : une clé absente (base sans la 245, compte vide) donne un état
  * vide, jamais une exception.
  */
-import { ago, eur, jobLabel, spendProjection, usdToEurCents, usd } from "./admin-core";
+import { ago, eur, jobLabel, spendProjection, USD_PER_EUR, usdToEurCents, usd, type DayFigures } from "./admin-core";
 
 // ---------------------------------------------------------------------------------------------
 // Lecture du jsonb
 // ---------------------------------------------------------------------------------------------
-export interface DayDelta {
-  paying: number;
-  mrrCents: number;
-}
+/** Variation sur une période : la même forme que `admin-core › DayFigures`. */
+export type DayDelta = DayFigures;
+
+/** Les adresses de l'administration, partagées avec les onglets (components/admin/admin-tabs.tsx). */
+export const ADMIN_HREF = {
+  matin: "/admin",
+  comptes: "/admin/comptes",
+  argent: "/admin/argent",
+  ia: "/admin/ia",
+  sante: "/admin/sante",
+} as const;
 
 export interface Morning {
   accounts: number;
@@ -263,9 +270,9 @@ export function eurOfUsd(amountUsd: number): string {
 }
 
 const who = (email: string | null): string => email ?? "compte sans adresse";
-const fiche = (userId: string): TreatAction => ({ kind: "link", href: `/admin/comptes/${userId}`, label: "Ouvrir la fiche" });
-const toComptes: TreatAction = { kind: "link", href: "/admin/comptes", label: "Voir les comptes" };
-const toSante: TreatAction = { kind: "link", href: "/admin/sante", label: "Voir la santé" };
+const fiche = (userId: string): TreatAction => ({ kind: "link", href: `${ADMIN_HREF.comptes}/${userId}`, label: "Ouvrir la fiche" });
+const toComptes: TreatAction = { kind: "link", href: ADMIN_HREF.comptes, label: "Voir les comptes" };
+const toSante: TreatAction = { kind: "link", href: ADMIN_HREF.sante, label: "Voir la santé" };
 
 function jobItem(job: TreatJob, now: Date): TreatItem {
   const label = jobLabel(job.kind);
@@ -302,7 +309,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
   const now = ctx.now;
   const others = lists.accounts.filter((a) => !a.is_owner);
 
-  const failing = others.filter((a) => a.status in PAYMENT_DETAIL);
+  const failing = others.filter((a) => Object.hasOwn(PAYMENT_DETAIL, a.status));
   for (const a of failing) {
     items.push({ key: `pay:${a.user_id}`, tone: "fail", topic: "Paiement", title: `Paiement refusé : ${who(a.email)}`, detail: PAYMENT_DETAIL[a.status], action: fiche(a.user_id) });
   }
@@ -324,7 +331,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
         ? `${jobRest} ${plural(jobRest, "autre travail d’IA", "autres travaux d’IA")} à reprendre`
         : `${jobRest} ${plural(jobRest, "travail d’IA", "travaux d’IA")} à reprendre`,
       detail: "En échec ou bloqués depuis 14 jours, rejouables un par un.",
-      action: { kind: "link", href: "/admin/ia", label: "Voir les travaux" },
+      action: { kind: "link", href: ADMIN_HREF.ia, label: "Voir les travaux" },
     });
   }
 
@@ -342,7 +349,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
       topic: "IA",
       title: `Dépense d’IA : ${eurOfUsd(spend.spentUsd)} sur ${eurOfUsd(spend.capUsd)}`,
       detail: `À ce rythme, ${eurOfUsd(spend.projectedUsd)} en fin de mois.`,
-      action: { kind: "link", href: "/admin/ia", label: "Voir le détail" },
+      action: { kind: "link", href: ADMIN_HREF.ia, label: "Voir le détail" },
     });
   }
 
@@ -437,7 +444,7 @@ export function morningFigures(m: Morning, ctx: MorningContext): Figure[] {
       value: eurOfUsd(spend.spentUsd),
       of: `sur ${eurOfUsd(spend.capUsd)}`,
       sub: `${eurOfUsd(spend.projectedUsd)} en fin de mois, à ce rythme`,
-      definition: `Dépense d’IA du mois, tous comptes : ${usd(spend.spentUsd)} sur ${usd(spend.capUsd)} de plafond ; la fin de mois prolonge la moyenne des 7 derniers jours. 1 € = 1,1206 $.`,
+      definition: `Dépense d’IA du mois, tous comptes : ${usd(spend.spentUsd)} sur ${usd(spend.capUsd)} de plafond ; la fin de mois prolonge la moyenne des 7 derniers jours. 1 € = ${String(USD_PER_EUR).replace(".", ",")} $.`,
       tone: spend.tone === "ok" ? "none" : spend.tone,
     },
   ];

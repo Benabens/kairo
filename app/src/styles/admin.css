@@ -221,7 +221,9 @@
 .adm-am-sect { margin-top: 30px; }
 .adm-am-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .adm-am-head h2 { margin: 0; font-size: 1.5rem; font-weight: 600; color: var(--ink); }
+.adm-am-head h2:focus { outline: none; }
 .adm-am-head span { font-size: 1.2rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.adm-am-head .adm-count-n { font-family: var(--font-mono); font-size: 1.15rem; }
 
 .adm-treat { list-style: none; margin: 0; padding: 0; }
 .adm-treat-row {
@@ -245,10 +247,9 @@
 .adm-treat-empty { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line-soft); font-size: 1.3rem; color: var(--ink-3); }
 .adm-support { margin: 10px 0 0; font-size: 1.2rem; color: var(--ink-3); }
 .adm-support a { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.adm-support a:hover { text-decoration-color: currentColor; }
+.adm-support a:hover { color: var(--ink); text-decoration-color: currentColor; }
 /* Au doigt, les gestes de la file font 44 px de haut (cible tactile). */
 @media (pointer: coarse) { .adm-treat-do .btn { min-height: 44px; } }
-.adm-support a:hover { color: var(--ink); }
 
 .adm-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
 .adm-nums > div { min-width: 0; padding: 12px 16px 14px; border-left: 1px solid var(--line-soft); }

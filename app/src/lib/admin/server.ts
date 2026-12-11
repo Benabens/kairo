@@ -263,9 +263,9 @@ export interface AdminMorning {
  * l'argent vient de la base (miroir du webhook, migration 245).
  */
 export async function loadMorning(sb: SupabaseClient): Promise<AdminMorning> {
-  const [overview, accounts, jobs] = await Promise.all([sb.rpc("admin_overview"), sb.rpc("admin_accounts"), sb.rpc("admin_jobs_health")]);
-  for (const r of [overview, accounts, jobs]) if (r.error) throw new Error(r.error.message);
-  return { overview: overview.data, accounts: (accounts.data ?? []) as AccountRow[], jobs: (jobs.data ?? []) as JobRow[] };
+  const [overview, accounts, jobs] = await Promise.all([loadOverview(sb), sb.rpc("admin_accounts"), loadJobs(sb)]);
+  if (accounts.error) throw new Error(accounts.error.message);
+  return { overview, accounts: (accounts.data ?? []) as AccountRow[], jobs };
 }
 
 /** La vue d'ensemble seule (onglets IA et Santé). */

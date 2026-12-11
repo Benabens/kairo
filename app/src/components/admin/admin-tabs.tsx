@@ -1,12 +1,13 @@
 import Link from "next/link";
+import { ADMIN_HREF } from "@/lib/admin/morning";
 
 /** Les onglets de l'administration, un segment d'URL chacun (« Ce matin » = /admin). */
 export const ADMIN_TABS = [
-  { key: "matin", label: "Ce matin", href: "/admin" },
-  { key: "comptes", label: "Comptes", href: "/admin/comptes" },
-  { key: "argent", label: "Argent", href: "/admin/argent" },
-  { key: "ia", label: "IA", href: "/admin/ia" },
-  { key: "sante", label: "Santé", href: "/admin/sante" },
+  { key: "matin", label: "Ce matin", href: ADMIN_HREF.matin },
+  { key: "comptes", label: "Comptes", href: ADMIN_HREF.comptes },
+  { key: "argent", label: "Argent", href: ADMIN_HREF.argent },
+  { key: "ia", label: "IA", href: ADMIN_HREF.ia },
+  { key: "sante", label: "Santé", href: ADMIN_HREF.sante },
 ] as const;
 
 export type AdminTab = (typeof ADMIN_TABS)[number]["key"];

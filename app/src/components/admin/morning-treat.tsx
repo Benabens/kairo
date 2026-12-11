@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { replayJobAction } from "@/app/admin/actions";
 import type { TreatItem } from "@/lib/admin/morning";
 
@@ -52,17 +52,24 @@ function ReplayAction({ jobId, onDone }: { jobId: string; onDone: () => void }) 
 export function MorningTreat({ items, readAt, readTime, supportHref }: { items: TreatItem[]; readAt: string; readTime: string; supportHref: string }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const heading = useRef<HTMLHeadingElement>(null);
   const visible = items.filter((i) => !gone.has(i.key));
 
   const leave = (key: string) => {
     setLeaving((s) => new Set(s).add(key));
-    window.setTimeout(() => setGone((s) => new Set(s).add(key)), LEAVE_MS);
+    window.setTimeout(() => {
+      setGone((s) => new Set(s).add(key));
+      // Le bouton pressé disparaît avec sa ligne : le focus revient au titre de la file, pas à <body>.
+      heading.current?.focus();
+    }, LEAVE_MS);
   };
 
   return (
     <section className="adm-am-sect" aria-labelledby="adm-treat-h">
       <div className="adm-am-head">
-        <h2 id="adm-treat-h">À traiter</h2>
+        <h2 id="adm-treat-h" ref={heading} tabIndex={-1}>
+          À traiter
+        </h2>
         {visible.length ? <span className="adm-count-n">{visible.length}</span> : null}
       </div>
       {visible.length === 0 ? (

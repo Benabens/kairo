@@ -13,7 +13,6 @@ export default async function AdminAiPage() {
   const [overview, jobs] = await Promise.all([loadOverview(sb), loadJobs(sb)]);
   const spend = spendState(readOverview(overview), { capUsd: spendCapUsd(process.env.KAIRO_SPEND_CAP_USD), now });
   const used = Math.min(1, spend.spentUsd / spend.capUsd);
-  const meter = spend.tone === "ok" ? "ok" : spend.tone;
 
   return (
     <main className="adm">
@@ -23,7 +22,7 @@ export default async function AdminAiPage() {
           <dt>Dépense du mois</dt>
           <dd className="adm-fig">{eurOfUsd(spend.spentUsd)}</dd>
           <dd className="adm-fig-sub">sur {eurOfUsd(spend.capUsd)} de plafond, tous comptes</dd>
-          <dd className={`adm-meter is-${meter}`} aria-hidden="true">
+          <dd className={`adm-meter is-${spend.tone}`} aria-hidden="true">
             <span style={{ inlineSize: `${Math.round(used * 100)}%` }} />
           </dd>
         </div>
