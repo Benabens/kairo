@@ -24,9 +24,7 @@ import {
   type StripeSubscriptionFacts,
   type SubscriptionState,
 } from "./admin-core";
-import { stripeOverview, type StripeOverview } from "./stripe-admin";
-// Lot 2 (Comptes).
-import { stripeCustomerUrl } from "./stripe-admin";
+import { stripeCustomerUrl, stripeOverview, type StripeOverview } from "./stripe-admin";
 import { billingEnabled } from "../billing-server";
 import { accountPanel, registryRow, type AccountMoney, type AccountPanel, type PanelCard, type PanelTimeline, type RegistryRow } from "./accounts";
 
@@ -313,7 +311,9 @@ export async function loadMoneyTab(sb: SupabaseClient): Promise<AdminTab> {
 export async function loadAiTab(sb: SupabaseClient): Promise<AdminTab & { jobs: JobRow[] }> {
   const [overview, detail, jobs] = await Promise.all([loadOverview(sb), optionalRpc(sb, "admin_ai_detail"), loadJobs(sb)]);
   return { overview, detail, jobs };
+}
 
+// ---------------------------------------------------------------------------------------------
 // Admin v2, lot 2 : Comptes (le registre). Sans Stripe : l'argent par compte et la chronologie
 // viennent du miroir du webhook (246). Base sans la 246 : revenu « — », chronologie sans les
 // mouvements d'abonnement, rien ne casse.
