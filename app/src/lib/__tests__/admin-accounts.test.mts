@@ -437,3 +437,64 @@ describe("coût par travail et journal", () => {
     assert.equal(accounts.journalTarget({ target_user: null, email: null }), null);
   });
 });
+
+describe("fiche d'un compte (deux appels : admin_account + admin_account_timeline)", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  function card(over: Record<string, unknown> = {}) {
+    return {
+      account: {
+        user_id: id,
+        email: "lena.collet@exemple.ch",
+        is_owner: false,
+        created_at: daysAgo(40),
+        last_seen_at: daysAgo(1),
+        last_sign_in_at: null,
+        onboarded_at: daysAgo(39),
+        source: "linkedin",
+        medium: "social",
+        ref: null,
+        status: "active",
+        scored_offers: "212",
+        applications: 7,
+        mcp_calls_30d: "31",
+        ai_cost_total_usd: "11.206",
+        stripe_customer_id: "cus_123",
+        ...over,
+      },
+      block_reason: null,
+      jobs: [],
+      cost_by_kind_month: [{ kind: "rescore", usd: "1.1206", calls: "9" }],
+      audit: [],
+    };
+  }
+
+  it("compte supprimé (la base ne rend rien) : pas de fiche", () => {
+    assert.equal(accounts.accountPanel(null, null, NOW), null);
+  });
+
+  it("faits lus défensivement (nombres en chaîne), coût total en euros, échéance repoussée si abonnement en cours", () => {
+    const p = accounts.accountPanel(card(), { subscription: null, mrr_events: [] }, NOW);
+    assert.ok(p);
+    assert.equal(p.id, id);
+    assert.equal(p.scoredOffers, 212);
+    assert.equal(p.claudeCalls30d, 31);
+    assert.equal(p.costTotalCents, 1000);
+    assert.deepEqual(p.costByJob, [{ label: "Notation des offres", calls: 9, cents: 100 }]);
+    assert.equal(p.giftExtends, true);
+    assert.equal(p.hasStripeCustomer, true);
+    assert.equal(p.source, "linkedin · social");
+    assert.equal(p.loadedAt, NOW.toISOString());
+  });
+
+  it("sans abonnement et base sans la 246 : abonnement offert à part, chronologie sans mouvements", () => {
+    const p = accounts.accountPanel(card({ status: "none", stripe_customer_id: null }), null, NOW);
+    assert.ok(p);
+    assert.equal(p.giftExtends, false);
+    assert.equal(p.hasStripeCustomer, false);
+    assert.equal(p.timelineComplete, false);
+    assert.deepEqual(
+      p.timeline.map((e) => e.title),
+      ["Dernière visite", "Accueil fini", "Inscription"],
+    );
+  });
+});

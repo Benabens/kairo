@@ -5,7 +5,7 @@
  * Les lignes viennent d'`admin_accounts` (241) ; l'argent par compte d'`admin_accounts_money` (246, miroir
  * du webhook, sans Stripe) ; `null` quand la base ne l'a pas encore : le revenu s'affiche « — ».
  */
-import { auditLabel, eur, jobLabel, sourceLabel, subscriptionState, usdToEurCents, type SubscriptionState } from "./admin-core";
+import { auditLabel, eur, GIFT_EXTENDS, jobLabel, sourceLabel, subscriptionState, usdToEurCents, type SubscriptionState } from "./admin-core";
 
 // ---------------------------------------------------------------------------------------------
 // Une ligne
@@ -518,4 +518,92 @@ export function journalTarget(row: { target_user: string | null; email: string |
   if (!row.target_user) return null;
   if (!row.email) return { href: null, label: "compte supprimé" };
   return { href: registryHref({ view: "tous", sort: { key: "activite", dir: "desc" }, account: row.target_user }), label: row.email };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fiche : ce que la page et le panneau affichent, lu des deux appels
+// ---------------------------------------------------------------------------------------------
+/** Ce que la fiche lit d'`admin_account(p_user)` (241/245) ; les nombres peuvent arriver en chaîne. */
+export interface PanelCard {
+  account: {
+    user_id: string;
+    email: string | null;
+    is_owner: boolean;
+    created_at: string;
+    last_seen_at: string | null;
+    last_sign_in_at: string | null;
+    onboarded_at: string | null;
+    source: string | null;
+    medium: string | null;
+    ref: string | null;
+    status: string;
+    scored_offers: number | string;
+    applications: number | string;
+    mcp_calls_30d: number | string;
+    ai_cost_total_usd: number | string;
+    stripe_customer_id: string | null;
+  };
+  block_reason: string | null;
+  jobs: TimelineJob[] | null;
+  cost_by_kind_month: { kind: string; usd: number | string; calls: number | string }[] | null;
+  audit: TimelineInput["audit"] | null;
+}
+
+/** Ce que rend `admin_account_timeline(p_user)` (246) ; `null` : la base ne l'a pas encore. */
+export interface PanelTimeline {
+  subscription: TimelineSubscription | null;
+  mrr_events: TimelineMrrEvent[] | null;
+}
+
+export interface AccountPanel {
+  id: string;
+  email: string | null;
+  isOwner: boolean;
+  blockReason: string | null;
+  source: string | null;
+  scoredOffers: number;
+  applications: number;
+  claudeCalls30d: number;
+  /** Coût d'IA depuis l'inscription, en centimes d'euro. */
+  costTotalCents: number;
+  costByJob: { label: string; calls: number; cents: number }[];
+  /** « Offrir des mois » repousse l'échéance d'un abonnement en cours ; sinon ouvre un abonnement offert. */
+  giftExtends: boolean;
+  hasStripeCustomer: boolean;
+  /** Lien vers le client chez Stripe, posé par le serveur (clé de test ou réelle), `null` sans client. */
+  stripeUrl: string | null;
+  timeline: TimelineEntry[];
+  /** `false` : la base n'a pas encore les mouvements d'abonnement (246). */
+  timelineComplete: boolean;
+  loadedAt: string;
+}
+
+/** La fiche d'un compte, ou `null` s'il n'existe plus. Rien n'est relu ailleurs. */
+export function accountPanel(card: PanelCard | null, timeline: PanelTimeline | null, now: Date): AccountPanel | null {
+  if (!card?.account) return null;
+  const a = card.account;
+  return {
+    id: a.user_id,
+    email: a.email,
+    isOwner: a.is_owner,
+    blockReason: card.block_reason,
+    source: sourceLabel(a),
+    scoredOffers: num(a.scored_offers),
+    applications: num(a.applications),
+    claudeCalls30d: num(a.mcp_calls_30d),
+    costTotalCents: usdToEurCents(num(a.ai_cost_total_usd)),
+    costByJob: costByJob((card.cost_by_kind_month ?? []).map((k) => ({ kind: k.kind, usd: num(k.usd), calls: num(k.calls) }))),
+    giftExtends: GIFT_EXTENDS.has(a.status),
+    hasStripeCustomer: Boolean(a.stripe_customer_id),
+    stripeUrl: null,
+    timeline: accountTimeline({
+      account: a,
+      subscription: timeline?.subscription ?? null,
+      mrrEvents: timeline ? (timeline.mrr_events ?? []) : null,
+      jobs: card.jobs ?? [],
+      audit: card.audit ?? [],
+    }),
+    timelineComplete: timeline !== null,
+    loadedAt: now.toISOString(),
+  };
 }

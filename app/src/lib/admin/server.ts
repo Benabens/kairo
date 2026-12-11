@@ -25,6 +25,10 @@ import {
   type SubscriptionState,
 } from "./admin-core";
 import { stripeOverview, type StripeOverview } from "./stripe-admin";
+// Lot 2 (Comptes).
+import { stripeCustomerUrl } from "./stripe-admin";
+import { billingEnabled } from "../billing-server";
+import { accountPanel, registryRow, type AccountMoney, type AccountPanel, type PanelCard, type PanelTimeline, type RegistryRow } from "./accounts";
 
 /** Le client du propriétaire, ou `null` (pas de Supabase, autre compte, session absente). Une seule
  *  question à la base par rendu (layout et page la posent tous deux). */
@@ -309,4 +313,68 @@ export async function loadMoneyTab(sb: SupabaseClient): Promise<AdminTab> {
 export async function loadAiTab(sb: SupabaseClient): Promise<AdminTab & { jobs: JobRow[] }> {
   const [overview, detail, jobs] = await Promise.all([loadOverview(sb), optionalRpc(sb, "admin_ai_detail"), loadJobs(sb)]);
   return { overview, detail, jobs };
+
+// Admin v2, lot 2 : Comptes (le registre). Sans Stripe : l'argent par compte et la chronologie
+// viennent du miroir du webhook (246). Base sans la 246 : revenu « — », chronologie sans les
+// mouvements d'abonnement, rien ne casse.
+// ---------------------------------------------------------------------------------------------
+/** La fonction n'existe pas (encore) dans cette base : PostgREST 202, Postgres 42883. */
+function missingRpc(error: { code?: string } | null): boolean {
+  return error?.code === "PGRST202" || error?.code === "42883";
+}
+
+export interface RegistryData {
+  rows: RegistryRow[];
+  /** `false` : la base n'a pas l'argent par compte (246 non appliquée). */
+  moneyKnown: boolean;
+  audit: AuditRow[];
+}
+
+/** Le registre en un aller-retour parallèle : les comptes, leur argent, le journal. */
+export async function loadRegistry(sb: SupabaseClient, now = new Date()): Promise<RegistryData> {
+  const [accounts, money, audit] = await Promise.all([
+    sb.rpc("admin_accounts"),
+    sb.rpc("admin_accounts_money"),
+    sb.rpc("admin_audit_recent", { p_limit: 20 }),
+  ]);
+  for (const r of [accounts, audit]) if (r.error) throw new Error(r.error.message);
+  if (money.error && !missingRpc(money.error)) throw new Error(money.error.message);
+  const byUser = new Map<string, AccountMoney>();
+  for (const m of (money.data ?? []) as {
+    user_id: string;
+    share_cents: number | string;
+    gifted: boolean;
+    payment_failed: boolean;
+    interval: string | null;
+    gift_ends_at: string | null;
+  }[]) {
+    byUser.set(m.user_id, {
+      shareCents: num(m.share_cents),
+      gifted: m.gifted === true,
+      paymentFailed: m.payment_failed === true,
+      interval: m.interval === "day" || m.interval === "week" || m.interval === "month" || m.interval === "year" ? m.interval : null,
+      giftEndsAt: m.gift_ends_at,
+    });
+  }
+  const moneyKnown = !money.error;
+  // Un compte sans ligne d'argent n'a pas d'abonnement qui rapporte : 0 €, pas « inconnu ».
+  const none: AccountMoney = { shareCents: 0, gifted: false, paymentFailed: false, interval: null, giftEndsAt: null };
+  const rows = ((accounts.data ?? []) as AccountRow[]).map((a) =>
+    registryRow({ ...a, money: moneyKnown ? (byUser.get(a.user_id) ?? none) : null }, now),
+  );
+  return { rows, moneyKnown, audit: (audit.data ?? []) as AuditRow[] };
+}
+
+/** La fiche d'un compte en deux appels parallèles ; `null` s'il n'existe plus. */
+export async function loadAccountPanel(sb: SupabaseClient, userId: string, now = new Date()): Promise<AccountPanel | null> {
+  const [card, timeline] = await Promise.all([
+    sb.rpc("admin_account", { p_user: userId }),
+    sb.rpc("admin_account_timeline", { p_user: userId }),
+  ]);
+  if (card.error) throw new Error(card.error.message);
+  if (timeline.error && !missingRpc(timeline.error)) throw new Error(timeline.error.message);
+  const panel = accountPanel(card.data as PanelCard | null, timeline.error ? null : (timeline.data as PanelTimeline | null), now);
+  if (!panel) return null;
+  const customer = (card.data as PanelCard).account.stripe_customer_id;
+  return { ...panel, stripeUrl: customer && billingEnabled() ? stripeCustomerUrl(customer) : null };
 }
