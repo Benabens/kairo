@@ -103,7 +103,7 @@ session pooler ou connexion directe, avec le mot de passe de la base). Puis :
 cd scraper
 uv run python import_trame.py import --snapshot output/trame-export-<date>.json \
   --db-url "postgresql://postgres.<ref>:<mot de passe>@…:5432/postgres" \
-  --owner-email abensur.benjamin@gmail.com --skip-seed --dry-run     # 1) répétition
+  --owner-email <adresse du propriétaire, voir SECRETS.local.md> --skip-seed --dry-run     # 1) répétition
 uv run python import_trame.py import … --skip-seed                    # 2) pour de vrai
 ```
 
@@ -129,7 +129,7 @@ suppression) : un import raté se corrige à la main avant de relancer.
 3. Auth sur le projet Kairo : activer le provider **Google** (Trame se
    connecte en OAuth) et ajouter les Redirect URLs de
    `https://trame-nine.vercel.app` ; le verrou d'inscription (migration 003)
-   n'accepte que `abensur.benjamin@gmail.com`, ce qui convient.
+   n'accepte que l'adresse du propriétaire (voir `SECRETS.local.md`), ce qui convient.
 4. Env Trame (Vercel) : `NEXT_PUBLIC_SUPABASE_URL` / `ANON_KEY` du projet
    Kairo. **Ne jamais** relancer `npm run seed` de Trame contre Kairo (il
    efface toutes les lignes du propriétaire avant de réinsérer le seed).

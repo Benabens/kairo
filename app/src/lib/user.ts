@@ -26,7 +26,7 @@ export function profileTagline(headline: string, max = 44): string {
   return `${(at > max * 0.6 ? cut.slice(0, at) : cut).trimEnd()}…`;
 }
 
-/** Deux initiales : depuis le nom, sinon depuis la partie locale de l'email (« abensur.benjamin » → « AB »). */
+/** Deux initiales : depuis le nom, sinon depuis la partie locale de l'email (« jean.dupont » → « JD »). */
 export function userInitials(user: SessionUser): string {
   const source = user.name?.trim() || user.email?.split("@")[0] || "";
   const parts = source.split(/[\s._-]+/).filter(Boolean);

@@ -32,7 +32,7 @@ def db():
 
 # Depuis la 014, lire `opportunity` exige l'email du propriétaire dans le JWT (la
 # RLS du Réseau, elle, reste par owner_id = auth.uid()).
-OWNER_EMAIL = "abensur.benjamin@gmail.com"
+OWNER_EMAIL = "proprietaire@example.com"
 
 
 def as_user(cur, user_id: str | None, role: str = "authenticated") -> None:

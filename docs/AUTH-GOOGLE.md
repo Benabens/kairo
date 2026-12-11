@@ -17,9 +17,9 @@ Rappel : Kairo reste **mono-utilisateur**. Un autre compte Google est refusé
 trois fois : par le trigger DB d'inscription (migration 003/005, le compte ne
 peut pas être créé), par le callback (`ALLOWED_EMAIL`, déconnexion immédiate)
 et par la RLS (migration 014, les tables ne répondent qu'au JWT portant ton
-adresse). Ton compte Kairo existant (`abensur.benjamin@gmail.com`, même
-identifiant utilisateur) sera simplement **relié** à Google : rien ne change
-côté données, ni pour le Réseau (`owner_id`).
+adresse). Ton compte Kairo existant (adresse du propriétaire, voir
+`SECRETS.local.md` — même identifiant utilisateur) sera simplement **relié**
+à Google : rien ne change côté données, ni pour le Réseau (`owner_id`).
 
 ## 1. Google Cloud — créer l'identifiant OAuth
 
@@ -84,8 +84,9 @@ Dashboard : <https://supabase.com/dashboard/project/ealoldcwufvzytyhonpi/auth/pr
 
 1. `https://app.kairocareer.app/login` → le bouton « Continuer avec
    Google » est actif (la page relit les réglages Supabase, cache 60 s).
-2. Clic → écran Google → choisir `abensur.benjamin@gmail.com` → retour sur `/`
-   avec tes données. Dans la sidebar, l'email de session est le tien.
+2. Clic → écran Google → choisir ton compte (adresse du propriétaire, voir
+   `SECRETS.local.md`) → retour sur `/` avec tes données. Dans la sidebar,
+   l'email de session est le tien.
 3. Contre-épreuve (facultative) : dans une fenêtre privée, choisir un **autre**
    compte Google → `/login` avec « Ce compte n'est pas autorisé sur ce Kairo. »
    et aucune ligne créée dans `auth.users` (Supabase → Authentication → Users).

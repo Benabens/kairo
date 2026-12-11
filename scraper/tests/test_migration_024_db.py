@@ -43,7 +43,7 @@ def old_schema_name() -> str:
 
 
 OWNER = "18142fb3-2c50-439b-b672-07f75ea2f332"
-EMAIL = "abensur.benjamin@gmail.com"
+EMAIL = "proprietaire@example.com"
 
 
 def psql(url: str, path: Path) -> None:

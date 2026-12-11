@@ -22,7 +22,7 @@ from tests.pgtenancy import note
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
-OWNER_EMAIL = "abensur.benjamin@gmail.com"
+OWNER_EMAIL = "proprietaire@example.com"
 
 
 @pytest.fixture

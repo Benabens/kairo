@@ -82,5 +82,5 @@ grant execute on all functions in schema extensions to anon, authenticated, serv
 -- Comme en prod, le compte du propriétaire existe (même identifiant que
 -- public.kairo_owner_id(), migration 030) : ses lignes s'y rattachent.
 insert into auth.users (id, email)
-values ('18142fb3-2c50-439b-b672-07f75ea2f332', 'abensur.benjamin@gmail.com')
+values ('18142fb3-2c50-439b-b672-07f75ea2f332', 'proprietaire@example.com')
 on conflict (id) do nothing;

@@ -23,7 +23,7 @@ from tests.pgtenancy import OWNER_ID
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
-OWNER = "abensur.benjamin@gmail.com"
+OWNER = "proprietaire@example.com"
 OTHER = "alice@example.com"
 ANSWER = "réponse-sensible-de-test"
 SENSITIVE = {"key": "q_visa", "kind": "sensitive", "value": ANSWER, "edited": True}

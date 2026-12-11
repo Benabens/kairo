@@ -13,7 +13,7 @@ import uuid
 # Le compte de Ben : même identifiant que public.kairo_owner_id() (030), semé par
 # tests/pg/auth_stub.sql comme il existe en prod.
 OWNER_ID = "18142fb3-2c50-439b-b672-07f75ea2f332"
-OWNER_EMAIL = "abensur.benjamin@gmail.com"
+OWNER_EMAIL = "proprietaire@example.com"
 
 
 def make_user(cur, email: str) -> str:
