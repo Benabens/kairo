@@ -66,7 +66,7 @@ def test_no_pass_but_digest_sends_the_daily_email() -> None:
         assert "alerts.py" not in calls, name
     run_step, calls = scripted()
     assert cron.run("digest", run_step, notify=lambda *_: None) == 0
-    assert calls == ["rerank.py", "alerts.py", "quota_guard.py"]
+    assert calls == ["rerank.py", "alerts.py", "quota_guard.py", "admin_daily.py"]
 
 
 def test_a_failed_ranking_sends_no_daily_email() -> None:
@@ -76,7 +76,7 @@ def test_a_failed_ranking_sends_no_daily_email() -> None:
     sent: list[tuple[str, str, str]] = []
     assert cron.run("digest", run_step, notify=lambda *m: sent.append(m)) == 1
     # Le relevé du quota tourne quand même (docs/egress.md § Garde-fou) : jamais l'e-mail.
-    assert calls == ["rerank.py", "quota_guard.py"]
+    assert calls == ["rerank.py", "quota_guard.py", "admin_daily.py"]
     assert sent and sent[0][0] == "Échec : le résumé du jour"
 
 
@@ -86,8 +86,16 @@ def test_a_failed_quota_reading_turns_the_digest_red_after_the_email() -> None:
     run_step, calls = scripted({"quota_guard.py": "failed"})
     sent: list[tuple[str, str, str]] = []
     assert cron.run("digest", run_step, notify=lambda *m: sent.append(m)) == 1
-    assert calls == ["rerank.py", "alerts.py", "quota_guard.py"]
+    assert calls == ["rerank.py", "alerts.py", "quota_guard.py", "admin_daily.py"]
     assert "quota_guard.py" in sent[0][1]
+
+
+def test_the_admin_snapshot_closes_the_digest_without_turning_it_red() -> None:
+    # Instantané de l'administration (admin_daily, migration 245) : après le relevé du quota, qu'il
+    # lit ; raté (base en panne, 245 pas encore appliquée), la passe reste verte.
+    run_step, calls = scripted({"admin_daily.py": "failed"})
+    assert cron.run("digest", run_step, notify=lambda *_: None) == 0
+    assert calls[-2:] == ["quota_guard.py", "admin_daily.py"]
 
 
 def test_tolerated_steps_never_turn_the_daily_scan_red() -> None:
