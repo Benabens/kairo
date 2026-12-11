@@ -92,7 +92,7 @@ describe("Chemins (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_R
     psql(`alter table auth.users disable trigger kairo_signup_allowlist;
       insert into auth.users (id, email) values ('${CAROLE}', 'carole@example.org') on conflict do nothing;
       alter table auth.users enable trigger kairo_signup_allowlist;`);
-    ben = await signedIn(BEN, "abensur.benjamin@gmail.com");
+    ben = await signedIn(BEN, "proprietaire@example.com");
     carole = await signedIn(CAROLE, "carole@example.org");
 
     // Le Réseau de Ben, écrit comme l'app l'écrit (schéma `reseau`, RLS propriétaire).

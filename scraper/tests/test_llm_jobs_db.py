@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from pathlib import Path
 
 import pytest
 
@@ -16,7 +18,21 @@ from tests.pgtenancy import OWNER_ID, make_user
 
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
-OWNER = "abensur.benjamin@gmail.com"
+
+MIGRATIONS = sorted((Path(__file__).resolve().parents[2] / "supabase" / "migrations").glob("*.sql"))
+
+
+def owner_email() -> str:
+    """Avant la 030, llm_backend_for() (018) comparait l'e-mail du JWT à l'adresse codée en
+    dur dans cette migration : on la lit au lieu de la recopier en clair ici."""
+    m018 = next((m for m in MIGRATIONS if m.name.startswith("018_")), None)
+    found = re.search(r"= '([^']+@[^']+)'", m018.read_text()) if m018 else None
+    if not found:
+        raise RuntimeError("migration 018 introuvable ou sans adresse codée en dur")
+    return found.group(1)
+
+
+OWNER = owner_email()
 OTHER = "alice@example.com"
 
 

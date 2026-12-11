@@ -180,7 +180,7 @@ describe("lecture groupée du shell (190) = ancien chemin", { skip: REST && DB ?
       reset role;
       notify pgrst, 'reload schema';`);
     await new Promise((r) => setTimeout(r, 400));
-    [ben, alice] = await Promise.all([signedIn(BEN, "abensur.benjamin@gmail.com"), signedIn(ALICE, "alice-bundle@example.com")]);
+    [ben, alice] = await Promise.all([signedIn(BEN, "proprietaire@example.com"), signedIn(ALICE, "alice-bundle@example.com")]);
   });
 
   after(() => {

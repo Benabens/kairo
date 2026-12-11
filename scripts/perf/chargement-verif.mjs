@@ -12,7 +12,7 @@ import puppeteer from "puppeteer-core";
 
 const BASE = process.argv[2] ?? "http://localhost:3151";
 const SIM = process.env.KAIRO_SIM_URL ?? "http://127.0.0.1:54512";
-const OWNER = process.env.KAIRO_OWNER_EMAIL ?? "abensur.benjamin@gmail.com";
+const OWNER = process.env.KAIRO_OWNER_EMAIL ?? "proprietaire@example.com";
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: { width: 1440, height: 900 } });

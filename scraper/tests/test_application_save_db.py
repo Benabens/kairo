@@ -23,7 +23,7 @@ from tests.pgtenancy import OWNER_ID, has_transition, make_user
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
-OWNER = "abensur.benjamin@gmail.com"
+OWNER = "proprietaire@example.com"
 OTHER = "alice@example.com"
 SAVE = "select id::text, notes, status, updated_at from public.application_save(%s::jsonb, %s)"
 PREVIOUS = {"replaced_at": "2026-10-01T10:24:13+00:00", "dossier": {"version": 1, "fields": []}}

@@ -96,7 +96,7 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     psql(`insert into public.activity (application_id, type, content) values ('${benApp}', 'note', 'journal de Ben');
           notify pgrst, 'reload schema';`);
     await new Promise((r) => setTimeout(r, 400));
-    [ben, alice] = await Promise.all([signedIn(BEN, "abensur.benjamin@gmail.com"), signedIn(ALICE, "alice-app@example.com")]);
+    [ben, alice] = await Promise.all([signedIn(BEN, "proprietaire@example.com"), signedIn(ALICE, "alice-app@example.com")]);
   });
 
   after(() => {

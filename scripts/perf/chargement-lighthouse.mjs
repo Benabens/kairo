@@ -17,7 +17,7 @@ import puppeteer from "puppeteer-core";
 
 const [BASE = "http://localhost:3151", OUT = "lh-out", RUNS = "2", FORM = "both", ...ROUTES_ARG] = process.argv.slice(2);
 const SIM = process.env.KAIRO_SIM_URL ?? "http://127.0.0.1:54512";
-const OWNER = process.env.KAIRO_OWNER_EMAIL ?? "abensur.benjamin@gmail.com";
+const OWNER = process.env.KAIRO_OWNER_EMAIL ?? "proprietaire@example.com";
 const ROUTES = ROUTES_ARG.length ? ROUTES_ARG : [
   "/", "/inbox", "/pipeline", "/entreprises", "/reseau", "/courrier", "/echeances", "/entrainement",
   "/entretiens", "/leviers", "/cv", "/reglages", "/capture",

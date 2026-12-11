@@ -438,7 +438,7 @@ def test_every_rollback_brings_back_the_previous_state_with_bens_data(db, bens_n
                 {
                     "role": "authenticated",
                     "sub": str(uuid.uuid4()),
-                    "email": "abensur.benjamin@gmail.com",
+                    "email": "proprietaire@example.com",
                 }
             ),
         ),

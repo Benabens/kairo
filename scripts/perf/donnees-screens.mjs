@@ -21,7 +21,7 @@ const BASE = process.argv[2] ?? "http://localhost:3121";
 const RUNS = Number(process.argv[3] ?? 3);
 const LABEL = process.argv[4] ?? "";
 const SIM = process.env.KAIRO_SIM_URL ?? "http://127.0.0.1:54482";
-const OWNER = process.env.KAIRO_OWNER_EMAIL ?? "abensur.benjamin@gmail.com";
+const OWNER = process.env.KAIRO_OWNER_EMAIL ?? "proprietaire@example.com";
 const ONLY = process.env.KAIRO_DONNEES_ONLY?.split(",");
 
 const SCREENS = [

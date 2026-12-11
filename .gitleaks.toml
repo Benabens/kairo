@@ -1,0 +1,54 @@
+title = "kairo — config gitleaks"
+
+# Garde les règles par défaut de gitleaks, on ne fait qu'ajouter des exceptions
+# ciblées (chemin ou fichier précis), jamais désactiver une règle entière.
+[extend]
+useDefault = true
+
+# Audit du 11/12/2026 (chantier repo-securite) : tout secret de ces chemins est
+# un faux positif vérifié à la main (contenu lu, aucune valeur secrète réelle de
+# Kairo). Classé par lot ci-dessous, avec la raison. Rien ici n'est un vrai
+# secret à faire tourner.
+
+[[allowlists]]
+description = "Bancs de candidature (copilote, extension, scraper) : champs JSON \"key\": \"...\" qui identifient un champ de formulaire (ex. question_4012345), pas une clé d'API ; matche la règle generic-api-key sur le mot \"key\"."
+paths = [
+  '''^docs/copilot-bench/.*\.json$''',
+  '''^scraper/bench/forms/.*/survey\.json$''',
+  '''^scraper/tests/fixtures/copilot/.*survey\.json$''',
+  '''^extension/bench/fixtures/.*\.(json|js)$''',
+]
+
+[[allowlists]]
+description = "Pages de formulaires d'offres (Greenhouse/Ashby/Lever/Talnet) capturées comme fixtures de test : les clés et jetons qui y apparaissent (ex. LOCATION_CONTROL_API_KEY, originalRequestToken) sont des valeurs publiques ou éphémères des sites tiers eux-mêmes, lues en clair sur la page publique — jamais une clé de Kairo."
+paths = [
+  '''^extension/bench/fixtures/.*\.html$''',
+  '''^scraper/tests/fixtures/boards/.*\.html$''',
+]
+
+[[allowlists]]
+description = "Sorties d'EXPLAIN Postgres (mesures de perf) : \"Sort Key: ...\" / \"Merge Key: ...\" matche generic-api-key sur le mot \"Key\", ce n'est qu'un plan de requête."
+paths = [
+  '''^docs/perf-donnees/mesures/.*\.txt$''',
+  '''^docs/perf-inbox/mesures/.*\.txt$''',
+]
+
+[[allowlists]]
+description = "Spec du copilote (déplacée en 03/12/2026 vers docs/archive/copilote/) : même faux positif \"key\": \"question_...\" (champ de formulaire, pas une clé d'API)."
+paths = [
+  '''^docs/COPILOT-SPEC\.md$''',
+  '''^docs/archive/copilote/COPILOT-SPEC\.md$''',
+]
+
+[[allowlists]]
+description = "Manifeste de l'extension copilote (retirée le 03/12/2026, docs/archive/copilote/) : le champ \"key\" du manifeste Chrome MV3 est la CLÉ PUBLIQUE qui fixe l'identifiant stable de l'extension — faite pour être publique (cf. message du commit), pas un secret."
+paths = [
+  '''^extension/manifest\.json$''',
+]
+
+[[allowlists]]
+description = "Tests Stripe / Courrier sans réseau : secret de webhook explicitement 'whsec_test_kairo_...' (mode test Stripe, jamais une vraie clé) et un nom de champ 'token' sans valeur secrète."
+paths = [
+  '''^app/src/lib/__tests__/billing\.test\.mts$''',
+  '''^app/src/lib/mail-actions\.ts$''',
+]

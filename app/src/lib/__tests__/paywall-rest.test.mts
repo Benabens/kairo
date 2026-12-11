@@ -100,7 +100,7 @@ describe("paywall de bout en bout (PostgREST local, deux comptes + propriétaire
     [alice, bob, ben] = await Promise.all([
       signedIn(ALICE, "alice-paywall@example.com"),
       signedIn(BOB, "bob-paywall@example.com"),
-      signedIn(BEN, "abensur.benjamin@gmail.com"),
+      signedIn(BEN, "proprietaire@example.com"),
     ]);
   });
 

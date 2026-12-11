@@ -132,7 +132,7 @@ def test_demander_les_publications_ouvre_le_job_du_bon_backend(db, people) -> No
     assert cur.fetchone()[0] is True
     # Le propriétaire : sur son abonnement.
     owner_contact = add_contact(cur, OWNER_ID)
-    as_user(cur, OWNER_ID, "abensur.benjamin@gmail.com")
+    as_user(cur, OWNER_ID, "proprietaire@example.com")
     cur.execute("select public.lab_request_papers(%s)", (owner_contact,))
     owner_job = cur.fetchone()[0]
     as_service(cur)

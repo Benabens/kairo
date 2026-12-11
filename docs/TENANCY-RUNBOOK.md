@@ -21,7 +21,7 @@ select (select count(*) from public.application)                               a
        (select count(*) from public.opportunity where score is not null)       as notees,
        (select count(*) from public.opportunity where fit_verdict is not null) as eligibilite,
        (select count(*) from public.opportunity where source = 'custom:manual') as ajouts_manuels,
-       (select id from auth.users where lower(email) = 'abensur.benjamin@gmail.com') as compte_de_ben;
+       (select id from auth.users where lower(email) = lower('<adresse du propriétaire, voir SECRETS.local.md>')) as compte_de_ben;
 ```
 
 `compte_de_ben` doit valoir `18142fb3-2c50-439b-b672-07f75ea2f332` (sinon la 030 s'arrête d'elle-même).
