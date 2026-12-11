@@ -23,6 +23,9 @@ on:
       - "docs/CRONS.md"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-scraper-${{ github.ref }}
   cancel-in-progress: true
@@ -32,7 +35,8 @@ jobs:
     name: Scraper · ruff + pytest
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 2,1 min au plus sur 98 runs (oct.-déc. 2026) : le filet garde plus du double.
+    timeout-minutes: 8
     services:
       postgres:
         image: postgres:17
@@ -52,11 +56,11 @@ jobs:
         shell: bash
         working-directory: scraper
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Dépendances (lock figé)
         run: uv sync --frozen
       - name: Base SQL jetable (stub auth + migrations)
@@ -82,7 +86,7 @@ jobs:
           psql "$TRANSITION_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
           for migration in supabase/migrations/*.sql; do
             name="$(basename "$migration")"
-            [[ "${name%%_*}" > "034" ]] && continue
+            (( 10#${name%%_*} > 34 )) && continue
             psql "$TRANSITION_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
           done
           cd scraper

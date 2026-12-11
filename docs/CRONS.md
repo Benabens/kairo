@@ -251,5 +251,17 @@ Mesure sur les 252 runs d'octobre (au 20/10), minutes facturées (arrondies à l
 | Filtres + brouillons, push de main gardé | 546 (÷ 2,9) |
 | Filtres + brouillons, sans push de main (retenu, à confirmer par Ben) | 237 (÷ 6,6) |
 
+Mesure du 11/12 (PR ci-minutes-flaky ; l'API `timing` renvoie désormais `billable: 0`, les minutes
+sont recalculées job par job, arrondies à la minute) : **142 min sur les 30 derniers jours** (CI ·
+MCP 117, Sentinelle 18, E2E 4, Extension 3), soit 7 % des 2 000 min gratuites. CI · App, Scraper et
+Bout en bout sont désactivées à la main ; à l'activité de ces 30 jours (101 PR, ~1,65 run exécuté
+par PR), les rallumer coûterait ~400 + ~140 + ~200 min, total ~880 min/mois.
+
+- Sur les 262 jobs rouges des 60 derniers jours, 241 n'ont jamais démarré (« recent account
+  payments have failed », 19-29/10). Les 21 autres : causes et corrections dans la description de la PR ci-minutes-flaky.
+- `timeout-minutes` = plus du double du plus long run mesuré (commentaire dans chaque workflow).
+- Toute copie de l'app dans le MCP (`mcp/scripts/sync-*.mts`) doit être dans les `paths` de
+  `ci-mcp.yml` : `mcp/src/kairo/ci-paths.test.mts` le vérifie pour tous les scripts à la fois.
+
 Rejouer la CI en local quand GitHub ne démarre pas : les étapes de chaque workflow, telles quelles
 (Postgres local : `scraper/tests/pg/embedded.sh up`, `KAIRO_TEST_DB_URL=postgresql://postgres@127.0.0.1:54329/postgres`).

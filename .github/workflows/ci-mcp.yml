@@ -37,6 +37,14 @@ on:
       - "app/src/lib/cv/entry.ts"
       - "app/src/lib/cv/numbers.ts"
       - "app/src/lib/cv/split.ts"
+      # File à candidater (sync:standing) et règles du Réseau (sync:reseau). Témoin de TOUTES les
+      # copies : src/kairo/ci-paths.test.mts (lit chaque scripts/sync-*.mts).
+      - "app/src/lib/apply-standing.ts"
+      - "app/src/lib/ats.ts"
+      - "app/src/lib/company-history.ts"
+      - "app/src/lib/official-form.ts"
+      - "app/src/lib/search.ts"
+      - "app/src/lib/reseau/**"
       # Entraînement (sync:training, témoin src/kairo/entrainement.test.mts) : moteur FSRS, questions
       # vues en vrai, vocabulaire des compétences, veille.
       - "app/src/lib/training/**"
@@ -60,14 +68,15 @@ jobs:
     name: MCP · typecheck + biome + tests + build
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 2,9 min au plus sur 64 runs (oct.-déc. 2026) : le filet garde plus du double.
+    timeout-minutes: 8
     defaults:
       run:
         shell: bash
         working-directory: mcp
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           # engines : >=20.11 ; l'image de prod (deploy/Dockerfile) est en Node 22.
           node-version: 22

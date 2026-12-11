@@ -30,8 +30,9 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # La passe s'arrête d'elle-même à 120 min (cron.py) ; ceci n'est qu'un filet.
-    timeout-minutes: 130
+    # La passe s'arrête d'elle-même à 120 min (cron.py, délai de la passe, puis 15 s d'arrêt) ;
+    # ceci n'est qu'un filet : 120 + l'installation (~1 min). Plus long run réel : 82 min (oct. 2026).
+    timeout-minutes: 125
     defaults:
       run:
         # `shell: bash` explicite ⇒ -o pipefail : sans lui, `… | tee` masquerait l'échec.
@@ -52,9 +53,9 @@ jobs:
       KAIRO_RECONCILE_APPLY: ${{ vars.KAIRO_RECONCILE_APPLY }}
       KAIRO_AGGREGATOR_MAX_AGE_DAYS: ${{ vars.KAIRO_AGGREGATOR_MAX_AGE_DAYS }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Dépendances
         run: uv sync --frozen

@@ -35,9 +35,9 @@ jobs:
       KAIRO_ALERT_MAX_MAILS: ${{ vars.KAIRO_ALERT_MAX_MAILS }}
       KAIRO_APP_URL: ${{ vars.KAIRO_APP_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Dépendances
         run: uv sync --frozen
