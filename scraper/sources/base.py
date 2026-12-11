@@ -8,9 +8,26 @@ au reste (cf. SPEC.md §5).
 
 from __future__ import annotations
 
+import html
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
 from typing import Any
+
+# Une entité numérique (point-virgule facultatif : « &#8211 » coupé par la source) ou nommée
+# avec son point-virgule — jamais « &notice » lu comme « ¬ice ».
+_ENTITY = re.compile(r"&(?:#\d+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*;)")
+
+
+def decode_entities(text: str) -> str:
+    """Le texte court d'une annonce (titre, entreprise, lieu) sans entités HTML : LinkedIn par
+    JobSpy rend « R&amp;D ». Le double encodage (« &amp;amp; ») est défait ; « AT&T » est intact."""
+    for _ in range(3):
+        decoded = _ENTITY.sub(lambda m: html.unescape(m.group(0)), text)
+        if decoded == text:
+            break
+        text = decoded
+    return text.replace("\xa0", " ")
 
 
 @dataclass(slots=True)
@@ -42,6 +59,13 @@ class RawOpportunity:
     # « Aujourd'hui » (à venir / en cours) et l'archivage du passé (ends_at).
     starts_at: str | None = None
     ends_at: str | None = None
+
+    def __post_init__(self) -> None:
+        # Le point commun de toutes les sources : l'empreinte, les règles et la base lisent le
+        # texte décodé.
+        self.title = decode_entities(self.title)
+        self.company = decode_entities(self.company)
+        self.location = decode_entities(self.location)
 
     @classmethod
     def csv_columns(cls) -> list[str]:

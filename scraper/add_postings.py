@@ -24,14 +24,15 @@ import reapply_delays
 from apply.greenhouse import fetch_schema
 from dedupe import posting_hash
 from sources.ats import ATSBoardsSource, _location_name, _plain_text
+from sources.base import decode_entities
 
 
 def posting_row(job: dict, *, board: str, company: str | None = None) -> dict:
     """Annonce de l'API Greenhouse → ligne `opportunity` (clé propre à l'annonce)."""
     source = f"ats:greenhouse:{board}"
-    title = str(job.get("title") or "").strip()
-    company = company or str(job.get("company_name") or board).strip()
-    location = _location_name(job.get("location")) or "Non précisé"
+    title = decode_entities(str(job.get("title") or "").strip())
+    company = decode_entities(company or str(job.get("company_name") or board).strip())
+    location = decode_entities(_location_name(job.get("location")) or "Non précisé")
     kind = ATSBoardsSource._kind(title)
     return {
         "dedupe_hash": posting_hash(source, str(job.get("id") or ""), title, company, location),

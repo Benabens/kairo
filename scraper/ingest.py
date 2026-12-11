@@ -32,6 +32,7 @@ import reapply_delays
 import registry_jobs
 from dedupe import offer_hash
 from scoring import ranking
+from sources.base import decode_entities
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "output"
@@ -78,9 +79,9 @@ def to_payload(row: dict) -> dict:
     corrected = (row.get("kind_corrigé") or row.get("kind_corrige") or "").strip()
     kind_raw = original if original in NON_CORRECTABLE_KINDS else (corrected or original)
     kind = KIND_ALIASES.get(kind_raw, kind_raw) or "internship"
-    title = (row.get("title") or "").strip()
-    company = (row.get("company") or "").strip()
-    location = (row.get("location") or "").strip()
+    title = decode_entities((row.get("title") or "").strip())
+    company = decode_entities((row.get("company") or "").strip())
+    location = decode_entities((row.get("location") or "").strip())
     flags = (row.get("rule_flags") or "").strip()
     raw_score = str(row.get("score") or "").strip()
     source = (row.get("source") or "").strip()
