@@ -157,6 +157,43 @@ export function churnOfMonth(subs: StripeSubscriptionFacts[], monthStart: number
   return { ended, atStart: atStart.length, rate: atStart.length ? ended / atStart.length : null };
 }
 
+/**
+ * Une ligne `subscription` enrichie par le webhook (migration 245) : le montant de la période, son
+ * rythme, la remise en cours, les dates. Dates en secondes. Le SQL (`kairo_private.subscription_share_cents`,
+ * `admin_overview()`) applique la même règle que `monthlyShareCents` à ces colonnes.
+ */
+export interface AdminSubscriptionRow {
+  status: string;
+  /** Prix d'une période, avant remise, en centimes ; null tant que le webhook ou le rattrapage ne l'a pas écrit. */
+  amountCents: number | null;
+  interval: StripeItem["interval"] | null;
+  percentOff: number | null;
+  amountOffCents: number | null;
+  discountEnd: number | null;
+  /** Abonnement offert par « Offrir des mois » à un compte sans abonnement (`metadata.gift = admin`). */
+  gift: boolean;
+  startedAt: number | null;
+  endedAt: number | null;
+}
+
+/** La ligne vue comme un abonnement Stripe : MRR, churn et mois offerts gardent une seule règle. */
+export function factsFromRow(row: AdminSubscriptionRow): StripeSubscriptionFacts {
+  return {
+    id: "",
+    customerId: "",
+    userId: null,
+    status: row.status,
+    // Sans date de début, l'abonnement est compté comme commencé « maintenant » (hors du stock du 1er).
+    startedAt: row.startedAt ?? Number.MAX_SAFE_INTEGER,
+    endedAt: row.endedAt,
+    items: row.amountCents === null ? [] : [{ unitAmountCents: row.amountCents, quantity: 1, interval: row.interval ?? "month", intervalCount: 1 }],
+    percentOff: row.percentOff,
+    amountOffCents: row.amountOffCents,
+    discountEnd: row.discountEnd,
+    adminGift: row.gift,
+  };
+}
+
 /** « mensuel » ou « annuel » pour un abonnement Stripe en cours ; null s'il est terminé ou inconnu. */
 export function intervalLabel(sub: StripeSubscriptionFacts | null): "mensuel" | "annuel" | null {
   if (!sub || sub.endedAt !== null) return null;
@@ -180,6 +217,80 @@ export function usdToEurCents(usd: number): number {
 /** Marge en centimes d'euro : revenu moins coût IA converti, sur le même horizon. */
 export function marginCents(revenueCents: number, costUsd: number): number {
   return revenueCents - usdToEurCents(costUsd);
+}
+
+/**
+ * Coût d'IA du mois d'un compte rapporté à son revenu mensuel, en euros des deux côtés (0,44 = l'IA
+ * coûte 44 % de ce qu'il paie ; > 1 = en perte). `null` sans revenu : un compte offert ne se divise pas.
+ * Même calcul que `admin_overview() -> cost_ratio_top`.
+ */
+export function costRevenueRatio(costUsd: number, revenueCents: number): number | null {
+  return revenueCents > 0 ? usdToEurCents(costUsd) / revenueCents : null;
+}
+
+export interface SpendProjection {
+  projectedUsd: number;
+  daysLeft: number;
+  /** La projection atteint le plafond du mois. */
+  alert: boolean;
+}
+
+/**
+ * « Fin du mois, à ce rythme » : dépense du mois + moyenne des 7 derniers jours × jours restants
+ * (jours civils UTC après aujourd'hui). Même règle que `admin_overview() -> ai.projection` (SQL `kairo_private.spend_projection`).
+ */
+export function spendProjection(input: { spentUsd: number; last7DaysUsd: number; now: Date }, capUsd: number): SpendProjection {
+  const d = input.now;
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  const daysLeft = lastDay - d.getUTCDate();
+  const projectedUsd = input.spentUsd + (input.last7DaysUsd / 7) * daysLeft;
+  return { projectedUsd, daysLeft, alert: projectedUsd >= capUsd };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mouvements du MRR et variations
+// ---------------------------------------------------------------------------------------------
+/** Les six mouvements de ChartMogul (docs/plans/admin-v2-recherche.md § a). */
+export type MrrMovement = "new" | "expansion" | "contraction" | "churn" | "reactivation" | "neutral";
+
+export const MOVEMENT_LABELS: Record<MrrMovement, string> = {
+  new: "Nouveaux",
+  reactivation: "Revenus",
+  churn: "Départs",
+  expansion: "Hausses",
+  contraction: "Baisses",
+  neutral: "Sans effet",
+};
+
+/**
+ * Mouvement d'un compte quand sa part mensuelle passe de `before` à `after` (centimes). `hadPaid` : le
+ * compte a déjà eu une part positive (un retour est une réactivation, pas un nouveau). Même règle que
+ * `kairo_private.mrr_movement` (245), qui l'écrit dans `subscription_mrr_event`.
+ */
+export function mrrMovement(before: number, after: number, hadPaid: boolean): MrrMovement {
+  if (before === after) return "neutral";
+  if (before === 0) return hadPaid ? "reactivation" : "new";
+  if (after === 0) return "churn";
+  return after > before ? "expansion" : "contraction";
+}
+
+export interface DayFigures {
+  paying: number;
+  mrrCents: number;
+}
+
+/** Ce qui a changé depuis l'instantané d'hier (`admin_daily`) ; `null` sans instantané. */
+export function sinceYesterday(yesterday: DayFigures | null, today: DayFigures): DayFigures | null {
+  return yesterday ? { paying: today.paying - yesterday.paying, mrrCents: today.mrrCents - yesterday.mrrCents } : null;
+}
+
+const signed = (n: number, text: string): string => `${n < 0 ? "−" : "+"}${text}`;
+
+/** « +1 abonné, +6,58 € de MRR » ; vide sans instantané d'hier. */
+export function deltaLabel(delta: DayFigures | null): string {
+  if (!delta) return "";
+  const n = Math.abs(delta.paying);
+  return `${signed(delta.paying, `${n} abonné${n > 1 ? "s" : ""}`)}, ${signed(delta.mrrCents, eur(Math.abs(delta.mrrCents)))} de MRR`;
 }
 
 // ---------------------------------------------------------------------------------------------

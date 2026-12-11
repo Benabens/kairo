@@ -43,6 +43,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -391,8 +392,75 @@ def email_of(client, user_id: str) -> str | None:
     return rows[0]["email"] if rows else None
 
 
+# Catégorie fermée de l'échec (`llm_job.error_kind`, migration 245), dans l'ordre où on la cherche :
+# l'admin traduit la catégorie au lieu d'afficher le texte brut. Les sites qui connaissent la cause
+# (plafond, quota, abonnement) la passent eux-mêmes ; les autres se lisent dans le message.
+_ERROR_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("access", re.compile(r"routage refusé|réservé au propriétaire|abonnement kairo requis", re.I)),
+    ("interrupted", re.compile(r"interrompue|worker arrêté", re.I)),
+    ("quota", re.compile(r"\b429\b|rate.?limit", re.I)),
+    (
+        "network",
+        re.compile(
+            r"timed? ?out|timeout|connect(ion)?\s*error|APIConnectionError|ConnectTimeout|"
+            r"\b5(00|02|03|04|29)\b|overloaded|temporarily unavailable|connection (reset|refused)",
+            re.I,
+        ),
+    ),
+    (
+        "unreadable",
+        re.compile(r"JSONDecodeError|json invalide|illisible|ValidationError|parse", re.I),
+    ),
+)
+# Faux une fois que la base a dit ne pas connaître la colonne (245 pas encore appliquée).
+_ERROR_KIND_COLUMN = True
+
+
+def error_kind_of(message: str | None) -> str:
+    """Catégorie d'un message d'erreur : network, quota, unreadable, access, interrupted, unknown
+    (`cap` n'est posé que par le site du plafond, qui le sait)."""
+    text = message or ""
+    return next((kind for kind, pattern in _ERROR_KINDS if pattern.search(text)), "unknown")
+
+
 def _update(client, job_id: str, **fields) -> None:
-    client.table("llm_job").update(fields).eq("id", job_id).execute()
+    """Écrit le travail ; `last_error` posé → `error_kind` aussi (donné, sinon lu dans le message),
+    `last_error` effacé → `error_kind` aussi. Avant la 245, la même écriture sans la colonne."""
+    _write_job(lambda f: client.table("llm_job").update(f).eq("id", job_id).execute(), fields)
+
+
+def _done_unless_again(client, job_id: str, last_error: str | None = None) -> list:
+    """Passe le travail à « done » sauf si `payload.again` est posé (un UPDATE conditionnel) ;
+    rend les lignes écrites (vide = à refaire)."""
+    fields = {"status": "done", "finished_at": now().isoformat(), "last_error": last_error}
+    return _write_job(
+        lambda f: client.table("llm_job")
+        .update(f)
+        .eq("id", job_id)
+        .is_("payload->>again", "null")
+        .execute()
+        .data,
+        fields,
+    )
+
+
+def _write_job(write, fields: dict):
+    """Pose `error_kind` à côté de `last_error`, puis écrit ; avant la 245 (colonne absente),
+    réécrit sans elle et ne la propose plus."""
+    global _ERROR_KIND_COLUMN
+    if "last_error" in fields and "error_kind" not in fields:
+        err = fields["last_error"]
+        fields["error_kind"] = error_kind_of(err) if err else None
+    if not _ERROR_KIND_COLUMN:
+        fields.pop("error_kind", None)
+    try:
+        return write(fields)
+    except Exception as e:
+        if "error_kind" not in fields or "error_kind" not in str(e):
+            raise
+        _ERROR_KIND_COLUMN = False
+        fields.pop("error_kind")
+        return write(fields)
 
 
 def _claim(client, job_id: str, **fields) -> bool:
@@ -507,24 +575,46 @@ def run_job(
             status="waiting",
             run_after=(now() + timedelta(minutes=RETRY_DELAY_MIN)).isoformat(),
             last_error=str(e),
+            error_kind="network",
         )
         log(f"  · {job_id[:8]} attend ({e})")
         return "waiting"
     except routing.NoSubscription as e:
         # Rien à attendre : sans abonnement, le job ne reprendra pas tout seul. S'abonner rend
         # l'IA aux jobs suivants (notation du jour, changement de profil).
-        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=str(e))
+        _update(
+            client,
+            job_id,
+            status="failed",
+            finished_at=now().isoformat(),
+            last_error=str(e),
+            error_kind="access",
+        )
         log(f"  ✗ {job_id[:8]} sans abonnement — aucun appel payant")
         return "failed"
     except routing.GlobalCapReached as e:
         # Ben peut relever KAIRO_SPEND_CAP_USD en cours de mois : on revérifie régulièrement.
         nxt = min(e.retry_at or now(), now() + timedelta(hours=GLOBAL_CAP_RETRY_H))
-        _update(client, job_id, status="waiting", run_after=nxt.isoformat(), last_error=str(e))
+        _update(
+            client,
+            job_id,
+            status="waiting",
+            run_after=nxt.isoformat(),
+            last_error=str(e),
+            error_kind="cap",
+        )
         log(f"  ‼ {job_id[:8]} {e} — aucun appel payant, nouvel essai {nxt:%Y-%m-%d %H:%M}")
         return "waiting"
     except routing.QuotaExceeded as e:
         nxt = e.retry_at or routing.next_period_start("month")
-        _update(client, job_id, status="waiting", run_after=nxt.isoformat(), last_error=str(e))
+        _update(
+            client,
+            job_id,
+            status="waiting",
+            run_after=nxt.isoformat(),
+            last_error=str(e),
+            error_kind="quota",
+        )
         log(f"  · {job_id[:8]} plafond atteint ({e}) — reprise {nxt:%Y-%m-%d}")
         return "waiting"
     except routing.RoutingError as e:
@@ -751,14 +841,7 @@ def run_no_llm_job(client, job: dict, *, max_attempts: int = MAX_ATTEMPTS, log=p
     # job « à refaire » (`payload.again`, migration 100) au lieu d'en créer un second. Un seul
     # UPDATE conditionnel : soit il passe à « done », soit le drapeau y est et il repart ;
     # jamais « à jour » sur un classement calculé avec le profil d'avant.
-    finished = (
-        client.table("llm_job")
-        .update({"status": "done", "finished_at": now().isoformat(), "last_error": None})
-        .eq("id", job_id)
-        .is_("payload->>again", "null")
-        .execute()
-        .data
-    )
+    finished = _done_unless_again(client, job_id)
     if finished:
         log(f"  ✓ {job_id[:8]} terminé")
         return "done"
@@ -886,14 +969,7 @@ def run_mail_job(client, job: dict, backend: str, *, log=print) -> str:
         except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
             log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
     # Un message arrivé pendant la lecture a marqué le job « à refaire » (payload.again).
-    finished = (
-        client.table("llm_job")
-        .update({"status": "done", "finished_at": now().isoformat(), "last_error": report.error})
-        .eq("id", job_id)
-        .is_("payload->>again", "null")
-        .execute()
-        .data
-    )
+    finished = _done_unless_again(client, job_id, report.error)
     if finished:
         log(f"  ✓ {job_id[:8]} courrier : {report.read} lu(s), {report.recorded} enregistré(s)")
         return "done"
@@ -1104,6 +1180,16 @@ def _capture_age_s(job: dict) -> float:
     return (now() - created).total_seconds()
 
 
+# Raison montrée à l'écran → catégorie de l'admin ; « error » se lit dans le détail.
+_CAPTURE_REASON_KINDS = {
+    "subscription": "access",
+    "closed": "access",
+    "cap": "cap",
+    "quota": "quota",
+    "expired": "interrupted",
+}
+
+
 def _fail_capture(
     client,
     job: dict,
@@ -1127,11 +1213,19 @@ def _fail_capture(
         "result": result,
         "last_error": detail[:300],
     }
+    kind = _CAPTURE_REASON_KINDS.get(reason)
+    if kind:
+        fields["error_kind"] = kind
     if strip:
         fields["payload"] = {}
-    query = client.table("llm_job").update(fields).eq("id", job["id"])
-    query = query.eq("status", "running") if running else query.in_("status", ["queued", "waiting"])
-    query.execute()
+
+    def write(f: dict):
+        query = client.table("llm_job").update(f).eq("id", job["id"])
+        if running:
+            return query.eq("status", "running").execute()
+        return query.in_("status", ["queued", "waiting"]).execute()
+
+    _write_job(write, fields)
     who = str(job["user_id"])[:8]
     label = FAST_LANES[job["kind"]].label if job.get("kind") in FAST_LANES else "capture"
     log(f"  ✗ {job['id'][:8]} {label} (compte {who}) : {reason} — {detail[:120]}")

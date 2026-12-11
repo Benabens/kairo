@@ -57,6 +57,38 @@ par mois et par travail, travaux récents, journal, actions.
 - Stripe est lu à l'affichage (abonnements + factures, une fois par page) ; sans clé Stripe, revenus, MRR et
   churn affichent « — » avec une phrase qui le dit.
 
+### Données de l'admin v2 (migration 245, couche données seulement)
+
+Sans UI pour l'instant (direction à choisir par Ben) ; tout passe par `admin_overview()`, qui garde les
+clés de la 241 et en ajoute : `morning` (instantanés J-1 et J-30, variations), `money` (MRR, MRR du 1er,
+payants, offerts et ceux qui finissent sous 7 j, paiements refusés, renouvellements annuels sous 30 j,
+départs du mois, mouvements du mois, revenu perdu, MRR 90 j), `ai` (dépense du mois, 7 derniers jours,
+projection face à 50 $, les 10 comptes qui coûtent le plus avec leur ratio coût / revenu),
+`health` (échecs par catégorie, dernier scan, sentinelle, quota), `signups` (`launch_stats`), `funnel`
+(`kairo_funnel`). Un aller-retour, ~60 ms et ~3 Ko compressés sur 200 comptes et 50 k appels d'IA.
+
+- **Montants** : `subscription.amount_cents`, `interval`, `percent_off` / `amount_off_cents`,
+  `discount_end`, `gift`, `started_at`, `ended_at`, recopiés par le webhook (`billing_apply_v3`, repli
+  v2). Le webhook ne déplie pas les remises : quand l'abonnement en porte une, il la relit chez Stripe
+  (lecture seule, 5 s au plus). Une erreur sur les montants n'empêche jamais d'appliquer l'abonnement
+  (avertissement au journal, l'instantané rattrape). Rattrapage une fois, **juste après la 245** :
+  `scripts/admin/backfill-subscription.mts` (essai par défaut) — un webhook reçu entre les deux écrit un
+  « nouveau » daté du jour pour un abonné ancien, que le rattrapage ne corrige pas.
+- **Mouvements du MRR** : `subscription_mrr_event` (nouveau, hausse, baisse, départ, réactivation),
+  écrits quand la part mensuelle d'un compte change — par le webhook, ou par l'instantané du jour
+  (remise ou essai finis sans événement, compte supprimé avant le webhook « deleted »). `account_id` sans
+  clé étrangère : survit au compte (exception écrite dans `docs/TENANCY.md` § 2).
+- **Départs du mois** (logo churn) : même règle que la v1 (`churnOfMonth`), sur la ligne `subscription` du
+  compte : un réabonnement dans le mois efface le départ, et un abonné en mois offerts qui résilie compte.
+- **Instantané** : `admin_daily`, une ligne par jour UTC, écrite par `kairo-digest` (`admin_daily.py`,
+  étape tolérée après le relevé du quota).
+- **Échecs** : `llm_job.error_kind` ∈ network, quota, cap, unreadable, access, interrupted, unknown.
+- Mêmes règles en SQL et en TypeScript (`factsFromRow`, `monthlyShareCents`, `churnOfMonth`,
+  `mrrMovement`, `spendProjection`, `costRevenueRatio`, `sinceYesterday` dans `lib/admin/admin-core.ts`),
+  vérifiées par les mêmes chiffres (`admin-core.test.mts`, `scraper/tests/test_admin_v2_db.py`).
+- Non exportés dans « Mes données » : les nouvelles colonnes de `subscription` (le catalogue d'export garde
+  sa liste de la 241) — à ajouter si Ben le veut, en redéfinissant le catalogue.
+
 ## Les actions (toutes au journal)
 
 | Action | Effet | Journal |
@@ -126,7 +158,7 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
 ## Vérifier
 
 - Tests : `cd app && npx tsx --test src/lib/__tests__/{admin-core,view-as,view-as-browser,paywall-view}.test.mts` ;
-  base à deux comptes : `scraper/tests/test_admin_backoffice_db.py` (Postgres local) ; plafonds et comptes suspendus :
+  base à deux comptes : `scraper/tests/test_admin_backoffice_db.py` et `test_admin_v2_db.py` (Postgres local) ; plafonds et comptes suspendus :
   `scraper/tests/test_spend_caps.py`.
 - Banc local (headless, base locale) : `scripts/perf/fluidite-bench.sh` avec `PGRST_DB_PRE_REQUEST=public.kairo_pre_request`,
   parcours complet (404 pour un abonné, page du propriétaire, rejouer, suspendre / rendre, vue lecture seule

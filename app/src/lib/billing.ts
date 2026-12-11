@@ -41,6 +41,56 @@ export interface SubscriptionUpdate {
   cancelAt: string | null;
   trialEnd: string | null;
   limits: Record<string, string> | null;
+  /** Montants de l'abonnement (colonnes de la 245) ; null quand l'événement n'est pas un abonnement. */
+  amounts: SubscriptionAmounts | null;
+  /** L'abonnement porte une remise que l'événement ne détaille pas (identifiant seul) : à relire chez Stripe. */
+  discountPending: boolean;
+}
+
+/**
+ * Ce que l'administration lit d'un abonnement (migration 245, `billing_apply_v3`), en snake_case : passé
+ * tel quel en jsonb à la RPC. Les trois clés de remise ne sont présentes que si la remise est CONNUE (aucune,
+ * ou détaillée) ; absentes, la ligne garde les siennes.
+ */
+export interface SubscriptionAmounts {
+  amount_cents: number | null;
+  interval: "day" | "week" | "month" | "year" | null;
+  gift: boolean;
+  started_at: string | null;
+  ended_at: string | null;
+  percent_off?: number | null;
+  amount_off_cents?: number | null;
+  discount_end?: string | null;
+}
+
+const INTERVALS = ["day", "week", "month", "year"] as const;
+
+/**
+ * Montants d'un abonnement Stripe (pur) : prix d'une période avant remise (somme des articles), rythme,
+ * remise en cours si l'objet la détaille, abonnement offert par l'admin, début et fin. `pending` : une
+ * remise n'est connue que par son identifiant (le webhook ne déplie rien) — le webhook relit alors
+ * l'abonnement et son coupon chez Stripe (`amountsWithDiscount`, lecture seule).
+ */
+export function subscriptionAmounts(sub: Stripe.Subscription): { amounts: SubscriptionAmounts; pending: boolean } {
+  const items = sub.items?.data ?? [];
+  const priced = items.filter((i) => typeof i.price?.unit_amount === "number");
+  const raw = priced[0]?.price?.recurring?.interval ?? null;
+  const amounts: SubscriptionAmounts = {
+    amount_cents: priced.length ? priced.reduce((sum, i) => sum + (i.price.unit_amount ?? 0) * Math.max(1, i.quantity ?? 1), 0) : null,
+    interval: (INTERVALS as readonly string[]).includes(raw ?? "") ? (raw as SubscriptionAmounts["interval"]) : null,
+    gift: sub.metadata?.gift === "admin",
+    started_at: iso(sub.start_date),
+    ended_at: iso(sub.ended_at),
+  };
+  const discounts = sub.discounts ?? [];
+  const first = discounts[0];
+  if (first === undefined) return { amounts: { ...amounts, percent_off: null, amount_off_cents: null, discount_end: null }, pending: false };
+  const coupon = typeof first === "string" ? null : first.source?.coupon;
+  if (!coupon || typeof coupon === "string") return { amounts, pending: true };
+  return {
+    amounts: { ...amounts, percent_off: coupon.percent_off ?? null, amount_off_cents: coupon.amount_off ?? null, discount_end: iso((first as Stripe.Discount).end) },
+    pending: false,
+  };
 }
 
 function iso(ts: number | null | undefined): string | null {
@@ -94,6 +144,8 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
     cancelAt: null as string | null,
     trialEnd: null as string | null,
     limits: null as Record<string, string> | null,
+    amounts: null as SubscriptionAmounts | null,
+    discountPending: false,
   };
   switch (event.type) {
     case "checkout.session.completed": {
@@ -114,6 +166,7 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
       if (!tagged(sub.metadata) && !sellsKairo((sub.items?.data ?? []).map((i) => i.price?.product))) return null;
       const status = event.type === "customer.subscription.deleted" ? "canceled" : sub.status;
       const periodEnd = sub.items?.data?.[0]?.current_period_end ?? null;
+      const { amounts, pending } = subscriptionAmounts(sub);
       return {
         ...base,
         userId: sub.metadata?.user_id ?? null,
@@ -128,6 +181,8 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
         cancelAt: iso(sub.cancel_at),
         trialEnd: iso(sub.trial_end),
         limits: limitsOf(sub),
+        amounts,
+        discountPending: pending,
       };
     }
     case "invoice.paid":
@@ -150,6 +205,29 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
     default:
       return null;
   }
+}
+
+/**
+ * Arguments de la RPC `billing_apply_v3` (245). Sans `p_amounts`, ce sont exactement ceux de
+ * `billing_apply_v2` (208) : le webhook y retombe tant que la 245 n'est pas en prod.
+ */
+export function billingApplyArgs(update: SubscriptionUpdate, secret: string) {
+  return {
+    p_secret: secret,
+    p_event_id: update.eventId,
+    p_event_type: update.eventType,
+    p_user_id: update.userId,
+    p_customer: update.customerId,
+    p_subscription: update.subscriptionId,
+    p_plan: update.plan,
+    p_status: update.status,
+    p_period_end: update.currentPeriodEnd,
+    p_cancel_at_period_end: update.cancelAtPeriodEnd,
+    p_cancel_at: update.cancelAt,
+    p_trial_end: update.trialEnd,
+    p_limits: update.limits,
+    p_amounts: update.amounts,
+  };
 }
 
 /**

@@ -156,3 +156,111 @@ describe("libellés", () => {
     assert.equal(auditLabel("block", {}), "Accès suspendu");
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Admin v2 : la ligne `subscription` enrichie par le webhook (migration 245), même règle que le SQL.
+// Valeurs attendues écrites à la main (docs/plans/admin-v2-recherche.md § Cas de test).
+// ---------------------------------------------------------------------------------------------
+type Row = Parameters<typeof core.factsFromRow>[0];
+const DEC_11 = Math.floor(Date.UTC(2026, 11, 11, 9) / 1000);
+const DAY = 86400;
+
+function row(over: Partial<Row> = {}): Row {
+  return {
+    status: "active",
+    amountCents: 900,
+    interval: "month",
+    percentOff: null,
+    amountOffCents: null,
+    discountEnd: null,
+    gift: false,
+    startedAt: NOV_1,
+    endedAt: null,
+    ...over,
+  };
+}
+
+describe("admin v2 : MRR depuis la ligne d'abonnement", () => {
+  const set = [
+    row(),
+    row({ amountCents: 7900, interval: "year" }),
+    row({ status: "trialing", gift: true }),
+    row({ percentOff: 50, discountEnd: DEC_11 + DAY }),
+  ];
+  it("mensuel 9 € + annuel 79 € + offert + mensuel à 50 % jusqu'à demain = 2 008 centimes", () => {
+    assert.equal(mrrCents(set.map(core.factsFromRow), DEC_11), 2008);
+  });
+  it("le même jeu après la fin de la remise = 2 458 centimes", () => {
+    assert.equal(mrrCents(set.map(core.factsFromRow), DEC_11 + 2 * DAY), 2458);
+  });
+  it("une ligne sans montant (avant le rattrapage) compte zéro", () => {
+    assert.equal(mrrCents([row({ amountCents: null, interval: null })].map(core.factsFromRow), DEC_11), 0);
+  });
+});
+
+describe("admin v2 : départs du mois depuis les lignes", () => {
+  it("4 payants le 1er, 1 résilié le 10, 1 nouveau le 12 → 25 % ; un offert résilié ne compte pas", () => {
+    const DEC_10 = DEC_1 + 9 * DAY;
+    const DEC_12 = DEC_1 + 11 * DAY;
+    const rows = [
+      row(),
+      row(),
+      row({ amountCents: 7900, interval: "year" }),
+      row({ status: "canceled", endedAt: DEC_10 }),
+      row({ startedAt: DEC_12 }),
+      row({ status: "canceled", gift: true, endedAt: DEC_10 }),
+    ];
+    const churn = churnOfMonth(rows.map(core.factsFromRow), DEC_1);
+    assert.deepEqual(churn, { ended: 1, atStart: 4, rate: 0.25 });
+  });
+});
+
+describe("admin v2 : depuis hier", () => {
+  it("J-1 deux mensuels (1 800), J + un annuel souscrit dans la journée (2 458) → « +1 abonné, +6,58 € de MRR »", () => {
+    const delta = core.sinceYesterday({ paying: 2, mrrCents: 1800 }, { paying: 3, mrrCents: 2458 });
+    assert.deepEqual(delta, { paying: 1, mrrCents: 658 });
+    assert.equal(core.deltaLabel(delta).replace(/\s/g, " "), "+1 abonné, +6,58 € de MRR");
+  });
+  it("une baisse se dit avec le signe moins, sans instantané d'hier rien n'est dit", () => {
+    assert.equal(core.deltaLabel({ paying: -2, mrrCents: -1800 }).replace(/\s/g, " "), "−2 abonnés, −18,00 € de MRR");
+    assert.equal(core.deltaLabel(core.sinceYesterday(null, { paying: 3, mrrCents: 2458 })), "");
+  });
+});
+
+describe("admin v2 : projection de la dépense d'IA", () => {
+  const cap = 50;
+  it("11 décembre, 18 $ dépensés, 1,40 $/jour sur 7 jours → 46 $, sous le plafond", () => {
+    const p = core.spendProjection({ spentUsd: 18, last7DaysUsd: 1.4 * 7, now: new Date(Date.UTC(2026, 11, 11, 9)) }, cap);
+    assert.equal(p.daysLeft, 20);
+    assert.ok(Math.abs(p.projectedUsd - 46) < 1e-9);
+    assert.equal(p.alert, false);
+  });
+  it("à 1,80 $/jour → 54 $, alerte", () => {
+    const p = core.spendProjection({ spentUsd: 18, last7DaysUsd: 1.8 * 7, now: new Date(Date.UTC(2026, 11, 11, 9)) }, cap);
+    assert.ok(Math.abs(p.projectedUsd - 54) < 1e-9);
+    assert.equal(p.alert, true);
+  });
+});
+
+describe("admin v2 : coût de l'IA face au revenu d'un compte", () => {
+  it("4,48 $ de coût pour 9 € de revenu → 0,44 ; marge +5,00 €, pas en perte", () => {
+    assert.equal(Math.round(core.costRevenueRatio(4.48, 900)! * 100) / 100, 0.44);
+    assert.equal(marginCents(900, 4.48), 500);
+  });
+  it("11,21 $ → 10,00 € de coût, marge −1,00 €, en perte ; sans revenu pas de ratio", () => {
+    assert.ok(core.costRevenueRatio(11.21, 900)! > 1);
+    assert.equal(marginCents(900, 11.21), -100);
+    assert.equal(core.costRevenueRatio(1, 0), null);
+  });
+});
+
+describe("admin v2 : mouvements du MRR (ChartMogul)", () => {
+  it("nouveau, réactivation, départ, hausse, baisse, neutre", () => {
+    assert.equal(core.mrrMovement(0, 900, false), "new");
+    assert.equal(core.mrrMovement(0, 900, true), "reactivation");
+    assert.equal(core.mrrMovement(900, 0, true), "churn");
+    assert.equal(core.mrrMovement(450, 900, true), "expansion");
+    assert.equal(core.mrrMovement(900, 658, true), "contraction");
+    assert.equal(core.mrrMovement(900, 900, true), "neutral");
+  });
+});
