@@ -67,17 +67,28 @@ paie pas n'est pas « en perte ») ; « Au plafond » (à 80 % ou plus de SON pl
 Sans la 247 en base (PGRST202), les deux onglets s'affichent quand même : les nombres de la 245, et « Le détail
 par compte n'est pas encore lisible en base » à la place des noms ; les échecs retombent sur 14 jours, dits comme tels.
 
-**Comptes** : adresse, inscription, source d'acquisition (`signup_attribution` : utm ou lien de parrainage),
-abonnement (Actif · Offert · Résiliation prévue · Paiement échoué · Annulé · Aucun), dernière activité
-(dernière session active, à défaut la dernière connexion), accueil fini ou non, offres notées, candidatures, appels
-de Claude sur 30 jours (MCP), coût IA du mois, revenu, marge. Recherche par adresse, tri.
+**Comptes** (lot 2, le registre) : liste dense, six colonnes (adresse, abonnement, dernière activité, IA du mois
+en €, revenu du mois en €, un signal), une ligne de totaux au-dessus, vues en puces gardées dans l'adresse
+(`?vue=` : tous, payants, offerts, refuse, sans-accueil, inactifs, en-perte), tri par en-tête (`?tri=`,
+`?sens=`), recherche par adresse. « En perte » = marge du mois négative (un offert qui consomme de l'IA y
+entre) ; « Inactifs 14 j » = abonnement en cours sans activité depuis 14 jours. Le signal de paiement refusé
+n'est pas répété dans la colonne Signal : la colonne Abonnement le dit déjà. Clavier : j / k parcourent, Entrée
+ouvre la fiche, Échap la ferme et rend le focus à la ligne. Règles pures : `lib/admin/accounts.ts` (testées
+dans `lib/__tests__/admin-accounts.test.mts`), styles : `styles/admin-comptes.css`.
+Appels : `admin_accounts` + `admin_accounts_money` (246) + `admin_audit_recent` en un `Promise.all`, aucun
+appel à Stripe ; sans la 246, le revenu affiche « — » avec une phrase qui le dit.
 
 **À surveiller** : travaux d'IA en échec depuis 14 jours ou bloqués (en cours depuis plus de 20 min, 7 h pour le CLI
 Claude du Mac, ou en file plus d'une heure après leur heure prévue), avec « Rejouer » : le travail repart en file, essais remis à zéro,
 erreur effacée (`admin_job_replay`). Le worker le prend à son prochain passage.
 
-**Fiche d'un compte** (`/admin/comptes/<id>`) : coût et revenu (mois en cours, depuis l'inscription), coût
-par mois et par travail, travaux récents, journal, actions.
+**Fiche d'un compte** : panneau latéral de 440 px (`?compte=<id>`, la liste reste visible dès 1024 px, plein
+écran sous 640 px ; `/admin/comptes/<id>` redirige vers la même fiche). Dans l'ordre : faits (revenu, coût
+d'IA et marge du mois, dernière activité, coût depuis l'inscription, offres notées, candidatures, appels de
+Claude sur 30 j), barre des actions existantes (voir comme, offrir des mois, suspendre / rendre l'accès,
+Stripe, supprimer), chronologie unique (inscription, accueil, visites, abonnement et ses mouvements), coût
+d'IA du mois par travail. Deux appels (`admin_account` + `admin_account_timeline`, 246), par une action
+serveur de lecture quand on l'ouvre depuis la liste.
 
 ### Coût et revenu
 
@@ -134,6 +145,15 @@ mois, une ligne d'avant la 018 compte pour un appel), `at_cap`, `failed_by_kind`
 (`SPEND_CAP_USD_PER_MONTH`) : à changer aux deux endroits. Tests : `scraper/tests/test_admin_money_ai_db.py`.
 Limites connues : au-delà de 500 mouvements sur 30 jours, « Ce qui a changé » serait tronqué sans le dire ; les
 dates des listes sont en heure de Zurich, la courbe et les mois du détail Stripe en UTC.
+
+### Registre des comptes (migration 246, lecture seule, à appliquer avant le déploiement du lot 2)
+
+`admin_accounts_money()` : une ligne par compte compté (hors propriétaire et robot interne), avec la part
+mensuelle, l'offert et sa date de fin, le paiement refusé et le rythme ; elle est lue dans
+`kairo_private.admin_money`, le miroir du webhook. `admin_account_timeline(p_user)` : la ligne d'abonnement
+du compte et ses mouvements du MRR (les 50 derniers). Les deux fonctions sont `security definer`, avec
+`admin_guard()` et un `search_path` vide ; ni table ni écriture. Retour arrière :
+`supabase/rollback/246_admin_registry_down.sql`. Tests : `scraper/tests/test_admin_registry_db.py`.
 
 ## Les actions (toutes au journal)
 

@@ -28,9 +28,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REFUSED: ActionResult = { ok: false, message: "Accès réservé." };
 const FAILED: ActionResult = { ok: false, message: "L’action n’a pas abouti. Réessaie dans un instant." };
 
-function refreshAccount(userId: string): void {
+function refreshAccount(): void {
   revalidatePath("/admin");
-  revalidatePath(`/admin/comptes/${userId}`);
+  revalidatePath("/admin/comptes");
 }
 
 export async function replayJobAction(jobId: string): Promise<ActionResult> {
@@ -57,7 +57,7 @@ export async function blockAccountAction(userId: string, reason: string): Promis
     logEvent("warn", "admin.block_failed", { code: error.code });
     return FAILED;
   }
-  refreshAccount(userId);
+  refreshAccount();
   if (data === "not_allowed") return { ok: false, message: "Ce compte ne peut pas être suspendu." };
   if (data === "not_found") return { ok: false, message: "Ce compte n’existe plus." };
   return { ok: true, message: "Accès suspendu. Le compte n’entre plus dans Kairo et plus aucune IA ne tourne pour lui." };
@@ -72,7 +72,7 @@ export async function unblockAccountAction(userId: string): Promise<ActionResult
     logEvent("warn", "admin.unblock_failed", { code: error.code });
     return FAILED;
   }
-  refreshAccount(userId);
+  refreshAccount();
   return data === "unblocked" ? { ok: true, message: "Accès rendu." } : { ok: true, message: "Ce compte n’était pas suspendu." };
 }
 
@@ -108,7 +108,7 @@ export async function giftMonthsAction(userId: string, rawMonths: number): Promi
   let logged = await record();
   if (logged.error) logged = await record();
   if (logged.error) logEvent("error", "admin.gift_audit_failed", { code: logged.error.code });
-  refreshAccount(userId);
+  refreshAccount();
   const end = until ? ` jusqu’au ${new Date(until).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : "";
   const how = result.mode === "extend" ? "la prochaine échéance est repoussée d’autant" : "abonnement offert, il s’arrête seul à son terme";
   const unlogged = logged.error ? " Le journal n’a pas pu l’inscrire : note-le à la main." : "";
@@ -147,10 +147,11 @@ export async function deleteAccountAction(userId: string, typedEmail: string): P
   if (!out.ok) {
     logEvent("warn", "admin.delete_failed", { step: out.step, status: out.status });
     await sb.rpc("admin_audit_record", { p_action: "account_delete", p_user: userId, p_detail: { result: "failed", step: out.step } });
-    refreshAccount(userId);
+    refreshAccount();
     return { ok: false, message: `La suppression s’est arrêtée ${DELETE_STOPPED_AT[out.step]} : le compte existe toujours. Réessaie dans un moment.` };
   }
   revalidatePath("/admin");
+  revalidatePath("/admin/comptes");
   return {
     ok: true,
     message: out.mailed ? "Compte supprimé. La personne a reçu l’e-mail de confirmation." : "Compte supprimé. L’e-mail de confirmation n’est pas parti : préviens la personne.",
