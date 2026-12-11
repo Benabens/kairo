@@ -249,3 +249,35 @@ export async function loadAccount(sb: SupabaseClient, userId: string, now = new 
     stripeNote: stripe.error ?? (stripe.data ? null : "Stripe n’est pas configuré ici : le revenu manque."),
   };
 }
+
+export interface AdminMorning {
+  /** Le jsonb d'`admin_overview()` (245), lu par `readOverview`. */
+  overview: unknown;
+  accounts: AccountRow[];
+  jobs: JobRow[];
+}
+
+/**
+ * Ce matin : la vue d'ensemble en un appel, plus les deux listes qui donnent un nom aux nombres
+ * (paiement refusé, offert qui finit, travail en échec). Un seul aller-retour parallèle, sans Stripe :
+ * l'argent vient de la base (miroir du webhook, migration 245).
+ */
+export async function loadMorning(sb: SupabaseClient): Promise<AdminMorning> {
+  const [overview, accounts, jobs] = await Promise.all([loadOverview(sb), sb.rpc("admin_accounts"), loadJobs(sb)]);
+  if (accounts.error) throw new Error(accounts.error.message);
+  return { overview, accounts: (accounts.data ?? []) as AccountRow[], jobs };
+}
+
+/** La vue d'ensemble seule (onglets IA et Santé). */
+export async function loadOverview(sb: SupabaseClient): Promise<unknown> {
+  const r = await sb.rpc("admin_overview");
+  if (r.error) throw new Error(r.error.message);
+  return r.data;
+}
+
+/** Les travaux en échec (14 jours) ou bloqués, tous comptes. */
+export async function loadJobs(sb: SupabaseClient): Promise<JobRow[]> {
+  const r = await sb.rpc("admin_jobs_health");
+  if (r.error) throw new Error(r.error.message);
+  return (r.data ?? []) as JobRow[];
+}

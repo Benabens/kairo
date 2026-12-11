@@ -47,7 +47,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   return (
     <main className="adm">
       <p className="adm-back">
-        <Link href="/admin">← Vue d’ensemble</Link>
+        <Link href="/admin/comptes">← Comptes</Link>
       </p>
       <header className="adm-head">
         <h1 className="adm-email">{a.email ?? "Compte sans adresse"}</h1>
