@@ -1,6 +1,10 @@
 #!/bin/bash
 # Ménage des worktrees Kairo, deux fois par jour (LaunchAgent com.ben.kairo-worktrees-gc).
 #
+# Avant le ménage : scripts/worktrees/agents-link.sh repair-all pose/corrige, dans CHAQUE
+# worktree (actif compris), le lien AGENTS.md -> CLAUDE.md ; toute copie ordinaire périmée
+# est sauvegardée d'abord (~/.config/kairo/sauvegardes/agents-copies/<worktree>/).
+#
 # Règles, dans l'ordre, pour chaque worktree sauf le checkout principal et `deploy` :
 #   1. ACTIF (un processus y a son dossier courant, un pane tmux y est, ou un
 #      fichier hors dépendances modifié depuis moins de 6 h) → on n'y touche pas.
@@ -27,6 +31,11 @@ mkdir -p "$WT"
 grep -qx '/worktrees/' .git/info/exclude 2>/dev/null || echo '/worktrees/' >> .git/info/exclude
 export GH_TOKEN="${GH_TOKEN:-$(gh auth token -u Benabens 2>/dev/null)}"
 git fetch -q --prune origin 2>/dev/null || log "fetch impossible (réseau) : fusions lues par la seule PR"
+
+if [ -x "$ROOT/scripts/worktrees/agents-link.sh" ]; then
+  "$ROOT/scripts/worktrees/agents-link.sh" repair-all $([ $DRY = 1 ] && echo --dry-run) \
+    || log "agents-link.sh repair-all a échoué (code $?) : liens AGENTS.md non vérifiés ce passage"
+fi
 
 free_before=$(df -g / | awk 'NR==2{print $4}')
 cwds=$(lsof -a -d cwd -F n 2>/dev/null | sed -n 's/^n//p')
