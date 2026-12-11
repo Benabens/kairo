@@ -8,10 +8,10 @@ import { heroOf, type EntryStage, type Hero } from "./copy";
 // Chaque direction est son propre morceau de JS, et sa scène un autre, chargé après l'affichage :
 // la page sans `?hero=` n'en charge aucun.
 const DIRECTIONS: Record<Hero, ComponentType<{ stage: EntryStage }>> = {
-  e: dynamic(() => import("./hero-heure").then((m) => m.HeroHeure)),
-  f: dynamic(() => import("./hero-point").then((m) => m.HeroPoint)),
-  g: dynamic(() => import("./hero-fenetres").then((m) => m.HeroFenetres)),
-  h: dynamic(() => import("./hero-tri").then((m) => m.HeroTri)),
+  1: dynamic(() => import("./hero-panneau").then((m) => m.HeroSombre)),
+  2: dynamic(() => import("./hero-panneau").then((m) => m.HeroClair)),
+  3: dynamic(() => import("./hero-faisceaux").then((m) => m.HeroFaisceaux)),
+  4: dynamic(() => import("./hero-app").then((m) => m.HeroApp)),
 };
 
 /** Côté gauche de l'entrée : la promesse habituelle, ou la direction demandée par `?hero=`. */

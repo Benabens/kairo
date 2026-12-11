@@ -49,6 +49,37 @@ Labo servi en local, vérifié en Playwright, PR brouillon ouverte, CI MCP verte
   ordinateur, chargée au-dessus de la carte en 390. H ne vit que 20 s puis le fond redevient uni : la plus
   faible au repos, à garder seulement si Ben veut un mouvement narratif et pas un décor.
 
+## Round 3 (10-11/12) — E-H « atroces » ; verdict de Ben sur les références (`PROMPT-ENTREE-HERO-3.md`)
+Verdict consigné en tête du moodboard. Famille imposée : Handhold (préférée) et Raycast.
+1. Retirer E-H (code et CSS) ; `?hero=1|2|3|4`.
+2. Fluide Handhold (`scene-fluide.ts`) : domain warping à deux replis sur un bruit lisse à deux octaves,
+   grain fixe au pixel qui sable les frontières (pas de trame), tourbillon doux à la souris ; deux palettes
+   (sombre nuit / pervenche / or, claire crème / abricot / pervenche). Mise en page `hero-panneau.tsx`.
+3. Faisceaux Raycast (`scene-faisceaux.ts`) : sept rubans pleins aux flancs nets, bouts qui se défont en
+   grain, fils fins autour, respiration lente ; `hero-faisceaux.tsx`.
+4. Aperçu de l'app (`app-apercu.tsx`) : vrai HTML (atomes `Tile` / `ScoreBadge`), fixtures de `mock-data.ts`,
+   annoncé « données de démonstration ».
+5. Comparer chaque direction côte à côte à sa référence (montage harnais hors ligne + Playwright), refaire
+   tant que grain, couleur ou mouvement ne sont pas au niveau.
+6. Labo (Actuel + 1-4), Playwright 1440/390, tsc / eslint / tests, design-critique en dernier, PR #236 brouillon.
+
+Critère de fin : labo vérifié en local, 0 erreur console 1440/390 sur /login et /abonnement, PR #236 à jour
+en brouillon. Rien fusionné, rien déployé.
+
+- État (11/12) : tout fait. 0 erreur console (5 options × 2 pages × 2 tailles, labo compris) ; mouvement réduit
+  = image fixe (aucune animation, deux captures identiques) ; le fond bouge et suit la souris sinon. Carte
+  visible en 53-81 ms (actuel 55-79), interactive en 181-234 ms (CPU ×4). Poids gzip : 1 et 2 +5,4 Ko
+  (2,0 avec la page + 3,4 de shader après l'affichage), 3 +5,7 (2,0 + 3,7), 4 +8,7 (5,3 + 3,4).
+  tsc, eslint, 1245 tests OK. **Attend le choix de Ben** (labo).
+- Auto-revue (design-critique, contre les captures Handhold et Raycast) : 2 est la plus proche de sa
+  référence (même marbrure crème / bleu / abricot, grain fin, formulaire nu) ; la page reste plus dense que
+  Handhold parce que la carte porte les mentions légales et la note Google. 1 garde la matière en nuit, plus
+  dramatique, avec la pointe d'or. 3 tient la référence Raycast en image fixe (rubans pleins, bouts grainés)
+  mais en bleu sur bleu nuit elle a moins de contraste que le rouge sur noir d'origine. 4 montre le produit
+  (le seul argument concret des quatre) ; c'est la plus lourde. Corrigé pendant la revue : panneau collant à
+  hauteur d'écran (sur /abonnement la carte longue le faisait glisser sous la ligne de flottaison), grain
+  du sombre adouci, titre de la 4 en 390 qui chevauchait la fenêtre.
+
 ## Servir le labo (local seulement)
 1. `cd app && env -u NODE_ENV DEV_SKIP_AUTH=true npm run build` puis
    `DEV_SKIP_AUTH=true NODE_ENV=production npx next start -p 3031 -H 127.0.0.1`.

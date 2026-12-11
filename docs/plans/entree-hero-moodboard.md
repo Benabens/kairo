@@ -1,3 +1,27 @@
+# Verdict de Ben sur les références (10/12/2026), consigné tel quel
+
+- ✅ **Handhold, page de connexion : « génial lui, mon préféré »**
+- ✅ Raycast (accueil), ✅ Linear (accueil), ✅ Loopsii (hero), ✅ Cynx 2026, ✅ Mobbin (écrans de connexion)
+- ❌ Brandon Yasin, Loopsii (horloge), Aspen Search, Chasing the Moment, ASTRODITHER, shader de tramage, Efecto, Linear (connexion), Vercel (connexion), Stripe (connexion), Dia, Rauno, Family
+
+Ce que ça dit, confirmé sur les captures : oui à une matière vivante, douce et grainée (le dégradé fluide de
+Handhold, les faisceaux grainés de Raycast), à un formulaire simple et net à côté, au vrai produit montré
+(Linear), à un titre fort (Loopsii). Non à toute trame 1-bit ou dithering, aux concepts d'horloge, d'heure ou
+de ville, aux connexions nues, au ludique pastel. Plus de métaphore « kairos » forcée : la qualité de la
+matière et de la mise en page prime sur le concept. Les directions E à H du round 2, tirées des références
+rejetées, sont **rejetées** (« atroces ») et leur code est retiré.
+
+## Round 3 : les quatre directions (`?hero=1|2|3|4`)
+
+| | Direction | Référence | Poids gzip |
+|---|---|---|---|
+| 1 | Handhold sombre : formulaire nu à gauche, grand panneau de fluide grainé (WebGL2) à droite | Handhold (connexion) | +5,4 Ko |
+| 2 | Handhold clair : la même page en clair, au plus près de la référence | Handhold (connexion) | +5,4 Ko |
+| 3 | Raycast : titre au centre, carte en verre, sept rubans de lumière grainés en diagonale | Raycast (accueil) | +5,7 Ko |
+| 4 | Handhold + l'app : la 1, avec le vrai écran « Aujourd'hui » incliné dans le panneau | Handhold + Linear (accueil) | +8,7 Ko |
+
+---
+
 # Entrée de Kairo, round 2 : moodboard
 
 08/12/2026. Corpus constitué de zéro après le « j'aime 0 » de Ben sur le round 1. Toutes les captures ont été

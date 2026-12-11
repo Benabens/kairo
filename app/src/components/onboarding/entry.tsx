@@ -6,7 +6,7 @@ import { ENTRY_PROMISE, ENTRY_STEPS, type EntryStage } from "./entry-hero/copy";
 /**
  * Cadre de la connexion et du paiement : à gauche ce qui va se passer (l'étape en cours
  * marquée), à droite la carte. La logique reste celle de login/ et abonnement/.
- * Labo « entrée façon hero » (docs/plans/entree-hero.md) : `?hero=e|f|g|h` remplace ce côté
+ * Labo « entrée façon hero » (docs/plans/entree-hero.md) : `?hero=1|2|3|4` remplace ce côté
  * gauche par une des quatre directions ; sans paramètre, rien ne change.
  */
 export function EntryFrame({ stage, children }: { stage: EntryStage; children: ReactNode }) {

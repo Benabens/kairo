@@ -1,5 +1,5 @@
 /**
- * Moteur commun des fonds E, F et G : un seul fragment shader plein écran en WebGL2, sans
+ * Moteur commun des fonds (directions 1 à 4) : un seul fragment shader plein écran en WebGL2, sans
  * dépendance (le triangle vient de gl_VertexID, aucun tampon). Chargé après le premier affichage
  * par chaque direction ; tant qu'il n'a pas rendu sa première image, le fond CSS tient la place.
  *
@@ -18,6 +18,8 @@ type Options = {
   frag: string;
   /** Pixels de rendu par px CSS (avant le plafond du devicePixelRatio). */
   scale?: number;
+  /** Plafond du devicePixelRatio (1,5 par défaut ; 2 quand le grain doit rester fin sur Retina). */
+  maxRatio?: number;
   card: () => Element | null;
   text: () => Element | null;
   /** Valeurs propres à la direction, relues à chaque image. */
@@ -109,7 +111,7 @@ export function startGl(opts: Options): (() => void) | null {
   };
 
   // Un téléphone ou un écran Retina n'ont pas besoin de plus de 1,5 pixel de rendu par px CSS.
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.5) * (opts.scale ?? 1);
+  const ratio = Math.min(window.devicePixelRatio || 1, opts.maxRatio ?? 1.5) * (opts.scale ?? 1);
   const coarse = window.matchMedia("(pointer: coarse)").matches;
   const frameMs = coarse ? 1000 / 30 : 0; // 30 images/s sur téléphone : la batterie avant tout
   let w = 0;
