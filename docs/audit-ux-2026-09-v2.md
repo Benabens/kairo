@@ -1,6 +1,6 @@
 # Audit UX v2 — Kairo, app ⇄ landing, septembre 2026
 
-Passe UX n°2 du 28/09/2026 (brief `PROMPT-UX-PASS-2.md`, demande de Ben : audit + changements, cohérence app ⇄ landing,
+Passe UX n°2 du 28/09/2026 (brief `docs/archive/prompts/PROMPT-UX-PASS-2.md`, demande de Ben : audit + changements, cohérence app ⇄ landing,
 menu « verre dépoli »). Périmètre : l'app en dev local sur données réelles (14 écrans × 2 viewports, dont fiche, contact,
 ⌘K, aide, login, légal, 404) et la landing maquette `mockups/landing/v3/index.html`.
 Captures et mesures : `docs/audit-ux-v2/before/` (commit `258bf66`) et `docs/audit-ux-v2/after/` (commit `622bd42` + landing

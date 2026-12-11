@@ -1,7 +1,7 @@
 # Retours de Ben du 02/11 — épurer, corriger, rendre « normal »
 
 Branche `ux-retours-0211`, aucune migration. Captures : `avant/` (prod, session de Ben, 02/11)
-et `apres/` (build local en démo, 1440 et 390 px). Audit : `PRELAUNCH-AUDIT-2026-11-02-retours.md`.
+et `apres/` (build local en démo, 1440 et 390 px). Audit : `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-11-02-retours.md`.
 
 ## Le bug « Test en ligne passé · aujourd'hui »
 

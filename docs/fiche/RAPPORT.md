@@ -106,7 +106,7 @@ year/season/cycle » et « business / location combinations ».
   Aujourd'hui), ⌘K retirées dessous, page complète depuis la fenêtre, Échap puis Entrée aussitôt, changement d'écran
   sous une fiche, rechargement, introuvable, Pipeline (clic, Cmd + clic, **glisser-déposer toujours bon**), Échéances,
   raccourcis existants (j / s / o de l'Inbox, 1 / 2 / 3, « n »).
-- Audit prelaunch : **prêt, 0 🔴, 0 🟠**, trois 🟡 (`PRELAUNCH-AUDIT-2026-10-21-fiche.md`).
+- Audit prelaunch : **prêt, 0 🔴, 0 🟠**, trois 🟡 (`docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-21-fiche.md`).
 
 ## Relectures (mp-code-review, deux axes)
 

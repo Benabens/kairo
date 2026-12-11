@@ -66,5 +66,5 @@ MCP sur le compte de Ben s'affiche dans Leviers › Veille, plus rien de sourcé
 - 17/11 : plan écrit, exploration faite.
 - 17/11 : étapes 1 à 7 faites — 222 + tests SQL (45 verts), app (tsc, eslint, 1 417 tests, build,
   Chrome 1440 / Playwright 390), sidebar (sous-agent, relue), MCP (`npm run verify` : 688 tests),
-  prelaunch 0 🔴 (`PRELAUNCH-AUDIT-2026-11-17-leviers-veille.md`). Reste l'étape 8 (PR → prod).
+  prelaunch 0 🔴 (`docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-11-17-leviers-veille.md`). Reste l'étape 8 (PR → prod).
 - 17/11 22:35 : PR #181 ouverte, CI · MCP verte (102752dd). **Attente : 222 à appliquer par Cowork** (demande envoyée au pont). Ensuite : fusion #181, `./deploy.sh` depuis `worktrees/deploy`, redéploiement `kairo-mcp`, fiche « Forward Deployed Engineer 2026 » par le MCP, vérification de /leviers/veille et /leviers/vues-en-vrai en prod, worktree supprimé.

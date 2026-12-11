@@ -1,7 +1,7 @@
 # Ouverture des inscriptions — checklist
 
 État au **09/10/2026** au soir, sur `origin/main` a8372db + la branche `opening` (PR #20, brouillon).
-Audit complet : `PRELAUNCH-AUDIT-2026-10-09-ouverture.md`. Simulation : `docs/opening-simulation/rapport.md`.
+Audit complet : `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-09-ouverture.md`. Simulation : `docs/opening-simulation/rapport.md`.
 
 **Rien n'est ouvert.** `kairo_config.signup_open = false` en prod, `KAIRO_SIGNUP_OPEN` absent de
 Vercel, un seul compte (Ben). Rien ne s'ouvre sans le feu vert explicite de Ben.

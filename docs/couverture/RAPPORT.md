@@ -218,7 +218,7 @@ section de Réglages.
 - Revue `mp-code-review` (standards + spec) : relevés traités — garde-fou doctorat sans niveau
   déclaré, copies jamais réunies d'un espace à l'autre, index des alias, définition unique d'une
   copie d'agrégateur, `aria-label` sans rôle, rapport.
-- Audit `prelaunch` : `PRELAUNCH-AUDIT-2026-10-20-couverture.md`.
+- Audit `prelaunch` : `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-20-couverture.md`.
 
 ## 10. Lot 2 — décisions de Ben du 21/10 (branche `couverture-2`)
 

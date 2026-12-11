@@ -40,7 +40,7 @@ avec exclusion explicite et motivée (secrets, jetons, journaux internes), pour 
       prouvés sur base locale) ; corrigé : curseur, exclusions trop larges (journaux des calculs
       exportés), liste blanche `opportunity`, tables filles, politique ; prelaunch : voir plus bas
 - [x] 5. PR #186 ; aucune CI GitHub active sur ce diff → rejoué en local (commentaire de la PR) ;
-      prelaunch 0 🔴 (`PRELAUNCH-AUDIT-2026-11-18-export.md`)
+      prelaunch 0 🔴 (`docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-11-18-export.md`)
 - [x] 6. Fusion (#186, `c0c36086`) + déploiement + 223 en prod (21/11), export réel sur le compte de Ben vérifié (toutes sections)
 
 ## Critère de fin

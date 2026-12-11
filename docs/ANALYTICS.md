@@ -10,7 +10,7 @@ identifiant ni un contenu.
 
 | Marche | Source | Commande / endroit |
 |---|---|---|
-| Visites de la landing, de `/login` (par page, pays, référent) | Vercel Web Analytics (sans cookie, déjà en place, `PRELAUNCH-AUDIT-2026-10-26-analytics.md`) | Vercel › projets `app` et `kairo-landing` › Analytics |
+| Visites de la landing, de `/login` (par page, pays, référent) | Vercel Web Analytics (sans cookie, déjà en place, `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-26-analytics.md`) | Vercel › projets `app` et `kairo-landing` › Analytics |
 | Inscriptions par source (`?ref=`, `utm_*`), onboarding, activée sous 24 h, active à J7 | `launch_stats()` (191) | `select public.launch_stats();` |
 | Inscription → profil rempli → abonnement → offre notée → offre retenue → candidature → assistant connecté → résiliation, **par semaine d'inscription** | `kairo_funnel()` (237) | `cd scraper && bwsr all -- uv run python funnel.py` |
 | Paywall → Checkout ouvert → payé / abandonné | Stripe (sessions Checkout) | même commande (ligne « Stripe Checkout »), ou Stripe › Paiements |

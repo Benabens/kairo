@@ -76,7 +76,7 @@ session. Critère de fin vérifiable en bas.
 | 7 | MCP : 6 outils + copies générées + tests + docs | moi (+ codex pour tests mécaniques si utile) | `npm run verify` |
 | 8 | Aide Claude (`/aide/claude`) : outils + exemple de séance | moi | navigateur |
 | 9 | Import du vault + note `ressources/` | moi | lecture en prod |
-| 10 | prelaunch | moi | rapport `PRELAUNCH-AUDIT-2026-11-16-entretiens-v2.md` |
+| 10 | prelaunch | moi | rapport `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-11-16-entretiens-v2.md` |
 | 11 | PR, CI, migration en prod, déploiement app, redéploiement MCP, vérif navigateur | moi | `gh pr checks`, prod |
 
 Attentes (CI, déploiement) dans la session (`gh pr checks --watch`) ; pas de réveil interne

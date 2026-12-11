@@ -205,7 +205,7 @@ dock bas-centré ≤ 640 px — SEULE exception au « pas de glass », décision
 (tokens partagés, rayons, flash GSAP, glossaire, dock de sections) — maquette, jamais commitée. **Labo de goût `mockups/labo-ux-v2/index.html`
 (10 décisions) : Ben choisit, on applique ensuite.** Déployé le 29/09 avec l'épure (ci-dessous).
 **Épure UX + édition en place du dossier (28-29/09, brief Cowork, session « kairoux », branche `epure` fusionnée, DÉPLOYÉ `a02433c`)** :
-audit `docs/audit-ux-app.md`, captures masquées `docs/captures-epure/{avant,apres}`, prelaunch `PRELAUNCH-AUDIT-2026-09-28-epure.md` (0 🔴 ; O2 corrigé ;
+audit `docs/audit-ux-app.md`, captures masquées `docs/captures-epure/{avant,apres}`, prelaunch `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-09-28-epure.md` (0 🔴 ; O2 corrigé ;
 next 15.5.26, en-têtes de sécurité et restauration Supabase proposés à Ben). Fiche : plus d'id ni de pied de raccourcis ; **UNE action principale par étape**
 (`lib/actions.ts`) + menu « Plus » ; ligne « Étape » unique ; journal hérité replié ; « Lier au Réseau » sur demande. Dossier : **statut RÉEL**
 (`lib/dossier.ts` `dossierSummary` : validé + essai en échec = « À corriger » ; la timeline dérive `prep_needs_human` pareil), une ligne « N champs à régler »,
@@ -229,7 +229,7 @@ gardée pour la structure — rien sans contact, « Lier au Réseau » dans le m
 (02:29 → 02:45) : Cowork a appliqué la 024 en croyant le code renommé déjà dans main, alors qu'il était sur la branche non fusionnée et que la prod tournait
 `a02433c` (`trame_*`). **Règle : avant une migration non additive, vérifier quel COMMIT tourne en prod, pas ce que contient main.** (4) Historique des migrations
 aligné (`supabase migration list --linked` : local = remote 001 → 024 ; la 023 était enregistrée sous un horodatage, la 020 avait un doublon). (5) Prelaunch
-`PRELAUNCH-AUDIT-2026-10-01.md` : 0 bloquant nouveau ; son seul 🔴 (Next 15.5.20) a été fermé dans la foulée par la session « kairoperf » (Next 15.5.26, `4f5418e`, redéployé à part). (6) Poussé : main = origin/main ;
+`docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-01.md` : 0 bloquant nouveau ; son seul 🔴 (Next 15.5.20) a été fermé dans la foulée par la session « kairoperf » (Next 15.5.26, `4f5418e`, redéployé à part). (6) Poussé : main = origin/main ;
 maquettes et briefs terminés commités (`7227a6b`, `5595e9b`) ; `.gitignore` : polices Fontshare, `mockups/labo-ux-v2/` (copies de la vraie app : e-mail et
 contacts réels), sorties du moodboard. **Jamais commité** : `mockups/landing/hero-v2` et ses briefs (session herotypo). Labo UX passe 2 (10 décisions) :
 toujours en attente de l'export de Ben. Pas de session de Ben disponible en headless : la fiche Jane Street a été vérifiée en local sur la base de prod
@@ -248,7 +248,7 @@ deux annonces Greenhouse « Software Engineer — London » (stage `8589868002` 
 même `dedupe_hash`, `ingest.py`), l'URL de l'offre alterne d'un scan à l'autre, le planificateur re-déduisait le formulaire de l'URL du jour et ne
 rapprochait les réponses que par clé (les identifiants de questions diffèrent d'une annonce à l'autre). Le formulaire n'a pas changé ; la « liste des
 52 majeures » venait du rapport d'essai fait sur l'autre annonce. Seul dossier touché (la nuit n'en a réécrit aucun : 29/09 et 01/10 `exit 1` DNS,
-30/09 « à jour »). **Le catalogue n'est PAS corrigé** (changer la clé de dédoublonnage des sources `ats:*` = décision de Ben, `PRELAUNCH-AUDIT-2026-10-01-dossier.md` § 1).
+30/09 « à jour »). **Le catalogue n'est PAS corrigé** (changer la clé de dédoublonnage des sources `ats:*` = décision de Ben, `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-01-dossier.md` § 1).
 (2) **Re-préparer ne détruit plus rien** (`scraper/apply_plan.py`, `apply/planner.py`, tests `tests/test_apply_replan.py` sur les deux schémas réels) :
 un dossier existant reste sur SON formulaire (`dossier.job`, `pinned_job` ; l'écart avec le catalogue est journalisé ; pour changer d'annonce : abandonner
 le dossier dans l'app) ; les réponses de Ben (`edited`, attestations cochées) retrouvent leur question par clé, sinon par **libellé** (unique des deux
@@ -270,7 +270,7 @@ Fiche : Oui / Non = groupe radio (un arrêt de tabulation, flèches sans choisir
 (`aria-describedby`), « À répondre toi-même », « Pré-rempli depuis ton profil local », « Annonce visée : Summer Internship · June-September » sous le
 résumé. Tests : `tests/test_apply_sensitive.py`, `lib/__tests__/dossier.test.mts`, `actions.test.mts`. **À Ben** : ressaisir « How did you hear about
 us? », « Have you interviewed with Jane Street before? », puis la majeure après le prochain essai à blanc (liste relevée sur la page).
-**L'essai à blanc juge la VRAIE page (03/10, brief Cowork, session « kairodossier », audit `PRELAUNCH-AUDIT-2026-10-03-releve.md`)** :
+**L'essai à blanc juge la VRAIE page (03/10, brief Cowork, session « kairodossier », audit `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-03-releve.md`)** :
 l'essai Jane Street du 01/10 disait « écarts : 0 » sur une page fausse (indicatif « +1 » avec « +33 7… » tapé à côté ; « recruiting timelines »,
 majeure et mois de début requis et vides ; le dossier, bâti sur l'API Greenhouse, les disait facultatifs / texte ou ne les avait pas).
 (1) **Téléphone** : formulaire à indicatif séparé → pays de l'indicatif choisi dans la liste, numéro NATIONAL tapé (`FormFiller._fill_phone`) ;
@@ -288,7 +288,7 @@ par un redémarrage, recyclable) — `tests/test_nightly_lock.py`. Tests : `test
 03/10, `tests/fixtures/janestreet_apply_8589868002.html`). Prod : dossier Jane Street corrigé (copie validée du 01/10 dans `dossier_previous`,
 sauvegarde `apply/backups/e6515539-avant-releve-*.json`), réponses de Ben du 03/10 (via Cowork) saisies comme dans la fiche, essai du 03/10 02:45 :
 21 remplis, 0 écart (`apply/captures/e6515539-20261003-024532-before.png`). **À Ben : relire et valider le dossier** (« prêt », pas validé).
-**Pinterest : 12 candidatures stage 2027 préparées (05/10, brief Cowork, session « kairodossier », PR #5 et #6, audit `PRELAUNCH-AUDIT-2026-10-05-pinterest.md`)** :
+**Pinterest : 12 candidatures stage 2027 préparées (05/10, brief Cowork, session « kairodossier », PR #5 et #6, audit `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-05-pinterest.md`)** :
 (1) **Catalogue** — `add_postings.py --board pinterest <ids>` : une ligne `ats:greenhouse:pinterest` PAR identifiant d'annonce (`dedupe.posting_hash`, la clé
 contient l'identifiant : ni fusion par titre + lieu, ni remplacement par la même offre vue sur LinkedIn — 9 doublons LinkedIn restent au catalogue). Le scraper
 quotidien n'est pas touché (Pinterest n'est pas dans `config.yaml`, la clé `ats:*` reste à décider). (2) **Planificateur** (`tests/test_apply_pinterest.py`, 12 schémas
@@ -409,7 +409,7 @@ Contrat : `docs/TENANCY.md` ; application des migrations : `docs/TENANCY-RUNBOOK
 ## 09/10/2026 — Audit d'ouverture des inscriptions (session kpub-tenancy, branche `opening`)
 
 Rien n'a été ouvert : `signup_open` faux, `KAIRO_SIGNUP_OPEN` absent. Livrables :
-`docs/OPENING-CHECKLIST.md` (bloquants, qui, clics de Ben, jour J), `PRELAUNCH-AUDIT-2026-10-09-ouverture.md`,
+`docs/OPENING-CHECKLIST.md` (bloquants, qui, clics de Ben, jour J), `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-09-ouverture.md`,
 `docs/ACCOUNT-DELETION.md`, migration **072** (écrite, testée en local, à appliquer par Cowork),
 `scripts/opening/` (simulation d'inscription de bout en bout, 77 constats).
 

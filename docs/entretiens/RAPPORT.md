@@ -87,7 +87,7 @@ rapprochement deviné) : ensuite, fiche → Candidature → **Rattacher**.
   Entretien si l'entretien était daté après le refus (règle `stepAfterLink`, testée) ; le mot « timeline » à l'écran
   (« parcours ») ; un texte de confidentialité inexact ; un message Postgres brut possible ; les notes et le poste de la
   candidature dans la liste ; URL des captures expirées dans S'entraîner ; duplications.
-- Audit `prelaunch` : `PRELAUNCH-AUDIT-2026-10-19-entretiens.md` — prêt sous conditions, 0 🔴, 2 🟠, 6 🟡.
+- Audit `prelaunch` : `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-19-entretiens.md` — prêt sous conditions, 0 🔴, 2 🟠, 6 🟡.
 - **CI GitHub : non exécutée.** Les trois jobs de la PR #64 sont refusés par GitHub avant de démarrer (« recent account
   payments have failed or your spending limit needs to be increased » — facturation du compte, depuis le 19/10 vers
   17 h 45). Rejouée en local à l'identique de `ci.yml`, sur le dernier commit : Scraper (base neuve, toutes les
