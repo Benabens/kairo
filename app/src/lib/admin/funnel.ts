@@ -64,7 +64,7 @@ type StepKey = "signups" | "onboarded" | "subscribed" | "kept" | "applied" | "as
 
 /** Les marches, dans l'ordre du parcours (`docs/ANALYTICS.md`) ; l'offre notée, automatique, n'en est pas une. */
 export const FUNNEL_STEPS: readonly { key: StepKey; label: string; hint: string }[] = [
-  { key: "signups", label: "Inscrits", hint: "Comptes créés cette semaine-là, toi exclu." },
+  { key: "signups", label: "Inscrits", hint: "Comptes créés sur la période (semaine par semaine dans le tableau), toi exclu." },
   { key: "onboarded", label: "Profil rempli", hint: "Ont fini l’accueil (la page de bienvenue)." },
   { key: "subscribed", label: "Abonnés", hint: "Ont souscrit au moins une fois, même s’ils ont résilié depuis." },
   {
@@ -87,7 +87,8 @@ export interface FunnelStep {
   share: string;
 }
 
-const sum = (weeks: FunnelWeek[], key: keyof FunnelWeek): number => weeks.reduce((s, w) => s + (w[key] as number), 0);
+type CountKey = { [K in keyof FunnelWeek]: FunnelWeek[K] extends number ? K : never }[keyof FunnelWeek];
+const sum = (weeks: FunnelWeek[], key: CountKey): number => weeks.reduce((s, w) => s + w[key], 0);
 
 /** Les six marches sur toute la fenêtre (12 semaines), chacune en part des inscrits. */
 export function funnelSteps(f: Funnel): FunnelStep[] {

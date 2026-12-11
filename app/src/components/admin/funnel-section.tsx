@@ -27,7 +27,7 @@ export function FunnelSection({ funnel, now }: { funnel: Funnel | null; now: Dat
               <span className="sr-only">. {s.hint}</span>
             </span>
             <span className="adm-funnel-bar" aria-hidden="true">
-              {s.count > 0 ? <span style={{ width: `${Math.max(s.ratio * 100, 1)}%` }} /> : null}
+              {s.count > 0 ? <span style={{ width: `${Math.min(100, Math.max(s.ratio * 100, 1))}%` }} /> : null}
             </span>
             <span className="adm-funnel-n">{s.count}</span>
             <span className="adm-funnel-share">{s.key === "signups" ? "" : s.share}</span>
@@ -35,7 +35,8 @@ export function FunnelSection({ funnel, now }: { funnel: Funnel | null; now: Dat
         ))}
       </ol>
       <p className="adm-quiet adm-money-note">
-        Parmi ces inscrits, {plural(aside.payingNow, "paie", "paient")} aujourd’hui et {plural(aside.cancelled, "a résilié", "ont résilié")}. Les
+        Parmi ces inscrits, {plural(aside.payingNow, "a l’accès payant", "ont l’accès payant")} aujourd’hui (mois offerts compris) et{" "}
+        {plural(aside.cancelled, "a résilié", "ont résilié")}. Les
         parts se lisent sur les inscrits ; une semaine récente n’a pas fini son parcours.
       </p>
 

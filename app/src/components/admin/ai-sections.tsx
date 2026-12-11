@@ -151,7 +151,7 @@ export function CapList({ rows }: { rows: CapRow[] }) {
               {eur(usdToEurCents(r.costUsd))} sur {eur(usdToEurCents(r.capUsd))}
             </span>{" "}
             <span className={`health-mark is-${r.state === "cap" ? "fail" : "warn"}`}>
-              {r.state === "cap" ? "au plafond" : `${Math.floor(r.share * 100)} %`}
+              {r.state === "cap" ? "au plafond" : `${Math.floor(r.share * 100)}\u202f%`}
             </span>
           </span>
         </li>

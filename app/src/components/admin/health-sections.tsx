@@ -97,7 +97,7 @@ export function MarginBlock({ margin, now }: { margin: BaseMargin | null; now: D
         {margin.rows.map((r) => (
           <li key={r.key}>
             <span className="hs-meter-label">{r.label}</span>
-            <span className={`hs-meter is-${r.tone}`} role="img" aria-label={`${r.label} : ${r.used} utilisés, ${pace} % du cycle écoulé`}>
+            <span className={`hs-meter is-${r.tone}`} role="img" aria-label={`${r.label} : ${r.used} utilisés, ${pace}\u202f% du cycle écoulé`}>
               <span className="hs-meter-fill" style={{ inlineSize: `${Math.min(100, Math.round(r.ratio * 100))}%` }} />
               <span className="hs-meter-pace" style={{ insetInlineStart: `${pace}%` }} />
             </span>
@@ -112,7 +112,7 @@ export function MarginBlock({ margin, now }: { margin: BaseMargin | null; now: D
           Mode sobre <Mark tone={margin.sober ? "warn" : "none"}>{margin.sober ? "allumé" : "éteint"}</Mark>
         </span>
         <span className="adm-quiet">
-          {pace} % du cycle écoulé, fin le {margin.cycleEnds}
+          {`${pace}\u202f%`} du cycle écoulé, fin le {margin.cycleEnds}
           {margin.at ? <> · relevé {whenLabel(margin.at, now)}</> : null}
         </span>
       </p>

@@ -15,12 +15,12 @@
 .adm-funnel li:first-child { border-top: 1px solid var(--line-soft); }
 .adm-funnel-step { min-width: 0; color: var(--ink-2); }
 .adm-funnel-bar { display: block; height: 6px; }
-.adm-funnel-bar span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.adm-funnel-bar span { display: block; height: 100%; border-radius: 0 var(--r-0) var(--r-0) 0; background: var(--accent); }
 .adm-funnel-n, .adm-funnel-share { text-align: right; font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .adm-funnel-n { color: var(--ink); }
 .adm-funnel-share { color: var(--ink-3); }
 .adm-funnel-weeks .num { line-height: 1.35; }
-.adm-funnel-cell-share { display: block; font-size: 1.05rem; color: var(--ink-3); }
+.adm-funnel-cell-share { display: block; font-size: 1.1rem; color: var(--ink-3); }
 .adm-funnel-recent { font-size: 1.1rem; font-weight: 400; color: var(--ink-3); }
 .adm-funnel-weeks tr.is-recent th time { color: var(--ink-2); }
 
@@ -46,6 +46,8 @@
     border-top: 1px solid var(--line-soft);
   }
   .adm-stack tbody tr:first-child { border-top: 0; }
+  /* Empilée, la table prend sa hauteur : plus de boîte à 320 px (.adm-chart-table) d'où elle déborderait. */
+  .adm-stack, .adm-chart-table .stats-scroll.adm-stack { max-height: none; }
   .adm-stack tbody th, .adm-stack tbody td { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left; }
   .adm-stack td[data-label]::before { content: attr(data-label) " "; font-family: var(--font-ui); font-size: 1.1rem; color: var(--ink-3); }
   .adm-stack .num { font-size: 1.15rem; }
