@@ -66,6 +66,22 @@ export function railwayProblems(services: RailwayService[], expectedCrons: strin
   return problems;
 }
 
+/**
+ * Âge du dernier passage de chaque cron, en minutes (`kairo_backup_age_min`…) : l'administration
+ * (onglet Santé) le lit dans `sentinel_run` pour dater la sauvegarde et la veille des modèles,
+ * qui n'écrivent rien d'autre en base. Ni service continu, ni cron jamais lancé.
+ */
+export function cronAgeMetrics(services: RailwayService[], now: Date): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of services) {
+    if (!s.cronSchedule || !s.lastRunAt) continue;
+    const key = `${s.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_age_min`;
+    if (key.length > 40) continue;
+    out[key] = Math.min(3_600_000, Math.max(0, Math.floor((now.getTime() - s.lastRunAt.getTime()) / 60_000)));
+  }
+  return out;
+}
+
 async function gql<T>(fetchFn: Fetch, token: string, query: string, variables: Record<string, unknown>): Promise<T> {
   const res = await fetchFn(RAILWAY_API, {
     method: "POST",
@@ -154,11 +170,13 @@ export async function crons(run: RunContext, fetchFn: Fetch = fetch): Promise<St
   }
   try {
     const list = await readRailway(fetchFn, cfg.railway);
-    const problems = railwayProblems(list, cfg.expectedCrons, new Date());
+    const now = new Date();
+    const problems = railwayProblems(list, cfg.expectedCrons, now);
+    const metrics = cronAgeMetrics(list, now);
     const ms = Date.now() - t0;
-    if (problems.length) return { id: "crons", status: "fail", ms, detail: problems.join(" ; ") };
+    if (problems.length) return { id: "crons", status: "fail", ms, detail: problems.join(" ; "), metrics };
     const n = list.filter((s) => s.cronSchedule).length;
-    return { id: "crons", status: "ok", ms, detail: `${list.length} services, ${n} crons à l'heure.` };
+    return { id: "crons", status: "ok", ms, detail: `${list.length} services, ${n} crons à l'heure.`, metrics };
   } catch (err) {
     // API Railway muette ou jeton refusé : à regarder, pas une panne de Kairo.
     return {

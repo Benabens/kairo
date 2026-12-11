@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { previousRun } from "./cron.js";
-import { CRON_GRACE_MS, type RailwayService, railwayProblems } from "./steps/services.js";
+import { CRON_GRACE_MS, cronAgeMetrics, type RailwayService, railwayProblems } from "./steps/services.js";
 
 const at = (iso: string) => new Date(iso);
 
@@ -55,5 +55,34 @@ describe("état Railway", () => {
 
   it("un cron attendu absent du projet est signalé", () => {
     assert.deepEqual(railwayProblems([], ["kairo-season"], now), ["kairo-season absent du projet Railway"]);
+  });
+});
+
+describe("âge du dernier passage de chaque cron (lu par l'administration › Santé)", () => {
+  const now = at("2026-12-05T12:00:00Z");
+  const svc = (name: string, schedule: string | null, last: string | null): RailwayService => ({
+    name,
+    cronSchedule: schedule,
+    latestStatus: "SUCCESS",
+    lastRunAt: last ? at(last) : null,
+  });
+
+  it("en minutes, un nom par cron (tirets → soulignés) ; ni service continu ni cron jamais lancé", () => {
+    assert.deepEqual(
+      cronAgeMetrics(
+        [
+          svc("kairo-backup", "40 2 * * *", "2026-12-05T02:40:05Z"),
+          svc("kairo-models-watch", "23 5 * * 1", "2026-11-30T05:23:00Z"),
+          svc("kairo-mcp", null, null),
+          svc("kairo-season", "23 8 * * *", null),
+        ],
+        now,
+      ),
+      { kairo_backup_age_min: 559, kairo_models_watch_age_min: 7597 },
+    );
+  });
+
+  it("un passage daté dans le futur (horloges) compte pour 0", () => {
+    assert.deepEqual(cronAgeMetrics([svc("kairo-scan", "0 6 * * *", "2026-12-05T12:03:00Z")], now), { kairo_scan_age_min: 0 });
   });
 });
