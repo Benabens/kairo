@@ -264,11 +264,20 @@ function readQuota(q: Obj | null): QuotaFacts | null {
   return { sober: q.sober_mode === true, at: str(q.at), cycle: str(q.cycle), last };
 }
 
-export const SWITCHES: readonly { name: SwitchName; label: string; /** Dans une phrase. */ the: string; off: string; on: string }[] = [
-  { name: "scan", label: "Recherche d’offres", the: "la recherche d’offres", off: "plus aucune passe ne lit les sites, le bouton « Scanner » se tait", on: "les passes reprennent à leur prochain créneau" },
-  { name: "ai_scoring", label: "Notation par l’IA", the: "la notation par l’IA", off: "plus aucun travail d’IA ne part, ceux en file attendent", on: "les travaux en file repartent" },
-  { name: "gmail_sync", label: "Courrier", the: "la lecture du courrier", off: "la lecture de Gmail et les nouvelles connexions s’arrêtent", on: "la lecture de Gmail reprend" },
-  { name: "mcp_write", label: "Écritures de Claude", the: "les écritures de Claude", off: "Claude lit encore Kairo mais n’y écrit plus rien", on: "Claude peut de nouveau écrire dans Kairo" },
+export const SWITCHES: readonly {
+  name: SwitchName;
+  label: string;
+  /** Dans une phrase. */
+  the: string;
+  /** « coupée », accordé au libellé. */
+  cut: string;
+  off: string;
+  on: string;
+}[] = [
+  { name: "scan", label: "Recherche d’offres", the: "la recherche d’offres", cut: "coupée", off: "plus aucune passe ne lit les sites, le bouton « Scanner » se tait", on: "les passes reprennent à leur prochain créneau" },
+  { name: "ai_scoring", label: "Notation par l’IA", the: "la notation par l’IA", cut: "coupée", off: "plus aucun travail d’IA ne part, ceux en file attendent", on: "les travaux en file repartent" },
+  { name: "gmail_sync", label: "Courrier", the: "la lecture du courrier", cut: "coupé", off: "la lecture de Gmail et les nouvelles connexions s’arrêtent", on: "la lecture de Gmail reprend" },
+  { name: "mcp_write", label: "Écritures de Claude", the: "les écritures de Claude", cut: "coupées", off: "Claude lit encore Kairo mais n’y écrit plus rien", on: "Claude peut de nouveau écrire dans Kairo" },
 ];
 
 function readSwitches(list: unknown[]): SwitchRow[] {
@@ -406,6 +415,8 @@ const SOBER_AT = 0.8;
 
 export interface BaseMargin {
   headline: string;
+  /** La pire mesure seule (« 38 % »), le chiffre de la section. */
+  used: string;
   rows: { key: string; label: string; ratio: number; used: string; projected: string; tone: "ok" | "warn" | "fail" }[];
   /** Part du cycle écoulée (0 à 1). */
   cycleElapsed: number;
@@ -431,8 +442,10 @@ export function baseMargin(q: QuotaFacts | null, now: Date): BaseMargin | null {
   const start = q.cycle ? new Date(`${q.cycle}T00:00:00Z`) : null;
   const end = start ? new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, start.getUTCDate())) : null;
   const elapsed = start && end ? Math.min(1, Math.max(0, (now.getTime() - start.getTime()) / (end.getTime() - start.getTime()))) : 0;
+  const used = PCT.format(Math.max(...rows.map((r) => r.ratio)));
   return {
-    headline: `${PCT.format(Math.max(...rows.map((r) => r.ratio)))} du quota utilisé`,
+    headline: `${used} du quota utilisé`,
+    used,
     rows,
     cycleElapsed: elapsed,
     cycleEnds: end ? SHORT.format(end) : "—",
@@ -456,3 +469,39 @@ export const DELETION_WINDOW_MS = 15 * 60_000;
 export function deletionRows(list: Deletion[], now: Date): (Deletion & { state: "En cours" | "Arrêtée" })[] {
   return list.map((d) => ({ ...d, state: now.getTime() - new Date(d.startedAt).getTime() <= DELETION_WINDOW_MS ? "En cours" : "Arrêtée" }));
 }
+
+// ---------------------------------------------------------------------------------------------
+// La phrase de tête
+// ---------------------------------------------------------------------------------------------
+const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
+
+/** Ce qui ne va pas, en une phrase : rouge si quelque chose est cassé ou coupé, orange s'il faut regarder. */
+export function healthReading(hl: Health, now: Date): { tone: "ok" | "warn" | "fail"; text: string } {
+  // Dans l'ordre de la page : tâches, file, échecs, base, interrupteurs, support.
+  const issues: { text: string; fail: boolean }[] = [];
+  const states = hl.tasks.map((t) => ({ t, state: taskState(TASKS.find((x) => x.key === t.key)!, t, now) }));
+  for (const { t, state } of states) {
+    if (state === "late") issues.push({ text: `${t.label} en retard`, fail: true });
+    if (state === "never") issues.push({ text: `${t.label} jamais vue`, fail: false });
+  }
+  if (hl.queue?.stuck) issues.push({ text: plural(hl.queue.stuck, "travail bloqué", "travaux bloqués"), fail: true });
+  else if (hl.queue && queueTone(hl.queue, now) === "warn") issues.push({ text: "la file attend depuis plus d’une heure", fail: false });
+  if (hl.failed.total) issues.push({ text: plural(hl.failed.total, "échec sur 14 jours", "échecs sur 14 jours"), fail: false });
+  if (hl.quota?.sober) issues.push({ text: "mode sobre allumé", fail: false });
+  for (const sw of hl.switches ?? []) {
+    if (!sw.enabled) issues.push({ text: `${sw.label} ${SWITCHES.find((x) => x.name === sw.name)?.cut ?? "coupé"}`, fail: true });
+  }
+  const stopped = deletionRows(hl.support?.deletions ?? [], now).filter((d) => d.state === "Arrêtée").length;
+  if (stopped) issues.push({ text: plural(stopped, "suppression arrêtée", "suppressions arrêtées"), fail: true });
+  if (issues.length) {
+    return { tone: issues.some((i) => i.fail) ? "fail" : "warn", text: `À regarder : ${issues.map((i) => i.text).join(", ")}.` };
+  }
+  const unknown = states.filter((x) => x.state === "unknown").length;
+  if (unknown) {
+    return { tone: "ok", text: `Rien à signaler sur ce qui est relevé ; ${plural(unknown, "tâche n’est pas vérifiée", "tâches ne sont pas vérifiées")} ici.` };
+  }
+  return { tone: "ok", text: "Tout tourne : les six tâches sont passées à l’heure, rien n’attend." };
+}
+
+/** Les erreurs de l'app, du MCP et de la sentinelle : Sentry (org `benabens`), sans jeton. */
+export const SENTRY_ISSUES_URL = "https://benabens.sentry.io/issues/?statsPeriod=24h";

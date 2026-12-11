@@ -214,6 +214,7 @@ describe("readHealth › marge de la base", () => {
   it("38 % du quota utilisé (la pire mesure), projeté à 71 % : à surveiller", () => {
     const m = h.baseMargin(h.readHealth({ quota }, null).quota, NOW)!;
     assert.equal(sp(m.headline), "38 % du quota utilisé");
+    assert.equal(sp(m.used), "38 %");
     assert.deepEqual(
       m.rows.map((r) => [r.label, sp(r.used), sp(r.projected), r.tone]),
       [
@@ -324,5 +325,54 @@ describe("switchPreview : chaque interrupteur dans une phrase juste", () => {
   it("courrier et écritures de Claude", () => {
     assert.equal(h.switchPreview("gmail_sync", false), "Couper la lecture du courrier : la lecture de Gmail et les nouvelles connexions s’arrêtent. Effet en une minute au plus.");
     assert.equal(h.switchPreview("mcp_write", false), "Couper les écritures de Claude : Claude lit encore Kairo mais n’y écrit plus rien. Effet en une minute au plus.");
+  });
+});
+
+describe("healthReading : la phrase de tête", () => {
+  // Toutes les tâches passées à leur dernier créneau (09:14 UTC le vendredi 11/12).
+  const onTime: Record<string, string> = {
+    scan: "2026-12-11T06:00:20Z",
+    season: "2026-12-11T08:23:10Z",
+    digest: "2026-12-11T08:15:30Z",
+    backup: "2026-12-11T02:40:05Z",
+    models: "2026-12-07T05:23:00Z",
+    sentinel: "2026-12-11T08:17:00Z",
+  };
+  const base = (over: Partial<Record<string, unknown>> = {}) => ({
+    complete: true,
+    tasks: h.TASKS.map((t) => ({ key: t.key, label: t.label, cron: t.cron, lastRunAt: onTime[t.key], known: true, flagged: false })),
+    queue: { waiting: 0, oldestAt: null, running: 0, stuck: 0, tone: "ok" as const },
+    failed: { rows: [], total: 0 },
+    quota: { sober: false, at: null, cycle: "2026-11-13", last: [] },
+    switches: h.SWITCHES.map((s) => ({ name: s.name, label: s.label, enabled: true, reason: null, updatedAt: null })),
+    support: { deletions: [], blocked: [] },
+    ...over,
+  });
+
+  it("rien à signaler → « Tout tourne », ton calme", () => {
+    assert.deepEqual(h.healthReading(base(), NOW), { tone: "ok", text: "Tout tourne : les six tâches sont passées à l’heure, rien n’attend." });
+  });
+
+  it("une tâche en retard, deux travaux bloqués, un interrupteur coupé → la liste, ton rouge", () => {
+    const tasks = base().tasks.map((t) => (t.key === "backup" ? { ...t, lastRunAt: "2026-12-10T02:40:00Z" } : t));
+    const switches = base().switches.map((s) => (s.name === "ai_scoring" ? { ...s, enabled: false } : s));
+    const r = h.healthReading(base({ tasks, switches, queue: { waiting: 3, oldestAt: "2026-12-11T09:00:00Z", running: 0, stuck: 2, tone: "warn" } }), NOW);
+    assert.deepEqual(r, { tone: "fail", text: "À regarder : Sauvegarde en retard, 2 travaux bloqués, Notation par l’IA coupée." });
+  });
+
+  it("des échecs et le mode sobre seuls → ton orange", () => {
+    const r = h.healthReading(
+      base({ failed: { rows: [{ kind: "network", label: "Réseau", count: 4, ids: [] }], total: 4 }, quota: { sober: true, at: null, cycle: null, last: [] } }),
+      NOW,
+    );
+    assert.deepEqual(r, { tone: "warn", text: "À regarder : 4 échecs sur 14 jours, mode sobre allumé." });
+  });
+
+  it("des tâches sans relevé (base sans la 248) : dit qu'elles ne sont pas vérifiées", () => {
+    const tasks = base().tasks.map((t) => (t.key === "backup" || t.key === "models" ? { ...t, lastRunAt: null, known: false } : t));
+    assert.deepEqual(h.healthReading(base({ tasks }), NOW), {
+      tone: "ok",
+      text: "Rien à signaler sur ce qui est relevé ; 2 tâches ne sont pas vérifiées ici.",
+    });
   });
 });

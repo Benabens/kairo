@@ -1,49 +1,116 @@
-import { ago } from "@/lib/admin/admin-core";
-import { readOverview } from "@/lib/admin/morning";
-import { adminSupabase, loadOverview } from "@/lib/admin/server";
-import { formatDateTime } from "@/lib/format";
+import { baseMargin, healthReading, queueTone, SENTRY_ISSUES_URL } from "@/lib/admin/health";
+import { adminSupabase, loadHealth } from "@/lib/admin/server";
 import { AdminHeader } from "@/components/admin/admin-tabs";
+import { FailureGroups, SwitchList } from "@/components/admin/health-actions";
+import { BlockedList, DeletionsList, MarginBlock, QueueFigures, TasksTable } from "@/components/admin/health-sections";
+import { JobsTable } from "@/components/admin/jobs-table";
+import "@/styles/admin-sante.css";
 
 export const dynamic = "force-dynamic";
 
-/** Santé : l'état relevé par la vue d'ensemble (sentinelle, scan, quota, travaux). Refonte à venir. */
+/**
+ * Santé : les tâches planifiées (relevées par la sentinelle et la base, jamais chez Railway), la file
+ * de l'IA et ses échecs par cause, la marge de la base, les interrupteurs, puis le support (suppressions,
+ * comptes suspendus) et le lien vers Sentry. Deux appels en parallèle (`loadHealth`).
+ */
 export default async function AdminHealthPage() {
   const sb = await adminSupabase();
   const now = new Date();
-  const m = readOverview(await loadOverview(sb));
-  const s = m.health.sentinel;
-
-  const rows: { label: string; value: string; tone: "ok" | "warn" | "fail" | "none"; at?: string | null }[] = [
-    {
-      label: "Sentinelle",
-      value: !s ? "aucun passage relevé" : s.ok ? "passée" : `en panne, ${s.failed} étape${s.failed > 1 ? "s" : ""} en échec`,
-      tone: !s ? "none" : s.ok ? "ok" : "fail",
-      at: s?.at,
-    },
-    { label: "Dernier scan des offres", value: m.health.lastScanAt ? ago(m.health.lastScanAt, now) : "aucun relevé", tone: "none", at: m.health.lastScanAt },
-    { label: "Mode sobre", value: m.health.soberMode ? "allumé (quota proche)" : "éteint", tone: m.health.soberMode ? "warn" : "ok" },
-    { label: "Travaux d’IA en échec (14 jours)", value: String(m.jobsFailed), tone: m.jobsFailed ? "fail" : "ok" },
-    { label: "Travaux d’IA bloqués", value: String(m.jobsStuck), tone: m.jobsStuck ? "warn" : "ok" },
-  ];
+  const { health, jobs } = await loadHealth(sb);
+  const reading = healthReading(health, now);
+  const tone = health.queue ? queueTone(health.queue, now) : "ok";
 
   return (
-    <main className="adm">
-      <AdminHeader title="Santé" current="sante" />
-      <dl className="adm-health">
-        {rows.map((r) => (
-          <div key={r.label}>
-            <dt>{r.label}</dt>
-            <dd>
-              <span className={`health-mark${r.tone === "none" ? "" : ` is-${r.tone}`}`}>{r.value}</span>
-              {r.at ? (
-                <time dateTime={r.at} className="adm-quiet">
-                  {formatDateTime(r.at)}
-                </time>
-              ) : null}
-            </dd>
+    <main className="adm hs">
+      <AdminHeader title="Santé" current="sante" sub="Heures de Zurich." />
+
+      <p className={`adm-reading hs-reading is-${reading.tone}`} role="status">
+        {reading.text}
+      </p>
+
+      <section className="adm-am-sect" aria-labelledby="hs-tasks">
+        <div className="adm-am-head">
+          <h2 id="hs-tasks">Tâches du jour</h2>
+          <span>relevées par la base et le contrôle horaire</span>
+        </div>
+        <TasksTable tasks={health.tasks} now={now} />
+      </section>
+
+      <section className="adm-am-sect" aria-labelledby="hs-queue">
+        <div className="adm-am-head">
+          <h2 id="hs-queue">Travaux en attente</h2>
+          <span>IA, tous comptes</span>
+        </div>
+        <QueueFigures queue={health.queue} failed={health.failed.total} tone={tone} now={now} />
+        <h3 className="adm-h3 hs-h3">Échecs par cause</h3>
+        <FailureGroups rows={health.failed.rows} total={health.failed.total} replayable={health.complete} />
+      </section>
+
+      <div className="adm-money-split">
+        <section className="adm-am-sect" aria-labelledby="hs-margin">
+          <div className="adm-am-head">
+            <h2 id="hs-margin">Marge de la base</h2>
+            <span>quota mensuel de Supabase</span>
           </div>
-        ))}
-      </dl>
+          <MarginBlock margin={baseMargin(health.quota, now)} now={now} />
+        </section>
+
+        <section className="adm-am-sect" aria-labelledby="hs-switches">
+          <div className="adm-am-head">
+            <h2 id="hs-switches">Interrupteurs</h2>
+            <span>effet en une minute au plus</span>
+          </div>
+          {health.switches ? (
+            <SwitchList switches={health.switches} now={now.toISOString()} writable={health.complete} />
+          ) : (
+            <p className="adm-quiet hs-note">Les interrupteurs ne sont pas encore lisibles ici (migration 248).</p>
+          )}
+        </section>
+      </div>
+
+      <div className="adm-money-split">
+        <section className="adm-am-sect" aria-labelledby="hs-deletions">
+          <div className="adm-am-head">
+            <h2 id="hs-deletions">Suppressions de compte</h2>
+            <span>en cours ou arrêtées</span>
+          </div>
+          <DeletionsList list={health.support?.deletions ?? null} now={now} />
+        </section>
+
+        <section className="adm-am-sect" aria-labelledby="hs-blocked">
+          <div className="adm-am-head">
+            <h2 id="hs-blocked">Comptes suspendus</h2>
+            <span>et leur raison</span>
+          </div>
+          <BlockedList list={health.support?.blocked ?? null} now={now} />
+        </section>
+      </div>
+
+      <section className="adm-am-sect" aria-labelledby="hs-errors">
+        <div className="adm-am-head">
+          <h2 id="hs-errors">Erreurs</h2>
+          <span>app, MCP et contrôle horaire</span>
+        </div>
+        <p className="hs-note">
+          Les plantages et leurs traces sont dans Sentry.{" "}
+          <a className="hs-out" href={SENTRY_ISSUES_URL} target="_blank" rel="noopener noreferrer">
+            Ouvrir Sentry <span aria-hidden="true">↗</span>
+            <span className="sr-only"> (nouvel onglet)</span>
+          </a>
+        </p>
+      </section>
+
+      <section className="adm-sect" aria-labelledby="hs-jobs">
+        <div className="adm-sect-head">
+          <h2 id="hs-jobs">Le détail des travaux</h2>
+          <p>En échec depuis 14 jours ou bloqués, un par un.</p>
+        </div>
+        {jobs.length === 0 ? (
+          <p className="block-empty">Aucun travail en échec ni bloqué sur les 14 derniers jours.</p>
+        ) : (
+          <JobsTable jobs={jobs} now={now.toISOString()} showAccount />
+        )}
+      </section>
     </main>
   );
 }
