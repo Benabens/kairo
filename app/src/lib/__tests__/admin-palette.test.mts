@@ -77,6 +77,11 @@ describe("rankAccounts : recherche de compte", () => {
     assert.equal(p.searchable("le"), true);
   });
 
+  it("un compte trouvé par son nom (pas son adresse) reste dans la liste", () => {
+    const bob = { id: "4", email: "b.m@example.org", name: "Bob Martin", isOwner: false, blocked: false };
+    assert.deepEqual(p.rankAccounts("martin", [bob]).map((a) => a.id), ["4"]);
+  });
+
   it("aucun compte ne correspond → liste vide", () => {
     assert.deepEqual(p.rankAccounts("xyz", accounts), []);
   });

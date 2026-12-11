@@ -11,6 +11,8 @@ import { ADMIN_HREF } from "./morning";
 export interface PaletteAccount {
   id: string;
   email: string | null;
+  /** Le nom donné à l'inscription (Google), s'il y en a un. */
+  name?: string | null;
   isOwner: boolean;
   blocked: boolean;
 }
@@ -88,10 +90,10 @@ export function searchable(query: string): boolean {
   return query.trim().length >= SEARCH_MIN_CHARS;
 }
 
-/** Les comptes trouvés (déjà filtrés par la base), dans l'ordre de la saisie ; 8 au plus. */
+/** Les comptes trouvés (déjà filtrés par la base, adresse ou nom), dans l'ordre de la saisie ; 8 au plus. */
 export function rankAccounts<T extends PaletteAccount>(query: string, accounts: T[]): T[] {
   if (!searchable(query)) return [];
-  return rank(accounts, query, (a) => a.email ?? "").slice(0, SEARCH_LIMIT);
+  return rank(accounts, query, (a) => `${a.email ?? ""} ${a.name ?? ""}`).slice(0, SEARCH_LIMIT);
 }
 
 export type Plan =
@@ -141,6 +143,8 @@ export function planAction(key: ActionKey, account: PaletteAccount | null, ctx: 
         preview: `Le compte retrouve Kairo dès sa prochaine page. ${JOURNAL}`,
         confirm: "Rendre l’accès",
       };
+    default:
+      return { kind: "refused", message: "Action inconnue." };
   }
 }
 

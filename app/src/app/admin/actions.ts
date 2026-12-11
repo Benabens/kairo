@@ -12,7 +12,9 @@ import { redirect } from "next/navigation";
 import { confirmationMatches, type DeleteStep } from "@/lib/account-delete";
 import { deleteAccountAsOwner } from "@/lib/account-delete-server";
 import { giftMonths, REPLAY_MESSAGES } from "@/lib/admin/admin-core";
-import { ownerClient } from "@/lib/admin/server";
+import type { Health, SwitchName } from "@/lib/admin/health";
+import type { PaletteAccount } from "@/lib/admin/palette";
+import { loadFailures, ownerClient, searchAccounts } from "@/lib/admin/server";
 import { giftMonthsTo } from "@/lib/admin/stripe-admin";
 import { billingEnabled } from "@/lib/billing-server";
 import { logEvent } from "@/lib/log";
@@ -46,6 +48,77 @@ export async function replayJobAction(jobId: string): Promise<ActionResult> {
   // Pas de nouveau rendu : la ligne garde « Remis en file. » sous les yeux (rechargée, elle quitterait
   // la liste des travaux à surveiller sans que rien ne le dise).
   return { ok: outcome === "requeued", message: REPLAY_MESSAGES[outcome] ?? FAILED.message };
+}
+
+/** Rejouer plusieurs travaux (une cause, ou tous les échecs) : la même RPC que pour un seul, qui
+ *  journalise chaque reprise ; dix à la fois. */
+const REPLAY_MAX = 300;
+
+export async function replayJobsAction(jobIds: string[]): Promise<ActionResult> {
+  const ids = [...new Set(jobIds)].filter((id) => UUID.test(id)).slice(0, REPLAY_MAX);
+  if (ids.length === 0) return { ok: false, message: "Aucun travail à rejouer." };
+  const sb = await ownerClient();
+  if (!sb) return REFUSED;
+  const counts: Record<string, number> = {};
+  for (let i = 0; i < ids.length; i += 10) {
+    const batch = await Promise.all(ids.slice(i, i + 10).map((id) => sb.rpc("admin_job_replay", { p_job: id })));
+    for (const r of batch) {
+      const key = r.error ? "error" : String(r.data);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+  }
+  if (counts.error) logEvent("warn", "admin.replay_many_failed", { n: counts.error });
+  revalidatePath("/admin/sante");
+  const n = counts.requeued ?? 0;
+  const done = (counts.not_replayable ?? 0) + (counts.not_found ?? 0);
+  const rest = [
+    counts.no_access ? `${counts.no_access} sans accès` : null,
+    counts.already_open ? `${counts.already_open} déjà en file` : null,
+    done ? `${done} terminé${done > 1 ? "s" : ""} ou disparu${done > 1 ? "s" : ""}` : null,
+    counts.error ? `${counts.error} en erreur` : null,
+  ].filter(Boolean);
+  const head = n === 0 ? "Aucun travail remis en file" : `${n} ${n > 1 ? "travaux remis" : "travail remis"} en file`;
+  return { ok: n > 0, message: `${head}${rest.length ? ` ; ${rest.join(", ")}` : ""}.` };
+}
+
+const SWITCH_NAMES: readonly SwitchName[] = ["scan", "ai_scoring", "gmail_sync", "mcp_write"];
+
+/** Coupe ou rallume un interrupteur (`admin_switch_set`, 248, qui journalise). */
+export async function setSwitchAction(name: string, enabled: boolean): Promise<ActionResult> {
+  if (!SWITCH_NAMES.includes(name as SwitchName) || typeof enabled !== "boolean") return FAILED;
+  const sb = await ownerClient();
+  if (!sb) return REFUSED;
+  const { error } = await sb.rpc("admin_switch_set", { p_name: name, p_enabled: enabled });
+  if (error) {
+    logEvent("warn", "admin.switch_failed", { code: error.code });
+    return error.code === "PGRST202" ? { ok: false, message: "La base n’a pas encore cette commande (migration 248)." } : FAILED;
+  }
+  revalidatePath("/admin/sante");
+  return { ok: true, message: enabled ? "Rallumé. Effet en une minute au plus." : "Coupé. Effet en une minute au plus." };
+}
+
+/** Palette : les comptes qui répondent à la saisie (un appel, 8 au plus). */
+export async function searchAccountsAction(query: string): Promise<PaletteAccount[]> {
+  if (typeof query !== "string") return [];
+  const sb = await ownerClient();
+  if (!sb) return [];
+  try {
+    return await searchAccounts(sb, query);
+  } catch {
+    logEvent("warn", "admin.search_failed", {});
+    return [];
+  }
+}
+
+/** Palette : les échecs par cause, lus au moment de « Rejouer les échecs ». */
+export async function failuresAction(): Promise<Health["failed"] | null> {
+  const sb = await ownerClient();
+  if (!sb) return null;
+  try {
+    return await loadFailures(sb);
+  } catch {
+    return null;
+  }
 }
 
 export async function blockAccountAction(userId: string, reason: string): Promise<ActionResult> {

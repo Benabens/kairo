@@ -154,6 +154,8 @@ describe("libellés", () => {
     assert.equal(auditLabel("gift_months", { months: 1, mode: "trial" }), "1 mois offert (abonnement offert)");
     assert.equal(auditLabel("job_replay", { kind: "rescore" }), "Travail rejoué : Notation des offres");
     assert.equal(auditLabel("block", {}), "Accès suspendu");
+    assert.equal(auditLabel("switch_set", { name: "ai_scoring", enabled: false }), "Interrupteur coupé : Notation par l’IA");
+    assert.equal(auditLabel("switch_set", { name: "scan", enabled: true }), "Interrupteur rallumé : Recherche d’offres");
   });
 });
 
