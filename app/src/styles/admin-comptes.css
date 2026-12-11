@@ -4,6 +4,8 @@
    Panneau : 440 px à droite (la liste reste visible dès 1024 px), superposé avec un voile entre
    640 et 1023 px, plein écran en dessous. Glissement de 200 ms, sec en mouvement réduit. */
 
+.acc-main { min-width: 0; }
+
 /* --------------------------------------------------------------------------------------------- */
 /* Totaux, vues, recherche                                                                        */
 /* --------------------------------------------------------------------------------------------- */
@@ -30,7 +32,7 @@
   gap: 10px 16px;
   margin-bottom: 8px;
 }
-.acc-views { display: flex; flex-wrap: wrap; gap: 4px; }
+.acc-views { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-width: 100%; }
 .acc-view {
   display: inline-flex;
   align-items: center;
@@ -94,7 +96,7 @@
 .acc-row[aria-current="true"] { background: var(--bg-raised); }
 .acc-row:has(.acc-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .acc-table tbody th { font-weight: 500; }
-.acc-link { color: var(--ink); text-decoration: none; }
+.acc-link { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ink); text-decoration: none; }
 .acc-link:focus-visible { outline: none; }
 .acc-table time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .acc-quiet { color: var(--ink-4); }
@@ -193,8 +195,8 @@
 }
 .acc-panel-id { min-width: 0; }
 .acc-panel-head h2 { margin: 0; font-size: 1.7rem; font-weight: 600; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; }
+/* Titre focalisé par programme (ouverture de la fiche) : pas un contrôle, pas d'anneau. */
 .acc-panel-head h2:focus { outline: none; }
-.acc-panel-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-0); }
 .acc-panel-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 0; font-size: 1.2rem; line-height: 1.45; color: var(--ink-3); }
 .acc-close { flex: none; gap: 8px; }
 .acc-close kbd { border-color: var(--line-soft); }
@@ -204,7 +206,6 @@
 
 .acc-actions { border-bottom: 1px solid var(--line-soft); padding: 12px 0; }
 .acc-actbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.acc-actbar-end { margin-left: auto; }
 .acc-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .acc-form p { margin: 0 0 10px; font-size: 1.2rem; line-height: 1.5; color: var(--ink-3); }
 .acc-form > .field-in { height: 30px; font-size: 1.25rem; }
@@ -217,7 +218,8 @@
 .acc-facts > div { min-width: 0; padding: 10px 0 11px; border-bottom: 1px solid var(--line-soft); }
 .acc-facts dt { font-size: 1.15rem; color: var(--ink-3); }
 .acc-facts dd { margin: 2px 0 0; font-size: 1.45rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
-.acc-facts .is-fail dd { color: var(--danger); }
+/* Marge négative : même ton que le signal « En perte ». */
+.acc-facts .is-warn dd { color: var(--warn); }
 .acc-panel-signals { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 
 .acc-panel-sect h3 { margin: 22px 0 8px; font-size: 1.3rem; font-weight: 600; color: var(--ink-2); }
@@ -322,12 +324,14 @@
 
   .acc-table, .acc-table tbody { display: block; }
   .acc-table thead { display: none; }
+  /* Deux lignes : l'adresse et le signal ; l'abonnement, l'activité et le revenu. Le coût d'IA
+     reste dans la fiche (trois chiffres sur 358 px ne tiennent pas). */
   .acc-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "email email signal signal"
-      "abo act ia rev";
+      "email email signal"
+      "abo act rev";
     align-items: center;
     gap: 2px 12px;
     padding: 9px 0;
@@ -337,19 +341,20 @@
   .acc-row > .acc-col-signal { grid-area: signal; justify-self: end; }
   .acc-row > .acc-col-abonnement { grid-area: abo; min-width: 0; }
   .acc-row > .acc-col-activite { grid-area: act; }
-  .acc-row > .acc-col-ia { grid-area: ia; }
+  .acc-row > .acc-col-ia { display: none; }
   .acc-row > .acc-col-revenu { grid-area: rev; }
   .acc-row > td { font-size: 1.15rem; color: var(--ink-3); }
   .acc-row > .acc-col-adresse { font-size: 1.35rem; }
   .acc-col-abonnement, .acc-col-activite, .acc-col-ia, .acc-col-revenu, .acc-col-signal { width: auto; }
   .acc-m-label { display: inline; color: var(--ink-4); }
   .acc-keys { display: none; }
+  .acc-close kbd { display: none; }
 }
 
 @media (pointer: coarse) {
-  .acc-keys { display: none; }
+  .acc-keys, .acc-close kbd { display: none; }
   .acc-view { height: 36px; }
-  .acc-actbar .btn, .acc-form-row .btn { min-height: 40px; }
+  .acc-actbar .btn, .acc-form-row .btn, .acc-sortbtn { min-height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

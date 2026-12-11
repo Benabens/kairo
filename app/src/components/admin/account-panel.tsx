@@ -35,7 +35,7 @@ function Timeline({ entries, now }: { entries: TimelineEntry[]; now: Date }) {
   );
 }
 
-function Fact({ label, children, tone }: { label: string; children: React.ReactNode; tone?: "fail" }) {
+function Fact({ label, children, tone }: { label: string; children: React.ReactNode; tone?: "warn" }) {
   return (
     <div className={tone ? `is-${tone}` : undefined}>
       <dt>{label}</dt>
@@ -138,7 +138,7 @@ export function AccountPanelView({
           <dl className="acc-facts">
             <Fact label="Revenu du mois">{row.revenueCents === null ? "—" : eur(row.revenueCents)}</Fact>
             <Fact label="Coût d’IA du mois">{eur(row.costCents)}</Fact>
-            <Fact label="Marge du mois" tone={row.marginCents !== null && row.marginCents < 0 ? "fail" : undefined}>
+            <Fact label="Marge du mois" tone={row.marginCents !== null && row.marginCents < 0 ? "warn" : undefined}>
               {row.marginCents === null ? "—" : eur(row.marginCents)}
             </Fact>
             <Fact label="Dernière activité">{ago(row.lastActivity, now)}</Fact>

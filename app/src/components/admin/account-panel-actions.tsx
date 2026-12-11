@@ -121,7 +121,7 @@ export function AccountPanelActions({
         ) : null}
         <button
           type="button"
-          className="btn btn-text btn-sm danger acc-actbar-end"
+          className="btn btn-text btn-sm danger"
           aria-expanded={open === "delete"}
           aria-controls={`${id}-delete`}
           disabled={pending || !email}

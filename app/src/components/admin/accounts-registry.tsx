@@ -304,7 +304,9 @@ export function AccountsRegistry({
             </thead>
             <tbody>
               {visible.map((r, i) => {
-                const top = r.signals[0];
+                // « Paiement refusé » est déjà dit, en rouge, par la colonne Abonnement : le signal montre la suite.
+                const shown = r.signals.filter((s) => s.key !== "payment");
+                const top = shown[0];
                 return (
                   <tr
                     key={r.id}
@@ -351,9 +353,9 @@ export function AccountsRegistry({
                     </td>
                     <td className="acc-col-signal">
                       {top ? (
-                        <span className={`acc-signal is-${top.tone}`} title={r.signals.map((s) => s.label).join(" · ")}>
+                        <span className={`acc-signal is-${top.tone}`} title={shown.map((s) => s.label).join(" · ")}>
                           {top.label}
-                          {r.signals.length > 1 ? <span className="acc-signal-more"> +{r.signals.length - 1}</span> : null}
+                          {shown.length > 1 ? <span className="acc-signal-more"> +{shown.length - 1}</span> : null}
                         </span>
                       ) : null}
                     </td>
