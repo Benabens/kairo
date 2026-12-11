@@ -109,3 +109,8 @@ vers les offres, et `competences_demandees` rend la même chose par le MCP.
   Reste après la 243 : relire `competences_demandees` (API / REST « utile »), état final.
   Noté hors chantier : des titres du catalogue portent `&amp;` (entités HTML non décodées à
   l'ingestion).
+- 11/12 : **243 EN PROD** (Cowork, 18h ; 242 et 243 inscrites au registre). Vérifié par
+  `competences_demandees` (client stdio, session de Ben) sur la fiche « AI Engineer » : 2 196 offres
+  du rôle, « API / REST » affichée **utile** comme dans la fiche (corrigé), prochaine compétence
+  AWS (258 offres, utile), « API de LLM » indispensable (242), offres de PyTorch listées (167).
+  **CHANTIER TERMINÉ.** Vérification visuelle dans Chrome : Ben.
