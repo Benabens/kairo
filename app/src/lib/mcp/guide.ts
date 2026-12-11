@@ -365,7 +365,7 @@ export function mcpMarkdown(): string {
   out.push("", "## Modifications : avec ou sans confirmation", "", ...MCP_WRITES.flatMap((l) => [mdLine(l), ""]));
   out.push(`## Outils du serveur (version ${MCP_SERVER_VERSION})`, "", "Lecture seule :", "");
   out.push(...MCP_READ_TOOLS.map((t) => `- \`${t.name}\` — ${t.title}`));
-  out.push("", "Modifient le compte (annulables 7 jours avec `annuler`, ou `annuler_crible` pour le jury de Mon CV) :", "");
+  out.push("", "Modifient le compte (annulables 7 jours avec `annuler`, ou `annuler_corrections_cv` pour les corrections appliquées à Mon CV) :", "");
   out.push(...MCP_WRITE_TOOLS.map((t) => `- \`${t.name}\` — ${t.title}`));
   if (MCP_PROMPTS.length) out.push("", "Prompts :", "", ...MCP_PROMPTS.map((p) => `- \`${p.name}\` — ${p.title}`));
   out.push("", "## Ce qui reste dans l'app", "", MCP_LIMITS_TEXT);

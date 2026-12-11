@@ -354,8 +354,8 @@ describe("AVEC élicitation — comportement inchangé", () => {
  */
 const SANS_JETON: Record<string, string> = {
   annuler: "c'est l'annulation",
-  appliquer_crible: "son inverse est `annuler_crible` (règle de l'app : une ligne changée depuis reste)",
-  annuler_crible: "c'est déjà le retour arrière d'`appliquer_crible`",
+  appliquer_corrections_cv: "son inverse est `annuler_corrections_cv` (règle de l'app : une ligne changée depuis reste)",
+  annuler_corrections_cv: "c'est déjà le retour arrière d'`appliquer_corrections_cv`",
   lancer_jury: "lance une passe d'IA (quota consommé, décisions précédentes effacées par la base)",
   demande_jury: "lance une passe d'IA sur la demande (deux par passe)",
   ajouter_a_la_ligne: "la fiche de la ligne s'en sert aussitôt : retirer la source laisserait la fiche citer un absent",

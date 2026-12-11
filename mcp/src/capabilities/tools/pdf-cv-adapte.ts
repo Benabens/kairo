@@ -34,7 +34,7 @@ export default defineTool({
   description:
     "Compose le PDF d'une page du CV adapté à UNE offre, d'après les décisions de la personne (`decider_jury`) — comme « Générer le PDF » " +
     "dans l'app —, le range avec CETTE candidature (à joindre au formulaire à la place du CV) et rend un lien de téléchargement valable 5 minutes. " +
-    "Ce qui n'est pas décidé reste tel quel. Le jury sans offre n'a pas de PDF : il s'applique au CV de base (`appliquer_crible`). " +
+    "Ce qui n'est pas décidé reste tel quel. Le jury sans offre n'a pas de PDF : il s'applique au CV de base (`appliquer_corrections_cv`). " +
     "Par le connecteur web, le PDF se génère dans l'app (le lien de la page est rendu). Demande la confirmation.",
   input: z.object({ offre_id: uuidArg("offre_id").describe("L'offre dont le jury a été décidé.") }),
   output: z.object({

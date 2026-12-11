@@ -41,7 +41,7 @@ describe("confirmationMode — trois modes, par outil", async () => {
   });
 
   it("une écriture sans jeton d'annulation et une lecture ne passent jamais en aucune", () => {
-    for (const n of ["annuler", "lancer_jury", "pdf_cv_adapte", "appliquer_crible"]) {
+    for (const n of ["annuler", "lancer_jury", "pdf_cv_adapte", "appliquer_corrections_cv"]) {
       assert.equal(isUndoable(tool(n)), false, n);
       assert.equal(confirmationMode(sans, false, tool(n)), "argument", n);
       assert.equal(confirmationMode(avec, false, tool(n)), "elicitation", n);

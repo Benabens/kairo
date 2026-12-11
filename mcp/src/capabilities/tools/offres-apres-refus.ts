@@ -5,12 +5,13 @@ import { REPOSTULER_MIN_SCORE, readRecandidatures } from "../../kairo/recandidat
 import { opportunitySummary } from "../../kairo/schemas.js";
 
 export default defineTool({
-  name: "recandidater",
-  title: "Recandidater après un refus",
+  name: "offres_apres_refus",
+  aliases: ["recandidater"],
+  title: "List open offers at companies that turned me down",
   description:
-    "Pour les entreprises qui ont REFUSÉ la personne (candidature « Refusé »), leurs AUTRES offres ouvertes, pas encore suivies, " +
-    `notées ${REPOSTULER_MIN_SCORE}+ pour elle (« Repostuler » de l'app), avec le délai de recandidature qu'elle a noté. Lecture seule : ` +
-    "pour les ajouter à la Wishlist, `recandidater_wishlist`.",
+    "Liste, pour les entreprises qui ont REFUSÉ la personne (candidature « Refusé »), leurs AUTRES offres ouvertes, pas encore " +
+    `suivies, notées ${REPOSTULER_MIN_SCORE}+ pour elle (« Repostuler » de l'app), avec le délai de recandidature qu'elle a noté. ` +
+    "Lecture seule, rien n'est envoyé : pour les ajouter à la Wishlist, `recandidater_wishlist`.",
   input: z.object({
     entreprise: z.string().max(200).optional().describe("Une entreprise (nom ou alias du Réseau) ; toutes celles qui ont refusé sinon."),
     note_min: z.number().int().min(1).max(100).optional().describe(`Note Kairo minimale des offres (défaut ${REPOSTULER_MIN_SCORE}).`),
@@ -72,7 +73,7 @@ export default defineTool({
     if (out.entreprises.length === 0) {
       return out.autres_refus.length > 0
         ? `Aucune entreprise de ce nom exact parmi celles qui t'ont refusé. Entreprises qui t'ont refusé : ${out.autres_refus.join(", ")} ` +
-            "(relance `recandidater` avec le nom exact si c'est l'une d'elles)."
+            "(relance `offres_apres_refus` avec le nom exact si c'est l'une d'elles)."
         : "Aucune offre à proposer chez les entreprises qui t'ont refusé (ou aucune candidature au statut « Refusé »).";
     }
     const suite = out.limite_atteinte

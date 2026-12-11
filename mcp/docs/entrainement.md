@@ -17,6 +17,8 @@ Glossaire : `CONTEXT.md` § Entraînement.
 | `competences_demandees(fiche?, role?, competence?, limite?)` | lecture | Pour un rôle visé : ce que demandent les offres ouvertes de Kairo dont le titre contient les mots du rôle (compétence · nombre d'offres · acquise ou non · priorité de la fiche), la prochaine compétence avec son pourquoi chiffré, et les offres (id pour `offre`). Migration 242 ; sans elle, « pas encore disponible ». |
 | `noter_preparation(entreprise, tour, resume, source_url?, …)` | écriture confirmée | Un ajout PRIVÉ de préparation (entreprise × tour), mis à jour s'il existe. **Officiel seulement** si la source est sur un domaine officiel déjà connu de la fiche (`officialHosts`), sinon « retours de candidats », raison dite. Le catalogue public n'est jamais modifié. |
 
+`ajouter_veille` et `modifier_veille` sont en `openWorldHint: true` depuis le 11/12 (scan de l'annuaire d'OpenAI) : `image_url` fait télécharger l'image par le serveur sur un site tiers, en lecture seule ; rien n'est publié.
+
 `preparation_entretien` rend en plus `mes_ajouts` (à part du catalogue) ; `ajouter_exercices`
 prend un `espace` facultatif, seulement si la personne le dit (sinon la règle de la base).
 

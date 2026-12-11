@@ -317,7 +317,7 @@ const JURY_HINT: Record<string, string> = {
   "cv_review:shape": "La version à appliquer est incomplète : relis le jury avec `resultat_jury`.",
   "cv_review:revision_unknown": "Rien à annuler : aucune application de jury sur ton CV.",
   "cv_review:already_reverted": "Cette application est déjà annulée.",
-  "cv_review:already_applied": "Ce jury est déjà appliqué à ton CV : `annuler_crible` d'abord pour le rejouer.",
+  "cv_review:already_applied": "Ce jury est déjà appliqué à ton CV : `annuler_corrections_cv` d'abord pour le rejouer.",
 };
 export const juryError = (error: { code?: string; message?: string; hint?: string | null }) => rpcError(error, JURY_HINT);
 

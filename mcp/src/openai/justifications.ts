@@ -38,10 +38,12 @@ export const ADDITIVE_WRITES: Record<string, string> = {
 export const DESTRUCTIVE_WRITES: Record<string, string> = {
   ajouter_entretien: "When attached to an application, logging an interview moves the card to a new stage and closes related deadlines.",
   annuler: "Undoes an earlier write: restores previous values and removes what that write added.",
-  annuler_crible: "Reverts the last CV review applied to the base CV: each line goes back to its previous state.",
+  annuler_corrections_cv:
+    "Reverts the CV corrections last applied to the user's base CV: each line goes back to its previous state (lines edited since are kept).",
   appliquer_courrier:
     "Processes a matched e-mail like the app's buttons (attach to an application, create the application found, or ignore): can change an application's stage.",
-  appliquer_crible: "Applies the kept CV corrections to the user's base CV, replacing lines (removed lines leave the current CV).",
+  appliquer_corrections_cv:
+    "Applies the CV corrections the user kept to their base CV, replacing lines (removed lines leave the current CV).",
   changer_etape: "Changes an application's stage, overwriting the previous stage (kept in the timeline).",
   changer_etape_lot: "Changes the stage of several applications at once, overwriting their previous stages.",
   creer_sujet: "Creates a skill or project topic in the user's account; if it already exists, it can change its type (skill or project).",
@@ -68,6 +70,10 @@ export const DESTRUCTIVE_WRITES: Record<string, string> = {
 
 /** Outils qui sortent du compte : `openWorldHint: true`. */
 export const OPEN_WORLD: Record<string, string> = {
+  ajouter_veille:
+    "When the user gives `image_url`, Kairo downloads that public image (read only, 4 MB at most) to keep it on the private card; nothing is posted or sent.",
+  modifier_veille:
+    "When the user gives a new `image_url`, Kairo downloads that public image (read only, 4 MB at most) to keep it on the private card; nothing is posted or sent.",
   preparer_candidature:
     "Kairo's preparation worker later reads the employer's public application form (read only) to draft answers; nothing is submitted.",
 };

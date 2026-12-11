@@ -7,12 +7,14 @@ import { requireRead } from "./_cv.js";
 import { confirmer } from "./_ecriture.js";
 
 export default defineTool({
-  name: "appliquer_crible",
-  title: "Mon CV : appliquer le jury à mon CV de base",
+  name: "appliquer_corrections_cv",
+  aliases: ["appliquer_crible"],
+  title: "Apply the kept CV corrections to my base CV",
   description:
-    "Applique au CV de base (« Mon CV ») les corrections GARDÉES ou MODIFIÉES du jury sans offre (`decider_jury`) — comme « Appliquer à " +
-    "mon CV de base » dans l'app. Une ligne retirée sort du CV actuel avec sa fiche (jamais supprimée). La trace est gardée : " +
-    "`annuler_crible` revient à l'avant. Demande d'abord la confirmation. Refusé si le CV a changé depuis le jury (relance-le).",
+    "Réécrit le CV de base (« Mon CV ») avec les corrections du jury sans offre que la personne a GARDÉES ou MODIFIÉES " +
+    "(`decider_jury`) — comme « Appliquer à mon CV de base » dans l'app. Une ligne retirée sort du CV actuel avec sa fiche (jamais " +
+    "supprimée). La trace est gardée : `annuler_corrections_cv` revient à l'avant. Demande d'abord la confirmation. Refusé si le CV a " +
+    "changé depuis le jury (relance-le).",
   input: z.object({}),
   output: z.object({
     statut: z.enum(["applique", "rien_a_appliquer", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
@@ -40,7 +42,7 @@ export default defineTool({
     if (
       (await confirmer(
         ctx,
-        `Appliquer à ton CV de base les corrections gardées du jury (${lignes}) ? \`annuler_crible\` revient à l'avant.`,
+        `Appliquer à ton CV de base les corrections gardées du jury (${lignes}) ? \`annuler_corrections_cv\` revient à l'avant.`,
         [
           {
             objet: "Ton CV de base",
@@ -53,11 +55,11 @@ export default defineTool({
       return { statut: "refusee" as const, lignes_changees: 0, message: "Tu n'as pas confirmé : ton CV n'a pas changé." };
     }
     await applyReview(ctx.db, a);
-    ctx.log.info("écriture", { action: "appliquer_crible", lignes: changed });
+    ctx.log.info("écriture", { action: "appliquer_corrections_cv", lignes: changed });
     return {
       statut: "applique" as const,
       lignes_changees: changed,
-      message: `Appliqué à ton CV de base : ${changed} ligne${changed > 1 ? "s" : ""} changée${changed > 1 ? "s" : ""}. Tu peux revenir à l'avant avec \`annuler_crible\` (ou dans l'app).`,
+      message: `Appliqué à ton CV de base : ${changed} ligne${changed > 1 ? "s" : ""} changée${changed > 1 ? "s" : ""}. Tu peux revenir à l'avant avec \`annuler_corrections_cv\` (ou dans l'app).`,
     };
   },
 

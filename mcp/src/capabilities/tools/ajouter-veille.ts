@@ -16,7 +16,9 @@ export default defineTool({
   name: "ajouter_veille",
   title: "Ajouter une fiche de veille",
   description:
-    "Garde un post (LinkedIn le plus souvent) ou une roadmap en fiche dans Leviers › Veille compétences de Kairo. Simple post : " +
+    "Enregistre une fiche de veille privée dans le compte Kairo (Leviers › Veille compétences) à partir d'un post (LinkedIn le " +
+    "plus souvent) ou d'une roadmap, tels que tu les résumes : Kairo n'ouvre jamais l'adresse du post ; seule une capture donnée " +
+    "par `image_url` est téléchargée (lecture seule) depuis ce site public. Rien n'est publié ni envoyé. Simple post : " +
     "un résumé court dans tes mots (≤ 600 caractères) et les compétences et outils QUE LE POST CITE (jamais déduits ni ajoutés), " +
     "avec son auteur, son adresse et sa date quand on les connaît. Cible de compétences (« ce que je viserais pour devenir " +
     "<rôle> ») : ajoute `role`, et selon ce que dit le post `priorites` (indispensable / utile / bonus), `projets` à faire, " +
@@ -57,7 +59,8 @@ export default defineTool({
     annulation: annulationRef,
     message: z.string(),
   }),
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Monde ouvert : `image_url` fait télécharger l'image par le serveur sur un site tiers (`fetchImage`).
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   solo:
     "garder un post dans sa veille ne touche qu'une fiche privée du compte, sans effet ailleurs, à la demande de la personne ; " +
     "la fiche s'annule 7 jours par `annuler`.",

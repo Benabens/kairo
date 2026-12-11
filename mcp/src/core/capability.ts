@@ -46,7 +46,12 @@ export interface ToolDefinition<I extends z.ZodObject = z.ZodObject, O extends z
   readonly kind: "tool";
   /** snake_case français, unique : `^[a-z][a-z0-9_]{0,63}$`. */
   name: string;
-  /** Titre affiché (FR). */
+  /**
+   * Anciens noms, encore acceptés en `tools/call` (clients qui ont gardé une liste en cache) mais
+   * jamais publiés dans `tools/list`. Uniques dans tout le registre, comme les noms.
+   */
+  aliases?: readonly string[];
+  /** Titre affiché (FR ; anglais pour un outil renommé à la demande de l'annuaire d'OpenAI). */
   title: string;
   /** Ce que le modèle lit pour choisir l'outil : quoi, quand, filtres. */
   description: string;

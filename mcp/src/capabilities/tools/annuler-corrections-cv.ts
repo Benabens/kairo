@@ -6,11 +6,13 @@ import { assertWriteAccess } from "../../kairo/ecritures.js";
 import { confirmer } from "./_ecriture.js";
 
 export default defineTool({
-  name: "annuler_crible",
-  title: "Mon CV : annuler l'application du jury",
+  name: "annuler_corrections_cv",
+  aliases: ["annuler_crible"],
+  title: "Undo the CV corrections last applied to my base CV",
   description:
-    "Annule la dernière application du jury sans offre au CV de base (`appliquer_crible`) : chaque ligne reprend son état d'avant, sauf " +
-    "celles que la personne a changées depuis (gardées telles quelles). Demande d'abord la confirmation.",
+    "Remet le CV de base (« Mon CV ») tel qu'il était avant la dernière application des corrections du jury sans offre " +
+    "(`appliquer_corrections_cv`) : chaque ligne reprend son état d'avant, sauf celles que la personne a changées depuis (gardées " +
+    "telles quelles). Demande d'abord la confirmation.",
   input: z.object({}),
   output: z.object({
     statut: z.enum(["annule", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),
@@ -34,7 +36,7 @@ export default defineTool({
       return { statut: "refusee" as const, lignes_remises: 0, gardees: 0, message: "Tu n'as pas confirmé : ton CV n'a pas changé." };
     }
     const got = await revert(ctx.db, last.id);
-    ctx.log.info("écriture", { action: "annuler_crible", remises: got.restored, gardees: got.kept });
+    ctx.log.info("écriture", { action: "annuler_corrections_cv", remises: got.restored, gardees: got.kept });
     return {
       statut: "annule" as const,
       lignes_remises: got.restored,

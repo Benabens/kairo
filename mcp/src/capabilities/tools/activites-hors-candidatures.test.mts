@@ -5,11 +5,11 @@ import { fixedClock } from "../../core/clock.js";
 import { bareClient, CAP, capDb, leakedCap, TODAY } from "../../testing/capacites-db.js";
 import { testCtx } from "../../testing/context.js";
 import { IDS } from "../../testing/fixtures.js";
-import tool from "./leviers.js";
+import tool from "./activites-hors-candidatures.js";
 
 const ctx = (db: SupabaseClient = capDb().client) => testCtx({ db, clock: fixedClock(TODAY) });
 
-describe("outil leviers", () => {
+describe("outil activites_hors_candidatures (ex-leviers)", () => {
   it("par défaut : pas commencés et en cours, prochaine échéance d'abord, sans date à la fin", async () => {
     const out = await tool.run(ctx(), {});
     assert.deepEqual(

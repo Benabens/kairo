@@ -13,11 +13,15 @@ export default defineTool({
   title: "Recandidater : ajouter à la Wishlist",
   description:
     "Ajoute à la Wishlist (colonne « Repéré ») une ou plusieurs offres d'une entreprise qui a refusé la personne — les ids " +
-    "rendus par `recandidater`. Une seule confirmation pour le lot, qui rappelle le délai de recandidature noté s'il n'est pas " +
+    "rendus par `offres_apres_refus`. Une seule confirmation pour le lot, qui rappelle le délai de recandidature noté s'il n'est pas " +
     "écoulé. Sans effet sur une offre déjà suivie. N'envoie aucune candidature et ne prépare aucun dossier " +
     "(`preparer_candidature` seulement si la personne le demande). Rend un jeton `annuler` pour tout le lot.",
   input: z.object({
-    offre_ids: z.array(uuidArg("offre_ids")).min(1).max(10).describe("Identifiants des offres (rendus par `recandidater`), 10 au plus."),
+    offre_ids: z
+      .array(uuidArg("offre_ids"))
+      .min(1)
+      .max(10)
+      .describe("Identifiants des offres (rendus par `offres_apres_refus`), 10 au plus."),
   }),
   output: z.object({
     statut: z.enum(["ajoutees", "deja_suivies", "refusee"]).describe("refusee = la personne n'a pas confirmé : rien n'a été écrit."),

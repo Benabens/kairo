@@ -18,7 +18,9 @@ export default defineTool({
   name: "modifier_veille",
   title: "Modifier une fiche de veille",
   description:
-    "Modifie une fiche de Leviers › Veille compétences (son `id` vient de `veille_competences` ou `ajouter_veille`). Seuls les " +
+    "Modifie une fiche de veille privée du compte Kairo (Leviers › Veille compétences ; son `id` vient de `veille_competences` ou " +
+    "`ajouter_veille`) ; seule une nouvelle capture donnée par `image_url` est téléchargée (lecture seule) depuis ce site public, " +
+    "rien n'est publié ni envoyé. Seuls les " +
     "champs donnés changent ; une liste donnée (competences, priorites, projets, sources) REMPLACE l'ancienne. Pour cocher ou " +
     "décocher un projet sans réécrire la liste : `cocher` avec son titre. `role` vide (null) : la fiche redevient un simple post. " +
     "Capture : `image_url` ou `image_base64` la remplace, `retirer_capture: true` l'enlève. Écrit sans demander de confirmation " +
@@ -64,7 +66,8 @@ export default defineTool({
     message: z.string(),
   }),
   // Une liste donnée REMPLACE l'ancienne : écrasement, donc destructif.
-  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  // Monde ouvert : `image_url` fait télécharger l'image par le serveur sur un site tiers (`fetchImage`).
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   solo:
     "modifier une fiche de sa veille ne touche que cette fiche privée du compte, à la demande de la personne ; l'état d'avant " +
     "revient 7 jours par `annuler`.",

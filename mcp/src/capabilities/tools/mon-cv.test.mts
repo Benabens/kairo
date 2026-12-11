@@ -7,8 +7,8 @@ import { CVF, type CvDb, cvDb, HEADER_SECRET } from "../../testing/cv-db.js";
 import { NO, YES } from "../../testing/write-db.js";
 import ajouter from "./ajouter-a-la-ligne.js";
 import annulerEcriture from "./annuler.js";
-import annuler from "./annuler-crible.js";
-import appliquer from "./appliquer-crible.js";
+import annuler from "./annuler-corrections-cv.js";
+import appliquer from "./appliquer-corrections-cv.js";
 import decider from "./decider-jury.js";
 import demande from "./demande-jury.js";
 import fiche from "./fiche-ligne.js";
@@ -251,7 +251,7 @@ describe("Le jury depuis Claude", () => {
     assert.equal((review(w).decisions as Record<string, { choice: string }>).o1.choice, "keep");
   });
 
-  it("appliquer_crible et annuler_crible demandent d'abord ; un refus ne change rien", async () => {
+  it("appliquer_corrections_cv et annuler_corrections_cv demandent d'abord ; un refus ne change rien", async () => {
     const w = cvDb();
     await decider.run(ctx(w, { confirmer: YES }), { decisions: [{ objection: "o1", choix: "garder" }] });
     await assert.rejects(appliquer.run(ctx(w), {}), asksFirst);
@@ -287,7 +287,7 @@ describe("Le jury depuis Claude", () => {
     assert.match(http.message, /app\.kairocareer\.app\/cv\/offre\//);
   });
 
-  it("appliquer_crible demande la confirmation, change le CV de base, et annuler_crible revient à l'avant", async () => {
+  it("appliquer_corrections_cv demande la confirmation, change le CV de base, et annuler_corrections_cv revient à l'avant", async () => {
     const w = cvDb();
     await decider.run(ctx(w, { confirmer: YES }), {
       decisions: [
@@ -306,7 +306,7 @@ describe("Le jury depuis Claude", () => {
     assert.equal(w.db.cv_line.find((l) => l.id === CVF.pr)?.retired_at, null);
   });
 
-  it("appliquer_crible : rien de gardé = rien à appliquer ; CV changé depuis = le dire", async () => {
+  it("appliquer_corrections_cv : rien de gardé = rien à appliquer ; CV changé depuis = le dire", async () => {
     assert.equal((await appliquer.run(ctx(cvDb(), { confirmer: YES }), {})).statut, "rien_a_appliquer");
     const w = cvDb();
     await decider.run(ctx(w, { confirmer: YES }), { decisions: [{ objection: "o1", choix: "garder" }] });

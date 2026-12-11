@@ -6,6 +6,7 @@ import { connectedClient, fakeDb, testAuth, testEngine } from "./testing/context
 
 const TODAY = "2026-01-10";
 const V1_READ_TOOLS = ["chercher", "echeances", "meilleures_offres", "offre", "suivi"];
+const OPEN_WORLD_TOOLS = ["ajouter_veille", "modifier_veille", "preparer_candidature"];
 
 /**
  * Même câblage que `server.ts` (registre découvert, moteur, pont SDK), sur une paire de transports
@@ -60,12 +61,33 @@ describe("serveur MCP Kairo (transport stdio en vrai ; in-memory ici pour le tes
       // Outils v1 : lecture seule. Outils d'écriture (module B) : annotations explicites, testées dans leurs fichiers.
       if (V1_READ_TOOLS.includes(t.name)) assert.equal(t.annotations?.readOnlyHint, true, t.name);
       else assert.equal(typeof t.annotations?.readOnlyHint, "boolean", t.name);
-      // Monde fermé (le compte Kairo) sauf preparer_candidature, dont l'exécuteur lit le formulaire de l'employeur.
-      assert.equal(t.annotations?.openWorldHint, t.name === "preparer_candidature", t.name);
+      // Monde fermé (le compte Kairo) sauf ceux qui lisent un site tiers : le formulaire de l'employeur
+      // (preparer_candidature), l'image d'une fiche de veille (`image_url`).
+      assert.equal(t.annotations?.openWorldHint, OPEN_WORLD_TOOLS.includes(t.name), t.name);
       assert.ok(t.title, t.name);
       assert.equal((t.inputSchema as { $schema?: string }).$schema, "https://json-schema.org/draft/2020-12/schema");
       assert.ok(t.outputSchema, t.name);
     }
+  });
+
+  it("les outils renommés pour l'annuaire d'OpenAI (08/12) : nouveau nom listé, ancien accepté en tools/call sans être listé", async () => {
+    const renamed = {
+      activites_hors_candidatures: "leviers",
+      annuler_corrections_cv: "annuler_crible",
+      appliquer_corrections_cv: "appliquer_crible",
+      offres_apres_refus: "recandidater",
+    };
+    const c = await client();
+    const names = (await c.listTools()).tools.map((t) => t.name);
+    for (const [now, before] of Object.entries(renamed)) {
+      assert.ok(names.includes(now), now);
+      assert.ok(!names.includes(before), before);
+    }
+    // Appel par l'ancien nom : même outil, même résultat que par le nouveau (pas « Outil inconnu »).
+    const byOld = (await c.callTool({ name: "recandidater", arguments: {} })) as CallToolResult;
+    const byNew = (await c.callTool({ name: "offres_apres_refus", arguments: {} })) as CallToolResult;
+    assert.notEqual(byOld.isError, true);
+    assert.deepEqual(byOld.structuredContent, byNew.structuredContent);
   });
 
   it("le client du SDK valide structuredContent contre l'outputSchema publié, sans erreur", async () => {

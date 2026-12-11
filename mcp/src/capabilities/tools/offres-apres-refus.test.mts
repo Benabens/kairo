@@ -8,13 +8,13 @@ import { CAP, capDb, leakedCap, TODAY } from "../../testing/capacites-db.js";
 import { envelope, modernMeta, testAuth, testCtx, testEngine } from "../../testing/context.js";
 import { IDS } from "../../testing/fixtures.js";
 import { NO, YES } from "../../testing/write-db.js";
-import tool from "./recandidater.js";
+import tool from "./offres-apres-refus.js";
 import write from "./recandidater-wishlist.js";
 
 const ctx = (db: SupabaseClient = capDb().client, answers: Record<string, unknown> = {}) =>
   testCtx({ db, clock: fixedClock(TODAY), answers });
 
-describe("outil recandidater (lecture)", () => {
+describe("outil offres_apres_refus (ex-recandidater, lecture)", () => {
   it("bornée : offres par entreprise et nombre d'entreprises, dit quand la liste est coupée", async () => {
     const one = await tool.run(ctx(), { offres_par_entreprise: 1 });
     assert.equal(one.entreprises[0].offres.length, 1);

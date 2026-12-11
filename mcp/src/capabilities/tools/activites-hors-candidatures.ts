@@ -6,11 +6,12 @@ import { LEVIER_KINDS, LEVIER_STATUSES, listLeviers } from "../../kairo/leviers.
 import { inline } from "../../kairo/tiers.js";
 
 export default defineTool({
-  name: "leviers",
-  title: "Leviers",
+  name: "activites_hors_candidatures",
+  aliases: ["leviers"],
+  title: "List my activities outside applications (competitions, research, projects, courses)",
   description:
-    "Leviers du compte (page Leviers) : ce que la personne fait EN DEHORS de ses candidatures pour renforcer son dossier — " +
-    "compétitions, recherche en labo, préparation de tests, projets, cours — avec leur statut et leur prochaine échéance. " +
+    "Liste ce que la personne fait EN DEHORS de ses candidatures pour renforcer son dossier — compétitions, recherche en labo, " +
+    "préparation de tests, projets, cours (page Leviers de l'app) — avec leur statut et leur prochaine échéance. " +
     "Par défaut : ceux pas commencés ou en cours.",
   input: z.object({
     statut: z

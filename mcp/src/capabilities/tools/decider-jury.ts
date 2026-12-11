@@ -26,7 +26,7 @@ export default defineTool({
     "ou annuler une décision. N'appelle cet outil qu'avec ce que la personne a choisi elle-même, objection par objection — jamais à sa " +
     "place. Une correction « à confirmer » ajoute un mot que ses sources ne prouvent pas : la garder exige `je_confirme: true`, " +
     "seulement si la personne affirme que c'est vrai. Deux juges qui se contredisent sur une ligne : garder l'une écarte l'autre (règle " +
-    "de l'app). Rien n'est appliqué au CV ici : la version suit les décisions ; ensuite `pdf_cv_adapte` (offre) ou `appliquer_crible`. " +
+    "de l'app). Rien n'est appliqué au CV ici : la version suit les décisions ; ensuite `pdf_cv_adapte` (offre) ou `appliquer_corrections_cv`. " +
     "Demande d'abord la confirmation (toutes les décisions de l'appel en une fois).",
   input: z.object({
     offre_id: offerArg,
@@ -144,7 +144,7 @@ export default defineTool({
     const progression = progressionOf(choices);
     const next =
       a.scope === "base"
-        ? "Quand la personne est prête : `appliquer_crible` (avec sa confirmation)."
+        ? "Quand la personne est prête : `appliquer_corrections_cv` (avec sa confirmation)."
         : "Quand la personne est prête : `pdf_cv_adapte`.";
     return { statut: "enregistre" as const, progression, annulation, message: `Décisions enregistrées (${progression}). ${next}` };
   },

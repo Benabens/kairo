@@ -411,12 +411,13 @@ export function createEngine(opts: EngineOptions): Engine {
     const tool = registry.tool(name);
     // Outil inconnu = erreur de protocole (spec) ; tout le reste = résultat `isError` lisible.
     if (!tool) throw new McpError(JSONRPC.INVALID_PARAMS, `Outil inconnu : ${name}`);
-    span.setAttribute("gen_ai.tool.name", name);
+    // Appel par un ancien nom (`aliases`) : traces, journal et quota sous le nom courant.
+    span.setAttribute("gen_ai.tool.name", tool.name);
     // Outil absent de ce transport (pas dans sa `tools/list`) : refus lisible, ni validation ni quota.
     if (!servedOver(tool, auth.principal.via)) {
       return toolError(new KairoError("indisponible", tool.unavailable ?? "Cet outil n'est pas disponible avec ce client Kairo."));
     }
-    const toolLog = log.child({ tool: name });
+    const toolLog = log.child({ tool: tool.name });
     // Outil d'écriture : `confirme` est retiré des arguments quel que soit le mode (ignoré quand le
     // client sait éliciter : la question reste obligatoire). core/confirmation.ts.
     const write = isWriteTool(tool);
@@ -428,7 +429,7 @@ export function createEngine(opts: EngineOptions): Engine {
     const parsed = tool.input.safeParse(write ? split.args : (params.arguments ?? {}));
     if (!parsed.success) return toolError(new KairoError("entree_invalide", `Arguments refusés — ${zodIssues(parsed.error)}`));
     try {
-      await chargeFirstRound(env, auth, client, { name, arguments: params.arguments ?? {} }, `tool:${name}`, tool.cost ?? 1);
+      await chargeFirstRound(env, auth, client, { name, arguments: params.arguments ?? {} }, `tool:${tool.name}`, tool.cost ?? 1);
       for (const ext of registry.extensions) {
         if (!ext.interceptToolCall || !ext.eras.includes(client.era) || !clientHasExtension(client, ext.id)) continue;
         const ctx = makeCtx(env, auth, client, span, toolLog, {});

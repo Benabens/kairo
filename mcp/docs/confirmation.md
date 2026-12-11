@@ -103,14 +103,14 @@ outil d'écriture sans `annulation` casse le test tant qu'il n'y est pas inscrit
 | outil | pourquoi pas de jeton |
 |---|---|
 | `annuler` | c'est l'annulation |
-| `appliquer_crible` | son inverse existe : `annuler_crible` (règle de l'app : une ligne changée depuis reste) |
-| `annuler_crible` | c'est déjà le retour arrière d'`appliquer_crible` |
+| `appliquer_corrections_cv` | son inverse existe : `annuler_corrections_cv` (règle de l'app : une ligne changée depuis reste) |
+| `annuler_corrections_cv` | c'est déjà le retour arrière d'`appliquer_corrections_cv` |
 | `lancer_jury`, `demande_jury` | lancent une passe d'IA : le quota est consommé, et la base efface les décisions précédentes |
 | `ajouter_a_la_ligne` | la fiche de la ligne s'en sert aussitôt : retirer la source laisserait la fiche citer un absent |
 | `pdf_cv_adapte` | remplace le PDF par la version actuelle, toujours recomposable |
 
 Les outils de Mon CV (#128, fusionnés pendant ce chantier) suivent la même confirmation :
-`decider_jury` ne demandait rien (« ses choix, réversibles ») et `appliquer_crible` / `annuler_crible`
+`decider_jury` ne demandait rien (« ses choix, réversibles ») et `appliquer_corrections_cv` / `annuler_corrections_cv`
 prenaient leur propre `confirmer: true`. Sans élicitation, cela donnait une écriture immédiate ou une
 erreur de validation. Les trois passent maintenant par la question commune (aperçu sans aucun texte du
 CV), et `decider_jury` rend un jeton qui remet les décisions d'avant, telles qu'en base.
@@ -178,8 +178,8 @@ troisième mode, `aucune`, **choisi par la personne dans l'app** (jamais par l'I
   7 jours : annuler jeton …` suivi de ce qui a été fait (la question qu'on aurait posée, avant →
   après ligne par ligne) ; `_meta["app.kairocareer/confirmation"] = "aucune"`. `structuredContent`
   reste celui de l'outil.
-- **Ce qui ne change pas** : les 7 écritures **sans jeton** (§ 4 : `annuler`, `appliquer_crible`,
-  `annuler_crible`, `lancer_jury`, `demande_jury`, `ajouter_a_la_ligne`, `pdf_cv_adapte`) gardent le
+- **Ce qui ne change pas** : les 7 écritures **sans jeton** (§ 4 : `annuler`, `appliquer_corrections_cv`,
+  `annuler_corrections_cv`, `lancer_jury`, `demande_jury`, `ajouter_a_la_ligne`, `pdf_cv_adapte`) gardent le
   mode du client : ce qui ne se défait pas se confirme toujours. Une **question à choix** (§ 3) reste
   posée : Kairo ne choisit jamais à la place de la personne. Paywall, RLS, `mcp_write`, aucun envoi.
 - **Schéma publié et cache** (choix fait ici) : `tools/list` suit le mode du compte, lu à chaque
@@ -209,7 +209,7 @@ troisième mode, `aucune`, **choisi par la personne dans l'app** (jamais par l'I
    registre.
 4. Sans élicitation, un « poste à terminer » du Réseau n'est jamais appliqué.
 5. La préparation d'un propriétaire (`llm_job`) n'a pas de jeton.
-6. Mon CV : `decider_jury`, `appliquer_crible` et `annuler_crible` demandent la confirmation commune
+6. Mon CV : `decider_jury`, `appliquer_corrections_cv` et `annuler_corrections_cv` demandent la confirmation commune
    (formulaire avec élicitation, aperçu sans), au lieu de « aucune » et « `confirmer: true` dans
    l'appel ». Pour Claude Code, c'est une case à cocher de plus sur ces trois outils.
 7. (16/11) Mode `aucune` limité aux écritures annulables ; questions à choix toujours posées ;

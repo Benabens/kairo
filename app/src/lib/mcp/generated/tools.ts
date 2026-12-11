@@ -5,6 +5,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
   "version": "0.3.0",
   "tools": [
     {
+      "name": "activites_hors_candidatures",
+      "title": "List my activities outside applications (competitions, research, projects, courses)",
+      "write": false
+    },
+    {
       "name": "ajouter_a_la_ligne",
       "title": "Mon CV : ajouter du matériau à une ligne",
       "write": true
@@ -55,18 +60,18 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": true
     },
     {
-      "name": "annuler_crible",
-      "title": "Mon CV : annuler l'application du jury",
+      "name": "annuler_corrections_cv",
+      "title": "Undo the CV corrections last applied to my base CV",
+      "write": true
+    },
+    {
+      "name": "appliquer_corrections_cv",
+      "title": "Apply the kept CV corrections to my base CV",
       "write": true
     },
     {
       "name": "appliquer_courrier",
       "title": "Traiter un courrier à vérifier",
-      "write": true
-    },
-    {
-      "name": "appliquer_crible",
-      "title": "Mon CV : appliquer le jury à mon CV de base",
       "write": true
     },
     {
@@ -175,11 +180,6 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": true
     },
     {
-      "name": "leviers",
-      "title": "Leviers",
-      "write": false
-    },
-    {
       "name": "lier_contact",
       "title": "Lier un contact à une organisation",
       "write": true
@@ -245,6 +245,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": false
     },
     {
+      "name": "offres_apres_refus",
+      "title": "List open offers at companies that turned me down",
+      "write": false
+    },
+    {
       "name": "ou_j_en_suis",
       "title": "Où j'en suis (entraînement)",
       "write": false
@@ -273,11 +278,6 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "name": "rattacher_entretien",
       "title": "Rattacher un entretien à une candidature",
       "write": true
-    },
-    {
-      "name": "recandidater",
-      "title": "Recandidater après un refus",
-      "write": false
     },
     {
       "name": "recandidater_wishlist",

@@ -38,6 +38,7 @@ export interface Registry {
   readonly prompts: readonly PromptDefinition[];
   readonly apps: readonly AppDefinition[];
   readonly extensions: readonly ProtocolExtension[];
+  /** Par son nom ou un ancien nom (`aliases`). */
   tool(name: string): ToolDefinition | undefined;
   prompt(name: string): PromptDefinition | undefined;
   resource(uri: string): ResourceDefinition | undefined;
@@ -109,6 +110,10 @@ export function buildRegistry(caps: Sourced<AnyCapability>[], exts: Sourced<Prot
       case "tool":
         validateTool(def, source);
         claim(`tool:${def.name}`, source);
+        for (const alias of def.aliases ?? []) {
+          if (!NAME.test(alias)) throw new RegistryError(`${source} : ancien nom invalide « ${alias} » (snake_case, ${NAME}).`);
+          claim(`tool:${alias}`, source);
+        }
         tools.push(def);
         break;
       case "resource":
@@ -177,7 +182,8 @@ export function buildRegistry(caps: Sourced<AnyCapability>[], exts: Sourced<Prot
     prompts,
     apps,
     extensions,
-    tool: (name) => linkedTools.find((t) => t.name === name),
+    // Un ancien nom mène au même outil (jamais listé : `tools` ne porte que les noms courants).
+    tool: (name) => linkedTools.find((t) => t.name === name) ?? linkedTools.find((t) => t.aliases?.includes(name)),
     prompt: (name) => prompts.find((p) => p.name === name),
     resource: (uri) => resources.find((r) => r.uri === uri),
     app: (uri) => apps.find((a) => a.uri === uri),

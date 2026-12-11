@@ -71,6 +71,19 @@ describe("registre : validation au démarrage", () => {
     assert.throws(() => registryOf([tool("Meilleures-Offres")]), /nom d'outil invalide/);
   });
 
+  it("un ancien nom (`aliases`) mène au même outil sans être listé ; il ne peut pas reprendre un nom pris", () => {
+    const r = registryOf([tool("offres_apres_refus", { aliases: ["recandidater"] }), tool("b")]);
+    assert.equal(r.tool("recandidater")?.name, "offres_apres_refus");
+    assert.equal(r.tool("offres_apres_refus")?.name, "offres_apres_refus");
+    assert.deepEqual(
+      r.tools.map((t) => t.name),
+      ["b", "offres_apres_refus"],
+    );
+    assert.throws(() => registryOf([tool("a", { aliases: ["b"] }), tool("b")]), /déjà déclaré/);
+    assert.throws(() => registryOf([tool("a", { aliases: ["x"] }), tool("c", { aliases: ["x"] })]), /déjà déclaré/);
+    assert.throws(() => registryOf([tool("a", { aliases: ["Ancien-Nom"] })]), /ancien nom invalide/);
+  });
+
   it("refuse un outil en lecture seule marqué destructif, ou sans ses quatre annotations", () => {
     assert.throws(() => registryOf([tool("a", { annotations: { ...READ, destructiveHint: true } })]), /lecture seule/);
     assert.throws(() => registryOf([tool("a", { annotations: { readOnlyHint: true } as ToolAnnotations })]), /quatre annotations/);
