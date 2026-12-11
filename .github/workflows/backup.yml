@@ -26,7 +26,8 @@ permissions:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 1,9 min au plus sur 8 runs (oct. 2026) : le filet garde plus du double.
+    timeout-minutes: 10
     # Image officielle : pg_dump / pg_restore 17, la version majeure du serveur.
     container: postgres:17
     services:
@@ -50,7 +51,7 @@ jobs:
       - name: Outils (age, curl)
         run: apt-get update -qq && apt-get install -y -qq --no-install-recommends age curl ca-certificates >/dev/null
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Réglages présents
         run: |
@@ -73,7 +74,7 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "size=$(du -h "$RUNNER_TEMP/out/$name" | cut -f1)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.pack.outputs.name }}
           path: ${{ runner.temp }}/out/${{ steps.pack.outputs.name }}

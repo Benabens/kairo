@@ -18,6 +18,9 @@ on:
       - "!**/*.md"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-rest-${{ github.ref }}
   cancel-in-progress: true
@@ -31,7 +34,8 @@ jobs:
     name: Bout en bout · deux comptes à travers PostgREST
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 2,3 min au plus sur 95 runs (oct.-déc. 2026) : le filet garde plus du double.
+    timeout-minutes: 8
     continue-on-error: true
     services:
       postgres:
@@ -60,12 +64,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
-      - uses: actions/setup-node@v4
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -94,12 +98,17 @@ jobs:
             PGRST_JWT_SECRET="$KAIRO_TEST_JWT_SECRET" PGRST_SERVER_HOST="127.0.0.1" \
             PGRST_SERVER_PORT="$KAIRO_POSTGREST_PORT" PGRST_DB_MAX_ROWS=1000 \
             ./postgrest > postgrest.log 2>&1 &
+          postgrest=$!
           node scraper/tests/pg/rest_gateway.mjs > gateway.log 2>&1 &
+          gateway=$!
+          # Prêt en 0,5 s en local (10 essais) ; un processus mort n'attend pas la fin des 20 s.
+          # `tail -n` : `tail -20 a b` est refusé par GNU tail et cachait les journaux (13/10).
           for _ in $(seq 1 40); do
             curl -sf -o /dev/null "$KAIRO_TEST_REST_URL/rest/v1/" && exit 0
+            kill -0 "$postgrest" "$gateway" 2>/dev/null || break
             sleep 0.5
           done
-          echo "PostgREST ne répond pas" >&2; tail -20 postgrest.log gateway.log >&2; exit 1
+          echo "PostgREST ne répond pas" >&2; tail -n 20 postgrest.log gateway.log >&2; exit 1
       - name: Scraper · deux comptes
         working-directory: scraper
         run: >-
