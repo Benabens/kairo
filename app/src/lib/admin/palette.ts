@@ -1,0 +1,174 @@
+/**
+ * Administration › actions rapides (⌘K, admin v2, lot 4) : règles pures de la palette. Une seule forme
+ * d'action : choisir → aperçu (ce qui va se passer) → confirmer → l'action serveur existante
+ * (`app/admin/actions.ts`), qui journalise. Ouvrir une fiche ou un onglet n'est qu'une navigation.
+ * Aucune action destructive ici (la suppression d'un compte reste dans sa fiche). Testé dans
+ * `lib/__tests__/admin-palette.test.mts`.
+ */
+import { accountHref } from "./accounts";
+import { ADMIN_HREF } from "./morning";
+
+export interface PaletteAccount {
+  id: string;
+  email: string | null;
+  isOwner: boolean;
+  blocked: boolean;
+}
+
+type Tab = keyof typeof ADMIN_HREF;
+export type ActionKey = "open" | "gift" | "view" | "block" | "unblock" | "replay" | `go:${Tab}`;
+
+export interface PaletteAction {
+  key: ActionKey;
+  label: string;
+  /** L'action porte sur un compte : sans compte choisi, elle mène d'abord à la recherche. */
+  needsAccount: boolean;
+}
+
+const TAB_LABELS: Record<Tab, string> = { matin: "Ce matin", comptes: "Comptes", argent: "Argent", ia: "IA", sante: "Santé" };
+
+/** Libellé d'une action sur un compte : « Offrir un mois à … », ou nommée par l'adresse. */
+const ON_ACCOUNT: Record<"open" | "gift" | "view" | "block" | "unblock", string> = {
+  open: "Ouvrir la fiche de",
+  gift: "Offrir un mois à",
+  view: "Voir comme",
+  block: "Suspendre",
+  unblock: "Rendre l’accès à",
+};
+
+/** Sans casse ni accents (« Santé » = « sante »), apostrophes unifiées. */
+export function fold(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'").toLowerCase().trim();
+}
+
+/** 0 : le texte commence par la saisie ; 1 : un mot commence par elle ; 2 : elle y est ; null : absente. */
+function quality(text: string, query: string): number | null {
+  const t = fold(text);
+  const q = fold(query);
+  if (!q) return 0;
+  if (t.startsWith(q)) return 0;
+  if (t.split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) return 1;
+  return t.includes(q) ? 2 : null;
+}
+
+function rank<T>(items: T[], query: string, text: (item: T) => string): T[] {
+  return items
+    .map((item, i) => ({ item, i, q: quality(text(item), query) }))
+    .filter((x): x is { item: T; i: number; q: number } => x.q !== null)
+    .sort((a, b) => a.q - b.q || a.i - b.i)
+    .map((x) => x.item);
+}
+
+/** Les actions de la palette, filtrées par la saisie : celles du compte choisi, sinon toutes. */
+export function rankActions(query: string, account: PaletteAccount | null): PaletteAction[] {
+  const name = account?.email ?? "ce compte";
+  const onAccount = (key: keyof typeof ON_ACCOUNT): PaletteAction => ({
+    key,
+    label: `${ON_ACCOUNT[key]} ${account ? name : "…"}`,
+    needsAccount: true,
+  });
+  const actions: PaletteAction[] = account
+    ? [onAccount("open"), onAccount("gift"), onAccount("view"), onAccount(account.blocked ? "unblock" : "block")]
+    : [
+        onAccount("open"),
+        onAccount("gift"),
+        onAccount("view"),
+        onAccount("block"),
+        { key: "replay", label: "Rejouer les échecs", needsAccount: false },
+        ...(Object.keys(TAB_LABELS) as Tab[]).map((t): PaletteAction => ({ key: `go:${t}`, label: `Aller à ${TAB_LABELS[t]}`, needsAccount: false })),
+      ];
+  return rank(actions, query, (a) => a.label);
+}
+
+/** On ne cherche un compte qu'à partir de deux caractères (jamais la liste entière). */
+export const SEARCH_MIN_CHARS = 2;
+export const SEARCH_LIMIT = 8;
+
+export function searchable(query: string): boolean {
+  return query.trim().length >= SEARCH_MIN_CHARS;
+}
+
+/** Les comptes trouvés (déjà filtrés par la base), dans l'ordre de la saisie ; 8 au plus. */
+export function rankAccounts<T extends PaletteAccount>(query: string, accounts: T[]): T[] {
+  if (!searchable(query)) return [];
+  return rank(accounts, query, (a) => a.email ?? "").slice(0, SEARCH_LIMIT);
+}
+
+export type Plan =
+  | { kind: "refused"; message: string }
+  | { kind: "go"; href: string }
+  | { kind: "confirm"; title: string; preview: string; confirm: string };
+
+const JOURNAL = "L’action s’inscrit au journal.";
+
+/** Ce que va faire une action, avant de la faire. */
+export function planAction(key: ActionKey, account: PaletteAccount | null, ctx: { billing: boolean }): Plan {
+  if (key.startsWith("go:")) return { kind: "go", href: ADMIN_HREF[key.slice(3) as Tab] };
+  if (key === "replay") return { kind: "refused", message: "Les échecs se lisent au moment de rejouer." };
+  if (!account) return { kind: "refused", message: "Choisis d’abord un compte." };
+  if (key === "open") return { kind: "go", href: accountHref(account.id) };
+  if (account.isOwner) return { kind: "refused", message: "Pas sur ton propre compte." };
+  const who = account.email ?? "ce compte";
+  switch (key) {
+    case "gift":
+      if (!ctx.billing) return { kind: "refused", message: "Stripe n’est pas configuré ici." };
+      return {
+        kind: "confirm",
+        title: `Offrir un mois à ${who}`,
+        preview: `Stripe repousse sa prochaine échéance d’un mois ; sans abonnement, il lui ouvre un mois offert qui s’arrête seul. ${JOURNAL}`,
+        confirm: "Offrir 1 mois",
+      };
+    case "view":
+      return {
+        kind: "confirm",
+        title: `Voir comme ${who}`,
+        preview: `Kairo s’ouvre tel que ce compte le voit, en lecture seule : rien ne peut y être modifié. ${JOURNAL}`,
+        confirm: "Ouvrir la vue",
+      };
+    case "block":
+      if (account.blocked) return { kind: "refused", message: "Ce compte est déjà suspendu." };
+      return {
+        kind: "confirm",
+        title: `Suspendre ${who}`,
+        preview: `Le compte n’entre plus dans Kairo et plus aucune IA ne tourne pour lui. Rien n’est effacé ; « Rendre l’accès » annule. ${JOURNAL}`,
+        confirm: "Suspendre",
+      };
+    case "unblock":
+      if (!account.blocked) return { kind: "refused", message: "Ce compte n’est pas suspendu." };
+      return {
+        kind: "confirm",
+        title: `Rendre l’accès à ${who}`,
+        preview: `Le compte retrouve Kairo dès sa prochaine page. ${JOURNAL}`,
+        confirm: "Rendre l’accès",
+      };
+  }
+}
+
+export interface ReplayGroup {
+  kind: string;
+  label: string;
+  count: number;
+  ids: string[];
+}
+
+/** « Rejouer les échecs » : tous les travaux en échec sur 14 jours, comptés par cause. */
+export function replayPlan(failed: { rows: ReplayGroup[]; total: number }): { kind: "refused"; message: string } | {
+  kind: "confirm";
+  title: string;
+  preview: string;
+  confirm: string;
+  jobIds: string[];
+} {
+  const jobIds = failed.rows.flatMap((r) => r.ids);
+  if (failed.total === 0 || jobIds.length === 0) return { kind: "refused", message: "Aucun travail en échec à rejouer." };
+  const n = jobIds.length;
+  const travaux = n > 1 ? "travaux" : "travail";
+  const causes = failed.rows.map((r) => `${r.label} ${r.ids.length}`).join(", ");
+  return {
+    kind: "confirm",
+    title: "Rejouer les échecs",
+    preview: `${n} ${travaux} en échec depuis 14 jours ${n > 1 ? "repartent" : "repart"} en file : ${causes}. Chaque reprise s’inscrit au journal ; un compte sans accès n’est pas rejoué.`,
+    confirm: `Rejouer ${n} ${travaux}`,
+    jobIds,
+  };
+}
