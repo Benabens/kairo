@@ -38,4 +38,17 @@ Tests et build verts, captures 1440/390 jointes à la PR, CI verte ou absente co
 
 ## État
 
-En cours (11/12/2026).
+PR ouverte le 11/12/2026, non fusionnée (le brief l'interdit).
+
+- Tests : `admin-morning.test.mts` 20/20 ; app `tsc` propre, `eslint src` 0 erreur (3 avertissements anciens, hors
+  diff), `npm test` 1289/1289 (8 sautés), `npm run build` OK.
+- Banc local (Postgres + PostgREST + faux Auth `scripts/opening/sim_gateway.mjs`, build de prod, données
+  inventées) : Playwright headless 1440 et 390 sur les 5 onglets, 0 débordement, 0 erreur console (le script
+  Vercel Analytics, absent hors Vercel, est coupé) ; « Rejouer » remet le travail en file et la ligne quitte la
+  liste ; non-propriétaire → 404 sur les 5 onglets. Captures : `docs/plans/admin-lot-1/`.
+- Revues : critique de design (copie « aucun n'a fini l'accueil », lien Gmail souligné, cibles 44 px), revue
+  standards + spec (adresses partagées, chargeurs réutilisés, focus après Rejouer, ADMIN.md à jour).
+- Limites connues, sans migration : inscrits « depuis hier » = différence nette du nombre de comptes ; les listes
+  ne savent pas qui est un compte interne ; « Argent » (Stripe en direct) et « Ce matin » (miroir en base) peuvent
+  différer jusqu'au prochain webhook.
+- Prelaunch : prêt, 0 🔴 (`docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-12-11-admin-lot-1.md`, non versionné).
