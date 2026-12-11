@@ -166,8 +166,8 @@ actions en lignes de texte, travaux récents, journal).
 | 1 | **Aucune question n'organise la page.** Quatre blocs indépendants posés l'un sous l'autre, chacun avec son titre et son paragraphe d'explication ; rien ne dit « voici ce qui demande ton attention aujourd'hui ». | 🔴 | Le regard n'a pas de point d'entrée : tout a le même poids, donc rien n'en a. Stripe Home et Linear Triage partent tous deux d'une question (« qu'est-ce qui a changé ? », « qu'est-ce qui attend ? »). | Une tête de page qui répond à « que s'est-il passé depuis hier, et qu'ai-je à faire ? » (§ d, vue du matin). |
 | 2 | **Des chiffres sans repère.** Cinq nombres nus, tous « du mois en cours », sans variation ni tendance. Un MRR de 300 € ne dit ni « mieux » ni « pire ». | 🔴 | Le fondateur doit se souvenir du chiffre de la veille : le tableau ne fait pas son travail. | Variation vs J-1 et vs J-30 sur chaque chiffre ; une seule courbe MRR 90 j (§ d, argent). Demande un historique (§ c, instantané quotidien). |
 | 3 | **Hors du shell de Kravio.** Layout propre, pas de sidebar, pas de ⌘K, « Retour à Kairo ». | 🟡 | Visuellement un second produit, plus pauvre que le premier. | `/admin` comme un espace du shell (entrée de sidebar réservée au propriétaire), ⌘K commun. |
-| 4 | **Le tableau des comptes fait tout et rien.** 10 colonnes, deux devises côte à côte ($ coût, € revenu et marge), sous-lignes dans les cellules, deux pastilles d'état possibles, tri par un `<select>` au lieu des en-têtes, recherche par adresse seulement. Défile horizontalement sous 1320 px. | 🔴 | C'est un export de la RPC, pas une vue : la question « qui dois-je regarder ? » reste à faire de tête. | Vues enregistrées (Paiement échoué, Offerts qui expirent, Sans accueil, Inactifs, Marge négative) ; 5-6 colonnes ; une seule devise (€) à l'écran, le $ en infobulle ; tri par en-tête. |
-| 5 | **Jargon et identifiants techniques à l'écran.** Erreur brute du worker, « Travaux d'IA », « Claude 30 j » (avec « MCP » en infobulle), « Stripe en mode réel », « accueil fini », mention du taux 1,1206. | 🟡 | Contraire au brief (« ni jargon ni identifiant technique ») et à `DESIGN.md` § UX writing. L'erreur brute oblige à décoder. | Erreurs traduites en une phrase + catégorie (réseau, quota, contenu, plafond) ; le détail brut derrière un pli. |
+| 4 | **Le tableau des comptes fait tout et rien.** 10 colonnes, deux devises côte à côte ($ coût, € revenu et marge), sous-lignes dans les cellules, deux pastilles d'état possibles, tri par un `<select>` au lieu des en-têtes, recherche par adresse seulement. Le tableau vit dans un cadre qui défile horizontalement dès que la fenêtre est plus étroite que ses dix colonnes. | 🔴 | C'est un export de la RPC, pas une vue : la question « qui dois-je regarder ? » reste à faire de tête. | Vues enregistrées (Paiement échoué, Offerts qui expirent, Sans accueil, Inactifs, Marge négative) ; 5-6 colonnes ; une seule devise (€) à l'écran, le $ en infobulle ; tri par en-tête. |
+| 5 | **Jargon et identifiants techniques à l'écran.** Erreur brute du worker, « Travaux d'IA », « Claude 30 j » (avec « MCP » en infobulle), « Stripe en mode réel », « accueil fini », « 1,12 $ pour 1 € » dans la note de la fiche. | 🟡 | Contraire au brief (« ni jargon ni identifiant technique ») et à `DESIGN.md` § UX writing. L'erreur brute oblige à décoder. | Erreurs traduites en une phrase + catégorie (réseau, quota, contenu, plafond) ; le détail brut derrière un pli. |
 | 6 | **La fiche compte n'a pas de fil.** Inscription, paiements, travaux, actions et journal sont dans des blocs séparés ; les actions sont des lignes de texte de même rang (« Ouvrir dans Stripe » à côté de « Supprimer le compte »). | 🟡 | Pour comprendre une personne il faut recoudre l'histoire soi-même. Stripe Customers montre une seule chronologie d'événements. | Une chronologie unique (inscription, accueil, abonnement, paiements, travaux, actions) ; actions dans une barre en tête, la suppression isolée en bas. |
 | 7 | **Ce qui manque.** Pas d'entonnoir (`kairo_funnel` existe mais ne s'affiche pas), pas d'état des crons, de la sentinelle, du quota Supabase, des interrupteurs, de Sentry ; pas de messages de support ; pas d'abonnements annuels qui arrivent à échéance ; pas de paiements échoués en tête. | 🔴 | Pour savoir si « tout tourne », il faut aller dans Railway, Sentry, Supabase et Gmail. | Section santé et support (§ d). |
 | 8 | **Coût de lecture non maîtrisé.** Chaque affichage liste TOUS les abonnements Stripe et jusqu'à 3 000 factures (`stripeOverview`, `force-dynamic`, aucun cache) et `admin_accounts` recompte `opportunity_user` pour chaque compte. Non mesuré ; peu d'egress Supabase (une ligne par compte), mais une latence qui grandira avec les clients. | 🟡 | Une page lente qu'on ouvre tous les matins finit par ne plus être ouverte. | MRR et revenu calculés depuis la base (miroir du webhook enrichi) + instantané quotidien ; Stripe seulement sur la fiche (§ c). |
@@ -204,7 +204,7 @@ aucun sondage, rien côté navigateur qui rafraîchit seul. Chiffres d'ordre de 
 |---|---|---|---|
 | Comptes, date d'inscription, dernière connexion | `auth.users`, `auth.sessions` | oui (`admin_accounts`) | une ligne par compte |
 | Accueil fini | `profile.onboarded_at` | oui | idem |
-| Source d'acquisition (utm, parrainage) | `signup_attribution` (131) | oui | idem |
+| Source d'acquisition (utm, parrainage) | `signup_attribution` (191) | oui | idem |
 | État d'abonnement, formule, fin de période, résiliation prévue, essai | `subscription` (017, miroir du webhook) | oui | idem |
 | Événements Stripe reçus (identifiant, type) | `billing_event` (017) | non | petit |
 | Coût IA par appel (compte, travail, modèle, tokens, $) | `llm_usage` (016) | oui, agrégé | somme indexée `(user_id, created_at)` |
@@ -231,20 +231,26 @@ aucun sondage, rien côté navigateur qui rafraîchit seul. Chiffres d'ordre de 
    admin. C'est ce qui donne les variations J-1 / J-30 et la courbe MRR 90 j **sans relire Stripe**. Coût :
    ~100 octets par jour.
 2. **Montant de l'abonnement dans le miroir du webhook** — colonnes additives sur `subscription` :
-   `amount_cents`, `interval` (`month` / `year`), `percent_off`, `discount_end`, `gift` (booléen), `ended_at`.
+   `amount_cents`, `interval` (`month` / `year`), `percent_off`, `discount_end`, `gift` (booléen), `started_at`, `ended_at` (le churn compte les abonnements en cours le 1er : il lui faut le début).
    Le webhook les a déjà dans l'objet reçu. Avec elles, MRR, part mensuelle, churn et « annuels à renouveler
    sous 30 j » se calculent en SQL dans la RPC de la vue d'ensemble ; Stripe n'est plus appelé qu'à
    l'ouverture d'une fiche (factures, moyen de paiement). Rattrapage : un script une fois.
-3. **Messages de support** — aujourd'hui un e-mail (`/api/support` → `sendMail`), rien en base. Option sobre :
+3. **Journal des mouvements du MRR** — `subscription` est une ligne par compte, écrasée à chaque webhook : on
+   n'y relit ni une réactivation ni une baisse passée, et l'instantané quotidien n'a que des totaux. Table
+   `subscription_mrr_event` (compte, date, MRR avant, MRR après, mouvement : nouveau · hausse · baisse · départ ·
+   réactivation), une ligne écrite par le webhook quand la part mensuelle d'un compte change (règles des six
+   mouvements de ChartMogul, § a). C'est la source des mouvements, du churn de revenu et de l'« Explorer » (quels
+   comptes derrière un chiffre). Quelques lignes par mois.
+4. **Messages de support** — aujourd'hui un e-mail (`/api/support` → `sendMail`), rien en base. Option sobre :
    table `support_message` (compte, date, sujet en catégorie fermée, état `nouveau` / `répondu`, identifiant
    du message Gmail) **sans le corps**, qui reste dans la boîte. L'admin montre « 2 messages sans réponse » et
    ouvre le fil Gmail. Décision de Ben (donnée personnelle de plus en base, durée de conservation à écrire).
-4. **Erreurs Sentry** — un compteur « erreurs nouvelles depuis 24 h » demande un jeton d'organisation Sentry
+5. **Erreurs Sentry** — un compteur « erreurs nouvelles depuis 24 h » demande un jeton d'organisation Sentry
    en lecture (à créer par Ben, Doppler `prd`). Sans lui : un lien vers Sentry, rien de plus.
-5. **Catégorie d'erreur des travaux** — `llm_job.error_kind` (réseau, quota, plafond, contenu illisible,
+6. **Catégorie d'erreur des travaux** — `llm_job.error_kind` (réseau, quota, plafond, contenu illisible,
    inconnu), posée par le worker ; l'écran traduit la catégorie au lieu d'afficher le texte brut.
 
-Aucune de ces additions ne touche une donnée existante ; 1, 2 et 5 se testent sur Postgres local à deux
+Aucune de ces additions ne touche une donnée existante ; 1, 2, 3 et 6 se testent sur Postgres local à deux
 comptes comme la 241.
 
 ## (d) Sections cibles
@@ -264,63 +270,88 @@ Ordre = ordre de lecture du matin. Chaque section dit ce qu'elle montre, d'où �
 - **Quatre chiffres** avec leur variation sur 30 jours : MRR, abonnés payants, inscrits sur 30 jours, coût IA
   du mois face au plafond.
 
+Chaque métrique a un nom interne (celui du code et de ce document) et un **libellé à l'écran**, en français
+courant : aucun sigle ni nom de table n'est affiché. La définition exacte s'ouvre au survol du libellé.
+
 ### 2. Comptes
 
 - Liste dense façon Linear : adresse, état d'abonnement (une pastille), dernière activité, coût IA du mois
-  (€), revenu du mois (€), un signal (paiement échoué, travail bloqué, marge négative). Six colonnes.
-- **Vues enregistrées** en onglets : Tous · Payants · Offerts · Paiement échoué · Sans accueil · Inactifs
-  14 j · Marge négative. Tri par en-tête.
+  (€), revenu du mois (€), un signal (paiement échoué, travail bloqué, l'IA coûte plus qu'il ne paie). Six colonnes.
+- **Vues enregistrées** en onglets, gardées dans l'adresse (Documenso) : Tous · Payants · Offerts · Paiement
+  échoué · Sans accueil · Inactifs 14 j · En perte. Tri par en-tête.
 - **Fiche en panneau latéral** (la liste reste visible) : faits en tête, barre d'actions, **chronologie unique**
-  (inscription, accueil, Checkout, paiements, travaux, actions du propriétaire), puis coût par travail.
+  (inscription, accueil, ouverture du paiement, paiements, travaux, actions du propriétaire), puis coût par travail.
+
+| Nom interne | À l'écran | Définition | Source | Coût |
+|---|---|---|---|---|
+| dernière activité | « Vu il y a 3 j » | plus récente des sessions actives, à défaut la dernière connexion | `auth.sessions`, `auth.users` | déjà dans `admin_accounts` |
+| accueil fini | « Profil rempli » | `profile.onboarded_at` posé | `profile` | idem |
+| inactif 14 j | « Inactifs » | aucune activité depuis 14 jours, abonnement en cours | dérivé | aucun |
+| marge du mois | « Marge » (rouge et « en perte » si négative) | revenu du mois − coût IA du mois converti en € (définition de `CONTEXT.md`, inchangée) | `llm_usage` + `subscription` | idem |
 
 ### 3. Argent
 
-| Métrique | Définition retenue | Source | Coût |
-|---|---|---|---|
-| MRR | Somme des parts mensuelles des abonnements qui paient (`active`, `past_due`), remise en cours déduite, annuel ÷ 12 (79 € → 6,58 €) ; offerts et essais = 0. Même règle que ChartMogul / Stripe (voir a). | `subscription` enrichie (§ c-2) | SQL, 1 agrégat |
-| Mouvements du MRR sur 30 j | Nouveau (premier abonnement payant), réactivation, résiliation (MRR perdu), contraction / expansion (remise, changement de formule). Un tableau de 4 lignes, pas un graphique en cascade. | `admin_daily` + `subscription` | SQL |
-| Abonnés payants | Comptes non propriétaires dont l'abonnement paie (même règle que le MRR). | idem | SQL |
-| Offerts | Abonnements en essai ou à remise 100 %, avec date de fin. | idem | SQL |
-| Churn logo du mois | Abonnements payants terminés depuis le 1er ÷ abonnements payants en cours le 1er (règle actuelle de `churnOfMonth`). | idem | SQL |
-| Churn de revenu | MRR perdu sur le mois ÷ MRR du 1er. | `admin_daily` | SQL |
-| ARPU | MRR ÷ abonnés payants. | dérivé | — |
-| Annuels à renouveler | Abonnements annuels dont la fin de période tombe sous 30 jours. | `subscription` | SQL |
-| Paiements échoués | `past_due`, `unpaid`, `incomplete`. | `subscription` | SQL |
-| Encaissé, remboursé | Factures payées et remboursements, par mois. | API Stripe, **à la demande** (pli « Détail Stripe ») | 1-2 appels |
+| Nom interne | À l'écran | Définition retenue | Source | Coût |
+|---|---|---|---|---|
+| MRR | « Revenu mensuel » | Somme des parts mensuelles des abonnements qui paient (`active`, `past_due`), remise en cours déduite, annuel ÷ 12 (79 € → 6,58 €) ; offerts et essais = 0. Même règle que Stripe et ChartMogul (§ a). | `subscription` enrichie (§ c-2) | SQL, 1 agrégat |
+| mouvements du MRR, 30 j | « Ce qui a changé » : Nouveaux · Revenus · Départs · Hausses · Baisses | Les cinq mouvements de ChartMogul utiles ici : nouveau (premier abonnement payant), réactivation, départ (MRR perdu), hausse et baisse (remise qui expire ou commence, changement de formule). Un tableau de 5 lignes, chacune ouvre la liste des comptes. Pas de graphique en cascade. | `subscription_mrr_event` (§ c-3) | SQL, 30 j de lignes |
+| abonnés payants | « Abonnés payants » | Comptes non propriétaires dont l'abonnement paie (même règle que le MRR). | idem | SQL |
+| offerts | « Offerts » | Abonnements en essai ou à remise 100 %, avec date de fin. | idem | SQL |
+| churn logo du mois | « Départs du mois » (« 1 sur 4 ») | Abonnements payants terminés depuis le 1er ÷ abonnements payants en cours le 1er (règle actuelle de `churnOfMonth` ; Stripe met aussi les nouveaux au dénominateur, on ne le fait pas). | `subscription` (`started_at`, `ended_at`) | SQL |
+| churn de revenu | « Revenu perdu du mois » | MRR perdu (départs + baisses) sur le mois ÷ MRR du 1er. | `subscription_mrr_event` + `admin_daily` | SQL |
+| ARPU | « Par abonné » | MRR ÷ abonnés payants. | dérivé | — |
+| annuels à renouveler | « Renouvellements à venir » | Abonnements annuels dont la fin de période tombe sous 30 jours. | `subscription` | SQL |
+| paiements échoués | « Paiements refusés » | `past_due`, `unpaid`, `incomplete`. | `subscription` | SQL |
+| source des payants | « D'où viennent les abonnés » | Abonnés payants par source d'acquisition (lien de parrainage, campagne, direct) — la question de Marc Lou (§ a). | `signup_attribution` + `subscription` | SQL |
+| encaissé, remboursé | « Encaissé », « Remboursé » | Factures payées et remboursements, par mois. | API Stripe, **à la demande** (pli « Détail des paiements ») | 1-2 appels |
 
 Une seule courbe : MRR quotidien sur 90 jours (une ligne, un axe, pas de remplissage décoratif), au survol la
-valeur du jour. Tout le reste en chiffres et tableaux.
+valeur du jour. Tout le reste en chiffres et tableaux. Aucune palette catégorielle n'est nécessaire (la courbe
+prend l'accent, les états gardent `--ok` / `--warn` / `--danger`) : rien à valider au sens de la skill dataviz.
 
-### 4. Coût de l'IA
+### 4. Activation et acquisition
 
-- Dépense du mois face au plafond, **projection de fin de mois** (rythme des 7 derniers jours), en $ et en €.
-- Par travail (`kind`) et par modèle : appels, coût, coût moyen par appel.
-- Les 5 comptes qui coûtent le plus, avec coût ÷ revenu du compte (ratio > 1 = marge négative, en rouge avec le
-  mot « perte »).
-- Comptes arrivés à leur plafond individuel (4 $ Pro, `llm_quota`).
-- Source : `llm_usage` agrégée en base ; coût : un `group by` sur un mois indexé.
+| Nom interne | À l'écran | Définition | Source | Coût |
+|---|---|---|---|---|
+| inscrits | « Inscrits » (30 j, variation) | comptes créés, propriétaire et comptes internes exclus | `launch_stats()` (191) | 1 appel, jsonb |
+| par source | « Venus par » | inscrits par `ref` / `utm_source`, sinon « direct » | `launch_stats()` | idem |
+| entonnoir par semaine | « Parcours des inscrits » | par semaine d'inscription : profil rempli → abonné → offre retenue → candidature → assistant connecté → résilié (définitions de `docs/ANALYTICS.md`) | `kairo_funnel()` (237) | 1 appel, 12 semaines |
+| activation | « Activés » | **candidat** : une offre retenue sous 7 jours. À confirmer avant d'en faire un chiffre de tête : les activés doivent rester nettement plus que les autres (méthode PostHog, § a). | `kairo_funnel()` | idem |
 
-### 5. Santé
+Affiché comme un tableau (une ligne par semaine, une colonne par marche, la part en %), jamais comme un
+entonnoir dessiné. La matrice de rétention de PostHog attendra d'avoir des cohortes qui en valent la peine.
 
-- **Tâches planifiées** : pour chacune (scan, saison, résumé, sauvegarde, veille des modèles, sentinelle),
-  dernier passage, résultat, prochain passage. Source : dernière `sentinel_run` (étape `crons`, qui interroge
-  déjà Railway) + `scrape_run`. Aucune API Railway appelée par l'app.
-- **File de l'IA** : en attente, plus vieux travail en attente, en échec sur 14 j, bloqués ; « Rejouer » par
-  ligne et « Rejouer tous les échecs de cette catégorie ».
-- **Quota Supabase** : egress et journaux estimés du cycle (`kairo_config.quota_guard`), mode sobre.
-- **Interrupteurs** : les quatre de `kairo_switch`, basculables d'ici (journalisés).
-- **Erreurs** : lien Sentry ; compteur si un jeton est posé (§ c-4).
+### 5. Coût de l'IA
 
-### 6. Support
+| Nom interne | À l'écran | Définition | Source | Coût |
+|---|---|---|---|---|
+| dépense du mois | « IA ce mois-ci » (« 18 € sur 45 € ») | somme de `cost_usd` depuis le 1er, affichée en € (le $ au survol) face au plafond `KAIRO_SPEND_CAP_USD` | `llm_usage` | `sum` sur un mois indexé |
+| projection | « Fin du mois, à ce rythme » | dépense + moyenne des 7 derniers jours × jours restants | dérivé | aucun |
+| par travail, par modèle | « Par usage » (« Notation des offres », « Mon CV »…) | appels, coût, coût moyen ; libellés de `jobLabel`, jamais le `kind` | `llm_usage` | `group by` |
+| comptes qui coûtent le plus | « Les plus coûteux » | 5 comptes, coût du mois et marge ; « en perte » si le coût dépasse le revenu | `llm_usage` + `subscription` | idem |
+| plafond du compte atteint | « Au plafond » | coût du mois ≥ plafond du compte (4 $ par mois pour Pro, `SPEND_CAP_USD_PER_MONTH` de `scraper/scoring/plans.py` ; exceptions par compte dans `llm_quota`) | idem | idem |
 
-- Messages sans réponse (si § c-3), suppressions de compte en cours ou échouées (`account_deletion`), comptes
+### 6. Santé
+
+| Nom interne | À l'écran | Définition | Source | Coût |
+|---|---|---|---|---|
+| tâches planifiées | « Tâches du jour » : Recherche d'offres · Passes de la journée · Résumé du matin · Sauvegarde · Veille des modèles · Contrôle horaire | dernier passage, à l'heure ou non, prochain passage | dernière `sentinel_run` (étape `crons`, qui interroge déjà Railway) + dernier `scrape_run` | 2 lignes ; aucune API Railway appelée par l'app |
+| file de l'IA | « Travaux en attente » | en attente, le plus ancien, en échec sur 14 j, bloqués ; « Rejouer » par ligne et par catégorie d'erreur | `llm_job` (+ `error_kind`, § c-6) | déjà dans `admin_jobs_health` |
+| quota de la base | « Marge de la base » (« 38 % du mois utilisé ») | egress et journaux estimés du cycle, mode sobre | `kairo_config.quota_guard`, `sober_mode` | 1 ligne |
+| interrupteurs | « Interrupteurs » (Recherche d'offres · Notation par l'IA · Courrier · Écritures de Claude) | les quatre de `kairo_switch`, basculables d'ici (journalisés) | `kairo_switches()` | 4 lignes |
+| erreurs | « Erreurs » | lien vers Sentry ; compteur si un jeton est posé (§ c-5) | Sentry | 0 ou 1 appel |
+
+### 7. Support
+
+- Messages sans réponse (si § c-4), suppressions de compte en cours ou échouées (`account_deletion`), comptes
   suspendus avec leur raison.
 
-### 7. Actions rapides (⌘K)
+### 8. Actions rapides (⌘K)
 
-« Offrir un mois à … », « Voir comme … », « Ouvrir dans Stripe … », « Suspendre … », « Rejouer les échecs »,
-« Couper la notation IA ». Chaque action ouvre son aperçu (ce qui va se passer) puis se confirme, et s'inscrit
-au journal, comme aujourd'hui.
+« Offrir un mois à … », « Voir comme … », « Voir ses paiements (Stripe) … », « Suspendre … », « Rejouer les
+échecs », « Couper la notation par l'IA ». Chaque action ouvre son aperçu (ce qui va se passer) puis se
+confirme, et s'inscrit au journal, comme aujourd'hui (une seule forme d'action, comme les Smart Actions de
+Forest Admin).
 
 ### Cas de test à écrire d'abord (mp-tdd)
 
@@ -333,10 +364,10 @@ attendues écrites à la main, jamais recalculées comme le code :
 2. **MRR en SQL = MRR en TypeScript** — le même jeu inséré dans `subscription` enrichie : la RPC rend 2 008.
 3. **Churn logo** — 4 payants le 1er, 1 résilié le 10, 1 nouveau le 12 → **25 %** (le nouveau n'entre pas au
    dénominateur) ; un offert résilié ne compte pas.
-4. **Variation J-1** — instantanés de deux jours fictifs → « +1 abonné, −9 € de MRR ».
-5. **Projection IA** — 7 derniers jours à 1,40 $/jour, le 11 du mois, 18 $ dépensés → 18 + 1,40 × 20 =
+4. **Variation J-1** — J-1 : deux mensuels à 9 € (MRR 1 800) ; J : les mêmes + un annuel à 79 € souscrit dans la journée (MRR 2 458) → « +1 abonné, +6,58 € de MRR ».
+5. **Projection IA** — 7 derniers jours à 1,40 $/jour, le 11 décembre (mois de 31 jours, 20 jours restants), 18 $ dépensés → 18 + 1,40 × 20 =
    **46 $** (sous le plafond de 50 $, pas d'alerte) ; à 1,80 $/jour → 54 $ (alerte).
-6. **Ratio coût / revenu** — 4,48 $ de coût, 9 € de revenu, 1,1206 $/€ → 4,00 € / 9 € ≈ **0,44**.
+6. **Marge d'un compte** — 4,48 $ de coût, 9 € de revenu, 1,1206 $/€ → 4,00 € de coût, marge **+5,00 €**, pas « en perte » ; à 11,21 $ de coût → 10,00 €, marge **−1,00 €**, « en perte ».
 7. **Garde** — chaque nouvelle RPC refuse un abonné (42501) et un jeton MCP du propriétaire.
 
 ## (e) Trois directions de design
