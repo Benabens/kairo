@@ -129,7 +129,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-0);
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: 1.1rem;
   line-height: 1.5;
   text-align: center;
   color: var(--ink-3);
@@ -279,6 +279,10 @@
 @media (min-width: 1024px) and (max-width: 1279px) {
   .acc[data-panel="open"] .acc-col-activite,
   .acc[data-panel="open"] .acc-col-ia { display: none; }
+  /* L'adresse garde la place : c'est elle qu'on lit pour savoir qui est qui. */
+  .acc[data-panel="open"] .acc-col-abonnement { width: 144px; }
+  .acc[data-panel="open"] .acc-col-revenu { width: 100px; }
+  .acc[data-panel="open"] .acc-col-signal { width: 128px; }
 }
 
 /* Entre 640 et 1023 px : le panneau se pose sur la liste, un voile derrière. */
@@ -353,8 +357,8 @@
 
 @media (pointer: coarse) {
   .acc-keys, .acc-close kbd { display: none; }
-  .acc-view { height: 36px; }
-  .acc-actbar .btn, .acc-form-row .btn, .acc-sortbtn { min-height: 40px; }
+  .acc-view { height: 44px; }
+  .acc-actbar .btn, .acc-form-row .btn, .acc-sortbtn, .acc-close { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

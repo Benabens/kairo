@@ -2,8 +2,9 @@
 
 /**
  * La fiche d'un compte, en panneau latéral (440 px ; plein écran sur mobile). Ce qui vient de la ligne
- * (abonnement, argent du mois, signaux) s'affiche tout de suite ; les faits, le coût par travail et la
- * chronologie arrivent avec la fiche (deux appels). Aucun identifiant à l'écran.
+ * (abonnement, argent du mois, signaux) s'affiche tout de suite ; le reste des faits, la chronologie et le
+ * coût par travail arrivent avec la fiche (deux appels). Ordre : faits, actions, chronologie, coût.
+ * Aucun identifiant à l'écran.
  */
 import { ago, eur } from "@/lib/admin/admin-core";
 import type { AccountPanel, RegistryRow, TimelineEntry } from "@/lib/admin/accounts";
@@ -119,21 +120,6 @@ export function AccountPanelView({
           </p>
         ) : null}
 
-        {row && !row.isOwner ? (
-          <AccountPanelActions
-            key={row.id}
-            userId={row.id}
-            email={row.email}
-            blocked={row.blocked}
-            blockReason={panel?.blockReason ?? null}
-            giftExtends={panel?.giftExtends ?? null}
-            stripeUrl={panel?.stripeUrl ?? null}
-            billing={billing}
-            onChanged={onChanged}
-            onDeleted={onDeleted}
-          />
-        ) : null}
-
         {row ? (
           <dl className="acc-facts">
             <Fact label="Revenu du mois">{row.revenueCents === null ? "—" : eur(row.revenueCents)}</Fact>
@@ -163,10 +149,31 @@ export function AccountPanelView({
           </p>
         ) : null}
 
+        {row && !row.isOwner ? (
+          <AccountPanelActions
+            key={row.id}
+            userId={row.id}
+            email={row.email}
+            blocked={row.blocked}
+            blockReason={panel?.blockReason ?? null}
+            giftExtends={panel?.giftExtends ?? null}
+            stripeUrl={panel?.stripeUrl ?? null}
+            billing={billing}
+            onChanged={onChanged}
+            onDeleted={onDeleted}
+          />
+        ) : null}
+
         {loading && !panel ? <Skeleton /> : null}
 
         {panel ? (
           <>
+            <section className="acc-panel-sect" aria-labelledby="acc-tl">
+              <h3 id="acc-tl">Chronologie</h3>
+              <Timeline entries={panel.timeline} now={now} />
+              {panel.timelineComplete ? null : <p className="acc-note">Les changements d’abonnement s’ajouteront ici dès que la base les aura.</p>}
+            </section>
+
             <section className="acc-panel-sect" aria-labelledby="acc-cost">
               <h3 id="acc-cost">Coût d’IA du mois, par travail</h3>
               {panel.costByJob.length === 0 ? (
@@ -186,12 +193,6 @@ export function AccountPanelView({
                   </tbody>
                 </table>
               )}
-            </section>
-
-            <section className="acc-panel-sect" aria-labelledby="acc-tl">
-              <h3 id="acc-tl">Chronologie</h3>
-              <Timeline entries={panel.timeline} now={now} />
-              {panel.timelineComplete ? null : <p className="acc-note">Les changements d’abonnement s’ajouteront ici dès que la base les aura.</p>}
             </section>
           </>
         ) : null}

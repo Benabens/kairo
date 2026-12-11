@@ -348,6 +348,11 @@ export function registryHref(state: RegistryState): string {
   return s ? `${ACCOUNTS_PATH}?${s}` : ACCOUNTS_PATH;
 }
 
+/** La fiche d'un compte, ouverte sur le registre par défaut. */
+export function accountHref(id: string): string {
+  return registryHref({ ...readRegistryParams({}), account: id });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Fiche : chronologie, coût par travail
 // ---------------------------------------------------------------------------------------------
@@ -517,7 +522,7 @@ export function costByJob(rows: { kind: string; usd: number; calls: number }[]):
 export function journalTarget(row: { target_user: string | null; email: string | null }): { href: string | null; label: string } | null {
   if (!row.target_user) return null;
   if (!row.email) return { href: null, label: "compte supprimé" };
-  return { href: registryHref({ view: "tous", sort: { key: "activite", dir: "desc" }, account: row.target_user }), label: row.email };
+  return { href: accountHref(row.target_user), label: row.email };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -48,6 +48,28 @@ dans `docs/plans/admin-lot-2/`. 7. design-critique, mp-code-review, prelaunch. 8
 Tests et build verts, captures jointes, CI verte (ou absente constatée), PR ouverte non fusionnée,
 `docs/ADMIN.md` à jour.
 
-## État
+## État (11/12/2026) : livré en PR, non fusionné
 
-En cours (11/12/2026).
+- **Tests** : 54 tests TS du registre (1 349 dans l'app), 10 tests SQL de la 246 (Postgres local, abonné,
+  anonyme et jeton MCP refusés, chronologie isolée par compte) ; tsc, eslint (0 erreur), `npm run build` verts.
+- **Banc local headless** (Postgres + PostgREST + faux Auth, 11 comptes inventés couvrant chaque état) :
+  40/40 à 1440 et 390 (6 colonnes, lignes de 36 px, vues et tri dans l'adresse, j/k/Entrée/Échap, focus
+  rendu à la ligne, fiche partagée par l'adresse, `/admin/comptes/<id>` redirigé, suspendre puis rendre
+  l'accès, mouvement réduit, 0 débordement, 0 erreur console, non-propriétaire → 404 sur les 3 chemins) ;
+  8/8 à 1024 et 1280 (panneau de 440 px, liste visible à côté) ; 5/5 sans la 246 (revenu « — » + note,
+  chronologie sans les mouvements). Captures `admin-lot-2/01` à `07`.
+- **design-critique** (sur les captures) : « Paiement refusé » dit deux fois (Abonnement + Signal) masquait
+  le « +1 » → le signal de paiement n'est plus répété dans la colonne Signal (il reste dans la fiche) ; marge
+  négative en rouge contre « En perte » en orange → orange partout ; cibles tactiles → 44 px ; cadre de focus
+  lourd sur le titre de la fiche → retiré (le focus y est posé par programme) ; « Supprimer… » isolé à droite
+  → dans la rangée ; à 1024 px fiche ouverte, adresses coupées à 11 caractères → colonnes rééquilibrées.
+- **mp-code-review** : Spec — `docs/ADMIN.md` pas à jour (fait), ordre de la fiche (faits, actions,
+  chronologie, coût : corrigé), signal de paiement non répété (choix assumé, ci-dessus). Standards —
+  raccourcis à 10,5 px sous le plancher de 11 px (corrigé), cibles tactiles 40 → 44 px (corrigé), état par
+  défaut du registre écrit deux fois (→ `accountHref`, testé). Laissés : `num()` existe aussi dans
+  `server.ts` (le fichier pur ne peut pas importer le serveur, et `server.ts` ne se modifie qu'en fin de
+  fichier) ; la barre d'actions reçoit des valeurs à plat (lisible, une seule appelante).
+- **prelaunch** : 0 🔴, rapport `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-12-11-admin-lot-2.md` (non
+  versionné).
+- **Reste** : Cowork applique la **246** AVANT de déployer l'app ; puis déploiement (`./deploy.sh`) et coup
+  d'œil à `/admin/comptes` en prod (revenus affichés, vue « En perte » juste).

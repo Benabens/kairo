@@ -289,6 +289,9 @@ describe("adresse (?vue= ?tri= ?sens= ?compte=)", () => {
     const qs = new URLSearchParams(registryHref(state).split("?")[1]);
     assert.deepEqual(readRegistryParams(Object.fromEntries(qs)), state);
   });
+  it("la fiche d'un compte s'ouvre sur le registre par défaut", () => {
+    assert.equal(accounts.accountHref("11111111-1111-4111-8111-111111111111"), "/admin/comptes?compte=11111111-1111-4111-8111-111111111111");
+  });
 });
 
 describe("chronologie d'une fiche", () => {
