@@ -7,6 +7,8 @@
 import type { Mail } from "./billing-mail";
 
 export const SUPPORT_MAX = 5000;
+/** Le début du sujet de chaque message (suivi de « — <adresse> ») : l'administration filtre Gmail dessus. */
+export const SUPPORT_SUBJECT = "Un souci, une idée ?";
 
 export interface SupportInput {
   message: unknown;
@@ -47,7 +49,7 @@ export function supportMail(input: SupportInput): SupportOutcome {
     ["Envoyé", when],
   ];
 
-  const subject = `Un souci, une idée ? — ${email}`.slice(0, 160);
+  const subject = `${SUPPORT_SUBJECT} — ${email}`.slice(0, 160);
   const text = `${message}\n\n—\n${rows.map(([k, v]) => `${k} : ${v}`).join("\n")}\n`;
   const html =
     `<div style="font:14px/1.55 -apple-system,Segoe UI,sans-serif;color:#111">` +

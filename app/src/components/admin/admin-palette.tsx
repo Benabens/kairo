@@ -4,7 +4,8 @@
  * La palette d'actions de l'administration (⌘K), chargée à part. Une seule forme d'action : choisir
  * (au clavier ou à la souris) → l'aperçu dit ce qui va se passer → « Confirmer » appelle l'action
  * serveur existante (`app/admin/actions.ts`, gardée et journalisée en base). Échap revient d'un cran
- * (aperçu → liste → fermée). Ouvrir une fiche ou un onglet n'est qu'une navigation. Aucune suppression
+ * (aperçu → liste → fermée). Ouvrir une fiche ou un onglet n'est qu'une navigation ; « Écrire à » et « Voir les
+ * messages de » ouvrent un brouillon d'e-mail ou Gmail (rien n'est envoyé). Aucune suppression
  * de compte ici. Le focus reste dans la palette tant qu'elle est ouverte et revient à l'élément qui l'a
  * ouverte. Règles : `lib/admin/palette.ts`.
  */
@@ -115,7 +116,7 @@ export function AdminPalette({ billing, onClose }: { billing: boolean; onClose: 
       });
       return;
     }
-    const needsAccount = key === "gift" || key === "view" || key === "block" || key === "unblock" || key === "open";
+    const needsAccount = !key.startsWith("go:");
     if (needsAccount && !acc) {
       setWaiting(key);
       setQuery("");
@@ -126,6 +127,11 @@ export function AdminPalette({ billing, onClose }: { billing: boolean; onClose: 
     if (plan.kind === "go") {
       onClose();
       router.push(plan.href);
+    } else if (plan.kind === "link") {
+      // Un brouillon d'e-mail ou Gmail : rien ne part, la palette se ferme.
+      onClose();
+      if (plan.newTab) window.open(plan.href, "_blank", "noopener,noreferrer");
+      else window.location.href = plan.href;
     } else if (plan.kind === "refused") setNote(plan.message);
     else {
       setReason("");
