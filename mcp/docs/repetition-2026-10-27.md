@@ -16,7 +16,7 @@ devant un **vrai PostgREST** (§ 6) — impossible dans cette session (§ 1).
 | Étape de la checklist | Verdict | Pourquoi |
 |---|---|---|
 | § 0 PR `mcp-v2-public` fusionnée | GO | dans main (`mcp/docs/mise-en-service.md`, `187_mcp_token_role.sql` présents) |
-| § 0 `prelaunch` | voir § 5 | rapport `PRELAUNCH-AUDIT-2026-10-27-mcp-http.md` |
+| § 0 `prelaunch` | voir § 5 | rapport `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-27-mcp-http.md` |
 | § 0 feu vert de Ben | GO | donné (brief du 27/10) |
 | § 1 répétition locale | **GO après correctif** (PG 18.6 / PGlite) ; vrai PostgREST : **à faire** (§ 6) | § 2 et § 3 |
 | § 2 migration 181 | GO | test SQL vert, en prod : non (§ 4) |
@@ -159,7 +159,7 @@ comparer aux 3-6,7 s à froid de `docs/perf-2610/RAPPORT.md` : négligeable.
 
 ## 5. `prelaunch`
 
-Rapport : `PRELAUNCH-AUDIT-2026-10-27-mcp-http.md` (racine du dépôt). Verdict : **pas prêt
+Rapport : `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-27-mcp-http.md`. Verdict : **pas prêt
 aujourd'hui, prêt sous conditions** ; la conception (S3 fermé par défaut, jeton vérifié, paywall,
 quota, Host, CORS) est jugée saine, le risque est dans la mise en service.
 
@@ -232,4 +232,4 @@ par leur session pour éviter qu'on applique la mauvaise. Numéros pris : 179 (#
   qu'un client hostile peut contourner (O3).
 - `mcp/src/transport/http.test.mts` — test 413 déterministe.
 - `mcp/docs/mise-en-service.md`, `mcp/docs/s3.md`, `mcp/SECURITY-REVIEW.md` — renvois.
-- `PRELAUNCH-AUDIT-2026-10-27-mcp-http.md`.
+- `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-27-mcp-http.md`.

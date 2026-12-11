@@ -106,4 +106,4 @@ officiel passé, exercices non rangés visibles, duplications).
   héritent de leur catégorie. Pages lues le 20/10/2026, à relire chaque saison.
 - Politique de confidentialité : toujours à compléter pour les Entretiens (🟠 reporté du 19/10, texte proposé dans
   l'audit) avant d'ouvrir la page à tous.
-- Audit : `PRELAUNCH-AUDIT-2026-10-20-preparation.md` — prêt sous conditions, 0 🔴.
+- Audit : `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-20-preparation.md` — prêt sous conditions, 0 🔴.

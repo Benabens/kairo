@@ -1,6 +1,6 @@
 # Audit UX — la barre de filtres de l'Inbox (13/10/2026)
 
-Demande de Ben (13/10, `PROMPT-UX-FILTRES-INBOX.md`) : « trop le bordel » en tête de l'Inbox — trois étages
+Demande de Ben (13/10, `docs/archive/prompts/PROMPT-UX-FILTRES-INBOX.md`) : « trop le bordel » en tête de l'Inbox — trois étages
 (chapeau, 7 pastilles de score, 7 menus et bascules) avant le premier signal. Audit avec les skills, corrections
 objectives appliquées tout de suite (branche `ux-filtres`), directions de goût dans un labo
 (`~/Projects/_labo/kairo-filtres/lab/filtres.html`, servi sur http://127.0.0.1:8826/lab/filtres.html).

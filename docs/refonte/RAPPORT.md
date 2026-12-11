@@ -2,7 +2,7 @@
 
 Référence : `design-refs/refonte/reference-kravio-crop.jpg`. Briefs : `docs/prompts/PROMPT-REFONTE-KRAVIO.md` (labo),
 `docs/prompts/PROMPT-REFONTE-SUITE.md` (choix et suite). **En prod depuis le 17/10 au soir** (PR #46 et #47, main `fea4d29`) ;
-migration 130 appliquée et enregistrée par Cowork ; audit `PRELAUNCH-AUDIT-2026-10-17-refonte.md`.
+migration 130 appliquée et enregistrée par Cowork ; audit `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-10-17-refonte.md`.
 
 ## Choix de Ben (labo du 17/10), appliqués
 
