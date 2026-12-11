@@ -6,6 +6,33 @@ quelques gestes sur un compte. Glossaire : `CONTEXT.md` § Exploitation. Décisi
 `docs/adr/0006-vue-lecture-seule-par-la-base.md`. Modèle de données : en-tête de
 `supabase/migrations/241_admin_backoffice.sql`.
 
+## Ce que couvre /admin
+
+Fin de l'admin v2 (lots 1 à 5, 11/12/2026). Une seule page de l'app, cinq onglets et une palette :
+
+- **Vue du matin** (`/admin`, « Ce matin ») : une phrase qui dit ce qui va mal, la liste « À traiter » (paiement
+  refusé, travaux d'IA en échec ou bloqués, sentinelle, dépense d'IA, mois offerts qui finissent), la ligne
+  **Support** (lien vers la boîte Gmail filtrée sur le sujet réel du formulaire, `SUPPORT_SUBJECT` de
+  `lib/support.ts`), puis les chiffres sur 30 jours.
+- **Comptes** (`/admin/comptes`) : le registre (recherche, filtres, tri) et la fiche d'un compte (`?compte=`) :
+  abonnement, coût d'IA, fil des événements, gestes (offrir des mois, voir comme, suspendre, supprimer) et
+  **support** : « Écrire » (`mailto:`) et « Voir ses messages » (recherche Gmail de l'adresse, nouvel onglet).
+- **Argent** (`/admin/argent`) : revenu mensuel et sa courbe, ce qui a changé, à surveiller (paiements refusés,
+  renouvellements, offerts), d'où viennent les abonnés, puis le **parcours des inscrits** (`kairo_funnel()`, 237,
+  déjà dans `admin_overview().funnel`) : six étapes en mots, barres sobres en part des inscrits, tableau semaine
+  par semaine. Pas de chiffre d'« activation » en tête : l'activation n'est qu'une étape du parcours.
+- **Coût IA** (`/admin/ia`) : dépense du mois et projection, par usage, les plus coûteux face à leur revenu, les
+  comptes au plafond, les échecs par cause, les travaux à reprendre.
+- **Santé** (`/admin/sante`) : tâches du jour (six crons), file et échecs par cause, marge de la base,
+  interrupteurs, erreurs (lien Sentry), support (suppressions, suspensions).
+- **Actions rapides** (⌘K, partout dans `/admin`) : chercher un compte, ouvrir sa fiche, lui écrire, voir ses
+  messages, offrir un mois, voir comme, suspendre, rejouer les échecs, aller à un onglet. Toute écriture passe
+  par un aperçu puis une confirmation, et va au journal ; « Écrire à » et « Voir les messages de » n'écrivent
+  rien (un brouillon d'e-mail, une recherche Gmail).
+
+L'app ne lit jamais Gmail : pas de table de messages, pas de jeton Sentry. Au téléphone (≤ 640 px), les tables
+deviennent des lignes empilées (`styles/admin-finition.css › .adm-stack`) : aucun onglet ne défile de côté.
+
 ## Qui y entre
 
 Le propriétaire seul (`kairo_is_owner()`, identifiant constant de la 030 ; jamais une adresse). Trois
@@ -181,6 +208,14 @@ au moins, `%` et `_` pris à la lettre, sans les comptes internes, 20 au plus. `
 `<service>_age_min` n'existe qu'après le redéploiement de la sentinelle (elle suit main) : avant, les tâches
 planifiées sur Railway s'affichent « pas vérifiée ici ».
 
+Retard d'une tâche (lot 5, `lib/admin/health.ts › taskState`) : la **mesure** d'abord. Quand la sentinelle a
+mesuré l'âge du dernier passage (`*_age_min`), la tâche est jugée sur cette mesure, à l'heure du contrôle et avec la
+même règle que la sentinelle (`railwayProblems` : créneau dû = horaire 90 min avant, retard s'il précède le créneau
+de plus de 5 min) ; ensuite seulement le nom de la tâche dans la phrase de l'étape, puis l'horaire. Raison : la phrase
+est coupée à 300 caractères (`notify.ts`), donc au-delà de trois tâches en retard les dernières n'y sont plus
+nommées ; la page le dit (« Le contrôle horaire a vu plus de retards que sa phrase n'en nomme… ») et les tâches
+non mesurées restent « Non vérifiée ».
+
 ### Registre des comptes (migration 246, lecture seule, à appliquer avant le déploiement du lot 2)
 
 `admin_accounts_money()` : une ligne par compte compté (hors propriétaire et robot interne), avec la part
@@ -263,6 +298,11 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
 - Tests : `cd app && npx tsx --test src/lib/__tests__/{admin-core,view-as,view-as-browser,paywall-view}.test.mts` ;
   base à deux comptes : `scraper/tests/test_admin_backoffice_db.py`, `test_admin_v2_db.py`, `test_admin_money_ai_db.py` et `test_admin_health_db.py` (Postgres local) ; plafonds et comptes suspendus :
   `scraper/tests/test_spend_caps.py`.
+- Tout `/admin` (lot 5) : `docs/plans/admin-lot-5/bench/run.sh` (base locale, données des lots 3 et 4 + parcours
+  inventé ; vitesse de chaque RPC de lecture sous `authenticated` avec un vrai jeton, refus pour un non-propriétaire ;
+  Playwright sans fenêtre 1440 et 390 sur les cinq onglets, la fiche et la palette : débordement, console, liens
+  support, parcours, travaux empilés, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-5/`). Tests purs :
+  `admin-support`, `admin-funnel`, `admin-health`, `admin-palette`.
 - Santé et ⌘K : `docs/plans/admin-lot-4/bench/run.sh` (même banc, données de santé inventées ; Playwright sans fenêtre
   1440 et 390 : débordement, console, interrupteur et rejouer de bout en bout, parcours clavier de la palette, focus
   gardé et rendu, temps d'ouverture, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-4/`).
