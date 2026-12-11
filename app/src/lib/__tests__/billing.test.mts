@@ -257,3 +257,78 @@ describe("quand le paiement est proposé aux comptes", () => {
     assert.equal(billingClosedReason({ ...base, key: "" }), "Stripe non configuré");
   });
 });
+
+describe("webhook Stripe : montants de l'abonnement (admin v2, migration 245)", () => {
+  const base = subEvent.data.object;
+  const item = (over: object = {}) => ({
+    current_period_end: 1_801_000_000,
+    quantity: 1,
+    price: { product: "kairo_pro", unit_amount: 900, recurring: { interval: "month", interval_count: 1 } },
+    ...over,
+  });
+  const ev = (obj: object) =>
+    applyStripeEvent({ ...subEvent, data: { object: { ...base, status: "active", start_date: 1_790_000_000, ended_at: null, ...obj } } } as unknown as Stripe.Event);
+
+  it("mensuel sans remise : montant, rythme, début, remise connue et vide", () => {
+    const up = ev({ items: { data: [item()] }, discounts: [] });
+    assert.deepEqual(up?.amounts, {
+      amount_cents: 900,
+      interval: "month",
+      gift: false,
+      started_at: new Date(1_790_000_000 * 1000).toISOString(),
+      ended_at: null,
+      percent_off: null,
+      amount_off_cents: null,
+      discount_end: null,
+    });
+    assert.equal(up?.discountPending, false);
+  });
+
+  it("annuel offert par l'admin, remise de 100 % lue dans l'objet : tout est repris", () => {
+    const up = ev({
+      metadata: { ...base.metadata, gift: "admin" },
+      items: { data: [item({ price: { product: "kairo_pro", unit_amount: 7900, recurring: { interval: "year", interval_count: 1 } } })] },
+      discounts: [{ id: "di_1", object: "discount", end: 1_795_000_000, source: { type: "coupon", coupon: { id: "c1", percent_off: 100, amount_off: null } } }],
+      ended_at: 1_799_000_000,
+    });
+    assert.equal(up?.amounts?.amount_cents, 7900);
+    assert.equal(up?.amounts?.interval, "year");
+    assert.equal(up?.amounts?.gift, true);
+    assert.equal(up?.amounts?.percent_off, 100);
+    assert.equal(up?.amounts?.discount_end, new Date(1_795_000_000 * 1000).toISOString());
+    assert.equal(up?.amounts?.ended_at, new Date(1_799_000_000 * 1000).toISOString());
+  });
+
+  it("remise donnée par son seul identifiant (cas du webhook) : remise à relire, rien d'écrit sur elle", () => {
+    const up = ev({ items: { data: [item()] }, discounts: ["di_1"] });
+    assert.equal(up?.discountPending, true);
+    assert.equal(up?.amounts?.amount_cents, 900);
+    assert.equal(up?.amounts && "percent_off" in up.amounts, false);
+  });
+
+  it("facture et session de paiement : aucun montant (la ligne garde les siens)", () => {
+    const inv = applyStripeEvent({
+      id: "evt_inv", object: "event", type: "invoice.paid",
+      data: { object: { customer: "cus_123", parent: { subscription_details: { subscription: "sub_123", metadata: { app: "kairo", user_id: "u-1" } } }, lines: { data: [] } } },
+    } as unknown as Stripe.Event);
+    assert.equal(inv?.amounts, null);
+  });
+});
+
+describe("webhook Stripe : arguments de billing_apply_v3", () => {
+  it("les montants partent en p_amounts, tout le reste comme la v2", async () => {
+    const { billingApplyArgs } = await import("../billing");
+    const { body, header } = signed(subEvent);
+    const up = applyStripeEvent(stripe.webhooks.constructEvent(body, header, SECRET))!;
+    const args = billingApplyArgs(up, "s3cret");
+    assert.equal(args.p_secret, "s3cret");
+    assert.equal(args.p_event_id, "evt_sub_1");
+    assert.equal(args.p_status, "trialing");
+    assert.equal(args.p_cancel_at_period_end, true);
+    assert.deepEqual(args.p_amounts, up.amounts);
+    assert.deepEqual(Object.keys(args).filter((k) => k !== "p_amounts").sort(), [
+      "p_cancel_at", "p_cancel_at_period_end", "p_customer", "p_event_id", "p_event_type", "p_limits",
+      "p_period_end", "p_plan", "p_secret", "p_status", "p_subscription", "p_trial_end", "p_user_id",
+    ]);
+  });
+});

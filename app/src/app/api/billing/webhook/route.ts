@@ -3,7 +3,8 @@
  * checkout.session.completed, customer.subscription.created/updated/deleted,
  * invoice.paid, invoice.payment_failed — ceux de Kairo seulement (le compte Stripe sert
  * d'autres produits : lib/billing.ts) ; idempotent (billing_event) via la RPC
- * `billing_apply` (jeton BILLING_RPC_SECRET, jamais la service-role sur Vercel).
+ * `billing_apply_v3` (jeton BILLING_RPC_SECRET, jamais la service-role sur Vercel), qui recopie aussi les
+ * montants de l'abonnement et écrit les mouvements du MRR (245) ; repli v2 / v1 avant la migration.
  * Sans STRIPE_WEBHOOK_SECRET / BILLING_RPC_SECRET : 503, rien n'est appliqué.
  * À la première application d'un checkout réussi : e-mail de confirmation de
  * commande (lib/billing-mail.ts), si Resend est configuré. Puis, une fois par événement : reçu
@@ -14,7 +15,7 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { accountMail, billingMailFor, type BillingMail } from "@/lib/account-mail";
-import { applyStripeEvent } from "@/lib/billing";
+import { applyStripeEvent, billingApplyArgs, subscriptionAmounts, type SubscriptionAmounts } from "@/lib/billing";
 import { sendMail, subscriptionConfirmationMail } from "@/lib/billing-mail";
 import { constructWebhookEvent, stripe, webhookEnabled } from "@/lib/billing-server";
 import { isBillingInterval } from "@/lib/plans";
@@ -40,6 +41,25 @@ async function sendBillingMail(m: BillingMail): Promise<boolean> {
     return to ? await sendMail(to, accountMail(m.kind, m.values)) : false;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Montants d'un abonnement dont la remise n'est connue que par son identifiant : relus chez Stripe, en
+ * LECTURE seule (abonnement avec ses remises dépliées, puis le coupon s'il ne l'est pas). Échec → les
+ * montants de l'événement, sans clés de remise : la ligne garde la sienne (rattrapée au prochain événement).
+ */
+async function amountsWithDiscount(subscriptionId: string, fallback: SubscriptionAmounts | null): Promise<SubscriptionAmounts | null> {
+  try {
+    const sub = await stripe().subscriptions.retrieve(subscriptionId, { expand: ["discounts"] });
+    const discount = sub.discounts?.[0];
+    if (discount && typeof discount !== "string" && typeof discount.source?.coupon === "string") {
+      discount.source.coupon = await stripe().coupons.retrieve(discount.source.coupon);
+    }
+    const read = subscriptionAmounts(sub);
+    return read.pending ? fallback : read.amounts;
+  } catch {
+    return fallback;
   }
 }
 
@@ -80,23 +100,15 @@ export async function POST(request: Request): Promise<NextResponse> {
   // Le compte est celui que Kairo a écrit chez Stripe en ouvrant le paiement. Pas de repli
   // par adresse e-mail : payer AUTRE CHOSE avec l'adresse d'un compte ne donne pas Kairo Pro.
   const userId = update.userId;
-  const v2 = await sb.rpc("billing_apply_v2", {
-    p_secret: secret,
-    p_event_id: update.eventId,
-    p_event_type: update.eventType,
-    p_user_id: userId,
-    p_customer: update.customerId,
-    p_subscription: update.subscriptionId,
-    p_plan: update.plan,
-    p_status: update.status,
-    p_period_end: update.currentPeriodEnd,
-    p_cancel_at_period_end: update.cancelAtPeriodEnd,
-    p_cancel_at: update.cancelAt,
-    p_trial_end: update.trialEnd,
-    p_limits: update.limits,
-  });
-  // Déploiement sans fenêtre cassée : avant la migration 208, l'ancienne RPC reste utilisable.
-  const legacy = v2.error && /PGRST202|function .*billing_apply_v2.*not found/i.test(`${v2.error.code ?? ""} ${v2.error.message}`)
+  // Remise connue par son seul identifiant (le webhook ne déplie rien) : relue chez Stripe, en lecture.
+  if (update.discountPending && update.subscriptionId) update.amounts = await amountsWithDiscount(update.subscriptionId, update.amounts);
+  const { p_amounts: amounts, ...v2Args } = billingApplyArgs(update, secret);
+  const v3 = await sb.rpc("billing_apply_v3", { ...v2Args, p_amounts: amounts });
+  const missing = (r: { error: { code?: string; message: string } | null }) =>
+    !!r.error && /PGRST202|function .*not found/i.test(`${r.error.code ?? ""} ${r.error.message}`);
+  // Déploiement sans fenêtre cassée : avant la migration 245, la v2 (208), puis avant la 208, la v1.
+  const v2 = missing(v3) ? await sb.rpc("billing_apply_v2", v2Args) : v3;
+  const legacy = missing(v2)
     ? await sb.rpc("billing_apply", {
         p_secret: secret, p_event_id: update.eventId, p_event_type: update.eventType,
         p_user_id: userId, p_customer: update.customerId, p_subscription: update.subscriptionId,
