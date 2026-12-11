@@ -309,3 +309,28 @@ describe("seriesRuns : une ligne par suite de jours relevés", () => {
     assert.deepEqual(money.seriesRuns([null, null].map(p)), []);
   });
 });
+
+describe("paymentsByMonth : « Détail des paiements », encaissé et remboursé par mois", () => {
+  const at = (y: number, m: number, d: number) => Math.floor(Date.UTC(y, m, d, 12) / 1000);
+  it("le mois le plus récent d'abord ; le remboursement compte au mois où il a eu lieu", () => {
+    const r = money.paymentsByMonth(
+      [
+        { at: at(2026, 10, 3), cents: 900 },
+        { at: at(2026, 10, 20), cents: 7900 },
+        { at: at(2026, 11, 1), cents: 900 },
+      ],
+      [{ at: at(2026, 11, 2), cents: 900 }],
+    );
+    assert.deepEqual(
+      r.months.map((m) => [m.month, m.paidCents, m.payments, m.refundedCents]),
+      [
+        ["2026-12", 900, 1, 900],
+        ["2026-11", 8800, 2, 0],
+      ],
+    );
+    assert.deepEqual(r.total, { paidCents: 9700, payments: 3, refundedCents: 900 });
+  });
+  it("aucun paiement : aucun mois, total à zéro", () => {
+    assert.deepEqual(money.paymentsByMonth([], []), { months: [], total: { paidCents: 0, payments: 0, refundedCents: 0 } });
+  });
+});

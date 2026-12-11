@@ -1,0 +1,101 @@
+/* Administration › Argent et IA (admin v2, lot 3). Tokens seulement (tokens.css) ; filets plutôt que
+   cartes ; la couleur dit l'état (--ok, --warn, --danger), la courbe prend l'accent. Chiffres en
+   colonnes tabulaires alignées à droite (`.stats .num`). Fichier à part d'admin.css (lot 2 en parallèle). */
+
+/* Chiffres de tête : 5 (Argent) ou 3 (IA) colonnes, deux sur mobile (règle d'admin.css). */
+.adm-nums.adm-nums-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.adm-nums.adm-nums-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.adm-nums .adm-num[title] { cursor: help; }
+
+/* Deux colonnes côte à côte quand la place le permet. */
+.adm-money-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 40px; }
+.adm-money-note { margin: 12px 0 0; font-size: 1.2rem; line-height: 1.5; }
+
+/* La courbe. */
+.adm-chart { margin: 14px 0 0; }
+.adm-chart-plot { position: relative; isolation: isolate; min-width: 0; }
+.adm-chart-plot svg { display: block; overflow: visible; touch-action: pan-y; }
+.adm-chart-plot svg:focus { outline: none; }
+.adm-chart-plot svg:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 4px; border-radius: var(--r-0); }
+.adm-chart-grid line { stroke: var(--line-soft); stroke-width: 1; shape-rendering: crispEdges; }
+.adm-chart-grid line.is-base { stroke: var(--line-strong); }
+.adm-chart-grid text { fill: var(--ink-3); font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.adm-chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.adm-chart-cross { stroke: var(--line-strong); stroke-width: 1; shape-rendering: crispEdges; }
+.adm-chart-dot { fill: var(--accent); stroke: var(--bg-app); stroke-width: 2; }
+.adm-chart-tip {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-0);
+  background: var(--bg-raised);
+  box-shadow: var(--sh-1);
+  font-size: 1.15rem;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.adm-chart-tip span { color: var(--ink-3); }
+.adm-chart-tip strong { font-family: var(--font-mono); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.adm-chart-table { margin-top: 8px; font-size: 1.2rem; }
+.adm-chart-table summary, .adm-fold summary { cursor: pointer; color: var(--ink-3); width: fit-content; }
+.adm-chart-table summary:hover, .adm-fold summary:hover { color: var(--ink); }
+.adm-chart-table .stats-scroll { max-height: 320px; margin-top: 8px; }
+
+/* Ce qui a changé. */
+.adm-moves { margin-top: 12px; }
+.adm-moves tbody tr.is-empty th { color: var(--ink-3); }
+.adm-moves-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1.2rem;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.adm-moves-btn:hover { color: var(--ink); }
+.adm-moves-btn:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.adm-moves-panel > td { padding-top: 0; }
+.adm-moves-panel ul { list-style: none; margin: 0; padding: 0 0 4px 12px; }
+.adm-moves-panel li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 4px 16px; padding: 5px 0; border-top: 1px solid var(--line-soft); }
+.adm-moves-panel li:first-child { border-top: 0; }
+.adm-moves-panel time { color: var(--ink-3); }
+.adm-moves-delta { min-width: 9ch; text-align: right; font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+/* Listes nommées (paiements refusés, renouvellements, offerts, au plafond). */
+.adm-named { margin-top: 14px; }
+.adm-named h3 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 600; color: var(--ink-2); }
+.adm-named p { margin: 0; font-size: 1.2rem; }
+.adm-named-n { margin-left: 4px; font-family: var(--font-mono); font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.adm-named-n.is-fail { color: var(--danger); }
+.adm-named-n.is-warn { color: var(--warn); }
+.adm-rows { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line-soft); font-size: 1.25rem; }
+.adm-rows li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); color: var(--ink-2); }
+.adm-rows .adm-acc { min-width: 0; max-width: 100%; color: var(--ink); text-decoration: none; }
+.adm-rows a.adm-acc:hover { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 3px; }
+.adm-rows-fact { margin-left: auto; font-size: 1.2rem; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* IA : marge en perte. */
+.adm-loss { color: var(--danger); }
+.adm-loss .health-mark { margin-left: 6px; font-family: var(--font-ui); }
+
+/* Détail des paiements (Stripe à la demande). */
+.adm-fold { padding-top: 12px; border-top: 1px solid var(--line); font-size: 1.25rem; }
+.adm-fold summary { font-weight: 600; color: var(--ink-2); }
+.adm-fold-body { margin-top: 10px; }
+.adm-fold-body p { margin: 0; font-size: 1.2rem; }
+
+@media (max-width: 720px) {
+  .adm-nums.adm-nums-5, .adm-nums.adm-nums-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-moves-panel ul { padding-left: 0; }
+  .adm-moves-panel li { grid-template-columns: minmax(0, 1fr) auto; }
+  .adm-moves-panel li time { grid-row: 2; }
+}

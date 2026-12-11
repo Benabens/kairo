@@ -374,3 +374,43 @@ export function seriesRuns(points: SeriesPoint[]): [number, number][] {
   if (start >= 0) runs.push([start, points.length - 1]);
   return runs;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Détail des paiements (Stripe, à la demande)
+// ---------------------------------------------------------------------------------------------
+export interface PaymentMonth {
+  /** « 2026-12 » (mois UTC). */
+  month: string;
+  paidCents: number;
+  payments: number;
+  refundedCents: number;
+}
+
+/** Encaissé (factures payées) et remboursé, par mois, le plus récent d'abord. `at` en secondes Unix. */
+export function paymentsByMonth(
+  paid: { at: number; cents: number }[],
+  refunds: { at: number; cents: number }[],
+): { months: PaymentMonth[]; total: Omit<PaymentMonth, "month"> } {
+  const by = new Map<string, PaymentMonth>();
+  const row = (at: number): PaymentMonth => {
+    const month = new Date(at * 1000).toISOString().slice(0, 7);
+    const cur = by.get(month) ?? { month, paidCents: 0, payments: 0, refundedCents: 0 };
+    by.set(month, cur);
+    return cur;
+  };
+  for (const p of paid) {
+    const r = row(p.at);
+    r.paidCents += p.cents;
+    r.payments += 1;
+  }
+  for (const p of refunds) row(p.at).refundedCents += p.cents;
+  const months = [...by.values()].sort((a, b) => (a.month < b.month ? 1 : -1));
+  return {
+    months,
+    total: {
+      paidCents: months.reduce((s, m) => s + m.paidCents, 0),
+      payments: months.reduce((s, m) => s + m.payments, 0),
+      refundedCents: months.reduce((s, m) => s + m.refundedCents, 0),
+    },
+  };
+}
