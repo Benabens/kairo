@@ -8,6 +8,7 @@ import { VIEW_AS_STOP_PATH } from "@/lib/view-as-core";
 import "@/styles/admin.css";
 import "@/styles/admin-argent.css";
 import "@/styles/admin-palette.css";
+import "@/styles/admin-finition.css";
 
 export const metadata: Metadata = { title: "Administration", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";

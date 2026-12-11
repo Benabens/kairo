@@ -413,7 +413,7 @@ export function usd(amount: number): string {
 
 export function percent(rate: number | null): string {
   if (rate === null) return "—";
-  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(rate * 100)} %`;
+  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(rate * 100)}\u202f%`;
 }
 
 /** « il y a 3 j », « il y a 5 h », « à l'instant » ; « jamais » sans date. */

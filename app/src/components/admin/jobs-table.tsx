@@ -67,7 +67,8 @@ function ReplayButton({ job }: { job: JobView }) {
 export function JobsTable({ jobs, now, showAccount = false }: { jobs: JobView[]; now: string; showAccount?: boolean }) {
   const at = new Date(now);
   return (
-    <div className="stats-scroll" tabIndex={0} role="region" aria-label="Travaux">
+    // Au téléphone (≤ 640 px), chaque travail devient une ligne empilée (admin-finition.css › .adm-stack).
+    <div className="stats-scroll adm-stack adm-jobs" tabIndex={0} role="region" aria-label="Travaux">
       <table className="stats adm-table">
         <thead>
           <tr>
@@ -95,13 +96,15 @@ export function JobsTable({ jobs, now, showAccount = false }: { jobs: JobView[];
                     {job.user_id ? <Link href={`/admin/comptes/${job.user_id}`}>{job.email ?? "compte sans adresse"}</Link> : "—"}
                   </th>
                 ) : null}
-                <td>{jobLabel(job.kind)}</td>
-                <td>
+                <td className="adm-job-kind">{jobLabel(job.kind)}</td>
+                <td className="adm-job-state">
                   <span className={`health-mark${state.tone === "none" ? "" : ` is-${state.tone}`}`}>{state.label}</span>
                 </td>
-                <td className="num">{job.attempts}</td>
-                <td>{when ? <time dateTime={when}>{ago(when, at)}</time> : "—"}</td>
-                <td className="adm-err-cell">{job.last_error ? <span title={job.last_error}>{job.last_error}</span> : "—"}</td>
+                <td className="num" data-label="Essais">
+                  {job.attempts}
+                </td>
+                <td data-label="Depuis">{when ? <time dateTime={when}>{ago(when, at)}</time> : "—"}</td>
+                <td className={job.last_error ? "adm-err-cell" : "adm-err-cell is-empty"} data-label="Erreur">{job.last_error ? <span title={job.last_error}>{job.last_error}</span> : "—"}</td>
                 <td className="adm-act-cell">
                   <ReplayButton job={job} />
                 </td>

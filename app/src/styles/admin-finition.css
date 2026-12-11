@@ -1,0 +1,73 @@
+/* Administration › finition (admin v2, lot 5) : parcours des inscrits, ligne « Support » de la vue du
+   matin, tableaux empilés au téléphone. Tokens seulement (tokens.css) ; une seule série dans l'entonnoir,
+   l'accent ; pas de piste grise sous les barres, le nombre est écrit à côté. */
+
+/* Parcours des inscrits : une ligne par marche, la barre suit la part des inscrits. */
+.adm-funnel { list-style: none; margin: 12px 0 0; padding: 0; font-size: 1.25rem; }
+.adm-funnel li {
+  display: grid;
+  grid-template-columns: minmax(12ch, 18ch) minmax(0, 1fr) 5ch 7ch;
+  align-items: center;
+  gap: 0 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.adm-funnel li:first-child { border-top: 1px solid var(--line-soft); }
+.adm-funnel-step { min-width: 0; color: var(--ink-2); }
+.adm-funnel-bar { display: block; height: 6px; }
+.adm-funnel-bar span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.adm-funnel-n, .adm-funnel-share { text-align: right; font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.adm-funnel-n { color: var(--ink); }
+.adm-funnel-share { color: var(--ink-3); }
+.adm-funnel-weeks .num { line-height: 1.35; }
+.adm-funnel-cell-share { display: block; font-size: 1.05rem; color: var(--ink-3); }
+.adm-funnel-recent { font-size: 1.1rem; font-weight: 400; color: var(--ink-3); }
+.adm-funnel-weeks tr.is-recent th time { color: var(--ink-2); }
+
+/* Ce matin › Support : un libellé, une phrase, le lien. */
+.adm-support { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.adm-support-k { font-weight: 600; color: var(--ink-2); }
+
+/* Tableaux empilés au téléphone : chaque ligne devient un bloc, chaque cellule dit ce qu'elle est.
+   Aucun défilement en largeur sous 640 px (travaux, semaines du parcours). */
+/* Même tête de section partout : le titre, puis sa précision juste après (comme .adm-am-head), jamais poussée à droite. */
+.adm-sect-head { justify-content: flex-start; gap: 2px 10px; }
+
+@media (max-width: 640px) {
+  .adm-stack { overflow: visible; }
+  .adm-stack table, .adm-stack tbody { display: block; width: 100%; }
+  .adm-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .adm-stack tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .adm-stack tbody tr:first-child { border-top: 0; }
+  .adm-stack tbody th, .adm-stack tbody td { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left; }
+  .adm-stack td[data-label]::before { content: attr(data-label) " "; font-family: var(--font-ui); font-size: 1.1rem; color: var(--ink-3); }
+  .adm-stack .num { font-size: 1.15rem; }
+
+  /* Travaux : compte et travail sur toute la ligne, l'erreur sur deux lignes au plus, « Rejouer » à droite. */
+  .adm-jobs tbody th { flex-basis: 100%; overflow-wrap: anywhere; }
+  .adm-jobs .adm-job-kind { color: var(--ink); }
+  .adm-jobs .adm-err-cell { flex-basis: 100%; max-width: 100%; }
+  .adm-jobs .adm-err-cell::before { display: block; }
+  .adm-jobs .adm-err-cell.is-empty { display: none; }
+  .adm-jobs .adm-act-cell { margin-left: auto; }
+  .adm-jobs .adm-act-cell:empty { display: none; }
+
+  /* Semaines du parcours : la semaine en titre, les marches en grille de trois. */
+  .adm-funnel-weeks tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .adm-funnel-weeks tbody th { grid-column: 1 / -1; }
+  .adm-funnel-weeks td[data-label]::before { display: block; }
+  /* La part entre parenthèses : « 1 (100 %) », jamais « 1 100 % » qu'on lirait mille cent. */
+  .adm-funnel-cell-share { display: inline; margin-left: 4px; }
+  .adm-funnel-cell-share::before { content: "("; }
+  .adm-funnel-cell-share::after { content: ")"; }
+
+  .adm-funnel li { grid-template-columns: minmax(0, 1fr) 4ch 6ch; row-gap: 4px; }
+  .adm-funnel-bar { grid-column: 1 / -1; grid-row: 2; }
+}
