@@ -139,10 +139,10 @@ describe("moneyFigures : les cinq chiffres de tête", () => {
     assert.equal(d.sub, "aucun abonné payant le 1er");
   });
 
-  it("revenu perdu du mois : 9,00 € sur 136,74 € du 1er = 6,6 %", () => {
+  it("revenu perdu du mois : le montant, 9,00 €, et sa part du revenu du 1er (136,74 €) = 6,6 %", () => {
     const l = fig(money.moneyFigures(money.readMoney({ money: moneyJson() })!, since), "lost");
-    assert.equal(l.value, "6,6 %");
-    assert.equal(l.sub, "9,00 € : 1 départ, aucune baisse");
+    assert.equal(l.value, "9,00 €");
+    assert.equal(l.sub, "6,6 % du revenu du 1er · 1 départ, aucune baisse");
     assert.equal(l.tone, "warn");
   });
 

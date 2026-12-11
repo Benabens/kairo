@@ -133,7 +133,7 @@ export function moneyFigures(m: MoneyOverview, since: { paying: number; mrrCents
     m.lostCents <= 0
       ? { value: "aucun", sub: "ni départ ni baisse ce mois-ci", tone: "none" }
       : m.mrrAtStartCents > 0
-        ? { value: percent(m.lostCents / m.mrrAtStartCents), sub: `${eur(m.lostCents)} : ${lossParts(m)}`, tone: "warn" }
+        ? { value: eur(m.lostCents), sub: `${percent(m.lostCents / m.mrrAtStartCents)} du revenu du 1er · ${lossParts(m)}`, tone: "warn" }
         : { value: eur(m.lostCents), sub: lossParts(m), tone: "warn" };
   return [
     {
@@ -173,7 +173,7 @@ export function moneyFigures(m: MoneyOverview, since: { paying: number; mrrCents
       key: "lost",
       label: "Revenu perdu du mois",
       ...lost,
-      definition: "Revenu mensuel perdu depuis le 1er (départs et baisses), rapporté au revenu mensuel du 1er.",
+      definition: "Revenu mensuel perdu depuis le 1er (départs et baisses) ; dessous, sa part du revenu mensuel du 1er.",
     },
   ];
 }

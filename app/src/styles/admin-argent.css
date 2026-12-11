@@ -98,4 +98,16 @@
   .adm-moves-panel ul { padding-left: 0; }
   .adm-moves-panel li { grid-template-columns: minmax(0, 1fr) auto; }
   .adm-moves-panel li time { grid-row: 2; }
+  /* Les plus coûteux : l'adresse s'abrège pour que la marge (et « en perte ») reste à l'écran. */
+  .adm-costly .adm-acc { max-width: 13ch; }
+  .adm-costly th, .adm-costly td { padding-inline: 6px; }
+  .adm-loss .health-mark { display: block; width: fit-content; margin: 3px 0 0 auto; }
+}
+
+/* Titre de section et sa précision : la précision passe dessous quand la place manque (390 px). */
+.adm-am-head { flex-wrap: wrap; row-gap: 2px; }
+/* Cibles tactiles : 44 px au doigt. */
+@media (pointer: coarse) {
+  .adm-moves-btn { min-height: 44px; }
+  .adm-chart-table summary, .adm-fold summary { padding-block: 12px; }
 }

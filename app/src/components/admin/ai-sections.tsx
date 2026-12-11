@@ -8,12 +8,11 @@ function Eur({ usdAmount }: { usdAmount: number }) {
   return <span title={usd(usdAmount)}>{eur(usdToEurCents(usdAmount))}</span>;
 }
 
-/** Un coût moyen souvent inférieur au centime : trois décimales quand il le faut. */
+/** Un coût par appel souvent inférieur au centime : toujours au millième, pour aligner la colonne. */
 const FINE = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: 3, maximumFractionDigits: 3 });
 function EurFine({ usdAmount }: { usdAmount: number }) {
-  const cents = usdToEurCents(usdAmount);
   // Au millième d'euro : la même conversion, sur un montant mille fois plus grand.
-  return <span title={usd(usdAmount)}>{cents >= 10 ? eur(cents) : FINE.format(usdToEurCents(usdAmount * 1000) / 100_000)}</span>;
+  return <span title={usd(usdAmount)}>{FINE.format(usdToEurCents(usdAmount * 1000) / 100_000)}</span>;
 }
 
 function Account({ id, email }: { id: string; email: string | null }) {
@@ -103,7 +102,7 @@ export function CostliestTable({ rows }: { rows: CostlyRow[] }) {
   if (rows.length === 0) return <p className="adm-quiet">Aucun compte n’a coûté d’IA ce mois-ci.</p>;
   return (
     <div className="stats-scroll" tabIndex={0} role="region" aria-label="Les comptes les plus coûteux">
-      <table className="stats adm-table">
+      <table className="stats adm-table adm-costly">
         <thead>
           <tr>
             <th scope="col">Compte</th>

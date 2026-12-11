@@ -32,7 +32,7 @@ export default async function AdminAiPage() {
 
       <section className="adm-am-sect" aria-labelledby="adm-ai-figures">
         <div className="adm-am-head">
-          <h2 id="adm-ai-figures">IA ce mois-ci</h2>
+          <h2 id="adm-ai-figures">Les chiffres</h2>
           <span>depuis le 1er, tous comptes</span>
         </div>
         <SpendFigure spend={spend} failures={detail ? failed.total : null} capped={capped ? capped.length : null} />
