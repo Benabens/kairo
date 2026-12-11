@@ -1,8 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Kairo">
-  <!-- Favicon Kairo — version sombre autonome (onglet clair OU sombre) : stèle
-       #0a0b0e (bg-app), i-comète clair #edeef2 (var --ink). Monochrome, cohérent
-       avec le KairoMark de la sidebar (pas de dégradé violet). -->
-  <rect width="96" height="96" rx="22" fill="#0a0b0e"/>
+  <!-- Généré par mcp/scripts/icons.mts : fond plein bord à bord, le client arrondit lui-même. -->
+  <rect width="96" height="96" fill="#0a0b0e"/>
   <g fill="#edeef2">
     <circle cx="48" cy="25" r="8"/>
     <rect x="43.5" y="39" width="9" height="12" rx="4.5"/>

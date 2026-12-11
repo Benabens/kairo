@@ -158,7 +158,7 @@ describe("moteur : ère moderne (2026-07-28)", () => {
     assert.equal(info.websiteUrl, "https://app.kairocareer.app/mcp");
     assert.deepEqual(
       (info.icons as { src: string }[]).map((i) => i.src),
-      ["https://mcp.kairocareer.app/icon.svg", "https://mcp.kairocareer.app/icon-512.png"],
+      [48, 96, 192, 512].map((n) => `https://mcp.kairocareer.app/icon-${n}.png`).concat("https://mcp.kairocareer.app/icon.svg"),
     );
     assert.equal(r.cacheScope, "public");
     assert.ok(typeof r.instructions === "string");

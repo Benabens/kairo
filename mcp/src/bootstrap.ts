@@ -10,6 +10,7 @@ import { type Quota, tokenBucketQuota } from "./core/quota.js";
 import { discoverRegistry, type Registry } from "./core/registry.js";
 import { createStateSealer } from "./core/request-state.js";
 import { type ConfirmWritesReader, confirmWritesReader } from "./kairo/preference.js";
+import { KAIRO_ICONS } from "./kairo/ressources.js";
 import { MCP_WRITE_OFF, type WritesEnabledReader, writesEnabledReader } from "./kairo/switches.js";
 import { createLogger, type Logger, levelFromEnv } from "./observability/logger.js";
 import type { Tracer } from "./observability/tracing.js";
@@ -20,8 +21,6 @@ import type { Tracer } from "./observability/tracing.js";
  * page publique est `https://app.kairocareer.app/aide/claude`.
  */
 export const DOC_URL = "https://app.kairocareer.app/mcp";
-/** Origine publique des icônes (`mcp/public/`, servies par le service HTTP). */
-const ICON_ORIGIN = "https://mcp.kairocareer.app";
 
 export const SERVER_INFO: ServerInfo = {
   name: "kairo",
@@ -29,10 +28,7 @@ export const SERVER_INFO: ServerInfo = {
   title: "Kairo",
   description: "Ta recherche de stage ou d'emploi dans Kairo : offres notées, Pipeline, échéances, entretiens, réseau.",
   websiteUrl: DOC_URL,
-  icons: [
-    { src: `${ICON_ORIGIN}/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] },
-    { src: `${ICON_ORIGIN}/icon-512.png`, mimeType: "image/png", sizes: ["512x512"] },
-  ],
+  icons: KAIRO_ICONS,
 };
 
 export const INSTRUCTIONS =

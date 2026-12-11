@@ -39,8 +39,15 @@ export const RESOURCE_URI = {
   preparation: (nom: string) => `kairo://preparation/${encodeURIComponent(nom)}`,
 } as const;
 
-/** Icône Kairo (servie par l'app, vérifiée le 26/10 : 200, `image/svg+xml`). */
-export const KAIRO_ICONS = [{ src: `${APP_URL}/logo/kairo-mark.svg`, mimeType: "image/svg+xml", sizes: ["any"] }];
+/**
+ * Logo Kairo à fond plein (`mcp/public/`, servi par le service HTTP) : `serverInfo.icons`, ressources et
+ * prompts. PNG d'abord (ce que lisent les clients qui ne rendent pas le SVG), tailles exactes des fichiers.
+ */
+const ICON_ORIGIN = "https://mcp.kairocareer.app";
+export const KAIRO_ICONS = [
+  ...[48, 96, 192, 512].map((n) => ({ src: `${ICON_ORIGIN}/icon-${n}.png`, mimeType: "image/png", sizes: [`${n}x${n}`] })),
+  { src: `${ICON_ORIGIN}/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] },
+];
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

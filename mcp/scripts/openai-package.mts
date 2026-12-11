@@ -3,7 +3,7 @@
  *
  *   npm run openai:package
  *
- * 1. redessine les icônes (`scripts/openai-icons.mts`) ;
+ * 1. redessine toutes les icônes (`scripts/icons.mts` : serveur MCP, paquet, PWA de l'app) ;
  * 2. vérifie `openai/package/plugin.json` (limites du dépôt, `src/openai/manifest.ts`) et refuse tout
  *    fichier qui ressemble à un secret ;
  * 3. écrit `openai/annotations.md` : les trois annotations de chaque outil servi en HTTP, avec leur
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { discoverRegistry } from "../src/core/registry.js";
 import { justify } from "../src/openai/justifications.js";
 import { manifestProblems, type PluginManifest } from "../src/openai/manifest.js";
-import { ICONS, renderIcon } from "./openai-icons.mjs";
+import { writeIcons } from "./icons.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "openai");
 const PKG = join(ROOT, "package");
@@ -32,7 +32,7 @@ function files(dir: string): string[] {
 }
 
 // 1. Icônes.
-for (const [name, size] of Object.entries(ICONS)) writeFileSync(join(PKG, "assets", name), renderIcon(size));
+writeIcons();
 
 // 2. Manifeste et secrets.
 const manifest = JSON.parse(readFileSync(join(PKG, "plugin.json"), "utf8")) as PluginManifest;

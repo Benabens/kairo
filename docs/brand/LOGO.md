@@ -70,7 +70,8 @@ Jamais de dégradé (l'ancien violet est mort), jamais de contour, jamais d'ombr
 | `docs/brand/build_wordmark.py` · `fonts/` | générateur du mot ; Overused Grotesk (OFL) pour le texte des images de partage |
 | `app/public/logo/kairo-lockup.svg` · `kairo-lockup-light.svg` · `kairo-wordmark.svg` · `kairo-mark.svg` | servis par l'app (`currentColor` ; `-light` = fond clair) |
 | `app/public/logo/og.png` | Open Graph / Twitter de l'app, 1200 × 630 |
-| `app/public/logo/favicon.svg`, `favicon.ico`, `icon-192/512.png`, `apple-touch-icon.png` | stèle seule — inchangés |
+| `app/public/logo/favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | stèle seule (onglet du navigateur : coins arrondis transparents) |
+| `app/public/logo/icon-192/512.png`, `mcp/public/*`, paquet ChatGPT | **fond plein bord à bord**, sans transparence (11/12) : le client arrondit lui-même ; une icône à coins transparents finit avec des coins blancs (claude.ai, lanceur Android). Dessinés par `mcp/scripts/icons.mts` (`npm run icons`), jamais à la main |
 | `app/src/components/shell/brand.tsx` | `KairoLockup`, `KairoWordmark`, `KairoMark` (ids SVG uniques par instance) |
 
 ## 6. Règles d'usage

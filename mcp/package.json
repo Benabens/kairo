@@ -25,7 +25,8 @@
     "format": "biome check --write src",
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",
     "sync:standing": "tsx scripts/sync-standing.mts",
-    "openai:package": "tsx scripts/openai-package.mts"
+    "openai:package": "tsx scripts/openai-package.mts",
+    "icons": "tsx scripts/icons.mts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

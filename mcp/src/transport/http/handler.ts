@@ -5,7 +5,7 @@
  *   /healthz                        → 200 (sonde Railway, avant le contrôle de Host)
  *   Host hors liste                 → 403 (DNS rebinding)
  *   Origin présente et hors liste   → 403 (spec : « MUST respond with HTTP 403 »)
- *   /favicon.ico, /icon.svg, /icon-512.png → logo (public, cache long, CORS *)
+ *   /, /favicon.ico, /icon*.png, /icon.svg, /apple-touch-icon.png → accueil et logo (publics, cache 1 h, CORS *)
  *   /.well-known/oauth-protected-resource[/mcp] → métadonnées RFC 9728 (publiques, CORS *)
  *   /.well-known/openai-apps-challenge → jeton de domaine d'OpenAI en texte brut (404 sans `OPENAI_APPS_CHALLENGE`)
  *   autre chemin que /mcp           → 404

@@ -29,7 +29,7 @@ serveur, pas le portail.
 | Documentation URL | `https://app.kairocareer.app/mcp` (repli tant que brief B n'est pas en ligne : `https://app.kairocareer.app/aide/claude`) |
 | Privacy policy URL | `https://app.kairocareer.app/legal/confidentialite` |
 | Support contact | `ben@kairocareer.app` |
-| Icon | `mcp/public/icon-512.png` (PNG 512×512 ; aussi servi en `https://mcp.kairocareer.app/icon-512.png`) |
+| Icon | `mcp/public/icon-512.png` (PNG 512×512 à fond plein, sans transparence ; aussi servi en `https://mcp.kairocareer.app/icon-512.png`) |
 
 **One-liner (≤ 200)** — 119 caractères :
 > Your internship and job search in Kairo: scored offers, pipeline, deadlines, interviews and network, from your account.

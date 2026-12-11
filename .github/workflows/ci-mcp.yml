@@ -12,6 +12,8 @@ on:
     paths:
       - "mcp/**"
       - ".github/workflows/ci-mcp.yml"
+      # Icônes PWA de l'app dessinées par mcp/scripts/icons.mts (témoin : src/transport/http/icons.test.mts).
+      - "app/public/logo/icon-*.png"
       # Code de l'app dont le MCP garde une copie versionnée (témoins : src/kairo/prep.test.mts,
       # src/kairo/rattachement.test.mts, src/kairo/saisie.test.mts) : un changement ici sans
       # `npm run sync:*` doit casser la CI. Le témoin `rattachement.test.mts` vérifie que cette liste

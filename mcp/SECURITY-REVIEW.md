@@ -47,9 +47,11 @@ conception et options : `docs/s3.md`). La fermeture se confirme en production pa
   qu'au résultat ; c'est le prix du réglage, dit dans l'app (brief B).
 
 ### Logo servi par le serveur
-`/favicon.ico`, `/icon.svg`, `/icon-512.png` (fichiers de `mcp/public/` chargés au démarrage, rien
-lu sur le disque à la requête, aucun chemin dérivé de l'URL) : sans compte, `GET`/`HEAD` seuls,
-cache 7 jours, CSP `default-src 'none'; sandbox` (le SVG ne peut rien exécuter s'il est ouvert seul).
+`/`, `/favicon.ico`, `/icon.svg`, `/icon-{48,96,192,512}.png`, `/apple-touch-icon.png` (liste fermée
+`PUBLIC_FILES`, fichiers de `mcp/public/` chargés au démarrage, rien lu sur le disque à la requête, aucun
+chemin dérivé de l'URL) : sans compte, `GET`/`HEAD` seuls, cache 1 h (11/12 : un nouveau logo se propage
+dans la journée), CSP `default-src 'none'; img-src 'self'; sandbox` (ni le SVG ni la page d'accueil
+statique ne peuvent rien exécuter).
 
 ## Phase 9 (15/11/2026, branche `mcp-lancement`) — capacités ajoutées après la phase 3
 

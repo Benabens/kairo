@@ -72,8 +72,9 @@ Fichiers : `src/kairo/ressources.ts` (lectures, rendu Markdown, confidentialité
   au modèle de faire choisir ; jamais un choix fait à la place de la personne.
 - Contenu des messages : `TextContent` et `EmbeddedResource` (`type: "resource"`, schema.ts l. 1734). Les URI
   embarquées sont lisibles par `resources/read` (même rendu).
-- Icônes (`Icons`, schema.ts l. 934) : `https://app.kairocareer.app/logo/kairo-mark.svg` (vérifiée : 200,
-  `image/svg+xml`) sur chaque ressource, modèle et prompt. Annotations `audience` / `priority` sur chaque ressource.
+- Icônes (`Icons`, schema.ts l. 934) : `KAIRO_ICONS`, les PNG 48/96/192/512 et le SVG à fond plein de
+  `https://mcp.kairocareer.app/` (11/12 ; avant, `kairo-mark.svg` de l'app en `currentColor`, un carré noir à
+  trous transparents dans un `<img>`) sur chaque ressource, modèle et prompt. Annotations `audience` / `priority` sur chaque ressource.
 
 ## 4. Décisions prises seul (headless)
 

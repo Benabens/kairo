@@ -1,8 +1,10 @@
-# Icônes du serveur MCP
+# Fichiers publics du serveur MCP
 
-Copiées de `app/public/logo/` (logo v9 « maison », le même que l'app) : `favicon.ico`,
-`favicon.svg` → `icon.svg`, `icon-512.png`. Servies telles quelles par le service HTTP
-(`src/transport/http/icons.ts`) à `https://mcp.kairocareer.app/favicon.ico`, `/icon.svg`,
-`/icon-512.png`, et annoncées dans `serverInfo.icons` (`src/bootstrap.ts`).
+Logo v9 « maison » à fond plein (aucun coin transparent : le client arrondit lui-même), dessiné par
+`scripts/icons.mts` (`npm run icons`, aussi lancé par `npm run openai:package`) : `icon-{48,96,192,512}.png`,
+`apple-touch-icon.png` (180), `favicon.ico` (16/32/48), `icon.svg`. `index.html` : page d'accueil qui les
+déclare. Servis par `src/transport/http/icons.ts` sur `https://mcp.kairocareer.app/…` et annoncés dans
+`serverInfo.icons` (`KAIRO_ICONS`, `src/kairo/ressources.ts`).
 
-Le logo change dans l'app : recopier les trois fichiers ici (même nom), rien d'autre à toucher.
+Le logo change : reporter ses formes dans `GLYPH` (`scripts/icons.mts`) puis `npm run icons`. Ne pas éditer
+les PNG à la main (un test vérifie taille et coins).

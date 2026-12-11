@@ -48,7 +48,7 @@ dans l'annuaire) ; « Career » dit le domaine et reprend le nom de domaine `kai
 ## 2. Icônes
 `openai/package/assets/logo.png` (1024 px) et `composer-icon.png` (256 px) : le logo v9 « maison »
 (carré sombre, rond et deux pilules clairs), redessiné sans dépendance par
-`scripts/openai-icons.mts` (régénérées par `npm run openai:package`). Carrés, PNG, < 5 Mo.
+`scripts/icons.mts` (régénérées par `npm run openai:package`). Carrés, PNG, < 5 Mo.
 
 ## 3. Paquet
 ```bash
