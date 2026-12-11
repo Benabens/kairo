@@ -40,7 +40,28 @@ ligne) ; ce que les listes ne nomment pas tient dans une ligne « N autres ». L
 les inscrits « depuis hier » sont la différence nette du nombre de comptes ; les listes ne savent pas qui est un
 compte interne ; un offert à 100 % de remise n'est que compté. Support : un lien vers Gmail, pas de table.
 
-**Comptes**, **Santé** : le contenu v1 réparti, décrit ci-dessous. **Argent** et **IA** : refaits au lot 3 (ci-dessous).
+**Comptes** : le registre du lot 2 (ci-dessous). **Argent** et **IA** : refaits au lot 3 (ci-dessous). **Santé** : refaite au lot 4.
+
+**Santé** (`/admin/sante`, lot 4, 11/12/2026) : une phrase-relevé (ce qui est à regarder, dans l'ordre de la page),
+puis **Tâches du jour** (recherche d'offres, passes de la journée, résumé du matin, sauvegarde, veille des modèles,
+contrôle horaire : dernier passage, à l'heure / en retard / jamais, prochain passage ; lues dans le dernier
+`sentinel_run` et `scrape_run`, jamais l'API Railway : la sentinelle écrit l'âge de chaque cron dans la métrique
+`<service>_age_min` de son étape `crons`), **Travaux en attente** (en file et le plus ancien, en cours, bloqués,
+échecs sur 14 jours ; « Échecs par cause » en mots avec « Rejouer » par cause et « Tout rejouer »), **Marge de la
+base** (part du quota Supabase utilisée face au temps écoulé du cycle, projection en fin de cycle, mode sobre),
+**Interrupteurs** (les quatre de la 236 : aperçu → confirmer → journal `switch_set`, effet en une minute au plus),
+**Suppressions de compte** en cours ou arrêtées et **Comptes suspendus** avec leur raison (vers la fiche), un lien
+**Sentry** (sans jeton) et le détail des travaux un par un. Deux appels en parallèle (`admin_health`,
+`admin_jobs_health`) ; sans la 248 en base (PGRST202), la page retombe sur `admin_overview` et le dit. Règles pures :
+`lib/admin/health.ts` (`admin-health.test.mts`).
+
+**Actions rapides ⌘K** (lot 4, sur tous les onglets) : ⌘K / Ctrl K ou le bouton de la barre. Le module n'est
+téléchargé qu'à la demande (⌘ / Ctrl pressé, survol ou focus du bouton), jamais au chargement. Une action, une adresse
+ou un nom : la recherche de compte (`admin_account_search`, 2 caractères au moins, 180 ms après la dernière frappe)
+alimente Offrir un mois, Voir comme, Suspendre / Rendre l'accès, Ouvrir la fiche ; plus Rejouer les échecs et les
+onglets. Toujours la même forme : aperçu → Confirmer → l'action serveur existante (`app/admin/actions.ts`, gardée et
+journalisée en base). Échap revient d'un cran, le focus reste dans la palette et revient à l'élément qui l'a ouverte ;
+pas d'animation d'ouverture. Aucune suppression ici. Règles pures : `lib/admin/palette.ts` (`admin-palette.test.mts`).
 
 **Argent** (`/admin/argent`, lot 3, 11/12/2026) : depuis la base (miroir du webhook), jamais Stripe au chargement.
 Cinq chiffres (revenu mensuel, abonnés payants, par abonné, départs du mois « 1 sur 4 », revenu perdu du mois, chacun
@@ -146,6 +167,20 @@ mois, une ligne d'avant la 018 compte pour un appel), `at_cap`, `failed_by_kind`
 Limites connues : au-delà de 500 mouvements sur 30 jours, « Ce qui a changé » serait tronqué sans le dire ; les
 dates des listes sont en heure de Zurich, la courbe et les mois du détail Stripe en UTC.
 
+### Santé et actions rapides (migration 248, NON appliquée au 11/12 : Cowork l'applique)
+
+Trois fonctions gardées (`kairo_private.admin_guard()`, propriétaire seul, jamais un jeton MCP), `security definer`,
+`search_path` vide. `admin_health()` (lecture) : dernier `sentinel_run` (et son étape `crons`), dernier scan et
+dernière passe de la journée planifiés, file de l'IA (`kairo_private.job_stuck`), échecs sur 14 jours par
+`error_kind` (200 identifiants au plus par cause, pour « Rejouer »), quota de la base, interrupteurs, suppressions
+non terminées, comptes suspendus. `admin_account_search(p_query, p_limit)` (lecture) : adresse ou nom, 2 caractères
+au moins, `%` et `_` pris à la lettre, sans les comptes internes, 20 au plus. `admin_switch_set(p_name, p_enabled)`
+(écriture) : seulement les quatre interrupteurs, rien si l'état ne change pas, sinon `kairo_switch_set` puis
+`admin_log('switch_set')` (la contrainte du journal est élargie à `switch_set`). Retour arrière :
+`supabase/rollback/248_admin_health_down.sql`. Tests : `scraper/tests/test_admin_health_db.py`. La métrique
+`<service>_age_min` n'existe qu'après le redéploiement de la sentinelle (elle suit main) : avant, les tâches
+planifiées sur Railway s'affichent « pas vérifiée ici ».
+
 ### Registre des comptes (migration 246, lecture seule, à appliquer avant le déploiement du lot 2)
 
 `admin_accounts_money()` : une ligne par compte compté (hors propriétaire et robot interne), avec la part
@@ -160,6 +195,8 @@ du compte et ses mouvements du MRR (les 50 derniers). Les deux fonctions sont `s
 | Action | Effet | Journal |
 |---|---|---|
 | Rejouer un travail | `llm_job` remis en file | `job_replay` |
+| Rejouer une cause / tout (Santé, ⌘K) | chaque travail rejoué un par un (300 au plus) | `job_replay` par travail |
+| Couper / rallumer un interrupteur | `kairo_switch_set` | `switch_set` |
 | Suspendre l'accès | ligne `account_block` : le compte arrive sur « Ton accès est suspendu » (export et suppression restent possibles), plus aucune IA, aucun e-mail du jour, aucune notation (`kairo_blocked_accounts()` lu par `scoring/routing.py`, cache 30 s). Stripe n'est pas touché | `account_block` |
 | Rendre l'accès | ligne supprimée | `account_unblock` |
 | Offrir N mois | voir ci-dessous | `gift_months` (mois, façon, date de fin) |
@@ -224,8 +261,11 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
 ## Vérifier
 
 - Tests : `cd app && npx tsx --test src/lib/__tests__/{admin-core,view-as,view-as-browser,paywall-view}.test.mts` ;
-  base à deux comptes : `scraper/tests/test_admin_backoffice_db.py`, `test_admin_v2_db.py` et `test_admin_money_ai_db.py` (Postgres local) ; plafonds et comptes suspendus :
+  base à deux comptes : `scraper/tests/test_admin_backoffice_db.py`, `test_admin_v2_db.py`, `test_admin_money_ai_db.py` et `test_admin_health_db.py` (Postgres local) ; plafonds et comptes suspendus :
   `scraper/tests/test_spend_caps.py`.
+- Santé et ⌘K : `docs/plans/admin-lot-4/bench/run.sh` (même banc, données de santé inventées ; Playwright sans fenêtre
+  1440 et 390 : débordement, console, interrupteur et rejouer de bout en bout, parcours clavier de la palette, focus
+  gardé et rendu, temps d'ouverture, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-4/`).
 - Onglets Argent et IA : `docs/plans/admin-lot-3/bench/run.sh` (base locale, PostgREST, faux Auth, données inventées,
   Playwright sans fenêtre 1440 et 390 : survol et clavier sur la courbe, comptes dépliés, pli sans Stripe,
   non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-3/`).

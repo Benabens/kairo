@@ -25,6 +25,10 @@ fait le § 4.
 | `wishlist` | **abonné** | toutes les 4 h (avec `pages`) | Sur la fiche d'une offre : « Ajouter à la Wishlist », candidature constatée via la Data API sous la RLS du compte, puis « Annuler », disparition constatée de la même façon, puis la fiche repropose « Ajouter à la Wishlist ». |
 | `history` | — | chaque heure | Le passage est enregistré en base (`sentinel_record`). Avertissement si l'état n'est pas durable (bucket ou clé absents) : sans lui, ni série d'échecs (donc ni alerte), ni session gardée, et aucune reconnexion par e-mail hors des étapes `email-*` (le plafond sur 24 h ne compterait rien) ; le point du jour (semaine du lundi, rappel) ne se fait qu'à son heure. |
 
+L'étape `crons` (services cron de Railway, en retard ou en échec) écrit aussi, depuis le lot 4 de l'admin (11/12),
+l'âge du dernier passage de chaque cron en minutes dans ses métriques (`<service>_age_min`, ex. `kairo_backup_age_min`) :
+c'est ce que lit Admin › Santé › Tâches du jour, l'app n'appelant jamais l'API Railway.
+
 Après un premier échec, une étape « toutes les 4 h » rejoue **une fois** l'heure suivante, pour
 que « deux échecs de suite » prenne une heure et pas huit. Au-delà, elle reprend son rythme.
 Les écrans de l'abonné (`pages`, `wishlist`) sont espacés depuis le 30/11/2026 (chantier egress,

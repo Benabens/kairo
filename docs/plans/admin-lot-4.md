@@ -69,4 +69,19 @@ vérifié, non-propriétaire → 404, CI verte ou absente constatée, `docs/ADMI
 
 ## État
 
-En cours (11/12/2026).
+11/12/2026 — code terminé, PR ouverte vers main (non fusionnée).
+
+- Fait : règles pures testées d'abord (`lib/admin/health.ts`, `palette.ts`), migration 248 + rollback + 20 tests SQL
+  (Postgres local), métrique `<service>_age_min` de la sentinelle, page Santé refaite, palette ⌘K chargée à la demande,
+  banc headless `admin-lot-4/bench/run.sh` (1440 et 390) vert, captures dans `admin-lot-4/`.
+- Critique de design (captures) : le champ « Raison » de Suspendre n'avait pas de bordure (`.cmdk input` l'écrasait)
+  → corrigé. Reste connu, hors lot : « Le détail des travaux » (`JobsTable`, lot 2) défile en largeur au téléphone.
+- Revues de code (standards + spec) : corrigés le plafond de « Rejouer » (aperçu = ce qui part, 300 au plus), la
+  sentinelle arrêtée qui faisait passer la sauvegarde « en retard » (→ « Non vérifiée »), « migration 248 » à l'écran,
+  ⌘K pendant une action, le focus après confirmation, la recherche en échec, le tri de la recherche, le préchargement
+  sur ⌘ seul (retiré : la palette se charge à ⌘K, au clic, ou au survol / focus de son bouton). Prelaunch : 0 🔴.
+- Limite connue : la sentinelle coupe son `detail` à 300 caractères ; au-delà de trois crons en retard, la page
+  retrouve le retard par l'horaire recalculé, pas par le nom.
+- Reste (Cowork) : appliquer la 248 en prod, redéployer la sentinelle (suit main) puis l'app (`./deploy.sh`) ;
+  avant la 248, la page Santé retombe sur l'ancienne lecture et le dit.
+

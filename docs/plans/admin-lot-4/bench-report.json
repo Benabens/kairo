@@ -1,0 +1,280 @@
+{
+  "checks": [
+    {
+      "name": "/admin/sante s'ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200 http://localhost:3144/admin/sante"
+    },
+    {
+      "name": "/admin/sante sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "six tâches du jour (1440)",
+      "ok": true,
+      "detail": "Recherche d’offres · Passes de la journée · Résumé du matin · Sauvegarde · Veille des modèles · Contrôle horaire"
+    },
+    {
+      "name": "Sauvegarde en retard, les autres à l’heure (1440)",
+      "ok": true,
+      "detail": "Sauvegarde\tEn retard\thier à 03:40\tdemain à 03:40"
+    },
+    {
+      "name": "phrase de tête (1440)",
+      "ok": true,
+      "detail": "À regarder : Sauvegarde en retard, 1 travail bloqué, 10 échecs sur 14 jours, Courrier coupé, 1 suppression arrêtée."
+    },
+    {
+      "name": "échecs par cause (1440)",
+      "ok": true,
+      "detail": "Réseau · 5 · Rejouer · Quota du fournisseur · 3 · Rejouer · Contenu illisible · 1 · Rejouer · Autre erreur · 1 · Rejouer · Au total · 10 · Tout rejouer"
+    },
+    {
+      "name": "marge : 62 % et le trait du cycle (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "courrier coupé, avec sa raison",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "suppressions : en cours et arrêtée (1440)",
+      "ok": true,
+      "detail": "Suppressions de compte · en cours ou arrêtées · chloe.leroy@example.org · · demandée par la personne · il y a 5 min En cours · ines.petit@example.org · · lancée par toi · il y a 2 j Arrêtée"
+    },
+    {
+      "name": "suspendu avec sa raison (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sentry : un lien, sans jeton (1440)",
+      "ok": true,
+      "detail": "https://benabens.sentry.io/issues/?statsPeriod=24h"
+    },
+    {
+      "name": "interrupteur : aperçu avant d’agir (1440)",
+      "ok": true,
+      "detail": "Rallumer la lecture du courrier : la lecture de Gmail reprend. Effet en une minute au plus. ·  · Rallumer · Annuler"
+    },
+    {
+      "name": "interrupteur : Échap replie, focus rendu (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "interrupteur : confirmé, effet dit",
+      "ok": true,
+      "detail": "Rallumé. Effet en une minute au plus."
+    },
+    {
+      "name": "interrupteur : la page relue le montre allumé",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rejouer une cause : aperçu chiffré",
+      "ok": true,
+      "detail": "5 travaux en échec depuis 14 jours repartent en file : Réseau 5. Chaque reprise s’inscrit au journal ; un compte sans accès n’est pas rejoué."
+    },
+    {
+      "name": "rejouer une cause : résultat dit",
+      "ok": true,
+      "detail": "1 travail remis en file ; 4 déjà en file."
+    },
+    {
+      "name": "palette : ⌘K l’ouvre (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : ouverture ≤ 150 ms (1440)",
+      "ok": true,
+      "detail": "1re 36 ms (chargement compris), ensuite 4 ms"
+    },
+    {
+      "name": "palette ouverte sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "palette : l’action demande le compte (1440)",
+      "ok": true,
+      "detail": "Pour Suspendre, choisis le compte\nRetirer"
+    },
+    {
+      "name": "palette : Entrée → aperçu (1440)",
+      "ok": true,
+      "detail": "Suspendre lea.martin@example.org"
+    },
+    {
+      "name": "palette : le bouton de confirmation a le focus (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : Tab reste dans la palette (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : Échap revient à la liste (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : Échap la ferme (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : focus rendu au bouton (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante s'ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200 http://localhost:3144/admin/sante"
+    },
+    {
+      "name": "/admin/sante sans débordement (390)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "six tâches du jour (390)",
+      "ok": true,
+      "detail": "Recherche d’offres · Passes de la journée · Résumé du matin · Sauvegarde · Veille des modèles · Contrôle horaire"
+    },
+    {
+      "name": "Sauvegarde en retard, les autres à l’heure (390)",
+      "ok": true,
+      "detail": "Sauvegarde En retard hier à 03:40 demain à 03:40"
+    },
+    {
+      "name": "phrase de tête (390)",
+      "ok": true,
+      "detail": "À regarder : Sauvegarde en retard, 1 travail bloqué, 9 échecs sur 14 jours, 1 suppression arrêtée."
+    },
+    {
+      "name": "échecs par cause (390)",
+      "ok": true,
+      "detail": "Réseau · 4 · Rejouer · Quota du fournisseur · 3 · Rejouer · Contenu illisible · 1 · Rejouer · Autre erreur · 1 · Rejouer · Au total · 9 · Tout rejouer"
+    },
+    {
+      "name": "marge : 62 % et le trait du cycle (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "suppressions : en cours et arrêtée (390)",
+      "ok": true,
+      "detail": "Suppressions de compte · en cours ou arrêtées · chloe.leroy@example.org · · demandée par la personne · il y a 5 min En cours · ines.petit@example.org · · lancée par toi · il y a 2 j Arrêtée"
+    },
+    {
+      "name": "suspendu avec sa raison (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sentry : un lien, sans jeton (390)",
+      "ok": true,
+      "detail": "https://benabens.sentry.io/issues/?statsPeriod=24h"
+    },
+    {
+      "name": "interrupteur : aperçu avant d’agir (390)",
+      "ok": true,
+      "detail": "Couper la lecture du courrier : la lecture de Gmail et les nouvelles connexions s’arrêtent. Effet en une minute au plus. ·  · Couper · Annuler"
+    },
+    {
+      "name": "interrupteur : Échap replie, focus rendu (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : ⌘K l’ouvre (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : ouverture ≤ 150 ms (390)",
+      "ok": true,
+      "detail": "1re 16 ms (chargement compris), ensuite 4 ms"
+    },
+    {
+      "name": "palette ouverte sans débordement (390)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "palette : l’action demande le compte (390)",
+      "ok": true,
+      "detail": "Pour Suspendre, choisis le compte\nRetirer"
+    },
+    {
+      "name": "palette : Entrée → aperçu (390)",
+      "ok": true,
+      "detail": "Suspendre lea.martin@example.org"
+    },
+    {
+      "name": "palette : le bouton de confirmation a le focus (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : Tab reste dans la palette (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : Échap revient à la liste (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : Échap la ferme (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : focus rendu au bouton (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "non-propriétaire : /admin/sante → 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "non-propriétaire : pas de palette",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errors": [],
+  "timings": {
+    "palette-1440": {
+      "first_ms": 36,
+      "warm_ms": 4
+    },
+    "palette-390": {
+      "first_ms": 16,
+      "warm_ms": 4
+    }
+  }
+}
