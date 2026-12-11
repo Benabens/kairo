@@ -1,0 +1,165 @@
+{
+  "checks": [
+    {
+      "name": "/admin/argent s'ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200 http://localhost:3143/admin/argent"
+    },
+    {
+      "name": "/admin/argent sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "courbe à sa vraie largeur (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "jour isolé dessiné en point (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "survol : la valeur du jour (1440)",
+      "ok": true,
+      "detail": "mercredi 4 novembre · 35,58 €"
+    },
+    {
+      "name": "clavier : Fin, Début, flèche (1440)",
+      "ok": true,
+      "detail": "Fin='vendredi 11 décembre\\n49,16\\xa0€' Début='dimanche 13 septembre\\n18,00\\xa0€' → 'lundi 14 septembre\\n18,00\\xa0€'"
+    },
+    {
+      "name": "Échap efface la lecture (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "« Départs » déplie les comptes (1440)",
+      "ok": true,
+      "detail": "Compte supprimé · 8 déc. · −9,00 € · emma.simon@example.org · 1 déc. · −9,00 €"
+    },
+    {
+      "name": "détail des paiements sans Stripe (1440)",
+      "ok": true,
+      "detail": "Stripe n’est pas branché ici : aucun paiement à lire."
+    },
+    {
+      "name": "/admin/argent sans débordement une fois déplié (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia s'ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200 http://localhost:3143/admin/ia"
+    },
+    {
+      "name": "/admin/ia sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "« en perte » visible sans défiler (1440)",
+      "ok": true,
+      "detail": "{'x': 1256.328125, 'y': 456.234375, 'width': 112.671875, 'height': 15}"
+    },
+    {
+      "name": "/admin/ia sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent s'ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200 http://localhost:3143/admin/argent"
+    },
+    {
+      "name": "/admin/argent sans débordement (390)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "courbe à sa vraie largeur (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "jour isolé dessiné en point (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "survol : la valeur du jour (390)",
+      "ok": true,
+      "detail": "lundi 2 novembre · 35,58 €"
+    },
+    {
+      "name": "clavier : Fin, Début, flèche (390)",
+      "ok": true,
+      "detail": "Fin='vendredi 11 décembre\\n49,16\\xa0€' Début='dimanche 13 septembre\\n18,00\\xa0€' → 'lundi 14 septembre\\n18,00\\xa0€'"
+    },
+    {
+      "name": "Échap efface la lecture (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "« Départs » déplie les comptes (390)",
+      "ok": true,
+      "detail": "Compte supprimé · 8 déc. · −9,00 € · emma.simon@example.org · 1 déc. · −9,00 €"
+    },
+    {
+      "name": "détail des paiements sans Stripe (390)",
+      "ok": true,
+      "detail": "Stripe n’est pas branché ici : aucun paiement à lire."
+    },
+    {
+      "name": "/admin/argent sans débordement une fois déplié (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia s'ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200 http://localhost:3143/admin/ia"
+    },
+    {
+      "name": "/admin/ia sans débordement (390)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "« en perte » visible sans défiler (390)",
+      "ok": true,
+      "detail": "{'x': 300.046875, 'y': 896.84375, 'width': 66.953125, 'height': 41.265625}"
+    },
+    {
+      "name": "/admin/ia sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "non-propriétaire : /admin/argent → 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "non-propriétaire : /admin/ia → 404",
+      "ok": true,
+      "detail": "404"
+    }
+  ],
+  "errors": []
+}

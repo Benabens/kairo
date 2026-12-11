@@ -281,3 +281,32 @@ export async function loadJobs(sb: SupabaseClient): Promise<JobRow[]> {
   if (r.error) throw new Error(r.error.message);
   return (r.data ?? []) as JobRow[];
 }
+
+// ---------------------------------------------------------------------------------------------
+// Onglets Argent et IA (admin v2, lot 3) : la vue d'ensemble (245) et le détail de la 247, en
+// parallèle. Base sans la 247 (PGRST202) → `null` : les sections concernées le disent.
+// ---------------------------------------------------------------------------------------------
+async function optionalRpc(sb: SupabaseClient, fn: string): Promise<unknown> {
+  const r = await sb.rpc(fn);
+  if (r.error?.code === "PGRST202") return null;
+  if (r.error) throw new Error(r.error.message);
+  return r.data;
+}
+
+export interface AdminTab {
+  overview: unknown;
+  /** `admin_money_detail()` ou `admin_ai_detail()` (247) ; `null` tant qu'elle n'est pas en base. */
+  detail: unknown;
+}
+
+/** Argent : deux appels, sans Stripe (le détail des paiements se charge à la demande). */
+export async function loadMoneyTab(sb: SupabaseClient): Promise<AdminTab> {
+  const [overview, detail] = await Promise.all([loadOverview(sb), optionalRpc(sb, "admin_money_detail")]);
+  return { overview, detail };
+}
+
+/** IA : trois appels (vue d'ensemble, détail du mois, travaux à reprendre). */
+export async function loadAiTab(sb: SupabaseClient): Promise<AdminTab & { jobs: JobRow[] }> {
+  const [overview, detail, jobs] = await Promise.all([loadOverview(sb), optionalRpc(sb, "admin_ai_detail"), loadJobs(sb)]);
+  return { overview, detail, jobs };
+}

@@ -40,14 +40,32 @@ ligne) ; ce que les listes ne nomment pas tient dans une ligne « N autres ». L
 les inscrits « depuis hier » sont la différence nette du nombre de comptes ; les listes ne savent pas qui est un
 compte interne ; un offert à 100 % de remise n'est que compté. Support : un lien vers Gmail, pas de table.
 
-**Comptes**, **Argent**, **IA**, **Santé** : le contenu v1 réparti, décrit ci-dessous. « Argent » lit Stripe en
-direct, « Ce matin » le miroir en base : les deux peuvent différer jusqu'au prochain webhook.
+**Comptes**, **Santé** : le contenu v1 réparti, décrit ci-dessous. **Argent** et **IA** : refaits au lot 3 (ci-dessous).
 
-**Vue d'ensemble** (onglet Argent) : comptes (dont inscrits du mois, accueils finis), payants (abonnements Stripe
-`active` / `past_due` d'un compte Kairo, hors mois offerts), MRR (part mensuelle de chaque abonnement payant,
-79 €/an comptent 6,58 €, remises déduites), churn du mois (abonnements payants terminés depuis le 1er,
-rapportés aux abonnements en cours au début du mois ; les mois offerts n'y entrent pas), coût
-IA du mois face au plafond du worker (`KAIRO_SPEND_CAP_USD`, 50 $ par défaut, lu aussi côté app).
+**Argent** (`/admin/argent`, lot 3, 11/12/2026) : depuis la base (miroir du webhook), jamais Stripe au chargement.
+Cinq chiffres (revenu mensuel, abonnés payants, par abonné, départs du mois « 1 sur 4 », revenu perdu du mois, chacun
+avec sa variation sur 30 jours et sa définition au survol), la courbe du revenu mensuel jour par jour sur 90 jours
+(`admin_daily` ; aujourd'hui = le revenu en direct ; un jour sans instantané coupe la ligne ; valeur au survol et au
+clavier, tableau des valeurs dans un pli), « Ce qui a changé » sur 30 jours (nouveaux, réactivations, départs,
+hausses, baisses ; chaque ligne déplie ses comptes vers leur fiche), « À surveiller » (paiements refusés,
+renouvellements annuels sous 30 jours, offerts et la fin de leur gratuité), « D'où viennent les abonnés »
+(`signup_attribution` des payants) et, en bas, « Détail des paiements » : encaissé et remboursé par mois, lu chez
+Stripe **seulement à l'ouverture du pli** (`loadPaymentsAction` → `stripePayments`, factures Kairo et
+remboursements rattachés par leur paiement) ; sans clé Stripe, le pli le dit. Deux appels (`admin_overview`,
+`admin_money_detail`). Règles pures : `lib/admin/money.ts` (`admin-money.test.mts`).
+
+**IA** (`/admin/ia`, lot 3) : « IA ce mois-ci » en euros (le dollar au survol) face au plafond du service
+(`KAIRO_SPEND_CAP_USD`, 50 $ par défaut) et la fin de mois à ce rythme, les échecs du mois et les comptes au
+plafond ; « Par usage » (libellés de `jobLabel`, appels, coût, coût par appel) ; « Les plus coûteux » (5 comptes,
+coût, revenu, marge, « en perte » en rouge quand un compte payant coûte plus qu'il ne rapporte ; un compte qui ne
+paie pas n'est pas « en perte ») ; « Au plafond » (à 80 % ou plus de SON plafond, comme
+`scoring/routing.check_quota` : seulement avec un abonnement en cours, 3 jours de grâce après la fin de période ;
+`llm_quota`, sinon la valeur posée sur l'abonnement, sinon 4 $ du plan Pro) ; échecs du mois par cause
+(`error_kind` en mots) ; puis « Travaux à reprendre ». Trois appels (`admin_overview`, `admin_ai_detail`,
+`admin_jobs_health`). Règles pures : `lib/admin/ai-cost.ts` (`admin-ai-cost.test.mts`).
+
+Sans la 247 en base (PGRST202), les deux onglets s'affichent quand même : les nombres de la 245, et « Le détail
+par compte n'est pas encore lisible en base » à la place des noms ; les échecs retombent sur 14 jours, dits comme tels.
 
 **Comptes** : adresse, inscription, source d'acquisition (`signup_attribution` : utm ou lien de parrainage),
 abonnement (Actif · Offert · Résiliation prévue · Paiement échoué · Annulé · Aucun), dernière activité
@@ -70,8 +88,9 @@ par mois et par travail, travaux récents, journal, actions.
 - **Revenu du mois** : part mensuelle de l'abonnement Stripe, remise déduite. **Depuis l'inscription** :
   factures Kairo payées (EUR) depuis le 01/10/2026. Conversion pour la marge : 1 € = 1,1206 $
   (`USD_PER_EUR`, `lib/admin/admin-core.ts`).
-- Stripe est lu à l'affichage (abonnements + factures, une fois par page) ; sans clé Stripe, revenus, MRR et
-  churn affichent « — » avec une phrase qui le dit.
+- Stripe est lu à l'affichage des fiches et de la liste des comptes (abonnements + factures, une fois par page) ;
+  l'onglet Argent ne le lit qu'à l'ouverture du « Détail des paiements ». Sans clé Stripe, ce qui en dépend affiche
+  « — » ou une phrase qui le dit.
 
 ### Données de l'admin v2 (migration 245, couche données seulement)
 
@@ -104,6 +123,17 @@ projection face à 50 $, les 10 comptes qui coûtent le plus avec leur ratio co�
   vérifiées par les mêmes chiffres (`admin-core.test.mts`, `scraper/tests/test_admin_v2_db.py`).
 - Non exportés dans « Mes données » : les nouvelles colonnes de `subscription` (le catalogue d'export garde
   sa liste de la 241) — à ajouter si Ben le veut, en redéfinissant le catalogue.
+
+### Onglets Argent et IA (migration 247, lecture seule)
+
+Deux fonctions gardées (`kairo_private.admin_guard()`, propriétaire seul, jamais un jeton MCP), `security definer`,
+rien d'écrit : `admin_money_detail()` → `movements_30d` (500 au plus, l'adresse quand le compte existe encore),
+`renewals`, `payment_failed`, `gifts`, `paying_sources` ; `admin_ai_detail()` → `by_kind` (coût et appels du
+mois, une ligne d'avant la 018 compte pour un appel), `at_cap`, `failed_by_kind` (mois civil UTC). Retour arrière :
+`supabase/rollback/247_admin_money_ai_down.sql`. Le plafond de 4 $ est recopié de `scoring/plans.py`
+(`SPEND_CAP_USD_PER_MONTH`) : à changer aux deux endroits. Tests : `scraper/tests/test_admin_money_ai_db.py`.
+Limites connues : au-delà de 500 mouvements sur 30 jours, « Ce qui a changé » serait tronqué sans le dire ; les
+dates des listes sont en heure de Zurich, la courbe et les mois du détail Stripe en UTC.
 
 ## Les actions (toutes au journal)
 
@@ -174,8 +204,11 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
 ## Vérifier
 
 - Tests : `cd app && npx tsx --test src/lib/__tests__/{admin-core,view-as,view-as-browser,paywall-view}.test.mts` ;
-  base à deux comptes : `scraper/tests/test_admin_backoffice_db.py` et `test_admin_v2_db.py` (Postgres local) ; plafonds et comptes suspendus :
+  base à deux comptes : `scraper/tests/test_admin_backoffice_db.py`, `test_admin_v2_db.py` et `test_admin_money_ai_db.py` (Postgres local) ; plafonds et comptes suspendus :
   `scraper/tests/test_spend_caps.py`.
+- Onglets Argent et IA : `docs/plans/admin-lot-3/bench/run.sh` (base locale, PostgREST, faux Auth, données inventées,
+  Playwright sans fenêtre 1440 et 390 : survol et clavier sur la courbe, comptes dépliés, pli sans Stripe,
+  non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-3/`).
 - Banc local (headless, base locale) : `scripts/perf/fluidite-bench.sh` avec `PGRST_DB_PRE_REQUEST=public.kairo_pre_request`,
   parcours complet (404 pour un abonné, page du propriétaire, rejouer, suspendre / rendre, vue lecture seule
   avec écriture directe refusée, mobile 390 px) : 26/26 le 06/12.

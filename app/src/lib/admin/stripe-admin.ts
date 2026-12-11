@@ -10,9 +10,10 @@ import { STRIPE_APP_TAG } from "../billing";
 import { billingEnabled, isLiveKey, proPriceId, stripe } from "../billing-server";
 import { STRIPE_PRODUCT_ID } from "../plans";
 import { addMonths, GIFT_EXTENDS, type GiftMode, type GiftMonths, type StripeItem, type StripeSubscriptionFacts } from "./admin-core";
+import { PAYMENTS_SINCE, type DatedCents } from "./money";
 
 /** Encaissements lus depuis l'ouverture des paiements de Kairo (aucune facture Kairo avant). */
-const PAID_SINCE = Math.floor(Date.UTC(2026, 9, 1) / 1000);
+const PAID_SINCE = Math.floor(Date.parse(`${PAYMENTS_SINCE}T00:00:00Z`) / 1000);
 const MAX_INVOICES = 3000;
 
 type Ref = string | { id: string } | null | undefined;
@@ -173,4 +174,39 @@ export async function giftMonthsTo(target: GiftTarget, months: GiftMonths, now =
     once("trial"),
   );
   return { mode: "trial", until };
+}
+
+/**
+ * « Détail des paiements » (onglet Argent, chargé à la demande) : les factures Kairo payées depuis
+ * l'ouverture et les remboursements qui s'y rattachent (par le paiement de la facture). `null` sans
+ * clé Stripe. Lecture seule.
+ */
+export async function stripePayments(): Promise<{ paid: DatedCents[]; refunds: DatedCents[] } | null> {
+  if (!billingEnabled()) return null;
+  const kairoSubs = new Set<string>();
+  for await (const sub of stripe().subscriptions.list({ status: "all", limit: 100 })) {
+    if (sellsKairo(sub)) kairoSubs.add(sub.id);
+  }
+  const paid: DatedCents[] = [];
+  const intents = new Set<string>();
+  let seen = 0;
+  for await (const invoice of stripe().invoices.list({ status: "paid", limit: 100, created: { gte: PAID_SINCE }, expand: ["data.payments"] })) {
+    if (++seen > MAX_INVOICES) break;
+    if (invoice.currency !== "eur" || !invoice.amount_paid) continue;
+    const parent = invoice.parent as { subscription_details?: { subscription?: Ref } | null } | null | undefined;
+    const subId = idOf(parent?.subscription_details?.subscription);
+    if (!subId || !kairoSubs.has(subId)) continue;
+    paid.push({ at: invoice.status_transitions?.paid_at ?? invoice.created, cents: invoice.amount_paid });
+    for (const p of invoice.payments?.data ?? []) {
+      const pi = idOf(p.payment?.payment_intent as Ref);
+      if (pi) intents.add(pi);
+    }
+  }
+  const refunds: DatedCents[] = [];
+  for await (const refund of stripe().refunds.list({ limit: 100, created: { gte: PAID_SINCE } })) {
+    if (refund.currency !== "eur" || refund.status !== "succeeded") continue;
+    const pi = idOf(refund.payment_intent as Ref);
+    if (pi && intents.has(pi)) refunds.push({ at: refund.created, cents: refund.amount });
+  }
+  return { paid, refunds };
 }
