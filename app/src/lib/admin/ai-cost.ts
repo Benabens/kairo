@@ -33,14 +33,16 @@ export interface AiSpend {
   projection: string;
   /** Les montants en dollars, au survol. */
   usdTitle: string;
-  /** Rouge au plafond ; orange si la projection l'atteint ou à 80 % du plafond. */
+  /** La projection en dollars, au survol. */
+  projectionTitle: string;
+  /** Rouge au plafond ; orange si la projection l'atteint ou à `NEAR_CAP` du plafond. */
   tone: Tone;
 }
 
 /** Même règle que la vue du matin (`morning.ts › spendState`), avec le plafond réel du worker. */
 export function aiSpend(input: { spentUsd: number; last7DaysUsd: number }, capUsd: number, now: Date): AiSpend {
   const p = spendProjection({ spentUsd: input.spentUsd, last7DaysUsd: input.last7DaysUsd, now }, capUsd);
-  const tone: Tone = input.spentUsd >= capUsd ? "fail" : p.alert || input.spentUsd >= capUsd * 0.8 ? "warn" : "ok";
+  const tone: Tone = input.spentUsd >= capUsd ? "fail" : p.alert || input.spentUsd >= capUsd * NEAR_CAP ? "warn" : "ok";
   return {
     spentUsd: input.spentUsd,
     capUsd,
@@ -49,6 +51,7 @@ export function aiSpend(input: { spentUsd: number; last7DaysUsd: number }, capUs
     of: `sur ${eurOfUsd(capUsd)}`,
     projection: `${eurOfUsd(p.projectedUsd)} en fin de mois, à ce rythme`,
     usdTitle: `${usd(input.spentUsd)} sur ${usd(capUsd)} de plafond`,
+    projectionTitle: `${usd(p.projectedUsd)} en fin de mois`,
     tone,
   };
 }

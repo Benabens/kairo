@@ -16,6 +16,11 @@
       "detail": ""
     },
     {
+      "name": "jour isolé dessiné en point (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "survol : la valeur du jour (1440)",
       "ok": true,
       "detail": "mercredi 4 novembre · 35,58 €"
@@ -82,6 +87,11 @@
     },
     {
       "name": "courbe à sa vraie largeur (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "jour isolé dessiné en point (390)",
       "ok": true,
       "detail": ""
     },

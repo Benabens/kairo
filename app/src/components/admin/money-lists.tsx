@@ -1,7 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { eur } from "@/lib/admin/admin-core";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { AccountLink } from "./account-link";
 import { payingSources, type FailedRow, type GiftRow, type MoneyFigure, type RenewalRow, type SourceRow } from "@/lib/admin/money";
 
 const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Zurich" });
@@ -27,16 +26,6 @@ export function MoneyFigures({ figures }: { figures: MoneyFigure[] }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-function Account({ id, email }: { id: string; email: string | null }) {
-  return email ? (
-    <Link href={`${ADMIN_HREF.comptes}/${id}`} className="adm-acc">
-      {email}
-    </Link>
-  ) : (
-    <span className="adm-quiet">Compte supprimé</span>
   );
 }
 
@@ -73,7 +62,7 @@ export function FailedList({ rows, count }: { rows: FailedRow[] | null; count: n
         <ul className="adm-rows">
           {rows.map((r) => (
             <li key={r.userId}>
-              <Account id={r.userId} email={r.email} />
+              <AccountLink id={r.userId} email={r.email} />
               <span className="adm-rows-fact">{r.shareCents ? `${eur(r.shareCents)} par mois` : "—"}</span>
             </li>
           ))}
@@ -92,7 +81,7 @@ export function RenewalList({ rows, count }: { rows: RenewalRow[] | null; count:
         <ul className="adm-rows">
           {rows.map((r) => (
             <li key={r.userId}>
-              <Account id={r.userId} email={r.email} />
+              <AccountLink id={r.userId} email={r.email} />
               <span className="adm-rows-fact">
                 <time dateTime={r.renewsAt}>{day(r.renewsAt)}</time> · {eur(r.amountCents)}
               </span>
@@ -115,7 +104,7 @@ export function GiftList({ rows, count }: { rows: GiftRow[] | null; count: numbe
         <ul className="adm-rows">
           {rows.map((r) => (
             <li key={r.userId}>
-              <Account id={r.userId} email={r.email} />
+              <AccountLink id={r.userId} email={r.email} />
               <span className="adm-rows-fact">
                 {HOW[r.how]} ·{" "}
                 {r.endsAt ? (

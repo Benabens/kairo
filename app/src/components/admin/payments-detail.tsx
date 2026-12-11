@@ -2,9 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { eur } from "@/lib/admin/admin-core";
+import { PAYMENTS_SINCE } from "@/lib/admin/money";
 import { loadPaymentsAction, type PaymentsResult } from "@/app/admin/argent/actions";
 
 const MONTH = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+/** « 1er octobre 2026 » : le jour d'ouverture des paiements, tiré de la même constante que la requête. */
+const SINCE = new Date(`${PAYMENTS_SINCE}T00:00:00Z`);
+const SINCE_DAY = `${SINCE.getUTCDate() === 1 ? "1er" : SINCE.getUTCDate()} ${new Intl.DateTimeFormat("fr-FR", { month: "long", timeZone: "UTC" }).format(SINCE)}`;
+const SINCE_YEAR = SINCE.getUTCFullYear();
 const monthLabel = (m: string): string => {
   const s = MONTH.format(new Date(`${m}-01T00:00:00Z`));
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -43,7 +48,7 @@ export function PaymentsDetail() {
         ) : null}
         {!pending && result?.state === "ok" ? (
           result.months.length === 0 ? (
-            <p className="adm-quiet">Aucun paiement encaissé depuis l’ouverture des paiements (1er octobre 2026).</p>
+            <p className="adm-quiet">Aucun paiement encaissé depuis l’ouverture des paiements ({SINCE_DAY} {SINCE_YEAR}).</p>
           ) : (
             <div className="stats-scroll" tabIndex={0} role="region" aria-label="Paiements par mois">
               <table className="stats adm-table adm-mini">
@@ -73,7 +78,7 @@ export function PaymentsDetail() {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row">Depuis le 1er octobre</th>
+                    <th scope="row">Depuis le {SINCE_DAY}</th>
                     <td className="num">{result.total.payments}</td>
                     <td className="num">{eur(result.total.paidCents)}</td>
                     <td className="num">{result.total.refundedCents ? eur(result.total.refundedCents) : "—"}</td>

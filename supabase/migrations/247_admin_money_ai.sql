@@ -105,14 +105,17 @@ begin
       select jsonb_agg(jsonb_build_object('user_id', c.user_id, 'email', u.email, 'cost_usd', c.cost,
                                           'cap_usd', c.cap) order by c.cost / c.cap desc)
         from (
+          -- Comme `routing.check_quota` : sans abonnement en cours (`running()`, 3 jours de grâce
+          -- après la fin de période), aucun plafond ; sinon llm_quota, puis la valeur de l'abonnement.
           select sp.user_id, sp.cost,
-                 coalesce(q.monthly_usd,
-                          case when s.plan = 'pro' and s.status in ('active', 'trialing', 'past_due')
-                               then case when (s.limits ->> 'api_spend_cap_usd_per_month') ~ '^[0-9]+(\.[0-9]+)?$'
+                 case when s.plan = 'pro' and s.status in ('active', 'trialing', 'past_due')
+                           and (s.current_period_end is null or s.current_period_end > now() - interval '3 days')
+                      then coalesce(q.monthly_usd,
+                                    case when (s.limits ->> 'api_spend_cap_usd_per_month') ~ '^[0-9]+(\.[0-9]+)?$'
                                          then (s.limits ->> 'api_spend_cap_usd_per_month')::numeric
                                          -- = SPEND_CAP_USD_PER_MONTH[PRO] de scraper/scoring/plans.py.
-                                         else 4.0 end
-                          end) as cap
+                                         else 4.0 end)
+                 end as cap
             from (select l.user_id, sum(l.cost_usd) as cost from public.llm_usage l
                    where l.created_at >= month_start group by l.user_id) sp
             left join public.llm_quota q on q.user_id = sp.user_id

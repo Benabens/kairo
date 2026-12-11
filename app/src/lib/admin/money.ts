@@ -378,6 +378,15 @@ export function seriesRuns(points: SeriesPoint[]): [number, number][] {
 // ---------------------------------------------------------------------------------------------
 // Détail des paiements (Stripe, à la demande)
 // ---------------------------------------------------------------------------------------------
+/** Ouverture des paiements : le détail Stripe part de ce jour (UTC), et le dit. */
+export const PAYMENTS_SINCE = "2026-10-01";
+
+/** Un montant daté (`at` en secondes Unix), tel que Stripe le donne. */
+export interface DatedCents {
+  at: number;
+  cents: number;
+}
+
 export interface PaymentMonth {
   /** « 2026-12 » (mois UTC). */
   month: string;
@@ -388,8 +397,8 @@ export interface PaymentMonth {
 
 /** Encaissé (factures payées) et remboursé, par mois, le plus récent d'abord. `at` en secondes Unix. */
 export function paymentsByMonth(
-  paid: { at: number; cents: number }[],
-  refunds: { at: number; cents: number }[],
+  paid: DatedCents[],
+  refunds: DatedCents[],
 ): { months: PaymentMonth[]; total: Omit<PaymentMonth, "month"> } {
   const by = new Map<string, PaymentMonth>();
   const row = (at: number): PaymentMonth => {

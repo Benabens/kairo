@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useState } from "react";
 import { eur } from "@/lib/admin/admin-core";
-import { ADMIN_HREF } from "@/lib/admin/morning";
 import type { MovementGroup } from "@/lib/admin/money";
+import { AccountLink } from "./account-link";
 
 const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Zurich" });
 const signed = (cents: number): string => (cents === 0 ? eur(0) : `${cents < 0 ? "−" : "+"}${eur(Math.abs(cents))}`);
@@ -71,13 +70,7 @@ export function MoneyMoves({ groups, total }: { groups: MovementGroup[]; total: 
                       <ul>
                         {g.items.map((it) => (
                           <li key={it.accountId}>
-                            {it.email ? (
-                              <Link href={`${ADMIN_HREF.comptes}/${it.accountId}`} className="adm-acc">
-                                {it.email}
-                              </Link>
-                            ) : (
-                              <span className="adm-quiet">Compte supprimé</span>
-                            )}
+                            <AccountLink id={it.accountId} email={it.email} />
                             <time dateTime={it.at}>{DAY.format(new Date(it.at))}</time>
                             <span className="adm-moves-delta">{signed(it.deltaCents)}</span>
                           </li>

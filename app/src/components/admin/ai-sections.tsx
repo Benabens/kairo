@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { eur, usd, usdToEurCents } from "@/lib/admin/admin-core";
 import type { AiSpend, CapRow, CostlyRow, UsageRow } from "@/lib/admin/ai-cost";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { AccountLink } from "./account-link";
 
 /** Euros à partir de dollars, au centime ; le dollar au survol. */
 function Eur({ usdAmount }: { usdAmount: number }) {
@@ -13,16 +12,6 @@ const FINE = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR"
 function EurFine({ usdAmount }: { usdAmount: number }) {
   // Au millième d'euro : la même conversion, sur un montant mille fois plus grand.
   return <span title={usd(usdAmount)}>{FINE.format(usdToEurCents(usdAmount * 1000) / 100_000)}</span>;
-}
-
-function Account({ id, email }: { id: string; email: string | null }) {
-  return email ? (
-    <Link href={`${ADMIN_HREF.comptes}/${id}`} className="adm-acc">
-      {email}
-    </Link>
-  ) : (
-    <span className="adm-quiet">Compte supprimé</span>
-  );
 }
 
 /** IA ce mois-ci face au plafond global, et la projection ; le dollar au survol. */
@@ -43,8 +32,12 @@ export function SpendFigure({ spend, failures, capped }: { spend: AiSpend; failu
         <dd className={`adm-meter is-${spend.tone}`} aria-hidden="true">
           <span style={{ inlineSize: `${Math.round(used * 100)}%` }} />
         </dd>
-        <dd className="adm-num-sub">{spend.projection}</dd>
-        <dd className="sr-only">{spend.usdTitle}</dd>
+        <dd className="adm-num-sub" title={spend.projectionTitle}>
+          {spend.projection}
+        </dd>
+        <dd className="sr-only">
+          {spend.usdTitle} ; {spend.projectionTitle}
+        </dd>
       </div>
       <div className={failures ? "is-warn" : undefined}>
         <dt>Échecs du mois</dt>
@@ -121,7 +114,7 @@ export function CostliestTable({ rows }: { rows: CostlyRow[] }) {
           {rows.map((r) => (
             <tr key={r.userId}>
               <th scope="row">
-                <Account id={r.userId} email={r.email} />
+                <AccountLink id={r.userId} email={r.email} />
               </th>
               <td className="num">
                 <Eur usdAmount={r.costUsd} />
@@ -152,7 +145,7 @@ export function CapList({ rows }: { rows: CapRow[] }) {
     <ul className="adm-rows">
       {rows.map((r) => (
         <li key={r.userId}>
-          <Account id={r.userId} email={r.email} />
+          <AccountLink id={r.userId} email={r.email} />
           <span className="adm-rows-fact">
             <span title={`${usd(r.costUsd)} sur ${usd(r.capUsd)}`}>
               {eur(usdToEurCents(r.costUsd))} sur {eur(usdToEurCents(r.capUsd))}

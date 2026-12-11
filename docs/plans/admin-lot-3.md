@@ -53,4 +53,20 @@ constatée, `docs/ADMIN.md` à jour.
 
 ## État
 
-En cours (11/12/2026).
+Fini le 11/12/2026, PR ouverte, NON fusionnée. **Migration 247 NON appliquée** : Cowork l'applique avant le
+déploiement de l'app (sans elle, les sections par compte disent « pas encore lisible en base », rien ne casse).
+
+- Tests : SQL 64 passés (247 + v2 + safeupdate + paywall, Postgres local) ; app 1345 passés / 1347 (2 ignorés),
+  tsc, eslint (0 erreur), build verts ; banc Playwright headless 1440/390 : 32/32 (`bench-report.json`).
+- Banc : `docs/plans/admin-lot-3/bench/run.sh` (base locale, PostgREST, faux Auth, données inventées,
+  Playwright sans fenêtre 1440 et 390 : survol, clavier, Échap, jour isolé, « Départs » déplié, pli Stripe
+  sans clé, non-propriétaire → 404, 0 erreur console, 0 débordement).
+- Critique des captures : `critique.md` (revenu perdu en €, marge visible à 390, cibles de 44 px, « Par
+  appel » au millième). Revue mp-code-review : jour isolé dessiné en point, $ de la projection au survol,
+  « Au plafond » aligné sur `check_quota` (abonnement en cours), date d'ouverture des paiements tirée d'une
+  seule constante, `NEAR_CAP` partout, `AccountLink` commun.
+- Prelaunch : 0 🔴 (rapport local `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-12-11-admin-lot-3.md`) ;
+  🟠 `npm audit` (failles déjà présentes sur main, lockfile inchangé).
+- Laissé tel quel (choix ou hors lot) : un compte qui ne paie pas n'est jamais « en perte » (marge « — ») ;
+  petits lecteurs `obj/arr/num` en trois copies (`morning.ts` hors lot) ; `movements_30d` borné à 500 ; dates
+  Zurich dans les listes et UTC sur la courbe.

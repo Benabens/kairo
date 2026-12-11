@@ -267,6 +267,23 @@ def test_au_plafond_par_compte(db, people):
     ]
 
 
+def test_au_plafond_seulement_avec_un_abonnement_en_cours(db, people):
+    """Comme le worker (`routing.check_quota`) : sans abonnement en cours, aucun plafond."""
+    cur = db.cursor()
+    alice, bob, carol = (people[k] for k in ("alice", "bob", "carol"))
+    # alice : période finie depuis 10 jours, au-delà des 3 jours de grâce de `running()` → absente.
+    sub(cur, alice, current_period_end="now() - interval '10 days'")
+    usage(cur, alice, "score", 4.1)
+    # bob : aucun abonnement, un llm_quota à 1 $ → le worker refuse avant le plafond → absent.
+    usage(cur, bob, "score", 3)
+    cur.execute("insert into public.llm_quota (user_id, monthly_usd) values (%s, 1)", (bob,))
+    # carol : période finie il y a 2 jours, dans la grâce → toujours plafonnée.
+    sub(cur, carol, current_period_end="now() - interval '2 days'")
+    usage(cur, carol, "score", 4.1)
+    rows = call(cur, "public.admin_ai_detail()")["at_cap"]
+    assert [r["email"] for r in rows] == ["carol@example.org"]
+
+
 def test_echecs_du_mois_par_categorie(db, people):
     cur = db.cursor()
     as_admin(cur)

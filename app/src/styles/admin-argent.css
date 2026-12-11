@@ -23,6 +23,7 @@
 .adm-chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .adm-chart-cross { stroke: var(--line-strong); stroke-width: 1; shape-rendering: crispEdges; }
 .adm-chart-dot { fill: var(--accent); stroke: var(--bg-app); stroke-width: 2; }
+.adm-chart-lone { fill: var(--accent); }
 .adm-chart-tip {
   position: absolute;
   top: 0;

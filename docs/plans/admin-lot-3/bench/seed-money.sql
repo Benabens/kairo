@@ -1,5 +1,5 @@
 -- Banc admin lot 3 (base LOCALE kairo_rest, jamais la prod) : de quoi remplir les onglets Argent et IA.
--- Neuf comptes inventés, un compte interne, 90 jours d'instantanés avec un trou de 4 jours, des
+-- Neuf comptes inventés, un compte interne, 90 jours d'instantanés avec un trou de 4 jours puis un jour isolé, des
 -- mouvements du revenu sur 30 jours, un mois d'usage d'IA et d'échecs. Après seed.sql (scripts/opening).
 \set ON_ERROR_STOP 1
 begin;
@@ -59,7 +59,7 @@ select d::date, 20 + (89 - g) / 6,
        case when g > 70 then 1800 when g > 45 then 2700 when g > 30 then 3558 when g > 15 then 4016
             when g > 5 then 4458 else 4916 end
   from generate_series(1, 89) g, lateral (select (now() at time zone 'utc')::date - g as d) x
- where g not between 40 and 43
+ where g not between 40 and 43 and g <> 45  -- le jour 44 reste seul : dessiné en point
 on conflict (day) do nothing;
 
 -- Un mois d'IA : coût par usage, deux comptes près de leur plafond (4 $), un en perte.

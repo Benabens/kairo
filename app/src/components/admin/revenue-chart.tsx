@@ -42,12 +42,17 @@ export function RevenueChart({ points }: { points: SeriesPoint[] }) {
   const x = useCallback((i: number) => PAD.left + (n <= 1 ? 0 : (i / (n - 1)) * plotW), [n, plotW]);
   const y = (cents: number) => PAD.top + plotH - (cents / top) * plotH;
 
-  // Escalier : la valeur tient jusqu'au jour suivant, puis saute.
-  const paths = seriesRuns(points).map(([a, b]) => {
-    let d = `M${x(a)},${y(points[a].cents ?? 0)}`;
-    for (let i = a + 1; i <= b; i++) d += `H${x(i)}V${y(points[i].cents ?? 0)}`;
-    return d;
-  });
+  // Escalier : la valeur tient jusqu'au jour suivant, puis saute. Un jour isolé (entre deux trous,
+  // ou aujourd'hui seul) n'a pas de segment : il est dessiné en point, sinon la courbe serait vide.
+  const runs = seriesRuns(points);
+  const paths = runs
+    .filter(([a, b]) => b > a)
+    .map(([a, b]) => {
+      let d = `M${x(a)},${y(points[a].cents ?? 0)}`;
+      for (let i = a + 1; i <= b; i++) d += `H${x(i)}V${y(points[i].cents ?? 0)}`;
+      return d;
+    });
+  const lone = runs.filter(([a, b]) => a === b).map(([a]) => a);
 
   /** Le jour relevé le plus proche (un trou n'a pas de valeur à montrer). */
   const nearestKnown = useCallback(
@@ -141,6 +146,9 @@ export function RevenueChart({ points }: { points: SeriesPoint[] }) {
             </g>
             {paths.map((d) => (
               <path key={d} d={d} className="adm-chart-line" aria-hidden="true" />
+            ))}
+            {lone.map((i) => (
+              <circle key={i} cx={x(i)} cy={y(points[i].cents ?? 0)} r={2.5} className="adm-chart-lone" aria-hidden="true" />
             ))}
             {active !== null && a?.cents != null ? (
               <g aria-hidden="true">

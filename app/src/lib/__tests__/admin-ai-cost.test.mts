@@ -22,6 +22,7 @@ describe("aiSpend : IA ce mois-ci, face au plafond", () => {
     assert.equal(sp(s.projection), "41 € en fin de mois, à ce rythme");
     // Le dollar au survol.
     assert.equal(sp(s.usdTitle), "18,00 $ sur 50,00 $ de plafond");
+    assert.equal(sp(s.projectionTitle), "46,00 $ en fin de mois");
   });
 
   it("à 1,80 $ par jour → 54 $ : la projection dépasse, ton d'alerte", () => {

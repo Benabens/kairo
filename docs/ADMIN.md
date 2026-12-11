@@ -58,8 +58,9 @@ remboursements rattachés par leur paiement) ; sans clé Stripe, le pli le dit. 
 (`KAIRO_SPEND_CAP_USD`, 50 $ par défaut) et la fin de mois à ce rythme, les échecs du mois et les comptes au
 plafond ; « Par usage » (libellés de `jobLabel`, appels, coût, coût par appel) ; « Les plus coûteux » (5 comptes,
 coût, revenu, marge, « en perte » en rouge quand un compte payant coûte plus qu'il ne rapporte ; un compte qui ne
-paie pas n'est pas « en perte ») ; « Au plafond » (à 80 % ou plus de SON plafond : `llm_quota`, sinon 4 $ du plan
-Pro ou la valeur posée sur l'abonnement, même ordre que `scoring/routing.py`) ; échecs du mois par cause
+paie pas n'est pas « en perte ») ; « Au plafond » (à 80 % ou plus de SON plafond, comme
+`scoring/routing.check_quota` : seulement avec un abonnement en cours, 3 jours de grâce après la fin de période ;
+`llm_quota`, sinon la valeur posée sur l'abonnement, sinon 4 $ du plan Pro) ; échecs du mois par cause
 (`error_kind` en mots) ; puis « Travaux à reprendre ». Trois appels (`admin_overview`, `admin_ai_detail`,
 `admin_jobs_health`). Règles pures : `lib/admin/ai-cost.ts` (`admin-ai-cost.test.mts`).
 
@@ -131,6 +132,8 @@ rien d'écrit : `admin_money_detail()` → `movements_30d` (500 au plus, l'adres
 mois, une ligne d'avant la 018 compte pour un appel), `at_cap`, `failed_by_kind` (mois civil UTC). Retour arrière :
 `supabase/rollback/247_admin_money_ai_down.sql`. Le plafond de 4 $ est recopié de `scoring/plans.py`
 (`SPEND_CAP_USD_PER_MONTH`) : à changer aux deux endroits. Tests : `scraper/tests/test_admin_money_ai_db.py`.
+Limites connues : au-delà de 500 mouvements sur 30 jours, « Ce qui a changé » serait tronqué sans le dire ; les
+dates des listes sont en heure de Zurich, la courbe et les mois du détail Stripe en UTC.
 
 ## Les actions (toutes au journal)
 

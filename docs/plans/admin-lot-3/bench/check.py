@@ -71,6 +71,8 @@ def chart_checks(page: Page, w: int) -> None:
     svg = page.locator(".adm-chart-plot svg")
     box = svg.bounding_box()
     check(f"courbe à sa vraie largeur ({w})", bool(box) and abs(float(svg.get_attribute("width") or 0) - box["width"]) < 1)
+    # Le semis laisse un jour seul entre deux trous : il doit être dessiné (un point), pas disparaître.
+    check(f"jour isolé dessiné en point ({w})", page.locator(".adm-chart-lone").count() == 1)
     page.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + 80)
     tip = page.locator(".adm-chart-tip")
     hovered = tip.inner_text() if tip.count() else ""
@@ -108,7 +110,8 @@ def money_checks(page: Page, w: int) -> None:
         text.replace("\n", " · "),
     )
     page.locator(".adm-fold summary").click()
-    page.wait_for_selector(".adm-fold-body p", timeout=15000)
+    # « Lecture chez Stripe… » d'abord : on attend la réponse, pas le message de chargement.
+    page.locator(".adm-fold-body p", has_not_text="Lecture").first.wait_for(timeout=15000)
     msg = page.locator(".adm-fold-body").inner_text()
     check(f"détail des paiements sans Stripe ({w})", "Stripe n’est pas branché" in msg, msg)
 
