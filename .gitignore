@@ -13,20 +13,18 @@
 *.tsbuildinfo
 .DS_Store
 .claude/settings.local.json
-.env
-.env*.local
-.env.local
+.env*
+!.env.example
+!**/.env.example
 .next/
 .venv/
 .vercel-url.txt
 __pycache__/
-app/.env.local
 dist/
 kairo.run.code-workspace
 mockups/landing/.kairo-object.entry.js
 node_modules/
 out/
-scraper/.env
 scraper/output/
 scraper/output/*.csv
 scripts/landing/.build/
@@ -37,10 +35,22 @@ supabase/.temp/
 # secrets locaux (jamais commités)
 SECRETS.local.md
 
+# dumps de base, certificats et clés privées : jamais commités (chantier repo-securite, 11/12/2026)
+*.sql.gz
+*.dump
+*.pem
+*.key
+*.p12
+
+# journaux et sorties de banc régénérables (chantier repo-securite, 11/12/2026)
+*.log
+lh-out/
+
 # Candidater (phase 1) : profil candidat LOCAL (données personnelles) et captures d'écran
 apply/profile.yaml
 apply/captures
 apply/backups
+apply/cv/
 
 # Polices Fontshare (Satoshi, Switzer — ITF Free Font License : usage libre, redistribution des fichiers interdite)
 design-refs/fonts/
