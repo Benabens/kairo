@@ -1,0 +1,102 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { replayJobAction } from "@/app/admin/actions";
+import type { TreatItem } from "@/lib/admin/morning";
+
+/** Le temps de lire « Remis en file. » avant que la ligne quitte la file. */
+const DONE_PAUSE_MS = 900;
+/** = --t-med : la sortie de la ligne (admin.css › .adm-treat-row.is-leaving). */
+const LEAVE_MS = 190;
+
+function ReplayAction({ jobId, onDone }: { jobId: string; onDone: () => void }) {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  if (result?.ok) {
+    return (
+      <span className="adm-done" role="status">
+        {result.message}
+      </span>
+    );
+  }
+  return (
+    <span className="adm-replay">
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await replayJobAction(jobId);
+            setResult(r);
+            if (r.ok) window.setTimeout(onDone, DONE_PAUSE_MS);
+          })
+        }
+      >
+        {pending ? "Remise en file…" : "Rejouer"}
+      </button>
+      {result ? (
+        <span className="adm-error" role="alert">
+          {result.message}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * « À traiter » : une ligne par sujet, son geste à droite. Un travail rejoué quitte la file (190 ms,
+ * sans glissement si le mouvement est réduit) ; vide, la file le dit, avec l'heure du relevé.
+ */
+export function MorningTreat({ items, readAt, readTime, supportHref }: { items: TreatItem[]; readAt: string; readTime: string; supportHref: string }) {
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const visible = items.filter((i) => !gone.has(i.key));
+
+  const leave = (key: string) => {
+    setLeaving((s) => new Set(s).add(key));
+    window.setTimeout(() => setGone((s) => new Set(s).add(key)), LEAVE_MS);
+  };
+
+  return (
+    <section className="adm-am-sect" aria-labelledby="adm-treat-h">
+      <div className="adm-am-head">
+        <h2 id="adm-treat-h">À traiter</h2>
+        {visible.length ? <span className="adm-count-n">{visible.length}</span> : null}
+      </div>
+      {visible.length === 0 ? (
+        <p className="adm-treat-empty">
+          Rien à traiter. Relevé à <time dateTime={readAt}>{readTime}</time>.
+        </p>
+      ) : (
+        <ul className="adm-treat">
+          {visible.map((item) => (
+            <li key={item.key} className={`adm-treat-row${leaving.has(item.key) ? " is-leaving" : ""}`}>
+              <span className={`adm-treat-topic is-${item.tone}`}>{item.topic}</span>
+              <div className="adm-treat-text">
+                <p className="adm-treat-title">{item.title}</p>
+                <p className="adm-treat-detail">{item.detail}</p>
+              </div>
+              <div className="adm-treat-do">
+                {item.action.kind === "replay" ? (
+                  <ReplayAction jobId={item.action.jobId} onDone={() => leave(item.key)} />
+                ) : (
+                  <Link href={item.action.href} className="btn btn-ghost btn-sm">
+                    {item.action.label}
+                  </Link>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="adm-support">
+        Les messages « Un souci, une idée ? » arrivent dans ta boîte.{" "}
+        <a href={supportHref} target="_blank" rel="noopener noreferrer">
+          Ouvrir dans Gmail<span className="sr-only"> (nouvel onglet)</span>
+        </a>
+      </p>
+    </section>
+  );
+}
