@@ -28,4 +28,25 @@ qui disent la même chose que le SQL.
 Tests verts (TS + SQL local), PR ouverte vers main, CI verte, 245 NON appliquée (l'orchestrateur l'applique).
 
 ## État
-(mis à jour en fin de session)
+11/12, fin de session : tout est fait, la PR est ouverte vers main et **n'est pas fusionnée**.
+- **Base** : la 245 n'est pas appliquée en prod (c'est l'orchestrateur qui l'applique avant la fusion). Le rattrapage n'a pas été lancé ; il se lance juste après la 245.
+- **Tests locaux** :
+  - `test_admin_v2_db.py` : 26 tests verts ;
+  - suite scraper avec Postgres local : 3 354 verts, dont paywall et safeupdate. Les 3 rouges (registry, coverage_guard) l'étaient déjà sur main ;
+  - app : tsc et eslint OK, 1 275 tests verts.
+- **Mesure** : `admin_overview()` s'exécute en ~21 ms et pèse 17,7 Ko bruts (~3,4 Ko gzip), avec 200 comptes et 50 k `llm_usage`.
+- **Revue mp-code-review** (Standards et Spec), corrigé dans 35439704 :
+  - `error_kind` est posé sur toutes les écritures du worker ;
+  - une erreur de montant n'empêche plus d'appliquer l'abonnement, et la lecture Stripe est limitée à 5 s ;
+  - les départs des comptes supprimés sont écrits ;
+  - le top 10 est trié par coût ;
+  - ajout des offerts qui finissent sous 7 j et du MRR du 1er ;
+  - l'exception à la cascade est écrite dans TENANCY ;
+  - renommage `AdminSubscriptionRow`.
+- **Écarté, avec raison** :
+  - le churn logo garde la règle de la v1 (`churnOfMonth`), limites écrites dans ADMIN.md ;
+  - `admin_jobs_retry` de la 241 ne remet pas `error_kind` à zéro, sans effet puisque seuls les travaux `failed` sont comptés ;
+  - pas de test de `route.ts` de bout en bout : il faudrait la signature Stripe et le client Supabase. À la place, les montants sont testés en TS et rejoués en SQL.
+- **Suite** :
+  - l'UI de l'admin v2 (direction à choisir par Ben) ;
+  - l'export « Mes données » des nouvelles colonnes de `subscription`.
