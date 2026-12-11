@@ -27,7 +27,23 @@ Vercel n'a jamais la service-role : les RPC gardées sont la seule porte.
 
 ## Ce que montre la page
 
-**Vue d'ensemble** (en tête) : comptes (dont inscrits du mois, accueils finis), payants (abonnements Stripe
+Cinq onglets, un segment d'URL chacun (`components/admin/admin-tabs.tsx`, adresses dans `lib/admin/morning.ts › ADMIN_HREF`).
+
+**Ce matin** (`/admin`, lot 1 de l'admin v2, 11/12/2026) : une phrase-relevé (ce qui est rouge, puis ce qui a
+bougé depuis l'instantané d'hier), la file « À traiter » (paiements refusés → fiche ; travaux d'IA en échec ou
+bloqués → « Rejouer » ; panne de la sentinelle ; dépense d'IA proche du plafond ; offerts qui finissent sous
+7 jours → fiche ; scan en retard ; mode sobre) et quatre chiffres (revenu mensuel, abonnés payants, inscrits sur
+30 jours, IA du mois face au plafond + fin de mois à ce rythme). Règles pures et testées : `lib/admin/morning.ts`.
+Les nombres viennent d'`admin_overview()` (miroir en base, pas Stripe) ; les noms de la file viennent
+d'`admin_accounts` et `admin_jobs_health`, lus dans le même `Promise.all` (nombre d'appels fixe, aucun par
+ligne) ; ce que les listes ne nomment pas tient dans une ligne « N autres ». Limites connues, sans migration :
+les inscrits « depuis hier » sont la différence nette du nombre de comptes ; les listes ne savent pas qui est un
+compte interne ; un offert à 100 % de remise n'est que compté. Support : un lien vers Gmail, pas de table.
+
+**Comptes**, **Argent**, **IA**, **Santé** : le contenu v1 réparti, décrit ci-dessous. « Argent » lit Stripe en
+direct, « Ce matin » le miroir en base : les deux peuvent différer jusqu'au prochain webhook.
+
+**Vue d'ensemble** (onglet Argent) : comptes (dont inscrits du mois, accueils finis), payants (abonnements Stripe
 `active` / `past_due` d'un compte Kairo, hors mois offerts), MRR (part mensuelle de chaque abonnement payant,
 79 €/an comptent 6,58 €, remises déduites), churn du mois (abonnements payants terminés depuis le 1er,
 rapportés aux abonnements en cours au début du mois ; les mois offerts n'y entrent pas), coût
@@ -59,7 +75,7 @@ par mois et par travail, travaux récents, journal, actions.
 
 ### Données de l'admin v2 (migration 245, couche données seulement)
 
-Sans UI pour l'instant (direction à choisir par Ben) ; tout passe par `admin_overview()`, qui garde les
+Lue par l'onglet « Ce matin » (ci-dessus) et par IA / Santé ; tout passe par `admin_overview()`, qui garde les
 clés de la 241 et en ajoute : `morning` (instantanés J-1 et J-30, variations), `money` (MRR, MRR du 1er,
 payants, offerts et ceux qui finissent sous 7 j, paiements refusés, renouvellements annuels sous 30 j,
 départs du mois, mouvements du mois, revenu perdu, MRR 90 j), `ai` (dépense du mois, 7 derniers jours,
