@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-/** Ce que reçoit chaque scène (directions 1 à 4) ; elle renvoie son arrêt, ou null si elle ne peut pas tourner. */
+/** Ce que reçoit chaque scène (fonds de la connexion) ; elle renvoie son arrêt, ou null si elle ne peut pas tourner. */
 export type SceneArgs = {
   canvas: HTMLCanvasElement;
   card: () => Element | null;

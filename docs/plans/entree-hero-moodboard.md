@@ -11,6 +11,31 @@ de ville, aux connexions nues, au ludique pastel. Plus de métaphore « kairos �
 matière et de la mise en page prime sur le concept. Les directions E à H du round 2, tirées des références
 rejetées, sont **rejetées** (« atroces ») et leur code est retiré.
 
+## Round 4 (11/12) : retours de Ben sur le round 3, deux décisions
+
+Retours : la carte en verre de la 3 lui plaît mais c'est un « copier-coller de Raycast » ; le fluide ne lui
+parle pas. Connexion : verre à gauche, titre à droite, seul le fond change (`?bg=`). Abonnement : base
+Handhold sombre, tout sur un écran, le panneau montre ce que l'abonnement apporte (`?panel=`).
+
+| `?bg=` | Fond de la connexion | Poids gzip |
+|---|---|---|
+| 1 | La lame d'acier, lumière rasante | +5,7 Ko (2,1 + 3,6 différés) |
+| 2 | La stèle du logo en verre épais, entre la carte et le titre | +6,5 Ko (2,1 + 4,4) |
+| 3 | L'aurore : rayons fins depuis un horizon bas, lisière d'or | +5,6 Ko (2,1 + 3,5) |
+| 4 | Les filets : fils d'un pixel qui convergent sous la carte | +5,9 Ko (2,1 + 3,8) |
+| 5 | Le verre cannelé devant deux lumières | +5,5 Ko (2,1 + 3,4) |
+
+| `?panel=` | Panneau de l'abonnement (vrai HTML, démo annoncée) | Poids gzip |
+|---|---|---|
+| 1 | Aujourd'hui | +5,6 Ko |
+| 2 | L'Inbox notée, avec ses raisons | +5,5 Ko |
+| 3 | Le Pipeline qui avance | +5,4 Ko |
+| 4 | Kairo dans Claude (connecteur MCP) | +2,7 Ko |
+| 5 | L'e-mail du jour « Nuit » | +2,9 Ko |
+
+CSS commun : 5,6 Ko gzip. Auto-revue (design-critique contre Raycast, Handhold, Linear) dans
+`docs/plans/entree-hero.md`.
+
 ## Round 3 : les quatre directions (`?hero=1|2|3|4`)
 
 | | Direction | Référence | Poids gzip |

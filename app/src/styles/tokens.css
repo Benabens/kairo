@@ -198,9 +198,7 @@
    Gris de texte relevés à ≥ 4,5:1 (écart volontaire, comme le 17/10). Hue 286 : un neutre à peine violet.
    Posé par `data-theme="light"` sur <html> (lib/theme.ts, clé localStorage « kairo-theme »).
    ============================================================ */
-:root[data-theme="light"],
-/* Labo entree-hero, direction 2 : la page d'entrée en clair, quel que soit le thème choisi. */
-.onb-entry:has(.eh-clair) {
+:root[data-theme="light"] {
   color-scheme: light;
 
   --bg-canvas:  oklch(96.2% 0.003 286);   /* derrière le rail et la page (≈ #f1f1f4) */

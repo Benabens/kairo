@@ -5,12 +5,21 @@ export const ENTRY_PROMISE =
   "Kairo relit chaque nuit les sites d'offres, garde les stages qui te correspondent et prépare tes candidatures. Rien ne part sans toi.";
 export const ENTRY_STEPS = ["Connexion", "Abonnement", "Ton profil, en sept questions passables", "Tes premières offres notées"];
 
-/** Labo, round 3 : 1 Handhold sombre, 2 Handhold clair, 3 Raycast, 4 Handhold + l'app. */
-export const HEROES = ["1", "2", "3", "4"] as const;
-export type Hero = (typeof HEROES)[number];
+/**
+ * Labo, round 4 : deux décisions séparées. `?bg=` sur /login (le fond derrière la carte en verre),
+ * `?panel=` sur /abonnement (le contenu du panneau de droite).
+ */
+export const BGS = ["1", "2", "3", "4", "5"] as const;
+export type Bg = (typeof BGS)[number];
+export const PANELS = ["1", "2", "3", "4", "5"] as const;
+export type Panel = (typeof PANELS)[number];
 
-export function heroOf(value: string | null): Hero | null {
-  return HEROES.includes(value as Hero) ? (value as Hero) : null;
+export function bgOf(value: string | null | undefined): Bg | null {
+  return BGS.includes(value as Bg) ? (value as Bg) : null;
+}
+
+export function panelOf(value: string | null | undefined): Panel | null {
+  return PANELS.includes(value as Panel) ? (value as Panel) : null;
 }
 
 export function stepOf(stage: EntryStage): number {

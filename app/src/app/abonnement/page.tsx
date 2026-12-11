@@ -6,6 +6,7 @@ import { AccountExportButton } from "@/components/billing/account-export-button"
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { EntryFrame } from "@/components/onboarding/entry";
+import { panelOf } from "@/components/onboarding/entry-hero/copy";
 import { checkoutClosedReason } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
 import { serverHasAccess, serverOnboarded } from "@/lib/data-server";
@@ -39,6 +40,19 @@ const DEMO: Record<string, Partial<PaywallInput>> = {
 
 function fmtDate(iso: string | null): string | null {
   return iso ? new Date(iso).toLocaleDateString("fr-CH", { day: "numeric", month: "long", year: "numeric" }) : null;
+}
+
+/** Ce que la page de paiement fait accepter : CGV, conditions, renonciation à la rétractation, renouvellement. */
+function Terms() {
+  return (
+    <p className="login-hint">
+      La page de paiement te demande d&apos;accepter les <Link href={LEGAL_PATHS.cgv}>CGV</Link> et les{" "}
+      <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link>&nbsp;: le service démarre tout de suite, tu renonces donc au
+      délai de rétractation de 14 jours. L&apos;abonnement se renouvelle automatiquement chaque mois ou chaque année, selon
+      la formule, jusqu&apos;à ce que tu le résilies : tu peux le faire à tout moment, l&apos;accès reste ouvert jusqu&apos;à la
+      fin de la période payée.
+    </p>
+  );
 }
 
 /**
@@ -77,8 +91,15 @@ function PaidScreen({ email, renewsOn }: { email: string; renewsOn: string | nul
  * ouverts ici, abonné ou non : l'export des données, la déconnexion, la suppression du compte,
  * l'aide et les pages légales.
  */
-export default async function SubscribePage({ searchParams }: { searchParams: Promise<{ billing?: string; etat?: string }> }) {
-  const { billing, etat } = await searchParams;
+export default async function SubscribePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ billing?: string; etat?: string; panel?: string }>;
+}) {
+  const { billing, etat, panel } = await searchParams;
+  // Labo entree-hero (`?panel=1..5`) : la carte tient sur un écran, à côté du panneau. Sans le
+  // paramètre, la page ne change pas.
+  const compact = panelOf(panel) !== null;
   const back = billing === "success" || billing === "cancel" ? billing : null;
 
   let input: PaywallInput;
@@ -138,13 +159,16 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
                 Chaque jour, {LIMITS.llm_scores_per_day} offres notées par l&apos;IA. Le pipeline, les relances et le Réseau sont sans
                 limite.
               </p>
-              <p className="login-hint">
-                La page de paiement te demande d&apos;accepter les <Link href={LEGAL_PATHS.cgv}>CGV</Link> et les{" "}
-                <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link>&nbsp;: le service démarre tout de suite, tu renonces donc au
-                délai de rétractation de 14 jours. L&apos;abonnement se renouvelle automatiquement chaque mois ou chaque année, selon
-                la formule, jusqu&apos;à ce que tu le résilies : tu peux le faire à tout moment, l&apos;accès reste ouvert jusqu&apos;à la
-                fin de la période payée.
-              </p>
+              {compact ? (
+                <details className="paywall-legal">
+                  <summary>
+                    Renouvellement automatique, résiliable à tout moment. <span>Rétractation et conditions</span>
+                  </summary>
+                  <Terms />
+                </details>
+              ) : (
+                <Terms />
+              )}
             </>
           ) : null}
           {view.backToApp ? (
@@ -152,19 +176,36 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
               <Link href="/">Retour à Kairo</Link>
             </p>
           ) : null}
-          <section className="paywall-account" aria-labelledby="paywall-account-title">
-            <h2 id="paywall-account-title">Ton compte</h2>
-            <p>
-              Connecté avec <b>{email}</b>
-            </p>
-            <div className="paywall-actions">
-              <AccountExportButton />
-              <a className="btn btn-ghost" href="/auth/signout">Se déconnecter</a>
-            </div>
-            <GmailRevoke />
-            <p>Une question&nbsp;: écris à <a href={CONTACT_MAIL}>{CONTACT_EMAIL}</a>.</p>
-          </section>
-          <DeleteAccountSection email={email} />
+          {compact ? (
+            <section className="paywall-account paywall-account-compact" aria-label="Ton compte">
+              <p>
+                Connecté avec <b>{email}</b>
+              </p>
+              <div className="paywall-account-links">
+                <AccountExportButton className="paywall-link" />
+                <a className="paywall-link" href="/auth/signout">Se déconnecter</a>
+                <a className="paywall-link" href={CONTACT_MAIL}>Aide</a>
+                <DeleteAccountSection email={email} compact />
+              </div>
+              <GmailRevoke />
+            </section>
+          ) : (
+            <>
+              <section className="paywall-account" aria-labelledby="paywall-account-title">
+                <h2 id="paywall-account-title">Ton compte</h2>
+                <p>
+                  Connecté avec <b>{email}</b>
+                </p>
+                <div className="paywall-actions">
+                  <AccountExportButton />
+                  <a className="btn btn-ghost" href="/auth/signout">Se déconnecter</a>
+                </div>
+                <GmailRevoke />
+                <p>Une question&nbsp;: écris à <a href={CONTACT_MAIL}>{CONTACT_EMAIL}</a>.</p>
+              </section>
+              <DeleteAccountSection email={email} />
+            </>
+          )}
           <LegalFooter entry />
         </div>
       </main>

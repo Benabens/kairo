@@ -1,5 +1,5 @@
 /**
- * Moteur commun des fonds (directions 1 à 4) : un seul fragment shader plein écran en WebGL2, sans
+ * Moteur commun des fonds de la connexion : un seul fragment shader plein écran en WebGL2, sans
  * dépendance (le triangle vient de gl_VertexID, aucun tampon). Chargé après le premier affichage
  * par chaque direction ; tant qu'il n'a pas rendu sa première image, le fond CSS tient la place.
  *
@@ -56,6 +56,13 @@ float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
   for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
   return v;
+}
+// Grain au pixel : hachage entier (pas de motif de trame à grande coordonnée, contrairement à hash).
+float grain(vec2 p) {
+  uvec2 q = uvec2(ivec2(p) + 65536);
+  uint h = q.x * 1664525u + q.y * 1013904223u;
+  h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+  return float(h) / 4294967295.0;
 }
 // Distance signée à un rectangle (x0, y0, x1, y1), en pixels du canevas.
 float sdRect(vec2 p, vec4 r) {

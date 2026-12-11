@@ -80,6 +80,42 @@ en brouillon. Rien fusionné, rien déployé.
   hauteur d'écran (sur /abonnement la carte longue le faisait glisser sous la ligne de flottaison), grain
   du sombre adouci, titre de la 4 en 390 qui chevauchait la fenêtre.
 
+## Round 4 (11/12) — retours de Ben sur le round 3 (`PROMPT-ENTREE-HERO-4.md`)
+Deux décisions séparées.
+- **Connexion** (`/login?bg=1..5`) : il aime la carte en verre de la 3 mais « copier-coller de Raycast ».
+  Mise en page fixe : carte en verre à GAUCHE, « Le bon stage, au bon moment. » à DROITE en grand ; seul le
+  fond change : 1 la lame d'acier en lumière rasante, 2 la stèle en prisme qui réfracte, 3 une aurore grainée
+  derrière le titre, 4 des filets de lumière qui convergent vers la carte, 5 libre (verre cannelé).
+- **Abonnement** (`/abonnement?panel=1..5`) : base « Handhold sombre », tout sur un écran sans défiler en
+  1440×900 et 1280×800 (mentions repliées, « Ton compte » discret, « Supprimer le compte » en lien, aucune
+  info légale retirée). Le fluide ne lui parle pas : 5 contenus en vrai HTML, démo annoncée : 1 Aujourd'hui,
+  2 Inbox notée avec ses raisons, 3 Pipeline qui avance, 4 Kairo dans Claude (le connecteur MCP),
+  5 l'e-mail du jour « Nuit ».
+Étapes : retirer les directions 1-4 du round 3 (fluide, faisceaux) sauf l'aperçu « Aujourd'hui » ; écrire
+les 5 scènes et les 5 panneaux ; compacter la carte de paiement sous `?panel=` seulement (l'actuel ne bouge
+pas) ; labo à deux décisions ; Playwright 1440×900, 1280×800, 390 (0 erreur, aucun défilement sur
+/abonnement aux deux tailles d'ordinateur, titre et bouton visibles en 390) ; design-critique contre
+Raycast, Handhold, Linear ; PR #236 en brouillon. Critère de fin : tout ça vérifié, rien fusionné.
+
+- État (11/12) : code écrit (`hero-verre.tsx` + `scene-{lame,prisme,aurore,filets,cannele}.ts` ;
+  `hero-abo.tsx` + `panel-{aujourdhui,inbox,pipeline,claude,email}.tsx`, données communes `panel-data.ts`),
+  fluide et faisceaux du round 3 retirés, `grain()` entier dans `gl.ts` (plus de moiré à grande coordonnée).
+  /abonnement compacte seulement sous `?panel=` (mentions dans un `<details>`, compte sur une ligne,
+  « Supprimer le compte… » en lien qui ouvre la même confirmation). Corrigé à la revue des captures : stèle
+  posée entre la carte et le titre (elle masquait le titre), fentes visibles seulement à travers le verre,
+  aurore en rayons nets avec grain fixe sur la lisière seulement, filets qui passent sous le verre, fenêtre
+  du panneau calée au bord droit. Labo à deux décisions (`lab-entree-hero-v4`, vues 1440 / 1280 / mobile).
+- Vérifié (11/12) : tsc, eslint, 1245 tests OK. Playwright sans fenêtre en 1440×900, 1280×800 et 390 : 0 erreur
+  console (6 options × 2 pages × 3 tailles, labo compris), aucun débordement ; /abonnement sous `?panel=` :
+  0 px de défilement aux deux tailles d'ordinateur (l'actuel défile de 191 / 239 px) ; en 390, titre et bouton
+  dans le premier écran. Mouvement réduit : rien ne bouge (deux captures identiques), le pipeline montre la carte
+  déjà en Entretien. Carte (CPU ×4, machine chargée, médianes bruitées) : connexion visible 90-155 ms (actuel 106),
+  abonnement 74-87 ms (68) et interactive 269-311 ms (262). Poids : voir le moodboard. **Attend le choix de Ben.**
+- Auto-revue (design-critique contre Raycast, Handhold, Linear) : la mise en page de Raycast sans ses rubans ;
+  le fond 2 est le seul qui soit « à Kairo » (son logo en matière), les 1, 3, 5 sont les plus sûrs, le 4 se voit
+  à peine en 390 (pas de place à droite de la carte : limite du concept, dite à Ben). Abonnement : le panneau
+  joue le rôle de l'aperçu produit de Linear ; le 4 (Kairo dans Claude) est l'argument que personne d'autre n'a.
+
 ## Servir le labo (local seulement)
 1. `cd app && env -u NODE_ENV DEV_SKIP_AUTH=true npm run build` puis
    `DEV_SKIP_AUTH=true NODE_ENV=production npx next start -p 3031 -H 127.0.0.1`.
