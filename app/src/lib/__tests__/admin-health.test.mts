@@ -53,6 +53,18 @@ describe("taskState : à l'heure, en retard, jamais vue, non vérifiée", () => 
     assert.equal(h.taskState(backup, { lastRunAt: null, known: false, flagged: false }, NOW), "unknown");
   });
 
+  it("sauvegarde datée par une sentinelle arrêtée depuis 2 jours (aucun relevé depuis le créneau) → non vérifiée, pas en retard", () => {
+    const backup = h.TASKS.find((t) => t.key === "backup")!;
+    const f = { lastRunAt: "2026-12-09T02:41:00Z", known: true, flagged: false, checkedAt: "2026-12-09T09:17:00Z" };
+    assert.equal(h.taskState(backup, f, NOW), "unknown");
+  });
+
+  it("sauvegarde d'avant-hier, relevée par la sentinelle de 08:17 ce matin → en retard", () => {
+    const backup = h.TASKS.find((t) => t.key === "backup")!;
+    const f = { lastRunAt: "2026-12-09T02:41:00Z", known: true, flagged: false, checkedAt: "2026-12-11T08:17:00Z" };
+    assert.equal(h.taskState(backup, f, NOW), "late");
+  });
+
   it("signalée en retard par la sentinelle, même sans date → en retard", () => {
     const backup = h.TASKS.find((t) => t.key === "backup")!;
     assert.equal(h.taskState(backup, { lastRunAt: null, known: false, flagged: true }, NOW), "late");

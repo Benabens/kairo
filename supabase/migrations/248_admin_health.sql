@@ -134,7 +134,7 @@ begin
      and (lower(u.email) like pattern
           or lower(coalesce(u.raw_user_meta_data ->> 'full_name', u.raw_user_meta_data ->> 'name', '')) like pattern)
    -- L'adresse qui commence par la saisie d'abord, puis la plus courte.
-   order by (lower(u.email) like replace(pattern, '%', '') || '%') desc, char_length(u.email), u.email
+   order by starts_with(lower(u.email), q) desc, char_length(u.email), u.email
    limit least(greatest(coalesce(p_limit, 8), 1), 20);
 end;
 $$;

@@ -76,7 +76,7 @@ function Confirm({
               onClick={() =>
                 start(async () => {
                   const r = await run();
-                  setOpen(false);
+                  close();
                   onResult(r);
                 })
               }
@@ -137,7 +137,7 @@ export function FailureGroups({ rows, total, replayable }: { rows: FailureGroup[
           ) : null}
         </li>
       </ul>
-      {replayable ? null : <p className="adm-quiet hs-note">Rejouer par cause demande la migration 248 ; un par un, dans le détail plus bas.</p>}
+      {replayable ? null : <p className="adm-quiet hs-note">Rejouer par cause n’est pas encore possible ici : un par un, dans le détail plus bas.</p>}
       <Result result={result} />
     </>
   );

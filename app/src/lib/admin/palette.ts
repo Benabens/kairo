@@ -156,6 +156,9 @@ export interface ReplayGroup {
 }
 
 /** « Rejouer les échecs » : tous les travaux en échec sur 14 jours, comptés par cause. */
+/** Au plus 300 travaux par envoi (`replayJobsAction` coupe au même nombre) : les plus récents d'abord. */
+export const REPLAY_MAX = 300;
+
 export function replayPlan(failed: { rows: ReplayGroup[]; total: number }): { kind: "refused"; message: string } | {
   kind: "confirm";
   title: string;
@@ -163,15 +166,19 @@ export function replayPlan(failed: { rows: ReplayGroup[]; total: number }): { ki
   confirm: string;
   jobIds: string[];
 } {
-  const jobIds = failed.rows.flatMap((r) => r.ids);
-  if (failed.total === 0 || jobIds.length === 0) return { kind: "refused", message: "Aucun travail en échec à rejouer." };
+  const all = failed.rows.flatMap((r) => r.ids);
+  if (failed.total === 0 || all.length === 0) return { kind: "refused", message: "Aucun travail en échec à rejouer." };
+  const jobIds = all.slice(0, REPLAY_MAX);
   const n = jobIds.length;
   const travaux = n > 1 ? "travaux" : "travail";
   const causes = failed.rows.map((r) => `${r.label} ${r.ids.length}`).join(", ");
+  // Une cause garde 200 identifiants en base, un envoi en prend 300 : le reste se rejoue au tour suivant.
+  const total = Math.max(failed.total, all.length);
+  const who = total > n ? `${n} des ${total} travaux (les plus récents)` : `${n} ${travaux}`;
   return {
     kind: "confirm",
     title: "Rejouer les échecs",
-    preview: `${n} ${travaux} en échec depuis 14 jours ${n > 1 ? "repartent" : "repart"} en file : ${causes}. Chaque reprise s’inscrit au journal ; un compte sans accès n’est pas rejoué.`,
+    preview: `${who} en échec depuis 14 jours ${n > 1 ? "repartent" : "repart"} en file : ${causes}. Chaque reprise s’inscrit au journal ; un compte sans accès n’est pas rejoué.`,
     confirm: `Rejouer ${n} ${travaux}`,
     jobIds,
   };

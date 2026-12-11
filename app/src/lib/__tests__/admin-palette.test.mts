@@ -152,6 +152,30 @@ describe("replayPlan : rejouer les échecs", () => {
     assert.equal(plan.kind === "confirm" && plan.confirm, "Rejouer 1 travail");
   });
 
+  it("plus que le plafond d'un envoi (300) → l'aperçu dit les 300 plus récents, pas davantage", () => {
+    const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+    const plan = p.replayPlan({
+      total: 400,
+      rows: [
+        { kind: "quota", label: "Quota du fournisseur", count: 200, ids: ids("q", 200) },
+        { kind: "network", label: "Réseau", count: 200, ids: ids("n", 200) },
+      ],
+    });
+    assert.equal(plan.kind, "confirm");
+    if (plan.kind !== "confirm") return;
+    assert.equal(plan.jobIds.length, 300);
+    assert.equal(plan.confirm, "Rejouer 300 travaux");
+    assert.match(plan.preview, /^300 des 400 travaux \(les plus récents\) en échec depuis 14 jours repartent en file/);
+    assert.equal(p.REPLAY_MAX, 300);
+  });
+
+  it("une cause de 450 échecs dont la base garde 200 → l'aperçu dit 200 des 450", () => {
+    const ids = Array.from({ length: 200 }, (_, i) => `n${i}`);
+    const plan = p.replayPlan({ total: 450, rows: [{ kind: "network", label: "Réseau", count: 450, ids }] });
+    assert.equal(plan.kind === "confirm" && plan.confirm, "Rejouer 200 travaux");
+    assert.match(plan.kind === "confirm" ? plan.preview : "", /^200 des 450 travaux \(les plus récents\)/);
+  });
+
   it("aucun échec → refusé, rien à rejouer", () => {
     assert.deepEqual(p.replayPlan({ total: 0, rows: [] }), { kind: "refused", message: "Aucun travail en échec à rejouer." });
   });

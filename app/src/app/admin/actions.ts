@@ -12,8 +12,8 @@ import { redirect } from "next/navigation";
 import { confirmationMatches, type DeleteStep } from "@/lib/account-delete";
 import { deleteAccountAsOwner } from "@/lib/account-delete-server";
 import { giftMonths, REPLAY_MESSAGES } from "@/lib/admin/admin-core";
-import type { Health, SwitchName } from "@/lib/admin/health";
-import type { PaletteAccount } from "@/lib/admin/palette";
+import { SWITCHES, type Health } from "@/lib/admin/health";
+import { REPLAY_MAX, type PaletteAccount } from "@/lib/admin/palette";
 import { loadFailures, ownerClient, searchAccounts } from "@/lib/admin/server";
 import { giftMonthsTo } from "@/lib/admin/stripe-admin";
 import { billingEnabled } from "@/lib/billing-server";
@@ -51,9 +51,7 @@ export async function replayJobAction(jobId: string): Promise<ActionResult> {
 }
 
 /** Rejouer plusieurs travaux (une cause, ou tous les échecs) : la même RPC que pour un seul, qui
- *  journalise chaque reprise ; dix à la fois. */
-const REPLAY_MAX = 300;
-
+ *  journalise chaque reprise ; dix à la fois, `REPLAY_MAX` au plus (l'aperçu dit la même coupe). */
 export async function replayJobsAction(jobIds: string[]): Promise<ActionResult> {
   const ids = [...new Set(jobIds)].filter((id) => UUID.test(id)).slice(0, REPLAY_MAX);
   if (ids.length === 0) return { ok: false, message: "Aucun travail à rejouer." };
@@ -81,17 +79,15 @@ export async function replayJobsAction(jobIds: string[]): Promise<ActionResult> 
   return { ok: n > 0, message: `${head}${rest.length ? ` ; ${rest.join(", ")}` : ""}.` };
 }
 
-const SWITCH_NAMES: readonly SwitchName[] = ["scan", "ai_scoring", "gmail_sync", "mcp_write"];
-
 /** Coupe ou rallume un interrupteur (`admin_switch_set`, 248, qui journalise). */
 export async function setSwitchAction(name: string, enabled: boolean): Promise<ActionResult> {
-  if (!SWITCH_NAMES.includes(name as SwitchName) || typeof enabled !== "boolean") return FAILED;
+  if (!SWITCHES.some((s) => s.name === name) || typeof enabled !== "boolean") return FAILED;
   const sb = await ownerClient();
   if (!sb) return REFUSED;
   const { error } = await sb.rpc("admin_switch_set", { p_name: name, p_enabled: enabled });
   if (error) {
     logEvent("warn", "admin.switch_failed", { code: error.code });
-    return error.code === "PGRST202" ? { ok: false, message: "La base n’a pas encore cette commande (migration 248)." } : FAILED;
+    return error.code === "PGRST202" ? { ok: false, message: "La base ne sait pas encore couper un interrupteur d’ici." } : FAILED;
   }
   revalidatePath("/admin/sante");
   return { ok: true, message: enabled ? "Rallumé. Effet en une minute au plus." : "Coupé. Effet en une minute au plus." };

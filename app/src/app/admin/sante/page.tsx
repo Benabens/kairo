@@ -63,7 +63,7 @@ export default async function AdminHealthPage() {
           {health.switches ? (
             <SwitchList switches={health.switches} now={now.toISOString()} writable={health.complete} />
           ) : (
-            <p className="adm-quiet hs-note">Les interrupteurs ne sont pas encore lisibles ici (migration 248).</p>
+            <p className="adm-quiet hs-note">Les interrupteurs ne sont pas encore lisibles ici.</p>
           )}
         </section>
       </div>

@@ -95,7 +95,7 @@ export interface Task {
   label: string;
   /** Le service Railway (nommé dans la phrase et les mesures de la sentinelle, jamais à l'écran). */
   service: string;
-  /** Horaire UTC, `docs/CRONS.md` (vérifié par `scraper/tests/test_cron.py`). */
+  /** Horaire UTC, recopié de `docs/CRONS.md` (et des services Railway) : à changer aux trois endroits. */
   cron: string;
 }
 
@@ -120,6 +120,8 @@ export interface TaskFacts {
   known: boolean;
   /** La dernière sentinelle l'a vue en retard (ou sans horaire). */
   flagged: boolean;
+  /** Date venue seulement de la sentinelle : l'heure de son relevé (une sentinelle arrêtée ne prouve aucun retard). */
+  checkedAt?: string | null;
 }
 
 /** Même règle que `railwayProblems` (sentinelle) : le dernier créneau, moins la marge, doit être couvert. */
@@ -127,7 +129,10 @@ export function taskState(task: Task, f: TaskFacts, now: Date): TaskState {
   if (f.flagged) return "late";
   if (!f.lastRunAt) return f.known ? "never" : "unknown";
   const due = previousSlot(task.cron, new Date(now.getTime() - CRON_GRACE_MS));
-  if (due && new Date(f.lastRunAt).getTime() < due.getTime() - 5 * 60_000) return "late";
+  if (due && new Date(f.lastRunAt).getTime() < due.getTime() - 5 * 60_000) {
+    // Personne n'a regardé depuis que le créneau est dû : on ne sait pas.
+    return f.checkedAt && new Date(f.checkedAt).getTime() < due.getTime() + CRON_GRACE_MS ? "unknown" : "late";
+  }
   return "on_time";
 }
 
@@ -229,11 +234,21 @@ function readTasks(sentinel: Obj | null, sources: Partial<Record<Task["key"], st
     // Âge du dernier passage mesuré par la sentinelle (minutes), rapporté à l'heure de son passage.
     const age = metrics[`${t.service.replace(/-/g, "_")}_age_min`];
     const measured = checkedAt && typeof age === "number" ? new Date(new Date(checkedAt).getTime() - age * 60_000).toISOString() : null;
-    const lastRunAt = latest(sources[t.key] ?? null, measured);
+    const direct = sources[t.key] ?? null;
+    const lastRunAt = latest(direct, measured);
     // Vue en retard par la dernière sentinelle, sauf si un passage est venu depuis.
     const flagged =
       failing !== "" && namedIn(failing, t.service) && !(lastRunAt && checkedAt && new Date(lastRunAt).getTime() > new Date(checkedAt).getTime());
-    return { key: t.key, label: t.label, cron: t.cron, lastRunAt, known: knownKeys.has(t.key) || measured !== null, flagged };
+    const fromSentinel = measured !== null && lastRunAt === measured && lastRunAt !== direct;
+    return {
+      key: t.key,
+      label: t.label,
+      cron: t.cron,
+      lastRunAt,
+      known: knownKeys.has(t.key) || measured !== null,
+      flagged,
+      ...(fromSentinel ? { checkedAt } : {}),
+    };
   });
 }
 

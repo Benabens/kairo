@@ -6,8 +6,8 @@ import { preloadNow } from "@/lib/idle-preload";
 /**
  * Les actions rapides de l'administration (⌘K / Ctrl K, ou le bouton de la barre). Ce fichier, monté
  * sur chaque onglet, ne porte que l'ouverture : la palette (cmdk, recherche, aperçu) est un fichier à
- * part, téléchargé seulement quand on la demande — dès que ⌘ / Ctrl est pressé, ou au survol du bouton —
- * jamais au chargement de la page. Fermée, elle est démontée.
+ * part, téléchargé seulement quand on la demande (⌘K, clic, ou survol / focus du bouton qui l'ouvre),
+ * jamais au chargement de la page ni sur une touche seule. Fermée, elle est démontée.
  */
 const loadPalette = () => import("./admin-palette");
 type PaletteModule = Awaited<ReturnType<typeof loadPalette>>;
@@ -31,11 +31,10 @@ export function AdminCommandMenu({ billing }: { billing: boolean }) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Meta" || e.key === "Control") preloadNow(loadPalette);
+      // Ouverte, c'est la palette qui reçoit ⌘K (et ne se ferme pas pendant une action).
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        preloadNow(loadPalette);
-        setOpen((v) => !v);
+        setOpen(true);
       }
     }
     document.addEventListener("keydown", onKey);

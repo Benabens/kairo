@@ -65,7 +65,14 @@ export function AdminPalette({ billing, onClose }: { billing: boolean; onClose: 
     const q = query.trim();
     let live = true;
     const t = window.setTimeout(() => {
-      searchAccountsAction(q).then((accounts) => live && setFound({ q, accounts }));
+      searchAccountsAction(q).then(
+        (accounts) => live && setFound({ q, accounts }),
+        () => {
+          if (!live) return;
+          setFound({ q, accounts: [] });
+          setNote("La recherche n’a pas abouti. Réessaie dans un instant.");
+        },
+      );
     }, DEBOUNCE_MS);
     return () => {
       live = false;
@@ -161,6 +168,12 @@ export function AdminPalette({ billing, onClose }: { billing: boolean; onClose: 
 
   /** Échap : d'un cran en arrière ; Tab : reste dans la palette. */
   function onKeyDown(e: React.KeyboardEvent) {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!pending) onClose();
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -266,7 +279,7 @@ export function AdminPalette({ billing, onClose }: { billing: boolean; onClose: 
             {step.kind === "loading" ? (
               <>
                 <p className="apal-title">{step.title}</p>
-                <p className="apal-text" role="status">
+                <p className="apal-text" role="status" tabIndex={-1} data-autofocus>
                   Lecture des échecs…
                 </p>
               </>

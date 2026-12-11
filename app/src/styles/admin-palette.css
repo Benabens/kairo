@@ -21,6 +21,12 @@
 .apal-title { margin: 0; font-size: 1.45rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .apal-text { margin: 8px 0 0; max-width: 60ch; font-size: 1.3rem; line-height: 1.5; color: var(--ink-2); text-align: left; }
 .apal-field { display: grid; gap: 6px; margin-top: 14px; font-size: 1.2rem; color: var(--ink-3); }
+/* `.cmdk input` (la barre de recherche) retire bordure et fond : le champ de la raison les reprend. */
+.apal .apal-field input {
+  height: 34px; padding: 0 11px; border: 1px solid var(--field-line); border-radius: var(--r-2);
+  background: var(--bg-card); font-size: 1.3rem;
+}
+.apal .apal-field input:focus-visible { border-color: var(--accent); }
 .apal-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .apal-hint { margin-left: auto; font-size: 1.1rem; color: var(--ink-3); }
 
