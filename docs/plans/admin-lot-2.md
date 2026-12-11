@@ -48,7 +48,7 @@ dans `docs/plans/admin-lot-2/`. 7. design-critique, mp-code-review, prelaunch. 8
 Tests et build verts, captures jointes, CI verte (ou absente constatée), PR ouverte non fusionnée,
 `docs/ADMIN.md` à jour.
 
-## État (11/12/2026) : livré en PR, non fusionné
+## État (11/12/2026) : PR #262, non fusionnée — aucune CI déclenchée (seuls MCP et Sentinelle sont actifs, hors de ces dossiers), tout rejoué en local
 
 - **Tests** : 54 tests TS du registre (1 349 dans l'app), 10 tests SQL de la 246 (Postgres local, abonné,
   anonyme et jeton MCP refusés, chronologie isolée par compte) ; tsc, eslint (0 erreur), `npm run build` verts.
