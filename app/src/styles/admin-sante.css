@@ -78,15 +78,7 @@
 .hs-out { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .hs-out:hover { text-decoration-color: currentColor; }
 
-/* Le détail des travaux : la table entière, sauf au téléphone (les premiers, puis un pli qui compte le reste). */
-.hs-jobs-narrow { display: none; }
-
 @media (max-width: 640px) {
-  .hs-jobs-wide { display: none; }
-  .hs-jobs-narrow { display: block; }
-  /* La table au-dessus a déjà son bord : le pli n'ajoute pas de filet. */
-  .hs-jobs-fold { margin-top: 4px; padding-top: 8px; border-top: 0; }
-  .hs-jobs-fold .adm-jobs { margin-top: 10px; }
   .hs-tasks thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .hs-tasks tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
   .hs-tasks th, .hs-tasks td { padding: 0; border: 0; }

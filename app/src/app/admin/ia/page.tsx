@@ -3,7 +3,7 @@ import { aiSpend, aiUsage, atCap, costliest, failures, readAiDetail, readSpend }
 import { adminSupabase, loadAiTab } from "@/lib/admin/server";
 import { AdminHeader } from "@/components/admin/admin-tabs";
 import { CapList, CostliestTable, FailuresTable, SpendFigure, UsageTable } from "@/components/admin/ai-sections";
-import { JobsTable } from "@/components/admin/jobs-table";
+import { FoldedJobs } from "@/components/admin/jobs-fold";
 import { NO_DETAIL } from "@/components/admin/money-lists";
 
 export const dynamic = "force-dynamic";
@@ -79,11 +79,7 @@ export default async function AdminAiPage() {
           <h2 id="adm-jobs">Travaux à reprendre</h2>
           <p>En échec depuis 14 jours ou bloqués, tous comptes.</p>
         </div>
-        {jobs.length === 0 ? (
-          <p className="block-empty">Aucun travail en échec ni bloqué sur les 14 derniers jours.</p>
-        ) : (
-          <JobsTable jobs={jobs} now={now.toISOString()} showAccount />
-        )}
+        <FoldedJobs jobs={jobs} now={now.toISOString()} />
       </section>
     </main>
   );

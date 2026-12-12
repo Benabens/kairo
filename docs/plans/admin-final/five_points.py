@@ -103,7 +103,7 @@ def palette(page: Page, w: int) -> None:
 def travaux(page: Page, w: int) -> None:
     page.goto(f"{APP}/admin/sante", wait_until="networkidle")
     part = section(page, "hs-jobs")
-    total = part.locator(".hs-jobs-wide tbody tr").count() if AFTER else 0
+    total = part.locator(".adm-jobs-wide tbody tr").count() if AFTER else 0
     visible = part.locator("tbody tr:visible")
     if w == 390:
         shot(part, "5-travaux-390")
