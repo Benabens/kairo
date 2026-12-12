@@ -5,7 +5,7 @@
  * Les lignes viennent d'`admin_accounts` (241) ; l'argent par compte d'`admin_accounts_money` (246, miroir
  * du webhook, sans Stripe) ; `null` quand la base ne l'a pas encore : le revenu s'affiche « — ».
  */
-import { auditLabel, eur, GIFT_EXTENDS, jobLabel, sourceLabel, subscriptionState, usdToEurCents, type SubscriptionState } from "./admin-core";
+import { auditLabel, eur, GIFT_EXTENDS, jobLabel, jobTrouble, sourceLabel, subscriptionState, usdToEurCents, type SubscriptionState } from "./admin-core";
 
 // ---------------------------------------------------------------------------------------------
 // Une ligne
@@ -462,12 +462,12 @@ export function accountTimeline(input: TimelineInput): TimelineEntry[] {
   input.jobs.forEach((j, i) => {
     const label = jobLabel(j.kind);
     if (j.stuck) {
-      out.push({ key: `job:${i}`, at: j.started_at ?? j.created_at, title: `${label} bloqué`, detail: null, tone: "warn" });
+      out.push({ key: `job:${i}`, at: j.started_at ?? j.created_at, title: jobTrouble(j.kind, "stuck"), detail: null, tone: "warn" });
       return;
     }
     if (j.status === "failed") {
       const n = num(j.attempts);
-      out.push({ key: `job:${i}`, at: j.finished_at ?? j.started_at ?? j.created_at, title: `${label} en échec`, detail: `${n} essai${n > 1 ? "s" : ""}`, tone: "fail" });
+      out.push({ key: `job:${i}`, at: j.finished_at ?? j.started_at ?? j.created_at, title: jobTrouble(j.kind, "failed"), detail: `${n} essai${n > 1 ? "s" : ""}`, tone: "fail" });
       return;
     }
     const at = j.finished_at ?? j.started_at ?? j.created_at;

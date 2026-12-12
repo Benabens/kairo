@@ -17,6 +17,11 @@
 .apal .cmdk-item .apal-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.2rem; color: var(--ink-3); }
 .apal .cmdk-item .health-mark { margin-left: auto; flex: none; }
 
+/* La ligne choisie (flèches ou souris, cmdk n'en garde qu'une) : fond et filet d'accent. Le fond de
+   `.cmdk-item` (--bg-card) est presque celui de la palette (--bg-raised). Sur --accent-soft, encre ink-2 au moins. */
+.apal .cmdk-item[data-selected="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.apal .cmdk-item[data-selected="true"] .apal-name { color: var(--ink-2); }
+
 .apal-step { padding: 18px; }
 .apal-title { margin: 0; font-size: 1.45rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .apal-text { margin: 8px 0 0; max-width: 60ch; font-size: 1.3rem; line-height: 1.5; color: var(--ink-2); text-align: left; }

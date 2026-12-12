@@ -79,6 +79,8 @@
 .adm-named-n.is-fail { color: var(--danger); }
 .adm-named-n.is-warn { color: var(--warn); }
 .adm-rows { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line-soft); font-size: 1.25rem; }
+/* Juste sous un titre de section, qui porte déjà son filet : un seul trait. */
+.adm-am-head + .adm-rows { margin-top: 0; border-top: 0; }
 .adm-rows li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); color: var(--ink-2); }
 .adm-rows .adm-acc { min-width: 0; max-width: 100%; color: var(--ink); text-decoration: none; }
 .adm-rows a.adm-acc:hover { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 3px; }

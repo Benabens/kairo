@@ -180,7 +180,7 @@ describe("toTreat : la file « À traiter »", () => {
           key: "job:j-1",
           tone: "fail",
           topic: "IA",
-          title: "Notation des offres en échec : ines@exemple.fr",
+          title: "En échec : notation des offres (ines@exemple.fr)",
           detail: "3 essais, il y a 5 h.",
           action: { kind: "replay", jobId: "j-1" },
         },
@@ -209,7 +209,7 @@ describe("toTreat : la file « À traiter »", () => {
     const stuck = job({ id: "s", status: "running", stuck: true, finished_at: null, started_at: "2026-12-11T07:14:00Z", attempts: 1 });
     const [item] = toTreat(readOverview(overview({ jobs_stuck: 1 })), { accounts: [], jobs: [stuck] }, CTX);
     assert.equal(item.tone, "warn");
-    assert.equal(item.title, "Notation des offres bloqué : ines@exemple.fr");
+    assert.equal(item.title, "Bloqué : notation des offres (ines@exemple.fr)");
     assert.equal(item.detail, "Lancé il y a 2 h, toujours en cours.");
     assert.deepEqual(item.action, { kind: "replay", jobId: "s" });
   });

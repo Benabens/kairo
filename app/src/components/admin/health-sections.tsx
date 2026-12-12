@@ -131,7 +131,7 @@ export function DeletionsList({ list, now }: { list: Deletion[] | null; now: Dat
         <li key={d.accountId}>
           <span className="hs-who">
             <AccountLink id={d.accountId} email={d.email} />
-            <span className="adm-quiet"> · {ACTOR[d.actor]}</span>
+            <span className="hs-reason">{ACTOR[d.actor]}</span>
           </span>
           <span className="adm-rows-fact">
             <time dateTime={d.startedAt}>{ago(d.startedAt, now)}</time> <Mark tone={d.state === "Arrêtée" ? "fail" : "none"}>{d.state}</Mark>
