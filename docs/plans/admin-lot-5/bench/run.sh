@@ -5,6 +5,9 @@
 # (Playwright SANS fenêtre, 1440 et 390). Pas de clé Stripe, aucune API payante.
 #
 #   POSTGREST_BIN=/chemin/postgrest docs/plans/admin-lot-5/bench/run.sh
+#
+# KAIRO_BENCH_OUT=<dossier> : captures et rapports ailleurs que dans docs/plans/admin-lot-5 (un lot suivant rejoue le
+# banc sans écraser ses preuves) ; KAIRO_BENCH_EXTRA=<script.py> : vérifications de plus, sur la même app.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
@@ -20,6 +23,8 @@ export KAIRO_TEST_REST_DB_URL="postgresql://postgres@127.0.0.1:$KAIRO_PG_PORT/ka
 APP_PORT=${KAIRO_BENCH_APP_PORT:-3145}
 SIM_URL="http://127.0.0.1:$KAIRO_SIM_PORT"
 LOGS="$KAIRO_PG_DIR/bench-logs"
+OUT="${KAIRO_BENCH_OUT:-$HERE/..}"
+mkdir -p "$OUT"
 PIDS=()
 cleanup() {
   for pid in $PIDS; do kill "$pid" 2>/dev/null || true; done
@@ -41,7 +46,7 @@ done
 export KAIRO_OWNER_EMAIL=$(psql -X -qAt "$KAIRO_TEST_REST_DB_URL" -c "select email from auth.users where id = public.kairo_owner_id()")
 
 echo "▸ vitesse des RPC admin (rôle authenticated, vrai jeton)"
-KAIRO_REST_URL="http://127.0.0.1:$KAIRO_REST_PORT" node "$HERE/rpc-timings.mjs" >"$HERE/../rpc-timings.json"
+KAIRO_REST_URL="http://127.0.0.1:$KAIRO_REST_PORT" node "$HERE/rpc-timings.mjs" >"$OUT/rpc-timings.json"
 
 echo "▸ faux Supabase Auth ($SIM_URL)"
 node "$ROOT/scripts/opening/sim_gateway.mjs" >"$LOGS/gateway.log" 2>&1 &
@@ -64,5 +69,8 @@ for _ in $(seq 1 80); do curl -sf -o /dev/null "http://localhost:$APP_PORT/login
 
 echo "▸ vérifications (Playwright sans fenêtre)"
 cd "$ROOT/scraper"
-KAIRO_SIM_URL="$SIM_URL" KAIRO_BENCH_APP="http://localhost:$APP_PORT" KAIRO_BENCH_OUT="$HERE/.." \
-  uv run python "$HERE/check.py"
+export KAIRO_SIM_URL="$SIM_URL" KAIRO_BENCH_APP="http://localhost:$APP_PORT" KAIRO_BENCH_OUT="$OUT"
+rc=0
+uv run python "$HERE/check.py" || rc=1
+if [[ -n "${KAIRO_BENCH_EXTRA:-}" ]]; then PYTHONPATH="$HERE" uv run python "$KAIRO_BENCH_EXTRA" || rc=1; fi
+exit $rc

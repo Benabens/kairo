@@ -6,7 +6,7 @@
  * requête par ligne. Lecture défensive : une clé absente (base sans la 245, compte vide) donne un état
  * vide, jamais une exception.
  */
-import { ago, eur, jobLabel, spendProjection, USD_PER_EUR, usdToEurCents, usd, type DayFigures } from "./admin-core";
+import { ago, eur, jobTrouble, spendProjection, USD_PER_EUR, usdToEurCents, usd, type DayFigures } from "./admin-core";
 
 // ---------------------------------------------------------------------------------------------
 // Lecture du jsonb
@@ -275,7 +275,6 @@ const toComptes: TreatAction = { kind: "link", href: ADMIN_HREF.comptes, label: 
 const toSante: TreatAction = { kind: "link", href: ADMIN_HREF.sante, label: "Voir la santé" };
 
 function jobItem(job: TreatJob, now: Date): TreatItem {
-  const label = jobLabel(job.kind);
   if (job.stuck) {
     const running = job.status === "running";
     const since = running ? job.started_at ?? job.created_at : job.run_after ?? job.created_at;
@@ -283,7 +282,7 @@ function jobItem(job: TreatJob, now: Date): TreatItem {
       key: `job:${job.id}`,
       tone: "warn",
       topic: "IA",
-      title: `${label} bloqué : ${who(job.email)}`,
+      title: `${jobTrouble(job.kind, "stuck")} (${who(job.email)})`,
       detail: running ? `Lancé ${ago(since, now)}, toujours en cours.` : `Prévu ${ago(since, now)}, toujours en file.`,
       action: { kind: "replay", jobId: job.id },
     };
@@ -293,7 +292,7 @@ function jobItem(job: TreatJob, now: Date): TreatItem {
     key: `job:${job.id}`,
     tone: "fail",
     topic: "IA",
-    title: `${label} en échec : ${who(job.email)}`,
+    title: `${jobTrouble(job.kind, "failed")} (${who(job.email)})`,
     detail: `${job.attempts} ${plural(job.attempts, "essai", "essais")}, ${ago(when, now)}.`,
     action: { kind: "replay", jobId: job.id },
   };

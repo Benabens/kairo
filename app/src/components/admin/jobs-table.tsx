@@ -64,11 +64,22 @@ function ReplayButton({ job }: { job: JobView }) {
   );
 }
 
-export function JobsTable({ jobs, now, showAccount = false }: { jobs: JobView[]; now: string; showAccount?: boolean }) {
+export function JobsTable({
+  jobs,
+  now,
+  showAccount = false,
+  label = "Travaux",
+}: {
+  jobs: JobView[];
+  now: string;
+  showAccount?: boolean;
+  /** Nom de la région, quand la page en montre plusieurs. */
+  label?: string;
+}) {
   const at = new Date(now);
   return (
     // Au téléphone (≤ 640 px), chaque travail devient une ligne empilée (admin-finition.css › .adm-stack).
-    <div className="stats-scroll adm-stack adm-jobs" tabIndex={0} role="region" aria-label="Travaux">
+    <div className="stats-scroll adm-stack adm-jobs" tabIndex={0} role="region" aria-label={label}>
       <table className="stats adm-table">
         <thead>
           <tr>

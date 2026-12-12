@@ -508,6 +508,29 @@ export function deletionRows(list: Deletion[], now: Date): (Deletion & { state: 
 }
 
 // ---------------------------------------------------------------------------------------------
+// Le détail des travaux au téléphone
+// ---------------------------------------------------------------------------------------------
+/** Travaux montrés d'emblée au téléphone, où chacun prend plusieurs lignes. */
+const JOBS_SHOWN = 3;
+
+/**
+ * Les premiers travaux, puis le reste derrière un pli dont le libellé compte les échecs et les blocages :
+ * rien n'est caché sans être dit. Un pli pour un seul travail prendrait sa place : il reste visible.
+ */
+export function foldJobs<T extends { stuck: boolean }>(jobs: T[]): { first: T[]; rest: T[]; label: string | null } {
+  if (jobs.length <= JOBS_SHOWN + 1) return { first: jobs, rest: [], label: null };
+  const rest = jobs.slice(JOBS_SHOWN);
+  const stuck = rest.filter((j) => j.stuck).length;
+  const failed = rest.length - stuck;
+  const what = !stuck
+    ? ", tous en échec"
+    : !failed
+      ? ", tous bloqués"
+      : ` : ${failed} en échec, ${stuck} ${stuck > 1 ? "bloqués" : "bloqué"}`;
+  return { first: jobs.slice(0, JOBS_SHOWN), rest, label: `Voir les ${rest.length} autres${what}` };
+}
+
+// ---------------------------------------------------------------------------------------------
 // La phrase de tête
 // ---------------------------------------------------------------------------------------------
 const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
@@ -519,7 +542,7 @@ export function healthReading(hl: Health, now: Date): { tone: "ok" | "warn" | "f
   const states = hl.tasks.map((t) => ({ t, state: taskState(TASKS.find((x) => x.key === t.key)!, t, now) }));
   for (const { t, state } of states) {
     if (state === "late") issues.push({ text: `${t.label} en retard`, fail: true });
-    if (state === "never") issues.push({ text: `${t.label} jamais vue`, fail: false });
+    if (state === "never") issues.push({ text: `${t.label} sans passage relevé`, fail: false });
   }
   if (hl.queue?.stuck) issues.push({ text: plural(hl.queue.stuck, "travail bloqué", "travaux bloqués"), fail: true });
   else if (hl.queue && queueTone(hl.queue, now) === "warn") issues.push({ text: "la file attend depuis plus d’une heure", fail: false });

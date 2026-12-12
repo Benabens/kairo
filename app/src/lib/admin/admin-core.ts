@@ -353,6 +353,15 @@ export function jobLabel(kind: string): string {
   return JOB_LABELS[kind] ?? "Autre travail";
 }
 
+/**
+ * « Bloqué : notation des offres ». L'état vient avant le libellé : il parle du travail et n'a pas à
+ * s'accorder avec un nom féminin ou pluriel (« Notation », « Dates limites »).
+ */
+export function jobTrouble(kind: string, state: "stuck" | "failed"): string {
+  const label = jobLabel(kind);
+  return `${state === "stuck" ? "Bloqué" : "En échec"} : ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+}
+
 export const REPLAY_MESSAGES: Record<string, string> = {
   requeued: "Remis en file.",
   already_open: "Un travail du même type est déjà en file pour ce compte.",

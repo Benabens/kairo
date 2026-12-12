@@ -342,8 +342,8 @@ describe("chronologie d'une fiche", () => {
       }));
     assert.deepEqual(titles(t), [
       "Dernière visite",
-      "Dates limites bloqué",
-      "Notation des offres en échec",
+      "Bloqué : dates limites",
+      "En échec : notation des offres",
       "2 travaux d’IA",
       "2 mois offerts (échéance repoussée)",
       "Abonnement payant ouvert",
@@ -351,9 +351,9 @@ describe("chronologie d'une fiche", () => {
       "Inscription",
     ]);
     const byTitle = new Map(t.map((e) => [e.title, e]));
-    assert.equal(byTitle.get("Notation des offres en échec")?.tone, "fail");
-    assert.equal(byTitle.get("Notation des offres en échec")?.detail, "3 essais");
-    assert.equal(byTitle.get("Dates limites bloqué")?.tone, "warn");
+    assert.equal(byTitle.get("En échec : notation des offres")?.tone, "fail");
+    assert.equal(byTitle.get("En échec : notation des offres")?.detail, "3 essais");
+    assert.equal(byTitle.get("Bloqué : dates limites")?.tone, "warn");
     assert.equal(byTitle.get("2 travaux d’IA")?.detail, "Notation des offres, Fiche du CV");
     assert.equal(nbsp(byTitle.get("Abonnement payant ouvert")?.detail ?? ""), "6,58 € par mois");
     // Les dates sont gardées : la plus récente du groupe.

@@ -435,6 +435,11 @@ describe("healthReading : la phrase de tête", () => {
     assert.deepEqual(r, { tone: "fail", text: "À regarder : Sauvegarde en retard, 2 travaux bloqués, Notation par l’IA coupée." });
   });
 
+  it("une tâche jamais passée : la phrase s'accorde avec tous les noms de tâche", () => {
+    const tasks = base().tasks.map((t) => (t.key === "digest" ? { ...t, lastRunAt: null } : t));
+    assert.deepEqual(h.healthReading(base({ tasks }), NOW), { tone: "warn", text: "À regarder : Résumé du matin sans passage relevé." });
+  });
+
   it("des échecs et le mode sobre seuls → ton orange", () => {
     const r = h.healthReading(
       base({ failed: { rows: [{ kind: "network", label: "Réseau", count: 4, ids: [] }], total: 4 }, quota: { sober: true, at: null, cycle: null, last: [] } }),
@@ -449,5 +454,37 @@ describe("healthReading : la phrase de tête", () => {
       tone: "ok",
       text: "Rien à signaler sur ce qui est relevé ; 2 tâches ne sont pas vérifiées ici.",
     });
+  });
+});
+
+describe("foldJobs : le détail des travaux au téléphone", () => {
+  const failed = (id: string) => ({ id, status: "failed", stuck: false });
+  const stuck = (id: string) => ({ id, status: "running", stuck: true });
+  const ids = (l: { id: string }[]) => l.map((j) => j.id).join("");
+
+  it("onze travaux : les trois premiers, puis le pli dit ce qu'il cache, échecs et blocages comptés", () => {
+    const r = h.foldJobs([failed("a"), failed("b"), stuck("c"), ..."defghi".split("").map(failed), stuck("j"), failed("k")]);
+    assert.equal(ids(r.first), "abc");
+    assert.equal(ids(r.rest), "defghijk");
+    assert.equal(r.label, "Voir les 8 autres : 7 en échec, 1 bloqué");
+  });
+
+  it("que des échecs derrière le pli : le nombre n'est pas répété", () => {
+    assert.equal(h.foldJobs("abcde".split("").map(failed)).label, "Voir les 2 autres, tous en échec");
+  });
+
+  it("plusieurs échecs et blocages mêlés : les deux comptés, au pluriel", () => {
+    assert.equal(h.foldJobs([..."abcd".split("").map(failed), stuck("e"), stuck("f")]).label, "Voir les 3 autres : 1 en échec, 2 bloqués");
+  });
+
+  it("que des blocages derrière le pli", () => {
+    assert.equal(h.foldJobs("abcde".split("").map(stuck)).label, "Voir les 2 autres, tous bloqués");
+  });
+
+  it("un pli pour un seul travail ne gagne rien : quatre travaux restent tous visibles", () => {
+    const r = h.foldJobs("abcd".split("").map(failed));
+    assert.equal(ids(r.first), "abcd");
+    assert.deepEqual(r.rest, []);
+    assert.equal(r.label, null);
   });
 });

@@ -131,7 +131,7 @@ export function DeletionsList({ list, now }: { list: Deletion[] | null; now: Dat
         <li key={d.accountId}>
           <span className="hs-who">
             <AccountLink id={d.accountId} email={d.email} />
-            <span className="adm-quiet"> · {ACTOR[d.actor]}</span>
+            <span className="hs-sub">{ACTOR[d.actor]}</span>
           </span>
           <span className="adm-rows-fact">
             <time dateTime={d.startedAt}>{ago(d.startedAt, now)}</time> <Mark tone={d.state === "Arrêtée" ? "fail" : "none"}>{d.state}</Mark>
@@ -151,7 +151,7 @@ export function BlockedList({ list, now }: { list: Blocked[] | null; now: Date }
         <li key={b.userId}>
           <span className="hs-who">
             <AccountLink id={b.userId} email={b.email} />
-            <span className="hs-reason">« {b.reason} »</span>
+            <span className="hs-sub">« {b.reason} »</span>
           </span>
           <span className="adm-rows-fact">{b.blockedAt ? <time dateTime={b.blockedAt}>{whenLabel(b.blockedAt, now)}</time> : null}</span>
         </li>
