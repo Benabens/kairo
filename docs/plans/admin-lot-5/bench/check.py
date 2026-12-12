@@ -119,7 +119,7 @@ def argent_checks(page: Page, w: int) -> None:
 
 
 def jobs_checks(page: Page, w: int) -> None:
-    table = page.locator(".adm-jobs").first
+    table = page.locator(".adm-jobs:visible").first  # IA : au téléphone la table entière est cachée, c’est le pli qu’on voit.
     if table.count() == 0:
         check(f"IA : table des travaux présente ({w})", False)
         return

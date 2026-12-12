@@ -79,7 +79,8 @@ base** (part du quota Supabase utilisée face au temps écoulé du cycle, projec
 **Interrupteurs** (les quatre de la 236 : aperçu → confirmer → journal `switch_set`, effet en une minute au plus),
 **Suppressions de compte** en cours ou arrêtées et **Comptes suspendus** avec leur raison (vers la fiche), un lien
 **Sentry** (sans jeton) et le détail des travaux un par un. Deux appels en parallèle (`admin_health`,
-`admin_jobs_health`) ; au téléphone, trois travaux puis un pli qui compte le reste (`foldJobs`) ; sans la 248 en base (PGRST202), la page retombe sur `admin_overview` et le dit. Règles pures :
+`admin_jobs_health`) ; au téléphone, trois travaux puis un pli qui compte le reste (`foldJobs`, rendu par
+`components/admin/jobs-fold.tsx`, le même dans l'onglet IA) ; sans la 248 en base (PGRST202), la page retombe sur `admin_overview` et le dit. Règles pures :
 `lib/admin/health.ts` (`admin-health.test.mts`).
 
 **Actions rapides ⌘K** (lot 4, sur tous les onglets) : ⌘K / Ctrl K ou le bouton de la barre. Le module n'est
@@ -109,7 +110,7 @@ coût, revenu, marge, « en perte » en rouge quand un compte payant coûte plus
 paie pas n'est pas « en perte ») ; « Au plafond » (à 80 % ou plus de SON plafond, comme
 `scoring/routing.check_quota` : seulement avec un abonnement en cours, 3 jours de grâce après la fin de période ;
 `llm_quota`, sinon la valeur posée sur l'abonnement, sinon 4 $ du plan Pro) ; échecs du mois par cause
-(`error_kind` en mots) ; puis « Travaux à reprendre ». Trois appels (`admin_overview`, `admin_ai_detail`,
+(`error_kind` en mots) ; puis « Travaux à reprendre » (au téléphone, le même pli que Santé). Trois appels (`admin_overview`, `admin_ai_detail`,
 `admin_jobs_health`). Règles pures : `lib/admin/ai-cost.ts` (`admin-ai-cost.test.mts`).
 
 Sans la 247 en base (PGRST202), les deux onglets s'affichent quand même : les nombres de la 245, et « Le détail
@@ -302,6 +303,7 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
   Playwright sans fenêtre 1440 et 390 sur les cinq onglets, la fiche et la palette : débordement, console, liens
   support, parcours, travaux empilés, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-5/`). Tests purs :
   `admin-support`, `admin-funnel`, `admin-health`, `admin-palette`.
+- Pli des travaux (IA et Santé) : le même banc avec `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-ia-deps/jobs_fold_check.py`.
 - Santé et ⌘K : `docs/plans/admin-lot-4/bench/run.sh` (même banc, données de santé inventées ; Playwright sans fenêtre
   1440 et 390 : débordement, console, interrupteur et rejouer de bout en bout, parcours clavier de la palette, focus
   gardé et rendu, temps d'ouverture, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-4/`).

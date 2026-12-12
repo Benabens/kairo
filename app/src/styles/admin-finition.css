@@ -81,3 +81,14 @@
   .adm-funnel li { grid-template-columns: minmax(0, 1fr) 4ch 6ch; row-gap: 4px; }
   .adm-funnel-bar { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Détail des travaux, IA et Santé (components/admin/jobs-fold.tsx) : la table entière, sauf au téléphone
+   (les premiers, puis un pli qui compte le reste). */
+.adm-jobs-narrow { display: none; }
+@media (max-width: 640px) {
+  .adm-jobs-wide { display: none; }
+  .adm-jobs-narrow { display: block; }
+  /* La table au-dessus a déjà son bord : le pli n'ajoute pas de filet. */
+  .adm-jobs-fold { margin-top: 4px; padding-top: 8px; border-top: 0; }
+  .adm-jobs-fold .adm-jobs { margin-top: 10px; }
+}
