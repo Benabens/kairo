@@ -122,14 +122,25 @@ export interface TaskFacts {
   flagged: boolean;
   /** Date venue seulement de la sentinelle : l'heure de son relevé (une sentinelle arrêtée ne prouve aucun retard). */
   checkedAt?: string | null;
+  /**
+   * Le verdict de la mesure `<service>_age_min` à l'heure du relevé (en retard ou non). Présent, il passe
+   * avant le nom dans la phrase de la sentinelle, coupée à 300 caractères au-delà de trois retards.
+   */
+  lateAtCheck?: boolean;
 }
 
-/** Même règle que `railwayProblems` (sentinelle) : le dernier créneau, moins la marge, doit être couvert. */
+/** Même règle que `railwayProblems` (sentinelle) : à l'instant `at`, le dernier créneau, moins la marge, doit être couvert. */
+function lateAt(cron: string, lastRunAt: string, at: Date): { late: boolean; due: Date | null } {
+  const due = previousSlot(cron, new Date(at.getTime() - CRON_GRACE_MS));
+  return { late: due !== null && new Date(lastRunAt).getTime() < due.getTime() - 5 * 60_000, due };
+}
+
+/** La mesure d'abord, puis le nom dans la phrase de la sentinelle, puis l'horaire face au dernier passage connu. */
 export function taskState(task: Task, f: TaskFacts, now: Date): TaskState {
-  if (f.flagged) return "late";
+  if (f.lateAtCheck ?? f.flagged) return "late";
   if (!f.lastRunAt) return f.known ? "never" : "unknown";
-  const due = previousSlot(task.cron, new Date(now.getTime() - CRON_GRACE_MS));
-  if (due && new Date(f.lastRunAt).getTime() < due.getTime() - 5 * 60_000) {
+  const { late, due } = lateAt(task.cron, f.lastRunAt, now);
+  if (late && due) {
     // Personne n'a regardé depuis que le créneau est dû : on ne sait pas.
     return f.checkedAt && new Date(f.checkedAt).getTime() < due.getTime() + CRON_GRACE_MS ? "unknown" : "late";
   }
@@ -211,7 +222,16 @@ export interface Health {
   quota: QuotaFacts | null;
   switches: SwitchRow[] | null;
   support: { deletions: Deletion[]; blocked: Blocked[] } | null;
+  /** La phrase de la sentinelle a atteint sa coupe (300 caractères) : elle ne nomme pas tous les retards. */
+  sentinelCut: boolean;
 }
+
+/** `sentinelle/src/notify.ts` coupe le détail d'une étape à 300 caractères. */
+const SENTINEL_DETAIL_MAX = 300;
+const cutDetail = (sentinel: Obj | null): boolean => {
+  const crons = obj(sentinel?.crons);
+  return crons?.status === "fail" && (str(crons.detail)?.length ?? 0) >= SENTINEL_DETAIL_MAX;
+};
 
 /** Le plus récent de deux instants ISO (l'un ou l'autre peut manquer). */
 function latest(a: string | null, b: string | null): string | null {
@@ -248,6 +268,7 @@ function readTasks(sentinel: Obj | null, sources: Partial<Record<Task["key"], st
       known: knownKeys.has(t.key) || measured !== null,
       flagged,
       ...(fromSentinel ? { checkedAt } : {}),
+      ...(measured && lastRunAt && checkedAt ? { lateAtCheck: lateAt(t.cron, lastRunAt, new Date(checkedAt)).late } : {}),
     };
   });
 }
@@ -350,6 +371,7 @@ export function readHealth(raw: unknown, overviewHealth: unknown): Health {
       quota: readQuota(obj(r.quota)),
       switches: Array.isArray(r.switches) ? readSwitches(r.switches) : null,
       support: Array.isArray(r.deletions) || Array.isArray(r.blocked) ? readSupport(r) : null,
+      sentinelCut: cutDetail(sentinel),
     };
   }
   // Sans la 248 : le dernier scan (sans distinguer le matin des passes), la dernière sentinelle, les
@@ -362,7 +384,7 @@ export function readHealth(raw: unknown, overviewHealth: unknown): Health {
     new Set(o ? (["scan", "sentinel"] as const) : []),
   );
   const failed = failureGroups(Object.entries(obj(o?.jobs_failed_by_kind) ?? {}).map(([kind, n]) => ({ kind, count: num(n), ids: [] })));
-  return { complete: false, tasks, queue: null, failed, quota: readQuota(obj(o?.quota)), switches: null, support: null };
+  return { complete: false, tasks, queue: null, failed, quota: readQuota(obj(o?.quota)), switches: null, support: null, sentinelCut: cutDetail(sentinel) };
 }
 
 /** Une file à regarder : un travail bloqué, ou le plus ancien en attente depuis plus d'une heure. */

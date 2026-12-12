@@ -99,9 +99,11 @@ export function MorningTreat({ items, readAt, readTime, supportHref }: { items: 
         </ul>
       )}
       <p className="adm-support">
-        Les messages « Un souci, une idée ? » arrivent dans ta boîte.{" "}
+        <span className="adm-support-k">Support</span>
+        <span>Les messages du formulaire « Un souci, une idée ? » arrivent dans ta boîte Gmail.</span>
         <a href={supportHref} target="_blank" rel="noopener noreferrer">
-          Ouvrir dans Gmail<span className="sr-only"> (nouvel onglet)</span>
+          Voir les messages <span aria-hidden="true">↗</span>
+          <span className="sr-only"> dans Gmail (nouvel onglet)</span>
         </a>
       </p>
     </section>

@@ -160,6 +160,69 @@ describe("readHealth › tâches du jour", () => {
   });
 });
 
+describe("readHealth › plus de trois tâches en retard : les mesures d'abord", () => {
+  // La sentinelle de 04:17 voit quatre crons en retard ; sa phrase est coupée à 300 caractères
+  // (`notify.ts`), la quatrième n'y est plus. Puis elle s'arrête : à 05:00 le lendemain, aucun relevé depuis.
+  const late = (svc: string, due: string, last: string) => `${svc} n'a pas tourné au créneau du ${due} UTC (dernier passage : ${last})`;
+  const full = [
+    late("kairo-scan", "2026-12-10 06:00", "2026-12-09 06:01"),
+    late("kairo-season", "2026-12-10 20:23", "2026-12-09 20:24"),
+    late("kairo-digest", "2026-12-10 08:15", "2026-12-09 08:16"),
+    late("kairo-backup", "2026-12-11 02:40", "2026-12-09 02:41"),
+  ].join(" ; ");
+  const raw = {
+    sentinel: {
+      started_at: "2026-12-11T04:17:00Z",
+      crons: {
+        status: "fail",
+        detail: full.slice(0, 300),
+        // sauvegarde : 2026-12-09 02:41 → 04:17 le 11 = 2 976 min ; veille : lundi 7 à 05:24 → 5 693 min.
+        metrics: { kairo_backup_age_min: 2_976, kairo_models_watch_age_min: 5_693 },
+      },
+    },
+    scan: { started_at: "2026-12-09T06:01:00Z" },
+    season: { started_at: "2026-12-09T20:24:00Z" },
+    digest_at: "2026-12-09T08:16:00Z",
+  };
+  const later = utc("2026-12-12T05:00:00");
+  const hl = h.readHealth(raw, null);
+  const state = (key: string) => h.taskRow(hl.tasks.find((t) => t.key === key)!, later).state;
+
+  it("la phrase est coupée : la sauvegarde n'y est plus nommée", () => {
+    assert.equal(full.length > 300, true);
+    assert.equal(raw.sentinel.crons.detail.includes("kairo-backup"), false);
+  });
+
+  it("sauvegarde : sa mesure dit « en retard » au relevé, rien n'est passé depuis → en retard (pas « non vérifiée »)", () => {
+    assert.equal(state("backup"), "late");
+  });
+
+  it("veille des modèles : sa mesure dit « à l'heure » au relevé (lundi 05:24) → à l'heure", () => {
+    assert.equal(state("models"), "on_time");
+  });
+
+  it("les trois tâches datées en base restent en retard", () => {
+    assert.deepEqual([state("scan"), state("season"), state("digest")], ["late", "late", "late"]);
+  });
+
+  it("la page sait que la phrase de la sentinelle est coupée", () => {
+    assert.equal(hl.sentinelCut, true);
+    assert.equal(h.readHealth(RAW, null).sentinelCut, false);
+  });
+});
+
+describe("taskState : la mesure de la sentinelle passe avant son nom dans la phrase", () => {
+  const backup = h.TASKS.find((t) => t.key === "backup")!;
+  it("mesurée à l'heure au relevé, nommée quand même (phrase d'un autre passage) → à l'heure", () => {
+    const f = { lastRunAt: "2026-12-11T02:41:00Z", known: true, flagged: true, checkedAt: "2026-12-11T08:17:00Z", lateAtCheck: false };
+    assert.equal(h.taskState(backup, f, NOW), "on_time");
+  });
+  it("mesurée en retard au relevé, sans passage depuis → en retard même si le créneau suivant n'est pas relevé", () => {
+    const f = { lastRunAt: "2026-12-09T02:41:00Z", known: true, flagged: false, checkedAt: "2026-12-10T04:17:00Z", lateAtCheck: true };
+    assert.equal(h.taskState(backup, f, NOW), "late");
+  });
+});
+
 describe("readHealth › travaux en attente", () => {
   it("7 en file dont le plus ancien depuis 3 h, 1 bloqué → à regarder", () => {
     const q = h.readHealth({ queue: { waiting: 7, oldest_waiting_at: "2026-12-11T06:14:00Z", running: 2, stuck: 1 } }, null).queue!;

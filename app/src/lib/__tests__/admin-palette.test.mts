@@ -17,6 +17,8 @@ describe("rankActions : actions de la palette", () => {
       p.rankActions("", null).map((a) => a.label),
       [
         "Ouvrir la fiche de …",
+        "Écrire à …",
+        "Voir les messages de …",
         "Offrir un mois à …",
         "Voir comme …",
         "Suspendre …",
@@ -38,18 +40,25 @@ describe("rankActions : actions de la palette", () => {
     assert.deepEqual(p.rankActions("sante", null).map((a) => a.key), ["go:sante"]);
   });
 
-  it("le début d'un mot passe avant un morceau de mot : « re » → Rejouer, puis Suspendre", () => {
-    assert.deepEqual(p.rankActions("re", null).map((a) => a.key), ["replay", "block"]);
+  it("le début d'un mot passe avant un morceau de mot : « re » → Rejouer, puis Écrire et Suspendre", () => {
+    assert.deepEqual(p.rankActions("re", null).map((a) => a.key), ["replay", "write", "block"]);
   });
 
   it("un compte choisi : ses actions, nommées par son adresse ; « Rendre l'accès » s'il est suspendu", () => {
     assert.deepEqual(
       p.rankActions("", LEA).map((a) => a.label),
-      ["Ouvrir la fiche de lea@example.org", "Offrir un mois à lea@example.org", "Voir comme lea@example.org", "Suspendre lea@example.org"],
+      [
+        "Ouvrir la fiche de lea@example.org",
+        "Écrire à lea@example.org",
+        "Voir les messages de lea@example.org",
+        "Offrir un mois à lea@example.org",
+        "Voir comme lea@example.org",
+        "Suspendre lea@example.org",
+      ],
     );
     assert.deepEqual(
       p.rankActions("", BLOCKED).map((a) => a.key),
-      ["open", "gift", "view", "unblock"],
+      ["open", "write", "messages", "gift", "view", "unblock"],
     );
   });
 
@@ -178,5 +187,29 @@ describe("replayPlan : rejouer les échecs", () => {
 
   it("aucun échec → refusé, rien à rejouer", () => {
     assert.deepEqual(p.replayPlan({ total: 0, rows: [] }), { kind: "refused", message: "Aucun travail en échec à rejouer." });
+  });
+});
+
+describe("planAction › support : des liens, aucune confirmation (rien n'est envoyé)", () => {
+  it("« Écrire à » ouvre un brouillon adressé au compte, dans le même onglet", () => {
+    assert.deepEqual(p.planAction("write", LEA, { billing: true }), { kind: "link", href: "mailto:lea@example.org", newTab: false });
+  });
+
+  it("« Voir les messages de » cherche l'adresse dans Gmail, dans un nouvel onglet", () => {
+    assert.deepEqual(p.planAction("messages", { ...LEA, email: "ben+kairo@gmail.com" }, { billing: false }), {
+      kind: "link",
+      href: "https://mail.google.com/mail/u/0/#search/%22ben%2Bkairo%40gmail.com%22",
+      newTab: true,
+    });
+  });
+
+  it("« écri » trouve « Écrire à … » (sans accent)", () => {
+    assert.equal(p.rankActions("ecri", null)[0].key, "write");
+  });
+
+  it("un compte sans adresse, son propre compte, ou aucun compte choisi → refusé", () => {
+    assert.deepEqual(p.planAction("write", { ...LEA, email: null }, { billing: true }), { kind: "refused", message: "Ce compte n’a pas d’adresse." });
+    assert.equal(p.planAction("messages", OWNER, { billing: true }).kind, "refused");
+    assert.deepEqual(p.planAction("write", null, { billing: true }), { kind: "refused", message: "Choisis d’abord un compte." });
   });
 });

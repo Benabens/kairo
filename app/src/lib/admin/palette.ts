@@ -7,6 +7,7 @@
  */
 import { accountHref } from "./accounts";
 import { ADMIN_HREF } from "./morning";
+import { messagesHref, writeHref } from "./support";
 
 export interface PaletteAccount {
   id: string;
@@ -18,7 +19,7 @@ export interface PaletteAccount {
 }
 
 type Tab = keyof typeof ADMIN_HREF;
-export type ActionKey = "open" | "gift" | "view" | "block" | "unblock" | "replay" | `go:${Tab}`;
+export type ActionKey = "open" | "write" | "messages" | "gift" | "view" | "block" | "unblock" | "replay" | `go:${Tab}`;
 
 export interface PaletteAction {
   key: ActionKey;
@@ -30,8 +31,10 @@ export interface PaletteAction {
 const TAB_LABELS: Record<Tab, string> = { matin: "Ce matin", comptes: "Comptes", argent: "Argent", ia: "IA", sante: "Santé" };
 
 /** Libellé d'une action sur un compte : « Offrir un mois à … », ou nommée par l'adresse. */
-const ON_ACCOUNT: Record<"open" | "gift" | "view" | "block" | "unblock", string> = {
+const ON_ACCOUNT: Record<"open" | "write" | "messages" | "gift" | "view" | "block" | "unblock", string> = {
   open: "Ouvrir la fiche de",
+  write: "Écrire à",
+  messages: "Voir les messages de",
   gift: "Offrir un mois à",
   view: "Voir comme",
   block: "Suspendre",
@@ -70,9 +73,11 @@ export function rankActions(query: string, account: PaletteAccount | null): Pale
     needsAccount: true,
   });
   const actions: PaletteAction[] = account
-    ? [onAccount("open"), onAccount("gift"), onAccount("view"), onAccount(account.blocked ? "unblock" : "block")]
+    ? [onAccount("open"), onAccount("write"), onAccount("messages"), onAccount("gift"), onAccount("view"), onAccount(account.blocked ? "unblock" : "block")]
     : [
         onAccount("open"),
+        onAccount("write"),
+        onAccount("messages"),
         onAccount("gift"),
         onAccount("view"),
         onAccount("block"),
@@ -99,6 +104,8 @@ export function rankAccounts<T extends PaletteAccount>(query: string, accounts: 
 export type Plan =
   | { kind: "refused"; message: string }
   | { kind: "go"; href: string }
+  /** Hors de Kairo (brouillon d'e-mail, Gmail) : rien n'est envoyé ni écrit, donc rien à confirmer. */
+  | { kind: "link"; href: string; newTab: boolean }
   | { kind: "confirm"; title: string; preview: string; confirm: string };
 
 const JOURNAL = "L’action s’inscrit au journal.";
@@ -111,6 +118,10 @@ export function planAction(key: ActionKey, account: PaletteAccount | null, ctx: 
   if (key === "open") return { kind: "go", href: accountHref(account.id) };
   if (account.isOwner) return { kind: "refused", message: "Pas sur ton propre compte." };
   const who = account.email ?? "ce compte";
+  if (key === "write" || key === "messages") {
+    const href = key === "write" ? writeHref(account.email) : messagesHref(account.email);
+    return href ? { kind: "link", href, newTab: key === "messages" } : { kind: "refused", message: "Ce compte n’a pas d’adresse." };
+  }
   switch (key) {
     case "gift":
       if (!ctx.billing) return { kind: "refused", message: "Stripe n’est pas configuré ici." };

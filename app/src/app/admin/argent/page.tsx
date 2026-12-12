@@ -1,8 +1,10 @@
+import { readFunnel } from "@/lib/admin/funnel";
 import { readOverview } from "@/lib/admin/morning";
 import { groupMovements, moneyFigures, MOVEMENT_ROW_LABELS, MOVEMENTS, mrrSeries, readMoney, readMoneyDetail } from "@/lib/admin/money";
 import { adminSupabase, loadMoneyTab } from "@/lib/admin/server";
 import { AdminHeader } from "@/components/admin/admin-tabs";
 import { FailedList, GiftList, MoneyFigures, NO_DETAIL, RenewalList, SourcesTable } from "@/components/admin/money-lists";
+import { FunnelSection } from "@/components/admin/funnel-section";
 import { MoneyMoves } from "@/components/admin/money-moves";
 import { PaymentsDetail } from "@/components/admin/payments-detail";
 import { RevenueChart } from "@/components/admin/revenue-chart";
@@ -11,7 +13,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Argent : le revenu depuis la base (recopiée par le webhook Stripe, migration 245) et les noms
- * derrière les nombres (247). Deux appels en parallèle ; Stripe seulement à l'ouverture du détail.
+ * derrière les nombres (247), puis le parcours des inscrits (`kairo_funnel`, déjà dans la vue d'ensemble).
+ * Deux appels en parallèle ; Stripe seulement à l'ouverture du détail.
  */
 export default async function AdminMoneyPage() {
   const sb = await adminSupabase();
@@ -92,6 +95,14 @@ export default async function AdminMoneyPage() {
           <span>première visite avant l’inscription</span>
         </div>
         {detail ? <SourcesTable rows={detail.sources} /> : <p className="adm-quiet adm-money-note">{NO_DETAIL}</p>}
+      </section>
+
+      <section className="adm-am-sect" aria-labelledby="adm-money-funnel">
+        <div className="adm-am-head">
+          <h2 id="adm-money-funnel">Parcours des inscrits</h2>
+          <span>12 dernières semaines, part des inscrits</span>
+        </div>
+        <FunnelSection funnel={readFunnel((overview as { funnel?: unknown } | null)?.funnel)} now={now} />
       </section>
 
       <section className="adm-am-sect">

@@ -1,12 +1,14 @@
 "use client";
 
 /**
- * La barre d'actions de la fiche : les actions qui existaient déjà (voir comme, offrir des mois,
- * suspendre ou rendre l'accès, Stripe, supprimer), en une rangée de boutons. Un seul formulaire
+ * La barre d'actions de la fiche : écrire et voir ses messages (des liens : brouillon d'e-mail, recherche
+ * Gmail, l'app ne lit rien), puis les actions qui existaient déjà (voir comme, offrir des mois, suspendre ou
+ * rendre l'accès, Stripe, supprimer), en une rangée de boutons. Un seul formulaire
  * déplié à la fois, sous la barre. Chaque action reste gardée et journalisée côté serveur.
  */
 import { useId, useState, useTransition } from "react";
 import { GIFT_MONTHS } from "@/lib/admin/admin-core";
+import { messagesHref, writeHref } from "@/lib/admin/support";
 import {
   blockAccountAction,
   deleteAccountAction,
@@ -50,6 +52,8 @@ export function AccountPanelActions({
   const [months, setMonths] = useState<number>(1);
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
+  const write = writeHref(email);
+  const messages = messagesHref(email);
 
   function toggle(which: Exclude<Open, null>) {
     setResult(null);
@@ -77,6 +81,17 @@ export function AccountPanelActions({
   return (
     <div className="acc-actions">
       <div className="acc-actbar" role="group" aria-label="Actions sur ce compte">
+        {write ? (
+          <a className="btn btn-ghost btn-sm" href={write}>
+            Écrire
+          </a>
+        ) : null}
+        {messages ? (
+          <a className="btn btn-ghost btn-sm" href={messages} target="_blank" rel="noopener noreferrer">
+            Voir ses messages <span aria-hidden="true">↗</span>
+            <span className="sr-only"> dans Gmail (nouvel onglet)</span>
+          </a>
+        ) : null}
         <button
           type="button"
           className="btn btn-ghost btn-sm"

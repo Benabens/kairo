@@ -1,16 +1,13 @@
 import { spendCapUsd } from "@/lib/admin/admin-core";
 import { morningFigures, morningSummary, readOverview, toTreat } from "@/lib/admin/morning";
 import { adminSupabase, loadMorning } from "@/lib/admin/server";
+import { SUPPORT_INBOX_HREF } from "@/lib/admin/support";
 import { AdminHeader } from "@/components/admin/admin-tabs";
 import { MorningFigures } from "@/components/admin/morning-figures";
 import { MorningSummary } from "@/components/admin/morning-summary";
 import { MorningTreat } from "@/components/admin/morning-treat";
 
 export const dynamic = "force-dynamic";
-
-/** Les messages du formulaire de support (`lib/support.ts`, sujet « Un souci, une idée ? — … ») dans Gmail.
- *  Seulement un lien tant que Ben n'a pas décidé d'une table de support (admin-v2-recherche § c-4). */
-const SUPPORT_GMAIL = "https://mail.google.com/mail/u/0/#search/subject%3A%22Un+souci%2C+une+id%C3%A9e%22";
 
 const DAY = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Zurich" });
 const TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
@@ -28,7 +25,7 @@ export default async function AdminMorningPage() {
     <main className="adm adm-morning">
       <AdminHeader title="Ce matin" current="matin" sub={`${DAY.format(now)}, relevé à ${time}`} />
       <MorningSummary summary={morningSummary(m, ctx)} />
-      <MorningTreat items={toTreat(m, data, ctx)} readAt={now.toISOString()} readTime={time} supportHref={SUPPORT_GMAIL} />
+      <MorningTreat items={toTreat(m, data, ctx)} readAt={now.toISOString()} readTime={time} supportHref={SUPPORT_INBOX_HREF} />
       <MorningFigures figures={morningFigures(m, ctx)} />
     </main>
   );

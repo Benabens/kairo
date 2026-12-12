@@ -34,6 +34,12 @@ export default async function AdminHealthPage() {
           <span>relevées par la base et le contrôle horaire</span>
         </div>
         <TasksTable tasks={health.tasks} now={now} />
+        {health.sentinelCut ? (
+          <p className="adm-quiet hs-note">
+            Le contrôle horaire a vu plus de retards que sa phrase n’en nomme : chaque tâche est jugée sur son dernier passage
+            mesuré, celles qu’il ne mesure pas restent « Non vérifiée ».
+          </p>
+        ) : null}
       </section>
 
       <section className="adm-am-sect" aria-labelledby="hs-queue">

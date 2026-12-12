@@ -266,3 +266,12 @@ describe("admin v2 : mouvements du MRR (ChartMogul)", () => {
     assert.equal(core.mrrMovement(900, 900, true), "neutral");
   });
 });
+
+describe("percent : le même format que l'onglet Santé (Intl)", () => {
+  it("espace fine insécable avant « % » : « 30 % » ne se coupe jamais en fin de ligne", async () => {
+    const { percent } = await import("../admin/admin-core");
+    assert.equal(percent(0.3), "30 %");
+    assert.equal(percent(1 / 3), "33,3 %");
+    assert.equal(percent(null), "—");
+  });
+});

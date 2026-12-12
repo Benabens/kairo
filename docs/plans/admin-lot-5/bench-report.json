@@ -1,0 +1,405 @@
+{
+  "checks": [
+    {
+      "name": "/admin s’ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "Ce matin : Support → boîte Gmail filtrée sur le sujet (1440)",
+      "ok": true,
+      "detail": "https://mail.google.com/mail/u/0/#search/subject%3A%22Un%20souci%2C%20une%20id%C3%A9e%22"
+    },
+    {
+      "name": "Ce matin : Support s’ouvre dans un nouvel onglet (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ce matin : pas de chiffre d’activation en tête (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes s’ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/comptes sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes?compte=00000000-0000-4000-8000-00000000a001 s’ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/comptes?compte=00000000-0000-4000-8000-00000000a001 sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "fiche : Écrire = mailto (1440)",
+      "ok": true,
+      "detail": "mailto:lea.martin@example.org"
+    },
+    {
+      "name": "fiche : Voir ses messages = recherche Gmail, nouvel onglet (1440)",
+      "ok": true,
+      "detail": "https://mail.google.com/mail/u/0/#search/%22lea.martin%40example.org%22"
+    },
+    {
+      "name": "/admin/comptes?compte=00000000-0000-4000-8000-00000000a001 sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes/00000000-0000-4000-8000-00000000a001 s’ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/comptes/00000000-0000-4000-8000-00000000a001 sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes/00000000-0000-4000-8000-00000000a001 sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent s’ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/argent sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "Argent : parcours en six étapes (1440)",
+      "ok": true,
+      "detail": "Inscrits · Profil rempli · Abonnés · Ont gardé une offre · Ont candidaté · Ont relié Claude"
+    },
+    {
+      "name": "Argent : les inscrits en tête, aucune étape au-dessus (1440)",
+      "ok": true,
+      "detail": "[10, 6, 3, 4, 2, 1]"
+    },
+    {
+      "name": "Argent : une barre par étape (1440)",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "Argent : tableau par semaine ouvert (1440)",
+      "ok": true,
+      "detail": "8 semaines"
+    },
+    {
+      "name": "Argent : tableau ouvert entier, sans boîte qui coupe (1440)",
+      "ok": true,
+      "detail": "61 px"
+    },
+    {
+      "name": "Argent : tableau ouvert sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia s’ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/ia sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante s’ouvre au propriétaire (1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/sante sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : « Écrire à … » proposé (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette ouverte sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "palette : « Voir les messages de » ouvre Gmail dans un nouvel onglet (1440)",
+      "ok": true,
+      "detail": "[\"https://mail.google.com/mail/u/0/#search/%22lea.martin%40example.org%22\"]"
+    },
+    {
+      "name": "palette sans erreur console (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin s’ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "Ce matin : Support → boîte Gmail filtrée sur le sujet (390)",
+      "ok": true,
+      "detail": "https://mail.google.com/mail/u/0/#search/subject%3A%22Un%20souci%2C%20une%20id%C3%A9e%22"
+    },
+    {
+      "name": "Ce matin : Support s’ouvre dans un nouvel onglet (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ce matin : pas de chiffre d’activation en tête (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes s’ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/comptes sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes?compte=00000000-0000-4000-8000-00000000a001 s’ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/comptes?compte=00000000-0000-4000-8000-00000000a001 sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "fiche : Écrire = mailto (390)",
+      "ok": true,
+      "detail": "mailto:lea.martin@example.org"
+    },
+    {
+      "name": "fiche : Voir ses messages = recherche Gmail, nouvel onglet (390)",
+      "ok": true,
+      "detail": "https://mail.google.com/mail/u/0/#search/%22lea.martin%40example.org%22"
+    },
+    {
+      "name": "/admin/comptes?compte=00000000-0000-4000-8000-00000000a001 sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes/00000000-0000-4000-8000-00000000a001 s’ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/comptes/00000000-0000-4000-8000-00000000a001 sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes/00000000-0000-4000-8000-00000000a001 sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent s’ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/argent sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "Argent : parcours en six étapes (390)",
+      "ok": true,
+      "detail": "Inscrits · Profil rempli · Abonnés · Ont gardé une offre · Ont candidaté · Ont relié Claude"
+    },
+    {
+      "name": "Argent : les inscrits en tête, aucune étape au-dessus (390)",
+      "ok": true,
+      "detail": "[10, 6, 3, 4, 2, 1]"
+    },
+    {
+      "name": "Argent : une barre par étape (390)",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "name": "Argent : tableau par semaine ouvert (390)",
+      "ok": true,
+      "detail": "8 semaines"
+    },
+    {
+      "name": "Argent : tableau ouvert entier, sans boîte qui coupe (390)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "Argent : tableau ouvert sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia s’ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/ia sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "IA : travaux en lignes empilées (390)",
+      "ok": true,
+      "detail": "thead caché=True, tr=flex"
+    },
+    {
+      "name": "IA : la table ne défile pas de côté (390)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "/admin/ia sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante s’ouvre au propriétaire (390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "/admin/sante sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette : « Écrire à … » proposé (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette ouverte sans débordement (390)",
+      "ok": true,
+      "detail": "0 px"
+    },
+    {
+      "name": "palette : « Voir les messages de » ouvre Gmail dans un nouvel onglet (390)",
+      "ok": true,
+      "detail": "[\"https://mail.google.com/mail/u/0/#search/%22lea.martin%40example.org%22\"]"
+    },
+    {
+      "name": "palette sans erreur console (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "non-propriétaire : /admin → 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "non-propriétaire : /admin/comptes → 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "non-propriétaire : /admin/argent → 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "non-propriétaire : /admin/ia → 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "non-propriétaire : /admin/sante → 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "non-propriétaire : pas de palette",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}
