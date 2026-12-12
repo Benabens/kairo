@@ -469,12 +469,16 @@ describe("foldJobs : le détail des travaux au téléphone", () => {
     assert.equal(r.label, "Voir les 8 autres : 7 en échec, 1 bloqué");
   });
 
-  it("que des échecs derrière le pli : pas de « 0 bloqué »", () => {
-    assert.equal(h.foldJobs("abcde".split("").map(failed)).label, "Voir les 2 autres : 2 en échec");
+  it("que des échecs derrière le pli : le nombre n'est pas répété", () => {
+    assert.equal(h.foldJobs("abcde".split("").map(failed)).label, "Voir les 2 autres, tous en échec");
   });
 
-  it("plusieurs bloqués derrière le pli : au pluriel", () => {
-    assert.equal(h.foldJobs("abcde".split("").map(stuck)).label, "Voir les 2 autres : 2 bloqués");
+  it("plusieurs échecs et blocages mêlés : les deux comptés, au pluriel", () => {
+    assert.equal(h.foldJobs([..."abcd".split("").map(failed), stuck("e"), stuck("f")]).label, "Voir les 3 autres : 1 en échec, 2 bloqués");
+  });
+
+  it("que des blocages derrière le pli", () => {
+    assert.equal(h.foldJobs("abcde".split("").map(stuck)).label, "Voir les 2 autres, tous bloqués");
   });
 
   it("un pli pour un seul travail ne gagne rien : quatre travaux restent tous visibles", () => {

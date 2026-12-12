@@ -522,8 +522,12 @@ export function foldJobs<T extends { stuck: boolean }>(jobs: T[]): { first: T[];
   const rest = jobs.slice(JOBS_SHOWN);
   const stuck = rest.filter((j) => j.stuck).length;
   const failed = rest.length - stuck;
-  const what = [failed ? `${failed} en échec` : null, stuck ? `${stuck} ${stuck > 1 ? "bloqués" : "bloqué"}` : null].filter(Boolean).join(", ");
-  return { first: jobs.slice(0, JOBS_SHOWN), rest, label: `Voir les ${rest.length} autres : ${what}` };
+  const what = !stuck
+    ? ", tous en échec"
+    : !failed
+      ? ", tous bloqués"
+      : ` : ${failed} en échec, ${stuck} ${stuck > 1 ? "bloqués" : "bloqué"}`;
+  return { first: jobs.slice(0, JOBS_SHOWN), rest, label: `Voir les ${rest.length} autres${what}` };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -70,7 +70,7 @@ for _ in $(seq 1 80); do curl -sf -o /dev/null "http://localhost:$APP_PORT/login
 echo "▸ vérifications (Playwright sans fenêtre)"
 cd "$ROOT/scraper"
 export KAIRO_SIM_URL="$SIM_URL" KAIRO_BENCH_APP="http://localhost:$APP_PORT" KAIRO_BENCH_OUT="$OUT"
-status=0
-uv run python "$HERE/check.py" || status=1
-if [[ -n "${KAIRO_BENCH_EXTRA:-}" ]]; then PYTHONPATH="$HERE" uv run python "$KAIRO_BENCH_EXTRA" || status=1; fi
-exit $status
+rc=0
+uv run python "$HERE/check.py" || rc=1
+if [[ -n "${KAIRO_BENCH_EXTRA:-}" ]]; then PYTHONPATH="$HERE" uv run python "$KAIRO_BENCH_EXTRA" || rc=1; fi
+exit $rc

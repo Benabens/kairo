@@ -1,7 +1,7 @@
 """Derniers détails de /admin : les cinq points, mesurés et photographiés (Playwright SANS fenêtre, 1440 et 390).
 
 Lancé par le banc du lot 5, sur la même app et les mêmes données :
-  KAIRO_BENCH_OUT=/tmp/admin-final KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-final/check.py \\
+  KAIRO_BENCH_OUT=/tmp/admin-final KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-final/five_points.py \\
     docs/plans/admin-lot-5/bench/run.sh
 `KAIRO_SHOT=avant` : photographie l'ancien code sans rien vérifier. Captures : $KAIRO_BENCH_OUT/<point>-<avant|apres>.png.
 """

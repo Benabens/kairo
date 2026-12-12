@@ -79,7 +79,7 @@ base** (part du quota Supabase utilisée face au temps écoulé du cycle, projec
 **Interrupteurs** (les quatre de la 236 : aperçu → confirmer → journal `switch_set`, effet en une minute au plus),
 **Suppressions de compte** en cours ou arrêtées et **Comptes suspendus** avec leur raison (vers la fiche), un lien
 **Sentry** (sans jeton) et le détail des travaux un par un. Deux appels en parallèle (`admin_health`,
-`admin_jobs_health`) ; sans la 248 en base (PGRST202), la page retombe sur `admin_overview` et le dit. Règles pures :
+`admin_jobs_health`) ; au téléphone, trois travaux puis un pli qui compte le reste (`foldJobs`) ; sans la 248 en base (PGRST202), la page retombe sur `admin_overview` et le dit. Règles pures :
 `lib/admin/health.ts` (`admin-health.test.mts`).
 
 **Actions rapides ⌘K** (lot 4, sur tous les onglets) : ⌘K / Ctrl K ou le bouton de la barre. Le module n'est
@@ -151,7 +151,7 @@ serveur de lecture quand on l'ouvre depuis la liste.
   l'onglet Argent ne le lit qu'à l'ouverture du « Détail des paiements ». Sans clé Stripe, ce qui en dépend affiche
   « — » ou une phrase qui le dit.
 
-### Données de l'admin v2 (migration 245, couche données seulement)
+### Données de l'admin v2 (migration 245, couche données, appliquée en prod le 11/12)
 
 Lue par l'onglet « Ce matin » (ci-dessus) et par IA / Santé ; tout passe par `admin_overview()`, qui garde les
 clés de la 241 et en ajoute : `morning` (instantanés J-1 et J-30, variations), `money` (MRR, MRR du 1er,
@@ -166,7 +166,7 @@ projection face à 50 $, les 10 comptes qui coûtent le plus avec leur ratio co�
   v2). Le webhook ne déplie pas les remises : quand l'abonnement en porte une, il la relit chez Stripe
   (lecture seule, 5 s au plus). Une erreur sur les montants n'empêche jamais d'appliquer l'abonnement
   (avertissement au journal, l'instantané rattrape). Rattrapage une fois, **juste après la 245** :
-  `scripts/admin/backfill-subscription.mts` (essai par défaut) — un webhook reçu entre les deux écrit un
+  `scripts/admin/backfill-subscription.mts` (essai par défaut ; **pas encore lancé au 12/12**, il attend Ben) — un webhook reçu entre les deux écrit un
   « nouveau » daté du jour pour un abonné ancien, que le rattrapage ne corrige pas.
 - **Mouvements du MRR** : `subscription_mrr_event` (nouveau, hausse, baisse, départ, réactivation),
   écrits quand la part mensuelle d'un compte change — par le webhook, ou par l'instantané du jour
@@ -183,7 +183,7 @@ projection face à 50 $, les 10 comptes qui coûtent le plus avec leur ratio co�
 - Non exportés dans « Mes données » : les nouvelles colonnes de `subscription` (le catalogue d'export garde
   sa liste de la 241) — à ajouter si Ben le veut, en redéfinissant le catalogue.
 
-### Onglets Argent et IA (migration 247, lecture seule)
+### Onglets Argent et IA (migration 247, lecture seule, appliquée en prod le 11/12)
 
 Deux fonctions gardées (`kairo_private.admin_guard()`, propriétaire seul, jamais un jeton MCP), `security definer`,
 rien d'écrit : `admin_money_detail()` → `movements_30d` (500 au plus, l'adresse quand le compte existe encore),
@@ -194,7 +194,7 @@ mois, une ligne d'avant la 018 compte pour un appel), `at_cap`, `failed_by_kind`
 Limites connues : au-delà de 500 mouvements sur 30 jours, « Ce qui a changé » serait tronqué sans le dire ; les
 dates des listes sont en heure de Zurich, la courbe et les mois du détail Stripe en UTC.
 
-### Santé et actions rapides (migration 248, NON appliquée au 11/12 : Cowork l'applique)
+### Santé et actions rapides (migration 248, appliquée en prod le 11/12)
 
 Trois fonctions gardées (`kairo_private.admin_guard()`, propriétaire seul, jamais un jeton MCP), `security definer`,
 `search_path` vide. `admin_health()` (lecture) : dernier `sentinel_run` (et son étape `crons`), dernier scan et
@@ -205,8 +205,8 @@ au moins, `%` et `_` pris à la lettre, sans les comptes internes, 20 au plus. `
 (écriture) : seulement les quatre interrupteurs, rien si l'état ne change pas, sinon `kairo_switch_set` puis
 `admin_log('switch_set')` (la contrainte du journal est élargie à `switch_set`). Retour arrière :
 `supabase/rollback/248_admin_health_down.sql`. Tests : `scraper/tests/test_admin_health_db.py`. La métrique
-`<service>_age_min` n'existe qu'après le redéploiement de la sentinelle (elle suit main) : avant, les tâches
-planifiées sur Railway s'affichent « pas vérifiée ici ».
+`<service>_age_min` vient de la sentinelle (elle suit main, code du lot 4 fusionné le 11/12) ; si elle manque, la
+tâche s'affiche « Non vérifiée ».
 
 Retard d'une tâche (lot 5, `lib/admin/health.ts › taskState`) : la **mesure** d'abord. Quand la sentinelle a
 mesuré l'âge du dernier passage (`*_age_min`), la tâche est jugée sur cette mesure, à l'heure du contrôle et avec la
@@ -216,7 +216,7 @@ est coupée à 300 caractères (`notify.ts`), donc au-delà de trois tâches en 
 nommées ; la page le dit (« Le contrôle horaire a vu plus de retards que sa phrase n'en nomme… ») et les tâches
 non mesurées restent « Non vérifiée ».
 
-### Registre des comptes (migration 246, lecture seule, à appliquer avant le déploiement du lot 2)
+### Registre des comptes (migration 246, lecture seule, appliquée en prod le 11/12)
 
 `admin_accounts_money()` : une ligne par compte compté (hors propriétaire et robot interne), avec la part
 mensuelle, l'offert et sa date de fin, le paiement refusé et le rythme ; elle est lue dans
