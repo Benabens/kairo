@@ -113,12 +113,12 @@
     {
       "name": "Argent : tableau par semaine ouvert (1440)",
       "ok": true,
-      "detail": "9 semaines"
+      "detail": "8 semaines"
     },
     {
       "name": "Argent : tableau ouvert entier, sans boîte qui coupe (1440)",
       "ok": true,
-      "detail": "80 px"
+      "detail": "61 px"
     },
     {
       "name": "Argent : tableau ouvert sans débordement (1440)",
@@ -293,7 +293,7 @@
     {
       "name": "Argent : tableau par semaine ouvert (390)",
       "ok": true,
-      "detail": "9 semaines"
+      "detail": "8 semaines"
     },
     {
       "name": "Argent : tableau ouvert entier, sans boîte qui coupe (390)",

@@ -49,9 +49,27 @@ fenêtre 1440 et 390 sur les cinq onglets, la fiche et la palette (0 erreur cons
 3. Santé mesure d'abord + note « phrase coupée » — fait (tests `admin-health`).
 4. Tables empilées, cohérence — fait (test `admin-core › percent`).
 5. Banc `docs/plans/admin-lot-5/bench/` — fait : 80/80 (`bench-report.json`), captures dans ce dossier.
-6. Revue des captures (design-critique) — fait : « 0 / 0 % » répété dans le tableau par semaine (une étape à zéro
-   n'a plus de part), « 1 100 % » à 390 (part entre parenthèses), « Erreur — » inutile à 390 (masqué), précision de
-   la section des travaux poussée à droite (alignée sur les autres).
+6. Revue des captures — fait en deux fois.
+   - 11/12, **à l'œil, sans la skill** (noté à tort « design-critique ») : « 0 / 0 % » répété dans le tableau par
+     semaine (une étape à zéro n'a plus de part), « 1 100 % » à 390 (part entre parenthèses), « Erreur — » inutile à
+     390 (masqué), précision de la section des travaux poussée à droite (alignée sur les autres).
+   - 12/12, **skill `design-critique` invoquée** sur matin, argent-parcours, sante, fiche et palette-ecrire, à 1440 et
+     390. Aucun défaut critique. Sept défauts du lot 5, corrigés :
+     1. Parcours : deux filets à 12 px d'écart sous le titre (un seul reste).
+     2. Tableau par semaine à 1440 : un nombre avec part était plus haut que le « 0 » voisin (même ligne de base).
+     3. Même tableau à 390 : valeurs collées à droite sous un libellé à gauche (`.stats .num` gagnait ; à gauche).
+     4. Ce matin › Support à 1440 : phrase hors de la colonne de texte de la file (alignée, 96 + 16 px).
+     5. Palette : « Pour Écrire à, choisis le compte » → « Écrire à : choisis le compte ».
+     6. Parcours : « 0 a résilié » → « aucun n'a résilié » (pareil pour l'accès payant).
+     7. Support au doigt : le lien « Voir les messages » n'avait que la hauteur du texte (44 px). Règle
+        `pointer: coarse`, que le banc ne mesure pas.
+   - Rien à corriger sur la fiche ni sur Santé dans le lot 5. Contraste calculé depuis les jetons : `ink-3`, `danger`,
+     `warn` et `accent` ≥ 5,0:1 sur les trois fonds (seuil 4,5:1).
+   - Vu, laissé (lots 1 à 4) : accord de « Notation des offres bloqué » (Ce matin, figé par un test) ; double filet des
+     listes `.adm-rows` (IA, Santé) ; « · » en tête de « demandée par la personne » (Santé › Suppressions) ; ligne
+     choisie de la palette plus sombre que son fond, peu marquée ; Santé longue à 390 (travaux empilés).
+   - Après correction : tsc, eslint (0 erreur), npm test (1494 réussis, 0 échec, 2 sautés), build et banc 80/80 rejoués,
+     captures refaites.
 7. Revue du code (mp-code-review, deux axes en parallèle) — fait, corrigé : texte à 10,5 px (plancher 11 px),
    rayon brut (→ `--r-0`), tableau du parcours coupé à 320 px à 390 (spécificité, vérifié par le banc), pourcentages
    à espace simple dans IA et Santé, info-bulle « Inscrits » (période, pas une semaine), barre plafonnée à 100 %,
@@ -64,7 +82,8 @@ fenêtre 1440 et 390 sur les cinq onglets, la fiche et la palette (0 erreur cons
    des factures et remboursements, alors que `docs/BILLING.md` décrit une clé sans ces droits) ; Next 15.5.28 →
    15.5.29 (alerte sur les cookies en runtime Edge, déjà notée le 06/12, sur une branche à part). 🟡 corrigé : la
    raison d'une suspension est vérifiée comme texte avant `trim()`.
-10. PR vers main, CI verte, non fusionnée (l'orchestrateur fusionne).
+10. PR #264 vers main, non fusionnée (l'orchestrateur fusionne). Aucun contrôle GitHub ne tourne dessus : CI · App,
+    Scraper et Bout en bout sont désactivées à la main ; les vérifications ci-dessus sont locales.
 
 ## Mesures
 
@@ -74,15 +93,15 @@ propriétaire (jamais service-role), 2 appels de chauffe puis 15 mesurés (`rpc-
 
 | RPC | médiane | p95 |
 |---|---|---|
-| `admin_overview` | 2,5 ms | 3,7 ms |
-| `admin_accounts` | 1,2 ms | 2,4 ms |
-| `admin_accounts_money` | 1,0 ms | 1,2 ms |
-| `admin_audit_recent` | 1,0 ms | 1,4 ms |
+| `admin_overview` | 2,4 ms | 3,9 ms |
+| `admin_accounts` | 1,2 ms | 2,1 ms |
+| `admin_accounts_money` | 1,0 ms | 1,1 ms |
+| `admin_audit_recent` | 0,9 ms | 1,0 ms |
 | `admin_jobs_health` | 0,9 ms | 1,0 ms |
-| `admin_health` | 0,9 ms | 1,0 ms |
-| `admin_money_detail` | 0,9 ms | 1,4 ms |
-| `admin_ai_detail` | 0,7 ms | 1,0 ms |
-| `admin_account` | 1,0 ms | 1,3 ms |
+| `admin_health` | 0,9 ms | 1,2 ms |
+| `admin_money_detail` | 1,1 ms | 1,3 ms |
+| `admin_ai_detail` | 0,9 ms | 1,1 ms |
+| `admin_account` | 1,0 ms | 1,5 ms |
 | `admin_account_timeline` | 0,7 ms | 0,8 ms |
 | `admin_account_search` | 0,6 ms | 0,7 ms |
 

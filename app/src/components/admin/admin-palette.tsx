@@ -227,7 +227,7 @@ export function AdminPalette({ billing, onClose }: { billing: boolean; onClose: 
               <div className="apal-scope">
                 {waiting ? (
                   <span>
-                    Pour <strong>{waitingLabel?.replace(/ …$/, "")}</strong>, choisis le compte
+                    <strong>{waitingLabel?.replace(/ …$/, "")}</strong> : choisis le compte
                   </span>
                 ) : (
                   <span>

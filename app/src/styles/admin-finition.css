@@ -3,7 +3,7 @@
    l'accent ; pas de piste grise sous les barres, le nombre est écrit à côté. */
 
 /* Parcours des inscrits : une ligne par marche, la barre suit la part des inscrits. */
-.adm-funnel { list-style: none; margin: 12px 0 0; padding: 0; font-size: 1.25rem; }
+.adm-funnel { list-style: none; margin: 4px 0 0; padding: 0; font-size: 1.25rem; }
 .adm-funnel li {
   display: grid;
   grid-template-columns: minmax(12ch, 18ch) minmax(0, 1fr) 5ch 7ch;
@@ -12,7 +12,6 @@
   padding: 7px 0;
   border-bottom: 1px solid var(--line-soft);
 }
-.adm-funnel li:first-child { border-top: 1px solid var(--line-soft); }
 .adm-funnel-step { min-width: 0; color: var(--ink-2); }
 .adm-funnel-bar { display: block; height: 6px; }
 .adm-funnel-bar span { display: block; height: 100%; border-radius: 0 var(--r-0) var(--r-0) 0; background: var(--accent); }
@@ -20,6 +19,8 @@
 .adm-funnel-n { color: var(--ink); }
 .adm-funnel-share { color: var(--ink-3); }
 .adm-funnel-weeks .num { line-height: 1.35; }
+/* Semaine et nombres sur la même ligne de base, que la cellule porte une part dessous ou non. */
+.stats.adm-funnel-weeks tbody th, .stats.adm-funnel-weeks tbody td { vertical-align: baseline; }
 .adm-funnel-cell-share { display: block; font-size: 1.1rem; color: var(--ink-3); }
 .adm-funnel-recent { font-size: 1.1rem; font-weight: 400; color: var(--ink-3); }
 .adm-funnel-weeks tr.is-recent th time { color: var(--ink-2); }
@@ -27,6 +28,12 @@
 /* Ce matin › Support : un libellé, une phrase, le lien. */
 .adm-support { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .adm-support-k { font-weight: 600; color: var(--ink-2); }
+/* Même colonne de texte que la file au-dessus (.adm-treat-row : 96 px + 16 px), là où elle est en colonnes. */
+@media (min-width: 721px) {
+  .adm-support { column-gap: 16px; }
+  .adm-support-k { flex: 0 0 96px; }
+}
+@media (pointer: coarse) { .adm-support a { display: inline-flex; align-items: center; min-height: 44px; } }
 
 /* Tableaux empilés au téléphone : chaque ligne devient un bloc, chaque cellule dit ce qu'elle est.
    Aucun défilement en largeur sous 640 px (travaux, semaines du parcours). */
@@ -65,6 +72,7 @@
   .adm-funnel-weeks tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .adm-funnel-weeks tbody th { grid-column: 1 / -1; }
   .adm-funnel-weeks td[data-label]::before { display: block; }
+  .stats.adm-funnel-weeks tbody .num { text-align: left; }
   /* La part entre parenthèses : « 1 (100 %) », jamais « 1 100 % » qu'on lirait mille cent. */
   .adm-funnel-cell-share { display: inline; margin-left: 4px; }
   .adm-funnel-cell-share::before { content: "("; }

@@ -6,7 +6,8 @@
  */
 import { funnelAside, funnelSteps, funnelWeeks, FUNNEL_STEPS, type Funnel } from "@/lib/admin/funnel";
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
+/** « aucun n’a résilié », « 1 a résilié », « 2 ont résilié ». */
+const counted = (n: number, none: string, one: string, many: string): string => (n === 0 ? none : `${n} ${n > 1 ? many : one}`);
 
 export function FunnelSection({ funnel, now }: { funnel: Funnel | null; now: Date }) {
   if (!funnel) return <p className="adm-quiet adm-money-note">Le parcours des inscrits n’est pas encore lisible en base.</p>;
@@ -35,9 +36,8 @@ export function FunnelSection({ funnel, now }: { funnel: Funnel | null; now: Dat
         ))}
       </ol>
       <p className="adm-quiet adm-money-note">
-        Parmi ces inscrits, {plural(aside.payingNow, "a l’accès payant", "ont l’accès payant")} aujourd’hui (mois offerts compris) et{" "}
-        {plural(aside.cancelled, "a résilié", "ont résilié")}. Les
-        parts se lisent sur les inscrits ; une semaine récente n’a pas fini son parcours.
+        Parmi ces inscrits, {counted(aside.payingNow, "aucun n’a l’accès payant", "a l’accès payant", "ont l’accès payant")} aujourd’hui
+        (mois offerts compris) et {counted(aside.cancelled, "aucun n’a résilié", "a résilié", "ont résilié")}. Les parts se lisent sur les inscrits ; une semaine récente n’a pas fini son parcours.
       </p>
 
       <details className="adm-chart-table">
