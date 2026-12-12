@@ -117,10 +117,10 @@ export default async function AdminHealthPage() {
         ) : (
           <>
             {/* Un seul des deux est affiché (admin-sante.css) : la table entière, ou au téléphone les premiers puis un pli. */}
-            <div className={fold.label ? "hs-jobs-wide" : undefined}>
+            <div className={fold.rest.length ? "hs-jobs-wide" : undefined}>
               <JobsTable jobs={jobs} now={now.toISOString()} showAccount />
             </div>
-            {fold.label ? (
+            {fold.rest.length ? (
               <div className="hs-jobs-narrow">
                 <JobsTable jobs={fold.first} now={now.toISOString()} showAccount label="Premiers travaux" />
                 <details className="adm-fold hs-jobs-fold">

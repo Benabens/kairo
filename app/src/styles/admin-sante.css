@@ -73,7 +73,7 @@
 
 /* Support. */
 .hs-who { min-width: 0; overflow-wrap: anywhere; }
-.hs-reason { display: block; margin-top: 1px; font-size: 1.15rem; color: var(--ink-3); }
+.hs-sub { display: block; margin-top: 1px; font-size: 1.15rem; color: var(--ink-3); }
 
 .hs-out { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .hs-out:hover { text-decoration-color: currentColor; }

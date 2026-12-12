@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 SRC, OUT = Path(sys.argv[1]), Path(__file__).parent
-FONT = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 16)
+FONT = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 16)
 POINTS = {
     "1-accord": [("1-accord-1440", "1-accord-1440"), ("1-accord-390", "1-accord-390")],
     "2-filets": [("2-filet-ia-1440", "2-filet-ia-1440"), ("2-filet-sante-390", "2-filet-sante-390")],

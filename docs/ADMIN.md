@@ -147,9 +147,8 @@ serveur de lecture quand on l'ouvre depuis la liste.
 - **Revenu du mois** : part mensuelle de l'abonnement Stripe, remise déduite. **Depuis l'inscription** :
   factures Kairo payées (EUR) depuis le 01/10/2026. Conversion pour la marge : 1 € = 1,1206 $
   (`USD_PER_EUR`, `lib/admin/admin-core.ts`).
-- Stripe est lu à l'affichage des fiches et de la liste des comptes (abonnements + factures, une fois par page) ;
-  l'onglet Argent ne le lit qu'à l'ouverture du « Détail des paiements ». Sans clé Stripe, ce qui en dépend affiche
-  « — » ou une phrase qui le dit.
+- Aucune page ne lit Stripe à l'affichage (miroir du webhook, 245 à 247) ; seule l'ouverture du « Détail des
+  paiements » (Argent) et les gestes sur un abonnement l'appellent. Sans clé Stripe, la page le dit.
 
 ### Données de l'admin v2 (migration 245, couche données, appliquée en prod le 11/12)
 
@@ -165,8 +164,8 @@ projection face à 50 $, les 10 comptes qui coûtent le plus avec leur ratio co�
   `discount_end`, `gift`, `started_at`, `ended_at`, recopiés par le webhook (`billing_apply_v3`, repli
   v2). Le webhook ne déplie pas les remises : quand l'abonnement en porte une, il la relit chez Stripe
   (lecture seule, 5 s au plus). Une erreur sur les montants n'empêche jamais d'appliquer l'abonnement
-  (avertissement au journal, l'instantané rattrape). Rattrapage une fois, **juste après la 245** :
-  `scripts/admin/backfill-subscription.mts` (essai par défaut ; **pas encore lancé au 12/12**, il attend Ben) — un webhook reçu entre les deux écrit un
+  (avertissement au journal, l'instantané rattrape). Rattrapage une fois, au plus tôt :
+  `scripts/admin/backfill-subscription.mts` (essai par défaut ; **pas encore lancé au 12/12**, il attend Ben) — un webhook reçu depuis le 11/12 écrit un
   « nouveau » daté du jour pour un abonné ancien, que le rattrapage ne corrige pas.
 - **Mouvements du MRR** : `subscription_mrr_event` (nouveau, hausse, baisse, départ, réactivation),
   écrits quand la part mensuelle d'un compte change — par le webhook, ou par l'instantané du jour
