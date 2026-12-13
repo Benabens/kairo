@@ -35,12 +35,21 @@ type Step =
 
 const FOCUSABLE = "input:not([disabled]), button:not([disabled]), textarea, [href]";
 
-export function AdminPalette({ billing, onClose }: { billing: boolean; onClose: () => void }) {
+export function AdminPalette({
+  billing,
+  initialAccount = null,
+  onClose,
+}: {
+  billing: boolean;
+  /** Un compte déjà choisi ailleurs (Support › Trouver un compte) : la palette s'ouvre sur ses gestes. */
+  initialAccount?: PaletteAccount | null;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [account, setAccount] = useState<PaletteAccount | null>(null);
+  const [account, setAccount] = useState<PaletteAccount | null>(initialAccount);
   /** Une action sur un compte choisie avant le compte : la liste ne montre plus que des comptes. */
   const [waiting, setWaiting] = useState<ActionKey | null>(null);
   const [found, setFound] = useState<{ q: string; accounts: PaletteAccount[] } | null>(null);

@@ -93,8 +93,9 @@ export async function setSwitchAction(name: string, enabled: boolean): Promise<A
   return { ok: true, message: enabled ? "Rallumé. Effet en une minute au plus." : "Coupé. Effet en une minute au plus." };
 }
 
-/** Palette : les comptes qui répondent à la saisie (un appel, 8 au plus). */
-export async function searchAccountsAction(query: string): Promise<PaletteAccount[]> {
+/** Support › Trouver un compte : les comptes qui répondent à la saisie (un appel, 8 au plus) ; `null` si la
+ *  recherche a échoué, pour que la page le dise au lieu d'afficher « aucun compte ». */
+export async function findAccountsAction(query: string): Promise<PaletteAccount[] | null> {
   if (typeof query !== "string") return [];
   const sb = await ownerClient();
   if (!sb) return [];
@@ -102,8 +103,13 @@ export async function searchAccountsAction(query: string): Promise<PaletteAccoun
     return await searchAccounts(sb, query);
   } catch {
     logEvent("warn", "admin.search_failed", {});
-    return [];
+    return null;
   }
+}
+
+/** Palette : la même recherche ; un échec s'y lit comme une liste vide. */
+export async function searchAccountsAction(query: string): Promise<PaletteAccount[]> {
+  return (await findAccountsAction(query)) ?? [];
 }
 
 /** Palette : les échecs par cause, lus au moment de « Rejouer les échecs ». */
