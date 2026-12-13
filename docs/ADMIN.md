@@ -30,6 +30,9 @@ Fin de l'admin v2 (lots 1 à 5, 11/12/2026). Une seule page de l'app, cinq ongle
   par un aperçu puis une confirmation, et va au journal ; « Écrire à » et « Voir les messages de » n'écrivent
   rien (un brouillon d'e-mail, une recherche Gmail).
 
+Deux pages de plus depuis l'admin v3 (13/12, voir « Support et Journal » plus bas) : `/admin/support` et
+`/admin/journal`, hors des cinq onglets tant que la sidebar n'est pas là.
+
 L'app ne lit jamais Gmail : pas de table de messages, pas de jeton Sentry. Au téléphone (≤ 640 px), les tables
 deviennent des lignes empilées (`styles/admin-finition.css › .adm-stack`) : aucun onglet ne défile de côté.
 
@@ -216,6 +219,40 @@ est coupée à 300 caractères (`notify.ts`), donc au-delà de trois tâches en 
 nommées ; la page le dit (« Le contrôle horaire a vu plus de retards que sa phrase n'en nomme… ») et les tâches
 non mesurées restent « Non vérifiée ».
 
+### Support et Journal (admin v3, 13/12 : aucune migration, aucune RPC nouvelle)
+
+Deux pages du propriétaire, prêtes avant la sidebar (`docs/plans/admin-v3-recherche.md` § 5 et 7), en plus des cinq
+onglets. Garde inchangée : celle du layout (`adminSupabase()`, tout autre compte reçoit la page introuvable) et celle
+de chaque RPC (`admin_guard`). Les blocs « Suppressions » et « Comptes suspendus » de Santé et le pli « Journal » de
+Comptes **restent en place** : c'est la refonte sidebar qui les déplacera.
+
+- **`/admin/journal`** : les gestes d'admin, du plus récent au plus ancien, un bloc par jour (heure de Zurich,
+  date entière en infobulle), ce qui a été fait (`auditLabel`) et pour qui (lien vers la fiche ; « compte supprimé »
+  sans lien). **Un appel** : `admin_audit_recent(100)`. La base plafonne à 100 : au plafond la page le dit (« Les 100
+  derniers gestes… »), pas de pagination. Vues dans l'adresse (`?vue=comptes|travaux|interrupteurs`), comptées et
+  filtrées sur ce qui est déjà lu (aucun appel de plus). Règles : `lib/admin/journal.ts` (`auditFamily`,
+  `journalDays`, `journalReading`). Une action inconnue reste visible sous « Tous », dans aucune famille.
+- **`/admin/support`** : phrase-relevé (« Rien à traiter… » / « 1 suppression arrêtée, 2 comptes suspendus. », rouge
+  s'il y a une suppression arrêtée), puis : **Messages** (lien vers la boîte Gmail filtrée, `SUPPORT_INBOX_HREF` ;
+  aucun compteur, Kairo ne garde pas les messages ; la limite du formulaire en une phrase, `SUPPORT_RATE` = la règle
+  `('support', 5, 3600)` de la 240, recopiée faute de lecture gardée et tenue par un test qui relit la migration) ;
+  **Trouver un compte** (la recherche de la palette, `admin_account_search`, à la saisie seulement, par
+  `findAccountsAction` qui dit un échec au lieu de le montrer comme « aucun compte » ; puis « Écrire »,
+  « Ses messages », la fiche, et « Autres gestes… » qui ouvre la palette sur ce compte : pas de second moteur) ;
+  **Suppressions de compte** (`DeletionsList`, les arrêtées d'abord) ; **Comptes suspendus** (raison, date,
+  « Rendre l'accès… » : aperçu, confirmation, journal, par `admin_account_unblock`) ; **Gestes récents** (les 8
+  derniers de la famille « comptes » : mois offerts, suspensions, vues lecture seule, suppressions) et « Tout le
+  journal ». **Deux appels en parallèle** au chargement : `admin_health()` et `admin_audit_recent(100)`. Règles :
+  `lib/admin/support-page.ts`. Si `admin_health` manque (avant la 248) ou échoue, la page tient : une phrase par bloc.
+- **Chargeurs** : `lib/admin/server-pages.ts` (`loadJournal`, `loadSupport`), à part de `server.ts`. Une lecture en
+  échec rend `null` et une phrase à l'écran, jamais un écran cassé ; `loading.tsx` montre l'en-tête et une ossature
+  (`components/admin/page-wait.tsx`, la même pour les deux pages).
+- **Y aller, sans nouvel onglet** : palette ⌘K (« Aller à Support », « Aller à Journal ») ; « Ce matin » › ligne
+  Support › « Ouvrir Support » (le lien Gmail y reste) ; Comptes › pli « Journal » › « Tout le journal » ; Santé ›
+  « Voir dans Support » sous les deux blocs. `AdminHeader` s'affiche sans onglet courant (`current` facultatif).
+- **Ce que la refonte sidebar devra déplacer** : les deux entrées dans la navigation (et retirer ces quatre liens
+  d'appoint), les blocs suppressions / suspendus de Santé et le pli Journal de Comptes (doublons assumés d'ici là).
+
 ### Registre des comptes (migration 246, lecture seule, appliquée en prod le 11/12)
 
 `admin_accounts_money()` : une ligne par compte compté (hors propriétaire et robot interne), avec la part
@@ -303,6 +340,12 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
   Playwright sans fenêtre 1440 et 390 sur les cinq onglets, la fiche et la palette : débordement, console, liens
   support, parcours, travaux empilés, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-5/`). Tests purs :
   `admin-support`, `admin-funnel`, `admin-health`, `admin-palette`.
+- Pages Support et Journal (admin v3) : le même banc avec `KAIRO_SIM_TRACE=1` et
+  `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-v3-pages/bench/check_pages.py` (gestes inventés au journal ; 1440 et 390 :
+  appels comptés par la passerelle, Support 2 et Journal 1 ; 11 px, cibles de 44 px, aucun identifiant à l'écran ;
+  non-propriétaire et visiteur sans session → page introuvable, aucun appel ; « Rendre l'accès » en trois temps ;
+  chargement, erreur de lecture, plafond des 100, état vide ; captures dans `docs/plans/admin-v3-pages/`). Tests purs :
+  `admin-journal`, `admin-support-page`, `admin-palette`.
 - Pli des travaux (IA et Santé) : le même banc avec `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-ia-deps/jobs_fold_check.py`.
 - Santé et ⌘K : `docs/plans/admin-lot-4/bench/run.sh` (même banc, données de santé inventées ; Playwright sans fenêtre
   1440 et 390 : débordement, console, interrupteur et rejouer de bout en bout, parcours clavier de la palette, focus
