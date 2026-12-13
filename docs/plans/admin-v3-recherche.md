@@ -17,7 +17,7 @@ sont fictifs. Contrôle : `python3 docs/plans/admin-v3-refs/check.py`.
 
 Dix-sept lignes : seize produits dont la sidebar a été lue, et un contre-exemple. Trois niveaux de preuve :
 **code** (constantes lues au commit), **mesure** (démo publique ouverte sans compte, dimensions relevées
-dans le DOM), **doc** (texte et images officiels ; pas de dimension).
+dans le DOM), **doc** (textes, images et vidéos officiels, billets signés ; pas de dimension).
 
 | Référence | Preuve | Pourquoi elle compte ici | Capture |
 | --- | --- | --- | --- |
@@ -69,8 +69,8 @@ Largeurs en px, ouverte / repliée. Les colonnes « tables, détail » et « vid
 | shadcn/ui | 256 / 48 ; tiroir 288 | groupes à libellé (32 de haut, texte 12) | pastille de 20, chiffres à chasse fixe, masquée en rail | 3 modes (hors écran, rail, fixe), 3 variantes (collée, flottante, encastrée) ; cookie de 7 jours | `⌘B` | libres | hors composant | entrée 32, 28 ou 48 | hors composant | squelette de ligne fourni | tiroir sous 768 |
 | Plausible | pas de sidebar | barre du haut ; une sidebar seulement dans les réglages (une douzaine d'entrées, « Back to stats ») | sans objet | sans objet | n.t. | sans objet | lien de retour, titre | entrée 36 | n.t. | n.t. | menu déroulant sous 1024 |
 
-Repères qui en sortent : ouverte de 208 à 256 px (220 mesuré chez Mercury) ; rail de 45 à 70 px ; entrée de
-30 à 40 px, 32 le plus souvent ; tiroir de 220 à 288 px ; rupture à 768 ou 1024 px. La sidebar de l'app
+Repères qui en sortent : ouverte de 208 à 256 px (220 mesuré chez Mercury) ; rail de 45 à 70 px ; entrée par
+défaut de 30 à 40 px, 32 le plus souvent ; tiroir de 220 à 288 px ; rupture entre 768 et 1024 px. La sidebar de l'app
 Kairo (216 px, rail de 56, entrée de 38, texte 13,5) est dans ces fourchettes : rien à recalibrer.
 
 ## 3. Ce qui revient partout, ce qui distingue les meilleures
@@ -336,29 +336,29 @@ du bas [CA1, PA1].
 
 ### C. « L'arbre » : l'entrée active déplie ses pages
 
-Principe : la sidebar porte deux niveaux ; l'entrée active montre ses vues ou ses parties, chacune avec son
-adresse et, s'il le faut, son compte. S'inspire de Mercury et Polar (sous-entrées sous l'entrée active)
+Principe : la sidebar porte deux niveaux et remplace les puces de vues et les pages qui défilent : l'entrée
+active montre ses vues ou ses parties, chacune avec son adresse et, s'il le faut, son compte. S'inspire de Mercury et Polar (sous-entrées sous l'entrée active)
 [ME2, PO3], de Clerk (une section, ses pages) [CL1], de Stripe (les vues qu'on garde sous la main) [ST1].
 
 ```
-1440                                                            390
-┌────────────────┬─────────────────────────────────────────┐   ┌──────────────────────┐
-│ Kairo · Admin  │ Comptes · Paiement refusé     [Exporter]│   │ ☰ Paiement refusé    │
-│ ⌕ Chercher  ⌘K │ 1 compte, à relancer avant vendredi.    │   │ 1 compte, à relancer…│
-│ ▣ Vue d'ens.   │ ┌─────────────────────────────────────┐ │   │ compte A · refusé    │
-│ ◍ Comptes      │ │ compte A · Pro mensuel · refusé     │ │   └──────────────────────┘
-│    Tous     42 │ └─────────────────────────────────────┘ │   ☰ ouvre le tiroir en plein
-│    Payants  12 │                                         │   écran : l'arbre entier, la
-│    Offerts   3 │                                         │   section courante dépliée.
-│    Refusé    1 │                                         │   Deux touchers pour une vue.
-│    Inactifs  2 │                                         │
-│ € Argent     1 │                                         │
-│ ✦ IA         3 │                                         │
-│ ♥ Santé      ● │                                         │
-│ ✉ Support      │                                         │
-│ ≡ Journal      │                                         │
-│ ← Kairo      ◐ │                                         │
-└────────────────┴─────────────────────────────────────────┘
+1440                                                            390, fermé puis ouvert (☰)
+┌────────────────┬─────────────────────────────────────────┐   ┌───────────────────┐ ┌───────────────────┐
+│ Kairo · Admin  │ Comptes · Paiement refusé     [Exporter]│   │ ☰ Paiement refusé │ │ ✕ Kairo · Admin   │
+│ ⌕ Chercher  ⌘K │ 1 compte, à relancer avant vendredi.    │   │ 1 compte, à       │ │ ▣ Vue d'ensemble  │
+│ ▣ Vue d'ens.   │ ┌─────────────────────────────────────┐ │   │ relancer avant    │ │ ◍ Comptes         │
+│ ◍ Comptes      │ │ compte A · Pro mensuel · refusé     │ │   │ vendredi.         │ │    Tous        42 │
+│    Tous     42 │ └─────────────────────────────────────┘ │   │                   │ │    Payants     12 │
+│    Payants  12 │                                         │   │ compte A          │ │    Offerts      3 │
+│    Offerts   3 │                                         │   │ Pro mensuel       │ │    Refusé       1 │
+│    Refusé    1 │                                         │   │ refusé            │ │    Inactifs     2 │
+│    Inactifs  2 │                                         │   │                   │ │ € Argent        1 │
+│ € Argent     1 │                                         │   │                   │ │ ✦ IA            3 │
+│ ♥ Santé      ● │                                         │   │                   │ │ ♥ Santé         ● │
+│ ✉ Support      │                                         │   │                   │ │ ✉ Support         │
+│ ≡ Journal      │                                         │   │                   │ │ ≡ Journal         │
+│ ← Kairo      ◐ │                                         │   │                   │ │ ← Kairo           │
+└────────────────┴─────────────────────────────────────────┘   └───────────────────┘ └───────────────────┘
+                                                                tiroir en plein écran : deux touchers pour une vue.
 ```
 
 - **Largeur** : 240 px, rail de 56 px (les sous-entrées passent dans une bulle au survol du pictogramme).
@@ -380,12 +380,16 @@ vrais problèmes (la longueur de Santé, le pouce au téléphone) mais au prix d
 navigation et de libellés au plancher de lisibilité. C résout l'adressage des vues, qui n'est pas un
 problème aujourd'hui (les puces du registre sont déjà dans l'adresse), et coûte des requêtes.
 
-De C, je prends le dépliage **pour Santé seulement** : sous l'entrée active, ses trois parties (Tâches,
+Au labo, les trois directions sont montrées pures ; ce qui suit n'est qu'une variante de A, à montrer à
+côté. De C, je prends le dépliage **pour Santé seulement** : sous l'entrée active, ses trois parties (Tâches,
 Interrupteurs, Base) comme ancres de la même page, sans nouvelle route ni compte. De B, je prends le
 **sommaire en puces collantes** en tête de Santé au téléphone, où la sidebar n'est qu'un rail. Le reste de A
 tel quel.
 
 ### Ce que le labo doit faire trancher par Ben
+
+À vérifier dans les trois avant de les montrer : des cibles d'au moins 44 px au téléphone (le rail de l'app
+est à 42 × 38).
 
 1. **Au téléphone : rail, barre du bas ou tiroir ?** A (le rail de 64 px de l'app : tout visible, un
    sixième de la largeur perdu), B (quatre entrées sous le pouce, 56 px de hauteur pris), C (tout l'écran
@@ -403,11 +407,12 @@ tel quel.
 **Ce qui existe.** Chaque page d'admin est rendue à la demande et fait de un à trois appels en parallèle :
 Vue d'ensemble 3, Comptes 3, Argent 2, IA 3, Santé 2, la fiche 2 (`lib/admin/server.ts`). Le client garde
 une page 30 secondes (`staleTimes`). `admin_overview()` est l'appel le moins cher : un aller-retour, de
-l'ordre de 60 ms et 3 Ko compressés sur le banc de `docs/ADMIN.md` (jeu de données fictif). Il donne déjà
+l'ordre de 60 ms et 3 Ko compressés sur le banc de `docs/ADMIN.md` (base de test, pas la prod). Il donne déjà
 presque tout ce qu'une sidebar veut savoir (`lib/admin/morning.ts`, `readOverview`) : paiements refusés,
 travaux en échec et bloqués, état du contrôle horaire, dernière recherche d'offres, mode sobre, dépense
-d'IA. Il ne donne pas : les tâches en retard une à une, les suppressions arrêtées, les comptes suspendus
-(ceux-là ne sont que dans `admin_health`).
+d'IA. Il donne aussi le nombre de comptes suspendus (clé `blocked` de la 245, que `readOverview` ne lit pas
+encore). Il ne donne pas : les tâches en retard une à une, ni les suppressions arrêtées (elles ne sont que
+dans `admin_health`).
 
 **Recommandation : la sidebar lit `admin_overview()`, une fois, dans la mise en page.**
 
@@ -430,8 +435,8 @@ Ce que cela demande à l'étape 3, sans migration :
   périodique : une pastille en retard d'une minute ne coûte rien à un fondateur seul ;
 - garder le préchargement à l'intention de l'app (survol de 80 ms, focus, appui) sur les liens de la
   sidebar, jamais à l'apparition : c'est lui qui rend le clic instantané. Son coût est celui de la page
-  visée (de 1 à 3 appels), borné par les 30 secondes de garde : au pire une douzaine d'appels si l'on
-  survole les six autres entrées dans la même demi-minute.
+  visée (de 1 à 3 appels), borné par les 30 secondes de garde : au pire 13 appels si l'on survole
+  les six autres entrées dans la même demi-minute.
 
 **À ne pas faire.** Un appel par pastille (Cal.com en fait un pour la sienne [CA2] : acceptable pour une,
 pas pour quatre). Appeler `admin_health` depuis la mise en page pour donner une pastille à Support : il est
