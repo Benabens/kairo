@@ -28,12 +28,19 @@ describe("rankActions : actions de la palette", () => {
         "Aller à Argent",
         "Aller à IA",
         "Aller à Santé",
+        "Aller à Support",
+        "Aller à Journal",
       ],
     );
   });
 
   it("« off » : « Offrir un mois à … » (début du libellé) avant tout le reste", () => {
     assert.equal(p.rankActions("off", null)[0].key, "gift");
+  });
+
+  it("« journal » et « support » trouvent leur page", () => {
+    assert.deepEqual(p.rankActions("journal", null).map((a) => a.key), ["go:journal"]);
+    assert.deepEqual(p.rankActions("support", null).map((a) => a.key), ["go:support"]);
   });
 
   it("sans casse ni accents : « sante » trouve « Aller à Santé »", () => {
@@ -132,6 +139,9 @@ describe("planAction : aperçu, refus, navigation", () => {
   it("ouvrir la fiche et aller à un onglet : une navigation, sans aperçu", () => {
     assert.deepEqual(p.planAction("open", LEA, { billing: true }), { kind: "go", href: "/admin/comptes?compte=u-lea" });
     assert.deepEqual(p.planAction("go:sante", null, { billing: true }), { kind: "go", href: "/admin/sante" });
+    // Admin v3 : les deux pages sans onglet s'atteignent d'ici.
+    assert.deepEqual(p.planAction("go:support", null, { billing: true }), { kind: "go", href: "/admin/support" });
+    assert.deepEqual(p.planAction("go:journal", null, { billing: true }), { kind: "go", href: "/admin/journal" });
   });
 });
 
