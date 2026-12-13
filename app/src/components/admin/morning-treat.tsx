@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { replayJobAction } from "@/app/admin/actions";
-import type { TreatItem } from "@/lib/admin/morning";
+import { ADMIN_HREF, type TreatItem } from "@/lib/admin/morning";
 
 /** Le temps de lire « Remis en file. » avant que la ligne quitte la file. */
 const DONE_PAUSE_MS = 900;
@@ -101,6 +101,7 @@ export function MorningTreat({ items, readAt, readTime, supportHref }: { items: 
       <p className="adm-support">
         <span className="adm-support-k">Support</span>
         <span>Les messages du formulaire « Un souci, une idée ? » arrivent dans ta boîte Gmail.</span>
+        <Link href={ADMIN_HREF.support}>Ouvrir Support</Link>
         <a href={supportHref} target="_blank" rel="noopener noreferrer">
           Voir les messages <span aria-hidden="true">↗</span>
           <span className="sr-only"> dans Gmail (nouvel onglet)</span>

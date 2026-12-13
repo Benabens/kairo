@@ -6,6 +6,7 @@
  * suit sans recharger la page) ; la fiche ouverte depuis la liste se lit par une action serveur, en
  * deux appels, et reste en mémoire le temps de la page. Clavier : j / k, Entrée, Échap.
  */
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ago, eur } from "@/lib/admin/admin-core";
@@ -24,6 +25,7 @@ import {
   type RegistryState,
   type SortKey,
 } from "@/lib/admin/accounts";
+import { ADMIN_HREF } from "@/lib/admin/morning";
 import { formatDateTime } from "@/lib/format";
 import { readAccountPanelAction } from "@/app/admin/comptes/actions";
 import { AccountPanelView } from "./account-panel";
@@ -402,6 +404,9 @@ export function AccountsRegistry({
               ))}
             </ol>
           )}
+          <p className="acc-journal-all">
+            <Link href={ADMIN_HREF.journal}>Tout le journal</Link>
+          </p>
         </details>
       </div>
 
