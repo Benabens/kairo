@@ -1,0 +1,84 @@
+import Link from "next/link";
+import { filterJournal, journalDays, journalHref, journalReading, journalViews, readJournalView } from "@/lib/admin/journal";
+import { adminSupabase } from "@/lib/admin/server";
+import { loadJournal } from "@/lib/admin/server-pages";
+import { AdminHeader } from "@/components/admin/admin-tabs";
+import "@/styles/admin-comptes.css";
+import "@/styles/admin-pages.css";
+
+export const metadata = { title: "Journal · Administration" };
+export const dynamic = "force-dynamic";
+
+/**
+ * Journal (admin v3) : les gestes d'admin en page entière, du plus récent au plus ancien, un bloc par
+ * jour. Un seul appel (`admin_audit_recent`, 100 gestes au plus : la phrase de tête le dit, pas de
+ * pagination). La vue (`?vue=`) filtre ce qui est déjà lu : aucun appel de plus que la page elle-même.
+ */
+export default async function AdminJournalPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sb = await adminSupabase();
+  const now = new Date();
+  const view = readJournalView((await searchParams).vue);
+  const rows = await loadJournal(sb);
+
+  if (!rows) {
+    return (
+      <main className="adm adm-page-col">
+        <AdminHeader title="Journal" sub="Heures de Zurich." />
+        <p className="adm-reading is-warn" role="alert">
+          Le journal n’a pas pu être lu. Recharge la page dans un instant : rien n’est perdu, chaque geste reste inscrit en base.
+        </p>
+      </main>
+    );
+  }
+
+  const shown = filterJournal(rows, view);
+  const days = journalDays(shown, now);
+
+  return (
+    <main className="adm adm-page-col">
+      <AdminHeader title="Journal" sub="Heures de Zurich." />
+
+      <p className="adm-reading" role="status">
+        {journalReading(rows.length, shown.length, view)}
+      </p>
+
+      {rows.length > 0 ? (
+        <nav className="acc-views jr-views" aria-label="Familles de gestes">
+          {journalViews(rows).map((v) => (
+            <Link key={v.key} href={journalHref(v.key)} className="acc-view" aria-current={v.key === view ? "true" : undefined} scroll={false}>
+              {v.label} <span className="acc-view-n">{v.count}</span>
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+
+      {days.map((day) => (
+        <section key={day.day} className="adm-am-sect jr-day" aria-labelledby={`jr-${day.day}`}>
+          <div className="adm-am-head">
+            <h2 id={`jr-${day.day}`}>{day.label}</h2>
+            <span>
+              {day.lines.length} {day.lines.length > 1 ? "gestes" : "geste"}
+            </span>
+          </div>
+          <ol className="jr-lines">
+            {day.lines.map((line) => (
+              <li key={line.key}>
+                <time dateTime={line.at} title={line.full}>
+                  {line.time}
+                </time>
+                <span className="jr-what">{line.text}</span>
+                {line.target?.href ? (
+                  <Link href={line.target.href} className="jr-who">
+                    {line.target.label}
+                  </Link>
+                ) : line.target ? (
+                  <span className="jr-who adm-quiet">{line.target.label}</span>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </main>
+  );
+}

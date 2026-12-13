@@ -14,13 +14,16 @@ import { ago, eur, jobTrouble, spendProjection, USD_PER_EUR, usdToEurCents, usd,
 /** Variation sur une période : la même forme que `admin-core › DayFigures`. */
 export type DayDelta = DayFigures;
 
-/** Les adresses de l'administration, partagées avec les onglets (components/admin/admin-tabs.tsx). */
+/** Les adresses de l'administration, partagées avec les onglets (components/admin/admin-tabs.tsx).
+ *  Support et Journal (admin v3) n'ont pas d'onglet : la palette, « Ce matin », Comptes et Santé y mènent. */
 export const ADMIN_HREF = {
   matin: "/admin",
   comptes: "/admin/comptes",
   argent: "/admin/argent",
   ia: "/admin/ia",
   sante: "/admin/sante",
+  support: "/admin/support",
+  journal: "/admin/journal",
 } as const;
 
 export interface Morning {

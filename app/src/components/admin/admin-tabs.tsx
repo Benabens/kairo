@@ -12,8 +12,9 @@ export const ADMIN_TABS = [
 
 export type AdminTab = (typeof ADMIN_TABS)[number]["key"];
 
-/** En-tête d'un onglet : son titre, une ligne de contexte, puis les onglets. */
-export function AdminHeader({ title, sub, current }: { title: string; sub?: React.ReactNode; current: AdminTab }) {
+/** En-tête d'une page : son titre, une ligne de contexte, puis les onglets. Sans `current` (Support et
+ *  Journal, admin v3 : des pages sans onglet), les cinq onglets restent là pour revenir, aucun n'est courant. */
+export function AdminHeader({ title, sub, current }: { title: string; sub?: React.ReactNode; current?: AdminTab }) {
   return (
     <header className="adm-head adm-head-tabs">
       <div className="adm-title">

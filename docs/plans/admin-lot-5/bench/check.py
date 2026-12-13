@@ -88,9 +88,11 @@ def wide_elements(page: Page) -> list[str]:
 
 def matin_checks(page: Page, w: int) -> None:
     support = page.locator(".adm-support")
-    href = support.locator("a").first.get_attribute("href") or ""
+    # Admin v3 : la ligne mène d'abord à /admin/support ; le lien Gmail est le seul à ouvrir un nouvel onglet.
+    gmail = support.locator("a[target=_blank]")
+    href = gmail.first.get_attribute("href") or ""
     check(f"Ce matin : Support → boîte Gmail filtrée sur le sujet ({w})", href == SUPPORT_INBOX, href)
-    check(f"Ce matin : Support s’ouvre dans un nouvel onglet ({w})", support.locator("a").first.get_attribute("target") == "_blank")
+    check(f"Ce matin : Gmail s’ouvre dans un nouvel onglet, et lui seul ({w})", gmail.count() == 1)
     check(f"Ce matin : pas de chiffre d’activation en tête ({w})", "activation" not in page.locator("main").inner_text().lower())
 
 

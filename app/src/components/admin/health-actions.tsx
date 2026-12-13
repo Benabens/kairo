@@ -10,7 +10,8 @@ import { replayJobsAction, setSwitchAction, type ActionResult } from "@/app/admi
 import { switchPreview, whenLabel, type FailureGroup, type SwitchRow } from "@/lib/admin/health";
 import { replayPlan } from "@/lib/admin/palette";
 
-function Confirm({
+/** Un geste en trois temps : le bouton déplie l'aperçu, « Confirmer » lance l'action (qui journalise). */
+export function Confirm({
   label,
   preview,
   confirm,

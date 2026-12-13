@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { baseMargin, healthReading, queueTone, SENTRY_ISSUES_URL } from "@/lib/admin/health";
+import { ADMIN_HREF } from "@/lib/admin/morning";
 import { adminSupabase, loadHealth } from "@/lib/admin/server";
 import { AdminHeader } from "@/components/admin/admin-tabs";
 import { FailureGroups, SwitchList } from "@/components/admin/health-actions";
@@ -81,6 +83,11 @@ export default async function AdminHealthPage() {
             <span>en cours ou arrêtées</span>
           </div>
           <DeletionsList list={health.support?.deletions ?? null} now={now} />
+          <p className="hs-note">
+            <Link className="hs-out hs-more" href={ADMIN_HREF.support}>
+              Voir dans Support
+            </Link>
+          </p>
         </section>
 
         <section className="adm-am-sect" aria-labelledby="hs-blocked">
@@ -89,6 +96,11 @@ export default async function AdminHealthPage() {
             <span>et leur raison</span>
           </div>
           <BlockedList list={health.support?.blocked ?? null} now={now} />
+          <p className="hs-note">
+            <Link className="hs-out hs-more" href={ADMIN_HREF.support}>
+              Voir dans Support
+            </Link>
+          </p>
         </section>
       </div>
 

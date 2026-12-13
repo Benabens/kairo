@@ -28,7 +28,15 @@ export interface PaletteAction {
   needsAccount: boolean;
 }
 
-const TAB_LABELS: Record<Tab, string> = { matin: "Ce matin", comptes: "Comptes", argent: "Argent", ia: "IA", sante: "Santé" };
+const TAB_LABELS: Record<Tab, string> = {
+  matin: "Ce matin",
+  comptes: "Comptes",
+  argent: "Argent",
+  ia: "IA",
+  sante: "Santé",
+  support: "Support",
+  journal: "Journal",
+};
 
 /** Libellé d'une action sur un compte : « Offrir un mois à … », ou nommée par l'adresse. */
 const ON_ACCOUNT: Record<"open" | "write" | "messages" | "gift" | "view" | "block" | "unblock", string> = {
