@@ -1,0 +1,584 @@
+{
+  "checks": [
+    {
+      "name": "/admin/support s’ouvre au propriétaire (support-1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "Support : 2 appels, en parallèle, rien de plus (1440)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_health"
+    },
+    {
+      "name": "/admin/support sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support : aucun identifiant technique à l’écran (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : plancher de 11 px (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : cinq onglets, aucun courant (1440)",
+      "ok": true,
+      "detail": "5 onglets, 0 courant ; 5"
+    },
+    {
+      "name": "Support : phrase-relevé (1440)",
+      "ok": true,
+      "detail": "1 suppression arrêtée, 1 suppression en cours, 1 compte suspendu."
+    },
+    {
+      "name": "Support : messages → boîte Gmail filtrée, nouvel onglet (1440)",
+      "ok": true,
+      "detail": "https://mail.google.com/mail/u/0/#search/subject%3A%22Un%20souci%2C%20une%20id%C3%A9e%22"
+    },
+    {
+      "name": "Support : suppressions, l’arrêtée d’abord (1440)",
+      "ok": true,
+      "detail": "Suppressions de compte · en cours ou arrêtées · ines.petit@example.org · lancée par toi · il y a 2 j Arrêtée · chloe.leroy@example.org · demandée par la personne · il y a 5 min En cours ·  · Arrêtée : relance-la depuis l"
+    },
+    {
+      "name": "Support : une suppression mène à la fiche (1440)",
+      "ok": true,
+      "detail": "/admin/comptes…"
+    },
+    {
+      "name": "Support : compte suspendu, sa raison, son geste (1440)",
+      "ok": true,
+      "detail": "Comptes suspendus · et leur raison · noah.durand@example.org · « paiements contestés » · mar. 8 déc. à 16:01 · Rendre l’accès…"
+    },
+    {
+      "name": "Support : gestes récents, comptes seulement, 8 au plus (1440)",
+      "ok": true,
+      "detail": "8 lignes · Vue lecture seule fermée · lea.martin@example.org · aujourd’hui à 15:56"
+    },
+    {
+      "name": "Support : « Tout le journal » → /admin/journal (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Support : limite du formulaire en une phrase (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Support : trouver un compte → sa fiche, lui écrire (1440)",
+      "ok": true,
+      "detail": "mailto:lea.martin@example.org"
+    },
+    {
+      "name": "Support : résultats sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "Support : « Autres gestes… » ouvre la palette sur ce compte (1440)",
+      "ok": true,
+      "detail": "Actions rapides · Compte lea.martin@example.org · Retirer · Actions · Ouvrir la fiche de lea.martin@example.org · Écrire à lea.martin@example.org · Voir les mes"
+    },
+    {
+      "name": "/admin/journal s’ouvre au propriétaire (journal-1440)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "Journal : 1 appel (1440)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent"
+    },
+    {
+      "name": "/admin/journal sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal : aucun identifiant technique à l’écran (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : plancher de 11 px (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : cinq onglets, aucun courant (1440)",
+      "ok": true,
+      "detail": "5 onglets, 0 courant ; 5"
+    },
+    {
+      "name": "Journal : phrase de tête (1440)",
+      "ok": true,
+      "detail": "17 gestes au journal, du plus récent au plus ancien."
+    },
+    {
+      "name": "Journal : quatre vues comptées (1440)",
+      "ok": true,
+      "detail": "Tous 17 · Comptes 12 · Travaux 3 · Interrupteurs 2"
+    },
+    {
+      "name": "Journal : un bloc par jour, aujourd’hui en tête (1440)",
+      "ok": true,
+      "detail": "Aujourd’hui · Hier · vendredi 11 décembre · jeudi 10 décembre · mardi 8 décembre · samedi 5 décembre · vendredi 4 décembre · jeudi 3 décembre · mardi 1 décembre"
+    },
+    {
+      "name": "Journal : heure à l’écran, date entière en infobulle (1440)",
+      "ok": true,
+      "detail": "15:56 · dimanche 13 décembre 2026 à 15:56"
+    },
+    {
+      "name": "Journal : le compte mène à sa fiche (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Journal : un compte supprimé se dit, sans lien (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Journal : ?vue=travaux filtre et le dit (1440)",
+      "ok": true,
+      "detail": "Travaux 3 · 3 lignes · 3 travaux rejoués."
+    },
+    {
+      "name": "Journal : les vues s’atteignent au clavier, focus visible (1440)",
+      "ok": true,
+      "detail": "solid 2px"
+    },
+    {
+      "name": "Ce matin : la ligne Support mène à /admin/support (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ce matin : le lien Gmail est resté (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Comptes : le pli Journal mène à /admin/journal (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Comptes : pli ouvert sans débordement (1440)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "Santé : deux liens « Voir dans Support », les blocs restent (1440)",
+      "ok": true,
+      "detail": "2 liens"
+    },
+    {
+      "name": "Santé : sans débordement (1440)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "palette : « Aller à Support » ouvre /admin/support (1440)",
+      "ok": true,
+      "detail": "/admin/support"
+    },
+    {
+      "name": "palette : « Aller à Journal » ouvre /admin/journal (1440)",
+      "ok": true,
+      "detail": "/admin/journal"
+    },
+    {
+      "name": "/admin/support s’ouvre au propriétaire (support-390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "Support : 2 appels, en parallèle, rien de plus (390)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_health"
+    },
+    {
+      "name": "/admin/support sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support : aucun identifiant technique à l’écran (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : plancher de 11 px (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : cibles de 44 px au téléphone (390)",
+      "ok": true,
+      "detail": "pointeur tactile=True ; "
+    },
+    {
+      "name": "/admin/support : cinq onglets, aucun courant (390)",
+      "ok": true,
+      "detail": "5 onglets, 0 courant ; 5"
+    },
+    {
+      "name": "Support : phrase-relevé (390)",
+      "ok": true,
+      "detail": "1 suppression arrêtée, 1 suppression en cours, 1 compte suspendu."
+    },
+    {
+      "name": "Support : messages → boîte Gmail filtrée, nouvel onglet (390)",
+      "ok": true,
+      "detail": "https://mail.google.com/mail/u/0/#search/subject%3A%22Un%20souci%2C%20une%20id%C3%A9e%22"
+    },
+    {
+      "name": "Support : suppressions, l’arrêtée d’abord (390)",
+      "ok": true,
+      "detail": "Suppressions de compte · en cours ou arrêtées · ines.petit@example.org · lancée par toi · il y a 2 j Arrêtée · chloe.leroy@example.org · demandée par la personne · il y a 5 min En cours ·  · Arrêtée : relance-la depuis l"
+    },
+    {
+      "name": "Support : une suppression mène à la fiche (390)",
+      "ok": true,
+      "detail": "/admin/comptes…"
+    },
+    {
+      "name": "Support : compte suspendu, sa raison, son geste (390)",
+      "ok": true,
+      "detail": "Comptes suspendus · et leur raison · noah.durand@example.org · « paiements contestés » · mar. 8 déc. à 16:01 · Rendre l’accès…"
+    },
+    {
+      "name": "Support : gestes récents, comptes seulement, 8 au plus (390)",
+      "ok": true,
+      "detail": "8 lignes · Vue lecture seule fermée · lea.martin@example.org · aujourd’hui à 15:56"
+    },
+    {
+      "name": "Support : « Tout le journal » → /admin/journal (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Support : limite du formulaire en une phrase (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Support : trouver un compte → sa fiche, lui écrire (390)",
+      "ok": true,
+      "detail": "mailto:lea.martin@example.org"
+    },
+    {
+      "name": "Support : résultats sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "Support : « Autres gestes… » ouvre la palette sur ce compte (390)",
+      "ok": true,
+      "detail": "Actions rapides · Compte lea.martin@example.org · Retirer · Actions · Ouvrir la fiche de lea.martin@example.org · Écrire à lea.martin@example.org · Voir les mes"
+    },
+    {
+      "name": "/admin/journal s’ouvre au propriétaire (journal-390)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "Journal : 1 appel (390)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent"
+    },
+    {
+      "name": "/admin/journal sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal : aucun identifiant technique à l’écran (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : plancher de 11 px (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : cibles de 44 px au téléphone (390)",
+      "ok": true,
+      "detail": "pointeur tactile=True ; "
+    },
+    {
+      "name": "/admin/journal : cinq onglets, aucun courant (390)",
+      "ok": true,
+      "detail": "5 onglets, 0 courant ; 5"
+    },
+    {
+      "name": "Journal : phrase de tête (390)",
+      "ok": true,
+      "detail": "17 gestes au journal, du plus récent au plus ancien."
+    },
+    {
+      "name": "Journal : quatre vues comptées (390)",
+      "ok": true,
+      "detail": "Tous 17 · Comptes 12 · Travaux 3 · Interrupteurs 2"
+    },
+    {
+      "name": "Journal : un bloc par jour, aujourd’hui en tête (390)",
+      "ok": true,
+      "detail": "Aujourd’hui · Hier · vendredi 11 décembre · jeudi 10 décembre · mardi 8 décembre · samedi 5 décembre · vendredi 4 décembre · jeudi 3 décembre · mardi 1 décembre"
+    },
+    {
+      "name": "Journal : heure à l’écran, date entière en infobulle (390)",
+      "ok": true,
+      "detail": "15:56 · dimanche 13 décembre 2026 à 15:56"
+    },
+    {
+      "name": "Journal : le compte mène à sa fiche (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Journal : un compte supprimé se dit, sans lien (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Journal : ?vue=travaux filtre et le dit (390)",
+      "ok": true,
+      "detail": "Travaux 3 · 3 lignes · 3 travaux rejoués."
+    },
+    {
+      "name": "Journal : les vues s’atteignent au clavier, focus visible (390)",
+      "ok": true,
+      "detail": "solid 2px"
+    },
+    {
+      "name": "Ce matin : la ligne Support mène à /admin/support (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ce matin : le lien Gmail est resté (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Comptes : le pli Journal mène à /admin/journal (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Comptes : pli ouvert sans débordement (390)",
+      "ok": true,
+      "detail": "['a.acc-view', 'span.acc-view-n', 'a.acc-view', 'span.acc-view-n', 'a.acc-view']"
+    },
+    {
+      "name": "Santé : deux liens « Voir dans Support », les blocs restent (390)",
+      "ok": true,
+      "detail": "2 liens"
+    },
+    {
+      "name": "Santé : sans débordement (390)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "palette : « Aller à Support » ouvre /admin/support (390)",
+      "ok": true,
+      "detail": "/admin/support"
+    },
+    {
+      "name": "palette : « Aller à Journal » ouvre /admin/journal (390)",
+      "ok": true,
+      "detail": "/admin/journal"
+    },
+    {
+      "name": "non-propriétaire : /admin/support → 404, rien de lu",
+      "ok": true,
+      "detail": "404 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/journal → 404, rien de lu",
+      "ok": true,
+      "detail": "404 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/journal?vue=comptes → 404, rien de lu",
+      "ok": true,
+      "detail": "404 · appels admin : []"
+    },
+    {
+      "name": "sans session : /admin/support fermé",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "sans session : /admin/journal fermé",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "Rendre l’accès : l’aperçu dit ce qui va se passer, rien n’est écrit",
+      "ok": true,
+      "detail": "Le compte retrouve Kairo dès sa prochaine page. L’action s’inscrit au journal.\n\nRendre l’a · suspendus=1"
+    },
+    {
+      "name": "Rendre l’accès : confirmé, écrit et journalisé",
+      "ok": true,
+      "detail": "« Accès rendu. » · suspendus=0 · au journal=2"
+    },
+    {
+      "name": "Rendre l’accès : la page se relit (phrase, liste, gestes récents)",
+      "ok": true,
+      "detail": "1 suppression arrêtée, 1 suppression en cours. · Accès rendu · noah.durand@example.org · aujourd’hui à 16:02"
+    },
+    {
+      "name": "/admin/journal : ossature pendant la lecture, puis la page à la même place",
+      "ok": true,
+      "detail": "avant {'h': 78, 'r': 187.8125, 't': 5} · après {'h': 78, 'r': 187.8125, 't': 5}"
+    },
+    {
+      "name": "/admin/support : ossature pendant la lecture, puis la page à la même place",
+      "ok": true,
+      "detail": "avant {'h': 78, 'r': 187.8125, 't': 5} · après {'h': 78, 'r': 187.8125, 't': 5}"
+    },
+    {
+      "name": "aucune erreur console sur tout le parcours",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Journal illisible : une phrase, la page tient",
+      "ok": true,
+      "detail": "·  · Ce matin · Comptes · Argent · IA · Santé ·  · Le journal n’a pas pu être lu. Recharge la page dans un instant : rien n’est perdu, chaque geste reste inscrit en base."
+    },
+    {
+      "name": "Journal illisible : la phrase porte la couleur d’alerte",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "Support illisible : une phrase par bloc, Gmail et la recherche restent",
+      "ok": true,
+      "detail": "Les suppressions et les comptes suspendus n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "Journal : au-delà de 100 gestes, la page le dit et s’arrête à 100",
+      "ok": true,
+      "detail": "Les 100 derniers gestes, du plus récent au plus ancien. Les plus anciens ne s’affichent pas ici. · 100 lignes"
+    },
+    {
+      "name": "Journal : 100 lignes sans débordement",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Support : aucun geste de support parmi les 100 derniers, la phrase le dit",
+      "ok": true,
+      "detail": "Aucun geste de support parmi les 100 derniers gestes du journal ; les plus anciens ne se lisent plus ici."
+    },
+    {
+      "name": "Support vide : chaque bloc le dit en une phrase (1440)",
+      "ok": true,
+      "detail": "Rien à traiter sur les comptes : aucune suppression en cours, aucun compte suspendu."
+    },
+    {
+      "name": "Journal vide : une phrase, ni vues ni blocs (1440)",
+      "ok": true,
+      "detail": "Aucun geste pour l’instant. Offrir un mois, suspendre un compte, rejouer un travail ou couper un interrupteur s’inscrit ici."
+    },
+    {
+      "name": "Support vide : chaque bloc le dit en une phrase (390)",
+      "ok": true,
+      "detail": "Rien à traiter sur les comptes : aucune suppression en cours, aucun compte suspendu."
+    },
+    {
+      "name": "Journal vide : une phrase, ni vues ni blocs (390)",
+      "ok": true,
+      "detail": "Aucun geste pour l’instant. Offrir un mois, suspendre un compte, rejouer un travail ou couper un interrupteur s’inscrit ici."
+    },
+    {
+      "name": "aucune erreur console sur les états limites",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "calls": {
+    "support-1440": {
+      "admin": [
+        "rpc/admin_audit_recent",
+        "rpc/admin_health"
+      ],
+      "all": [
+        "rpc/kairo_is_owner",
+        "rpc/admin_audit_recent",
+        "rpc/admin_health",
+        "levier",
+        "mail_gmail",
+        "person",
+        "rpc/mail_gmail_slots",
+        "rpc/reseau_bundle",
+        "rpc/shell_bundle",
+        "mail_message"
+      ]
+    },
+    "journal-1440": {
+      "admin": [
+        "rpc/admin_audit_recent"
+      ],
+      "all": [
+        "rpc/kairo_is_owner",
+        "rpc/admin_audit_recent",
+        "levier",
+        "mail_gmail",
+        "person",
+        "rpc/mail_gmail_slots",
+        "rpc/reseau_bundle",
+        "rpc/shell_bundle",
+        "mail_message"
+      ]
+    },
+    "support-390": {
+      "admin": [
+        "rpc/admin_audit_recent",
+        "rpc/admin_health"
+      ],
+      "all": [
+        "rpc/kairo_is_owner",
+        "rpc/admin_audit_recent",
+        "rpc/admin_health",
+        "levier",
+        "mail_gmail",
+        "person",
+        "rpc/mail_gmail_slots",
+        "rpc/reseau_bundle",
+        "rpc/shell_bundle",
+        "mail_message"
+      ]
+    },
+    "journal-390": {
+      "admin": [
+        "rpc/admin_audit_recent"
+      ],
+      "all": [
+        "rpc/kairo_is_owner",
+        "rpc/admin_audit_recent",
+        "levier",
+        "mail_gmail",
+        "person",
+        "rpc/mail_gmail_slots",
+        "rpc/reseau_bundle",
+        "rpc/shell_bundle",
+        "mail_message"
+      ]
+    }
+  }
+}
