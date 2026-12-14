@@ -27,8 +27,12 @@ Qu'un entretien entier vive dans sa fiche (`/entretiens/<id>`) et s'y lise bien,
 
 Ouvert aux comptes abonnés par défaut (`KAIRO_REFERENCE_PUBLIC=0` sur `kairo-llm-worker` coupe, `docs/LLM-ROUTING.md`) ; **40 réponses par mois et par compte abonné** (`interview_references_per_month`), chiffre à confirmer par Ben.
 
-## Reste à faire / état
+## État au 15/12/2026 : en prod
 
-Voir la fin de `docs/CHANTIERS.md` (entrée « Entretien complet dans la fiche »).
+- Migration **249** appliquée le 15/12 (transaction, contrôle relu : RLS + `paywall` sur les trois tables, `anon` sans droit, catalogue d'export à 86 tables sans aucun « copilote »). Elle reprend les phrases de l'export écrites par la 234, passée après la 241 en prod.
+- PR #274 (tout le chantier) et #275 (`corriger` : rétablir un mot déformé par la reconnaissance, l'export d'origine gardant ce qui a été entendu) fusionnées ; app, `kairo-llm-worker` et `kairo-mcp` (Railway) déployés.
+- Entretien Infosys du 09/12 importé : 3 questions en exercices, 35 répliques, 8 moments, 112 mots rétablis, 55 paroles écartées ; ses 3 réponses de référence écrites (Haiku 5.5, abonnement) ; Notes ramenées à leur partie courte (ancienne version : `~/Documents/Infosys-interview-2026-12-09/Notes-Kairo-avant-le-2026-12-15.md`).
 
-Critère de fin : l'entretien Infosys importé en prod par l'outil MCP, affiché selon ces choix, Notes ramenées à leur partie courte ; CI MCP verte, vérif locale App et Scraper écrite dans la PR.
+Reste :
+- **Ben** : confirmer le quota de 40 réponses de référence par mois et par compte abonné.
+- **Mac** : `com.ben.kairo-llm-worker` tourne avec le code d'avant (lancé le 12/12) ; tant qu'il n'est pas redémarré, il prend une demande de réponse de référence du propriétaire avant le worker des captures et la ferme (« kind inconnu »). `launchctl kickstart -k gui/$(id -u)/com.ben.kairo-llm-worker`. L'autodéploiement ne relance que le worker des captures.
