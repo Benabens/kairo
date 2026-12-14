@@ -1,10 +1,11 @@
-"""Vérifications du banc admin lot 5 : Playwright SANS fenêtre, 1440 et 390, les cinq onglets, la fiche et la palette.
+"""Vérifications du banc admin lot 5 : Playwright SANS fenêtre, 1440 et 390, les cinq pages du lot, la fiche et la palette.
 
 Chaque page : 200 au propriétaire, 0 erreur console, 0 débordement horizontal, une capture pleine page.
-Puis : la ligne Support de Ce matin (boîte Gmail filtrée sur le vrai sujet), le parcours des inscrits
+Puis : la ligne Support de la vue d'ensemble (une seule sortie, vers Support : le lien Gmail filtré sur le
+vrai sujet y vit depuis l'admin v3, vérifié par check_pages.py), le parcours des inscrits
 (étapes en mots, barres, tableau par semaine), la table des travaux empilée à 390, la fiche (« Écrire »
 et « Voir ses messages »), la palette (« Écrire à … » → lien, sans rien écrire). Non-propriétaire → 404
-sur les cinq onglets. Captures et rapport dans docs/plans/admin-lot-5/. Lancé par run.sh.
+sur les cinq adresses (les sept : docs/plans/admin-v3-shell/bench/check_shell.py). Captures et rapport dans docs/plans/admin-lot-5/. Lancé par run.sh.
 """
 
 from __future__ import annotations
@@ -88,12 +89,12 @@ def wide_elements(page: Page) -> list[str]:
 
 def matin_checks(page: Page, w: int) -> None:
     support = page.locator(".adm-support")
-    # Admin v3 : la ligne mène d'abord à /admin/support ; le lien Gmail est le seul à ouvrir un nouvel onglet.
-    gmail = support.locator("a[target=_blank]")
-    href = gmail.first.get_attribute("href") or ""
-    check(f"Ce matin : Support → boîte Gmail filtrée sur le sujet ({w})", href == SUPPORT_INBOX, href)
-    check(f"Ce matin : Gmail s’ouvre dans un nouvel onglet, et lui seul ({w})", gmail.count() == 1)
-    check(f"Ce matin : pas de chiffre d’activation en tête ({w})", "activation" not in page.locator("main").inner_text().lower())
+    # Admin v3, sidebar : la ligne garde UNE sortie, vers Support ; le lien Gmail (filtré sur le sujet) vit dans Support.
+    links = support.locator("a")
+    href = links.first.get_attribute("href") or ""
+    check(f"Vue d’ensemble : la ligne Support a une seule sortie, vers Support ({w})", links.count() == 1 and href == "/admin/support", f"{links.count()} lien(s) · {href}")
+    check(f"Vue d’ensemble : la ligne Support n’ouvre aucun nouvel onglet ({w})", support.locator("a[target=_blank]").count() == 0)
+    check(f"Vue d’ensemble : pas de chiffre d’activation en tête ({w})", "activation" not in page.locator("main").inner_text().lower())
 
 
 def argent_checks(page: Page, w: int) -> None:
@@ -234,7 +235,7 @@ def main() -> int:
         for key in ("matin", "comptes", "argent", "ia", "sante"):
             resp = page.goto(f"{APP}{PAGES[key]}", wait_until="networkidle")
             check(f"non-propriétaire : {PAGES[key]} → 404", bool(resp) and resp.status == 404, str(resp.status if resp else None))
-        check("non-propriétaire : pas de palette", page.locator(".apal-open").count() == 0)
+        check("non-propriétaire : ni palette ni barre", page.locator(".apal-open, .adm-side, .adm-bar").count() == 0)
         ctx.close()
         browser.close()
     (OUT / "bench-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
