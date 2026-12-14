@@ -30,9 +30,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REFUSED: ActionResult = { ok: false, message: "Accès réservé." };
 const FAILED: ActionResult = { ok: false, message: "L’action n’a pas abouti. Réessaie dans un instant." };
 
-function refreshAccount(): void {
-  revalidatePath("/admin");
-  revalidatePath("/admin/comptes");
+/** Après un geste : toute l'administration se relit, mise en page comprise (les pastilles de la barre). */
+function refreshAdmin(): void {
+  revalidatePath("/admin", "layout");
 }
 
 export async function replayJobAction(jobId: string): Promise<ActionResult> {
@@ -66,7 +66,7 @@ export async function replayJobsAction(jobIds: string[]): Promise<ActionResult> 
     }
   }
   if (counts.error) logEvent("warn", "admin.replay_many_failed", { n: counts.error });
-  revalidatePath("/admin/sante");
+  refreshAdmin();
   const n = counts.requeued ?? 0;
   const done = (counts.not_replayable ?? 0) + (counts.not_found ?? 0);
   const rest = [
@@ -89,7 +89,7 @@ export async function setSwitchAction(name: string, enabled: boolean): Promise<A
     logEvent("warn", "admin.switch_failed", { code: error.code });
     return error.code === "PGRST202" ? { ok: false, message: "La base ne sait pas encore couper un interrupteur d’ici." } : FAILED;
   }
-  revalidatePath("/admin/sante");
+  refreshAdmin();
   return { ok: true, message: enabled ? "Rallumé. Effet en une minute au plus." : "Coupé. Effet en une minute au plus." };
 }
 
@@ -132,7 +132,7 @@ export async function blockAccountAction(userId: string, reason: string): Promis
     logEvent("warn", "admin.block_failed", { code: error.code });
     return FAILED;
   }
-  refreshAccount();
+  refreshAdmin();
   if (data === "not_allowed") return { ok: false, message: "Ce compte ne peut pas être suspendu." };
   if (data === "not_found") return { ok: false, message: "Ce compte n’existe plus." };
   return { ok: true, message: "Accès suspendu. Le compte n’entre plus dans Kairo et plus aucune IA ne tourne pour lui." };
@@ -147,7 +147,7 @@ export async function unblockAccountAction(userId: string): Promise<ActionResult
     logEvent("warn", "admin.unblock_failed", { code: error.code });
     return FAILED;
   }
-  refreshAccount();
+  refreshAdmin();
   return data === "unblocked" ? { ok: true, message: "Accès rendu." } : { ok: true, message: "Ce compte n’était pas suspendu." };
 }
 
@@ -183,7 +183,7 @@ export async function giftMonthsAction(userId: string, rawMonths: number): Promi
   let logged = await record();
   if (logged.error) logged = await record();
   if (logged.error) logEvent("error", "admin.gift_audit_failed", { code: logged.error.code });
-  refreshAccount();
+  refreshAdmin();
   const end = until ? ` jusqu’au ${new Date(until).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : "";
   const how = result.mode === "extend" ? "la prochaine échéance est repoussée d’autant" : "abonnement offert, il s’arrête seul à son terme";
   const unlogged = logged.error ? " Le journal n’a pas pu l’inscrire : note-le à la main." : "";
@@ -222,11 +222,10 @@ export async function deleteAccountAction(userId: string, typedEmail: string): P
   if (!out.ok) {
     logEvent("warn", "admin.delete_failed", { step: out.step, status: out.status });
     await sb.rpc("admin_audit_record", { p_action: "account_delete", p_user: userId, p_detail: { result: "failed", step: out.step } });
-    refreshAccount();
+    refreshAdmin();
     return { ok: false, message: `La suppression s’est arrêtée ${DELETE_STOPPED_AT[out.step]} : le compte existe toujours. Réessaie dans un moment.` };
   }
-  revalidatePath("/admin");
-  revalidatePath("/admin/comptes");
+  refreshAdmin();
   return {
     ok: true,
     message: out.mailed ? "Compte supprimé. La personne a reçu l’e-mail de confirmation." : "Compte supprimé. L’e-mail de confirmation n’est pas parti : préviens la personne.",

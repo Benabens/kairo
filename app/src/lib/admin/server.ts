@@ -273,11 +273,16 @@ export async function loadMorning(sb: SupabaseClient): Promise<AdminMorning> {
 }
 
 /** La vue d'ensemble seule (onglets IA et Santé). */
-export async function loadOverview(sb: SupabaseClient): Promise<unknown> {
+/**
+ * La vue d'ensemble (`admin_overview`), UNE fois par rendu : la mise en page (pastilles de la barre) et la
+ * page qui la lit (Vue d'ensemble, Argent, IA) partagent le même appel (`cache()` de React, clé = le client
+ * du propriétaire, lui-même unique par rendu). La barre n'ajoute donc jamais plus d'un appel à une page.
+ */
+export const loadOverview = cache(async (sb: SupabaseClient): Promise<unknown> => {
   const r = await sb.rpc("admin_overview");
   if (r.error) throw new Error(r.error.message);
   return r.data;
-}
+});
 
 /** Les travaux en échec (14 jours) ou bloqués, tous comptes. */
 export async function loadJobs(sb: SupabaseClient): Promise<JobRow[]> {
