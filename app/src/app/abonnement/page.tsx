@@ -6,7 +6,6 @@ import { AccountExportButton } from "@/components/billing/account-export-button"
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { EntryFrame } from "@/components/onboarding/entry";
-import { panelOf } from "@/components/onboarding/entry-hero/copy";
 import { checkoutClosedReason } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
 import { serverHasAccess, serverOnboarded } from "@/lib/data-server";
@@ -94,12 +93,9 @@ function PaidScreen({ email, renewsOn }: { email: string; renewsOn: string | nul
 export default async function SubscribePage({
   searchParams,
 }: {
-  searchParams: Promise<{ billing?: string; etat?: string; panel?: string }>;
+  searchParams: Promise<{ billing?: string; etat?: string }>;
 }) {
-  const { billing, etat, panel } = await searchParams;
-  // Labo entree-hero (`?panel=1..5`) : la carte tient sur un écran, à côté du panneau. Sans le
-  // paramètre, la page ne change pas.
-  const compact = panelOf(panel) !== null;
+  const { billing, etat } = await searchParams;
   const back = billing === "success" || billing === "cancel" ? billing : null;
 
   let input: PaywallInput;
@@ -159,16 +155,12 @@ export default async function SubscribePage({
                 Chaque jour, {LIMITS.llm_scores_per_day} offres notées par l&apos;IA. Le pipeline, les relances et le Réseau sont sans
                 limite.
               </p>
-              {compact ? (
-                <details className="paywall-legal">
-                  <summary>
-                    Renouvellement automatique, résiliable à tout moment. <span>Rétractation et conditions</span>
-                  </summary>
-                  <Terms />
-                </details>
-              ) : (
+              <details className="paywall-legal">
+                <summary>
+                  Renouvellement automatique, résiliable à tout moment. <span>Rétractation et conditions</span>
+                </summary>
                 <Terms />
-              )}
+              </details>
             </>
           ) : null}
           {view.backToApp ? (
@@ -176,36 +168,18 @@ export default async function SubscribePage({
               <Link href="/">Retour à Kairo</Link>
             </p>
           ) : null}
-          {compact ? (
-            <section className="paywall-account paywall-account-compact" aria-label="Ton compte">
-              <p>
-                Connecté avec <b>{email}</b>
-              </p>
-              <div className="paywall-account-links">
-                <AccountExportButton className="paywall-link" />
-                <a className="paywall-link" href="/auth/signout">Se déconnecter</a>
-                <a className="paywall-link" href={CONTACT_MAIL}>Aide</a>
-                <DeleteAccountSection email={email} compact />
-              </div>
-              <GmailRevoke />
-            </section>
-          ) : (
-            <>
-              <section className="paywall-account" aria-labelledby="paywall-account-title">
-                <h2 id="paywall-account-title">Ton compte</h2>
-                <p>
-                  Connecté avec <b>{email}</b>
-                </p>
-                <div className="paywall-actions">
-                  <AccountExportButton />
-                  <a className="btn btn-ghost" href="/auth/signout">Se déconnecter</a>
-                </div>
-                <GmailRevoke />
-                <p>Une question&nbsp;: écris à <a href={CONTACT_MAIL}>{CONTACT_EMAIL}</a>.</p>
-              </section>
-              <DeleteAccountSection email={email} />
-            </>
-          )}
+          <section className="paywall-account paywall-account-compact" aria-label="Ton compte">
+            <p>
+              Connecté avec <b>{email}</b>
+            </p>
+            <div className="paywall-account-links">
+              <AccountExportButton className="paywall-link" />
+              <a className="paywall-link" href="/auth/signout">Se déconnecter</a>
+              <a className="paywall-link" href={CONTACT_MAIL}>Aide</a>
+              <DeleteAccountSection email={email} compact />
+            </div>
+            <GmailRevoke />
+          </section>
           <LegalFooter entry />
         </div>
       </main>

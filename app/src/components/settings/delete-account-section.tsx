@@ -11,7 +11,7 @@ import { AccountExportButton } from "@/components/billing/account-export-button"
 
 const sameAddress = (typed: string, email: string) => typed.trim().toLowerCase() === email.trim().toLowerCase();
 
-/** `compact` (page d'abonnement, labo entree-hero) : fermée, la section n'est qu'un lien. */
+/** `compact` (page d'abonnement) : fermée, la section n'est qu'un lien. */
 export function DeleteAccountSection({ email, compact = false }: { email: string | null; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");

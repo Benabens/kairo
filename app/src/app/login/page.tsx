@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { EntryFrame } from "@/components/onboarding/entry";
+import { bgOf } from "@/components/onboarding/entry-hero/copy";
 import { signupOpen } from "@/lib/access";
 import { attributionFromParams } from "@/lib/attribution";
 import { safeNextPath } from "@/lib/auth-link";
@@ -39,7 +40,7 @@ export default async function LoginPage({
   const attribution = open ? attributionFromParams(params) : null;
 
   return (
-    <EntryFrame stage="login">
+    <EntryFrame stage="login" bg={bgOf(typeof params.bg === "string" ? params.bg : null)}>
       <main className="login-wrap">
         <div className="login-card panel">
           <div>

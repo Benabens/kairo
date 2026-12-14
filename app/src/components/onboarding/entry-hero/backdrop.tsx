@@ -62,6 +62,3 @@ export function useBackdrop(load: () => Promise<Scene>, text: RefObject<HTMLElem
   return { canvas, live };
 }
 
-export function Backdrop({ canvas, className }: { canvas: RefObject<HTMLCanvasElement | null>; className?: string }) {
-  return <canvas ref={canvas} className={`eh-canvas ${className ?? ""}`} aria-hidden="true" />;
-}

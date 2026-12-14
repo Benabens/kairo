@@ -1,10 +1,11 @@
 /* ==========================================================================
-   Entrée façon hero — labo, round 4 (docs/plans/entree-hero.md).
-   Connexion `?bg=1..5`     : la carte en verre à gauche, le titre à droite, un fond plein écran
-                              (un shader par option, chargé après l'affichage, en fondu).
-   Abonnement `?panel=1..5` : la carte à gauche, un grand panneau sombre à droite qui montre ce
-                              que l'abonnement apporte (vrai HTML, données de démonstration).
-   Sans paramètre, aucune de ces règles ne s'applique (tout passe par .eh).
+   Entrée : la page d'abonnement, et les options de la connexion
+   (docs/plans/entree-hero.md, round 5).
+   .eh-abo   : le formulaire à gauche, le panneau « Aujourd'hui » à droite. La page
+               d'abonnement, et l'option 2 de la connexion.
+   .eh-verre : la carte en verre à gauche, le titre à droite, un fond plein écran.
+               Options 1 (scène de la landing), 3 (le produit), 4 (le visuel de Ben).
+   Sans `?bg=`, la page de connexion n'a aucun .eh : rien ici ne la touche.
    ========================================================================== */
 
 .onb-entry:has(.eh) { position: relative; isolation: isolate; overflow: clip; }
@@ -13,19 +14,22 @@
 
 .eh-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
 .eh-step { margin: 0; font-size: 1.2rem; color: var(--ink-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-.eh-canvas { opacity: 0; transition: opacity 1100ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
-.eh[data-live] .eh-canvas { opacity: 1; }
-.eh-canvas-page { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; display: block; }
-
-.eh-title { margin: 0; text-wrap: balance; font-weight: 600; letter-spacing: -0.045em; line-height: 0.96; }
-.eh-promise { margin: 22px 0 0; font-size: 1.6rem; line-height: 1.5; max-width: 40ch; text-wrap: pretty; }
+.eh-title { margin: 0; font-weight: 600; letter-spacing: -0.045em; line-height: 0.98; }
+.eh-promise { margin: 20px 0 0; font-size: 1.6rem; line-height: 1.5; max-width: 44ch; text-wrap: pretty; }
+.eh-demo {
+  margin: 0; font-size: 1.1rem; letter-spacing: 0.02em; color: oklch(92% 0.02 274 / 0.82);
+  padding: 4px 10px; border-radius: 999px; background: rgb(6 8 24 / 0.78); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
 
 .onb-entry:has(.eh) .login-card h1 { font-size: 2.8rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
 .onb-entry:has(.eh) .login-lede { font-size: 1.35rem; }
+/* Le pied légal sur deux lignes : des écarts, pas de point qui se retrouve seul en début de ligne. */
+.onb-entry:has(.eh) .legal-footer { gap: 2px 14px; justify-content: flex-start; }
+.onb-entry:has(.eh) .legal-footer .sep { display: none; }
 
 /* ---------- Connexion · la carte en verre, le titre à droite ---------- */
-.onb-entry:has(.eh-verre) { background: #04050a; }
+.onb-entry:has(.eh-verre) { background: #05060b; }
+.onb-entry:has([data-bg="1"]) { background: #070a07; } /* la couleur de départ de la scène */
 .onb-entry:has(.eh-verre) .onb-entry-grid {
   width: 100%; min-height: 100dvh; padding: 22px clamp(20px, 3.4vw, 56px) 40px; gap: 0 clamp(40px, 6vw, 110px);
   grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
@@ -33,25 +37,57 @@
   grid-template-areas: "head head" "form copy";
   align-items: center; justify-content: stretch;
 }
+.eh-full { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; display: block; pointer-events: none; }
+.eh-canvas { opacity: 0; transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1); }
+.eh[data-live] .eh-canvas { opacity: 1; }
 .eh-verre .eh-head { grid-area: head; align-self: start; }
-.eh-verre .eh-copy { grid-area: copy; justify-self: end; max-width: 760px; text-align: right; }
-.eh-verre .eh-title { font-size: clamp(5.2rem, 1.4rem + 5.4vw, 11rem); color: #f5f6ff; text-shadow: 0 2px 50px rgb(4 5 10 / 0.55); }
-.eh-verre .eh-promise { margin-left: auto; color: rgb(214 218 240 / 0.74); }
+.eh-verre .eh-step { color: rgb(226 230 244 / 0.66); }
+.eh-verre .eh-copy { grid-area: copy; align-self: start; justify-self: end; margin-top: clamp(28px, 7vh, 76px); text-align: left; }
+.eh-verre .eh-title { font-size: clamp(5rem, 1.6rem + 4.3vw, 9.6rem); color: #f6f7fb; }
+.eh-verre .eh-promise { color: rgb(220 225 240 / 0.8); text-wrap: balance; }
+.eh-verre[data-bg="1"] .eh-promise { color: rgb(240 246 241 / 0.94); } /* sur la lumière verte */
+.eh-verre .eh-demo { position: fixed; right: 20px; bottom: 18px; }
 
 /* Le verre : une coque fine (le cadre) et un cœur dépoli, deux bords concentriques. */
 .onb-entry:has(.eh-verre) .login-wrap {
   grid-area: form; align-self: center; width: 100%; padding: 6px; border-radius: 28px;
-  background: rgb(255 255 255 / 0.035);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 40px 100px -40px rgb(0 0 0 / 0.9);
+  background: rgb(255 255 255 / 0.045);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.09), inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 2px 6px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(0 0 0 / 0.5), 0 60px 120px -40px rgb(0 0 0 / 0.85);
 }
 .onb-entry:has(.eh-verre) .login-card {
-  border: 0; border-radius: 22px;
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02) 40%), rgb(10 11 20 / 0.55);
-  -webkit-backdrop-filter: blur(30px) saturate(1.45); backdrop-filter: blur(30px) saturate(1.45);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  border: 0; border-radius: 22px; background: rgb(12 14 20 / 0.66);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35); backdrop-filter: blur(28px) saturate(1.35);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.05);
 }
+/* Sur le verre, les gris de l'app manquent de contraste : textes secondaires éclaircis, champs posés en creux. */
+.onb-entry:has(.eh-verre) .login-card { --ink-3: rgb(214 219 234 / 0.76); --ink-4: rgb(206 212 228 / 0.66); }
+.onb-entry:has(.eh-verre) .login-card .field-in { background: rgb(3 4 8 / 0.42); border-color: rgb(255 255 255 / 0.13); }
+.onb-entry:has(.eh-verre) .login-card .btn-ghost { background: rgb(255 255 255 / 0.07); border-color: rgb(255 255 255 / 0.13); }
+.onb-entry:has(.eh-verre) .login-card .btn-ghost:hover { background: rgb(255 255 255 / 0.11); }
 
-/* ---------- Abonnement · la carte à gauche, le panneau à droite ---------- */
+/* 3 · le produit : l'image cale son cadrage, un voile tient le titre */
+.eh-shot { object-fit: cover; object-position: 50% 100%; }
+
+/* 4 · l'emplacement du visuel : deux voiles (la carte, le titre) par-dessus l'image ou la vidéo */
+.eh-slot > img, .eh-slot > video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.eh-slot::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgb(5 6 11 / 0.62), rgb(5 6 11 / 0.18) 42%, transparent 60%),
+    linear-gradient(200deg, rgb(5 6 11 / 0.6), transparent 55%);
+}
+.eh-slot[data-empty] { background: #0d0f15; }
+.eh-slot[data-empty]::after { display: none; }
+.eh-slot-note {
+  position: absolute; left: calc(clamp(20px, 3.4vw, 56px) + 420px + clamp(40px, 6vw, 110px)); right: clamp(20px, 3.4vw, 56px); bottom: 40px; top: 56%;
+  margin: 0; display: grid; place-content: center; gap: 4px; text-align: center; border-radius: 14px;
+  border: 1px dashed rgb(255 255 255 / 0.2); font-size: 1.3rem; color: rgb(220 225 240 / 0.7);
+}
+.eh-slot-note b { font-size: 1.5rem; font-weight: 600; color: #f0f2f8; }
+
+/* ---------- Le panneau à droite (abonnement, et connexion 2) ---------- */
 .onb-entry:has(.eh-abo) { background: oklch(12.5% 0.012 274); }
 .onb-entry:has(.eh-abo) .onb-entry-grid {
   width: 100%; height: 100dvh; min-height: 0; padding: 20px; gap: 0 20px;
@@ -74,16 +110,16 @@
 .paywall-legal summary { cursor: pointer; list-style: none; }
 .paywall-legal summary::-webkit-details-marker { display: none; }
 .paywall-legal summary span { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
-.paywall-legal summary span::after { content: " ▾"; display: inline-block; margin-left: 2px; }
-.paywall-legal[open] summary span::after { content: " ▴"; }
 .paywall-legal .login-hint { margin-top: 8px; }
 .paywall-account-compact { gap: 6px; padding-top: 12px; }
-.paywall-account-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.paywall-account-links { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+/* Boutons et liens sur la même ligne : même boîte, même base. */
+.paywall-account-links > :is(a, button) { display: inline-flex; align-items: center; margin: 0; line-height: 1.5; }
 .paywall-account-links > .set-sect { flex-basis: 100%; }
 .paywall-link {
   padding: 0; border: 0; background: none; font: inherit; font-size: 1.2rem; color: var(--ink-2); cursor: pointer;
   text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 3px;
-  min-height: 24px;
+  min-height: 24px; white-space: nowrap;
 }
 .paywall-link:hover { color: var(--ink); }
 .paywall-link:disabled { cursor: default; opacity: 0.7; }
@@ -107,134 +143,36 @@
 .eh-abo .eh-title { font-size: clamp(3.8rem, 0.6rem + 3.6vw, 6.8rem); color: oklch(98% 0.01 274); }
 .eh-abo-lede { margin: 14px 0 0; max-width: 40ch; font-size: 1.5rem; line-height: 1.45; color: oklch(90% 0.02 274 / 0.78); text-wrap: pretty; }
 .eh-abo-stage { position: relative; z-index: 1; flex: 1; min-height: 0; margin-top: clamp(22px, 3.4vh, 40px); }
-/* La fenêtre part de la marge et file jusqu'au bord droit du panneau (et sous son bord bas). */
-.eh-abo-stage > .eh-win { position: absolute; top: 0; left: clamp(28px, 3.6vw, 56px); right: 0; }
-.eh-abo-note {
-  position: absolute; z-index: 2; right: 16px; bottom: 14px; margin: 0;
-  font-size: 1.1rem; letter-spacing: 0.02em; color: oklch(92% 0.02 274 / 0.82);
-  padding: 4px 10px; border-radius: 999px; background: rgb(6 8 24 / 0.78); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-}
+/* La fenêtre part de la marge et file sous les bords droit et bas du panneau. */
+.eh-abo-stage > .eh-win { position: absolute; top: 0; bottom: 0; left: clamp(28px, 3.6vw, 56px); right: 0; }
+.eh-panel > .eh-demo { position: absolute; z-index: 2; right: 16px; bottom: 14px; }
 
-/* La fenêtre de l'app : même cadre pour les cinq panneaux. */
+/* L'écran « Aujourd'hui » */
 .eh-win {
-  overflow: hidden; border-radius: 14px 0 0 0; background: var(--bg-app); pointer-events: none; user-select: none;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.07), 0 40px 80px -24px rgb(2 4 18 / 0.8);
+  overflow: hidden; border-radius: 14px 0 0 0; pointer-events: none; user-select: none;
+  display: grid; grid-template-columns: 118px minmax(0, 1fr); background: var(--bg-app);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.09),
+    0 -10px 40px -10px rgb(2 4 18 / 0.5), 0 40px 80px -24px rgb(2 4 18 / 0.8);
 }
-.eh-win-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); background: var(--bg-side); }
-.eh-win-bar .eh-app-dots { padding: 0 6px 0 0; }
-.eh-win-bar b { font-size: 1.4rem; font-weight: 650; color: var(--ink); letter-spacing: -0.01em; }
-.eh-win-sub { font-size: 1.2rem; color: var(--ink-3); }
-.eh-app-dots { display: flex; gap: 6px; padding: 0 6px 14px; }
-.eh-app-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgb(255 255 255 / 0.14); }
-.eh-app-body { display: grid; gap: 2px; min-width: 0; }
+.eh-app-side { display: grid; align-content: start; gap: 2px; padding: 16px 10px; background: var(--bg-side); border-right: 1px solid var(--line-soft); }
+.eh-app-side > svg { margin: 0 8px 12px; }
+.eh-app-nav { padding: 6px 8px; border-radius: 7px; font-size: 1.2rem; color: var(--ink-3); white-space: nowrap; }
+.eh-app-nav[data-on] { background: var(--bg-inset); color: var(--ink); }
+.eh-app-main { min-width: 0; padding: 16px 0 0 18px; }
+.eh-app-head { margin: 0 0 14px; font-size: 1.9rem; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); }
+.eh-app-cols { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.eh-app-col { display: grid; gap: 12px; min-width: 0; }
+.eh-app-col + .eh-app-col { margin-right: 18px; }
+.eh-app-card { background: var(--bg-panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px 4px; min-width: 0; }
+.eh-app-h { margin: 0 0 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.eh-app-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.eh-app-body { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .eh-app-body b { font-size: 1.25rem; font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .eh-app-body > span { font-size: 1.1rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* 1 · Aujourd'hui */
-.eh-app-win { display: grid; grid-template-columns: 140px minmax(0, 1fr); background: var(--bg-canvas); }
-.eh-app-side { display: grid; align-content: start; gap: 2px; padding: 14px 10px; background: var(--bg-side); }
-.eh-app-nav { padding: 7px 8px; border-radius: 7px; font-size: 1.2rem; color: var(--ink-3); }
-.eh-app-nav[data-on] { background: var(--bg-inset); color: var(--ink); }
-.eh-app-main { padding: 18px 20px 22px; background: var(--bg-app); border-left: 1px solid var(--line-soft); }
-.eh-app-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
-.eh-app-head b { font-size: 2rem; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); }
-.eh-app-head span { font-size: 1.2rem; color: var(--ink-3); }
-.eh-app-cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
-.eh-app-card { background: var(--bg-panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 6px; }
-.eh-app-h { margin: 0 0 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
-.eh-app-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
-.eh-app-row-sm { grid-template-columns: minmax(0, 1fr) auto; }
-.eh-app-when { font-size: 1.2rem; font-weight: 600; color: var(--warn, var(--ink-2)); font-variant-numeric: tabular-nums; }
-
-/* 2 · Inbox : la note et ses raisons */
-.eh-chip { padding: 3px 10px; border-radius: 999px; font-size: 1.15rem; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line); }
-.eh-chip[data-on] { color: var(--ink); background: var(--bg-inset); }
-.eh-win-bar b + .eh-chip { margin-left: 8px; }
-.eh-inbox-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 14px 18px; border-top: 1px solid var(--line-soft); }
-.eh-win-bar + .eh-inbox-row { border-top: 0; }
-.eh-inbox-row .tile-38 { margin-top: 2px; }
-.eh-inbox-row .eh-app-body b { font-size: 1.35rem; }
-.eh-why { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
-.eh-why span { position: relative; padding-left: 14px; font-size: 1.15rem; color: var(--ink-2); white-space: nowrap; }
-.eh-why span::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 6px; height: 6px; border-radius: 50%; }
-.eh-why span[data-sign="plus"]::before { background: oklch(73% 0.14 150); }
-.eh-why span[data-sign="moins"]::before { background: oklch(78% 0.13 75); }
-.eh-inbox-row .score { margin-top: 2px; }
-
-/* 3 · Pipeline : une carte passe de « Candidaté » à « Entretien » */
-.eh-pipe-cols { --gap: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); padding: 16px; background: var(--bg-canvas); }
-.eh-pipe-col { display: grid; align-content: start; gap: 8px; min-width: 0; }
-.eh-pipe-h { display: flex; align-items: center; gap: 8px; margin: 0 2px 4px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
-.eh-pipe-h span { font-size: 1.1rem; font-weight: 500; color: var(--ink-4); font-variant-numeric: tabular-nums; }
-.eh-pipe-card { display: grid; gap: 4px; padding: 11px 12px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--line); min-width: 0; }
-.eh-pipe-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.eh-pipe-top b { font-size: 1.25rem; font-weight: 600; color: var(--ink); }
-.eh-pipe-role { font-size: 1.2rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.eh-pipe-meta { position: relative; font-size: 1.1rem; color: var(--ink-3); min-height: 1.5em; }
-.eh-pipe-move .eh-pipe-meta > span { position: absolute; inset: 0; white-space: nowrap; }
-.eh-pipe-apres { color: var(--accent-bright); opacity: 0; }
-/* La place qui attend la carte en « Entretien » : un pointillé qui s'allume quand elle arrive. */
-.eh-pipe-slot { background: none; border-style: dashed; border-color: transparent; animation: eh-pipe-slot 7s linear 0.8s infinite both; }
-.eh-pipe-slot > * { visibility: hidden; }
-@keyframes eh-pipe-slot { 0%, 20% { border-color: transparent; } 28%, 46% { border-color: var(--line-strong); } 52%, 100% { border-color: transparent; } }
-.eh-pipe-move { position: relative; z-index: 2; animation: eh-pipe-move 7s cubic-bezier(0.65, 0, 0.35, 1) 0.8s infinite both; }
-.eh-pipe-move .eh-pipe-avant { animation: eh-pipe-avant 7s linear 0.8s infinite both; }
-.eh-pipe-move .eh-pipe-apres { animation: eh-pipe-apres 7s linear 0.8s infinite both; }
-@keyframes eh-pipe-move {
-  0%, 18% { transform: none; box-shadow: none; }
-  26% { transform: translate(0, -6px) rotate(-1.5deg); box-shadow: 0 18px 30px -12px rgb(0 0 0 / 0.6); }
-  44% { transform: translate(calc(100% + var(--gap)), -6px) rotate(1deg); box-shadow: 0 18px 30px -12px rgb(0 0 0 / 0.6); }
-  52%, 88% { transform: translate(calc(100% + var(--gap)), 0); box-shadow: none; opacity: 1; }
-  94% { transform: translate(calc(100% + var(--gap)), 0); opacity: 0; }
-  95% { transform: none; opacity: 0; }
-  100% { transform: none; opacity: 1; }
-}
-@keyframes eh-pipe-avant { 0%, 46% { opacity: 1; } 50%, 96% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes eh-pipe-apres { 0%, 48% { opacity: 0; } 52%, 94% { opacity: 1; } 96%, 100% { opacity: 0; } }
-
-/* 4 · Kairo dans Claude */
-.eh-chat { background: oklch(17% 0.006 70); }
-.eh-chat .eh-win-bar { background: oklch(15% 0.006 70); border-color: rgb(255 255 255 / 0.06); }
-.eh-chat-body { display: grid; gap: 12px; padding: 20px 22px 28px; }
-.eh-msg { margin: 0; font-size: 1.35rem; line-height: 1.5; color: oklch(92% 0.01 70); }
-.eh-msg p { margin: 0; }
-.eh-msg-me { justify-self: end; max-width: 80%; padding: 9px 14px; border-radius: 14px; background: oklch(25% 0.008 70); }
-.eh-msg-ai ol { margin: 6px 0; padding-left: 20px; display: grid; gap: 3px; }
-.eh-msg-ai b { font-weight: 600; color: oklch(97% 0.01 70); }
-.eh-msg-ai em { font-style: normal; font-variant-numeric: tabular-nums; color: oklch(80% 0.11 150); margin-left: 4px; font-weight: 600; }
-.eh-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 1.15rem; color: oklch(72% 0.01 70); font-family: var(--font-mono); }
-.eh-tool span { padding: 2px 8px; border-radius: 6px; background: oklch(24% 0.03 274); color: oklch(85% 0.07 274); font-size: 1.1rem; }
-.eh-tool span:not(:first-child) { margin-left: 8px; }
-.eh-chat-body > * { animation: eh-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.eh-chat-body > :nth-child(2) { animation-delay: 350ms; }
-.eh-chat-body > :nth-child(3) { animation-delay: 800ms; }
-.eh-chat-body > :nth-child(4) { animation-delay: 1500ms; }
-.eh-chat-body > :nth-child(5) { animation-delay: 1850ms; }
-.eh-chat-body > :nth-child(6) { animation-delay: 2300ms; }
-@keyframes eh-rise { from { opacity: 0; transform: translateY(10px); } }
-
-/* 5 · L'e-mail du jour, thème « Nuit » (emails/src/tokens.ts) */
-.eh-mail { background: #050507; }
-.eh-mail-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 14px 20px; border-bottom: 1px solid #23252a; background: #0c0d10; }
-.eh-mail-from { font-size: 1.2rem; color: #8b8d95; }
-.eh-mail-from b { color: #eff0f3; font-weight: 600; }
-.eh-mail-subj { grid-row: 2; font-size: 1.35rem; color: #eff0f3; font-weight: 550; }
-.eh-mail-when { grid-row: 1 / 3; grid-column: 2; align-self: center; font-size: 1.15rem; color: #8b8d95; font-variant-numeric: tabular-nums; }
-.eh-mail-body { margin: 18px 22px 0; padding: 22px 24px; border-radius: 12px 12px 0 0; background: #0c0d10; box-shadow: inset 0 0 0 1px #23252a; }
-.eh-mail-title { margin: 0; font-size: 2rem; font-weight: 650; letter-spacing: -0.02em; color: #eff0f3; }
-.eh-mail-why { margin: 6px 0 0; font-size: 1.25rem; color: #b8bac0; }
-.eh-mail-h { margin: 18px 0 4px; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8b8d95; }
-.eh-mail-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #23252a; }
-.eh-mail-row .eh-app-body b { color: #eff0f3; }
-.eh-mail-row .eh-app-body > span { color: #8b8d95; }
-.eh-mail-score { justify-self: start; min-width: 34px; padding: 3px 0; border-radius: 6px; text-align: center; font-size: 1.2rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.eh-mail-score[data-tier="hi"] { color: #54c57a; background: rgb(84 197 122 / 0.12); }
-.eh-mail-score[data-tier="mid"] { color: #6aaaea; background: rgb(106 170 234 / 0.12); }
-.eh-mail-score[data-tier="low"] { color: #eaae57; background: rgb(234 174 87 / 0.12); }
-.eh-mail-score[data-tier="min"] { color: #ef6567; background: rgb(239 101 103 / 0.12); }
-.eh-mail-days { font-size: 1.2rem; font-weight: 650; color: #ecad59; font-variant-numeric: tabular-nums; }
-.eh-mail-cta { display: inline-block; margin-top: 18px; padding: 10px 18px; border-radius: 8px; background: #4a55cb; color: #f9fbff; font-size: 1.3rem; font-weight: 600; }
-.eh-mail-foot { margin: 16px 0 0; font-size: 1.1rem; color: #8b8d95; }
+.eh-app-when { flex: none; min-width: 30px; text-align: right; font-size: 1.15rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.eh-app-state { flex: none; padding: 3px 9px; border-radius: 999px; font-size: 1.1rem; color: var(--ink-2); background: var(--bg-inset); }
+.eh-app-state[data-ok] { color: oklch(80% 0.13 152); background: oklch(60% 0.13 152 / 0.16); }
 
 /* ---------- Écrans d'ordinateur bas (1280×800) : on resserre sans rien retirer ---------- */
 @media (min-width: 961px) and (max-height: 820px) {
@@ -252,10 +190,11 @@
   /* Connexion : le titre en haut, la carte juste dessous ; le bouton reste dans le premier écran. */
   .onb-entry:has(.eh-verre) .onb-entry-grid {
     min-height: 100dvh; padding: 14px 16px 32px; gap: 0;
-    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto;
-    grid-template-areas: "head" "copy" "form"; align-content: start;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "head" "copy" "form" "demo";
   }
-  .eh-verre .eh-copy { justify-self: start; text-align: left; margin: 30px 0 22px; }
+  .eh-verre .eh-copy { justify-self: start; margin: 26px 0 22px; }
+  .onb-entry:has(.eh-verre) .login-wrap { max-width: 480px; }
   .eh-verre .eh-title { font-size: 4.2rem; }
   .eh-verre .eh-promise { display: none; }
   .onb-entry:has(.eh-verre) .login-wrap { padding: 5px; border-radius: 24px; }
@@ -275,16 +214,12 @@
   .eh-abo .eh-title { font-size: 3.4rem; }
   .eh-abo-lede { font-size: 1.35rem; }
   .eh-abo-stage { margin-top: 20px; }
-  .eh-abo-stage > .eh-win { left: 22px; right: auto; width: 620px; }
-  .eh-abo-note { right: 12px; bottom: 12px; }
+  .eh-abo-stage > .eh-win { left: 22px; right: auto; width: max(640px, 100% - 22px); }
+  .eh-panel > .eh-demo { right: 12px; bottom: 12px; }
+  .eh-verre .eh-demo { position: static; grid-area: demo; place-self: end; margin-top: 14px; }
+  .eh-slot-note { left: 16px; right: 16px; top: auto; bottom: 16px; padding: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .eh-canvas { transition: none; }
-  .eh-chat-body > * { animation: none; }
-  /* La carte est déjà arrivée en « Entretien ». */
-  .eh-pipe-move, .eh-pipe-move .eh-pipe-avant, .eh-pipe-move .eh-pipe-apres, .eh-pipe-slot { animation: none; }
-  .eh-pipe-move { transform: translate(calc(100% + var(--gap)), 0); }
-  .eh-pipe-move .eh-pipe-avant { opacity: 0; }
-  .eh-pipe-move .eh-pipe-apres { opacity: 1; }
 }

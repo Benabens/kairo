@@ -116,6 +116,36 @@ Raycast, Handhold, Linear ; PR #236 en brouillon. Critère de fin : tout ça vé
   à peine en 390 (pas de place à droite de la carte : limite du concept, dite à Ben). Abonnement : le panneau
   joue le rôle de l'aperçu produit de Linear ; le 4 (Kairo dans Claude) est l'argument que personne d'autre n'a.
 
+## Round 5 (14/12) : l'abonnement est choisi, connexion refaite avec des sources de qualité (`PROMPT-ENTREE-HERO-5.md`)
+Choix de Ben : abonnement = panneau 1 « Aujourd'hui » sur la base Handhold sombre (décidé). Connexion = aucun des
+5 fonds (« des trucs quali, tout était cheap là »). Plus aucun shader imité à la main.
+1. `/abonnement` : la mise en page Handhold sombre + Aujourd'hui devient la page, sans paramètre ; panneaux 2 à 5
+   et ancienne carte longue supprimés.
+2. Connexion, `?bg=1..4` (Actuel sans paramètre) :
+   1 la scène du hero de la landing (`production/hero.js` de `origin/landing-polish`, reprise telle quelle : lame, bille,
+   studio, soie ; seul l'hôte est neuf, sans la rivière ni la lueur) ;
+   2 la même page que l'abonnement ;
+   3 la vraie UI (capture de l'app en démo) sur une dalle rendue dans Blender / Cycles (lumière, profondeur de champ,
+   arête, ombres vraies), livrée en image : aucun JS ;
+   4 l'emplacement pour un visuel de Ben (image ou vidéo) + `entree-hero-prompts-visuels.md`.
+3. Captures avec le vrai GPU (Chrome for Testing, `--headless=new --use-angle=metal` : M3 Pro, sans fenêtre),
+   côte à côte avec Raycast et Handhold ; toute option jugée cheap est refaite ou retirée.
+4. Labo « Connexion » seul, poids, 0 erreur console, 1440 / 1280 / 390, mouvement réduit, tsc / eslint / tests,
+   design-critique, PR #236 à jour en brouillon. Rien fusionné, rien déployé.
+
+**État (15/12) : fait, attend le choix de Ben pour la connexion.**
+
+| `?bg=` | Option | Poids en plus | Verdict |
+|---|---|---|---|
+| 1 | Le hero de la landing | 140 Ko de JS gzip (three + scène), après la carte | Pas cheap. Le vert de la landing côtoie le bouton pervenche de l'app. |
+| 2 | La même page que l'abonnement | environ 1 Ko | Pas cheap, sobre. Moins marquant que 1 et 3. |
+| 3 | Le produit en majesté | image de 42 Ko (1440), 75 Ko (2560), 26 Ko (téléphone) | Pas cheap. À refaire quand l'écran Aujourd'hui change (`scripts/entree-visuel/rendre.sh`, 2 min). |
+| 4 | Le visuel de Ben | 0 Ko (vide) | Pas jugeable sans visuel. Prompts : `entree-hero-prompts-visuels.md`. |
+
+Non mesuré au calme : la fluidité de l'option 1 (Mac à 36 de charge : 21 images/s, contre 24-26 pour la landing en ligne
+et 27 pour la page actuelle, sans scène, au même moment). À refaire avant une mise en ligne.
+Quand Ben a choisi : supprimer les autres options, `?bg=` et `BGS`, et `EntryAside` si l'actuel part.
+
 ## Servir le labo (local seulement)
 1. `cd app && env -u NODE_ENV DEV_SKIP_AUTH=true npm run build` puis
    `DEV_SKIP_AUTH=true NODE_ENV=production npx next start -p 3031 -H 127.0.0.1`.

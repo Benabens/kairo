@@ -139,3 +139,9 @@ Elements « Login / Sign up » renvoie une 404 ; Handhold vient de la recherche 
 | F · La mise au point | Aspen Search, loupe GLSL, trame Bayer | Le marché des stages est un bruit ; Kairo fait la mise au point. Autour de la carte et de ton curseur, la trame devient fine et calme. |
 | G · Les fenêtres | Chasing the Moment | Chaque matin à 07:00 (heure locale du vrai passage `kairo-scan`), Kairo lit les pages carrières : chaque fenêtre de la ville qui s'allume est une page lue, quelques-unes, d'une lumière froide, restent allumées pour toi. Aucun nombre n'est affiché ni sous-entendu. |
 | H · Le tri | Gommage (Codrops), ASTRODITHER | Des intitulés génériques de toutes les langues (métier · ville, sans entreprise ni nombre) (stage, intern, Praktikum, Werkstudent, summer analyst…) se dissolvent en poussière ; il n'en reste qu'une phrase, la bonne. |
+
+## Round 5 : ce que la comparaison a donné
+
+Côte à côte avec Raycast et Handhold, ce qui rendait le round 4 cheap était clair : des objets imités en quelques lignes
+de shader (acier, verre, aurore). Raycast et Handhold montrent une seule matière, finie. D'où trois sources déjà finies :
+la scène de la landing, l'app elle-même (photographiée par un moteur de rendu), et un visuel que Ben génère.
