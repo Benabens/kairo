@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { baseMargin, healthReading, queueTone, SENTRY_ISSUES_URL } from "@/lib/admin/health";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { ADMIN_HREF } from "@/lib/admin/nav";
 import { adminSupabase, loadHealth } from "@/lib/admin/server";
 import { AdminHeader } from "@/components/admin/admin-tabs";
 import { FailureGroups, SwitchList } from "@/components/admin/health-actions";

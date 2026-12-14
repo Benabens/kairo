@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { replayJobAction } from "@/app/admin/actions";
-import { ADMIN_HREF, type TreatItem } from "@/lib/admin/morning";
+import type { TreatItem } from "@/lib/admin/morning";
+import { ADMIN_HREF } from "@/lib/admin/nav";
 
 /** Le temps de lire « Remis en file. » avant que la ligne quitte la file. */
 const DONE_PAUSE_MS = 900;

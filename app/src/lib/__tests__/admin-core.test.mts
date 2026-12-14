@@ -275,3 +275,23 @@ describe("percent : le même format que l'onglet Santé (Intl)", () => {
     assert.equal(percent(null), "—");
   });
 });
+
+describe("plural : le nombre et son mot accordé", () => {
+  it("un, plusieurs, zéro", () => {
+    assert.equal(core.plural(1, "compte", "comptes"), "1 compte");
+    assert.equal(core.plural(3, "compte", "comptes"), "3 comptes");
+    assert.equal(core.plural(0, "compte", "comptes"), "0 compte");
+  });
+});
+
+describe("notRead : une lecture en échec se dit en une phrase, accordée", () => {
+  it("singulier masculin", () => {
+    assert.equal(core.notRead("Le journal", "lu"), "Le journal n’a pas pu être lu. Recharge la page dans un instant.");
+  });
+  it("pluriel masculin", () => {
+    assert.equal(core.notRead("Les comptes suspendus", "lus"), "Les comptes suspendus n’ont pas pu être lus. Recharge la page dans un instant.");
+  });
+  it("pluriel féminin", () => {
+    assert.equal(core.notRead("Les suppressions", "lues"), "Les suppressions n’ont pas pu être lues. Recharge la page dans un instant.");
+  });
+});

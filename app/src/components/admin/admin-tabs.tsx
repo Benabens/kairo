@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { ADMIN_HREF } from "@/lib/admin/nav";
 
 /** Les onglets de l'administration, un segment d'URL chacun (« Ce matin » = /admin). */
 export const ADMIN_TABS = [
-  { key: "matin", label: "Ce matin", href: ADMIN_HREF.matin },
+  { key: "matin", label: "Ce matin", href: ADMIN_HREF.vue },
   { key: "comptes", label: "Comptes", href: ADMIN_HREF.comptes },
   { key: "argent", label: "Argent", href: ADMIN_HREF.argent },
   { key: "ia", label: "IA", href: ADMIN_HREF.ia },

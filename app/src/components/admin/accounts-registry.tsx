@@ -25,7 +25,7 @@ import {
   type RegistryState,
   type SortKey,
 } from "@/lib/admin/accounts";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { ADMIN_HREF } from "@/lib/admin/nav";
 import { formatDateTime } from "@/lib/format";
 import { readAccountPanelAction } from "@/app/admin/comptes/actions";
 import { AccountPanelView } from "./account-panel";

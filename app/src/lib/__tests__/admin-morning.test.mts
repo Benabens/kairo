@@ -318,3 +318,12 @@ describe("morningFigures : les quatre chiffres", () => {
     assert.deepEqual(f[2], ["signups", "0", "aucun sur les 30 derniers jours", "none"]);
   });
 });
+
+describe("readOverview : les comptes suspendus", () => {
+  it("lit la clé `blocked` de la vue d'ensemble", () => {
+    assert.equal(readOverview(overview({ blocked: 2 })).blocked, 2);
+  });
+  it("clé absente : zéro, jamais une exception", () => {
+    assert.equal(readOverview({}).blocked, 0);
+  });
+});

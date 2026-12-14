@@ -6,7 +6,8 @@
  * requête par ligne. Lecture défensive : une clé absente (base sans la 245, compte vide) donne un état
  * vide, jamais une exception.
  */
-import { ago, eur, jobTrouble, spendProjection, USD_PER_EUR, usdToEurCents, usd, type DayFigures } from "./admin-core";
+import { ago, eur, jobTrouble, plural, scanLate as scanIsLate, spendProjection, USD_PER_EUR, usdToEurCents, usd, type DayFigures } from "./admin-core";
+import { ADMIN_HREF } from "./nav";
 
 // ---------------------------------------------------------------------------------------------
 // Lecture du jsonb
@@ -14,22 +15,12 @@ import { ago, eur, jobTrouble, spendProjection, USD_PER_EUR, usdToEurCents, usd,
 /** Variation sur une période : la même forme que `admin-core › DayFigures`. */
 export type DayDelta = DayFigures;
 
-/** Les adresses de l'administration, partagées avec les onglets (components/admin/admin-tabs.tsx).
- *  Support et Journal (admin v3) n'ont pas d'onglet : la palette, « Ce matin », Comptes et Santé y mènent. */
-export const ADMIN_HREF = {
-  matin: "/admin",
-  comptes: "/admin/comptes",
-  argent: "/admin/argent",
-  ia: "/admin/ia",
-  sante: "/admin/sante",
-  support: "/admin/support",
-  journal: "/admin/journal",
-} as const;
-
 export interface Morning {
   accounts: number;
   jobsFailed: number;
   jobsStuck: number;
+  /** Comptes suspendus (clé `blocked` de `admin_overview`) ; 0 si la base ne la rend pas. */
+  blocked: number;
   /** Comptes à l'instantané d'hier (`admin_daily`), `null` sans instantané. */
   accountsYesterday: number | null;
   sinceYesterday: DayDelta | null;
@@ -78,6 +69,7 @@ export function readOverview(raw: unknown): Morning {
     accounts: num(o.accounts),
     jobsFailed: num(o.jobs_failed_14d),
     jobsStuck: num(o.jobs_stuck),
+    blocked: num(o.blocked),
     accountsYesterday: yesterday ? num(yesterday.accounts) : null,
     sinceYesterday: delta(morning?.since_yesterday),
     sinceMonthAgo: delta(morning?.since_month_ago),
@@ -124,11 +116,7 @@ export function spendState(m: Morning, ctx: MorningContext) {
   return { spentUsd: m.ai.spentUsd, capUsd: ctx.capUsd, projectedUsd: projection.projectedUsd, tone, projectionOver: projection.alert };
 }
 
-/** Le dernier scan est en retard au-delà de 36 h (il tourne chaque jour). */
-const SCAN_LATE_MS = 36 * 3600 * 1000;
-function scanLate(m: Morning, now: Date): boolean {
-  return m.health.lastScanAt !== null && now.getTime() - new Date(m.health.lastScanAt).getTime() > SCAN_LATE_MS;
-}
+const scanLate = (m: Morning, now: Date): boolean => scanIsLate(m.health.lastScanAt, now);
 
 // ---------------------------------------------------------------------------------------------
 // La phrase du matin
@@ -149,7 +137,6 @@ export function plainText(parts: Part[]): string {
   return parts.map((p) => p.text).join("");
 }
 
-const plural = (n: number, one: string, many: string): string => (Math.abs(n) > 1 ? many : one);
 const signedEur = (cents: number): string => `${cents < 0 ? "−" : "+"}${eur(Math.abs(cents))}`;
 
 /** « A », « A et B », « A, B et C ». */
@@ -191,13 +178,13 @@ export function morningSummary(m: Morning, ctx: MorningContext): Summary {
     // Solde des comptes depuis l'instantané d'hier (une suppression le fait baisser : jamais sous zéro).
     const signups = Math.max(0, m.accounts - m.accountsYesterday);
     parts.push({ text: "Depuis hier : " });
-    parts.push(signups > 0 ? { text: `${signups} ${plural(signups, "inscrit", "inscrits")}`, strong: true } : { text: "aucun inscrit" });
+    parts.push(signups > 0 ? { text: `${plural(signups, "inscrit", "inscrits")}`, strong: true } : { text: "aucun inscrit" });
     parts.push({ text: ", " });
     const d = m.sinceYesterday;
     if (d.paying !== 0) {
       const n = Math.abs(d.paying);
       const more = d.paying > 0 ? "de plus" : "de moins";
-      parts.push({ text: `${n} ${plural(n, "abonné payant", "abonnés payants")} ${more}`, strong: true });
+      parts.push({ text: `${plural(n, "abonné payant", "abonnés payants")} ${more}`, strong: true });
       if (d.mrrCents !== 0) parts.push({ text: ` (${signedEur(d.mrrCents)} par mois)` });
     } else if (d.mrrCents !== 0) {
       parts.push({ text: "revenu mensuel " }, { text: signedEur(d.mrrCents), strong: true });
@@ -296,7 +283,7 @@ function jobItem(job: TreatJob, now: Date): TreatItem {
     tone: "fail",
     topic: "IA",
     title: `${jobTrouble(job.kind, "failed")} (${who(job.email)})`,
-    detail: `${job.attempts} ${plural(job.attempts, "essai", "essais")}, ${ago(when, now)}.`,
+    detail: `${plural(job.attempts, "essai", "essais")}, ${ago(when, now)}.`,
     action: { kind: "replay", jobId: job.id },
   };
 }
@@ -317,7 +304,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
   }
   const payRest = (m.money?.paymentFailed ?? 0) - failing.length;
   if (payRest > 0) {
-    const n = failing.length ? `${payRest} ${plural(payRest, "autre paiement refusé", "autres paiements refusés")}` : `${payRest} ${plural(payRest, "paiement refusé", "paiements refusés")}`;
+    const n = failing.length ? `${plural(payRest, "autre paiement refusé", "autres paiements refusés")}` : `${plural(payRest, "paiement refusé", "paiements refusés")}`;
     items.push({ key: "pay:rest", tone: "fail", topic: "Paiement", title: n, detail: "Les comptes concernés sont dans l’onglet Comptes.", action: toComptes });
   }
 
@@ -330,8 +317,8 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
       tone: "fail",
       topic: "IA",
       title: named.length
-        ? `${jobRest} ${plural(jobRest, "autre travail d’IA", "autres travaux d’IA")} à reprendre`
-        : `${jobRest} ${plural(jobRest, "travail d’IA", "travaux d’IA")} à reprendre`,
+        ? `${plural(jobRest, "autre travail d’IA", "autres travaux d’IA")} à reprendre`
+        : `${plural(jobRest, "travail d’IA", "travaux d’IA")} à reprendre`,
       detail: "En échec ou bloqués depuis 14 jours, rejouables un par un.",
       action: { kind: "link", href: ADMIN_HREF.ia, label: "Voir les travaux" },
     });
@@ -339,7 +326,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
 
   const sentinel = m.health.sentinel;
   if (sentinel?.ok === false) {
-    const steps = sentinel.failed > 0 ? `${sentinel.failed} ${plural(sentinel.failed, "étape", "étapes")} en échec` : "Une étape en échec";
+    const steps = sentinel.failed > 0 ? `${plural(sentinel.failed, "étape", "étapes")} en échec` : "Une étape en échec";
     items.push({ key: "sentinel", tone: "fail", topic: "Santé", title: "La sentinelle a vu une panne", detail: sentinel.at ? `${steps}, ${ago(sentinel.at, now)}.` : `${steps}.`, action: toSante });
   }
 
@@ -367,7 +354,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
   }
   const giftRest = (m.money?.giftsEnding7d ?? 0) - ending.length;
   if (giftRest > 0) {
-    const n = ending.length ? `${giftRest} ${plural(giftRest, "autre offert finit", "autres offerts finissent")}` : `${giftRest} ${plural(giftRest, "offert finit", "offerts finissent")}`;
+    const n = ending.length ? `${plural(giftRest, "autre offert finit", "autres offerts finissent")}` : `${plural(giftRest, "offert finit", "offerts finissent")}`;
     items.push({ key: "gift:rest", tone: "warn", topic: "Offert", title: `${n} sous 7 jours`, detail: "Les comptes concernés sont dans l’onglet Comptes.", action: toComptes });
   }
 
@@ -436,7 +423,7 @@ export function morningFigures(m: Morning, ctx: MorningContext): Figure[] {
           ? "aucun sur les 30 derniers jours"
           : signups.onboarded === 0
             ? "aucun n’a encore fini l’accueil"
-            : `dont ${signups.onboarded} ${plural(signups.onboarded, "a fini", "ont fini")} l’accueil`,
+            : `dont ${plural(signups.onboarded, "a fini", "ont fini")} l’accueil`,
       definition: "Comptes créés sur les 30 derniers jours, hors propriétaire et comptes internes.",
       tone: "none",
     },
