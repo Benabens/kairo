@@ -1,0 +1,1343 @@
+{
+  "checks": [
+    {
+      "name": "/admin s’ouvre au propriétaire, sans erreur console (1440)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin sans débordement horizontal (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin : aucun identifiant technique, 11 px au moins, barre comprise (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin : sept entrées dans l’ordre, une seule courante, barre dépliée (1440)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/comptes s’ouvre au propriétaire, sans erreur console (1440)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/comptes sans débordement horizontal (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes : aucun identifiant technique, 11 px au moins, barre comprise (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : sept entrées dans l’ordre, une seule courante, barre dépliée (1440)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/comptes\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/argent s’ouvre au propriétaire, sans erreur console (1440)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/argent sans débordement horizontal (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent : aucun identifiant technique, 11 px au moins, barre comprise (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent : sept entrées dans l’ordre, une seule courante, barre dépliée (1440)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/argent\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/ia s’ouvre au propriétaire, sans erreur console (1440)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/ia sans débordement horizontal (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia : aucun identifiant technique, 11 px au moins, barre comprise (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia : sept entrées dans l’ordre, une seule courante, barre dépliée (1440)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/ia\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/sante s’ouvre au propriétaire, sans erreur console (1440)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/sante sans débordement horizontal (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante : aucun identifiant technique, 11 px au moins, barre comprise (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante : sept entrées dans l’ordre, une seule courante, barre dépliée (1440)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/sante\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "Santé : le sommaire est sous l’entrée, dans la barre, à un seul endroit (1440)",
+      "ok": true,
+      "detail": "puces=False · barre=True"
+    },
+    {
+      "name": "/admin/support s’ouvre au propriétaire, sans erreur console (1440)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/support sans débordement horizontal (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support : aucun identifiant technique, 11 px au moins, barre comprise (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : sept entrées dans l’ordre, une seule courante, barre dépliée (1440)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/support\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/journal s’ouvre au propriétaire, sans erreur console (1440)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/journal sans débordement horizontal (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal : aucun identifiant technique, 11 px au moins, barre comprise (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : sept entrées dans l’ordre, une seule courante, barre dépliée (1440)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/journal\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin s’ouvre au propriétaire, sans erreur console (1280)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin sans débordement horizontal (1280)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin : aucun identifiant technique, 11 px au moins, barre comprise (1280)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin : sept entrées dans l’ordre, une seule courante, barre dépliée (1280)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/comptes s’ouvre au propriétaire, sans erreur console (1280)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/comptes sans débordement horizontal (1280)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes : aucun identifiant technique, 11 px au moins, barre comprise (1280)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : sept entrées dans l’ordre, une seule courante, barre dépliée (1280)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/comptes\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/argent s’ouvre au propriétaire, sans erreur console (1280)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/argent sans débordement horizontal (1280)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent : aucun identifiant technique, 11 px au moins, barre comprise (1280)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent : sept entrées dans l’ordre, une seule courante, barre dépliée (1280)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/argent\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/ia s’ouvre au propriétaire, sans erreur console (1280)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/ia sans débordement horizontal (1280)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia : aucun identifiant technique, 11 px au moins, barre comprise (1280)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia : sept entrées dans l’ordre, une seule courante, barre dépliée (1280)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/ia\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/sante s’ouvre au propriétaire, sans erreur console (1280)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/sante sans débordement horizontal (1280)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante : aucun identifiant technique, 11 px au moins, barre comprise (1280)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante : sept entrées dans l’ordre, une seule courante, barre dépliée (1280)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/sante\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "Santé : le sommaire est sous l’entrée, dans la barre, à un seul endroit (1280)",
+      "ok": true,
+      "detail": "puces=False · barre=True"
+    },
+    {
+      "name": "/admin/support s’ouvre au propriétaire, sans erreur console (1280)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/support sans débordement horizontal (1280)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support : aucun identifiant technique, 11 px au moins, barre comprise (1280)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : sept entrées dans l’ordre, une seule courante, barre dépliée (1280)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/support\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin/journal s’ouvre au propriétaire, sans erreur console (1280)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/journal sans débordement horizontal (1280)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal : aucun identifiant technique, 11 px au moins, barre comprise (1280)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : sept entrées dans l’ordre, une seule courante, barre dépliée (1280)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/journal\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"0\", \"wrap\": 228, \"side\": 216, \"toggle\": true, \"labelOpacity\": \"1\"}"
+    },
+    {
+      "name": "/admin s’ouvre au propriétaire, sans erreur console (768)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin sans débordement horizontal (768)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin : aucun identifiant technique, 11 px au moins, barre comprise (768)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin : sept entrées dans l’ordre, une seule courante, rail imposé (768)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"1\", \"wrap\": 68, \"side\": 216, \"toggle\": false, \"labelOpacity\": \"0\"}"
+    },
+    {
+      "name": "/admin/comptes s’ouvre au propriétaire, sans erreur console (768)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/comptes sans débordement horizontal (768)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes : aucun identifiant technique, 11 px au moins, barre comprise (768)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : sept entrées dans l’ordre, une seule courante, rail imposé (768)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/comptes\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"1\", \"wrap\": 68, \"side\": 216, \"toggle\": false, \"labelOpacity\": \"0\"}"
+    },
+    {
+      "name": "/admin/argent s’ouvre au propriétaire, sans erreur console (768)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/argent sans débordement horizontal (768)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent : aucun identifiant technique, 11 px au moins, barre comprise (768)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent : sept entrées dans l’ordre, une seule courante, rail imposé (768)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/argent\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"1\", \"wrap\": 68, \"side\": 216, \"toggle\": false, \"labelOpacity\": \"0\"}"
+    },
+    {
+      "name": "/admin/ia s’ouvre au propriétaire, sans erreur console (768)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/ia sans débordement horizontal (768)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia : aucun identifiant technique, 11 px au moins, barre comprise (768)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia : sept entrées dans l’ordre, une seule courante, rail imposé (768)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/ia\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"1\", \"wrap\": 68, \"side\": 216, \"toggle\": false, \"labelOpacity\": \"0\"}"
+    },
+    {
+      "name": "/admin/sante s’ouvre au propriétaire, sans erreur console (768)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/sante sans débordement horizontal (768)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante : aucun identifiant technique, 11 px au moins, barre comprise (768)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante : sept entrées dans l’ordre, une seule courante, rail imposé (768)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/sante\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"1\", \"wrap\": 68, \"side\": 216, \"toggle\": false, \"labelOpacity\": \"0\"}"
+    },
+    {
+      "name": "Santé : le sommaire est en puces collantes, à un seul endroit (768)",
+      "ok": true,
+      "detail": "puces=True · barre=False"
+    },
+    {
+      "name": "/admin/support s’ouvre au propriétaire, sans erreur console (768)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/support sans débordement horizontal (768)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support : aucun identifiant technique, 11 px au moins, barre comprise (768)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : sept entrées dans l’ordre, une seule courante, rail imposé (768)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/support\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"1\", \"wrap\": 68, \"side\": 216, \"toggle\": false, \"labelOpacity\": \"0\"}"
+    },
+    {
+      "name": "/admin/journal s’ouvre au propriétaire, sans erreur console (768)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/journal sans débordement horizontal (768)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal : aucun identifiant technique, 11 px au moins, barre comprise (768)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : sept entrées dans l’ordre, une seule courante, rail imposé (768)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue d’ensemble\", \"Comptes\", \"Argent\", \"IA\", \"Santé\", \"Support\", \"Journal\"], \"current\": [\"/admin/journal\"], \"navs\": [\"Sections de l’administration\"], \"rail\": \"1\", \"wrap\": 68, \"side\": 216, \"toggle\": false, \"labelOpacity\": \"0\"}"
+    },
+    {
+      "name": "/admin s’ouvre au propriétaire, sans erreur console (390)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin sans débordement horizontal (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin : aucun identifiant technique, 11 px au moins, barre comprise (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin : barre du bas (quatre entrées et « Plus »), la page courante dite (390)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue\", \"Comptes\", \"Santé\", \"Support\"], \"current\": [\"/admin\"], \"more\": {\"lit\": false, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}, \"barH\": 56, \"side\": 0}"
+    },
+    {
+      "name": "/admin : cibles de navigation de 44 px au moins (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes s’ouvre au propriétaire, sans erreur console (390)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/comptes sans débordement horizontal (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes : aucun identifiant technique, 11 px au moins, barre comprise (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : barre du bas (quatre entrées et « Plus »), la page courante dite (390)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue\", \"Comptes\", \"Santé\", \"Support\"], \"current\": [\"/admin/comptes\"], \"more\": {\"lit\": false, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}, \"barH\": 56, \"side\": 0}"
+    },
+    {
+      "name": "/admin/comptes : cibles de navigation de 44 px au moins (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent s’ouvre au propriétaire, sans erreur console (390)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/argent sans débordement horizontal (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent : aucun identifiant technique, 11 px au moins, barre comprise (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent : barre du bas (quatre entrées et « Plus »), la page courante dite (390)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue\", \"Comptes\", \"Santé\", \"Support\"], \"current\": [], \"more\": {\"lit\": true, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}, \"barH\": 56, \"side\": 0}"
+    },
+    {
+      "name": "/admin/argent : cibles de navigation de 44 px au moins (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia s’ouvre au propriétaire, sans erreur console (390)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/ia sans débordement horizontal (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia : aucun identifiant technique, 11 px au moins, barre comprise (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia : barre du bas (quatre entrées et « Plus »), la page courante dite (390)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue\", \"Comptes\", \"Santé\", \"Support\"], \"current\": [], \"more\": {\"lit\": true, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}, \"barH\": 56, \"side\": 0}"
+    },
+    {
+      "name": "/admin/ia : cibles de navigation de 44 px au moins (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante s’ouvre au propriétaire, sans erreur console (390)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/sante sans débordement horizontal (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante : aucun identifiant technique, 11 px au moins, barre comprise (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante : barre du bas (quatre entrées et « Plus »), la page courante dite (390)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue\", \"Comptes\", \"Santé\", \"Support\"], \"current\": [\"/admin/sante\"], \"more\": {\"lit\": false, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}, \"barH\": 56, \"side\": 0}"
+    },
+    {
+      "name": "/admin/sante : cibles de navigation de 44 px au moins (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Santé : le sommaire est en puces collantes, à un seul endroit (390)",
+      "ok": true,
+      "detail": "puces=True · barre=False"
+    },
+    {
+      "name": "/admin/support s’ouvre au propriétaire, sans erreur console (390)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/support sans débordement horizontal (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support : aucun identifiant technique, 11 px au moins, barre comprise (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : barre du bas (quatre entrées et « Plus »), la page courante dite (390)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue\", \"Comptes\", \"Santé\", \"Support\"], \"current\": [\"/admin/support\"], \"more\": {\"lit\": false, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}, \"barH\": 56, \"side\": 0}"
+    },
+    {
+      "name": "/admin/support : cibles de navigation de 44 px au moins (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal s’ouvre au propriétaire, sans erreur console (390)",
+      "ok": true,
+      "detail": "200 "
+    },
+    {
+      "name": "/admin/journal sans débordement horizontal (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal : aucun identifiant technique, 11 px au moins, barre comprise (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : barre du bas (quatre entrées et « Plus »), la page courante dite (390)",
+      "ok": true,
+      "detail": "{\"labels\": [\"Vue\", \"Comptes\", \"Santé\", \"Support\"], \"current\": [], \"more\": {\"lit\": true, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}, \"barH\": 56, \"side\": 0}"
+    },
+    {
+      "name": "/admin/journal : cibles de navigation de 44 px au moins (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pastilles : Argent et IA comptent, Santé porte un point, les quatre autres rien ; le nom lu le dit en mots",
+      "ok": true,
+      "detail": "{\"Vue d’ensemble\": \"Vue d’ensemble\", \"Comptes\": \"Comptes\", \"Argent\": \"Argent, 1 paiement refusé\", \"IA\": \"IA, 17 travaux en échec ou bloqués\", \"Santé\": \"Santé, la sentinelle a vu une panne\", \"Support\": \"Support\", \"Journal\": \"Journal\"}"
+    },
+    {
+      "name": "pastilles : une seule visible par entrée, en bout de ligne quand la barre est dépliée",
+      "ok": true,
+      "detail": "[[], [], [\"1\"], [\"17\"], [\"point fail\"], [], []]"
+    },
+    {
+      "name": "contraste : chaque texte de la barre à 4,5 au moins sur son fond (thème sombre)",
+      "ok": true,
+      "detail": "{\"entrée\": 10.01, \"entrée courante\": 17.05, \"recherche\": 5.87, \"touche\": 5.87, \"marque\": 5.87, \"pastille\": 5.87}"
+    },
+    {
+      "name": "contraste : pareil en thème clair",
+      "ok": true,
+      "detail": "{\"entrée\": 10.43, \"entrée courante\": 18.15, \"recherche\": 6.32, \"touche\": 6.32, \"marque\": 6.32, \"pastille\": 6.19}"
+    },
+    {
+      "name": "repli : le bouton dit son état (déplié)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "repli à la souris : seuls transform et opacity s’animent (plus les couleurs du survol), aucune propriété de mise en page",
+      "ok": true,
+      "detail": "[\"background-color\", \"color\", \"opacity\", \"transform\"]"
+    },
+    {
+      "name": "repli à la souris : chaque glissement dure 190 ms (durée des tokens), rien ne s’anime dans le contenu",
+      "ok": true,
+      "detail": "[190] ms · contenu []"
+    },
+    {
+      "name": "repli : la barre garde sa largeur, les pictogrammes ne bougent pas d’un pixel",
+      "ok": true,
+      "detail": "cache 0 → -160 · largeur [216] · pictogramme ±0 px"
+    },
+    {
+      "name": "repli : la colonne de contenu se replace en une fois (228 → 68), sans étape ni débordement ni saut vertical",
+      "ok": true,
+      "detail": "marge [228, 68] · titre ±0 px · débordement 0"
+    },
+    {
+      "name": "repli : gardé sur l’appareil, à part de celui de l’app",
+      "ok": true,
+      "detail": "{\"admin\": \"collapsed\", \"app\": null}"
+    },
+    {
+      "name": "rail : la même pastille, au coin du pictogramme",
+      "ok": true,
+      "detail": "[[], [], [\"coin\"], [\"coin\"], [\"coin\"], [], []]"
+    },
+    {
+      "name": "dépli à la souris : le cache part d’où il est (aucun saut à 0 ms) et avance sans à-coup jusqu’au bout, sur la courbe des tokens",
+      "ok": true,
+      "detail": "{\"trajet\": [-160, -68, -24.1, -6.2, -1.1, -0.1, 0], \"transitions\": [\"opacity 120ms linear\", \"transform 190ms cubic-bezier(0.22, 1, 0.36, 1)\"]}"
+    },
+    {
+      "name": "repli interruptible : un second appui en route repart de la position courante, sans saut, et revient en moins de 190 ms",
+      "ok": true,
+      "detail": "{\"held\": -16.6, \"resumed\": -16.6, \"back\": 170, \"end\": -160}"
+    },
+    {
+      "name": "⌘\\ (Meta+\\) déplie, immédiatement (aucun glissement lancé)",
+      "ok": true,
+      "detail": "cache 0 · []"
+    },
+    {
+      "name": "⌘\\ replie, immédiatement, et le choix est gardé",
+      "ok": true,
+      "detail": "cache -160 · []"
+    },
+    {
+      "name": "le bouton activé au clavier (Entrée) : immédiat aussi",
+      "ok": true,
+      "detail": "cache 0 · []"
+    },
+    {
+      "name": "repli à la souris : mise en page, styles et script tiennent ensemble dans une image (16,7 ms) sur tout le repli (médiane de 5)",
+      "ok": true,
+      "detail": "16.1 ms, les cinq : [5.4, 8.2, 16.1, 18.1, 20.4] — {\"LayoutDuration\": 1.8, \"RecalcStyleDuration\": 9.9, \"ScriptDuration\": 4.4, \"TaskDuration\": 32.7, \"LayoutCount\": 3, \"RecalcStyleCount\": 10, \"work\": 16.1}"
+    },
+    {
+      "name": "mouvement réduit : le repli à la souris est immédiat",
+      "ok": true,
+      "detail": "cache -160 · durées []"
+    },
+    {
+      "name": "/admin rechargée en rail : état posé avant la première image, décalage cumulé 0",
+      "ok": true,
+      "detail": "attribut à 38 ms, première image à 40 ms, CLS 0, marge 68"
+    },
+    {
+      "name": "/admin/comptes rechargée en rail : état posé avant la première image, décalage cumulé 0",
+      "ok": true,
+      "detail": "attribut à 29 ms, première image à 32 ms, CLS 0, marge 68"
+    },
+    {
+      "name": "/admin/argent rechargée en rail : état posé avant la première image, décalage cumulé 0",
+      "ok": true,
+      "detail": "attribut à 30 ms, première image à 32 ms, CLS 0, marge 68"
+    },
+    {
+      "name": "/admin/ia rechargée en rail : état posé avant la première image, décalage cumulé 0",
+      "ok": true,
+      "detail": "attribut à 40 ms, première image à 44 ms, CLS 0, marge 68"
+    },
+    {
+      "name": "/admin/sante rechargée en rail : état posé avant la première image, décalage cumulé 0",
+      "ok": true,
+      "detail": "attribut à 30 ms, première image à 32 ms, CLS 0, marge 68"
+    },
+    {
+      "name": "/admin/support rechargée en rail : état posé avant la première image, décalage cumulé 0",
+      "ok": true,
+      "detail": "attribut à 30 ms, première image à 32 ms, CLS 0, marge 68"
+    },
+    {
+      "name": "/admin/journal rechargée en rail : état posé avant la première image, décalage cumulé 0",
+      "ok": true,
+      "detail": "attribut à 26 ms, première image à 28 ms, CLS 0, marge 68"
+    },
+    {
+      "name": "pendant une saisie : ni ⌘\\, ni G puis lettre, ni « ? » n’agissent",
+      "ok": true,
+      "detail": "collapsed · /admin/support · « gj? »"
+    },
+    {
+      "name": "rail : au clavier, la bulle dit l’entrée et son raccourci, sans attendre",
+      "ok": true,
+      "detail": "Comptes G C"
+    },
+    {
+      "name": "rail : à la souris, la bulle attend 300 ms et dit la pastille en mots",
+      "ok": true,
+      "detail": "à 120 ms : false · Argent, 1 paiement refusé G A"
+    },
+    {
+      "name": "G puis la lettre mène à chaque section (C, A, I, S, P, J, V)",
+      "ok": true,
+      "detail": "C A I S P J V"
+    },
+    {
+      "name": "G oublié après 1,5 s : la lettre seule ne mène nulle part",
+      "ok": true,
+      "detail": "/admin"
+    },
+    {
+      "name": "« ? » ouvre la liste des raccourcis dans la palette (10 lignes, ⌘K en tête)",
+      "ok": true,
+      "detail": "Chercher ou agir ⌘ K · Replier ou déplier la barre ⌘ \\ · Aller à Vue d’ensemble G V · Aller à Comptes G C · Aller à Argent G A · Aller à IA G I · Aller à Santé G S · Aller à Support G P · Aller à Journal G J · Voir ces raccourcis ?"
+    },
+    {
+      "name": "palette ouverte : G puis lettre ne navigue pas",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "tabulation : la barre dans l’ordre de lecture (marque, recherche, sections et ancres de Santé, retour, compte, repli), puis la page",
+      "ok": true,
+      "detail": "Kairo, administration : vue d’ensemble → Chercher ou agir → Vue d’ensemble → Comptes → Argent, 1 paiement refusé → IA, 17 travaux en échec ou bloqués → Santé, la sentinelle a vu une panne → Tâches du jour → Interrupteurs → Base → Support → Journal → Retour à Kairo → Compte : proprietaire@example.com → Replier la barre"
+    },
+    {
+      "name": "tabulation : le focus se voit sur chaque élément de la barre",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "menu du compte : thème et déconnexion, le focus y entre",
+      "ok": true,
+      "detail": "proprietaire@example.com · Thème clair · Sombre par défaut · Se déconnecter"
+    },
+    {
+      "name": "menu du compte : Échap le ferme et rend le focus au compte",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin : 3 appels au chargement, la vue d’ensemble une seule fois, 4 au plus",
+      "ok": true,
+      "detail": "rpc/admin_accounts, rpc/admin_jobs_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/comptes : 3 appels au chargement, la vue d’ensemble une seule fois, 4 au plus",
+      "ok": true,
+      "detail": "rpc/admin_accounts, rpc/admin_accounts_money, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/argent : 2 appels au chargement, la vue d’ensemble une seule fois, 4 au plus",
+      "ok": true,
+      "detail": "rpc/admin_money_detail, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/ia : 3 appels au chargement, la vue d’ensemble une seule fois, 4 au plus",
+      "ok": true,
+      "detail": "rpc/admin_ai_detail, rpc/admin_jobs_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/sante : 2 appels au chargement, la vue d’ensemble une seule fois, 4 au plus",
+      "ok": true,
+      "detail": "rpc/admin_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/support : 3 appels au chargement, la vue d’ensemble une seule fois, 4 au plus",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/journal : 2 appels au chargement, la vue d’ensemble une seule fois, 4 au plus",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_overview"
+    },
+    {
+      "name": "fiche en lien direct : la barre n’ajoute que la vue d’ensemble, une fois (registre 2 + fiche 2 + barre 1)",
+      "ok": true,
+      "detail": "5 appels : rpc/admin_account, rpc/admin_account_timeline, rpc/admin_accounts, rpc/admin_accounts_money, rpc/admin_overview"
+    },
+    {
+      "name": "ancienne adresse d’une fiche : une redirection, la vue d’ensemble une fois par requête, rien d’autre en plus",
+      "ok": true,
+      "detail": "6 appels : rpc/admin_account, rpc/admin_account_timeline, rpc/admin_accounts, rpc/admin_accounts_money, rpc/admin_overview, rpc/admin_overview"
+    },
+    {
+      "name": "d’une section à l’autre par la barre : zéro appel de la barre, la page ne lit que ce qui est à elle",
+      "ok": true,
+      "detail": "comptes : rpc/admin_accounts, rpc/admin_accounts_money | argent : rpc/admin_money_detail, rpc/admin_overview | ia : rpc/admin_ai_detail, rpc/admin_jobs_health, rpc/admin_overview | sante : rpc/admin_health | support : rpc/admin_audit_recent, rpc/admin_health | journal : rpc/admin_audit_recent | vue : rien (déjà en mémoire)"
+    },
+    {
+      "name": "d’une section à l’autre : la barre reste montée (le même élément, aucun clignotement)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "après un geste : la vue d’ensemble relue une fois (les pastilles suivent), la page une fois",
+      "ok": true,
+      "detail": "rpc/kairo_is_owner, rpc/admin_switch_set, rpc/kairo_is_owner, rpc/admin_overview, rpc/admin_health"
+    },
+    {
+      "name": "après un geste inverse : la vue d’ensemble relue une fois (les pastilles suivent), la page une fois",
+      "ok": true,
+      "detail": "rpc/kairo_is_owner, rpc/admin_switch_set, rpc/kairo_is_owner, rpc/admin_overview, rpc/admin_health"
+    },
+    {
+      "name": "le geste inverse a remis l’interrupteur comme avant",
+      "ok": true,
+      "detail": "Allumé"
+    },
+    {
+      "name": "sans geste ni retour : aucun appel (pas de minuteur, pas de temps réel)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "retour sur l’onglet avant une minute : aucun appel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "retour sur l’onglet après une minute : la vue d’ensemble relue une fois, avec la page",
+      "ok": true,
+      "detail": "rpc/admin_money_detail, rpc/admin_overview"
+    },
+    {
+      "name": "retour suivant, aussitôt : aucun appel de plus",
+      "ok": true,
+      "detail": "rpc/admin_money_detail, rpc/admin_overview"
+    },
+    {
+      "name": "« Vue lecture seule ouverte » : au-dessus du titre, dans la colonne de contenu, jamais dans la barre (1440)",
+      "ok": true,
+      "detail": "{\"text\": \"Vue lecture seule ouverte sur lea.martin@example.org. Quitter la vue\", \"inWrap\": true, \"inNav\": false, \"above\": true, \"left\": 268, \"wrap\": 228}"
+    },
+    {
+      "name": "« Vue lecture seule ouverte » : au-dessus du titre, dans la colonne de contenu, jamais dans la barre (390)",
+      "ok": true,
+      "detail": "{\"text\": \"Vue lecture seule ouverte sur lea.martin@example.org. Quitter la vue\", \"inWrap\": true, \"inNav\": false, \"above\": true, \"left\": 16, \"wrap\": 0}"
+    },
+    {
+      "name": "1280, barre dépliée : la fiche à côté du registre, qui garde 612 px et toutes ses lignes, sans voile ni débordement",
+      "ok": true,
+      "detail": "{\"free\": 612, \"panel\": 440, \"tableRight\": 824, \"panelLeft\": 840, \"scrim\": false, \"rows\": 0, \"cut\": 0, \"emails\": 9}"
+    },
+    {
+      "name": "1280, barre en rail : la fiche à côté du registre, qui garde 772 px et toutes ses lignes, sans voile ni débordement",
+      "ok": true,
+      "detail": "{\"free\": 772, \"panel\": 440, \"tableRight\": 824, \"panelLeft\": 840, \"scrim\": false, \"rows\": 0, \"cut\": 0, \"emails\": 9}"
+    },
+    {
+      "name": "Santé au téléphone : le sommaire en puces de 44 px, collant en haut",
+      "ok": true,
+      "detail": "{\"top\": 0, \"labels\": [\"Tâches du jour\", \"Interrupteurs\", \"Base\"], \"h\": [44, 44, 44], \"position\": \"sticky\"}"
+    },
+    {
+      "name": "Santé au téléphone : une puce mène à son titre, visible sous le sommaire",
+      "ok": true,
+      "detail": "{\"titre\": 76, \"puces\": 60}"
+    },
+    {
+      "name": "téléphone : ⌘K à droite du titre, 44 px",
+      "ok": true,
+      "detail": "{\"w\": 44, \"h\": 44, \"right\": true, \"sameRow\": true}"
+    },
+    {
+      "name": "téléphone : « Plus » résume les pastilles qu’il cache, en mots",
+      "ok": true,
+      "detail": "Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués"
+    },
+    {
+      "name": "feuille « Plus » : Argent, IA, Journal, puis retour, compte, thème, déconnexion",
+      "ok": true,
+      "detail": "Argent · 1 · IA · 17 · Journal · Retour à Kairo · proprietaire@example.com · Thème clair · Sombre par défaut · Se déconnecter"
+    },
+    {
+      "name": "feuille « Plus » : cibles de 44 px au moins, sans débordement",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "feuille « Plus » : le focus y entre et y reste (Tab en boucle)",
+      "ok": true,
+      "detail": "[True, True, True, True, True, True, True, True]"
+    },
+    {
+      "name": "feuille « Plus » : Échap la ferme et rend le focus à « Plus »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "feuille « Plus » : une entrée ouvre sa page, la feuille se referme, « Plus » reste allumé",
+      "ok": true,
+      "detail": "{\"lit\": true, \"name\": \"Plus, Argent : 1 paiement refusé ; IA : 17 travaux en échec ou bloqués\"}"
+    },
+    {
+      "name": "feuille « Plus » : toucher la section déjà ouverte la referme et rend le défilement",
+      "ok": true,
+      "detail": "data-open=false · overflow=«  »"
+    },
+    {
+      "name": "aucune erreur console sur tout le parcours du propriétaire",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "non-propriétaire : /admin → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/comptes → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/argent → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/ia → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/sante → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/support → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/journal → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/comptes/<compte> → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/comptes?compte=<compte> → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "non-propriétaire : /admin/journal?vue=comptes → 404, ni barre ni pastille, rien de lu",
+      "ok": true,
+      "detail": "404 · éléments de la barre : 0 · appels admin : []"
+    },
+    {
+      "name": "sans session : /admin fermé, rien de lu",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "sans session : /admin/comptes fermé, rien de lu",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "sans session : /admin/argent fermé, rien de lu",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "sans session : /admin/ia fermé, rien de lu",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "sans session : /admin/sante fermé, rien de lu",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "sans session : /admin/support fermé, rien de lu",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "sans session : /admin/journal fermé, rien de lu",
+      "ok": true,
+      "detail": "200 · /login"
+    }
+  ],
+  "calls": {
+    "chargement vue": [
+      "rpc/admin_accounts",
+      "rpc/admin_jobs_health",
+      "rpc/admin_overview"
+    ],
+    "chargement comptes": [
+      "rpc/admin_accounts",
+      "rpc/admin_accounts_money",
+      "rpc/admin_overview"
+    ],
+    "chargement argent": [
+      "rpc/admin_money_detail",
+      "rpc/admin_overview"
+    ],
+    "chargement ia": [
+      "rpc/admin_ai_detail",
+      "rpc/admin_jobs_health",
+      "rpc/admin_overview"
+    ],
+    "chargement sante": [
+      "rpc/admin_health",
+      "rpc/admin_overview"
+    ],
+    "chargement support": [
+      "rpc/admin_audit_recent",
+      "rpc/admin_health",
+      "rpc/admin_overview"
+    ],
+    "chargement journal": [
+      "rpc/admin_audit_recent",
+      "rpc/admin_overview"
+    ],
+    "chargement fiche en lien direct": [
+      "rpc/admin_account",
+      "rpc/admin_account_timeline",
+      "rpc/admin_accounts",
+      "rpc/admin_accounts_money",
+      "rpc/admin_overview"
+    ],
+    "chargement ancienne adresse d’une fiche (redirection)": [
+      "rpc/admin_account",
+      "rpc/admin_account_timeline",
+      "rpc/admin_accounts",
+      "rpc/admin_accounts_money",
+      "rpc/admin_overview",
+      "rpc/admin_overview"
+    ],
+    "navigation vers comptes": [
+      "rpc/admin_accounts",
+      "rpc/admin_accounts_money"
+    ],
+    "navigation vers argent": [
+      "rpc/admin_money_detail",
+      "rpc/admin_overview"
+    ],
+    "navigation vers ia": [
+      "rpc/admin_ai_detail",
+      "rpc/admin_jobs_health",
+      "rpc/admin_overview"
+    ],
+    "navigation vers sante": [
+      "rpc/admin_health"
+    ],
+    "navigation vers support": [
+      "rpc/admin_audit_recent",
+      "rpc/admin_health"
+    ],
+    "navigation vers journal": [
+      "rpc/admin_audit_recent"
+    ],
+    "navigation vers vue": [],
+    "après un geste (interrupteur)": [
+      "rpc/kairo_is_owner",
+      "rpc/admin_switch_set",
+      "rpc/kairo_is_owner",
+      "rpc/admin_overview",
+      "rpc/admin_health"
+    ],
+    "après un geste inverse (interrupteur)": [
+      "rpc/kairo_is_owner",
+      "rpc/admin_switch_set",
+      "rpc/kairo_is_owner",
+      "rpc/admin_overview",
+      "rpc/admin_health"
+    ],
+    "retour sur l’onglet après une minute": [
+      "rpc/admin_money_detail",
+      "rpc/admin_overview"
+    ]
+  },
+  "measures": {
+    "cibles de page sous 44 px à 390 (hors navigation)": {
+      "vue": [],
+      "comptes": [
+        "a.acc-link « proprietaire@example » 20px",
+        "a.acc-link « jade.michel@example. » 20px",
+        "a.acc-link « adam.laurent@example » 20px",
+        "a.acc-link « emma.simon@example.o » 20px",
+        "a.acc-link « lucas.moreau@example » 20px",
+        "a.acc-link « chloe.leroy@example. » 20px",
+        "a.acc-link « noah.durand@example. » 20px",
+        "a.acc-link « ines.petit@example.o » 20px",
+        "a.acc-link « hugo.bernard@example » 20px",
+        "a.acc-link « lea.martin@example.o » 20px"
+      ],
+      "argent": [
+        "summary. « Voir les valeurs jou » 41px",
+        "a.adm-acc « noah.durand@example. » 18px",
+        "a.adm-acc « hugo.bernard@example » 18px",
+        "a.adm-acc « chloe.leroy@example. » 18px",
+        "a.adm-acc « adam.laurent@example » 18px",
+        "summary. « Semaine par semaine » 41px",
+        "summary. « Détail des paiements » 42px"
+      ],
+      "ia": [
+        "a.adm-acc « lea.martin@example.o » 17px",
+        "a.adm-acc « noah.durand@example. » 17px",
+        "a.adm-acc « ines.petit@example.o » 17px",
+        "a.adm-acc « hugo.bernard@example » 17px",
+        "a.adm-acc « chloe.leroy@example. » 17px",
+        "a.adm-acc « lea.martin@example.o » 18px",
+        "a.adm-acc « noah.durand@example. » 18px",
+        "a.adm-acc « ines.petit@example.o » 18px",
+        "a. « chloe.leroy@example. » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « hugo.bernard@example » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "summary. « Voir les 14 autres,  » 42px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « hugo.bernard@example » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lucas.moreau@example » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lucas.moreau@example » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « hugo.bernard@example » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lucas.moreau@example » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lucas.moreau@example » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px",
+        "a. « lea.martin@example.o » 15px",
+        "button.btn.btn-ghost.btn-sm « Rejouer » 40px"
+      ],
+      "sante": [
+        "a.hs-out « Ouvrir Sentry ↗ (nou » 16px"
+      ],
+      "support": [],
+      "journal": []
+    },
+    "contraste de la barre (sombre)": {
+      "entrée": 10.01,
+      "entrée courante": 17.05,
+      "recherche": 5.87,
+      "touche": 5.87,
+      "marque": 5.87,
+      "pastille": 5.87
+    },
+    "contraste de la barre (clair)": {
+      "entrée": 10.43,
+      "entrée courante": 18.15,
+      "recherche": 6.32,
+      "touche": 6.32,
+      "marque": 6.32,
+      "pastille": 6.19
+    },
+    "repli à la souris": {
+      "propriétés animées dans la barre": [
+        "background-color",
+        "color",
+        "opacity",
+        "transform"
+      ],
+      "durée des glissements (ms)": [
+        190
+      ],
+      "transitions dans le contenu": [],
+      "relevé image par image": {
+        "from": 0,
+        "to": -160,
+        "between": 3,
+        "ms": 183,
+        "fps": 22,
+        "worst_gap": 66.7,
+        "biggest_step": 141.2,
+        "min": -160.0,
+        "max": 0,
+        "icon": 0,
+        "side": [
+          216
+        ],
+        "wrap": [
+          228,
+          68
+        ],
+        "h1": 0,
+        "over": 0
+      }
+    },
+    "trajet du cache (0, 30, 60, 95, 130, 160, 190 ms) puis second appui à 70 ms": {
+      "from": -160,
+      "start": -160,
+      "list": [
+        "opacity 120ms linear",
+        "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)"
+      ],
+      "path": [
+        -160,
+        -68,
+        -24.1,
+        -6.2,
+        -1.1,
+        -0.1,
+        0
+      ],
+      "held": -16.6,
+      "resumed": -16.6,
+      "back": 170,
+      "end": -160
+    },
+    "repli au clavier": {
+      "glissements lancés": [],
+      "cache": 0
+    },
+    "fil principal pendant un repli à la souris (ms sur 600 ms, médiane de 5 ; au repos sur 600 ms)": {
+      "repli": {
+        "LayoutDuration": 1.8,
+        "RecalcStyleDuration": 9.9,
+        "ScriptDuration": 4.4,
+        "TaskDuration": 32.7,
+        "LayoutCount": 3,
+        "RecalcStyleCount": 10,
+        "work": 16.1
+      },
+      "les cinq": [
+        5.4,
+        8.2,
+        16.1,
+        18.1,
+        20.4
+      ],
+      "repos": {
+        "LayoutDuration": 0.0,
+        "RecalcStyleDuration": 0.0,
+        "ScriptDuration": 0.0,
+        "TaskDuration": 2.6
+      }
+    },
+    "CLS au rechargement en rail": {
+      "vue": 0,
+      "comptes": 0,
+      "argent": 0,
+      "ia": 0,
+      "sante": 0,
+      "support": 0,
+      "journal": 0
+    },
+    "fiche à 1280, barre dépliée": {
+      "free": 612,
+      "panel": 440,
+      "tableRight": 824,
+      "panelLeft": 840,
+      "scrim": false,
+      "rows": 0,
+      "cut": 0,
+      "emails": 9
+    },
+    "fiche à 1280, barre en rail": {
+      "free": 772,
+      "panel": 440,
+      "tableRight": 824,
+      "panelLeft": 840,
+      "scrim": false,
+      "rows": 0,
+      "cut": 0,
+      "emails": 9
+    }
+  }
+}
