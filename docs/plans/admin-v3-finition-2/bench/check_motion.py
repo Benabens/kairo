@@ -605,7 +605,7 @@ def palette_checks(page: Page, mod: str, phone: Page) -> None:
 # ---------------------------------------------------------------------------------------------
 NAV_WATCH = """() => {
   const w = (window.__nav = { t0: performance.now(), log: [], h1: [], blank: 0 });
-  const state = () => { const main = document.querySelector('.adm-wrap main'); const h = main && main.querySelector('h1'); return (main ? (main.querySelector('.adm-wait') ? 'squelette' : 'page') : 'vide') + ':' + (h ? h.textContent.trim() : ''); };
+  const state = () => { const main = document.querySelector('.adm-wrap main'); const h = main && main.querySelector('h1'); return (main ? (main.hasAttribute('data-skeleton') ? 'squelette' : 'page') : 'vide') + ':' + (h ? h.textContent.trim() : ''); };
   let last = state();
   w.log.push({ t: 0, s: last });
   w.obs = new MutationObserver(() => { const s = state(); if (s !== last) { last = s; w.log.push({ t: Math.round(performance.now() - w.t0), s }); } });
@@ -659,7 +659,7 @@ def section_checks(page: Page) -> None:
         out[label] = {"allumée à l'appui": lit, "états du contenu": nav["log"], "images sans titre": nav["blank"], "saut du titre (px)": [nav["h1x"], nav["h1y"]], "animations dans le contenu": seen, "décalages": s}
         check(f"changement de section ({label}) : la ligne s'allume à l'appui, avant que la page parte", lit["lit"] and lit["url"] == "/admin/argent", j(lit))
         check(f"changement de section ({label}) : le contenu ne clignote pas (jamais vide) et le titre ne saute pas", nav["blank"] == 0 and nav["h1x"] <= 0.5 and nav["h1y"] <= 0.5 and not any(e["s"].startswith("vide") for e in nav["log"]), j({"états": nav["log"], "saut": [nav["h1x"], nav["h1y"]]}))
-        entry = [a for a in seen if "nav-" not in a and "adm-wait" not in a]
+        entry = [a for a in seen if "nav-" not in a and "adm-sk" not in a]
         check(f"changement de section ({label}) : aucune animation d'entrée du contenu (le trait d'attente et le squelette seuls)", not entry, j(seen))
         check(f"changement de section ({label}) : aucun décalage de mise en page hors geste", s["hors geste"] == 0, j(s))
         if delay:
@@ -851,8 +851,9 @@ def panel_checks(page: Page, w: int) -> None:
             page.keyboard.press("Escape")
             page.wait_for_timeout(200)
         check("fiche : ouverte au clavier (Entrée sur une ligne), elle est là tout de suite, sans entrée", there and not by_key, f"ouverte {there} · {brief(by_key)}")
-        # Hors du périmètre de ce chantier (le composant du registre) : un relevé pour la PR, sans verdict.
-        measure("fiche d'un compte · relevé hors périmètre (composant du registre)", {"adresse de la fiche chargée en entier (premier rendu)": brief(first), "adresse": bool(href)})
+        # Finition 1 a repris le registre : plus d'entrée au premier rendu (c'était un relevé sans verdict).
+        check("fiche : ouverte par son adresse, rien ne s'anime au premier rendu", bool(href) and not first, brief(first))
+        measure("fiche d'un compte · adresse chargée en entier", {"adresse de la fiche chargée en entier (premier rendu)": brief(first), "adresse": bool(href)})
 
 
 # ---------------------------------------------------------------------------------------------
@@ -896,9 +897,9 @@ WIDE = [
     [".adm-side-foot > .adm-row", ""], [".adm-side-toggle", ""], [".adm-tip", ""], [".hs-confirm", ""],
 ]
 NARROW = [[".adm-bar-link", ""], [".adm-bar-ico", ""], [".adm-bar-ico svg", ""], [".adm-head-search", ""], [".adm-chip", ""], [".adm-scrim", ""], [".adm-sheet", ""], [".adm-sheet .adm-row", ""], [".adm-sheet .adm-row > svg", ""]]
-ACCOUNTS = [[".acc-row", ""], [".acc-view", ""], [".acc-sort", ""], [".acc-panel", ""], [".acc-skeleton span", ""]]
+ACCOUNTS = [[".acc-row", ""], [".acc-view", ""], [".acc-sort", ""], [".acc-panel", ""], [".acc-panel .adm-sk", ""]]
 MORNING = [[".adm-treat-row", ""]]
-WAITING = [[".adm-wait span", ""]]
+WAITING = [["main[data-skeleton] .adm-sk", ""]]
 # Sous mouvement réduit, ceux dont un fondu court doit rester (couleur ou opacité, 120 ms).
 KEEP_FADE = {".adm-lab", ".adm-badge", ".adm-row.apal-open kbd", ".adm-subs", ".adm-row", ".adm-row > .adm-row-bg::before", ".adm-row > svg", ".adm-anc", ".adm-side-toggle", ".adm-tip", ".adm-bar-link", ".adm-bar-ico", ".adm-head-search", ".adm-chip", ".adm-scrim", ".adm-sheet", ".adm-sheet .adm-row", ".adm-sheet .adm-row > svg", ".acc-view", ".acc-sort", ".acc-panel", ".adm-treat-row"}
 
@@ -929,10 +930,10 @@ def gather(wide: Page, phone: Page) -> list[dict]:
     undo = slow_rsc(wide, 900)
     row(wide, "Journal").click()
     try:
-        wide.locator(".adm-wait span").first.wait_for(timeout=3000)
+        wide.locator("main[data-skeleton] .adm-sk").first.wait_for(timeout=3000)
         rows += declared(wide, WAITING)
     except Exception:
-        rows += [{"sel": ".adm-wait span", "missing": True}]
+        rows += [{"sel": "main[data-skeleton] .adm-sk", "missing": True}]
     wide.wait_for_url(f"{APP}/admin/journal", timeout=20000)
     undo()
     settle(wide, 200)
@@ -1151,7 +1152,7 @@ def boards(wide: Page, phone: Page, mod: str) -> None:
         page.wait_for_timeout(450)
         shots.append(("la page tarde : l'ancienne reste, trait d'attente en haut", frame(page, None)))
         try:
-            page.locator(".adm-wait").first.wait_for(state="visible", timeout=6000)
+            page.locator("main[data-skeleton]").first.wait_for(state="visible", timeout=6000)
             shots.append(("le squelette de la page suivante", frame(page, None)))
         except Exception:
             pass  # la page est arrivée avant son squelette : une image de moins sur la planche

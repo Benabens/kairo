@@ -4,22 +4,30 @@ Playwright SANS fenêtre, 1440 et 390, base LOCALE jetable, données inventées.
 (KAIRO_BENCH_EXTRA), sur la même app, avec KAIRO_SIM_TRACE=1 (la passerelle note chaque requête : c'est
 elle qui compte les appels d'une page). Ni la passerelle ni l'app ne sont modifiées pour ce banc :
 
-  * en lecture : un verrou de table tenu 3 s dans la base retient les lectures de la page ; le squelette
-    est mesuré (géométrie, `layout-shift`), capturé, puis la page arrive et on remesure ;
+  * en lecture : au chargement direct, les lectures propres à la page (toutes sauf la vue d'ensemble, que la
+    mise en page attend pour ses pastilles) dorment 2,5 s dans la base du banc ; d'une section à l'autre, un
+    verrou de table les retient 3 s. Le squelette est mesuré (géométrie, `layout-shift`), capturé, puis la page
+    arrive et on remesure ;
   * lecture ratée : le droit d'exécuter la fonction est retiré au rôle `authenticated` le temps d'un
     chargement, puis rendu (`finally`) ;
   * vide : en toute fin, les données de la base du banc sont effacées.
 
 Dans l'ordre : pages pleines et budget d'appels ; squelettes (chargement direct aux deux largeurs, puis
-d'une section à l'autre par la barre) ; lectures ratées ; la fiche d'un compte ; la garde (404) ; le vide.
+d'une section à l'autre par la barre) ; lectures ratées ; la fiche d'un compte (état, puis entrée et sortie) ;
+le trait d'attente au-delà de 1600 px ; la garde (404) ; les gestes (la page est-elle à jour après chacun ?) ; le vide.
+
+L'étape « gestes » se lance aussi SEULE contre une app qui vient de démarrer (KAIRO_STATES_PHASES=gestes) : le
+premier geste y est à froid, serveur compris. C'est ainsi que « Rendre l'accès » se figeait.
 Captures (png, converties en webp par `captures.sh`) et rapport dans KAIRO_BENCH_OUT.
-KAIRO_STATES_PHASES=plein,squelette,rate,fiche,garde,vide choisit les étapes (toutes par défaut).
+KAIRO_STATES_PHASES=plein,squelette,rate,fiche,large,garde,gestes,vide choisit les étapes (toutes par défaut).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import random
 import subprocess
 import sys
 import time
@@ -31,8 +39,9 @@ from playwright.sync_api import Page, sync_playwright
 from check import APP, OTHER, OTHER_ID, OUT, OWNER, SIM, VIEWPORTS, login, new_ctx, overflow, watch, wide_elements
 
 DB = os.environ["KAIRO_TEST_REST_DB_URL"]
-PHASES = set(os.environ.get("KAIRO_STATES_PHASES", "plein,squelette,rate,fiche,garde,vide").split(","))
+PHASES = set(os.environ.get("KAIRO_STATES_PHASES", "plein,squelette,rate,fiche,large,garde,gestes,vide").split(","))
 HOLD_S = 3.0
+SLOW_S = 2.5
 report: dict = {"checks": [], "calls": {}, "measures": {}}
 
 # clé, adresse, titre, appels attendus (le budget de docs/ADMIN.md), lectures à faire rater, ce que la page doit dire alors
@@ -115,6 +124,32 @@ def hold() -> subprocess.Popen:
     return held
 
 
+SLOW_ON = """do $$ declare r record; pass text; begin
+  for r in select oid, proname, oid::regprocedure as sig, pronargs, pg_get_function_arguments(oid) as args, pg_get_function_result(oid) as ret
+           from pg_proc where pronamespace = 'public'::regnamespace and proname in (%s) loop
+    select coalesce(string_agg('$' || i, ', ' order by i), '') into pass from generate_series(1, r.pronargs) i;
+    execute format('alter function %%s rename to %%I', r.sig, r.proname || '_lent');
+    execute format('create function public.%%I(%%s) returns %%s language plpgsql as $f$ begin perform pg_sleep(%s); return public.%%I(%%s); end $f$', r.proname, r.args, r.ret, r.proname || '_lent', pass);
+  end loop; end $$;"""
+SLOW_OFF = """do $$ declare r record; begin
+  for r in select p.oid::regprocedure as slow, o.oid::regprocedure as sig, p.proname as name from pg_proc p join pg_proc o
+           on o.proname = p.proname || '_lent' and o.proargtypes = p.proargtypes and o.pronamespace = p.pronamespace where p.pronamespace = 'public'::regnamespace loop
+    execute format('drop function %s', r.slow);
+    execute format('alter function %s rename to %I', r.sig, r.name);
+  end loop; end $$;"""
+
+
+@contextlib.contextmanager
+def slow(calls: list[str]):
+    """Les lectures propres à la page dorment, la vue d'ensemble répond : la mise en page est là, la page attend."""
+    names = ", ".join(f"'{c.removeprefix('rpc/')}'" for c in calls if c != "rpc/admin_overview")
+    sql(SLOW_ON % (names, SLOW_S))
+    try:
+        yield
+    finally:
+        sql(SLOW_OFF)
+
+
 def shot(page: Page, name: str, full: bool = True) -> None:
     """Pleine page. Au téléphone, la fenêtre prend la hauteur du document le temps de la prise : la barre du
     bas (fixe) se pose alors en bas de la capture, au lieu de couper la page à la hauteur du premier écran."""
@@ -186,9 +221,10 @@ def full_checks(page: Page, w: int) -> None:
 
 def skeleton_checks(page: Page, w: int) -> None:
     """Chargement direct, lectures retenues : le squelette à la forme de la page, puis la page sans rien bouger."""
-    for key, path, title, _, _, _ in SECTIONS:
+    for key, path, title, calls, _, _ in SECTIONS:
         page.goto(f"{APP}/login", wait_until="networkidle")
-        held = hold()
+        lent = slow(calls)
+        lent.__enter__()
         t0 = time.time()
         page.goto(f"{APP}{path}", wait_until="commit")
         sk = page.locator("main[data-skeleton]")
@@ -199,7 +235,7 @@ def skeleton_checks(page: Page, w: int) -> None:
             seen = None
         if seen is None:
             check(f"{path} : squelette pendant la lecture ({w})", False, "aucun squelette en 2,5 s : la page attend-elle la lecture avant de rendre ?")
-            held.wait(timeout=15)
+            lent.__exit__(None, None, None)
             continue
         first_opacity = page.evaluate("window.__sk.first")
         page.wait_for_timeout(350)  # les barres n’apparaissent qu’après 190 ms
@@ -216,7 +252,7 @@ def skeleton_checks(page: Page, w: int) -> None:
         sk.wait_for(state="detached", timeout=20000)
         page.wait_for_load_state("networkidle")
         page.wait_for_timeout(300)
-        held.wait(timeout=15)
+        lent.__exit__(None, None, None)
         after = page.evaluate(GEOM)
         cls = page.evaluate("window.__cls")
         kept = page.evaluate("window.__nav.every((n, i) => n && n.isConnected && n === document.querySelector(i ? '.adm-bar' : '.adm-side'))")
@@ -226,7 +262,7 @@ def skeleton_checks(page: Page, w: int) -> None:
         report["measures"][f"squelette-{key}-{w}"] = {"vu_apres_s": seen, "opacite_a_l_entree": first_opacity, "a11y": a11y, "cls": cls, "bouge": moved, "hauteur_squelette": before["mainH"], "hauteur_page": after["mainH"]}
         check(f"{path} : squelette vu pendant la lecture, sous le vrai titre, la barre en place ({w})", a11y["h1"] == title and a11y["bars"] > 0 and (before["links"] == 7 if w == 1440 else before["bar"] is not None), f"vu après {seen} s · {a11y['bars']} barres")
         check(f"{path} : `aria-busy` et la phrase du lecteur d’écran ({w})", a11y["busy"] == "true" and a11y["said"].startswith("Lecture"), a11y["said"])
-        check(f"{path} : les barres entrent invisibles, délai tenu par le CSS, sans minuterie ({w})", first_opacity == "0" and a11y["anim"].startswith("adm-sk-in") and a11y["dur"].startswith("0.15s") and a11y["timing"].startswith("steps(1"), f"opacité à l’entrée {first_opacity} · {a11y['anim']} {a11y['dur']} {a11y['timing']}")
+        check(f"{path} : les barres entrent invisibles, délai tenu par le CSS, sans minuterie ({w})", first_opacity == "0" and a11y["anim"].startswith("adm-sk-in") and a11y["delay"].startswith("0.19s") and a11y["opacity"] != "0", f"opacité à l’entrée {first_opacity} · {a11y['anim']} après {a11y['delay']}")
         check(f"{path} : squelette sans débordement ni texte sous 11 px ({w})", over <= 0 and a11y["small"] == 0, f"{over} px · {a11y['small']} textes")
         check(f"{path} : CLS = 0 entre le squelette et la page ({w})", cls.get("error") is None and cls["sum"] == 0, json.dumps(cls, ensure_ascii=False)[:400])
         check(f"{path} : le titre, le haut de la phrase de tête et la barre ne bougent pas ({w})", not moved["fixed"], json.dumps(moved["fixed"], ensure_ascii=False))
@@ -239,19 +275,18 @@ def skeleton_shots(page: Page, w: int) -> None:
     """Les captures des squelettes, dans un passage à part : une capture pleine page redimensionne la fenêtre
     le temps de la prise, ce que `layout-shift` relève (marqué « après un geste »). La mesure se fait donc
     sans capture, et la capture sans mesure."""
-    for key, path, _, _, _, _ in SECTIONS:
+    for key, path, _, calls, _, _ in SECTIONS:
         page.goto(f"{APP}/login", wait_until="networkidle")
-        held = hold()
-        page.goto(f"{APP}{path}", wait_until="commit")
-        sk = page.locator("main[data-skeleton]")
-        try:
-            sk.wait_for(state="visible", timeout=2500)
-            page.wait_for_timeout(350)
-            shot(page, f"{key}-lecture-{w}")
-        except Exception as e:
-            check(f"{path} : capture du squelette ({w})", False, str(e)[:160])
-        held.wait(timeout=15)
-        page.wait_for_load_state("networkidle")
+        with slow(calls):
+            page.goto(f"{APP}{path}", wait_until="commit")
+            sk = page.locator("main[data-skeleton]")
+            try:
+                sk.wait_for(state="visible", timeout=2500)
+                page.wait_for_timeout(350)
+                shot(page, f"{key}-lecture-{w}")
+            except Exception as e:
+                check(f"{path} : capture du squelette ({w})", False, str(e)[:160])
+            page.wait_for_load_state("networkidle")
 
 
 def reduced_motion_checks(browser) -> None:
@@ -259,13 +294,13 @@ def reduced_motion_checks(browser) -> None:
     ctx.route("**/_vercel/**", lambda route: route.fulfill(status=204, body=""))
     login(ctx, OWNER)
     page = ctx.new_page()
-    held = hold()
-    page.goto(f"{APP}/admin/argent", wait_until="commit")
-    page.locator("main[data-skeleton]").wait_for(state="visible", timeout=2500)
-    page.wait_for_timeout(350)
-    anim = page.evaluate("getComputedStyle(document.querySelector('main[data-skeleton] .adm-sk')).animationName")
+    with slow(["rpc/admin_money_detail"]):
+        page.goto(f"{APP}/admin/argent", wait_until="commit")
+        page.locator("main[data-skeleton]").wait_for(state="visible", timeout=2500)
+        page.wait_for_timeout(350)
+        anim = page.evaluate("getComputedStyle(document.querySelector('main[data-skeleton] .adm-sk')).animationName")
+        page.wait_for_load_state("networkidle")
     check("mouvement réduit : la pulsation du squelette est coupée", "adm-sk-pulse" not in anim and "adm-sk-in" in anim, anim)
-    held.wait(timeout=15)
     ctx.close()
 
 
@@ -412,6 +447,199 @@ def card_checks(page: Page, w: int) -> None:
         rights(["admin_account_timeline"], give=True)
 
 
+# Ce qui joue sur la fiche, image par image, pendant un geste (attributs, animations, position).
+PANEL_WATCH = """() => {
+  const w = (window.__pw = { seen: [], on: true }), t0 = performance.now();
+  const tick = () => {
+    const p = document.querySelector('.acc-panel');
+    if (p) {
+      for (const a of p.getAnimations()) { const k = a.transitionProperty + ' ' + Math.round(a.effect.getComputedTiming().duration) + (p.hasAttribute('data-leaving') ? ' sortie' : ' entrée'); if (!w.seen.includes(k)) w.seen.push(k); }
+      w.last = Math.round(performance.now() - t0);
+    }
+    if (w.on) requestAnimationFrame(tick);
+  };
+  tick();
+}"""
+PANEL_STOP = "() => { window.__pw.on = false; return window.__pw; }"
+
+
+def panel_motion_checks(page: Page, w: int) -> None:
+    """Rien au premier rendu d'une adresse de fiche ; fermée à la souris, elle sort en 180 ms ; au clavier, d'un coup."""
+    panel = page.locator(".acc-panel")
+    address = f"{APP}/admin/comptes?compte={OTHER_ID}"
+    page.add_init_script("(" + PANEL_WATCH + ")()")  # dès la première image
+    page.goto(address, wait_until="networkidle")
+    first = page.evaluate(PANEL_STOP)
+    check(f"fiche ouverte par son adresse : rien ne s’anime au premier rendu ({w})", panel.count() == 1 and first["seen"] == [] and first.get("last") is not None, json.dumps(first, ensure_ascii=False))
+
+    def close(how: str) -> dict:
+        page.evaluate(PANEL_WATCH)
+        page.keyboard.press("Escape") if how == "clavier" else panel.locator(".acc-close").click()
+        panel.wait_for(state="detached", timeout=4000)
+        return page.evaluate(PANEL_STOP)
+
+    out = close("souris")
+    page.wait_for_timeout(80)
+    back = page.evaluate("document.activeElement?.getAttribute('href') ?? ''")
+    check(f"fiche fermée à la souris : elle sort en 180 ms (transform, opacity), puis le focus est sur sa ligne ({w})", sorted(out["seen"]) == ["opacity 180 sortie", "transform 180 sortie"] and OTHER_ID in back and "compte=" not in page.url.split("/admin/comptes")[1], f"{out['seen']} · focus {back}")
+    page.locator(f"a.acc-link[href*='{OTHER_ID}']").first.click()
+    panel.wait_for(state="visible")
+    page.wait_for_timeout(350)
+    out = close("clavier")
+    check(f"fiche fermée par Échap : aucune sortie ({w})", out["seen"] == [], str(out["seen"]))
+    # Rouverte pendant sa sortie : elle revient, elle ne disparaît pas.
+    page.locator(f"a.acc-link[href*='{OTHER_ID}']").first.click()
+    page.wait_for_timeout(350)
+    page.evaluate(f"""() => {{ document.querySelector('.acc-close').dispatchEvent(new MouseEvent('click', {{ bubbles: true, cancelable: true, detail: 1 }}));
+      setTimeout(() => document.querySelector("a.acc-link[href*='{OTHER_ID}']").dispatchEvent(new MouseEvent('click', {{ bubbles: true, cancelable: true, detail: 1 }})), 70); }}""")
+    page.wait_for_timeout(700)
+    state = page.evaluate("(() => { const p = document.querySelector('.acc-panel'); return p ? { sort: p.hasAttribute('data-leaving'), inerte: p.inert, opacite: getComputedStyle(p).opacity } : null; })()")
+    check(f"fiche rouverte pendant sa sortie : elle est là, entière ({w})", state == {"sort": False, "inerte": False, "opacite": "1"}, json.dumps(state, ensure_ascii=False))
+    page.emulate_media(reduced_motion="reduce")
+    out = close("souris")
+    check(f"fiche fermée à la souris, mouvement réduit : aucune sortie ({w})", out["seen"] == [], str(out["seen"]))
+    page.emulate_media(reduced_motion="no-preference")
+
+
+def wide_line_checks(browser) -> None:
+    """Au-delà de 1600 px, la page centrée glisse moins que la barre : le trait d'attente suit la barre, pas la page."""
+    ctx = new_ctx(browser, (1920, 900))
+    login(ctx, OWNER)
+    page = ctx.new_page()
+    page.goto(f"{APP}/admin/argent", wait_until="networkidle")
+    spot = """() => { const x = (s) => document.querySelector(s).getBoundingClientRect(); const l = x('.adm-progress'), c = x('.adm-side-clip');
+      return { trait: Math.round(l.left * 10) / 10, barre: Math.round(c.right * 10) / 10, droite: Math.round(l.right), haut: l.top, ecran: innerWidth }; }"""
+    rest = page.evaluate(spot)
+    gap = rest["trait"] - rest["barre"]
+    for name in ("repli", "dépli"):
+        page.locator(".adm-side-toggle").click()
+        page.evaluate("for (const a of document.getAnimations()) { a.pause(); }")
+        path = []
+        for t in (0, 60, 120, 180):
+            page.evaluate("(t) => { for (const a of document.getAnimations()) a.currentTime = t; }", t)
+            path.append(page.evaluate(spot))
+        page.evaluate("for (const a of document.getAnimations()) a.finish()")
+        page.wait_for_timeout(150)
+        end = page.evaluate(spot)
+        steps = [round(p["trait"] - p["barre"] - gap, 1) for p in path]
+        moved = round(path[-1]["trait"] - path[0]["trait"])
+        check(f"1920 px, {name} : le trait d’attente garde son écart à la barre pendant tout le trajet, et finit au bord droit", all(abs(d) <= 1 for d in steps) and abs(moved) > 100 and end["droite"] == end["ecran"] and end["haut"] == 0, json.dumps({"écart en plus": steps, "trajet": moved, "au repos": end}, ensure_ascii=False))
+    ctx.close()
+
+
+BLOCKED_ID = "00000000-0000-4000-8000-00000000a004"
+BLOCK = f"insert into public.account_block (user_id, reason, blocked_at) values ('{BLOCKED_ID}', 'paiements contestés', now() - interval '5 days') on conflict (user_id) do nothing"
+
+
+def gesture_checks(browser) -> None:
+    """Après chaque geste, la page affichée est à jour, sans rechargement. Un échec se voit par intermittence :
+    chaque geste est répété, processeur ralenti quatre fois, le premier dans un navigateur neuf (cache vide)."""
+    ctx = new_ctx(browser, VIEWPORTS[1440])
+    login(ctx, OWNER)
+    page = ctx.new_page()
+    cdp = ctx.new_cdp_session(page)
+
+    def settled(locator, n: int = 0) -> bool:
+        end = time.time() + 6
+        while time.time() < end:
+            if locator.count() == n:
+                return True
+            page.wait_for_timeout(50)
+        return False
+
+    none_blocked = page.locator("section[aria-labelledby=sp-blocked]", has_text="Aucun compte suspendu.")
+    stuck = []
+    for i in range(16):
+        if i == 1:
+            cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
+        sql(BLOCK)
+        page.goto(f"{APP}/admin/support", wait_until="load")
+        line = page.locator(".sp-blocked li")
+        line.get_by_role("button", name="Rendre l’accès…").click()
+        line.locator(".hs-confirm").get_by_role("button", name="Rendre l’accès", exact=True).click()
+        fresh = settled(none_blocked, 1)
+        if i == 0:
+            check("« Rendre l’accès », premier geste de la première page : la liste se met à jour", fresh)
+        if not fresh:
+            stuck.append(i)
+    check("« Rendre l’accès » 16 fois : jamais figé", not stuck, f"figé aux essais {stuck}" if stuck else "0 figé sur 16")
+
+    random.seed(7)
+    stuck = 0
+    for _ in range(15):
+        sql(BLOCK)
+        page.goto(f"{APP}/admin/support", wait_until="networkidle")
+        page.locator(".sp-blocked li").wait_for()
+        sql("delete from public.account_block where true")
+        page.evaluate("(d) => { window.next.router.refresh(); setTimeout(() => window.next.router.refresh(), d); }", random.randint(0, 80))
+        stuck += not settled(none_blocked, 1)
+    check("deux relectures empilées exprès (0 à 80 ms d’écart), 15 fois : la page finit à jour", stuck == 0, f"{stuck} figée(s) sur 15")
+
+    bad = []
+    for _ in range(4):  # la fiche : suspendre, puis rendre ; la ligne, la fiche et la barre d'actions suivent
+        page.goto(f"{APP}/admin/comptes?compte={OTHER_ID}", wait_until="networkidle")
+        panel = page.locator(".acc-panel")
+        bar = panel.locator(".acc-actbar")
+        bar.get_by_role("button", name="Suspendre", exact=True).click()
+        panel.get_by_role("button", name="Suspendre l’accès", exact=True).click()
+        if not (settled(bar.get_by_role("button", name="Rendre l’accès", exact=True), 1) and settled(panel.locator(".acc-panel-sub", has_text="Suspendu"), 1)):
+            bad.append("suspendre")
+        bar.get_by_role("button", name="Rendre l’accès", exact=True).click()
+        if not (settled(bar.get_by_role("button", name="Suspendre", exact=True), 1) and settled(panel.locator(".acc-panel-sub", has_text="Suspendu"), 0)):
+            bad.append("rendre")
+    check("fiche : suspendre puis rendre l’accès, 4 fois : la fiche est à jour", not bad, ", ".join(bad))
+
+    bad = []
+    for _ in range(3):  # Santé : couper puis rallumer un interrupteur
+        page.goto(f"{APP}/admin/sante", wait_until="networkidle")
+        line = page.locator(".hs-switches li", has_text="Courrier")
+        for _ in range(2):
+            off = "Coupé" in line.inner_text()
+            verb, want = ("Rallumer", "Allumé") if off else ("Couper", "Coupé")
+            line.get_by_role("button", name=f"{verb}…").click()
+            line.locator(".hs-confirm").get_by_role("button", name=verb, exact=True).click()
+            if not settled(line.locator(".health-mark", has_text=want), 1):
+                bad.append(verb)
+    check("Santé : couper et rallumer un interrupteur, 3 fois : la ligne est à jour", not bad, ", ".join(bad))
+
+    sql("drop table if exists public.zz_fin1_jobs; create table public.zz_fin1_jobs as select * from public.llm_job")
+    back = "update public.llm_job j set status = b.status, attempts = b.attempts, last_error = b.last_error, started_at = b.started_at, finished_at = b.finished_at, run_after = b.run_after from public.zz_fin1_jobs b where b.id = j.id"
+    bad, counts = [], []
+    try:
+        for how in ("ligne", "palette", "ligne", "palette"):  # IA : un travail par sa ligne, tous par la palette
+            # La ligne ne relit pas la page, c'est voulu (replayJobAction) : elle garde « Remis en file. » sous les yeux.
+            page.goto(f"{APP}/admin/ia", wait_until="networkidle")
+            replay = page.locator("main .adm-jobs button", has_text="Rejouer")
+            n = replay.count()
+            failed = int(sql("select count(*) from public.llm_job where status = 'failed'"))
+            if how == "ligne":
+                replay.first.click()
+            else:
+                page.keyboard.press("Meta+k")
+                page.locator(".apal input").wait_for()
+                page.keyboard.type("rejouer")
+                page.locator(".apal [cmdk-item]", has_text="Rejouer les échecs").click()
+                page.locator(".apal-title").wait_for()
+                page.locator(".apal").get_by_role("button", name="Rejouer", exact=False).last.click()
+            end = time.time() + 6
+            while time.time() < end and replay.count() >= n:
+                page.wait_for_timeout(50)
+            left = int(sql("select count(*) from public.llm_job where status = 'failed'"))
+            page.wait_for_timeout(300)
+            shown = replay.count()
+            said = page.locator("main .adm-jobs .adm-done", has_text="Remis en file").count()
+            page.reload(wait_until="networkidle")
+            truth = replay.count()
+            counts.append(f"{how} : {n} → {shown} boutons (rechargée : {truth}), échecs {failed} → {left}, « Remis en file » {said}")
+            if not (n > 0 and (said == 1 and shown == n - 1 and truth < n if how == "ligne" else left < failed and shown == truth)):
+                bad.append(how)
+            sql(back)
+    finally:
+        sql(back + "; drop table public.zz_fin1_jobs")
+    check("IA : un travail rejoué garde « Remis en file. » sur sa ligne ; tous rejoués par la palette, la page montre ce qu’un rechargement montre", not bad, " · ".join(counts))
+    ctx.close()
+
+
 def guard_checks(browser) -> None:
     """La garde : un autre compte et un visiteur sans session reçoivent la page introuvable, y compris quand une lecture rate."""
     ctx = new_ctx(browser, VIEWPORTS[1440])
@@ -521,9 +749,14 @@ def main() -> int:
                 failed_checks(page, w)
             if "fiche" in PHASES:
                 card_checks(page, w)
+                panel_motion_checks(page, w)
         del errs[before:]  # les refus de ces lectures sont voulus
+        if "large" in PHASES:
+            wide_line_checks(browser)
         if "garde" in PHASES:
             guard_checks(browser)
+        if "gestes" in PHASES:
+            gesture_checks(browser)
         if "vide" in PHASES:
             before = len(errs)
             empty_checks(pages)
