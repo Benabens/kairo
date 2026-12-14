@@ -177,6 +177,32 @@ describe("découper l'entretien en exercices", () => {
     assert.ok(!p.lines.some((l) => /build cluster|Yeah/.test(l.text)));
   });
 
+  it("un mot déformé par la reconnaissance est rétabli partout : transcription, question et réponse", () => {
+    const p = planTranscription(read(), {
+      ...CUT,
+      corriger: [
+        { numero: 2, entendu: "can you, explain", dit: "can you explain" },
+        { numero: 3, entendu: "working set.", dit: "working set," },
+        { numero: 10, entendu: "build cluster", dit: "CI cluster" },
+        { numero: 10, entendu: "for everyone", dit: "" },
+      ],
+    });
+    assert.equal(p.questions[0]?.statement, "« Can you explain how do you size a cache? »");
+    assert.match(p.questions[0]?.answer ?? "", /^I start from the working set, and then I look/);
+    assert.ok(p.lines.some((l) => l.text === "You would join the platform team. We run the CI cluster."));
+  });
+
+  it("rétablir un mot n'est pas écrire : le mot doit avoir été entendu, et rien ne s'ajoute", () => {
+    const fix = (numero: number, entendu: string, dit: string) => () =>
+      planTranscription(read(), { ...CUT, corriger: [{ numero, entendu, dit }] });
+    assert.throws(fix(3, "cold set", "working set"), refuse(/3.*cold set/));
+    // Un bout de mot n'est pas un mot : « set » dans « asset » ne se corrige pas.
+    assert.throws(fix(3, "or", "our"), refuse(/« or »/));
+    assert.throws(fix(3, "working set", "working set, then the hit rate and the eviction policy"), refuse(/ajoute/));
+    assert.throws(fix(1, "Like", "Hello"), refuse(/parole 1\b/));
+    assert.throws(fix(40, "Like", "Hello"), refuse(/40/));
+  });
+
   it("refuse un découpage impossible, avec la raison", () => {
     const q = (passages: { de: number; a: number }[], enonce?: number[]) => ({
       questions: [{ titre: "Q", passages, ...(enonce && { enonce }) }],
