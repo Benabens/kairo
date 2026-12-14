@@ -510,6 +510,7 @@ class CaptureLaneIdleTests(unittest.TestCase):
             llm_worker.cv_chat.KIND,
             llm_worker.cv_jury.KIND,
             llm_worker.lab_worker.KIND,
+            llm_worker.interview_reference.KIND,
         ):
             self.assertIn(kind, kinds)
 

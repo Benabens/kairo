@@ -21,7 +21,8 @@ PRO = "pro"
 # messages de recruteurs lus à l'adresse de suivi / mois, fiches de « Mon CV » proposées par le
 # modèle / mois (une passe du Jury d'une offre y compte pour 1), brouillons « Écrire à un labo »
 # / mois (211, 26/10/2026 : défaut à confirmer par Ben, hors offre affichée ; un brouillon
-# ≈ 0,002 $ : 60 ≈ 0,12 $ ; la base en borne 8 par jour).
+# ≈ 0,002 $ : 60 ≈ 0,12 $ ; la base en borne 8 par jour), réponses de référence des exercices
+# d'entretien / mois (249, 14/12/2026 : défaut à confirmer par Ben, hors offre affichée).
 # Les quatre derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
 # 161 ; adresse de suivi, 20/10/2026, migration 156 ; Mon CV, 20/10/2026, migration 165) sont des
 # DÉFAUTS à confirmer par Ben : ils ne sont ni dans l'offre affichée ni dans les metadata Stripe,
@@ -41,6 +42,7 @@ LIMITS: dict[str, dict[str, int]] = {
         # ≈ 20 lignes travaillées. 150 ferait passer un Pro au maximum de tout au-dessus de 4 $.
         "cv_chat_turns_per_month": 100,
         "lab_drafts_per_month": 60,
+        "interview_references_per_month": 40,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -67,6 +69,9 @@ CV_PUBLIC_ENV = "KAIRO_CV_PUBLIC"
 # `KAIRO_LAB_PUBLIC=1` sur le service l'ouvre (miroir `NEXT_PUBLIC_KAIRO_LAB_PUBLIC` pour l'écran).
 # Fermé, un brouillon le dit (« closed ») ; les publications (OpenAlex, sans IA) se lisent toujours.
 LAB_PUBLIC_ENV = "KAIRO_LAB_PUBLIC"
+# Réponses de référence des entretiens (job `interview_reference`, 249) pour les comptes abonnés :
+# ouvertes par défaut ; `KAIRO_REFERENCE_PUBLIC=0` sur le service les coupe (l'exercice le dit).
+REFERENCE_PUBLIC_ENV = "KAIRO_REFERENCE_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un Pro au maximum de tous ses quotas
@@ -121,6 +126,10 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Un brouillon « Écrire à un labo » : règles (≈ 500 tokens), trois résumés bornés à 1 200
     # caractères, les faits bornés à 1 800 ; sortie ≈ 180 mots + 300 caractères. Majorant.
     "lab_contact": (3000, 800),
+    # Une réponse de référence (249) : règles (≈ 700 tokens), la question bornée à 10 000
+    # caractères et son code de départ à 4 000 ; sortie bornée à 2 500, ≈ 350 à l'oral et
+    # ≈ 900 pour du code. Majorant.
+    "interview_reference": (3500, 1000),
 }
 
 # kind de llm_job → (quota, période)
@@ -140,6 +149,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "cv_jury": ("cv_sheets_per_month", "month"),
     "cv_chat": ("cv_chat_turns_per_month", "month"),
     "lab_contact": ("lab_drafts_per_month", "month"),
+    "interview_reference": ("interview_references_per_month", "month"),
 }
 
 
@@ -215,6 +225,12 @@ def cv_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
     """`KAIRO_CV_PUBLIC` : les fiches de « Mon CV » des comptes publics sont-elles proposées par
     le worker ?"""
     return _switch_open(CV_PUBLIC_ENV, env)
+
+
+def reference_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_REFERENCE_PUBLIC` : les réponses de référence des comptes abonnés sont-elles
+    écrites par le worker ?"""
+    return _switch_open(REFERENCE_PUBLIC_ENV, env)
 
 
 def lab_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:

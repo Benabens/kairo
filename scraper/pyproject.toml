@@ -69,6 +69,8 @@ testpaths = ["tests"]
 "tests/test_cv_chat.py" = ["E501"]
 "tests/test_cv_jury_v3.py" = ["E501"]
 "tests/test_cv_discussion_db.py" = ["E501"]
+# Consignes de la Réponse de référence (249) : une règle par ligne.
+"interview_reference.py" = ["E501"]
 # Tests SQL « plusieurs comptes » : une requête par ligne, lisible et cherchable telle quelle.
 "tests/test_tenancy_db.py" = ["E501"]
 "tests/test_tenancy_transition_db.py" = ["E501"]

@@ -344,6 +344,7 @@ export const JOB_LABELS: Record<string, string> = {
   apply_plan: "Plan de candidature",
   apply_policy_read: "Règles de candidature",
   lab_contact: "Contact d’un labo",
+  interview_reference: "Réponse de référence",
   mail_classify: "Tri du courrier",
   mail_gmail: "Lecture de Gmail",
   research_read: "Lecture d’un programme",

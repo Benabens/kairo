@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AnswerInput, AttemptInput, ExerciseInput, ResourceInput } from "./input";
 import {
   CAPTURE_BUCKET,
+  PROSE_LANGUAGE,
   capturePath,
   isAttemptStatus,
   isDifficulty,
@@ -28,6 +29,7 @@ import {
   type Resource,
   type TestResult,
 } from "./model";
+import { NOTHING_SPOKEN, toReference, toTranscript, type Reference, type Spoken } from "./transcript";
 
 export const INTERVIEWS_UNAVAILABLE = "Les entretiens ne sont pas encore disponibles. Réessaie plus tard.";
 /** Durée de vie d'une URL de capture : le temps de la regarder. */
@@ -69,6 +71,10 @@ const EXERCISE_COLS =
 const ANSWER_COLS = "id,exercise_id,label,language,code,note,recorded_at,created_at";
 const CAPTURE_COLS = "id,interview_id,exercise_id,storage_path,mime,bytes,caption,captured_at,position";
 const RESOURCE_COLS = "id,interview_id,exercise_id,title,url,note,position";
+// Jamais `raw` (l'export d'origine) : il est gardé pour les LLM, il ne part pas au navigateur.
+const TRANSCRIPT_COLS =
+  "id,started_at,duration_seconds,lines,summary,interview_moment(id,kind,title,from_line,to_line,exercise_id)";
+const REFERENCE_COLS = "exercise_id,status,body,error,retry_at,requested_at,interview_exercise!inner(interview_id)";
 const ATTEMPT_COLS =
   "id,exercise_id,started_at,finished_at,elapsed_seconds,time_limit_seconds,code,tests,status,passed,failed,output,results,created_at";
 
@@ -263,6 +269,32 @@ export async function readInterview(sb: SupabaseClient, id: string): Promise<Rea
   };
 }
 
+/**
+ * La Transcription et les Réponses de référence d'un entretien (249). Une base sans la 249 rend
+ * « rien », une lecture qui échoue le dit (`failed`) : dans les deux cas la fiche s'affiche.
+ */
+export async function readSpoken(sb: SupabaseClient, interviewId: string): Promise<Spoken> {
+  const [transcripts, references] = await Promise.all([
+    sb.from("interview_transcript").select(TRANSCRIPT_COLS).eq("interview_id", interviewId).order("started_at").limit(20),
+    sb.from("interview_reference").select(REFERENCE_COLS).eq("interview_exercise.interview_id", interviewId),
+  ]);
+  const errors = [transcripts.error, references.error].filter((e) => e !== null);
+  if (errors.some(isMissing)) return NOTHING_SPOKEN;
+  for (const e of errors) console.warn("[kairo/entretiens] transcription illisible :", e.code ?? "sans code");
+  return {
+    transcripts: ((transcripts.data ?? []) as Row[]).map(toTranscript).filter((t) => t.lines.length > 0),
+    references: ((references.data ?? []) as Row[]).map(toReference),
+    canAsk: !references.error,
+    failed: errors.length > 0,
+  };
+}
+
+export async function readReferences(sb: SupabaseClient, interviewId: string): Promise<Reference[]> {
+  const { data, error } = await sb.from("interview_reference").select(REFERENCE_COLS).eq("interview_exercise.interview_id", interviewId);
+  if (error) throw failure(error);
+  return ((data ?? []) as Row[]).map(toReference);
+}
+
 export async function readAttempts(sb: SupabaseClient, exerciseId: string): Promise<Attempt[]> {
   const { data, error } = await sb
     .from("interview_attempt")
@@ -357,14 +389,30 @@ export async function deleteExercise(sb: SupabaseClient, id: string): Promise<vo
   if (error) throw failure(error);
 }
 
-export async function insertAnswer(sb: SupabaseClient, exerciseId: string, input: AnswerInput): Promise<Answer> {
+/** `oral` : une réponse dite, gardée en prose ; sinon du code (langage par défaut de la base). */
+export async function insertAnswer(sb: SupabaseClient, exerciseId: string, input: AnswerInput, oral = false): Promise<Answer> {
   const { data, error } = await sb
     .from("interview_answer")
-    .insert({ exercise_id: exerciseId, label: input.label, code: input.code, note: input.note })
+    .insert({ exercise_id: exerciseId, label: input.label, code: input.code, note: input.note, ...(oral ? { language: PROSE_LANGUAGE } : {}) })
     .select(ANSWER_COLS)
     .single();
   if (error) throw failure(error);
   return toAnswer(data as Row);
+}
+
+/** Demande la Réponse de référence d'un exercice : la base vérifie l'abonnement, le worker l'écrit. */
+export async function requestReference(sb: SupabaseClient, exerciseId: string, again: boolean): Promise<void> {
+  const { error } = await sb.rpc("interview_reference_request", { p_exercises: [exerciseId], p_again: again });
+  if (!error) return;
+  if (error.code === "54000") throw new Error("Trop de demandes d'un coup. Réessaie dans quelques minutes.");
+  if (error.code === "42501") throw new Error("Les réponses sont réservées aux comptes abonnés.");
+  throw failure(error);
+}
+
+/** Retire la transcription et ses moments ; les exercices et leurs réponses restent. */
+export async function deleteTranscript(sb: SupabaseClient, id: string): Promise<void> {
+  const { error } = await sb.from("interview_transcript").delete().eq("id", id);
+  if (error) throw failure(error);
 }
 
 export async function deleteAnswer(sb: SupabaseClient, id: string): Promise<void> {

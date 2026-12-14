@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { InterviewDetail } from "@/components/interviews/interview-detail";
-import { fetchInterview } from "@/lib/interviews/actions";
+import { fetchInterview, fetchSpoken } from "@/lib/interviews/actions";
 import { fetchInterviewRound } from "@/lib/prep/actions";
 
 export const metadata: Metadata = { title: "Entretien" };
 
 export default async function EntretienPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const record = await fetchInterview(id);
+  // Le tour de préparation (143) et la transcription (249) se lisent à part, en même temps : sans
+  // l'une ou l'autre, la fiche s'affiche sans elle.
+  const [record, round, spoken] = await Promise.all([fetchInterview(id), fetchInterviewRound(id), fetchSpoken(id)]);
   if (!record.available) {
     return (
       <div className="scroll">
@@ -19,8 +21,6 @@ export default async function EntretienPage({ params }: { params: Promise<{ id: 
     );
   }
   if (!record.value) notFound();
-  // Le tour de préparation (143) se lit à part : sans la 143, la fiche s'affiche sans lui.
-  const round = await fetchInterviewRound(record.value.interview.id);
   // `key` : une autre fiche repart de son propre état.
-  return <InterviewDetail key={record.value.interview.id} initial={record.value} initialRound={round} />;
+  return <InterviewDetail key={record.value.interview.id} initial={record.value} initialRound={round} spoken={spoken} />;
 }

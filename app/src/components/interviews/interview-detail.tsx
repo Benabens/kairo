@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * La fiche d'un entretien : à gauche ses exercices (consigne, règles, captures, mes réponses,
- * « S'entraîner »), ses ressources, mes notes et ce que j'en retiens ; à droite ses propriétés,
- * le résultat modifiable, la candidature rattachée et les actions. Une page, pas une modale.
+ * La fiche d'un entretien : à gauche ses exercices (ouverts), sa transcription (fermée), ses
+ * ressources, mes notes et ce que j'en retiens ; à droite ses propriétés, le résultat modifiable,
+ * la candidature rattachée, les actions et le compte rendu. Une page, pas une modale.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,22 +19,24 @@ import {
 } from "@/lib/interviews/actions";
 import { KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type InterviewRecord, type Outcome, type Resource } from "@/lib/interviews/model";
 import { testDoneSummary } from "@/lib/interviews/outcome";
-import { canPractice, hasCode } from "@/lib/interviews/practice";
+import type { Spoken } from "@/lib/interviews/transcript";
 import { roundByKey } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
 import { KindBadge } from "@/components/questions/badges";
-import { EntretiensFrame, TRAINING } from "@/components/questions/space-nav";
-import { ExerciseForm, ExerciseItem } from "./exercise-item";
+import { EntretiensFrame } from "@/components/questions/space-nav";
+import { ExercisesBlock } from "./exercises-block";
 import { InterviewForm } from "./interview-form";
 import { CaptureStrip } from "./capture-strip";
+import { SummaryCard } from "./summary-card";
+import { TranscriptBlock } from "./transcript-block";
 import { OfferLink } from "@/components/ui/offer-link";
 import { read } from "@/lib/read";
 
 /** Les URL signées vivent 5 minutes : au-delà de 4, on en redemande. */
 const URL_FRESH_MS = 4 * 60_000;
 
-export function InterviewDetail({ initial, initialRound = null }: { initial: InterviewRecord; initialRound?: string | null }) {
+export function InterviewDetail({ initial, initialRound = null, spoken }: { initial: InterviewRecord; initialRound?: string | null; spoken: Spoken }) {
   const router = useRouter();
   const state = useAppState();
   const store = useAppStore();
@@ -42,7 +44,7 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
   const [round, setRound] = useState(initialRound);
   const linkedRound = roundByKey(round);
   const [editing, setEditing] = useState(false);
-  const [addingExercise, setAddingExercise] = useState(false);
+  const [transcripts, setTranscripts] = useState(spoken.transcripts);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const signedAt = useRef(0);
@@ -62,7 +64,6 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
 
   const linked = interview.applicationId ? store.applicationById(interview.applicationId) : null;
   const linkedOpp = linked ? state.opportunities[linked.opportunityId] : null;
-  const practicable = canPractice(interview.language);
 
   async function setOutcome(outcome: Outcome) {
     const before = interview;
@@ -147,65 +148,17 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
 
       <div className="iv-detail">
         <div className="iv-main">
-          <section className="dcard" aria-labelledby="iv-ex-h">
-            <div className="dcard-head">
-              <Icon name="code" size={16} className="dcard-ico" />
-              <h2 id="iv-ex-h">Exercices</h2>
-              <span className="dcount">{rec.exercises.length}</span>
-              <span className="iv-push" />
-              {/* Les questions de l'entretien se travaillent dans l'espace Entraînement (série tirée d'elles seules). */}
-              {rec.exercises.length ? (
-                <Link className="btn btn-ghost btn-sm" href={`${TRAINING}/serie?entretien=${interview.id}`}>
-                  <Icon name="play" size={14} /> S&apos;entraîner sur {rec.exercises.length > 1 ? `ces ${rec.exercises.length} questions` : "cette question"}
-                </Link>
-              ) : null}
-              {!addingExercise ? (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingExercise(true)}>
-                  <Icon name="plus" size={14} /> Ajouter un exercice
-                </button>
-              ) : null}
-            </div>
-            {rec.exercises.length === 0 && !addingExercise ? (
-              <p className="dempty iv-dempty">
-                Aucun exercice noté. Ajoute ceux dont tu te souviens : leur consigne, tes captures, ta réponse — puis entraîne-toi dessus.
-              </p>
-            ) : null}
-            {rec.exercises.map((ex, i) => (
-              <ExerciseItem
-                key={ex.id}
-                exercise={ex}
-                index={i}
-                open={rec.exercises.length === 1}
-                answers={rec.answers.filter((a) => a.exerciseId === ex.id)}
-                captures={rec.captures.filter((c) => c.exerciseId === ex.id)}
-                urls={urls}
-                practiceHref={`/entretiens/${interview.id}/entrainement/${ex.id}`}
-                // Le code se retravaille dans S'entraîner ; une question sans code, dans la banque (« Réviser »).
-                canPracticeIt={practicable && hasCode(ex)}
-                onChanged={(e) => setRec((r) => ({ ...r, exercises: r.exercises.map((x) => (x.id === e.id ? e : x)) }))}
-                onDeleted={(id) => setRec((r) => ({ ...r, exercises: r.exercises.filter((x) => x.id !== id), captures: r.captures.filter((c) => c.exerciseId !== id) }))}
-                onAnswers={(next) => setRec((r) => ({ ...r, answers: [...r.answers.filter((a) => a.exerciseId !== ex.id), ...next] }))}
-                captureProps={captureProps}
-              />
-            ))}
-            {addingExercise ? (
-              <div className={rec.exercises.length ? "iv-ex-add" : undefined}>
-                <ExerciseForm
-                  exercise={null}
-                  interviewId={interview.id}
-                  position={rec.exercises.length}
-                  onCancel={() => setAddingExercise(false)}
-                  onSaved={(e) => {
-                    setAddingExercise(false);
-                    setRec((r) => ({ ...r, exercises: [...r.exercises, e] }));
-                  }}
-                />
-              </div>
-            ) : null}
-            {!practicable && rec.exercises.length > 0 ? (
-              <p className="dcard-foot iv-danger-note">S&apos;entraîner lance du Python dans ton navigateur ; cet entretien est en {interview.language}.</p>
-            ) : null}
-          </section>
+          <ExercisesBlock
+            record={rec}
+            references={spoken.references}
+            canAsk={spoken.canAsk}
+            urls={urls}
+            captureProps={captureProps}
+            onRecord={setRec}
+          />
+
+          {transcripts.length ? <TranscriptBlock transcripts={transcripts} onDeleted={() => setTranscripts([])} /> : null}
+          {spoken.failed ? <p className="iv-unavail" role="status">La transcription n&apos;a pas pu être lue. Recharge la page.</p> : null}
 
           {rec.captures.some((c) => c.exerciseId === null) ? (
             <section className="dcard" aria-label="Captures de l'entretien">
@@ -295,10 +248,11 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
                 {confirmDelete ? "Confirmer la suppression" : "Supprimer l'entretien"}
               </button>
               {confirmDelete ? (
-                <p className="iv-danger-note">Ses exercices, captures, réponses et essais seront supprimés. Ta candidature garde son historique.</p>
+                <p className="iv-danger-note">Ses exercices, captures, réponses et essais{transcripts.length ? ", et sa transcription," : ""} seront supprimés. Ta candidature garde son historique.</p>
               ) : null}
             </div>
           </section>
+          <SummaryCard transcripts={transcripts} />
         </aside>
       </div>
     </EntretiensFrame>

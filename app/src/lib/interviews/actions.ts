@@ -6,8 +6,8 @@
  * production Next masque le message d'une erreur levée). Sans Supabase : la démonstration
  * en mémoire (`demo.ts`).
  *
- * Rien ici n'appelle un modèle d'IA, ne journalise un contenu, ni ne lit les lignes d'un
- * autre compte : le contenu d'un entretien reste à la personne.
+ * Rien ici n'appelle un modèle d'IA (une Réponse de référence se DEMANDE, le worker l'écrit), ne
+ * journalise un contenu, ni ne lit les lignes d'un autre compte : il reste à la personne.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { accountId, serverSupabase } from "../server-supabase";
@@ -37,6 +37,8 @@ import {
   type InterviewSummary,
   type Resource,
 } from "./model";
+
+import { NOTHING_SPOKEN, type Reference, type Spoken } from "./transcript";
 
 /** Le résultat d'une action : sa valeur, ou ce qui a échoué (et, pour un formulaire, champ par champ). */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string; errors?: Record<string, string> };
@@ -100,6 +102,26 @@ export async function fetchInterview(id: string): Promise<db.Read<InterviewRecor
   } catch {
     return { available: false };
   }
+}
+
+/** La Transcription et les Réponses de référence : lues à part, par la page d'un entretien seulement. */
+export async function fetchSpoken(interviewId: string): Promise<Spoken> {
+  if (!isId(interviewId)) return NOTHING_SPOKEN;
+  const sb = await serverSupabase();
+  if (!sb) return demo.demoSpoken(interviewId);
+  try {
+    return await db.readSpoken(sb, interviewId);
+  } catch {
+    return { ...NOTHING_SPOKEN, failed: true };
+  }
+}
+
+/** Les Réponses de référence seules : relues tant que l'une d'elles s'écrit. */
+export async function fetchReferencesAction(interviewId: string): Promise<Result<Reference[]>> {
+  if (!isId(interviewId)) return { ok: false, error: INVALID };
+  const sb = await serverSupabase();
+  if (!sb) return { ok: true, value: demo.demoSpoken(interviewId).references };
+  return settle(() => db.readReferences(sb, interviewId));
 }
 
 /** URL signées courtes des captures d'un entretien (5 minutes). */
@@ -207,15 +229,33 @@ export async function deleteExerciseAction(id: string): Promise<Result<null>> {
   return removal(id, db.deleteExercise, demo.demoDeleteExercise);
 }
 
+/** Demander (ou refaire) la Réponse de référence d'un exercice. Rien n'est écrit ici : le worker s'en charge. */
+export async function requestReferenceAction(exerciseId: string, again: boolean): Promise<Result<null>> {
+  if (!isId(exerciseId)) return { ok: false, error: INVALID };
+  const sb = await serverSupabase();
+  if (!sb) {
+    demo.demoRequestReference(exerciseId);
+    return { ok: true, value: null };
+  }
+  return settle(async () => {
+    await db.requestReference(sb, exerciseId, again === true);
+    return null;
+  });
+}
+
+export async function deleteTranscriptAction(id: string): Promise<Result<null>> {
+  return removal(id, db.deleteTranscript, demo.demoDeleteTranscript);
+}
+
 /* ------------------------- Réponses, ressources, captures ------------------------- */
 
-export async function addAnswerAction(exerciseId: string, input: unknown): Promise<Result<Answer>> {
+export async function addAnswerAction(exerciseId: string, input: unknown, oral = false): Promise<Result<Answer>> {
   if (!isId(exerciseId)) return { ok: false, error: INVALID };
   const parsed = parseAnswerInput(input);
   if (!parsed.ok) return invalid(parsed);
   const sb = await serverSupabase();
-  if (!sb) return { ok: true, value: demo.demoAddAnswer(exerciseId, parsed.value) };
-  return settle(() => db.insertAnswer(sb, exerciseId, parsed.value));
+  if (!sb) return { ok: true, value: demo.demoAddAnswer(exerciseId, parsed.value, oral === true) };
+  return settle(() => db.insertAnswer(sb, exerciseId, parsed.value, oral === true));
 }
 
 export async function deleteAnswerAction(id: string): Promise<Result<null>> {
