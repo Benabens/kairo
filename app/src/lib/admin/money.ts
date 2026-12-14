@@ -6,7 +6,7 @@
  * défensive : une clé absente donne un état vide, jamais une exception.
  */
 
-import { eur, percent, sourceLabel } from "./admin-core";
+import { eur, percent, plural, sourceLabel } from "./admin-core";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -114,7 +114,6 @@ export interface MoneyFigure {
   tone: "none" | "warn" | "fail";
 }
 
-const plural = (n: number, one: string, many: string): string => (Math.abs(n) > 1 ? many : one);
 const signedEur = (cents: number): string => `${cents < 0 ? "−" : "+"}${eur(Math.abs(cents))}`;
 const signedInt = (n: number): string => `${n < 0 ? "−" : "+"}${Math.abs(n)}`;
 const WAIT_30 = "variation dès 30 jours de relevés";
@@ -123,7 +122,7 @@ const WAIT_30 = "variation dès 30 jours de relevés";
 function lossParts(m: MoneyOverview): string {
   const c = m.monthMoves.churn;
   const d = m.monthMoves.contraction;
-  return `${c ? `${c} ${plural(c, "départ", "départs")}` : "aucun départ"}, ${d ? `${d} ${plural(d, "baisse", "baisses")}` : "aucune baisse"}`;
+  return `${c ? plural(c, "départ", "départs") : "aucun départ"}, ${d ? plural(d, "baisse", "baisses") : "aucune baisse"}`;
 }
 
 /** Les cinq chiffres de l'onglet, chacun avec sa comparaison ; `since` = variation sur 30 jours (`admin_daily`). */

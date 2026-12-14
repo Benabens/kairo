@@ -5,7 +5,6 @@ import {
   taskRow,
   whenLabel,
   type BaseMargin,
-  type Blocked,
   type Deletion,
   type Queue,
   type TaskFactsRow,
@@ -134,7 +133,7 @@ export function DeletionsList({ list, now }: { list: Deletion[] | null; now: Dat
             <span className="hs-sub">{ACTOR[d.actor]}</span>
           </span>
           <span className="adm-rows-fact">
-            <time dateTime={d.startedAt}>{ago(d.startedAt, now)}</time> <Mark tone={d.state === "Arrêtée" ? "fail" : "none"}>{d.state}</Mark>
+            <time dateTime={d.startedAt}>{ago(d.startedAt, now)}</time> <Mark tone={d.stopped ? "fail" : "none"}>{d.state}</Mark>
           </span>
         </li>
       ))}
@@ -142,20 +141,3 @@ export function DeletionsList({ list, now }: { list: Deletion[] | null; now: Dat
   );
 }
 
-export function BlockedList({ list, now }: { list: Blocked[] | null; now: Date }) {
-  if (!list) return <p className="adm-quiet hs-note">Les comptes suspendus ne sont {NOT_READ}.</p>;
-  if (list.length === 0) return <p className="adm-quiet hs-note">Aucun compte suspendu.</p>;
-  return (
-    <ul className="adm-rows">
-      {list.map((b) => (
-        <li key={b.userId}>
-          <span className="hs-who">
-            <AccountLink id={b.userId} email={b.email} />
-            <span className="hs-sub">« {b.reason} »</span>
-          </span>
-          <span className="adm-rows-fact">{b.blockedAt ? <time dateTime={b.blockedAt}>{whenLabel(b.blockedAt, now)}</time> : null}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}

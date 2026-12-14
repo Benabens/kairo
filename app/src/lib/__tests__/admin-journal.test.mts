@@ -149,7 +149,7 @@ describe("journalReading : la phrase de tête dit ce qu'on lit, et la limite de 
 
   it("à la limite : « les 100 derniers gestes », sans pagination", () => {
     assert.equal(j.JOURNAL_LIMIT, 100);
-    assert.equal(j.journalReading(100, 100, "tous"), "Les 100 derniers gestes, du plus récent au plus ancien. Les plus anciens ne s’affichent pas ici.");
+    assert.equal(j.journalReading(100, 100, "tous"), "Les 100 derniers gestes, du plus récent au plus ancien. Il y en a peut-être de plus anciens : ils ne s’affichent pas ici.");
   });
 
   it("une famille : son nombre, en mots", () => {

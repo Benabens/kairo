@@ -1,0 +1,343 @@
+/* Administration, admin v3 : la mise en page à sidebar de /admin (direction « La jumelle » du labo).
+   Jumelle de la sidebar de l'app (aiapply.css, .sbar) : 216 px, rail de 56, ligne de 38, pictogramme de
+   18, entrée courante sur --bg-active, pastille --badge. Tokens seulement, aucune couleur écrite ici.
+
+   Le repli ne change AUCUNE largeur dans la barre : le fond est un panneau qui glisse sous un chapeau
+   fixe, le contenu est derrière un cache qui glisse (et dont l'intérieur glisse d'autant en sens
+   inverse, donc ne bouge pas). Seuls `transform` et `opacity` s'animent, avec la durée et la courbe de
+   la sidebar de l'app (--t-med, --ease). La colonne du contenu, elle, change de retrait une fois, au
+   déclenchement (une seule mise en page, pas une par image).
+
+   L'état se lit en variables : `data-admin-side="collapsed"` sur <html> (posé avant le premier rendu par
+   le script du layout, lib/admin/nav.ts) au-dessus de 920 px ; rail imposé de 641 à 920 px ; barre du
+   bas à 640 px et moins. */
+
+:root {
+  --adm-side-open: 216px;
+  --adm-side-rail: 56px;
+  --adm-side-gap: 6px;
+  --adm-row: 38px;
+  --adm-row-w: calc(var(--adm-side-open) - 16px);
+  --adm-bar-h: 56px;
+  /* État « dépliée ». */
+  --adm-shift: 0px;                 /* ce que le repli retire à la largeur visible */
+  --adm-rail-on: 0;                 /* 0 dépliée, 1 rail */
+  --adm-foot-up: 0px;               /* en rail, « Retour » et le compte montent d'une ligne */
+  --adm-off: calc(var(--adm-side-open) + 2 * var(--adm-side-gap));
+  --adm-chips: none;                /* le sommaire de Santé en puces : là où la barre ne le montre pas */
+  --adm-anchor-top: 16px;
+}
+@media (pointer: coarse) {
+  :root { --adm-row: 44px; }
+}
+@media (min-width: 921px) {
+  :root[data-admin-side="collapsed"] {
+    --adm-shift: calc(var(--adm-side-open) - var(--adm-side-rail));
+    --adm-rail-on: 1;
+    --adm-foot-up: calc(var(--adm-row) + 2px);
+    --adm-off: calc(var(--adm-side-rail) + 2 * var(--adm-side-gap));
+    --adm-chips: flex;
+    --adm-anchor-top: 64px;
+  }
+}
+@media (max-width: 920px) {
+  :root {
+    --adm-shift: calc(var(--adm-side-open) - var(--adm-side-rail));
+    --adm-rail-on: 1;
+    --adm-off: calc(var(--adm-side-rail) + 2 * var(--adm-side-gap));
+    --adm-chips: flex;
+    --adm-anchor-top: 64px;
+  }
+}
+@media (max-width: 640px) {
+  :root { --adm-off: 0px; --adm-anchor-top: 76px; }
+}
+
+/* ---------- la page ---------- */
+.adm-shell { min-height: 100vh; min-height: 100dvh; background: var(--bg-app); }
+.adm-shell > .adm-wrap { margin-left: var(--adm-off); min-width: 0; overflow-x: clip; }
+.adm-progress { position: sticky; top: 0; z-index: var(--z-sticky); margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
+@media (max-width: 640px) {
+  .adm-shell > .adm-wrap { padding-bottom: calc(var(--adm-bar-h) + env(safe-area-inset-bottom, 0px) + 32px); }
+}
+
+/* En-tête d'une page : une rangée (titre, actions), puis la phrase-relevé. */
+.adm-head.adm-pagehead { display: flex; align-items: baseline; gap: 14px; min-width: 0; min-height: 34px; padding: 20px 0 4px; }
+.adm-pagehead h1 { flex: 0 1 auto; min-width: 0; }
+.adm-pagehead-sub { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1.2rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-pagehead-actions { flex: none; align-self: center; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.adm-head-search { display: none; }
+@media (max-width: 640px) {
+  .adm-head.adm-pagehead { flex-wrap: wrap; align-items: center; row-gap: 0; padding-top: 10px; }
+  .adm-pagehead h1 { flex: 1 1 0; }
+  .adm-pagehead-actions { order: 2; }
+  .adm-pagehead-sub { order: 3; flex: 1 0 100%; white-space: normal; }
+  .adm-head-search {
+    display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -10px; padding: 0; border: 0;
+    border-radius: var(--r-3); background: none; color: var(--ink-2); cursor: pointer;
+    transition: background-color var(--t-fast), color var(--t-fast), transform var(--t-press) var(--ease);
+  }
+  .adm-head-search:active { transform: scale(0.96); }
+  .adm-head-search:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+}
+
+/* ---------- la barre : panneau flottant ---------- */
+.adm-side {
+  position: fixed; z-index: var(--z-nav); top: var(--adm-side-gap); left: var(--adm-side-gap); bottom: var(--adm-side-gap);
+  width: var(--adm-side-open); color: var(--ink-2); font-size: 1.35rem;
+  pointer-events: none;             /* repliée, la zone de 216 px ne prend pas les clics du contenu */
+}
+.adm-side-clip, .adm-side-menu { pointer-events: auto; }
+
+/* Le fond : un panneau entier qui glisse vers la gauche, sous un chapeau gauche fixe. Le cadre arrondi
+   (overflow: clip) coupe ce qui dépasse. */
+.adm-side-bg { position: absolute; inset: 0; overflow: clip; border-radius: var(--r-4); pointer-events: none; }
+.adm-side-bg i { position: absolute; top: 0; bottom: 0; background: var(--bg-side); border: 1px solid var(--line); }
+.adm-side-bg .p { left: 0; right: 0; border-radius: var(--r-4); transform: translateX(calc(-1 * var(--adm-shift))); transition: transform var(--t-med) var(--ease); }
+.adm-side-bg .cap { left: 0; width: 28px; border-right: 0; border-radius: var(--r-4) 0 0 var(--r-4); }
+
+/* Le cache. overflow: clip, pas hidden : un cache « hidden » reste défilable par programme, et donner le
+   focus à une ligne le ferait défiler de côté, barre repliée. */
+.adm-side-clip {
+  position: absolute; inset: 0; overflow: clip; border-radius: var(--r-4);
+  transform: translateX(calc(-1 * var(--adm-shift))); transition: transform var(--t-med) var(--ease);
+}
+.adm-side-in {
+  height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px 10px; box-sizing: border-box;
+  overflow: hidden auto; scrollbar-width: none;
+  transform: translateX(var(--adm-shift)); transition: transform var(--t-med) var(--ease);
+}
+.adm-side-in::-webkit-scrollbar { display: none; }
+
+.adm-lab {
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: calc(1 - var(--adm-rail-on)); transition: opacity var(--t-fast) linear;
+}
+
+.adm-brand-row {
+  display: flex; align-items: center; gap: 10px; flex: none; box-sizing: border-box;
+  width: var(--adm-row-w); height: 40px; padding: 0 6px; margin-bottom: 6px;
+  color: var(--ink); text-decoration: none; border-radius: var(--r-3);
+}
+.adm-brand-row svg { flex: none; border-radius: var(--r-2); }
+.adm-brand-row .adm-lab { font-weight: 600; }
+.adm-brand-row .adm-lab span { color: var(--ink-3); font-weight: 500; }
+.adm-brand-row:focus-visible { outline: none; }
+.adm-brand-row:focus-visible svg { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Une ligne : lien de section, recherche, retour, compte. */
+.adm-row {
+  position: relative; display: flex; align-items: center; gap: 12px; flex: none; box-sizing: border-box;
+  width: var(--adm-row-w); height: var(--adm-row); padding: 0 11px; margin: 0; border: 0;
+  background: none; color: var(--ink-2); font: inherit; font-weight: 500; text-align: left; text-decoration: none;
+  border-radius: var(--r-3); cursor: pointer; transition: color var(--t-fast);
+}
+.adm-row > * { position: relative; }
+/* Le fond de survol et d'entrée courante : large dépliée, pastille de 40 px en rail. Même mécanique que
+   le cache (un cadre qui glisse, un fond qui glisse en sens inverse), pour ne rien animer d'autre que
+   `transform` ; les deux portent le rayon, la forme est juste à chaque image. */
+.adm-row > .adm-row-bg {
+  position: absolute; inset: 0; overflow: clip; border-radius: var(--r-3); pointer-events: none;
+  transform: translateX(calc(-1 * var(--adm-shift))); transition: transform var(--t-med) var(--ease);
+}
+.adm-row-bg::before {
+  content: ""; position: absolute; inset: 0; border-radius: var(--r-3); background: transparent;
+  transform: translateX(var(--adm-shift)); transition: transform var(--t-med) var(--ease), background-color var(--t-fast);
+}
+/* L'anneau de focus suit le fond visible, pas la boîte de la ligne (200 px derrière le cache en rail). */
+.adm-row:focus-visible { outline: none; }
+.adm-row::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% - var(--adm-shift)); border-radius: var(--r-3);
+  outline: 2px solid var(--accent); outline-offset: -2px; opacity: 0; pointer-events: none;
+}
+.adm-row:focus-visible::after { opacity: 1; }
+.adm-row > svg { flex: none; color: var(--ink-3); transition: color var(--t-fast), transform var(--t-press) var(--ease); }
+.adm-row:active > svg { transform: scale(0.94); }
+.adm-row.is-lit, .adm-row[aria-current="page"] { color: var(--ink); }
+.adm-row.is-lit .adm-row-bg::before { background: var(--bg-active); }
+.adm-row.is-lit > svg { color: var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+  .adm-row:hover { color: var(--ink); }
+  .adm-row:not(.is-lit):hover .adm-row-bg::before { background: var(--hover); }
+  .adm-row:not(.is-lit):hover > svg { color: var(--ink-2); }
+}
+
+.adm-row.apal-open { gap: 12px; color: var(--ink-3); margin-bottom: 8px; }
+.adm-row.apal-open .adm-lab { flex: 1 1 auto; }
+.adm-row.apal-open kbd {
+  flex: none; margin-left: -6px; padding: 2px 5px; border: 1px solid var(--line); border-radius: var(--r-1);
+  font-family: var(--font-ui); font-size: 1.1rem; line-height: 1.3; color: var(--ink-3); background: none;
+  opacity: calc(1 - var(--adm-rail-on)); transition: opacity var(--t-fast) linear;
+}
+
+.adm-side-list { display: flex; flex-direction: column; gap: 2px; flex: none; margin-bottom: 44px; }
+.adm-side-rule {
+  flex: none; width: calc(var(--adm-side-open) - 38px); height: 1px; margin: 7px 11px; border: 0; background: var(--line);
+  transform-origin: 0 50%; transform: scaleX(calc(1 - var(--adm-rail-on) * 0.899)); transition: transform var(--t-med) var(--ease);
+}
+
+/* Pastilles : un nombre = des choses à faire ; un point = un état. La même, en bout de ligne dépliée et
+   au coin du pictogramme en rail. */
+.adm-badge { flex: none; transition: opacity var(--t-fast) linear; }
+.adm-badge.is-count {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box;
+  border-radius: var(--r-pill); background: var(--badge); color: var(--badge-ink);
+  font-size: 1.1rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.adm-badge.is-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.adm-badge.is-dot[data-tone="warn"] { background: var(--warn); }
+.adm-badge.at-end { margin-left: auto; opacity: calc(1 - var(--adm-rail-on)); }
+.adm-badge.at-end.is-dot { margin-right: 6px; }
+.adm-row > .adm-badge.at-corner { position: absolute; margin: 0; box-shadow: 0 0 0 2px var(--bg-side); opacity: var(--adm-rail-on); }
+.adm-badge.at-corner.is-count { left: 25px; top: 0; min-width: 16px; height: 16px; padding: 0 4px; }
+.adm-badge.at-corner.is-dot { left: 30px; top: 6px; }
+
+/* Le sommaire d'une section (Santé) : les ancres de la page, sous l'entrée courante seulement. En rail
+   il s'efface et les lignes qui suivent remontent d'autant (transform : aucune mise en page). Ce qu'il
+   ajoute à la liste : n ancres de 28, n - 1 écarts de 1, marges 1 + 3, un écart de liste ; n vient du
+   modèle (`--adm-subs-n`, posé par la barre). */
+.adm-side-list { --adm-subs-h: calc(var(--adm-subs-n, 3) * 29px + 5px); }
+.adm-subs {
+  display: flex; flex-direction: column; gap: 1px; flex: none; box-sizing: border-box;
+  width: calc(var(--adm-side-open) - 46px); height: calc(var(--adm-subs-h) - 6px); margin: 1px 0 3px 19px; padding-left: 9px;
+  border-left: 1px solid var(--line-strong); transition: opacity var(--t-fast) linear, visibility 0s;
+}
+.adm-anc {
+  display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: var(--r-1);
+  color: var(--ink-3); font-size: 1.2rem; font-weight: 500; white-space: nowrap; text-decoration: none;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.adm-anc[aria-current="true"] { color: var(--ink); background: var(--hover); }
+.adm-anc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .adm-anc:hover { color: var(--ink); background: var(--hover); } }
+.adm-subs ~ .adm-row { transform: translateY(calc(-1 * var(--adm-subs-h) * var(--adm-rail-on))); transition: transform var(--t-med) var(--ease), color var(--t-fast); }
+@media (min-width: 921px) {
+  :root[data-admin-side="collapsed"] .adm-subs { opacity: 0; visibility: hidden; transition: opacity var(--t-fast) linear, visibility 0s var(--t-fast); }
+}
+@media (max-width: 920px) {
+  .adm-subs { opacity: 0; visibility: hidden; }
+}
+
+/* Pied : « Retour à Kairo », le compte, le bouton de repli. En rail, les deux lignes montent d'un cran et
+   le bouton vient se ranger dessous. */
+.adm-side-foot { position: relative; margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 2px; flex: none; }
+.adm-side-foot > .adm-row { transform: translateY(calc(-1 * var(--adm-foot-up))); transition: transform var(--t-med) var(--ease), color var(--t-fast); }
+.adm-me { width: calc(var(--adm-row-w) - 38px); }
+.adm-me .avatar { --avatar: 24px; margin: 0 -3px; font-size: 1.1rem; letter-spacing: -0.02em; }
+.adm-side-toggle {
+  position: absolute; right: 0; bottom: 0; width: 40px; height: var(--adm-row); display: grid; place-items: center; padding: 0; border: 0;
+  border-radius: var(--r-3); background: none; color: var(--ink-3); cursor: pointer;
+  transform: translateX(calc(-1 * (var(--adm-row-w) - 40px) * var(--adm-rail-on)));
+  transition: transform var(--t-med) var(--ease), background-color var(--t-fast), color var(--t-fast);
+}
+.adm-side-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .adm-side-toggle:hover { background: var(--hover); color: var(--ink); } }
+@media (max-width: 920px) { .adm-side-toggle { display: none; } }
+
+/* Bulle du rail (libellé, raccourci) et menu du compte : hors du cache, pour ne pas y être coupés. */
+.adm-tip {
+  position: absolute; z-index: var(--z-dropdown); left: calc(var(--adm-side-rail) + 8px); top: 0; padding: 6px 10px; border-radius: var(--r-2);
+  background: var(--ink); color: var(--bg-app); font-size: 1.2rem; font-weight: 500; white-space: nowrap; pointer-events: none;
+  display: flex; align-items: center; gap: 8px; opacity: 0; visibility: hidden; translate: 0 -50%;
+  transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+}
+.adm-tip[data-open="true"] { opacity: 1; visibility: visible; transition: opacity var(--t-fast) var(--ease), visibility 0s; }
+.adm-tip[data-open="true"][data-instant] { transition: none; }
+.adm-tip kbd {
+  display: inline-flex; gap: 3px; border: 1px solid color-mix(in oklab, var(--bg-app) 40%, transparent); border-radius: var(--r-0); padding: 1px 5px;
+  font-family: var(--font-ui); font-size: 1.1rem; line-height: 1.4; color: inherit; background: none;
+}
+.adm-side-menu.side-menu {
+  left: calc(8px + var(--adm-rail-on) * (var(--adm-side-rail) - 2px)); right: auto;
+  bottom: calc(10px + (1 - var(--adm-rail-on)) * (var(--adm-row) + 6px)); width: 248px; border-radius: var(--r-3);
+}
+.adm-side-menu .side-menu-item { text-decoration: none; }
+
+/* ---------- 640 px et moins : barre du bas, feuille « Plus » ---------- */
+.adm-bar, .adm-sheet, .adm-scrim { display: none; }
+@media (max-width: 640px) {
+  .adm-side { display: none; }
+  .adm-bar {
+    position: fixed; z-index: var(--z-nav); left: 0; right: 0; bottom: 0; display: flex; align-items: stretch; justify-content: space-around;
+    height: calc(var(--adm-bar-h) + env(safe-area-inset-bottom, 0px)); padding: 0 4px env(safe-area-inset-bottom, 0px); box-sizing: border-box;
+    background: var(--bg-side); border-top: 1px solid var(--line);
+  }
+  .adm-bar-link {
+    position: relative; flex: 1 1 0; min-width: 44px; height: var(--adm-bar-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 0; border: 0; background: none; border-radius: var(--r-3); cursor: pointer;
+    color: var(--ink-3); font: inherit; font-size: 1.1rem; font-weight: 500; line-height: 1.2; text-decoration: none; transition: color var(--t-fast);
+  }
+  .adm-bar-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .adm-bar-ico { position: relative; display: grid; place-items: center; width: 40px; height: 26px; border-radius: var(--r-pill); transition: background-color var(--t-fast); }
+  .adm-bar-ico svg { transition: transform var(--t-press) var(--ease); }
+  .adm-bar-link:active .adm-bar-ico svg { transform: scale(0.94); }
+  .adm-bar-link.is-lit { color: var(--ink); }
+  .adm-bar-link.is-lit .adm-bar-ico { background: var(--bg-active); }
+  .adm-bar-link.is-lit svg { color: var(--accent); }
+  .adm-bar-ico .adm-badge { position: absolute; margin: 0; box-shadow: 0 0 0 2px var(--bg-side); opacity: 1; }
+  .adm-bar-ico .adm-badge.is-count { left: 26px; top: -4px; min-width: 16px; height: 16px; padding: 0 4px; }
+  .adm-bar-ico .adm-badge.is-dot { left: 27px; top: 1px; }
+
+  .adm-scrim {
+    display: block; position: fixed; inset: 0; z-index: var(--z-overlay); background: var(--scrim); opacity: 0; visibility: hidden;
+    transition: opacity var(--t-med) linear, visibility 0s var(--t-med);
+  }
+  .adm-scrim[data-open="true"] { opacity: 1; visibility: visible; transition: opacity var(--t-med) linear, visibility 0s; }
+  .adm-sheet {
+    position: fixed; z-index: calc(var(--z-overlay) + 1); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
+    padding: 8px 8px calc(12px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 48px); overflow-y: auto; box-sizing: border-box;
+    background: var(--bg-raised); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r-5) var(--r-5) 0 0; box-shadow: var(--sh-3);
+    transform: translateY(100%); visibility: hidden; transition: transform var(--t-med) var(--ease), visibility 0s var(--t-med);
+  }
+  .adm-sheet[data-open="true"] { transform: translateY(0); visibility: visible; transition: transform var(--t-modal) var(--ease), visibility 0s; }
+  .adm-sheet::before { content: ""; align-self: center; flex: none; width: 36px; height: 4px; border-radius: var(--r-pill); background: var(--line-strong); margin: 2px 0 8px; }
+  .adm-sheet-nav { display: flex; flex-direction: column; gap: 2px; }
+  .adm-sheet .adm-row { width: 100%; height: 48px; font-size: 1.45rem; }
+  .adm-sheet .adm-row > .adm-row-bg, .adm-sheet .adm-row-bg::before { transform: none; }
+  .adm-sheet .adm-row::after { width: 100%; }
+  .adm-sheet .adm-lab { opacity: 1; }
+  .adm-sheet .adm-badge.at-end { opacity: 1; }
+  .adm-sheet .adm-side-rule { width: auto; transform: none; }
+  .adm-sheet-who { display: flex; flex-direction: column; gap: 2px; padding: 8px 11px 4px; font-size: 1.2rem; color: var(--ink-3); overflow-wrap: anywhere; }
+  .adm-sheet-who b { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+  .adm-sheet .switch { min-height: 48px; padding: 0 11px; font-size: 1.45rem; }
+}
+
+/* Le sommaire de Santé en puces collantes, là où la barre ne le montre pas (rail et téléphone) : --adm-chips. */
+.adm-chips {
+  display: var(--adm-chips); position: sticky; top: 0; z-index: calc(var(--z-sticky) - 1); gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: 10px 0 0; padding: 8px 0; background: var(--bg-app);
+}
+.adm-chips::-webkit-scrollbar { display: none; }
+.adm-chip {
+  flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill);
+  color: var(--ink-2); font-size: 1.25rem; white-space: nowrap; text-decoration: none;
+  transition: color var(--t-fast), border-color var(--t-fast), background-color var(--t-fast);
+}
+.adm-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.adm-chip:active { background: var(--bg-raised); }
+@media (hover: hover) and (pointer: fine) { .adm-chip:hover { color: var(--ink); border-color: var(--line-strong); } }
+@media (max-width: 640px), (pointer: coarse) { .adm-chip { height: 44px; padding: 0 14px; } }
+.adm-anchor { scroll-margin-top: var(--adm-anchor-top); }
+
+/* ---------- raccourcis, dans la palette ---------- */
+.apal-keys { margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; font-size: 1.3rem; }
+.apal-keys > div { display: contents; }
+.apal-keys dt, .apal-keys dd { margin: 0; padding: 7px 0; border-top: 1px solid var(--line-soft); }
+.apal-keys > div:first-child dt, .apal-keys > div:first-child dd { border-top: 0; }
+.apal-keys dt { color: var(--ink-2); }
+.apal-keys dd { display: flex; justify-content: flex-end; gap: 4px; }
+.apal-keys kbd {
+  min-width: 22px; box-sizing: border-box; text-align: center; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--r-1);
+  font-family: var(--font-ui); font-size: 1.15rem; line-height: 1.4; color: var(--ink-2); background: var(--bg-card);
+}
+
+/* ---------- immédiat : raccourci clavier, premier rendu, mouvement réduit ---------- */
+:root[data-admin-side-instant] .adm-side *,
+:root[data-admin-side-instant] .adm-side *::before,
+:root[data-admin-side-instant] .adm-side *::after { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-side *, .adm-side *::before, .adm-side *::after, .adm-sheet, .adm-sheet[data-open="true"], .adm-scrim, .adm-scrim[data-open="true"],
+  .adm-bar-ico svg, .adm-head-search { transition-duration: 0.01ms !important; }
+}

@@ -23,15 +23,22 @@ describe("rankActions : actions de la palette", () => {
         "Voir comme …",
         "Suspendre …",
         "Rejouer les échecs",
-        "Aller à Ce matin",
+        "Aller à Vue d’ensemble",
         "Aller à Comptes",
         "Aller à Argent",
         "Aller à IA",
         "Aller à Santé",
         "Aller à Support",
         "Aller à Journal",
+        "Voir les raccourcis clavier",
       ],
     );
+  });
+
+  it("les raccourcis : une liste à lire, rien à confirmer, pas de compte à choisir", () => {
+    const a = p.rankActions("raccourcis", null);
+    assert.deepEqual(a.map((x) => [x.key, x.needsAccount]), [["shortcuts", false]]);
+    assert.deepEqual(p.planAction("shortcuts", null, { billing: true }), { kind: "shortcuts" });
   });
 
   it("« off » : « Offrir un mois à … » (début du libellé) avant tout le reste", () => {

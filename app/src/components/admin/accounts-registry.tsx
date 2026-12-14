@@ -25,17 +25,10 @@ import {
   type RegistryState,
   type SortKey,
 } from "@/lib/admin/accounts";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { ADMIN_HREF } from "@/lib/admin/nav";
 import { formatDateTime } from "@/lib/format";
 import { readAccountPanelAction } from "@/app/admin/comptes/actions";
 import { AccountPanelView } from "./account-panel";
-
-export interface JournalLine {
-  key: string;
-  at: string;
-  text: string;
-  target: { href: string | null; label: string } | null;
-}
 
 const COLUMNS: { key: SortKey; label: string; num?: boolean }[] = [
   { key: "adresse", label: "Adresse" },
@@ -57,14 +50,12 @@ export function AccountsRegistry({
   rows,
   now,
   moneyKnown,
-  journal,
   initialPanel,
   billing,
 }: {
   rows: RegistryRow[];
   now: string;
   moneyKnown: boolean;
-  journal: JournalLine[];
   initialPanel: AccountPanel | null;
   billing: boolean;
 }) {
@@ -371,43 +362,9 @@ export function AccountsRegistry({
           <kbd>j</kbd> <kbd>k</kbd> pour parcourir · <kbd>Entrée</kbd> ouvre la fiche · <kbd>Échap</kbd> la ferme
         </p>
 
-        <details className="acc-journal">
-          <summary>
-            Journal <span className="acc-view-n">{journal.length}</span>
-          </summary>
-          {journal.length === 0 ? (
-            <p className="acc-empty">Rien pour l’instant : chaque action sur un compte s’inscrit ici.</p>
-          ) : (
-            <ol>
-              {journal.map((j) => (
-                <li key={j.key}>
-                  <time dateTime={j.at} title={formatDateTime(j.at)}>
-                    {ago(j.at, nowDate)}
-                  </time>
-                  <span>{j.text}</span>
-                  {j.target?.href ? (
-                    <a
-                      href={j.target.href}
-                      onClick={(e) => {
-                        const id = new URL(j.target!.href!, window.location.origin).searchParams.get("compte");
-                        if (!id || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                        e.preventDefault();
-                        open(id, "focus-panel");
-                      }}
-                    >
-                      {j.target.label}
-                    </a>
-                  ) : j.target ? (
-                    <span className="acc-quiet">{j.target.label}</span>
-                  ) : null}
-                </li>
-              ))}
-            </ol>
-          )}
-          <p className="acc-journal-all">
-            <Link href={ADMIN_HREF.journal}>Tout le journal</Link>
-          </p>
-        </details>
+        <p className="acc-journal-all">
+          <Link href={ADMIN_HREF.journal}>Journal des gestes</Link>
+        </p>
       </div>
 
       {accountId ? (

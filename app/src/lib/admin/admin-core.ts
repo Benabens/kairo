@@ -412,6 +412,26 @@ const EUR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" 
 // « 2,46 $ » plutôt que « 2,46 $US » : l'écran ne montre que des dollars américains.
 const USD = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol" });
 
+/** « 1 compte », « 3 comptes » : le nombre et son mot accordé (seule règle de l'admin). */
+export function plural(n: number, one: string, many: string): string {
+  return `${n} ${Math.abs(n) > 1 ? many : one}`;
+}
+
+/**
+ * Une lecture qui échoue se dit en une phrase, à la place de ce qu'elle aurait montré : jamais un zéro,
+ * jamais une liste vide. Le participe porte l'accord (« Le journal … lu », « Les suppressions … lues »).
+ */
+export function notRead(what: string, participle: "lu" | "lue" | "lus" | "lues"): string {
+  const many = participle.endsWith("s");
+  return `${what} ${many ? "n’ont" : "n’a"} pas pu être ${participle}. Recharge la page dans un instant.`;
+}
+
+/** Le scan tourne chaque jour : au-delà de 36 h sans passage, il est en retard. Jamais relevé : rien à affirmer. */
+export const SCAN_LATE_MS = 36 * 3600 * 1000;
+export function scanLate(lastScanAt: string | null, now: Date): boolean {
+  return lastScanAt !== null && now.getTime() - new Date(lastScanAt).getTime() > SCAN_LATE_MS;
+}
+
 export function eur(cents: number): string {
   return EUR.format(cents / 100);
 }

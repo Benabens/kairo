@@ -8,12 +8,11 @@ quelques gestes sur un compte. Glossaire : `CONTEXT.md` § Exploitation. Décisi
 
 ## Ce que couvre /admin
 
-Fin de l'admin v2 (lots 1 à 5, 11/12/2026). Une seule page de l'app, cinq onglets et une palette :
+Admin v3 (14/12/2026) : une barre latérale repliable, sept sections et une palette (« Navigation » plus bas) :
 
-- **Vue du matin** (`/admin`, « Ce matin ») : une phrase qui dit ce qui va mal, la liste « À traiter » (paiement
+- **Vue d'ensemble** (`/admin`) : une phrase qui dit ce qui va mal, la liste « À traiter » (paiement
   refusé, travaux d'IA en échec ou bloqués, sentinelle, dépense d'IA, mois offerts qui finissent), la ligne
-  **Support** (lien vers la boîte Gmail filtrée sur le sujet réel du formulaire, `SUPPORT_SUBJECT` de
-  `lib/support.ts`), puis les chiffres sur 30 jours.
+  **Support** (une seule sortie : « Ouvrir Support »), puis les chiffres sur 30 jours.
 - **Comptes** (`/admin/comptes`) : le registre (recherche, filtres, tri) et la fiche d'un compte (`?compte=`) :
   abonnement, coût d'IA, fil des événements, gestes (offrir des mois, voir comme, suspendre, supprimer) et
   **support** : « Écrire » (`mailto:`) et « Voir ses messages » (recherche Gmail de l'adresse, nouvel onglet).
@@ -23,18 +22,18 @@ Fin de l'admin v2 (lots 1 à 5, 11/12/2026). Une seule page de l'app, cinq ongle
   par semaine. Pas de chiffre d'« activation » en tête : l'activation n'est qu'une étape du parcours.
 - **Coût IA** (`/admin/ia`) : dépense du mois et projection, par usage, les plus coûteux face à leur revenu, les
   comptes au plafond, les échecs par cause, les travaux à reprendre.
-- **Santé** (`/admin/sante`) : tâches du jour (six crons), file et échecs par cause, marge de la base,
-  interrupteurs, erreurs (lien Sentry), support (suppressions, suspensions).
+- **Santé** (`/admin/sante`) : tâches du jour (six crons), interrupteurs, file des travaux, marge de la base,
+  erreurs (lien Sentry).
+- **Support** (`/admin/support`) : messages (lien Gmail filtré sur le sujet réel du formulaire, `SUPPORT_SUBJECT`
+  de `lib/support.ts`), trouver un compte, suppressions, comptes suspendus, gestes récents.
+- **Journal** (`/admin/journal`) : les gestes d'admin, par jour et par famille.
 - **Actions rapides** (⌘K, partout dans `/admin`) : chercher un compte, ouvrir sa fiche, lui écrire, voir ses
-  messages, offrir un mois, voir comme, suspendre, rejouer les échecs, aller à un onglet. Toute écriture passe
+  messages, offrir un mois, voir comme, suspendre, rejouer les échecs, aller à une section, voir les raccourcis. Toute écriture passe
   par un aperçu puis une confirmation, et va au journal ; « Écrire à » et « Voir les messages de » n'écrivent
   rien (un brouillon d'e-mail, une recherche Gmail).
 
-Deux pages de plus depuis l'admin v3 (13/12, voir « Support et Journal » plus bas) : `/admin/support` et
-`/admin/journal`, hors des cinq onglets tant que la sidebar n'est pas là.
-
 L'app ne lit jamais Gmail : pas de table de messages, pas de jeton Sentry. Au téléphone (≤ 640 px), les tables
-deviennent des lignes empilées (`styles/admin-finition.css › .adm-stack`) : aucun onglet ne défile de côté.
+deviennent des lignes empilées (`styles/admin-finition.css › .adm-stack`) : aucune page ne défile de côté.
 
 ## Qui y entre
 
@@ -55,11 +54,79 @@ verrous, chacun suffisant :
 
 Vercel n'a jamais la service-role : les RPC gardées sont la seule porte.
 
-## Ce que montre la page
+## Navigation (admin v3, 14/12/2026)
 
-Cinq onglets, un segment d'URL chacun (`components/admin/admin-tabs.tsx`, adresses dans `lib/admin/morning.ts › ADMIN_HREF`).
+Une barre latérale, jumelle de celle de l'app (direction A du labo, `docs/plans/admin-v3-recherche.md`). Le modèle
+est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF` ; `activeSection` ; `navBadges` ;
+`goChord` ; `shortcutList` ; `refreshDue`), testé par `admin-nav.test.mts`. La barre (`components/admin/admin-sidebar.tsx`,
+`styles/admin-shell.css`), la palette et le téléphone le lisent tous : une section ajoutée là apparaît partout.
 
-**Ce matin** (`/admin`, lot 1 de l'admin v2, 11/12/2026) : une phrase-relevé (ce qui est rouge, puis ce qui a
+- **Sept entrées, deux filets** : Vue d'ensemble · Comptes, Argent, IA · Santé, Support, Journal. Santé seule se
+  déplie, sur sa page, en trois ancres (Tâches du jour, Interrupteurs, Base). En tête, « Chercher ou agir » ouvre la
+  palette ; au pied, « Retour à Kairo », le compte (thème, déconnexion) et le bouton de repli.
+- **Pastilles, une seule par entrée** : Argent = nombre de paiements refusés ; IA = nombre de travaux en échec ou
+  bloqués, sinon un point orange dès 80 % du plafond de dépense (`SPEND_WARN_SHARE`) ; Santé = un point (rouge : la sentinelle a vu
+  une panne ; orange : mode sobre allumé ou dernier scan en retard), jamais un nombre ; les quatre autres, rien. Le nom lu par un lecteur
+  d'écran le dit en mots (`entryName` : « Argent, 1 paiement refusé »).
+- **Repli** : 216 px → rail de 56 px, par le bouton ou ⌘\ (Ctrl \ hors Mac), jamais pendant une saisie. L'état vit sur
+  `<html data-admin-side>` et dans `localStorage` sous `kairo.admin.sidebar`, à part de celui de l'app
+  (`kairo.sidebar`) ; un script en ligne (`ADMIN_SIDE_BOOT`) le pose avant la première image. La barre ne change
+  jamais de largeur : un cache glisse (transform et opacity seuls, 190 ms, courbe des tokens ; immédiat au clavier et
+  en mouvement réduit) et la colonne de contenu se replace en une fois (228 → 68 px), sans animation : un transform
+  sur la colonne ré-ancrerait la fiche fixe de Comptes. En rail : pictogrammes, pastille au coin, bulle au survol
+  (300 ms) ou au focus (aussitôt) avec le nom et le raccourci. De 641 à 920 px le rail est imposé.
+- **Téléphone (≤ 640 px)** : barre du bas de 56 px (Vue, Comptes, Santé, Support) et « Plus » (feuille : Argent, IA,
+  Journal, retour, compte, thème, déconnexion ; « Plus » résume en mots les pastilles qu'il cache). Cibles de 44 px au
+  moins, ⌘K à droite du titre, le sommaire de Santé en puces collantes de 44 px.
+- **Raccourcis** : ⌘K chercher ou agir · ⌘\ replier ou déplier · G puis V, C, A, I, S, P, J (Vue d'ensemble, Comptes,
+  Argent, IA, Santé, suPport, Journal ; G s'oublie après 1,5 s) · « ? » ouvre la liste dans la palette. Aucun n'agit
+  pendant une saisie ni quand la palette ou une feuille est ouverte.
+- **Accessibilité** : `<nav aria-label="Sections de l'administration">`, `aria-current="page"` sur la section
+  courante, ordre de tabulation = ordre de lecture (marque, recherche, sections et ancres, retour, compte, repli, puis
+  la page), focus visible partout, contrastes ≥ 4,5 dans les deux thèmes. `aria-keyshortcuts` ne porte que ⌘K et
+  ⌘\ : l'attribut ne sait pas dire une suite de touches (« G V » y voudrait dire G ou V), la bulle et « ? » la disent.
+- **« Vue lecture seule ouverte »** : le bandeau est rendu par la mise en page au-dessus du titre, dans la colonne de
+  contenu, jamais dans la barre.
+- **En-tête de page** : `components/admin/admin-page-head.tsx` (titre, sous-titre, ⌘K au téléphone).
+
+### Budget d'appels (mesuré sur le banc le 14/12, `rpc/admin_*` par chargement entier)
+
+Les deux colonnes sont mesurées, pas relues dans le code : « avant » sur une copie de main (24e3da81) avec
+`docs/plans/admin-v3-shell/bench/calls.py`, « après » sur la branche avec `check_shell.py`.
+
+La mise en page lit `admin_overview()` une fois par rendu, sous `cache()` de React (`loadOverview`,
+`lib/admin/server.ts`) : la barre et la page qui s'en sert partagent la même lecture. Jamais `admin_health` dans la
+mise en page.
+
+| Page | Avant (main, onglets) | Après (barre) | Lus |
+|---|---|---|---|
+| Vue d'ensemble | 3 | 3 | `admin_overview`, `admin_accounts`, `admin_jobs_health` |
+| Comptes | 3 | 3 | `admin_overview`, `admin_accounts`, `admin_accounts_money` (le journal n'y est plus lu) |
+| Argent | 2 | 2 | `admin_overview`, `admin_money_detail` |
+| IA | 3 | 3 | `admin_overview`, `admin_ai_detail`, `admin_jobs_health` |
+| Santé | 2 | 2 | `admin_overview`, `admin_health` (les travaux à reprendre se lisent dans IA) |
+| Support | 2 | 3 | `admin_overview`, `admin_health`, `admin_audit_recent` |
+| Journal | 1 | 2 | `admin_overview`, `admin_audit_recent` |
+| Fiche en lien direct (`?compte=`) | 5 | 5 | les trois de Comptes + `admin_account`, `admin_account_timeline` |
+
+- **D'une section à l'autre** : zéro appel de la barre (la mise en page n'est pas rendue à nouveau), la page ne lit
+  que ce qui est à elle. Le préchargement se fait à l'intention (survol posé, focus, appui : `ScreenCache` de l'app),
+  jamais à l'apparition (`prefetch={false}` sur chaque lien).
+- **Après un geste** : chaque action finit par `refreshAdmin()` (`revalidatePath('/admin', 'layout')`) : la vue
+  d'ensemble est relue une fois (les pastilles suivent), la page une fois. Seule exception, voulue : rejouer UN
+  travail ne relit rien, sa ligne garde « Remis en file. » sous les yeux ; la pastille d'IA compte donc encore ce
+  travail tant que sa ligne reste affichée (elle suit au geste suivant ou au retour sur l'onglet).
+- **Retour sur l'onglet du navigateur** : une relecture (`router.refresh()`, la page et la vue d'ensemble) au plus
+  une fois par minute (`REFRESH_MIN_MS`) ; ni minuteur, ni temps réel.
+- **Limites dites** : la fiche en lien direct reste à 5 appels, comme avant (pas de RPC nouvelle pour les fondre) ;
+  l'ancienne adresse `/admin/comptes/<id>` redirige vers la fiche, donc deux requêtes et la vue d'ensemble lue une
+  fois par requête (6 appels, 5 avant).
+
+## Ce que montre chaque page
+
+Sept sections, un segment d'URL chacune (adresses dans `lib/admin/nav.ts › ADMIN_HREF`).
+
+**Vue d'ensemble** (`/admin`, lot 1 de l'admin v2, 11/12/2026 ; « Ce matin » jusqu'à l'admin v3) : une phrase-relevé (ce qui est rouge, puis ce qui a
 bougé depuis l'instantané d'hier), la file « À traiter » (paiements refusés → fiche ; travaux d'IA en échec ou
 bloqués → « Rejouer » ; panne de la sentinelle ; dépense d'IA proche du plafond ; offerts qui finissent sous
 7 jours → fiche ; scan en retard ; mode sobre) et quatre chiffres (revenu mensuel, abonnés payants, inscrits sur
@@ -68,7 +135,7 @@ Les nombres viennent d'`admin_overview()` (miroir en base, pas Stripe) ; les nom
 d'`admin_accounts` et `admin_jobs_health`, lus dans le même `Promise.all` (nombre d'appels fixe, aucun par
 ligne) ; ce que les listes ne nomment pas tient dans une ligne « N autres ». Limites connues, sans migration :
 les inscrits « depuis hier » sont la différence nette du nombre de comptes ; les listes ne savent pas qui est un
-compte interne ; un offert à 100 % de remise n'est que compté. Support : un lien vers Gmail, pas de table.
+compte interne ; un offert à 100 % de remise n'est que compté. Support : un lien vers la page Support, pas de table.
 
 **Comptes** : le registre du lot 2 (ci-dessous). **Argent** et **IA** : refaits au lot 3 (ci-dessous). **Santé** : refaite au lot 4.
 
@@ -76,21 +143,22 @@ compte interne ; un offert à 100 % de remise n'est que compté. Support : un li
 puis **Tâches du jour** (recherche d'offres, passes de la journée, résumé du matin, sauvegarde, veille des modèles,
 contrôle horaire : dernier passage, à l'heure / en retard / jamais, prochain passage ; lues dans le dernier
 `sentinel_run` et `scrape_run`, jamais l'API Railway : la sentinelle écrit l'âge de chaque cron dans la métrique
-`<service>_age_min` de son étape `crons`), **Travaux en attente** (en file et le plus ancien, en cours, bloqués,
-échecs sur 14 jours ; « Échecs par cause » en mots avec « Rejouer » par cause et « Tout rejouer »), **Marge de la
-base** (part du quota Supabase utilisée face au temps écoulé du cycle, projection en fin de cycle, mode sobre),
-**Interrupteurs** (les quatre de la 236 : aperçu → confirmer → journal `switch_set`, effet en une minute au plus),
-**Suppressions de compte** en cours ou arrêtées et **Comptes suspendus** avec leur raison (vers la fiche), un lien
-**Sentry** (sans jeton) et le détail des travaux un par un. Deux appels en parallèle (`admin_health`,
-`admin_jobs_health`) ; au téléphone, trois travaux puis un pli qui compte le reste (`foldJobs`, rendu par
-`components/admin/jobs-fold.tsx`, le même dans l'onglet IA) ; sans la 248 en base (PGRST202), la page retombe sur `admin_overview` et le dit. Règles pures :
-`lib/admin/health.ts` (`admin-health.test.mts`).
+`<service>_age_min` de son étape `crons`), **Interrupteurs** (les quatre de la 236 : aperçu → confirmer → journal
+`switch_set`, effet en une minute au plus), **Travaux en attente** (en file et le plus ancien, en cours, bloqués,
+échecs sur 14 jours, puis « Voir les travaux à reprendre » vers IA), **Marge de la base** (part du quota Supabase
+utilisée face au temps écoulé du cycle, projection en fin de cycle, mode sobre) et un lien **Sentry** (sans jeton).
+Depuis l'admin v3 (§ 4 de `docs/plans/admin-v3-recherche.md`) : les suppressions et les comptes suspendus sont dans
+**Support** (la phrase-relevé de Santé les nomme encore, « voir Support »), le détail des travaux un par un est dans
+**IA** (`#adm-jobs`, trois travaux puis un pli au téléphone : `foldJobs`, `components/admin/jobs-fold.tsx`), et
+« Rejouer » par cause ne se fait plus que par la palette (« Rejouer les échecs »). Un seul appel de la page
+(`admin_health`), plus la vue d'ensemble de la mise en page ; sans la 248 en base (PGRST202), la page retombe sur
+`admin_overview` et le dit. Règles pures : `lib/admin/health.ts` (`admin-health.test.mts`).
 
-**Actions rapides ⌘K** (lot 4, sur tous les onglets) : ⌘K / Ctrl K ou le bouton de la barre. Le module n'est
+**Actions rapides ⌘K** (lot 4, sur toutes les pages) : ⌘K / Ctrl K ou « Chercher ou agir » en tête de la barre. Le module n'est
 téléchargé qu'à la demande (⌘ / Ctrl pressé, survol ou focus du bouton), jamais au chargement. Une action, une adresse
 ou un nom : la recherche de compte (`admin_account_search`, 2 caractères au moins, 180 ms après la dernière frappe)
-alimente Offrir un mois, Voir comme, Suspendre / Rendre l'accès, Ouvrir la fiche ; plus Rejouer les échecs et les
-onglets. Toujours la même forme : aperçu → Confirmer → l'action serveur existante (`app/admin/actions.ts`, gardée et
+alimente Offrir un mois, Voir comme, Suspendre / Rendre l'accès, Ouvrir la fiche ; plus Rejouer les échecs, les
+sections et la liste des raccourcis (« ? »). Toujours la même forme : aperçu → Confirmer → l'action serveur existante (`app/admin/actions.ts`, gardée et
 journalisée en base). Échap revient d'un cran, le focus reste dans la palette et revient à l'élément qui l'a ouverte ;
 pas d'animation d'ouverture. Aucune suppression ici. Règles pures : `lib/admin/palette.ts` (`admin-palette.test.mts`).
 
@@ -116,7 +184,7 @@ paie pas n'est pas « en perte ») ; « Au plafond » (à 80 % ou plus de SON pl
 (`error_kind` en mots) ; puis « Travaux à reprendre » (au téléphone, le même pli que Santé). Trois appels (`admin_overview`, `admin_ai_detail`,
 `admin_jobs_health`). Règles pures : `lib/admin/ai-cost.ts` (`admin-ai-cost.test.mts`).
 
-Sans la 247 en base (PGRST202), les deux onglets s'affichent quand même : les nombres de la 245, et « Le détail
+Sans la 247 en base (PGRST202), les deux pages s'affichent quand même : les nombres de la 245, et « Le détail
 par compte n'est pas encore lisible en base » à la place des noms ; les échecs retombent sur 14 jours, dits comme tels.
 
 **Comptes** (lot 2, le registre) : liste dense, six colonnes (adresse, abonnement, dernière activité, IA du mois
@@ -156,7 +224,7 @@ serveur de lecture quand on l'ouvre depuis la liste.
 
 ### Données de l'admin v2 (migration 245, couche données, appliquée en prod le 11/12)
 
-Lue par l'onglet « Ce matin » (ci-dessus) et par IA / Santé ; tout passe par `admin_overview()`, qui garde les
+Lue par la Vue d'ensemble (ci-dessus), la barre et IA / Santé ; tout passe par `admin_overview()`, qui garde les
 clés de la 241 et en ajoute : `morning` (instantanés J-1 et J-30, variations), `money` (MRR, MRR du 1er,
 payants, offerts et ceux qui finissent sous 7 j, paiements refusés, renouvellements annuels sous 30 j,
 départs du mois, mouvements du mois, revenu perdu, MRR 90 j), `ai` (dépense du mois, 7 derniers jours,
@@ -186,7 +254,7 @@ projection face à 50 $, les 10 comptes qui coûtent le plus avec leur ratio co�
 - Non exportés dans « Mes données » : les nouvelles colonnes de `subscription` (le catalogue d'export garde
   sa liste de la 241) — à ajouter si Ben le veut, en redéfinissant le catalogue.
 
-### Onglets Argent et IA (migration 247, lecture seule, appliquée en prod le 11/12)
+### Pages Argent et IA (migration 247, lecture seule, appliquée en prod le 11/12)
 
 Deux fonctions gardées (`kairo_private.admin_guard()`, propriétaire seul, jamais un jeton MCP), `security definer`,
 rien d'écrit : `admin_money_detail()` → `movements_30d` (500 au plus, l'adresse quand le compte existe encore),
@@ -221,14 +289,14 @@ non mesurées restent « Non vérifiée ».
 
 ### Support et Journal (admin v3, 13/12 : aucune migration, aucune RPC nouvelle)
 
-Deux pages du propriétaire, prêtes avant la sidebar (`docs/plans/admin-v3-recherche.md` § 5 et 7), en plus des cinq
-onglets. Garde inchangée : celle du layout (`adminSupabase()`, tout autre compte reçoit la page introuvable) et celle
-de chaque RPC (`admin_guard`). Les blocs « Suppressions » et « Comptes suspendus » de Santé et le pli « Journal » de
-Comptes **restent en place** : c'est la refonte sidebar qui les déplacera.
+Deux pages du propriétaire (`docs/plans/admin-v3-recherche.md` § 5 et 7), entrées de la barre depuis le 14/12.
+Garde inchangée : celle du layout (`adminSupabase()`, tout autre compte reçoit la page introuvable) et celle
+de chaque RPC (`admin_guard`). Les blocs « Suppressions » et « Comptes suspendus » ont quitté Santé et le pli
+« Journal » a quitté Comptes (un lien « Journal des gestes » y mène) : ils ne vivent plus qu'ici.
 
 - **`/admin/journal`** : les gestes d'admin, du plus récent au plus ancien, un bloc par jour (heure de Zurich,
   date entière en infobulle), ce qui a été fait (`auditLabel`) et pour qui (lien vers la fiche ; « compte supprimé »
-  sans lien). **Un appel** : `admin_audit_recent(100)`. La base plafonne à 100 : au plafond la page le dit (« Les 100
+  sans lien). **Un appel de la page** : `admin_audit_recent(100)`. La base plafonne à 100 : au plafond la page le dit (« Les 100
   derniers gestes… »), pas de pagination. Vues dans l'adresse (`?vue=comptes|travaux|interrupteurs`), comptées et
   filtrées sur ce qui est déjà lu (aucun appel de plus). Règles : `lib/admin/journal.ts` (`auditFamily`,
   `journalDays`, `journalReading`). Une action inconnue reste visible sous « Tous », dans aucune famille.
@@ -242,16 +310,13 @@ Comptes **restent en place** : c'est la refonte sidebar qui les déplacera.
   **Suppressions de compte** (`DeletionsList`, les arrêtées d'abord) ; **Comptes suspendus** (raison, date,
   « Rendre l'accès… » : aperçu, confirmation, journal, par `admin_account_unblock`) ; **Gestes récents** (les 8
   derniers de la famille « comptes » : mois offerts, suspensions, vues lecture seule, suppressions) et « Tout le
-  journal ». **Deux appels en parallèle** au chargement : `admin_health()` et `admin_audit_recent(100)`. Règles :
+  journal » (`/admin/journal?vue=comptes`). **Deux appels de la page, en parallèle** : `admin_health()` et `admin_audit_recent(100)`. Règles :
   `lib/admin/support-page.ts`. Si `admin_health` manque (avant la 248) ou échoue, la page tient : une phrase par bloc.
 - **Chargeurs** : `lib/admin/server-pages.ts` (`loadJournal`, `loadSupport`), à part de `server.ts`. Une lecture en
   échec rend `null` et une phrase à l'écran, jamais un écran cassé ; `loading.tsx` montre l'en-tête et une ossature
   (`components/admin/page-wait.tsx`, la même pour les deux pages).
-- **Y aller, sans nouvel onglet** : palette ⌘K (« Aller à Support », « Aller à Journal ») ; « Ce matin » › ligne
-  Support › « Ouvrir Support » (le lien Gmail y reste) ; Comptes › pli « Journal » › « Tout le journal » ; Santé ›
-  « Voir dans Support » sous les deux blocs. `AdminHeader` s'affiche sans onglet courant (`current` facultatif).
-- **Ce que la refonte sidebar devra déplacer** : les deux entrées dans la navigation (et retirer ces quatre liens
-  d'appoint), les blocs suppressions / suspendus de Santé et le pli Journal de Comptes (doublons assumés d'ici là).
+- **Y aller** : la barre (G P, G J), la palette ⌘K (« Aller à Support », « Aller à Journal ») ; Vue d'ensemble ›
+  ligne Support › « Ouvrir Support » ; Comptes › « Journal des gestes ».
 
 ### Registre des comptes (migration 246, lecture seule, appliquée en prod le 11/12)
 
@@ -337,12 +402,23 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
   `scraper/tests/test_spend_caps.py`.
 - Tout `/admin` (lot 5) : `docs/plans/admin-lot-5/bench/run.sh` (base locale, données des lots 3 et 4 + parcours
   inventé ; vitesse de chaque RPC de lecture sous `authenticated` avec un vrai jeton, refus pour un non-propriétaire ;
-  Playwright sans fenêtre 1440 et 390 sur les cinq onglets, la fiche et la palette : débordement, console, liens
+  Playwright sans fenêtre 1440 et 390 sur les pages, la fiche et la palette : débordement, console, liens
   support, parcours, travaux empilés, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-5/`). Tests purs :
   `admin-support`, `admin-funnel`, `admin-health`, `admin-palette`.
+- Barre latérale (admin v3) : le même banc avec `KAIRO_SIM_TRACE=1` et
+  `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-v3-shell/bench/check_shell.py`, seul dans son passage (il bascule un
+  interrupteur et le remet). Sept sections à 1440, 1280, 768 et 390 : état de la barre, débordement, 11 px, aucun
+  identifiant ; pastilles et noms lus ; contrastes dans les deux thèmes ; repli (propriétés animées, durée, trajet lu
+  par l'API Web Animations, reprise en route, travail du fil principal, immédiat au clavier et en mouvement réduit,
+  décalage cumulé 0 au rechargement en rail) ; clavier (bulle, G puis lettre, « ? », ordre de tabulation, focus) ;
+  appels par page, entre sections, après un geste, au retour sur l'onglet ; bandeau « Vue lecture seule » ; fiche à
+  1280 ; feuille « Plus » ; non-propriétaire et visiteur sans session sur chaque adresse. Le navigateur sans écran ne
+  rend qu'une douzaine d'images par seconde sur cette machine, même sur une page vide : le rythme d'images ne s'y
+  mesure pas, le banc relève à la place ce qui ne dépend pas de la cadence. Captures : `docs/plans/admin-v3-shell/`.
+  Les appels seuls (pour comparer deux branches) : `docs/plans/admin-v3-shell/bench/calls.py`.
 - Pages Support et Journal (admin v3) : le même banc avec `KAIRO_SIM_TRACE=1` et
   `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-v3-pages/bench/check_pages.py` (gestes inventés au journal ; 1440 et 390 :
-  appels comptés par la passerelle, Support 2 et Journal 1 ; 11 px, cibles de 44 px, aucun identifiant à l'écran ;
+  appels comptés par la passerelle, Support 3 et Journal 2, la vue d'ensemble de la barre comprise ; 11 px, cibles de 44 px, aucun identifiant à l'écran ;
   non-propriétaire et visiteur sans session → page introuvable, aucun appel ; « Rendre l'accès » en trois temps ;
   chargement, erreur de lecture, plafond des 100, état vide ; captures dans `docs/plans/admin-v3-pages/`). Tests purs :
   `admin-journal`, `admin-support-page`, `admin-palette`.
@@ -350,7 +426,7 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
 - Santé et ⌘K : `docs/plans/admin-lot-4/bench/run.sh` (même banc, données de santé inventées ; Playwright sans fenêtre
   1440 et 390 : débordement, console, interrupteur et rejouer de bout en bout, parcours clavier de la palette, focus
   gardé et rendu, temps d'ouverture, non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-4/`).
-- Onglets Argent et IA : `docs/plans/admin-lot-3/bench/run.sh` (base locale, PostgREST, faux Auth, données inventées,
+- Pages Argent et IA : `docs/plans/admin-lot-3/bench/run.sh` (base locale, PostgREST, faux Auth, données inventées,
   Playwright sans fenêtre 1440 et 390 : survol et clavier sur la courbe, comptes dépliés, pli sans Stripe,
   non-propriétaire → 404 ; captures dans `docs/plans/admin-lot-3/`).
 - Banc local (headless, base locale) : `scripts/perf/fluidite-bench.sh` avec `PGRST_DB_PRE_REQUEST=public.kairo_pre_request`,

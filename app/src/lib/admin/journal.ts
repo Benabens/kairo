@@ -6,7 +6,7 @@
  */
 import { journalTarget } from "./accounts";
 import { auditLabel } from "./admin-core";
-import { ADMIN_HREF } from "./morning";
+import { ADMIN_HREF } from "./nav";
 
 /** Ce que la base rend au plus (`admin_audit_recent` : `least(…, 100)`). */
 export const JOURNAL_LIMIT = 100;
@@ -147,7 +147,7 @@ export function journalReading(total: number, shown: number, view: JournalView):
   }
   const capped = total >= JOURNAL_LIMIT;
   if (view === "tous") {
-    if (capped) return `Les ${JOURNAL_LIMIT} derniers gestes, du plus récent au plus ancien. Les plus anciens ne s’affichent pas ici.`;
+    if (capped) return `Les ${JOURNAL_LIMIT} derniers gestes, du plus récent au plus ancien. Il y en a peut-être de plus anciens : ils ne s’affichent pas ici.`;
     return total === 1 ? "1 geste au journal." : `${total} gestes au journal, du plus récent au plus ancien.`;
   }
   const words = FAMILY_WORDS[view];

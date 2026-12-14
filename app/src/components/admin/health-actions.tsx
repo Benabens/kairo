@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * Santé : les deux gestes de l'onglet, sous une seule forme — le bouton déplie l'aperçu (ce qui va se
- * passer), « Confirmer » appelle l'action serveur existante (gardée et journalisée en base), Échap ou
- * « Annuler » replie. Rejouer une cause ou tout ; couper ou rallumer un interrupteur.
+ * Santé : le geste de la page, couper ou rallumer un interrupteur. Le bouton déplie l'aperçu (ce qui va
+ * se passer), « Confirmer » appelle l'action serveur existante (gardée et journalisée en base), Échap ou
+ * « Annuler » replie. `Confirm` sert aussi à Support. Les échecs se rejouent dans IA et par la palette.
  */
 import { useEffect, useRef, useState, useTransition } from "react";
-import { replayJobsAction, setSwitchAction, type ActionResult } from "@/app/admin/actions";
-import { switchPreview, whenLabel, type FailureGroup, type SwitchRow } from "@/lib/admin/health";
-import { replayPlan } from "@/lib/admin/palette";
+import { setSwitchAction, type ActionResult } from "@/app/admin/actions";
+import { switchPreview, whenLabel, type SwitchRow } from "@/lib/admin/health";
 
 /** Un geste en trois temps : le bouton déplie l'aperçu, « Confirmer » lance l'action (qui journalise). */
 export function Confirm({
@@ -100,47 +99,6 @@ function Result({ result }: { result: ActionResult | null }) {
     <p className={result.ok ? "adm-done hs-result" : "adm-error hs-result"} role={result.ok ? "status" : "alert"}>
       {result.message}
     </p>
-  );
-}
-
-/** Échecs sur 14 jours par cause : « Rejouer » par cause, et tout d'un coup. */
-export function FailureGroups({ rows, total, replayable }: { rows: FailureGroup[]; total: number; replayable: boolean }) {
-  const [result, setResult] = useState<ActionResult | null>(null);
-  if (rows.length === 0) {
-    return (
-      <>
-        <p className="adm-quiet hs-note">Aucun travail en échec sur les 14 derniers jours.</p>
-        <Result result={result} />
-      </>
-    );
-  }
-  const all = replayPlan({ rows, total });
-  return (
-    <>
-      <ul className="adm-rows hs-causes">
-        {rows.map((g) => {
-          const plan = replayPlan({ rows: [g], total: g.count });
-          return (
-            <li key={g.kind}>
-              <span className="hs-cause">{g.label}</span>
-              <span className="adm-rows-fact">{g.count}</span>
-              {replayable && plan.kind === "confirm" ? (
-                <Confirm label="Rejouer" preview={plan.preview} confirm={plan.confirm} run={() => replayJobsAction(plan.jobIds)} onResult={setResult} />
-              ) : null}
-            </li>
-          );
-        })}
-        <li className="hs-causes-total">
-          <span className="hs-cause">Au total</span>
-          <span className="adm-rows-fact">{total}</span>
-          {replayable && all.kind === "confirm" && rows.length > 1 ? (
-            <Confirm label="Tout rejouer" preview={all.preview} confirm={all.confirm} run={() => replayJobsAction(all.jobIds)} onResult={setResult} />
-          ) : null}
-        </li>
-      </ul>
-      {replayable ? null : <p className="adm-quiet hs-note">Rejouer par cause n’est pas encore possible ici : un par un, dans le détail plus bas.</p>}
-      <Result result={result} />
-    </>
   );
 }
 

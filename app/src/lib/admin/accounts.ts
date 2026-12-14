@@ -5,7 +5,7 @@
  * Les lignes viennent d'`admin_accounts` (241) ; l'argent par compte d'`admin_accounts_money` (246, miroir
  * du webhook, sans Stripe) ; `null` quand la base ne l'a pas encore : le revenu s'affiche « — ».
  */
-import { auditLabel, eur, GIFT_EXTENDS, jobLabel, jobTrouble, sourceLabel, subscriptionState, usdToEurCents, type SubscriptionState } from "./admin-core";
+import { auditLabel, eur, GIFT_EXTENDS, jobLabel, jobTrouble, plural, sourceLabel, subscriptionState, usdToEurCents, type SubscriptionState } from "./admin-core";
 
 // ---------------------------------------------------------------------------------------------
 // Une ligne
@@ -232,7 +232,6 @@ export function registryTotals(rows: RegistryRow[]): RegistryTotals {
   };
 }
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
 
 /** « 42 comptes · 17 payants · 1 offert · 1 paiement refusé » : un morceau par chiffre, le refusé en rouge. */
 export function totalsParts(t: RegistryTotals): { text: string; tone?: "fail" }[] {

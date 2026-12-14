@@ -221,9 +221,9 @@ describe("toTreat : la file « À traiter »", () => {
       items.map((i) => [i.key, i.title, flat(i.detail)]),
       [
         ["pay:u-1", "Paiement refusé : noe@exemple.fr", "Prélèvement refusé, Stripe ne relance plus."],
-        ["pay:rest", "2 autres paiements refusés", "Les comptes concernés sont dans l’onglet Comptes."],
+        ["pay:rest", "2 autres paiements refusés", "Les comptes concernés sont dans la section Comptes."],
         // Offert par une remise de 100 % : la liste des comptes ne le voit pas, la base le compte.
-        ["gift:rest", "1 offert finit sous 7 jours", "Les comptes concernés sont dans l’onglet Comptes."],
+        ["gift:rest", "1 offert finit sous 7 jours", "Les comptes concernés sont dans la section Comptes."],
       ],
     );
   });
@@ -318,3 +318,4 @@ describe("morningFigures : les quatre chiffres", () => {
     assert.deepEqual(f[2], ["signups", "0", "aucun sur les 30 derniers jours", "none"]);
   });
 });
+

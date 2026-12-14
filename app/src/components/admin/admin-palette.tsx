@@ -7,7 +7,8 @@
  * (aperçu → liste → fermée). Ouvrir une fiche ou un onglet n'est qu'une navigation ; « Écrire à » et « Voir les
  * messages de » ouvrent un brouillon d'e-mail ou Gmail (rien n'est envoyé). Aucune suppression
  * de compte ici. Le focus reste dans la palette tant qu'elle est ouverte et revient à l'élément qui l'a
- * ouverte. Règles : `lib/admin/palette.ts`.
+ * ouverte. « Voir les raccourcis clavier » (ou « ? » hors d'une saisie) affiche la liste de `shortcutList`.
+ * Règles : `lib/admin/palette.ts`.
  */
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -22,7 +23,10 @@ import {
   unblockAccountAction,
   type ActionResult,
 } from "@/app/admin/actions";
+import { notRead } from "@/lib/admin/admin-core";
+import { shortcutList } from "@/lib/admin/nav";
 import { planAction, rankAccounts, rankActions, replayPlan, searchable, type ActionKey, type PaletteAccount } from "@/lib/admin/palette";
+import { useMac } from "./use-mac";
 
 /** Délai après la dernière frappe avant de chercher un compte (comme la palette de l'app). */
 const DEBOUNCE_MS = 180;
@@ -31,18 +35,23 @@ type Step =
   | { kind: "list" }
   | { kind: "loading"; title: string }
   | { kind: "preview"; key: ActionKey; title: string; preview: string; confirm: string; jobIds?: string[] }
-  | { kind: "done"; result: ActionResult };
+  | { kind: "done"; result: ActionResult }
+  /** La liste des raccourcis ; `direct` : ouverte par « ? », Échap ferme la palette au lieu de revenir à la liste. */
+  | { kind: "help"; direct: boolean };
 
 const FOCUSABLE = "input:not([disabled]), button:not([disabled]), textarea, [href]";
 
 export function AdminPalette({
   billing,
   initialAccount = null,
+  initialHelp = false,
   onClose,
 }: {
   billing: boolean;
   /** Un compte déjà choisi ailleurs (Support › Trouver un compte) : la palette s'ouvre sur ses gestes. */
   initialAccount?: PaletteAccount | null;
+  /** Ouverte par « ? » : droit sur la liste des raccourcis. */
+  initialHelp?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -54,7 +63,8 @@ export function AdminPalette({
   const [waiting, setWaiting] = useState<ActionKey | null>(null);
   const [found, setFound] = useState<{ q: string; accounts: PaletteAccount[] } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [step, setStep] = useState<Step>({ kind: "list" });
+  const [step, setStep] = useState<Step>(initialHelp ? { kind: "help", direct: true } : { kind: "list" });
+  const mac = useMac();
   const [reason, setReason] = useState("");
   const [pending, start] = useTransition();
 
@@ -117,12 +127,16 @@ export function AdminPalette({
       setStep({ kind: "loading", title: "Rejouer les échecs" });
       start(async () => {
         const failed = await failuresAction();
-        const plan = failed ? replayPlan(failed) : { kind: "refused" as const, message: "Les échecs n’ont pas pu être lus." };
+        const plan = failed ? replayPlan(failed) : { kind: "refused" as const, message: notRead("Les échecs", "lus") };
         if (plan.kind === "refused") {
           setStep({ kind: "list" });
           setNote(plan.message);
         } else setStep({ kind: "preview", key, title: plan.title, preview: plan.preview, confirm: plan.confirm, jobIds: plan.jobIds });
       });
+      return;
+    }
+    if (key === "shortcuts") {
+      setStep({ kind: "help", direct: false });
       return;
     }
     const needsAccount = !key.startsWith("go:");
@@ -142,7 +156,7 @@ export function AdminPalette({
       if (plan.newTab) window.open(plan.href, "_blank", "noopener,noreferrer");
       else window.location.href = plan.href;
     } else if (plan.kind === "refused") setNote(plan.message);
-    else {
+    else if (plan.kind === "confirm") {
       setReason("");
       setStep({ kind: "preview", key, title: plan.title, preview: plan.preview, confirm: plan.confirm });
     }
@@ -193,7 +207,8 @@ export function AdminPalette({
       e.preventDefault();
       e.stopPropagation();
       if (pending) return;
-      if (step.kind !== "list") setStep({ kind: "list" });
+      if (step.kind === "help" && step.direct) onClose();
+      else if (step.kind !== "list") setStep({ kind: "list" });
       else if (waiting) setWaiting(null);
       else onClose();
       return;
@@ -325,6 +340,33 @@ export function AdminPalette({
                   </span>
                 </div>
               </form>
+            ) : step.kind === "help" ? (
+              <>
+                <p className="apal-title">Raccourcis clavier</p>
+                <dl className="apal-keys">
+                  {shortcutList(mac).map((s) => (
+                    <div key={s.label}>
+                      <dt>{s.label}</dt>
+                      <dd>
+                        {s.keys.map((k) => (
+                          <kbd key={k}>{k}</kbd>
+                        ))}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="apal-do">
+                  <button type="button" data-autofocus className="btn btn-ghost btn-sm" onClick={onClose}>
+                    Fermer
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep({ kind: "list" })}>
+                    Autre action
+                  </button>
+                  <span className="apal-hint" aria-hidden="true">
+                    G puis la lettre, hors d’une saisie
+                  </span>
+                </div>
+              </>
             ) : (
               <>
                 <p className={step.result.ok ? "apal-text adm-done" : "apal-text adm-error"} role={step.result.ok ? "status" : "alert"}>

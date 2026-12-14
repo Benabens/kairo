@@ -2,7 +2,7 @@ import { readFunnel } from "@/lib/admin/funnel";
 import { readOverview } from "@/lib/admin/morning";
 import { groupMovements, moneyFigures, MOVEMENT_ROW_LABELS, MOVEMENTS, mrrSeries, readMoney, readMoneyDetail } from "@/lib/admin/money";
 import { adminSupabase, loadMoneyTab } from "@/lib/admin/server";
-import { AdminHeader } from "@/components/admin/admin-tabs";
+import { AdminPageHead } from "@/components/admin/admin-page-head";
 import { FailedList, GiftList, MoneyFigures, NO_DETAIL, RenewalList, SourcesTable } from "@/components/admin/money-lists";
 import { FunnelSection } from "@/components/admin/funnel-section";
 import { MoneyMoves } from "@/components/admin/money-moves";
@@ -26,7 +26,7 @@ export default async function AdminMoneyPage() {
   if (!m) {
     return (
       <main className="adm">
-        <AdminHeader title="Argent" current="argent" />
+        <AdminPageHead title="Argent" />
         <p className="block-empty">Le revenu n’est pas encore lisible en base : rien à montrer pour l’instant.</p>
       </main>
     );
@@ -38,7 +38,7 @@ export default async function AdminMoneyPage() {
 
   return (
     <main className="adm">
-      <AdminHeader title="Argent" current="argent" sub="Depuis la base, tenue à jour par Stripe à chaque paiement." />
+      <AdminPageHead title="Argent" sub="Depuis la base, tenue à jour par Stripe à chaque paiement." />
 
       <section className="adm-am-sect" aria-labelledby="adm-money-figures">
         <div className="adm-am-head">

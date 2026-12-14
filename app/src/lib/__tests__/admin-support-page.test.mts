@@ -15,35 +15,43 @@ const RUNNING = { accountId: "u-a", email: "a@example.org", actor: "self" as con
 const STOPPED = { accountId: "u-b", email: "b@example.org", actor: "owner" as const, startedAt: "2026-12-11T10:00:00Z" };
 const STOPPED_OLD = { accountId: "u-c", email: null, actor: "self" as const, startedAt: "2026-12-01T10:00:00Z" };
 const BLOCKED = { userId: "u-d", email: "d@example.org", reason: "paiements contestés", blockedAt: "2026-12-08T10:00:00Z" };
+const read = (support: { deletions: (typeof RUNNING | typeof STOPPED_OLD)[]; blocked: (typeof BLOCKED)[] }) => ({ kind: "read" as const, ...support });
 
 describe("supportReading : la phrase-relevé de Support", () => {
   it("rien : la phrase le dit, et dit de quoi elle parle (les messages, eux, sont dans Gmail)", () => {
-    assert.deepEqual(s.supportReading({ deletions: [], blocked: [] }, NOW), {
+    assert.deepEqual(s.supportReading(read({ deletions: [], blocked: [] }), NOW), {
       tone: "ok",
       text: "Rien à traiter sur les comptes : aucune suppression en cours, aucun compte suspendu.",
     });
   });
 
   it("une suppression arrêtée passe en rouge et vient en premier", () => {
-    assert.deepEqual(s.supportReading({ deletions: [RUNNING, STOPPED], blocked: [BLOCKED, { ...BLOCKED, userId: "u-e" }] }, NOW), {
+    assert.deepEqual(s.supportReading(read({ deletions: [RUNNING, STOPPED], blocked: [BLOCKED, { ...BLOCKED, userId: "u-e" }] }), NOW), {
       tone: "fail",
       text: "1 suppression arrêtée, 1 suppression en cours, 2 comptes suspendus.",
     });
   });
 
   it("pluriels", () => {
-    assert.equal(s.supportReading({ deletions: [STOPPED, STOPPED_OLD], blocked: [] }, NOW).text, "2 suppressions arrêtées.");
+    assert.equal(s.supportReading(read({ deletions: [STOPPED, STOPPED_OLD], blocked: [] }), NOW).text, "2 suppressions arrêtées.");
   });
 
   it("un compte suspendu est un état, pas une alerte", () => {
-    assert.deepEqual(s.supportReading({ deletions: [], blocked: [BLOCKED] }, NOW), { tone: "ok", text: "1 compte suspendu." });
-    assert.deepEqual(s.supportReading({ deletions: [RUNNING], blocked: [] }, NOW), { tone: "ok", text: "1 suppression en cours." });
+    assert.deepEqual(s.supportReading(read({ deletions: [], blocked: [BLOCKED] }), NOW), { tone: "ok", text: "1 compte suspendu." });
+    assert.deepEqual(s.supportReading(read({ deletions: [RUNNING], blocked: [] }), NOW), { tone: "ok", text: "1 suppression en cours." });
   });
 
   it("base qui ne sait pas encore les lire : la phrase le dit, sans inventer de zéro", () => {
-    assert.deepEqual(s.supportReading(null, NOW), {
+    assert.deepEqual(s.supportReading({ kind: "missing" }, NOW), {
       tone: "ok",
       text: "Les suppressions et les comptes suspendus ne sont pas encore lisibles en base.",
+    });
+  });
+
+  it("lecture en échec : ni zéro ni « pas encore », la phrase dit l'échec et quoi faire", () => {
+    assert.deepEqual(s.supportReading({ kind: "failed" }, NOW), {
+      tone: "warn",
+      text: "Les suppressions et les comptes suspendus n’ont pas pu être lus. Recharge la page dans un instant.",
     });
   });
 });
@@ -112,6 +120,56 @@ describe("supportGestures : les gestes faits pour quelqu'un, lus du journal", ()
     assert.equal(s.supportGestures(many, NOW)[0]!.when, "aujourd’hui à 10:59");
   });
 
+  it("une vue lecture seule ouverte puis fermée compte pour UNE ligne, à l'heure de la fermeture", () => {
+    const rows = [
+      { at: "2026-12-13T09:30:00Z", action: "view_as_stop", target_user: "u-a", email: "a@example.org", detail: {} },
+      { at: "2026-12-13T09:10:00Z", action: "block", target_user: "u-d", email: "d@example.org", detail: {} },
+      { at: "2026-12-13T09:02:00Z", action: "view_as_start", target_user: "u-a", email: "a@example.org", detail: {} },
+    ];
+    const g = s.supportGestures(rows, NOW);
+    assert.deepEqual(g.map((x) => [x.text, x.when, x.target?.label]), [
+      ["Vue lecture seule ouverte, puis fermée", "aujourd’hui à 10:30", "a@example.org"],
+      ["Accès suspendu", "aujourd’hui à 10:10", "d@example.org"],
+    ]);
+  });
+
+  it("une vue encore ouverte, ou fermée sans ouverture lue, garde sa ligne telle quelle", () => {
+    const open = [{ at: "2026-12-13T09:02:00Z", action: "view_as_start", target_user: "u-a", email: "a@example.org", detail: {} }];
+    const closed = [{ at: "2026-12-13T09:30:00Z", action: "view_as_stop", target_user: "u-a", email: "a@example.org", detail: {} }];
+    assert.deepEqual(s.supportGestures(open, NOW).map((x) => x.text), ["Vue lecture seule ouverte"]);
+    assert.deepEqual(s.supportGestures(closed, NOW).map((x) => x.text), ["Vue lecture seule fermée"]);
+  });
+
+  it("deux vues du même compte : chaque fermeture prend l'ouverture qui la précède, pas une autre", () => {
+    const rows = [
+      { at: "2026-12-13T09:50:00Z", action: "view_as_stop", target_user: "u-a", email: "a@example.org", detail: {} },
+      { at: "2026-12-13T09:40:00Z", action: "view_as_start", target_user: "u-a", email: "a@example.org", detail: {} },
+      { at: "2026-12-13T09:30:00Z", action: "view_as_start", target_user: "u-a", email: "a@example.org", detail: {} },
+      { at: "2026-12-13T09:20:00Z", action: "view_as_stop", target_user: "u-b", email: "b@example.org", detail: {} },
+      { at: "2026-12-13T09:10:00Z", action: "view_as_start", target_user: "u-a", email: "a@example.org", detail: {} },
+    ];
+    assert.deepEqual(s.supportGestures(rows, NOW).map((x) => [x.text, x.when]), [
+      ["Vue lecture seule ouverte, puis fermée", "aujourd’hui à 10:50"],
+      ["Vue lecture seule ouverte", "aujourd’hui à 10:30"],
+      ["Vue lecture seule fermée", "aujourd’hui à 10:20"],
+      ["Vue lecture seule ouverte", "aujourd’hui à 10:10"],
+    ]);
+  });
+
+  it("les huit lignes se comptent après le regroupement : une vue ouverte puis fermée n'en prend qu'une", () => {
+    const pairs = Array.from({ length: 8 }, (_, i) => [
+      { at: `2026-12-13T09:${String(59 - 2 * i).padStart(2, "0")}:00Z`, action: "view_as_stop", target_user: `u-${i}`, email: null, detail: {} },
+      { at: `2026-12-13T09:${String(58 - 2 * i).padStart(2, "0")}:00Z`, action: "view_as_start", target_user: `u-${i}`, email: null, detail: {} },
+    ]).flat();
+    const g = s.supportGestures(pairs, NOW);
+    assert.equal(g.length, 8);
+    assert.ok(g.every((x) => x.text === "Vue lecture seule ouverte, puis fermée"));
+  });
+
+  it("« Tout le journal » ouvre le journal sur les gestes de comptes", () => {
+    assert.equal(s.SUPPORT_JOURNAL_HREF, "/admin/journal?vue=comptes");
+  });
+
   it("aucun geste de support : liste vide", () => {
     assert.deepEqual(s.supportGestures([AUDIT[1]!, AUDIT[3]!], NOW), []);
   });
@@ -121,7 +179,7 @@ describe("supportGestures : les gestes faits pour quelqu'un, lus du journal", ()
   });
 
   it("liste vide à la limite du journal : la phrase ne laisse pas croire qu'il n'y en a jamais eu", () => {
-    assert.equal(s.supportGesturesEmpty(100), "Aucun geste de support parmi les 100 derniers gestes du journal ; les plus anciens ne se lisent plus ici.");
+    assert.equal(s.supportGesturesEmpty(100), "Aucun geste de support parmi les 100 derniers gestes du journal. Il y en a peut-être de plus anciens : ils ne se lisent pas ici.");
   });
 });
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { ADMIN_HREF } from "@/lib/admin/nav";
 
 /** Un compte nommé par son adresse, vers sa fiche ; un compte effacé n'a plus de fiche ni d'adresse. */
 export function AccountLink({ id, email }: { id: string; email: string | null }) {

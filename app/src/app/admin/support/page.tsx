@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { ADMIN_HREF } from "@/lib/admin/morning";
+import { notRead } from "@/lib/admin/admin-core";
 import { adminSupabase } from "@/lib/admin/server";
 import { loadSupport } from "@/lib/admin/server-pages";
 import { SUPPORT_INBOX_HREF } from "@/lib/admin/support";
-import { sortDeletions, stoppedCount, supportGestures, supportGesturesEmpty, supportRateSentence, supportReading } from "@/lib/admin/support-page";
+import { sortDeletions, stoppedCount, SUPPORT_JOURNAL_HREF, supportGestures, supportGesturesEmpty, supportRateSentence, supportReading } from "@/lib/admin/support-page";
 import { SUPPORT_SUBJECT } from "@/lib/support";
-import { AdminHeader } from "@/components/admin/admin-tabs";
+import { AdminPageHead } from "@/components/admin/admin-page-head";
 import { DeletionsList } from "@/components/admin/health-sections";
 import { AccountFinder, SuspendedList } from "@/components/admin/support-sections";
 import "@/styles/admin-sante.css";
@@ -13,9 +13,6 @@ import "@/styles/admin-pages.css";
 
 export const metadata = { title: "Support · Administration" };
 export const dynamic = "force-dynamic";
-
-/** Une lecture qui échoue se dit en une phrase, à la place de ce qu'elle aurait montré. */
-const notRead = (what: string): string => `${what} n’ont pas pu être lus. Recharge la page dans un instant.`;
 
 /**
  * Support (admin v3) : pas une boîte de réception (le corps des messages n'est pas gardé en base, l'app
@@ -26,17 +23,15 @@ const notRead = (what: string): string => `${what} n’ont pas pu être lus. Rec
 export default async function AdminSupportPage() {
   const sb = await adminSupabase();
   const now = new Date();
-  const { support, supportRead, audit } = await loadSupport(sb);
-  const reading = supportRead
-    ? supportReading(support, now)
-    : { tone: "warn" as const, text: notRead("Les suppressions et les comptes suspendus") };
-  const deletions = support ? sortDeletions(support.deletions, now) : null;
+  const { support, audit } = await loadSupport(sb);
+  const reading = supportReading(support, now);
+  const deletions = support.kind === "read" ? sortDeletions(support.deletions, now) : null;
   const stopped = deletions ? stoppedCount(deletions, now) > 0 : false;
   const gestures = audit ? supportGestures(audit, now) : null;
 
   return (
     <main className="adm hs adm-page-col">
-      <AdminHeader title="Support" sub="Heures de Zurich." />
+      <AdminPageHead title="Support" sub="Heures de Zurich." />
 
       <p className={`adm-reading hs-reading is-${reading.tone}`} role="status">
         {reading.text}
@@ -71,9 +66,9 @@ export default async function AdminSupportPage() {
             <h2 id="sp-deletions">Suppressions de compte</h2>
             <span>en cours ou arrêtées</span>
           </div>
-          {supportRead ? <DeletionsList list={deletions} now={now} /> : <p className="hs-note">{notRead("Les suppressions")}</p>}
+          {support.kind === "failed" ? <p className="hs-note">{notRead("Les suppressions", "lues")}</p> : <DeletionsList list={deletions} now={now} />}
           {stopped ? (
-            <p className="hs-note sp-quiet">Arrêtée : relance-la depuis la fiche du compte.</p>
+            <p className="hs-note sp-quiet">Arrêtée : ouvre la fiche du compte, « Supprimer définitivement » la reprend.</p>
           ) : null}
         </section>
 
@@ -82,9 +77,9 @@ export default async function AdminSupportPage() {
             <h2 id="sp-blocked">Comptes suspendus</h2>
             <span>et leur raison</span>
           </div>
-          {!supportRead ? (
-            <p className="hs-note">{notRead("Les comptes suspendus")}</p>
-          ) : support ? (
+          {support.kind === "failed" ? (
+            <p className="hs-note">{notRead("Les comptes suspendus", "lus")}</p>
+          ) : support.kind === "read" ? (
             <SuspendedList list={support.blocked} now={now.toISOString()} />
           ) : (
             <p className="adm-quiet hs-note">Les comptes suspendus ne sont pas encore lisibles en base.</p>
@@ -98,7 +93,7 @@ export default async function AdminSupportPage() {
           <span>mois offerts, suspensions, vues lecture seule, suppressions</span>
         </div>
         {!gestures ? (
-          <p className="hs-note">Le journal n’a pas pu être lu. Recharge la page dans un instant.</p>
+          <p className="hs-note">{notRead("Le journal", "lu")}</p>
         ) : gestures.length === 0 ? (
           <p className="adm-quiet hs-note">{supportGesturesEmpty(audit?.length ?? 0)}</p>
         ) : (
@@ -127,7 +122,7 @@ export default async function AdminSupportPage() {
           </ul>
         )}
         <p className="hs-note">
-          <Link className="hs-out sp-out" href={ADMIN_HREF.journal}>
+          <Link className="hs-out sp-out" href={SUPPORT_JOURNAL_HREF}>
             Tout le journal
           </Link>
         </p>

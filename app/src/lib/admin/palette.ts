@@ -6,7 +6,7 @@
  * `lib/__tests__/admin-palette.test.mts`.
  */
 import { accountHref } from "./accounts";
-import { ADMIN_HREF } from "./morning";
+import { ADMIN_HREF, ADMIN_NAV, type AdminSection } from "./nav";
 import { messagesHref, writeHref } from "./support";
 
 export interface PaletteAccount {
@@ -18,8 +18,7 @@ export interface PaletteAccount {
   blocked: boolean;
 }
 
-type Tab = keyof typeof ADMIN_HREF;
-export type ActionKey = "open" | "write" | "messages" | "gift" | "view" | "block" | "unblock" | "replay" | `go:${Tab}`;
+export type ActionKey = "open" | "write" | "messages" | "gift" | "view" | "block" | "unblock" | "replay" | "shortcuts" | `go:${AdminSection}`;
 
 export interface PaletteAction {
   key: ActionKey;
@@ -27,16 +26,6 @@ export interface PaletteAction {
   /** L'action porte sur un compte : sans compte choisi, elle mène d'abord à la recherche. */
   needsAccount: boolean;
 }
-
-const TAB_LABELS: Record<Tab, string> = {
-  matin: "Ce matin",
-  comptes: "Comptes",
-  argent: "Argent",
-  ia: "IA",
-  sante: "Santé",
-  support: "Support",
-  journal: "Journal",
-};
 
 /** Libellé d'une action sur un compte : « Offrir un mois à … », ou nommée par l'adresse. */
 const ON_ACCOUNT: Record<"open" | "write" | "messages" | "gift" | "view" | "block" | "unblock", string> = {
@@ -90,7 +79,8 @@ export function rankActions(query: string, account: PaletteAccount | null): Pale
         onAccount("view"),
         onAccount("block"),
         { key: "replay", label: "Rejouer les échecs", needsAccount: false },
-        ...(Object.keys(TAB_LABELS) as Tab[]).map((t): PaletteAction => ({ key: `go:${t}`, label: `Aller à ${TAB_LABELS[t]}`, needsAccount: false })),
+        ...ADMIN_NAV.map((e): PaletteAction => ({ key: `go:${e.key}`, label: `Aller à ${e.label}`, needsAccount: false })),
+        { key: "shortcuts", label: "Voir les raccourcis clavier", needsAccount: false },
       ];
   return rank(actions, query, (a) => a.label);
 }
@@ -112,6 +102,8 @@ export function rankAccounts<T extends PaletteAccount>(query: string, accounts: 
 export type Plan =
   | { kind: "refused"; message: string }
   | { kind: "go"; href: string }
+  /** La liste des raccourcis, dans la palette : rien à faire, seulement à lire. */
+  | { kind: "shortcuts" }
   /** Hors de Kairo (brouillon d'e-mail, Gmail) : rien n'est envoyé ni écrit, donc rien à confirmer. */
   | { kind: "link"; href: string; newTab: boolean }
   | { kind: "confirm"; title: string; preview: string; confirm: string };
@@ -120,7 +112,8 @@ const JOURNAL = "L’action s’inscrit au journal.";
 
 /** Ce que va faire une action, avant de la faire. */
 export function planAction(key: ActionKey, account: PaletteAccount | null, ctx: { billing: boolean }): Plan {
-  if (key.startsWith("go:")) return { kind: "go", href: ADMIN_HREF[key.slice(3) as Tab] };
+  if (key === "shortcuts") return { kind: "shortcuts" };
+  if (key.startsWith("go:")) return { kind: "go", href: ADMIN_HREF[key.slice(3) as AdminSection] };
   if (key === "replay") return { kind: "refused", message: "Les échecs se lisent au moment de rejouer." };
   if (!account) return { kind: "refused", message: "Choisis d’abord un compte." };
   if (key === "open") return { kind: "go", href: accountHref(account.id) };

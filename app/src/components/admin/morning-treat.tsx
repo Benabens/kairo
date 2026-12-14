@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { replayJobAction } from "@/app/admin/actions";
-import { ADMIN_HREF, type TreatItem } from "@/lib/admin/morning";
+import type { TreatItem } from "@/lib/admin/morning";
+import { ADMIN_HREF } from "@/lib/admin/nav";
 
 /** Le temps de lire « Remis en file. » avant que la ligne quitte la file. */
 const DONE_PAUSE_MS = 900;
@@ -49,7 +50,7 @@ function ReplayAction({ jobId, onDone }: { jobId: string; onDone: () => void }) 
  * « À traiter » : une ligne par sujet, son geste à droite. Un travail rejoué quitte la file (190 ms,
  * sans glissement si le mouvement est réduit) ; vide, la file le dit, avec l'heure du relevé.
  */
-export function MorningTreat({ items, readAt, readTime, supportHref }: { items: TreatItem[]; readAt: string; readTime: string; supportHref: string }) {
+export function MorningTreat({ items, readAt, readTime }: { items: TreatItem[]; readAt: string; readTime: string }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -102,10 +103,6 @@ export function MorningTreat({ items, readAt, readTime, supportHref }: { items: 
         <span className="adm-support-k">Support</span>
         <span>Les messages du formulaire « Un souci, une idée ? » arrivent dans ta boîte Gmail.</span>
         <Link href={ADMIN_HREF.support}>Ouvrir Support</Link>
-        <a href={supportHref} target="_blank" rel="noopener noreferrer">
-          Voir les messages <span aria-hidden="true">↗</span>
-          <span className="sr-only"> dans Gmail (nouvel onglet)</span>
-        </a>
       </p>
     </section>
   );
