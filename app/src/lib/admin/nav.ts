@@ -146,13 +146,21 @@ export const GO_CHORD_MS = 1500;
 
 /**
  * « G puis une lettre » : G arme, la lettre d'une section y mène, toute autre touche (ou le temps) désarme.
+ * `taken` : l'accord était armé quand la touche est arrivée, elle appartient donc à la barre et à personne
+ * d'autre (sur Comptes, le registre écoute aussi J et K : `G J` ouvre le Journal sans descendre d'une ligne).
+ * Une lettre seule, ou venue trop tard, n'est pas prise : elle reste à la page.
  * Pur : le composant garde `armedAt` et appelle à chaque touche sans modificateur, hors saisie.
  */
-export function goChord(armedAt: number | null, key: string, now: number): { armedAt: number | null; go: AdminSection | null } {
+export function goChord(
+  armedAt: number | null,
+  key: string,
+  now: number,
+): { armedAt: number | null; go: AdminSection | null; taken: boolean } {
   const k = key.toLowerCase();
-  if (k === "g") return { armedAt: now, go: null };
-  if (armedAt === null || now - armedAt > GO_CHORD_MS) return { armedAt: null, go: null };
-  return { armedAt: null, go: sectionForLetter(k) };
+  const taken = armedAt !== null && now - armedAt <= GO_CHORD_MS;
+  if (k === "g") return { armedAt: now, go: null, taken };
+  if (!taken) return { armedAt: null, go: null, taken: false };
+  return { armedAt: null, go: sectionForLetter(k), taken: true };
 }
 
 export interface Shortcut {

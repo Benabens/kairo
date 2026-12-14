@@ -304,23 +304,38 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
   }, [pathname, hideTip]);
 
   // ---- Clavier : ⌘\ replie, G puis une lettre mène à une section, « ? » liste les raccourcis. ----
+  // En phase de capture : accord armé, la touche suivante appartient à la barre avant tout écouteur de la
+  // page (sur Comptes, le registre écoute aussi J et K, et s'attache parfois avant, parfois après).
   const armed = useRef<number | null>(null);
+  const held = useRef<string | null>(null); // le `code` de la touche que l'accord vient de prendre : ses répétitions aussi
   useEffect(() => {
+    const busy = () => Boolean(document.querySelector('[aria-modal="true"]')); // palette ou feuille ouverte
     function onKey(e: KeyboardEvent) {
-      if (e.defaultPrevented) return;
       if (isSidebarShortcut(e, mac)) {
-        if (typingIn(e.target) || !window.matchMedia(SIDEBAR_WIDE).matches) return;
+        if (e.defaultPrevented || typingIn(e.target) || busy() || !window.matchMedia(SIDEBAR_WIDE).matches) return;
         e.preventDefault();
+        if (e.repeat) return; // touche tenue : un seul repli, pas un clignotement
         hideTip();
         setSide(!readCollapsed(), true);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // Une saisie ou une fenêtre ouverte (palette, feuille) garde ses touches.
-      if (typingIn(e.target) || document.querySelector('[aria-modal="true"]')) {
+      // Une saisie, une fenêtre ouverte, ou une touche déjà prise par un écouteur de capture placé avant
+      // celui-ci : l'accord tombe.
+      if (e.defaultPrevented || typingIn(e.target) || busy()) {
         armed.current = null;
+        held.current = null;
         return;
       }
+      // Touche tenue : ses répétitions n'arment ni ne finissent un accord ; celles de la touche que
+      // l'accord vient de prendre restent à la barre (`code` : relâcher Maj en route ne change rien).
+      if (e.repeat) {
+        if (held.current !== e.code) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      held.current = null;
       if (e.key === "?") {
         e.preventDefault();
         openAdminShortcuts();
@@ -329,13 +344,15 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
       if (e.key.length !== 1) return; // Maj seule, flèches : l'accord tient
       const next = goChord(armed.current, e.key, Date.now());
       armed.current = next.armedAt;
-      if (next.go) {
+      if (next.taken) {
         e.preventDefault();
-        router.push(ADMIN_HREF[next.go]);
+        e.stopPropagation(); // pas seulement preventDefault : tous les écouteurs de page ne le regardent pas
+        held.current = e.code;
       }
+      if (next.go) router.push(ADMIN_HREF[next.go]);
     }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [mac, router, hideTip]);
 
   const sectionRow = (e: AdminNavEntry, inSheet = false) => {

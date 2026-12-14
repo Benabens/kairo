@@ -238,22 +238,42 @@ describe("« Plus », au téléphone : un point s'il cache une pastille", () => 
 describe("goChord : G puis une lettre mène à une section", () => {
   it("G arme, la lettre part", () => {
     const armed = nav.goChord(null, "g", 1_000);
-    assert.deepEqual(armed, { armedAt: 1_000, go: null });
-    assert.deepEqual(nav.goChord(armed.armedAt, "c", 1_400), { armedAt: null, go: "comptes" });
+    assert.deepEqual(armed, { armedAt: 1_000, go: null, taken: false });
+    assert.deepEqual(nav.goChord(armed.armedAt, "c", 1_400), { armedAt: null, go: "comptes", taken: true });
   });
   it("majuscule ou minuscule, c'est la même touche", () => {
-    assert.deepEqual(nav.goChord(nav.goChord(null, "G", 0).armedAt, "P", 100), { armedAt: null, go: "support" });
+    assert.deepEqual(nav.goChord(nav.goChord(null, "G", 0).armedAt, "P", 100), { armedAt: null, go: "support", taken: true });
   });
   it("une lettre seule, sans G avant, ne fait rien", () => {
-    assert.deepEqual(nav.goChord(null, "c", 1_000), { armedAt: null, go: null });
+    assert.deepEqual(nav.goChord(null, "c", 1_000), { armedAt: null, go: null, taken: false });
   });
   it("passé une seconde et demie, G est oublié", () => {
-    assert.deepEqual(nav.goChord(1_000, "c", 2_500), { armedAt: null, go: "comptes" });
-    assert.deepEqual(nav.goChord(1_000, "c", 2_501), { armedAt: null, go: null });
+    assert.deepEqual(nav.goChord(1_000, "c", 2_500), { armedAt: null, go: "comptes", taken: true });
+    assert.deepEqual(nav.goChord(1_000, "c", 2_501), { armedAt: null, go: null, taken: false });
   });
   it("une lettre qui n'ouvre rien désarme ; G de nouveau réarme", () => {
-    assert.deepEqual(nav.goChord(1_000, "x", 1_100), { armedAt: null, go: null });
-    assert.deepEqual(nav.goChord(1_000, "g", 1_100), { armedAt: 1_100, go: null });
+    assert.deepEqual(nav.goChord(1_000, "x", 1_100), { armedAt: null, go: null, taken: true });
+    assert.deepEqual(nav.goChord(1_000, "g", 1_100), { armedAt: 1_100, go: null, taken: true });
+  });
+});
+
+// Sur Comptes, le registre écoute aussi J et K. La règle qui départage : `taken`.
+describe("goChord : accord armé, la touche suivante appartient à la barre", () => {
+  it("G puis J ouvre le Journal et la touche est prise (le registre ne descend pas d'une ligne)", () => {
+    assert.deepEqual(nav.goChord(nav.goChord(null, "g", 5_000).armedAt, "j", 5_200), { armedAt: null, go: "journal", taken: true });
+  });
+  it("G seul n'est pas pris : rien d'autre que la barre n'en fait quelque chose, et il reste lisible ailleurs", () => {
+    assert.equal(nav.goChord(null, "g", 5_000).taken, false);
+  });
+  it("J ou K seuls ne sont pas pris : ils parcourent le registre", () => {
+    assert.equal(nav.goChord(null, "j", 5_000).taken, false);
+    assert.equal(nav.goChord(null, "k", 5_000).taken, false);
+  });
+  it("G oublié (plus d'une seconde et demie) : J revient au registre", () => {
+    assert.deepEqual(nav.goChord(5_000, "j", 6_501), { armedAt: null, go: null, taken: false });
+  });
+  it("une lettre sans section, accord armé : prise quand même (elle ne fuit pas vers la page), et l'accord tombe", () => {
+    assert.deepEqual(nav.goChord(5_000, "k", 5_100), { armedAt: null, go: null, taken: true });
   });
 });
 
