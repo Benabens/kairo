@@ -45,7 +45,7 @@
   color: var(--ink-3);
   text-decoration: none;
   white-space: nowrap;
-  transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+  transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
 }
 .acc-view:hover { color: var(--ink); border-color: var(--line-strong); }
 .acc-view[aria-current="true"] { color: var(--ink); border-color: var(--line-strong); background: var(--bg-raised); }
@@ -90,7 +90,8 @@
 .acc-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-0); }
 .acc-sort-dir { display: inline-block; width: 1ch; font-size: 1.1rem; }
 
-.acc-row { border-bottom: 1px solid var(--line-soft); cursor: pointer; transition: background var(--t-fast) var(--ease); }
+/* Aucune transition sur une ligne : le curseur du clavier (J, K) et le survol d'un registre dense répondent d'un coup. */
+.acc-row { border-bottom: 1px solid var(--line-soft); cursor: pointer; }
 .acc-row:hover { background: color-mix(in oklab, var(--ink) 3%, transparent); }
 .acc-row.is-cursor { background: color-mix(in oklab, var(--ink) 4%, transparent); }
 .acc-row[aria-current="true"] { background: var(--bg-raised); }
@@ -158,11 +159,14 @@
   box-shadow: var(--sh-2);
   overflow-y: auto;
   overscroll-behavior: contain;
-  transition: transform 200ms var(--ease), opacity 200ms var(--ease);
+  transition: transform var(--t-med) var(--ease), opacity var(--t-med) var(--ease); /* la famille de la feuille « Plus » */
 }
 @starting-style {
   .acc-panel { transform: translateX(24px); opacity: 0; }
 }
+/* Ouverte au clavier (Entrée sur une ligne) : aucune entrée, la fiche est là tout de suite. Le focus visible le dit :
+   sur le lien de la ligne au moment où elle paraît, puis sur son titre. Au pointeur, ni l'un ni l'autre. */
+.acc-main:has(.acc-link:focus-visible) ~ .acc-panel, .acc-panel:has(:focus-visible) { transition: none; }
 .acc-scrim { display: none; }
 
 .acc-panel-head {
@@ -245,7 +249,7 @@
 
 /* En attendant la fiche : des barres à la forme du contenu, sans spinner. */
 .acc-skeleton { display: grid; gap: 10px; padding: 18px 0; }
-.acc-skeleton span { display: block; height: 12px; border-radius: var(--r-0); background: var(--line-soft); animation: acc-pulse 1.2s var(--ease) infinite alternate; }
+.acc-skeleton span { display: block; height: 12px; border-radius: var(--r-0); background: var(--line-soft); animation: acc-pulse var(--adm-pulse) var(--ease) infinite alternate; }
 .acc-skeleton span:nth-child(2) { width: 72%; }
 .acc-skeleton span:nth-child(3) { width: 86%; }
 .acc-skeleton span:nth-child(4) { width: 54%; }
@@ -362,7 +366,12 @@
   .acc-actbar .btn, .acc-form-row .btn, .acc-sortbtn, .acc-close { min-height: 44px; }
 }
 
+/* Mouvement réduit : la fiche ne glisse plus, elle paraît en fondu court ; les couleurs gardent le leur ;
+   le squelette ne respire plus. `!important` : pour passer devant la règle globale de globals.css. */
 @media (prefers-reduced-motion: reduce) {
-  .acc-panel { transition: none; }
+  .acc-panel { transition: opacity var(--t-fast) linear !important; }
+  .acc-main:has(.acc-link:focus-visible) ~ .acc-panel, .acc-panel:has(:focus-visible) { transition: none !important; }
+  .acc-view { transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease) !important; }
+  .acc-sort { transition: color var(--t-fast) var(--ease) !important; }
   .acc-skeleton span { animation: none; }
 }

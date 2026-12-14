@@ -13,7 +13,7 @@
 .adm-wait span:nth-child(2n) { width: 72%; }
 .adm-wait span:nth-child(3n) { width: 54%; }
 @media (prefers-reduced-motion: no-preference) {
-  .adm-wait span { animation: adm-wait-pulse 1.2s var(--ease) infinite alternate; }
+  .adm-wait span { animation: adm-wait-pulse var(--adm-pulse) var(--ease) infinite alternate; }
 }
 @keyframes adm-wait-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 
