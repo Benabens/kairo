@@ -58,7 +58,12 @@
 /* `overflow-x: clip` : au repli, la colonne glisse en transform (admin-sidebar.tsx › applySide) ; ce qui dépasse à droite le temps du trajet ne crée pas de défilement. */
 .adm-shell { min-height: 100vh; min-height: 100dvh; background: var(--bg-app); overflow-x: clip; }
 .adm-shell > .adm-wrap { margin-left: var(--adm-off); min-width: 0; overflow-x: clip; }
-.adm-progress { position: sticky; top: 0; z-index: var(--z-sticky); margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
+/* Le trait d'attente : toute la largeur à droite de la barre, hors de la colonne (au-delà de 1600 px, la page
+   centrée glisse moins que la barre). Il glisse avec le fond de la barre, même durée, même courbe. */
+.adm-progress {
+  position: sticky; top: 0; z-index: var(--z-sticky); height: 0; width: calc(100% - var(--adm-off)); pointer-events: none;
+  transform: translateX(var(--adm-off)); transition: transform var(--t-med) var(--ease);
+}
 @media (max-width: 640px) {
   .adm-shell > .adm-wrap { padding-bottom: calc(var(--adm-bar-h) + env(safe-area-inset-bottom, 0px) + 32px); }
 }
@@ -338,6 +343,7 @@
 }
 
 /* ---------- immédiat : raccourci clavier, premier rendu, mouvement réduit ---------- */
+:root[data-admin-side-instant] .adm-progress,
 :root[data-admin-side-instant] .adm-side *,
 :root[data-admin-side-instant] .adm-side *::before,
 :root[data-admin-side-instant] .adm-side *::after { transition: none !important; }
@@ -347,7 +353,7 @@
    de couleur ou d'opacité (--t-fast). `!important` : pour passer devant la règle globale, rien d'autre. */
 @media (prefers-reduced-motion: reduce) {
   /* Ce qui glisse se pose d'un coup : le repli de la barre, l'appui sur une icône. */
-  .adm-side *, .adm-side *::before, .adm-side *::after, .adm-bar-ico svg { transition: none !important; }
+  .adm-progress, .adm-side *, .adm-side *::before, .adm-side *::after, .adm-bar-ico svg { transition: none !important; }
   /* Survol et état : la couleur garde son fondu. */
   .adm-row, .adm-bar-link { transition: color var(--t-fast) !important; }
   .adm-row > svg { transition: color var(--t-fast) !important; }

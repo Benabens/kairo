@@ -8,7 +8,7 @@
  */
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ago, eur, unreadLine, type ReadKind } from "@/lib/admin/admin-core";
 import {
   ACCOUNT_COLUMNS,
@@ -86,10 +86,35 @@ export function AccountsRegistry({
   // La fiche affichée : la plus fraîche entre celle lue par la page (adresse partagée, ou après une
   // action) et celle lue depuis la liste.
   const accountId = state.account;
-  const cached = accountId ? cache[accountId] : undefined;
-  const fromPage = initialPanel && initialPanel.id === accountId ? initialPanel : undefined;
+
+  // Venue avec la page, la fiche est là sans entrée ; fermée une fois, les suivantes glissent.
+  const [still, setStill] = useState(accountId !== null);
+  if (still && !accountId) setStill(false);
+
+  // Fermée à la souris, elle reste à l'écran le temps de sa sortie (CSS, `data-leaving`). Au clavier et en
+  // mouvement réduit, aucune sortie n'est en cours : elle est retirée avant l'image suivante.
+  const [closedId, setClosedId] = useState<string | null>(null);
+  const leaving = !accountId && closedId !== null;
+  const asideRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    let on = true;
+    const gone = () => {
+      if (on) setClosedId(null);
+    };
+    const exit = asideRef.current?.getAnimations() ?? [];
+    if (exit.length === 0) gone();
+    else void Promise.allSettled(exit.map((a) => a.finished)).then(gone);
+    return () => {
+      on = false;
+    };
+  }, [leaving]);
+
+  const shownId = accountId ?? closedId;
+  const cached = shownId ? cache[shownId] : undefined;
+  const fromPage = initialPanel && initialPanel.id === shownId ? initialPanel : undefined;
   const panel = fromPage && (!cached || fromPage.loadedAt >= cached.loadedAt) ? fromPage : cached;
-  const row = accountId ? (rows.find((r) => r.id === accountId) ?? null) : null;
+  const row = shownId ? (rows.find((r) => r.id === shownId) ?? null) : null;
 
   const fetchPanel = useCallback((id: string) => {
     wanted.current = id;
@@ -124,13 +149,16 @@ export function AccountsRegistry({
         if (how === "focus-panel") titleRef.current?.focus({ preventScroll: true });
         return;
       }
+      setClosedId(null);
       go({ ...state, account: id }, state.account ? "replace" : "push");
     },
     [go, state],
   );
 
-  const close = useCallback(() => {
+  /** `pointer` : fermée à la souris ou au doigt, elle a droit à sa sortie ; au clavier, jamais. */
+  const close = useCallback((pointer = false) => {
     const id = state.account;
+    setClosedId(pointer ? id : null);
     go({ ...state, account: null }, "replace");
     wanted.current = null;
     if (id) requestAnimationFrame(() => linkRefs.current.get(id)?.focus({ preventScroll: true }));
@@ -373,21 +401,24 @@ export function AccountsRegistry({
         </p>
       </div>
 
-      {accountId ? (
+      {shownId ? (
         <>
-          <div className="acc-scrim" aria-hidden="true" onClick={close} />
+          {leaving ? null : <div className="acc-scrim" aria-hidden="true" onClick={() => close(true)} />}
           <AccountPanelView
             key="panel"
             row={row}
             panel={panel ?? null}
-            loading={panel === undefined && failed?.id !== accountId}
+            loading={panel === undefined && failed?.id !== shownId}
             now={nowDate}
-            error={failed?.id === accountId ? failed.message : null}
+            error={failed?.id === shownId ? failed.message : null}
             billing={billing}
             titleRef={titleRef}
-            onClose={close}
-            onRetry={() => fetchPanel(accountId)}
-            onChanged={() => fetchPanel(accountId)}
+            asideRef={asideRef}
+            still={still}
+            leaving={leaving}
+            onClose={(e) => close(e.detail > 0)}
+            onRetry={() => fetchPanel(shownId)}
+            onChanged={() => fetchPanel(shownId)}
             onDeleted={() => {
               go({ ...state, account: null }, "replace");
               wanted.current = null;

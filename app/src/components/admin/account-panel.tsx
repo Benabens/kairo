@@ -79,6 +79,9 @@ export function AccountPanelView({
   error,
   billing,
   titleRef,
+  asideRef,
+  still,
+  leaving,
   onClose,
   onRetry,
   onChanged,
@@ -92,7 +95,12 @@ export function AccountPanelView({
   error: string | null;
   billing: boolean;
   titleRef: React.RefObject<HTMLHeadingElement | null>;
-  onClose: () => void;
+  asideRef: React.RefObject<HTMLElement | null>;
+  /** Venue avec la page (son adresse chargée en entier) : aucune entrée. */
+  still: boolean;
+  /** Fermée à la souris, le temps de sa sortie : plus rien ne s'y clique ni ne s'y lit. */
+  leaving: boolean;
+  onClose: (e: React.MouseEvent) => void;
   onRetry: () => void;
   onChanged: () => void;
   onDeleted: () => void;
@@ -102,7 +110,15 @@ export function AccountPanelView({
   const gone = !row && !panel && !loading && !error;
 
   return (
-    <aside className="acc-panel" aria-labelledby="acc-panel-title" aria-busy={loading || undefined}>
+    <aside
+      ref={asideRef}
+      className="acc-panel"
+      data-entry={still ? "still" : undefined}
+      data-leaving={leaving ? "" : undefined}
+      inert={leaving}
+      aria-labelledby="acc-panel-title"
+      aria-busy={loading || undefined}
+    >
       <header className="acc-panel-head">
         <div className="acc-panel-id">
           <h2 id="acc-panel-title" ref={titleRef} tabIndex={-1}>

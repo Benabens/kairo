@@ -57,10 +57,11 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
       {/* L'état replié de la barre, posé avant son premier rendu : aucun saut. */}
       <script dangerouslySetInnerHTML={{ __html: ADMIN_SIDE_BOOT }} />
       <AdminSidebar badges={badges} user={user} />
+      {/* Hors de la colonne : au repli, elle suit la barre, pas la page (styles/admin-shell.css). */}
+      <div className="adm-progress">
+        <NavPending />
+      </div>
       <div className="adm-wrap">
-        <div className="adm-progress">
-          <NavPending />
-        </div>
         {view ? (
           <form className="adm-viewing" action={VIEW_AS_STOP_PATH} method="post">
             <span>
