@@ -134,7 +134,7 @@ export function DeletionsList({ list, now }: { list: Deletion[] | null; now: Dat
             <span className="hs-sub">{ACTOR[d.actor]}</span>
           </span>
           <span className="adm-rows-fact">
-            <time dateTime={d.startedAt}>{ago(d.startedAt, now)}</time> <Mark tone={d.state === "Arrêtée" ? "fail" : "none"}>{d.state}</Mark>
+            <time dateTime={d.startedAt}>{ago(d.startedAt, now)}</time> <Mark tone={d.stopped ? "fail" : "none"}>{d.state}</Mark>
           </span>
         </li>
       ))}

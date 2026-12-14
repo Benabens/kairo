@@ -5,26 +5,29 @@
  * pour quelqu'un (lus du journal). Les liens vers Gmail restent dans `support.ts`. Testé dans
  * `lib/__tests__/admin-support-page.test.mts`.
  */
-import { deletionRows, whenLabel, type Blocked, type Deletion } from "./health";
-import { auditFamily, JOURNAL_LIMIT, journalDays, type JournalLine, type JournalRow } from "./journal";
+import { notRead, plural } from "./admin-core";
+import { deletionRows, deletionStopped, whenLabel, type Blocked, type Deletion } from "./health";
+import { auditFamily, JOURNAL_LIMIT, journalDays, journalHref, type JournalLine, type JournalRow } from "./journal";
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
 
-/** Une suppression arrêtée : la fenêtre de `deletionRows` (Santé), seule règle ; ici on ne fait que la lire. */
-const isStopped = (d: { state: string }): boolean => d.state === "Arrêtée";
+/**
+ * Ce que la page sait de l'état des comptes, en trois cas nommés : lu ; fonction absente (base sans la
+ * 248, rien d'anormal) ; lecture en échec (on le dit, on n'affiche ni zéro ni liste vide).
+ */
+export type SupportState = { kind: "read"; deletions: Deletion[]; blocked: Blocked[] } | { kind: "missing" } | { kind: "failed" };
 
-/** Combien de suppressions sont arrêtées : le compte existe encore, la personne attend. */
+/** Combien de suppressions sont arrêtées (règle unique : `deletionStopped`, dans `health.ts`). */
 export function stoppedCount(deletions: Deletion[], now: Date): number {
-  return deletionRows(deletions, now).filter(isStopped).length;
+  return deletions.filter((d) => deletionStopped(d, now)).length;
 }
 
 /**
  * La phrase de tête : ce qui attend sur les comptes. Rouge pour une suppression arrêtée (le compte existe
  * encore, la personne attend) ; un compte suspendu ou une suppression en cours est un état, pas une alerte.
- * `null` : la base ne sait pas encore les lire (sans la 248), la phrase le dit au lieu d'afficher zéro.
  */
-export function supportReading(support: { deletions: Deletion[]; blocked: Blocked[] } | null, now: Date): { tone: "ok" | "fail"; text: string } {
-  if (!support) return { tone: "ok", text: "Les suppressions et les comptes suspendus ne sont pas encore lisibles en base." };
+export function supportReading(support: SupportState, now: Date): { tone: "ok" | "warn" | "fail"; text: string } {
+  if (support.kind === "missing") return { tone: "ok", text: "Les suppressions et les comptes suspendus ne sont pas encore lisibles en base." };
+  if (support.kind === "failed") return { tone: "warn", text: notRead("Les suppressions et les comptes suspendus", "lus") };
   const stopped = stoppedCount(support.deletions, now);
   const running = support.deletions.length - stopped;
   const parts = [
@@ -38,7 +41,7 @@ export function supportReading(support: { deletions: Deletion[]; blocked: Blocke
 
 /** Les suppressions arrêtées d'abord (ce sont elles qui attendent), puis les plus récentes. */
 export function sortDeletions(list: Deletion[], now: Date): Deletion[] {
-  return deletionRows(list, now).sort((a, b) => Number(isStopped(b)) - Number(isStopped(a)) || Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  return deletionRows(list, now).sort((a, b) => Number(b.stopped) - Number(a.stopped) || Date.parse(b.startedAt) - Date.parse(a.startedAt));
 }
 
 /** Gestes de support montrés sur la page ; le reste se lit dans le journal. */
@@ -49,16 +52,41 @@ export interface SupportGesture extends JournalLine {
   when: string;
 }
 
+/** « Tout le journal » depuis Support : le journal, déjà filtré sur les gestes de comptes. */
+export const SUPPORT_JOURNAL_HREF = journalHref("comptes");
+
+const VIEW_OPENED_THEN_CLOSED = "Vue lecture seule ouverte, puis fermée";
+
+/**
+ * Une vue lecture seule ouverte puis fermée est UN geste de support, pas deux : la fermeture prend
+ * l'ouverture du même compte qui la précède immédiatement (aucune autre vue de ce compte entre les deux).
+ * Rend, pour chaque ligne gardée, si elle porte les deux. `rows` va du plus récent au plus ancien.
+ */
+function pairViews(rows: JournalRow[]): { row: JournalRow; paired: boolean }[] {
+  const dropped = new Set<number>();
+  const paired = new Set<number>();
+  rows.forEach((row, i) => {
+    if (row.action !== "view_as_stop" || !row.target_user) return;
+    const j = rows.findIndex((r, k) => k > i && r.target_user === row.target_user && (r.action === "view_as_start" || r.action === "view_as_stop"));
+    if (j !== -1 && rows[j].action === "view_as_start" && !dropped.has(j)) {
+      dropped.add(j);
+      paired.add(i);
+    }
+  });
+  return rows.flatMap((row, i) => (dropped.has(i) ? [] : [{ row, paired: paired.has(i) }]));
+}
+
 /** Les gestes faits pour quelqu'un (mois offerts, suspensions, vues lecture seule, suppressions), les plus récents d'abord. */
 export function supportGestures(rows: JournalRow[], now: Date): SupportGesture[] {
-  const mine = rows.filter((r) => auditFamily(r.action) === "comptes").slice(0, SUPPORT_GESTURES_SHOWN);
-  return journalDays(mine, now).flatMap((d) => d.lines.map((l) => ({ ...l, when: whenLabel(l.at, now) })));
+  const mine = pairViews(rows.filter((r) => auditFamily(r.action) === "comptes")).slice(0, SUPPORT_GESTURES_SHOWN);
+  const lines = journalDays(mine.map((m) => m.row), now).flatMap((d) => d.lines);
+  return lines.map((l, i) => ({ ...l, text: mine[i].paired ? VIEW_OPENED_THEN_CLOSED : l.text, when: whenLabel(l.at, now) }));
 }
 
 /** Liste vide : comment elle se remplit ; à la limite du journal (`total` gestes lus), ce qu'on ne voit plus. */
 export function supportGesturesEmpty(total: number): string {
   return total >= JOURNAL_LIMIT
-    ? `Aucun geste de support parmi les ${JOURNAL_LIMIT} derniers gestes du journal ; les plus anciens ne se lisent plus ici.`
+    ? `Aucun geste de support parmi les ${JOURNAL_LIMIT} derniers gestes du journal. Il y en a peut-être de plus anciens : ils ne se lisent pas ici.`
     : "Aucun geste de support pour l’instant : offrir un mois, suspendre ou voir comme un compte s’inscrit ici.";
 }
 

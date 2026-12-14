@@ -10,8 +10,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { logEvent } from "../log";
-import { readHealth, type Health } from "./health";
+import { readHealth } from "./health";
 import { JOURNAL_LIMIT, type JournalRow } from "./journal";
+import type { SupportState } from "./support-page";
 
 /** Les gestes d'admin, du plus récent au plus ancien ; `null` si la lecture a échoué. */
 export async function loadJournal(sb: SupabaseClient): Promise<JournalRow[] | null> {
@@ -24,10 +25,8 @@ export async function loadJournal(sb: SupabaseClient): Promise<JournalRow[] | nu
 }
 
 export interface SupportData {
-  /** Suppressions et comptes suspendus (`admin_health`, 248) ; `null` : base sans la 248. */
-  support: Health["support"];
-  /** `false` : `admin_health` a échoué (autre chose qu'une fonction absente). */
-  supportRead: boolean;
+  /** Suppressions et comptes suspendus (`admin_health`, 248) : lu, fonction absente, ou lecture en échec. */
+  support: SupportState;
   /** Le journal ; `null` si sa lecture a échoué. */
   audit: JournalRow[] | null;
 }
@@ -37,9 +36,10 @@ export async function loadSupport(sb: SupabaseClient): Promise<SupportData> {
   const [health, audit] = await Promise.all([sb.rpc("admin_health"), loadJournal(sb)]);
   if (health.error) {
     // PGRST202 : la base n'a pas (encore) la 248. La page dit que ce n'est pas lisible, sans alerte.
-    const missing = health.error.code === "PGRST202";
-    if (!missing) logEvent("warn", "admin.support_failed", { code: health.error.code });
-    return { support: null, supportRead: missing, audit };
+    if (health.error.code === "PGRST202") return { support: { kind: "missing" }, audit };
+    logEvent("warn", "admin.support_failed", { code: health.error.code });
+    return { support: { kind: "failed" }, audit };
   }
-  return { support: readHealth(health.data, null).support, supportRead: true, audit };
+  const support = readHealth(health.data, null).support;
+  return { support: support ? { kind: "read", ...support } : { kind: "missing" }, audit };
 }

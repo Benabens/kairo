@@ -488,3 +488,34 @@ describe("foldJobs : le détail des travaux au téléphone", () => {
     assert.equal(r.label, null);
   });
 });
+
+describe("deletionStopped : la seule règle de « suppression arrêtée »", () => {
+  const at = (iso: string) => ({ accountId: "u", email: null, actor: "self" as const, startedAt: iso });
+  const T = new Date("2026-12-13T10:00:00Z");
+  it("dans la fenêtre de 15 minutes : en cours", () => {
+    assert.equal(h.deletionStopped(at("2026-12-13T09:56:00Z"), T), false);
+    assert.equal(h.deletionStopped(at("2026-12-13T09:45:00Z"), T), false);
+  });
+  it("au-delà : arrêtée", () => {
+    assert.equal(h.deletionStopped(at("2026-12-13T09:44:59Z"), T), true);
+    assert.equal(h.deletionStopped(at("2026-12-11T10:00:00Z"), T), true);
+  });
+  it("les lignes portent la règle, et le mot qui va avec", () => {
+    assert.deepEqual(
+      h.deletionRows([at("2026-12-13T09:56:00Z"), at("2026-12-11T10:00:00Z")], T).map((d) => [d.stopped, d.state]),
+      [[false, "En cours"], [true, "Arrêtée"]],
+    );
+  });
+});
+
+describe("healthReading : une suppression arrêtée se signale ici, et se traite dans Support", () => {
+  it("la phrase la compte et dit où aller", () => {
+    const hl = h.readHealth(
+      { deletions: [{ account_id: "a", email: null, actor: "self", started_at: "2026-12-10T10:00:00Z" }], blocked: [] },
+      null,
+    );
+    const r = h.healthReading(hl, new Date("2026-12-13T10:00:00Z"));
+    assert.equal(r.tone, "fail");
+    assert.match(r.text, /1 suppression arrêtée \(voir Support\)/);
+  });
+});

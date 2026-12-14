@@ -5,6 +5,7 @@
  * cause, marge de la base, interrupteurs, support. Testé dans `lib/__tests__/admin-health.test.mts`.
  */
 
+import { plural } from "./admin-core";
 import { ERROR_KIND_LABELS } from "./ai-cost";
 
 // ---------------------------------------------------------------------------------------------
@@ -503,8 +504,19 @@ export function switchPreview(name: SwitchName, enable: boolean): string {
 /** La fenêtre de suppression d'un compte (`kairo_owner_delete_begin`, 240) : au-delà, elle s'est arrêtée. */
 export const DELETION_WINDOW_MS = 15 * 60_000;
 
-export function deletionRows(list: Deletion[], now: Date): (Deletion & { state: "En cours" | "Arrêtée" })[] {
-  return list.map((d) => ({ ...d, state: now.getTime() - new Date(d.startedAt).getTime() <= DELETION_WINDOW_MS ? "En cours" : "Arrêtée" }));
+/**
+ * LA règle de « suppression arrêtée » : passé la fenêtre, plus rien ne la fait avancer, le compte existe
+ * encore et la personne attend. Santé, Support et les listes lisent cette fonction, jamais le mot affiché.
+ */
+export function deletionStopped(d: Pick<Deletion, "startedAt">, now: Date): boolean {
+  return now.getTime() - new Date(d.startedAt).getTime() > DELETION_WINDOW_MS;
+}
+
+export function deletionRows(list: Deletion[], now: Date): (Deletion & { stopped: boolean; state: "En cours" | "Arrêtée" })[] {
+  return list.map((d) => {
+    const stopped = deletionStopped(d, now);
+    return { ...d, stopped, state: stopped ? "Arrêtée" : "En cours" };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -533,7 +545,6 @@ export function foldJobs<T extends { stuck: boolean }>(jobs: T[]): { first: T[];
 // ---------------------------------------------------------------------------------------------
 // La phrase de tête
 // ---------------------------------------------------------------------------------------------
-const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
 
 /** Ce qui ne va pas, en une phrase : rouge si quelque chose est cassé ou coupé, orange s'il faut regarder. */
 export function healthReading(hl: Health, now: Date): { tone: "ok" | "warn" | "fail"; text: string } {
@@ -551,8 +562,8 @@ export function healthReading(hl: Health, now: Date): { tone: "ok" | "warn" | "f
   for (const sw of hl.switches ?? []) {
     if (!sw.enabled) issues.push({ text: `${sw.label} ${SWITCHES.find((x) => x.name === sw.name)?.cut ?? "coupé"}`, fail: true });
   }
-  const stopped = deletionRows(hl.support?.deletions ?? [], now).filter((d) => d.state === "Arrêtée").length;
-  if (stopped) issues.push({ text: plural(stopped, "suppression arrêtée", "suppressions arrêtées"), fail: true });
+  const stopped = (hl.support?.deletions ?? []).filter((d) => deletionStopped(d, now)).length;
+  if (stopped) issues.push({ text: `${plural(stopped, "suppression arrêtée", "suppressions arrêtées")} (voir Support)`, fail: true });
   if (issues.length) {
     return { tone: issues.some((i) => i.fail) ? "fail" : "warn", text: `À regarder : ${issues.map((i) => i.text).join(", ")}.` };
   }
