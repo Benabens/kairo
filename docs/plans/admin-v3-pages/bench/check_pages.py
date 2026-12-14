@@ -284,7 +284,7 @@ def loading_checks(page: Page, path: str, key: str) -> None:
     held = subprocess.Popen(["psql", "-X", "-q", DB, "-c", "begin; lock table public.admin_audit_log in access exclusive mode; select pg_sleep(2.5); commit;"], stdout=subprocess.DEVNULL)
     time.sleep(0.4)
     page.goto(f"{APP}{path}", wait_until="commit")
-    wait = page.locator(".adm-wait")
+    wait = page.locator("main[data-skeleton]")  # admin v3, finition 1 : le squelette à la forme de la page (avant : `.adm-wait`)
     try:
         wait.wait_for(state="visible", timeout=2000)
         shown = True
@@ -336,7 +336,7 @@ def cap_checks(page: Page) -> None:
         "select now() - make_interval(secs => g * 0.001), public.kairo_owner_id(), 'job_replay', null, '{\"kind\": \"rescore\"}'::jsonb from generate_series(1, 100) g"
     )
     page.goto(f"{APP}{SUPPORT}", wait_until="networkidle")
-    said = page.locator("section[aria-labelledby=sp-gestures] p.adm-quiet").inner_text()
+    said = page.locator("section[aria-labelledby=sp-gestures] p.adm-state").inner_text()  # finition 1 : la forme commune des états
     check("Support : aucun geste de support parmi les 100 derniers, la phrase le dit", said.startswith("Aucun geste de support parmi les 100 derniers gestes"), said)
 
 
