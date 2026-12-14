@@ -1,30 +1,41 @@
 import Link from "next/link";
 import { baseMargin, healthReading, queueTone, SENTRY_ISSUES_URL } from "@/lib/admin/health";
-import { ADMIN_HREF } from "@/lib/admin/nav";
+import { ADMIN_HREF, navEntry } from "@/lib/admin/nav";
 import { adminSupabase, loadHealth } from "@/lib/admin/server";
-import { AdminHeader } from "@/components/admin/admin-tabs";
-import { FailureGroups, SwitchList } from "@/components/admin/health-actions";
-import { BlockedList, DeletionsList, MarginBlock, QueueFigures, TasksTable } from "@/components/admin/health-sections";
-import { FoldedJobs } from "@/components/admin/jobs-fold";
+import { AdminPageHead } from "@/components/admin/admin-page-head";
+import { SwitchList } from "@/components/admin/health-actions";
+import { MarginBlock, QueueFigures, TasksTable } from "@/components/admin/health-sections";
 import "@/styles/admin-sante.css";
 
 export const dynamic = "force-dynamic";
 
+const ANCHORS = navEntry("sante").anchors;
+
 /**
- * Santé : les tâches planifiées (relevées par la sentinelle et la base, jamais chez Railway), la file
- * de l'IA et ses échecs par cause, la marge de la base, les interrupteurs, puis le support (suppressions,
- * comptes suspendus) et le lien vers Sentry. Deux appels en parallèle (`loadHealth`).
+ * Santé (admin v3) : les tâches planifiées (relevées par la sentinelle et la base, jamais chez Railway),
+ * les interrupteurs juste dessous, l'état de la file de l'IA en une ligne (les échecs se rejouent dans
+ * IA, et là seulement), la marge de la base, puis le lien vers Sentry. Les suppressions de compte et les
+ * comptes suspendus sont dans Support. Un appel (`admin_health`).
  */
 export default async function AdminHealthPage() {
   const sb = await adminSupabase();
   const now = new Date();
-  const { health, jobs } = await loadHealth(sb);
+  const health = await loadHealth(sb);
   const reading = healthReading(health, now);
   const tone = health.queue ? queueTone(health.queue, now) : "ok";
 
   return (
     <main className="adm hs">
-      <AdminHeader title="Santé" current="sante" sub="Heures de Zurich." />
+      <AdminPageHead title="Santé" sub="Heures de Zurich." />
+
+      {/* Le sommaire, là où la barre ne le montre pas (rail, téléphone) : les trois mêmes ancres. */}
+      <nav className="adm-chips" aria-label="Dans cette page">
+        {ANCHORS.map((a) => (
+          <a key={a.href} className="adm-chip" href={`#${a.href.split("#")[1]}`}>
+            {a.label}
+          </a>
+        ))}
+      </nav>
 
       <p className={`adm-reading hs-reading is-${reading.tone}`} role="status">
         {reading.text}
@@ -32,7 +43,9 @@ export default async function AdminHealthPage() {
 
       <section className="adm-am-sect" aria-labelledby="hs-tasks">
         <div className="adm-am-head">
-          <h2 id="hs-tasks">Tâches du jour</h2>
+          <h2 id="hs-tasks" className="adm-anchor">
+            Tâches du jour
+          </h2>
           <span>relevées par la base et le contrôle horaire</span>
         </div>
         <TasksTable tasks={health.tasks} now={now} />
@@ -44,65 +57,43 @@ export default async function AdminHealthPage() {
         ) : null}
       </section>
 
+      <section className="adm-am-sect" aria-labelledby="hs-switches">
+        <div className="adm-am-head">
+          <h2 id="hs-switches" className="adm-anchor">
+            Interrupteurs
+          </h2>
+          <span>effet en une minute au plus</span>
+        </div>
+        {health.switches ? (
+          <SwitchList switches={health.switches} now={now.toISOString()} writable={health.complete} />
+        ) : (
+          <p className="adm-quiet hs-note">Les interrupteurs ne sont pas encore lisibles ici.</p>
+        )}
+      </section>
+
       <section className="adm-am-sect" aria-labelledby="hs-queue">
         <div className="adm-am-head">
           <h2 id="hs-queue">Travaux en attente</h2>
           <span>IA, tous comptes</span>
         </div>
         <QueueFigures queue={health.queue} failed={health.failed.total} tone={tone} now={now} />
-        <h3 className="adm-h3 hs-h3">Échecs par cause</h3>
-        <FailureGroups rows={health.failed.rows} total={health.failed.total} replayable={health.complete} />
+        <p className="hs-note">
+          Les travaux en échec ou bloqués se rejouent dans IA.{" "}
+          <Link className="hs-out hs-more" href={`${ADMIN_HREF.ia}#adm-jobs`}>
+            Voir les travaux à reprendre
+          </Link>
+        </p>
       </section>
 
-      <div className="adm-money-split">
-        <section className="adm-am-sect" aria-labelledby="hs-margin">
-          <div className="adm-am-head">
-            <h2 id="hs-margin">Marge de la base</h2>
-            <span>quota mensuel de Supabase</span>
-          </div>
-          <MarginBlock margin={baseMargin(health.quota, now)} now={now} />
-        </section>
-
-        <section className="adm-am-sect" aria-labelledby="hs-switches">
-          <div className="adm-am-head">
-            <h2 id="hs-switches">Interrupteurs</h2>
-            <span>effet en une minute au plus</span>
-          </div>
-          {health.switches ? (
-            <SwitchList switches={health.switches} now={now.toISOString()} writable={health.complete} />
-          ) : (
-            <p className="adm-quiet hs-note">Les interrupteurs ne sont pas encore lisibles ici.</p>
-          )}
-        </section>
-      </div>
-
-      <div className="adm-money-split">
-        <section className="adm-am-sect" aria-labelledby="hs-deletions">
-          <div className="adm-am-head">
-            <h2 id="hs-deletions">Suppressions de compte</h2>
-            <span>en cours ou arrêtées</span>
-          </div>
-          <DeletionsList list={health.support?.deletions ?? null} now={now} />
-          <p className="hs-note">
-            <Link className="hs-out hs-more" href={ADMIN_HREF.support}>
-              Voir dans Support
-            </Link>
-          </p>
-        </section>
-
-        <section className="adm-am-sect" aria-labelledby="hs-blocked">
-          <div className="adm-am-head">
-            <h2 id="hs-blocked">Comptes suspendus</h2>
-            <span>et leur raison</span>
-          </div>
-          <BlockedList list={health.support?.blocked ?? null} now={now} />
-          <p className="hs-note">
-            <Link className="hs-out hs-more" href={ADMIN_HREF.support}>
-              Voir dans Support
-            </Link>
-          </p>
-        </section>
-      </div>
+      <section className="adm-am-sect" aria-labelledby="hs-margin">
+        <div className="adm-am-head">
+          <h2 id="hs-margin" className="adm-anchor">
+            Marge de la base
+          </h2>
+          <span>quota mensuel de Supabase</span>
+        </div>
+        <MarginBlock margin={baseMargin(health.quota, now)} now={now} />
+      </section>
 
       <section className="adm-am-sect" aria-labelledby="hs-errors">
         <div className="adm-am-head">
@@ -118,13 +109,6 @@ export default async function AdminHealthPage() {
         </p>
       </section>
 
-      <section className="adm-sect" aria-labelledby="hs-jobs">
-        <div className="adm-sect-head">
-          <h2 id="hs-jobs">Le détail des travaux</h2>
-          <p>En échec depuis 14 jours ou bloqués, un par un.</p>
-        </div>
-        <FoldedJobs jobs={jobs} now={now.toISOString()} />
-      </section>
     </main>
   );
 }

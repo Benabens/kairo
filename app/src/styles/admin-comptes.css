@@ -1,8 +1,8 @@
 /* Administration › Comptes (admin v2, lot 2) : le registre et la fiche en panneau latéral.
    Kravio : sombre, tokens seulement, des filets et pas de cartes, la couleur réservée à l'état
    (pastille de l'abonnement, signal, marge négative). Lignes de 36 px, chiffres tabulaires.
-   Panneau : 440 px à droite (la liste reste visible dès 1024 px), superposé avec un voile entre
-   640 et 1023 px, plein écran en dessous. Glissement de 200 ms, sec en mouvement réduit. */
+   Panneau : 440 px à droite (la liste reste visible dès 1024 px de colonne), superposé avec un voile
+   en dessous, plein écran sous 640 px. Glissement de 200 ms, sec en mouvement réduit. */
 
 .acc-main { min-width: 0; }
 
@@ -135,32 +135,10 @@
   color: var(--ink-3);
 }
 
-/* Journal, replié par défaut. */
-.acc-journal { margin-top: 30px; border-top: 1px solid var(--line); }
-.acc-journal summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 0;
-  font-size: 1.4rem;
-  font-weight: 600;
-  color: var(--ink);
-  cursor: pointer;
-  list-style: none;
-}
-.acc-journal summary::-webkit-details-marker { display: none; }
-.acc-journal summary::after { content: "▸"; font-size: 1.1rem; color: var(--ink-3); transition: transform var(--t-fast) var(--ease); }
-.acc-journal[open] summary::after { transform: rotate(90deg); }
-.acc-journal summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-0); }
-.acc-journal ol { list-style: none; margin: 0; padding: 0; }
-.acc-journal li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 1.25rem; color: var(--ink-2); }
-.acc-journal time { min-width: 11ch; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.acc-journal a { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
-.acc-journal a:hover { color: var(--accent-bright); }
-/* « Tout le journal » : la page entière (admin v3), au pied du pli. */
-.acc-journal-all { margin: 0; padding: 10px 0 0; border-top: 1px solid var(--line-soft); font-size: 1.2rem; }
-.acc-journal .acc-journal-all a { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.acc-journal .acc-journal-all a:hover { color: var(--ink); text-decoration-color: currentColor; }
+/* Le journal a sa page (/admin/journal) : ici, un lien. */
+.acc-journal-all { margin: 30px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); font-size: 1.25rem; }
+.acc-journal-all a { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.acc-journal-all a:hover { color: var(--ink); text-decoration-color: currentColor; }
 .acc-journal-all a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-0); }
 @media (pointer: coarse) { .acc-journal-all a { display: inline-flex; align-items: center; min-height: 44px; } }
 
@@ -276,24 +254,40 @@
 /* --------------------------------------------------------------------------------------------- */
 /* Largeurs                                                                                       */
 /* --------------------------------------------------------------------------------------------- */
-/* Dès 1024 px, la liste reste visible : elle se pousse de la largeur du panneau (moins la marge
-   qui l'entoure déjà sur un grand écran). */
-@media (min-width: 1024px) {
-  .acc[data-panel="open"] > .acc-main { padding-right: max(0px, calc(456px - (100vw - 100%) / 2)); }
-  .acc[data-panel="open"] .acc-col-signal { width: 130px; }
+/* Admin v3 : les seuils se comptent sur la COLONNE DU CONTENU (l'écran moins la barre latérale,
+   --adm-off : 228 px dépliée, 68 px en rail), pas sur l'écran. Dès 1024 px de colonne, la liste reste
+   visible : elle se pousse de la largeur du panneau (moins la marge qui l'entoure déjà sur un grand
+   écran) ; sous 1280 px de colonne le registre se resserre (l'adresse garde la place : c'est elle qu'on
+   lit pour savoir qui est qui) ; sous 1024 px le panneau se pose sur la liste, un voile derrière.
+   Soit, en largeur d'écran : rail 1092 / 1348, barre dépliée 1252 / 1508. À 1280 px barre dépliée, le
+   registre resserré garde donc 558 px à gauche de la fiche (contrôlé sur le banc). */
+@media (min-width: 1092px) {
+  :root[data-admin-side="collapsed"] .acc[data-panel="open"] > .acc-main { padding-right: max(0px, calc(456px + var(--adm-off) / 2 - 50vw + 50%)); }
+  :root[data-admin-side="collapsed"] .acc[data-panel="open"] .acc-col-signal { width: 130px; }
 }
-@media (min-width: 1024px) and (max-width: 1279px) {
-  .acc[data-panel="open"] .acc-col-activite,
-  .acc[data-panel="open"] .acc-col-ia { display: none; }
-  /* L'adresse garde la place : c'est elle qu'on lit pour savoir qui est qui. */
-  .acc[data-panel="open"] .acc-col-abonnement { width: 144px; }
-  .acc[data-panel="open"] .acc-col-revenu { width: 100px; }
-  .acc[data-panel="open"] .acc-col-signal { width: 128px; }
+@media (min-width: 1252px) {
+  :root:not([data-admin-side="collapsed"]) .acc[data-panel="open"] > .acc-main { padding-right: max(0px, calc(456px + var(--adm-off) / 2 - 50vw + 50%)); }
+  :root:not([data-admin-side="collapsed"]) .acc[data-panel="open"] .acc-col-signal { width: 130px; }
 }
-
-/* Entre 640 et 1023 px : le panneau se pose sur la liste, un voile derrière. */
-@media (max-width: 1023px) {
+@media (min-width: 1092px) and (max-width: 1347px) {
+  :root[data-admin-side="collapsed"] .acc[data-panel="open"] .acc-col-activite,
+  :root[data-admin-side="collapsed"] .acc[data-panel="open"] .acc-col-ia { display: none; }
+  :root[data-admin-side="collapsed"] .acc[data-panel="open"] .acc-col-abonnement { width: 144px; }
+  :root[data-admin-side="collapsed"] .acc[data-panel="open"] .acc-col-revenu { width: 100px; }
+  :root[data-admin-side="collapsed"] .acc[data-panel="open"] .acc-col-signal { width: 128px; }
+}
+@media (min-width: 1252px) and (max-width: 1507px) {
+  :root:not([data-admin-side="collapsed"]) .acc[data-panel="open"] .acc-col-activite,
+  :root:not([data-admin-side="collapsed"]) .acc[data-panel="open"] .acc-col-ia { display: none; }
+  :root:not([data-admin-side="collapsed"]) .acc[data-panel="open"] .acc-col-abonnement { width: 144px; }
+  :root:not([data-admin-side="collapsed"]) .acc[data-panel="open"] .acc-col-revenu { width: 100px; }
+  :root:not([data-admin-side="collapsed"]) .acc[data-panel="open"] .acc-col-signal { width: 128px; }
+}
+@media (max-width: 1091px) {
   .acc-scrim { display: block; position: fixed; inset: 0; z-index: calc(var(--z-overlay) - 1); background: var(--scrim); }
+}
+@media (min-width: 1092px) and (max-width: 1251px) {
+  :root:not([data-admin-side="collapsed"]) .acc-scrim { display: block; position: fixed; inset: 0; z-index: calc(var(--z-overlay) - 1); background: var(--scrim); }
 }
 
 /* Mobile : le panneau prend l'écran ; la liste passe en deux lignes par compte. */
@@ -303,7 +297,8 @@
   .acc-panel-body { padding: 0 16px 24px; }
 }
 
-@media (max-width: 719px) {
+/* 719 px de colonne : 787 px d'écran avec le rail (imposé sous 921 px), 719 sans barre (640 px et moins). */
+@media (max-width: 787px) {
   .acc-bar { flex-direction: column; align-items: stretch; }
   .acc-views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
   .acc-views::-webkit-scrollbar { display: none; }
@@ -370,5 +365,4 @@
 @media (prefers-reduced-motion: reduce) {
   .acc-panel { transition: none; }
   .acc-skeleton span { animation: none; }
-  .acc-journal summary::after { transition: none; }
 }

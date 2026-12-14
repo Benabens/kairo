@@ -6,6 +6,7 @@
  * côté serveur, sans passer par ici.
  */
 import { isAccountId, type AccountPanel } from "@/lib/admin/accounts";
+import { notRead } from "@/lib/admin/admin-core";
 import { loadAccountPanel, ownerClient } from "@/lib/admin/server";
 import { logEvent } from "@/lib/log";
 
@@ -19,6 +20,6 @@ export async function readAccountPanelAction(userId: string): Promise<PanelResul
     return { ok: true, panel: await loadAccountPanel(sb, userId) };
   } catch (err) {
     logEvent("warn", "admin.panel_failed", { error: err instanceof Error ? err.name : typeof err });
-    return { ok: false, message: "La fiche n’a pas pu être lue. Réessaie dans un instant." };
+    return { ok: false, message: notRead("La fiche", "lue") };
   }
 }

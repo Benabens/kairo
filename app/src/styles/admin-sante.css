@@ -6,7 +6,6 @@
 .hs-reading.is-fail { color: var(--danger); }
 
 .hs-note { margin: 10px 0 0; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
-.hs-h3 { margin-top: 22px; }
 
 /* Tâches du jour : un tableau sur grand écran, deux lignes par tâche au téléphone. */
 .hs-tasks { inline-size: 100%; border-collapse: collapse; font-size: 1.3rem; }
@@ -21,11 +20,8 @@
 .hs-queue { margin-top: 2px; }
 
 /* Une cause ou un interrupteur par ligne ; le bouton à droite, l'aperçu dessous, sur toute la largeur. */
-.hs-causes li, .hs-switches li { align-items: center; padding: 8px 0; }
-.hs-cause, .hs-switch-name { flex: 1 1 auto; min-width: 0; color: var(--ink); }
-.hs-causes .adm-rows-fact { margin-left: 0; min-inline-size: 4ch; text-align: right; color: var(--ink-2); }
-.hs-causes-total .hs-cause { color: var(--ink-3); }
-.hs-causes-total .adm-rows-fact { color: var(--ink); font-weight: 600; }
+.hs-switches li { align-items: center; padding: 8px 0; }
+.hs-switch-name { flex: 1 1 auto; min-width: 0; color: var(--ink); }
 .hs-switch-why { display: block; margin-top: 1px; font-size: 1.15rem; color: var(--ink-3); overflow-wrap: anywhere; }
 .hs-switches .adm-rows-fact { margin-left: 0; }
 
@@ -91,6 +87,6 @@
 }
 
 @media (pointer: coarse) {
-  .hs-causes .btn, .hs-switches .btn, .hs-confirm .btn { min-height: 44px; }
+  .hs-switches .btn, .hs-confirm .btn { min-height: 44px; }
   .hs-more { display: inline-flex; align-items: center; min-height: 44px; }
 }
