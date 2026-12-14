@@ -45,4 +45,19 @@ CI verte, non fusionnée.
 ## État
 
 - [x] 1 nav.ts · [x] 2 socle · [x] 3 mise en page · [x] 4 pages · [x] 5 suites de #269
-- [ ] 6 banc (en cours) · [ ] 7 critique, revue, prelaunch, docs, PR
+- [x] 6 banc (`check_shell.py`, `calls.py` ; colonne « avant » mesurée sur une copie de main)
+- [x] 7 critique (âge collé à son état dans Support, `background-color`), revue en deux axes (voir ci-dessous),
+  prelaunch (0 bloquant, `docs/audits/prelaunch/PRELAUNCH-AUDIT-2026-12-14.md`, non versionné), docs, PR
+
+### Suites de la revue (14/12)
+
+Corrigé : « onglet Comptes » dans deux phrases de « Ce matin » ; `aria-keyshortcuts` retiré des sections (l'attribut
+ne sait pas dire « G puis V ») ; `aria-haspopup` faux sur le compte, remplacé par `aria-controls` ; la feuille « Plus »
+restait ouverte en touchant la section déjà ouverte ; le sommaire sous une entrée se lit dans le modèle (plus de
+Santé en dur, hauteur déduite du nombre d'ancres) ; `Morning.blocked` retiré (rien ne le lisait) ; commentaires
+orphelins.
+
+Gardé, et dit dans la PR : rejouer un seul travail ne relit pas la barre (la ligne garde « Remis en file. ») ; la
+colonne change de marge en une fois (pas la technique de l'app, qui anime la grille) ; la fiche en lien direct reste
+à 5 appels comme sur main ; `adminSessionUser` double `sessionUser` de `lib/data-server.ts` (non exporté, domaine du
+shell de l'app) ; le rejeu par cause reste dans la palette.

@@ -83,12 +83,16 @@ est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF
   pendant une saisie ni quand la palette ou une feuille est ouverte.
 - **Accessibilité** : `<nav aria-label="Sections de l'administration">`, `aria-current="page"` sur la section
   courante, ordre de tabulation = ordre de lecture (marque, recherche, sections et ancres, retour, compte, repli, puis
-  la page), focus visible partout, contrastes ≥ 4,5 dans les deux thèmes.
+  la page), focus visible partout, contrastes ≥ 4,5 dans les deux thèmes. `aria-keyshortcuts` ne porte que ⌘K et
+  ⌘\ : l'attribut ne sait pas dire une suite de touches (« G V » y voudrait dire G ou V), la bulle et « ? » la disent.
 - **« Vue lecture seule ouverte »** : le bandeau est rendu par la mise en page au-dessus du titre, dans la colonne de
   contenu, jamais dans la barre.
 - **En-tête de page** : `components/admin/admin-page-head.tsx` (titre, sous-titre, ⌘K au téléphone).
 
 ### Budget d'appels (mesuré sur le banc le 14/12, `rpc/admin_*` par chargement entier)
+
+Les deux colonnes sont mesurées, pas relues dans le code : « avant » sur une copie de main (24e3da81) avec
+`docs/plans/admin-v3-shell/bench/calls.py`, « après » sur la branche avec `check_shell.py`.
 
 La mise en page lit `admin_overview()` une fois par rendu, sous `cache()` de React (`loadOverview`,
 `lib/admin/server.ts`) : la barre et la page qui s'en sert partagent la même lecture. Jamais `admin_health` dans la
@@ -109,12 +113,14 @@ mise en page.
   que ce qui est à elle. Le préchargement se fait à l'intention (survol posé, focus, appui : `ScreenCache` de l'app),
   jamais à l'apparition (`prefetch={false}` sur chaque lien).
 - **Après un geste** : chaque action finit par `refreshAdmin()` (`revalidatePath('/admin', 'layout')`) : la vue
-  d'ensemble est relue une fois (les pastilles suivent), la page une fois.
-- **Retour sur l'onglet du navigateur** : une relecture (`router.refresh()`) au plus une fois par minute
-  (`REFRESH_MIN_MS`) ; ni minuteur, ni temps réel.
+  d'ensemble est relue une fois (les pastilles suivent), la page une fois. Seule exception, voulue : rejouer UN
+  travail ne relit rien, sa ligne garde « Remis en file. » sous les yeux ; la pastille d'IA compte donc encore ce
+  travail tant que sa ligne reste affichée (elle suit au geste suivant ou au retour sur l'onglet).
+- **Retour sur l'onglet du navigateur** : une relecture (`router.refresh()`, la page et la vue d'ensemble) au plus
+  une fois par minute (`REFRESH_MIN_MS`) ; ni minuteur, ni temps réel.
 - **Limites dites** : la fiche en lien direct reste à 5 appels, comme avant (pas de RPC nouvelle pour les fondre) ;
   l'ancienne adresse `/admin/comptes/<id>` redirige vers la fiche, donc deux requêtes et la vue d'ensemble lue une
-  fois par requête (6 appels).
+  fois par requête (6 appels, 5 avant).
 
 ## Ce que montre chaque page
 
