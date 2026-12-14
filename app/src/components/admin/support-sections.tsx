@@ -9,7 +9,6 @@
  * Rien n'est lu au chargement : la recherche ne part qu'à la saisie.
  */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { findAccountsAction, unblockAccountAction, type ActionResult } from "@/app/admin/actions";
 import { accountHref } from "@/lib/admin/accounts";
@@ -23,7 +22,6 @@ import { Confirm } from "./health-actions";
 
 /** Les comptes suspendus : qui, pourquoi, depuis quand ; « Rendre l'accès » après l'aperçu. */
 export function SuspendedList({ list, now }: { list: Blocked[]; now: string }) {
-  const router = useRouter();
   const [result, setResult] = useState<ActionResult | null>(null);
   const said = useRef<HTMLParagraphElement>(null);
   const at = new Date(now);
@@ -61,11 +59,9 @@ export function SuspendedList({ list, now }: { list: Blocked[]; now: string }) {
                     preview={plan.preview}
                     confirm={plan.confirm}
                     run={() => unblockAccountAction(b.userId)}
-                    onResult={(r) => {
-                      setResult(r);
-                      // La liste, la phrase de tête et les gestes récents se relisent (deux appels).
-                      if (r.ok) router.refresh();
-                    }}
+                    // La liste, la phrase de tête, les gestes récents et la barre se relisent dans la réponse de
+                    // l'action. Pas de `router.refresh()` en plus : deux relectures empilées figent l'affichage.
+                    onResult={setResult}
                   />
                 ) : null}
               </li>

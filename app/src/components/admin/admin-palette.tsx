@@ -188,10 +188,8 @@ export function AdminPalette({
           result = { ok: false, message: "Action inconnue." };
       }
       setStep({ kind: "done", result });
-      if (result.ok) {
-        if (account && (step.key === "block" || step.key === "unblock")) setAccount({ ...account, blocked: step.key === "block" });
-        router.refresh();
-      }
+      // Pas de `router.refresh()` ici : l'action relit déjà la page et la barre. Deux relectures empilées figent l'affichage.
+      if (result.ok && account && (step.key === "block" || step.key === "unblock")) setAccount({ ...account, blocked: step.key === "block" });
     });
   }
 

@@ -5,7 +5,7 @@ import { ADMIN_SIDE_BOOT, navBadges } from "@/lib/admin/nav";
 import { adminSessionUser, adminSupabase, loadOverview } from "@/lib/admin/server";
 import { billingEnabled } from "@/lib/billing-server";
 import { AdminCommandMenu } from "@/components/admin/admin-command-menu";
-import { SidebarWithBadges } from "@/components/admin/sidebar-badges";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { NavPending } from "@/components/shell/nav-pending";
 import { requestedViewAs } from "@/lib/view-as";
 import { VIEW_AS_STOP_PATH } from "@/lib/view-as-core";
@@ -29,34 +29,34 @@ export const dynamic = "force-dynamic";
  * mise en page (zéro appel) ; un geste l'invalide (`revalidatePath('/admin', 'layout')`) ; le retour sur
  * l'onglet la relit au plus une fois par minute.
  *
- * La mise en page n'attend pas cette lecture : la garde passée, la barre part tout de suite, sans pastille,
- * et la page montre son squelette ; les pastilles arrivent à leur place réservée (elles ne poussent rien),
- * dans la même barre, jamais démontée (`SidebarWithBadges` reçoit la lecture en cours, pas son résultat).
+ * La mise en page attend cette lecture : la barre arrive avec ses pastilles. Passer la lecture en cours
+ * (une promesse) à la barre la montrait plus tôt, mais deux relectures rapprochées figeaient alors la page
+ * sur ses anciennes données (mesuré, `docs/ADMIN.md` § La barre) : ne pas y revenir sans rejouer ce contrôle.
  * Si la lecture échoue, elle est tracée (`admin.read_failed`, sans adresse ni contenu) et Argent, IA et
  * Santé portent un point neutre « état non lu » : la barre ne dit jamais « tout va bien » sans l'avoir lu.
  */
 type Sb = Awaited<ReturnType<typeof adminSupabase>>;
 
-/** Les pastilles : le même appel que la page (`cache()`), lancé ici, attendu par la barre seule. */
+/** Les pastilles : le même appel que la page (`cache()`), lu en même temps que le reste de la mise en page. */
 async function badgesOf(sb: Sb) {
   const ctx = { capUsd: spendCapUsd(process.env.KAIRO_SPEND_CAP_USD), now: new Date() };
   try {
     const overview = await loadOverview(sb);
     return navBadges(overview.kind === "read" ? readOverview(overview.value) : null, ctx);
   } catch {
-    // Une promesse rejetée traverserait jusqu'au navigateur : illisible vaut « non lu », comme une lecture ratée.
+    // Illisible vaut « non lu », comme une lecture ratée : les pages restent utilisables.
     return navBadges(null, ctx);
   }
 }
 
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const sb = await adminSupabase();
-  const [view, user] = await Promise.all([requestedViewAs(), adminSessionUser(sb)]);
+  const [view, user, badges] = await Promise.all([requestedViewAs(), adminSessionUser(sb), badgesOf(sb)]);
   return (
     <div className="adm-shell">
       {/* L'état replié de la barre, posé avant son premier rendu : aucun saut. */}
       <script dangerouslySetInnerHTML={{ __html: ADMIN_SIDE_BOOT }} />
-      <SidebarWithBadges badges={badgesOf(sb)} user={user} />
+      <AdminSidebar badges={badges} user={user} />
       <div className="adm-wrap">
         <div className="adm-progress">
           <NavPending />
