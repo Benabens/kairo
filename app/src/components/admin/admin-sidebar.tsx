@@ -10,11 +10,13 @@ import {
   PHONE_BAR,
   PHONE_MORE,
   activeSection,
+  anchorId,
   entryName,
   goChord,
   moreBadge,
   navEntry,
   refreshDue,
+  type AdminAnchor,
   type AdminNavEntry,
   type AdminSection,
   type NavBadge,
@@ -47,6 +49,8 @@ import { useMac } from "./use-mac";
 const SIDE_EVENT = "kairo:admin-side";
 const SIDE_ID = "kairo-admin-side";
 const SHEET_ID = "kairo-admin-more";
+const MENU_ID = "kairo-admin-account";
+const NO_ANCHORS: readonly AdminAnchor[] = [];
 
 const root = () => document.documentElement;
 const readCollapsed = () => root().dataset.adminSide === "collapsed";
@@ -98,26 +102,25 @@ function Badge({ badge, at }: { badge: NavBadge; at?: "end" | "corner" }) {
   );
 }
 
-const SANTE_ANCHORS = navEntry("sante").anchors.map((a) => ({ ...a, id: a.href.split("#")[1] ?? "" }));
-
-/** L'ancre de Santé où l'on en est dans la page : la dernière dont le titre a passé le tiers haut de l'écran. */
-function useCurrentAnchor(on: boolean): string | null {
+/** L'ancre où l'on en est dans la page courante : la dernière dont le titre a passé le tiers haut de l'écran. */
+function useCurrentAnchor(anchors: readonly AdminAnchor[]): string | null {
   const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
-    if (!on) return;
+    if (anchors.length === 0) return;
+    const ids = anchors.map(anchorId);
     let io: IntersectionObserver | null = null;
     let mo: MutationObserver | null = null;
     const measure = () => {
       let cur: string | null = null;
-      for (const a of SANTE_ANCHORS) {
-        const el = document.getElementById(a.id);
-        if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.35) cur = a.id;
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.35) cur = id;
       }
       setCurrent(cur);
     };
     const connect = () => {
-      const els = SANTE_ANCHORS.map((a) => document.getElementById(a.id)).filter((el): el is HTMLElement => el !== null);
-      if (els.length < SANTE_ANCHORS.length) return false;
+      const els = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
+      if (els.length < ids.length) return false;
       io = new IntersectionObserver(measure, { rootMargin: "0px 0px -65% 0px", threshold: [0, 1] });
       for (const el of els) io.observe(el);
       return true;
@@ -134,7 +137,7 @@ function useCurrentAnchor(on: boolean): string | null {
       mo?.disconnect();
       setCurrent(null);
     };
-  }, [on]);
+  }, [anchors]);
   return current;
 }
 
@@ -149,7 +152,8 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
   // La barre montre où l'on va dès l'appui ; `aria-current` reste sur la page affichée.
   const pending = usePendingTarget();
   const lit = (pending ? activeSection(pending.split("?")[0]) : null) ?? active;
-  const anchor = useCurrentAnchor(active === "sante");
+  const anchors = active ? navEntry(active).anchors : NO_ANCHORS;
+  const anchor = useCurrentAnchor(anchors);
 
   const who = user.name?.trim() || user.email || "Compte";
   const whoSub = user.name?.trim() && user.email ? user.email : null;
@@ -344,7 +348,6 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
         className={lit === e.key ? "adm-row is-lit" : "adm-row"}
         aria-current={active === e.key ? "page" : undefined}
         aria-label={entryName(e, badge)}
-        aria-keyshortcuts={`G ${e.letter}`}
         onPointerDown={onPressLight}
         {...(inSheet ? {} : tipFor(entryName(e, badge), ["G", e.letter]))}
       >
@@ -407,14 +410,18 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
               <kbd aria-hidden="true">{mac ? "⌘K" : "Ctrl K"}</kbd>
             </button>
 
-            <nav className="adm-side-list" aria-label="Sections de l’administration">
+            <nav
+              className="adm-side-list"
+              aria-label="Sections de l’administration"
+              style={anchors.length > 0 ? ({ "--adm-subs-n": anchors.length } as React.CSSProperties) : undefined}
+            >
               {ADMIN_NAV.map((e) => [
                 e.ruleBefore ? <hr key={`${e.key}-rule`} className="adm-side-rule" /> : null,
                 sectionRow(e),
                 e.anchors.length > 0 && active === e.key ? (
                   <div key={`${e.key}-subs`} className="adm-subs">
-                    {SANTE_ANCHORS.map((a) => (
-                      <a key={a.id} href={a.href} className="adm-anc" data-in-place="" aria-current={anchor === a.id ? "true" : undefined}>
+                    {e.anchors.map((a) => (
+                      <a key={a.href} href={a.href} className="adm-anc" data-in-place="" aria-current={anchor === anchorId(a) ? "true" : undefined}>
                         {a.label}
                       </a>
                     ))}
@@ -436,7 +443,7 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
                 type="button"
                 className="adm-row adm-me"
                 aria-expanded={menuOpen}
-                aria-haspopup="true"
+                aria-controls={menuOpen ? MENU_ID : undefined}
                 aria-label={`Compte : ${who}`}
                 onClick={() => {
                   hideTip();
@@ -463,7 +470,7 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
                   hideTip();
                   setSide(!readCollapsed(), e.detail === 0); // activé au clavier : immédiat
                 }}
-                {...tipFor("Déplier la barre", [mod, "\\"])}
+                {...tipFor(collapsed ? "Déplier la barre" : "Replier la barre", [mod, "\\"])}
               >
                 <Icon name="sidebar" size={18} />
               </button>
@@ -483,7 +490,7 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
         </div>
 
         {menuOpen ? (
-          <div className="side-menu adm-side-menu" role="group" aria-label="Compte" ref={menuRef}>
+          <div className="side-menu adm-side-menu" id={MENU_ID} role="group" aria-label="Compte" ref={menuRef}>
             <div className="side-menu-who">
               <b>{who}</b>
               {whoSub ? <span>{whoSub}</span> : null}
@@ -538,7 +545,19 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
       </nav>
 
       <div className="adm-scrim" data-open={sheetOpen} aria-hidden="true" onClick={() => setSheetOpen(false)} />
-      <div className="adm-sheet" id={SHEET_ID} ref={sheetRef} role="dialog" aria-modal={sheetOpen ? "true" : undefined} aria-label="Plus" data-open={sheetOpen}>
+      {/* Suivre un lien ferme la feuille, même vers la section déjà ouverte (le chemin ne change pas). */}
+      <div
+        className="adm-sheet"
+        id={SHEET_ID}
+        ref={sheetRef}
+        role="dialog"
+        aria-modal={sheetOpen ? "true" : undefined}
+        aria-label="Plus"
+        data-open={sheetOpen}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest("a[href]")) setSheetOpen(false);
+        }}
+      >
         <nav className="adm-sheet-nav" aria-label="Autres sections">
           {PHONE_MORE.map((e) => sectionRow(e, true))}
         </nav>

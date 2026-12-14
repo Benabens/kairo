@@ -18,7 +18,6 @@
   --adm-side-gap: 6px;
   --adm-row: 38px;
   --adm-row-w: calc(var(--adm-side-open) - 16px);
-  --adm-subs-h: 92px;               /* ce que le sommaire ajoute : 3 ancres de 28, 2 écarts de 1, marges 1 + 3, un écart de liste */
   --adm-bar-h: 56px;
   /* État « dépliée ». */
   --adm-shift: 0px;                 /* ce que le repli retire à la largeur visible */
@@ -193,8 +192,11 @@
 .adm-badge.at-corner.is-count { left: 25px; top: 0; min-width: 16px; height: 16px; padding: 0 4px; }
 .adm-badge.at-corner.is-dot { left: 30px; top: 6px; }
 
-/* Le sommaire de Santé : trois ancres de la même page, sous l'entrée courante seulement. En rail il
-   s'efface et les deux lignes qui suivent remontent d'autant (transform : aucune mise en page). */
+/* Le sommaire d'une section (Santé) : les ancres de la page, sous l'entrée courante seulement. En rail
+   il s'efface et les lignes qui suivent remontent d'autant (transform : aucune mise en page). Ce qu'il
+   ajoute à la liste : n ancres de 28, n - 1 écarts de 1, marges 1 + 3, un écart de liste ; n vient du
+   modèle (`--adm-subs-n`, posé par la barre). */
+.adm-side-list { --adm-subs-h: calc(var(--adm-subs-n, 3) * 29px + 5px); }
 .adm-subs {
   display: flex; flex-direction: column; gap: 1px; flex: none; box-sizing: border-box;
   width: calc(var(--adm-side-open) - 46px); height: calc(var(--adm-subs-h) - 6px); margin: 1px 0 3px 19px; padding-left: 9px;

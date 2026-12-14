@@ -293,7 +293,6 @@ export async function loadMorning(sb: SupabaseClient): Promise<AdminMorning> {
   return { overview, accounts: (accounts.data ?? []) as AccountRow[], jobs };
 }
 
-/** La vue d'ensemble seule (onglets IA et Santé). */
 /**
  * La vue d'ensemble (`admin_overview`), UNE fois par rendu : la mise en page (pastilles de la barre) et la
  * page qui la lit (Vue d'ensemble, Argent, IA) partagent le même appel (`cache()` de React, clé = le client
@@ -357,7 +356,7 @@ export interface RegistryData {
   moneyKnown: boolean;
 }
 
-/** Le registre en un aller-retour parallèle : les comptes, leur argent, le journal. */
+/** Le registre en un aller-retour parallèle : les comptes et leur argent. */
 export async function loadRegistry(sb: SupabaseClient, now = new Date()): Promise<RegistryData> {
   const [accounts, money] = await Promise.all([sb.rpc("admin_accounts"), sb.rpc("admin_accounts_money")]);
   if (accounts.error) throw new Error(accounts.error.message);

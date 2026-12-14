@@ -19,8 +19,6 @@ export interface Morning {
   accounts: number;
   jobsFailed: number;
   jobsStuck: number;
-  /** Comptes suspendus (clé `blocked` de `admin_overview`) ; 0 si la base ne la rend pas. */
-  blocked: number;
   /** Comptes à l'instantané d'hier (`admin_daily`), `null` sans instantané. */
   accountsYesterday: number | null;
   sinceYesterday: DayDelta | null;
@@ -69,7 +67,6 @@ export function readOverview(raw: unknown): Morning {
     accounts: num(o.accounts),
     jobsFailed: num(o.jobs_failed_14d),
     jobsStuck: num(o.jobs_stuck),
-    blocked: num(o.blocked),
     accountsYesterday: yesterday ? num(yesterday.accounts) : null,
     sinceYesterday: delta(morning?.since_yesterday),
     sinceMonthAgo: delta(morning?.since_month_ago),
@@ -305,7 +302,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
   const payRest = (m.money?.paymentFailed ?? 0) - failing.length;
   if (payRest > 0) {
     const n = failing.length ? `${plural(payRest, "autre paiement refusé", "autres paiements refusés")}` : `${plural(payRest, "paiement refusé", "paiements refusés")}`;
-    items.push({ key: "pay:rest", tone: "fail", topic: "Paiement", title: n, detail: "Les comptes concernés sont dans l’onglet Comptes.", action: toComptes });
+    items.push({ key: "pay:rest", tone: "fail", topic: "Paiement", title: n, detail: "Les comptes concernés sont dans la section Comptes.", action: toComptes });
   }
 
   const named = lists.jobs.slice(0, NAMED_JOBS);
@@ -355,7 +352,7 @@ export function toTreat(m: Morning, lists: { accounts: TreatAccount[]; jobs: Tre
   const giftRest = (m.money?.giftsEnding7d ?? 0) - ending.length;
   if (giftRest > 0) {
     const n = ending.length ? `${plural(giftRest, "autre offert finit", "autres offerts finissent")}` : `${plural(giftRest, "offert finit", "offerts finissent")}`;
-    items.push({ key: "gift:rest", tone: "warn", topic: "Offert", title: `${n} sous 7 jours`, detail: "Les comptes concernés sont dans l’onglet Comptes.", action: toComptes });
+    items.push({ key: "gift:rest", tone: "warn", topic: "Offert", title: `${n} sous 7 jours`, detail: "Les comptes concernés sont dans la section Comptes.", action: toComptes });
   }
 
   if (scanLate(m, now)) {

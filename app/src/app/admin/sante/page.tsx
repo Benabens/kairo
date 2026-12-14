@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { baseMargin, healthReading, queueTone, SENTRY_ISSUES_URL } from "@/lib/admin/health";
-import { ADMIN_HREF, navEntry } from "@/lib/admin/nav";
+import { ADMIN_HREF, anchorId, navEntry } from "@/lib/admin/nav";
 import { adminSupabase, loadHealth } from "@/lib/admin/server";
 import { AdminPageHead } from "@/components/admin/admin-page-head";
 import { SwitchList } from "@/components/admin/health-actions";
@@ -31,7 +31,7 @@ export default async function AdminHealthPage() {
       {/* Le sommaire, là où la barre ne le montre pas (rail, téléphone) : les trois mêmes ancres. */}
       <nav className="adm-chips" aria-label="Dans cette page">
         {ANCHORS.map((a) => (
-          <a key={a.href} className="adm-chip" href={`#${a.href.split("#")[1]}`}>
+          <a key={a.href} className="adm-chip" href={`#${anchorId(a)}`}>
             {a.label}
           </a>
         ))}

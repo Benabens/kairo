@@ -15,6 +15,11 @@ export interface AdminAnchor {
   href: string;
 }
 
+/** L'identifiant du titre visé dans la page (« hs-tasks » pour « /admin/sante#hs-tasks »). */
+export function anchorId(a: AdminAnchor): string {
+  return a.href.slice(a.href.indexOf("#") + 1);
+}
+
 export interface AdminNavEntry {
   key: AdminSection;
   label: string;
@@ -27,7 +32,7 @@ export interface AdminNavEntry {
   letter: string;
   /** Un filet sépare cette entrée de la précédente. */
   ruleBefore: boolean;
-  /** Ancres de la page, montrées sous l'entrée quand elle est courante (Santé seule). */
+  /** Ancres de la page, montrées sous l'entrée quand elle est courante (Santé seule aujourd'hui). */
   anchors: readonly AdminAnchor[];
 }
 
