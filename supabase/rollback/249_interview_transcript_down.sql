@@ -72,7 +72,7 @@ as $$
     ('public', 'company_reapply', null, true, null, null, null, 'Les délais de recandidature que tu as fixés.'),
     ('public', 'company_apply_rule', null, true, null, null, null, 'Tes règles de candidature par entreprise.'),
     -- Copilote de candidature
-    ('public', 'apply_profile', null, true, null, null, null, 'Ton profil candidat et tes réponses du copilote.'),
+    ('public', 'apply_profile', null, true, null, null, null, 'Ton profil candidat (les faits de tes dossiers de candidature).'),
     ('public', 'copilot_answer', null, true, null, null, null, 'Les réponses retenues par le copilote.'),
     ('public', 'attestation_choice', null, true, null, null, null, 'Tes choix pour les attestations des formulaires.'),
     ('public', 'attestation_wording', null, true, null, null, null, 'Les formulations d''attestation que tu as confirmées.'),
@@ -150,7 +150,7 @@ as $$
        'Les calculs d''IA demandés pour ton compte : ce qui a été envoyé, ce qui est revenu.'),
     ('public', 'llm_usage', null, true, null, null, null, 'Chaque appel d''IA fait pour ton compte : date, modèle, volume, coût.'),
     ('public', 'apply_job', null, true, null, array['worker', 'heartbeat_at'], null,
-       'Les envois préparés par le copilote dans le cloud et leur résultat.'),
+       'Les dossiers préparés et essayés dans le cloud, et leur résultat.'),
     ('public', 'copilot_task', null, true, null, array['worker', 'heartbeat_at'], null,
        'Les tâches du copilote faites pour toi et leur résultat.'),
     ('public', 'copilot_field_outcome', null, true, null, null, null,
