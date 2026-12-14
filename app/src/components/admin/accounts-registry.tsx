@@ -8,9 +8,10 @@
  */
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ago, eur } from "@/lib/admin/admin-core";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ago, eur, unreadLine, type ReadKind } from "@/lib/admin/admin-core";
 import {
+  ACCOUNT_COLUMNS,
   ACCOUNT_VIEWS,
   defaultDir,
   filterView,
@@ -19,6 +20,7 @@ import {
   registryTotals,
   sortRows,
   totalsParts,
+  registryEmpty,
   viewCounts,
   type AccountPanel,
   type RegistryRow,
@@ -29,15 +31,8 @@ import { ADMIN_HREF } from "@/lib/admin/nav";
 import { formatDateTime } from "@/lib/format";
 import { readAccountPanelAction } from "@/app/admin/comptes/actions";
 import { AccountPanelView } from "./account-panel";
+import { AdminState } from "./block-state";
 
-const COLUMNS: { key: SortKey; label: string; num?: boolean }[] = [
-  { key: "adresse", label: "Adresse" },
-  { key: "abonnement", label: "Abonnement" },
-  { key: "activite", label: "Dernière activité" },
-  { key: "ia", label: "IA du mois", num: true },
-  { key: "revenu", label: "Revenu du mois", num: true },
-  { key: "signal", label: "Signal" },
-];
 
 /** Touche tapée dans un champ : j / k / Entrée lui reviennent. */
 function typing(target: EventTarget | null): boolean {
@@ -49,13 +44,14 @@ function typing(target: EventTarget | null): boolean {
 export function AccountsRegistry({
   rows,
   now,
-  moneyKnown,
+  money,
   initialPanel,
   billing,
 }: {
   rows: RegistryRow[];
   now: string;
-  moneyKnown: boolean;
+  /** L'argent par compte : lu, absent de cette base, ou illisible cette fois (revenu « — » dans les deux cas). */
+  money: ReadKind;
   initialPanel: AccountPanel | null;
   billing: boolean;
 }) {
@@ -72,7 +68,7 @@ export function AccountsRegistry({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusTitle = useRef(false);
 
-  const counts = useMemo(() => viewCounts(rows, nowDate), [rows, nowDate]);
+  const counts = useMemo(() => viewCounts(rows, nowDate, money), [rows, nowDate, money]);
   const parts = useMemo(() => totalsParts(registryTotals(rows)), [rows]);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -90,10 +86,35 @@ export function AccountsRegistry({
   // La fiche affichée : la plus fraîche entre celle lue par la page (adresse partagée, ou après une
   // action) et celle lue depuis la liste.
   const accountId = state.account;
-  const cached = accountId ? cache[accountId] : undefined;
-  const fromPage = initialPanel && initialPanel.id === accountId ? initialPanel : undefined;
+
+  // Venue avec la page, la fiche est là sans entrée ; fermée une fois, les suivantes glissent.
+  const [still, setStill] = useState(accountId !== null);
+  if (still && !accountId) setStill(false);
+
+  // Fermée à la souris, elle reste à l'écran le temps de sa sortie (CSS, `data-leaving`). Au clavier et en
+  // mouvement réduit, aucune sortie n'est en cours : elle est retirée avant l'image suivante.
+  const [closedId, setClosedId] = useState<string | null>(null);
+  const leaving = !accountId && closedId !== null;
+  const asideRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    let on = true;
+    const gone = () => {
+      if (on) setClosedId(null);
+    };
+    const exit = asideRef.current?.getAnimations() ?? [];
+    if (exit.length === 0) gone();
+    else void Promise.allSettled(exit.map((a) => a.finished)).then(gone);
+    return () => {
+      on = false;
+    };
+  }, [leaving]);
+
+  const shownId = accountId ?? closedId;
+  const cached = shownId ? cache[shownId] : undefined;
+  const fromPage = initialPanel && initialPanel.id === shownId ? initialPanel : undefined;
   const panel = fromPage && (!cached || fromPage.loadedAt >= cached.loadedAt) ? fromPage : cached;
-  const row = accountId ? (rows.find((r) => r.id === accountId) ?? null) : null;
+  const row = shownId ? (rows.find((r) => r.id === shownId) ?? null) : null;
 
   const fetchPanel = useCallback((id: string) => {
     wanted.current = id;
@@ -128,13 +149,16 @@ export function AccountsRegistry({
         if (how === "focus-panel") titleRef.current?.focus({ preventScroll: true });
         return;
       }
+      setClosedId(null);
       go({ ...state, account: id }, state.account ? "replace" : "push");
     },
     [go, state],
   );
 
-  const close = useCallback(() => {
+  /** `pointer` : fermée à la souris ou au doigt, elle a droit à sa sortie ; au clavier, jamais. */
+  const close = useCallback((pointer = false) => {
     const id = state.account;
+    setClosedId(pointer ? id : null);
     go({ ...state, account: null }, "replace");
     wanted.current = null;
     if (id) requestAnimationFrame(() => linkRefs.current.get(id)?.focus({ preventScroll: true }));
@@ -192,14 +216,7 @@ export function AccountsRegistry({
     open(id, "focus-panel");
   }
 
-  const empty =
-    rows.length === 0
-      ? "Aucun compte pour l’instant : chaque inscription s’ajoute ici."
-      : visible.length === 0
-        ? query.trim()
-          ? `Aucune adresse ne contient « ${query.trim()} » dans cette vue.`
-          : "Aucun compte dans cette vue."
-        : null;
+  const empty = registryEmpty({ total: rows.length, shown: visible.length, query, view: state.view, money });
 
   return (
     <div className="acc" data-panel={accountId ? "open" : undefined}>
@@ -211,7 +228,11 @@ export function AccountsRegistry({
               {p.text}
             </span>
           ))}
-          {moneyKnown ? null : <span className="acc-totals-note">Le revenu par compte n’est pas encore lisible ici.</span>}
+          {money === "read" ? null : (
+            <span className="acc-totals-note" data-state={money}>
+              {unreadLine(money, "Le revenu par compte", "lu")}
+            </span>
+          )}
         </p>
 
         <div className="acc-bar">
@@ -230,7 +251,14 @@ export function AccountsRegistry({
                 }}
               >
                 {v.label}
-                <span className="acc-view-n">{counts[v.key]}</span>
+                <span className="acc-view-n">
+                  {counts[v.key] ?? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">{money === "failed" ? "pas lu" : "pas encore lisible"}</span>
+                    </>
+                  )}
+                </span>
               </a>
             ))}
           </nav>
@@ -251,23 +279,26 @@ export function AccountsRegistry({
           </label>
         </div>
 
-        <div className="acc-sortbar" role="group" aria-label="Trier par">
-          {COLUMNS.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              className="acc-sortbtn"
-              aria-pressed={state.sort.key === c.key}
-              onClick={() => sortBy(c.key)}
-            >
-              {c.label}
-              {state.sort.key === c.key ? <span aria-hidden="true">{state.sort.dir === "asc" ? " ↑" : " ↓"}</span> : null}
-            </button>
-          ))}
-        </div>
+        {/* Le tri (au téléphone) range des lignes : une vue sans ligne ne le montre pas. */}
+        {empty ? null : (
+          <div className="acc-sortbar" role="group" aria-label="Trier par">
+            {ACCOUNT_COLUMNS.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                className="acc-sortbtn"
+                aria-pressed={state.sort.key === c.key}
+                onClick={() => sortBy(c.key)}
+              >
+                {c.label}
+                {state.sort.key === c.key ? <span aria-hidden="true">{state.sort.dir === "asc" ? " ↑" : " ↓"}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
 
         {empty ? (
-          <p className="acc-empty">{empty}</p>
+          <AdminState kind={empty.kind}>{empty.text}</AdminState>
         ) : (
           <table className="acc-table">
             <caption className="sr-only">
@@ -275,7 +306,7 @@ export function AccountsRegistry({
             </caption>
             <thead>
               <tr>
-                {COLUMNS.map((c) => {
+                {ACCOUNT_COLUMNS.map((c) => {
                   const active = state.sort.key === c.key;
                   return (
                     <th
@@ -358,30 +389,36 @@ export function AccountsRegistry({
             </tbody>
           </table>
         )}
-        <p className="acc-keys" aria-hidden="true">
-          <kbd>j</kbd> <kbd>k</kbd> pour parcourir · <kbd>Entrée</kbd> ouvre la fiche · <kbd>Échap</kbd> la ferme
-        </p>
+        {/* Les touches parcourent des lignes : sans ligne (vue vide, marge inconnue), rien à en dire. */}
+        {visible.length > 0 ? (
+          <p className="acc-keys" aria-hidden="true">
+            <kbd>j</kbd> <kbd>k</kbd> pour parcourir · <kbd>Entrée</kbd> ouvre la fiche · <kbd>Échap</kbd> la ferme
+          </p>
+        ) : null}
 
         <p className="acc-journal-all">
           <Link href={ADMIN_HREF.journal}>Journal des gestes</Link>
         </p>
       </div>
 
-      {accountId ? (
+      {shownId ? (
         <>
-          <div className="acc-scrim" aria-hidden="true" onClick={close} />
+          {leaving ? null : <div className="acc-scrim" aria-hidden="true" onClick={() => close(true)} />}
           <AccountPanelView
             key="panel"
             row={row}
             panel={panel ?? null}
-            loading={panel === undefined && failed?.id !== accountId}
+            loading={panel === undefined && failed?.id !== shownId}
             now={nowDate}
-            error={failed?.id === accountId ? failed.message : null}
+            error={failed?.id === shownId ? failed.message : null}
             billing={billing}
             titleRef={titleRef}
-            onClose={close}
-            onRetry={() => fetchPanel(accountId)}
-            onChanged={() => fetchPanel(accountId)}
+            asideRef={asideRef}
+            still={still}
+            leaving={leaving}
+            onClose={(e) => close(e.detail > 0)}
+            onRetry={() => fetchPanel(shownId)}
+            onChanged={() => fetchPanel(shownId)}
             onDeleted={() => {
               go({ ...state, account: null }, "replace");
               wanted.current = null;

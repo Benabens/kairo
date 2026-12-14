@@ -310,6 +310,21 @@ describe("seriesRuns : une ligne par suite de jours relevés", () => {
   });
 });
 
+describe("curveNote : une courbe qui n'a rien à tracer le dit", () => {
+  const p = (cents: number | null, i: number) => ({ day: `d${i}`, cents });
+  it("deux jours relevés qui se suivent : une courbe, aucune phrase", () => {
+    assert.equal(money.curveNote([null, 0, 0].map(p)), null);
+  });
+  it("aucun relevé : la phrase dit qu'il n'y en a pas, sans chiffre inventé", () => {
+    assert.equal(money.curveNote([null, null, null].map(p)), "Aucun relevé sur ces 3 jours.");
+  });
+  it("aujourd'hui seul, ou des jours isolés : un relevé n'est pas une courbe", () => {
+    const line = "Pas encore de courbe. Elle se trace dès deux jours de relevés qui se suivent.";
+    assert.equal(money.curveNote([null, null, 900].map(p)), line);
+    assert.equal(money.curveNote([5, null, 900].map(p)), line);
+  });
+});
+
 describe("paymentsByMonth : « Détail des paiements », encaissé et remboursé par mois", () => {
   const at = (y: number, m: number, d: number) => Math.floor(Date.UTC(y, m, d, 12) / 1000);
   it("le mois le plus récent d'abord ; le remboursement compte au mois où il a eu lieu", () => {

@@ -164,6 +164,13 @@
 @starting-style {
   .acc-panel { transform: translateX(24px); opacity: 0; }
 }
+/* Adresse d'une fiche chargée en entier : elle est là avec la page, rien ne s'anime au premier rendu. */
+.acc-panel[data-entry="still"] { transition: none; }
+/* Fermée à la souris : elle repart par où elle est venue, un peu plus vite qu'à l'entrée. Le registre a déjà repris sa place. */
+.acc-panel[data-leaving] {
+  transform: translateX(24px); opacity: 0; pointer-events: none;
+  transition: transform var(--t-modal) var(--ease), opacity var(--t-modal) var(--ease);
+}
 /* Ouverte au clavier (Entrée sur une ligne) : aucune entrée, la fiche est là tout de suite. Le focus visible le dit :
    sur le lien de la ligne au moment où elle paraît, puis sur son titre. Au pointeur, ni l'un ni l'autre. */
 .acc-main:has(.acc-link:focus-visible) ~ .acc-panel, .acc-panel:has(:focus-visible) { transition: none; }
@@ -247,13 +254,8 @@
 .acc-timeline li.is-fail .acc-tl-title { color: var(--danger); }
 .acc-tl-detail { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); overflow-wrap: anywhere; }
 
-/* En attendant la fiche : des barres à la forme du contenu, sans spinner. */
-.acc-skeleton { display: grid; gap: 10px; padding: 18px 0; }
-.acc-skeleton span { display: block; height: 12px; border-radius: var(--r-0); background: var(--line-soft); animation: acc-pulse var(--adm-pulse) var(--ease) infinite alternate; }
-.acc-skeleton span:nth-child(2) { width: 72%; }
-.acc-skeleton span:nth-child(3) { width: 86%; }
-.acc-skeleton span:nth-child(4) { width: 54%; }
-@keyframes acc-pulse { from { opacity: 0.55; } to { opacity: 1; } }
+/* La fiche en cours de lecture : des lignes à filets, les barres viennent de styles/admin-etats.css. */
+.acc-sk-rows p { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 1.25rem; }
 
 /* --------------------------------------------------------------------------------------------- */
 /* Largeurs                                                                                       */
@@ -366,12 +368,12 @@
   .acc-actbar .btn, .acc-form-row .btn, .acc-sortbtn, .acc-close { min-height: 44px; }
 }
 
-/* Mouvement réduit : la fiche ne glisse plus, elle paraît en fondu court ; les couleurs gardent le leur ;
-   le squelette ne respire plus. `!important` : pour passer devant la règle globale de globals.css. */
+/* Mouvement réduit : la fiche ne glisse plus, elle paraît en fondu court ; les couleurs gardent le leur.
+   `!important` : pour passer devant la règle globale de globals.css. */
 @media (prefers-reduced-motion: reduce) {
   .acc-panel { transition: opacity var(--t-fast) linear !important; }
+  .acc-panel[data-entry="still"], .acc-panel[data-leaving] { transition: none !important; }
   .acc-main:has(.acc-link:focus-visible) ~ .acc-panel, .acc-panel:has(:focus-visible) { transition: none !important; }
   .acc-view { transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease) !important; }
   .acc-sort { transition: color var(--t-fast) var(--ease) !important; }
-  .acc-skeleton span { animation: none; }
 }

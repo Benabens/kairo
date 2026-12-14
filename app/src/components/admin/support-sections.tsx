@@ -9,7 +9,6 @@
  * Rien n'est lu au chargement : la recherche ne part qu'à la saisie.
  */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { findAccountsAction, unblockAccountAction, type ActionResult } from "@/app/admin/actions";
 import { accountHref } from "@/lib/admin/accounts";
@@ -18,11 +17,11 @@ import { planAction, rankAccounts, searchable, SEARCH_MIN_CHARS, type PaletteAcc
 import { messagesHref, writeHref } from "@/lib/admin/support";
 import { AccountLink } from "./account-link";
 import { openAdminPalette } from "./admin-command-menu";
+import { AdminState } from "./block-state";
 import { Confirm } from "./health-actions";
 
 /** Les comptes suspendus : qui, pourquoi, depuis quand ; « Rendre l'accès » après l'aperçu. */
 export function SuspendedList({ list, now }: { list: Blocked[]; now: string }) {
-  const router = useRouter();
   const [result, setResult] = useState<ActionResult | null>(null);
   const said = useRef<HTMLParagraphElement>(null);
   const at = new Date(now);
@@ -35,7 +34,7 @@ export function SuspendedList({ list, now }: { list: Blocked[]; now: string }) {
   return (
     <>
       {list.length === 0 ? (
-        <p className="adm-quiet hs-note">Aucun compte suspendu.</p>
+        <AdminState kind="empty">Aucun compte suspendu.</AdminState>
       ) : (
         <ul className="adm-rows sp-blocked">
           {list.map((b) => {
@@ -60,11 +59,9 @@ export function SuspendedList({ list, now }: { list: Blocked[]; now: string }) {
                     preview={plan.preview}
                     confirm={plan.confirm}
                     run={() => unblockAccountAction(b.userId)}
-                    onResult={(r) => {
-                      setResult(r);
-                      // La liste, la phrase de tête et les gestes récents se relisent (deux appels).
-                      if (r.ok) router.refresh();
-                    }}
+                    // La liste, la phrase de tête, les gestes récents et la barre se relisent dans la réponse de
+                    // l'action. Pas de `router.refresh()` en plus : deux relectures empilées figent l'affichage.
+                    onResult={setResult}
                   />
                 ) : null}
               </li>

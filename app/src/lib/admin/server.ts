@@ -12,16 +12,21 @@ import { isOwner } from "../owner";
 import { supabaseConfigured } from "../supabase-env";
 import { createServerSupabase } from "../supabase-server";
 import type { SessionUser } from "../user";
+import { logEvent } from "../log";
 import {
   fullyDiscounted,
   intervalLabel,
+  mapReading,
   marginCents,
   monthStartSeconds,
   monthlyShareCents,
+  rpcReading,
   subscriptionState,
   churnOfMonth,
   mrrCents,
   type Churn,
+  type ReadKind,
+  type Reading,
   type StripeSubscriptionFacts,
   type SubscriptionState,
 } from "./admin-core";
@@ -275,11 +280,39 @@ export async function loadAccount(sb: SupabaseClient, userId: string, now = new 
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Les lectures des pages, bloc par bloc (admin v3, finition 1). Aucune ne jette : chacune rend ce qu'elle
+// a lu, ou dit qu'elle n'a pas pu (`Reading`, admin-core). La page affiche alors la phrase de lecture
+// ratée à la place du bloc, et le reste. Même nombre d'appels qu'avant, dans le même ordre.
+// ---------------------------------------------------------------------------------------------
+/**
+ * Un appel gardé, jamais une exception. Une lecture ratée est tracée : le nom de la fonction et le code de
+ * l'erreur, ni adresse ni contenu.
+ */
+async function readRpc(sb: SupabaseClient, fn: string, args?: Record<string, unknown>): Promise<Reading<unknown>> {
+  let reading: Reading<unknown> = { kind: "failed" };
+  let code: string | null = null;
+  try {
+    const r = args ? await sb.rpc(fn, args) : await sb.rpc(fn);
+    reading = rpcReading(r);
+    code = r.error?.code ?? null;
+  } catch {
+    code = "exception";
+  }
+  if (reading.kind === "failed") logEvent("warn", "admin.read_failed", { fn, code });
+  return reading;
+}
+
+/** Une liste lue : `null` (aucune ligne) vaut liste vide. */
+function listOf<T>(r: Reading<unknown>): Reading<T[]> {
+  return mapReading(r, (v) => (v ?? []) as T[]);
+}
+
 export interface AdminMorning {
   /** Le jsonb d'`admin_overview()` (245), lu par `readOverview`. */
-  overview: unknown;
-  accounts: AccountRow[];
-  jobs: JobRow[];
+  overview: Reading<unknown>;
+  accounts: Reading<AccountRow[]>;
+  jobs: Reading<JobRow[]>;
 }
 
 /**
@@ -288,55 +321,42 @@ export interface AdminMorning {
  * l'argent vient de la base (miroir du webhook, migration 245).
  */
 export async function loadMorning(sb: SupabaseClient): Promise<AdminMorning> {
-  const [overview, accounts, jobs] = await Promise.all([loadOverview(sb), sb.rpc("admin_accounts"), loadJobs(sb)]);
-  if (accounts.error) throw new Error(accounts.error.message);
-  return { overview, accounts: (accounts.data ?? []) as AccountRow[], jobs };
+  const [overview, accounts, jobs] = await Promise.all([loadOverview(sb), readRpc(sb, "admin_accounts"), loadJobs(sb)]);
+  return { overview, accounts: listOf<AccountRow>(accounts), jobs };
 }
 
 /**
  * La vue d'ensemble (`admin_overview`), UNE fois par rendu : la mise en page (pastilles de la barre) et la
  * page qui la lit (Vue d'ensemble, Argent, IA) partagent le même appel (`cache()` de React, clé = le client
  * du propriétaire, lui-même unique par rendu). La barre n'ajoute donc jamais plus d'un appel à une page.
+ * Ratée, elle l'est pour tous ceux qui la lisent : la barre dit « non lu », la page le dit à sa place.
  */
-export const loadOverview = cache(async (sb: SupabaseClient): Promise<unknown> => {
-  const r = await sb.rpc("admin_overview");
-  if (r.error) throw new Error(r.error.message);
-  return r.data;
-});
+export const loadOverview = cache((sb: SupabaseClient): Promise<Reading<unknown>> => readRpc(sb, "admin_overview"));
 
 /** Les travaux en échec (14 jours) ou bloqués, tous comptes. */
-export async function loadJobs(sb: SupabaseClient): Promise<JobRow[]> {
-  const r = await sb.rpc("admin_jobs_health");
-  if (r.error) throw new Error(r.error.message);
-  return (r.data ?? []) as JobRow[];
+export async function loadJobs(sb: SupabaseClient): Promise<Reading<JobRow[]>> {
+  return listOf<JobRow>(await readRpc(sb, "admin_jobs_health"));
 }
 
 // ---------------------------------------------------------------------------------------------
 // Onglets Argent et IA (admin v2, lot 3) : la vue d'ensemble (245) et le détail de la 247, en
-// parallèle. Base sans la 247 (PGRST202) → `null` : les sections concernées le disent.
+// parallèle. Base sans la 247 : lecture « absente », les sections concernées le disent.
 // ---------------------------------------------------------------------------------------------
-async function optionalRpc(sb: SupabaseClient, fn: string): Promise<unknown> {
-  const r = await sb.rpc(fn);
-  if (r.error?.code === "PGRST202") return null;
-  if (r.error) throw new Error(r.error.message);
-  return r.data;
-}
-
 export interface AdminTab {
-  overview: unknown;
-  /** `admin_money_detail()` ou `admin_ai_detail()` (247) ; `null` tant qu'elle n'est pas en base. */
-  detail: unknown;
+  overview: Reading<unknown>;
+  /** `admin_money_detail()` ou `admin_ai_detail()` (247) ; absente tant qu'elle n'est pas en base. */
+  detail: Reading<unknown>;
 }
 
 /** Argent : deux appels, sans Stripe (le détail des paiements se charge à la demande). */
 export async function loadMoneyTab(sb: SupabaseClient): Promise<AdminTab> {
-  const [overview, detail] = await Promise.all([loadOverview(sb), optionalRpc(sb, "admin_money_detail")]);
+  const [overview, detail] = await Promise.all([loadOverview(sb), readRpc(sb, "admin_money_detail")]);
   return { overview, detail };
 }
 
 /** IA : trois appels (vue d'ensemble, détail du mois, travaux à reprendre). */
-export async function loadAiTab(sb: SupabaseClient): Promise<AdminTab & { jobs: JobRow[] }> {
-  const [overview, detail, jobs] = await Promise.all([loadOverview(sb), optionalRpc(sb, "admin_ai_detail"), loadJobs(sb)]);
+export async function loadAiTab(sb: SupabaseClient): Promise<AdminTab & { jobs: Reading<JobRow[]> }> {
+  const [overview, detail, jobs] = await Promise.all([loadOverview(sb), readRpc(sb, "admin_ai_detail"), loadJobs(sb)]);
   return { overview, detail, jobs };
 }
 
@@ -345,31 +365,26 @@ export async function loadAiTab(sb: SupabaseClient): Promise<AdminTab & { jobs: 
 // viennent du miroir du webhook (246). Base sans la 246 : revenu « — », chronologie sans les
 // mouvements d'abonnement, rien ne casse.
 // ---------------------------------------------------------------------------------------------
-/** La fonction n'existe pas (encore) dans cette base : PostgREST 202, Postgres 42883. */
-function missingRpc(error: { code?: string } | null): boolean {
-  return error?.code === "PGRST202" || error?.code === "42883";
-}
-
 export interface RegistryData {
-  rows: RegistryRow[];
-  /** `false` : la base n'a pas l'argent par compte (246 non appliquée). */
-  moneyKnown: boolean;
+  /** Les comptes ; ratée : la page le dit à la place du registre, jamais « aucun compte ». */
+  rows: Reading<RegistryRow[]>;
+  /** L'argent par compte : lu, absent de cette base (246 non appliquée), ou raté. Sans lui, revenu « — ». */
+  money: ReadKind;
 }
 
 /** Le registre en un aller-retour parallèle : les comptes et leur argent. */
 export async function loadRegistry(sb: SupabaseClient, now = new Date()): Promise<RegistryData> {
-  const [accounts, money] = await Promise.all([sb.rpc("admin_accounts"), sb.rpc("admin_accounts_money")]);
-  if (accounts.error) throw new Error(accounts.error.message);
-  if (money.error && !missingRpc(money.error)) throw new Error(money.error.message);
+  const [accounts, money] = await Promise.all([readRpc(sb, "admin_accounts"), readRpc(sb, "admin_accounts_money")]);
   const byUser = new Map<string, AccountMoney>();
-  for (const m of (money.data ?? []) as {
+  const moneyRows = money.kind === "read" ? ((money.value ?? []) as {
     user_id: string;
     share_cents: number | string;
     gifted: boolean;
     payment_failed: boolean;
     interval: string | null;
     gift_ends_at: string | null;
-  }[]) {
+  }[]) : [];
+  for (const m of moneyRows) {
     byUser.set(m.user_id, {
       shareCents: num(m.share_cents),
       gifted: m.gifted === true,
@@ -378,24 +393,27 @@ export async function loadRegistry(sb: SupabaseClient, now = new Date()): Promis
       giftEndsAt: m.gift_ends_at,
     });
   }
-  const moneyKnown = !money.error;
+  const moneyKnown = money.kind === "read";
   // Un compte sans ligne d'argent n'a pas d'abonnement qui rapporte : 0 €, pas « inconnu ».
   const none: AccountMoney = { shareCents: 0, gifted: false, paymentFailed: false, interval: null, giftEndsAt: null };
-  const rows = ((accounts.data ?? []) as AccountRow[]).map((a) =>
-    registryRow({ ...a, money: moneyKnown ? (byUser.get(a.user_id) ?? none) : null }, now),
+  const rows = mapReading(listOf<AccountRow>(accounts), (list) =>
+    list.map((a) => registryRow({ ...a, money: moneyKnown ? (byUser.get(a.user_id) ?? none) : null }, now)),
   );
-  return { rows, moneyKnown };
+  return { rows, money: money.kind };
 }
 
-/** La fiche d'un compte en deux appels parallèles ; `null` s'il n'existe plus. */
+/**
+ * La fiche d'un compte en deux appels parallèles ; `null` s'il n'existe plus. La fiche elle-même illisible
+ * jette (le panneau le dit et propose de réessayer) ; les mouvements d'abonnement illisibles ne font pas
+ * tomber la fiche : la chronologie le dit sous ses lignes.
+ */
 export async function loadAccountPanel(sb: SupabaseClient, userId: string, now = new Date()): Promise<AccountPanel | null> {
   const [card, timeline] = await Promise.all([
     sb.rpc("admin_account", { p_user: userId }),
-    sb.rpc("admin_account_timeline", { p_user: userId }),
+    readRpc(sb, "admin_account_timeline", { p_user: userId }),
   ]);
   if (card.error) throw new Error(card.error.message);
-  if (timeline.error && !missingRpc(timeline.error)) throw new Error(timeline.error.message);
-  const panel = accountPanel(card.data as PanelCard | null, timeline.error ? null : (timeline.data as PanelTimeline | null), now);
+  const panel = accountPanel(card.data as PanelCard | null, mapReading(timeline, (t) => t as PanelTimeline | null), now);
   if (!panel) return null;
   const customer = (card.data as PanelCard).account.stripe_customer_id;
   return { ...panel, stripeUrl: customer && billingEnabled() ? stripeCustomerUrl(customer) : null };
@@ -406,23 +424,27 @@ export async function loadAccountPanel(sb: SupabaseClient, userId: string, now =
 // IA depuis l'admin v3. Base sans la 248 → la vue d'ensemble (245, déjà lue par la mise en page), et
 // les sections qu'elle ne couvre pas le disent. Aucun appel à Railway : la sentinelle le lit et l'écrit en base.
 // ---------------------------------------------------------------------------------------------
-export async function loadHealth(sb: SupabaseClient): Promise<Health> {
-  const raw = await optionalRpc(sb, "admin_health");
-  if (raw !== null) return readHealth(raw, null);
-  const overview = (await loadOverview(sb)) as { health?: unknown } | null;
-  return readHealth(null, overview?.health ?? null);
+export async function loadHealth(sb: SupabaseClient): Promise<Reading<Health>> {
+  const raw = await readRpc(sb, "admin_health");
+  if (raw.kind === "failed") return raw;
+  if (raw.kind === "read" && raw.value !== null) return { kind: "read", value: readHealth(raw.value, null) };
+  const overview = await loadOverview(sb);
+  if (overview.kind !== "read") return { kind: overview.kind };
+  return { kind: "read", value: readHealth(null, (overview.value as { health?: unknown } | null)?.health ?? null) };
 }
 
-/** Les échecs par cause, seuls (l'aperçu de « Rejouer les échecs » dans la palette). */
+/** Les échecs par cause, seuls (l'aperçu de « Rejouer les échecs » dans la palette) ; illisibles : l'appelant le dit. */
 export async function loadFailures(sb: SupabaseClient): Promise<Health["failed"]> {
-  return (await loadHealth(sb)).failed;
+  const health = await loadHealth(sb);
+  if (health.kind !== "read") throw new Error("admin_health unread");
+  return health.value.failed;
 }
 
 /** La recherche de la palette : un appel, 8 comptes au plus ; base sans la 248 → aucun. */
 export async function searchAccounts(sb: SupabaseClient, query: string): Promise<PaletteAccount[]> {
   if (!searchable(query)) return [];
   const r = await sb.rpc("admin_account_search", { p_query: query.trim().slice(0, 120), p_limit: SEARCH_LIMIT });
-  if (r.error && missingRpc(r.error)) return [];
+  if (rpcReading(r).kind === "missing") return [];
   if (r.error) throw new Error(r.error.message);
   return ((r.data ?? []) as { user_id: string; email: string | null; name: string | null; is_owner: boolean; blocked: boolean }[]).map((a) => ({
     id: a.user_id,

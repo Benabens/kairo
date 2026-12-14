@@ -4,6 +4,7 @@ import { filterJournal, journalDays, journalHref, journalReading, journalViews, 
 import { adminSupabase } from "@/lib/admin/server";
 import { loadJournal } from "@/lib/admin/server-pages";
 import { AdminPageHead } from "@/components/admin/admin-page-head";
+import { AdminState } from "@/components/admin/block-state";
 import "@/styles/admin-comptes.css";
 import "@/styles/admin-pages.css";
 
@@ -25,9 +26,9 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
     return (
       <main className="adm adm-page-col">
         <AdminPageHead title="Journal" sub="Heures de Zurich." />
-        <p className="adm-reading is-warn" role="alert">
+        <AdminState kind="failed" lead>
           {notRead("Le journal", "lu")} Rien n’est perdu : chaque geste reste inscrit en base.
-        </p>
+        </AdminState>
       </main>
     );
   }

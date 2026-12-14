@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
-import { eur } from "@/lib/admin/admin-core";
+import { eur, type Unread } from "@/lib/admin/admin-core";
 import { AccountLink } from "./account-link";
+import { AdminState, UnreadNote } from "./block-state";
 import { payingSources, type FailedRow, type GiftRow, type MoneyFigure, type RenewalRow, type SourceRow } from "@/lib/admin/money";
 
 const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Zurich" });
 const day = (iso: string): string => DAY.format(new Date(iso));
 
-/** Le texte quand la base ne donne pas encore les noms derrière un nombre. */
-export const NO_DETAIL = "Le détail par compte n’est pas encore lisible en base.";
+/** Les noms derrière un nombre (247) : de quoi dire qu'ils ne sont pas encore en base, ou pas lus cette fois. */
+export const DETAIL = { what: "Le détail par compte", participle: "lu" } as const;
 
 /** Les cinq chiffres de tête ; la définition exacte au survol du libellé (et lue aux lecteurs d'écran). */
 export function MoneyFigures({ figures }: { figures: MoneyFigure[] }) {
@@ -29,57 +30,89 @@ export function MoneyFigures({ figures }: { figures: MoneyFigure[] }) {
   );
 }
 
-/** Une liste courte à filets : le compte à gauche, le fait (date, montant) à droite. */
-function NamedList({
+/**
+ * Une liste courte à filets : le compte à gauche, le fait (date, montant) à droite. Le nombre du titre vient
+ * des noms s'ils sont lus, sinon de la vue d'ensemble (`count`), sinon il n'est pas dit (`null`) : un nombre
+ * qu'on n'a pas lu ne s'affiche jamais à zéro.
+ */
+function NamedList<T>({
   id,
   title,
+  rows,
   count,
+  unread,
+  said,
   tone,
   empty,
   children,
 }: {
   id: string;
   title: string;
-  count: number;
+  rows: T[] | null;
+  count: number | null;
+  unread: Unread;
+  said?: boolean;
   tone?: "warn" | "fail";
   empty: string;
-  children: ReactNode;
+  children: (rows: T[]) => ReactNode;
 }) {
+  const n = rows ? rows.length : count;
   return (
     <section className="adm-named" aria-labelledby={id}>
       <h3 id={id}>
-        {title} <span className={count > 0 && tone ? `adm-named-n is-${tone}` : "adm-named-n"}>{count}</span>
+        {title} {n === null ? null : <span className={n > 0 && tone ? `adm-named-n is-${tone}` : "adm-named-n"}>{n}</span>}
       </h3>
-      {count === 0 ? <p className="adm-quiet">{empty}</p> : children}
+      {n === 0 ? (
+        <AdminState kind="empty">{empty}</AdminState>
+      ) : rows ? (
+        children(rows)
+      ) : said ? null : (
+        <UnreadNote state={unread} {...DETAIL} />
+      )}
     </section>
   );
 }
 
-export function FailedList({ rows, count }: { rows: FailedRow[] | null; count: number }) {
+interface ListProps<T> {
+  rows: T[] | null;
+  /** Le nombre lu dans la vue d'ensemble ; `null` si elle n'a pas pu être lue. */
+  count: number | null;
+  unread: Unread;
+  /** La section a déjà dit, une fois, que les noms n'ont pas pu être lus : le bloc garde son titre et son nombre. */
+  said?: boolean;
+}
+
+export function FailedList({ rows, count, unread, said }: ListProps<FailedRow>) {
   return (
-    <NamedList id="adm-failed" title="Paiements refusés" count={rows?.length ?? count} tone="fail" empty="Aucun paiement refusé.">
-      {rows ? (
+    <NamedList id="adm-failed" title="Paiements refusés" rows={rows} count={count} unread={unread} said={said} tone="fail" empty="Aucun paiement refusé.">
+      {(list) => (
         <ul className="adm-rows">
-          {rows.map((r) => (
+          {list.map((r) => (
             <li key={r.userId}>
               <AccountLink id={r.userId} email={r.email} />
               <span className="adm-rows-fact">{r.shareCents ? `${eur(r.shareCents)} par mois` : "—"}</span>
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="adm-quiet">{NO_DETAIL}</p>
       )}
     </NamedList>
   );
 }
 
-export function RenewalList({ rows, count }: { rows: RenewalRow[] | null; count: number }) {
+export function RenewalList({ rows, count, unread, said }: ListProps<RenewalRow>) {
   return (
-    <NamedList id="adm-renewals" title="Renouvellements annuels sous 30 jours" count={rows?.length ?? count} empty="Aucun abonnement annuel à renouveler d’ici 30 jours.">
-      {rows ? (
+    <NamedList
+      id="adm-renewals"
+      title="Renouvellements annuels sous 30 jours"
+      rows={rows}
+      count={count}
+      unread={unread}
+      said={said}
+      empty="Aucun abonnement annuel à renouveler d’ici 30 jours."
+    >
+      {(list) => (
         <ul className="adm-rows">
-          {rows.map((r) => (
+          {list.map((r) => (
             <li key={r.userId}>
               <AccountLink id={r.userId} email={r.email} />
               <span className="adm-rows-fact">
@@ -88,8 +121,6 @@ export function RenewalList({ rows, count }: { rows: RenewalRow[] | null; count:
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="adm-quiet">{NO_DETAIL}</p>
       )}
     </NamedList>
   );
@@ -97,12 +128,12 @@ export function RenewalList({ rows, count }: { rows: RenewalRow[] | null; count:
 
 const HOW: Record<GiftRow["how"], string> = { gift: "mois offerts", trial: "essai", discount: "remise totale" };
 
-export function GiftList({ rows, count }: { rows: GiftRow[] | null; count: number }) {
+export function GiftList({ rows, count, unread, said }: ListProps<GiftRow>) {
   return (
-    <NamedList id="adm-gifts" title="Offerts" count={rows?.length ?? count} empty="Aucun compte offert.">
-      {rows ? (
+    <NamedList id="adm-gifts" title="Offerts" rows={rows} count={count} unread={unread} said={said} empty="Aucun compte offert.">
+      {(list) => (
         <ul className="adm-rows">
-          {rows.map((r) => (
+          {list.map((r) => (
             <li key={r.userId}>
               <AccountLink id={r.userId} email={r.email} />
               <span className="adm-rows-fact">
@@ -118,8 +149,6 @@ export function GiftList({ rows, count }: { rows: GiftRow[] | null; count: numbe
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="adm-quiet">{NO_DETAIL}</p>
       )}
     </NamedList>
   );
@@ -128,7 +157,7 @@ export function GiftList({ rows, count }: { rows: GiftRow[] | null; count: numbe
 /** D'où viennent les abonnés payants (première visite avant l'inscription). */
 export function SourcesTable({ rows }: { rows: SourceRow[] }) {
   const sources = payingSources(rows);
-  if (sources.length === 0) return <p className="adm-quiet">Aucun abonné payant pour l’instant.</p>;
+  if (sources.length === 0) return <AdminState kind="empty">Aucun abonné payant pour l’instant.</AdminState>;
   return (
     <div className="stats-scroll" tabIndex={0} role="region" aria-label="Sources des abonnés payants">
       <table className="stats adm-table adm-mini">

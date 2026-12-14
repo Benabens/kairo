@@ -1,0 +1,79 @@
+/* Administration : les trois états d'un bloc et les squelettes (admin v3, finition 1).
+   Une seule forme pour « rien à montrer », « pas encore lisible » et « lecture ratée » ; un squelette à la
+   forme de chaque page. Tokens seulement, deux thèmes. Le seul mouvement de ce fichier est la pulsation
+   des barres d'attente. */
+
+/* ── Un bloc sans contenu : une phrase, à la place de ce qu'il aurait montré ─────────────────────── */
+.adm-state { margin: 12px 0 0; max-width: 62ch; line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
+.adm-state:not(.adm-reading) { font-size: 1.25rem; }
+/* La lecture a raté : l'ambre de l'attention (le rouge reste aux pannes du service), et la phrase le dit. */
+.adm-state[data-state="failed"] { color: var(--warn); }
+/* En tête de page, la phrase garde la taille et la place de la phrase de tête (.adm-reading). */
+.adm-state.adm-reading { margin: 22px 0 0; }
+/* Sous un titre de liste ou une tête de section déjà espacée, la phrase se pose sans marge de plus. */
+.adm-named .adm-state, .adm-sect-head + .adm-state, .adm-fold-body .adm-state { margin-top: 0; font-size: 1.25rem; }
+.adm-state time { font-variant-numeric: tabular-nums; }
+
+/* Une courbe sans rien à tracer : la phrase tient dans le cadre (qui garde sa hauteur), au-dessus de l'axe,
+   à droite des graduations ; elle ne prend pas le pointeur (le point du jour reste lisible au survol). */
+.adm-chart-none { position: absolute; top: 44px; left: 52px; right: 12px; margin: 0; pointer-events: none; }
+
+/* Les totaux de Comptes : le revenu par compte illisible, dit à la suite, à la même encre que l'état. */
+.acc-totals-note[data-state="failed"] { color: var(--warn); }
+/* Une case de chiffres sans valeur : le tiret s'efface, la sous-ligne dit pourquoi. */
+.adm-nums > [data-state] .adm-num { color: var(--ink-4); }
+.adm-nums > [data-state="failed"] .adm-num-sub { color: var(--warn); }
+
+/* Une précision sous un bloc (IA : où rejouer en nombre). */
+.adm-hint { margin: 14px 0 0; max-width: 62ch; font-size: 1.2rem; line-height: 1.5; color: var(--ink-3); }
+.adm-hint kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-0);
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* La barre latérale quand la vue d'ensemble n'a pas pu être lue : un point neutre, jamais un nombre ni
+   une alerte (la variante de .adm-badge.is-dot ; sa place et sa taille viennent de la barre). */
+.adm-badge.is-dot.is-unread { background: var(--ink-4); }
+
+/* ── Squelettes ──────────────────────────────────────────────────────────────────────────────────── */
+/* Une barre tient la place d'un texte, DANS la ligne de ce texte : la ligne garde sa hauteur. Elle
+   n'apparaît qu'après --t-med (190 ms, d'un coup, sans fondu) : une page qui arrive plus vite ne clignote
+   pas. Le second temps du raccourci `animation` est ce délai ; il est en CSS, sans minuterie. */
+.adm-sk {
+  display: inline-block;
+  inline-size: var(--sk-w, 40%);
+  max-inline-size: 100%;
+  block-size: 0.62em;
+  min-block-size: 7px;
+  border-radius: var(--r-0);
+  background: var(--line);
+  vertical-align: baseline;
+  animation: adm-sk-in 0.01ms linear var(--t-med) both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .adm-sk { animation: adm-sk-in 0.01ms linear var(--t-med) both, adm-sk-pulse var(--adm-pulse) var(--ease) var(--t-med) infinite alternate; }
+}
+@keyframes adm-sk-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes adm-sk-pulse { from { opacity: 1; } to { opacity: 0.5; } }
+
+/* La phrase de tête : sa ligne est réservée ; deux lignes au téléphone, où elle passe à la ligne. */
+.adm-sk-lead { min-block-size: calc(1.8rem * 1.5); }
+@media (max-width: 640px) { .adm-sk-lead { min-block-size: calc(1.6rem * 1.5 * 2); } }
+
+/* La courbe : son cadre, à sa hauteur (200 px, comme le tracé). */
+.adm-sk-chart { display: flex; block-size: 200px; }
+.adm-sk-chart .adm-sk { block-size: 100%; background: var(--line-soft); }
+
+/* Ce qui est déjà écrit mais pas encore cliquable (lien, bouton) : même texte, même place. */
+.adm-sk-link { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.adm-sk-btn { pointer-events: none; }
+[data-skeleton] .acc-view, [data-skeleton] .adm-chip, [data-skeleton] .acc-sortbtn, [data-skeleton] summary { pointer-events: none; }
+[data-skeleton] .field-in:disabled { opacity: 1; }
+
+/* Le geste qui suit une phrase d'état (la page qui n'a pas pu s'afficher : « Réessayer »). */
+.adm-state-act { margin: 14px 0 0; }

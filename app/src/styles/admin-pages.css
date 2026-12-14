@@ -3,19 +3,6 @@
 
 /* Une colonne de lecture, comme « Ce matin ». */
 .adm-page-col > :not(.adm-head) { max-width: 900px; }
-/* Une lecture qui a échoué : la phrase de tête le dit, en ambre (le Journal ne charge pas les styles de Santé). */
-.adm-page-col > .adm-reading.is-warn { color: var(--warn); }
-
-/* En cours de lecture : la phrase de tête garde sa place, les lignes arrivent dessous. */
-.adm-wait-line { min-height: calc(1.8rem * 1.5); }
-.adm-wait { display: grid; gap: 14px; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); }
-.adm-wait span { display: block; height: 12px; border-radius: var(--r-0); background: var(--line-soft); }
-.adm-wait span:nth-child(2n) { width: 72%; }
-.adm-wait span:nth-child(3n) { width: 54%; }
-@media (prefers-reduced-motion: no-preference) {
-  .adm-wait span { animation: adm-wait-pulse var(--adm-pulse) var(--ease) infinite alternate; }
-}
-@keyframes adm-wait-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 
 /* ── Journal ─────────────────────────────────────────────────────────────────────────────────────── */
 

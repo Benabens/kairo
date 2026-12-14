@@ -1,6 +1,7 @@
-import { ago } from "@/lib/admin/admin-core";
+import { ago, cellNote, notYet } from "@/lib/admin/admin-core";
 import {
   deletionRows,
+  SENTRY_ISSUES_URL,
   TASK_STATE,
   taskRow,
   whenLabel,
@@ -10,8 +11,9 @@ import {
   type TaskFactsRow,
 } from "@/lib/admin/health";
 import { AccountLink } from "./account-link";
+import { AdminState } from "./block-state";
 
-const NOT_READ = "pas encore lisible en base";
+const NOT_READ = cellNote("missing");
 
 function Mark({ tone, children }: { tone: "ok" | "warn" | "fail" | "none"; children: React.ReactNode }) {
   return <span className={`health-mark${tone === "none" ? "" : ` is-${tone}`}`}>{children}</span>;
@@ -84,7 +86,7 @@ export function QueueFigures({ queue, failed, tone, now }: { queue: Queue | null
  * vertical) : une barre qui dépasse le trait consomme plus vite que le cycle n'avance.
  */
 export function MarginBlock({ margin, now }: { margin: BaseMargin | null; now: Date }) {
-  if (!margin) return <p className="adm-quiet hs-note">Aucun relevé du quota pour l’instant : le résumé du matin le fait chaque jour.</p>;
+  if (!margin) return <AdminState kind="empty">Aucun relevé du quota pour l’instant. Le résumé du matin en fait un chaque jour.</AdminState>;
   const pace = Math.round(margin.cycleElapsed * 100);
   return (
     <div className="hs-margin">
@@ -119,11 +121,30 @@ export function MarginBlock({ margin, now }: { margin: BaseMargin | null; now: D
   );
 }
 
+/** Les plantages : le lien vers Sentry. Rien ne vient de la base : la page, son squelette et sa lecture ratée le montrent tel quel. */
+export function ErrorsSection() {
+  return (
+    <section className="adm-am-sect" aria-labelledby="hs-errors">
+      <div className="adm-am-head">
+        <h2 id="hs-errors">Erreurs</h2>
+        <span>app, MCP et contrôle horaire</span>
+      </div>
+      <p className="hs-note">
+        Les plantages et leurs traces sont dans Sentry.{" "}
+        <a className="hs-out" href={SENTRY_ISSUES_URL} target="_blank" rel="noopener noreferrer">
+          Ouvrir Sentry <span aria-hidden="true">↗</span>
+          <span className="sr-only"> (nouvel onglet)</span>
+        </a>
+      </p>
+    </section>
+  );
+}
+
 const ACTOR: Record<Deletion["actor"], string> = { self: "demandée par la personne", owner: "lancée par toi" };
 
 export function DeletionsList({ list, now }: { list: Deletion[] | null; now: Date }) {
-  if (!list) return <p className="adm-quiet hs-note">Les suppressions ne sont {NOT_READ}.</p>;
-  if (list.length === 0) return <p className="adm-quiet hs-note">Aucune suppression en cours ni arrêtée.</p>;
+  if (!list) return <AdminState kind="missing">{notYet("Les suppressions", "lues")}</AdminState>;
+  if (list.length === 0) return <AdminState kind="empty">Aucune suppression en cours ni arrêtée.</AdminState>;
   return (
     <ul className="adm-rows">
       {deletionRows(list, now).map((d) => (

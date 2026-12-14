@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { eur } from "@/lib/admin/admin-core";
 import { PAYMENTS_SINCE } from "@/lib/admin/money";
 import { loadPaymentsAction, type PaymentsResult } from "@/app/admin/argent/actions";
+import { AdminState } from "./block-state";
 
 const MONTH = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 /** « 1er octobre 2026 » : le jour d'ouverture des paiements, tiré de la même constante que la requête. */
@@ -36,7 +37,7 @@ export function PaymentsDetail() {
       <div className="adm-fold-body" aria-live="polite" aria-busy={pending}>
         {pending ? <p className="adm-quiet">Lecture chez Stripe…</p> : null}
         {!pending && result?.state === "absent" ? (
-          <p className="adm-quiet">Stripe n’est pas branché ici : aucun paiement à lire.</p>
+          <AdminState kind="missing">Stripe n’est pas branché ici : aucun paiement à lire.</AdminState>
         ) : null}
         {!pending && result?.state === "error" ? (
           <p>
@@ -48,7 +49,9 @@ export function PaymentsDetail() {
         ) : null}
         {!pending && result?.state === "ok" ? (
           result.months.length === 0 ? (
-            <p className="adm-quiet">Aucun paiement encaissé depuis l’ouverture des paiements ({SINCE_DAY} {SINCE_YEAR}).</p>
+            <AdminState kind="empty">
+              Aucun paiement encaissé depuis l’ouverture des paiements ({SINCE_DAY} {SINCE_YEAR}).
+            </AdminState>
           ) : (
             <div className="stats-scroll" tabIndex={0} role="region" aria-label="Paiements par mois">
               <table className="stats adm-table adm-mini">

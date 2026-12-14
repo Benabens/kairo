@@ -427,6 +427,57 @@ export function notRead(what: string, participle: "lu" | "lue" | "lus" | "lues")
   return `${what} ${many ? "n’ont" : "n’a"} pas pu être ${participle}. Recharge la page dans un instant.`;
 }
 
+/** La même chose pour ce que cette base ne sait pas encore lire (fonction absente) : ni vide, ni en panne. */
+export function notYet(what: string, participle: "lu" | "lue" | "lus" | "lues"): string {
+  return `${what} ${participle.endsWith("s") ? "ne sont pas encore lisibles" : "n’est pas encore lisible"} en base.`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Les trois états d'un bloc (admin v3, finition 1). Une lecture de la base est LUE (même vide),
+// ABSENTE de cette base (fonction pas encore créée) ou RATÉE. Un bloc raté le dit à sa place : jamais
+// un zéro, jamais la phrase du vide.
+// ---------------------------------------------------------------------------------------------
+export type Reading<T> = { kind: "read"; value: T } | { kind: "missing" } | { kind: "failed" };
+export type ReadKind = Reading<unknown>["kind"];
+/** Ce qu'un bloc sans valeur peut dire : pas encore lisible dans cette base, ou lecture ratée. Jamais « vide ». */
+export type Unread = Exclude<ReadKind, "read">;
+
+/** La fonction n'existe pas (encore) dans cette base : PostgREST 202, Postgres 42883. */
+const MISSING_CODES = new Set(["PGRST202", "42883"]);
+
+/** Ce qu'une réponse de la base veut dire. Une erreur l'emporte toujours sur les données qui l'accompagnent. */
+export function rpcReading(r: { data: unknown; error: { code?: string } | null }): Reading<unknown> {
+  if (!r.error) return { kind: "read", value: r.data };
+  return MISSING_CODES.has(r.error.code ?? "") ? { kind: "missing" } : { kind: "failed" };
+}
+
+export function mapReading<T, U>(r: Reading<T>, fn: (value: T) => U): Reading<U> {
+  return r.kind === "read" ? { kind: "read", value: fn(r.value) } : r;
+}
+
+/** La valeur lue, sinon le repli. À n'utiliser que là où l'écran dit par ailleurs l'état de la lecture. */
+export function readOr<T>(r: Reading<T>, fallback: T): T {
+  return r.kind === "read" ? r.value : fallback;
+}
+
+/**
+ * Pourquoi un bloc n'a pas sa valeur : la lecture a raté, sinon cette base ne l'a pas encore (fonction
+ * absente, ou lue sans la partie attendue). À n'appeler que pour un bloc qui n'a rien à montrer.
+ */
+export function unreadOf(r: { kind: ReadKind }): Unread {
+  return r.kind === "failed" ? "failed" : "missing";
+}
+
+/** La phrase d'un bloc non lu, selon la raison : une seule règle pour toute l'administration. */
+export function unreadLine(kind: Unread, what: string, participle: "lu" | "lue" | "lus" | "lues"): string {
+  return kind === "failed" ? notRead(what, participle) : notYet(what, participle);
+}
+
+/** Sous le tiret d'un chiffre sans valeur (une case de « Les chiffres » n'est pas un bloc : elle garde sa place). */
+export function cellNote(kind: Unread): string {
+  return kind === "failed" ? "lecture ratée, recharge la page" : "pas encore lisible en base";
+}
+
 /** Le scan tourne chaque jour : au-delà de 36 h sans passage, il est en retard. Jamais relevé : rien à affirmer. */
 export const SCAN_LATE_MS = 36 * 3600 * 1000;
 export function scanLate(lastScanAt: string | null, now: Date): boolean {

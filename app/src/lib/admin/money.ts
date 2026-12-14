@@ -374,6 +374,17 @@ export function seriesRuns(points: SeriesPoint[]): [number, number][] {
   return runs;
 }
 
+/**
+ * Ce que dit la courbe quand elle n'a rien à tracer : aucun relevé, ou aucun tronçon de deux jours (un
+ * relevé isolé est un point, pas une tendance). `null` : il y a une courbe, elle parle seule.
+ */
+export function curveNote(points: SeriesPoint[]): string | null {
+  const runs = seriesRuns(points);
+  if (runs.length === 0) return `Aucun relevé sur ces ${points.length} jours.`;
+  if (runs.some(([a, b]) => b > a)) return null;
+  return "Pas encore de courbe. Elle se trace dès deux jours de relevés qui se suivent.";
+}
+
 // ---------------------------------------------------------------------------------------------
 // Détail des paiements (Stripe, à la demande)
 // ---------------------------------------------------------------------------------------------

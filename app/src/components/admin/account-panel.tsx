@@ -6,10 +6,12 @@
  * coût par travail arrivent avec la fiche (deux appels). Ordre : faits, actions, chronologie, coût.
  * Aucun identifiant à l'écran.
  */
-import { ago, eur } from "@/lib/admin/admin-core";
+import { ago, eur, notRead } from "@/lib/admin/admin-core";
 import type { AccountPanel, RegistryRow, TimelineEntry } from "@/lib/admin/accounts";
 import { formatDateFull, formatDateTime } from "@/lib/format";
 import { AccountPanelActions } from "./account-panel-actions";
+import { AdminState } from "./block-state";
+import { Bar } from "./skeletons";
 
 const WHEN = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
 const WHEN_YEAR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Zurich" });
@@ -20,7 +22,7 @@ function when(iso: string, now: Date): string {
 }
 
 function Timeline({ entries, now }: { entries: TimelineEntry[]; now: Date }) {
-  if (entries.length === 0) return <p className="acc-empty">Rien à montrer pour l’instant.</p>;
+  if (entries.length === 0) return <AdminState kind="empty">Aucun événement pour l’instant.</AdminState>;
   return (
     <ol className="acc-timeline">
       {entries.map((e) => (
@@ -45,13 +47,26 @@ function Fact({ label, children, tone }: { label: string; children: React.ReactN
   );
 }
 
+/** Les quatre chiffres que seule la fiche connaît : leurs libellés tiennent leur place pendant la lecture,
+    pour que les gestes et la chronologie ne descendent pas quand ils arrivent. */
+const PANEL_FACTS = ["Coût d’IA depuis l’inscription", "Offres notées", "Candidatures", "Appels de Claude, 30 j"] as const;
+
+/** La fiche en cours de lecture : ses deux sections sous leur vrai titre, leurs lignes en attente. */
 function Skeleton() {
   return (
-    <div className="acc-skeleton" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-      <span />
+    <div aria-hidden="true" data-skeleton="">
+      {["Chronologie", "Coût d’IA du mois, par travail"].map((title) => (
+        <section key={title} className="acc-panel-sect">
+          <h3>{title}</h3>
+          <div className="acc-sk-rows">
+            {["62%", "48%", "56%"].map((w) => (
+              <p key={w}>
+                <Bar w={w} />
+              </p>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -64,6 +79,9 @@ export function AccountPanelView({
   error,
   billing,
   titleRef,
+  asideRef,
+  still,
+  leaving,
   onClose,
   onRetry,
   onChanged,
@@ -77,7 +95,12 @@ export function AccountPanelView({
   error: string | null;
   billing: boolean;
   titleRef: React.RefObject<HTMLHeadingElement | null>;
-  onClose: () => void;
+  asideRef: React.RefObject<HTMLElement | null>;
+  /** Venue avec la page (son adresse chargée en entier) : aucune entrée. */
+  still: boolean;
+  /** Fermée à la souris, le temps de sa sortie : plus rien ne s'y clique ni ne s'y lit. */
+  leaving: boolean;
+  onClose: (e: React.MouseEvent) => void;
   onRetry: () => void;
   onChanged: () => void;
   onDeleted: () => void;
@@ -87,7 +110,15 @@ export function AccountPanelView({
   const gone = !row && !panel && !loading && !error;
 
   return (
-    <aside className="acc-panel" aria-labelledby="acc-panel-title" aria-busy={loading || undefined}>
+    <aside
+      ref={asideRef}
+      className="acc-panel"
+      data-entry={still ? "still" : undefined}
+      data-leaving={leaving ? "" : undefined}
+      inert={leaving}
+      aria-labelledby="acc-panel-title"
+      aria-busy={loading || undefined}
+    >
       <header className="acc-panel-head">
         <div className="acc-panel-id">
           <h2 id="acc-panel-title" ref={titleRef} tabIndex={-1}>
@@ -110,7 +141,7 @@ export function AccountPanelView({
       </header>
 
       <div className="acc-panel-body">
-        {gone ? <p className="acc-empty">Ce compte n’existe plus, ou l’adresse ne mène à aucun compte.</p> : null}
+        {gone ? <AdminState kind="empty">Ce compte n’existe plus, ou l’adresse ne mène à aucun compte.</AdminState> : null}
         {error ? (
           <p className="adm-error acc-panel-error" role="alert">
             {error}{" "}
@@ -130,11 +161,17 @@ export function AccountPanelView({
             <Fact label="Dernière activité">{ago(row.lastActivity, now)}</Fact>
             {panel ? (
               <>
-                <Fact label="Coût d’IA depuis l’inscription">{eur(panel.costTotalCents)}</Fact>
-                <Fact label="Offres notées">{panel.scoredOffers}</Fact>
-                <Fact label="Candidatures">{panel.applications}</Fact>
-                <Fact label="Appels de Claude, 30 j">{panel.claudeCalls30d}</Fact>
+                <Fact label={PANEL_FACTS[0]}>{eur(panel.costTotalCents)}</Fact>
+                <Fact label={PANEL_FACTS[1]}>{panel.scoredOffers}</Fact>
+                <Fact label={PANEL_FACTS[2]}>{panel.applications}</Fact>
+                <Fact label={PANEL_FACTS[3]}>{panel.claudeCalls30d}</Fact>
               </>
+            ) : loading ? (
+              PANEL_FACTS.map((label) => (
+                <Fact key={label} label={label}>
+                  <Bar w="4ch" />
+                </Fact>
+              ))
             ) : null}
           </dl>
         ) : null}
@@ -171,13 +208,17 @@ export function AccountPanelView({
             <section className="acc-panel-sect" aria-labelledby="acc-tl">
               <h3 id="acc-tl">Chronologie</h3>
               <Timeline entries={panel.timeline} now={now} />
-              {panel.timelineComplete ? null : <p className="acc-note">Les changements d’abonnement s’ajouteront ici dès que la base les aura.</p>}
+              {panel.timelineMoves === "failed" ? (
+                <AdminState kind="failed">{notRead("Les changements d’abonnement", "lus")}</AdminState>
+              ) : panel.timelineMoves === "missing" ? (
+                <AdminState kind="missing">Les changements d’abonnement s’ajouteront ici dès que la base les aura.</AdminState>
+              ) : null}
             </section>
 
             <section className="acc-panel-sect" aria-labelledby="acc-cost">
               <h3 id="acc-cost">Coût d’IA du mois, par travail</h3>
               {panel.costByJob.length === 0 ? (
-                <p className="acc-empty">Aucun appel d’IA payant ce mois-ci.</p>
+                <AdminState kind="empty">Aucun appel d’IA payant ce mois-ci.</AdminState>
               ) : (
                 <table className="acc-cost">
                   <tbody>

@@ -95,7 +95,8 @@ est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF
   `--t-med`, `--t-modal`, `--t-press`, `--ease`) et `--adm-pulse` (1200 ms, les squelettes, seul token ajouté).
   `admin-motion-css.test.mts` refuse le reste (mise en page, ombre, filtre, `all`, durée en dur) dans `styles/admin*.css`.
 - **Ce qui bouge** : le repli et la colonne qui le suit en `transform` (190 ms, le contenu ne passe jamais sous la
-  barre) ; la feuille « Plus » (190 ms, 180 à la sortie) ; la fiche d'un compte (190 ms, fermée d'un coup) ; la
+  barre) ; la feuille « Plus » (190 ms, 180 à la sortie) ; la fiche d'un compte (190 ms, 180 à la sortie, à la
+  souris ou au doigt ; là d'emblée quand la page s'ouvre sur son adresse) ; le trait d'attente, qui suit la barre ; la
   bulle du rail et les survols (120 ms). Un second geste repart de la position à l'écran.
 - **Ce qui ne bouge pas, exprès** : la palette, le menu Compte, les pastilles, le changement de section, les lignes
   du registre, la courbe d'Argent, et tout ce qui part du clavier (⌘\, G puis lettre, J et K, Entrée sur une ligne
@@ -327,8 +328,8 @@ de chaque RPC (`admin_guard`). Les blocs « Suppressions » et « Comptes suspen
   journal » (`/admin/journal?vue=comptes`). **Deux appels de la page, en parallèle** : `admin_health()` et `admin_audit_recent(100)`. Règles :
   `lib/admin/support-page.ts`. Si `admin_health` manque (avant la 248) ou échoue, la page tient : une phrase par bloc.
 - **Chargeurs** : `lib/admin/server-pages.ts` (`loadJournal`, `loadSupport`), à part de `server.ts`. Une lecture en
-  échec rend `null` et une phrase à l'écran, jamais un écran cassé ; `loading.tsx` montre l'en-tête et une ossature
-  (`components/admin/page-wait.tsx`, la même pour les deux pages).
+  échec rend `null` et une phrase à l'écran, jamais un écran cassé ; `loading.tsx` montre le squelette de la page
+  (`components/admin/skeletons.tsx`, voir « Les trois états d'un bloc »).
 - **Y aller** : la barre (G P, G J), la palette ⌘K (« Aller à Support », « Aller à Journal ») ; Vue d'ensemble ›
   ligne Support › « Ouvrir Support » ; Comptes › « Journal des gestes ».
 
@@ -340,6 +341,53 @@ mensuelle, l'offert et sa date de fin, le paiement refusé et le rythme ; elle e
 du compte et ses mouvements du MRR (les 50 derniers). Les deux fonctions sont `security definer`, avec
 `admin_guard()` et un `search_path` vide ; ni table ni écriture. Retour arrière :
 `supabase/rollback/246_admin_registry_down.sql`. Tests : `scraper/tests/test_admin_registry_db.py`.
+
+### Les trois états d'un bloc (admin v3, finition 1, 14/12 : aucune migration, aucune RPC, aucun appel de plus)
+
+Un bloc de l'administration montre son contenu, ou dit lequel de trois états il traverse. Une seule forme pour
+les trois, partout : `components/admin/block-state.tsx` (`AdminState`, `UnreadNote`), classe `adm-state` et attribut
+`data-state`, styles dans `styles/admin-etats.css`. Plan, inventaire bloc par bloc et captures de chaque état :
+`docs/plans/admin-v3-finition-1.md` et `docs/plans/admin-v3-finition-1/`.
+
+- **En lecture** : un `loading.tsx` par section, squelette à la forme de la page (`components/admin/skeletons.tsx`,
+  un par section). Il reprend le balisage et les classes de la page ; ce qui est déjà vrai est écrit pour de bon
+  (titre, sous-titre, titres de section, en-têtes de colonnes), seul ce qui vient de la base est une barre (`Bar`,
+  classe `adm-sk`). `main` porte `aria-busy` et une phrase pour lecteur d'écran. Les barres n'apparaissent qu'après
+  190 ms, en CSS (`adm-sk-in`, délai `--t-med`, sans minuterie) : une page rapide ne montre jamais de squelette. La pulsation ne joue
+  que sous `prefers-reduced-motion: no-preference`. Dans un tableau, les barres ont une largeur fixe en `ch`
+  (`CELL_W`) : un pourcentage ne pèse rien dans le partage des colonnes. La Vue d'ensemble vit dans le groupe de
+  routes `app/admin/(vue)/` pour que son `loading.tsx` ne serve qu'à elle. La fiche d'un compte réserve ses
+  quatre chiffres pendant sa lecture (`PANEL_FACTS`).
+- **Vide** (`data-state="empty"`) : une phrase qui dit ce qu'il n'y a pas et, s'il existe, le geste qui le remplit.
+  Pas de point d'exclamation, pas d'identifiant, aucun chiffre qui ne vienne de la base. La courbe du revenu sans
+  rien à tracer (aucun relevé, ou un seul jour) le dit dans son cadre (`curveNote`). Ce qui ne sert qu'à des
+  lignes s'efface avec elles (Comptes : rappel des touches, tri au téléphone).
+- **Lecture ratée** (`data-state="failed"`, en ambre et en toutes lettres) : le bloc le dit à sa place, le reste
+  de la page s'affiche. La phrase vient de `notRead` (`lib/admin/admin-core.ts`) : un bloc passe par `UnreadNote`,
+  qui la compose (`unreadLine`). `data-state="missing"` : pas encore lisible ici (fonction absente de cette base,
+  ou paiement pas branché), phrase de `notYet`.
+- **Vide n'est pas non lu** : règle pure, testée (`Reading<T>` : lu, absent, raté ; `unreadOf` ; `unreadLine` ;
+  `cellNote` pour une cellule de tableau ; tests `admin-core`). Une lecture ratée ne rend jamais « 0 » ni une
+  phrase d'état vide. Même règle au registre : sans le revenu par compte, la vue « En perte » ne se compte pas
+  (puce « — ») et sa liste dit que la marge est inconnue (`viewCounts`, `registryEmpty`, tests `admin-accounts`).
+- **Lectures bloc par bloc** : `lib/admin/server.ts` rend un `Reading` par lecture ; une RPC en échec ne fait plus
+  tomber la page. Une section dont tous les blocs partagent la même lecture ratée le dit une fois (Argent ›
+  À surveiller).
+- **La barre** : la mise en page lit `admin_overview` (une fois, `cache()`) avant de s'afficher, comme depuis la #271.
+  Au chargement direct d'une adresse, le squelette arrive donc avec la barre et ses pastilles, une fois cette lecture
+  faite ; d'une section à l'autre, la mise en page n'est pas rendue à nouveau et il arrive tout de suite. Passer la
+  lecture en cours à la barre (une promesse) a été essayé puis retiré : après un geste, l'ancien affichage restait
+  parfois en place (mesures dans `docs/plans/admin-v3-finition-1.md` § « Rendre l'accès »). Vue d'ensemble illisible :
+  l'erreur est tracée (`logEvent`) et Argent, IA et Santé portent un point neutre, « état non lu » (`navBadges`).
+- **Après un geste, une seule relecture** : la réponse d'une action qui finit par `refreshAdmin()` contient déjà la page
+  à jour. Jamais de `router.refresh()` derrière : deux relectures empilées peuvent laisser l'ancien affichage à l'écran.
+- **L'imprévu** : `app/admin/error.tsx`, sous la mise en page. La garde du propriétaire a déjà passé (un autre
+  compte a reçu la page introuvable avant d'y arriver) ; la barre reste, la page dit qu'elle n'a pas pu s'afficher
+  et propose « Réessayer », qui relit les données (`router.refresh()`) avant de rendre la page.
+- **Ce qui bouge encore à l'arrivée de la page**, mesuré par le banc et dit plutôt que masqué : une phrase de
+  tête plus longue que sa réserve d'une ligne (alerte, téléphone) pousse la suite ; une liste de longueur variable
+  a dans le squelette une taille type. Le décalage cumulé (`layout-shift`) entre squelette et page est mesuré à 0
+  sur les sept sections, à 1440 et 390.
 
 ## Les actions (toutes au journal)
 
@@ -436,6 +484,12 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
   non-propriétaire et visiteur sans session → page introuvable, aucun appel ; « Rendre l'accès » en trois temps ;
   chargement, erreur de lecture, plafond des 100, état vide ; captures dans `docs/plans/admin-v3-pages/`). Tests purs :
   `admin-journal`, `admin-support-page`, `admin-palette`.
+- Chargements, états vides, lectures ratées (admin v3, finition 1) : le même banc avec
+  `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-v3-finition-1/bench/check_states.py` (sept sections et la fiche, 1440 et
+  390 : squelette obtenu en ralentissant la base, décalage cumulé et géométrie entre squelette et page, budget
+  d'appels par page, lecture ratée en retirant le droit d'exécuter une fonction puis en le rendant, vide en effaçant
+  les données du banc, en dernier ; `KAIRO_STATES_PHASES` choisit les étapes ; captures dans
+  `docs/plans/admin-v3-finition-1/`). Tests purs : `admin-core`, `admin-nav`, `admin-accounts`.
 - Pli des travaux (IA et Santé) : le même banc avec `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-ia-deps/jobs_fold_check.py`.
 - Santé et ⌘K : `docs/plans/admin-lot-4/bench/run.sh` (même banc, données de santé inventées ; Playwright sans fenêtre
   1440 et 390 : débordement, console, interrupteur et rejouer de bout en bout, parcours clavier de la palette, focus
