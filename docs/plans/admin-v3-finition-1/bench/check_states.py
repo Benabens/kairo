@@ -202,7 +202,7 @@ def skeleton_checks(page: Page, w: int) -> None:
             held.wait(timeout=15)
             continue
         first_opacity = page.evaluate("window.__sk.first")
-        page.wait_for_timeout(350)  # les barres n'apparaissent qu'après 150 ms
+        page.wait_for_timeout(350)  # les barres n’apparaissent qu’après 190 ms
         before = page.evaluate(GEOM)
         page.evaluate("window.__nav = [document.querySelector('.adm-side'), document.querySelector('.adm-bar')]")
         a11y = page.evaluate(

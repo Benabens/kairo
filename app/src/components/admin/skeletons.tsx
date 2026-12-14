@@ -11,7 +11,7 @@ import { ErrorsSection } from "./health-sections";
  * page : ce qui ne dépend pas de la base est déjà là pour de bon (titre, têtes de section, en-têtes de
  * colonnes, libellés fixes), seul ce qui en vient est une barre. Chaque barre est posée dans le même
  * balisage et les mêmes classes que le texte qu'elle remplace : la ligne a donc sa hauteur, et rien ne
- * bouge quand la page arrive. Les barres n'apparaissent qu'après 150 ms (styles/admin-etats.css) : une
+ * bouge quand la page arrive. Les barres n'apparaissent qu'après 190 ms (styles/admin-etats.css) : une
  * page plus rapide ne les montre jamais.
  */
 export function Bar({ w, className }: { w: string; className?: string }) {

@@ -42,7 +42,8 @@
 
 /* ── Squelettes ──────────────────────────────────────────────────────────────────────────────────── */
 /* Une barre tient la place d'un texte, DANS la ligne de ce texte : la ligne garde sa hauteur. Elle
-   n'apparaît qu'après 150 ms (un pas, sans fondu) : une page qui arrive plus vite ne clignote pas. */
+   n'apparaît qu'après --t-med (190 ms, d'un coup, sans fondu) : une page qui arrive plus vite ne clignote
+   pas. Le second temps du raccourci `animation` est ce délai ; il est en CSS, sans minuterie. */
 .adm-sk {
   display: inline-block;
   inline-size: var(--sk-w, 40%);
@@ -52,11 +53,10 @@
   border-radius: var(--r-0);
   background: var(--line);
   vertical-align: baseline;
-  opacity: 0;
-  animation: adm-sk-in 150ms steps(1, end) forwards;
+  animation: adm-sk-in 0.01ms linear var(--t-med) both;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .adm-sk { animation: adm-sk-in 150ms steps(1, end) forwards, adm-sk-pulse 1.2s var(--ease) 150ms infinite alternate; }
+  .adm-sk { animation: adm-sk-in 0.01ms linear var(--t-med) both, adm-sk-pulse var(--adm-pulse) var(--ease) var(--t-med) infinite alternate; }
 }
 @keyframes adm-sk-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes adm-sk-pulse { from { opacity: 1; } to { opacity: 0.5; } }
