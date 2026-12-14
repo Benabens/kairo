@@ -403,9 +403,9 @@ export async function loadAccountPanel(sb: SupabaseClient, userId: string, now =
 }
 
 // ---------------------------------------------------------------------------------------------
-// Admin v2, lot 4 : Santé. Deux appels en parallèle (`admin_health`, 248, et les travaux à
-// reprendre) ; base sans la 248 → un troisième, la vue d'ensemble (245), et les sections qu'elle
-// ne couvre pas le disent. Aucun appel à Railway : la sentinelle le lit et l'écrit en base.
+// Admin v2, lot 4 : Santé. Un appel (`admin_health`, 248) ; les travaux à reprendre se lisent dans
+// IA depuis l'admin v3. Base sans la 248 → la vue d'ensemble (245, déjà lue par la mise en page), et
+// les sections qu'elle ne couvre pas le disent. Aucun appel à Railway : la sentinelle le lit et l'écrit en base.
 // ---------------------------------------------------------------------------------------------
 export async function loadHealth(sb: SupabaseClient): Promise<Health> {
   const raw = await optionalRpc(sb, "admin_health");

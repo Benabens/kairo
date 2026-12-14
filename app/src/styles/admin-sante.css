@@ -24,6 +24,8 @@
 .hs-switch-name { flex: 1 1 auto; min-width: 0; color: var(--ink); }
 .hs-switch-why { display: block; margin-top: 1px; font-size: 1.15rem; color: var(--ink-3); overflow-wrap: anywhere; }
 .hs-switches .adm-rows-fact { margin-left: 0; }
+/* L'âge puis l'état (« il y a 2 j » · Arrêtée) : une espace seule les collait. */
+.adm-rows-fact > time + * { margin-left: 5px; }
 
 .hs-confirm {
   flex: 1 0 100%;
