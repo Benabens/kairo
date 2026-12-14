@@ -221,7 +221,7 @@
 .adm-side-foot { position: relative; margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 2px; flex: none; }
 .adm-side-foot > .adm-row { transform: translateY(calc(-1 * var(--adm-foot-up))); transition: transform var(--t-med) var(--ease), color var(--t-fast); }
 .adm-me { width: calc(var(--adm-row-w) - 38px); }
-.adm-me .avatar { --avatar: 24px; margin: 0 -3px; font-size: 1rem; }
+.adm-me .avatar { --avatar: 24px; margin: 0 -3px; font-size: 1.1rem; letter-spacing: -0.02em; }
 .adm-side-toggle {
   position: absolute; right: 0; bottom: 0; width: 40px; height: var(--adm-row); display: grid; place-items: center; padding: 0; border: 0;
   border-radius: var(--r-3); background: none; color: var(--ink-3); cursor: pointer;
