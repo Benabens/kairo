@@ -235,7 +235,9 @@
 .adm-health dt { font-size: 1.25rem; color: var(--ink-2); }
 .adm-health dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 1.2rem; }
 
+/* Mouvement réduit : la ligne traitée ne glisse plus, elle s'efface en fondu court (devant la règle globale). */
 @media (prefers-reduced-motion: reduce) {
+  .adm-treat-row { transition: opacity var(--t-fast) linear !important; }
   .adm-treat-row.is-leaving { transform: none; }
 }
 

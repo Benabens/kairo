@@ -26,6 +26,7 @@
   --adm-off: calc(var(--adm-side-open) + 2 * var(--adm-side-gap));
   --adm-chips: none;                /* le sommaire de Santé en puces : là où la barre ne le montre pas */
   --adm-anchor-top: 16px;
+  --adm-pulse: 1200ms;              /* la respiration d'un squelette : une boucle lente, aucun token de tokens.css ne la dit (ce sont des trajets de 26 à 320 ms, et l'attente du trait de navigation) */
 }
 @media (pointer: coarse) {
   :root { --adm-row: 44px; }
@@ -54,7 +55,8 @@
 }
 
 /* ---------- la page ---------- */
-.adm-shell { min-height: 100vh; min-height: 100dvh; background: var(--bg-app); }
+/* `overflow-x: clip` : au repli, la colonne glisse en transform (admin-sidebar.tsx › applySide) ; ce qui dépasse à droite le temps du trajet ne crée pas de défilement. */
+.adm-shell { min-height: 100vh; min-height: 100dvh; background: var(--bg-app); overflow-x: clip; }
 .adm-shell > .adm-wrap { margin-left: var(--adm-off); min-width: 0; overflow-x: clip; }
 .adm-progress { position: sticky; top: 0; z-index: var(--z-sticky); margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
 @media (max-width: 640px) {
@@ -280,16 +282,19 @@
 
   .adm-scrim {
     display: block; position: fixed; inset: 0; z-index: var(--z-overlay); background: var(--scrim); opacity: 0; visibility: hidden;
-    transition: opacity var(--t-med) linear, visibility 0s var(--t-med);
+    transition: opacity var(--t-modal) linear, visibility 0s var(--t-modal);
   }
   .adm-scrim[data-open="true"] { opacity: 1; visibility: visible; transition: opacity var(--t-med) linear, visibility 0s; }
   .adm-sheet {
     position: fixed; z-index: calc(var(--z-overlay) + 1); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
     padding: 8px 8px calc(12px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 48px); overflow-y: auto; box-sizing: border-box;
     background: var(--bg-raised); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r-5) var(--r-5) 0 0; box-shadow: var(--sh-3);
-    transform: translateY(100%); visibility: hidden; transition: transform var(--t-med) var(--ease), visibility 0s var(--t-med);
+    transform: translateY(100%); visibility: hidden; transition: transform var(--t-modal) var(--ease), visibility 0s var(--t-modal);
   }
-  .adm-sheet[data-open="true"] { transform: translateY(0); visibility: visible; transition: transform var(--t-modal) var(--ease), visibility 0s; }
+  /* Entrée --t-med, sortie --t-modal : la sortie ne dure jamais plus que l'entrée ; le voile va au même pas. */
+  .adm-sheet[data-open="true"] { transform: translateY(0); visibility: visible; transition: transform var(--t-med) var(--ease), visibility 0s; }
+  /* Ouverte ou fermée au clavier (Entrée sur « Plus », Échap) : sans trajet, comme tout geste du clavier. */
+  .adm-sheet[data-instant], .adm-scrim[data-instant] { transition: none; }
   .adm-sheet::before { content: ""; align-self: center; flex: none; width: 36px; height: 4px; border-radius: var(--r-pill); background: var(--line-strong); margin: 2px 0 8px; }
   .adm-sheet-nav { display: flex; flex-direction: column; gap: 2px; }
   .adm-sheet .adm-row { width: 100%; height: 48px; font-size: 1.45rem; }
@@ -337,7 +342,29 @@
 :root[data-admin-side-instant] .adm-side *::before,
 :root[data-admin-side-instant] .adm-side *::after { transition: none !important; }
 
+/* Mouvement réduit : aucun déplacement, les fondus courts restent. La règle globale (globals.css) ramène toute
+   transition à 0,01 ms ; ici on dit, élément par élément, ce qui se pose d'un coup et ce qui garde son fondu
+   de couleur ou d'opacité (--t-fast). `!important` : pour passer devant la règle globale, rien d'autre. */
 @media (prefers-reduced-motion: reduce) {
-  .adm-side *, .adm-side *::before, .adm-side *::after, .adm-sheet, .adm-sheet[data-open="true"], .adm-scrim, .adm-scrim[data-open="true"],
-  .adm-bar-ico svg, .adm-head-search { transition-duration: 0.01ms !important; }
+  /* Ce qui glisse se pose d'un coup : le repli de la barre, l'appui sur une icône. */
+  .adm-side *, .adm-side *::before, .adm-side *::after, .adm-bar-ico svg { transition: none !important; }
+  /* Survol et état : la couleur garde son fondu. */
+  .adm-row, .adm-bar-link { transition: color var(--t-fast) !important; }
+  .adm-row > svg { transition: color var(--t-fast) !important; }
+  .adm-row > .adm-row-bg::before, .adm-bar-ico { transition: background-color var(--t-fast) !important; }
+  .adm-anc, .adm-side-toggle, .adm-head-search { transition: background-color var(--t-fast), color var(--t-fast) !important; }
+  .adm-chip { transition: color var(--t-fast), border-color var(--t-fast), background-color var(--t-fast) !important; }
+  /* Au repli, le cache se pose d'un coup ; libellés, pastilles et sous-liste gardent leur fondu d'opacité. */
+  .adm-lab, .adm-badge, .adm-row.apal-open kbd { transition: opacity var(--t-fast) linear !important; }
+  .adm-subs { transition: opacity var(--t-fast) linear, visibility 0s !important; }
+  /* La bulle du rail : son fondu, sans changement. */
+  .adm-tip { transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast) !important; }
+  .adm-tip[data-open="true"] { transition: opacity var(--t-fast) var(--ease), visibility 0s !important; }
+  .adm-tip[data-open="true"][data-instant] { transition: none !important; }
+  /* La feuille « Plus » ne monte plus : elle paraît à sa place, en fondu, avec son voile. */
+  .adm-sheet { transform: none; opacity: 0; transition: opacity var(--t-fast) linear, visibility 0s var(--t-fast) !important; }
+  .adm-sheet[data-open="true"] { transform: none; opacity: 1; transition: opacity var(--t-fast) linear, visibility 0s !important; }
+  .adm-scrim { transition: opacity var(--t-fast) linear, visibility 0s var(--t-fast) !important; }
+  .adm-scrim[data-open="true"] { transition: opacity var(--t-fast) linear, visibility 0s !important; }
+  .adm-sheet[data-instant], .adm-scrim[data-instant] { transition: none !important; }
 }

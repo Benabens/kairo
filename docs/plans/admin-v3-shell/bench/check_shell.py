@@ -358,9 +358,12 @@ def collapse_checks(page: Page, mod: str) -> None:
     ends = sorted({round(e["s"] * 1000) for e in in_side(r, "end") if e["p"] == "transform"})
     report["measures"]["repli à la souris"] = {"propriétés animées dans la barre": props, "durée des glissements (ms)": ends, "transitions dans le contenu": [e["p"] for e in r["run"] if e["in"] == "contenu"], "relevé image par image": m}
     check("repli à la souris : seuls transform et opacity s’animent (plus les couleurs du survol), aucune propriété de mise en page", "transform" in props and set(props) <= MOTION_PROPS, json.dumps(props))
-    check("repli à la souris : chaque glissement dure 190 ms (durée des tokens), rien ne s’anime dans le contenu", ends == [190] and not [e for e in r["run"] if e["in"] == "contenu"], f"{ends} ms · contenu {[e['p'] for e in r['run'] if e['in'] == 'contenu']}")
+    # Depuis admin-v3-finition-2 la colonne suit la barre en transform (API Web Animations, admin-sidebar.tsx › applySide) :
+    # toujours aucune transition CSS dans le contenu ; le trajet de la colonne est mesuré par check_motion.py.
+    check("repli à la souris : chaque glissement dure 190 ms (durée des tokens), aucune transition CSS dans le contenu", ends == [190] and not [e for e in r["run"] if e["in"] == "contenu"], f"{ends} ms · contenu {[e['p'] for e in r['run'] if e['in'] == 'contenu']}")
     check("repli : la barre garde sa largeur, les pictogrammes ne bougent pas d’un pixel", m["from"] == 0 and m["to"] == -160 and m["side"] == [216] and m["icon"] <= 0.5, f"cache {m['from']} → {m['to']} · largeur {m['side']} · pictogramme ±{m['icon']} px")
-    check("repli : la colonne de contenu se replace en une fois (228 → 68), sans étape ni débordement ni saut vertical", m["wrap"] == [228, 68] and m["over"] <= 0 and m["h1"] <= 0.5, f"marge {m['wrap']} · titre ±{m['h1']} px · débordement {m['over']}")
+    # Avant admin-v3-finition-2 : [228, 68] d'un coup (le contenu passait sous la barre le temps du glissement).
+    check("repli : la colonne de contenu suit la barre de 228 à 68 d’un seul mouvement (jamais de retour), sans débordement ni saut vertical", m["wrap"][0] == 228 and m["wrap"][-1] == 68 and all(a > b for a, b in zip(m["wrap"], m["wrap"][1:])) and m["over"] <= 0 and m["h1"] <= 0.5, f"bord gauche {m['wrap']} · titre ±{m['h1']} px · débordement {m['over']}")
     s = page.evaluate(SHELL)
     kept = page.evaluate(store)
     check("repli : gardé sur l’appareil, à part de celui de l’app", s["attr"] == "collapsed" and kept == {"admin": "collapsed", "app": None} and toggle.get_attribute("aria-expanded") == "false" and toggle.get_attribute("aria-label") == "Déplier la barre", json.dumps(kept))
@@ -440,8 +443,10 @@ def collapse_checks(page: Page, mod: str) -> None:
     page.emulate_media(reduced_motion="reduce")
     r = runs(page, lambda: toggle.click(), 300)
     x = page.evaluate(CLIP_X)
-    slow = sorted({round(e["s"] * 1000, 2) for e in in_side(r, "end") if e["s"] > 0.001})
-    check("mouvement réduit : le repli à la souris est immédiat", x == -160 and not slow, f"cache {x} · durées {slow}")
+    # Depuis admin-v3-finition-2, les fondus courts restent (couleur du survol, opacité des libellés, 120 ms) : aucun déplacement.
+    slow = sorted({(e["p"], round(e["s"] * 1000, 2)) for e in in_side(r, "end") if e["s"] > 0.001})
+    moving = [e for e in slow if e[0] in ("transform", "translate", "scale", "rotate") or e[1] > 120]
+    check("mouvement réduit : le repli à la souris est immédiat (aucun glissement ; couleurs et opacités gardent un fondu de 120 ms au plus)", x == -160 and not moving, f"cache {x} · transitions {slow}")
     page.emulate_media(reduced_motion="no-preference")
 
     # Rechargement, barre repliée : l'état est posé avant la première image, rien ne se décale.

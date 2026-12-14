@@ -39,8 +39,10 @@
 }
 .hs-confirm p { flex: 1 1 32ch; margin: 0; max-width: 62ch; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
 .hs-confirm-do { display: flex; gap: 8px; }
-@media (prefers-reduced-motion: no-preference) {
-  .hs-confirm { animation: hs-open var(--t-fast) var(--ease); }
+/* Un fondu d'opacité seul, court (--t-fast) : il reste sous mouvement réduit (devant la règle globale de globals.css). */
+.hs-confirm { animation: hs-open var(--t-fast) var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .hs-confirm { animation-duration: var(--t-fast) !important; }
 }
 @keyframes hs-open { from { opacity: 0; } to { opacity: 1; } }
 

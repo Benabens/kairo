@@ -1,0 +1,739 @@
+{
+  "tag": "avant",
+  "checks": [
+    {
+      "name": "pliage au clic : seuls transform, opacity et des couleurs s'animent (aucune propriété de mise en page)",
+      "ok": true,
+      "detail": "[\"background-color\", \"color\", \"opacity\", \"transform\"]"
+    },
+    {
+      "name": "pliage au clic : chaque glissement dure 190 ms sur la courbe des tokens",
+      "ok": true,
+      "detail": "[[190, \"cubic-bezier(0.22, 1, 0.36, 1)\"]]"
+    },
+    {
+      "name": "pliage au clic : le contenu ne passe jamais sous la barre (l'écart reste celui du repos, à 1 px près)",
+      "ok": false,
+      "detail": "sous la barre : 154 px au plus · écart [-154, -62, -18.1, -0.2, 4.9, 5.9, 6] (repos 6)"
+    },
+    {
+      "name": "pliage au clic : la colonne glisse en transform (API Web Animations), sa marge ne change qu'une fois",
+      "ok": false,
+      "detail": "{\"colonne\": [], \"marges\": [68], \"débordement\": 0}"
+    },
+    {
+      "name": "pliage interruptible : un second geste à 70 ms repart de la position courante (barre et contenu), sans saut",
+      "ok": false,
+      "detail": "{\"barre\": [-143.4, -143.4], \"contenu\": [68, 228], \"fin\": [0, 228]}"
+    },
+    {
+      "name": "pliage au clic : aucun décalage de mise en page hors geste",
+      "ok": true,
+      "detail": "{\"hors geste\": 0, \"après un geste\": 0.2117}"
+    },
+    {
+      "name": "⌘\\ : immédiat, barre et contenu à leur place dans la même image, aucun glissement lancé",
+      "ok": true,
+      "detail": "{\"barre\": -160, \"contenu\": 68, \"glissements\": []}"
+    },
+    {
+      "name": "⌘\\ tenue : la barre change d'état une seule fois (les répétitions ne comptent pas)",
+      "ok": false,
+      "detail": "4 changements"
+    },
+    {
+      "name": "⌘\\ palette ouverte (liste des raccourcis, focus hors d'un champ) : la barre ne bouge pas",
+      "ok": false,
+      "detail": "1 changement · focus sur button.btn.btn-ghost.btn-sm"
+    },
+    {
+      "name": "pliage au clic : mise en page, styles et script tiennent dans une image (16.7 ms, médiane de 5)",
+      "ok": true,
+      "detail": "{\"médiane\": {\"LayoutDuration\": 0.7, \"RecalcStyleDuration\": 4.1, \"ScriptDuration\": 1.8, \"LayoutCount\": 3, \"work\": 6.6}, \"les passages\": [5.9, 6.4, 6.6, 7.0, 8.5]}"
+    },
+    {
+      "name": "feuille « Plus » : seuls transform et opacity s'animent (plus la visibilité, sans durée)",
+      "ok": true,
+      "detail": "[\"opacity\", \"transform\", \"visibility\"]"
+    },
+    {
+      "name": "feuille « Plus » : durées et courbe des tokens, la sortie ne dure pas plus que l'entrée",
+      "ok": false,
+      "detail": "entrée 180 ms · sortie 190 ms"
+    },
+    {
+      "name": "feuille « Plus » : le voile suit la feuille (mêmes durées, entrée et sortie)",
+      "ok": false,
+      "detail": "voile 190 / 190 ms · feuille 180 / 190 ms"
+    },
+    {
+      "name": "feuille « Plus » : elle monte de sa hauteur à sa place, sans à-coup",
+      "ok": true,
+      "detail": "[401.8, 113.5, 23.9, 1.8, 0]"
+    },
+    {
+      "name": "feuille « Plus » interruptible : Échap à 70 ms la fait redescendre d'où elle est, sans saut",
+      "ok": true,
+      "detail": "{\"avant\": 36.1, \"après\": 36.1}"
+    },
+    {
+      "name": "feuille « Plus » : fermée, le fond n'a pas défilé et rien ne s'est décalé",
+      "ok": true,
+      "detail": "{\"défilement\": [240, 240, 240], \"décalages\": {\"hors geste\": 0, \"après un geste\": 0}}"
+    },
+    {
+      "name": "feuille « Plus » : Échap rend le focus à « Plus »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "feuille « Plus » : l'ouverture tient dans une image (16.7 ms, médiane de 5)",
+      "ok": true,
+      "detail": "{\"médiane\": {\"LayoutDuration\": 0.2, \"RecalcStyleDuration\": 1.0, \"ScriptDuration\": 1.5, \"LayoutCount\": 3, \"work\": 2.7}, \"les passages\": [1.6, 2.0, 2.7, 5.1, 13.2]}"
+    },
+    {
+      "name": "palette : aucune animation, ni à l'ouverture, ni dans la liste, ni à la fermeture (geste au clavier)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "palette : dans la page dans l'image qui suit la touche, le focus y entre, Échap le rend à l'élément d'origine",
+      "ok": false,
+      "detail": "76.6 ms · focus dedans True · rendu True"
+    },
+    {
+      "name": "palette : aucun décalage de mise en page",
+      "ok": true,
+      "detail": "{\"hors geste\": 0, \"après un geste\": 0}"
+    },
+    {
+      "name": "palette : l'ouverture tient dans une image (16.7 ms, médiane de 5)",
+      "ok": true,
+      "detail": "{\"médiane\": {\"LayoutDuration\": 0.2, \"RecalcStyleDuration\": 0.5, \"ScriptDuration\": 1.3, \"LayoutCount\": 2, \"work\": 2.0}, \"les passages\": [1.9, 1.9, 2.0, 2.2, 2.3]}"
+    },
+    {
+      "name": "palette au téléphone : aucune animation, le focus revient au bouton du titre",
+      "ok": true,
+      "detail": "[] · rendu True"
+    },
+    {
+      "name": "changement de section (page prête) : la ligne s'allume à l'appui, avant que la page parte",
+      "ok": true,
+      "detail": "{\"lit\": true, \"fond\": \"oklab(0.209999 -0.00000223517 -0.00899462 / 0.6)\", \"url\": \"/admin/argent\"}"
+    },
+    {
+      "name": "changement de section (page prête) : le contenu ne clignote pas (jamais vide) et le titre ne saute pas",
+      "ok": true,
+      "detail": "{\"états\": [{\"t\": 0, \"s\": \"page:Argent\"}, {\"t\": 42, \"s\": \"squelette:Journal\"}, {\"t\": 348, \"s\": \"page:Journal\"}], \"saut\": [0, 0]}"
+    },
+    {
+      "name": "changement de section (page prête) : aucune animation d'entrée du contenu (le trait d'attente et le squelette seuls)",
+      "ok": true,
+      "detail": "[\"div.nav-progress::before · keyframes nav-done 190ms\", \"div.nav-progress::before · keyframes nav-run 8000ms\", \"div.nav-progress::before · keyframes nav-show 120ms\", \"span · keyframes adm-wait-pulse 1200ms\"]"
+    },
+    {
+      "name": "changement de section (page prête) : aucun décalage de mise en page hors geste",
+      "ok": true,
+      "detail": "{\"hors geste\": 0, \"après un geste\": 0}"
+    },
+    {
+      "name": "changement de section (page lente (700 ms)) : la ligne s'allume à l'appui, avant que la page parte",
+      "ok": true,
+      "detail": "{\"lit\": true, \"fond\": \"oklab(0.209999 -0.00000223517 -0.00899462 / 0.6)\", \"url\": \"/admin/argent\"}"
+    },
+    {
+      "name": "changement de section (page lente (700 ms)) : le contenu ne clignote pas (jamais vide) et le titre ne saute pas",
+      "ok": true,
+      "detail": "{\"états\": [{\"t\": 0, \"s\": \"page:Argent\"}, {\"t\": 561, \"s\": \"squelette:Journal\"}, {\"t\": 868, \"s\": \"page:Journal\"}], \"saut\": [0, 0]}"
+    },
+    {
+      "name": "changement de section (page lente (700 ms)) : aucune animation d'entrée du contenu (le trait d'attente et le squelette seuls)",
+      "ok": true,
+      "detail": "[\"div.nav-progress::before · keyframes nav-done 190ms\", \"div.nav-progress::before · keyframes nav-run 8000ms\", \"div.nav-progress::before · keyframes nav-show 120ms\", \"span · keyframes adm-wait-pulse 1200ms\"]"
+    },
+    {
+      "name": "changement de section (page lente (700 ms)) : aucun décalage de mise en page hors geste",
+      "ok": true,
+      "detail": "{\"hors geste\": 0, \"après un geste\": 0}"
+    },
+    {
+      "name": "page lente : le trait d'attente paraît (après 150 ms), en transform et opacity, sans rien décaler",
+      "ok": true,
+      "detail": "[\"div.nav-progress::before · keyframes nav-done 190ms\", \"div.nav-progress::before · keyframes nav-run 8000ms\", \"div.nav-progress::before · keyframes nav-show 120ms\"]"
+    },
+    {
+      "name": "changement de section : la réponse à l'appui tient dans une image (16.7 ms, médiane de 5)",
+      "ok": true,
+      "detail": "{\"médiane\": {\"LayoutDuration\": 0.1, \"RecalcStyleDuration\": 2.1, \"ScriptDuration\": 1.5, \"LayoutCount\": 1, \"work\": 3.7}, \"les passages\": [3.1, 3.7, 3.7, 3.8, 5.8]}"
+    },
+    {
+      "name": "Comptes : J et K seuls parcourent toujours le registre",
+      "ok": true,
+      "detail": "curseur 0 → 1 → 0"
+    },
+    {
+      "name": "Comptes chargée en direct : G puis J ouvre le Journal, le curseur du registre ne bouge pas",
+      "ok": true,
+      "detail": "/admin/journal · 0 déplacement(s) du curseur"
+    },
+    {
+      "name": "accord armé : la touche suivante appartient à la barre (G puis X ne déplace rien), G oublié rend J au registre",
+      "ok": true,
+      "detail": "G X : 0 déplacement · G … J : curseur 1"
+    },
+    {
+      "name": "fiche (1440) : elle entre en transform et opacity, à 190 ms sur la courbe des tokens (la famille de la feuille)",
+      "ok": false,
+      "detail": "[\"opacity\", \"transform\"] · [200] ms"
+    },
+    {
+      "name": "fiche (1440) : fermée d'un coup (la sortie ne dure pas plus que l'entrée), le focus revient à la ligne d'origine",
+      "ok": true,
+      "detail": "fermée True · sortie [] · focus la ligne d’origine"
+    },
+    {
+      "name": "fiche (1440) : le fond ne défile pas, ni à l'ouverture ni à la fermeture ; aucun décalage hors geste",
+      "ok": true,
+      "detail": "{\"défilement\": [0, 0, 0], \"décalages\": {\"hors geste\": 0, \"après un geste\": 0.5263}}"
+    },
+    {
+      "name": "fiche : passer à la ligne suivante au clavier (J) ne rejoue pas l'entrée (le même élément, aucune animation)",
+      "ok": true,
+      "detail": "même élément True · []"
+    },
+    {
+      "name": "fiche (390) : elle entre en transform et opacity, à 190 ms sur la courbe des tokens (la famille de la feuille)",
+      "ok": false,
+      "detail": "[\"opacity\", \"transform\"] · [200] ms"
+    },
+    {
+      "name": "fiche (390) : fermée d'un coup (la sortie ne dure pas plus que l'entrée), le focus revient à la ligne d'origine",
+      "ok": true,
+      "detail": "fermée True · sortie [] · focus la ligne d’origine"
+    },
+    {
+      "name": "fiche (390) : le fond ne défile pas, ni à l'ouverture ni à la fermeture ; aucun décalage hors geste",
+      "ok": true,
+      "detail": "{\"défilement\": [120, 120, 120], \"décalages\": {\"hors geste\": 0, \"après un geste\": 0}}"
+    },
+    {
+      "name": "bulle du rail : la première arrive en fondu (120 ms, opacité seule), la suivante est là aussitôt",
+      "ok": true,
+      "detail": "{\"première\": [\"div.adm-tip · transition opacity 120ms cubic-bezier(0.22, 1, 0.36, 1)\"], \"suivante\": [], \"dit\": \"IA, 17 travaux en échec ou bloqués G I\"}"
+    },
+    {
+      "name": "bulle du rail : la sortie ne dure pas plus que l'entrée",
+      "ok": true,
+      "detail": "[\"div.adm-tip · transition opacity 120ms cubic-bezier(0.22, 1, 0.36, 1)\", \"div.adm-tip · transition visibility 0ms +120ms ease\"]"
+    },
+    {
+      "name": "déclaré : aucune transition sur une propriété de mise en page, aucun `all`",
+      "ok": false,
+      "detail": ".acc-row (background); .acc-view (background)"
+    },
+    {
+      "name": "déclaré : chaque durée est celle d'un token (80, 120, 180 ou 190 ms)",
+      "ok": false,
+      "detail": ".acc-panel (transform 200ms); .acc-panel (opacity 200ms)"
+    },
+    {
+      "name": "registre : une ligne ne porte aucune transition (le curseur du clavier répond d'un coup, le survol aussi)",
+      "ok": false,
+      "detail": ".acc-row : background 120ms"
+    },
+    {
+      "name": "mouvement réduit : aucun déplacement (aucune transition de transform de plus de 1 ms), aucune pulsation en boucle",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mouvement réduit : aucun fondu de plus de 120 ms",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mouvement réduit : les fondus courts restent (120 ms, couleur ou opacité), élément par élément",
+      "ok": false,
+      "detail": "sans fondu : ['.adm-row', '.adm-row > .adm-row-bg::before', '.adm-row > svg', '.adm-anc', '.adm-side-toggle', '.adm-tip', '.acc-view', '.acc-sort', '.acc-panel', '.adm-treat-row', '.adm-bar-link', '.adm-bar-ico', '.adm-head-search', '.adm-chip', '.adm-scrim', '.adm-sheet', '.adm-sheet .adm-row', '.adm-sheet .adm-row > svg'] · absents : []"
+    },
+    {
+      "name": "mouvement réduit : le repli au clic est immédiat (barre et contenu en place dans la même image), rien ne glisse",
+      "ok": false,
+      "detail": "{\"barre\": [0, 0], \"contenu\": [228, 228], \"en cours\": [\"a.adm-brand-row · transition scrollbar-color 0ms ease\", \"a.adm-row · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"a.adm-row::after · transition scrollbar-color 0ms ease\", \"a.adm-row::after · transition width 0ms ease\", \"button.adm-row.adm-me · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"button.adm-row.adm-me::after · transition scrollbar-color 0ms ease\", \"button.adm-row.adm-me::after · transition width 0ms ease\", \"button.adm-row.apal-open::after · transition scrollbar-color 0ms ease\", \"button.adm-row.apal-open::after · transition width 0ms ease\", \"button.adm-side-toggle · transition background-color 0ms ease\", \"button.adm-side-toggle · transition color 0ms ease\", \"button.adm-side-toggle · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"circle · transition scrollbar-color 0ms ease\", \"defs · transition scrollbar-color 0ms ease\", \"div.adm-side-clip · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"div.adm-side-foot · transition scrollbar-color 0ms ease\", \"div.adm-side-in · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"div.adm-wrap · transition margin-left 0ms ease\", \"hr.adm-side-rule · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"i.adm-row-bg · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"i.adm-row-bg::before · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"i.p · transition transform 0ms cubic-bezier(0.22, 1, 0.36, 1)\", \"kbd · transition opacity 0ms linear\", \"mask · transition scrollbar-color 0ms ease\", \"nav.adm-side-list · transition scrollbar-color 0ms ease\", \"path · transition color 0ms ease\", \"path · transition scrollbar-color 0ms ease\", \"rect · transition color 0ms ease\", \"rect · transition scrollbar-color 0ms ease\", \"span · transition scrollbar-color 0ms ease\", \"span.adm-badge.at-corner · transition opacity 0ms linear\", \"span.adm-badge.at-end · transition opacity 0ms linear\", \"span.adm-lab · transition opacity 0ms linear\", \"span.avatar · transition scrollbar-color 0ms ease\", \"svg · transition color 0ms ease\", \"svg · transition scrollbar-color 0ms ease\"]}"
+    },
+    {
+      "name": "mouvement réduit : la fiche ne glisse pas, elle arrive en fondu court",
+      "ok": false,
+      "detail": "{\"x\": 0, \"opacity\": 1, \"scroll\": 0} · []"
+    },
+    {
+      "name": "mouvement réduit : la feuille « Plus » ne monte pas, elle arrive en fondu court avec son voile",
+      "ok": false,
+      "detail": "décalage 401.8 · [('adm-scrim', 'opacity', 0), ('adm-sheet', 'transform', 0)]"
+    },
+    {
+      "name": "aucune erreur console sur tout le parcours",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "measures": {
+    "pliage au clic · ce qui s'anime": [
+      "a.adm-row · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "button.adm-row.adm-me · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "button.adm-side-toggle · transition background-color 120ms ease",
+      "button.adm-side-toggle · transition color 120ms ease",
+      "button.adm-side-toggle · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "div.adm-side-clip · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "div.adm-side-in · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "hr.adm-side-rule · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "i.adm-row-bg · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "i.adm-row-bg::before · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "i.p · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "kbd · transition opacity 120ms linear",
+      "span.adm-badge.at-corner · transition opacity 120ms linear",
+      "span.adm-badge.at-end · transition opacity 120ms linear",
+      "span.adm-lab · transition opacity 120ms linear"
+    ],
+    "pliage au clic · trajet (0, 30, 60, 95, 130, 160, 190 ms)": {
+      "repos": {
+        "clip": 0,
+        "edge": 222,
+        "wrap": 228,
+        "margin": 228,
+        "under": 0,
+        "gap": 6,
+        "over": 0
+      },
+      "bord de la barre": [
+        222,
+        130,
+        86.1,
+        68.2,
+        63.1,
+        62.1,
+        62
+      ],
+      "bord du contenu": [
+        68,
+        68,
+        68,
+        68,
+        68,
+        68,
+        68
+      ],
+      "contenu sous la barre (px)": [
+        154,
+        62,
+        18.1,
+        0.2,
+        0,
+        0,
+        0
+      ],
+      "écart barre-contenu (px)": [
+        -154,
+        -62,
+        -18.1,
+        -0.2,
+        4.9,
+        5.9,
+        6
+      ],
+      "marge calculée": [
+        68
+      ],
+      "débordement": 0
+    },
+    "pliage au clic · second geste à 70 ms": {
+      "avant": {
+        "clip": -143.4,
+        "edge": 78.6,
+        "wrap": 68,
+        "margin": 68,
+        "under": 10.6,
+        "gap": -10.6,
+        "over": 0
+      },
+      "après": {
+        "clip": -143.4,
+        "edge": 78.6,
+        "wrap": 228,
+        "margin": 228,
+        "under": 0,
+        "gap": 149.4,
+        "over": 0
+      },
+      "retour": [
+        "a.adm-row · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "button.adm-row.adm-me · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "button.adm-side-toggle · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "div.adm-side-clip · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "div.adm-side-in · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "hr.adm-side-rule · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "i.adm-row-bg · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "i.adm-row-bg::before · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "i.p · transition transform 170ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "kbd · transition opacity 70ms linear",
+        "span.adm-badge.at-corner · transition opacity 70ms linear",
+        "span.adm-badge.at-end · transition opacity 70ms linear",
+        "span.adm-lab · transition opacity 70ms linear"
+      ],
+      "fin": {
+        "clip": 0,
+        "edge": 222,
+        "wrap": 228,
+        "margin": 228,
+        "under": 0,
+        "gap": 6,
+        "over": 0
+      }
+    },
+    "pliage au clic · décalages de mise en page": {
+      "hors geste": 0,
+      "après un geste": 0.2117
+    },
+    "⌘\\ tenue (une frappe, trois répétitions) · changements d'état": 4,
+    "pliage au clic · fil principal (ms sur 600 ms, médiane de 5)": {
+      "médiane": {
+        "LayoutDuration": 0.7,
+        "RecalcStyleDuration": 4.1,
+        "ScriptDuration": 1.8,
+        "LayoutCount": 3,
+        "work": 6.6
+      },
+      "les passages": [
+        5.9,
+        6.4,
+        6.6,
+        7.0,
+        8.5
+      ]
+    },
+    "feuille « Plus » · ouverture": [
+      "div.adm-scrim · transition opacity 190ms linear",
+      "div.adm-sheet · transition transform 180ms cubic-bezier(0.22, 1, 0.36, 1)"
+    ],
+    "feuille « Plus » · fermeture": [
+      "div.adm-scrim · transition opacity 190ms linear",
+      "div.adm-scrim · transition visibility 0ms +190ms ease",
+      "div.adm-sheet · transition transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "div.adm-sheet · transition visibility 0ms +190ms ease"
+    ],
+    "feuille « Plus » · trajet à l'ouverture (0, 40, 80, 130, 190 ms)": {
+      "décalage vertical": [
+        401.8,
+        113.5,
+        23.9,
+        1.8,
+        0
+      ],
+      "voile": [
+        0,
+        0.21100000000000002,
+        0.42100000000000004,
+        0.684,
+        1
+      ],
+      "hauteur": 402
+    },
+    "feuille « Plus » · second geste à 70 ms": {
+      "avant": 36.1,
+      "après": 36.1,
+      "retour": [
+        "div.adm-scrim · transition opacity 70ms linear",
+        "div.adm-scrim · transition visibility 0ms +190ms ease",
+        "div.adm-sheet · transition transform 173ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "div.adm-sheet · transition visibility 0ms +190ms ease"
+      ]
+    },
+    "feuille « Plus » · fil principal à l'ouverture (ms sur 600 ms, médiane de 5)": {
+      "médiane": {
+        "LayoutDuration": 0.2,
+        "RecalcStyleDuration": 1.0,
+        "ScriptDuration": 1.5,
+        "LayoutCount": 3,
+        "work": 2.7
+      },
+      "les passages": [
+        1.6,
+        2.0,
+        2.7,
+        5.1,
+        13.2
+      ]
+    },
+    "palette · ouverture, liste, fermeture": {
+      "animations vues": [],
+      "touche → palette dans la page (ms)": 76.6,
+      "décalages": {
+        "hors geste": 0,
+        "après un geste": 0
+      }
+    },
+    "palette · fil principal à l'ouverture (ms sur 400 ms, médiane de 5)": {
+      "médiane": {
+        "LayoutDuration": 0.2,
+        "RecalcStyleDuration": 0.5,
+        "ScriptDuration": 1.3,
+        "LayoutCount": 2,
+        "work": 2.0
+      },
+      "les passages": [
+        1.9,
+        1.9,
+        2.0,
+        2.2,
+        2.3
+      ]
+    },
+    "changement de section": {
+      "page prête": {
+        "allumée à l'appui": {
+          "lit": true,
+          "fond": "oklab(0.209999 -0.00000223517 -0.00899462 / 0.6)",
+          "url": "/admin/argent"
+        },
+        "états du contenu": [
+          {
+            "t": 0,
+            "s": "page:Argent"
+          },
+          {
+            "t": 42,
+            "s": "squelette:Journal"
+          },
+          {
+            "t": 348,
+            "s": "page:Journal"
+          }
+        ],
+        "images sans titre": 0,
+        "saut du titre (px)": [
+          0,
+          0
+        ],
+        "animations dans le contenu": [
+          "div.nav-progress::before · keyframes nav-done 190ms",
+          "div.nav-progress::before · keyframes nav-run 8000ms",
+          "div.nav-progress::before · keyframes nav-show 120ms",
+          "span · keyframes adm-wait-pulse 1200ms"
+        ],
+        "décalages": {
+          "hors geste": 0,
+          "après un geste": 0
+        }
+      },
+      "page lente (700 ms)": {
+        "allumée à l'appui": {
+          "lit": true,
+          "fond": "oklab(0.209999 -0.00000223517 -0.00899462 / 0.6)",
+          "url": "/admin/argent"
+        },
+        "états du contenu": [
+          {
+            "t": 0,
+            "s": "page:Argent"
+          },
+          {
+            "t": 561,
+            "s": "squelette:Journal"
+          },
+          {
+            "t": 868,
+            "s": "page:Journal"
+          }
+        ],
+        "images sans titre": 0,
+        "saut du titre (px)": [
+          0,
+          0
+        ],
+        "animations dans le contenu": [
+          "div.nav-progress::before · keyframes nav-done 190ms",
+          "div.nav-progress::before · keyframes nav-run 8000ms",
+          "div.nav-progress::before · keyframes nav-show 120ms",
+          "span · keyframes adm-wait-pulse 1200ms"
+        ],
+        "décalages": {
+          "hors geste": 0,
+          "après un geste": 0
+        }
+      }
+    },
+    "changement de section · fil principal à l'appui (ms sur 300 ms, médiane de 5)": {
+      "médiane": {
+        "LayoutDuration": 0.1,
+        "RecalcStyleDuration": 2.1,
+        "ScriptDuration": 1.5,
+        "LayoutCount": 1,
+        "work": 3.7
+      },
+      "les passages": [
+        3.1,
+        3.7,
+        3.7,
+        3.8,
+        5.8
+      ]
+    },
+    "G puis J sur Comptes chargée en direct": {
+      "arrivé au Journal": true,
+      "déplacements du curseur du registre": 0,
+      "curseur si resté": null,
+      "G puis X": 0,
+      "G oublié puis J": 1
+    },
+    "fiche d'un compte (1440) · entrée": [
+      "aside.acc-panel · transition opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "aside.acc-panel · transition transform 200ms cubic-bezier(0.22, 1, 0.36, 1)"
+    ],
+    "fiche d'un compte (1440) · trajet (0, 40, 80, 130, 190 ms), sortie, focus, défilement": {
+      "décalage": [
+        24,
+        7.8,
+        2,
+        0.2,
+        0
+      ],
+      "opacité": [
+        0,
+        0.67,
+        0.92,
+        0.99,
+        1
+      ],
+      "sortie": [],
+      "ligne suivante fiche ouverte (J)": [],
+      "même élément": true,
+      "focus rendu à": "la ligne d’origine",
+      "origine": "la ligne d’origine",
+      "défilement": [
+        0,
+        0,
+        0
+      ],
+      "décalages": {
+        "hors geste": 0,
+        "après un geste": 0.5263
+      }
+    },
+    "fiche d'un compte (390) · entrée": [
+      "aside.acc-panel · transition opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)",
+      "aside.acc-panel · transition transform 200ms cubic-bezier(0.22, 1, 0.36, 1)"
+    ],
+    "fiche d'un compte (390) · trajet (0, 40, 80, 130, 190 ms), sortie, focus, défilement": {
+      "décalage": [
+        24,
+        7.8,
+        2,
+        0.2,
+        0
+      ],
+      "opacité": [
+        0,
+        0.67,
+        0.92,
+        0.99,
+        1
+      ],
+      "sortie": [],
+      "ligne suivante fiche ouverte (J)": [],
+      "même élément": true,
+      "focus rendu à": "la ligne d’origine",
+      "origine": "la ligne d’origine",
+      "défilement": [
+        120,
+        120,
+        120
+      ],
+      "décalages": {
+        "hors geste": 0,
+        "après un geste": 0
+      }
+    },
+    "bulle du rail": {
+      "première": [
+        "div.adm-tip · transition opacity 120ms cubic-bezier(0.22, 1, 0.36, 1)"
+      ],
+      "suivante": [],
+      "sortie": [
+        "div.adm-tip · transition opacity 120ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "div.adm-tip · transition visibility 0ms +120ms ease"
+      ]
+    },
+    "déclaré, élément par élément (mouvement normal)": [
+      ".adm-side-bg .p : transform 190ms",
+      ".adm-side-clip : transform 190ms",
+      ".adm-side-in : transform 190ms",
+      ".adm-lab : opacity 120ms",
+      ".adm-row : color 120ms",
+      ".adm-row > .adm-row-bg : transform 190ms",
+      ".adm-row > .adm-row-bg::before : transform 190ms, background-color 120ms",
+      ".adm-row > svg : color 120ms, transform 80ms",
+      ".adm-row.apal-open kbd : opacity 120ms",
+      ".adm-side-rule : transform 190ms",
+      ".adm-badge : opacity 120ms",
+      ".adm-subs : opacity 120ms, visibility 0ms",
+      ".adm-anc : background-color 120ms, color 120ms",
+      ".adm-subs ~ .adm-row : transform 190ms, color 120ms",
+      ".adm-side-foot > .adm-row : transform 190ms, color 120ms",
+      ".adm-side-toggle : transform 190ms, background-color 120ms, color 120ms",
+      ".adm-tip : opacity 120ms, visibility 0ms +120ms",
+      ".hs-confirm : all 0ms · animation hs-open 120ms ×1",
+      ".acc-row : background 120ms",
+      ".acc-view : color 120ms, border-color 120ms, background 120ms",
+      ".acc-sort : color 120ms",
+      ".acc-panel : transform 200ms, opacity 200ms",
+      ".acc-skeleton span : all 0ms · animation acc-pulse 1200ms ×infinite",
+      ".adm-treat-row : opacity 190ms, transform 190ms",
+      ".adm-wait span : absent",
+      ".adm-bar-link : color 120ms",
+      ".adm-bar-ico : background-color 120ms",
+      ".adm-bar-ico svg : transform 80ms",
+      ".adm-head-search : background-color 120ms, color 120ms, transform 80ms",
+      ".adm-chip : color 120ms, border-color 120ms, background-color 120ms",
+      ".adm-scrim : opacity 190ms, visibility 0ms +190ms",
+      ".adm-sheet : transform 190ms, visibility 0ms +190ms",
+      ".adm-sheet .adm-row : color 120ms",
+      ".adm-sheet .adm-row > svg : color 120ms, transform 80ms"
+    ],
+    "déclaré, élément par élément (mouvement réduit)": [
+      ".adm-side-bg .p : transform 0.01ms",
+      ".adm-side-clip : transform 0.01ms",
+      ".adm-side-in : transform 0.01ms",
+      ".adm-lab : opacity 0.01ms",
+      ".adm-row : color 0.01ms",
+      ".adm-row > .adm-row-bg : transform 0.01ms",
+      ".adm-row > .adm-row-bg::before : transform 0.01ms, background-color 0.01ms",
+      ".adm-row > svg : color 0.01ms, transform 0.01ms",
+      ".adm-row.apal-open kbd : opacity 0.01ms",
+      ".adm-side-rule : transform 0.01ms",
+      ".adm-badge : opacity 0.01ms",
+      ".adm-subs : opacity 0.01ms, visibility 0.01ms",
+      ".adm-anc : background-color 0.01ms, color 0.01ms",
+      ".adm-subs ~ .adm-row : transform 0.01ms, color 0.01ms",
+      ".adm-side-foot > .adm-row : transform 0.01ms, color 0.01ms",
+      ".adm-side-toggle : transform 0.01ms, background-color 0.01ms, color 0.01ms",
+      ".adm-tip : opacity 0.01ms, visibility 0.01ms +120ms",
+      ".hs-confirm : all 0.01ms",
+      ".acc-row : background 0.01ms",
+      ".acc-view : color 0.01ms, border-color 0.01ms, background 0.01ms",
+      ".acc-sort : color 0.01ms",
+      ".acc-panel : aucune transition",
+      ".acc-skeleton span : all 0.01ms",
+      ".adm-treat-row : opacity 0.01ms, transform 0.01ms",
+      ".adm-wait span : absent",
+      ".adm-bar-link : color 0.01ms",
+      ".adm-bar-ico : background-color 0.01ms",
+      ".adm-bar-ico svg : transform 0.01ms",
+      ".adm-head-search : background-color 0.01ms, color 0.01ms, transform 0.01ms",
+      ".adm-chip : color 0.01ms, border-color 0.01ms, background-color 0.01ms",
+      ".adm-scrim : opacity 0.01ms, visibility 0.01ms +190ms",
+      ".adm-sheet : transform 0.01ms, visibility 0.01ms +190ms",
+      ".adm-sheet .adm-row : color 0.01ms",
+      ".adm-sheet .adm-row > svg : color 0.01ms, transform 0.01ms"
+    ]
+  }
+}

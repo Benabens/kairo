@@ -59,12 +59,57 @@ function subscribeSide(cb: () => void): () => void {
   return () => window.removeEventListener(SIDE_EVENT, cb);
 }
 
-/** Pose l'état sur <html>. `instant` : sans glissement (clavier, arrivée dans l'admin). */
+/** Le glissement de la colonne de contenu en cours, s'il y en a un (un seul à la fois). */
+let glide: Animation | null = null;
+
+/**
+ * Pose l'état sur <html>. `instant` : sans glissement (clavier, arrivée dans l'admin).
+ *
+ * À la souris, la colonne de contenu suit la barre : sa marge change une seule fois (une mise en page),
+ * puis la page rejoint sa place en `transform` (FLIP), au pas de la barre. Durée et courbe sont lues sur la
+ * transition de la barre elle-même, donc sur les tokens, et raccourcies comme elle quand un second geste
+ * la retourne en route : le départ se fait de la place à l'écran, sans saut. Sans ce glissement, le
+ * contenu passait sous la barre le temps du repli. Rien au repos : l'animation ne laisse aucun transform.
+ * Pas de glissement quand la barre ne glisse pas (clavier, mouvement réduit, rail imposé), ni quand la
+ * fiche d'un compte est ouverte : elle est `position: fixed` dans la colonne, un transform sur son
+ * ancêtre la ré-ancrerait le temps du trajet. Ouverte en route, elle arrête le glissement.
+ */
 function applySide(collapsed: boolean, instant: boolean): void {
   const el = root();
+  const wrap = document.querySelector<HTMLElement>(".adm-shell > .adm-wrap");
+  const page = wrap?.querySelector<HTMLElement>(":scope > .adm") ?? wrap;
+  const canGlide = typeof CSSTransition !== "undefined" && typeof wrap?.animate === "function";
+  const column = !instant && canGlide && wrap && page && !wrap.querySelector(".acc-panel") ? { wrap, page } : null;
+  const from = column ? column.page.getBoundingClientRect().left : 0; // la place à l'écran, glissement en cours compris
   if (instant) el.dataset.adminSideInstant = "";
   if (collapsed) el.dataset.adminSide = "collapsed";
   else delete el.dataset.adminSide;
+  glide?.cancel();
+  glide = null;
+  if (column) {
+    const dx = from - column.page.getBoundingClientRect().left; // la mise en page, une fois
+    const barMove = document
+      .querySelector(".adm-side-clip")
+      ?.getAnimations()
+      .find((a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === "transform");
+    const duration = barMove?.effect?.getComputedTiming().duration;
+    if (barMove?.effect && typeof duration === "number" && duration > 1 && Math.abs(dx) >= 1) {
+      const run = column.wrap.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], {
+        duration,
+        easing: barMove.effect.getTiming().easing,
+      });
+      // Une fiche ouverte pendant le trajet : la colonne est rendue avant l'image suivante.
+      const watch = new MutationObserver(() => column.wrap.querySelector(".acc-panel") && run.cancel());
+      watch.observe(column.wrap, { childList: true, subtree: true });
+      const done = () => {
+        watch.disconnect();
+        if (glide === run) glide = null;
+      };
+      run.onfinish = done;
+      run.oncancel = done;
+      glide = run;
+    }
+  }
   window.dispatchEvent(new Event(SIDE_EVENT));
   if (instant) {
     void el.offsetWidth; // l'état est appliqué sans transition avant de les rendre
@@ -256,6 +301,7 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
 
   // ---- Téléphone : la feuille « Plus ». ----
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetKeyed, setSheetKeyed] = useState(false); // ouverte ou fermée au clavier : sans trajet
   const moreRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -268,6 +314,7 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.stopPropagation();
+        setSheetKeyed(true);
         setSheetOpen(false);
         moreRef.current?.focus();
         return;
@@ -304,23 +351,38 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
   }, [pathname, hideTip]);
 
   // ---- Clavier : ⌘\ replie, G puis une lettre mène à une section, « ? » liste les raccourcis. ----
+  // En phase de capture : accord armé, la touche suivante appartient à la barre avant tout écouteur de la
+  // page (sur Comptes, le registre écoute aussi J et K, et s'attache parfois avant, parfois après).
   const armed = useRef<number | null>(null);
+  const held = useRef<string | null>(null); // le `code` de la touche que l'accord vient de prendre : ses répétitions aussi
   useEffect(() => {
+    const busy = () => Boolean(document.querySelector('[aria-modal="true"]')); // palette ou feuille ouverte
     function onKey(e: KeyboardEvent) {
-      if (e.defaultPrevented) return;
       if (isSidebarShortcut(e, mac)) {
-        if (typingIn(e.target) || !window.matchMedia(SIDEBAR_WIDE).matches) return;
+        if (e.defaultPrevented || typingIn(e.target) || busy() || !window.matchMedia(SIDEBAR_WIDE).matches) return;
         e.preventDefault();
+        if (e.repeat) return; // touche tenue : un seul repli, pas un clignotement
         hideTip();
         setSide(!readCollapsed(), true);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // Une saisie ou une fenêtre ouverte (palette, feuille) garde ses touches.
-      if (typingIn(e.target) || document.querySelector('[aria-modal="true"]')) {
+      // Une saisie, une fenêtre ouverte, ou une touche déjà prise par un écouteur de capture placé avant
+      // celui-ci : l'accord tombe.
+      if (e.defaultPrevented || typingIn(e.target) || busy()) {
         armed.current = null;
+        held.current = null;
         return;
       }
+      // Touche tenue : ses répétitions n'arment ni ne finissent un accord ; celles de la touche que
+      // l'accord vient de prendre restent à la barre (`code` : relâcher Maj en route ne change rien).
+      if (e.repeat) {
+        if (held.current !== e.code) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      held.current = null;
       if (e.key === "?") {
         e.preventDefault();
         openAdminShortcuts();
@@ -329,13 +391,15 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
       if (e.key.length !== 1) return; // Maj seule, flèches : l'accord tient
       const next = goChord(armed.current, e.key, Date.now());
       armed.current = next.armedAt;
-      if (next.go) {
+      if (next.taken) {
         e.preventDefault();
-        router.push(ADMIN_HREF[next.go]);
+        e.stopPropagation(); // pas seulement preventDefault : tous les écouteurs de page ne le regardent pas
+        held.current = e.code;
       }
+      if (next.go) router.push(ADMIN_HREF[next.go]);
     }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [mac, router, hideTip]);
 
   const sectionRow = (e: AdminNavEntry, inSheet = false) => {
@@ -534,7 +598,10 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
           aria-haspopup="dialog"
           aria-controls={SHEET_ID}
           aria-label={more ? `Plus, ${more.text}` : "Plus"}
-          onClick={() => setSheetOpen((v) => !v)}
+          onClick={(e) => {
+            setSheetKeyed(e.detail === 0); // Entrée ou Espace sur le bouton : `detail` vaut 0
+            setSheetOpen((v) => !v);
+          }}
         >
           <span className="adm-bar-ico" aria-hidden="true">
             <Icon name="more" size={20} />
@@ -544,7 +611,16 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
         </button>
       </nav>
 
-      <div className="adm-scrim" data-open={sheetOpen} aria-hidden="true" onClick={() => setSheetOpen(false)} />
+      <div
+        className="adm-scrim"
+        data-open={sheetOpen}
+        data-instant={sheetKeyed ? "" : undefined}
+        aria-hidden="true"
+        onClick={() => {
+          setSheetKeyed(false);
+          setSheetOpen(false);
+        }}
+      />
       {/* Suivre un lien ferme la feuille, même vers la section déjà ouverte (le chemin ne change pas). */}
       <div
         className="adm-sheet"
@@ -554,8 +630,11 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
         aria-modal={sheetOpen ? "true" : undefined}
         aria-label="Plus"
         data-open={sheetOpen}
+        data-instant={sheetKeyed ? "" : undefined}
         onClick={(e) => {
-          if (e.target instanceof Element && e.target.closest("a[href]")) setSheetOpen(false);
+          if (!(e.target instanceof Element && e.target.closest("a[href]"))) return;
+          setSheetKeyed(e.detail === 0);
+          setSheetOpen(false);
         }}
       >
         <nav className="adm-sheet-nav" aria-label="Autres sections">
