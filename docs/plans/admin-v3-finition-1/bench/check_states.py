@@ -18,7 +18,7 @@ le trait d'attente au-delà de 1600 px ; la garde (404) ; les gestes (la page es
 
 L'étape « gestes » se lance aussi SEULE contre une app qui vient de démarrer (KAIRO_STATES_PHASES=gestes) : le
 premier geste y est à froid, serveur compris. C'est ainsi que « Rendre l'accès » se figeait.
-Captures (png, converties en webp par `captures.sh`) et rapport dans KAIRO_BENCH_OUT.
+Captures (png ; celles du dépôt sont converties par `cwebp -q 82`) et rapport dans KAIRO_BENCH_OUT.
 KAIRO_STATES_PHASES=plein,squelette,rate,fiche,large,garde,gestes,vide choisit les étapes (toutes par défaut).
 """
 
@@ -125,11 +125,12 @@ def hold() -> subprocess.Popen:
 
 
 SLOW_ON = """do $$ declare r record; pass text; begin
-  for r in select oid, proname, oid::regprocedure as sig, pronargs, pg_get_function_arguments(oid) as args, pg_get_function_result(oid) as ret
+  for r in select oid, proname, oid::regprocedure as sig, pronargs, proretset, pg_get_function_arguments(oid) as args, pg_get_function_result(oid) as ret
            from pg_proc where pronamespace = 'public'::regnamespace and proname in (%s) loop
     select coalesce(string_agg('$' || i, ', ' order by i), '') into pass from generate_series(1, r.pronargs) i;
     execute format('alter function %%s rename to %%I', r.sig, r.proname || '_lent');
-    execute format('create function public.%%I(%%s) returns %%s language plpgsql as $f$ begin perform pg_sleep(%s); return public.%%I(%%s); end $f$', r.proname, r.args, r.ret, r.proname || '_lent', pass);
+    execute format('create function public.%%I(%%s) returns %%s language plpgsql as $f$ begin perform pg_sleep(%s); return %%s public.%%I(%%s); end $f$',
+                   r.proname, r.args, r.ret, case when r.proretset then 'query select * from' else '' end, r.proname || '_lent', pass);
   end loop; end $$;"""
 SLOW_OFF = """do $$ declare r record; begin
   for r in select p.oid::regprocedure as slow, o.oid::regprocedure as sig, p.proname as name from pg_proc p join pg_proc o

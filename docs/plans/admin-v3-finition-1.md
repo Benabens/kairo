@@ -123,20 +123,19 @@ Lecture : ✓ juste, à garder · ✗ manque ou faux · ~ existe sous une forme 
 
 - Un squelette montre ce qui est déjà vrai (titre de page, titres de section, en-têtes de colonnes) et ne
   remplace par des barres que ce qui vient de la base : les titres ne bougent pas quand la page arrive.
-- Les barres n'apparaissent qu'après 150 ms (`animation-delay`, aucune minuterie) : une page rapide ne
+- Les barres n'apparaissent qu'après 190 ms (`animation-delay`, jeton `--t-med`, aucune minuterie) : une page rapide ne
   montre jamais de squelette. La pulsation est la seule animation ajoutée, coupée en mouvement réduit.
-- Pour capturer un squelette, le banc ralentit la base (un verrou sur la table que lit la page, relâché
-  après un délai) ; pour une lecture ratée, il retire le droit d'exécuter la fonction (`revoke execute …
+- Pour capturer un squelette, le banc ralentit la base (d'une section à l'autre, un verrou sur les tables lues ; au
+  chargement direct, les fonctions propres à la page dorment 2,5 s, la vue d'ensemble répond) ; pour une lecture ratée, il retire le droit d'exécuter la fonction (`revoke execute …
   from authenticated`, rendu en `finally`) ; pour le vide, il efface les données du banc, en dernier. Les
   lectures partent du serveur de l'app : une route Playwright ne les voit pas. Le code de l'app n'est pas
   modifié pour ça.
 - La Vue d'ensemble vit dans un groupe de routes, `app/admin/(vue)/` : son `loading.tsx` ne sert alors
   qu'à elle. Posé à la racine de `/admin`, il aurait été le repli de toutes les sections.
-- La mise en page n'attend plus `admin_overview` : elle passe la lecture en cours (une promesse) à
-  `SidebarWithBadges`, qui monte la barre une fois et pose les pastilles à l'arrivée. Premier essai sous
-  `<Suspense>` abandonné à la relecture : le repli et le contenu étaient deux barres, donc la barre était
-  démontée puis remontée à l'arrivée des pastilles (état de survol, de focus et de la feuille « Plus » perdus).
-  La lecture reste unique (`cache()` de React, `loadOverview`) : le budget d'appels mesuré est le même.
+- La mise en page attend `admin_overview` (lue une fois, `cache()`), comme depuis la #271. La reprise 2 du brief (la
+  barre tout de suite, les pastilles ensuite) a été essayée deux fois puis retirée, comme le brief le prévoyait « si
+  ça casse » : sous `<Suspense>`, la barre était démontée puis remontée ; par une promesse, la page restait parfois
+  figée après un geste (section suivante).
 - « Non lu » a une seule règle : `unreadOf` (raté ou pas encore lisible) et `unreadLine` (la phrase), un
   seul composant (`UnreadNote`). `missing` couvre « fonction absente de cette base » et « paiement pas branché ».
 - La place réservée à la phrase de tête est celle de l'état calme (une ligne). Une phrase plus longue
@@ -155,6 +154,35 @@ Lecture : ✓ juste, à garder · ✗ manque ou faux · ~ existe sous une forme 
   squelette n'écrit que ce qui sera vrai dans tous les cas : la phrase de la palette d'IA, affichée seulement
   s'il y a des travaux à rejouer, n'y est pas.
 - Au téléphone, le banc capture à la hauteur du document : la barre du bas (fixe) se pose en bas de l'image.
+
+## « Rendre l'accès » figé : la cause, les mesures
+
+Sur Support, après « Rendre l'accès », la ligne du compte restait parfois à l'écran alors que l'écriture était faite.
+L'action serveur finit par `refreshAdmin()` (`revalidatePath`) : sa réponse apporte déjà la page à jour. L'écran
+demandait EN PLUS `router.refresh()`. Deux remplacements complets de la page s'empilaient, et React/Next restait
+parfois sur l'ancien affichage, les deux réponses étant pourtant arrivées entières et à jour. Le défaut dormait aussi
+sur `main` ; la promesse passée à la barre par ce lot le rendait fréquent.
+
+| Variante | Geste figé, processeur ×1 | ×4 | Deux relectures empilées exprès, ×1 | ×4 |
+|---|---|---|---|---|
+| Ce lot avant correctif (promesse + `router.refresh()`) | 3 / 20 | 11 / 20 | (non mesuré) | (non mesuré) |
+| `main` (aba017d3) | 1 / 20 | 0 / 20 | 0 / 40 | 0 / 40 |
+| Pastilles attendues, `router.refresh()` gardé | 1 / 20 | 0 / 20 | 0 / 40 | 0 / 40 |
+| Promesse, sans `router.refresh()` | 0 / 40 | 0 / 40 | 5 / 40 | 9 / 40 |
+| Promesse + `startTransition` | (non mesuré) | (non mesuré) | 6 / 40 | 6 / 40 |
+
+**Correctif** : les deux causes retirées. `router.refresh()` en double supprimé (`support-sections.tsx`,
+`admin-palette.tsx`) ; la mise en page attend les pastilles. Les autres gestes (suspendre ou rendre l'accès depuis la
+fiche, interrupteurs, rejeu par la palette) passent par la même action et une seule relecture : vérifiés au banc, étape
+« gestes ». « Offrir des mois » suit le même chemin dans le code, mais demande Stripe : non joué au banc.
+
+## Restes de la finition 2 repris ici
+
+- **Fiche d'un compte** : aucune entrée quand la page s'ouvre sur son adresse (`data-entry="still"`) ; fermée à la
+  souris ou au doigt, elle sort en 180 ms (`--t-modal`, `data-leaving`, `inert`) et se laisse rouvrir en route ; au
+  clavier et en mouvement réduit, elle disparaît aussitôt. Aucune minuterie : la fin de la sortie est celle du CSS.
+- **Trait d'attente** (`.adm-progress`) : sorti de la colonne, il glisse avec le fond de la barre (même durée, même
+  courbe). Mesuré à 1920 px : écart constant pendant les 160 px du trajet.
 
 ## État
 

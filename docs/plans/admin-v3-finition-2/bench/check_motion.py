@@ -646,7 +646,7 @@ def section_checks(page: Page) -> None:
         page.wait_for_timeout(250)
         mark = shift_mark(page)
         page.evaluate(NAV_WATCH)
-        page.evaluate("window.__m.watch('.adm-wrap')")
+        page.evaluate("window.__m.watch('.adm-wrap, .adm-progress')")
         page.mouse.down()
         lit = page.evaluate("(() => { const a = [...document.querySelectorAll('.adm-side-list a.adm-row')].find((x) => x.getAttribute('href') === '/admin/journal'); return { lit: a.classList.contains('is-lit'), fond: getComputedStyle(a.querySelector('.adm-row-bg'), '::before').backgroundColor, url: location.pathname }; })()")
         page.mouse.up()

@@ -1,0 +1,2633 @@
+{
+  "checks": [
+    {
+      "name": "/admin : 3 appels, les mêmes qu’avant (1440)",
+      "ok": true,
+      "detail": "rpc/admin_accounts, rpc/admin_jobs_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin pleine : aucun bloc ne se dit non lu, titre « Vue d’ensemble » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin pleine sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin pleine : aucune pastille « non lu » (1440)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin : décalage de mise en page nul au chargement sans attente (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/comptes : 3 appels, les mêmes qu’avant (1440)",
+      "ok": true,
+      "detail": "rpc/admin_accounts, rpc/admin_accounts_money, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/comptes pleine : aucun bloc ne se dit non lu, titre « Comptes » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes pleine sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes pleine : aucune pastille « non lu » (1440)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/comptes : décalage de mise en page nul au chargement sans attente (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/argent : 2 appels, les mêmes qu’avant (1440)",
+      "ok": true,
+      "detail": "rpc/admin_money_detail, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/argent pleine : aucun bloc ne se dit non lu, titre « Argent » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent pleine sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent pleine : aucune pastille « non lu » (1440)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/argent : décalage de mise en page nul au chargement sans attente (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/ia : 3 appels, les mêmes qu’avant (1440)",
+      "ok": true,
+      "detail": "rpc/admin_ai_detail, rpc/admin_jobs_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/ia pleine : aucun bloc ne se dit non lu, titre « IA » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia pleine sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia pleine : aucune pastille « non lu » (1440)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/ia : décalage de mise en page nul au chargement sans attente (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/sante : 2 appels, les mêmes qu’avant (1440)",
+      "ok": true,
+      "detail": "rpc/admin_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/sante pleine : aucun bloc ne se dit non lu, titre « Santé » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante pleine sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante pleine : aucune pastille « non lu » (1440)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/sante : décalage de mise en page nul au chargement sans attente (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/support : 3 appels, les mêmes qu’avant (1440)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/support pleine : aucun bloc ne se dit non lu, titre « Support » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support pleine sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support pleine : aucune pastille « non lu » (1440)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/support : décalage de mise en page nul au chargement sans attente (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/journal : 2 appels, les mêmes qu’avant (1440)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/journal pleine : aucun bloc ne se dit non lu, titre « Journal » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal pleine sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal pleine : aucune pastille « non lu » (1440)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/journal : décalage de mise en page nul au chargement sans attente (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (1440)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin : squelette vu pendant la lecture, sous le vrai titre, la barre en place (1440)",
+      "ok": true,
+      "detail": "vu après 0.05 s · 22 barres"
+    },
+    {
+      "name": "/admin : `aria-busy` et la phrase du lecteur d’écran (1440)",
+      "ok": true,
+      "detail": "Lecture de la vue d’ensemble…"
+    },
+    {
+      "name": "/admin : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (1440)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin : squelette sans débordement ni texte sous 11 px (1440)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin : CLS = 0 entre le squelette et la page (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin : le titre, le haut de la phrase de tête et la barre ne bougent pas (1440)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin : chaque tête de section du squelette existe dans la page (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin : la première tête de section ne suit que la phrase de tête (1440)",
+      "ok": true,
+      "detail": "écart 0.0 px · phrase de tête +58.3 px"
+    },
+    {
+      "name": "/admin/comptes : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (1440)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/comptes : squelette vu pendant la lecture, sous le vrai titre, la barre en place (1440)",
+      "ok": true,
+      "detail": "vu après 0.06 s · 51 barres"
+    },
+    {
+      "name": "/admin/comptes : `aria-busy` et la phrase du lecteur d’écran (1440)",
+      "ok": true,
+      "detail": "Lecture des comptes…"
+    },
+    {
+      "name": "/admin/comptes : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (1440)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/comptes : squelette sans débordement ni texte sous 11 px (1440)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/comptes : CLS = 0 entre le squelette et la page (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/comptes : le titre, le haut de la phrase de tête et la barre ne bougent pas (1440)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/comptes : chaque tête de section du squelette existe dans la page (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : la première tête de section ne suit que la phrase de tête (1440)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/argent : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (1440)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/argent : squelette vu pendant la lecture, sous le vrai titre, la barre en place (1440)",
+      "ok": true,
+      "detail": "vu après 0.06 s · 52 barres"
+    },
+    {
+      "name": "/admin/argent : `aria-busy` et la phrase du lecteur d’écran (1440)",
+      "ok": true,
+      "detail": "Lecture de l’argent…"
+    },
+    {
+      "name": "/admin/argent : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (1440)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/argent : squelette sans débordement ni texte sous 11 px (1440)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/argent : CLS = 0 entre le squelette et la page (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/argent : le titre, le haut de la phrase de tête et la barre ne bougent pas (1440)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/argent : chaque tête de section du squelette existe dans la page (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent : la première tête de section ne suit que la phrase de tête (1440)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/ia : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (1440)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/ia : squelette vu pendant la lecture, sous le vrai titre, la barre en place (1440)",
+      "ok": true,
+      "detail": "vu après 0.11 s · 42 barres"
+    },
+    {
+      "name": "/admin/ia : `aria-busy` et la phrase du lecteur d’écran (1440)",
+      "ok": true,
+      "detail": "Lecture de l’IA…"
+    },
+    {
+      "name": "/admin/ia : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (1440)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/ia : squelette sans débordement ni texte sous 11 px (1440)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/ia : CLS = 0 entre le squelette et la page (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/ia : le titre, le haut de la phrase de tête et la barre ne bougent pas (1440)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/ia : chaque tête de section du squelette existe dans la page (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia : la première tête de section ne suit que la phrase de tête (1440)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/sante : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (1440)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/sante : squelette vu pendant la lecture, sous le vrai titre, la barre en place (1440)",
+      "ok": true,
+      "detail": "vu après 0.08 s · 40 barres"
+    },
+    {
+      "name": "/admin/sante : `aria-busy` et la phrase du lecteur d’écran (1440)",
+      "ok": true,
+      "detail": "Lecture de l’état du service…"
+    },
+    {
+      "name": "/admin/sante : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (1440)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/sante : squelette sans débordement ni texte sous 11 px (1440)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/sante : CLS = 0 entre le squelette et la page (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/sante : le titre, le haut de la phrase de tête et la barre ne bougent pas (1440)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/sante : chaque tête de section du squelette existe dans la page (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante : la première tête de section ne suit que la phrase de tête (1440)",
+      "ok": true,
+      "detail": "écart 0.1 px · phrase de tête +29.1 px"
+    },
+    {
+      "name": "/admin/support : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (1440)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/support : squelette vu pendant la lecture, sous le vrai titre, la barre en place (1440)",
+      "ok": true,
+      "detail": "vu après 0.08 s · 15 barres"
+    },
+    {
+      "name": "/admin/support : `aria-busy` et la phrase du lecteur d’écran (1440)",
+      "ok": true,
+      "detail": "Lecture du support…"
+    },
+    {
+      "name": "/admin/support : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (1440)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/support : squelette sans débordement ni texte sous 11 px (1440)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/support : CLS = 0 entre le squelette et la page (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/support : le titre, le haut de la phrase de tête et la barre ne bougent pas (1440)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/support : chaque tête de section du squelette existe dans la page (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : la première tête de section ne suit que la phrase de tête (1440)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/journal : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (1440)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/journal : squelette vu pendant la lecture, sous le vrai titre, la barre en place (1440)",
+      "ok": true,
+      "detail": "vu après 0.07 s · 25 barres"
+    },
+    {
+      "name": "/admin/journal : `aria-busy` et la phrase du lecteur d’écran (1440)",
+      "ok": true,
+      "detail": "Lecture du journal…"
+    },
+    {
+      "name": "/admin/journal : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (1440)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/journal : squelette sans débordement ni texte sous 11 px (1440)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/journal : CLS = 0 entre le squelette et la page (1440)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/journal : le titre, le haut de la phrase de tête et la barre ne bougent pas (1440)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/journal : chaque tête de section du squelette existe dans la page (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : la première tête de section ne suit que la phrase de tête (1440)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin : 3 appels, les mêmes qu’avant (390)",
+      "ok": true,
+      "detail": "rpc/admin_accounts, rpc/admin_jobs_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin pleine : aucun bloc ne se dit non lu, titre « Vue d’ensemble » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin pleine sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin pleine : aucune pastille « non lu » (390)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin : décalage de mise en page nul au chargement sans attente (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/comptes : 3 appels, les mêmes qu’avant (390)",
+      "ok": true,
+      "detail": "rpc/admin_accounts, rpc/admin_accounts_money, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/comptes pleine : aucun bloc ne se dit non lu, titre « Comptes » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes pleine sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes pleine : aucune pastille « non lu » (390)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/comptes : décalage de mise en page nul au chargement sans attente (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/argent : 2 appels, les mêmes qu’avant (390)",
+      "ok": true,
+      "detail": "rpc/admin_money_detail, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/argent pleine : aucun bloc ne se dit non lu, titre « Argent » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent pleine sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent pleine : aucune pastille « non lu » (390)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/argent : décalage de mise en page nul au chargement sans attente (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/ia : 3 appels, les mêmes qu’avant (390)",
+      "ok": true,
+      "detail": "rpc/admin_ai_detail, rpc/admin_jobs_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/ia pleine : aucun bloc ne se dit non lu, titre « IA » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia pleine sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia pleine : aucune pastille « non lu » (390)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/ia : décalage de mise en page nul au chargement sans attente (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/sante : 2 appels, les mêmes qu’avant (390)",
+      "ok": true,
+      "detail": "rpc/admin_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/sante pleine : aucun bloc ne se dit non lu, titre « Santé » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante pleine sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante pleine : aucune pastille « non lu » (390)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/sante : décalage de mise en page nul au chargement sans attente (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/support : 3 appels, les mêmes qu’avant (390)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_health, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/support pleine : aucun bloc ne se dit non lu, titre « Support » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support pleine sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support pleine : aucune pastille « non lu » (390)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/support : décalage de mise en page nul au chargement sans attente (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/journal : 2 appels, les mêmes qu’avant (390)",
+      "ok": true,
+      "detail": "rpc/admin_audit_recent, rpc/admin_overview"
+    },
+    {
+      "name": "/admin/journal pleine : aucun bloc ne se dit non lu, titre « Journal » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal pleine sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal pleine : aucune pastille « non lu » (390)",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "/admin/journal : décalage de mise en page nul au chargement sans attente (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (390)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin : squelette vu pendant la lecture, sous le vrai titre, la barre en place (390)",
+      "ok": true,
+      "detail": "vu après 0.08 s · 22 barres"
+    },
+    {
+      "name": "/admin : `aria-busy` et la phrase du lecteur d’écran (390)",
+      "ok": true,
+      "detail": "Lecture de la vue d’ensemble…"
+    },
+    {
+      "name": "/admin : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (390)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin : squelette sans débordement ni texte sous 11 px (390)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin : CLS = 0 entre le squelette et la page (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin : le titre, le haut de la phrase de tête et la barre ne bougent pas (390)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin : chaque tête de section du squelette existe dans la page (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin : la première tête de section ne suit que la phrase de tête (390)",
+      "ok": true,
+      "detail": "écart 0.0 px · phrase de tête +72 px"
+    },
+    {
+      "name": "/admin/comptes : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (390)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/comptes : squelette vu pendant la lecture, sous le vrai titre, la barre en place (390)",
+      "ok": true,
+      "detail": "vu après 0.05 s · 51 barres"
+    },
+    {
+      "name": "/admin/comptes : `aria-busy` et la phrase du lecteur d’écran (390)",
+      "ok": true,
+      "detail": "Lecture des comptes…"
+    },
+    {
+      "name": "/admin/comptes : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (390)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/comptes : squelette sans débordement ni texte sous 11 px (390)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/comptes : CLS = 0 entre le squelette et la page (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/comptes : le titre, le haut de la phrase de tête et la barre ne bougent pas (390)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/comptes : chaque tête de section du squelette existe dans la page (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : la première tête de section ne suit que la phrase de tête (390)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/argent : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (390)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/argent : squelette vu pendant la lecture, sous le vrai titre, la barre en place (390)",
+      "ok": true,
+      "detail": "vu après 0.07 s · 52 barres"
+    },
+    {
+      "name": "/admin/argent : `aria-busy` et la phrase du lecteur d’écran (390)",
+      "ok": true,
+      "detail": "Lecture de l’argent…"
+    },
+    {
+      "name": "/admin/argent : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (390)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/argent : squelette sans débordement ni texte sous 11 px (390)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/argent : CLS = 0 entre le squelette et la page (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/argent : le titre, le haut de la phrase de tête et la barre ne bougent pas (390)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/argent : chaque tête de section du squelette existe dans la page (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent : la première tête de section ne suit que la phrase de tête (390)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/ia : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (390)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/ia : squelette vu pendant la lecture, sous le vrai titre, la barre en place (390)",
+      "ok": true,
+      "detail": "vu après 0.08 s · 42 barres"
+    },
+    {
+      "name": "/admin/ia : `aria-busy` et la phrase du lecteur d’écran (390)",
+      "ok": true,
+      "detail": "Lecture de l’IA…"
+    },
+    {
+      "name": "/admin/ia : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (390)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/ia : squelette sans débordement ni texte sous 11 px (390)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/ia : CLS = 0 entre le squelette et la page (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/ia : le titre, le haut de la phrase de tête et la barre ne bougent pas (390)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/ia : chaque tête de section du squelette existe dans la page (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia : la première tête de section ne suit que la phrase de tête (390)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/sante : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (390)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/sante : squelette vu pendant la lecture, sous le vrai titre, la barre en place (390)",
+      "ok": true,
+      "detail": "vu après 0.08 s · 40 barres"
+    },
+    {
+      "name": "/admin/sante : `aria-busy` et la phrase du lecteur d’écran (390)",
+      "ok": true,
+      "detail": "Lecture de l’état du service…"
+    },
+    {
+      "name": "/admin/sante : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (390)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/sante : squelette sans débordement ni texte sous 11 px (390)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/sante : CLS = 0 entre le squelette et la page (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/sante : le titre, le haut de la phrase de tête et la barre ne bougent pas (390)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/sante : chaque tête de section du squelette existe dans la page (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante : la première tête de section ne suit que la phrase de tête (390)",
+      "ok": true,
+      "detail": "écart 0.0 px · phrase de tête +24 px"
+    },
+    {
+      "name": "/admin/support : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (390)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/support : squelette vu pendant la lecture, sous le vrai titre, la barre en place (390)",
+      "ok": true,
+      "detail": "vu après 0.05 s · 15 barres"
+    },
+    {
+      "name": "/admin/support : `aria-busy` et la phrase du lecteur d’écran (390)",
+      "ok": true,
+      "detail": "Lecture du support…"
+    },
+    {
+      "name": "/admin/support : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (390)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/support : squelette sans débordement ni texte sous 11 px (390)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/support : CLS = 0 entre le squelette et la page (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/support : le titre, le haut de la phrase de tête et la barre ne bougent pas (390)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/support : chaque tête de section du squelette existe dans la page (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support : la première tête de section ne suit que la phrase de tête (390)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête +0 px"
+    },
+    {
+      "name": "/admin/journal : la barre du squelette est celle de la page, jamais démontée, et ses pastilles sont arrivées (390)",
+      "ok": true,
+      "detail": "même nœud : True · 10 pastilles"
+    },
+    {
+      "name": "/admin/journal : squelette vu pendant la lecture, sous le vrai titre, la barre en place (390)",
+      "ok": true,
+      "detail": "vu après 0.05 s · 25 barres"
+    },
+    {
+      "name": "/admin/journal : `aria-busy` et la phrase du lecteur d’écran (390)",
+      "ok": true,
+      "detail": "Lecture du journal…"
+    },
+    {
+      "name": "/admin/journal : les barres entrent invisibles, délai tenu par le CSS, sans minuterie (390)",
+      "ok": true,
+      "detail": "opacité à l’entrée 0 · adm-sk-in, adm-sk-pulse après 0.19s, 0.19s"
+    },
+    {
+      "name": "/admin/journal : squelette sans débordement ni texte sous 11 px (390)",
+      "ok": true,
+      "detail": "0 px · 0 textes"
+    },
+    {
+      "name": "/admin/journal : CLS = 0 entre le squelette et la page (390)",
+      "ok": true,
+      "detail": "{\"sum\": 0, \"n\": 0, \"entries\": []}"
+    },
+    {
+      "name": "/admin/journal : le titre, le haut de la phrase de tête et la barre ne bougent pas (390)",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "/admin/journal : chaque tête de section du squelette existe dans la page (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal : la première tête de section ne suit que la phrase de tête (390)",
+      "ok": true,
+      "detail": "écart 0 px · phrase de tête -24 px"
+    },
+    {
+      "name": "vers /admin/comptes par la barre : le squelette de la section, la barre immobile et jamais remontée",
+      "ok": true,
+      "detail": "squelette=True"
+    },
+    {
+      "name": "vers /admin/comptes par la barre : CLS = 0, aucun décalage dans le contenu, rien de fixe ne bouge",
+      "ok": true,
+      "detail": "{\"cls_norme\": 0, \"apres_geste\": [], \"dans_main\": [], \"fixe\": {}, \"premiere_tete\": 0}"
+    },
+    {
+      "name": "vers /admin/argent par la barre : le squelette de la section, la barre immobile et jamais remontée",
+      "ok": true,
+      "detail": "squelette=True"
+    },
+    {
+      "name": "vers /admin/argent par la barre : CLS = 0, aucun décalage dans le contenu, rien de fixe ne bouge",
+      "ok": true,
+      "detail": "{\"cls_norme\": 0, \"apres_geste\": [], \"dans_main\": [], \"fixe\": {}, \"premiere_tete\": 0}"
+    },
+    {
+      "name": "vers /admin/ia par la barre : le squelette de la section, la barre immobile et jamais remontée",
+      "ok": true,
+      "detail": "squelette=True"
+    },
+    {
+      "name": "vers /admin/ia par la barre : CLS = 0, aucun décalage dans le contenu, rien de fixe ne bouge",
+      "ok": true,
+      "detail": "{\"cls_norme\": 0, \"apres_geste\": [], \"dans_main\": [], \"fixe\": {}, \"premiere_tete\": 0}"
+    },
+    {
+      "name": "vers /admin/sante par la barre : le squelette de la section, la barre immobile et jamais remontée",
+      "ok": true,
+      "detail": "squelette=True"
+    },
+    {
+      "name": "vers /admin/sante par la barre : CLS = 0, aucun décalage dans le contenu, rien de fixe ne bouge",
+      "ok": true,
+      "detail": "{\"cls_norme\": 0, \"apres_geste\": [], \"dans_main\": [], \"fixe\": {}, \"premiere_tete\": 0.1}"
+    },
+    {
+      "name": "vers /admin/support par la barre : le squelette de la section, la barre immobile et jamais remontée",
+      "ok": true,
+      "detail": "squelette=True"
+    },
+    {
+      "name": "vers /admin/support par la barre : CLS = 0, aucun décalage dans le contenu, rien de fixe ne bouge",
+      "ok": true,
+      "detail": "{\"cls_norme\": 0, \"apres_geste\": [{\"v\": 0.0015, \"t\": 17694, \"input\": true, \"main\": false, \"src\": [\"I.adm-row-bg\", \"I.adm-row-bg\"]}], \"dans_main\": [], \"fixe\": {}, \"premiere_tete\": 0}"
+    },
+    {
+      "name": "vers /admin/journal par la barre : le squelette de la section, la barre immobile et jamais remontée",
+      "ok": true,
+      "detail": "squelette=True"
+    },
+    {
+      "name": "vers /admin/journal par la barre : CLS = 0, aucun décalage dans le contenu, rien de fixe ne bouge",
+      "ok": true,
+      "detail": "{\"cls_norme\": 0, \"apres_geste\": [], \"dans_main\": [], \"fixe\": {}, \"premiere_tete\": 0}"
+    },
+    {
+      "name": "vers /admin par la barre : page déjà en mémoire, la barre immobile et jamais remontée",
+      "ok": true,
+      "detail": "squelette=False"
+    },
+    {
+      "name": "vers /admin par la barre : CLS = 0, aucun décalage dans le contenu, rien de fixe ne bouge",
+      "ok": true,
+      "detail": "{\"cls_norme\": 0, \"apres_geste\": [], \"dans_main\": [], \"fixe\": {}, \"premiere_tete\": 0}"
+    },
+    {
+      "name": "mouvement réduit : la pulsation du squelette est coupée",
+      "ok": true,
+      "detail": "adm-sk-in"
+    },
+    {
+      "name": "aucune erreur console sur les pages pleines et les squelettes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin, lecture ratée : la page tient et le dit à sa place (1440)",
+      "ok": true,
+      "detail": "La vue d’ensemble n’a pas pu être lue. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin, lecture ratée : en ambre, et dit en toutes lettres (1440)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin, lecture ratée : sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "barre, vue d’ensemble non lue : un point neutre sans nombre, le nom lu le dit (1440)",
+      "ok": true,
+      "detail": "6 points · ['Argent, état non lu', 'IA, état non lu', 'Santé, état non lu']"
+    },
+    {
+      "name": "barre, vue d’ensemble non lue : Argent, IA et Santé, ces trois-là seulement (1440)",
+      "ok": true,
+      "detail": "['Argent, état non lu', 'IA, état non lu', 'Santé, état non lu']"
+    },
+    {
+      "name": "/admin, vue d’ensemble non lue : ni chiffre ni « rien à traiter » (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : la page tient et le dit à sa place (1440)",
+      "ok": true,
+      "detail": "Les comptes n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : en ambre, et dit en toutes lettres (1440)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : aucune phrase du vide à la place (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent, lecture ratée : la page tient et le dit à sa place (1440)",
+      "ok": true,
+      "detail": "Le détail par compte n’a pas pu être lu. Recharge la page dans un instant. · Le détail par compte n’a pas pu être lu. Recharge la page dans un instant. · Le détail par compte n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/argent, lecture ratée : en ambre, et dit en toutes lettres (1440)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/argent, lecture ratée : sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent, lecture ratée : aucune phrase du vide à la place (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia, lecture ratée : la page tient et le dit à sa place (1440)",
+      "ok": true,
+      "detail": "Le coût par usage n’a pas pu être lu. Recharge la page dans un instant. · Les comptes au plafond n’ont pas pu être lus. Recharge la page dans un instant. · Les travaux à reprendre n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/ia, lecture ratée : en ambre, et dit en toutes lettres (1440)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/ia, lecture ratée : sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia, travaux non lus : la phrase de la palette ne promet rien à rejouer (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia, lecture ratée : aucune phrase du vide à la place (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante, lecture ratée : la page tient et le dit à sa place (1440)",
+      "ok": true,
+      "detail": "L’état du service n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/sante, lecture ratée : en ambre, et dit en toutes lettres (1440)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/sante, lecture ratée : sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante, lecture ratée : aucune phrase du vide à la place (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support, lecture ratée : la page tient et le dit à sa place (1440)",
+      "ok": true,
+      "detail": "Les suppressions et les comptes suspendus n’ont pas pu être lus. Recharge la page dans un instant. · Les suppressions n’ont pas pu être lues. Recharge la page dans un instant. · Les comptes suspendus n’ont pas pu être lus. Recharge la page dans un instant. · L"
+    },
+    {
+      "name": "/admin/support, lecture ratée : en ambre, et dit en toutes lettres (1440)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/support, lecture ratée : sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support, lecture ratée : aucune phrase du vide à la place (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal, lecture ratée : la page tient et le dit à sa place (1440)",
+      "ok": true,
+      "detail": "Le journal n’a pas pu être lu. Recharge la page dans un instant. Rien n’est perdu : chaque geste reste inscrit en base."
+    },
+    {
+      "name": "/admin/journal, lecture ratée : en ambre, et dit en toutes lettres (1440)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/journal, lecture ratée : sans débordement (1440)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal, lecture ratée : aucune phrase du vide à la place (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin sans admin_accounts ni admin_jobs_health : dit à sa place, le reste de la page s’affiche (1440)",
+      "ok": true,
+      "detail": "Les comptes et les travaux d’IA n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/comptes sans admin_accounts_money : dit à sa place, le reste de la page s’affiche (1440)",
+      "ok": true,
+      "detail": "Le revenu par compte n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/comptes sans le revenu : chaque case de la colonne porte un tiret, jamais un montant (1440)",
+      "ok": true,
+      "detail": "—"
+    },
+    {
+      "name": "/admin/comptes sans le revenu : « En perte » ne compte pas 0 et sa liste dit que la marge est inconnue (1440)",
+      "ok": true,
+      "detail": "puce « — » · Sans le revenu par compte, la marge de chaque compte est inconnue."
+    },
+    {
+      "name": "/admin/argent sans admin_overview : dit à sa place, le reste de la page s’affiche (1440)",
+      "ok": true,
+      "detail": "Les chiffres n’ont pas pu être lus. Recharge la page dans un instant. · Le revenu mensuel n’a pas pu être lu. Recharge la page dans un instant. · Le parcours des inscrits n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/ia sans admin_overview : dit à sa place, le reste de la page s’affiche (1440)",
+      "ok": true,
+      "detail": "lecture ratée, recharge la page · Le coût par compte n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "fiche : squelette à sa forme pendant la lecture, sous ses vrais titres (1440)",
+      "ok": true,
+      "detail": "['Chronologie', 'Coût d’IA du mois, par travail'] → ['Chronologie', 'Coût d’IA du mois, par travail']"
+    },
+    {
+      "name": "fiche : ses chiffres tiennent leur place, la chronologie ne descend pas à leur arrivée (1440)",
+      "ok": true,
+      "detail": "8 → 8 chiffres · chronologie +0.0 px"
+    },
+    {
+      "name": "fiche, chronologie illisible : la fiche tient, la chronologie le dit (1440)",
+      "ok": true,
+      "detail": "Les changements d’abonnement n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "fiche ouverte par son adresse : rien ne s’anime au premier rendu (1440)",
+      "ok": true,
+      "detail": "{\"seen\": [], \"on\": false, \"last\": 552}"
+    },
+    {
+      "name": "fiche fermée à la souris : elle sort en 180 ms (transform, opacity), puis le focus est sur sa ligne (1440)",
+      "ok": true,
+      "detail": "['opacity 180 sortie', 'transform 180 sortie'] · focus /admin/comptes?compte=00000000-0000-4000-8000-00000000a001"
+    },
+    {
+      "name": "fiche fermée par Échap : aucune sortie (1440)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "fiche rouverte pendant sa sortie : elle est là, entière (1440)",
+      "ok": true,
+      "detail": "{\"sort\": false, \"inerte\": false, \"opacite\": \"1\"}"
+    },
+    {
+      "name": "fiche fermée à la souris, mouvement réduit : aucune sortie (1440)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "/admin, lecture ratée : la page tient et le dit à sa place (390)",
+      "ok": true,
+      "detail": "La vue d’ensemble n’a pas pu être lue. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin, lecture ratée : en ambre, et dit en toutes lettres (390)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin, lecture ratée : sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "barre, vue d’ensemble non lue : un point neutre sans nombre, le nom lu le dit (390)",
+      "ok": true,
+      "detail": "4 points · ['Santé, état non lu', 'Plus, Argent : état non lu ; IA : état non lu']"
+    },
+    {
+      "name": "/admin, vue d’ensemble non lue : ni chiffre ni « rien à traiter » (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : la page tient et le dit à sa place (390)",
+      "ok": true,
+      "detail": "Les comptes n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : en ambre, et dit en toutes lettres (390)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/comptes, lecture ratée : aucune phrase du vide à la place (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/argent, lecture ratée : la page tient et le dit à sa place (390)",
+      "ok": true,
+      "detail": "Le détail par compte n’a pas pu être lu. Recharge la page dans un instant. · Le détail par compte n’a pas pu être lu. Recharge la page dans un instant. · Le détail par compte n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/argent, lecture ratée : en ambre, et dit en toutes lettres (390)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/argent, lecture ratée : sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/argent, lecture ratée : aucune phrase du vide à la place (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia, lecture ratée : la page tient et le dit à sa place (390)",
+      "ok": true,
+      "detail": "Le coût par usage n’a pas pu être lu. Recharge la page dans un instant. · Les comptes au plafond n’ont pas pu être lus. Recharge la page dans un instant. · Les travaux à reprendre n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/ia, lecture ratée : en ambre, et dit en toutes lettres (390)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/ia, lecture ratée : sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/ia, travaux non lus : la phrase de la palette ne promet rien à rejouer (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia, lecture ratée : aucune phrase du vide à la place (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante, lecture ratée : la page tient et le dit à sa place (390)",
+      "ok": true,
+      "detail": "L’état du service n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/sante, lecture ratée : en ambre, et dit en toutes lettres (390)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/sante, lecture ratée : sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/sante, lecture ratée : aucune phrase du vide à la place (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support, lecture ratée : la page tient et le dit à sa place (390)",
+      "ok": true,
+      "detail": "Les suppressions et les comptes suspendus n’ont pas pu être lus. Recharge la page dans un instant. · Les suppressions n’ont pas pu être lues. Recharge la page dans un instant. · Les comptes suspendus n’ont pas pu être lus. Recharge la page dans un instant. · L"
+    },
+    {
+      "name": "/admin/support, lecture ratée : en ambre, et dit en toutes lettres (390)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/support, lecture ratée : sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/support, lecture ratée : aucune phrase du vide à la place (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal, lecture ratée : la page tient et le dit à sa place (390)",
+      "ok": true,
+      "detail": "Le journal n’a pas pu être lu. Recharge la page dans un instant. Rien n’est perdu : chaque geste reste inscrit en base."
+    },
+    {
+      "name": "/admin/journal, lecture ratée : en ambre, et dit en toutes lettres (390)",
+      "ok": true,
+      "detail": "lab(75.502 17.7041 51.7721) · attendu lab(75.502 17.7041 51.7721)"
+    },
+    {
+      "name": "/admin/journal, lecture ratée : sans débordement (390)",
+      "ok": true,
+      "detail": "0 px "
+    },
+    {
+      "name": "/admin/journal, lecture ratée : aucune phrase du vide à la place (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin sans admin_accounts ni admin_jobs_health : dit à sa place, le reste de la page s’affiche (390)",
+      "ok": true,
+      "detail": "Les comptes et les travaux d’IA n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/comptes sans admin_accounts_money : dit à sa place, le reste de la page s’affiche (390)",
+      "ok": true,
+      "detail": "Le revenu par compte n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/comptes sans le revenu : chaque case de la colonne porte un tiret, jamais un montant (390)",
+      "ok": true,
+      "detail": "—"
+    },
+    {
+      "name": "/admin/comptes sans le revenu : « En perte » ne compte pas 0 et sa liste dit que la marge est inconnue (390)",
+      "ok": true,
+      "detail": "puce « — » · Sans le revenu par compte, la marge de chaque compte est inconnue."
+    },
+    {
+      "name": "/admin/argent sans admin_overview : dit à sa place, le reste de la page s’affiche (390)",
+      "ok": true,
+      "detail": "Les chiffres n’ont pas pu être lus. Recharge la page dans un instant. · Le revenu mensuel n’a pas pu être lu. Recharge la page dans un instant. · Le parcours des inscrits n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "/admin/ia sans admin_overview : dit à sa place, le reste de la page s’affiche (390)",
+      "ok": true,
+      "detail": "lecture ratée, recharge la page · Le coût par compte n’a pas pu être lu. Recharge la page dans un instant."
+    },
+    {
+      "name": "fiche : squelette à sa forme pendant la lecture, sous ses vrais titres (390)",
+      "ok": true,
+      "detail": "['Chronologie', 'Coût d’IA du mois, par travail'] → ['Chronologie', 'Coût d’IA du mois, par travail']"
+    },
+    {
+      "name": "fiche : ses chiffres tiennent leur place, la chronologie ne descend pas à leur arrivée (390)",
+      "ok": true,
+      "detail": "8 → 8 chiffres · chronologie +0.0 px"
+    },
+    {
+      "name": "fiche, chronologie illisible : la fiche tient, la chronologie le dit (390)",
+      "ok": true,
+      "detail": "Les changements d’abonnement n’ont pas pu être lus. Recharge la page dans un instant."
+    },
+    {
+      "name": "fiche ouverte par son adresse : rien ne s’anime au premier rendu (390)",
+      "ok": true,
+      "detail": "{\"seen\": [], \"on\": false, \"last\": 584}"
+    },
+    {
+      "name": "fiche fermée à la souris : elle sort en 180 ms (transform, opacity), puis le focus est sur sa ligne (390)",
+      "ok": true,
+      "detail": "['opacity 180 sortie', 'transform 180 sortie'] · focus /admin/comptes?compte=00000000-0000-4000-8000-00000000a001"
+    },
+    {
+      "name": "fiche fermée par Échap : aucune sortie (390)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "fiche rouverte pendant sa sortie : elle est là, entière (390)",
+      "ok": true,
+      "detail": "{\"sort\": false, \"inerte\": false, \"opacite\": \"1\"}"
+    },
+    {
+      "name": "fiche fermée à la souris, mouvement réduit : aucune sortie (390)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1920 px, repli : le trait d’attente garde son écart à la barre pendant tout le trajet, et finit au bord droit",
+      "ok": true,
+      "detail": "{\"écart en plus\": [0, 0.0, 0.0, 0], \"trajet\": -160, \"au repos\": {\"trait\": 68, \"barre\": 62, \"droite\": 1920, \"haut\": 0, \"ecran\": 1920}}"
+    },
+    {
+      "name": "1920 px, dépli : le trait d’attente garde son écart à la barre pendant tout le trajet, et finit au bord droit",
+      "ok": true,
+      "detail": "{\"écart en plus\": [0, 0.0, 0.0, 0], \"trajet\": 160, \"au repos\": {\"trait\": 228, \"barre\": 222, \"droite\": 1920, \"haut\": 0, \"ecran\": 1920}}"
+    },
+    {
+      "name": "/admin : page introuvable pour un autre compte, aucun squelette ni titre de l’admin",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "/admin : fermé à un visiteur sans session",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "/admin/comptes : page introuvable pour un autre compte, aucun squelette ni titre de l’admin",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "/admin/comptes : fermé à un visiteur sans session",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "/admin/argent : page introuvable pour un autre compte, aucun squelette ni titre de l’admin",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "/admin/argent : fermé à un visiteur sans session",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "/admin/ia : page introuvable pour un autre compte, aucun squelette ni titre de l’admin",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "/admin/ia : fermé à un visiteur sans session",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "/admin/sante : page introuvable pour un autre compte, aucun squelette ni titre de l’admin",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "/admin/sante : fermé à un visiteur sans session",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "/admin/support : page introuvable pour un autre compte, aucun squelette ni titre de l’admin",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "/admin/support : fermé à un visiteur sans session",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "/admin/journal : page introuvable pour un autre compte, aucun squelette ni titre de l’admin",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "/admin/journal : fermé à un visiteur sans session",
+      "ok": true,
+      "detail": "200 · /login"
+    },
+    {
+      "name": "« Rendre l’accès », premier geste de la première page : la liste se met à jour",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "« Rendre l’accès » 16 fois : jamais figé",
+      "ok": true,
+      "detail": "0 figé sur 16"
+    },
+    {
+      "name": "deux relectures empilées exprès (0 à 80 ms d’écart), 15 fois : la page finit à jour",
+      "ok": true,
+      "detail": "0 figée(s) sur 15"
+    },
+    {
+      "name": "fiche : suspendre puis rendre l’accès, 4 fois : la fiche est à jour",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Santé : couper et rallumer un interrupteur, 3 fois : la ligne est à jour",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "IA : un travail rejoué garde « Remis en file. » sur sa ligne ; tous rejoués par la palette, la page montre ce qu’un rechargement montre",
+      "ok": true,
+      "detail": "ligne : 34 → 33 boutons (rechargée : 32), échecs 17 → 17, « Remis en file » 1 · palette : 34 → 28 boutons (rechargée : 28), échecs 17 → 14, « Remis en file » 0 · ligne : 34 → 33 boutons (rechargée : 32), échecs 17 → 17, « Remis en file » 1 · palette : 34 → 28 boutons (rechargée : 28), échecs 17 → 14, « Remis en file » 0"
+    },
+    {
+      "name": "/admin vide : chaque bloc le dit en une phrase, sans se dire non lu (1440)",
+      "ok": true,
+      "detail": "empty : Rien à traiter. Relevé à 23:40."
+    },
+    {
+      "name": "/admin vide : ni point d’exclamation ni tiret long (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes vide : chaque bloc le dit en une phrase, sans se dire non lu (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes vide : ni point d’exclamation ni tiret long (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : un filtre sans compte le dit, et la table s’efface (1440)",
+      "ok": true,
+      "detail": "Aucun compte dans cette vue. | vue : Payants\n0"
+    },
+    {
+      "name": "/admin/argent vide : chaque bloc le dit en une phrase, sans se dire non lu (1440)",
+      "ok": true,
+      "detail": "empty : Pas encore de courbe. Elle se trace dès deux jours de relevés qui se suivent. | empty : Aucun paiement refusé. | empty : Aucun abonnement annuel à renouveler d’ici 30 jours. | empty : Aucun compte offert. | empty : Aucun abonné payant pour l’instant. | empty : Aucune inscription sur les 12 dernières semaines."
+    },
+    {
+      "name": "/admin/argent vide : ni point d’exclamation ni tiret long (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia vide : chaque bloc le dit en une phrase, sans se dire non lu (1440)",
+      "ok": true,
+      "detail": "empty : Aucun appel d’IA ce mois-ci. | empty : Aucun compte n’a coûté d’IA ce mois-ci. | empty : Aucun compte à 80 % de son plafond ou plus. | empty : Aucun échec ce mois-ci. | empty : Aucun travail en échec ni bloqué sur les 14 derniers jours."
+    },
+    {
+      "name": "/admin/ia vide : ni point d’exclamation ni tiret long (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante vide : chaque bloc le dit en une phrase, sans se dire non lu (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante vide : ni point d’exclamation ni tiret long (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support vide : chaque bloc le dit en une phrase, sans se dire non lu (1440)",
+      "ok": true,
+      "detail": "empty : Aucune suppression en cours ni arrêtée. | empty : Aucun compte suspendu. | empty : Aucun geste de support pour l’instant : offrir un mois, suspendre ou voir comme un compte "
+    },
+    {
+      "name": "/admin/support vide : ni point d’exclamation ni tiret long (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal vide : chaque bloc le dit en une phrase, sans se dire non lu (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal vide : ni point d’exclamation ni tiret long (1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin vide : chaque bloc le dit en une phrase, sans se dire non lu (390)",
+      "ok": true,
+      "detail": "empty : Rien à traiter. Relevé à 23:40."
+    },
+    {
+      "name": "/admin vide : ni point d’exclamation ni tiret long (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes vide : chaque bloc le dit en une phrase, sans se dire non lu (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes vide : ni point d’exclamation ni tiret long (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/comptes : un filtre sans compte le dit, et la table s’efface (390)",
+      "ok": true,
+      "detail": "Aucun compte dans cette vue. | vue : Payants\n0"
+    },
+    {
+      "name": "/admin/argent vide : chaque bloc le dit en une phrase, sans se dire non lu (390)",
+      "ok": true,
+      "detail": "empty : Pas encore de courbe. Elle se trace dès deux jours de relevés qui se suivent. | empty : Aucun paiement refusé. | empty : Aucun abonnement annuel à renouveler d’ici 30 jours. | empty : Aucun compte offert. | empty : Aucun abonné payant pour l’instant. | empty : Aucune inscription sur les 12 dernières semaines."
+    },
+    {
+      "name": "/admin/argent vide : ni point d’exclamation ni tiret long (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/ia vide : chaque bloc le dit en une phrase, sans se dire non lu (390)",
+      "ok": true,
+      "detail": "empty : Aucun appel d’IA ce mois-ci. | empty : Aucun compte n’a coûté d’IA ce mois-ci. | empty : Aucun compte à 80 % de son plafond ou plus. | empty : Aucun échec ce mois-ci. | empty : Aucun travail en échec ni bloqué sur les 14 derniers jours."
+    },
+    {
+      "name": "/admin/ia vide : ni point d’exclamation ni tiret long (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante vide : chaque bloc le dit en une phrase, sans se dire non lu (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/sante vide : ni point d’exclamation ni tiret long (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/support vide : chaque bloc le dit en une phrase, sans se dire non lu (390)",
+      "ok": true,
+      "detail": "empty : Aucune suppression en cours ni arrêtée. | empty : Aucun compte suspendu. | empty : Aucun geste de support pour l’instant : offrir un mois, suspendre ou voir comme un compte "
+    },
+    {
+      "name": "/admin/support vide : ni point d’exclamation ni tiret long (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal vide : chaque bloc le dit en une phrase, sans se dire non lu (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/admin/journal vide : ni point d’exclamation ni tiret long (390)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "aucune erreur console sur les états vides",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "calls": {
+    "vue-1440": [
+      "rpc/admin_accounts",
+      "rpc/admin_jobs_health",
+      "rpc/admin_overview"
+    ],
+    "comptes-1440": [
+      "rpc/admin_accounts",
+      "rpc/admin_accounts_money",
+      "rpc/admin_overview"
+    ],
+    "argent-1440": [
+      "rpc/admin_money_detail",
+      "rpc/admin_overview"
+    ],
+    "ia-1440": [
+      "rpc/admin_ai_detail",
+      "rpc/admin_jobs_health",
+      "rpc/admin_overview"
+    ],
+    "sante-1440": [
+      "rpc/admin_health",
+      "rpc/admin_overview"
+    ],
+    "support-1440": [
+      "rpc/admin_audit_recent",
+      "rpc/admin_health",
+      "rpc/admin_overview"
+    ],
+    "journal-1440": [
+      "rpc/admin_audit_recent",
+      "rpc/admin_overview"
+    ],
+    "vue-390": [
+      "rpc/admin_accounts",
+      "rpc/admin_jobs_health",
+      "rpc/admin_overview"
+    ],
+    "comptes-390": [
+      "rpc/admin_accounts",
+      "rpc/admin_accounts_money",
+      "rpc/admin_overview"
+    ],
+    "argent-390": [
+      "rpc/admin_money_detail",
+      "rpc/admin_overview"
+    ],
+    "ia-390": [
+      "rpc/admin_ai_detail",
+      "rpc/admin_jobs_health",
+      "rpc/admin_overview"
+    ],
+    "sante-390": [
+      "rpc/admin_health",
+      "rpc/admin_overview"
+    ],
+    "support-390": [
+      "rpc/admin_audit_recent",
+      "rpc/admin_health",
+      "rpc/admin_overview"
+    ],
+    "journal-390": [
+      "rpc/admin_audit_recent",
+      "rpc/admin_overview"
+    ]
+  },
+  "measures": {
+    "cls-sans-attente-vue-1440": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-vue-1440": "0",
+    "cls-sans-attente-comptes-1440": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-comptes-1440": "0",
+    "cls-sans-attente-argent-1440": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-argent-1440": "0",
+    "cls-sans-attente-ia-1440": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-ia-1440": "0",
+    "cls-sans-attente-sante-1440": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-sante-1440": "0",
+    "cls-sans-attente-support-1440": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-support-1440": "0",
+    "cls-sans-attente-journal-1440": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-journal-1440": "0",
+    "squelette-vue-1440": {
+      "vu_apres_s": 0.05,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de la vue d’ensemble…",
+        "bars": 22,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.813936",
+        "h1": "Vue d’ensemble",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 58.3,
+        "first_head_gap": 0.0,
+        "heads": {
+          "adm-treat-h": 58.3,
+          "adm-figures-h": 459.7
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 504.4,
+      "hauteur_page": 964.2
+    },
+    "squelette-comptes-1440": {
+      "vu_apres_s": 0.06,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture des comptes…",
+        "bars": 51,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.790212",
+        "h1": "Comptes",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {},
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 456,
+      "hauteur_page": 633
+    },
+    "squelette-argent-1440": {
+      "vu_apres_s": 0.06,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de l’argent…",
+        "bars": 52,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.708396",
+        "h1": "Argent",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "adm-money-curve": 18.0,
+          "adm-money-moves": 18.0,
+          "adm-money-watch": 18.0,
+          "adm-money-sources": 18.0,
+          "adm-money-funnel": 49.8
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 1444.5,
+      "hauteur_page": 1494.3
+    },
+    "squelette-ia-1440": {
+      "vu_apres_s": 0.11,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de l’IA…",
+        "bars": 42,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.675399",
+        "h1": "IA",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "adm-ai-cap": 107.3,
+          "adm-ai-failed": 107.3,
+          "adm-jobs": 295.0
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 664.5,
+      "hauteur_page": 1784.5
+    },
+    "squelette-sante-1440": {
+      "vu_apres_s": 0.08,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de l’état du service…",
+        "bars": 40,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.6911",
+        "h1": "Santé",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 29.1,
+        "first_head_gap": 0.1,
+        "heads": {
+          "hs-tasks": 29.2,
+          "hs-switches": 29.2,
+          "hs-queue": 40.7,
+          "hs-margin": 40.8,
+          "hs-errors": 40.7
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 1247.9,
+      "hauteur_page": 1288.6
+    },
+    "squelette-support-1440": {
+      "vu_apres_s": 0.08,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture du support…",
+        "bars": 15,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.708286",
+        "h1": "Support",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "sp-gestures": 129.4
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 821.3,
+      "hauteur_page": 1172.9
+    },
+    "squelette-journal-1440": {
+      "vu_apres_s": 0.07,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture du journal…",
+        "bars": 25,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.691",
+        "h1": "Journal",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {},
+        "missing_h2": [],
+        "page_only_h2": [
+          "jr-2026-12-14",
+          "jr-2026-12-13",
+          "jr-2026-12-12",
+          "jr-2026-12-11",
+          "jr-2026-12-09",
+          "jr-2026-12-06",
+          "jr-2026-12-05",
+          "jr-2026-12-04",
+          "jr-2026-12-02"
+        ]
+      },
+      "hauteur_squelette": 440.3,
+      "hauteur_page": 1335.1
+    },
+    "cls-sans-attente-vue-390": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-vue-390": "0",
+    "cls-sans-attente-comptes-390": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-comptes-390": "0",
+    "cls-sans-attente-argent-390": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-argent-390": "0",
+    "cls-sans-attente-ia-390": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-ia-390": "0",
+    "cls-sans-attente-sante-390": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-sante-390": "0",
+    "cls-sans-attente-support-390": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-support-390": "0",
+    "cls-sans-attente-journal-390": {
+      "sum": 0,
+      "n": 0,
+      "entries": []
+    },
+    "barre-vue-sans-attente-journal-390": "0",
+    "squelette-vue-390": {
+      "vu_apres_s": 0.08,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de la vue d’ensemble…",
+        "bars": 22,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.691032",
+        "h1": "Vue d’ensemble",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 72,
+        "first_head_gap": 0.0,
+        "heads": {
+          "adm-treat-h": 72.0,
+          "adm-figures-h": 725.9
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 732.1,
+      "hauteur_page": 1474.7
+    },
+    "squelette-comptes-390": {
+      "vu_apres_s": 0.05,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture des comptes…",
+        "bars": 51,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.790077",
+        "h1": "Comptes",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {},
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 714.2,
+      "hauteur_page": 958.8
+    },
+    "squelette-argent-390": {
+      "vu_apres_s": 0.07,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de l’argent…",
+        "bars": 52,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.691134",
+        "h1": "Argent",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "adm-money-curve": 16.7,
+          "adm-money-moves": 16.7,
+          "adm-money-watch": 149.7,
+          "adm-money-sources": 236.1,
+          "adm-money-funnel": 266.4
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 2050.2,
+      "hauteur_page": 2316.6
+    },
+    "squelette-ia-390": {
+      "vu_apres_s": 0.08,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de l’IA…",
+        "bars": 42,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.691132",
+        "h1": "IA",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "adm-ai-usage": 22.4,
+          "adm-ai-costly": 125.5,
+          "adm-ai-cap": 183.8,
+          "adm-ai-failed": 262.9,
+          "adm-jobs": 442.4
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 1105.4,
+      "hauteur_page": 2048.4
+    },
+    "squelette-sante-390": {
+      "vu_apres_s": 0.08,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture de l’état du service…",
+        "bars": 40,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.708323",
+        "h1": "Santé",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 24,
+        "first_head_gap": 0.0,
+        "heads": {
+          "hs-tasks": 24.0,
+          "hs-switches": 24.0,
+          "hs-queue": 61.8,
+          "hs-margin": 78.5,
+          "hs-errors": 78.5
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 1750.9,
+      "hauteur_page": 1829.4
+    },
+    "squelette-support-390": {
+      "vu_apres_s": 0.05,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture du support…",
+        "bars": 15,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.790121",
+        "h1": "Support",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "sp-blocked": 158.6,
+          "sp-gestures": 202.8
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      },
+      "hauteur_squelette": 1133.1,
+      "hauteur_page": 1621.3
+    },
+    "squelette-journal-390": {
+      "vu_apres_s": 0.05,
+      "opacite_a_l_entree": "0",
+      "a11y": {
+        "busy": "true",
+        "said": "Lecture du journal…",
+        "bars": 25,
+        "anim": "adm-sk-in, adm-sk-pulse",
+        "delay": "0.19s, 0.19s",
+        "dur": "1e-05s, 1.2s",
+        "timing": "linear, cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.789983",
+        "h1": "Journal",
+        "small": 0
+      },
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": -24,
+        "first_head_gap": 0,
+        "heads": {},
+        "missing_h2": [],
+        "page_only_h2": [
+          "jr-2026-12-14",
+          "jr-2026-12-13",
+          "jr-2026-12-12",
+          "jr-2026-12-11",
+          "jr-2026-12-09",
+          "jr-2026-12-06",
+          "jr-2026-12-05",
+          "jr-2026-12-04",
+          "jr-2026-12-02"
+        ]
+      },
+      "hauteur_squelette": 729.5,
+      "hauteur_page": 1898.3
+    },
+    "navigation-comptes": {
+      "squelette": true,
+      "cls_norme": 0,
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {},
+        "missing_h2": [],
+        "page_only_h2": []
+      }
+    },
+    "navigation-argent": {
+      "squelette": true,
+      "cls_norme": 0,
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "adm-money-curve": 18.0,
+          "adm-money-moves": 18.0,
+          "adm-money-watch": 18.0,
+          "adm-money-sources": 18.0,
+          "adm-money-funnel": 49.8
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      }
+    },
+    "navigation-ia": {
+      "squelette": true,
+      "cls_norme": 0,
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "adm-ai-cap": 107.3,
+          "adm-ai-failed": 107.3,
+          "adm-jobs": 295.0
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      }
+    },
+    "navigation-sante": {
+      "squelette": true,
+      "cls_norme": 0,
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 29.1,
+        "first_head_gap": 0.1,
+        "heads": {
+          "hs-tasks": 29.2,
+          "hs-switches": 29.2,
+          "hs-queue": 40.7,
+          "hs-margin": 40.8,
+          "hs-errors": 40.7
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      }
+    },
+    "navigation-support": {
+      "squelette": true,
+      "cls_norme": 0,
+      "cls": {
+        "sum": 0.0014986282578875172,
+        "n": 1,
+        "entries": [
+          {
+            "v": 0.0015,
+            "t": 17694,
+            "input": true,
+            "main": false,
+            "src": [
+              "I.adm-row-bg",
+              "I.adm-row-bg"
+            ]
+          }
+        ]
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {
+          "sp-gestures": 129.4
+        },
+        "missing_h2": [],
+        "page_only_h2": []
+      }
+    },
+    "navigation-journal": {
+      "squelette": true,
+      "cls_norme": 0,
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "lead_h": 0,
+        "first_head_gap": 0,
+        "heads": {},
+        "missing_h2": [],
+        "page_only_h2": [
+          "jr-2026-12-14",
+          "jr-2026-12-13",
+          "jr-2026-12-12",
+          "jr-2026-12-11",
+          "jr-2026-12-09",
+          "jr-2026-12-06",
+          "jr-2026-12-05",
+          "jr-2026-12-04",
+          "jr-2026-12-02"
+        ]
+      }
+    },
+    "navigation-vue": {
+      "squelette": false,
+      "cls_norme": 0,
+      "cls": {
+        "sum": 0,
+        "n": 0,
+        "entries": []
+      },
+      "bouge": {
+        "fixed": {},
+        "first_head_gap": 0,
+        "lead_h": 0,
+        "heads": {}
+      }
+    },
+    "vide-vue-1440": [
+      "empty : Rien à traiter. Relevé à 23:40."
+    ],
+    "vide-comptes-1440": [],
+    "vide-argent-1440": [
+      "empty : Pas encore de courbe. Elle se trace dès deux jours de relevés qui se suivent.",
+      "empty : Aucun paiement refusé.",
+      "empty : Aucun abonnement annuel à renouveler d’ici 30 jours.",
+      "empty : Aucun compte offert.",
+      "empty : Aucun abonné payant pour l’instant.",
+      "empty : Aucune inscription sur les 12 dernières semaines."
+    ],
+    "vide-ia-1440": [
+      "empty : Aucun appel d’IA ce mois-ci.",
+      "empty : Aucun compte n’a coûté d’IA ce mois-ci.",
+      "empty : Aucun compte à 80 % de son plafond ou plus.",
+      "empty : Aucun échec ce mois-ci.",
+      "empty : Aucun travail en échec ni bloqué sur les 14 derniers jours."
+    ],
+    "vide-sante-1440": [],
+    "vide-support-1440": [
+      "empty : Aucune suppression en cours ni arrêtée.",
+      "empty : Aucun compte suspendu.",
+      "empty : Aucun geste de support pour l’instant : offrir un mois, suspendre ou voir comme un compte "
+    ],
+    "vide-journal-1440": [],
+    "vide-vue-390": [
+      "empty : Rien à traiter. Relevé à 23:40."
+    ],
+    "vide-comptes-390": [],
+    "vide-argent-390": [
+      "empty : Pas encore de courbe. Elle se trace dès deux jours de relevés qui se suivent.",
+      "empty : Aucun paiement refusé.",
+      "empty : Aucun abonnement annuel à renouveler d’ici 30 jours.",
+      "empty : Aucun compte offert.",
+      "empty : Aucun abonné payant pour l’instant.",
+      "empty : Aucune inscription sur les 12 dernières semaines."
+    ],
+    "vide-ia-390": [
+      "empty : Aucun appel d’IA ce mois-ci.",
+      "empty : Aucun compte n’a coûté d’IA ce mois-ci.",
+      "empty : Aucun compte à 80 % de son plafond ou plus.",
+      "empty : Aucun échec ce mois-ci.",
+      "empty : Aucun travail en échec ni bloqué sur les 14 derniers jours."
+    ],
+    "vide-sante-390": [],
+    "vide-support-390": [
+      "empty : Aucune suppression en cours ni arrêtée.",
+      "empty : Aucun compte suspendu.",
+      "empty : Aucun geste de support pour l’instant : offrir un mois, suspendre ou voir comme un compte "
+    ],
+    "vide-journal-390": []
+  }
+}

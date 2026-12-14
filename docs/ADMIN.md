@@ -95,7 +95,8 @@ est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF
   `--t-med`, `--t-modal`, `--t-press`, `--ease`) et `--adm-pulse` (1200 ms, les squelettes, seul token ajouté).
   `admin-motion-css.test.mts` refuse le reste (mise en page, ombre, filtre, `all`, durée en dur) dans `styles/admin*.css`.
 - **Ce qui bouge** : le repli et la colonne qui le suit en `transform` (190 ms, le contenu ne passe jamais sous la
-  barre) ; la feuille « Plus » (190 ms, 180 à la sortie) ; la fiche d'un compte (190 ms, fermée d'un coup) ; la
+  barre) ; la feuille « Plus » (190 ms, 180 à la sortie) ; la fiche d'un compte (190 ms, 180 à la sortie, à la
+  souris ou au doigt ; là d'emblée quand la page s'ouvre sur son adresse) ; le trait d'attente, qui suit la barre ; la
   bulle du rail et les survols (120 ms). Un second geste repart de la position à l'écran.
 - **Ce qui ne bouge pas, exprès** : la palette, le menu Compte, les pastilles, le changement de section, les lignes
   du registre, la courbe d'Argent, et tout ce qui part du clavier (⌘\, G puis lettre, J et K, Entrée sur une ligne
@@ -352,7 +353,7 @@ les trois, partout : `components/admin/block-state.tsx` (`AdminState`, `UnreadNo
   un par section). Il reprend le balisage et les classes de la page ; ce qui est déjà vrai est écrit pour de bon
   (titre, sous-titre, titres de section, en-têtes de colonnes), seul ce qui vient de la base est une barre (`Bar`,
   classe `adm-sk`). `main` porte `aria-busy` et une phrase pour lecteur d'écran. Les barres n'apparaissent qu'après
-  150 ms, en CSS (`adm-sk-in`, sans minuterie) : une page rapide ne montre jamais de squelette. La pulsation ne joue
+  190 ms, en CSS (`adm-sk-in`, délai `--t-med`, sans minuterie) : une page rapide ne montre jamais de squelette. La pulsation ne joue
   que sous `prefers-reduced-motion: no-preference`. Dans un tableau, les barres ont une largeur fixe en `ch`
   (`CELL_W`) : un pourcentage ne pèse rien dans le partage des colonnes. La Vue d'ensemble vit dans le groupe de
   routes `app/admin/(vue)/` pour que son `loading.tsx` ne serve qu'à elle. La fiche d'un compte réserve ses
@@ -372,11 +373,14 @@ les trois, partout : `components/admin/block-state.tsx` (`AdminState`, `UnreadNo
 - **Lectures bloc par bloc** : `lib/admin/server.ts` rend un `Reading` par lecture ; une RPC en échec ne fait plus
   tomber la page. Une section dont tous les blocs partagent la même lecture ratée le dit une fois (Argent ›
   À surveiller).
-- **La barre** : la mise en page n'attend plus `admin_overview`. Elle passe la lecture en cours (une promesse) à
-  `components/admin/sidebar-badges.tsx`, qui monte la barre une fois, sans pastille, et pose les pastilles à leur
-  place réservée quand la lecture arrive : la barre n'est jamais démontée ni rechargée, le squelette arrive tout
-  de suite. La lecture reste unique (`cache()`), le budget d'appels ci-dessus est inchangé. Vue d'ensemble illisible : l'erreur est tracée (`logEvent`) et chaque pastille
-  dit « non lu » (point gris, `navBadges`), au lieu d'une barre qui s'affiche comme si tout allait bien.
+- **La barre** : la mise en page lit `admin_overview` (une fois, `cache()`) avant de s'afficher, comme depuis la #271.
+  Au chargement direct d'une adresse, le squelette arrive donc avec la barre et ses pastilles, une fois cette lecture
+  faite ; d'une section à l'autre, la mise en page n'est pas rendue à nouveau et il arrive tout de suite. Passer la
+  lecture en cours à la barre (une promesse) a été essayé puis retiré : après un geste, l'ancien affichage restait
+  parfois en place (mesures dans `docs/plans/admin-v3-finition-1.md` § « Rendre l'accès »). Vue d'ensemble illisible :
+  l'erreur est tracée (`logEvent`) et Argent, IA et Santé portent un point neutre, « état non lu » (`navBadges`).
+- **Après un geste, une seule relecture** : la réponse d'une action qui finit par `refreshAdmin()` contient déjà la page
+  à jour. Jamais de `router.refresh()` derrière : deux relectures empilées peuvent laisser l'ancien affichage à l'écran.
 - **L'imprévu** : `app/admin/error.tsx`, sous la mise en page. La garde du propriétaire a déjà passé (un autre
   compte a reçu la page introuvable avant d'y arriver) ; la barre reste, la page dit qu'elle n'a pas pu s'afficher
   et propose « Réessayer », qui relit les données (`router.refresh()`) avant de rendre la page.
