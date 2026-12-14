@@ -155,13 +155,13 @@ Lecture : ✓ juste, à garder · ✗ manque ou faux · ~ existe sous une forme 
   s'il y a des travaux à rejouer, n'y est pas.
 - Au téléphone, le banc capture à la hauteur du document : la barre du bas (fixe) se pose en bas de l'image.
 
-## « Rendre l'accès » figé : la cause, les mesures
+## « Rendre l'accès » figé : la cause de l'aggravation, les mesures, ce qui reste
 
 Sur Support, après « Rendre l'accès », la ligne du compte restait parfois à l'écran alors que l'écriture était faite.
 L'action serveur finit par `refreshAdmin()` (`revalidatePath`) : sa réponse apporte déjà la page à jour. L'écran
 demandait EN PLUS `router.refresh()`. Deux remplacements complets de la page s'empilaient, et React/Next restait
-parfois sur l'ancien affichage, les deux réponses étant pourtant arrivées entières et à jour. Le défaut dormait aussi
-sur `main` ; la promesse passée à la barre par ce lot le rendait fréquent.
+parfois sur l'ancien affichage, les deux réponses étant pourtant arrivées entières et à jour. Le défaut existait déjà
+sur `main`, rare ; la promesse passée à la barre par ce lot le rendait fréquent.
 
 | Variante | Geste figé, processeur ×1 | ×4 | Deux relectures empilées exprès, ×1 | ×4 |
 |---|---|---|---|---|
@@ -171,10 +171,30 @@ sur `main` ; la promesse passée à la barre par ce lot le rendait fréquent.
 | Promesse, sans `router.refresh()` | 0 / 40 | 0 / 40 | 5 / 40 | 9 / 40 |
 | Promesse + `startTransition` | (non mesuré) | (non mesuré) | 6 / 40 | 6 / 40 |
 
-**Correctif** : les deux causes retirées. `router.refresh()` en double supprimé (`support-sections.tsx`,
+**Correctif** : ce qui l'aggravait est retiré. `router.refresh()` en double supprimé (`support-sections.tsx`,
 `admin-palette.tsx`) ; la mise en page attend les pastilles. Les autres gestes (suspendre ou rendre l'accès depuis la
 fiche, interrupteurs, rejeu par la palette) passent par la même action et une seule relecture : vérifiés au banc, étape
 « gestes ». « Offrir des mois » suit le même chemin dans le code, mais demande Stripe : non joué au banc.
+
+**Ce qui reste, et qui n'est pas réparé** : un figement rare, présent sur `main` avant ce lot. Même boucle, même
+machine, processeur ×1, les deux versions compilées jouées en alternance, serveur neuf à chaque manche (15/12) :
+
+| Boucle | `main` (aba017d3) | Ce lot |
+|---|---|---|
+| 4 manches de 40, requêtes écoutées | 3 / 160 | 1 / 160 |
+| 3 manches de 20, sans écoute (la quatrième perdue : navigateur effacé par une autre session) | 0 / 60 | 0 / 60 |
+
+Le taux varie d'un moment à l'autre : sur ce lot seul, d'autres séries ont donné 0 / 120, 4 / 80 et 3 / 30. L'écart
+entre les deux versions ci-dessus n'est donc pas une amélioration prouvée, seulement l'absence d'aggravation.
+
+- **Ce qu'on voit** : l'écriture est faite en base, « Accès rendu. » s'affiche, mais la ligne reste et son bouton
+  demeure inactif (la transition de React ne finit pas). Recharger la page montre l'état juste.
+- **Écarté par la mesure** : une seconde relecture (un seul POST part) ; une annulation par un script (aucun appel à
+  `cancel` ni `abort`) ; la réponse coupée (`ERR_ABORTED`), vue aussi sur 36 gestes réussis sur 90 ; la mémoire
+  ramassée en plein flux (ramassage forcé : 0 / 30 ; réponse tenue en référence : encore 1 / 80).
+- **Cause non trouvée**, sans doute dans Next 15.5.29 ou son React. À remesurer à la prochaine montée de version.
+- **Conséquence au banc** : l'étape « gestes » répète le geste et peut donc échouer de temps en temps. Le contrôle
+  n'a pas été assoupli et aucun rechargement forcé ne masque le défaut.
 
 ## Restes de la finition 2 repris ici
 
@@ -187,4 +207,4 @@ fiche, interrupteurs, rejeu par la palette) passent par la même action et une s
 ## État
 
 - [x] 1 règles · [x] 2 lectures · [x] 3 forme commune · [x] 4 squelettes · [x] 5 mise en page · [x] 6 IA
-- [x] 7 banc · [ ] 8 critique, revue, prelaunch, docs, PR
+- [x] 7 banc · [x] 8 critique, revue, prelaunch, docs, PR
