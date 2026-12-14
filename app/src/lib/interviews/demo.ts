@@ -6,6 +6,8 @@
 import type { AnswerInput, AttemptInput, ExerciseInput, ResourceInput } from "./input";
 import { PROSE_LANGUAGE, type Answer, type Attempt, type Capture, type Exercise, type Interview, type InterviewFields, type InterviewRecord, type InterviewSummary, type Resource } from "./model";
 
+import type { Line, Reference, Spoken, Transcript, Who } from "./transcript";
+
 const now = () => new Date().toISOString();
 
 const interviews: Interview[] = [
@@ -305,6 +307,71 @@ const resources: Resource[] = [
   },
 ];
 
+/** Un entretien INVENTÉ mis par écrit : [seconde, voix, ce qui est dit]. */
+const SPOKEN: [number, Who, string][] = [
+  [4, "them", "Bonjour, tu m'entends bien ?"],
+  [7, "me", "Oui, très bien. Bonjour."],
+  [12, "them", "On a quarante minutes. Des questions de cours d'abord, puis tu me poseras les tiennes."],
+  [31, "them", "Commençons par les bases de données : quelle différence entre une jointure interne et une jointure externe ?"],
+  [44, "me", "La jointure interne ne garde que les lignes qui ont une correspondance des deux côtés."],
+  [53, "me", "L'externe garde aussi les autres, avec des valeurs vides à la place."],
+  [61, "them", "Et si la clé est vide des deux côtés ?"],
+  [67, "me", "Deux valeurs vides ne sont pas égales en SQL, donc la ligne ne se joint pas."],
+  [182, "them", "Passons au front. Que fait useEffect dans React, et quand se relance-t-il ?"],
+  [195, "me", "Il lance du code après le rendu."],
+  [204, "me", "Il se relance quand une de ses dépendances change. Sans tableau, à chaque rendu."],
+  [226, "them", "À quoi sert la fonction qu'on peut rendre ?"],
+  [233, "me", "À nettoyer : fermer un abonnement, arrêter un minuteur, avant le prochain passage."],
+  [410, "them", "Comment une API REST signale-t-elle une ressource introuvable ?"],
+  [418, "me", "Par un code 404, avec un corps qui dit ce qui manque."],
+  [431, "them", "Et pourquoi une table de hachage est-elle en temps constant en moyenne ?"],
+  [446, "me", "La fonction de hachage répartit les clés, donc chaque case contient peu d'éléments."],
+  [460, "me", "Si tout tombe dans la même case, on retombe sur un parcours linéaire."],
+  [900, "them", "Je te présente l'équipe : six personnes, deux produits internes, des déploiements tous les jours."],
+  [931, "them", "Le stage dure six mois. Tu prendrais un service de bout en bout, des tests à la mise en ligne."],
+  [958, "me", "Qui relit le code d'un stagiaire ?"],
+  [964, "them", "Une personne de l'équipe, la même pendant tout le stage."],
+  [1510, "them", "On revient vers toi la semaine prochaine. Bonne journée."],
+  [1516, "me", "Merci, bonne journée."],
+];
+
+const E = (n: number) => `7d1f2a10-0000-4000-8000-0000000000f${n}`;
+const transcripts: (Transcript & { interviewId: string })[] = [
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000d1",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000004",
+    startedAt: "2026-10-12T14:00:00.000Z",
+    durationSeconds: 2400,
+    lines: SPOKEN.map(([at, who, text]): Line => ({ at, who, text })),
+    summary: {
+      points: [
+        { text: "Équipe de six personnes, deux produits internes, mises en ligne quotidiennes.", at: 900 },
+        { text: "Stage de six mois, un service de bout en bout.", at: 931 },
+      ],
+      next: [{ text: "Réponse annoncée pour la semaine suivante.", at: 1510 }],
+      open: [{ text: "La date de début n'a pas été évoquée.", at: null }],
+    },
+    moments: [
+      { id: "d1m1", kind: "question", title: "Jointure interne, jointure externe", from: 3, to: 7, exerciseId: E(1) },
+      { id: "d1m2", kind: "question", title: "useEffect et ses dépendances", from: 8, to: 12, exerciseId: E(2) },
+      { id: "d1m3", kind: "question", title: "Ressource introuvable en REST", from: 13, to: 14, exerciseId: E(3) },
+      { id: "d1m4", kind: "question", title: "Table de hachage", from: 15, to: 17, exerciseId: E(4) },
+      { id: "d1m5", kind: "pitch", title: "L'équipe et le stage", from: 18, to: 21, exerciseId: null },
+      { id: "d1m6", kind: "close", title: "Fin", from: 22, to: 23, exerciseId: null },
+    ],
+  },
+];
+
+const DEMO_REFERENCE =
+  "Une jointure interne ne rend que les lignes qui ont une correspondance dans les deux tables. Une jointure externe garde aussi les autres, complétées par `NULL`.\n\n- `LEFT JOIN` garde toutes les lignes de la table de gauche.\n- `RIGHT JOIN`, toutes celles de la table de droite.\n- `FULL JOIN`, celles des deux.\n\nLe piège classique est le filtre : une condition sur la table de droite placée dans le `WHERE` écarte les lignes à `NULL` et transforme le `LEFT JOIN` en jointure interne. Elle se met dans le `ON`.\n\n```sql\nSELECT c.name, o.id\nFROM customer c\nLEFT JOIN orders o ON o.customer_id = c.id AND o.paid\n```";
+// Sur `globalThis` : en développement, la page et la relecture (`/lecture`) ont chacune leur copie du module.
+const shared = globalThis as { __kairoReferencesDemo?: Reference[] };
+const references: Reference[] = (shared.__kairoReferencesDemo ??= [
+  { exerciseId: E(1), status: "ready", body: DEMO_REFERENCE, error: null, retryAt: null, requestedAt: "2026-10-12T18:00:00.000Z" },
+]);
+/** Le temps que la démonstration met à « écrire » une réponse. */
+const DEMO_WRITE_MS = 2500;
+
 const captures: Capture[] = [];
 const attempts: Attempt[] = [];
 
@@ -364,8 +431,8 @@ export function demoDeleteExercise(id: string): void {
   if (at >= 0) exercises.splice(at, 1);
 }
 
-export function demoAddAnswer(exerciseId: string, input: AnswerInput): Answer {
-  const a: Answer = { ...input, id: crypto.randomUUID(), exerciseId, language: "python", recordedAt: null, createdAt: now() };
+export function demoAddAnswer(exerciseId: string, input: AnswerInput, oral = false): Answer {
+  const a: Answer = { ...input, id: crypto.randomUUID(), exerciseId, language: oral ? PROSE_LANGUAGE : "python", recordedAt: null, createdAt: now() };
   answers.push(a);
   return a;
 }
@@ -404,4 +471,30 @@ export function demoDeleteAttempt(id: string): void {
 /** La banque de questions de la démonstration : les entretiens, leurs exercices et leurs réponses. */
 export function demoBankSources(): { interviews: Interview[]; exercises: Exercise[]; answers: Answer[] } {
   return { interviews: [...interviews], exercises: [...exercises], answers: [...answers] };
+}
+
+export function demoSpoken(interviewId: string): Spoken {
+  const ids = new Set(exercises.filter((e) => e.interviewId === interviewId).map((e) => e.id));
+  for (const r of references) {
+    if (r.status === "queued" && Date.now() - Date.parse(r.requestedAt) > DEMO_WRITE_MS) {
+      Object.assign(r, { status: "ready", body: "Réponse de démonstration : sans base, aucun modèle n'est appelé." });
+    }
+  }
+  return {
+    transcripts: transcripts.filter((t) => t.interviewId === interviewId),
+    references: references.filter((r) => ids.has(r.exerciseId)).map((r) => ({ ...r })),
+    canAsk: true,
+    failed: false,
+  };
+}
+
+export function demoRequestReference(exerciseId: string): void {
+  const known = references.find((r) => r.exerciseId === exerciseId);
+  if (known) Object.assign(known, { status: "queued", error: null, requestedAt: now() });
+  else references.push({ exerciseId, status: "queued", body: null, error: null, retryAt: null, requestedAt: now() });
+}
+
+export function demoDeleteTranscript(id: string): void {
+  const at = transcripts.findIndex((x) => x.id === id);
+  if (at >= 0) transcripts.splice(at, 1);
 }

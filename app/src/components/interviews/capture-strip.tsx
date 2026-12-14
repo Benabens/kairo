@@ -22,6 +22,7 @@ export function CaptureStrip({
   onUploaded,
   onDeleted,
   onStale,
+  quiet = false,
 }: {
   captures: Capture[];
   urls: Record<string, string>;
@@ -31,6 +32,8 @@ export function CaptureStrip({
   onDeleted: (id: string) => void;
   /** Une URL a expiré (image qui ne se charge plus) : redemander des URL fraîches. */
   onStale: () => void;
+  /** Un simple bouton, sans la phrase d'aide : rien n'est encore envoyé. */
+  quiet?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -99,7 +102,7 @@ export function CaptureStrip({
           ))}
         </div>
       ) : null}
-      <div className="iv-shots-acts">
+      <div className={quiet ? "iv-shots-acts quiet" : "iv-shots-acts"}>
         <input
           ref={input}
           type="file"
@@ -110,10 +113,10 @@ export function CaptureStrip({
           aria-hidden="true"
           onChange={(e) => e.target.files?.length && void upload(e.target.files)}
         />
-        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => input.current?.click()}>
+        <button type="button" className={`btn ${quiet ? "btn-subtle" : "btn-ghost"} btn-sm`} disabled={busy} onClick={() => input.current?.click()}>
           <Icon name="image" size={14} /> {busy ? "Envoi…" : "Ajouter des captures"}
         </button>
-        <span className="hint">JPG, PNG ou WebP, 5 Mo au plus. Elles restent privées : toi seul les vois.</span>
+        {quiet ? null : <span className="hint">JPG, PNG ou WebP, 5 Mo au plus. Elles restent privées : toi seul les vois.</span>}
       </div>
       <dialog ref={dialog} className="iv-lightbox" aria-label="Capture" onClose={() => setShown(null)}>
         {shown ? (

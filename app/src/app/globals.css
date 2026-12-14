@@ -2609,12 +2609,10 @@ a.tp-item:hover { border-color: var(--line-strong); background: var(--hover); }
 .iv-adding { margin-bottom: 14px; }
 .dcard-head .iv-push, .iv-push { margin-left: auto; }
 .dempty.iv-dempty { padding: 18px 16px; }
-.iv-ex-add { border-top: 1px solid var(--line); }
 .iv-pad { padding: 12px 16px 14px; }
 .iv-min0 { min-width: 0; }
 .iv-flush { padding: 0; }
 .iv-inline-form.iv-flush { padding: 10px 0 0; border-top: 0; }
-.iv-add-answer { margin-top: 8px; }
 
 /* Rangée d'un entretien : tuile · corps · résultat · date */
 /* .feed-row.iv-row : plus précis que la grille de l'Inbox sous 860 px (score · tuile · corps). */
@@ -2677,24 +2675,7 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .iv-danger-note { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
 .btn.iv-danger { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 45%, var(--line)); }
 
-/* Exercices : une rangée par exercice, dépliable, dans UNE carte d'écran */
-.iv-ex { border-top: 1px solid var(--line); }
-.iv-ex:first-child { border-top: 0; }
-.iv-ex > summary {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
-  padding: 12px 16px; cursor: pointer; list-style: none;
-  transition: background var(--t-fast);
-}
-.iv-ex > summary::-webkit-details-marker { display: none; }
-.iv-ex > summary:hover { background: var(--hover); }
-.iv-ex > summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
-.iv-ex-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-1); background: var(--bg-inset); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 1.15rem; color: var(--ink-3); }
-.iv-ex-title { min-width: 0; }
-.iv-ex-title b { display: block; font-size: 1.35rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.iv-ex-title span { display: flex; gap: 7px; margin-top: 3px; font-size: 1.15rem; color: var(--ink-4); white-space: nowrap; overflow: hidden; }
-.iv-ex-title .sep { color: var(--line-strong); }
-.iv-ex-acts { display: flex; align-items: center; gap: 6px; }
-.iv-ex-body { padding: 4px 16px 18px 52px; display: flex; flex-direction: column; gap: 14px; }
+/* Le contenu d'un exercice (la mise en page de la fiche : styles/entretien.css) */
 .iv-block h3 { font-size: 1.2rem; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
 .iv-block p, .iv-prose { font-size: 1.25rem; line-height: 1.55; color: var(--ink-2); max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .iv-block ul { display: flex; flex-direction: column; gap: 5px; max-width: 72ch; padding-left: 1.2em; list-style: disc; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
@@ -2820,8 +2801,6 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
   .iv-right { flex-direction: column; align-items: flex-end; gap: 6px; }
   .iv-row .f-title { white-space: normal; text-wrap: pretty; }
   .iv-date { width: auto; }
-  .iv-ex-body { padding-left: 16px; }
-  .iv-ex-title b, .iv-ex-title span { white-space: normal; flex-wrap: wrap; }
   .iv-inline-form .row { grid-template-columns: minmax(0, 1fr); }
   .pr-actions .hint { display: none; }
   /* Sur téléphone : Entretiens / … / l'exercice. */

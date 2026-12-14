@@ -47,7 +47,7 @@ import { loadThreadAction } from "@/lib/cv/chat-actions";
 import { fetchLabContacts } from "@/lib/labs/actions";
 import { fetchCaptureHistory, fetchContactDetail } from "@/lib/reseau/actions";
 import { findCompanyPaths, loadChemins } from "@/lib/reseau/paths-actions";
-import { captureUrlsAction } from "@/lib/interviews/actions";
+import { captureUrlsAction, fetchReferencesAction } from "@/lib/interviews/actions";
 import { firstOffers } from "@/app/bienvenue/actions";
 
 export const READS = {
@@ -106,6 +106,8 @@ export const READS = {
   "contact-detail": fetchContactDetail,
   "company-paths": findCompanyPaths,
   "capture-urls": captureUrlsAction,
+  // Relue tant qu'une Réponse de référence s'écrit (fiche d'un entretien).
+  "interview-references": fetchReferencesAction,
   "first-offers": firstOffers,
 } as const;
 

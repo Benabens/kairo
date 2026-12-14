@@ -1,0 +1,131 @@
+/* ============ La fiche d'un entretien : Exercices, Transcription, compte rendu ============
+   Choix de Ben du 14/12 (docs/plans/entretien-transcription.md) : deux blocs qui s'ouvrent par leur
+   en-tête, chacun à deux volets. La liste reste là ; seul le volet de droite défile. */
+
+/* --- Bloc pliable : l'en-tête entier est le bouton, les gestes sont à côté (pas dedans). --- */
+.ivb > .dcard-head { padding-left: 8px; border-bottom-color: transparent; transition: border-color var(--t-med) var(--ease); }
+.ivb[data-open] > .dcard-head { border-bottom-color: var(--line); }
+.dcard-head h2:has(> .ivb-toggle) { flex: 1 1 auto; min-width: 0; }
+.ivb-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border-radius: var(--r-2); font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--t-fast); }
+.ivb-toggle .dcard-hint { margin-left: 0 !important; font-weight: 400; letter-spacing: 0; }
+.ivb-toggle:focus-visible, .iv-reveal-btn:focus-visible, .iv-pick:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.ivb-chev { flex: none; color: var(--ink-3); transform: rotate(-90deg); transition: transform var(--t-med) var(--ease); }
+.ivb[data-open] > .dcard-head .ivb-chev { transform: none; }
+.ivb-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; animation: swap-in var(--t-med) var(--ease); }
+
+/* --- Deux volets --- */
+.iv-panes { --pane-h: clamp(360px, calc(100dvh - 322px), 680px); display: grid; grid-template-columns: 216px minmax(0, 1fr); height: var(--pane-h); }
+.iv-panes.solo { grid-template-columns: minmax(0, 1fr); }
+.iv-panes-list { position: relative; padding: 8px; border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
+.iv-panes-body { position: relative; overflow-y: auto; scrollbar-width: thin; border-bottom-right-radius: var(--r-4); }
+.iv-panes-body:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.iv-pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; align-items: baseline; width: 100%; padding: 8px 10px; border-radius: var(--r-2); font-size: 1.25rem; line-height: 1.4; color: var(--ink-2); text-align: left; cursor: pointer; transition: background-color var(--t-fast), color var(--t-fast); }
+.iv-pick + .iv-pick { margin-top: 1px; }
+.iv-pick .n { min-width: 1.4em; font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.iv-pick .t { overflow-wrap: anywhere; text-wrap: pretty; }
+.iv-pick .c { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--accent-bright); }
+.iv-pick[aria-current] { background: var(--bg-active); color: var(--ink); }
+.iv-pick.off { color: var(--ink-3); }
+.iv-pick:active { background: var(--bg-active); }
+@media (hover: hover) and (pointer: fine) {
+  .ivb-toggle:hover { background: var(--hover); }
+  .iv-pick:not([aria-current]):hover { background: var(--hover); color: var(--ink); }
+  .iv-reveal-btn:hover { color: var(--ink); }
+  .iv-reveal-btn:hover .iv-reveal-chev { color: var(--ink-2); }
+}
+
+/* --- Un exercice --- */
+.iv-q { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 12px; }
+.iv-q + .iv-q { border-top: 1px solid var(--line); }
+/* La dernière partie remplit le volet : elle aussi peut remonter jusqu'en haut. */
+.iv-panes-body > :last-child { min-height: calc(100% + 1px); }
+.iv-q-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.iv-q-head .btn { flex: none; }
+.iv-q-head h3 { font-size: 1.5rem; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
+.iv-q-head h3:focus, .iv-tr-part h3:focus { outline: none; }
+.iv-q-n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.iv-q-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; font-size: 1.2rem; color: var(--ink-3); }
+.iv-q-meta .sep { color: var(--line-strong); }
+.iv-q .iv-prose, .iv-q .iv-block p, .iv-q .iv-block ul { font-size: 1.35rem; line-height: 1.6; }
+.iv-block h4 { margin-bottom: 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.iv-q > .iv-form { padding: 0; }
+.iv-add-answer { margin: 8px 0 0 -10px; }
+.iv-q-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: -2px -10px 0; }
+.iv-q-foot .hint { font-size: 1.15rem; color: var(--ink-3); }
+.iv-q-foot .iv-shots-acts { margin-top: 0; }
+
+/* --- Les deux réponses, masquées --- */
+.iv-reveals { border-top: 1px solid var(--line-soft); }
+.iv-reveal { border-bottom: 1px solid var(--line-soft); }
+.iv-reveal-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; font-size: 1.35rem; font-weight: 550; color: var(--ink-2); text-align: left; cursor: pointer; transition: color var(--t-fast); }
+.iv-reveal-btn[aria-expanded="true"] { color: var(--ink); }
+.iv-reveal-chev { flex: none; color: var(--ink-3); transition: transform var(--t-med) var(--ease); }
+.iv-reveal-btn[aria-expanded="true"] .iv-reveal-chev { transform: rotate(90deg); }
+.iv-reveal-in { padding: 2px 0 16px 23px; }
+.iv-reveal-in .iv-answer .crs-md, .iv-reveal-in .iv-answer p { font-size: 1.35rem; line-height: 1.65; }
+.iv-reveal-in .iv-answer-head:not(:has(b, .note)) { float: right; margin: -4px 0 4px 8px; }
+.iv-ref-body { animation: swap-in var(--t-med) var(--ease); }
+.iv-ref-note { margin-top: 8px; max-width: 60ch; font-size: 1.25rem; line-height: 1.5; color: var(--ink-3); }
+.iv-ref-note:first-child { margin-top: 0; }
+.iv-ref-again { margin: 8px 0 0 -10px; }
+.iv-ref-lines { display: grid; gap: 10px; max-width: 68ch; padding: 12px 0 5px; }
+.iv-ref-lines .sk { height: 12px; background: var(--bg-raised); }
+.iv-ref-lines .sk:nth-child(2) { width: 92%; }
+.iv-ref-lines .sk:nth-child(3) { width: 58%; }
+
+/* --- La transcription --- */
+.iv-tr-bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.iv-tr-search { position: relative; display: flex; align-items: center; flex: 1 1 auto; max-width: 420px; }
+.iv-tr-search > svg { position: absolute; left: 11px; color: var(--ink-3); pointer-events: none; }
+.iv-tr-search .field-in { padding-left: 33px; }
+.iv-tr-found { display: flex; align-items: center; gap: 2px; font-size: 1.2rem; font-variant-numeric: tabular-nums; color: var(--ink-3); white-space: nowrap; }
+.iv-tr-found > span { margin-right: 6px; }
+.iv-tr-found .iconbtn { width: 28px; height: 28px; }
+.iv-tr-found .iconbtn:disabled { opacity: 0.35; pointer-events: none; }
+.iv-up { transform: rotate(180deg); }
+.iv-tr-part { padding: 0 20px 18px; }
+.iv-tr-part h3 { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 -20px; padding: 14px 20px 10px; background: var(--bg-panel); font-size: 1.35rem; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.iv-tr-part h3 span { flex: none; font-size: 1.15rem; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.iv-tr-part:not([data-pane-id]) { padding-top: 14px; }
+.iv-turn { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 6px 0; font-size: 1.35rem; line-height: 1.6; color: var(--ink-2); }
+.iv-turn b { font-size: 1.2rem; font-weight: 600; color: var(--ink-3); }
+.iv-turn.me b { color: var(--accent-bright); }
+.iv-turn.me { color: var(--ink); }
+.iv-turn p { max-width: 68ch; overflow-wrap: anywhere; text-wrap: pretty; }
+.iv-turn p + p { margin-top: 8px; }
+.iv-turn mark { padding: 1px 0; border-radius: 3px; background: color-mix(in oklab, var(--warn) 26%, transparent); color: var(--ink); }
+.iv-turn mark.on { background: var(--warn); color: var(--bg-app); }
+
+/* --- Le compte rendu, à droite --- */
+.iv-sum { display: block; padding: 14px 16px 12px; }
+.iv-side:has(.iv-sum[data-all]) { position: static; }
+.iv-sum h2 { margin-bottom: 8px; font-size: 1.25rem; font-weight: 600; color: var(--ink-2); }
+.iv-sum h3 { margin: 12px 0 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.iv-sum ul { display: grid; gap: 7px; }
+.iv-sum li { font-size: 1.2rem; line-height: 1.5; color: var(--ink-3); text-wrap: pretty; overflow-wrap: anywhere; }
+.iv-sum .fold-in > .iv-sum-part:first-child > ul:first-child { padding-top: 7px; }
+.iv-sum .btn { margin: 8px 0 0 -10px; }
+
+@media (max-width: 860px) {
+  .iv-panes { grid-template-columns: 184px minmax(0, 1fr); }
+}
+/* Téléphone : la liste devient une bande qui glisse au-dessus du volet. */
+@media (max-width: 720px) {
+  .iv-panes, .iv-panes.solo { --pane-h: calc(100dvh - 210px); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 380px; }
+  .iv-panes.solo { grid-template-rows: minmax(0, 1fr); }
+  .iv-panes-list { display: flex; gap: 4px; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; scrollbar-width: none; }
+  .iv-pick { flex: none; width: auto; max-width: 62vw; min-height: 44px; align-items: center; }
+  .iv-pick + .iv-pick { margin-top: 0; }
+  .iv-pick .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .iv-panes-body { border-bottom-left-radius: var(--r-4); }
+  .iv-q { padding: 16px 16px 10px; }
+  .iv-reveal-in { padding-left: 0; }
+  .iv-tr-part { padding: 0 16px 16px; }
+  .iv-tr-part h3 { margin: 0 -16px; padding: 12px 16px 8px; }
+  .ivb-acts { padding-left: 8px; }
+  .iv-wide { display: none; }
+}
+@media (pointer: coarse) {
+  .ivb-toggle { min-height: 44px; }
+  .iv-tr-found .iconbtn { width: 44px; height: 44px; }
+}
