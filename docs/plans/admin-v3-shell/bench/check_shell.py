@@ -408,17 +408,30 @@ def collapse_checks(page: Page, mod: str) -> None:
     box = toggle.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_timeout(300)
-    before = perf()
-    page.mouse.down()
-    page.mouse.up()
-    page.wait_for_timeout(600)
-    after = perf()
-    cost = {k: round((after[k] - before[k]) * 1000, 1) for k in ("LayoutDuration", "RecalcStyleDuration", "ScriptDuration", "TaskDuration")}
-    cost.update({k: int(after[k] - before[k]) for k in ("LayoutCount", "RecalcStyleCount")})
-    rest = {k: round((idle1[k] - idle0[k]) * 1000, 1) for k in ("LayoutDuration", "RecalcStyleDuration", "ScriptDuration", "TaskDuration")}
-    report["measures"]["fil principal pendant un repli à la souris (ms sur 600 ms ; au repos sur 600 ms)"] = {"repli": cost, "repos": rest}
-    work = cost["LayoutDuration"] + cost["RecalcStyleDuration"] + cost["ScriptDuration"]
-    check("repli à la souris : mise en page, styles et script tiennent ensemble dans une image (16,7 ms) sur tout le repli", page.evaluate(CLIP_X) == -160 and work <= 16.7, f"{work:.1f} ms — {json.dumps(cost)}")
+    # Cinq replis, la médiane : ces durées sont du temps d'horloge, une machine occupée (compilation, autre banc)
+    # gonfle un relevé isolé. Entre deux, ⌘\ redéplie d'un coup (aucun glissement, la souris ne bouge pas).
+    DUR = ("LayoutDuration", "RecalcStyleDuration", "ScriptDuration", "TaskDuration")
+    samples = []
+    for i in range(5):
+        if i:
+            page.keyboard.press(f"{mod}+Backslash")
+            page.wait_for_timeout(400)
+        before = perf()
+        page.mouse.down()
+        page.mouse.up()
+        page.wait_for_timeout(600)
+        after = perf()
+        one = {k: round((after[k] - before[k]) * 1000, 1) for k in DUR}
+        one.update({k: int(after[k] - before[k]) for k in ("LayoutCount", "RecalcStyleCount")})
+        one["work"] = round(one["LayoutDuration"] + one["RecalcStyleDuration"] + one["ScriptDuration"], 1)
+        samples.append(one)
+    samples.sort(key=lambda c: c["work"])
+    cost = samples[len(samples) // 2]
+    works = [c["work"] for c in samples]
+    rest = {k: round((idle1[k] - idle0[k]) * 1000, 1) for k in DUR}
+    report["measures"]["fil principal pendant un repli à la souris (ms sur 600 ms, médiane de 5 ; au repos sur 600 ms)"] = {"repli": cost, "les cinq": works, "repos": rest}
+    work = cost["work"]
+    check("repli à la souris : mise en page, styles et script tiennent ensemble dans une image (16,7 ms) sur tout le repli (médiane de 5)", page.evaluate(CLIP_X) == -160 and work <= 16.7, f"{work:.1f} ms, les cinq : {works} — {json.dumps(cost)}")
     cdp.detach()
     page.keyboard.press(f"{mod}+Backslash")
     page.wait_for_timeout(200)
@@ -554,7 +567,7 @@ def keyboard_checks(page: Page, mod: str) -> None:
     menu.wait_for(state="visible", timeout=5000)
     text = menu.inner_text().replace("\n", " · ")
     focus_in = page.evaluate("!!document.activeElement?.closest('.adm-side-menu')")
-    check("menu du compte : thème et déconnexion, le focus y entre", "Thème clair" in text and "Se déconnecter" in text and focus_in and me.get_attribute("aria-expanded") == "true", text)
+    check("menu du compte : thème et déconnexion, le focus y entre", "Thème clair" in text and "Se déconnecter" in text and focus_in and me.get_attribute("aria-expanded") == "true" and me.get_attribute("aria-controls") == menu.get_attribute("id") and me.get_attribute("aria-haspopup") is None, text)
     shot(page, "menu-compte-1440")
     page.keyboard.press("Escape")
     page.wait_for_timeout(100)
@@ -731,6 +744,13 @@ def phone_checks(page: Page) -> None:
     settle(page, 300)
     s = page.evaluate(SHELL)
     check("feuille « Plus » : une entrée ouvre sa page, la feuille se referme, « Plus » reste allumé", sheet.get_attribute("data-open") == "false" and s["more"]["lit"] and s["current"] == [], json.dumps(s["more"], ensure_ascii=False))
+    # La section déjà ouverte : le chemin ne change pas, la feuille doit se fermer quand même et rendre le défilement.
+    more.click()
+    page.wait_for_timeout(300)
+    sheet.locator(".adm-sheet-nav a", has_text="Journal").click()
+    page.wait_for_timeout(400)
+    locked = page.evaluate("document.body.style.overflow")
+    check("feuille « Plus » : toucher la section déjà ouverte la referme et rend le défilement", sheet.get_attribute("data-open") == "false" and locked != "hidden" and page.url == f"{APP}/admin/journal", f"data-open={sheet.get_attribute('data-open')} · overflow=« {locked} »")
 
 
 # ---------------------------------------------------------------------------------------------
