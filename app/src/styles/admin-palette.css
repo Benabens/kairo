@@ -2,10 +2,6 @@
    globals.css) ; ici, seulement ce qui lui est propre : le compte choisi, l'aperçu, la confirmation.
    Aucune animation d'ouverture : un geste répété cent fois par jour s'ouvre tout de suite. */
 
-.apal-open { gap: 8px; }
-.apal-open kbd { font-family: var(--font-mono); font-size: 1.1rem; line-height: 1; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-0); padding: 3px 4px 2px; }
-.adm-nav-end { display: flex; align-items: center; gap: 8px; }
-
 .apal-scope { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px 0; font-size: 1.2rem; color: var(--ink-3); }
 .apal-scope strong { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
 .apal-scope .health-mark { margin-left: 8px; }
@@ -36,8 +32,8 @@
 .apal-hint { margin-left: auto; font-size: 1.1rem; color: var(--ink-3); }
 
 @media (max-width: 640px) {
-  .apal-open kbd, .apal-hint { display: none; }
+  .apal-hint { display: none; }
 }
 @media (pointer: coarse) {
-  .apal-do .btn, .apal-open { min-height: 44px; }
+  .apal-do .btn { min-height: 44px; }
 }

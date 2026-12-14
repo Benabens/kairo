@@ -5,7 +5,7 @@ import { loadSupport } from "@/lib/admin/server-pages";
 import { SUPPORT_INBOX_HREF } from "@/lib/admin/support";
 import { sortDeletions, stoppedCount, SUPPORT_JOURNAL_HREF, supportGestures, supportGesturesEmpty, supportRateSentence, supportReading } from "@/lib/admin/support-page";
 import { SUPPORT_SUBJECT } from "@/lib/support";
-import { AdminHeader } from "@/components/admin/admin-tabs";
+import { AdminPageHead } from "@/components/admin/admin-page-head";
 import { DeletionsList } from "@/components/admin/health-sections";
 import { AccountFinder, SuspendedList } from "@/components/admin/support-sections";
 import "@/styles/admin-sante.css";
@@ -31,7 +31,7 @@ export default async function AdminSupportPage() {
 
   return (
     <main className="adm hs adm-page-col">
-      <AdminHeader title="Support" sub="Heures de Zurich." />
+      <AdminPageHead title="Support" sub="Heures de Zurich." />
 
       <p className={`adm-reading hs-reading is-${reading.tone}`} role="status">
         {reading.text}

@@ -1,4 +1,4 @@
-import { AdminHeader } from "./admin-tabs";
+import { AdminPageHead } from "./admin-page-head";
 
 /**
  * Une page d'admin en cours de lecture (Support, Journal) : l'en-tête est déjà là, la phrase de tête garde
@@ -7,7 +7,7 @@ import { AdminHeader } from "./admin-tabs";
 export function AdminPageWait({ title, reading }: { title: string; reading: string }) {
   return (
     <main className="adm adm-page-col" aria-busy="true">
-      <AdminHeader title={title} sub="Heures de Zurich." />
+      <AdminPageHead title={title} sub="Heures de Zurich." />
       <p className="adm-reading adm-wait-line" role="status">
         <span className="sr-only">{reading}</span>
       </p>

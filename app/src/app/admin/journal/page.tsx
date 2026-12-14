@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { notRead } from "@/lib/admin/admin-core";
 import { filterJournal, journalDays, journalHref, journalReading, journalViews, readJournalView } from "@/lib/admin/journal";
 import { adminSupabase } from "@/lib/admin/server";
 import { loadJournal } from "@/lib/admin/server-pages";
-import { AdminHeader } from "@/components/admin/admin-tabs";
+import { AdminPageHead } from "@/components/admin/admin-page-head";
 import "@/styles/admin-comptes.css";
 import "@/styles/admin-pages.css";
 
@@ -23,9 +24,9 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
   if (!rows) {
     return (
       <main className="adm adm-page-col">
-        <AdminHeader title="Journal" sub="Heures de Zurich." />
+        <AdminPageHead title="Journal" sub="Heures de Zurich." />
         <p className="adm-reading is-warn" role="alert">
-          Le journal n’a pas pu être lu. Recharge la page dans un instant : rien n’est perdu, chaque geste reste inscrit en base.
+          {notRead("Le journal", "lu")} Rien n’est perdu : chaque geste reste inscrit en base.
         </p>
       </main>
     );
@@ -36,7 +37,7 @@ export default async function AdminJournalPage({ searchParams }: { searchParams:
 
   return (
     <main className="adm adm-page-col">
-      <AdminHeader title="Journal" sub="Heures de Zurich." />
+      <AdminPageHead title="Journal" sub="Heures de Zurich." />
 
       <p className="adm-reading" role="status">
         {journalReading(rows.length, shown.length, view)}

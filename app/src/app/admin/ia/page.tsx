@@ -1,7 +1,7 @@
 import { spendCapUsd } from "@/lib/admin/admin-core";
 import { aiSpend, aiUsage, atCap, costliest, failures, readAiDetail, readSpend } from "@/lib/admin/ai-cost";
 import { adminSupabase, loadAiTab } from "@/lib/admin/server";
-import { AdminHeader } from "@/components/admin/admin-tabs";
+import { AdminPageHead } from "@/components/admin/admin-page-head";
 import { CapList, CostliestTable, FailuresTable, SpendFigure, UsageTable } from "@/components/admin/ai-sections";
 import { FoldedJobs } from "@/components/admin/jobs-fold";
 import { NO_DETAIL } from "@/components/admin/money-lists";
@@ -28,7 +28,7 @@ export default async function AdminAiPage() {
 
   return (
     <main className="adm">
-      <AdminHeader title="IA" current="ia" sub="Montants en euros ; le coût réel, en dollars, au survol." />
+      <AdminPageHead title="IA" sub="Montants en euros ; le coût réel, en dollars, au survol." />
 
       <section className="adm-am-sect" aria-labelledby="adm-ai-figures">
         <div className="adm-am-head">

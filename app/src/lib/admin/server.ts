@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwner } from "../owner";
 import { supabaseConfigured } from "../supabase-env";
 import { createServerSupabase } from "../supabase-server";
+import type { SessionUser } from "../user";
 import {
   fullyDiscounted,
   intervalLabel,
@@ -43,6 +44,26 @@ export async function adminSupabase(): Promise<SupabaseClient> {
   const sb = await ownerClient();
   if (!sb) notFound();
   return sb;
+}
+
+/**
+ * Qui est connecté, pour le pied de la barre : lu dans le jeton de la session (signature vérifiée
+ * sur place), comme le fait le shell de l'app. Jamais une raison d'échouer : sans nom ni adresse, la
+ * barre dit « Compte ».
+ */
+export async function adminSessionUser(sb: SupabaseClient): Promise<SessionUser> {
+  try {
+    const { data } = await sb.auth.getClaims();
+    const claims = data?.claims as { email?: unknown; user_metadata?: Record<string, unknown> } | undefined;
+    const meta = claims?.user_metadata ?? {};
+    const raw = meta.full_name ?? meta.name;
+    return {
+      email: typeof claims?.email === "string" ? claims.email : null,
+      name: typeof raw === "string" && raw.trim() !== "" ? raw.trim() : null,
+    };
+  } catch {
+    return { email: null, name: null };
+  }
 }
 
 export interface AccountRow {
@@ -334,17 +355,12 @@ export interface RegistryData {
   rows: RegistryRow[];
   /** `false` : la base n'a pas l'argent par compte (246 non appliquée). */
   moneyKnown: boolean;
-  audit: AuditRow[];
 }
 
 /** Le registre en un aller-retour parallèle : les comptes, leur argent, le journal. */
 export async function loadRegistry(sb: SupabaseClient, now = new Date()): Promise<RegistryData> {
-  const [accounts, money, audit] = await Promise.all([
-    sb.rpc("admin_accounts"),
-    sb.rpc("admin_accounts_money"),
-    sb.rpc("admin_audit_recent", { p_limit: 20 }),
-  ]);
-  for (const r of [accounts, audit]) if (r.error) throw new Error(r.error.message);
+  const [accounts, money] = await Promise.all([sb.rpc("admin_accounts"), sb.rpc("admin_accounts_money")]);
+  if (accounts.error) throw new Error(accounts.error.message);
   if (money.error && !missingRpc(money.error)) throw new Error(money.error.message);
   const byUser = new Map<string, AccountMoney>();
   for (const m of (money.data ?? []) as {
@@ -369,7 +385,7 @@ export async function loadRegistry(sb: SupabaseClient, now = new Date()): Promis
   const rows = ((accounts.data ?? []) as AccountRow[]).map((a) =>
     registryRow({ ...a, money: moneyKnown ? (byUser.get(a.user_id) ?? none) : null }, now),
   );
-  return { rows, moneyKnown, audit: (audit.data ?? []) as AuditRow[] };
+  return { rows, moneyKnown };
 }
 
 /** La fiche d'un compte en deux appels parallèles ; `null` s'il n'existe plus. */
@@ -391,19 +407,16 @@ export async function loadAccountPanel(sb: SupabaseClient, userId: string, now =
 // reprendre) ; base sans la 248 → un troisième, la vue d'ensemble (245), et les sections qu'elle
 // ne couvre pas le disent. Aucun appel à Railway : la sentinelle le lit et l'écrit en base.
 // ---------------------------------------------------------------------------------------------
-export async function loadHealth(sb: SupabaseClient): Promise<{ health: Health; jobs: JobRow[] }> {
-  const [raw, jobs] = await Promise.all([optionalRpc(sb, "admin_health"), loadJobs(sb)]);
-  if (raw !== null) return { health: readHealth(raw, null), jobs };
+export async function loadHealth(sb: SupabaseClient): Promise<Health> {
+  const raw = await optionalRpc(sb, "admin_health");
+  if (raw !== null) return readHealth(raw, null);
   const overview = (await loadOverview(sb)) as { health?: unknown } | null;
-  return { health: readHealth(null, overview?.health ?? null), jobs };
+  return readHealth(null, overview?.health ?? null);
 }
 
 /** Les échecs par cause, seuls (l'aperçu de « Rejouer les échecs » dans la palette). */
 export async function loadFailures(sb: SupabaseClient): Promise<Health["failed"]> {
-  const raw = await optionalRpc(sb, "admin_health");
-  if (raw !== null) return readHealth(raw, null).failed;
-  const overview = (await loadOverview(sb)) as { health?: unknown } | null;
-  return readHealth(null, overview?.health ?? null).failed;
+  return (await loadHealth(sb)).failed;
 }
 
 /** La recherche de la palette : un appel, 8 comptes au plus ; base sans la 248 → aucun. */
