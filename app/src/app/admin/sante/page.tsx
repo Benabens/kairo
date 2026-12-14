@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { baseMargin, healthReading, queueTone, SENTRY_ISSUES_URL } from "@/lib/admin/health";
+import { notYet, unreadLine, unreadOf } from "@/lib/admin/admin-core";
+import { baseMargin, healthReading, queueTone } from "@/lib/admin/health";
 import { ADMIN_HREF, anchorId, navEntry } from "@/lib/admin/nav";
 import { adminSupabase, loadHealth } from "@/lib/admin/server";
 import { AdminPageHead } from "@/components/admin/admin-page-head";
+import { AdminState } from "@/components/admin/block-state";
 import { SwitchList } from "@/components/admin/health-actions";
-import { MarginBlock, QueueFigures, TasksTable } from "@/components/admin/health-sections";
+import { ErrorsSection, MarginBlock, QueueFigures, TasksTable } from "@/components/admin/health-sections";
 import "@/styles/admin-sante.css";
 
 export const dynamic = "force-dynamic";
@@ -15,12 +17,27 @@ const ANCHORS = navEntry("sante").anchors;
  * Santé (admin v3) : les tâches planifiées (relevées par la sentinelle et la base, jamais chez Railway),
  * les interrupteurs juste dessous, l'état de la file de l'IA en une ligne (les échecs se rejouent dans
  * IA, et là seulement), la marge de la base, puis le lien vers Sentry. Les suppressions de compte et les
- * comptes suspendus sont dans Support. Un appel (`admin_health`).
+ * comptes suspendus sont dans Support. Un appel (`admin_health`). Illisible : la page le dit en tête et
+ * garde le lien vers Sentry, jamais une table de tâches « non vérifiées » à la place d'une erreur.
  */
 export default async function AdminHealthPage() {
   const sb = await adminSupabase();
   const now = new Date();
-  const health = await loadHealth(sb);
+  const read = await loadHealth(sb);
+
+  if (read.kind !== "read") {
+    return (
+      <main className="adm hs">
+        <AdminPageHead title="Santé" sub="Heures de Zurich." />
+        <AdminState kind={unreadOf(read)} lead>
+          {unreadLine(unreadOf(read), "L’état du service", "lu")}
+        </AdminState>
+        <ErrorsSection />
+      </main>
+    );
+  }
+
+  const health = read.value;
   const reading = healthReading(health, now);
   const tone = health.queue ? queueTone(health.queue, now) : "ok";
 
@@ -67,7 +84,7 @@ export default async function AdminHealthPage() {
         {health.switches ? (
           <SwitchList switches={health.switches} now={now.toISOString()} writable={health.complete} />
         ) : (
-          <p className="adm-quiet hs-note">Les interrupteurs ne sont pas encore lisibles ici.</p>
+          <AdminState kind="missing">{notYet("Les interrupteurs", "lus")}</AdminState>
         )}
       </section>
 
@@ -95,20 +112,7 @@ export default async function AdminHealthPage() {
         <MarginBlock margin={baseMargin(health.quota, now)} now={now} />
       </section>
 
-      <section className="adm-am-sect" aria-labelledby="hs-errors">
-        <div className="adm-am-head">
-          <h2 id="hs-errors">Erreurs</h2>
-          <span>app, MCP et contrôle horaire</span>
-        </div>
-        <p className="hs-note">
-          Les plantages et leurs traces sont dans Sentry.{" "}
-          <a className="hs-out" href={SENTRY_ISSUES_URL} target="_blank" rel="noopener noreferrer">
-            Ouvrir Sentry <span aria-hidden="true">↗</span>
-            <span className="sr-only"> (nouvel onglet)</span>
-          </a>
-        </p>
-      </section>
-
+      <ErrorsSection />
     </main>
   );
 }

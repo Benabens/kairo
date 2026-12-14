@@ -139,7 +139,8 @@ interface Tip {
 type Badges = Partial<Record<AdminSection, NavBadge>>;
 
 function Badge({ badge, at }: { badge: NavBadge; at?: "end" | "corner" }) {
-  const cls = `adm-badge ${badge.kind === "count" ? "is-count" : "is-dot"}${at ? ` at-${at}` : ""}`;
+  // « unread » : la vue d'ensemble n'a pas pu être lue, un point neutre (styles/admin-etats.css), jamais un nombre.
+  const cls = `adm-badge ${badge.kind === "count" ? "is-count" : "is-dot"}${badge.kind === "unread" ? " is-unread" : ""}${at ? ` at-${at}` : ""}`;
   return (
     <span className={cls} data-tone={badge.kind === "dot" ? badge.tone : undefined} aria-hidden="true">
       {badge.kind === "count" ? (badge.count > 99 ? "99+" : badge.count) : null}

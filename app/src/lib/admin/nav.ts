@@ -89,19 +89,35 @@ export const PHONE_MORE: readonly AdminNavEntry[] = ADMIN_NAV.filter((e) => !IN_
 // ---------------------------------------------------------------------------------------------
 // Les pastilles
 // ---------------------------------------------------------------------------------------------
-/** Un nombre (ce qui attend, il disparaît à zéro) ou un point (un état, il disparaît quand tout va bien). */
-export type NavBadge = { kind: "count"; count: number; text: string } | { kind: "dot"; tone: "fail" | "warn"; text: string };
+/**
+ * Un nombre (ce qui attend, il disparaît à zéro), un point (un état, il disparaît quand tout va bien), ou
+ * « non lu » : la vue d'ensemble n'a pas pu être lue, l'entrée porte un signe neutre et n'affirme rien.
+ */
+export type NavBadge =
+  | { kind: "count"; count: number; text: string }
+  | { kind: "dot"; tone: "fail" | "warn"; text: string }
+  | { kind: "unread"; text: string };
+
+/** Les entrées dont la pastille vient de la vue d'ensemble : ce sont elles qui disent « non lu ». */
+const BADGED: readonly AdminSection[] = ["argent", "ia", "sante"];
+export const UNREAD_TEXT = "état non lu";
 
 /** Part du plafond de dépense d'IA à partir de laquelle l'entrée IA le dit (un point orange, s'il n'y a pas de nombre). */
 export const SPEND_WARN_SHARE = 0.8;
 
 /**
- * La pastille de chaque entrée, depuis la vue d'ensemble déjà lue. Une entrée absente n'en porte pas.
+ * La pastille de chaque entrée, depuis la vue d'ensemble déjà lue (`null` : elle n'a pas pu l'être). Une
+ * entrée absente n'en porte pas.
  * Vue d'ensemble, Comptes et Journal n'en portent jamais ; Support non plus tant que la base n'en donne
  * pas le compte (pas de migration). `text` dit la pastille en mots : jamais la couleur seule.
  */
-export function navBadges(m: Morning, ctx: MorningContext): Partial<Record<AdminSection, NavBadge>> {
+export function navBadges(m: Morning | null, ctx: MorningContext): Partial<Record<AdminSection, NavBadge>> {
   const out: Partial<Record<AdminSection, NavBadge>> = {};
+  // Vue d'ensemble non lue (`null`) : ni nombre ni couleur d'alerte, la barre ne sait pas.
+  if (!m) {
+    for (const key of BADGED) out[key] = { kind: "unread", text: UNREAD_TEXT };
+    return out;
+  }
 
   const refused = m.money?.paymentFailed ?? 0;
   if (refused > 0) out.argent = { kind: "count", count: refused, text: plural(refused, "paiement refusé", "paiements refusés") };
@@ -137,8 +153,11 @@ export function entryName(entry: AdminNavEntry, badge: NavBadge | undefined): st
 export function moreBadge(badges: Partial<Record<AdminSection, NavBadge>>): NavBadge | undefined {
   const hidden = PHONE_MORE.flatMap((e) => (badges[e.key] ? [{ entry: e, badge: badges[e.key]! }] : []));
   if (hidden.length === 0) return undefined;
-  const fail = hidden.some(({ badge }) => badge.kind === "count" || badge.tone === "fail");
-  return { kind: "dot", tone: fail ? "fail" : "warn", text: hidden.map(({ entry, badge }) => `${entry.label} : ${badge.text}`).join(" ; ") };
+  const text = hidden.map(({ entry, badge }) => `${entry.label} : ${badge.text}`).join(" ; ");
+  // Rien de lu derrière « Plus » : le même signe neutre, ni rouge ni orange.
+  if (hidden.every(({ badge }) => badge.kind === "unread")) return { kind: "unread", text };
+  const fail = hidden.some(({ badge }) => badge.kind === "count" || (badge.kind === "dot" && badge.tone === "fail"));
+  return { kind: "dot", tone: fail ? "fail" : "warn", text };
 }
 
 /** Le temps laissé entre G et la lettre : au-delà, G est oublié. */

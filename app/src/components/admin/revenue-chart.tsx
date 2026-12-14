@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { eur } from "@/lib/admin/admin-core";
-import { chartTicks, seriesRuns, type SeriesPoint } from "@/lib/admin/money";
+import { chartTicks, curveNote, seriesRuns, type SeriesPoint } from "@/lib/admin/money";
 
 /**
  * Le revenu mensuel jour par jour sur 90 jours : une ligne en escalier (le revenu change par sauts),
  * un axe, aucun remplissage. Dessinée à sa vraie largeur (ResizeObserver) : pas d'étirement du texte.
  * Valeur du jour au survol et au clavier (flèches, Début, Fin) ; un jour sans relevé coupe la ligne.
  * Version texte : résumé lu par les lecteurs d'écran et tableau des valeurs dans un pli.
+ * Rien à tracer (aucun relevé, ou un seul jour) : une phrase le dit dans le cadre, qui garde sa place.
  */
 const HEIGHT = 200;
 const PAD = { top: 12, right: 12, bottom: 26, left: 52 };
@@ -53,6 +54,7 @@ export function RevenueChart({ points }: { points: SeriesPoint[] }) {
       return d;
     });
   const lone = runs.filter(([a, b]) => a === b).map(([a]) => a);
+  const none = curveNote(points);
 
   /** Le jour relevé le plus proche (un trou n'a pas de valeur à montrer). */
   const nearestKnown = useCallback(
@@ -165,6 +167,11 @@ export function RevenueChart({ points }: { points: SeriesPoint[] }) {
             <span>{DAY_LONG.format(dayOf(a.day))}</span>
             <strong>{eur(a.cents)}</strong>
           </div>
+        ) : null}
+        {none && width > 0 ? (
+          <p className="adm-state adm-chart-none" data-state="empty">
+            {none}
+          </p>
         ) : null}
         <p className="sr-only" aria-live="polite">
           {active !== null && a?.cents != null ? `${DAY_LONG.format(dayOf(a.day))} : ${eur(a.cents)}` : ""}

@@ -5,7 +5,7 @@
  * Les lignes viennent d'`admin_accounts` (241) ; l'argent par compte d'`admin_accounts_money` (246, miroir
  * du webhook, sans Stripe) ; `null` quand la base ne l'a pas encore : le revenu s'affiche « — ».
  */
-import { auditLabel, eur, GIFT_EXTENDS, jobLabel, jobTrouble, plural, sourceLabel, subscriptionState, usdToEurCents, type SubscriptionState } from "./admin-core";
+import { auditLabel, eur, GIFT_EXTENDS, jobLabel, jobTrouble, plural, sourceLabel, subscriptionState, usdToEurCents, type ReadKind, type Reading, type SubscriptionState } from "./admin-core";
 
 // ---------------------------------------------------------------------------------------------
 // Une ligne
@@ -205,17 +205,48 @@ export function filterView(rows: RegistryRow[], view: AccountView, now: Date): R
   return rows.filter((r) => inView(r, view, now));
 }
 
-export function viewCounts(rows: RegistryRow[], now: Date): Record<AccountView, number> {
-  const out = {} as Record<AccountView, number>;
-  for (const v of ACCOUNT_VIEWS) out[v.key] = filterView(rows, v.key, now).length;
+/** Les vues qui se lisent sur le revenu par compte : sans lui, elles ne se comptent pas. */
+const MONEY_VIEWS: ReadonlySet<AccountView> = new Set(["en-perte"]);
+
+/**
+ * Le nombre de comptes de chaque vue. Sans le revenu par compte (lecture ratée, ou base qui ne l'a pas
+ * encore), la marge est inconnue : « En perte » vaut `null`, jamais 0 (un zéro dirait « personne ne perd »).
+ */
+export function viewCounts(rows: RegistryRow[], now: Date, money: ReadKind = "read"): Record<AccountView, number | null> {
+  const out = {} as Record<AccountView, number | null>;
+  for (const v of ACCOUNT_VIEWS) out[v.key] = money !== "read" && MONEY_VIEWS.has(v.key) ? null : filterView(rows, v.key, now).length;
   return out;
+}
+
+/**
+ * Ce que dit la liste quand elle n'a aucune ligne à montrer : un vrai vide (aucun compte, vue ou recherche
+ * sans résultat), ou une vue qui ne peut pas se lire. « En perte » sans le revenu par compte n'est pas
+ * vide : la marge est inconnue, et la liste le dit à la place de « aucun compte ».
+ */
+export function registryEmpty(s: {
+  /** Les comptes lus, toutes vues confondues. */
+  total: number;
+  /** Les lignes que la vue et la recherche laissent. */
+  shown: number;
+  query: string;
+  view: AccountView;
+  money: ReadKind;
+}): { kind: "empty" | "missing" | "failed"; text: string } | null {
+  if (s.total === 0) return { kind: "empty", text: "Aucun compte pour l’instant : chaque inscription s’ajoute ici." };
+  if (s.money !== "read" && MONEY_VIEWS.has(s.view)) return { kind: s.money, text: "Sans le revenu par compte, la marge de chaque compte est inconnue." };
+  if (s.shown > 0) return null;
+  const query = s.query.trim();
+  return { kind: "empty", text: query ? `Aucune adresse ne contient « ${query} » dans cette vue.` : "Aucun compte dans cette vue." };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Totaux
 // ---------------------------------------------------------------------------------------------
 export interface RegistryTotals {
+  /** Les comptes hors celui du propriétaire. */
   accounts: number;
+  /** Le compte du propriétaire est dans la liste : la puce « Tous » le compte, la phrase le nomme à part. */
+  owner: boolean;
   paying: number;
   gifted: number;
   paymentFailed: number;
@@ -226,6 +257,7 @@ export function registryTotals(rows: RegistryRow[]): RegistryTotals {
   const others = rows.filter((r) => !r.isOwner);
   return {
     accounts: others.length,
+    owner: others.length < rows.length,
     paying: others.filter(paying).length,
     gifted: others.filter((r) => r.state === "gifted").length,
     paymentFailed: others.filter((r) => r.state === "payment_failed").length,
@@ -233,9 +265,14 @@ export function registryTotals(rows: RegistryRow[]): RegistryTotals {
 }
 
 
-/** « 42 comptes · 17 payants · 1 offert · 1 paiement refusé » : un morceau par chiffre, le refusé en rouge. */
+/**
+ * « 42 comptes et le tien · 17 payants · 1 offert · 1 paiement refusé » : un morceau par chiffre, le refusé
+ * en rouge. Les chiffres excluent le propriétaire, la puce « Tous » le compte : « et le tien » dit l'écart.
+ */
 export function totalsParts(t: RegistryTotals): { text: string; tone?: "fail" }[] {
-  const parts: { text: string; tone?: "fail" }[] = [{ text: plural(t.accounts, "compte", "comptes") }];
+  const count = plural(t.accounts, "compte", "comptes");
+  const accounts = !t.owner ? count : t.accounts === 0 ? "aucun compte hors le tien" : `${count} et le tien`;
+  const parts: { text: string; tone?: "fail" }[] = [{ text: accounts }];
   parts.push({ text: t.paying ? plural(t.paying, "payant", "payants") : "aucun payant" });
   if (t.gifted) parts.push({ text: plural(t.gifted, "offert", "offerts") });
   if (t.paymentFailed) parts.push({ text: plural(t.paymentFailed, "paiement refusé", "paiements refusés"), tone: "fail" });
@@ -247,6 +284,15 @@ export function totalsParts(t: RegistryTotals): { text: string; tone?: "fail" }[
 // ---------------------------------------------------------------------------------------------
 export const SORT_KEYS = ["adresse", "abonnement", "activite", "ia", "revenu", "signal"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
+/** Les colonnes du registre, dans l'ordre de l'écran (le squelette de la page montre les mêmes en-têtes). */
+export const ACCOUNT_COLUMNS: readonly { key: SortKey; label: string; num?: boolean }[] = [
+  { key: "adresse", label: "Adresse" },
+  { key: "abonnement", label: "Abonnement" },
+  { key: "activite", label: "Dernière activité" },
+  { key: "ia", label: "IA du mois", num: true },
+  { key: "revenu", label: "Revenu du mois", num: true },
+  { key: "signal", label: "Signal" },
+];
 export type SortDir = "asc" | "desc";
 export interface Sort {
   key: SortKey;
@@ -577,15 +623,16 @@ export interface AccountPanel {
   /** Lien vers le client chez Stripe, posé par le serveur (clé de test ou réelle), `null` sans client. */
   stripeUrl: string | null;
   timeline: TimelineEntry[];
-  /** `false` : la base n'a pas encore les mouvements d'abonnement (246). */
-  timelineComplete: boolean;
+  /** Les mouvements d'abonnement : lus, absents de cette base (246), ou illisibles cette fois. */
+  timelineMoves: ReadKind;
   loadedAt: string;
 }
 
 /** La fiche d'un compte, ou `null` s'il n'existe plus. Rien n'est relu ailleurs. */
-export function accountPanel(card: PanelCard | null, timeline: PanelTimeline | null, now: Date): AccountPanel | null {
+export function accountPanel(card: PanelCard | null, moves: Reading<PanelTimeline | null>, now: Date): AccountPanel | null {
   if (!card?.account) return null;
   const a = card.account;
+  const timeline = moves.kind === "read" ? moves.value : null;
   return {
     id: a.user_id,
     email: a.email,
@@ -607,7 +654,7 @@ export function accountPanel(card: PanelCard | null, timeline: PanelTimeline | n
       jobs: card.jobs ?? [],
       audit: card.audit ?? [],
     }),
-    timelineComplete: timeline !== null,
+    timelineMoves: moves.kind === "read" && timeline === null ? "missing" : moves.kind,
     loadedAt: now.toISOString(),
   };
 }

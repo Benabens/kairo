@@ -295,3 +295,75 @@ describe("notRead : une lecture en échec se dit en une phrase, accordée", () =
     assert.equal(core.notRead("Les suppressions", "lues"), "Les suppressions n’ont pas pu être lues. Recharge la page dans un instant.");
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Les trois états d'un bloc (admin v3, finition 1) : lu (même vide), absent de cette base, raté.
+// Valeurs écrites à la main : une liste vide lue n'est jamais une lecture ratée, et inversement.
+// ---------------------------------------------------------------------------------------------
+describe("rpcReading : ce qu'une réponse de la base veut dire", () => {
+  it("une liste vide sans erreur est LUE : le bloc est vide, pas en panne", () => {
+    assert.deepEqual(core.rpcReading({ data: [], error: null }), { kind: "read", value: [] });
+  });
+  it("une valeur nulle sans erreur est lue aussi (le compte n'existe plus)", () => {
+    assert.deepEqual(core.rpcReading({ data: null, error: null }), { kind: "read", value: null });
+  });
+  it("la fonction n'existe pas dans cette base : absente, pas ratée", () => {
+    assert.deepEqual(core.rpcReading({ data: null, error: { code: "PGRST202" } }), { kind: "missing" });
+    assert.deepEqual(core.rpcReading({ data: null, error: { code: "42883" } }), { kind: "missing" });
+  });
+  it("toute autre erreur est une lecture ratée, même si des données traînent", () => {
+    assert.deepEqual(core.rpcReading({ data: null, error: { code: "57014" } }), { kind: "failed" });
+    assert.deepEqual(core.rpcReading({ data: [], error: {} }), { kind: "failed" });
+  });
+});
+
+describe("unreadOf : ce qu'un bloc sans valeur doit dire", () => {
+  it("lecture ratée : ratée, jamais « pas encore lisible »", () => {
+    assert.equal(core.unreadOf({ kind: "failed" }), "failed");
+  });
+  it("fonction absente de cette base : pas encore lisible, jamais « ratée »", () => {
+    assert.equal(core.unreadOf({ kind: "missing" }), "missing");
+  });
+  it("lue, mais cette base n'a pas encore la valeur : pas encore lisible", () => {
+    assert.equal(core.unreadOf({ kind: "read", value: null }), "missing");
+  });
+});
+
+describe("mapReading et readOr : on ne transforme que ce qui a été lu", () => {
+  it("une lecture ratée reste ratée, la fonction n'est pas appelée", () => {
+    let called = 0;
+    const out = core.mapReading<number, number>({ kind: "failed" }, (n) => ((called += 1), n + 1));
+    assert.deepEqual(out, { kind: "failed" });
+    assert.equal(called, 0);
+  });
+  it("une lecture réussie est transformée", () => {
+    assert.deepEqual(core.mapReading({ kind: "read", value: 2 }, (n: number) => n * 3), { kind: "read", value: 6 });
+  });
+  it("readOr rend la valeur lue, sinon le repli", () => {
+    assert.equal(core.readOr({ kind: "read", value: 4 }, 0), 4);
+    assert.equal(core.readOr<number>({ kind: "missing" }, 0), 0);
+    assert.equal(core.readOr<number | null>({ kind: "failed" }, null), null);
+  });
+});
+
+describe("notYet et unreadLine : une phrase par état, accordée", () => {
+  it("absent, au singulier et au pluriel", () => {
+    assert.equal(core.notYet("Le détail par compte", "lu"), "Le détail par compte n’est pas encore lisible en base.");
+    assert.equal(core.notYet("Les interrupteurs", "lus"), "Les interrupteurs ne sont pas encore lisibles en base.");
+  });
+  it("raté : la phrase de lecture ratée", () => {
+    assert.equal(core.unreadLine("failed", "Les paiements refusés", "lus"), "Les paiements refusés n’ont pas pu être lus. Recharge la page dans un instant.");
+  });
+  it("absent : pas encore lisible, jamais « n'a pas pu être lu »", () => {
+    assert.equal(core.unreadLine("missing", "Les paiements refusés", "lus"), "Les paiements refusés ne sont pas encore lisibles en base.");
+  });
+});
+
+describe("cellNote : un chiffre qui manque dit pourquoi, sous son tiret", () => {
+  it("absent de cette base", () => {
+    assert.equal(core.cellNote("missing"), "pas encore lisible en base");
+  });
+  it("lecture ratée : jamais la légende du chiffre, jamais un zéro", () => {
+    assert.equal(core.cellNote("failed"), "lecture ratée, recharge la page");
+  });
+});

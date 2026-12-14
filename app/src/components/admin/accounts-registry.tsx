@@ -9,8 +9,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ago, eur } from "@/lib/admin/admin-core";
+import { ago, eur, unreadLine, type ReadKind } from "@/lib/admin/admin-core";
 import {
+  ACCOUNT_COLUMNS,
   ACCOUNT_VIEWS,
   defaultDir,
   filterView,
@@ -19,6 +20,7 @@ import {
   registryTotals,
   sortRows,
   totalsParts,
+  registryEmpty,
   viewCounts,
   type AccountPanel,
   type RegistryRow,
@@ -29,15 +31,8 @@ import { ADMIN_HREF } from "@/lib/admin/nav";
 import { formatDateTime } from "@/lib/format";
 import { readAccountPanelAction } from "@/app/admin/comptes/actions";
 import { AccountPanelView } from "./account-panel";
+import { AdminState } from "./block-state";
 
-const COLUMNS: { key: SortKey; label: string; num?: boolean }[] = [
-  { key: "adresse", label: "Adresse" },
-  { key: "abonnement", label: "Abonnement" },
-  { key: "activite", label: "Dernière activité" },
-  { key: "ia", label: "IA du mois", num: true },
-  { key: "revenu", label: "Revenu du mois", num: true },
-  { key: "signal", label: "Signal" },
-];
 
 /** Touche tapée dans un champ : j / k / Entrée lui reviennent. */
 function typing(target: EventTarget | null): boolean {
@@ -49,13 +44,14 @@ function typing(target: EventTarget | null): boolean {
 export function AccountsRegistry({
   rows,
   now,
-  moneyKnown,
+  money,
   initialPanel,
   billing,
 }: {
   rows: RegistryRow[];
   now: string;
-  moneyKnown: boolean;
+  /** L'argent par compte : lu, absent de cette base, ou illisible cette fois (revenu « — » dans les deux cas). */
+  money: ReadKind;
   initialPanel: AccountPanel | null;
   billing: boolean;
 }) {
@@ -72,7 +68,7 @@ export function AccountsRegistry({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusTitle = useRef(false);
 
-  const counts = useMemo(() => viewCounts(rows, nowDate), [rows, nowDate]);
+  const counts = useMemo(() => viewCounts(rows, nowDate, money), [rows, nowDate, money]);
   const parts = useMemo(() => totalsParts(registryTotals(rows)), [rows]);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -192,14 +188,7 @@ export function AccountsRegistry({
     open(id, "focus-panel");
   }
 
-  const empty =
-    rows.length === 0
-      ? "Aucun compte pour l’instant : chaque inscription s’ajoute ici."
-      : visible.length === 0
-        ? query.trim()
-          ? `Aucune adresse ne contient « ${query.trim()} » dans cette vue.`
-          : "Aucun compte dans cette vue."
-        : null;
+  const empty = registryEmpty({ total: rows.length, shown: visible.length, query, view: state.view, money });
 
   return (
     <div className="acc" data-panel={accountId ? "open" : undefined}>
@@ -211,7 +200,11 @@ export function AccountsRegistry({
               {p.text}
             </span>
           ))}
-          {moneyKnown ? null : <span className="acc-totals-note">Le revenu par compte n’est pas encore lisible ici.</span>}
+          {money === "read" ? null : (
+            <span className="acc-totals-note" data-state={money}>
+              {unreadLine(money, "Le revenu par compte", "lu")}
+            </span>
+          )}
         </p>
 
         <div className="acc-bar">
@@ -230,7 +223,14 @@ export function AccountsRegistry({
                 }}
               >
                 {v.label}
-                <span className="acc-view-n">{counts[v.key]}</span>
+                <span className="acc-view-n">
+                  {counts[v.key] ?? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">{money === "failed" ? "pas lu" : "pas encore lisible"}</span>
+                    </>
+                  )}
+                </span>
               </a>
             ))}
           </nav>
@@ -251,23 +251,26 @@ export function AccountsRegistry({
           </label>
         </div>
 
-        <div className="acc-sortbar" role="group" aria-label="Trier par">
-          {COLUMNS.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              className="acc-sortbtn"
-              aria-pressed={state.sort.key === c.key}
-              onClick={() => sortBy(c.key)}
-            >
-              {c.label}
-              {state.sort.key === c.key ? <span aria-hidden="true">{state.sort.dir === "asc" ? " ↑" : " ↓"}</span> : null}
-            </button>
-          ))}
-        </div>
+        {/* Le tri (au téléphone) range des lignes : une vue sans ligne ne le montre pas. */}
+        {empty ? null : (
+          <div className="acc-sortbar" role="group" aria-label="Trier par">
+            {ACCOUNT_COLUMNS.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                className="acc-sortbtn"
+                aria-pressed={state.sort.key === c.key}
+                onClick={() => sortBy(c.key)}
+              >
+                {c.label}
+                {state.sort.key === c.key ? <span aria-hidden="true">{state.sort.dir === "asc" ? " ↑" : " ↓"}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
 
         {empty ? (
-          <p className="acc-empty">{empty}</p>
+          <AdminState kind={empty.kind}>{empty.text}</AdminState>
         ) : (
           <table className="acc-table">
             <caption className="sr-only">
@@ -275,7 +278,7 @@ export function AccountsRegistry({
             </caption>
             <thead>
               <tr>
-                {COLUMNS.map((c) => {
+                {ACCOUNT_COLUMNS.map((c) => {
                   const active = state.sort.key === c.key;
                   return (
                     <th
@@ -358,9 +361,12 @@ export function AccountsRegistry({
             </tbody>
           </table>
         )}
-        <p className="acc-keys" aria-hidden="true">
-          <kbd>j</kbd> <kbd>k</kbd> pour parcourir · <kbd>Entrée</kbd> ouvre la fiche · <kbd>Échap</kbd> la ferme
-        </p>
+        {/* Les touches parcourent des lignes : sans ligne (vue vide, marge inconnue), rien à en dire. */}
+        {visible.length > 0 ? (
+          <p className="acc-keys" aria-hidden="true">
+            <kbd>j</kbd> <kbd>k</kbd> pour parcourir · <kbd>Entrée</kbd> ouvre la fiche · <kbd>Échap</kbd> la ferme
+          </p>
+        ) : null}
 
         <p className="acc-journal-all">
           <Link href={ADMIN_HREF.journal}>Journal des gestes</Link>

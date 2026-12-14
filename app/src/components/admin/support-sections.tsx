@@ -18,6 +18,7 @@ import { planAction, rankAccounts, searchable, SEARCH_MIN_CHARS, type PaletteAcc
 import { messagesHref, writeHref } from "@/lib/admin/support";
 import { AccountLink } from "./account-link";
 import { openAdminPalette } from "./admin-command-menu";
+import { AdminState } from "./block-state";
 import { Confirm } from "./health-actions";
 
 /** Les comptes suspendus : qui, pourquoi, depuis quand ; « Rendre l'accès » après l'aperçu. */
@@ -35,7 +36,7 @@ export function SuspendedList({ list, now }: { list: Blocked[]; now: string }) {
   return (
     <>
       {list.length === 0 ? (
-        <p className="adm-quiet hs-note">Aucun compte suspendu.</p>
+        <AdminState kind="empty">Aucun compte suspendu.</AdminState>
       ) : (
         <ul className="adm-rows sp-blocked">
           {list.map((b) => {

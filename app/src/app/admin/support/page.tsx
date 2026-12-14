@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { notRead } from "@/lib/admin/admin-core";
+import { notRead, notYet } from "@/lib/admin/admin-core";
 import { adminSupabase } from "@/lib/admin/server";
 import { loadSupport } from "@/lib/admin/server-pages";
 import { SUPPORT_INBOX_HREF } from "@/lib/admin/support";
 import { sortDeletions, stoppedCount, SUPPORT_JOURNAL_HREF, supportGestures, supportGesturesEmpty, supportRateSentence, supportReading } from "@/lib/admin/support-page";
 import { SUPPORT_SUBJECT } from "@/lib/support";
 import { AdminPageHead } from "@/components/admin/admin-page-head";
+import { AdminState } from "@/components/admin/block-state";
 import { DeletionsList } from "@/components/admin/health-sections";
 import { AccountFinder, SuspendedList } from "@/components/admin/support-sections";
 import "@/styles/admin-sante.css";
@@ -66,7 +67,11 @@ export default async function AdminSupportPage() {
             <h2 id="sp-deletions">Suppressions de compte</h2>
             <span>en cours ou arrêtées</span>
           </div>
-          {support.kind === "failed" ? <p className="hs-note">{notRead("Les suppressions", "lues")}</p> : <DeletionsList list={deletions} now={now} />}
+          {support.kind === "failed" ? (
+            <AdminState kind="failed">{notRead("Les suppressions", "lues")}</AdminState>
+          ) : (
+            <DeletionsList list={deletions} now={now} />
+          )}
           {stopped ? (
             <p className="hs-note sp-quiet">Arrêtée : ouvre la fiche du compte, « Supprimer définitivement » la reprend.</p>
           ) : null}
@@ -78,11 +83,11 @@ export default async function AdminSupportPage() {
             <span>et leur raison</span>
           </div>
           {support.kind === "failed" ? (
-            <p className="hs-note">{notRead("Les comptes suspendus", "lus")}</p>
+            <AdminState kind="failed">{notRead("Les comptes suspendus", "lus")}</AdminState>
           ) : support.kind === "read" ? (
             <SuspendedList list={support.blocked} now={now.toISOString()} />
           ) : (
-            <p className="adm-quiet hs-note">Les comptes suspendus ne sont pas encore lisibles en base.</p>
+            <AdminState kind="missing">{notYet("Les comptes suspendus", "lus")}</AdminState>
           )}
         </section>
       </div>
@@ -93,9 +98,9 @@ export default async function AdminSupportPage() {
           <span>mois offerts, suspensions, vues lecture seule, suppressions</span>
         </div>
         {!gestures ? (
-          <p className="hs-note">{notRead("Le journal", "lu")}</p>
+          <AdminState kind="failed">{notRead("Le journal", "lu")}</AdminState>
         ) : gestures.length === 0 ? (
-          <p className="adm-quiet hs-note">{supportGesturesEmpty(audit?.length ?? 0)}</p>
+          <AdminState kind="empty">{supportGesturesEmpty(audit?.length ?? 0)}</AdminState>
         ) : (
           <ul className="adm-rows sp-gestures">
             {gestures.map((g) => (

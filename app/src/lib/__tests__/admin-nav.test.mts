@@ -235,6 +235,27 @@ describe("« Plus », au téléphone : un point s'il cache une pastille", () => 
   });
 });
 
+describe("la vue d'ensemble n'a pas pu être lue : la barre le dit, sans rien affirmer", () => {
+  const unread = nav.navBadges(null, CTX);
+  it("Argent, IA et Santé portent un signe neutre, jamais un nombre ni une couleur d'alerte", () => {
+    assert.deepEqual(Object.keys(unread).sort(), ["argent", "ia", "sante"]);
+    for (const badge of Object.values(unread)) assert.deepEqual(badge, { kind: "unread", text: "état non lu" });
+  });
+  it("le nom lu le dit", () => {
+    assert.equal(nav.entryName(nav.navEntry("argent"), unread.argent), "Argent, état non lu");
+    assert.equal(nav.entryName(nav.navEntry("sante"), unread.sante), "Santé, état non lu");
+  });
+  it("les entrées sans pastille n'en gagnent pas", () => {
+    assert.equal(unread.vue, undefined);
+    assert.equal(unread.comptes, undefined);
+    assert.equal(unread.support, undefined);
+    assert.equal(unread.journal, undefined);
+  });
+  it("« Plus » ne vire ni au rouge ni à l'orange : il porte le même signe neutre", () => {
+    assert.deepEqual(nav.moreBadge(unread), { kind: "unread", text: "Argent : état non lu ; IA : état non lu" });
+  });
+});
+
 describe("goChord : G puis une lettre mène à une section", () => {
   it("G arme, la lettre part", () => {
     const armed = nav.goChord(null, "g", 1_000);

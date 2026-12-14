@@ -201,25 +201,84 @@ describe("vues enregistrées", () => {
   it("compteurs des puces : un par vue", () => {
     assert.deepEqual(accounts.viewCounts(rows, NOW), { tous: 7, payants: 3, offerts: 1, refuse: 1, "sans-accueil": 1, inactifs: 1, "en-perte": 1 });
   });
+  it("sans le revenu par compte (lecture ratée ou base sans la 246), « En perte » ne se compte pas : ni 0 ni un nombre", () => {
+    const bare = [accounts.registryRow(account({ money: null }), NOW), accounts.registryRow(account({ user_id: "22222222-2222-4222-8222-222222222222", money: null }), NOW)];
+    for (const money of ["failed", "missing"] as const) {
+      const counts = accounts.viewCounts(bare, NOW, money);
+      assert.equal(counts["en-perte"], null);
+      assert.equal(counts.tous, 2);
+      assert.equal(counts.payants, 2);
+    }
+    assert.equal(accounts.viewCounts(bare, NOW, "read")["en-perte"], 0);
+  });
   it("sans l'argent de la base (246 absente) : Payants retombe sur l'état", () => {
     const bare = accounts.registryRow(account({ money: null }), NOW);
     assert.deepEqual(filterView([bare], "payants", NOW).length, 1);
   });
 });
 
-describe("totaux", () => {
-  it("42 comptes · 17 payants… : propriétaire exclu", () => {
-    assert.deepEqual(accounts.registryTotals(registry()), { accounts: 6, paying: 3, gifted: 1, paymentFailed: 1 });
+describe("liste sans ligne : vide, ou pas lue", () => {
+  const { registryEmpty } = accounts;
+  it("des lignes à montrer : rien à dire", () => {
+    assert.equal(registryEmpty({ total: 7, shown: 3, query: "", view: "payants", money: "read" }), null);
   });
-  it("aucun compte", () => assert.deepEqual(accounts.registryTotals([]), { accounts: 0, paying: 0, gifted: 0, paymentFailed: 0 }));
+  it("aucun compte en base : le dit, et dit d'où viendra le premier", () => {
+    assert.deepEqual(registryEmpty({ total: 0, shown: 0, query: "", view: "tous", money: "read" }), {
+      kind: "empty",
+      text: "Aucun compte pour l’instant : chaque inscription s’ajoute ici.",
+    });
+  });
+  it("une vue sans compte", () => {
+    assert.deepEqual(registryEmpty({ total: 7, shown: 0, query: "", view: "offerts", money: "read" }), { kind: "empty", text: "Aucun compte dans cette vue." });
+  });
+  it("une recherche sans résultat cite ce qui a été cherché", () => {
+    assert.deepEqual(registryEmpty({ total: 7, shown: 0, query: "  zed ", view: "tous", money: "read" }), {
+      kind: "empty",
+      text: "Aucune adresse ne contient « zed » dans cette vue.",
+    });
+  });
+  it("« En perte » sans le revenu par compte : pas lu, jamais « aucun compte »", () => {
+    assert.deepEqual(registryEmpty({ total: 7, shown: 0, query: "", view: "en-perte", money: "failed" }), {
+      kind: "failed",
+      text: "Sans le revenu par compte, la marge de chaque compte est inconnue.",
+    });
+    assert.deepEqual(registryEmpty({ total: 7, shown: 0, query: "", view: "en-perte", money: "missing" }), {
+      kind: "missing",
+      text: "Sans le revenu par compte, la marge de chaque compte est inconnue.",
+    });
+  });
+  it("« En perte » avec le revenu lu et personne en perte : un vrai vide", () => {
+    assert.deepEqual(registryEmpty({ total: 7, shown: 0, query: "", view: "en-perte", money: "read" }), { kind: "empty", text: "Aucun compte dans cette vue." });
+  });
+  it("les autres vues ne dépendent pas du revenu", () => {
+    assert.equal(registryEmpty({ total: 7, shown: 2, query: "", view: "offerts", money: "failed" }), null);
+  });
+});
+
+describe("totaux", () => {
+  it("42 comptes · 17 payants… : propriétaire exclu des chiffres, mais dit", () => {
+    assert.deepEqual(accounts.registryTotals(registry()), { accounts: 6, owner: true, paying: 3, gifted: 1, paymentFailed: 1 });
+  });
+  it("aucun compte", () => assert.deepEqual(accounts.registryTotals([]), { accounts: 0, owner: false, paying: 0, gifted: 0, paymentFailed: 0 }));
   it("la phrase des totaux", () => {
-    assert.deepEqual(accounts.totalsParts({ accounts: 42, paying: 17, gifted: 1, paymentFailed: 1 }), [
+    assert.deepEqual(accounts.totalsParts({ accounts: 42, owner: false, paying: 17, gifted: 1, paymentFailed: 1 }), [
       { text: "42 comptes" },
       { text: "17 payants" },
       { text: "1 offert" },
       { text: "1 paiement refusé", tone: "fail" },
     ]);
-    assert.deepEqual(accounts.totalsParts({ accounts: 1, paying: 0, gifted: 0, paymentFailed: 0 }), [{ text: "1 compte" }, { text: "aucun payant" }]);
+    assert.deepEqual(accounts.totalsParts({ accounts: 1, owner: false, paying: 0, gifted: 0, paymentFailed: 0 }), [{ text: "1 compte" }, { text: "aucun payant" }]);
+  });
+  // La puce « Tous » compte le propriétaire, les totaux non : la phrase dit l'écart (9 et le tien = Tous 10).
+  it("le compte du propriétaire est nommé à part : la phrase et la puce « Tous » disent le même nombre", () => {
+    assert.equal(accounts.totalsParts({ accounts: 9, owner: true, paying: 3, gifted: 0, paymentFailed: 0 })[0].text, "9 comptes et le tien");
+    assert.equal(accounts.totalsParts({ accounts: 1, owner: true, paying: 0, gifted: 0, paymentFailed: 0 })[0].text, "1 compte et le tien");
+    assert.equal(accounts.totalsParts({ accounts: 0, owner: true, paying: 0, gifted: 0, paymentFailed: 0 })[0].text, "aucun compte hors le tien");
+  });
+  it("le registre de test : 6 et le tien, la puce « Tous » en compte 7", () => {
+    const rows = registry();
+    const t = accounts.registryTotals(rows);
+    assert.equal(accounts.viewCounts(rows, NOW).tous, t.accounts + 1);
   });
 });
 
@@ -472,11 +531,11 @@ describe("fiche d'un compte (deux appels : admin_account + admin_account_timelin
   }
 
   it("compte supprimé (la base ne rend rien) : pas de fiche", () => {
-    assert.equal(accounts.accountPanel(null, null, NOW), null);
+    assert.equal(accounts.accountPanel(null, { kind: "missing" }, NOW), null);
   });
 
   it("faits lus défensivement (nombres en chaîne), coût total en euros, échéance repoussée si abonnement en cours", () => {
-    const p = accounts.accountPanel(card(), { subscription: null, mrr_events: [] }, NOW);
+    const p = accounts.accountPanel(card(), { kind: "read", value: { subscription: null, mrr_events: [] } }, NOW);
     assert.ok(p);
     assert.equal(p.id, id);
     assert.equal(p.scoredOffers, 212);
@@ -490,14 +549,29 @@ describe("fiche d'un compte (deux appels : admin_account + admin_account_timelin
   });
 
   it("sans abonnement et base sans la 246 : abonnement offert à part, chronologie sans mouvements", () => {
-    const p = accounts.accountPanel(card({ status: "none", stripe_customer_id: null }), null, NOW);
+    const p = accounts.accountPanel(card({ status: "none", stripe_customer_id: null }), { kind: "missing" }, NOW);
     assert.ok(p);
     assert.equal(p.giftExtends, false);
     assert.equal(p.hasStripeCustomer, false);
-    assert.equal(p.timelineComplete, false);
+    assert.equal(p.timelineMoves, "missing");
     assert.deepEqual(
       p.timeline.map((e) => e.title),
       ["Dernière visite", "Accueil fini", "Inscription"],
     );
+  });
+
+  it("mouvements d'abonnement illisibles : la fiche tient, la chronologie garde ses autres lignes et le dit", () => {
+    const p = accounts.accountPanel(card({ status: "none", stripe_customer_id: null }), { kind: "failed" }, NOW);
+    assert.ok(p);
+    assert.equal(p.timelineMoves, "failed");
+    assert.deepEqual(
+      p.timeline.map((e) => e.title),
+      ["Dernière visite", "Accueil fini", "Inscription"],
+    );
+  });
+
+  it("mouvements lus : rien à signaler", () => {
+    const p = accounts.accountPanel(card(), { kind: "read", value: { subscription: null, mrr_events: [] } }, NOW);
+    assert.equal(p?.timelineMoves, "read");
   });
 });

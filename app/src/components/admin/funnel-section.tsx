@@ -4,15 +4,17 @@
  * puis le détail semaine par semaine dans un pli (la vue en tableau). Rendu serveur, aucun appel de plus :
  * `admin_overview().funnel`. Règles : `lib/admin/funnel.ts`.
  */
+import { notYet } from "@/lib/admin/admin-core";
 import { funnelAside, funnelSteps, funnelWeeks, FUNNEL_STEPS, type Funnel } from "@/lib/admin/funnel";
+import { AdminState } from "./block-state";
 
 /** « aucun n’a résilié », « 1 a résilié », « 2 ont résilié ». */
 const counted = (n: number, none: string, one: string, many: string): string => (n === 0 ? none : `${n} ${n > 1 ? many : one}`);
 
 export function FunnelSection({ funnel, now }: { funnel: Funnel | null; now: Date }) {
-  if (!funnel) return <p className="adm-quiet adm-money-note">Le parcours des inscrits n’est pas encore lisible en base.</p>;
+  if (!funnel) return <AdminState kind="missing">{notYet("Le parcours des inscrits", "lu")}</AdminState>;
   const steps = funnelSteps(funnel);
-  if (steps[0].count === 0) return <p className="adm-quiet adm-money-note">Aucune inscription sur les 12 dernières semaines.</p>;
+  if (steps[0].count === 0) return <AdminState kind="empty">Aucune inscription sur les 12 dernières semaines.</AdminState>;
   const aside = funnelAside(funnel);
   const weeks = funnelWeeks(funnel, now);
 

@@ -444,7 +444,8 @@ export function taskRow(t: TaskFactsRow, now: Date): TaskRow {
 // ---------------------------------------------------------------------------------------------
 // Marge de la base (relevé quotidien `quota_guard.py`, docs/egress.md § Garde-fou)
 // ---------------------------------------------------------------------------------------------
-const METRIC_LABELS: Record<string, string> = { EGRESS: "Données envoyées", LOG_INGESTION: "Journaux" };
+/** Les mesures du quota, dans l'ordre où la page les range (les données envoyées d'abord). */
+export const METRIC_LABELS: Record<string, string> = { EGRESS: "Données envoyées", LOG_INGESTION: "Journaux" };
 const PCT = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 0 });
 const SHORT = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", day: "numeric", month: "short" });
 /** Seuils du relevé : prévenu à 50 %, mode sobre à 80 % (`THRESHOLDS`, `SOBER_AT`). */
