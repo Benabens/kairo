@@ -349,7 +349,7 @@ pour l'interface et disait « CSS uniquement » et « mouvement réduit : tout p
 
 ## État
 
-Au 14/12/2026 : chantier fini côté branche. Commits faits (clavier, barre, pages, bancs, docs), PR ouverte vers
+Au 14/12/2026 : chantier fini côté branche. Commits faits (clavier, barre, pages, bancs, docs), PR #272 ouverte vers
 main, non fusionnée. Bancs : lot 5 80 sur 80, mouvement 67 sur 67, barre 209 sur 209, pages 102 sur 102.
 
 Reste, hors de mes fichiers (dit dans la PR) : l'entrée de la fiche au premier rendu d'une adresse de fiche et sa
