@@ -178,6 +178,14 @@ export interface Cut {
   moments: (Range & { genre: Exclude<MomentKind, "question">; titre: string })[];
   /** Fragments sans intérêt ou mal reconnus, que le client laisse de côté. */
   ecarter?: number[];
+  /** Mots déformés par la reconnaissance vocale, rétablis. */
+  corriger?: Correction[];
+}
+/** Dans la parole `numero`, ce qui a été entendu et ce qui a été dit (vide : mots à retirer). */
+export interface Correction {
+  numero: number;
+  entendu: string;
+  dit: string;
 }
 
 export interface PlannedQuestion {
@@ -246,10 +254,46 @@ function segmentsOf(x: CopiloteExport, cut: Cut): Segment[] {
   return all;
 }
 
+/** « AI models » pour « A » : un mot déformé peut en cacher deux ou trois, pas une phrase. */
+const WORDS_MORE = 2;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** Où `heard` apparaît dans `text` en mots entiers ; -1 sinon. */
+function indexOfWords(text: string, heard: string): number {
+  for (let i = text.indexOf(heard); i >= 0; i = text.indexOf(heard, i + 1)) {
+    const cutsBefore = WORD_CHAR.test(heard.charAt(0)) && WORD_CHAR.test(text.charAt(i - 1));
+    const cutsAfter = WORD_CHAR.test(heard.charAt(heard.length - 1)) && WORD_CHAR.test(text.charAt(i + heard.length));
+    if (!cutsBefore && !cutsAfter) return i;
+  }
+  return -1;
+}
+
+/** Les mots rétablis à leur place : seulement ce qui a été entendu, sans rien ajouter à ce qui a été dit. */
+function corrected(fragments: readonly Fragment[], corrections: readonly Correction[]): Fragment[] {
+  const byNumber = new Map(fragments.map((f) => [f.n, { ...f }]));
+  for (const { numero, entendu, dit } of corrections) {
+    const f = byNumber.get(numero);
+    if (!f) throw invalid(`La parole ${numero} n'est pas dans la transcription nettoyée : rien à y rétablir.`);
+    const at = indexOfWords(f.text, entendu);
+    if (at < 0 || !entendu) throw invalid(`La parole ${numero} ne contient pas « ${entendu} ».`);
+    if (words(dit).length > words(entendu).length + WORDS_MORE) {
+      throw invalid(`Parole ${numero} : « ${dit} » ajoute des mots à « ${entendu} ». On rétablit un mot déformé, on n'écrit rien.`);
+    }
+    f.text = f.text.slice(0, at) + dit + f.text.slice(at + entendu.length);
+  }
+  const tidy = (t: string) =>
+    t
+      .replace(/\s+/g, " ")
+      .replace(/\s+([,.…?!;:])/g, "$1")
+      .replace(/^[\s,.…;:]+/, "")
+      .trim();
+  return [...byNumber.values()].map((f) => ({ ...f, text: tidy(f.text) })).filter((f) => f.text);
+}
+
 export function planTranscription(x: CopiloteExport, cut: Cut): TranscriptionPlan {
   const segments = segmentsOf(x, cut);
   const out = new Set(cut.ecarter ?? []);
-  const kept = cleanFragments(x.fragments).filter((f) => !out.has(f.n));
+  const kept = corrected(cleanFragments(x.fragments), cut.corriger ?? []).filter((f) => !out.has(f.n));
   const within = (r: Range) => kept.filter((f) => f.n >= r.de && f.n <= r.a);
 
   const lines: Line[] = [];

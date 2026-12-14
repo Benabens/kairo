@@ -166,12 +166,15 @@ l'intervieweur = un exercice, avec ce que la personne a répondu ; la transcript
 l'export d'origine gardé entier. Vocabulaire : `CONTEXT.md` › Entretien. Base : migration 249.
 
 - **Deux temps.** Sans `questions`, l'outil rend ce qui a été dit, numéroté, et n'écrit rien. Le client lit, puis
-  rappelle avec `questions` (titre, sujet, passages en numéros), `moments` et `ecarter`. Le modèle du client ne
-  fournit que des titres et des numéros : aucune parole, aucune réponse ne peut être inventée au passage.
+  rappelle avec `questions` (titre, sujet, passages en numéros), `moments`, `ecarter` et `corriger`. Le modèle du client ne
+  fournit que des titres, des numéros et des mots rétablis : aucune réponse ne peut être inventée au passage.
+- **`corriger`** (15/12/2026) : `{ numero, entendu, dit }`, pour un mot que la reconnaissance a déformé (« TV » pour
+  « CV »). `entendu` doit être dans la parole, en mots entiers ; `dit` n'a jamais plus de deux mots de plus ; l'aperçu
+  montre chaque remplacement. L'export d'origine garde ce qui a été entendu.
 - **Même chemin que `ajouter_exercices` et `ajouter_reponse`** : mêmes identifiants stables, mêmes clés d'import,
   même règle « titre déjà là = pas en double » (la question existante reçoit sa réponse et son moment).
 - **Nettoyage** (`kairo/transcription.ts`, pur) : il enlève (hésitations, mots bégayés, « mm-hmm », phrase reconnue
-  deux fois), il ne réécrit ni ne corrige un mot. Un point du compte rendu dont l'extrait n'est pas dans la
+  deux fois), il ne réécrit ni ne corrige un mot de lui-même. Un point du compte rendu dont l'extrait n'est pas dans la
   transcription est jeté. Les réponses suggérées par l'app pendant l'appel ne sortent pas de l'export.
 - **`fichier`** (chemin absolu d'un `.json`, 1 Mo au plus) : MCP local seulement ; en ligne, le contenu passe dans
   `export`. Un fichier qui n'est pas un export d'écoute est refusé sans que son contenu soit cité.

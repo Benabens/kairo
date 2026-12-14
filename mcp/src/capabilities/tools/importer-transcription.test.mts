@@ -109,6 +109,16 @@ describe("outil importer_transcription", () => {
     assert.ok(!importer.render(out).includes("SOUFFLE"));
   });
 
+  it("un mot rétabli se voit dans l'aperçu ; l'export d'origine garde ce qui a été entendu", async () => {
+    const w = db();
+    const cut = { ...CUT, corriger: [{ numero: 2, entendu: "working set", dit: "hot set" }] };
+    await assert.rejects(run(w, cut), (e) => e instanceof InputRequiredSignal && /1 passage mal reconnu rétabli/.test(JSON.stringify(e)));
+    await run(w, cut, { confirmer: YES });
+    const mine = w.db.interview_answer.find((a) => a.exercise_id === exercises(w)[0]?.id);
+    assert.equal(mine?.code, "I start from the hot set.");
+    assert.deepEqual(w.db.interview_transcript[0]?.raw, EXPORT);
+  });
+
   it("rejoué : rien en double, rien demandé", async () => {
     const w = db();
     await run(w, CUT, { confirmer: YES });
