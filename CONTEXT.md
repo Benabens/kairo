@@ -98,7 +98,7 @@ L'étape atteinte d'une candidature refusée ou restée sans nouvelles — où e
 _Avoid_ : échec
 
 **Même poste** :
-Une candidature envoyée dans la même entreprise sur un poste au même intitulé comparable (sans casse, accents, ponctuation, mention de genre ni année : le stage d'été 2027 est le même que celui de 2026). Égalité seulement : une autre ville ou une autre saison dans l'intitulé, c'est un autre poste. Il se dit plus fort que le reste de l'historique ; après un refus, le copilote demande avant de préparer (encore en cours, c'est une double candidature : dite, jamais retenue).
+Une candidature envoyée dans la même entreprise sur un poste au même intitulé comparable (sans casse, accents, ponctuation, mention de genre ni année : le stage d'été 2027 est le même que celui de 2026). Égalité seulement : une autre ville ou une autre saison dans l'intitulé, c'est un autre poste. Il se dit plus fort que le reste de l'historique ; après un refus, Kairo demande avant de préparer un dossier (encore en cours, c'est une double candidature : dite, jamais retenue).
 _Avoid_ : même offre (une offre est une ligne du catalogue), doublon
 
 **Page Entreprises** :
@@ -114,6 +114,40 @@ _Avoid_: OA, assessment, test technique
 **En process** :
 Le fait, posé par entreprise, que la personne y est déjà engagée dans un recrutement.
 _Avoid_: en cours, actif
+
+### Entretien : ce qui s'y est dit
+
+**Question posée** :
+Ce que l'intervieweur a demandé pendant un entretien, gardé comme un exercice de cet entretien : une question, un exercice. Une relance sur le même sujet reste dans la même question.
+_Avoid_ : prompt, item
+
+**Transcription** :
+Le texte de ce qui s'est dit pendant un entretien, réplique par réplique, débarrassé du bruit de la reconnaissance vocale. Le texte d'origine est gardé entier pour qui le demande (Claude, l'export du compte), jamais montré dans l'app.
+_Avoid_ : script, verbatim, transcript (en UI)
+
+**Réplique** :
+Une prise de parole de la Transcription, avec son moment et sa voix : « Moi » (la personne) ou « Eux » (l'intervieweur, quel que soit leur nombre). Une voix qu'on ne sait pas attribuer n'est pas devinée.
+_Avoid_ : message, segment, fragment
+
+**Moment** :
+Un passage nommé de la Transcription : une Question posée, la présentation du poste, un échange libre ou la fin de l'appel. Un silence n'en est pas un, et ne se signale pas.
+_Avoid_ : chapitre, séance (réservé à l'Entraînement)
+
+**Ce que j'ai répondu** :
+La réponse que la personne a donnée à une Question posée, dans ses mots. Masquée tant qu'elle ne la demande pas.
+_Avoid_ : ma solution
+
+**Réponse de référence** :
+Ce qu'une bonne réponse à une Question posée contient, écrite par Kairo à la demande de la personne, pour un compte abonné. À l'écran : « Réponse », masquée, révélée à part de la sienne. Elle ne sait rien de ce que la personne a répondu et ne la note pas.
+_Avoid_ : correction, corrigé, réponse suggérée, réponse modèle (la réponse que la personne se prépare dans l'Entraînement)
+
+**Compte rendu** :
+Ce qu'il faut retenir d'un entretien transcrit : les points clés, la suite annoncée, ce qui est resté en suspens. Chaque point vient de ce qui a été dit.
+_Avoid_ : synthèse, notes (les Notes sont celles de la personne)
+
+**Copilote** :
+Une app d'écoute EXTERNE à Kairo, qui met un entretien par écrit ; Kairo en importe l'export. Le nom ne désigne plus rien dans Kairo : l'ancien assistant de candidature qui le portait a été retiré le 02/12/2026. Ce que cette app souffle pendant l'appel n'est jamais importé.
+_Avoid_ : copilote pour une fonction de Kairo
 
 ### Recandidature
 

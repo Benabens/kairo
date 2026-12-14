@@ -63,11 +63,14 @@ export default function ConfidentialitePage() {
           </li>
           <li>
             <b>Entretiens et entraînement</b> — vos entretiens (entreprise, date, questions, vos réponses, les
-            captures que vous ajoutez), les notes de vos séances d&apos;entraînement (de 1 à 4, la date, le retour
+            captures que vous ajoutez et, si vous en importez une, la transcription d&apos;un entretien : ce que vous et
+            vos interlocuteurs y avez dit, sans leur nom ajouté par Kairo, jamais le son), les notes de vos séances d&apos;entraînement (de 1 à 4, la date, le retour
             écrit par vous ou par l&apos;assistant que vous avez connecté) et ce que vous ajoutez à la préparation
             d&apos;une entreprise, avec sa source, et vos cours (ce que vous écrivez sur chaque sujet, dans Kairo, avec
             l&apos;assistant connecté, ou repris de vos propres notes si vous lancez vous-même leur synchronisation). Pour vous entraîner et décider quand une question revient ; Kairo
-            n&apos;appelle aucune IA pour noter. Base : exécution du contrat.
+            n&apos;appelle aucune IA pour noter ; il en appelle une pour écrire la réponse de référence d&apos;une question,
+            quand vous la demandez. Enregistrer ou transcrire un échange demande l&apos;accord des personnes présentes : c&apos;est
+            à vous de l&apos;obtenir. Base : exécution du contrat.
           </li>
           <li>
             <b>Veille compétences</b> — les posts que vous gardez : votre résumé, les compétences qu&apos;ils citent,

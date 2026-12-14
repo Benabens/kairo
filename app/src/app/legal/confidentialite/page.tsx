@@ -61,11 +61,14 @@ export default function ConfidentialitePage() {
           </li>
           <li>
             <b>Interviews and practice</b> — your interviews (company, date, questions, your answers, the
-            screenshots you add), the notes from your practice sessions (from 1 to 4, the date, the feedback written
+            screenshots you add and, if you import one, the transcript of an interview: what you and the people you
+            spoke with said, with no name added by Kairo, never the audio), the notes from your practice sessions (from 1 to 4, the date, the feedback written
             by you or by the assistant you connected) and what you add to a company&apos;s preparation, with its
             source, and your courses (what you write on each topic, in Kairo, with the connected assistant, or taken
             from your own notes if you start their sync yourself). To help you practise and decide when a question
-            comes up again; Kairo calls no AI to grade. Basis: performance of the contract.
+            comes up again; Kairo calls no AI to grade; it calls one to write the reference answer to a
+            question, when you ask for it. Recording or transcribing a conversation requires the consent of the people
+            present: obtaining it is up to you. Basis: performance of the contract.
           </li>
           <li>
             <b>Skills watch</b> — the posts you keep: your summary, the skills they mention, their link, their date
