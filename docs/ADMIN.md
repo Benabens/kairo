@@ -72,8 +72,8 @@ est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF
   `<html data-admin-side>` et dans `localStorage` sous `kairo.admin.sidebar`, à part de celui de l'app
   (`kairo.sidebar`) ; un script en ligne (`ADMIN_SIDE_BOOT`) le pose avant la première image. La barre ne change
   jamais de largeur : un cache glisse (transform et opacity seuls, 190 ms, courbe des tokens ; immédiat au clavier et
-  en mouvement réduit) et la colonne de contenu se replace en une fois (228 → 68 px), sans animation : un transform
-  sur la colonne ré-ancrerait la fiche fixe de Comptes. En rail : pictogrammes, pastille au coin, bulle au survol
+  en mouvement réduit) et la colonne de contenu la suit du même pas (voir « Mouvement »), sauf fiche de Comptes
+  ouverte : un transform sur la colonne ré-ancrerait cette fiche fixe. En rail : pictogrammes, pastille au coin, bulle au survol
   (300 ms) ou au focus (aussitôt) avec le nom et le raccourci. De 641 à 920 px le rail est imposé.
 - **Téléphone (≤ 640 px)** : barre du bas de 56 px (Vue, Comptes, Santé, Support) et « Plus » (feuille : Argent, IA,
   Journal, retour, compte, thème, déconnexion ; « Plus » résume en mots les pastilles qu'il cache). Cibles de 44 px au
@@ -88,6 +88,20 @@ est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF
 - **« Vue lecture seule ouverte »** : le bandeau est rendu par la mise en page au-dessus du titre, dans la colonne de
   contenu, jamais dans la barre.
 - **En-tête de page** : `components/admin/admin-page-head.tsx` (titre, sous-titre, ⌘K au téléphone).
+
+### Mouvement (finition 2, 14/12/2026)
+
+- **Règle** : seuls `transform` et `opacity` bougent (plus la couleur d'un survol), sur les tokens (`--t-fast`,
+  `--t-med`, `--t-modal`, `--t-press`, `--ease`) et `--adm-pulse` (1200 ms, les squelettes, seul token ajouté).
+  `admin-motion-css.test.mts` refuse le reste (mise en page, ombre, filtre, `all`, durée en dur) dans `styles/admin*.css`.
+- **Ce qui bouge** : le repli et la colonne qui le suit en `transform` (190 ms, le contenu ne passe jamais sous la
+  barre) ; la feuille « Plus » (190 ms, 180 à la sortie) ; la fiche d'un compte (190 ms, fermée d'un coup) ; la
+  bulle du rail et les survols (120 ms). Un second geste repart de la position à l'écran.
+- **Ce qui ne bouge pas, exprès** : la palette, le menu Compte, les pastilles, le changement de section, les lignes
+  du registre, la courbe d'Argent, et tout ce qui part du clavier (⌘\, G puis lettre, J et K, Entrée sur une ligne
+  ou sur « Plus », Échap). Sous mouvement réduit : aucun déplacement, les fondus de 120 ms restent.
+- **Clavier** : G armé, la touche suivante appartient à la barre (écoute en capture, `goChord().taken`).
+- **Banc et inventaire** : `docs/plans/admin-v3-finition-2/bench/check_motion.py`, `docs/plans/admin-v3-finition-2.md`.
 
 ### Budget d'appels (mesuré sur le banc le 14/12, `rpc/admin_*` par chargement entier)
 

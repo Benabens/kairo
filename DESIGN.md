@@ -341,6 +341,9 @@ CSS uniquement, une courbe (`--ease` ease-out-quint) et une échelle : `--t-fast
 `--t-modal` 180 · `--t-stagger` 26 ms. Transition de page = crossfade + 6 px ; entrée de liste = fade + 4 px, décalage plafonné
 à 8 items ; rangée triée = glissement latéral 160 ms ; modal = scale 0.98 → 1. Transform/opacity seulement (le flou du voile
 est posé, pas animé). `prefers-reduced-motion` : tout passe en instantané.
+`/admin` fait deux exceptions (finition 2, 14/12/2026, `docs/ADMIN.md` § Mouvement) : sous mouvement réduit, plus aucun déplacement mais
+les fondus de couleur et d'opacité de `--t-fast` restent ; au repli de la barre, la colonne de contenu la suit en `transform` par
+l'API Web Animations du navigateur (aucune bibliothèque), durée et courbe lues sur la transition CSS de la barre.
 Le Pipeline n'anime rien (28/10) : une ligne changée d'étape quitte la liste, la tuile change son compte ; la ligne glissée
 s'estompe le temps du trajet. Exception, l'interrupteur (`components/ui/switch.tsx`, demande de Ben du 17/10) : ressort court `--ease-spring`
 (période 220 ms, rebond 0,38 → ≈ 1 px de dépassement sur sa course de 14 px ; `--t-switch` 320 ms, la queue au-delà de 220 ms
