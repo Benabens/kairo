@@ -6,7 +6,8 @@ douzaine d'images par seconde : on ne mesure donc pas un rythme d'images, mais c
 (même méthode que docs/plans/admin-v3-shell/bench/check_shell.py) :
   - ce qui s'anime, lu par l'API Web Animations (propriété, durée, courbe) : on fige, on avance à la main ;
   - la reprise après interruption (un second geste à 70 ms repart de la position courante) ;
-  - le travail du fil principal pendant le geste (mise en page + styles + script, médiane de 5, 16,7 ms au plus) ;
+  - le travail du fil principal par image (mise en page + styles + script ; borne de l'image la plus chargée,
+    médiane de 5, 16,7 ms au plus), et ce que le glissement de la colonne y ajoute (passages alternés) ;
   - les décalages de mise en page (`layout-shift`) pendant le mouvement.
 Dans l'ordre : le pliage, la feuille « Plus », la palette, le changement de section, G puis J sur Comptes,
 la fiche d'un compte, la bulle du rail, le mouvement réduit élément par élément, puis les planches
@@ -141,7 +142,7 @@ def shifts(page: Page, since: int = 0) -> dict:
 WHERE = """(() => {
   const w = (window.__where = []);
   const zone = (n) => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return !e ? 'retiré' : e.closest('.acc-panel') ? 'fiche' : 'fond'; };
-  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) w.push({ v: e.value, input: e.hadRecentInput, zones: [...new Set((e.sources || []).map((s) => zone(s.node)))] }); }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) w.push({ v: e.value, t: Math.round(e.startTime), input: e.hadRecentInput, zones: [...new Set((e.sources || []).map((s) => zone(s.node)))], nodes: (e.sources || []).slice(0, 4).map((s) => { const n = s.node && (s.node.nodeType === 1 ? s.node : s.node.parentElement); return (n ? n.tagName.toLowerCase() + '.' + [...n.classList].join('.') : 'retiré') + ' ' + [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height].map(Math.round).join(',') + ' → ' + [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height].map(Math.round).join(','); }) }); }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}
 })()"""
 
 
@@ -170,13 +171,24 @@ def shift_mark(page: Page) -> int:
 DUR = ("LayoutDuration", "RecalcStyleDuration", "ScriptDuration")
 
 
+SLICE_MS = 120  # la tranche du geste : l'appui, son écouteur, et la première image qui le suit
+
+
 def cost(page: Page, act, reset, n: int = 5, wait_ms: int = 600) -> dict:
-    """Le travail du fil principal pendant un geste (ms sur toute la fenêtre), médiane de n passages."""
+    """Le travail du fil principal pendant un geste, médiane de n passages.
+
+    `work` : tout le travail de la fenêtre. `image` : une borne du travail de l'image la plus chargée, le plus
+    grand de deux relevés, la tranche du geste (120 ms) et tout le reste de la fenêtre. Le relevé se fait entre
+    deux tâches du fil principal, il ne coupe donc jamais la mise à jour d'une image en deux.
+    """
     cdp = page.context.new_cdp_session(page)
     cdp.send("Performance.enable")
 
     def perf() -> dict:
         return {x["name"]: x["value"] for x in cdp.send("Performance.getMetrics")["metrics"]}
+
+    def spent(a: dict, b: dict) -> float:
+        return round(sum((b[k] - a[k]) * 1000 for k in DUR), 1)
 
     samples = []
     for i in range(n):
@@ -185,16 +197,63 @@ def cost(page: Page, act, reset, n: int = 5, wait_ms: int = 600) -> dict:
             page.wait_for_timeout(400)
         before = perf()
         act()
-        page.wait_for_timeout(wait_ms)
+        page.wait_for_timeout(SLICE_MS)
+        mid = perf()
+        page.wait_for_timeout(max(wait_ms - SLICE_MS, 0))
         after = perf()
         one = {k: round((after[k] - before[k]) * 1000, 1) for k in DUR}
         one["LayoutCount"] = int(after["LayoutCount"] - before["LayoutCount"])
         one["work"] = round(sum(one[k] for k in DUR), 1)
+        one["geste"], one["suite"] = spent(before, mid), spent(mid, after)
+        one["image"] = max(one["geste"], one["suite"])
         samples.append(one)
     cdp.detach()
     samples.sort(key=lambda c: c["work"])
-    mid = samples[len(samples) // 2]
-    return {"médiane": mid, "les passages": [c["work"] for c in samples]}
+    mid_one = samples[len(samples) // 2]
+    images = sorted(c["image"] for c in samples)
+    return {"image": images[len(images) // 2], "les images": images, "médiane": mid_one, "les passages": [c["work"] for c in samples]}
+
+
+def frame_ok(c: dict) -> bool:
+    return c["image"] <= FRAME_MS
+
+
+FRAME_RULE = f"aucune image ne coûte plus de {FRAME_MS} ms au fil principal (borne : la tranche du geste, {SLICE_MS} ms, ou tout le reste de la fenêtre ; médiane de 5)"
+
+
+def fold_ab(page: Page, mod: str, press, pairs: int = 8) -> None:
+    """Ce que le glissement de la colonne ajoute au repli, sur le même build : passages alternés, glissement
+    actif puis coupé (sans `CSSTransition`, `applySide` ne mesure ni n'anime rien : le chemin d'avant)."""
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Performance.enable")
+
+    def perf() -> dict:
+        return {x["name"]: x["value"] for x in cdp.send("Performance.getMetrics")["metrics"]}
+
+    page.evaluate("() => { window.__CT = window.CSSTransition; }")
+    runs: dict = {"avec": [], "sans": []}
+    for i in range(pairs * 2):
+        mode = "avec" if i % 2 == 0 else "sans"
+        page.keyboard.press(f"{mod}+Backslash")  # dépliée, sans trajet
+        page.evaluate("(on) => { window.CSSTransition = on ? window.__CT : undefined; }", mode == "avec")
+        page.wait_for_timeout(400)
+        before = perf()
+        press()
+        page.wait_for_timeout(60)
+        gliding = page.evaluate("document.querySelector('.adm-shell > .adm-wrap').getAnimations().length")
+        page.wait_for_timeout(540)
+        after = perf()
+        runs[mode].append({"work": round(sum((after[k] - before[k]) * 1000 for k in DUR), 1), "mises en page": int(after["LayoutCount"] - before["LayoutCount"]), "glissement": gliding})
+        page.evaluate("() => { window.CSSTransition = window.__CT; }")
+    cdp.detach()
+    med = lambda xs: sorted(xs)[len(xs) // 2]  # noqa: E731
+    gaps = sorted(round(a["work"] - b["work"], 1) for a, b in zip(runs["avec"], runs["sans"]))
+    lay = {k: sorted({r["mises en page"] for r in v}) for k, v in runs.items()}
+    out = {"travail, médiane avec": med([r["work"] for r in runs["avec"]]), "travail, médiane sans": med([r["work"] for r in runs["sans"]]), "écart par paire, médiane": med(gaps), "écarts": gaps, "avec": sorted(r["work"] for r in runs["avec"]), "sans": sorted(r["work"] for r in runs["sans"]), "mises en page": lay}
+    measure(f"pliage au clic · ce qu'ajoute le glissement de la colonne ({pairs} paires alternées, ms sur 600 ms)", out)
+    ok = all(r["glissement"] == 1 for r in runs["avec"]) and all(r["glissement"] == 0 for r in runs["sans"])
+    extra = med([r["mises en page"] for r in runs["avec"]]) - med([r["mises en page"] for r in runs["sans"]])
+    check("pliage au clic : le glissement de la colonne ajoute deux mises en page par clic (le départ et l'arrivée), pas une par image", ok and extra <= 2, j({"mises en page": lay, "de plus": extra, "travail, écart par paire (médiane)": med(gaps)}))
 
 
 def settle(page: Page, ms: int = 400) -> None:
@@ -362,7 +421,8 @@ def fold_checks(page: Page, mod: str) -> None:
 
     c = cost(page, press, lambda: page.keyboard.press(f"{mod}+Backslash"))
     measure("pliage au clic · fil principal (ms sur 600 ms, médiane de 5)", c)
-    check(f"pliage au clic : mise en page, styles et script coûtent moins d'une image ({FRAME_MS} ms sur toute la fenêtre, médiane de 5)", c["médiane"]["work"] <= FRAME_MS, j(c))
+    check(f"pliage au clic : {FRAME_RULE}", frame_ok(c), j(c))
+    fold_ab(page, mod, press)
     page.keyboard.press(f"{mod}+Backslash")
     page.mouse.move(700, 500)
     page.wait_for_timeout(200)
@@ -470,7 +530,7 @@ def sheet_checks(page: Page) -> None:
     shut()
     page.wait_for_timeout(300)
     measure("feuille « Plus » · fil principal à l'ouverture (ms sur 600 ms, médiane de 5)", c)
-    check(f"feuille « Plus » : l'ouverture coûte moins d'une image au fil principal ({FRAME_MS} ms sur toute la fenêtre, médiane de 5)", c["médiane"]["work"] <= FRAME_MS, j(c))
+    check(f"feuille « Plus », ouverture : {FRAME_RULE}", frame_ok(c), j(c))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -522,7 +582,7 @@ def palette_checks(page: Page, mod: str, phone: Page) -> None:
     shut()
     page.wait_for_timeout(200)
     measure("palette · fil principal à l'ouverture (ms sur 400 ms, médiane de 5)", c)
-    check(f"palette : l'ouverture coûte moins d'une image au fil principal ({FRAME_MS} ms sur toute la fenêtre, médiane de 5)", c["médiane"]["work"] <= FRAME_MS, j(c))
+    check(f"palette, ouverture : {FRAME_RULE}", frame_ok(c), j(c))
 
     # Au téléphone : le bouton du titre.
     phone.goto(f"{APP}/admin", wait_until="networkidle")
@@ -625,7 +685,7 @@ def section_checks(page: Page) -> None:
     away()
     page.wait_for_timeout(300)
     measure("changement de section · fil principal à l'appui (ms sur 300 ms, médiane de 5)", c)
-    check(f"changement de section : la réponse à l'appui coûte moins d'une image au fil principal ({FRAME_MS} ms sur toute la fenêtre, médiane de 5)", c["médiane"]["work"] <= FRAME_MS and page.url.endswith("/admin/argent"), j(c))
+    check(f"changement de section, réponse à l'appui : {FRAME_RULE}", frame_ok(c) and page.url.endswith("/admin/argent"), j(c))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -743,9 +803,16 @@ def panel_checks(page: Page, w: int) -> None:
     check(f"fiche ({w}) : elle entre en transform et opacity, à {T_MED} ms sur la courbe des tokens (la famille de la feuille)", props == ["opacity", "transform"] and enter == [T_MED] and all(a["easing"] == EASE for a in anims), f"{j(props)} · {enter} ms")
     check(f"fiche ({w}) : fermée d'un coup (la sortie ne dure pas plus que l'entrée), le focus revient à la ligne d'origine", gone and not closing and focus == origin, f"fermée {gone} · sortie {brief(closing)} · focus {focus}")
     check(f"fiche ({w}) : le fond ne défile pas, ni à l'ouverture ni à la fermeture ; aucun décalage hors geste", bool(opened) and opened["scroll"] == scroll0 and scroll1 == scroll0 and s["hors geste"] == 0, j({"défilement": [scroll0, opened["scroll"] if opened else None, scroll1], "décalages": s}))
-    # Pendant le mouvement : le fond ne bouge pas. Ce qui se décale est dans la fiche (son contenu remplace son ossature).
-    measure(f"fiche d'un compte ({w}) · décalages pendant le mouvement, par zone", zones)
-    check(f"fiche ({w}) : pendant le mouvement, le fond de la page ne se décale pas (ouverture, ligne suivante, fermeture)", zones.get("fond", 0) == 0, j(zones))
+    # Pendant le mouvement, rien ne se décale image par image. Écran large : le registre fait place à la fiche,
+    # une mise en page à l'ouverture et une à la fermeture, dans l'image du geste. Téléphone : la fiche couvre
+    # l'écran, le fond ne bouge pas. Le reste est dans la fiche (son contenu remplace son ossature).
+    entries = page.evaluate("window.__where || []")[wmark:]
+    fond = [e for e in entries if "fond" in e["zones"]]
+    measure(f"fiche d'un compte ({w}) · décalages pendant le mouvement, par zone", {"zones": zones, "entrées": entries})
+    if w > 1000:
+        check(f"fiche ({w}) : le fond ne se décale qu'à l'ouverture et à la fermeture (le registre fait place à la fiche, une mise en page chacune), jamais image par image ni à la ligne suivante", len(fond) <= 2 and all(e["input"] for e in fond), j({"entrées du fond": [{"t": e["t"], "v": round(e["v"], 4)} for e in fond], "zones": zones}))
+    else:
+        check(f"fiche ({w}) : pendant le mouvement, le fond de la page ne se décale pas (ouverture, fermeture)", not fond, j(zones))
     if w > 1000:
         # Le repli à la souris, puis une fiche ouverte pendant le trajet : la colonne s'arrête, la fiche (fixe) n'est pas ré-ancrée.
         toggle_click(page)
