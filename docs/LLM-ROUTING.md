@@ -353,3 +353,21 @@ base sont inchangés.
 
 Pro annuel, valeur de `KAIRO_SPEND_CAP_USD`, et qui extrait échéances et exigences du catalogue
 public (voir `docs/LLM-WORKER.md`, limites connues).
+
+## Entretiens : Réponse de référence d'un exercice (job `interview_reference`, 14/12/2026, migration 249)
+
+Ni Vercel ni le MCP n'appellent un modèle. Un clic sur « Réponse » dans la fiche d'un entretien, ou l'import
+d'une transcription, demande la réponse (`interview_reference_request`, 60 exercices par appel, 60 appels par
+heure, abonnement requis) et ouvre (ou reprend) le seul job `interview_reference` du compte. **Une réponse = un
+appel = 1 du quota `interview_references_per_month`** (40, défaut à confirmer par Ben, hors offre affichée ;
+≈ 0,001 $ la réponse au majorant).
+
+- Propriétaire → `claude-cli` (voie rapide, deux réponses par passage) ; tout autre compte abonné → `sdk`,
+  interrupteur `KAIRO_REFERENCE_PUBLIC`, plafonds et quota vérifiés AVANT chaque appel. Modèle : celui du suivi
+  des modèles (`scoring/models.py`), jamais un nom dans le module.
+- Le modèle ne lit que la question et son contexte (`interview_reference_work` : entreprise, poste, type,
+  énoncé, règles, signature). Jamais la réponse de la personne, ses notes ni la transcription. Il ne sait donc
+  rien d'elle : une question sur son parcours reçoit une trame à remplir, pas un faux récit.
+- `scraper/interview_reference.py` refuse une réponse vide, coupée dans un bloc de code ou trop longue, et retire
+  titres, liens, images et balises. L'échec (abonnement, quota, plafond, service coupé, panne) se dit sur
+  l'exercice ; une réponse déjà écrite reste lisible si sa nouvelle version échoue.

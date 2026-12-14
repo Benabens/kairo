@@ -64,6 +64,7 @@ import cv_chat
 import cv_jury
 import cv_sheet
 import db
+import interview_reference
 import lab_contact
 import lab_worker
 import ops_sentry
@@ -506,6 +507,8 @@ def run_job(
         return run_cv_chat_job(client, job, backend, log=log)
     if job["kind"] == lab_worker.KIND:
         return run_lab_job(client, job, backend, log=log, get_json=get_json)
+    if job["kind"] == interview_reference.KIND:
+        return run_interview_reference_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -2131,6 +2134,174 @@ def run_cv_chat_job(
     return "done"
 
 
+# --- Entretiens : la Réponse de référence d'un exercice, job `interview_reference` (249) ------
+#
+# Un job par compte (index de la 018) vide ses réponses demandées (`interview_reference.status` =
+# queued) : une réponse = un appel = 1 du quota du mois. Le worker ne lit que la question
+# (`interview_reference_work`) et n'écrit que la réponse. Ce qui ne peut pas être fait (abonnement,
+# quota, plafond, service coupé, panne) se dit SUR l'exercice, jamais dans la file. Une réponse déjà
+# écrite reste lisible si sa nouvelle version échoue. Ni question ni réponse dans un journal.
+
+REFERENCE_LANE = 2  # voie rapide : deux réponses par passage, la Capture n'attend pas derrière
+REFERENCE_RUN = 20  # passe ordinaire
+REFERENCE_MAX_FAILURES = 3
+
+
+def _references_waiting(client, user_id: str, limit: int = 60) -> list[dict]:
+    """Les questions dont la réponse est demandée, les plus anciennes demandes d'abord."""
+    params = {"p_user": user_id, "p_limit": limit}
+    return client.rpc("interview_reference_work", params).execute().data or []
+
+
+def _reference_write(client, user_id: str, row: dict, fields: dict) -> bool:
+    """Écrit SI la demande est toujours celle que l'appel servait (redemandée : elle repassera)."""
+    rows = (
+        client.table("interview_reference")
+        .update(fields)
+        .eq("exercise_id", row["exercise_id"])
+        .eq("user_id", user_id)
+        .eq("requested_at", row["requested_at"])
+        .execute()
+        .data
+    )
+    return bool(rows)
+
+
+def _reference_failed(client, user_id: str, rows: list[dict], reason: str, retry_at=None) -> None:
+    at = retry_at.isoformat() if retry_at is not None else None
+    for row in rows:
+        _reference_write(
+            client, user_id, row, {"status": "failed", "error": reason, "retry_at": at}
+        )
+
+
+def _reference_stop(client, route, user_id: str, job_id: str):
+    """None si l'appel peut partir ; sinon (raison, reprise). Vérifié AVANT chaque appel facturé."""
+    if route.backend != routing.SDK:
+        return None
+    if not plans.reference_public_open():
+        return ("closed", None)
+    try:
+        routing.check_quota(
+            client,
+            user_id,
+            estimated_usd=plans.estimate_usd(interview_reference.KIND, 1),
+            kind=interview_reference.KIND,
+            items=1,
+            engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+        )
+    except routing.GlobalCapReached:
+        return ("cap", None)
+    except routing.NoSubscription:
+        return ("paywall", None)
+    except routing.QuotaExceeded as e:
+        return ("quota", e.retry_at)
+    return None
+
+
+def run_interview_reference_job(
+    client, job: dict, backend: str, *, log=print, max_answers: int = REFERENCE_RUN
+) -> str:
+    """Écrit les réponses de référence demandées d'un compte, `max_answers` au plus par passage.
+    Même routage que tout job d'IA (le propriétaire sur son abonnement, un autre compte sur l'API,
+    jamais l'inverse). Rend « queued » quand il en reste (le job repasse), « done » sinon."""
+    job_id, user_id = job["id"], job["user_id"]
+    rows = (
+        client.table("llm_job")
+        .select("id,user_id,kind,status,attempts")
+        .eq("id", job_id)
+        .execute()
+        .data
+    )
+    job = rows[0] if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} réponses de référence déjà prises — ignoré")
+        return "skipped"
+    who = str(user_id)[:8]
+    email = email_of(client, user_id)
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        to = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {to}, worker {backend}"
+        _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=detail)
+        _reference_failed(client, user_id, _references_waiting(client, user_id), "error")
+        log(f"  ✗ {job_id[:8]} réponses de référence (compte {who}) : {detail}")
+        return "failed"
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} réponses de référence déjà prises par un autre worker — ignoré")
+        return "skipped"
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+    except (routing.BackendUnavailable, routing.RoutingError) as e:
+        _reference_failed(client, user_id, _references_waiting(client, user_id), "error")
+        _cv_close(client, job_id, "failed", str(e).replace(email, "[compte]")[:300])
+        log(f"  ✗ {job_id[:8]} réponses de référence (compte {who}) : routage indisponible")
+        return "failed"
+    _bound_capture_call(route.client, timeout=interview_reference.CALL_TIMEOUT_S, lane="reference")
+    done = failures = 0
+    while done + failures < max_answers:
+        waiting = _references_waiting(client, user_id)
+        if not waiting:
+            break
+        stop = _reference_stop(client, route, user_id, job_id)
+        if stop:
+            reason, retry_at = stop
+            _reference_failed(client, user_id, waiting, reason, retry_at)
+            _cv_close(client, job_id, "failed", f"réponses de référence : {reason}")
+            log(f"  ✗ {job_id[:8]} réponses de référence (compte {who}) : {reason}")
+            return "failed"
+        row = waiting[0]
+        route.client.stats = llm.Stats()  # l'usage de CET appel, pas celui des précédents
+        try:
+            body = interview_reference.write(route.client, row)
+        except Exception as exc:  # noqa: BLE001 — l'exercice dit l'échec, les autres continuent
+            failures += 1
+            log(f"  ✗ {job_id[:8]} référence (compte {who}) : {_capture_failure(exc)}")
+            broken = failures >= REFERENCE_MAX_FAILURES
+            _reference_failed(client, user_id, waiting if broken else [row], "error")
+            if broken:
+                break
+            continue
+        finally:
+            _cv_usage(client, route, user_id, job_id, 1, log, kind=interview_reference.KIND)
+        fields = {
+            "status": "ready",
+            "body": body,
+            "error": None,
+            "retry_at": None,
+            "model": route.client.model,
+            "ready_at": now().isoformat(),
+        }
+        _reference_write(client, user_id, row, fields)
+        done += 1
+        log(f"  ✓ {job_id[:8]} réponse de référence écrite ({len(body)} caractères)")
+    if _references_waiting(client, user_id, 1):
+        requeue = {"status": "queued", "started_at": None}
+        client.table("llm_job").update(requeue).eq("id", job_id).eq("status", "running").execute()
+        return "queued"
+    _cv_close(client, job_id, "done")
+    # Demandée juste avant la fermeture, elle n'a vu qu'un job « running » : on en rouvre un.
+    if _references_waiting(client, user_id, 1):
+        with contextlib.suppress(Exception):
+            client.table("llm_job").insert(
+                {
+                    "user_id": user_id,
+                    "kind": interview_reference.KIND,
+                    "backend": backend,
+                    "payload": {},
+                }
+            ).execute()
+    return "done"
+
+
 # --- « Écrire à un labo » : job `lab_contact` (migration 211) ------------------------------
 #
 # Un job par compte vide ses demandes : publications à lire (OpenAlex, sans IA ni quota),
@@ -2326,8 +2497,16 @@ def purge_captures(client, *, log=print) -> int:
 
 
 def lane_kinds() -> list[str]:
-    """Tous les `kind` servis par la voie rapide (notes, bilans, Mon CV, Jury, Discussion, labo)."""
-    return [*FAST_LANES, cv_sheet.KIND, cv_chat.KIND, cv_jury.KIND, lab_worker.KIND]
+    """Tous les `kind` servis par la voie rapide (notes, bilans, Mon CV, Jury, Discussion, labo,
+    réponses de référence)."""
+    return [
+        *FAST_LANES,
+        cv_sheet.KIND,
+        cv_chat.KIND,
+        cv_jury.KIND,
+        lab_worker.KIND,
+        interview_reference.KIND,
+    ]
 
 
 def lane_has_work(client, backend: str) -> bool:
@@ -2419,6 +2598,13 @@ def serve_captures(
                 if stop.is_set():
                     break
                 run_lab_job(client, job, backend, log=log)
+            # La réponse de référence d'une question d'entretien : demandée d'un clic dans la fiche.
+            for job in pick_cv_jobs(client, backend, kind=interview_reference.KIND):
+                if stop.is_set():
+                    break
+                run_interview_reference_job(
+                    client, job, backend, log=log, max_answers=REFERENCE_LANE
+                )
             gate.ok()
             if listening and captures:
                 # Des notes ont été prises (5 au plus par passe) : d'autres attendent peut-être,
@@ -2550,6 +2736,7 @@ SEPARATE_LANE: tuple[str, ...] = (
     cv_jury.KIND,
     cv_chat.KIND,
     lab_worker.KIND,
+    interview_reference.KIND,
 )
 
 

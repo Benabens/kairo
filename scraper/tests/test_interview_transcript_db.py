@@ -256,11 +256,11 @@ def test_seul_le_worker_ecrit_et_il_ne_lit_que_la_question(db, people) -> None:
     as_user(cur, alice)
     cur.execute("select status, body from public.interview_reference")
     assert cur.fetchall() == [("ready", "Par le working set.")]
-    # Prête : ni redemandée par mégarde, ni perdue ; « Refaire » la remet en file.
+    # Prête : pas redemandée par mégarde ; « Refaire » la remet en file sans effacer l'ancienne.
     assert ask(cur, ex) == 0
     assert ask(cur, ex, again=True) == 1
     cur.execute("select status, body from public.interview_reference")
-    assert cur.fetchall() == [("queued", None)]
+    assert cur.fetchall() == [("queued", "Par le working set.")]
 
 
 def test_sans_abonnement_ni_transcription_ni_reponse(db, people) -> None:

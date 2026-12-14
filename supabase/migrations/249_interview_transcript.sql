@@ -223,7 +223,8 @@ end $$;
 revoke all on function public.interview_reference_enqueue(uuid) from public, anon, authenticated;
 
 -- Rend le nombre de réponses mises en file. Une réponse déjà prête ou déjà en file n'est pas
--- redemandée (sauf `p_again` pour une réponse prête : « Refaire »).
+-- redemandée (sauf `p_again` pour une réponse prête : « Refaire » ; l'ancienne reste lisible jusqu'à
+-- ce que la nouvelle soit écrite).
 create or replace function public.interview_reference_request(p_exercises uuid[], p_again boolean default false)
 returns integer
 language plpgsql security definer set search_path = '' as $$
@@ -252,8 +253,7 @@ begin
   insert into public.interview_reference as r (exercise_id, user_id, status, requested_at)
   select x, v_uid, 'queued', clock_timestamp() from unnest(v_ids) as x
   on conflict (exercise_id) do update
-     set status = 'queued', requested_at = excluded.requested_at, error = null, retry_at = null,
-         body = null, model = null, ready_at = null
+     set status = 'queued', requested_at = excluded.requested_at, error = null, retry_at = null
    where r.user_id = v_uid
      and (r.status = 'failed' or (r.status = 'ready' and coalesce(p_again, false)));
   get diagnostics v_count = row_count;
