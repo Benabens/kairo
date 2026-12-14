@@ -42,7 +42,7 @@ Entretiens, préparation, leviers, courrier, recandidature (phase 5b) : [`docs/c
 rattacher un entretien à une candidature (`entretiens_a_rattacher`, `rattacher_entretien` ✍︎,
 `detacher_entretien` ✍︎) : [`docs/rattacher-entretien.md`](docs/rattacher-entretien.md) ; noter un entretien ou un test,
 ses exercices, ses réponses, son résultat (`ajouter_entretien` ✍︎, `ajouter_exercices` ✍︎, `ajouter_reponse` ✍︎,
-`mettre_a_jour_entretien` ✍︎, `ajouter_capture` ✍︎) : [`docs/entretiens-ecriture.md`](docs/entretiens-ecriture.md).
+`mettre_a_jour_entretien` ✍︎, `ajouter_capture` ✍︎, `importer_transcription` ✍︎) : [`docs/entretiens-ecriture.md`](docs/entretiens-ecriture.md).
 
 ✍︎ = écrit dans le compte : **chaque écriture est d'abord confirmée par la personne**, aucune écriture
 avant le « oui », paywall vérifié avant la question, rejeu sans double écriture. Un client avec

@@ -170,6 +170,11 @@ export const MCP_SNAPSHOT: McpToolsSnapshot = {
       "write": false
     },
     {
+      "name": "importer_transcription",
+      "title": "Importer la transcription d'un entretien",
+      "write": true
+    },
+    {
       "name": "inbox",
       "title": "Inbox (prochaines offres à candidater)",
       "write": false

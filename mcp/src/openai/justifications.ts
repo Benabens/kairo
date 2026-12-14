@@ -27,6 +27,8 @@ export const ADDITIVE_WRITES: Record<string, string> = {
   ajouter_veille: "Saves a new skill-watch card (a post or a roadmap) in the user's account; nothing existing is modified.",
   ajouter_wishlist: "Adds an offer to the wishlist column; no effect if the offer is already tracked.",
   demande_jury: "Submits a new request to the CV review; corrections arrive as proposals the user decides on later.",
+  importer_transcription:
+    "Adds an interview transcript the user provides, with its questions as new exercises; nothing existing is modified and duplicates are skipped.",
   mettre_de_cote: "Marks an untracked offer as set aside by creating a new row; tracked applications are refused, nothing is deleted.",
   noter_candidature: "Appends a dated note to an application's timeline; existing notes are never edited or removed.",
   noter_echange: "Appends a note about an exchange with a contact; existing notes are kept.",

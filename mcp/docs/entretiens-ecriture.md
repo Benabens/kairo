@@ -158,3 +158,25 @@ vérifie que la liste couvre tout ce que `sync:link` et `sync:interviews` regrou
 
 **Évals** (non lancées, pas d'API dans cette session) : S09 devenu « captures sans image » (le modèle demande
 l'image), S11 « capture jointe » (`ajouter_capture`, entretien et image recopiés).
+
+## 8. `importer_transcription` (14/12/2026)
+
+Avale l'export JSON d'une app d'écoute (Copilote) et le range dans un entretien déjà noté : une question de
+l'intervieweur = un exercice, avec ce que la personne a répondu ; la transcription nettoyée, découpée en moments ;
+l'export d'origine gardé entier. Vocabulaire : `CONTEXT.md` › Entretien. Base : migration 249.
+
+- **Deux temps.** Sans `questions`, l'outil rend ce qui a été dit, numéroté, et n'écrit rien. Le client lit, puis
+  rappelle avec `questions` (titre, sujet, passages en numéros), `moments` et `ecarter`. Le modèle du client ne
+  fournit que des titres et des numéros : aucune parole, aucune réponse ne peut être inventée au passage.
+- **Même chemin que `ajouter_exercices` et `ajouter_reponse`** : mêmes identifiants stables, mêmes clés d'import,
+  même règle « titre déjà là = pas en double » (la question existante reçoit sa réponse et son moment).
+- **Nettoyage** (`kairo/transcription.ts`, pur) : il enlève (hésitations, mots bégayés, « mm-hmm », phrase reconnue
+  deux fois), il ne réécrit ni ne corrige un mot. Un point du compte rendu dont l'extrait n'est pas dans la
+  transcription est jeté. Les réponses suggérées par l'app pendant l'appel ne sortent pas de l'export.
+- **`fichier`** (chemin absolu d'un `.json`, 1 Mo au plus) : MCP local seulement ; en ligne, le contenu passe dans
+  `export`. Un fichier qui n'est pas un export d'écoute est refusé sans que son contenu soit cité.
+- **Réponses de référence** : demandées après l'écriture (`interview_reference_request`) ; une panne de cette
+  demande ne fait pas échouer l'import, la fiche sait redemander.
+- **Annuler** : la transcription (ses moments partent avec elle), puis chaque exercice que rien n'a touché depuis.
+- **Relire** : `entretien` avec `transcription: "nettoyee"` (par moments) ou `"brute"` (chaque parole telle que
+  reconnue, puis les notes de l'app d'écoute), sans e-mail ni téléphone.

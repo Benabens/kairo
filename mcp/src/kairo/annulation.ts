@@ -38,6 +38,7 @@ export const TABLES = [
   "interview_exercise",
   "interview_answer",
   "interview_file",
+  "interview_transcript",
   "echeance",
   "cv_adaptation",
   "company_apply_rule",
@@ -409,6 +410,7 @@ export const ENFANTS_ENTRETIEN: [string, string][] = [
   ["interview_exercise", "interview_id"],
   ["interview_resource", "interview_id"],
   ["interview_file", "interview_id"],
+  ["interview_transcript", "interview_id"],
 ];
 
 /** Ce qui pend à un contact du Réseau (cascade, ou carnet détaché) : rattaché depuis → jamais emporté. */

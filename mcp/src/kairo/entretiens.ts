@@ -7,7 +7,8 @@
  * règles, pièges, à retravailler, signature), ses liens, et le bilan de « S'entraîner » (nombre
  * d'essais, dernier statut). Ce qui ne sort JAMAIS : les notes brutes (`notes`, interlocuteurs,
  * coordonnées), le code des réponses et des essais, les captures. Tout texte de la personne passe
- * par `personText` (ni e-mail ni téléphone).
+ * par `personText` (ni e-mail ni téléphone). La transcription d'un entretien sort sur demande
+ * (`transcription-base.ts`, décision de Ben du 14/12) : ma réponse à une question y figure, comme dite.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { KairoError } from "../core/errors.js";
