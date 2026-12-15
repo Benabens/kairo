@@ -87,7 +87,41 @@ def owner_email() -> str:
                 return line.split("=", 1)[1].strip().strip("\"'").lower()
     except OSError:
         pass
-    return ""
+    return _learned[0] if _learned else ""
+
+
+# Le propriétaire appris de la BASE par le worker (Railway n'a pas ALLOWED_EMAIL) : (adresse,
+# instant de la lecture). Les variables d'environnement restent prioritaires.
+_learned: tuple[str, float] | None = None
+LEARN_TTL_S = 600.0
+
+
+def learn_owner(client, *, now: float | None = None, ttl: float = LEARN_TTL_S) -> str:
+    """Adresse du propriétaire telle que la dit la base (`kairo_owner_id()`, migration 030), mise
+    en mémoire `ttl` secondes : après cet appel `owner_email` / `is_owner` / `backend_for` le
+    reconnaissent sans ALLOWED_EMAIL, donc tout job du propriétaire reste sur `claude-cli`.
+    Base coupée : on garde la dernière adresse connue (ou "" au démarrage), sans exception."""
+    global _learned
+    import time
+
+    import db  # import tardif : db importe routing
+
+    at = time.monotonic() if now is None else now
+    if _learned and at - _learned[1] < ttl:
+        return _learned[0]
+    try:
+        owner = db.owner_id(client)
+        rows = (
+            client.table("kairo_users").select("email").eq("id", owner).execute().data
+            if owner
+            else []
+        )
+    except Exception:  # noqa: BLE001 — base coupée (402, réseau) : on garde ce qu'on savait
+        return _learned[0] if _learned else ""
+    email = ((rows[0].get("email") if rows else "") or "").strip().lower()
+    if email:
+        _learned = (email, at)
+    return email or (_learned[0] if _learned else "")
 
 
 def current_user_email() -> str:

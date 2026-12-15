@@ -2680,7 +2680,10 @@ def _all(build) -> list[dict]:
 def active_accounts(client, today: datetime) -> list[str]:
     """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, non interne (la
     sentinelle, migration 210), abonnement en cours. Sans abonnement, plus aucune notation par
-    l'IA (paywall du 19/10/2026)."""
+    l'IA (paywall du 19/10/2026). Le propriétaire est celui de LA BASE (`db.owner_id`) : Railway n'a
+    pas ALLOWED_EMAIL, et sans cela il recevrait une notation `sdk` FACTURÉE. Base coupée :
+    `DatabaseUnavailable`, le tour est sauté (retenté plus tard), jamais « pas de propriétaire »."""
+    owner_id = db.owner_id(client)
     owner = routing.owner_email()
     profiles = _all(lambda: client.table("profile").select("user_id,onboarded_at").order("user_id"))
     onboarded = {p["user_id"] for p in profiles if p.get("onboarded_at")}
@@ -2692,7 +2695,9 @@ def active_accounts(client, today: datetime) -> list[str]:
     out: list[str] = []
     users = _all(lambda: client.table("kairo_user_activity").select("id,email").order("id"))
     for u in users:
-        if u["id"] not in onboarded or (u.get("email") or "").lower() == owner:
+        if u["id"] not in onboarded or u["id"] == owner_id:
+            continue
+        if owner and (u.get("email") or "").lower() == owner:
             continue
         if str(u["id"]) in internal:
             continue
@@ -2869,6 +2874,7 @@ def serve(
                 purge_mail(client, log=log)
             # Les boîtes Gmail connectées (177) : le worker Railway enfile pour TOUS les comptes ;
             # le Mac du propriétaire lit les siennes (claude-cli), le worker Railway les autres.
+            routing.learn_owner(client)  # propriétaire de la base : Railway n'a pas ALLOWED_EMAIL
             paused = paused_kinds(client)
             if backend == routing.SDK and today >= next_gmail and mail_connect.KIND not in paused:
                 next_gmail = today + timedelta(minutes=GMAIL_EVERY_MIN)
@@ -3022,6 +3028,7 @@ def main() -> None:
         )
         print("Arrêt demandé — worker arrêté proprement.", flush=True)
         return
+    routing.learn_owner(client)
     paused = paused_kinds(client)
     for name, kind in (("ai_scoring", "rescore"), ("gmail_sync", mail_connect.KIND)):
         if kind in paused:

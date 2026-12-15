@@ -110,8 +110,8 @@ def watch(
     alert(
         f"Lecture des programmes de recherche à l'arrêt : {len(pending)} page(s) attendent et "
         f"aucun job {JOB_KIND} n'a abouti {since} (seuil {days} jours). À faire : vérifier "
-        "l'enfilement (`research_programs.py enqueue` : ALLOWED_EMAIL, propriétaire connu) puis "
-        "le worker claude-cli du Mac.",
+        "l'enfilement (`research_programs.py enqueue` : propriétaire connu de la base, "
+        "`kairo_owner_id`) puis le worker claude-cli du Mac.",
         fingerprint=["research-read-silent"],
     )
     return "no-read"
