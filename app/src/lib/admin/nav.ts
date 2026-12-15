@@ -144,6 +144,11 @@ export function navBadges(m: Morning | null, ctx: MorningContext): Partial<Recor
   return out;
 }
 
+/** Le chiffre affiché dans une pastille : « 99+ » au-delà de 99 (la pastille garde sa largeur). Le nom lu garde le nombre exact. */
+export function badgeFigure(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
 /** Le nom accessible d'une entrée : son libellé, puis ce que dit sa pastille. */
 export function entryName(entry: AdminNavEntry, badge: NavBadge | undefined): string {
   return badge ? `${entry.label}, ${badge.text}` : entry.label;
