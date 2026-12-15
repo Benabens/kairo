@@ -32,7 +32,9 @@ from scoring.geo import EU_EEA, REGIONS
 
 # À incrémenter quand la lecture change : les pages sont alors relues par le modèle.
 # 26/10 : négations, atténuations et listes lues par le code (relectures 3 à 5).
-VERSION = 4
+# 15/12 : condition `restricted_group` (programme réservé à un public) — toutes les pages se
+# relisent une fois.
+VERSION = 5
 _MIN_QUOTE = 6
 # Une citation est une phrase, pas un paragraphe : le catalogue est lu par tous les comptes, la
 # plupart des sites interdisent d'en republier le contenu (docs/recherche/CONDITIONS.md).
@@ -1095,6 +1097,8 @@ def _condition(
             return el.Condition(kind, quote, readable=False)
         levels, negated = read_levels
         return el.Condition(kind, quote, levels=levels, negated=negated)
+    if kind == "restricted_group":
+        return el.Condition(kind, quote)
     return el.Condition("open", quote)
 
 

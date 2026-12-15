@@ -25,7 +25,7 @@ Une offre de l'espace Programmes : un séjour d'été dans un laboratoire d'univ
 _Avoid_ : stage de recherche (un stage reste un stage), summer school (des cours, pas un labo), programme d'excellence
 
 **Condition d'éligibilité** :
-Ce qu'un programme de recherche exige de qui postule, citée mot pour mot sur sa page officielle : être inscrit dans un établissement précis (ou ne pas l'être), dans un pays, avoir une nationalité ou une résidence, en être à une année d'études, à un niveau. Le droit au travail (visa) n'en est pas une.
+Ce qu'un programme de recherche exige de qui postule, citée mot pour mot sur sa page officielle : être inscrit dans un établissement précis (ou ne pas l'être), dans un pays, avoir une nationalité ou une résidence, en être à une année d'études, à un niveau, ou appartenir à un public réservé (genre, minorité, première génération : condition `restricted_group`, toujours à vérifier, Kairo ne connaît pas ce public). Le droit au travail (visa) n'en est pas une.
 _Avoid_ : critère, prérequis, exigence (réservé aux annonces d'emploi et de stage)
 
 **Éligibilité** (d'un programme de recherche, pour un compte) :

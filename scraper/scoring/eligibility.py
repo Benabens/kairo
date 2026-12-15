@@ -47,6 +47,9 @@ CONDITION_KINDS = (
     "study_stage",  # ex. dernière année de master
     "available_from",  # début imposé, confronté à la première disponibilité du compte
     "contract_type",  # alternance / contrat de professionnalisation dans l'espace stages
+    # Programme réservé à un public que le profil ne dit pas (genre, minorité, première
+    # génération…) : cité, jamais jugé — toujours « à vérifier », jamais « éligible » à lui seul.
+    "restricted_group",
 )
 
 
@@ -167,9 +170,7 @@ class Applicant:
             study_level=row.get("study_level") or None,
             study_year=int(year) if isinstance(year, int) and year > 0 else None,
             graduation_year=(
-                int(row["graduation_year"])
-                if isinstance(row.get("graduation_year"), int)
-                else None
+                int(row["graduation_year"]) if isinstance(row.get("graduation_year"), int) else None
             ),
             earliest_start=str(row.get("earliest_start") or ""),
             institutions=institutions,
@@ -378,6 +379,12 @@ def _study_stage(cond: Condition, who: Applicant) -> tuple[str, str]:
     return ((_OK if level == "msc" and who.study_year >= 2 else _OUT), note)
 
 
+def _restricted_group(cond: Condition, who: Applicant) -> tuple[str, str]:
+    """Kairo ne connaît pas (et ne demande pas) le genre, l'origine ni le parcours d'un compte :
+    la phrase est montrée, la personne tranche. Aucune valeur du profil n'entre ici."""
+    return _RISK, "réservé à un public que Kairo ne connaît pas : à vérifier sur la page"
+
+
 _LEVEL_LABEL = {"bsc": "bachelor", "msc": "master", "phd": "doctorat"}
 # `bsc_final` (dernière année de bachelor) est un bachelor.
 _LEVEL_OF = {"bsc": "bsc", "bsc_final": "bsc", "msc": "msc", "phd": "phd"}
@@ -452,6 +459,8 @@ def _requirement(cond: Condition, who: Applicant) -> tuple[str, str]:
         return "disponibilite", f"Disponible au début imposé : {cond.start}"
     if cond.kind == "contract_type":
         return "contrat", "Contrat en alternance / professionnalisation"
+    if cond.kind == "restricted_group":
+        return "public", "Réservé à un public précis (voir la phrase de la page)"
     return "ouverture", "Ouvert aux étudiants d'autres universités"
 
 
@@ -466,6 +475,7 @@ _RULES = {
     "study_stage": _study_stage,
     "available_from": _available_from,
     "contract_type": _contract_type,
+    "restricted_group": _restricted_group,
 }
 _RANK = {_OUT: 0, _RISK: 1, _OK: 2}
 _UNREADABLE = "Kairo ne sait pas lire cette condition : à vérifier sur la page"

@@ -171,7 +171,7 @@ année, nationalité française, inscrit en Suisse. Urgent : **MPI Computer Scie
 | CH | Summer@EPFL | EPFL | 2026-11-29 | **non éligible** | Explicitly excludes EPFL's own students ('this programme is only for students from other institutions'). | collecté, ouvert à tous | https://summer.epfl.ch/ |
 | CH | Laidlaw Scholars Leadership and Research Program (ajouté le 15/12) | EPFL | non lisible : la page écrit « February 20th, 2026 » (faute, programme de mai 2027) → aucune date posée | **éligible** (1re-2e année seulement) | Réservé aux étudiants EPFL de 1re ou 2e année de bachelor ; non éligible pour tout autre établissement ou une 3e année. | collecté, ouvert à tous | https://www.epfl.ch/education/bachelor/enhanced-learning-programs/laidlaw-scholars-leadership-and-research-program/ |
 | CH | Summer in the Lab (ajouté le 15/12) | EPFL | non lue (candidatures 2027 à lire au scan) | **éligible** (2e-3e année) | Réservé aux étudiants EPFL de 2e ou 3e année, moyenne ≥ 5,0/6 en fin de 1re année. | collecté, ouvert à tous | https://www.epfl.ch/education/bachelor/enhanced-learning-programs/summer-in-the-lab-internship-program/ |
-| CH | WISER (ajouté le 15/12) | EPFL | 10/01/2027 (page) | non jugeable | « female Bachelor’s students », 2e-3e année EPFL : Kairo n'a pas de condition de genre. | éteint : réservé aux étudiantes, aucune condition de genre dans Kairo | — |
+| CH | WISER (ajouté le 15/12, allumé le 15/12 avec `restricted_group`) | EPFL | 10/01/2027 (page) | **à vérifier** (compte EPFL 2e-3e année) · non éligible (autre école, 1re année) | « female Bachelor’s students » : condition `restricted_group`, citée et toujours « à vérifier » — Kairo ne connaît pas le genre d'un compte et n'en demande pas. Jamais cachée, jamais « éligible » à elle seule. | collecté, ouvert à tous | https://www.epfl.ch/education/bachelor/enhanced-learning-programs/wiser/ |
 | CH | Amgen Scholars Program | ETH Zurich | 2027-02-01 | **éligible** | Switzerland is a Bologna Process country and the eligibility rule is institution-agnostic (any European university), so a 2nd-year EPFL bachelor st… | collecté, réservé au propriétaire (CGU) | https://ethz.ch/en/studies/non-degree-courses/summer-offers/summer-projects/amgen-scholars.html |
 | CH | ETH Student Summer Research Fellowship (SSRF) | ETH Zurich | 2026-12-16 | **éligible** | French nationality and non-ETH enrolment are fine; eligible once 2 years of the CS/communication-systems bachelor are completed (so from 3rd year). | collecté, réservé au propriétaire (CGU) | https://inf.ethz.ch/studies/summer-research-fellowship/how-to-apply.html |
 | CH | PSI Summer Student Programme | Paul Scherrer Institute | non publiée | **à vérifier** | As an EU/EFTA (French) national studying at a Swiss university (EPFL), the third-country restriction does not apply; eligible once 3 years of study… | collecté, réservé au propriétaire (CGU) | https://www.psi.ch/en/summerstudents/how-to-apply |
@@ -416,3 +416,21 @@ identifiants (`scraper/tests/fixtures/lab/author_refs.json`). App : tsc, eslint 
 de `main`), 1 253 tests, build. MCP : `npm run verify` (427). Bout en bout (PostgREST v16.4 local, deux
 comptes) : scraper 54, app 57. Appel réel à OpenAlex par le client poli (26/10). Captures 1440 / 390 :
 `docs/recherche/ecrire-labo*.png`. Relecture par un sous-agent : 4 bloquants, puis 1, puis 0.
+
+
+## Condition `restricted_group` (15/12) — public réservé que le profil ne dit pas
+
+- Nouveau genre de condition (`scoring/eligibility.CONDITION_KINDS`) : programme réservé à un public
+  précis que la page nomme (genre, minorité, première génération…). Lu par `research_read.validate`
+  comme les autres : la citation doit se retrouver mot pour mot dans la page, sinon elle est jetée.
+- `eligibility.judge` la juge TOUJOURS « à vérifier » (note : « réservé à un public que Kairo ne
+  connaît pas : à vérifier sur la page »). Elle ne rend jamais « éligible » à elle seule ; les autres
+  conditions (école, année) peuvent encore rendre « non éligible ». Aucune valeur du profil n'y entre.
+- `research_read.VERSION` 4 → **5** : toutes les pages se relisent une fois au prochain passage (voulu :
+  le modèle voit le nouveau genre dans son prompt et son schéma).
+- WISER (`epfl-wiser`) allumé. Test sur le vrai texte des pages :
+  `scraper/tests/test_research_wiser_epfl.py` (fixture `wiser_epfl_eligibility.txt`). Une phrase
+  avec négation (« exchange students are not eligible ») reste illisible côté lecteur : le modèle
+  doit citer « Hold regular student status at EPFL ».
+- App : aucun changement (la fiche lit `exigence`, `statut`, `niveau`, `citation`, `note`, jamais la
+  catégorie) ; test ajouté dans `eligibility.test.mts`.

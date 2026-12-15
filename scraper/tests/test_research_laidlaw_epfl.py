@@ -115,7 +115,6 @@ def test_le_registre_porte_les_programmes_epfl_de_la_page_officielle() -> None:
     assert any(p.endswith("/eligibility-criteria-and-application/") for p in laidlaw.pages)
     lab = by_id["epfl-summer-in-the-lab"]
     assert lab.institution == "epfl" and lab.enabled
-    # WISER : réservé aux étudiantes — Kairo n'a aucune condition « genre » : un compte
-    # masculin y verrait « éligible ». Éteint, avec sa raison, tant que ça ne se dit pas.
+    # WISER : réservé aux étudiantes, allumé depuis `restricted_group` (test_research_wiser_epfl).
     wiser = by_id["epfl-wiser"]
-    assert wiser.institution == "epfl" and not wiser.enabled
+    assert wiser.institution == "epfl" and wiser.enabled
