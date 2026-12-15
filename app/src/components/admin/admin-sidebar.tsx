@@ -11,6 +11,7 @@ import {
   PHONE_MORE,
   activeSection,
   anchorId,
+  badgeFigure,
   entryName,
   goChord,
   moreBadge,
@@ -31,6 +32,7 @@ import { onPressLight, usePendingTarget } from "@/components/shell/nav-pending";
 import { Icon } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { PALETTE_TRIGGER, openAdminShortcuts } from "./admin-command-menu";
+import { useCurrentAnchor, useFocusAfterNav } from "./admin-sidebar-hooks";
 import { useMac } from "./use-mac";
 
 /**
@@ -86,35 +88,37 @@ function applySide(collapsed: boolean, instant: boolean): void {
   else delete el.dataset.adminSide;
   glide?.cancel();
   glide = null;
-  if (column) {
-    const dx = from - column.page.getBoundingClientRect().left; // la mise en page, une fois
-    const barMove = document
-      .querySelector(".adm-side-clip")
-      ?.getAnimations()
-      .find((a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === "transform");
-    const duration = barMove?.effect?.getComputedTiming().duration;
-    if (barMove?.effect && typeof duration === "number" && duration > 1 && Math.abs(dx) >= 1) {
-      const run = column.wrap.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], {
-        duration,
-        easing: barMove.effect.getTiming().easing,
-      });
-      // Une fiche ouverte pendant le trajet : la colonne est rendue avant l'image suivante.
-      const watch = new MutationObserver(() => column.wrap.querySelector(".acc-panel") && run.cancel());
-      watch.observe(column.wrap, { childList: true, subtree: true });
-      const done = () => {
-        watch.disconnect();
-        if (glide === run) glide = null;
-      };
-      run.onfinish = done;
-      run.oncancel = done;
-      glide = run;
-    }
-  }
+  if (column) glideContent(column, from);
   window.dispatchEvent(new Event(SIDE_EVENT));
   if (instant) {
     void el.offsetWidth; // l'état est appliqué sans transition avant de les rendre
     requestAnimationFrame(() => requestAnimationFrame(() => delete el.dataset.adminSideInstant));
   }
+}
+
+/** La colonne rejoint sa nouvelle place depuis `from` (sa place à l'écran avant le changement), au pas de la barre. */
+function glideContent(column: { wrap: HTMLElement; page: HTMLElement }, from: number): void {
+  const dx = from - column.page.getBoundingClientRect().left; // la mise en page, une fois
+  const barMove = document
+    .querySelector(".adm-side-clip")
+    ?.getAnimations()
+    .find((a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === "transform");
+  const duration = barMove?.effect?.getComputedTiming().duration;
+  if (!barMove?.effect || typeof duration !== "number" || duration <= 1 || Math.abs(dx) < 1) return;
+  const run = column.wrap.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], {
+    duration,
+    easing: barMove.effect.getTiming().easing,
+  });
+  // Une fiche ouverte pendant le trajet : la colonne est rendue avant l'image suivante.
+  const watch = new MutationObserver(() => column.wrap.querySelector(".acc-panel") && run.cancel());
+  watch.observe(column.wrap, { childList: true, subtree: true });
+  const done = () => {
+    watch.disconnect();
+    if (glide === run) glide = null;
+  };
+  run.onfinish = done;
+  run.oncancel = done;
+  glide = run;
 }
 
 function setSide(collapsed: boolean, instant: boolean): void {
@@ -143,48 +147,9 @@ function Badge({ badge, at }: { badge: NavBadge; at?: "end" | "corner" }) {
   const cls = `adm-badge ${badge.kind === "count" ? "is-count" : "is-dot"}${badge.kind === "unread" ? " is-unread" : ""}${at ? ` at-${at}` : ""}`;
   return (
     <span className={cls} data-tone={badge.kind === "dot" ? badge.tone : undefined} aria-hidden="true">
-      {badge.kind === "count" ? (badge.count > 99 ? "99+" : badge.count) : null}
+      {badge.kind === "count" ? badgeFigure(badge.count) : null}
     </span>
   );
-}
-
-/** L'ancre où l'on en est dans la page courante : la dernière dont le titre a passé le tiers haut de l'écran. */
-function useCurrentAnchor(anchors: readonly AdminAnchor[]): string | null {
-  const [current, setCurrent] = useState<string | null>(null);
-  useEffect(() => {
-    if (anchors.length === 0) return;
-    const ids = anchors.map(anchorId);
-    let io: IntersectionObserver | null = null;
-    let mo: MutationObserver | null = null;
-    const measure = () => {
-      let cur: string | null = null;
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.35) cur = id;
-      }
-      setCurrent(cur);
-    };
-    const connect = () => {
-      const els = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
-      if (els.length < ids.length) return false;
-      io = new IntersectionObserver(measure, { rootMargin: "0px 0px -65% 0px", threshold: [0, 1] });
-      for (const el of els) io.observe(el);
-      return true;
-    };
-    // La page peut arriver après la barre (lecture en cours) : on attend ses titres.
-    if (!connect()) {
-      mo = new MutationObserver(() => {
-        if (connect()) mo?.disconnect();
-      });
-      mo.observe(document.body, { childList: true, subtree: true });
-    }
-    return () => {
-      io?.disconnect();
-      mo?.disconnect();
-      setCurrent(null);
-    };
-  }, [anchors]);
-  return current;
 }
 
 export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUser }) {
@@ -200,6 +165,7 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
   const lit = (pending ? activeSection(pending.split("?")[0]) : null) ?? active;
   const anchors = active ? navEntry(active).anchors : NO_ANCHORS;
   const anchor = useCurrentAnchor(anchors);
+  useFocusAfterNav(pathname);
 
   const who = user.name?.trim() || user.email || "Compte";
   const whoSub = user.name?.trim() && user.email ? user.email : null;
@@ -386,6 +352,7 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
       held.current = null;
       if (e.key === "?") {
         e.preventDefault();
+        armed.current = null; // « ? » n'est pas une lettre de section : l'accord tombe
         openAdminShortcuts();
         return;
       }
@@ -420,7 +387,9 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
         <Icon name={e.icon} size={18} />
         <span className="adm-lab" aria-hidden="true">
           {e.label}
-        </span>
+        </span>{" "}
+        {/* L'espace (sans rendu dans la ligne en flex) sépare libellé et chiffre pour qui lit le texte visible :
+            « Argent 1 », contenu dans le nom lu « Argent, 1 paiement refusé » (WCAG 2.5.3). */}
         {badge ? <Badge badge={badge} at="end" /> : null}
         {badge && !inSheet ? <Badge badge={badge} at="corner" /> : null}
       </Link>
@@ -472,7 +441,8 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
               <span className="adm-lab" aria-hidden="true">
                 Chercher ou agir
               </span>
-              <kbd aria-hidden="true">{mac ? "⌘K" : "Ctrl K"}</kbd>
+              {/* Le rappel de la touche est dessiné en CSS (admin-shell.css) : ce n'est pas le libellé du bouton. */}
+              <kbd aria-hidden="true" data-keys={mac ? "⌘K" : "Ctrl K"} />
             </button>
 
             <nav
@@ -517,9 +487,8 @@ export function AdminSidebar({ badges, user }: { badges: Badges; user: SessionUs
                 {...tipFor(who)}
               >
                 <i className="adm-row-bg" aria-hidden="true" />
-                <span className="avatar" aria-hidden="true">
-                  {userInitials(user)}
-                </span>
+                {/* Les initiales, dessinées en CSS : une image du compte, pas son libellé (WCAG 2.5.3). */}
+                <span className="avatar" aria-hidden="true" data-initials={userInitials(user)} />
                 <span className="adm-lab" aria-hidden="true">
                   {who}
                 </span>

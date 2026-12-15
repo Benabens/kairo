@@ -56,12 +56,16 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
     <div className="adm-shell">
       {/* L'état replié de la barre, posé avant son premier rendu : aucun saut. */}
       <script dangerouslySetInnerHTML={{ __html: ADMIN_SIDE_BOOT }} />
+      {/* Premier arrêt de la tabulation : sauter la barre (WCAG 2.4.1). */}
+      <a className="adm-skip" href="#adm-contenu">
+        Aller au contenu
+      </a>
       <AdminSidebar badges={badges} user={user} />
       {/* Hors de la colonne : au repli, elle suit la barre, pas la page (styles/admin-shell.css). */}
       <div className="adm-progress">
         <NavPending />
       </div>
-      <div className="adm-wrap">
+      <div className="adm-wrap" id="adm-contenu" tabIndex={-1}>
         {view ? (
           <form className="adm-viewing" action={VIEW_AS_STOP_PATH} method="post">
             <span>
