@@ -483,7 +483,7 @@ def keyboard_checks(page: Page, mod: str) -> None:
     page.goto(f"{APP}/admin", wait_until="networkidle")
     page.evaluate("document.activeElement?.blur()")
     tip = page.locator(".adm-tip")
-    for _ in range(4):
+    for _ in range(5):  # « Aller au contenu » (finition 3), la marque, la recherche, Vue d'ensemble, Comptes
         page.keyboard.press("Tab")
         if page.evaluate("document.activeElement?.getAttribute('aria-label')") == "Comptes":
             break

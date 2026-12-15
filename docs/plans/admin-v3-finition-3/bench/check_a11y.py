@@ -19,10 +19,10 @@ KAIRO_A11Y_TAG=avant|apres nomme le rapport ; KAIRO_A11Y_SHOTS=1 prend les captu
 
 from __future__ import annotations
 
-import io
 import json
 import os
-import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -213,7 +213,7 @@ FOCUSED = """() => {
   for (let p = e.parentElement, i = 0; !visible && p && i < 4; p = p.parentElement, i++) visible = ring(getComputedStyle(p));
   const r = e.getBoundingClientRect();
   return { tag: e.tagName.toLowerCase(), name: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40), cls: [...e.classList].slice(0, 2).join('.'), visible, onScreen: r.bottom > 0 && r.top < innerHeight && r.width > 0,
-    zone: e.closest('.adm-skip') ? 'évitement' : e.closest('.adm-side, .adm-bar') ? 'barre' : e.closest('.adm-sheet') ? 'feuille' : e.closest('.apal') ? 'palette' : e.closest('.acc-panel') ? 'fiche' : e.closest('main') ? 'page' : 'ailleurs' };
+    zone: e.closest('.adm-skip') ? 'évitement' : e.matches('.adm-wrap') ? 'colonne' : e.closest('.adm-side, .adm-bar') ? 'barre' : e.closest('.adm-sheet') ? 'feuille' : e.closest('.apal') ? 'palette' : e.closest('.acc-panel') ? 'fiche' : e.closest('main') ? 'page' : 'ailleurs' };
 }"""
 
 
@@ -244,23 +244,19 @@ def axe_check(page: Page, label: str, include: str | None = None) -> None:
 
 
 def shot(page: Page, name: str, full: bool = False) -> None:
+    """Capture png, puis webp ≤ 300 Ko par `cwebp` (qualité descendante) quand il est là ; sinon le png reste."""
     if not SHOTS:
         return
-    png = page.screenshot(full_page=full)
-    try:
-        from PIL import Image
-
-        img = Image.open(io.BytesIO(png))
-        if full and img.height > 4200:
-            img = img.crop((0, 0, img.width, 4200))
-        for q in (80, 70, 60, 50, 40):
-            buf = io.BytesIO()
-            img.save(buf, "WEBP", quality=q)
-            if buf.tell() <= 300_000:
-                break
-        (SHOT_DIR / f"{name}.webp").write_bytes(buf.getvalue())
-    except ImportError:
-        (SHOT_DIR / f"{name}.png").write_bytes(png)
+    png = SHOT_DIR / f"{name}.png"
+    page.screenshot(path=str(png), full_page=full)
+    if not shutil.which("cwebp"):
+        return
+    out = SHOT_DIR / f"{name}.webp"
+    for q in (82, 70, 60, 50, 40, 30):
+        subprocess.run(["cwebp", "-quiet", "-q", str(q), str(png), "-o", str(out)], check=False)
+        if out.exists() and out.stat().st_size <= 300_000:
+            break
+    png.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -342,12 +338,14 @@ def keyboard_checks(page: Page) -> None:
             page.wait_for_timeout(150)
             nxt = page.evaluate(FOCUSED)
             after = tabs(page, 1)[0]
-            check(f"{key} : « Aller au contenu » mène dans la page", nxt["zone"] == "page" or after["zone"] == "page", j({"après Entrée": nxt, "puis Tab": after}))
+            check(f"{key} : « Aller au contenu » mène à la colonne, la tabulation suivante entre dans la page (ou finit, page sans commande)", nxt["zone"] in ("page", "colonne") and after["zone"] in ("page", "fiche", "body"), j({"après Entrée": nxt, "puis Tab": after}))
         # Le focus se voit sur les premiers éléments de la page.
         go(page, path)
         page.evaluate("document.querySelector('main')?.setAttribute('tabindex', '-1'); document.querySelector('main')?.focus(); document.querySelector('main')?.removeAttribute('tabindex')")
         seen = [x for x in tabs(page, 14) if x["zone"] in ("page", "fiche")]
         blind = [f"{x['tag']}.{x['cls']} « {x['name']} »" for x in seen if not x["visible"]]
+        if seen:
+            shot(page, f"{key}-focus-1440")
         check(f"{key} : le focus se voit sur chaque élément atteint dans la page", not blind, "; ".join(blind[:6]) or f"{len(seen)} éléments")
 
     # Changer de section : au clic sur la barre, puis par G + lettre. Le focus ne tombe pas sur <body>.
@@ -362,6 +360,11 @@ def keyboard_checks(page: Page) -> None:
     page.keyboard.press("s")
     page.wait_for_url(f"{APP}/admin/sante", timeout=15000)
     settle(page)
+    # La page arrive après son squelette (≈ 400 ms ici) : le focus y va à ce moment-là, on lui laisse 3 s.
+    try:
+        page.wait_for_function("document.activeElement && document.activeElement !== document.body", timeout=3000)
+    except Exception:
+        pass
     f2 = page.evaluate(FOCUSED)
     check("changement de section au clavier (Entrée sur la barre) : le focus reste sur la ligne ou va au titre", f1["tag"] != "body", j(f1))
     check("changement de section par G + lettre : le focus va au titre ou au contenu, pas sur <body>", f2["tag"] != "body" and f2["zone"] in ("page", "barre"), j(f2))
