@@ -1,0 +1,966 @@
+{
+ "tag": "avant-contraste",
+ "checks": [
+  {
+   "name": "390 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "768 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1024 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes d'interface, thème dark : anneau de focus (--accent) à 3:1 sur chaque fond",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes du texte, thème dark : 4,5:1 (3:1 en grand) partout",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes d'interface, thème light : anneau de focus (--accent) à 3:1 sur chaque fond",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes du texte, thème light : 4,5:1 (3:1 en grand) partout",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1440 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "axe": {},
+ "contrast": {
+  "dark-interface": [
+   {
+    "fg": "--accent",
+    "bg": "--bg-canvas",
+    "ratio": 6.35,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-app",
+    "ratio": 6.06,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-side",
+    "ratio": 6.06,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-panel",
+    "ratio": 5.8,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-card",
+    "ratio": 5.53,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-raised",
+    "ratio": 5.14,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-inset",
+    "ratio": 6.25,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-canvas",
+    "ratio": 4.18,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-app",
+    "ratio": 3.99,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-side",
+    "ratio": 3.99,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-panel",
+    "ratio": 3.82,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-card",
+    "ratio": 3.64,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-raised",
+    "ratio": 3.38,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-inset",
+    "ratio": 4.11,
+    "need": 3
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-canvas",
+    "ratio": 6.15,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-app",
+    "ratio": 5.87,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-side",
+    "ratio": 5.87,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-panel",
+    "ratio": 5.62,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-card",
+    "ratio": 5.35,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-raised",
+    "ratio": 4.97,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-inset",
+    "ratio": 6.05,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-canvas",
+    "ratio": 5.15,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-app",
+    "ratio": 4.91,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-side",
+    "ratio": 4.91,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-panel",
+    "ratio": 4.7,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-card",
+    "ratio": 4.48,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-raised",
+    "ratio": 4.16,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-inset",
+    "ratio": 5.06,
+    "need": 0
+   }
+  ],
+  "dark": [
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(23, 24, 29) (éteint)",
+    "ratio": 2.86,
+    "need": 0,
+    "n": 1,
+    "sample": [
+     "button.btn.btn-ghost"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(53.5383 0.10094 -4.1518) sur rgb(12, 13, 16)",
+    "ratio": 4.91,
+    "need": 4.5,
+    "n": 30,
+    "sample": [
+     "span.acc-dot",
+     "span.acc-quiet",
+     "span.adm-quiet",
+     "p.adm-quiet.adm-money-note"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(29, 31, 37)",
+    "ratio": 4.97,
+    "need": 4.5,
+    "n": 3,
+    "sample": [
+     "span.acc-view-n",
+     "span.acc-signal-more"
+    ],
+    "pages": [
+     "comptes",
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(29, 31, 37)",
+    "ratio": 5.31,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "span.acc-signal.is-fail"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(23, 24, 29)",
+    "ratio": 5.35,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "kbd"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(17, 19, 22)",
+    "ratio": 5.62,
+    "need": 4.5,
+    "n": 65,
+    "sample": [
+     "th",
+     "th.num",
+     "span",
+     "dt"
+    ],
+    "pages": [
+     "argent",
+     "fiche",
+     "ia"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(30, 20, 23)",
+    "ratio": 5.8,
+    "need": 4.5,
+    "n": 23,
+    "sample": [
+     "span.health-mark.is-fail"
+    ],
+    "pages": [
+     "ia",
+     "sante",
+     "support"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(12, 13, 16)",
+    "ratio": 5.87,
+    "need": 4.5,
+    "n": 220,
+    "sample": [
+     "span",
+     "span.adm-lab",
+     "kbd"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(98.7767 0.302702 -3.77669) sur rgb(74, 85, 203)",
+    "ratio": 5.87,
+    "need": 4.5,
+    "n": 24,
+    "sample": [
+     "span.adm-badge.is-count",
+     "span.avatar"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(17, 19, 22)",
+    "ratio": 6,
+    "need": 4.5,
+    "n": 11,
+    "sample": [
+     "span.acc-signal.is-fail",
+     "button.btn.btn-text",
+     "span.acc-tl-title"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(12, 13, 16)",
+    "ratio": 6.26,
+    "need": 4.5,
+    "n": 22,
+    "sample": [
+     "span.adm-reading-alert",
+     "span.adm-treat-topic.is-fail",
+     "span.is-fail",
+     "span.acc-signal.is-fail"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(71.7631 -46.2748 27.6397) sur rgb(17, 26, 24)",
+    "ratio": 8.14,
+    "need": 4.5,
+    "n": 8,
+    "sample": [
+     "span.health-mark.is-ok"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(29, 31, 37)",
+    "ratio": 8.49,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "span.acc-state.is-ok"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(75.502 17.7041 51.7721) sur rgb(28, 24, 21)",
+    "ratio": 8.97,
+    "need": 4.5,
+    "n": 2,
+    "sample": [
+     "span.health-mark.is-warn"
+    ],
+    "pages": [
+     "ia"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(23, 24, 29)",
+    "ratio": 9.13,
+    "need": 4.5,
+    "n": 36,
+    "sample": [
+     "a.btn.btn-ghost",
+     "button.btn.btn-ghost",
+     "span"
+    ],
+    "pages": [
+     "fiche",
+     "ia",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(75.502 17.7041 51.7721) sur rgb(17, 19, 22)",
+    "ratio": 9.47,
+    "need": 4.5,
+    "n": 2,
+    "sample": [
+     "dd",
+     "span.acc-signal.is-warn"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(17, 19, 22)",
+    "ratio": 9.59,
+    "need": 4.5,
+    "n": 7,
+    "sample": [
+     "span.acc-state.is-ok",
+     "h3",
+     "th"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(75.502 17.7041 51.7721) sur rgb(12, 13, 16)",
+    "ratio": 9.89,
+    "need": 4.5,
+    "n": 15,
+    "sample": [
+     "span.adm-treat-topic.is-warn",
+     "dd.adm-num",
+     "span.acc-state.is-warn",
+     "span.acc-signal.is-warn"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(12, 13, 16)",
+    "ratio": 10.01,
+    "need": 4.5,
+    "n": 381,
+    "sample": [
+     "span.adm-lab",
+     "span",
+     "span.adm-support-k",
+     "span.acc-state.is-none"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(29, 31, 37)",
+    "ratio": 14.45,
+    "need": 4.5,
+    "n": 4,
+    "sample": [
+     "a.acc-view",
+     "a.acc-link",
+     "td.acc-col-revenu.num"
+    ],
+    "pages": [
+     "comptes",
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(19, 19, 23)",
+    "ratio": 16.27,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "a.adm-anc"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(17, 19, 22)",
+    "ratio": 16.33,
+    "need": 4.5,
+    "n": 14,
+    "sample": [
+     "h2",
+     "dd",
+     "span.acc-tl-title"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(12, 13, 16)",
+    "ratio": 17.05,
+    "need": 4.5,
+    "n": 284,
+    "sample": [
+     "span.adm-lab",
+     "h1",
+     "h2",
+     "span"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   }
+  ],
+  "light-interface": [
+   {
+    "fg": "--accent",
+    "bg": "--bg-canvas",
+    "ratio": 6.15,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-app",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-side",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-panel",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-card",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-raised",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-inset",
+    "ratio": 6.37,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-canvas",
+    "ratio": 3.56,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-app",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-side",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-panel",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-card",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-raised",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-inset",
+    "ratio": 3.68,
+    "need": 3
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-canvas",
+    "ratio": 5.65,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-app",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-side",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-panel",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-card",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-raised",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-inset",
+    "ratio": 5.85,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-canvas",
+    "ratio": 4.94,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-app",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-side",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-panel",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-card",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-raised",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-inset",
+    "ratio": 5.12,
+    "need": 0
+   }
+  ],
+  "light": [
+   {
+    "pair": "lab(26.7916 1.48197 -5.03348) sur rgb(255, 255, 255) (éteint)",
+    "ratio": 2.35,
+    "need": 0,
+    "n": 1,
+    "sample": [
+     "button.btn.btn-ghost"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(45.6998 38.9062 79.9504) sur rgb(249, 242, 237)",
+    "ratio": 4.82,
+    "need": 4.5,
+    "n": 2,
+    "sample": [
+     "span.health-mark.is-warn"
+    ],
+    "pages": [
+     "ia"
+    ]
+   },
+   {
+    "pair": "lab(43.7335 -42.6217 28.5221) sur rgb(237, 245, 241)",
+    "ratio": 5.07,
+    "need": 4.5,
+    "n": 8,
+    "sample": [
+     "span.health-mark.is-ok"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(43.4361 63.4408 40.8358) sur rgb(250, 237, 238)",
+    "ratio": 5.14,
+    "need": 4.5,
+    "n": 23,
+    "sample": [
+     "span.health-mark.is-fail"
+    ],
+    "pages": [
+     "ia",
+     "sante",
+     "support"
+    ]
+   },
+   {
+    "pair": "lab(45.6998 38.9062 79.9504) sur rgb(255, 255, 255)",
+    "ratio": 5.34,
+    "need": 4.5,
+    "n": 17,
+    "sample": [
+     "span.adm-treat-topic.is-warn",
+     "dd.adm-num",
+     "span.acc-state.is-warn",
+     "span.acc-signal.is-warn"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(44.2036 1.33684 -4.69596) sur rgb(255, 255, 255)",
+    "ratio": 5.52,
+    "need": 4.5,
+    "n": 30,
+    "sample": [
+     "span.acc-dot",
+     "span.acc-quiet",
+     "span.adm-quiet",
+     "p.adm-quiet.adm-money-note"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(43.4361 63.4408 40.8358) sur rgb(255, 255, 255)",
+    "ratio": 5.87,
+    "need": 4.5,
+    "n": 34,
+    "sample": [
+     "span.adm-reading-alert",
+     "span.adm-treat-topic.is-fail",
+     "span.is-fail",
+     "span.acc-signal.is-fail"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(98.84 0.0000298023 -0.0000119209) sur rgb(72, 82, 199)",
+    "ratio": 6.19,
+    "need": 4.5,
+    "n": 24,
+    "sample": [
+     "span.adm-badge.is-count",
+     "span.avatar"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(40.7138 1.45142 -5.05043) sur rgb(255, 255, 255)",
+    "ratio": 6.32,
+    "need": 4.5,
+    "n": 289,
+    "sample": [
+     "span",
+     "span.adm-lab",
+     "kbd"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(26.7916 1.48197 -5.03348) sur rgb(255, 255, 255)",
+    "ratio": 10.43,
+    "need": 4.5,
+    "n": 425,
+    "sample": [
+     "span.adm-lab",
+     "span",
+     "a.btn.btn-ghost",
+     "span.acc-state.is-none"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(7.08992 1.61516 -5.26563) sur rgb(247, 247, 249)",
+    "ratio": 16.97,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "a.adm-anc"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(7.08992 1.61516 -5.26563) sur rgb(255, 255, 255)",
+    "ratio": 18.15,
+    "need": 4.5,
+    "n": 302,
+    "sample": [
+     "span.adm-lab",
+     "h1",
+     "h2",
+     "span"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   }
+  ]
+ },
+ "measures": {},
+ "summary": {
+  "ok": 8,
+  "échecs": 0
+ }
+}

@@ -1,0 +1,4691 @@
+{
+ "tag": "avant",
+ "checks": [
+  {
+   "name": "vue 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "vue 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"top\": 788, \"last\": 742, \"padBottom\": 88, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "vue 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Vue d’ensemble\"], \"trous\": []}"
+  },
+  {
+   "name": "vue 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": []}"
+  },
+  {
+   "name": "vue 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "vue 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "comptes 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "comptes 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "comptes 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "comptes 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"top\": 788, \"last\": 756, \"padBottom\": 88, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "comptes 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "comptes 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": []}"
+  },
+  {
+   "name": "comptes 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "comptes 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "argent 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "argent 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "argent 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "argent 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"top\": 788, \"last\": 756, \"padBottom\": 88, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "argent 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Argent\"], \"trous\": []}"
+  },
+  {
+   "name": "argent 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": []}"
+  },
+  {
+   "name": "argent 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 92, \"scoped\": true}, {\"caption\": false, \"th\": 10, \"scoped\": true}, {\"caption\": false, \"th\": 7, \"scoped\": true}, {\"caption\": false, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "argent 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ia 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "ia 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ia 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ia 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"top\": 788, \"last\": 756, \"padBottom\": 88, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "ia 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"IA\"], \"trous\": []}"
+  },
+  {
+   "name": "ia 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": []}"
+  },
+  {
+   "name": "ia 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 11, \"scoped\": true}, {\"caption\": false, \"th\": 9, \"scoped\": true}, {\"caption\": false, \"th\": 8, \"scoped\": true}, {\"caption\": false, \"th\": 10, \"scoped\": true}, {\"caption\": false, \"th\": 21, \"scoped\": true}]"
+  },
+  {
+   "name": "ia 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sante 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "sante 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sante 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sante 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"top\": 788, \"last\": 738, \"padBottom\": 88, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "sante 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Santé\"], \"trous\": []}"
+  },
+  {
+   "name": "sante 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Dans cette page\"], \"aside\": []}"
+  },
+  {
+   "name": "sante 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 10, \"scoped\": true}]"
+  },
+  {
+   "name": "sante 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "support 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "support 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "support 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "support 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"top\": 788, \"last\": 756, \"padBottom\": 88, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "support 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Support\"], \"trous\": []}"
+  },
+  {
+   "name": "support 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": []}"
+  },
+  {
+   "name": "support 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "support 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "journal 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"top\": 788, \"last\": 169, \"padBottom\": 88, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "journal 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Journal\"], \"trous\": []}"
+  },
+  {
+   "name": "journal 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": []}"
+  },
+  {
+   "name": "journal 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "journal 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fiche 390 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "fiche 390 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fiche 390 : aucune cible au doigt sous 24 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fiche 390 : la barre du bas ne cache pas la fin de la page (ni la fiche, qui passe devant)",
+   "ok": true,
+   "detail": "{\"fiche\": true, \"over\": true, \"last\": 819, \"top\": 844, \"padBottom\": 64, \"safe\": \"0px\"}"
+  },
+  {
+   "name": "fiche 390 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "fiche 390 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": [\"(sans nom)\"]}"
+  },
+  {
+   "name": "fiche 390 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}, {\"caption\": false, \"th\": 2, \"scoped\": true}]"
+  },
+  {
+   "name": "fiche 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "color-contrast (serious, 1) .acc-row[aria-current=\"true\"] > .acc-col-revenu.num > .acc-m-label — Element has insufficient color contrast of 4.16 (foreground color: #7d8087, background color: #1d1f25, font size: 8.6pt (11.5px), font weigh"
+  },
+  {
+   "name": "390 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "vue 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Vue d’ensemble\"], \"trous\": []}"
+  },
+  {
+   "name": "vue 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "vue 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "vue 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "comptes 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "comptes 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "comptes 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "comptes 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "comptes 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "comptes 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "argent 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "argent 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "argent 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Argent\"], \"trous\": []}"
+  },
+  {
+   "name": "argent 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "argent 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 92, \"scoped\": true}, {\"caption\": false, \"th\": 10, \"scoped\": true}, {\"caption\": false, \"th\": 7, \"scoped\": true}, {\"caption\": false, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "argent 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "ia 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "ia 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ia 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"IA\"], \"trous\": []}"
+  },
+  {
+   "name": "ia 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "ia 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 11, \"scoped\": true}, {\"caption\": false, \"th\": 9, \"scoped\": true}, {\"caption\": false, \"th\": 8, \"scoped\": true}, {\"caption\": false, \"th\": 24, \"scoped\": true}]"
+  },
+  {
+   "name": "ia 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "sante 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "sante 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sante 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Santé\"], \"trous\": []}"
+  },
+  {
+   "name": "sante 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Dans cette page\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "sante 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 10, \"scoped\": true}]"
+  },
+  {
+   "name": "sante 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "support 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "support 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "support 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Support\"], \"trous\": []}"
+  },
+  {
+   "name": "support 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "support 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "support 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "journal 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "journal 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Journal\"], \"trous\": []}"
+  },
+  {
+   "name": "journal 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "journal 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "journal 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "fiche 768 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "fiche 768 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fiche 768 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "fiche 768 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": [\"Administration\", \"(sans nom)\"]}"
+  },
+  {
+   "name": "fiche 768 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}, {\"caption\": false, \"th\": 2, \"scoped\": true}]"
+  },
+  {
+   "name": "fiche 768 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "color-contrast (serious, 1) .acc-row[aria-current=\"true\"] > .acc-col-revenu.num > .acc-m-label — Element has insufficient color contrast of 4.16 (foreground color: #7d8087, background color: #1d1f25, font size: 8.6pt (11.5px), font weigh; label-content-name-mismatch (serious, 1) .adm-me — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "768 : le rail seul, sept entrées nommées, lignes de 44 px au doigt",
+   "ok": true,
+   "detail": "{\"n\": 7, \"named\": true, \"titled\": 0, \"w\": 216, \"h\": [44, 44, 44, 44, 44, 44, 44], \"tip\": true, \"bar\": false}"
+  },
+  {
+   "name": "768 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "vue 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Vue d’ensemble\"], \"trous\": []}"
+  },
+  {
+   "name": "vue 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "vue 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "vue 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "comptes 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "comptes 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "comptes 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "comptes 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "comptes 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "comptes 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "argent 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "argent 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "argent 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Argent\"], \"trous\": []}"
+  },
+  {
+   "name": "argent 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "argent 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 92, \"scoped\": true}, {\"caption\": false, \"th\": 10, \"scoped\": true}, {\"caption\": false, \"th\": 7, \"scoped\": true}, {\"caption\": false, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "argent 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "ia 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "ia 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ia 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"IA\"], \"trous\": []}"
+  },
+  {
+   "name": "ia 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "ia 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 11, \"scoped\": true}, {\"caption\": false, \"th\": 9, \"scoped\": true}, {\"caption\": false, \"th\": 8, \"scoped\": true}, {\"caption\": false, \"th\": 24, \"scoped\": true}]"
+  },
+  {
+   "name": "ia 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "sante 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "sante 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sante 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Santé\"], \"trous\": []}"
+  },
+  {
+   "name": "sante 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "sante 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 10, \"scoped\": true}]"
+  },
+  {
+   "name": "sante 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "support 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "support 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "support 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Support\"], \"trous\": []}"
+  },
+  {
+   "name": "support 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "support 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "support 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "journal 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "journal 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Journal\"], \"trous\": []}"
+  },
+  {
+   "name": "journal 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "journal 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "journal 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "fiche 1024 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "fiche 1024 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fiche 1024 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "fiche 1024 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": [\"Administration\", \"(sans nom)\"]}"
+  },
+  {
+   "name": "fiche 1024 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}, {\"caption\": false, \"th\": 2, \"scoped\": true}]"
+  },
+  {
+   "name": "fiche 1024 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "1024 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "vue 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "vue 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Vue d’ensemble\"], \"trous\": []}"
+  },
+  {
+   "name": "vue 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "vue 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "vue 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "comptes 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "comptes 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "comptes 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "comptes 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "comptes 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "comptes 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "argent 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "argent 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "argent 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Argent\"], \"trous\": []}"
+  },
+  {
+   "name": "argent 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "argent 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 92, \"scoped\": true}, {\"caption\": false, \"th\": 10, \"scoped\": true}, {\"caption\": false, \"th\": 7, \"scoped\": true}, {\"caption\": false, \"th\": 16, \"scoped\": true}]"
+  },
+  {
+   "name": "argent 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "ia 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "ia 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ia 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"IA\"], \"trous\": []}"
+  },
+  {
+   "name": "ia 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "ia 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 11, \"scoped\": true}, {\"caption\": false, \"th\": 9, \"scoped\": true}, {\"caption\": false, \"th\": 8, \"scoped\": true}, {\"caption\": false, \"th\": 24, \"scoped\": true}]"
+  },
+  {
+   "name": "ia 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "sante 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "sante 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sante 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Santé\"], \"trous\": []}"
+  },
+  {
+   "name": "sante 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "sante 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": false, \"th\": 10, \"scoped\": true}]"
+  },
+  {
+   "name": "sante 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "support 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "support 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "support 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Support\"], \"trous\": []}"
+  },
+  {
+   "name": "support 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "support 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "support 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "journal 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "journal 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Journal\"], \"trous\": []}"
+  },
+  {
+   "name": "journal 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\"], \"aside\": [\"Administration\"]}"
+  },
+  {
+   "name": "journal 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "journal 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "fiche 1440 : aucun défilement horizontal de la page",
+   "ok": true,
+   "detail": "0 px"
+  },
+  {
+   "name": "fiche 1440 : un bloc large défile dans son cadre, jamais la page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fiche 1440 : un seul h1, titres sans trou",
+   "ok": true,
+   "detail": "{\"h1\": [\"Comptes\"], \"trous\": []}"
+  },
+  {
+   "name": "fiche 1440 : une main, navigations nommées sans doublon exposé",
+   "ok": true,
+   "detail": "{\"main\": 1, \"nav\": [\"Sections de l’administration\", \"Vues\"], \"aside\": [\"Administration\", \"(sans nom)\"]}"
+  },
+  {
+   "name": "fiche 1440 : tableaux avec des en-têtes (th, portée lisible)",
+   "ok": true,
+   "detail": "[{\"caption\": true, \"th\": 16, \"scoped\": true}, {\"caption\": false, \"th\": 2, \"scoped\": true}]"
+  },
+  {
+   "name": "fiche 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 4) .apal-open — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "contrastes d'interface, thème dark : anneau de focus (--accent) à 3:1 sur chaque fond",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes du texte, thème dark : 4,5:1 (3:1 en grand) partout",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes d'interface, thème light : anneau de focus (--accent) à 3:1 sur chaque fond",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes du texte, thème light : 4,5:1 (3:1 en grand) partout",
+   "ok": false,
+   "detail": "oklab(0.954998 -0.00000932813 -0.00397742) sur rgb(255, 255, 255) = 1.14:1 < 4.5 (span.adm-lab ; fiche); oklab(0.789998 -0.00000795722 -0.00798112) sur rgb(255, 255, 255) = 1.94:1 < 4.5 (span.adm-lab ; fiche); lab(40.7138 1.45142 -5.05043) sur rgb(29, 31, 37) = 2.61:1 < 4.5 (span.acc-view-n ; fiche); lab(40.7138 1.45142 -5.05043) sur rgb(23, 24, 29) = 2.8:1 < 4.5 (kbd ; fiche); oklab(0.680006 0.1576 0.0636979) sur rgb(255, 255, 255) = 3.1:1 < 4.5 (button.btn.btn-text ; fiche); oklab(0.644998 -0.0000063777 -0.0109844) sur rgb(255, 255, 255) = 3.31:1 < 4.5 (span.adm-lab, a.acc-view, button.acc-sort ; fiche)"
+  },
+  {
+   "name": "vue : la première tabulation tombe sur « Aller au contenu »",
+   "ok": false,
+   "detail": "{\"tag\": \"a\", \"name\": \"Kairo, administration : vue d’ensemble\", \"cls\": \"adm-brand-row\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "vue : le focus se voit sur chaque élément atteint dans la page",
+   "ok": true,
+   "detail": "9 éléments"
+  },
+  {
+   "name": "comptes : la première tabulation tombe sur « Aller au contenu »",
+   "ok": false,
+   "detail": "{\"tag\": \"a\", \"name\": \"Kairo, administration : vue d’ensemble\", \"cls\": \"adm-brand-row\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "comptes : le focus se voit sur chaque élément atteint dans la page",
+   "ok": true,
+   "detail": "14 éléments"
+  },
+  {
+   "name": "argent : la première tabulation tombe sur « Aller au contenu »",
+   "ok": false,
+   "detail": "{\"tag\": \"a\", \"name\": \"Kairo, administration : vue d’ensemble\", \"cls\": \"adm-brand-row\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "argent : le focus se voit sur chaque élément atteint dans la page",
+   "ok": true,
+   "detail": "14 éléments"
+  },
+  {
+   "name": "ia : la première tabulation tombe sur « Aller au contenu »",
+   "ok": false,
+   "detail": "{\"tag\": \"a\", \"name\": \"Kairo, administration : vue d’ensemble\", \"cls\": \"adm-brand-row\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "ia : le focus se voit sur chaque élément atteint dans la page",
+   "ok": true,
+   "detail": "14 éléments"
+  },
+  {
+   "name": "sante : la première tabulation tombe sur « Aller au contenu »",
+   "ok": false,
+   "detail": "{\"tag\": \"a\", \"name\": \"Kairo, administration : vue d’ensemble\", \"cls\": \"adm-brand-row\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "sante : le focus se voit sur chaque élément atteint dans la page",
+   "ok": true,
+   "detail": "6 éléments"
+  },
+  {
+   "name": "support : la première tabulation tombe sur « Aller au contenu »",
+   "ok": false,
+   "detail": "{\"tag\": \"a\", \"name\": \"Kairo, administration : vue d’ensemble\", \"cls\": \"adm-brand-row\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "support : le focus se voit sur chaque élément atteint dans la page",
+   "ok": true,
+   "detail": "7 éléments"
+  },
+  {
+   "name": "journal : la première tabulation tombe sur « Aller au contenu »",
+   "ok": false,
+   "detail": "{\"tag\": \"a\", \"name\": \"Kairo, administration : vue d’ensemble\", \"cls\": \"adm-brand-row\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "journal : le focus se voit sur chaque élément atteint dans la page",
+   "ok": true,
+   "detail": "0 éléments"
+  },
+  {
+   "name": "changement de section au clavier (Entrée sur la barre) : le focus reste sur la ligne ou va au titre",
+   "ok": true,
+   "detail": "{\"tag\": \"a\", \"name\": \"Comptes\", \"cls\": \"adm-row.is-lit\", \"visible\": true, \"onScreen\": true, \"zone\": \"barre\"}"
+  },
+  {
+   "name": "changement de section par G + lettre : le focus va au titre ou au contenu, pas sur <body>",
+   "ok": false,
+   "detail": "{\"tag\": \"body\", \"zone\": \"body\", \"visible\": false, \"onScreen\": false, \"name\": \"\", \"cls\": \"\"}"
+  },
+  {
+   "name": "dans un champ, « g », « s », « j », « k » et « ? » s’écrivent : ni navigation, ni curseur du registre, ni palette",
+   "ok": true,
+   "detail": "url=/admin/comptes · champ=« gsj?k »"
+  },
+  {
+   "name": "« ? » tapé avec G armé désarme l’accord (la lettre suivante ne navigue pas)",
+   "ok": true,
+   "detail": "/admin/comptes"
+  },
+  {
+   "name": "1440 : aucune erreur console",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "palette 1440 : le focus y entre et y reste (Tab et Maj+Tab)",
+   "ok": true,
+   "detail": "[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]"
+  },
+  {
+   "name": "palette 1440 : fenêtre modale nommée",
+   "ok": true,
+   "detail": "{\"modal\": true, \"mainClosed\": false, \"sideClosed\": false, \"role\": \"dialog\"}"
+  },
+  {
+   "name": "palette 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "palette 1440 : Échap la ferme et rend le focus au bouton qui l’a ouverte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "menu Compte 1440 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "menu Compte : le focus y entre, Tab reste entre le menu et son bouton ou le referme, Échap rend le focus",
+   "ok": true,
+   "detail": "{\"dedans\": true, \"boucle\": [true, false, false, false, false, false]}"
+  },
+  {
+   "name": "confirmation (Santé) 1440 : ouverte au clavier, focus dedans, Échap replie et rend le focus au bouton",
+   "ok": true,
+   "detail": "{\"ouverte\": true, \"focus\": {\"tag\": \"button\", \"name\": \"Couper\", \"cls\": \"btn.btn-sm\", \"visible\": true, \"onScreen\": true, \"zone\": \"page\"}, \"après Échap\": {\"tag\": \"button\", \"name\": \"Couper…\", \"cls\": \"btn.btn-ghost\", \"visible\": true, \"onScreen\": true, \"zone\": \"page\"}, \"région\": {\"role\": \"group\", \"live\": null, \"label\": \"Couper\"}}"
+  },
+  {
+   "name": "palette 390 : le focus y entre et y reste (Tab et Maj+Tab)",
+   "ok": true,
+   "detail": "[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]"
+  },
+  {
+   "name": "palette 390 : fenêtre modale nommée",
+   "ok": true,
+   "detail": "{\"modal\": true, \"mainClosed\": false, \"sideClosed\": false, \"role\": \"dialog\"}"
+  },
+  {
+   "name": "palette 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "palette 390 : Échap la ferme et rend le focus au bouton qui l’a ouverte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "feuille « Plus » : piège à focus (Tab et Maj+Tab), modale nommée",
+   "ok": true,
+   "detail": "{\"boucle\": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], \"état\": {\"modal\": true, \"mainClosed\": false, \"sideClosed\": false, \"role\": \"dialog\"}}"
+  },
+  {
+   "name": "feuille Plus 390 : axe WCAG 2.1 A+AA, 0 violation sérieuse ou critique",
+   "ok": false,
+   "detail": "label-content-name-mismatch (serious, 2) .adm-sheet-nav > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name"
+  },
+  {
+   "name": "feuille « Plus » : Échap la ferme et rend le focus à « Plus »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "confirmation (Santé) 390 : ouverte au clavier, focus dedans, Échap replie et rend le focus au bouton",
+   "ok": true,
+   "detail": "{\"ouverte\": true, \"focus\": {\"tag\": \"button\", \"name\": \"Couper\", \"cls\": \"btn.btn-sm\", \"visible\": true, \"onScreen\": true, \"zone\": \"page\"}, \"après Échap\": {\"tag\": \"button\", \"name\": \"Couper…\", \"cls\": \"btn.btn-ghost\", \"visible\": true, \"onScreen\": true, \"zone\": \"page\"}, \"région\": {\"role\": \"group\", \"live\": null, \"label\": \"Couper\"}}"
+  },
+  {
+   "name": "zoom 200 % (1280) vue : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "zoom 200 % (1280) comptes : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "zoom 200 % (1280) argent : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "zoom 200 % (1280) ia : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "zoom 200 % (1280) sante : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "zoom 200 % (1280) support : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "zoom 200 % (1280) journal : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "zoom 200 % (1280) fiche : pas de défilement horizontal, rien de coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 vue : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 comptes : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 argent : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 ia : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 sante : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 support : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 journal : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 1440 fiche : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 vue : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 comptes : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 argent : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 ia : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 sante : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 support : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 journal : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "espacement du texte (1.4.12) 390 fiche : rien ne déborde ni n’est coupé",
+   "ok": true,
+   "detail": "0 px · "
+  },
+  {
+   "name": "couleurs forcées : les points et pastilles restent visibles (bordure, texte ou couleur système)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "couleurs forcées : le focus se voit dans la barre",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "axe": {
+  "vue 390": [],
+  "comptes 390": [],
+  "argent 390": [],
+  "ia 390": [],
+  "sante 390": [],
+  "support 390": [],
+  "journal 390": [],
+  "fiche 390": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "nodes": [
+     ".acc-row[aria-current=\"true\"] > .acc-col-revenu.num > .acc-m-label — Element has insufficient color contrast of 4.16 (foreground color: #7d8087, background color: #1d1f25, font size: 8.6pt (11.5px), font weigh"
+    ]
+   }
+  ],
+  "vue 768": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "comptes 768": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "argent 768": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "ia 768": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "sante 768": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "support 768": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "journal 768": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "fiche 768": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "nodes": [
+     ".acc-row[aria-current=\"true\"] > .acc-col-revenu.num > .acc-m-label — Element has insufficient color contrast of 4.16 (foreground color: #7d8087, background color: #1d1f25, font size: 8.6pt (11.5px), font weigh"
+    ]
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "vue 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "comptes 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "argent 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > a[aria-current=\"page\"][aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "ia 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .is-lit[aria-current=\"page\"][href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "sante 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "support 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "journal 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "fiche 1024": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "vue 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "comptes 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "argent 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > a[aria-current=\"page\"][aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "ia 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .is-lit[aria-current=\"page\"][href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "sante 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "support 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "journal 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "fiche 1440": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 4,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".apal-open — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-side-list > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name",
+     ".adm-me — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ],
+  "palette 1440": [],
+  "menu Compte 1440": [],
+  "palette 390": [],
+  "feuille Plus 390": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "nodes": [
+     ".adm-sheet-nav > .adm-row[aria-label=\"Argent, 1 paiement refusé\"][href$=\"argent\"] — Text inside the element is not included in the accessible name",
+     ".adm-sheet-nav > .adm-row[href=\"/admin/ia\"] — Text inside the element is not included in the accessible name"
+    ]
+   }
+  ]
+ },
+ "contrast": {
+  "dark-interface": [
+   {
+    "fg": "--accent",
+    "bg": "--bg-canvas",
+    "ratio": 6.35,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-app",
+    "ratio": 6.06,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-side",
+    "ratio": 6.06,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-panel",
+    "ratio": 5.8,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-card",
+    "ratio": 5.53,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-raised",
+    "ratio": 5.14,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-inset",
+    "ratio": 6.25,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-canvas",
+    "ratio": 4.18,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-app",
+    "ratio": 3.99,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-side",
+    "ratio": 3.99,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-panel",
+    "ratio": 3.82,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-card",
+    "ratio": 3.64,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-raised",
+    "ratio": 3.38,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-inset",
+    "ratio": 4.11,
+    "need": 3
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-canvas",
+    "ratio": 6.15,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-app",
+    "ratio": 5.87,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-side",
+    "ratio": 5.87,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-panel",
+    "ratio": 5.62,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-card",
+    "ratio": 5.35,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-raised",
+    "ratio": 4.97,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-inset",
+    "ratio": 6.05,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-canvas",
+    "ratio": 5.15,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-app",
+    "ratio": 4.91,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-side",
+    "ratio": 4.91,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-panel",
+    "ratio": 4.7,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-card",
+    "ratio": 4.48,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-raised",
+    "ratio": 4.16,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-inset",
+    "ratio": 5.06,
+    "need": 0
+   }
+  ],
+  "dark": [
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(23, 24, 29) (éteint)",
+    "ratio": 2.86,
+    "need": 0,
+    "n": 1,
+    "sample": [
+     "button.btn.btn-ghost"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(53.5383 0.10094 -4.1518) sur rgb(12, 13, 16)",
+    "ratio": 4.91,
+    "need": 4.5,
+    "n": 30,
+    "sample": [
+     "span.acc-dot",
+     "span.acc-quiet",
+     "span.adm-quiet",
+     "p.adm-quiet.adm-money-note"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(29, 31, 37)",
+    "ratio": 4.97,
+    "need": 4.5,
+    "n": 3,
+    "sample": [
+     "span.acc-view-n",
+     "span.acc-signal-more"
+    ],
+    "pages": [
+     "comptes",
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(29, 31, 37)",
+    "ratio": 5.31,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "span.acc-signal.is-fail"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(23, 24, 29)",
+    "ratio": 5.35,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "kbd"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(17, 19, 22)",
+    "ratio": 5.62,
+    "need": 4.5,
+    "n": 65,
+    "sample": [
+     "th",
+     "th.num",
+     "span",
+     "dt"
+    ],
+    "pages": [
+     "argent",
+     "fiche",
+     "ia"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(30, 20, 23)",
+    "ratio": 5.8,
+    "need": 4.5,
+    "n": 23,
+    "sample": [
+     "span.health-mark.is-fail"
+    ],
+    "pages": [
+     "ia",
+     "sante",
+     "support"
+    ]
+   },
+   {
+    "pair": "lab(58.7585 0.0968576 -4.15409) sur rgb(12, 13, 16)",
+    "ratio": 5.87,
+    "need": 4.5,
+    "n": 220,
+    "sample": [
+     "span",
+     "span.adm-lab",
+     "kbd"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(98.7767 0.302702 -3.77669) sur rgb(74, 85, 203)",
+    "ratio": 5.87,
+    "need": 4.5,
+    "n": 24,
+    "sample": [
+     "span.adm-badge.is-count",
+     "span.avatar"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(17, 19, 22)",
+    "ratio": 6,
+    "need": 4.5,
+    "n": 11,
+    "sample": [
+     "span.acc-signal.is-fail",
+     "button.btn.btn-text",
+     "span.acc-tl-title"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(61.1405 54.0477 27.2575) sur rgb(12, 13, 16)",
+    "ratio": 6.26,
+    "need": 4.5,
+    "n": 22,
+    "sample": [
+     "span.adm-reading-alert",
+     "span.adm-treat-topic.is-fail",
+     "span.is-fail",
+     "span.acc-signal.is-fail"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(71.7631 -46.2748 27.6397) sur rgb(17, 26, 24)",
+    "ratio": 8.14,
+    "need": 4.5,
+    "n": 8,
+    "sample": [
+     "span.health-mark.is-ok"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(29, 31, 37)",
+    "ratio": 8.49,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "span.acc-state.is-ok"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(75.502 17.7041 51.7721) sur rgb(28, 24, 21)",
+    "ratio": 8.97,
+    "need": 4.5,
+    "n": 2,
+    "sample": [
+     "span.health-mark.is-warn"
+    ],
+    "pages": [
+     "ia"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(23, 24, 29)",
+    "ratio": 9.13,
+    "need": 4.5,
+    "n": 36,
+    "sample": [
+     "a.btn.btn-ghost",
+     "button.btn.btn-ghost",
+     "span"
+    ],
+    "pages": [
+     "fiche",
+     "ia",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(75.502 17.7041 51.7721) sur rgb(17, 19, 22)",
+    "ratio": 9.47,
+    "need": 4.5,
+    "n": 2,
+    "sample": [
+     "dd",
+     "span.acc-signal.is-warn"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(17, 19, 22)",
+    "ratio": 9.59,
+    "need": 4.5,
+    "n": 7,
+    "sample": [
+     "span.acc-state.is-ok",
+     "h3",
+     "th"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(75.502 17.7041 51.7721) sur rgb(12, 13, 16)",
+    "ratio": 9.89,
+    "need": 4.5,
+    "n": 15,
+    "sample": [
+     "span.adm-treat-topic.is-warn",
+     "dd.adm-num",
+     "span.acc-state.is-warn",
+     "span.acc-signal.is-warn"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(75.5962 0.0542402 -3.03032) sur rgb(12, 13, 16)",
+    "ratio": 10.01,
+    "need": 4.5,
+    "n": 381,
+    "sample": [
+     "span.adm-lab",
+     "span",
+     "span.adm-support-k",
+     "span.acc-state.is-none"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(29, 31, 37)",
+    "ratio": 14.45,
+    "need": 4.5,
+    "n": 4,
+    "sample": [
+     "a.acc-view",
+     "a.acc-link",
+     "td.acc-col-revenu.num"
+    ],
+    "pages": [
+     "comptes",
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(19, 19, 23)",
+    "ratio": 16.27,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "a.adm-anc"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(17, 19, 22)",
+    "ratio": 16.33,
+    "need": 4.5,
+    "n": 14,
+    "sample": [
+     "h2",
+     "dd",
+     "span.acc-tl-title"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(94.7585 0.0202954 -1.51925) sur rgb(12, 13, 16)",
+    "ratio": 17.05,
+    "need": 4.5,
+    "n": 284,
+    "sample": [
+     "span.adm-lab",
+     "h1",
+     "h2",
+     "span"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   }
+  ],
+  "light-interface": [
+   {
+    "fg": "--accent",
+    "bg": "--bg-canvas",
+    "ratio": 6.15,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-app",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-side",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-panel",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-card",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-raised",
+    "ratio": 6.88,
+    "need": 3
+   },
+   {
+    "fg": "--accent",
+    "bg": "--bg-inset",
+    "ratio": 6.37,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-canvas",
+    "ratio": 3.56,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-app",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-side",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-panel",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-card",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-raised",
+    "ratio": 3.98,
+    "need": 3
+   },
+   {
+    "fg": "--field-line",
+    "bg": "--bg-inset",
+    "ratio": 3.68,
+    "need": 3
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-canvas",
+    "ratio": 5.65,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-app",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-side",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-panel",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-card",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-raised",
+    "ratio": 6.32,
+    "need": 0
+   },
+   {
+    "fg": "--ink-3",
+    "bg": "--bg-inset",
+    "ratio": 5.85,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-canvas",
+    "ratio": 4.94,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-app",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-side",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-panel",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-card",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-raised",
+    "ratio": 5.52,
+    "need": 0
+   },
+   {
+    "fg": "--ink-4",
+    "bg": "--bg-inset",
+    "ratio": 5.12,
+    "need": 0
+   }
+  ],
+  "light": [
+   {
+    "pair": "oklab(0.954998 -0.00000932813 -0.00397742) sur rgb(255, 255, 255)",
+    "ratio": 1.14,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "span.adm-lab"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "oklab(0.789998 -0.00000795722 -0.00798112) sur rgb(255, 255, 255)",
+    "ratio": 1.94,
+    "need": 4.5,
+    "n": 8,
+    "sample": [
+     "span.adm-lab"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(40.7138 1.45142 -5.05043) sur rgb(29, 31, 37)",
+    "ratio": 2.61,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "span.acc-view-n"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(40.7138 1.45142 -5.05043) sur rgb(23, 24, 29)",
+    "ratio": 2.8,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "kbd"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "oklab(0.789998 -0.00000795722 -0.00798112) sur rgb(23, 24, 29) (éteint)",
+    "ratio": 2.86,
+    "need": 0,
+    "n": 1,
+    "sample": [
+     "button.btn.btn-ghost"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "oklab(0.680006 0.1576 0.0636979) sur rgb(255, 255, 255)",
+    "ratio": 3.1,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "button.btn.btn-text"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "oklab(0.644998 -0.0000063777 -0.0109844) sur rgb(255, 255, 255)",
+    "ratio": 3.31,
+    "need": 4.5,
+    "n": 11,
+    "sample": [
+     "span.adm-lab",
+     "a.acc-view",
+     "button.acc-sort"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(45.6998 38.9062 79.9504) sur rgb(249, 242, 237)",
+    "ratio": 4.82,
+    "need": 4.5,
+    "n": 2,
+    "sample": [
+     "span.health-mark.is-warn"
+    ],
+    "pages": [
+     "ia"
+    ]
+   },
+   {
+    "pair": "lab(43.7335 -42.6217 28.5221) sur rgb(237, 245, 241)",
+    "ratio": 5.07,
+    "need": 4.5,
+    "n": 8,
+    "sample": [
+     "span.health-mark.is-ok"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(43.4361 63.4408 40.8358) sur rgb(250, 237, 238)",
+    "ratio": 5.14,
+    "need": 4.5,
+    "n": 23,
+    "sample": [
+     "span.health-mark.is-fail"
+    ],
+    "pages": [
+     "ia",
+     "sante",
+     "support"
+    ]
+   },
+   {
+    "pair": "lab(45.6998 38.9062 79.9504) sur rgb(255, 255, 255)",
+    "ratio": 5.34,
+    "need": 4.5,
+    "n": 17,
+    "sample": [
+     "span.adm-treat-topic.is-warn",
+     "dd.adm-num",
+     "span.acc-state.is-warn",
+     "span.acc-signal.is-warn"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(44.2036 1.33684 -4.69596) sur rgb(255, 255, 255)",
+    "ratio": 5.52,
+    "need": 4.5,
+    "n": 30,
+    "sample": [
+     "span.acc-dot",
+     "span.acc-quiet",
+     "span.adm-quiet",
+     "p.adm-quiet.adm-money-note"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(43.4361 63.4408 40.8358) sur rgb(255, 255, 255)",
+    "ratio": 5.87,
+    "need": 4.5,
+    "n": 33,
+    "sample": [
+     "span.adm-reading-alert",
+     "span.adm-treat-topic.is-fail",
+     "span.is-fail",
+     "span.acc-signal.is-fail"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(98.84 0.0000298023 -0.0000119209) sur rgb(72, 82, 199)",
+    "ratio": 6.19,
+    "need": 4.5,
+    "n": 24,
+    "sample": [
+     "span.adm-badge.is-count",
+     "span.avatar"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "lab(40.7138 1.45142 -5.05043) sur rgb(255, 255, 255)",
+    "ratio": 6.32,
+    "need": 4.5,
+    "n": 276,
+    "sample": [
+     "span",
+     "span.adm-lab",
+     "kbd",
+     "span.acc-view-n"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "oklab(0.789998 -0.00000795722 -0.00798112) sur rgb(23, 24, 29)",
+    "ratio": 9.13,
+    "need": 4.5,
+    "n": 6,
+    "sample": [
+     "button.btn.btn-ghost",
+     "a.btn.btn-ghost",
+     "span"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(26.7916 1.48197 -5.03348) sur rgb(255, 255, 255)",
+    "ratio": 10.43,
+    "need": 4.5,
+    "n": 411,
+    "sample": [
+     "span.adm-lab",
+     "span",
+     "a.btn.btn-ghost",
+     "span.acc-state.is-none"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   },
+   {
+    "pair": "oklab(0.954998 -0.00000932813 -0.00397742) sur rgb(29, 31, 37)",
+    "ratio": 14.45,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "a.acc-view"
+    ],
+    "pages": [
+     "fiche"
+    ]
+   },
+   {
+    "pair": "lab(7.08992 1.61516 -5.26563) sur rgb(247, 247, 249)",
+    "ratio": 16.97,
+    "need": 4.5,
+    "n": 1,
+    "sample": [
+     "a.adm-anc"
+    ],
+    "pages": [
+     "sante"
+    ]
+   },
+   {
+    "pair": "lab(7.08992 1.61516 -5.26563) sur rgb(255, 255, 255)",
+    "ratio": 18.15,
+    "need": 4.5,
+    "n": 300,
+    "sample": [
+     "span.adm-lab",
+     "h1",
+     "h2",
+     "span"
+    ],
+    "pages": [
+     "argent",
+     "comptes",
+     "fiche",
+     "ia",
+     "journal",
+     "sante",
+     "support",
+     "vue"
+    ]
+   }
+  ]
+ },
+ "measures": {
+  "vue-390": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px",
+    "span.adm-count-n « 8 » 11.5px",
+    "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+    "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+    "dd.adm-num-sub « dont 1 a fini l’accueil » 11.5px",
+    "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px"
+   ],
+   "wide": [],
+   "bar": {
+    "top": 788,
+    "last": 742,
+    "padBottom": 88,
+    "safe": "0px"
+   }
+  },
+  "vue-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px",
+   "span.adm-count-n « 8 » 11.5px",
+   "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+   "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+   "dd.adm-num-sub « dont 1 a fini l’accueil » 11.5px",
+   "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px"
+  ],
+  "vue-390-cibles-sous-44": [],
+  "vue-390-structure": {
+   "h1": [
+    "Vue d’ensemble"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [],
+   "tables": [],
+   "lang": "fr"
+  },
+  "comptes-390": {
+   "over": 0,
+   "small": [
+    "a.acc-link « proprietaire@example.com » 299×20",
+    "a.acc-link « jade.michel@example.org » 274×20",
+    "a.acc-link « adam.laurent@example.org » 291×20",
+    "a.acc-link « emma.simon@example.org » 291×20",
+    "a.acc-link « lucas.moreau@example.org » 233×20",
+    "a.acc-link « chloe.leroy@example.org » 240×20",
+    "a.acc-link « noah.durand@example.org » 274×20",
+    "a.acc-link « ines.petit@example.org » 274×20",
+    "a.acc-link « hugo.bernard@example.org » 233×20",
+    "a.acc-link « lea.martin@example.org » 215×20"
+   ],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px",
+    "span.acc-view-n « 10 » 11px",
+    "span.acc-view-n « 6 » 11px",
+    "span.acc-view-n « 2 » 11px",
+    "span.acc-view-n « 1 » 11px",
+    "span.acc-view-n « 3 » 11px",
+    "span.acc-view-n « 8 » 11px",
+    "span.acc-view-n « 2 » 11px"
+   ],
+   "wide": [],
+   "bar": {
+    "top": 788,
+    "last": 756,
+    "padBottom": 88,
+    "safe": "0px"
+   }
+  },
+  "comptes-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px",
+   "span.acc-view-n « 10 » 11px",
+   "span.acc-view-n « 6 » 11px",
+   "span.acc-view-n « 2 » 11px",
+   "span.acc-view-n « 1 » 11px",
+   "span.acc-view-n « 3 » 11px",
+   "span.acc-view-n « 8 » 11px",
+   "span.acc-view-n « 2 » 11px"
+  ],
+  "comptes-390-cibles-sous-44": [
+   "a.acc-link « proprietaire@example.com » 299×20",
+   "a.acc-link « jade.michel@example.org » 274×20",
+   "a.acc-link « adam.laurent@example.org » 291×20",
+   "a.acc-link « emma.simon@example.org » 291×20",
+   "a.acc-link « lucas.moreau@example.org » 233×20",
+   "a.acc-link « chloe.leroy@example.org » 240×20",
+   "a.acc-link « noah.durand@example.org » 274×20",
+   "a.acc-link « ines.petit@example.org » 274×20",
+   "a.acc-link « hugo.bernard@example.org » 233×20",
+   "a.acc-link « lea.martin@example.org » 215×20"
+  ],
+  "comptes-390-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "argent-390": {
+   "over": 0,
+   "small": [
+    "summary « Voir les valeurs jour par jo » 160×41",
+    "a.adm-acc « noah.durand@example.org » 151×18",
+    "a.adm-acc « hugo.bernard@example.org » 156×18",
+    "a.adm-acc « chloe.leroy@example.org » 140×18",
+    "a.adm-acc « adam.laurent@example.org » 155×18",
+    "summary « Semaine par semaine » 128×41",
+    "summary « Détail des paiements » 132×42"
+   ],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px",
+    "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+    "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+    "dd.adm-num-sub « par mois » 11.5px",
+    "dd.adm-num-sub « 16,7 % des abonnés du 1er » 11.5px",
+    "dd.adm-num-sub « 83,1 % du revenu du 1er · 2  » 11.5px",
+    "th « Jour » 11px",
+    "th.num « Revenu mensuel » 11px"
+   ],
+   "wide": [],
+   "bar": {
+    "top": 788,
+    "last": 756,
+    "padBottom": 88,
+    "safe": "0px"
+   }
+  },
+  "argent-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px",
+   "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+   "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+   "dd.adm-num-sub « par mois » 11.5px",
+   "dd.adm-num-sub « 16,7 % des abonnés du 1er » 11.5px",
+   "dd.adm-num-sub « 83,1 % du revenu du 1er · 2  » 11.5px",
+   "th « Jour » 11px",
+   "th.num « Revenu mensuel » 11px"
+  ],
+  "argent-390-cibles-sous-44": [
+   "summary « Voir les valeurs jour par jo » 160×41",
+   "a.adm-acc « noah.durand@example.org » 151×18",
+   "a.adm-acc « hugo.bernard@example.org » 156×18",
+   "a.adm-acc « chloe.leroy@example.org » 140×18",
+   "a.adm-acc « adam.laurent@example.org » 155×18",
+   "summary « Semaine par semaine » 128×41",
+   "summary « Détail des paiements » 132×42"
+  ],
+  "argent-390-structure": {
+   "h1": [
+    "Argent"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [],
+   "tables": [
+    {
+     "caption": false,
+     "th": 92,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 7,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "ia-390": {
+   "over": 0,
+   "small": [
+    "a.adm-acc « lea.martin@example.org » 102×17",
+    "a.adm-acc « noah.durand@example.org » 102×17",
+    "a.adm-acc « ines.petit@example.org » 102×17",
+    "a.adm-acc « hugo.bernard@example.org » 102×17",
+    "a.adm-acc « chloe.leroy@example.org » 102×17",
+    "a.adm-acc « lea.martin@example.org » 137×18",
+    "a.adm-acc « noah.durand@example.org » 151×18",
+    "a.adm-acc « ines.petit@example.org » 131×18",
+    "a « chloe.leroy@example.org » 135×15",
+    "button.btn.btn-ghost « Rejouer » 63×40",
+    "a « lea.martin@example.org » 133×15",
+    "button.btn.btn-ghost « Rejouer » 63×40"
+   ],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px",
+    "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px",
+    "dd.adm-num-sub « travaux d’IA en échec depuis » 11.5px",
+    "dd.adm-num-sub « comptes à 80 % ou plus de le » 11.5px",
+    "th « Usage » 11px",
+    "th.num « Appels » 11px",
+    "th.num « Coût » 11px",
+    "th.num « Par appel » 11px"
+   ],
+   "wide": [],
+   "bar": {
+    "top": 788,
+    "last": 756,
+    "padBottom": 88,
+    "safe": "0px"
+   }
+  },
+  "ia-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px",
+   "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px",
+   "dd.adm-num-sub « travaux d’IA en échec depuis » 11.5px",
+   "dd.adm-num-sub « comptes à 80 % ou plus de le » 11.5px",
+   "th « Usage » 11px",
+   "th.num « Appels » 11px",
+   "th.num « Coût » 11px",
+   "th.num « Par appel » 11px"
+  ],
+  "ia-390-cibles-sous-44": [
+   "a.adm-acc « lea.martin@example.org » 102×17",
+   "a.adm-acc « noah.durand@example.org » 102×17",
+   "a.adm-acc « ines.petit@example.org » 102×17",
+   "a.adm-acc « hugo.bernard@example.org » 102×17",
+   "a.adm-acc « chloe.leroy@example.org » 102×17",
+   "a.adm-acc « lea.martin@example.org » 137×18",
+   "a.adm-acc « noah.durand@example.org » 151×18",
+   "a.adm-acc « ines.petit@example.org » 131×18",
+   "a « chloe.leroy@example.org » 135×15",
+   "button.btn.btn-ghost « Rejouer » 63×40",
+   "a « lea.martin@example.org » 133×15",
+   "button.btn.btn-ghost « Rejouer » 63×40"
+  ],
+  "ia-390-structure": {
+   "h1": [
+    "IA"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [],
+   "tables": [
+    {
+     "caption": false,
+     "th": 11,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 9,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 8,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 21,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "sante-390": {
+   "over": 0,
+   "small": [
+    "a.hs-out « Ouvrir Sentry ↗ (nouvel ongl » 87×16"
+   ],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px",
+    "th « Tâche » 11.5px",
+    "th « État » 11.5px",
+    "th « Dernier passage » 11.5px",
+    "th « Prochain » 11.5px",
+    "span.health-mark.is-ok « À l’heure » 11px",
+    "span.health-mark.is-ok « À l’heure » 11px",
+    "span.health-mark.is-ok « À l’heure » 11px"
+   ],
+   "wide": [],
+   "bar": {
+    "top": 788,
+    "last": 738,
+    "padBottom": 88,
+    "safe": "0px"
+   }
+  },
+  "sante-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px",
+   "th « Tâche » 11.5px",
+   "th « État » 11.5px",
+   "th « Dernier passage » 11.5px",
+   "th « Prochain » 11.5px",
+   "span.health-mark.is-ok « À l’heure » 11px",
+   "span.health-mark.is-ok « À l’heure » 11px",
+   "span.health-mark.is-ok « À l’heure » 11px"
+  ],
+  "sante-390-cibles-sous-44": [
+   "a.hs-out « Ouvrir Sentry ↗ (nouvel ongl » 87×16"
+  ],
+  "sante-390-structure": {
+   "h1": [
+    "Santé"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Dans cette page"
+   ],
+   "mains": 1,
+   "asides": [],
+   "tables": [
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "support-390": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px",
+    "span.hs-sub « demandée par la personne » 11.5px",
+    "span.health-mark.is-fail « Arrêtée » 11px",
+    "span.hs-sub « lancée par toi » 11.5px",
+    "span.health-mark.is-fail « Arrêtée » 11px",
+    "span.hs-sub « « paiements contestés » · je » 11.5px",
+    "time « jeu. 10 déc. à 09:35 » 11.5px"
+   ],
+   "wide": [],
+   "bar": {
+    "top": 788,
+    "last": 756,
+    "padBottom": 88,
+    "safe": "0px"
+   }
+  },
+  "support-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px",
+   "span.hs-sub « demandée par la personne » 11.5px",
+   "span.health-mark.is-fail « Arrêtée » 11px",
+   "span.hs-sub « lancée par toi » 11.5px",
+   "span.health-mark.is-fail « Arrêtée » 11px",
+   "span.hs-sub « « paiements contestés » · je » 11.5px",
+   "time « jeu. 10 déc. à 09:35 » 11.5px"
+  ],
+  "support-390-cibles-sous-44": [],
+  "support-390-structure": {
+   "h1": [
+    "Support"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [],
+   "tables": [],
+   "lang": "fr"
+  },
+  "journal-390": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px"
+   ],
+   "wide": [],
+   "bar": {
+    "top": 788,
+    "last": 169,
+    "padBottom": 88,
+    "safe": "0px"
+   }
+  },
+  "journal-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px"
+  ],
+  "journal-390-cibles-sous-44": [],
+  "journal-390-structure": {
+   "h1": [
+    "Journal"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [],
+   "tables": [],
+   "lang": "fr"
+  },
+  "fiche-390": {
+   "over": 0,
+   "small": [
+    "a.acc-link « proprietaire@example.com » 299×20",
+    "a.acc-link « jade.michel@example.org » 274×20",
+    "a.acc-link « adam.laurent@example.org » 291×20",
+    "a.acc-link « emma.simon@example.org » 291×20",
+    "a.acc-link « lucas.moreau@example.org » 233×20",
+    "a.acc-link « chloe.leroy@example.org » 240×20",
+    "a.acc-link « noah.durand@example.org » 274×20",
+    "a.acc-link « ines.petit@example.org » 274×20",
+    "a.acc-link « hugo.bernard@example.org » 233×20",
+    "a.acc-link « lea.martin@example.org » 215×20"
+   ],
+   "tiny": [],
+   "text": [
+    "span « Vue » 11px",
+    "span « Comptes » 11px",
+    "span « Santé » 11px",
+    "span « Support » 11px",
+    "span « Plus » 11px",
+    "span.acc-view-n « 10 » 11px",
+    "span.acc-view-n « 6 » 11px",
+    "span.acc-view-n « 2 » 11px",
+    "span.acc-view-n « 1 » 11px",
+    "span.acc-view-n « 3 » 11px",
+    "span.acc-view-n « 8 » 11px",
+    "span.acc-view-n « 2 » 11px"
+   ],
+   "wide": [],
+   "bar": {
+    "fiche": true,
+    "over": true,
+    "last": 819,
+    "top": 844,
+    "padBottom": 64,
+    "safe": "0px"
+   }
+  },
+  "fiche-390-texte-sous-12": [
+   "span « Vue » 11px",
+   "span « Comptes » 11px",
+   "span « Santé » 11px",
+   "span « Support » 11px",
+   "span « Plus » 11px",
+   "span.acc-view-n « 10 » 11px",
+   "span.acc-view-n « 6 » 11px",
+   "span.acc-view-n « 2 » 11px",
+   "span.acc-view-n « 1 » 11px",
+   "span.acc-view-n « 3 » 11px",
+   "span.acc-view-n « 8 » 11px",
+   "span.acc-view-n « 2 » 11px"
+  ],
+  "fiche-390-cibles-sous-44": [
+   "a.acc-link « proprietaire@example.com » 299×20",
+   "a.acc-link « jade.michel@example.org » 274×20",
+   "a.acc-link « adam.laurent@example.org » 291×20",
+   "a.acc-link « emma.simon@example.org » 291×20",
+   "a.acc-link « lucas.moreau@example.org » 233×20",
+   "a.acc-link « chloe.leroy@example.org » 240×20",
+   "a.acc-link « noah.durand@example.org » 274×20",
+   "a.acc-link « ines.petit@example.org » 274×20",
+   "a.acc-link « hugo.bernard@example.org » 233×20",
+   "a.acc-link « lea.martin@example.org » 215×20"
+  ],
+  "fiche-390-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [
+    "(sans nom)"
+   ],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 2,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "vue-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.adm-count-n « 8 » 11.5px",
+    "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+    "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+    "dd.adm-num-sub « dont 1 a fini l’accueil » 11.5px",
+    "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "vue-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.adm-count-n « 8 » 11.5px",
+   "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+   "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+   "dd.adm-num-sub « dont 1 a fini l’accueil » 11.5px",
+   "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px"
+  ],
+  "vue-768-structure": {
+   "h1": [
+    "Vue d’ensemble"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "comptes-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.acc-view-n « 10 » 11px",
+    "span.acc-view-n « 6 » 11px",
+    "span.acc-view-n « 2 » 11px",
+    "span.acc-view-n « 1 » 11px",
+    "span.acc-view-n « 3 » 11px",
+    "span.acc-view-n « 8 » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "comptes-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.acc-view-n « 10 » 11px",
+   "span.acc-view-n « 6 » 11px",
+   "span.acc-view-n « 2 » 11px",
+   "span.acc-view-n « 1 » 11px",
+   "span.acc-view-n « 3 » 11px",
+   "span.acc-view-n « 8 » 11px"
+  ],
+  "comptes-768-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "argent-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+    "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+    "dd.adm-num-sub « par mois » 11.5px",
+    "dd.adm-num-sub « 16,7 % des abonnés du 1er » 11.5px",
+    "dd.adm-num-sub « 83,1 % du revenu du 1er · 2  » 11.5px",
+    "th « Jour » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "argent-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+   "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+   "dd.adm-num-sub « par mois » 11.5px",
+   "dd.adm-num-sub « 16,7 % des abonnés du 1er » 11.5px",
+   "dd.adm-num-sub « 83,1 % du revenu du 1er · 2  » 11.5px",
+   "th « Jour » 11px"
+  ],
+  "argent-768-structure": {
+   "h1": [
+    "Argent"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 92,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 7,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "ia-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px",
+    "dd.adm-num-sub « travaux d’IA en échec depuis » 11.5px",
+    "dd.adm-num-sub « comptes à 80 % ou plus de le » 11.5px",
+    "th « Usage » 11px",
+    "th.num « Appels » 11px",
+    "th.num « Coût » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "ia-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px",
+   "dd.adm-num-sub « travaux d’IA en échec depuis » 11.5px",
+   "dd.adm-num-sub « comptes à 80 % ou plus de le » 11.5px",
+   "th « Usage » 11px",
+   "th.num « Appels » 11px",
+   "th.num « Coût » 11px"
+  ],
+  "ia-768-structure": {
+   "h1": [
+    "IA"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 11,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 9,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 8,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 24,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "sante-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "th « Tâche » 11.5px",
+    "th « État » 11.5px",
+    "th « Dernier passage » 11.5px",
+    "th « Prochain » 11.5px",
+    "span.health-mark.is-ok « À l’heure » 11px",
+    "span.health-mark.is-ok « À l’heure » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "sante-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "th « Tâche » 11.5px",
+   "th « État » 11.5px",
+   "th « Dernier passage » 11.5px",
+   "th « Prochain » 11.5px",
+   "span.health-mark.is-ok « À l’heure » 11px",
+   "span.health-mark.is-ok « À l’heure » 11px"
+  ],
+  "sante-768-structure": {
+   "h1": [
+    "Santé"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Dans cette page"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "support-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.hs-sub « demandée par la personne » 11.5px",
+    "span.health-mark.is-fail « Arrêtée » 11px",
+    "span.hs-sub « lancée par toi » 11.5px",
+    "span.health-mark.is-fail « Arrêtée » 11px",
+    "span.hs-sub « « paiements contestés » · je » 11.5px",
+    "time « jeu. 10 déc. à 09:35 » 11.5px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "support-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.hs-sub « demandée par la personne » 11.5px",
+   "span.health-mark.is-fail « Arrêtée » 11px",
+   "span.hs-sub « lancée par toi » 11.5px",
+   "span.health-mark.is-fail « Arrêtée » 11px",
+   "span.hs-sub « « paiements contestés » · je » 11.5px",
+   "time « jeu. 10 déc. à 09:35 » 11.5px"
+  ],
+  "support-768-structure": {
+   "h1": [
+    "Support"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "journal-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "journal-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px"
+  ],
+  "journal-768-structure": {
+   "h1": [
+    "Journal"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "fiche-768": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.acc-view-n « 10 » 11px",
+    "span.acc-view-n « 6 » 11px",
+    "span.acc-view-n « 2 » 11px",
+    "span.acc-view-n « 1 » 11px",
+    "span.acc-view-n « 3 » 11px",
+    "span.acc-view-n « 8 » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "fiche-768-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.acc-view-n « 10 » 11px",
+   "span.acc-view-n « 6 » 11px",
+   "span.acc-view-n « 2 » 11px",
+   "span.acc-view-n « 1 » 11px",
+   "span.acc-view-n « 3 » 11px",
+   "span.acc-view-n « 8 » 11px"
+  ],
+  "fiche-768-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration",
+    "(sans nom)"
+   ],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 2,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "rail-appui-long": {
+   "bulle": false,
+   "dit": ""
+  },
+  "vue-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.adm-count-n « 8 » 11.5px",
+    "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+    "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+    "dd.adm-num-sub « dont 1 a fini l’accueil » 11.5px",
+    "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "vue-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.adm-count-n « 8 » 11.5px",
+   "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+   "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+   "dd.adm-num-sub « dont 1 a fini l’accueil » 11.5px",
+   "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px"
+  ],
+  "vue-1024-structure": {
+   "h1": [
+    "Vue d’ensemble"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "comptes-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.acc-view-n « 10 » 11px",
+    "span.acc-view-n « 6 » 11px",
+    "span.acc-view-n « 2 » 11px",
+    "span.acc-view-n « 1 » 11px",
+    "span.acc-view-n « 3 » 11px",
+    "span.acc-view-n « 8 » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "comptes-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.acc-view-n « 10 » 11px",
+   "span.acc-view-n « 6 » 11px",
+   "span.acc-view-n « 2 » 11px",
+   "span.acc-view-n « 1 » 11px",
+   "span.acc-view-n « 3 » 11px",
+   "span.acc-view-n « 8 » 11px"
+  ],
+  "comptes-1024-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "argent-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+    "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+    "dd.adm-num-sub « par mois » 11.5px",
+    "dd.adm-num-sub « 16,7 % des abonnés du 1er » 11.5px",
+    "dd.adm-num-sub « 83,1 % du revenu du 1er · 2  » 11.5px",
+    "th « Jour » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "argent-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "dd.adm-num-sub « +9,00 € sur 30 jours » 11.5px",
+   "dd.adm-num-sub « +1 sur 30 jours » 11.5px",
+   "dd.adm-num-sub « par mois » 11.5px",
+   "dd.adm-num-sub « 16,7 % des abonnés du 1er » 11.5px",
+   "dd.adm-num-sub « 83,1 % du revenu du 1er · 2  » 11.5px",
+   "th « Jour » 11px"
+  ],
+  "argent-1024-structure": {
+   "h1": [
+    "Argent"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 92,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 7,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "ia-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px",
+    "dd.adm-num-sub « travaux d’IA en échec depuis » 11.5px",
+    "dd.adm-num-sub « comptes à 80 % ou plus de le » 11.5px",
+    "th « Usage » 11px",
+    "th.num « Appels » 11px",
+    "th.num « Coût » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "ia-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "dd.adm-num-sub « 62 € en fin de mois, à ce ry » 11.5px",
+   "dd.adm-num-sub « travaux d’IA en échec depuis » 11.5px",
+   "dd.adm-num-sub « comptes à 80 % ou plus de le » 11.5px",
+   "th « Usage » 11px",
+   "th.num « Appels » 11px",
+   "th.num « Coût » 11px"
+  ],
+  "ia-1024-structure": {
+   "h1": [
+    "IA"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 11,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 9,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 8,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 24,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "sante-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "th « Tâche » 11.5px",
+    "th « État » 11.5px",
+    "th « Dernier passage » 11.5px",
+    "th « Prochain » 11.5px",
+    "span.health-mark.is-ok « À l’heure » 11px",
+    "span.health-mark.is-ok « À l’heure » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "sante-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "th « Tâche » 11.5px",
+   "th « État » 11.5px",
+   "th « Dernier passage » 11.5px",
+   "th « Prochain » 11.5px",
+   "span.health-mark.is-ok « À l’heure » 11px",
+   "span.health-mark.is-ok « À l’heure » 11px"
+  ],
+  "sante-1024-structure": {
+   "h1": [
+    "Santé"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "support-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.hs-sub « demandée par la personne » 11.5px",
+    "span.health-mark.is-fail « Arrêtée » 11px",
+    "span.hs-sub « lancée par toi » 11.5px",
+    "span.health-mark.is-fail « Arrêtée » 11px",
+    "span.hs-sub « « paiements contestés » · je » 11.5px",
+    "time « jeu. 10 déc. à 09:35 » 11.5px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "support-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.hs-sub « demandée par la personne » 11.5px",
+   "span.health-mark.is-fail « Arrêtée » 11px",
+   "span.hs-sub « lancée par toi » 11.5px",
+   "span.health-mark.is-fail « Arrêtée » 11px",
+   "span.hs-sub « « paiements contestés » · je » 11.5px",
+   "time « jeu. 10 déc. à 09:35 » 11.5px"
+  ],
+  "support-1024-structure": {
+   "h1": [
+    "Support"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "journal-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "journal-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px"
+  ],
+  "journal-1024-structure": {
+   "h1": [
+    "Journal"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "fiche-1024": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 1 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.adm-badge.is-count « 17 » 11px",
+    "span.avatar « PR » 11px",
+    "span.acc-view-n « 10 » 11px",
+    "span.acc-view-n « 6 » 11px",
+    "span.acc-view-n « 2 » 11px",
+    "span.acc-view-n « 1 » 11px",
+    "span.acc-view-n « 3 » 11px",
+    "span.acc-view-n « 8 » 11px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "fiche-1024-texte-sous-12": [
+   "kbd « ⌘K » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 1 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.adm-badge.is-count « 17 » 11px",
+   "span.avatar « PR » 11px",
+   "span.acc-view-n « 10 » 11px",
+   "span.acc-view-n « 6 » 11px",
+   "span.acc-view-n « 2 » 11px",
+   "span.acc-view-n « 1 » 11px",
+   "span.acc-view-n « 3 » 11px",
+   "span.acc-view-n « 8 » 11px"
+  ],
+  "fiche-1024-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration",
+    "(sans nom)"
+   ],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 2,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "vue-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "vue-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px"
+  ],
+  "vue-1440-structure": {
+   "h1": [
+    "Vue d’ensemble"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "comptes-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px",
+    "span.acc-view-n « 10 » 11.88px",
+    "span.acc-view-n « 6 » 11.88px",
+    "span.acc-view-n « 2 » 11.88px",
+    "span.acc-view-n « 1 » 11.88px",
+    "span.acc-view-n « 3 » 11.88px",
+    "span.acc-view-n « 8 » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "comptes-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px",
+   "span.acc-view-n « 10 » 11.88px",
+   "span.acc-view-n « 6 » 11.88px",
+   "span.acc-view-n « 2 » 11.88px",
+   "span.acc-view-n « 1 » 11.88px",
+   "span.acc-view-n « 3 » 11.88px",
+   "span.acc-view-n « 8 » 11.88px"
+  ],
+  "comptes-1440-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "argent-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px",
+    "th « Jour » 11.88px",
+    "th.num « Revenu mensuel » 11.88px",
+    "th « Mouvement » 11.88px",
+    "th.num « Comptes » 11.88px",
+    "th.num « Revenu mensuel » 11.88px",
+    "th « Venus par » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "argent-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px",
+   "th « Jour » 11.88px",
+   "th.num « Revenu mensuel » 11.88px",
+   "th « Mouvement » 11.88px",
+   "th.num « Comptes » 11.88px",
+   "th.num « Revenu mensuel » 11.88px",
+   "th « Venus par » 11.88px"
+  ],
+  "argent-1440-structure": {
+   "h1": [
+    "Argent"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 92,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 7,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 16,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "ia-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px",
+    "th « Usage » 11.88px",
+    "th.num « Appels » 11.88px",
+    "th.num « Coût » 11.88px",
+    "th.num « Par appel » 11.88px",
+    "th « Compte » 11.88px",
+    "th.num « Coût d’IA » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "ia-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px",
+   "th « Usage » 11.88px",
+   "th.num « Appels » 11.88px",
+   "th.num « Coût » 11.88px",
+   "th.num « Par appel » 11.88px",
+   "th « Compte » 11.88px",
+   "th.num « Coût d’IA » 11.88px"
+  ],
+  "ia-1440-structure": {
+   "h1": [
+    "IA"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 11,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 9,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 8,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 24,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "sante-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px",
+    "span.health-mark.is-ok « À l’heure » 11.88px",
+    "span.health-mark.is-ok « À l’heure » 11.88px",
+    "span.health-mark.is-ok « À l’heure » 11.88px",
+    "span.health-mark.is-fail « En retard » 11.88px",
+    "span.health-mark.is-ok « À l’heure » 11.88px",
+    "span.health-mark.is-ok « À l’heure » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "sante-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px",
+   "span.health-mark.is-ok « À l’heure » 11.88px",
+   "span.health-mark.is-ok « À l’heure » 11.88px",
+   "span.health-mark.is-ok « À l’heure » 11.88px",
+   "span.health-mark.is-fail « En retard » 11.88px",
+   "span.health-mark.is-ok « À l’heure » 11.88px",
+   "span.health-mark.is-ok « À l’heure » 11.88px"
+  ],
+  "sante-1440-structure": {
+   "h1": [
+    "Santé"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [
+    {
+     "caption": false,
+     "th": 10,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  },
+  "support-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px",
+    "span.health-mark.is-fail « Arrêtée » 11.88px",
+    "span.health-mark.is-fail « Arrêtée » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "support-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px",
+   "span.health-mark.is-fail « Arrêtée » 11.88px",
+   "span.health-mark.is-fail « Arrêtée » 11.88px"
+  ],
+  "support-1440-structure": {
+   "h1": [
+    "Support"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "journal-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "journal-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px"
+  ],
+  "journal-1440-structure": {
+   "h1": [
+    "Journal"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration"
+   ],
+   "tables": [],
+   "lang": "fr"
+  },
+  "fiche-1440": {
+   "over": 0,
+   "small": [],
+   "tiny": [],
+   "text": [
+    "kbd « ⌘K » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 1 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.adm-badge.is-count « 17 » 11.88px",
+    "span.avatar « PR » 11.88px",
+    "span.acc-view-n « 10 » 11.88px",
+    "span.acc-view-n « 6 » 11.88px",
+    "span.acc-view-n « 2 » 11.88px",
+    "span.acc-view-n « 1 » 11.88px",
+    "span.acc-view-n « 3 » 11.88px",
+    "span.acc-view-n « 8 » 11.88px"
+   ],
+   "wide": [],
+   "bar": null
+  },
+  "fiche-1440-texte-sous-12": [
+   "kbd « ⌘K » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 1 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.adm-badge.is-count « 17 » 11.88px",
+   "span.avatar « PR » 11.88px",
+   "span.acc-view-n « 10 » 11.88px",
+   "span.acc-view-n « 6 » 11.88px",
+   "span.acc-view-n « 2 » 11.88px",
+   "span.acc-view-n « 1 » 11.88px",
+   "span.acc-view-n « 3 » 11.88px",
+   "span.acc-view-n « 8 » 11.88px"
+  ],
+  "fiche-1440-structure": {
+   "h1": [
+    "Comptes"
+   ],
+   "jumps": [],
+   "navs": [
+    "Sections de l’administration",
+    "Vues"
+   ],
+   "mains": 1,
+   "asides": [
+    "Administration",
+    "(sans nom)"
+   ],
+   "tables": [
+    {
+     "caption": true,
+     "th": 16,
+     "scoped": true
+    },
+    {
+     "caption": false,
+     "th": 2,
+     "scoped": true
+    }
+   ],
+   "lang": "fr"
+  }
+ },
+ "summary": {
+  "ok": 241,
+  "échecs": 35
+ }
+}
