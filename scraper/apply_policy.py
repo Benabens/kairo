@@ -911,13 +911,12 @@ def cmd_enqueue(args: argparse.Namespace) -> int:
     from scoring.jobs import JobQueue, SupabaseJobStore
 
     client = db.get_client()
-    email = (routing.owner_email() or "").strip().lower()
-    user_id = routing.user_id_for(client, email) if email else None
+    user_id, why = routing.owner_for_enqueue(client)
     if not user_id:
-        print("propriétaire inconnu (ALLOWED_EMAIL) — lecture non enfilée.")
+        print(f"{why} Lecture non enfilée.")
         return 0
     job, created = JobQueue(SupabaseJobStore(client)).enqueue_or_existing(
-        user_id, JOB_KIND, {"reason": "scan"}, backend=routing.backend_for(email)
+        user_id, JOB_KIND, {"reason": "scan"}, backend=routing.CLI
     )
     print(f"lecture des règles de candidature : {'enfilée' if created else 'déjà en file'}.")
     return 0

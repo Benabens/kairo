@@ -432,15 +432,13 @@ def cmd_enqueue(args: argparse.Namespace) -> int:
     if not pending:
         print("Programmes de recherche : aucune page à lire.")
         return 0
-    email = (routing.owner_email() or "").strip().lower()
-    user_id = routing.user_id_for(client, email) if email else None
+    user_id, why = routing.owner_for_enqueue(client)
     if not user_id:
-        print("propriétaire inconnu (ALLOWED_EMAIL) — lecture non enfilée.")
+        print(f"{why} Lecture non enfilée.")
         return 0
     job, created = JobQueue(SupabaseJobStore(client)).enqueue_or_existing(
-        user_id, JOB_KIND, {"reason": "scan", "pending": len(pending)},
-        backend=routing.backend_for(email),
-    )  # fmt: skip
+        user_id, JOB_KIND, {"reason": "scan", "pending": len(pending)}, backend=routing.CLI
+    )
     print(f"lecture de {len(pending)} page(s) : {'enfilée' if created else 'déjà en file'}.")
     return 0
 

@@ -167,7 +167,7 @@ def daily(p: Pass, *, trigger: str = "cron", mass_rescore: bool = False) -> None
     # interrogée même si la lecture des boards a échoué.
     p.step("offers_health.py", "boards", timeout=10 * MIN, tolerated=True)
     p.step("offers_health.py", "head", timeout=10 * MIN, tolerated=True)
-    # Sans ALLOWED_EMAIL, l'enfilement se saute de lui-même (exit 0).
+    # Le propriétaire vient de la base (kairo_owner_id) ; base coupée : enfilement sauté (exit 0).
     stale = ("--max-stale", "100000") if mass_rescore else ()
     p.step(*ENQUEUE, *stale, timeout=2 * MIN, tolerated=True)
     # Classement de tous les comptes (docs/RANKING.md) : même après un échec, un scan partiel

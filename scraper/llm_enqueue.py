@@ -89,14 +89,20 @@ def main() -> None:
     # Configuration manquante = enfilement SAUTÉ avec un message, jamais un run rouge
     # (la CI appelle ce script après l'ingestion : les offres restent NULL, rattrapées
     # par nightly_update.sh) — exit 0.
-    email = (args.user or routing.owner_email() or "").strip().lower()
-    if not email:
-        print("propriétaire inconnu (ALLOWED_EMAIL absent) — enfilement sauté, rien à faire.")
-        return
-    user_id = routing.user_id_for(client, email)
-    if not user_id:
-        print(f"utilisateur {email} inconnu dans auth.users (vue kairo_users) — enfilement sauté.")
-        return
+    email = (args.user or "").strip().lower()
+    if email:
+        user_id = routing.user_id_for(client, email)
+        if not user_id:
+            print(f"utilisateur {email} inconnu dans auth.users (vue kairo_users) — sauté.")
+            return
+        backend = routing.backend_for(email)
+    else:
+        # Le propriétaire, tel que le dit la base : Railway n'a pas ALLOWED_EMAIL.
+        user_id, why = routing.owner_for_enqueue(client)
+        if not user_id:
+            print(f"{why} Rien à faire.")
+            return
+        email, backend = "le propriétaire", routing.CLI
 
     if args.list:
         for job in queue.recent(user_id, limit=10):
@@ -116,9 +122,7 @@ def main() -> None:
             print("Aucune offre sans score — rien à enfiler.")
             return
     payload = build_payload(args, unscored)
-    job, created = queue.enqueue_or_existing(
-        user_id, args.kind, payload, backend=routing.backend_for(email)
-    )
+    job, created = queue.enqueue_or_existing(user_id, args.kind, payload, backend=backend)
     print(
         f"job {job.kind} pour {email} : {job.status} ({job.backend}) — "
         + ("enfilé." if created else "déjà ouvert, rien de nouveau.")
