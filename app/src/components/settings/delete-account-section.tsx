@@ -11,7 +11,8 @@ import { AccountExportButton } from "@/components/billing/account-export-button"
 
 const sameAddress = (typed: string, email: string) => typed.trim().toLowerCase() === email.trim().toLowerCase();
 
-export function DeleteAccountSection({ email }: { email: string | null }) {
+/** `compact` (page d'abonnement) : fermée, la section n'est qu'un lien. */
+export function DeleteAccountSection({ email, compact = false }: { email: string | null; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,6 +50,14 @@ export function DeleteAccountSection({ email }: { email: string | null }) {
       return;
     }
     window.location.assign("/login?compte=supprime");
+  }
+
+  if (compact && !open) {
+    return (
+      <button type="button" className="paywall-link" onClick={start}>
+        Supprimer le compte…
+      </button>
+    );
   }
 
   return (

@@ -1,0 +1,141 @@
+/* ==========================================================================
+   Entrée : la connexion et l'abonnement (docs/plans/entree-hero.md, choix du 14 et du 15/12).
+   .eh-abo : le formulaire à gauche, le panneau « Aujourd'hui » à droite. Rien n'y bouge :
+   aucune animation, donc rien à couper sous prefers-reduced-motion.
+   ========================================================================== */
+
+.onb-entry:has(.eh) { position: relative; isolation: isolate; overflow: clip; }
+/* Le bloc ne fait pas de boîte : ses enfants se rangent dans la grille de la page. */
+.eh { display: contents; }
+
+.eh-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.eh-step { margin: 0; font-size: 1.2rem; color: var(--ink-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eh-title { margin: 0; font-weight: 600; letter-spacing: -0.045em; line-height: 0.98; }
+.eh-demo {
+  margin: 0; font-size: 1.1rem; letter-spacing: 0.02em; color: oklch(92% 0.02 274 / 0.82);
+  padding: 4px 10px; border-radius: 999px; background: rgb(6 8 24 / 0.78); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.onb-entry:has(.eh) .login-card h1 { font-size: 2.8rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+.onb-entry:has(.eh) .login-lede { font-size: 1.35rem; }
+/* Le pied légal sur deux lignes : des écarts, pas de point qui se retrouve seul en début de ligne. */
+.onb-entry:has(.eh) .legal-footer { gap: 2px 14px; justify-content: flex-start; }
+.onb-entry:has(.eh) .legal-footer .sep { display: none; }
+
+/* ---------- Le panneau à droite ---------- */
+.onb-entry:has(.eh-abo) { background: oklch(12.5% 0.012 274); }
+.onb-entry:has(.eh-abo) .onb-entry-grid {
+  width: 100%; height: 100dvh; min-height: 0; padding: 20px; gap: 0 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-areas: "head panel" "form panel";
+  align-items: stretch; justify-content: stretch;
+}
+.eh-abo .eh-head { grid-area: head; padding: 0 clamp(8px, 2.4vw, 36px); }
+.onb-entry:has(.eh-abo) .login-wrap {
+  grid-area: form; align-self: center; justify-self: center; width: min(400px, 100%); padding: 0;
+  max-height: 100%; overflow: auto; scrollbar-width: none;
+}
+/* Le formulaire posé sur la page : plus de cadre autour, des écarts serrés pour tenir sur un écran. */
+.onb-entry:has(.eh-abo) .login-card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; overflow: visible; gap: 14px; }
+.onb-entry:has(.eh-abo) .login-card h1 { font-size: 3rem; margin-top: 0; }
+.onb-entry:has(.eh-abo) .login-lede { margin-top: 6px; }
+
+.paywall-legal { font-size: 1.15rem; color: var(--ink-3); line-height: 1.5; }
+.paywall-legal summary { cursor: pointer; list-style: none; }
+.paywall-legal summary::-webkit-details-marker { display: none; }
+.paywall-legal summary span { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.paywall-legal .login-hint { margin-top: 8px; }
+.paywall-account-compact { gap: 6px; padding-top: 12px; }
+.paywall-account-links { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+/* Boutons et liens sur la même ligne : même boîte, même base. */
+.paywall-account-links > :is(a, button) { display: inline-flex; align-items: center; margin: 0; line-height: 1.5; }
+.paywall-account-links > .set-sect { flex-basis: 100%; }
+.paywall-link {
+  padding: 0; border: 0; background: none; font: inherit; font-size: 1.2rem; color: var(--ink-2); cursor: pointer;
+  text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 3px;
+  min-height: 24px; white-space: nowrap;
+}
+.paywall-link:hover { color: var(--ink); }
+.paywall-link:disabled { cursor: default; opacity: 0.7; }
+
+.eh-panel {
+  grid-area: panel; position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; min-height: 0; border-radius: 26px;
+  background:
+    radial-gradient(70% 50% at 88% 0%, oklch(46% 0.13 274 / 0.55), transparent 70%),
+    radial-gradient(55% 40% at 0% 100%, oklch(72% 0.1 75 / 0.13), transparent 72%),
+    radial-gradient(90% 70% at 40% 60%, oklch(22% 0.07 274), transparent 80%),
+    oklch(14.5% 0.03 274);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+/* Le grain du panneau : un bruit fixe (SVG), pas une trame. */
+.eh-panel::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0.32; mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.eh-abo-copy { position: relative; z-index: 1; padding: clamp(28px, 3.6vw, 56px) clamp(28px, 3.6vw, 56px) 0; }
+.eh-abo .eh-title { font-size: clamp(3.8rem, 0.6rem + 3.6vw, 6.8rem); color: oklch(98% 0.01 274); }
+.eh-abo-lede { margin: 14px 0 0; max-width: 40ch; font-size: 1.5rem; line-height: 1.45; color: oklch(90% 0.02 274 / 0.78); text-wrap: pretty; }
+.eh-abo-stage { position: relative; z-index: 1; flex: 1; min-height: 0; margin-top: clamp(22px, 3.4vh, 40px); }
+/* La fenêtre part de la marge et file sous les bords droit et bas du panneau. */
+.eh-abo-stage > .eh-win { position: absolute; top: 0; bottom: 0; left: clamp(28px, 3.6vw, 56px); right: 0; }
+.eh-panel > .eh-demo { position: absolute; z-index: 2; right: 16px; bottom: 14px; }
+
+/* L'écran « Aujourd'hui » */
+.eh-win {
+  overflow: hidden; border-radius: 14px 0 0 0; pointer-events: none; user-select: none;
+  display: grid; grid-template-columns: 118px minmax(0, 1fr); background: var(--bg-app);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.09),
+    0 -10px 40px -10px rgb(2 4 18 / 0.5), 0 40px 80px -24px rgb(2 4 18 / 0.8);
+}
+.eh-app-side { display: grid; align-content: start; gap: 2px; padding: 16px 10px; background: var(--bg-side); border-right: 1px solid var(--line-soft); }
+.eh-app-side > svg { margin: 0 8px 12px; }
+.eh-app-nav { padding: 6px 8px; border-radius: 7px; font-size: 1.2rem; color: var(--ink-3); white-space: nowrap; }
+.eh-app-nav[data-on] { background: var(--bg-inset); color: var(--ink); }
+.eh-app-main { min-width: 0; padding: 16px 0 0 18px; }
+.eh-app-head { margin: 0 0 14px; font-size: 1.9rem; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); }
+.eh-app-cols { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.eh-app-col { display: grid; gap: 12px; min-width: 0; }
+.eh-app-col + .eh-app-col { margin-right: 18px; }
+.eh-app-card { background: var(--bg-panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px 4px; min-width: 0; }
+.eh-app-h { margin: 0 0 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.eh-app-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.eh-app-body { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.eh-app-body b { font-size: 1.25rem; font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eh-app-body > span { font-size: 1.1rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eh-app-when { flex: none; min-width: 30px; text-align: right; font-size: 1.15rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.eh-app-state { flex: none; padding: 3px 9px; border-radius: 999px; font-size: 1.1rem; color: var(--ink-2); background: var(--bg-inset); }
+.eh-app-state[data-ok] { color: oklch(80% 0.13 152); background: oklch(60% 0.13 152 / 0.16); }
+
+/* ---------- Écrans d'ordinateur bas (1280×800) : on resserre sans rien retirer ---------- */
+@media (min-width: 961px) and (max-height: 820px) {
+  .onb-entry:has(.eh-abo) .login-card { gap: 11px; }
+  .onb-entry:has(.eh-abo) .login-card h1 { font-size: 2.6rem; }
+  .onb-entry:has(.eh-abo) .paywall-plan { min-height: 44px; padding-block: 8px; }
+  .eh-abo-copy { padding-top: 30px; }
+  .eh-abo .eh-title { font-size: clamp(3.6rem, 0.6rem + 3.2vw, 5.6rem); }
+}
+
+/* ---------- Téléphone ---------- */
+@media (max-width: 960px) {
+  .eh-step { font-size: 1.1rem; }
+
+  /* Connexion et abonnement : la carte d'abord (titre et bouton dans le premier écran), le panneau ensuite. */
+  .onb-entry:has(.eh-abo) .onb-entry-grid {
+    height: auto; min-height: 0; padding: 10px; gap: 0;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto;
+    grid-template-areas: "head" "form" "panel";
+  }
+  .eh-abo .eh-head { padding: 6px 6px 18px; }
+  .onb-entry:has(.eh-abo) .login-wrap { width: 100%; max-height: none; overflow: visible; padding: 4px 8px 32px; }
+  .onb-entry:has(.eh-abo) .login-card h1 { font-size: 2.6rem; }
+  .eh-panel { height: 460px; flex: none; border-radius: 20px; }
+  .eh-abo-copy { padding: 24px 22px 0; }
+  .eh-abo .eh-title { font-size: 3.4rem; }
+  .eh-abo-lede { font-size: 1.35rem; }
+  .eh-abo-stage { margin-top: 20px; }
+  .eh-abo-stage > .eh-win { left: 22px; right: auto; width: max(640px, 100% - 22px); }
+  .eh-panel > .eh-demo { right: 12px; bottom: 12px; }
+}
