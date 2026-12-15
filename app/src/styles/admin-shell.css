@@ -66,7 +66,25 @@
 }
 @media (max-width: 640px) {
   .adm-shell > .adm-wrap { padding-bottom: calc(var(--adm-bar-h) + env(safe-area-inset-bottom, 0px) + 32px); }
+  /* Un élément atteint au clavier défile au-dessus de la barre du bas, jamais dessous. */
+  html:has(.adm-shell) { scroll-padding-bottom: calc(var(--adm-bar-h) + env(safe-area-inset-bottom, 0px) + 8px); }
 }
+
+/* Accessibilité (finition 3). Le lien d'évitement : premier arrêt de la tabulation, caché tant qu'il n'a pas
+   le focus, au-dessus de la barre quand il l'a. Il mène à la colonne (`tabindex="-1"`, sans anneau : c'est
+   un point de départ, pas une commande). */
+.adm-skip {
+  position: fixed; z-index: var(--z-toast); top: 8px; left: 8px; padding: 10px 14px; border-radius: var(--r-3);
+  background: var(--bg-raised); color: var(--ink); font-weight: 500; text-decoration: none;
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.adm-skip:not(:focus) {
+  clip-path: inset(50%); width: 1px; height: 1px; padding: 0; overflow: hidden; white-space: nowrap; outline: none;
+}
+.adm-shell > .adm-wrap:focus, .adm-shell main h1[tabindex="-1"]:focus { outline: none; }
+/* Rappel de touche et initiales : dessinés, pas écrits (le nom lu d'un bouton contient son libellé visible, WCAG 2.5.3). */
+.adm-row.apal-open kbd[data-keys]::before { content: attr(data-keys); }
+.adm-me .avatar[data-initials]::before { content: attr(data-initials); }
 
 /* En-tête d'une page : une rangée (titre, actions), puis la phrase-relevé. */
 .adm-head.adm-pagehead { display: flex; align-items: baseline; gap: 14px; min-width: 0; min-height: 34px; padding: 20px 0 4px; }

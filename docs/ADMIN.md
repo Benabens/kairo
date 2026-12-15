@@ -82,9 +82,10 @@ est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF
   Argent, IA, Santé, suPport, Journal ; G s'oublie après 1,5 s) · « ? » ouvre la liste dans la palette. Aucun n'agit
   pendant une saisie ni quand la palette ou une feuille est ouverte.
 - **Accessibilité** : `<nav aria-label="Sections de l'administration">`, `aria-current="page"` sur la section
-  courante, ordre de tabulation = ordre de lecture (marque, recherche, sections et ancres, retour, compte, repli, puis
-  la page), focus visible partout, contrastes ≥ 4,5 dans les deux thèmes. `aria-keyshortcuts` ne porte que ⌘K et
-  ⌘\ : l'attribut ne sait pas dire une suite de touches (« G V » y voudrait dire G ou V), la bulle et « ? » la disent.
+  courante, ordre de tabulation = ordre de lecture (« Aller au contenu », marque, recherche, sections et ancres,
+  retour, compte, repli, puis la page), focus visible partout, contrastes ≥ 4,5 dans les deux thèmes.
+  `aria-keyshortcuts` ne porte que ⌘K et ⌘\ : l'attribut ne sait pas dire une suite de touches (« G V » y voudrait
+  dire G ou V), la bulle et « ? » la disent. Le détail et ses règles : « Points de rupture, clavier et accessibilité ».
 - **« Vue lecture seule ouverte »** : le bandeau est rendu par la mise en page au-dessus du titre, dans la colonne de
   contenu, jamais dans la barre.
 - **En-tête de page** : `components/admin/admin-page-head.tsx` (titre, sous-titre, ⌘K au téléphone).
@@ -104,6 +105,45 @@ est unique et pur : `lib/admin/nav.ts` (`ADMIN_NAV`, sept entrées ; `ADMIN_HREF
 - **Clavier** : G armé, la touche suivante appartient à la barre (écoute en capture, `goChord().taken`).
 - **Banc et inventaire** : `docs/plans/admin-v3-finition-2/bench/check_motion.py`, `docs/plans/admin-v3-finition-2.md`.
 
+### Points de rupture, clavier et accessibilité (finition 3, 15/12/2026)
+
+Audit outillé (axe-core, WCAG 2.0/2.1 A et AA, plus des contrôles écrits à la main) des sept sections, de la fiche,
+de la palette, de la feuille « Plus » et du menu Compte à 390, 768, 1024 et 1440 : `docs/plans/admin-v3-finition-3.md`
+(tableau des constats), banc `docs/plans/admin-v3-finition-3/bench/check_a11y.py`.
+
+- **Points de rupture** (`styles/admin-shell.css`) : au-dessus de 920 px, barre de 216 px ou rail de 56 (repli) ;
+  de 641 à 920 px, rail seul (lignes de 44 px au doigt, chaque entrée nommée ; la bulle vient au survol et au
+  focus, pas à l'appui long) ; à 640 px et moins, barre du bas + feuille « Plus », marge du bas = barre +
+  `safe-area-inset-bottom` + 32 px ; la fiche d'un compte passe devant la barre et garde la même marge à son pied.
+  Le registre s'empile sous 788 px (`admin-comptes.css`), les tables sous 640 px (`.adm-stack`), un tableau large
+  défile dans son cadre (`.adm-wrap` : `overflow-x: clip`). Mesuré : 0 px de défilement horizontal sur chaque page à
+  chaque largeur, au zoom 200 % (1280 → 640 px CSS) et avec l'espacement du texte de WCAG 1.4.12.
+- **Clavier** : « Aller au contenu » est le premier arrêt (visible au focus, mène à `#adm-contenu`, la colonne,
+  `tabindex="-1"`). Changer de section sans lien de la barre (G puis lettre, la palette, la feuille) laisse le focus
+  perdu : il va au `h1` de la page arrivée (`useFocusAfterNav`, `components/admin/admin-sidebar-hooks.ts`), jamais au
+  titre d'un squelette ; un focus posé par la personne ne bouge pas. Palette, feuille « Plus » : modales nommées,
+  focus piégé (Tab et Maj+Tab), Échap ferme et rend le focus à l'origine. Menu Compte : le focus y entre, en sortir le
+  ferme, Échap rend le focus au compte. Confirmation d'un geste (Santé, Support) : ouverte au clavier, Échap replie et
+  rend le focus au bouton.
+- **Raccourcis d'une lettre (WCAG 2.1.4)** : `G` + lettre, `J` / `K` du registre et `?` ne jouent jamais dans un
+  champ (`typingIn`), fenêtre ouverte, ni avec ⌘ / Ctrl / Alt ; « ? » les liste ; « ? » désarme un `G` armé. Ils ne
+  se coupent pas : le critère accepte « actifs seulement hors saisie ».
+- **Noms lus** : le nom d'un élément contient son libellé visible (WCAG 2.5.3). Une entrée et sa pastille sont
+  séparées par une espace (« Argent 1 » visible, « Argent, 1 paiement refusé » lu, `entryName`) ; le rappel `⌘K` et
+  les initiales du compte sont dessinés en CSS (`content: attr(data-keys)`, `attr(data-initials)`), pas écrits dans
+  le bouton. Une pastille affiche « 99+ » au-delà de 99 (`badgeFigure`), le nom lu garde le nombre exact.
+- **Contrastes** : tout texte visible ≥ 4,5:1 (minimum mesuré 4,91 en sombre, 4,82 en clair), anneau de focus
+  `--accent` ≥ 5,1:1 sur chaque fond, bord de champ `--field-line` ≥ 3,38:1. `--ink-4` (token global) ne donne que
+  4,16:1 sur `--bg-raised` : l'admin ne l'utilise pas sur ce fond (libellés du registre empilé en `--ink-3`).
+- **Règles pour la suite** : pas de texte dans un bouton nommé par `aria-label` qui ne soit pas dans ce nom ; un
+  changement de section par programme passe par `router.push` (le focus suit tout seul) ; un nouveau raccourci d'une
+  lettre passe par `typingIn` et va dans `shortcutList` ; une nouvelle fenêtre = `role="dialog"`, `aria-modal`, focus
+  piégé, Échap qui rend le focus ; rejouer `check_a11y.py` (0 violation axe sérieuse ou critique).
+- **Restes notés (mineurs)** : cibles entre 24 et 44 px dans les listes au téléphone (conformes à 2.5.8 par leur
+  espacement, la ligne du registre répond entière), texte de 11 à 11,9 px (tailles des tokens), tableaux d'Argent,
+  d'IA et de Santé sans légende propre (le titre de section les précède), `<aside>` de la fiche sans nom, fond des
+  modales non `inert` (`aria-modal` + piège suffisent).
+
 ### Budget d'appels (mesuré sur le banc le 14/12, `rpc/admin_*` par chargement entier)
 
 Les deux colonnes sont mesurées, pas relues dans le code : « avant » sur une copie de main (24e3da81) avec
@@ -113,7 +153,7 @@ La mise en page lit `admin_overview()` une fois par rendu, sous `cache()` de Rea
 `lib/admin/server.ts`) : la barre et la page qui s'en sert partagent la même lecture. Jamais `admin_health` dans la
 mise en page.
 
-| Page | Avant (main, onglets) | Après (barre) | Lus |
+| Page | Avant la barre (mesure du 14/12) | Avec la barre | Lus |
 |---|---|---|---|
 | Vue d'ensemble | 3 | 3 | `admin_overview`, `admin_accounts`, `admin_jobs_health` |
 | Comptes | 3 | 3 | `admin_overview`, `admin_accounts`, `admin_accounts_money` (le journal n'y est plus lu) |
@@ -141,7 +181,7 @@ mise en page.
 
 Sept sections, un segment d'URL chacune (adresses dans `lib/admin/nav.ts › ADMIN_HREF`).
 
-**Vue d'ensemble** (`/admin`, lot 1 de l'admin v2, 11/12/2026 ; « Ce matin » jusqu'à l'admin v3) : une phrase-relevé (ce qui est rouge, puis ce qui a
+**Vue d'ensemble** (`/admin`, première entrée de la barre) : une phrase-relevé (ce qui est rouge, puis ce qui a
 bougé depuis l'instantané d'hier), la file « À traiter » (paiements refusés → fiche ; travaux d'IA en échec ou
 bloqués → « Rejouer » ; panne de la sentinelle ; dépense d'IA proche du plafond ; offerts qui finissent sous
 7 jours → fiche ; scan en retard ; mode sobre) et quatre chiffres (revenu mensuel, abonnés payants, inscrits sur
@@ -151,8 +191,6 @@ d'`admin_accounts` et `admin_jobs_health`, lus dans le même `Promise.all` (nomb
 ligne) ; ce que les listes ne nomment pas tient dans une ligne « N autres ». Limites connues, sans migration :
 les inscrits « depuis hier » sont la différence nette du nombre de comptes ; les listes ne savent pas qui est un
 compte interne ; un offert à 100 % de remise n'est que compté. Support : un lien vers la page Support, pas de table.
-
-**Comptes** : le registre du lot 2 (ci-dessous). **Argent** et **IA** : refaits au lot 3 (ci-dessous). **Santé** : refaite au lot 4.
 
 **Santé** (`/admin/sante`, lot 4, 11/12/2026) : une phrase-relevé (ce qui est à regarder, dans l'ordre de la page),
 puis **Tâches du jour** (recherche d'offres, passes de la journée, résumé du matin, sauvegarde, veille des modèles,
@@ -210,10 +248,10 @@ entre) ; « Inactifs 14 j » = abonnement en cours sans activité depuis 14 jour
 n'est pas répété dans la colonne Signal : la colonne Abonnement le dit déjà. Clavier : j / k parcourent, Entrée
 ouvre la fiche, Échap la ferme et rend le focus à la ligne. Règles pures : `lib/admin/accounts.ts` (testées
 dans `lib/__tests__/admin-accounts.test.mts`), styles : `styles/admin-comptes.css`.
-Appels : `admin_accounts` + `admin_accounts_money` (246) + `admin_audit_recent` en un `Promise.all`, aucun
-appel à Stripe ; sans la 246, le revenu affiche « — » avec une phrase qui le dit.
+Appels : `admin_accounts` + `admin_accounts_money` (246) en un `Promise.all` (plus la vue d'ensemble de la mise en
+page), aucun appel à Stripe ; sans la 246, le revenu affiche « — » avec une phrase qui le dit.
 
-**À surveiller** : travaux d'IA en échec depuis 14 jours ou bloqués (en cours depuis plus de 20 min, 7 h pour le CLI
+**Travaux à reprendre** (dans IA) : travaux d'IA en échec depuis 14 jours ou bloqués (en cours depuis plus de 20 min, 7 h pour le CLI
 Claude du Mac, ou en file plus d'une heure après leur heure prévue), avec « Rejouer » : le travail repart en file, essais remis à zéro,
 erreur effacée (`admin_job_replay`). Le worker le prend à son prochain passage.
 
@@ -237,7 +275,7 @@ serveur de lecture quand on l'ouvre depuis la liste.
 - Aucune page ne lit Stripe à l'affichage (miroir du webhook, 245 à 247) ; seule l'ouverture du « Détail des
   paiements » (Argent) et les gestes sur un abonnement l'appellent. Sans clé Stripe, la page le dit.
 
-### Données de l'admin v2 (migration 245, couche données, appliquée en prod le 11/12)
+### Données de l'admin (migration 245, couche données, appliquée en prod le 11/12)
 
 Lue par la Vue d'ensemble (ci-dessus), la barre et IA / Santé ; tout passe par `admin_overview()`, qui garde les
 clés de la 241 et en ajoute : `morning` (instantanés J-1 et J-30, variations), `money` (MRR, MRR du 1er,
@@ -490,6 +528,12 @@ Claude (MCP) peut rester visible 5 min. Une personne suspendue qui supprime son 
   d'appels par page, lecture ratée en retirant le droit d'exécuter une fonction puis en le rendant, vide en effaçant
   les données du banc, en dernier ; `KAIRO_STATES_PHASES` choisit les étapes ; captures dans
   `docs/plans/admin-v3-finition-1/`). Tests purs : `admin-core`, `admin-nav`, `admin-accounts`.
+- Responsive et accessibilité (admin v3, finition 3) : le même banc avec `KAIRO_SIM_TRACE=1` et
+  `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-v3-finition-3/bench/check_a11y.py` (axe-core lu dans `KAIRO_AXE_JS`, hors du
+  dépôt : `npm i axe-core@4` dans un dossier temporaire ; sans lui, seuls les contrôles écrits à la main tournent).
+  Sept sections et la fiche à 390, 768, 1024 et 1440 ; palette, feuille, menu, confirmation ; clavier, zoom 200 %,
+  espacement du texte, couleurs forcées, contrastes des deux thèmes ; `KAIRO_A11Y_PHASES` choisit les étapes,
+  `KAIRO_A11Y_SHOTS=1` prend les captures (webp ≤ 300 Ko dans `docs/plans/admin-v3-finition-3/`).
 - Pli des travaux (IA et Santé) : le même banc avec `KAIRO_BENCH_EXTRA=$PWD/docs/plans/admin-ia-deps/jobs_fold_check.py`.
 - Santé et ⌘K : `docs/plans/admin-lot-4/bench/run.sh` (même banc, données de santé inventées ; Playwright sans fenêtre
   1440 et 390 : débordement, console, interrupteur et rejouer de bout en bout, parcours clavier de la palette, focus

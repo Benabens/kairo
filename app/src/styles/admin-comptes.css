@@ -300,7 +300,7 @@
 @media (max-width: 639px) {
   .acc-panel { width: 100%; border-left: 0; box-shadow: none; }
   .acc-panel-head { padding: 14px 16px 10px; }
-  .acc-panel-body { padding: 0 16px 24px; }
+  .acc-panel-body { padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); } /* la fin de la fiche au-dessus du trait de geste */
 }
 
 /* 719 px de colonne : 787 px d'écran avec le rail (imposé sous 921 px), 719 sans barre (640 px et moins). */
@@ -357,7 +357,8 @@
   .acc-row > td { font-size: 1.15rem; color: var(--ink-3); }
   .acc-row > .acc-col-adresse { font-size: 1.35rem; }
   .acc-col-abonnement, .acc-col-activite, .acc-col-ia, .acc-col-revenu, .acc-col-signal { width: auto; }
-  .acc-m-label { display: inline; color: var(--ink-4); }
+  /* --ink-3, pas --ink-4 : sur la ligne ouverte (--bg-raised), --ink-4 ne donne que 4,16:1 (token global, noté pour Ben). */
+  .acc-m-label { display: inline; color: var(--ink-3); }
   .acc-keys { display: none; }
   .acc-close kbd { display: none; }
 }

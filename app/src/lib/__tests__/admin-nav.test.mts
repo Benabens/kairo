@@ -352,3 +352,19 @@ describe("le repli se garde à part de celui de l'app", () => {
     assert.equal(dataset.adminSide, undefined);
   });
 });
+
+describe("pastille en chiffre : ce qui s'affiche, et ce qui se lit (admin v3, finition 3)", () => {
+  it("jusqu'à 99, le nombre tel quel", () => {
+    assert.equal(nav.badgeFigure(1), "1");
+    assert.equal(nav.badgeFigure(17), "17");
+    assert.equal(nav.badgeFigure(99), "99");
+  });
+  it("au-delà, « 99+ » : la pastille garde sa largeur", () => {
+    assert.equal(nav.badgeFigure(100), "99+");
+    assert.equal(nav.badgeFigure(1234), "99+");
+  });
+  it("le nom lu garde le nombre exact, jamais « 99+ »", () => {
+    const argent = ADMIN_NAV.find((e) => e.key === "argent")!;
+    assert.equal(nav.entryName(argent, { kind: "count", count: 120, text: "120 paiements refusés" }), "Argent, 120 paiements refusés");
+  });
+});
