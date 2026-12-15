@@ -31,6 +31,11 @@ def groups_in(page: str, obj: dict | None = None) -> list[str]:
         "Women remain underrepresented across many scientific research disciplines.",
         "Open to all students: étudiants et étudiantes sont les bienvenus.",
         "Applicants may be male or female.",
+        "Le programme est ouvert aux étudiantes et étudiants de bachelor.",
+        "Les étudiantes et les étudiants de 3e année peuvent postuler.",
+        "Il s'adresse aux étudiantes ou étudiants de l'EPFL.",
+        "Les chercheuses et chercheurs du laboratoire encadrent le projet.",
+        "Ouvert aux étudiant·e·s et aux étudiant-es de master.",
     ],
 )
 def test_une_phrase_qui_encourage_ou_accueille_tout_le_monde_n_ajoute_rien(sentence: str) -> None:

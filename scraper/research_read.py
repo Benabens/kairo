@@ -1138,6 +1138,8 @@ _INCLUSIVE_RE = re.compile(
   | \b(?:women|men|female|male)\s*(?:,|and|or|&)\s*(?:men|women|male|female|non-?binary)\b
   | \b(?:men|male)\s+and\s+(?:women|female)\b
   | [ée]tudiants?\s+(?:et|ou)\s+[ée]tudiantes | [ée]tudiant[·.(]e | femmes?\s+et\s+hommes
+  | [ée]tudiantes\s+(?:et|ou)\s+(?:les\s+|des\s+|aux\s+)?[ée]tudiants
+  | chercheuses\s+(?:et|ou)\s+(?:les\s+|des\s+)?chercheurs
   | hommes?\s+et\s+femmes | bienvenu
     """,
     re.I | re.X,
