@@ -70,12 +70,12 @@ function focusLost(): boolean {
  * n'est jamais déplacé. Rien au premier rendu.
  */
 export function useFocusAfterNav(pathname: string): void {
-  const first = useRef(true);
+  // Le chemin déjà vu, pas un drapeau « premier rendu » : en développement, React rejoue l'effet au montage
+  // (Strict Mode) et le second passage passerait pour une navigation.
+  const seen = useRef(pathname);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (seen.current === pathname) return;
+    seen.current = pathname;
     const wrap = document.querySelector(".adm-shell > .adm-wrap");
     if (!wrap) return;
     let done = false;
