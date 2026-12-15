@@ -254,11 +254,6 @@ const legalPaths = (prefix: "" | "/fr") =>
     cgu: `${prefix}/legal/cgu`,
     privacy: `${prefix}/legal/confidentialite`,
     cookies: `${prefix}/legal/cookies`,
-    /**
-     * Confidentialité de l'extension Chrome du copilote (lien de sa fiche du Chrome Web Store) :
-     * le copilote est retiré (02/12/2026), la page reste tant que la fiche du Store est en ligne.
-     */
-    extension: `${prefix}/legal/extension`,
   }) as const;
 
 /** Les pages en français : celles de l'app (interface française). */
@@ -272,7 +267,6 @@ export const LEGAL_LINKS = [
   { href: LEGAL_PATHS.cgv, label: "CGV" },
   { href: LEGAL_PATHS.privacy, label: "Confidentialité" },
   { href: LEGAL_PATHS.cookies, label: "Cookies" },
-  { href: LEGAL_PATHS.extension, label: "Extension Chrome" },
 ] as const;
 
 export const LEGAL_LINKS_EN = [
@@ -281,7 +275,6 @@ export const LEGAL_LINKS_EN = [
   { href: LEGAL_PATHS_EN.cgv, label: "Terms of sale" },
   { href: LEGAL_PATHS_EN.privacy, label: "Privacy" },
   { href: LEGAL_PATHS_EN.cookies, label: "Cookies" },
-  { href: LEGAL_PATHS_EN.extension, label: "Chrome extension" },
 ] as const;
 
 /** La même page dans l'autre langue (`/legal/x` ↔ `/fr/legal/x`). */
