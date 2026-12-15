@@ -46,11 +46,6 @@ export default function ConfidentialitePage() {
             send it to the employer you chose. Basis: performance of the contract.
           </li>
           <li>
-            <b>Kairo Chrome extension</b> — if you install it, it reads the questions of the application form you
-            are filling in and writes your answers into it; details are on the{" "}
-            <Link href={LEGAL_PATHS_EN.extension}>extension page</Link>. Basis: performance of the contract.
-          </li>
-          <li>
             <b>Sensitive answers in a file</b> — some listings ask optional questions (disability, origin, gender,
             veteran status). Only you decide whether to answer; the answer is passed on only to the employer
             concerned, is never sent to an AI and never appears in any log. Basis: your explicit consent, which you

@@ -75,7 +75,7 @@ describe("pages légales", () => {
 
   it("n'affichent l'adresse et le nom complet que là où la loi les exige (vie privée de l'éditeur)", () => {
     // Mentions légales et CGV seulement ; les autres pages renvoient vers les mentions légales.
-    for (const slug of ["cgu", "confidentialite", "extension", "cookies"]) {
+    for (const slug of ["cgu", "confidentialite", "cookies"]) {
       const src = page(slug);
       assert.ok(!src.includes("EDITOR.address"), `${slug} : pas d'adresse`);
       assert.ok(!src.includes("EDITOR.legalName"), `${slug} : pas de nom complet`);
@@ -162,18 +162,10 @@ describe("pages légales", () => {
     assert.match(page("cookies"), /strictement nécessaires/);
   });
 
-  it("l'extension Chrome a sa page : ce qu'elle lit, à qui elle transmet, ce qu'elle ne fait jamais (fiche du Chrome Web Store)", () => {
-    const ext = page("extension");
-    assert.match(ext, /ne lit ni votre historique de navigation/);
-    assert.match(ext, /Aucune donnée n&apos;est vendue/);
-    assert.match(ext, /Limited Use/);
-    // Les quatre classes de réponses qui ne passaient jamais par un modèle (ancien scraper/apply/fill.py).
-    assert.match(ext, /droit au travail, l&apos;identité, les questions démographiques facultatives, vos résultats\s+scolaires et vos consentements ne sont jamais envoyées à une IA/);
-    assert.match(ext, /le bouton final reste le vôtre/);
-    assert.match(ext, /Contourner une protection anti-robot/);
-    // Chaque autorisation du manifeste publié (activeTab, scripting, sidePanel, storage) y est justifiée.
-    for (const said of ["Panneau latéral", "Stockage", "Onglet actif et script"]) assert.ok(ext.includes(said), said);
-    assert.match(page("confidentialite"), /LEGAL_PATHS\.extension/);
+  it("la page de l'extension Chrome est retirée avec le copilote (15/12/2026)", () => {
+    assert.ok(!JSON.stringify(LEGAL_LINKS).includes("extension"));
+    assert.ok(!JSON.stringify(LEGAL_LINKS_EN).includes("extension"));
+    assert.doesNotMatch(page("confidentialite"), /LEGAL_PATHS\.extension/);
   });
 
   it("le texte de la case du paiement pointe vers les CGV et les CGU du site courant", () => {
