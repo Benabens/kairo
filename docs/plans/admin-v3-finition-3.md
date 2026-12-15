@@ -24,8 +24,8 @@ piège à focus, parcours clavier coupé, cible au doigt sous 24 px). Le reste e
 2. Tableau des constats ci-dessous, gravité, décision. **Fait.**
 3. Tests d'abord : `badgeFigure` (« 99+ ») dans `admin-nav.test.mts`, rouge puis vert. **Fait.**
 4. Corrections (le sérieux seulement). **Fait.**
-5. Banc « après », bancs existants, captures, `design-critique`. **En cours.**
-6. Docs (ADMIN, CHANTIERS, CLAUDE, REGLES), revue du diff, `prelaunch`, PR. **À faire.**
+5. Banc « après », bancs existants, captures, `design-critique`. **Fait** (15/12).
+6. Docs (ADMIN, CHANTIERS, CLAUDE, REGLES, DESIGN), revue du diff (`mp-code-review`), `prelaunch`, PR. **Fait** (15/12).
 
 ## L'outil
 
@@ -81,6 +81,30 @@ sans effet sur la tâche). Décision : **corrigé** ici, ou **noté** (pour Ben,
 - `styles/admin-shell.css` : le lien d'évitement (aucune animation), `::before` du rappel de touche et des initiales,
   pas d'anneau sur la colonne ni sur un `h1` qui reçoit le focus par programme.
 - `styles/admin-comptes.css` : `.acc-m-label` en `--ink-3` ; marge `safe-area` au pied de la fiche au téléphone.
+- `styles/admin-shell.css` (Web Interface Guidelines, après coup) : au téléphone, `scroll-padding-bottom` = barre du bas +
+  `safe-area` : un élément atteint au clavier défile au-dessus de la barre, jamais dessous.
+- Reprise n° 5 : `--adm-pulse` écrit dans `DESIGN.md` § Motion (boucle propre à l'admin, gardée hors de `tokens.css`).
+- Reprise n° 7 (trois façons de dire « sans trajet ») : laissée. Ce sont trois portées distinctes (`<html>` avant la première
+  image, un élément, la feuille ouverte au clavier) ; les fondre touche au banc du mouvement sans gain pour la personne.
+- Relecture (`mp-code-review`) : `useFocusAfterNav` compare au chemin déjà vu (le double effet du Strict Mode passait pour
+  une navigation en développement) ; garde-fou du banc en `grep -F`, sur `.next/server` ET `.next/static`.
+
+## Banc lui-même : un vrai défaut trouvé en route
+
+`docs/plans/admin-lot-5/bench/run.sh` passait l'environnement de l'app par `$APP_ENV` (tableau bash : seul `env` restait).
+Sans `app/.env.local` dans le worktree, c'était invisible ; celui de ce worktree (copié à sa création) pointe la prod. Le
+15/12 entre 10:03 et 10:07, l'app du banc a donc demandé quatre liens de connexion à Supabase de **prod** pour l'adresse du
+propriétaire (tous refusés, statut 500 ; aucune page atteinte, aucune écriture). Corrigé : `"${APP_ENV[@]}"`,
+`DEV_SKIP_AUTH=false` posé, garde-fou qui arrête le banc si l'app compilée ne vise pas le faux Supabase, serveur orphelin
+arrêté au nettoyage. Les journaux d'auth de prod n'ont pas pu être relus (lecture refusée par le mode auto).
+
+## design-critique (captures du banc « après »)
+
+Focus visible partout (anneau d'accent), aucun débordement au zoom 200 %, la barre du bas ne cache rien, la fiche au
+téléphone garde sa marge basse. Deux mineurs, laissés : au zoom 200 % la rangée de filtres de Comptes défile dans sa bande
+sans l'indiquer (« En per… » coupé au bord) ; à 390 « Voir comme… » de la fiche finit en ellipse (le nom lu reste entier).
+Écarts au brief assumés : tableaux sans légende propre (le titre de section les précède), fond des modales non `inert`
+(`aria-modal` + piège vérifiés), « 99+ » visible n'est pas mot pour mot dans le nom lu (au-delà de 99 seulement).
 
 Aucune migration, aucune RPC, aucun appel de plus, aucune animation, rien dans `components/shell/**` ni `tokens.css`.
 
