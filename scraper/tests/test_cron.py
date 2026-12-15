@@ -40,6 +40,7 @@ def test_daily_runs_every_step_in_order_and_exits_zero() -> None:
         "ingest.py",
         "skill_demand.py refresh",
         "research_programs.py sync",
+        "research_watch.py",
         "apply_policy.py sync",
         "apply_policy.py enqueue",
         "offers_health.py boards",
@@ -101,7 +102,7 @@ def test_the_admin_snapshot_closes_the_digest_without_turning_it_red() -> None:
 def test_tolerated_steps_never_turn_the_daily_scan_red() -> None:
     # Registre, offres mortes, enfilement : `continue-on-error` dans scrape.yml.
     tolerated = ["registry_jobs.py before-scan", "offers_health.py boards", "offers_health.py head",
-                 "llm_enqueue.py rescore", "research_programs.py sync", "apply_policy.py sync",
+                 "llm_enqueue.py rescore", "research_programs.py sync", "research_watch.py", "apply_policy.py sync",
                  "apply_policy.py enqueue", "skill_demand.py refresh"]
     run_step, calls = scripted(dict.fromkeys(tolerated, "failed"))
     assert cron.run("daily", run_step, notify=lambda *_: None) == 0

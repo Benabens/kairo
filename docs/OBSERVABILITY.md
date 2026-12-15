@@ -21,6 +21,7 @@ Le reste (Railway, Stripe, la sentinelle) y aboutit ou écrit lui-même.
 | Dépense IA à 80 % puis 100 % du plafond (`KAIRO_SPEND_CAP_USD`, 50 $) | `routing.warn_spend` : avant chaque job payant (`check_global_cap`) **et** au tour de surveillance du worker (15 min) → Sentry `kairo-workers` (`ia-spend`, un par palier et par mois) | e-mail Sentry |
 | File de jobs IA en retard (> 1 h sans être prise) | tour de surveillance de `llm_worker` (15 min), **y compris worker inactif** → Sentry (`llm-queue-late`) | e-mail Sentry |
 | Worker IA inactif (clé Anthropic absente) | `llm_worker.main` au démarrage → Sentry (`worker-inactif`) | e-mail Sentry |
+| Lecture des programmes de recherche à l'arrêt (pages en attente et aucun `research_read` `done` depuis 3 jours, ou job ouvert > 3 jours : worker du Mac éteint) | `scraper/research_watch.py`, étape du scan quotidien après `research_programs.py sync` (seuil : `KAIRO_RESEARCH_READ_ALERT_DAYS`) → Sentry `kairo-workers` (`research-read-silent` / `research-read-stuck`) | e-mail Sentry |
 
 Les e-mails Sentry partent vers l'adresse du compte Sentry de Ben ; ceux de Kairo ops vers
 `KAIRO_ALERT_TO`. Règles d'alerte (identiques sur les trois projets) : « nouvelle erreur,
