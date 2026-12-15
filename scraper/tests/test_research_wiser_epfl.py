@@ -99,17 +99,12 @@ def test_le_public_restreint_ne_rend_jamais_eligible_a_lui_seul() -> None:
     assert verdict.status == el.A_VERIFIER
 
 
-def test_un_genre_inconnu_reste_jete() -> None:
+def test_un_genre_inconnu_reste_jete_seul_le_filet_cite_la_page() -> None:
     obj = {"conditions": [{"kind": "gender", "quote": FEMALE, "names": []}]}
     reading = read(obj)
-    assert reading.conditions == []
     assert any("genre inconnu" in d for d in reading.dropped)
-
-
-def test_une_citation_absente_de_la_page_est_jetee() -> None:
-    obj = {"conditions": [{"kind": "restricted_group", "quote": "Women only.", "names": []}]}
-    reading = read(obj)
-    assert reading.conditions == []
+    # Le « gender » du modèle n'est jamais gardé : la seule condition est celle du code.
+    assert [c.kind for c in reading.conditions] == ["restricted_group"]
 
 
 def test_le_registre_allume_wiser_sur_la_page_officielle() -> None:
@@ -128,3 +123,41 @@ def test_le_kind_est_dans_le_prompt_et_le_schema_de_lecture() -> None:
         "restricted_group"
         in rp.SCHEMA["properties"]["conditions"]["items"]["properties"]["kind"]["enum"]
     )
+
+
+# --- Filet déterministe : le modèle oublie `restricted_group` ----------------------------------
+FORGETFUL = {
+    "conditions": [
+        {"kind": "home_institution", "quote": HOME, "names": ["EPFL"]},
+        {"kind": "study_year", "quote": FEMALE, "names": []},
+    ],
+}
+
+
+def test_le_modele_oublie_le_public_reserve_le_code_le_retrouve_dans_la_page() -> None:
+    reading = read(FORGETFUL)
+    group = [c for c in reading.conditions if c.kind == "restricted_group"]
+    assert len(group) == 1
+    quote = group[0].quote
+    assert "female" in quote and len(quote) <= rr.QUOTE_MAX
+    assert " ".join(quote.split()) in " ".join(PAGE.split())  # citation exacte de la page
+
+
+def test_modele_muet_un_compte_epfl_de_2e_annee_reste_a_verifier_jamais_eligible() -> None:
+    for obj in (FORGETFUL, {"conditions": []}):
+        verdict = el.judge(conditions(read(obj)), account())
+        assert verdict.status == el.A_VERIFIER, obj
+        assert any(g["categorie"] == "public" for g in verdict.gaps)
+
+
+def test_une_citation_inventee_du_modele_ne_masque_pas_le_filet() -> None:
+    obj = {"conditions": [{"kind": "restricted_group", "quote": "Women only.", "names": []}]}
+    reading = read(obj)
+    assert [c.kind for c in reading.conditions] == ["restricted_group"]
+    assert reading.conditions[0].quote in PAGE
+
+
+def test_le_modele_a_rendu_la_condition_le_code_n_en_ajoute_pas_une_seconde() -> None:
+    reading = read()
+    assert [c.kind for c in reading.conditions].count("restricted_group") == 1
+    assert reading.conditions[-1].quote == FEMALE

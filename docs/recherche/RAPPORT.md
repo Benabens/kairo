@@ -434,3 +434,12 @@ comptes) : scraper 54, app 57. Appel réel à OpenAlex par le client poli (26/10
   doit citer « Hold regular student status at EPFL ».
 - App : aucun changement (la fiche lit `exigence`, `statut`, `niveau`, `citation`, `note`, jamais la
   catégorie) ; test ajouté dans `eligibility.test.mts`.
+- **Filet déterministe** (`research_read.reserved_to_group`) : si la page a une phrase qui réserve le
+  programme à un public (female / women only / underrepresented / first-generation, FR : étudiantes,
+  « réservé aux femmes »…) et que le modèle n'a rendu aucune `restricted_group` (oubli, ou citation
+  jetée), le code ajoute lui-même la condition en citant cette phrase, recopiée de la page (une
+  phrase, ou sa proposition si elle dépasse `QUOTE_MAX`). Une phrase qui encourage ou accueille
+  (« encourage women to apply », « women and men », « regardless of gender », « all genders ») n'est
+  jamais une restriction. Un faux positif ne coûte qu'un « à vérifier » cité ; un oubli ferait voir
+  « éligible » à qui ne l'est pas. Tests : `test_research_restricted_group_net.py` + fin de
+  `test_research_wiser_epfl.py`. Pas de nouveau bump de `VERSION` : toujours 5, dans la même PR.
