@@ -347,6 +347,10 @@ base sont inchangés.
 - Réglages → « Notation par l'IA » : « N offres à renoter · en attente / en cours (S notées) /
   terminé / en échec · backend · tokens ».
 - `llm_enqueue.py` (CI après ingestion : `rescore --if-unscored`, ou à la main) ;
+  **enfilement du scan (15/12)** : `research_programs.py enqueue`, `apply_policy.py enqueue` et `llm_enqueue.py` sans
+  `--user` trouvent le propriétaire par la base (`routing.owner_for_enqueue` → `db.owner_id`, `kairo_owner_id()`),
+  jamais par ALLOWED_EMAIL (absente de Railway : aucune lecture `research_read` enfilée du 02/11 au 15/12) ;
+  le job part en `claude-cli`. Base coupée : message + exit 0.
   `nightly_update.sh` consomme la file (étape 0/3) avant son rescore habituel.
 
 ## Reste à décider (Ben)

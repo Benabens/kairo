@@ -106,6 +106,24 @@ def backend_for(user_email: str | None) -> str:
     return CLI if is_owner(user_email) else SDK
 
 
+def owner_for_enqueue(client) -> tuple[str | None, str]:
+    """(identifiant du propriétaire, message si on ne peut pas enfiler) pour un job du scan.
+
+    Le propriétaire est celui que dit LA BASE (`db.owner_id`, migration 030) : le scan quotidien
+    tourne sur Railway, qui n'a pas ALLOWED_EMAIL (repli seulement si la base ne le sait pas).
+    Son job va sur son abonnement (`claude-cli`), voir `backend_for`. Base coupée : (None, raison),
+    jamais une exception — l'enfilement est sauté, pas un scan rouge."""
+    import db  # import tardif : db importe routing
+
+    try:
+        owner = db.owner_id(client)
+    except db.DatabaseUnavailable as exc:
+        return None, f"{exc} — enfilement sauté."
+    if not owner:
+        return None, "propriétaire inconnu (ni kairo_owner_id ni ALLOWED_EMAIL) — enfilement sauté."
+    return owner, ""
+
+
 @dataclass(slots=True)
 class Route:
     user_email: str
