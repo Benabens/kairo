@@ -584,6 +584,52 @@ programmes:
   - chemistry
   - engineering
   enabled: true
+- id: epfl-laidlaw-scholars
+  name: Laidlaw Scholars Leadership and Research Program (EPFL)
+  institution: epfl
+  city: Lausanne
+  url: https://www.epfl.ch/education/bachelor/enhanced-learning-programs/laidlaw-scholars-leadership-and-research-program/
+  domains:
+  - cs
+  - engineering
+  - physics
+  - chemistry
+  - bio
+  - math
+  enabled: true
+  pages:
+  - https://www.epfl.ch/education/bachelor/enhanced-learning-programs/laidlaw-scholars-leadership-and-research-program/eligibility-criteria-and-application/
+- id: epfl-summer-in-the-lab
+  name: Summer in the Lab (EPFL)
+  institution: epfl
+  city: Lausanne
+  url: https://www.epfl.ch/education/bachelor/enhanced-learning-programs/summer-in-the-lab-internship-program/
+  domains:
+  - cs
+  - engineering
+  - physics
+  - chemistry
+  - bio
+  - math
+  enabled: true
+  pages:
+  - https://www.epfl.ch/education/bachelor/enhanced-learning-programs/summer-in-the-lab-internship-program/eligibility-criteria-and-application/
+- id: epfl-wiser
+  name: WISER, Women in Science and Engineering Research (EPFL)
+  institution: epfl
+  city: Lausanne
+  url: https://www.epfl.ch/education/bachelor/enhanced-learning-programs/wiser/
+  domains:
+  - cs
+  - engineering
+  - physics
+  - chemistry
+  - bio
+  - math
+  enabled: false
+  off_reason: 'réservé aux étudiantes (« female Bachelor’s students ») : Kairo n''a aucune condition de genre, un compte masculin y verrait « éligible » ; à rouvrir quand elle existe'
+  pages:
+  - https://www.epfl.ch/education/bachelor/enhanced-learning-programs/wiser/eligibility-criteria-and-application/
 - id: imperial-urop
   name: Undergraduate Research Opportunities Programme (UROP) Bursary Scheme
   institution: imperial

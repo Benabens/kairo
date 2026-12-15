@@ -11,10 +11,10 @@ Glossaire : `CONTEXT.md` › « Recherche en labo » (programme de recherche, co
   traitent comme toute offre. Pourquoi un type et pas `excellence_program` : sa lecture (conditions
   d'éligibilité, dossier académique) et son classement (éligibilité) lui sont propres, et le filtre « Type »
   de l'Inbox le sépare.
-- **Un registre curé** `scraper/research_programs.yaml` : **73 programmes réels** vérifiés un par un sur leur
-  page officielle (4 recherches parallèles, aucune ligne reprise d'une liste), **59 collectés — 29 ouverts à
+- **Un registre curé** `scraper/research_programs.yaml` : **76 programmes réels** vérifiés un par un sur leur
+  page officielle (4 recherches parallèles, aucune ligne reprise d'une liste), **61 collectés — 31 ouverts à
   tous, 30 réservés au propriétaire** (conditions du site qui interdisent la reprise, `tos_restricted`),
-  14 éteints avec leur raison (`off_reason`) ; une ligne sans `enabled: true` reste éteinte ; 88 établissements
+  15 éteints avec leur raison (`off_reason`) ; une ligne sans `enabled: true` reste éteinte ; 88 établissements
   avec leurs noms exacts. Copie pour l'app tenue par un
   témoin (`app/src/lib/fixtures/research-institutions.json`).
 - **Collecte** (scan quotidien, jamais `season`) : `run.py` pose une ligne de catalogue par programme, SANS
@@ -169,6 +169,9 @@ année, nationalité française, inscrit en Suisse. Urgent : **MPI Computer Scie
 | CH | CERN openlab Summer Student Programme | CERN | non publiée | **à vérifier** | Open to all nationalities and computing-focused (matches CS/communication systems), but only eligible once 3 years of study are completed (so 3rd y… | collecté, réservé au propriétaire (CGU) | https://openlab.cern/cern-openlab-summer-student-programme/ |
 | CH | Summer Research Program (School of Life Sciences) | EPFL | 2026-11-15 | **non éligible** | Restricted to Life Sciences fields (biology, biophysics, chemistry, bio-engineering, bioinformatics, quantitative biology); listed by EPFL as an 'i… | collecté, ouvert à tous | https://www.epfl.ch/schools/sv/education/summer-research-program/ |
 | CH | Summer@EPFL | EPFL | 2026-11-29 | **non éligible** | Explicitly excludes EPFL's own students ('this programme is only for students from other institutions'). | collecté, ouvert à tous | https://summer.epfl.ch/ |
+| CH | Laidlaw Scholars Leadership and Research Program (ajouté le 15/12) | EPFL | non lisible : la page écrit « February 20th, 2026 » (faute, programme de mai 2027) → aucune date posée | **éligible** (1re-2e année seulement) | Réservé aux étudiants EPFL de 1re ou 2e année de bachelor ; non éligible pour tout autre établissement ou une 3e année. | collecté, ouvert à tous | https://www.epfl.ch/education/bachelor/enhanced-learning-programs/laidlaw-scholars-leadership-and-research-program/ |
+| CH | Summer in the Lab (ajouté le 15/12) | EPFL | non lue (candidatures 2027 à lire au scan) | **éligible** (2e-3e année) | Réservé aux étudiants EPFL de 2e ou 3e année, moyenne ≥ 5,0/6 en fin de 1re année. | collecté, ouvert à tous | https://www.epfl.ch/education/bachelor/enhanced-learning-programs/summer-in-the-lab-internship-program/ |
+| CH | WISER (ajouté le 15/12) | EPFL | 10/01/2027 (page) | non jugeable | « female Bachelor’s students », 2e-3e année EPFL : Kairo n'a pas de condition de genre. | éteint : réservé aux étudiantes, aucune condition de genre dans Kairo | — |
 | CH | Amgen Scholars Program | ETH Zurich | 2027-02-01 | **éligible** | Switzerland is a Bologna Process country and the eligibility rule is institution-agnostic (any European university), so a 2nd-year EPFL bachelor st… | collecté, réservé au propriétaire (CGU) | https://ethz.ch/en/studies/non-degree-courses/summer-offers/summer-projects/amgen-scholars.html |
 | CH | ETH Student Summer Research Fellowship (SSRF) | ETH Zurich | 2026-12-16 | **éligible** | French nationality and non-ETH enrolment are fine; eligible once 2 years of the CS/communication-systems bachelor are completed (so from 3rd year). | collecté, réservé au propriétaire (CGU) | https://inf.ethz.ch/studies/summer-research-fellowship/how-to-apply.html |
 | CH | PSI Summer Student Programme | Paul Scherrer Institute | non publiée | **à vérifier** | As an EU/EFTA (French) national studying at a Swiss university (EPFL), the third-country restriction does not apply; eligible once 3 years of study… | collecté, réservé au propriétaire (CGU) | https://www.psi.ch/en/summerstudents/how-to-apply |
