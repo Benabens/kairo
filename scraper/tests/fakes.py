@@ -175,6 +175,9 @@ class FakeDb:
         """Une RPC posée par le test (`db.rpcs[name] = fonction`) ; toute autre est absente de
         cette base, comme une migration non appliquée — l'appelant prend alors son repli."""
         handler = getattr(self, "rpcs", {}).get(name)
+        if handler is None and name == "kairo_owner_id":
+            # Le propriétaire que dit la base (migration 030) : le compte de ce client.
+            return mock.Mock(execute=lambda: mock.Mock(data=self.kairo_user_id))
         if handler is None:
             raise RuntimeError(f"PGRST202: Could not find the function public.{name}")
         return mock.Mock(execute=lambda: mock.Mock(data=handler(params or {})))
