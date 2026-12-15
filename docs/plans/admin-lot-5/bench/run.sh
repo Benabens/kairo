@@ -27,7 +27,7 @@ OUT="${KAIRO_BENCH_OUT:-$HERE/..}"
 mkdir -p "$OUT"
 PIDS=()
 cleanup() {
-  # Le serveur de `npx next start` est un petit-enfant : on arrête aussi les enfants, sinon il garde le port.
+  # Le serveur (`next-server`) est un enfant du processus lancé par `npx` : on arrête aussi les enfants, sinon il garde le port.
   for pid in "${PIDS[@]:-}"; do [[ -n "$pid" ]] && { pkill -TERM -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; } || true; done
   "$ROOT/scraper/tests/pg/rest.sh" down || true
 }
@@ -68,7 +68,7 @@ APP_ENV=(env -u NODE_ENV -u STRIPE_SECRET_KEY -u KAIRO_SPEND_CAP_USD DEV_SKIP_AU
 [[ -n "${KAIRO_BENCH_SKIP_BUILD:-}" && -f .next/BUILD_ID ]] || "${APP_ENV[@]}" npx next build --turbopack >"$LOGS/build.log" 2>&1 \
   || { tail -30 "$LOGS/build.log" >&2; exit 1; }
 # Garde-fou : l'app compilée doit viser le faux Supabase, jamais la prod.
-grep -rqs "$SIM_URL" .next/server || { echo "ÉCHEC : l'app compilée ne vise pas $SIM_URL (app/.env.local ?), banc arrêté" >&2; exit 1; }
+grep -rqsF "$SIM_URL" .next/server && grep -rqsF "$SIM_URL" .next/static || { echo "ÉCHEC : l'app compilée ne vise pas $SIM_URL (app/.env.local ?), banc arrêté" >&2; exit 1; }
 "${APP_ENV[@]}" npx next start -p "$APP_PORT" >"$LOGS/app.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 1 80); do curl -sf -o /dev/null "http://localhost:$APP_PORT/login" && break; sleep 0.25; done

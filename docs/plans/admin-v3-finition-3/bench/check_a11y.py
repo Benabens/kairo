@@ -346,6 +346,11 @@ def keyboard_checks(page: Page) -> None:
         blind = [f"{x['tag']}.{x['cls']} « {x['name']} »" for x in seen if not x["visible"]]
         if seen:
             shot(page, f"{key}-focus-1440")
+        elif SHOTS:
+            # Page sans commande (Journal) : le focus visible est celui du lien d'évitement.
+            go(page, path)
+            page.keyboard.press("Tab")
+            shot(page, f"{key}-focus-1440")
         check(f"{key} : le focus se voit sur chaque élément atteint dans la page", not blind, "; ".join(blind[:6]) or f"{len(seen)} éléments")
 
     # Changer de section : au clic sur la barre, puis par G + lettre. Le focus ne tombe pas sur <body>.
@@ -535,7 +540,7 @@ def zoom_checks(browser) -> None:
         over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         clipped = page.evaluate(CLIPPED)
         check(f"zoom 200 % (1280) {key} : pas de défilement horizontal, rien de coupé", over <= 0 and not clipped, f"{over} px · " + "; ".join(clipped))
-        if key in ("comptes", "argent") and SHOTS:
+        if SHOTS:
             shot(page, f"{key}-zoom200")
     # Espacement du texte (1.4.12), à 1440 et 390.
     for w in (1440, 390):
