@@ -63,8 +63,8 @@ PROMPT = (
     ' "period": {"quote": "<phrase qui donne les dates ou la durée du programme>"|null},\n'
     ' "funding": {"value": "paid|stipend|unpaid"|null, "quote": "<phrase>"|null},\n'
     ' "conditions": [{"kind": "open|home_institution|excluded_institution|enrolled_country|'
-    'citizenship|study_year|study_level", "quote": "<phrase>", "names": ["<établissement '
-    'écrit dans la phrase>"]}],\n'
+    'citizenship|study_year|study_level|restricted_group", "quote": "<phrase>", '
+    '"names": ["<établissement écrit dans la phrase>"]}],\n'
     ' "academic": [{"kind": "recommendation_letters|statement|transcript|supervisor|cv", '
     '"quote": "<phrase>"}]\n'
     "}\n"
@@ -72,7 +72,9 @@ PROMPT = (
     "étudiants internationaux), home_institution (réservé aux étudiants d'un établissement), "
     "excluded_institution (fermé aux étudiants d'un établissement), enrolled_country (réservé "
     "aux étudiants inscrits dans un pays), citizenship (nationalité ou résidence exigée), "
-    "study_year (année d'études), study_level (bachelor, master, doctorat). Une phrase par "
+    "study_year (année d'études), study_level (bachelor, master, doctorat), restricted_group "
+    "(programme réservé à un public précis que la page nomme : genre, minorité, première "
+    "génération… ; recopie la phrase). Une phrase par "
     "condition ; `names` seulement pour les établissements, tels qu'écrits. Le visa ou le "
     "droit au travail n'est PAS une condition. Un TITRE de section n'est pas une condition. "
     "« open » seulement pour une phrase qui ouvre le programme ; une phrase qui restreint "

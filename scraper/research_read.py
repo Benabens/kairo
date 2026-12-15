@@ -32,7 +32,9 @@ from scoring.geo import EU_EEA, REGIONS
 
 # À incrémenter quand la lecture change : les pages sont alors relues par le modèle.
 # 26/10 : négations, atténuations et listes lues par le code (relectures 3 à 5).
-VERSION = 4
+# 15/12 : condition `restricted_group` (programme réservé à un public) — toutes les pages se
+# relisent une fois.
+VERSION = 5
 _MIN_QUOTE = 6
 # Une citation est une phrase, pas un paragraphe : le catalogue est lu par tous les comptes, la
 # plupart des sites interdisent d'en republier le contenu (docs/recherche/CONDITIONS.md).
@@ -1095,7 +1097,71 @@ def _condition(
             return el.Condition(kind, quote, readable=False)
         levels, negated = read_levels
         return el.Condition(kind, quote, levels=levels, negated=negated)
+    if kind == "restricted_group":
+        return el.Condition(kind, quote)
     return el.Condition("open", quote)
+
+
+# --------------------------------------------------------------------------- #
+# Filet : un public réservé que le modèle a oublié (`restricted_group`)
+# --------------------------------------------------------------------------- #
+# Un programme réservé à un public (genre, minorité, première génération) n'est jamais « éligible »
+# sur la seule foi du modèle : si la page a une phrase qui réserve le programme et que le modèle n'a
+# rendu aucune `restricted_group` (oubli, ou citation jetée), le code cite lui-même la phrase.
+# Une phrase qui encourage ou accueille tout le monde n'est PAS une restriction. Un faux positif ne
+# coûte qu'un « à vérifier » avec sa phrase ; un oubli ferait voir « éligible » à qui ne l'est pas.
+_GROUP = (
+    r"(?:female|women|woman|underrepresented|under-represented|first[- ]generation|first[- ]gen)"
+)
+_RESERVES_RE = re.compile(
+    rf"""
+    \b(?:female|women|woman|male|men)\b[\s-]+only\b
+  | \bonly\s+(?:for\s+|to\s+)?(?:\S+\s+){{0,2}}?\b(?:female|women|woman|male|men)\b
+  | \b(?:open|limited|restricted|reserved|available|designed|dedicated|intended|aimed|addressed)
+      \s+(?:only\s+)?(?:to|for)\s+(?:\S+\s+){{0,6}}?{_GROUP}\b
+  | \bfemale\s+(?:\S+\s+){{0,2}}?(?:students?|applicants?|candidates?|undergraduates?|researchers?
+      |scientists?|engineers?)\b
+  | \b(?:must|should)\s+(?:be|identify)\s+(?:as\s+)?(?:\S+\s+){{0,6}}?{_GROUP}\b
+  | \b[ée]tudiantes\b
+  | \br[ée]serv[ée]e?s?\s+(?:aux?|à)\s+(?:\S+\s+){{0,3}}?
+      (?:femmes?|[ée]tudiantes|filles|minorit[ée]s|premi[èe]re\s+g[ée]n[ée]ration)\b
+  | \b(?:uniquement|exclusivement|seulement)\s+(?:aux?\s+|pour\s+les\s+)?(?:\S+\s+){{0,2}}?
+      (?:femmes?|[ée]tudiantes|filles)\b
+  | \bfemmes?\s+(?:uniquement|exclusivement|seulement)\b
+    """,
+    re.I | re.X,
+)
+_INCLUSIVE_RE = re.compile(
+    r"""
+    encourag | welcom | regardless | irrespective | all\s+genders | any\s+gender | gender[- ]neutral
+  | invit\w*\s+(?:\S+\s+){0,3}to\s+apply
+  | \b(?:women|men|female|male)\s*(?:,|and|or|&)\s*(?:men|women|male|female|non-?binary)\b
+  | \b(?:men|male)\s+and\s+(?:women|female)\b
+  | [ée]tudiants?\s+(?:et|ou)\s+[ée]tudiantes | [ée]tudiant[·.(]e | femmes?\s+et\s+hommes
+  | [ée]tudiantes\s+(?:et|ou)\s+(?:les\s+|des\s+|aux\s+)?[ée]tudiants
+  | chercheuses\s+(?:et|ou)\s+(?:les\s+|des\s+)?chercheurs
+  | hommes?\s+et\s+femmes | bienvenu
+    """,
+    re.I | re.X,
+)
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-ÝÉ])")
+_CLAUSE_SPLIT_RE = re.compile(r"\s*[;:,]\s+")
+
+
+def reserved_to_group(page: str) -> str | None:
+    """La première phrase de la page (ou, si elle dépasse `QUOTE_MAX`, sa proposition) qui réserve
+    le programme à un public ; None s'il n'y en a aucune. Texte recopié tel quel de la page."""
+    for line in (page or "").splitlines():
+        for sentence in _SENTENCE_SPLIT_RE.split(line):
+            sentence = " ".join(sentence.split())
+            if not _RESERVES_RE.search(sentence) or _INCLUSIVE_RE.search(sentence):
+                continue
+            if len(sentence) <= QUOTE_MAX:
+                return sentence
+            for clause in _CLAUSE_SPLIT_RE.split(sentence):
+                if _RESERVES_RE.search(clause) and not _INCLUSIVE_RE.search(clause):
+                    return clause if len(clause) <= QUOTE_MAX else None
+    return None
 
 
 def validate(
@@ -1164,6 +1230,13 @@ def validate(
             out.dropped.append(f"condition {kind} : {why}")
             continue
         out.conditions.append(_condition(item, quote, institutions, groups, programme, today))
+
+    if not any(c.kind == "restricted_group" for c in out.conditions):
+        said = reserved_to_group(page)
+        if said:
+            quote = _quote_of(said, folded, "condition restricted_group (filet)", out.dropped)
+            if quote is not None:
+                out.conditions.append(el.Condition("restricted_group", quote))
 
     for item in obj.get("academic") or []:
         if not isinstance(item, dict) or item.get("kind") not in ACADEMIC_KINDS:

@@ -626,8 +626,7 @@ programmes:
   - chemistry
   - bio
   - math
-  enabled: false
-  off_reason: 'réservé aux étudiantes (« female Bachelor’s students ») : Kairo n''a aucune condition de genre, un compte masculin y verrait « éligible » ; à rouvrir quand elle existe'
+  enabled: true
   pages:
   - https://www.epfl.ch/education/bachelor/enhanced-learning-programs/wiser/eligibility-criteria-and-application/
 - id: imperial-urop

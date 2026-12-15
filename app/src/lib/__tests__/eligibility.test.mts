@@ -51,6 +51,22 @@ describe("parseEligibility : ce que la base rend, jamais plus", () => {
     assert.equal(old({}), "ok");
   });
 
+  it("un public restreint (WISER) s'affiche comme n'importe quel écart « à vérifier », phrase citée", () => {
+    const quote = "Be 2nd or 3rd year female Bachelor’s students at the time of application";
+    const found = parseEligibility(row({
+      fit_gaps: [gap({
+        categorie: "public", exigence: "Réservé à un public précis (voir la phrase de la page)",
+        statut: "partiel", citation: quote, niveau: "a_risque",
+        note: "réservé à un public que Kairo ne connaît pas : à vérifier sur la page",
+      })],
+    }));
+    assert.deepEqual(found!.gaps, [{
+      requirement: "Réservé à un public précis (voir la phrase de la page)", status: "partiel",
+      level: "a_risque", quote, note: "réservé à un public que Kairo ne connaît pas : à vérifier sur la page",
+    }]);
+    assert.equal(splitGaps(found!).open.length, 1);
+  });
+
   it("une ligne illisible est laissée de côté, le verdict reste", () => {
     const found = parseEligibility(row({ fit_gaps: [null, "x", { exigence: "" }, gap({ statut: "??" }), gap()] }));
     assert.equal(found!.gaps.length, 1);
