@@ -1,6 +1,5 @@
-import type { ReactNode, Ref } from "react";
 import { KairoLockup } from "@/components/shell/brand";
-import { ENTRY_PROMISE_MATIN, ENTRY_STEPS, ENTRY_TITLE, stepOf, type EntryStage } from "./copy";
+import { ENTRY_STEPS, ENTRY_TITLE, stepOf, type EntryStage } from "./copy";
 
 /** L'en-tête des deux pages : le logo, l'étape. */
 export function EntryHead({ stage }: { stage: EntryStage }) {
@@ -25,19 +24,5 @@ export function EntryTitle() {
       <br />
       {ENTRY_TITLE[1]}
     </p>
-  );
-}
-
-/** Connexion, options 1, 3 et 4 : la carte en verre à gauche, le titre à droite, un fond plein écran (`children`). */
-export function VerreFrame({ bg, live, copyRef, children }: { bg: string; live?: boolean; copyRef?: Ref<HTMLDivElement>; children: ReactNode }) {
-  return (
-    <div className="eh eh-verre" data-bg={bg} data-live={live ? "" : undefined}>
-      {children}
-      <EntryHead stage="login" />
-      <div className="eh-copy" ref={copyRef}>
-        <EntryTitle />
-        <p className="eh-promise">{ENTRY_PROMISE_MATIN}</p>
-      </div>
-    </div>
   );
 }

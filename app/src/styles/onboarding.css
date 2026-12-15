@@ -279,15 +279,6 @@
 }
 .onb-entry .login-wrap { min-height: 0; padding: 0; }
 .onb-entry .login-card { width: 100%; }
-.onb-entry-aside .onb-entry-title { margin: 28px 0 0; color: var(--ink); text-wrap: balance; font-size: clamp(3rem, 2rem + 2vw, 4.2rem); font-weight: 650; letter-spacing: -0.025em; line-height: 1.08; }
-.onb-entry-aside p:not(.onb-entry-title) { color: var(--ink-3); font-size: 1.6rem; max-width: 44ch; margin: 14px 0 0; }
-.onb-entry-steps { margin-top: 32px !important; display: grid; border-top: 1px solid var(--line); }
-.onb-entry-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 1.4rem; color: var(--ink-3); }
-.onb-entry-steps li b { font-weight: 600; color: var(--ink-4); font-variant-numeric: tabular-nums; }
-.onb-entry-steps li[data-now] { color: var(--ink); }
-.onb-entry-steps li[data-now] b { color: var(--accent-bright); }
 @media (max-width: 960px) {
   .onb-entry-grid { grid-template-columns: minmax(0, 440px); gap: 28px; padding: 32px 16px; }
-  .onb-entry-aside .onb-entry-title { margin-top: 18px; }
-  .onb-entry-steps { display: none !important; }
 }

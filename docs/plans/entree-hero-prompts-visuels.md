@@ -1,4 +1,6 @@
-# Connexion, option 4 : prompts pour le visuel
+# Connexion, option 4 : prompts pour le visuel (NON RETENU)
+
+> **Non retenu** (15/12) : Ben a choisi l'option 2, la même page que l'abonnement. L'emplacement du visuel est supprimé du code ; ces prompts restent pour mémoire.
 
 Trois directions, prêtes à coller. Génère-en une ou plusieurs, garde la meilleure, donne-moi le fichier : il se pose en une ligne.
 

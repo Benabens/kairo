@@ -4,8 +4,8 @@ import { PanelAujourdhui } from "./panel-aujourdhui";
 
 /**
  * La page d'abonnement (choix de Ben du 14/12) : le formulaire à gauche, à droite un grand panneau sombre qui
- * montre l'écran « Aujourd'hui » en vrai HTML. Rien n'y est chargé après coup. La même mise en page sert
- * l'option 2 de la connexion (`/login?bg=2`).
+ * montre l'écran « Aujourd'hui » en vrai HTML. Rien n'y est chargé après coup. La connexion a la même
+ * mise en page (choix du 15/12).
  */
 export function HeroAbo({ stage }: { stage: EntryStage }) {
   return (

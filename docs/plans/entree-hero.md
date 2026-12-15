@@ -116,6 +116,16 @@ Raycast, Handhold, Linear ; PR #236 en brouillon. Critère de fin : tout ça vé
   à peine en 390 (pas de place à droite de la carte : limite du concept, dite à Ben). Abonnement : le panneau
   joue le rôle de l'aperçu produit de Linear ; le 4 (Kairo dans Claude) est l'argument que personne d'autre n'a.
 
+
+## Décision finale (15/12) : connexion = option 2, en prod
+Export du labo : « Connexion : 2 · La même page que l'abonnement ». `/login` (et `/login/relecture`) prennent la mise en
+page de `/abonnement` : formulaire à gauche, panneau « Aujourd'hui » à droite, un seul composant (`EntryFrame` → `HeroAbo`).
+Supprimés : `?bg=`, la scène de la landing copiée (`entry-hero/landing/`, `hero-landing.tsx`, `backdrop.tsx`),
+`hero-produit.tsx`, `hero-visuel.tsx`, `app/public/entree/`, `scripts/entree-visuel/`, l'ancienne colonne « ce qui va se passer »
+(`EntryAside`, CSS `.onb-entry-aside` / `.onb-entry-steps`) et tout le CSS du verre. Le labo `app/public/_labo/` est supprimé.
+`/auth/confirm` garde sa carte seule (une étape de passage, sans cadre d'entrée) ; les erreurs et liens expirés
+reviennent sur `/login?error=…`, donc sur la nouvelle page. Prompts de l'option 4 : `entree-hero-prompts-visuels.md` (non retenu).
+
 ## Round 5 (14/12) : l'abonnement est choisi, connexion refaite avec des sources de qualité (`PROMPT-ENTREE-HERO-5.md`)
 Choix de Ben : abonnement = panneau 1 « Aujourd'hui » sur la base Handhold sombre (décidé). Connexion = aucun des
 5 fonds (« des trucs quali, tout était cheap là »). Plus aucun shader imité à la main.

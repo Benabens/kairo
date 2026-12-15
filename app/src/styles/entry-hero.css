@@ -1,21 +1,16 @@
 /* ==========================================================================
-   Entrée : la page d'abonnement, et les options de la connexion
-   (docs/plans/entree-hero.md, round 5).
-   .eh-abo   : le formulaire à gauche, le panneau « Aujourd'hui » à droite. La page
-               d'abonnement, et l'option 2 de la connexion.
-   .eh-verre : la carte en verre à gauche, le titre à droite, un fond plein écran.
-               Options 1 (scène de la landing), 3 (le produit), 4 (le visuel de Ben).
-   Sans `?bg=`, la page de connexion n'a aucun .eh : rien ici ne la touche.
+   Entrée : la connexion et l'abonnement (docs/plans/entree-hero.md, choix du 14 et du 15/12).
+   .eh-abo : le formulaire à gauche, le panneau « Aujourd'hui » à droite. Rien n'y bouge :
+   aucune animation, donc rien à couper sous prefers-reduced-motion.
    ========================================================================== */
 
 .onb-entry:has(.eh) { position: relative; isolation: isolate; overflow: clip; }
-/* Le bloc de l'option ne fait pas de boîte : ses enfants se rangent dans la grille de la page. */
+/* Le bloc ne fait pas de boîte : ses enfants se rangent dans la grille de la page. */
 .eh { display: contents; }
 
 .eh-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
 .eh-step { margin: 0; font-size: 1.2rem; color: var(--ink-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .eh-title { margin: 0; font-weight: 600; letter-spacing: -0.045em; line-height: 0.98; }
-.eh-promise { margin: 20px 0 0; font-size: 1.6rem; line-height: 1.5; max-width: 44ch; text-wrap: pretty; }
 .eh-demo {
   margin: 0; font-size: 1.1rem; letter-spacing: 0.02em; color: oklch(92% 0.02 274 / 0.82);
   padding: 4px 10px; border-radius: 999px; background: rgb(6 8 24 / 0.78); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
@@ -27,67 +22,7 @@
 .onb-entry:has(.eh) .legal-footer { gap: 2px 14px; justify-content: flex-start; }
 .onb-entry:has(.eh) .legal-footer .sep { display: none; }
 
-/* ---------- Connexion · la carte en verre, le titre à droite ---------- */
-.onb-entry:has(.eh-verre) { background: #05060b; }
-.onb-entry:has([data-bg="1"]) { background: #070a07; } /* la couleur de départ de la scène */
-.onb-entry:has(.eh-verre) .onb-entry-grid {
-  width: 100%; min-height: 100dvh; padding: 22px clamp(20px, 3.4vw, 56px) 40px; gap: 0 clamp(40px, 6vw, 110px);
-  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "head head" "form copy";
-  align-items: center; justify-content: stretch;
-}
-.eh-full { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; display: block; pointer-events: none; }
-.eh-canvas { opacity: 0; transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1); }
-.eh[data-live] .eh-canvas { opacity: 1; }
-.eh-verre .eh-head { grid-area: head; align-self: start; }
-.eh-verre .eh-step { color: rgb(226 230 244 / 0.66); }
-.eh-verre .eh-copy { grid-area: copy; align-self: start; justify-self: end; margin-top: clamp(28px, 7vh, 76px); text-align: left; }
-.eh-verre .eh-title { font-size: clamp(5rem, 1.6rem + 4.3vw, 9.6rem); color: #f6f7fb; }
-.eh-verre .eh-promise { color: rgb(220 225 240 / 0.8); text-wrap: balance; }
-.eh-verre[data-bg="1"] .eh-promise { color: rgb(240 246 241 / 0.94); } /* sur la lumière verte */
-.eh-verre .eh-demo { position: fixed; right: 20px; bottom: 18px; }
-
-/* Le verre : une coque fine (le cadre) et un cœur dépoli, deux bords concentriques. */
-.onb-entry:has(.eh-verre) .login-wrap {
-  grid-area: form; align-self: center; width: 100%; padding: 6px; border-radius: 28px;
-  background: rgb(255 255 255 / 0.045);
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.09), inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 2px 6px rgb(0 0 0 / 0.3), 0 18px 40px -12px rgb(0 0 0 / 0.5), 0 60px 120px -40px rgb(0 0 0 / 0.85);
-}
-.onb-entry:has(.eh-verre) .login-card {
-  border: 0; border-radius: 22px; background: rgb(12 14 20 / 0.66);
-  -webkit-backdrop-filter: blur(28px) saturate(1.35); backdrop-filter: blur(28px) saturate(1.35);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.05);
-}
-/* Sur le verre, les gris de l'app manquent de contraste : textes secondaires éclaircis, champs posés en creux. */
-.onb-entry:has(.eh-verre) .login-card { --ink-3: rgb(214 219 234 / 0.76); --ink-4: rgb(206 212 228 / 0.66); }
-.onb-entry:has(.eh-verre) .login-card .field-in { background: rgb(3 4 8 / 0.42); border-color: rgb(255 255 255 / 0.13); }
-.onb-entry:has(.eh-verre) .login-card .btn-ghost { background: rgb(255 255 255 / 0.07); border-color: rgb(255 255 255 / 0.13); }
-.onb-entry:has(.eh-verre) .login-card .btn-ghost:hover { background: rgb(255 255 255 / 0.11); }
-
-/* 3 · le produit : l'image cale son cadrage, un voile tient le titre */
-.eh-shot { object-fit: cover; object-position: 50% 100%; }
-
-/* 4 · l'emplacement du visuel : deux voiles (la carte, le titre) par-dessus l'image ou la vidéo */
-.eh-slot > img, .eh-slot > video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.eh-slot::after {
-  content: ""; position: absolute; inset: 0;
-  background:
-    linear-gradient(90deg, rgb(5 6 11 / 0.62), rgb(5 6 11 / 0.18) 42%, transparent 60%),
-    linear-gradient(200deg, rgb(5 6 11 / 0.6), transparent 55%);
-}
-.eh-slot[data-empty] { background: #0d0f15; }
-.eh-slot[data-empty]::after { display: none; }
-.eh-slot-note {
-  position: absolute; left: calc(clamp(20px, 3.4vw, 56px) + 420px + clamp(40px, 6vw, 110px)); right: clamp(20px, 3.4vw, 56px); bottom: 40px; top: 56%;
-  margin: 0; display: grid; place-content: center; gap: 4px; text-align: center; border-radius: 14px;
-  border: 1px dashed rgb(255 255 255 / 0.2); font-size: 1.3rem; color: rgb(220 225 240 / 0.7);
-}
-.eh-slot-note b { font-size: 1.5rem; font-weight: 600; color: #f0f2f8; }
-
-/* ---------- Le panneau à droite (abonnement, et connexion 2) ---------- */
+/* ---------- Le panneau à droite ---------- */
 .onb-entry:has(.eh-abo) { background: oklch(12.5% 0.012 274); }
 .onb-entry:has(.eh-abo) .onb-entry-grid {
   width: 100%; height: 100dvh; min-height: 0; padding: 20px; gap: 0 20px;
@@ -187,20 +122,7 @@
 @media (max-width: 960px) {
   .eh-step { font-size: 1.1rem; }
 
-  /* Connexion : le titre en haut, la carte juste dessous ; le bouton reste dans le premier écran. */
-  .onb-entry:has(.eh-verre) .onb-entry-grid {
-    min-height: 100dvh; padding: 14px 16px 32px; gap: 0;
-    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr);
-    grid-template-areas: "head" "copy" "form" "demo";
-  }
-  .eh-verre .eh-copy { justify-self: start; margin: 26px 0 22px; }
-  .onb-entry:has(.eh-verre) .login-wrap { max-width: 480px; }
-  .eh-verre .eh-title { font-size: 4.2rem; }
-  .eh-verre .eh-promise { display: none; }
-  .onb-entry:has(.eh-verre) .login-wrap { padding: 5px; border-radius: 24px; }
-  .onb-entry:has(.eh-verre) .login-card { border-radius: 19px; padding: 22px 20px 20px; }
-
-  /* Abonnement : la carte d'abord (titre et bouton dans le premier écran), le panneau ensuite. */
+  /* Connexion et abonnement : la carte d'abord (titre et bouton dans le premier écran), le panneau ensuite. */
   .onb-entry:has(.eh-abo) .onb-entry-grid {
     height: auto; min-height: 0; padding: 10px; gap: 0;
     grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto;
@@ -216,10 +138,4 @@
   .eh-abo-stage { margin-top: 20px; }
   .eh-abo-stage > .eh-win { left: 22px; right: auto; width: max(640px, 100% - 22px); }
   .eh-panel > .eh-demo { right: 12px; bottom: 12px; }
-  .eh-verre .eh-demo { position: static; grid-area: demo; place-self: end; margin-top: 14px; }
-  .eh-slot-note { left: 16px; right: 16px; top: auto; bottom: 16px; padding: 14px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .eh-canvas { transition: none; }
 }
